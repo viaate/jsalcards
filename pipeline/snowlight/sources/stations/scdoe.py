@@ -103,7 +103,7 @@ from datetime import UTC, date, datetime
 from typing import Final, NamedTuple
 
 from snowlight.sources.stations.model import JsonScalar, Listing, ParsedRow, ShapeError
-from snowlight.sources.stations.regional import collapse, json_body, listing, row
+from snowlight.sources.stations.regional import collapse, json_body, listing, on_day, row
 
 VARIANT: Final = "scdoe-active-json"
 TYPES: Final[Mapping[str, str]] = {
@@ -234,7 +234,7 @@ def _status(report: Mapping[str, object], day: date) -> tuple[str, dict[str, Jso
     if reason not in WEATHER_REASONS:
         return UNKNOWN_REASON, extra
     words = TYPES.get(kind, kind_label)
-    return f"{words} on {day:%A, %B} {day.day}, {day.year}. {reason_label}", extra
+    return f"{words} {on_day(day)}. {reason_label}", extra
 
 
 def _school(

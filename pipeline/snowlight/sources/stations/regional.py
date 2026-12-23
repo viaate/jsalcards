@@ -11,6 +11,7 @@ spaces too) made one space, JSON is decoded strictly, and a value kept in
 import json
 import re
 from collections.abc import Mapping
+from datetime import date
 from html import unescape
 
 from selectolax.parser import HTMLParser, Node
@@ -112,6 +113,11 @@ def text_field(item: Mapping[str, object], key: str) -> str | None:
     if not isinstance(value, str):
         raise ShapeError(f"the field {key!r} is not text: {value!r}")
     return collapse(unescape(value))
+
+
+def on_day(day: date) -> str:
+    """The words that name ``day`` for the status reader: "on Tuesday, January 12, 2027"."""
+    return f"on {day:%A, %B} {day.day}, {day.year}"
 
 
 def row(

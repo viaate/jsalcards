@@ -5,6 +5,9 @@ result into a :class:`~snowlight.live.ingest.SourceRead`:
 
 * a read that parsed rows is ``ok``, or ``not_modified`` when the body was the stored
   one (a 304); one that said nothing is listed is ``empty``;
+* a list whose rows say which day they are for keeps the rows of today and later: one for a day
+  that is over says nothing any more, however long the list leaves it up, and a read that holds
+  no other is ``empty`` (:attr:`~snowlight.live.ingest.SourceRead.stale`);
 * a 403 or a challenge is ``blocked`` (never worked around); any other failure, or a
   list judged not current (``stale``), is ``error``: it holds nothing;
 * a station the registry keeps from being polled gives no read at all.
@@ -25,17 +28,18 @@ or ``deferred`` (:func:`pool_read`).
 import logging
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from http import HTTPStatus
 from pathlib import Path
 from typing import Final
+from zoneinfo import ZoneInfo
 
 import httpx
 
 from snowlight.live.cadence import AlertWatch, Cadence, county_zones, next_mark
 from snowlight.live.causes import cause_of
 from snowlight.live.ingest import Ingest, SourceRead, station_zone
-from snowlight.live.ledger import Outcome, seen_row
+from snowlight.live.ledger import Outcome, SeenRow, seen_row
 from snowlight.live.pool import (
     LIVE_ATTEMPTS,
     WORKERS,
@@ -47,7 +51,7 @@ from snowlight.live.pool import (
     SourceResult,
     pace_key,
 )
-from snowlight.live.resolve import LiveDirectory
+from snowlight.live.resolve import LiveDirectory, board_date
 from snowlight.sources.stations.fetch import RunResult, read_station, skip_reason
 from snowlight.sources.stations.http import ConditionalStore, PoliteClient, make_client
 from snowlight.sources.stations.model import HealthStatus
@@ -108,7 +112,17 @@ def source_read(station: Station, result: RunResult, directory: LiveDirectory) -
     seen = tuple(
         seen_row(raw, variant=variant, platform=station.platform, zone=zone) for raw in rows
     )
-    return SourceRead(station.id, outcome, fetched_at, seen)
+    today = fetched_at.astimezone(ZoneInfo(zone)).date()
+    current = tuple(row for row in seen if not _over(row, today))
+    if seen and not current:
+        return SourceRead(station.id, Outcome.EMPTY, fetched_at, stale=True)
+    return SourceRead(station.id, outcome, fetched_at, current)
+
+
+def _over(row: SeenRow, today: date) -> bool:
+    """Whether a row says it is for a day before ``today`` (its station's local day)."""
+    day = board_date(row.row_date) if row.dated else None
+    return day is not None and day < today
 
 
 def sequential_reads(  # pragma: no cover - reads the stations over the network

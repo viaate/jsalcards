@@ -77,13 +77,18 @@ spec 7.4):
    ``weekday_dated`` and ``date_dated``, and by the reason they were held
    (``self_dated:unknown_start``); the ``cold`` alert still counts them in its
    ``unknown_start``, as before the rule.
+   **A row that says its own day** (:data:`~snowlight.live.provenance.BOARD_ROW_DATES`) needs
+   none of this: whenever it went up, it is for the day in its own field. Held for its posting
+   time, whatever the reason, it is read once at ``hi``, lights only when its words give that
+   one day a status, and is kept as posted at an unknown time in the same way.
 6. **Gates** on every reading: a status kind at 0.8 or more (G4; ``WEAK`` counts
    0.7, owner Q5), only the notes ``undated`` and ``unread_words`` (``NOTE``),
    weather (G7, ``NOT_WEATHER``), the wording gates (:func:`~snowlight.live.guards.
    wording_reason`, ``WORDING``) and dates within two days before and six after
    the posting day (``OUT_OF_WINDOW``; a board's row whose own date is the one day it says
    may be posted at any time before it: a closing of two weeks is reported once). A board
-   row's own date must be each day it lights (G5, ``BOARD_DATE``). An undated row from a
+   row's own date must be each day it lights (G5, ``BOARD_DATE``), and so must that of any
+   row whose list says the day it is for. An undated row from a
    source with no read on the previous school day cannot prove it is new
    (``STALE_UNPROVEN``).
 7. **Emit.** One status per school and day from the reader's schedule.
@@ -128,7 +133,8 @@ first sighting (:meth:`~snowlight.live.ledger.Ledger.widen`), so merge never tak
 for words newer than a reversal another source posted since (they overlap: dark), and
 the wider interval only adds readings. It keeps its own dating when its words name a
 kind of status, an open statement or a dissent the predecessor's did not (an upgrade
-or a retraction: no re-render changes those).
+or a retraction: no re-render changes those). On a list whose rows say the day they are for,
+where the readings always agree, that is asked first: a delay raised to a closing is new words.
 Otherwise it may be new words posted now or the old posting re-rendered (a station
 rewording its whole list overnight, "Closed" to "Closed due to snow", or "Closed"
 re-worded on Tuesday to "Closed tomorrow"), and its reading depends on which: it is
@@ -1332,7 +1338,12 @@ class Resolver:
         )
         own = self.derive(station, own_entry, seen)
         before = self.derive(station, as_before, seen)
-        if _same_reading(own, before):
+        same = _same_reading(own, before)
+        earlier = None
+        if not same or _own_date(station, seen) is not None:
+            earlier = self._said_earlier(station, pred_key, counts, version)
+        changed = earlier is not None and _named_changed(own.kinds, earlier.kinds)
+        if same and not changed:
             # The reading holds either way, but when it was posted does not: merge orders
             # rows by their posting intervals, so it is dated from the earliest its
             # predecessor can have been posted to its own first sighting. A word another
@@ -1342,15 +1353,7 @@ class Resolver:
             self.ledger.widen(entry.key, widened.lo, widened.start)
             counts["successor:same_either_way"] += 1
             return widened, self.derive(station, widened, seen)
-        kept = self._kept(station, pred_key, counts)
-        earlier = (
-            kept[1]
-            if kept is not None
-            and kept[0] == version
-            and kept[1].withheld is not Withheld.NOT_DERIVED
-            else None
-        )
-        if earlier is not None and _named_changed(own.kinds, earlier.kinds):
+        if changed:
             self.ledger.settle(entry.key)
             counts["successor:changed"] += 1
             return own_entry, own
@@ -1364,6 +1367,15 @@ class Resolver:
             return undated, None
         counts["successor:repeats"] += 1
         return undated, replace(self.derive(station, undated, seen), repeats=repeats)
+
+    def _said_earlier(
+        self, station: Station, key: bytes, counts: Counter[str], version: str
+    ) -> Derived | None:
+        """What a predecessor's words gave, when that is known under this version."""
+        kept = self._kept(station, key, counts)
+        if kept is None or kept[0] != version or kept[1].withheld is Withheld.NOT_DERIVED:
+            return None
+        return kept[1]
 
     def _repeats(
         self, station: Station, entry: LedgerRow, seen: SeenRow, earlier: Derived
@@ -1640,8 +1652,20 @@ class Resolver:
         stands against every day of its schools). ``matched`` is the name of the record the
         match chose: a weekday it, or a name of a school the row lights, holds is never read
         from the words ("Friday Harbor").
+
+        A row that says its own day (:func:`_own_date`) is dated by that field instead,
+        whatever held it and however long it has been up: :meth:`_board_reason` holds it to
+        that one day.
         """
-        if reason not in WEEKDAY_HELD or base.voters or entry.earliest is None:
+        if base.voters:
+            return None
+        if _own_date(station, seen) is not None:
+            read = self._read(
+                station, entry, seen=seen, base=base, zones=zones, times=[entry.hi], stamped=False
+            )
+            lights = read.withheld is None and bool(read.claims) and read.dissent is None
+            return replace(read, announced_at=None, dated_by="date") if lights else None
+        if reason not in WEEKDAY_HELD or entry.earliest is None:
             return None
         names: Callable[[date], bool]
         if states_a_date(seen.text, seen.name):
@@ -1760,7 +1784,7 @@ class Resolver:
     ) -> Derived:
         readings: list[_Reading] = []
         split = False
-        own = board_date(seen.row_date) if station.platform in BOARD_ROW_DATES else None
+        own = _own_date(station, seen)
         for moment in times:
             here = [self._reading(seen, moment, zone, own) for zone in zones]
             if any(reading.sig() != here[0].sig() for reading in here[1:]):
@@ -1948,14 +1972,14 @@ class Resolver:
     def _board_reason(
         self, station: Station, seen: SeenRow, entry: LedgerRow, first: _Reading, *, stamped: bool
     ) -> Withheld | None:
-        """G5: a board row lights only the day its own date names, or with a fresh row stamp."""
-        kind = PLATFORM_TYPES.get(station.platform)
-        if kind not in BOARD_TYPES:
-            return None
-        days = {claim.day for claim in first.claims} | set(first.days)
+        """G5: a board row lights only the day its own date names, or with a fresh row stamp;
+        a row of any list that says the day each row is for, only that day."""
         if station.platform in BOARD_ROW_DATES:
-            own = board_date(seen.row_date)
+            own = _own_date(station, seen)
+            days = {claim.day for claim in first.claims} | set(first.days)
             return None if own is not None and days == {own} else Withheld.BOARD_DATE
+        if PLATFORM_TYPES.get(station.platform) not in BOARD_TYPES:
+            return None
         stamp = entry.row_stamp
         fresh = (
             stamped
@@ -2071,6 +2095,12 @@ def board_date(text: str) -> date | None:
         except ValueError:
             continue
     return None
+
+
+def _own_date(station: Station, seen: SeenRow) -> date | None:
+    """The day a row says it is for, on a list whose rows say one
+    (:data:`~snowlight.live.provenance.BOARD_ROW_DATES`)."""
+    return board_date(seen.row_date) if station.platform in BOARD_ROW_DATES else None
 
 
 def _unknown_start(start: Start) -> Withheld:

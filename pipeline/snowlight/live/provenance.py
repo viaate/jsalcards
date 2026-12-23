@@ -8,7 +8,8 @@ lines and never published (spec D11).
 A board platform (a state or county status board) can keep a stale layer up for
 days, so a board row lights a day only when its own date field says that day
 (:data:`BOARD_ROW_DATES`), or, on a board with no row date, when it carries a row
-stamp from the last 18 hours (:mod:`snowlight.live.resolve`, guard G5).
+stamp from the last 18 hours (:mod:`snowlight.live.resolve`, guard G5). A list of
+another type that files each row under a day is held to that day in the same way.
 """
 
 from collections.abc import Mapping
@@ -94,13 +95,16 @@ BOARD_TYPES: Final = frozenset({SourceType.STATE_BOARD, SourceType.COUNTY_OFFICE
 """The source types held to the board-date rule (G5)."""
 
 BOARD_ROW_DATES: Final[Mapping[str, str]] = {
+    "eventdelay": "closure_date",
     "gohsep": "closure_date",
     "scdoe": "closure_date",
     "wveis": "day",
 }
-"""For each board platform with one, the row field that holds the day the row is for. It is the
+"""For each platform whose rows say which day they are for, the row field that holds it: a row
+lights that day alone, and nothing when the field is empty or its words say another day. It is the
 row's date also where the row carries a stamp of its own (South Carolina's reports say both the
-day they are for and when they were made): the stamp then only says when it was posted."""
+day they are for and when they were made): the stamp then only says when it was posted. Most are
+boards; WDEL's widget is a TV and radio market's list that files each closing under its day."""
 
 BOARD_ROW_DISTRICTS: Final[Mapping[str, str]] = {"scdoe": "leaid"}
 """For each board platform whose rows say which district they are about, the row field that

@@ -26,13 +26,25 @@ and show the same days. Variants this adapter reads:
           <p class="last_updated"><label>Posted </label>Tue, 01-7-25, 3:58pm</p></dd>
 
     Each ``dd.closing`` is a row: the ``h3`` is the name, the first
-    ``p.status`` without its "Status:" label the status, and the
+    ``p.status`` without its "Status:" label the status, with the day the closing is
+    for behind it ("Closed on Wednesday, January 8, 2025"), and the
     ``p.last_updated`` text without its "Posted" label the update text
-    (``raw_extra["updated_scope"]`` is ``"row"``); the day label (``day``), the
+    (``raw_extra["updated_scope"]`` is ``"row"``); that day again (``closure_date``,
+    ``2025-01-08``), the status as the widget writes it (``status``), the day label (``day``), the
     category (``category``), the date range (``dates``, "01-08-2025 through
     01-08-2025"), the details (``details``, when any) and the widget's time zone
     (``timezone``, its ``p.timezone-label``, "America/New_York") go in
-    ``raw_extra``. Commented-out markup (the template keeps a
+    ``raw_extra``.
+
+    The day a closing is for is the one day its dates name, which must be the day it is filed
+    under. A closing put up on Sunday evening for Tuesday says only "Closed": without its day
+    the status reader would take it for Monday. One whose dates name two days (never seen: a
+    range may be a break as well as a storm), whose dates and label disagree, or that has no
+    dates keeps its bare status and has no ``closure_date``, and the live reader lights nothing
+    by it (:data:`snowlight.live.provenance.BOARD_ROW_DATES`), nor by a row of the older
+    SnoWatch list below, which names no day.
+
+    Commented-out markup (the template keeps a
     ``<dd class="notice">`` for empty categories in a comment) is not read. Every
     day showing its empty line is the empty state. A list-mode day that holds
     anything but its empty line or this ``dl.closing_list`` markup raises
@@ -62,6 +74,7 @@ Anything else raises :class:`~snowlight.sources.stations.model.ShapeError`.
 """
 
 import re
+from datetime import date
 
 from selectolax.parser import HTMLParser, Node
 
@@ -74,6 +87,7 @@ from snowlight.sources.stations.regional import (
     html_text,
     listing,
     node_text,
+    on_day,
     row,
 )
 
@@ -87,6 +101,8 @@ STATUS_LINES = 2
 """A closing's ``p.status`` lines: the status, then (usually) its date range."""
 _MODES = {"mode-page": (VARIANT, "no-closings"), "mode-list": (LIST, "notice")}
 _COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
+_DATES = re.compile(r"(\d{2})-(\d{2})-(\d{4}) through (\d{2})-(\d{2})-(\d{4})")
+_ORDINAL = re.compile(r"(?<=\d)(?:st|nd|rd|th)$")
 _WIDGET_FRAME = re.compile(
     r"<iframe\b[^>]*?\bsrc=\"(https://(?:www\.)?eventdelay\.com/new/widget/channel/[0-9]+/"
     r"(?:page|list/?))\"",
@@ -130,6 +146,18 @@ def _labelled(paragraph: Node, label: str) -> str:
     return text.removeprefix(label).strip()
 
 
+def _own_day(label: str, dates: str) -> date | None:
+    """The one day a closing's dates name, when it is also the day it is filed under."""
+    found = _DATES.fullmatch(dates)
+    if found is None or found.groups()[:3] != found.groups()[3:]:
+        return None
+    try:
+        day = date(int(found[3]), int(found[1]), int(found[2]))
+    except ValueError:
+        return None
+    return day if _ORDINAL.sub("", label) == f"{day:%A, %B} {day.day}" else None
+
+
 def _closing(entry: Node, day: str, category: str | None, zone: str | None) -> ParsedRow | None:
     names = entry.css("h3")
     statuses = entry.css("p.status")
@@ -148,8 +176,16 @@ def _closing(entry: Node, day: str, category: str | None, zone: str | None) -> P
     extra: dict[str, JsonScalar] = {"day": day}
     if category:
         extra["category"] = category
+    status = _labelled(statuses[0], STATUS_LABEL)
     if len(statuses) == STATUS_LINES:
-        extra["dates"] = node_text(statuses[1])
+        dates = node_text(statuses[1])
+        extra["dates"] = dates
+        own = _own_day(day, dates)
+        if own is not None:
+            extra["closure_date"] = own.isoformat()
+            if status:
+                extra["status"] = status
+                status = f"{status.rstrip(' .;,')} {on_day(own)}"
     if details and node_text(details[0]):
         extra["details"] = node_text(details[0])
     updated = _labelled(posted[0], POSTED_LABEL) or None
@@ -157,7 +193,7 @@ def _closing(entry: Node, day: str, category: str | None, zone: str | None) -> P
         extra["updated_scope"] = "row"
     if zone:
         extra["timezone"] = zone
-    return row(node_text(names[0]), _labelled(statuses[0], STATUS_LABEL), updated, extra)
+    return row(node_text(names[0]), status, updated, extra)
 
 
 def _closing_list(block: Node, day: str, zone: str | None) -> tuple[list[ParsedRow], int]:

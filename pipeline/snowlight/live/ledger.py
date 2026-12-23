@@ -15,8 +15,10 @@ field or, on any other list, the row-scoped stamp's text (``updated_scope == "ro
 page-scoped stamp, HTTP Last-Modified and the fetch time are never part of a key or a date
 (D2), so a page whose stamp changes on every read keeps its keys. A row's identity
 (:func:`row_ident`) is the same without the status words and row date: the listing
-the row is about. Two rows of one read with the same key are kept once and counted
-(``duplicate_keys``).
+the row is about. On a list whose rows say which day they are for
+(:data:`~snowlight.live.provenance.BOARD_ROW_DATES`) that day is part of the identity: a
+district's row for Wednesday is not its row for Tuesday in new words. Two rows of one read
+with the same key are kept once and counted (``duplicate_keys``).
 
 Rules (spec 7.2):
 
@@ -197,11 +199,20 @@ def row_key(  # noqa: PLR0913 - the parts of a key
     return hmac.digest(secret, "\x1f".join(parts).encode("utf-8"), "sha256")
 
 
-def row_ident(
-    secret: bytes, source_id: str, name: str, section: str | None, places: Places = ()
+def row_ident(  # noqa: PLR0913 - the parts of an identity
+    secret: bytes,
+    source_id: str,
+    name: str,
+    section: str | None,
+    places: Places = (),
+    *,
+    for_day: str = "",
 ) -> bytes:
-    """The identity of a row: its source, name, section and places, under ``secret``."""
-    parts = ("ident", source_id, norm(name), norm(section or ""), places_text(places))
+    """The identity of a row: its source, name, section and places, and the day it is for when
+    its list says one (``for_day``), under ``secret``."""
+    parts = ["ident", source_id, norm(name), norm(section or ""), places_text(places)]
+    if for_day:
+        parts.append(norm(for_day))
     return hmac.digest(secret, "\x1f".join(parts).encode("utf-8"), "sha256")
 
 
@@ -218,6 +229,9 @@ class SeenRow:
     """The row-scoped stamp (``updated_scope == "row"``), parsed; never a page's."""
     row_date: str = field(default="", repr=False)
     """The row's own date text: a board's row-date field, else its row-scoped stamp's text."""
+    dated: bool = False
+    """Whether :attr:`row_date` is the day the row is for
+    (:data:`~snowlight.live.provenance.BOARD_ROW_DATES`), not when it was posted."""
     page_date: str = field(default="", repr=False)
     """A page-scoped or unmarked stamp's text: never a key or a date (D2), only a bound that
     keeps a self-dated row held when the page says it was last changed a week before
@@ -262,6 +276,7 @@ def seen_row(raw: RawRow, *, variant: str, platform: str, zone: str) -> SeenRow:
         places=stated_places(variant, extra),
         row_stamp=stamp,
         row_date=row_date,
+        dated=platform in BOARD_ROW_DATES and bool(row_date),
         page_date=page_date,
         leaid=leaid if isinstance(leaid, str) else "",
         one_school=platform in BOARD_ROW_DISTRICTS and extra.get("all_schools") is False,
@@ -509,7 +524,14 @@ class Ledger:
 
     def ident(self, source_id: str, row: SeenRow) -> bytes:
         """A row's listing identity in this ledger."""
-        return row_ident(self._secret, source_id, row.name, row.section, row.places)
+        return row_ident(
+            self._secret,
+            source_id,
+            row.name,
+            row.section,
+            row.places,
+            for_day=row.row_date if row.dated else "",
+        )
 
     def close(self) -> None:
         self._db.close()

@@ -860,7 +860,16 @@ def test_eventdelay_list_mode_storm_days() -> None:
         ListingState.POPULATED,
         0,
     )
-    assert [(r.name, r.status, r.updated_text, r.extra["category"]) for r in storm.rows] == [
+    # The status is the widget's own, with the day the closing is filed under behind it.
+    on = " on Wednesday, January 8, 2025"
+    assert {r.status.removesuffix(on) == r.extra["status"] for r in storm.rows} == {True}
+    assert {r.extra["closure_date"] for r in storm.rows} == {"2025-01-08"}
+    shown = [
+        (r.name, r.status.removesuffix(on), r.updated_text, r.extra["category"])
+        for r in storm.rows
+        if r.status.endswith(on)
+    ]
+    assert shown == [
         (
             "Caesar Rodney School District",
             "Asynchronous learning",
@@ -883,6 +892,8 @@ def test_eventdelay_list_mode_storm_days() -> None:
     ]
     capital = storm.rows[1]
     assert capital.extra == {
+        "status": "Asynchronous learning",
+        "closure_date": "2025-01-08",
         "day": "Wednesday, January 8th",
         "category": "Schools",
         "dates": "01-08-2025 through 01-08-2025",
@@ -894,7 +905,11 @@ def test_eventdelay_list_mode_storm_days() -> None:
     )
     sunday = eventdelay.parse((folder / "wdel-list-20250118.html").read_bytes())
     assert [(r.name, r.status, r.extra["day"]) for r in sunday.rows] == [
-        ("DELAWARE MUSEUM OF NATURE AND SCIENCE", "Closed", "Sunday, January 19th")
+        (
+            "DELAWARE MUSEUM OF NATURE AND SCIENCE",
+            "Closed on Sunday, January 19, 2025",
+            "Sunday, January 19th",
+        )
     ]
     for empty in ("wdel-list-20241223.html", "wdel-list-live-20260927.html"):
         listing = eventdelay.parse((folder / empty).read_bytes())

@@ -598,6 +598,26 @@ successor, so one run follows the other all day (about 5 a day), like `predict.y
   part as "Pre-K-12" is, and "PK" inside a word ("PKWY") is not the program. The replay and
   the live guards read the words through one function (`names_part_of_district` in
   `snowlight/replays/build.py`), so both see the same text.
+- **Lists whose rows say their day.** Some lists file each row under the day it is for
+  (`BOARD_ROW_DATES` in `snowlight/live/provenance.py`: the row field that holds it). A row of
+  such a list lights that day alone (`board_date` when its words say another day, or when the
+  field is empty), whenever it went up and however long it stays up:
+  - Its adapter writes the day into the words the status reader gets ("Closed on Tuesday,
+    January 12, 2027"), so a closing put up days ahead or at midday lights too.
+  - It needs no posting time to be read. One whose posting time cannot be bounded (a first read,
+    a list back after more than 36 hours) lights its day as posted at an unknown time: a different
+    word for that school and day is then a conflict, as for a row dated by its own words.
+  - The day is part of the listing's identity, so a district's row for Wednesday is not its row
+    for Tuesday in new words. A row that keeps its day and changes its status is new words, posted
+    since the last read without them: a delay raised to a closing outranks what a TV list said
+    before it.
+  - A row for a day that is over is dropped at the read (`source_read` in
+    `snowlight/live/reads.py`), and a read that holds no other counts as empty, judged from old
+    rows. A list left over from yesterday, or an old copy of one, lights nothing.
+  - WDEL's widget (`eventdelay-wdel`, Delaware) is one since Dec 23, 2026. It shows the coming
+    days with each closing under its own, and until then that day never reached the status reader:
+    "Closed" put up on a Sunday evening for Tuesday lit Monday. A closing whose dates name two
+    days, or not the day it is filed under, or that has none, lights nothing.
 - **State boards.** A state's or a county's own board lights a day only when the row's own date
   says that day (`BOARD_ROW_DATES` in `snowlight/live/provenance.py`), or, on a board with no row
   date, by a row stamp of the last 18 hours. A board registered as a district-level source (one

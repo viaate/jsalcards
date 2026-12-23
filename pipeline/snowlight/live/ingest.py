@@ -121,8 +121,9 @@ class SourceRead:
     stale: bool = False
     """An ``empty`` the reader judged from old rows (its health gives a reason: a list typed
     by hand and not changed for 36 hours, old posts, undated page text, a list last written
-    before the last winter), not a page that says it holds nothing now. The ledger takes it
-    as any empty; only the morning record keeps it apart."""
+    before the last winter; or every row says it is for a day that is over), not a page that
+    says it holds nothing now. The ledger takes it as any empty; only the morning record keeps
+    it apart."""
 
 
 def orphan_station(source_id: str) -> Station:
