@@ -36,8 +36,11 @@ final class LiveSchool: ObservableObject {
     /// (Shell/SchoolStore.swift).
     @Published private(set) var directory = DirectoryWord()
 
-    /// Whether this launch's own first reads have ended: what the map, the game and the other schools go by.
-    /// What leads `model` does not say so, since a page may be told from the phone's copies before they have.
+    /// Whether this launch's first reads of the closings and predictions files have ended: what the other schools'
+    /// rows, cards and pages go by. What leads `model` does not say so, since a page may be told from the
+    /// phone's copies before they have.
+    @Published private(set) var filesSettled: Bool = false
+    /// Whether they have and the school shown waits for nothing else: what the game goes by.
     @Published private(set) var settled: Bool = false
 
     /// What the phone's copies may say of any school (SnowlightCore's KeptPages), for the other schools' rows,
@@ -53,6 +56,8 @@ final class LiveSchool: ObservableObject {
     /// Called at the end of each step, also one that changed nothing the screens are handed: whatever is told by
     /// the clock is then told anew, as `model` was in it (Map/MapFeed.swift).
     var stepped: (() -> Void)?
+    /// The record the app has of a school from elsewhere this launch, for one just made the home school.
+    var had: ((HomeSchool) -> SchoolRecord?)?
 
     private let site: SiteFetcher
     private let live = LiveFetcher()
@@ -82,6 +87,9 @@ final class LiveSchool: ObservableObject {
         if let next = school {
             watchNetwork()
             if next != shown {
+                if let record = had?(next) {
+                    run.handed(record)
+                }
                 open([KeptItem.record(next)] + (hasOpened ? [] : KeptItem.files))
                 hasOpened = true
             }
@@ -108,6 +116,11 @@ final class LiveSchool: ObservableObject {
 
     func erase(_ school: HomeSchool) {
         phone.erase(KeptItem.record(school))
+    }
+
+    /// Whether what is held is still of before a long time away, as at the last step.
+    var isFromBefore: Bool {
+        run.isFromBefore
     }
 
     /// How long the closings file held has been held, in milliseconds, as My School's update line counts it.
@@ -201,6 +214,9 @@ final class LiveSchool: ObservableObject {
         }
         if record != run.record {
             record = run.record
+        }
+        if filesSettled != run.filesSettled {
+            filesSettled = run.filesSettled
         }
         if settled != run.settled {
             settled = run.settled

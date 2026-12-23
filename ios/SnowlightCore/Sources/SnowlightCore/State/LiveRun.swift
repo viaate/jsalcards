@@ -294,9 +294,14 @@ public struct LiveRun {
         return recordHeld
     }
 
-    /// Whether this launch's own first reads have ended, as at the last step: the page they alone give no longer
-    /// waits. The map, the game and the other schools go by this and not by what leads My School, which may
-    /// be told from the phone's copies while the reads are still on their way. False with no school.
+    /// Whether this launch's first reads of the closings and predictions files have ended, as at the last step:
+    /// what every other school's row, card and page goes by, whatever is still on its way for the home school.
+    /// Not what leads My School, which may be told from the phone's copies while the reads are still on their
+    /// way. False with no school.
+    public private(set) var filesSettled: Bool = false
+
+    /// Whether they have, and the page they alone give of the school shown no longer waits for anything: what
+    /// the game goes by, which is that school's. False with no school.
     public private(set) var settled: Bool = false
 
     /// What the phone's copies may say of any school, as at the last step (State/KeptPages.swift); nil once the
@@ -306,6 +311,12 @@ public struct LiveRun {
     /// Whether the chances of the predictions file held are over, as at the last step (`LiveHold.chanceIsOver`):
     /// what the other schools' rows, cards and pages go by too.
     public private(set) var chanceIsOver: Bool = false
+
+    /// Whether a file held is of before a long time away, its first read since not ended: nothing held then says that
+    /// nothing is on file, of the school shown (`shown`) or of any other (State/FilesFromBefore.swift).
+    public var isFromBefore: Bool {
+        return !heldFromBefore.isEmpty
+    }
 
     /// How long the closings file held has been held, in milliseconds, from when the phone first had it: what My
     /// School's update line goes by. 0 with none.
@@ -393,11 +404,18 @@ public struct LiveRun {
     public mutating func opened(_ item: KeptItem, _ brought: KeptBrought?, at now: LiveMoment) -> Bool {
         opening[item] = nil
         guard let found = brought, found.copy.item == item else {
+            if isHanded, let shown = school, item == KeptItem.record(shown) {
+                // The phone has no copy of it: its shard is read once more, for the bytes one is made of.
+                recordRenews = true
+            }
             return false
         }
         switch (item, found.what) {
         case (.record(let of), .record(let record)):
             guard of == school, recordHeld == nil, !gone else {
+                if of == school, isHanded {
+                    recordRenews = KeptRules.renews(held: found.copy.held, now: now.wall)
+                }
                 return false
             }
             recordHeld = record
@@ -416,6 +434,24 @@ public struct LiveRun {
         default:
             return false
         }
+    }
+
+    /// The record of the school just shown, which the app has from elsewhere: its page was open, or its row or
+    /// card seen (State/RecordRun.swift). It takes the place a copy of the phone's would, so the school keeps
+    /// its name and its day as it is made the home school. As a copy, it is no word of the directory's.
+    public mutating func handed(_ record: SchoolRecord) {
+        guard record.id == school?.id, recordHeld == nil, !gone else {
+            return
+        }
+        recordHeld = record
+        recordIsKept = true
+        listIsWanted = list == nil && index == nil
+        lookForEdition()
+    }
+
+    /// Whether the record held is one that was handed on, or the phone's copy: no read of this run has brought it.
+    private var isHanded: Bool {
+        return recordHeld != nil && recordIsKept
     }
 
     /// The copy to keep of what a read brought, once `ended` has heard of it; nil for nothing to keep.
@@ -997,24 +1033,27 @@ public struct LiveRun {
     /// What My School shows at `now`.
     private mutating func shown(at now: LiveMoment, zone: Data) -> MySchoolModel? {
         settled = false
+        filesSettled = false
         keptPages = nil
         chanceIsOver = hold.chanceIsOver(at: now)
         guard school != nil else {
             return nil
         }
         hold.giveUp(at: now)
+        filesSettled = hold.settled(at: now)
         copyTurn = nil
         // Heard with no record of this school too: another school's may be on the phone.
         copies.listen(ended: closingsAnswered, began: hold.firstBegan[.closings], at: now)
         keptPages = KeptPages(hold, copies, at: now)
         guard let record = recordHeld else {
             // Nothing can be said of a school whose record is not had.
-            settled = recordTried && hold.settled(at: now)
+            settled = recordTried && filesSettled
             return waitingModel(nil, settled: settled)
         }
         let viewer = String(data: zone, encoding: .utf8).flatMap { MySchoolInput.viewerClock(phone: $0) }
         let own = ownPage(record, viewerZone: viewer, at: now)
-        settled = own.lead != MySchoolModel.Lead.loading
+        // A status posted for the day leads before the predictions file has come: the game still waits for it.
+        settled = filesSettled && own.lead != MySchoolModel.Lead.loading
         let told = keptPages?.said(of: record, viewerZone: viewer, at: now)
         copyTurn = told?.turn
         return told?.page ?? own

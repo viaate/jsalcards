@@ -208,7 +208,7 @@ Each rule is held by a script, a test or the compiler, named beside it.
    the device's zone by mistake gives right answers. Each `swift test` step sets `TZ` and
    `SNOWLIGHT_EXPECT_ZONE` to the same odd zone (`workflow.zone`); no test may be skipped
    or kept from a platform (`tests.skip`); the count of tests in the source is the number
-   in `tools/test-count.txt` (`tests.count`, 567 today: 566 of XCTest's and one of Swift
+   in `tools/test-count.txt` (`tests.count`, 571 today: 570 of XCTest's and one of Swift
    Testing's, which `swift test` runs after them and which is written `@Test func test...()`,
    with no trait, so that it is counted and never left out; the UI tests have a count of their
    own, `tools/ui-test-count.txt`, 35 today, since they run on the `ui` job only). A test asks
@@ -2023,7 +2023,9 @@ the shapes of what is coming, and the closings file alone can then say "Closed":
 the shard are not asked for. A live file of another directory has the record read again, as before. So
 has a record had for a week, the age at which the site's own worker lets its directory go, since the names
 the site shows can change with its code. The network is asked for the record once the phone has said that it has none, or
-has said nothing for 2 s. A copy is no word of the directory's: it does not bring back a school marked "No longer
+has said nothing for 2 s. A school made the home school whose record the app has already, its page being open or its row seen,
+keeps its name and its day: that record is handed on (`LiveRun.handed`), and its shard is read once more where the
+phone has no copy of it. A copy is no word of the directory's: it does not bring back a school marked "No longer
 listed", and the record of a school the directory is found not to have is deleted. So is one whose
 school is taken off the list. A saved school marked "No longer listed" is looked for at each launch all the same: where the record
 shown is a copy, the list read once a launch then leads on to the index, 7 KB that nobody without such a school reads. Where the record is had and the data cannot be reached, the line that says
@@ -2052,8 +2054,9 @@ could do, so:
   host that lags.
 - A copy speaks of a school's day alone, on My School and in the other schools' rows, cards and pages, where its
   age is part of what they say ("Every saved school's day" below). The map, the game and the look for a new
-  directory are handed only what this launch read, and whether its own first reads have ended (`settled`, in
-  `State/LiveRun.swift` and `Net/LiveSchool.swift`). What leads My School does not tell them that: a chance from a copy may
+  directory are handed only what this launch read, and whether its own first reads have ended: the other schools by the
+  two files alone (`filesSettled`, in `State/LiveRun.swift` and `Net/LiveSchool.swift`), the game, which is the home
+  school's, once that school waits for nothing else either (`settled`). What leads My School does not tell them that: a chance from a copy may
   stand there while both reads are on their way.
 - A copy that cannot be written takes the old one with it.
 
@@ -2331,10 +2334,17 @@ beside the panel would be read as the other school's, and a fold can cover the s
 - **What is not known is not said.** Until a school's record is had, and before the first reads of the
   live files have ended, a row has its name and its town. That nothing is on file is said only once both
   live files have been read since the app was opened or came back after twenty minutes or more, or both
-  reads have had their time: a home school that is closed is shown before the predictions file has come,
+  reads have had their time, and never while the live run itself holds a file for one of before
+  (`LiveRun.isFromBefore`): a home school that is closed is shown before the predictions file has come,
   and another child's school may have a chance in it. What is posted is said at once. A closings file of
   another edition of the directory than the school's record says nothing of it. Where a record cannot be
-  reached, the row says that the data cannot; a school no longer listed says so.
+  reached, the row says that the data cannot; a school no longer listed says so, until a directory has it again:
+  that comes of the look for it at each launch, of a person opening its page, or of that page left open as
+  the directory changes (`RecordRun.isFound`).
+- The rows, the open page and the open card are made again at each step of the live run, at most a minute
+  apart, as My School is, and publish only what differs: with the phone's clock set anew while the app is in
+  front, a wait for midnight or 3:30 PM would end at the wrong moment. The lights, which cost more, are then
+  made again where the clock was moved by a minute or more (`LiveMoment.isSetAnew`).
 - *What it reads*: for each school besides the home school the details' index, read once for all of
   them, and the shard of 256 schools it is in, about 22 KB; one shard serves every school in it, and a
   record had is read no more in that run of the app but for a new edition of the directory. At most four

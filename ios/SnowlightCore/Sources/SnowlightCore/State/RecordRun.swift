@@ -125,6 +125,9 @@ public struct RecordRun: Sendable {
     /// The schools a person asked for again, and those of them the directory has.
     private var askedFor: Set<String> = []
     private var found: Set<String> = []
+    /// The schools this run has found missing, until a shard brings one of them again: that is then handed on as for
+    /// one asked for.
+    private var missed: Set<String> = []
     /// The directories the live files held are of.
     private var live: [DirectoryStamp] = []
     private var inFront = false
@@ -197,8 +200,9 @@ public struct RecordRun: Sendable {
         return held[school.id].map { looked && isStale($0) } ?? (failed && opening[school.id] == nil)
     }
 
-    /// Whether a person asked for a school that was no longer listed, and the directory has it: true until
-    /// that is handed on (`told`), or a live file is of another directory.
+    /// Whether the directory has a school that was no longer listed, one a person asked for or one it did not
+    /// have when it was read before: true until that is handed on (`told`), or a live file is of another
+    /// directory.
     public func isFound(_ school: HomeSchool) -> Bool {
         return found.contains(school.id)
     }
@@ -487,7 +491,9 @@ public struct RecordRun: Sendable {
                 if saved.contains(record.id) {
                     onPhone.insert(record.id)
                 }
-                if askedFor.remove(record.id) != nil {
+                let wasAskedFor = askedFor.remove(record.id) != nil
+                let wasMissed = missed.remove(record.id) != nil
+                if wasAskedFor || wasMissed {
                     found.insert(record.id)
                 }
             }
@@ -522,6 +528,7 @@ public struct RecordRun: Sendable {
             }
             askedFor.remove(id)
             found.remove(id)
+            missed.insert(id)
         }
     }
 

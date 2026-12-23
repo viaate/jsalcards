@@ -181,6 +181,82 @@ final class KeptPagesTests: XCTestCase {
         XCTAssertEqual(try row(world, try record()).dropFirst().first, "Closed today")
     }
 
+    /// Whether the first reads have ended is the files' own word for every other school. A home school posted
+    /// closed does not say so while the predictions file is still on its way, and a new home school whose record is
+    /// still to come takes nothing back.
+    func testTheOtherSchoolsGoByTheFilesAlone() throws {
+        let record = try self.record()
+        let world = try fixtures.closedWorld()
+        world.replies["closings"] = Reply(says: .file(closings("2027-01-12T11:50:00Z", [1])))
+        world.replies["predictions"] = Reply(after: 30_000, says: .file(try chances("2027-01-12T11:50:00Z")))
+        world.show(home)
+        world.run.front(true)
+        world.run(until: 29_000)
+        XCTAssertEqual(world.step.model?.posted?.status, .closed)
+        XCTAssertEqual(try row(world, record), ["Synthetic Elementary School A"])
+        XCTAssertEqual(try page(world, record).lead, .loading)
+        world.run(until: 31_000)
+        let told = try row(world, record)
+        XCTAssertTrue(told.dropFirst().first?.hasSuffix("%") ?? false, "\(told)")
+        for name in ["list", "index", "shard 000000000003"] {
+            world.replies[name] = Reply(says: .never)
+        }
+        world.show(HomeSchool(id: "000000000003"))
+        world.watch = { world in
+            XCTAssertEqual(try? self.row(world, record), told, "\(world.now)")
+        }
+        world.run(until: 40_000)
+        XCTAssertEqual(world.step.model?.lead, .loading)
+        XCTAssertFalse(world.run.settled)
+        XCTAssertEqual(try page(world, record).lead, .chance)
+    }
+
+    /// Back after a night with the files of the evening: a home school posted closed is shown at once, and of the
+    /// other nothing is said until both first reads since have ended, also where the evening's last file was
+    /// told of only now, so that it looks newer than what was held.
+    func testLastNightsFilesDoNotSayThatNothingIsOnFile() throws {
+        let record = try self.record()
+        let world = try fixtures.closedWorld()
+        world.replies["closings"] = Reply(says: .file(closings("2027-01-12T11:50:00Z", [1])))
+        world.replies["predictions"] = Reply(says: .file(try chances("2027-01-12T11:50:00Z")))
+        world.show(home)
+        world.run.front(true)
+        world.run(until: 5_000)
+        var before = FilesFromBefore()
+        before.front(true, at: LiveMoment(wall: world.moment.wall - 5_000, monotonic: 0))
+        world.run.front(false)
+        world.look()
+        before.front(false, at: world.moment)
+        world.sleep(2 * 3_600_000, forward: true)
+        world.replies["closings"] = Reply(after: 3_000, says: .file(closings("2027-01-12T13:52:00Z", [1])))
+        world.replies["predictions"] = Reply(after: 9_000, says: .unchanged)
+        world.run.front(true)
+        world.look()
+        before.front(true, at: world.moment)
+        before.hold(closings: world.run.closings, predictions: world.run.predictions)
+        XCTAssertEqual(before.untilSaid(at: world.moment), 0, "by themselves the files look new")
+        let back = world.now
+        func says() throws -> [String] {
+            let files = MapCardInput(
+                closings: world.run.closings, predictions: world.run.predictions, zone: world.zone, now: world.moment.wall, settled: world.run.filesSettled,
+                saysNothing: before.saysNothing(isFromBefore: world.run.isFromBefore, at: world.moment), chanceIsOver: world.run.chanceIsOver
+            )
+            let days = try XCTUnwrap(savedDays(saved, records: [other: record], isOut: { _ in false }, files))
+            return shownTexts(in: try XCTUnwrap(days.others.first)).map { $0.drawnString }
+        }
+        XCTAssertTrue(world.run.filesSettled)
+        XCTAssertTrue(world.run.isFromBefore)
+        XCTAssertEqual(world.step.model?.posted?.status, .closed)
+        XCTAssertEqual(try says(), ["Synthetic Elementary School A"])
+        // One of the two is no answer for both.
+        world.run(until: back + 8_900)
+        XCTAssertEqual(world.run.closings?.generatedAt, "2027-01-12T13:52:00Z")
+        XCTAssertEqual(try says(), ["Synthetic Elementary School A"])
+        world.run(until: back + 9_100)
+        XCTAssertFalse(world.run.isFromBefore)
+        XCTAssertEqual(try says().last, "No closing or delay on file")
+    }
+
     /// A copy of another directory than the record's says nothing of the school.
     func testAnotherDirectory() throws {
         let world = try launch(try phone(closings: closings("2027-01-12T11:50:00Z", [0, 1])))
@@ -199,7 +275,7 @@ extension LiveRunTests.World {
             isNothing = true
         }
         let files = MapCardInput(
-            closings: run.closings, predictions: run.predictions, zone: zone, now: moment.wall, settled: run.settled, saysNothing: isNothing,
+            closings: run.closings, predictions: run.predictions, zone: zone, now: moment.wall, settled: run.filesSettled, saysNothing: isNothing,
             kept: run.keptPages, forward: moment.monotonic, chanceIsOver: run.chanceIsOver
         )
         return SchoolPageInput(files: files, season: run.season, online: online, heldMs: run.closingsHeld(at: moment))

@@ -209,9 +209,13 @@ final class LiveRunTests: XCTestCase {
             return asked.filter { $0.name == name }.map { $0.at }
         }
 
-        /// Shows a school as the kit does, the phone's copies of it read first.
-        func show(_ school: HomeSchool?) {
+        /// Shows a school as the kit does, with the record the app has of it from elsewhere, if any, and the phone's
+        /// copies of it read first.
+        func show(_ school: HomeSchool?, handed: SchoolRecord? = nil) {
             run.show(school)
+            if let record = handed {
+                run.handed(record)
+            }
             if let next = school, next != shown, let phone = phone {
                 let items = LiveRunTests.kept(next, isFirst: shown == nil)
                 run.opens(items, at: moment)

@@ -226,6 +226,53 @@ final class KeptRunTests: XCTestCase {
         XCTAssertEqual(asked(world).filter { $0.hasPrefix("list") || $0.hasPrefix("index") }, ["list", "index"])
     }
 
+    /// Home changed to a school the app has the record of, its page being open or its row seen, but the phone has no copy:
+    /// its name and its day stand at once, by the record handed on, and its shard is read once more, for the copy.
+    /// With no network from then on it stays as it is.
+    func testHomeChangedToASchoolWhoseRecordTheAppHas() throws {
+        let next = try school("000000000001")
+        let record = try XCTUnwrap(try XCTUnwrap(parseShard(JSONValue.read(fixtures.shard()))).record(of: next.id))
+        for hasNetwork in [true, false] {
+            let phone = try usedPhone()
+            let world = try launch(phone, later: 60_000)
+            world.replies["closings"] = Reply(says: .file(closings("2027-01-12T11:55:30Z", [closed("2027-01-12", 0)])))
+            world.run(until: 1_000)
+            let before = asked(world).count
+            if !hasNetwork {
+                world.replies = [:]
+            }
+            world.show(next, handed: record)
+            world.look()
+            XCTAssertEqual(name(world), "Synthetic Elementary School A")
+            XCTAssertEqual(world.step.model?.posted?.status, .closed)
+            XCTAssertEqual(world.run.directory, DirectoryWord(), "a record handed on is no word of the directory's")
+            world.run(until: 30_000)
+            XCTAssertEqual(name(world), "Synthetic Elementary School A")
+            XCTAssertEqual(world.step.model?.posted?.status, .closed)
+            XCTAssertEqual(asked(world).dropFirst(before).contains("shard " + next.id), hasNetwork)
+            XCTAssertEqual(phone.files[.record(next)] != nil, hasNetwork)
+            XCTAssertEqual(world.times("shard " + next.id).count, hasNetwork ? 1 : 0)
+        }
+        // One of another school is not taken, nor one of a school whose copy the phone gave first.
+        let phone = try usedPhone()
+        let world = try launch(phone, later: 60_000)
+        world.run.handed(record)
+        world.look()
+        XCTAssertNil(name(world))
+        world.run(until: 1_000)
+        world.run.handed(record)
+        XCTAssertEqual(name(world), "Synthetic Middle School B")
+        // Where the phone has a copy that is not old, nothing is read again.
+        try launch(phone, later: 60_000, next.id).run(until: 1_000)
+        XCTAssertNotNil(phone.files[.record(next)])
+        let kept = try launch(phone, later: 120_000)
+        kept.run(until: 1_000)
+        kept.show(next, handed: record)
+        kept.run(until: 60_000)
+        XCTAssertEqual(name(kept), "Synthetic Elementary School A")
+        XCTAssertEqual(kept.times("shard " + next.id).count, 0)
+    }
+
     /// A saved school the directory had lost is looked for at each launch, as with nothing kept: the look that
     /// failed before is made again, though the record of the school shown is the phone's own copy. Where none
     /// is lost, or the only one is the school shown, the index is not read.
@@ -850,12 +897,20 @@ final class KeptRunTests: XCTestCase {
         XCTAssertEqual(none.step.model?.lead, .chance)
         XCTAssertTrue(none.run.settled)
         XCTAssertEqual(try game(none).line, AppWords.cantReach)
-        // A status posted for the day waits for nothing of the chance, here as on the page.
+        // A status posted for the day waits for nothing of the chance on the page. The game does: it would say that
+        // the next pick shows up the day before, and ask for one as the chance's file comes.
         let posted = try chanceLaunch(try chancePhone(), later: 60_000)
         posted.replies["closings"] = Reply(says: .file(closings("2027-01-12T11:55:30Z", [closed("2027-01-12")])))
         posted.replies["predictions"] = Reply(says: .never)
         posted.run(until: 5_000)
-        XCTAssertTrue(posted.run.settled)
+        XCTAssertEqual(posted.step.model?.posted?.status, .closed)
+        XCTAssertFalse(posted.run.settled)
+        XCTAssertFalse(posted.run.filesSettled)
+        XCTAssertNil(try game(posted).line)
+        posted.run(until: 61_000)
+        XCTAssertTrue(posted.run.settled, "the read is given up after its minute")
+        XCTAssertTrue(posted.run.filesSettled)
+        XCTAssertNotNil(try game(posted).line)
         // With no record yet, or no school, no first reads have ended.
         let empty = try chanceLaunch(LiveRunTests.Phone())
         empty.replies["list"] = Reply(says: .never)

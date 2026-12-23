@@ -101,6 +101,9 @@ final class MapFeed: ObservableObject {
                 self?.hear()
             }
         }
+        school.had = { [weak self] one in
+            self?.records.run.record(of: one)
+        }
         serveCards()
         serveDays()
         records.start(site: site)
@@ -381,9 +384,9 @@ final class MapFeed: ObservableObject {
             return Said(settled: closings != nil, nothing: false)
         }
         guard case .nothing = shown.lead else {
-            return Said(settled: reads.settled, nothing: false)
+            return Said(settled: reads.filesSettled, nothing: false)
         }
-        return Said(settled: reads.settled, nothing: true)
+        return Said(settled: reads.filesSettled, nothing: true)
     }
 
     private func files() -> SchoolPageInput {
@@ -394,7 +397,7 @@ final class MapFeed: ObservableObject {
             zone: DeviceClock.zone(),
             now: DeviceClock.wall(),
             settled: said.settled,
-            saysNothing: said.nothing || before.untilSaid(at: MapFeed.moment()) == 0,
+            saysNothing: said.nothing || before.saysNothing(isFromBefore: school?.isFromBefore ?? false, at: MapFeed.moment()),
             kept: kept,
             forward: DeviceClock.forward(),
             chanceIsOver: chanceIsOver

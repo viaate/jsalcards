@@ -122,8 +122,14 @@ public struct RootedRun {
         return run.record
     }
 
-    /// Whether this launch's own first reads have ended, whatever the phone's copies say meanwhile
-    /// (`LiveRun.settled`).
+    /// Whether this launch's first reads of the closings and predictions files have ended, for every school but the
+    /// one shown (`LiveRun.filesSettled`).
+    public var filesSettled: Bool {
+        return run.filesSettled
+    }
+
+    /// Whether they have and the school shown waits for nothing else, whatever the phone's copies say meanwhile, for
+    /// the game (`LiveRun.settled`).
     public var settled: Bool {
         return run.settled
     }
@@ -136,6 +142,11 @@ public struct RootedRun {
     /// Whether the chances of the predictions file held are over (`LiveRun.chanceIsOver`).
     public var chanceIsOver: Bool {
         return run.chanceIsOver
+    }
+
+    /// Whether a file held is of before a long time away, its first read since not ended (`LiveRun.isFromBefore`).
+    public var isFromBefore: Bool {
+        return run.isFromBefore
     }
 
     /// How long the closings file held has been held (`LiveRun.closingsHeld`).
@@ -159,6 +170,11 @@ public struct RootedRun {
     public mutating func show(_ next: HomeSchool?) {
         run.show(next)
         hasSchool = next != nil
+    }
+
+    /// The record of the school just shown, had from elsewhere (`LiveRun.handed`).
+    public mutating func handed(_ record: SchoolRecord) {
+        run.handed(record)
     }
 
     /// The saved schools an earlier directory had lost, to look for in the next one read.

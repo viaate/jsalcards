@@ -8,7 +8,9 @@
 // school that is closed is shown before the predictions file has come, by far the larger, and until it has,
 // the others may have a chance still on its way. Here the same is known from the outside: both files are
 // newer than those held as the app was opened or came back, or so long has passed in front that both
-// first reads have ended, with an answer or without.
+// first reads have ended, with an answer or without. The run's own word stands beside it (`saysNothing`): a file
+// that came just as the app was put away can be told of only as it is back, newer than those held and of last night
+// all the same.
 
 public struct FilesFromBefore: Equatable, Sendable {
     /// The longest a first read of either file takes, in milliseconds, with the one that follows a read
@@ -47,6 +49,12 @@ public struct FilesFromBefore: Equatable, Sendable {
     /// The files now held.
     public mutating func hold(closings: ClosingsFile?, predictions: PredictionsFile?) {
         made = [closings?.generatedAtMs, predictions?.generatedAtMs]
+    }
+
+    /// Whether what is held may say that nothing is on file. `isFromBefore` is the run's own word that it is of
+    /// before a long time away, with a first read since still to end (`LiveRun.isFromBefore`).
+    public func saysNothing(isFromBefore: Bool, at moment: LiveMoment) -> Bool {
+        return !isFromBefore && untilSaid(at: moment) == 0
     }
 
     /// How long until what is held may say that nothing is on file, in milliseconds; 0 where it may now.

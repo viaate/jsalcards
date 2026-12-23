@@ -20,12 +20,15 @@ final class RecordRunTests: XCTestCase {
     private var clock: Int64 = 0
     /// The addresses asked for, in order, by their last part; "list" and "list anew" for the site's list.
     private var asked: [String] = []
+    /// Whether the directory has the school that is `absent` from it.
+    private var isBack = false
 
     override func setUp() {
         super.setUp()
         run = RecordRun()
         clock = 0
         asked = []
+        isBack = false
     }
 
     private var now: LiveMoment {
@@ -51,7 +54,7 @@ final class RecordRunTests: XCTestCase {
                           "files": ["0.0123456789.json", "1.0123456789.json"]])
         }
         let isFirst = name.hasPrefix("0")
-        let ids = isFirst ? [a.id, b.id] : [c.id]
+        let ids = isFirst ? [a.id, b.id] + (isBack ? [absent.id] : []) : [c.id]
         let rows: [[Any]] = ids.map { id in
             [id, "Synthetic Middle School", 0, 0, "0000001", "Synthetic District One", NSNull(), NSNull(), "GA", NSNull(), NSNull(), "06", "08", NSNull(), NSNull(), [Any]()]
         }
@@ -342,6 +345,34 @@ final class RecordRunTests: XCTestCase {
         run.want([])
         run.live(of: [stamp(RecordRunTests.nextEdition)])
         XCTAssertFalse(run.isFound(a))
+    }
+
+    /// A school this run found missing, still wanted as a later directory brings it again, is said to be found, once:
+    /// its page open over that change shows its day, and the list would go on saying that it is no longer listed.
+    func testAMissingSchoolThatIsBackIsSaidToBeFound() {
+        run.want([absent])
+        run.front(true)
+        drive()
+        XCTAssertTrue(run.isMissing(absent))
+        XCTAssertFalse(run.isFound(absent))
+        isBack = true
+        run.live(of: [stamp(RecordRunTests.nextEdition)])
+        // The first look fails at the shard: the next one says it all the same.
+        drive(RecordRunTests.nextEdition, without: "0.0123456789.json")
+        XCTAssertFalse(run.isFound(absent))
+        clock += 1_000
+        XCTAssertNil(drive(RecordRunTests.nextEdition))
+        XCTAssertFalse(run.isMissing(absent))
+        XCTAssertNotNil(run.record(of: absent))
+        XCTAssertTrue(run.isFound(absent))
+        run.told(absent)
+        XCTAssertFalse(run.isFound(absent))
+        // Lost by a third directory, it is not found by the word of the second.
+        isBack = false
+        run.live(of: [stamp(RecordRunTests.lastEdition)])
+        drive(RecordRunTests.lastEdition)
+        XCTAssertTrue(run.isMissing(absent))
+        XCTAssertFalse(run.isFound(absent))
     }
 
     /// A school asked for while the site serves an older edition than the live files: its record is had in
