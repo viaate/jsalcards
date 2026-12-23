@@ -77,9 +77,19 @@ def _row(item: Node, district: str) -> ParsedRow | None:
     return make_row(district, clip(words, MAX_STATUS), None, extra)
 
 
+def holds_notices(text: str) -> bool:
+    """Whether a page has the notices block (an earlier form of a site that moved)."""
+    return "view-notices" in text and HTMLParser(text).css_first(VIEW) is not None
+
+
 def parse(body: bytes) -> Listing:
     """Read Northside ISD's homepage: the notices block's rows."""
-    tree = HTMLParser(html_text(body))
+    return parse_text(html_text(body))
+
+
+def parse_text(text: str) -> Listing:
+    """:func:`parse` of a page's text."""
+    tree = HTMLParser(text)
     view = tree.css_first(VIEW)
     if view is None:
         raise ShapeError("no notices view (div.view-notices): not Northside ISD's homepage")

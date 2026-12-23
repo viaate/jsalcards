@@ -9,10 +9,10 @@ built in a few tests are synthetic and say so.
 
 import pytest
 
-from snowlight.sources.stations import gate_fixtures, nisd, notices
+from snowlight.sources.stations import apptegy, archive, gate_fixtures, nisd, notices
 from snowlight.sources.stations.gap_markup import document
 from snowlight.sources.stations.model import MAX_STATUS, ListingState, ReadMode, ShapeError
-from snowlight.sources.stations.registry import load_registry
+from snowlight.sources.stations.registry import StationStatus, load_registry
 
 FOLDER = gate_fixtures.DEFAULT_FOLDER
 ENTRIES = {e.file: e for e in gate_fixtures.load_entries(FOLDER) if e.source_id.startswith("nisd")}
@@ -73,6 +73,15 @@ def test_the_live_homepage_holds_an_empty_view() -> None:
     assert (listing.state, listing.rows, listing.skipped_rows) == (ListingState.EMPTY, (), 0)
 
 
+def test_the_captures_from_before_the_move_read_the_same_as_an_apptegy_sites() -> None:
+    """The archive's captures of the homepage belong to the source that reads it now."""
+    index = archive.station_index(load_registry())
+    assert index[archive.url_key("https://www.nisd.net/")].id == "apptegy-northside-tx"
+    for name in ENTRIES:
+        assert apptegy.parse(_body(name)) == nisd.parse(_body(name))
+    assert not nisd.holds_notices("<p>the view-notices of another page</p>")
+
+
 def _synthetic(rows: str, title: str = "Synthetic ISD | Home") -> bytes:
     view = f'<div class="view view-notices"><div class="view-content">{rows}</div></div>'
     return f"<html><head><title>{title}</title></head><body>{view}</body></html>".encode()
@@ -105,9 +114,14 @@ def test_the_registry_entry() -> None:
     assert station.leaids == ("4833120",)
     assert station.counties is not None
     assert station.counties.fips == ("48029",)
-    assert station.page_url == "https://www.nisd.net/"
-    assert station.robots
-    assert all(check.allowed for check in station.robots)
+    # the district moved its site to Apptegy: this source is retired, that one reads it
+    assert station.status is StationStatus.NO_ENDPOINT
+    moved = registry.stations["apptegy-northside-tx"]
+    assert moved.status is StationStatus.ACTIVE
+    assert (moved.leaids, moved.counties and moved.counties.fips) == (("4833120",), ("48029",))
+    assert moved.page_url == "https://www.nisd.net/"
+    assert moved.robots
+    assert all(check.allowed for check in moved.robots)
     assert registry.platforms["nisd"].terms.pollable
     assert "nisd" in notices.GENERAL_CHANNEL_ADAPTERS
     assert nisd.VARIANT in notices.ORG_NAMED_VARIANTS

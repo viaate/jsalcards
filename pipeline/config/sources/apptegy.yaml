@@ -5831,3 +5831,82 @@ stations:
     disallowed_agents: []
     sha256: 43fe06c8a24bcc38d15e8b172684f2f1790d7c505a040b717f092155fd25fd08
   leaids: ['2804650']
+- id: apptegy-northside-tx
+  platform: apptegy
+  call_sign: NISD
+  name: Northside ISD (homepage alert banner)
+  market: San Antonio (Bexar County, TX)
+  dma: null
+  states: [TX]
+  counties:
+    basis: district
+    source: 'NCES CCD 2024-25 school directory (pipeline/out/internal/directory/schools.parquet): the
+      counties of the 127 schools of apptegy-northside-tx''s district, NORTHSIDE ISD (LEAID 4833120).
+      The NCES CCD 2024-25 LEA directory lists http://www.nisd.net for the district.'
+    fips: ['48029']
+  page_url: https://www.nisd.net/
+  data_url: null
+  export_url: null
+  archive_urls:
+  - https://www.nisd.net/
+  poll_minutes: null
+  status: active
+  evidence: 'First-hand check for piece SOURCE-ALERT, 2026-12-22. The district''s site moved: https://www.nisd.net/
+    was a Drupal site of the district''s own (read as nisd-northside-tx until it moved, about 2026-12-06),
+    and is an Apptegy (Thrillshare) site now. Live read of https://www.nisd.net/ (HTTP 200, 1,476,951
+    bytes, SHA-256 afa3de8f6212ad44..., read 2026-12-22T23:56:16Z with the repository''s User-Agent; robots.txt
+    https://www.nisd.net/: allowed (Allow: /)): apptegy-nuxt-state, empty, 0 row(s): no banner is shown.
+    The site''s own name for itself: ''Northside ISD''. Captures from before the move are read in their
+    own form (nisd-notices); the earlier source is retired.'
+  list_files: []
+  page_check: null
+  robots:
+  - url: https://www.nisd.net/
+    checked_at: '2026-12-22T23:56:30Z'
+    state: parsed
+    allowed: true
+    rule: 'Allow: /'
+    crawl_delay: null
+    disallowed_agents: []
+    sha256: 43fe06c8a24bcc38d15e8b172684f2f1790d7c505a040b717f092155fd25fd08
+  leaids: ['4833120']
+- id: apptegy-desoto-fl
+  platform: apptegy
+  call_sign: DCSB
+  name: School District of DeSoto County (homepage alert banner)
+  market: Arcadia (DeSoto County, FL)
+  dma: null
+  states: [FL]
+  counties:
+    basis: district
+    source: 'NCES CCD 2024-25 school directory (pipeline/out/internal/directory/schools.parquet): the
+      counties of the 7 schools of apptegy-desoto-fl''s district, DESOTO (LEAID 1200420). The LEAIDs are
+      those the NCES CCD 2024-25 LEA directory (https://nces.ed.gov/ccd/Data/zip/ccd_lea_029_2425_w_1a_073025.zip,
+      SHA-256 2745169e4bc7cd53…, read 2026-09-27) lists with this website (desotoschools.com).'
+    fips: ['12027']
+  page_url: https://www.desotoschools.com/
+  data_url: null
+  export_url: null
+  archive_urls:
+  - https://www.desotoschools.com/
+  poll_minutes: null
+  status: active
+  evidence: 'First-hand check for piece SOURCE-ALERT, 2026-12-22. The district''s site moved: https://www.desotoschools.com/
+    was a Finalsite site (read as finalsite-desoto-fl until it moved, between 2026-10-31 and 2026-11-02),
+    and is an Apptegy (Thrillshare) site now. Live read of https://www.desotoschools.com/ (HTTP 200, 1,373,282
+    bytes, SHA-256 50e4c74f878c1824..., read 2026-12-22T23:56:11Z with the repository''s User-Agent; robots.txt
+    https://www.desotoschools.com/: allowed (Allow: /)): apptegy-nuxt-state, empty, 0 row(s): no banner
+    is shown. The site''s own name for itself: ''The School District of DeSoto County''. Captures from
+    before the move are read in their own form (finalsite-homepage); the earlier source is retired.'
+  list_files: []
+  page_check: null
+  robots:
+  - url: https://www.desotoschools.com/
+    checked_at: '2026-12-22T23:56:30Z'
+    state: parsed
+    allowed: true
+    rule: 'Allow: /'
+    crawl_delay: null
+    disallowed_agents: []
+    sha256: 43fe06c8a24bcc38d15e8b172684f2f1790d7c505a040b717f092155fd25fd08
+  leaids: ['1200420']

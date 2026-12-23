@@ -251,6 +251,21 @@ next gate run (85.9% / 86.5% by the figures of "Idaho rests on KMVT" below, unde
 until a list for Twin Falls is read again. The Gray export was no list for Twin Falls any more: no page of the
 station loads it, so nothing the station shows its viewers is known to reach it.
 
+**Two district sites that moved, 2026-12-22** (piece SOURCE-ALERT). The live reads of Northside ISD (San
+Antonio, 127 schools) had failed since about 2026-12-06 and those of DeSoto County (Florida, 7 schools) since
+2026-10-31 to 2026-11-02: both districts moved their homepages to Apptegy at the same address. Each homepage
+was read with the pipeline's own client at 22:04 UTC (the old source) and at 23:56 UTC (the new one);
+robots.txt, read at 23:56:30 UTC, allows every path on both.
+
+| Source | Retired for | What the homepage is now | Read |
+|---|---|---|---|
+| `nisd-northside-tx` | `apptegy-northside-tx` | no notices view (`div.view-notices`); Apptegy's page state | `apptegy-nuxt-state`, empty, 0 rows |
+| `finalsite-desoto-fl` | `apptegy-desoto-fl` | no `data-pageid`, no page pops; Apptegy's page state | `apptegy-nuxt-state`, empty, 0 rows |
+
+Neither is queued: the district's own alert channel is read again. The homepages' earlier captures map to the new
+sources and are read in their own forms (`nisd-notices`, `finalsite-homepage`), as before.
+No new count of coverage was made.
+
 
 ## Critics' second round (s4, 2026-10-13 evening)
 

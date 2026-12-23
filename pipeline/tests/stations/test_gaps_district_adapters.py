@@ -301,8 +301,9 @@ def test_every_apptegy_station_is_a_district_source() -> None:
     # 5 in the Mobile - Pensacola market (4 in Alabama, Santa Rosa FL) and 10 in the other
     # gap counties (MT, MI, OH, CA) of round 4; and 11 in Utah, 6 in the San Antonio market and
     # 5 in the Erie market added by the coverage gate (s4), and West Tallahatchie (MS), found by
-    # the gate's round 5 at its new site
-    assert len(stations) == 158
+    # the gate's round 5 at its new site, and Northside (TX) and DeSoto County (FL), which moved
+    # to Apptegy in the autumn of 2026
+    assert len(stations) == 160
     for station in stations:
         # One district, or a Montana town's elementary and high school districts, which
         # the NCES LEA directory lists with the same website.
@@ -460,12 +461,13 @@ def test_other_page_pop_answers_are_refused(body: bytes, message: str) -> None:
 
 
 def test_every_finalsite_station_reads_its_homepages_page_pops() -> None:
-    stations = [s for s in load_registry().stations.values() if s.platform == "finalsite"]
+    stations = [s for s in load_registry().active() if s.platform == "finalsite"]
     # 30, 29 in South Texas and Clark County (ID) of round 3, and 8 in Alabama and 14 in the
     # other gap counties (MT, OH, MS, CA) of round 4; and 3 in Utah, 3 in the San Antonio
     # market and Conneaut (PA) added by the coverage gate (s4), and Goshen County #1 (WY), which
-    # the gate's round 5 found to be a Finalsite site (taken for Google Sites in round 2)
-    assert len(stations) == 90
+    # the gate's round 5 found to be a Finalsite site (taken for Google Sites in round 2); less
+    # DeSoto County (FL), whose site moved to Apptegy
+    assert len(stations) == 89
     for station in stations:
         assert station.page_url is not None
         # Read through the homepage (round 5): no data URL, so the poller reads the page

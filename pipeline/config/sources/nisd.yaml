@@ -49,19 +49,24 @@ stations:
       counties of the 127 schools of nisd-northside-tx''s district, NORTHSIDE ISD (LEAID 4833120). The
       NCES CCD 2024-25 LEA directory lists http://www.nisd.net for the district.'
     fips: ['48029']
-  page_url: https://www.nisd.net/
+  page_url: null
   data_url: null
   export_url: null
   archive_urls:
   - https://www.nisd.net/
   poll_minutes: null
-  status: active
+  status: no_endpoint
   evidence: 'First-hand check for piece s4, 2026-09-29. Live read of https://www.nisd.net/ 2026-09-29T03:27:44Z
     and again 09:15:04Z: HTTP 200, 62,847 bytes; nisd-notices, empty, 0 row(s): the notices view holds
     no row. Archived captures (run 36547435798): 2025-01-20 23:46 UTC, two notices (classes cancelled
     Tuesday 21 January; the Martin Luther King, Jr. Day closure); 2026-01-25 23:10 UTC, one (all offices
     and schools closed Monday 26 January); 2024-01-15 and 2026-01-26, a holiday and a return to classes;
-    2025-01-21 23:29 UTC, none.'
+    2025-01-21 23:29 UTC, none. Retired 2026-12-22 (piece SOURCE-ALERT): the district moved its site to
+    Apptegy (about 2026-12-06, when the live reads began to fail). The homepage no longer holds the notices
+    view (div.view-notices). https://www.nisd.net/, read once more at 2026-12-22T22:04:43Z, answers HTTP
+    200 with an Apptegy page. The district''s alert channel is read live as apptegy-northside-tx since
+    2026-12-22, whose district is this one''s, so this source is not queued for a re-check; its archive
+    addresses stay, and the homepage''s earlier captures are read there too, in their own form (nisd-notices).'
   list_files: []
   page_check: null
   robots:

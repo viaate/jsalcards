@@ -1771,36 +1771,29 @@ stations:
       are those the NCES CCD 2024-25 LEA directory (https://nces.ed.gov/ccd/Data/zip/ccd_lea_029_2425_w_1a_073025.zip,
       SHA-256 2745169e4bc7cd53…, read 2026-09-27) lists with this website (desotoschools.com).'
     fips: ['12027']
-  page_url: https://www.desotoschools.com/
+  page_url: null
   data_url: null
   export_url: null
   archive_urls:
   - https://www.desotoschools.com/fs/pages/2/page-pops
   - https://www.desotoschools.com/
   poll_minutes: null
-  status: active
+  status: no_endpoint
   evidence: 'First-hand check for piece s4d, 2026-09-27. The homepage https://www.desotoschools.com/ (body
     data-pageid="2") loads its page pops from https://www.desotoschools.com/fs/pages/2/page-pops (Finalsite''s
     page-pops script). Live read 2026-09-27T20:18:52Z: HTTP 200, 0 bytes; finalsite-no-page-pops, empty,
     0 row(s): no page pop (an empty body). The homepage''s title: ''School District of DeSoto County |
-    Arcadia, FL''. Found through the website the NCES CCD 2024-25 LEA directory lists for the district.'
-  list_files:
-  - url: https://www.desotoschools.com/fs/pages/2/page-pops
-    loaded_by: script
-    seen: the live homepage https://www.desotoschools.com/ asks for it from its body data-pageid (page
-      check 2026-09-28T22:40:03Z)
-  page_check:
-    checked_at: '2026-09-28T22:40:03Z'
-    page: https://www.desotoschools.com/
-    loads:
-    - https://www.desotoschools.com/fs/pages/2/page-pops
-    shows: Title 'School District of DeSoto County | Arcadia, FL'; body data-pageid="2"; its script fetched
-      /fs/pages/2/page-pops (HTTP 200, 0 bytes, SHA-256 e3b0c44298fc1c14…) and the page then held 0 page
-      pop(s).
-    method: 'Opened in headless Chromium with the project''s User-Agent by finalsite_pagecheck.cjs; images,
-      media and fonts not loaded; waited up to 20 s for the page''s page-pops request and 3 s more, recording
-      the body''s data-pageid and every /fs/pages/<id>/page-pops request with its answer. loads: the page-pops
-      address the page''s script requested, answering 200.'
+    Arcadia, FL''. Found through the website the NCES CCD 2024-25 LEA directory lists for the district.
+    Retired 2026-12-22 (piece SOURCE-ALERT): the district moved its site to Apptegy (between 2026-10-31
+    and 2026-11-02, when the live reads began to fail). The homepage no longer has the data-pageid or
+    asks for the page pops https://www.desotoschools.com/fs/pages/2/page-pops that its browser check of
+    2026-09-28T22:40:03Z saw it load. https://www.desotoschools.com/, read once more at 2026-12-22T22:04:43Z,
+    answers HTTP 200 with an Apptegy page. The district''s alert channel is read live as apptegy-desoto-fl
+    since 2026-12-22, whose district is this one''s, so this source is not queued for a re-check; its
+    archive addresses stay, and the homepage''s earlier captures are read there too, in their own form
+    (finalsite-homepage).'
+  list_files: []
+  page_check: null
   robots:
   - url: https://www.desotoschools.com/
     checked_at: '2026-09-28T22:46:32Z'

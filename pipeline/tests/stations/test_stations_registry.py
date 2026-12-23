@@ -104,6 +104,12 @@ gray-kmvt goes into it."""
 SHOWN_2026_12_07 = {"gray-kktv": "scripps-koaa"}
 """KKTV's Scripps closings page holds one closings module filled from KOAA's feed (its datasource,
 read 2026-12-07T18:49:51Z, is the one KOAA's page names), so its list is read as scripps-koaa."""
+MOVED_2026_12_22 = {
+    "finalsite-desoto-fl": "apptegy-desoto-fl",
+    "nisd-northside-tx": "apptegy-northside-tx",
+}
+"""Two districts whose sites moved to Apptegy (piece SOURCE-ALERT): each homepage is read as an
+Apptegy source of the same district, its earlier captures in the form they had."""
 RECHECK_QUEUE = DEFAULT_REGISTRY_DIR.parents[2] / "docs/research/firsthand/gaps.md"
 THIN_VERDICT = "it rests on one closure event, and that event is a warning, not an observed closure"
 
@@ -258,7 +264,9 @@ def test_retired_sources_keep_their_reason_and_their_archive() -> None:
         rechecks[station.id] = days[-1]
     assert {k for k, day in retired.items() if day == "2026-11-12"} == RETIRED_2026_11_12
     assert {k for k, day in retired.items() if day == "2026-12-07"} == RETIRED_2026_12_07
-    assert read_as == {"moved": MOVED_2026_12_07, "shown": SHOWN_2026_12_07}
+    assert {k for k, day in retired.items() if day == "2026-12-22"} == set(MOVED_2026_12_22)
+    moved = {**MOVED_2026_12_07, **MOVED_2026_12_22}
+    assert read_as == {"moved": moved, "shown": SHOWN_2026_12_07}
     # Every retired source whose list is not read elsewhere is in the re-check queue once, under
     # the last day its entry names, and the verdicts that rest on one warning event come first,
     # then the rest by re-check day.

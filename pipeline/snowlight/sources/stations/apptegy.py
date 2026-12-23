@@ -90,6 +90,11 @@ Variants this adapter reads:
     Victoria's, Sweetwater #2's): its homepage alert, read by
     :mod:`snowlight.sources.stations.edlio`.
 
+``nisd-notices``
+    A capture of Northside ISD's homepage (TX) from when it was the district's own
+    Drupal site with a notices block (until December 2026): read by
+    :mod:`snowlight.sources.stations.nisd`.
+
 ``homepage-text``
     A capture of the homepage in none of these forms (Weber's, Bay's, Mobile's sites
     before Apptegy): read by its text, see :mod:`snowlight.sources.stations.homepage`.
@@ -127,6 +132,7 @@ from snowlight.sources.stations import (
     finalsite,
     googlesites,
     homepage,
+    nisd,
     nuxt2,
     schoolwires,
     sharpschool,
@@ -390,6 +396,7 @@ _EARLIER_FORMS: tuple[tuple[Callable[[str], bool], Callable[[str], Listing]], ..
     (elementor.holds_alert_widgets, elementor.parse_text),
     (sharpschool.holds_homepage, sharpschool.parse_homepage),
     (edlio.holds_homepage, edlio.parse_text),
+    (nisd.holds_notices, nisd.parse_text),
 )
 """The forms a district homepage took before Apptegy (and a WCM alert file), in the order
 :func:`parse` tries them: the first whose test holds reads the body."""

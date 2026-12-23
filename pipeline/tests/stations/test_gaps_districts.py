@@ -8,6 +8,7 @@ whole. Every registry, school table and weight here is synthetic.
 """
 
 import json
+import re
 from typing import Any
 
 import numpy as np
@@ -24,6 +25,7 @@ from snowlight.sources.stations.registry import (
     PlatformFile,
     Registry,
     Station,
+    StationStatus,
     dump_platform_file,
     load_registry,
 )
@@ -347,6 +349,15 @@ def test_no_district_is_claimed_by_two_of_its_own_sites() -> None:
             # banner's station (apptegy-<district>) names the same district.
             banner = registry.stations[station.id.replace("apptegy-feed-", "apptegy-", 1)]
             assert banner.leaids == station.leaids
+            continue
+        if station.leaids and station.status is StationStatus.NO_ENDPOINT:
+            # A site that moved to another platform: the retired source is read no more and
+            # names the one that reads the district now.
+            named = re.search(r"is read live as ([a-z0-9-]+) since", station.evidence)
+            assert named is not None, station.id
+            successor = registry.stations[named.group(1)]
+            assert successor.status is StationStatus.ACTIVE
+            assert successor.leaids == station.leaids
             continue
         for leaid in station.leaids:
             owners.setdefault(leaid, []).append(station.id)

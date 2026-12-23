@@ -190,10 +190,12 @@ def test_each_live_homepage_fixture_names_the_page_its_check_saw() -> None:
 
 
 def test_every_finalsite_station_is_read_through_its_checked_homepage() -> None:
-    stations = [s for s in REGISTRY.stations.values() if s.platform == "finalsite"]
-    assert len(stations) == 90  # 82 of part 4, and 8 in UT, TX, PA and WY added by the gate (s4)
+    every = [s for s in REGISTRY.stations.values() if s.platform == "finalsite"]
+    assert len(every) == 90  # 82 of part 4, and 8 in UT, TX, PA and WY added by the gate (s4)
+    stations = [s for s in every if s.status is StationStatus.ACTIVE]
+    # DeSoto County's site moved to Apptegy: retired, and read there
+    assert {s.id for s in every} - {s.id for s in stations} == {"finalsite-desoto-fl"}
     for station in stations:
-        assert station.status is StationStatus.ACTIVE
         assert station.data_url is None
         check = station.page_check
         assert check is not None, station.id
@@ -352,7 +354,7 @@ def test_the_check_leaves_stations_polled_at_a_data_file_alone() -> None:
     }
     assert affected == polled_at_a_checked_page
     # On 2026-09-28 those are exactly this part's 82 Finalsite stations.
-    finalsite_ids = {s.id for s in REGISTRY.stations.values() if s.platform == "finalsite"}
+    finalsite_ids = {s.id for s in REGISTRY.active() if s.platform == "finalsite"}
     assert finalsite_ids <= affected
     kulr = REGISTRY.stations["cowles-kulr"]
     assert kulr.data_url is not None
