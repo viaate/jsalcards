@@ -39,6 +39,8 @@ struct SymbolName {
     static let lock = SymbolName(name: "lock.fill")
     /// "Add a school".
     static let plus = SymbolName(name: "plus")
+    /// "Remind me the day before".
+    static let bell = SymbolName(name: "bell")
     /// A saved school's grip.
     static let grip = SymbolName(name: "line.3.horizontal")
 

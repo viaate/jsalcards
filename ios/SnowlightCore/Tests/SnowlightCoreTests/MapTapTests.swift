@@ -599,17 +599,17 @@ final class MapTapTests: XCTestCase {
             return shownTexts(in: MapCardOffers(try card(index), in: schools)).map { $0.drawnString }
         }
         var schools = ChosenSchools()
-        XCTAssertEqual(try offered(1, schools), ["Home school, opens first"], "the first one saved is the home school")
+        XCTAssertEqual(try offered(1, schools), ["Make this my home school"], "the first one saved is the home school")
         schools.choose(HomeSchool(id: "999999000001"))
         XCTAssertEqual(try offered(0, schools), ["My School"])
-        XCTAssertEqual(try offered(1, schools), ["Home school, opens first", "Save this school"])
+        XCTAssertEqual(try offered(1, schools), ["Make this my home school", "Save this school"])
         XCTAssertEqual(ShellModel(appearance: .system, schools: schools).settings.savedSchools?.add, ShownText("Add a school"), "the list keeps its own word")
         schools.add(HomeSchool(id: "999999000002"))
-        XCTAssertEqual(try offered(1, schools), ["Home school, opens first"])
+        XCTAssertEqual(try offered(1, schools), ["Make this my home school"])
         for number in 3...5 {
             schools.add(HomeSchool(id: "99999900000\(number)"))
         }
-        XCTAssertEqual(try offered(9, schools), ["Home school, opens first"], "no room for a sixth")
+        XCTAssertEqual(try offered(9, schools), ["Make this my home school"], "no room for a sixth")
 
         // With every saved school lost from the directory Pick is back, over the country's map: a school
         // saved there would be the home school, and My School is not to be opened.
@@ -617,13 +617,13 @@ final class MapTapTests: XCTestCase {
         lost.choose(HomeSchool(id: "999999000001"))
         lost.hear(DirectoryWord(lost: HomeSchool(id: "999999000001")))
         XCTAssertTrue(lost.allLost)
-        XCTAssertEqual(try offered(1, lost), ["Home school, opens first"])
-        XCTAssertEqual(try offered(0, lost), ["Home school, opens first"], "back in the directory, before it is looked for")
+        XCTAssertEqual(try offered(1, lost), ["Make this my home school"])
+        XCTAssertEqual(try offered(0, lost), ["Make this my home school"], "back in the directory, before it is looked for")
         // With another saved that is there, that one is home, and the lost one can be home again.
         lost.add(HomeSchool(id: "999999000002"))
         XCTAssertEqual(try offered(1, lost), ["My School"])
-        XCTAssertEqual(try offered(0, lost), ["Home school, opens first"])
-        XCTAssertEqual(try offered(2, lost), ["Home school, opens first", "Save this school"])
+        XCTAssertEqual(try offered(0, lost), ["Make this my home school"])
+        XCTAssertEqual(try offered(2, lost), ["Make this my home school", "Save this school"])
     }
 
     // Its place --------------------------------------------------------------------------------

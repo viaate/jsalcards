@@ -82,6 +82,7 @@ approved	lead R36, for what the drawings do not show	Couldn’t load schools. Tr
 approved	the owner-approved draft 3, settings-light.html (R36)	Saved schools
 approved	the owner-approved draft 3, settings-light.html (R36)	of
 approved	the owner-approved draft 3, settings-light.html (R36)	Home school, opens first
+approved	the lead, on the pictures of version 4's first Mac run: the button on a school's page and on its card	Make this my home school
 approved	the owner-approved draft 3, settings-light.html (R36)	Add a school
 approved	the owner-approved draft 3, settings-light.html (R36)	left
 approved	lead R37, on Pick after a tap on Use my location where the phone gives the app none	Location is off for Snowlight.

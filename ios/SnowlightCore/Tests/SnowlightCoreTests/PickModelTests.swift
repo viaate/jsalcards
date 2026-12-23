@@ -143,6 +143,18 @@ final class PickModelTests: XCTestCase {
         XCTAssertEqual(state.found, .rows([row("A0000007", "Near")]))
     }
 
+    /// "Use my location" has a line under it only where something stands under that.
+    func testTheLastRowHasNoLineUnderIt() {
+        XCTAssertFalse(PickResults.nothing.isDrawn, "Pick as it opens")
+        XCTAssertFalse(PickResults.unseen(ShownText("Loading schools")).isDrawn, "read by VoiceOver, and drawn by nothing")
+        for results in [
+            PickResults.line(ShownText("No schools found")), .refused(ShownText("Off"), open: ShownText("Open")),
+            .found(heading: ShownText("Results"), count: ShownText("1 school"), rows: []),
+        ] {
+            XCTAssertTrue(results.isDrawn, "\(results)")
+        }
+    }
+
     func testTheLinesUnderTheField() throws {
         var state = PickState()
         XCTAssertEqual(PickResults(state), .nothing)

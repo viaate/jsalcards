@@ -244,6 +244,16 @@ final class TokensTests: XCTestCase {
         XCTAssertEqual(Shadows.statusChip(.earlyDismissal, in: .dark).ground, cssColor("#223831"))
     }
 
+    /// The grey of the small words on a page, a sheet and a card (the links at the foot of Settings among them)
+    /// can be read by anyone, in both looks.
+    func testTheGreyWordsStandOut() {
+        for look in [ResolvedAppearance.light, .dark] {
+            for ground in [Token.page, .sheet, .fill] {
+                XCTAssertGreaterThanOrEqual(contrast(Tokens.color(.ink2, in: look), Tokens.color(ground, in: look)), 4.5, "\(ground), \(look)")
+            }
+        }
+    }
+
     /// WCAG's contrast of two solid colors.
     private func contrast(_ one: TokenColor, _ other: TokenColor) -> Double {
         let luminance = { (color: TokenColor) -> Double in

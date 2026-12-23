@@ -26,7 +26,7 @@ struct SchoolDay: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(lost.indices, id: \.self) { index in
-                ShownLabel(lost[index])
+                ShownLabel(textSize.isAccessibilitySize ? lost[index].loose : lost[index])
                     .typeStyle(.sub)
                     .foregroundStyle(Color.token(.ink2))
                     .fixedSize(horizontal: false, vertical: true)

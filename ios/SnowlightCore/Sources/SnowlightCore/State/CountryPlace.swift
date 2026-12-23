@@ -67,6 +67,22 @@ extension PanelPlace {
     }
 }
 
+/// The Map tab's own room, for the country and all that is measured by it: the window less the system's bar or
+/// side controls, less the sheet of saved schools, whose top edge is at `sheetTop`, or the panel that floats at
+/// the left and ends at `panelEnd`. Beside a panel the country keeps as far from it and from the side controls
+/// as behind Pick and Search.
+public func mapTabLayout(windowWidth: Double, windowHeight: Double, top: Double, leading: Double, bottom: Double, trailing: Double,
+                         panelEnd: Double?, sheetTop: Double?) -> MapLayout {
+    return MapLayout(
+        width: windowWidth,
+        height: windowHeight,
+        top: top,
+        leading: panelEnd.map { $0 + FloatingPlace.beside } ?? leading,
+        bottom: sheetTop.map { windowHeight - $0 } ?? bottom,
+        trailing: panelEnd == nil ? trailing : max(trailing, CountryPlace.controls) + FloatingPlace.beside
+    )
+}
+
 /// The country's place in a window with a panel at `floating` that ends at `panelFoot`, whose safe
 /// area is the insets given, `bottom` with the keyboard while it is up; `wordmark` where the app's
 /// name stands over the map.

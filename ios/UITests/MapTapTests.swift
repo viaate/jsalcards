@@ -42,7 +42,7 @@ final class MapTapTests: XCTestCase {
     func testATapOnALightOpensItsSchool() throws {
         let app = start("ui-map-tap")
         let card = openCard(in: app)
-        let asHome = button("Home school, opens first", in: app)
+        let asHome = button("Make this my home school", in: app)
         let asSaved = button("Save this school", in: app)
         XCTAssertFalse(card.exists, "no card before a tap")
 
@@ -142,7 +142,7 @@ final class MapTapTests: XCTestCase {
         second.tap()
         let close = button("Close", in: app)
         expect(close, "a tap on a row opens the school's page")
-        let asHome = button("Home school, opens first", in: app)
+        let asHome = button("Make this my home school", in: app)
         expect(asHome, "which offers it as the home school")
         XCTAssertFalse(button("Save this school", in: app).exists, "and not to be saved: it is")
         expect(saying(startingWith: "Delayed start today", in: app), "it says the school's day")

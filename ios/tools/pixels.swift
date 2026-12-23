@@ -227,6 +227,8 @@ enum Wanted {
     /// `solid`, an ink-filled control and Call it's picked tile: CSS:21, :75.
     static let solidLight = Shade(red: 0x0d, green: 0x0e, blue: 0x12)
     static let solidDark = Shade(red: 0xf4, green: 0xf5, blue: 0xf7)
+    /// The open Duo's glass panel over the light map, in the row of "Use my location" (iOS app run 51257986225).
+    static let panelGlassLight = Shade(red: 0xf3, green: 0xf5, blue: 0xf7)
     /// `grab`, the grabber: CSS:20, :74.
     static let grabLight = Shade(red: 0xd4, green: 0xd5, blue: 0xda)
     static let grabDark = Shade(red: 0x55, green: 0x57, blue: 0x5f)
@@ -1157,10 +1159,10 @@ func mapPoints(for picture: String, page: Shade) -> [NamedPoint] {
     if picture == "light-map-card" {
         // A tapped school's card (lead R37; Map/MapCardView.swift, SnowlightCore's MapCardPlace): its
         // foot stands 12 pt over the tab bar's top, at 779 of 874, and its first button is 44 high
-        // and 16 in from the card's edges, so from 719 to 763 and from 32 across: at (10%, 85%) =
-        // 40.2, 742.9 pt, before its words, it is `solid`. And the ring round the school's light, in
+        // and 16 in from the card's edges, so from 719 to 763 and from 32 across: at (9%, 85%) =
+        // 36.2, 742.9 pt, before its words, it is `solid`, so the two buttons stand side by side. And the ring round the school's light, in
         // ink, 7.3 pt from its middle at 255.6, 392.5: across y 45% (393.3) from x 61% to 63%.
-        points.append(NamedPoint(x: 10, y: 85, expect: .near(Wanted.solidLight, 8), what: "the card's first button, solid " + Wanted.solidLight.hex, judged: placesMeasuredHere))
+        points.append(NamedPoint(x: 9, y: 85, expect: .near(Wanted.solidLight, 8), what: "the card's first button, solid " + Wanted.solidLight.hex, judged: placesMeasuredHere))
         points.append(NamedPoint(x: 61, y: 45, expect: .awayFrom(Wanted.mapBgLight, 150), what: "the ring round the tapped school's light: ink somewhere across to x 63%", judged: placesMeasuredHere,
                                  runTo: 45, run: .someAwayFrom(Wanted.mapBgLight, 150), runAcrossTo: 63))
     }
@@ -1215,6 +1217,10 @@ func savedPoints(look dark: Bool) -> [NamedPoint] {
 /// `openPoints` has it): the panel is 330 of the room high, its rows from 74 on, each 62.
 ///   - the map's ground at 47%, 60% (447, 541 of the room), beside the panel, and at 21%, 62% (200, 588),
 ///     under its foot: `mapBg` within 8;
+///   - nothing of the country within 16 of the panel or of the side controls: down x 44% (418 of the room,
+///     whose panel ends at 408) and x 90% (856, the controls at 867) from y 42% to 62%, `mapBg` within 16
+///     all the way, the panel's own shadow being up to 9 from it. In version 4's first picture the coasts
+///     ran to both;
 ///   - each row's words: ink somewhere in the box from x 3% to 25%, y 38% to 39% (86 to 107 of the
 ///     room), 41% to 42% (148 to 169) and 44% to 45% (210 to 231).
 func savedOpenPoints() -> [NamedPoint] {
@@ -1223,6 +1229,10 @@ func savedOpenPoints() -> [NamedPoint] {
         NamedPoint(x: 47, y: 60, expect: .near(ground, 8), what: "the map beside the panel, mapBg " + ground.hex, judged: placesMeasuredHere),
         NamedPoint(x: 21, y: 62, expect: .near(ground, 8), what: "the map under the panel's foot, mapBg " + ground.hex, judged: placesMeasuredHere),
     ]
+    for (x, name) in [(44, "panel"), (90, "side controls")] {
+        points.append(NamedPoint(x: x, y: 42, expect: .near(ground, 16), what: "the country keeps clear of the " + name + ": the bare map down to y 62%",
+                                 judged: placesMeasuredHere, runTo: 62, run: .allNear(ground, 16)))
+    }
     for (y, name) in [(38, "first"), (41, "second"), (44, "third")] {
         points.append(NamedPoint(x: 3, y: y, expect: .awayFrom(ground, 60), what: "the " + name + " school's row in the panel: ink somewhere in the box to 25%, " + String(y + 1) + "%",
                                  judged: placesMeasuredHere, runTo: y + 1, run: .someAwayFrom(ground, 60), runAcrossTo: 25))
@@ -1259,7 +1269,7 @@ func schoolPagePoints(look dark: Bool) -> [NamedPoint] {
 
 /// A box of a picture, in points from the window's top leading corner, whose farthest shade
 /// from a color must be at least so far from it in some channel (M3 2.5): something is drawn
-/// in the box.
+/// in the box; or, with `most`, no farther than that: nothing is, or nothing so strong.
 struct ShadeBox {
     let what: String
     let top: Double
@@ -1267,12 +1277,65 @@ struct ShadeBox {
     let left: Double
     let right: Double
     let from: Shade
-    let least: Int
+    var least: Int = 0
+    var most: Int? = nil
     var judged: Bool = true
+
+    func holds(for seen: Shade) -> Bool {
+        let distance = seen.distance(to: from)
+        if let limit = most {
+            return distance <= limit
+        }
+        return distance >= least
+    }
 }
 
-/// The boxes of a picture: the national outline's on dark-map-national-quiet (M3 2.5).
+/// The boxes at the foot of Settings, whose last row stands at the same place in every iPhone picture of it
+/// (iOS app run 51257986225: the app's mark 20 to 54 across and 728 to 762 down, its name's ink to 745, the
+/// links' from 750 to 763):
+///   - the ring round the mark, left of it: the drawing's half point in `line`, 25 from the dark page, where
+///     the mark's own night sky is 9 from it;
+///   - the two links, no stronger than `ink2`, which is 164 from the page in light and 157 in dark; the name's
+///     `ink` is 242 and 225;
+///   - on -install, the bell before the button's words, which start 34 in, and the end of the line over it:
+///     its second line starts with the date, so it reaches past 120, where the time alone ended at 80.
+func settingsFootBoxes(for picture: String) -> [ShadeBox] {
+    guard let page = pageShade(for: picture)?.shade else {
+        return []
+    }
+    var boxes = [
+        ShadeBox(what: "the ring round the app's mark, at least 16 from the page", top: 738, bottom: 752, left: 19, right: 20, from: page, least: 16),
+        ShadeBox(what: "the last row's links, no stronger than ink2: at most 170 from the page", top: 749, bottom: 764, left: 66, right: 330, from: page, most: 170),
+    ]
+    if picture == "light-settings-install" {
+        boxes += [
+            ShadeBox(what: "the bell before the button's words, at least 60 from the page", top: 664, bottom: 688, left: 20, right: 42, from: page, least: 60),
+            ShadeBox(what: "between the bell and the words: the page", top: 664, bottom: 688, left: 43, right: 53, from: page, most: 8),
+            ShadeBox(what: "the line's second line, longer than its time alone: at least 60 from the page", top: 636, bottom: 646, left: 120, right: 180, from: page, least: 60),
+        ]
+    }
+    return boxes
+}
+
+/// The boxes of a picture: the national outline's on dark-map-national-quiet (M3 2.5), those at the foot of
+/// Settings, and two of Pick's panel in the open Duo's room (`openPoints` says how the room is drawn).
 func shadeBoxes(for picture: String) -> [ShadeBox] {
+    let parts = picture.split(separator: "-").map { String($0) }
+    if parts.count > 1 && parts[1] == "settings" {
+        return settingsFootBoxes(for: picture)
+    }
+    if picture == "light-myschool-open-first" || picture == "light-myschool-open-pick" {
+        // The upper part of the title's letters, whose ink starts at 312 pt and ends at 322: in full ink, 217
+        // from the map. iOS had faded them there, to 139 at the most, for the empty bar of the stack Pick is in.
+        var boxes = [
+            ShadeBox(what: "the top of the title's letters in full ink: at least 190 from the map", top: 312.7, bottom: 315.4, left: 6, right: 70, from: Wanted.mapBgLight, least: 190),
+        ]
+        if picture == "light-myschool-open-first" {
+            // The foot of "Use my location", the last thing in the short panel: its row ends at 384 pt.
+            boxes.append(ShadeBox(what: "no line under Use my location with nothing below it: the panel's glass within 5", top: 382.7, bottom: 385.4, left: 20, right: 150, from: Wanted.panelGlassLight, most: 5))
+        }
+        return boxes
+    }
     if picture == "dark-map-national-quiet" {
         // The spec's probe-coast-r6.out, from the bundled land-simple line at the same home
         // view: 178, 522 pt (44.3%, 59.7%), on the national outline on the Rio Grande at lon
@@ -1770,7 +1833,7 @@ func readPictures(under folder: String) -> Int32 {
                 }
                 continue
             }
-            let holds = farthest.distance(to: box.from) >= box.least
+            let holds = box.holds(for: farthest)
             var verdict = holds ? "ok" : "WRONG"
             if !judgedHere {
                 verdict = holds ? "yes" : "no"

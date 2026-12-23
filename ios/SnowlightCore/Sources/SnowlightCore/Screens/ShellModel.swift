@@ -54,7 +54,7 @@ public struct SearchModel: Equatable, Sendable {
 extension SearchModel {
     /// Offered for a school that is not the home school: it becomes the home school.
     public static var asHome: ShownText {
-        return AppWords.homeSchoolOpensFirst
+        return AppWords.makeThisMyHomeSchool
     }
 }
 

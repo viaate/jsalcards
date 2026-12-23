@@ -74,6 +74,23 @@ final class CountryPlaceTests: XCTestCase {
     }
 
     /// Every edge of the country is in its room, and it fills it from one side to the other.
+    /// The Map tab beside its panel: the country keeps as clear of it and of the side controls as behind Pick.
+    func testTheMapTabsCountryKeepsClearOfThePanel() throws {
+        func layout(trailing: Double = 84, panelEnd: Double?, sheetTop: Double? = nil) -> MapLayout {
+            return mapTabLayout(windowWidth: window.width, windowHeight: window.height, top: 0, leading: 0, bottom: 21, trailing: trailing,
+                                panelEnd: panelEnd, sheetTop: sheetTop)
+        }
+        let beside = layout(panelEnd: try panel(top: 0).end)
+        let pick = try place().layout
+        XCTAssertEqual([beside.leading, beside.trailing], [pick.leading, pick.trailing])
+        XCTAssertEqual([beside.leading, beside.trailing], [424, 100])
+        XCTAssertEqual([beside.top, beside.bottom], [0, 21])
+        XCTAssertEqual(layout(trailing: 0, panelEnd: 408), beside, "a safe area that says nothing of the side controls")
+        // With no panel, an iPhone and the closed Duo: the safe area's own, and the sheet at the foot.
+        XCTAssertEqual(layout(panelEnd: nil), MapLayout(width: 951, height: 669, top: 0, leading: 0, bottom: 21, trailing: 84))
+        XCTAssertEqual(layout(panelEnd: nil, sheetTop: 410), MapLayout(width: 951, height: 669, top: 0, leading: 0, bottom: 259, trailing: 84))
+    }
+
     func testNoPartOfTheCountryIsUnderAnything() throws {
         for place in [try place(), try place(top: 24, bottom: 21), try place(wordmark: false)] {
             let country = edges(place)

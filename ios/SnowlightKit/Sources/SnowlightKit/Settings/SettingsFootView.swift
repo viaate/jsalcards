@@ -13,6 +13,7 @@ struct SettingsFootView: View {
     @ObservedObject private var install = ThisInstall.shared
 
     @Environment(\.openURL) private var openURL
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -32,16 +33,17 @@ struct SettingsFootView: View {
 
     private func ends(_ copy: SettingsFoot.Install) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            ShownLabel(copy.line)
+            // Its date and time stay together where they fit on one line.
+            ShownLabel(textSize.isAccessibilitySize ? copy.line.loose : copy.line)
                 .typeStyle(.sub)
                 .foregroundStyle(Color.token(.ink2))
                 .fixedSize(horizontal: false, vertical: true)
             if let remind = copy.remind {
-                row(remind, isOn: copy.isSet) {
+                row(remind, symbol: SymbolName.bell, isOn: copy.isSet) {
                     install.remind()
                 }
             } else if let open = copy.openSettings {
-                row(open, isOn: false) {
+                row(open, symbol: nil, isOn: false) {
                     if let page = PhoneSettings.page {
                         openURL(page)
                     }
@@ -50,12 +52,19 @@ struct SettingsFootView: View {
         }
     }
 
-    /// A button over the whole width, ticked once what it asks for is set.
-    private func row(_ title: ShownText, isOn: Bool, tap: @escaping () -> Void) -> some View {
+    /// A button over the whole width, with a symbol before its words, as Pick's "Use my location" has one, and
+    /// ticked once what it asks for is set.
+    private func row(_ title: ShownText, symbol: SymbolName?, isOn: Bool, tap: @escaping () -> Void) -> some View {
         Button {
             tap()
         } label: {
             HStack(alignment: .center, spacing: 12) {
+                if let drawn = symbol {
+                    drawn.image
+                        .font(.system(size: 17, weight: .medium))
+                        .frame(width: 22)
+                        .accessibilityHidden(true)
+                }
                 ShownLabel(title)
                     .typeStyle(.textStrong)
                     .fixedSize(horizontal: false, vertical: true)
@@ -82,6 +91,12 @@ struct SettingsFootView: View {
                 .scaledToFit()
                 .frame(width: 34, height: 34)
                 .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                // The drawing's thin ring: the icon's night sky is the dark page's own color, or nearly.
+                .overlay {
+                    RoundedRectangle(cornerRadius: 8.5, style: .continuous)
+                        .strokeBorder(Color.token(.line), lineWidth: 0.5)
+                        .padding(-0.5)
+                }
                 .padding(.top, 3)
             VStack(alignment: .leading, spacing: 0) {
                 ShownLabel(install.foot.name)
@@ -122,8 +137,8 @@ struct SettingsFootView: View {
         if let address = link.page.address {
             Link(destination: address) {
                 ShownLabel(link.title)
-                    .typeStyle(.subStrong)
-                    .foregroundStyle(Color.token(.ink))
+                    .typeStyle(.sub)
+                    .foregroundStyle(Color.token(.ink2))
                     .multilineTextAlignment(.leading)
                     .frame(minHeight: 44, alignment: .topLeading)
                     .contentShape(Rectangle())

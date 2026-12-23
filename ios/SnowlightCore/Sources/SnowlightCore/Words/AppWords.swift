@@ -176,6 +176,9 @@ enum AppWords {
     static let of = ShownText("of")
     /// Approved: the drawing, under the home school's name.
     static let homeSchoolOpensFirst = ShownText("Home school, opens first")
+    /// Approved: the lead, on the pictures of version 4's first Mac run: the button on a school's page and on its
+    /// card, which had the words above, that say in Settings which school is the home school.
+    static let makeThisMyHomeSchool = ShownText("Make this my home school")
     /// Approved: the drawing, the row under the saved schools.
     static let addASchool = ShownText("Add a school")
     /// Approved: the drawing ("3 left"), after how many more can be saved.

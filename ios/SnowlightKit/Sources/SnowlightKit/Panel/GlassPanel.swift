@@ -252,6 +252,9 @@ private struct FloatingPanel<Content: View>: View {
                 }
         }
         .scrollBounceBehavior(.basedOnSize)
+        // Inside a navigation stack (Pick's, whose bar holds Continue) the panel's top lies under the stack's
+        // empty bar, and iOS faded the title there as it does what scrolls under a bar: the panel has none.
+        .scrollEdgeEffectHidden(true, for: Edge.Set.all)
         .modifier(KeepsScroll(kept, toTop: toTop))
         // Another page on the panel (Why over My School) has a scroll view of its own.
         .id(ObjectIdentifier(kept))

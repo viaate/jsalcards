@@ -208,7 +208,7 @@ Each rule is held by a script, a test or the compiler, named beside it.
    the device's zone by mistake gives right answers. Each `swift test` step sets `TZ` and
    `SNOWLIGHT_EXPECT_ZONE` to the same odd zone (`workflow.zone`); no test may be skipped
    or kept from a platform (`tests.skip`); the count of tests in the source is the number
-   in `tools/test-count.txt` (`tests.count`, 575 today: 574 of XCTest's and one of Swift
+   in `tools/test-count.txt` (`tests.count`, 578 today: 577 of XCTest's and one of Swift
    Testing's, which `swift test` runs after them and which is written `@Test func test...()`,
    with no trait, so that it is counted and never left out; the UI tests have a count of their
    own, `tools/ui-test-count.txt`, 35 today, since they run on the `ui` job only). A test asks
@@ -445,6 +445,8 @@ left and the top:
 | settings but `-saved` and `-install` | x 10%, every point from 33% to 47% | the `page` color: no Outside screen row on an iPhone |
 | `light-settings-saved` (two schools saved, R36d) | 40%, 46% and 72%, 46%; x 5% to 50%, some point from 18% to 22% and from 25% to 29% | the two tiles, under the Saved schools section; at least 60 from the `page` color: the two schools' rows drawn |
 | `light-settings-install` (the `map` job: the same, and when this copy stops opening) | as `-saved`; and x 14% to 50%, some point from 71% to 75%, from 76% to 79% and from 83% to 88% | the same; and at least 60 from the `page` color: the line, the button under it and the last row's words |
+| every `<look>-settings*` on the iPhone, at its last row | the boxes from 19, 738 to 20, 752 pt and from 66, 749 to 330, 764 pt | at least 16 from the `page` color: the thin ring round the app's mark; at most 170 from it: the two links, no stronger than `ink2` |
+| `light-settings-install` | the boxes from 20 and 43 to 42 and 53 across, 664 to 688 pt; from 120, 636 to 180, 646 pt | the bell before the button's words, and the page between them; the end of the line over it, whose second line has the date with the time |
 | `light-settings-forced-row` | the same run as on the plain ones | must FAIL: the tour shows the row on this iPhone for this one picture (`-tour.row shown`), the negative sample that shows the run can find a row |
 | `dark-probe` | 10%, 25% | `#12a594`, printed yes or no and never a failure |
 | `duo-closed-*` (the Duo, closed; My School drawn from a fixture below) | 40%, 60%; on the four tab screens also 25%, 94% | the `page` color: the content left of the system's side controls, and no tab bar along the bottom; 90%, 66% (the side tab platter's glass) printed yes or no |
@@ -456,14 +458,15 @@ left and the top:
 | `duo-closed-<look>-myschool-{closed,details,closed-under}` (M1) | 40%, 75% and 25%, 94%; 90%, 40% | `sheet` within 8: the panel's ground, and no tab bar along the bottom; in the side column, the map's ground within 16 Beside the map (A), `sheet` within 16 Under the controls (B) |
 | `duo-closed-light-myschool-pick` (Pick your school) | 75%, 35%; 2%, 70%; 60%, 93%; and every Duo picture's run down x 90% | `sheet` within 8; the picked row's `fill` within 8; `sheet` within 8 where the wide Continue was; ink in the side column, where on this screen only Continue's chevron can be |
 | `light-myschool-open-pick`, `dark-search-open-found` (the same room, the country behind the panel) | 47%, 60%; across y 35% from x 60% to 74%; down x 68% from y 43% to 52%; across y 36% or 39% from x 3% to 15% | the map beside the panel; the wordmark, or on Search the pill's words; the school found; the panel's words |
-| `light-myschool-open-first` (the same room, Pick as the app first opens) | down x 21% from y 47% to 58%; across y 35% and 36% as on `-pick` | a line of the country under the short panel; the wordmark; the panel's words |
+| `light-myschool-open-first` (the same room, Pick as the app first opens) | down x 21% from y 47% to 58%; across y 35% and 36% as on `-pick`; the box from 20, 382.7 to 150, 385.4 pt | a line of the country under the short panel; the wordmark; the panel's words; the panel's glass (`#f3f5f7`) within 5: no line under "Use my location" with nothing below it |
+| `light-myschool-open-first`, `light-myschool-open-pick` | the box from 6, 312.7 to 70, 315.4 pt | the top of the title's letters at least 190 from `mapBg`: in full ink, not faded as under a bar |
 | `light-myschool-facts` (the `map` job: the school's phone and address) | `light-myschool-closed`'s points; across y 67% from x 62% to 95%, and y 77% from x 13% to 40% | as on `-closed`; some point of each at least 60 from `sheet`: the phone's number, and the address's second line |
 | `light-myschool-others` (the `map` job: the other saved schools' days, R39) | `light-myschool-closed`'s points, the ground at 3% across; the boxes from x 5% to 50% at y 65% to 68%, 70% to 74% and 77% to 81% | as on `-closed`; the heading and each row's words at least 60 from `sheet` |
 | every `<look>-myschool-*` with the school's name but `-ax5`, on the iPhone | 87%, 34% (32% with details or a note, 38% under the chance) | the round share button's `fill` within 8 |
 | `<look>-myschool-open-<fixture>` (the open Duo's room on an iPhone, the `map` job) | 71%, 50%; 60%, 45%; 21%, 65%; across y 38% | the marker's core in the middle of the free map; the map beside the panel and under its foot; the panel's words |
-| `light-map-card` (the `map` job: a tapped school's card) | 10%, 85%; across y 45% from x 61% to 63% | the card's first button, `solid`, within 8; the ring round the school's light, in ink, at least 150 from the map |
+| `light-map-card` (the `map` job: a tapped school's card) | 9%, 85%; across y 45% from x 61% to 63% | the card's first button, `solid`, within 8, so the two stand side by side; the ring round the school's light, in ink, at least 150 from the map |
 | `<look>-map-saved` (the `map` job: the saved schools' days, R39) | 97%, 86%; 50%, 54%; across x 5% to 50% at y 63%, 70%, 77% and 85%; the boxes from 5%, 64% and 71% to 7%, 2% lower; the box from 16%, 91% to 24%, 92%; down x 70% from 25% to 28% | `sheet` within 8, over the tab bar; the grabber within 16; each row's name and "Add a school", and the first two's status shapes, at least 60 from `sheet`; the tab bar's glass within 14 of `sheet` all over, so no row shows through it; the lights over the sheet at least 60 from `mapBg` |
-| `light-map-saved-open` (the same in the open Duo's room) | 47%, 60% and 21%, 62%; the boxes from x 3% to 25% at y 38%, 41% and 44%, 1% high | the map beside the panel and under its foot, `mapBg` within 8; each row's words at least 60 from it |
+| `light-map-saved-open` (the same in the open Duo's room) | 47%, 60% and 21%, 62%; down x 44% and 90% from y 42% to 62%; the boxes from x 3% to 25% at y 38%, 41% and 44%, 1% high | the map beside the panel and under its foot, `mapBg` within 8; the bare map all the way, within 16, so the country keeps clear of the panel and of the side controls; each row's words at least 60 from it |
 | `light-school-page`, `dark-school-page-chance` (the `map` job: any school's page, R39) | down x 98% from 20% to 90%; across y 12% from x 5% to 50%; 76%, 12% and 87%, 12%; the boxes from x 5% to 50%, y 16% to 17% and 24% to 25% | `sheet` within 8 all the way; the district line in the top row; in the same row the share button and Close, `fill` within 8; the school's name, and the day's big word or number, at least 60 from `sheet` |
 | the same `duo-closed` pictures | 38%, 13% (38%, 12% with details); 6%, 54%; 41%, 22% / 18% / 21%; 50%, 21% on B only | the marker's core within 12 (with details in dark, `#6fbae1`, the approved picture's own colour under the draft's panel shadow, R23 M1); the season card's `fill` within 8; the grabber's `grab` within 16, centred on the content left of the column; on B, `sheet` within 8 where a grabber centred on the whole panel would be. No page title line (My School draws none) |
 | `<look>-myschool-chance{,-delay}` (route step 6, D1 and D1b), `<look>-myschool-night` and `light-myschool-calm` (the chance's details) | 3%, 75% (the panel's margin: the rows run under the chance); the four tab points at 94%; 5%, 23%; 50%, 34% | as on `-closed`: `sheet`, the tab points held to `sheet`, `mapBg` within 8, the grabber `grab` within 16 (the panel at 288) |
@@ -598,7 +601,8 @@ and the DUO LEG spec), with the piece that builds each:
   until a school is picked, nor while Pick is back for a school that is gone; the live school, the
   maps and the game are told what happens by the window itself (`Shell/RootView.swift`). The stack
   also has an empty bar at the top, 54 high from 24 down on the closed Duo; the screen is laid out
-  from the window's own top, past it.
+  from the window's own top, past it. Open, the panel's top lies under that bar, where iOS fades what scrolls,
+  so the panel's scroll view has that effect hidden (`scrollEdgeEffectHidden`), on every page.
 - **The open Duo** (R16, and the owner's ruling on round 6b): the map over the whole display and
   the page in a glass panel with Apple Maps' dimensions. Built: "The open Duo" below.
 - **Band for band** (R17): every Duo screen, closed and open, is built only from mock-ups
@@ -710,7 +714,8 @@ map view, the one that later stands behind My School, over the whole display. Se
   wide again as it would be beside the panel on Pick, and near twice on Search, so no part of the
   display is left empty. As the schools found make the panel longer the country moves beside it, as
   wide as the room between the panel and the side controls (x 424 to 851). It keeps 16 pt clear of the
-  panel, the side controls, the lines at the top and the key at its foot. The wordmark and the pill
+  panel, the side controls, the lines at the top and the key at its foot; so does the Map tab's country of its own
+  panel and the side controls (`mapTabLayout`). The wordmark and the pill
   always stand beside the panel, on the middle of the room there, and the key on the middle of the
   country's. The side controls are given their 84 pt even where the safe area names less. While a name
   is typed all of it stands above the keyboard, by where the page's room ends and not by what inset
@@ -1837,9 +1842,11 @@ A free Apple Account's install stops opening 7 days after its profile is made. U
 Mac said the day. Now the app says it, from the profile iOS keeps inside it:
 
 - **In Settings**, at its foot: "This copy works until Monday, December 28 at 11:19 PM.", on the phone's
-  own clock, zone and 12 or 24 hours.
+  own clock, zone and 12 or 24 hours. No-break spaces hold "December 28 at 11:19 PM." together, so that the
+  time never stands alone on a line; at the accessibility text sizes, where that is wider than the page, each
+  of its words may start a line (`ShownText.loose`).
 - **At the top of My School**, the same line, in the copy's last two days.
-- **"Remind me the day before"**, under the line in Settings: iOS asks once, and the phone sets one
+- **"Remind me the day before"**, with a bell before it, under the line in Settings: iOS asks once, and the phone sets one
   notice of its own for 6 PM on the day before the end, "Snowlight stops opening tomorrow. Install it
   again to keep it." The button is then ticked, and a tap takes the notice back. Once that time is past
   there is no button. Where iOS refuses, "Open Settings" stands in its place.
@@ -1857,8 +1864,8 @@ holds from the first time the new copy is opened: `tools/phone.sh` starts the ap
 was locked and it could not, it says that opening the app once moves the reminder too. Until then the
 old notice would come at its old time. Nothing of it leaves the phone.
 
-**Settings' last row** is the approved drawing's (`settings-light.html`): the app's icon and name over two
-links, at the page's own foot as drawn, or after the last section where the page is longer than its room
+**Settings' last row** is the approved drawing's (`settings-light.html`): the app's icon, in the drawing's thin
+ring, and its name over two links in grey, at the page's own foot as drawn, or after the last section where the page is longer than its room
 or is in the open Duo's panel. The links' words are the two pages' own titles on the site, "How Snowlight
 guesses" and "Privacy policy" (golden family `pages`), in place of the drawing's "How the chance works"
 and "Privacy"; `Files/SitePages.swift` makes their addresses. The line and the button have no drawing: they
@@ -2235,7 +2242,7 @@ closings, the states' names and the schools' names are not drawn. On the Map tab
 
 **A tap on a school** (lead ruling R37). A tap on a school's light, or near it, opens its card over the
 map's foot: its name, its town and its district, its status for the day the map shows or its chance,
-that day, and what can be done with it: "Home school, opens first", in Settings' words, which goes on to
+that day, and what can be done with it: "Make this my home school", which goes on to
 My School, or "Save this school", the card's own word (lead ruling R38), while it is not saved and
 there is room; for the home school itself, "My School". Over Pick, with no school picked or every saved one no longer
 listed, it offers the home school alone: a school saved there would be the home school. A tap on the

@@ -399,7 +399,10 @@ struct PickScreen: View {
         }
         .buttonStyle(.plain)
         .overlay(alignment: .bottom) {
-            Hairline()
+            // Between it and what is found: with nothing there, none.
+            if model.results.isDrawn {
+                Hairline()
+            }
         }
     }
 

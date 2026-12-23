@@ -282,6 +282,16 @@ public enum PickResults: Equatable, Sendable {
     /// The heading, the count beside it and the rows.
     case found(heading: ShownText, count: ShownText, rows: [PickRow])
 
+    /// Whether anything is drawn under "Use my location", which then has a line under it.
+    public var isDrawn: Bool {
+        switch self {
+        case .nothing, .unseen:
+            return false
+        case .line, .refused, .found:
+            return true
+        }
+    }
+
     public init(_ state: PickState) {
         switch state.found {
         case .nothing:

@@ -228,7 +228,7 @@ final class SavedDaysTests: XCTestCase {
             XCTAssertEqual(shown.nextChange, expected.nextChange, path)
             XCTAssertNotNil(shown.model?.update, path)
             XCTAssertTrue(shown.lost.isEmpty, path)
-            XCTAssertEqual(shown.offers.asHome?.drawnString, "Home school, opens first", path)
+            XCTAssertEqual(shown.offers.asHome?.drawnString, "Make this my home school", path)
             XCTAssertNil(shown.offers.asSaved, "it is saved already")
             XCTAssertNil(shown.offers.opens)
             XCTAssertEqual(schools.home, home)
@@ -265,16 +265,16 @@ final class SavedDaysTests: XCTestCase {
             return [page.offers.opens, page.offers.asHome, page.offers.asSaved].map { $0?.drawnString }
         }
         let others = (1...5).map { (HomeSchool(id: "99999900070\($0)"), "Synthetic School \($0)") }
-        XCTAssertEqual(offers(saved(Array(others.prefix(1)))), [nil, "Home school, opens first", "Save this school"])
-        XCTAssertEqual(offers(saved(Array(others.prefix(1))), record: input.record), [nil, "Home school, opens first", "Save this school"])
-        XCTAssertEqual(offers(saved(others)), [nil, "Home school, opens first", nil])
+        XCTAssertEqual(offers(saved(Array(others.prefix(1)))), [nil, "Make this my home school", "Save this school"])
+        XCTAssertEqual(offers(saved(Array(others.prefix(1))), record: input.record), [nil, "Make this my home school", "Save this school"])
+        XCTAssertEqual(offers(saved(others)), [nil, "Make this my home school", nil])
         XCTAssertEqual(offers(saved([(found.school, "Synthetic School")])), ["My School", nil, nil])
         // A saved school opened from the list, before its record is read: by what was kept of it.
         let two = saved([others[0], (found.school, "Synthetic School")])
         let page = schoolPage(found.school, row: nil, record: nil, isMissing: false, isOut: false, in: two,
                               SchoolPageInput(files: files(input), season: nil, online: true, heldMs: 0))
         XCTAssertEqual(page.row?.whole.drawnString, "Synthetic School")
-        XCTAssertEqual(page.offers.asHome?.drawnString, "Home school, opens first")
+        XCTAssertEqual(page.offers.asHome?.drawnString, "Make this my home school")
     }
 
     /// One the directory does not have: one line with its name, and nothing to do with it.

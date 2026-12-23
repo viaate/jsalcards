@@ -292,13 +292,15 @@ struct MapScreen: View {
         }
         let insets = self.insets
         host.measured(
-            MapLayout(
-                width: Double(window.width),
-                height: Double(window.height),
+            mapTabLayout(
+                windowWidth: Double(window.width),
+                windowHeight: Double(window.height),
                 top: Double(insets.top),
-                leading: floating?.end ?? Double(insets.leading),
-                bottom: sheet.map { place in Double(window.height) - place.mapFoot } ?? Double(insets.bottom),
-                trailing: Double(insets.trailing)
+                leading: Double(insets.leading),
+                bottom: Double(insets.bottom),
+                trailing: Double(insets.trailing),
+                panelEnd: floating?.end,
+                sheetTop: sheet?.mapFoot
             )
         )
         #if DEBUG

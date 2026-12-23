@@ -28,6 +28,12 @@ public struct ShownText: Equatable, Hashable, Sendable {
     public var words: [ShownText] {
         return drawnString.split(separator: " ").map { ShownText(String($0)) }
     }
+
+    /// The same text with every space one that a line may break at: for the text sizes at which what no-break
+    /// spaces hold together is wider than its room, where iOS would break inside a word.
+    public var loose: ShownText {
+        return ShownText(String(drawnString.map { String($0) == SiteFormat.noBreakSpace ? " " : $0 }))
+    }
 }
 
 /// Every `ShownText` a model holds, in declaration order.

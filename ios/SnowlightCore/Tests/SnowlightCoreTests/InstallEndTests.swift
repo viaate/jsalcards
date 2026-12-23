@@ -57,13 +57,16 @@ final class InstallEndTests: XCTestCase {
 
     func testTheLineIsTheLeadsOwn() throws {
         let known = try known()
-        XCTAssertEqual(known.line(clock(dayMs))?.drawnString, "This copy works until Monday, December 28 at 11:19\u{00A0}PM.")
-        XCTAssertEqual(known.line(clock(dayMs, hours24: true))?.drawnString, "This copy works until Monday, December 28 at 23:19.")
+        XCTAssertEqual(known.line(clock(dayMs))?.drawnString, "This copy works until Monday, December\u{00A0}28\u{00A0}at\u{00A0}11:19\u{00A0}PM.")
+        XCTAssertEqual(known.line(clock(dayMs, hours24: true))?.drawnString, "This copy works until Monday, December\u{00A0}28\u{00A0}at\u{00A0}23:19.")
         // The same moment on other phones' clocks: another day, and minutes under ten.
-        XCTAssertEqual(known.line(clock(dayMs, zone: "America/New_York"))?.drawnString, "This copy works until Tuesday, December 29 at 12:19\u{00A0}AM.")
-        XCTAssertEqual(known.line(clock(dayMs, zone: "America/New_York", hours24: true))?.drawnString, "This copy works until Tuesday, December 29 at 00:19.")
+        XCTAssertEqual(known.line(clock(dayMs, zone: "America/New_York"))?.drawnString, "This copy works until Tuesday, December\u{00A0}29\u{00A0}at\u{00A0}12:19\u{00A0}AM.")
+        XCTAssertEqual(known.line(clock(dayMs, zone: "America/New_York", hours24: true))?.drawnString, "This copy works until Tuesday, December\u{00A0}29\u{00A0}at\u{00A0}00:19.")
         let early = try XCTUnwrap(profile("<key>ExpirationDate</key><date>2027-01-04T15:05:09Z</date>"))
-        XCTAssertEqual(early.line(clock(0, hours24: true))?.drawnString, "This copy works until Monday, January 4 at 09:05.")
+        XCTAssertEqual(early.line(clock(0, hours24: true))?.drawnString, "This copy works until Monday, January\u{00A0}4\u{00A0}at\u{00A0}09:05.")
+        // At the largest text sizes, where those words fill more than a line, each of them may start one.
+        XCTAssertEqual(known.line(clock(dayMs))?.loose.drawnString, "This copy works until Monday, December 28 at 11:19 PM.")
+        XCTAssertEqual(ShownText("Closed today").loose, ShownText("Closed today"))
     }
 
     func testNothingIsSaidOnceItIsPastOrWithNoClock() throws {

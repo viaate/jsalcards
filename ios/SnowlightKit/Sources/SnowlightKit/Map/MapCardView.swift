@@ -446,8 +446,9 @@ private struct SchoolActionButton: View {
                 .foregroundStyle(Color.token(isFirst ? Token.onSolid : Token.ink))
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: onOneLine, vertical: true)
-                // As close to the ends as lets both stand on one line on an iPhone 17 Pro.
-                .padding(.horizontal, 11)
+                // As close to the ends as lets both stand on one line on an iPhone 17 Pro, whose card has 338 for
+                // them: 180 and 110 of words, the gap of 8 and four of these.
+                .padding(.horizontal, 9)
                 .padding(.vertical, 6)
                 .frame(maxWidth: .infinity, minHeight: CGFloat(MapCardPlace.action))
                 .background {
