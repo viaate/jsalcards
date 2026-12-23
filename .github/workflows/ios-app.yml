@@ -235,7 +235,8 @@ jobs:
         run: |
           xcodebuild -resolvePackageDependencies -project ios/Snowlight.xcodeproj -scheme Snowlight -clonedSourcePackagesDirPath "$RUNNER_TEMP/spm"
       - name: The on-screen words of My School, read by a UI test
-        timeout-minutes: 15
+        # It builds the tests too: 13:17 on a slow machine (run 51257986225).
+        timeout-minutes: 18
         run: bash ios/tools/ui-test.sh my-school
       - name: The on-screen words of the map, read by a UI test
         timeout-minutes: 15

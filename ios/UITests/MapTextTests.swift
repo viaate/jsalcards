@@ -79,7 +79,7 @@ extension MapTextTests {
         XCUIDevice.shared.appearance = look
         let app = XCUIApplication()
         app.launchArguments = ["-tour.screen", "map", "-tour.name", picture, "-tour.camera", "national"]
-        app.launch()
+        app.launchAndDraw()
 
         var reads: [MapRead] = []
         for attempt in 1...MapTextTests.tries {

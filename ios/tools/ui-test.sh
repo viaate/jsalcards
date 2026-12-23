@@ -32,13 +32,19 @@
 #                          minutes to boot and up to 5 more to start its first test.
 #
 # What each took of its 15 minutes in run 51215714686: my-school 11:23 (6 of them the simulator's
-# boot and the build), map 7:31, taps 4:10. So a test of version 4 (lead R39) that types or folds
+# boot and the build), map 7:31, taps 4:10; in run 51257986225, on a slower machine, my-school 13:17, whose
+# limit is 18 since, and map 10:49. So a test of version 4 (lead R39) that types or folds
 # is one of SchoolsTapTests, in map, one that taps the map one of MapTapTests, in taps, and none is
 # in my-school.
 #
 # - The my-school group first checks the map engine's pin on the job's resolve (M3 2.1).
 # - Each simulator is made and booted as tools/tour.sh makes the tour's, and deleted on exit, but for
 #   the map group's, which taps deletes.
+# - On a simulator just made the app is started once before the tests, and waited for: its very first
+#   start there, with the system still busy from its own, can take longer than the 60 seconds XCTest gives
+#   one. In run 51257986225 the map group's first test, begun 156 s after the boot, ended there, "Timed out while
+#   launching application via Xcode", and the nine after it started at once. The tour's scripts give
+#   that start 120 and 150 s for the same reason.
 # - Built for testing, unsigned, exactly as tools/build.sh builds the app: no certificate,
 #   no account, no secret. The project's scheme builds the UI test target for testing only.
 # - Each test's start and end is printed as it happens, so that a group that is stopped at its
@@ -109,6 +115,33 @@ if [ "$GROUP" != my-school ]; then
   fi
 fi
 
+# warm_start: the built app installed and started once, on the map as the first tests of the map group have it,
+# until it has written that it is drawn; then ended. It judges nothing: where it is not drawn in 180 s that is
+# said, and the tests tell.
+warm_start() {
+  local app="$DD/Build/Products/Debug-iphonesimulator/Snowlight.app" name=ui-first-start data="" i=0
+  if ! xcrun simctl install "$UDID" "$app"; then
+    echo "::warning::The app could not be installed before the tests."
+    return 0
+  fi
+  if ! xcrun simctl launch "$UDID" "$BUNDLE" -tour.screen map -tour.name "$name" -tour.camera national; then
+    echo "::warning::The app could not be started before the tests."
+    return 0
+  fi
+  data=$(xcrun simctl get_app_container "$UDID" "$BUNDLE" data 2>/dev/null || true)
+  while [ -n "$data" ] && [ ! -f "$data/Documents/tour/$name.txt" ] && [ $i -lt 180 ]; do
+    sleep 1
+    i=$((i + 1))
+  done
+  if [ -n "$data" ] && [ -f "$data/Documents/tour/$name.txt" ]; then
+    echo "[$SECONDS s] the app has started once on this simulator, and drawn"
+  else
+    echo "::warning::The app's first start on this simulator drew nothing in $i s."
+  fi
+  xcrun simctl terminate "$UDID" "$BUNDLE" >/dev/null 2>&1 || true
+}
+
+NEW_PHONE=1
 DONE=0
 # clean_up: the simulator goes with the group, but for the map group's when all went well.
 clean_up() {
@@ -119,6 +152,7 @@ clean_up() {
 if [ "$GROUP" = taps ] && [ -s "$UDID_FILE" ]; then
   # The map group's simulator, already up; bootstatus -b below boots it again if it went down.
   UDID=$(tr -d '[:space:]' < "$UDID_FILE")
+  NEW_PHONE=0
   trap clean_up EXIT
   echo "device: $UDID, the map group's"
 else
@@ -174,6 +208,10 @@ if [ "$GROUP" = my-school ]; then
     exit 1
   fi
   echo "[$SECONDS s] built for testing (unsigned: CODE_SIGNING_ALLOWED=NO)"
+fi
+
+if [ "$NEW_PHONE" -eq 1 ]; then
+  warm_start
 fi
 
 ONLY=()

@@ -91,6 +91,10 @@ final class SchoolsTapTests: XCTestCase {
 
     /// Search: a tap on a school opens its page, which offers to save it or to make it the home school, and
     /// changes nothing by itself.
+    ///
+    /// iOS has a button of its own named "Close" beside the search field while it is in use, and it is still in
+    /// use once the page over it is closed. So here a page is known by what it offers, never by that name; while
+    /// one is open, its own is the only "Close" there is.
     @MainActor
     func testSearchOffersHomeOrSaved() throws {
         let app = start("ui-schools-search", screen: "search", schools: "two")
@@ -103,12 +107,12 @@ final class SchoolsTapTests: XCTestCase {
         XCTAssertFalse(school.isSelected, "its ring is empty")
 
         school.tap()
-        expect(close, State.tappable, "a tap opens its page")
-        expect(saying("Loading", in: app), State.there, "whose day is on its way")
-        expect(asHome, State.tappable, "it offers it as the home school")
+        expect(asHome, State.tappable, "a tap opens its page, which offers it as the home school")
         expect(asSaved, State.tappable, "and as a saved one")
+        expect(saying("Loading", in: app), State.there, "its day is on its way")
+        expect(close, State.tappable, "it can be closed")
         close.tap()
-        expect(close, State.gone, "the page closes")
+        expect(asHome, State.gone, "the page closes")
         expect(school, State.tappable, "back in the search, with what was found")
         XCTAssertFalse(school.isSelected, "and nothing is saved by looking")
 
@@ -117,7 +121,9 @@ final class SchoolsTapTests: XCTestCase {
         asSaved.tap()
         expect(asSaved, State.gone, "the offer is taken")
         expect(asHome, State.tappable, "a saved school is still offered as the home school")
+        expect(close, State.tappable, "the page is still open")
         close.tap()
+        expect(asHome, State.gone, "and closes")
         expect(school, State.chosen, "and the school is saved")
 
         school.tap()
@@ -125,7 +131,7 @@ final class SchoolsTapTests: XCTestCase {
         XCTAssertFalse(asSaved.exists, "and no more as a saved one")
         asHome.tap()
         expect(button("My School", in: app), State.chosen, "a new home school opens My School")
-        expect(close, State.gone, "with its page closed")
+        expect(asHome, State.gone, "with its page closed")
         press("Settings", in: app)
         expect(row("Brackenfell East Elementary", in: app), State.chosen, "Settings lists it as the home school")
         app.terminate()

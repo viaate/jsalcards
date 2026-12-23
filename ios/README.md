@@ -328,7 +328,9 @@ change rarely.
   the app's other form, with the widget's proof in it, unsigned (`tools/widget-check.sh`). The UI tests
   run in a job of their own, `ui (macos-26, Xcode 26.6)`, on the same image and Xcode, since
   086baf3 (`tools/ui-test.sh`, three groups, My School's, the map's, and the taps and drags, which go on with
-  the map's simulator, at most 15 minutes each).
+  the map's simulator, at most 15 minutes each and the first, which builds them, 18). On a simulator just made the app
+  is started once before the tests, since XCTest gives a start 60 seconds and its very first there can take longer
+  (run 51257986225).
 - **`ios-words-watch.yml`, iOS words watch** (Linux, under a minute). On a push that
   changes the site's code (`web/src/**`, `web/scripts/check-copy.mjs`), the pipeline's
   shared fixtures or the file itself: `sync-fixtures.mjs --check` and `gen-golden.mjs

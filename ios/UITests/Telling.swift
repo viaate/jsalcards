@@ -46,7 +46,8 @@ extension XCUIApplication {
     }
 
     /// Starts the app and waits until it draws: a cold simulator starts it slowly, and no step after
-    /// this one has that to wait for.
+    /// this one has that to wait for. XCTest itself gives a start 60 seconds, which the app's very first on a
+    /// simulator just booted can take, so tools/ui-test.sh has that one behind it before the tests.
     @MainActor
     func launchAndDraw() {
         launch()
