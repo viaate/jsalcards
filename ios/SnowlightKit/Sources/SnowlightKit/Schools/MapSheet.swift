@@ -7,6 +7,10 @@
 // panel over the map (Panel/PanelDrag.swift); more schools than its room shows scroll inside it. The key
 // goes with it. It is a view of its own, so that a drag draws it again and not the map.
 //
+// What is in view ends a little over the tab bar, whole, at rest. From there down lies the sheet's own color,
+// so that no row shows through the bar's glass: in the drawing "Add a school" lies under the bar, and iOS
+// showed its words there twice over.
+//
 // While a tapped school's card is open the sheet makes way for it, as the key does (Map/MapScreen.swift).
 
 import SnowlightCore
@@ -22,6 +26,8 @@ struct MapSheet: View {
     let kept: KeptScroll
     let open: (HomeSchool) -> Void
     let add: () -> Void
+    /// Called with the height of a part of the list each time that changes: the sheet stands by them.
+    let measures: (SavedDaysPart, CGFloat) -> Void
 
     @Environment(\.colorScheme) private var colorScheme
     /// Whether the sheet is let down, and where a finger has its top edge; nil while none does.
@@ -59,14 +65,17 @@ struct MapSheet: View {
 
     private func sheet(heights: PanelHeights) -> some View {
         ScrollView(.vertical) {
-            SavedDaysColumn(days: days, open: open, add: add)
+            SavedDaysColumn(days: days, open: open, add: add, measures: measures)
                 .readableColumn()
                 .padding(.leading, insets.leading + CGFloat(place.margin))
                 .padding(.trailing, CGFloat(place.trailing))
-                .padding(.bottom, CGFloat(place.foot) + 8)
+                .padding(.bottom, CGFloat(place.cover))
         }
         .scrollBounceBehavior(.basedOnSize)
         .modifier(KeepsScroll(kept, toTop: toTop))
+        .overlay(alignment: .bottom) {
+            cover
+        }
         .clipShape(outline)
         .background(alignment: .top) {
             PanelGround(look: colorScheme == .dark ? ResolvedAppearance.dark : ResolvedAppearance.light)
@@ -81,6 +90,23 @@ struct MapSheet: View {
             }
         }
         .accessibilityElement(children: .contain)
+    }
+
+    /// The sheet's own color from where the rows end to the window's foot, faded in over the room the last one
+    /// leaves under its words. It takes the touches there: a row that is not seen is not tapped.
+    private var cover: some View {
+        VStack(spacing: 0) {
+            LinearGradient(
+                colors: [Color.token(.sheet).opacity(0), Color.token(.sheet)],
+                startPoint: UnitPoint.top,
+                endPoint: UnitPoint.bottom
+            )
+            .frame(height: CGFloat(MapSheetPlace.fade))
+            .allowsHitTesting(false)
+            Color.token(.sheet)
+                .frame(height: CGFloat(place.cover))
+        }
+        .accessibilityHidden(true)
     }
 
     /// Stands the sheet at a height. Let down, it shows its title, wherever its rows were.

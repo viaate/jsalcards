@@ -3,51 +3,159 @@ import XCTest
 
 /// Where the Map tab's sheet of saved schools stands (State/MapSheetPlace.swift).
 final class MapSheetPlaceTests: XCTestCase {
-    /// `buttons` is the foot of the round buttons, 152 under the pill's top.
-    private func place(_ shape: PanelShape = .bottomBar, width: Double = 402, height: Double = 874, bottom: Double = 83, trailing: Double = 0,
-                       rows: Int = 2, scale: Double = 1, buttons: Double = 210) -> MapSheetPlace {
-        return mapSheetPlace(shape: shape, windowWidth: width, windowHeight: height, bottom: bottom, trailing: trailing, rows: rows,
-                             head: MapSheetPlace.head * scale, row: MapSheetPlace.row * scale, buttonsFoot: buttons)
+    /// The phones the app runs on, held upright, each with its tab bar's inset, or the closed Duo's own and its
+    /// side controls'; and the top of its safe area.
+    private struct Phone {
+        let shape: PanelShape
+        let width: Double
+        let height: Double
+        let top: Double
+        let bottom: Double
+        var trailing: Double = 0
+        /// How many rows are in view at the least.
+        var least = 3
+
+        /// The foot of the round buttons, 152 under the pill's top.
+        var buttons: Double {
+            return MapBands.pillTop(safeTop: top) + 152
+        }
     }
 
-    func testTheDrawnPlaces() {
-        let phone = place()
-        XCTAssertEqual(phone.heights.tops, [586, 719], "as map-light.html draws it, and with the title alone")
-        XCTAssertEqual(phone.mapFoot, 586)
-        XCTAssertEqual(phone.width, 402)
-        XCTAssertEqual(phone.margin, 20)
-        XCTAssertEqual(phone.foot, 83)
-        // The closed Duo, 457 x 678 with 84 at the side, in both layouts: its drawing has it at 474.
-        let beside = place(.outsideBeside, width: 457, height: 678, bottom: 21, trailing: 84, buttons: 180)
-        XCTAssertEqual(beside.heights.tops, [473, 585])
+    private static let phones: [Phone] = [
+        Phone(shape: .bottomBar, width: 375, height: 667, top: 20, bottom: 49),
+        // The smallest, if its tab bar takes as much as the others'.
+        Phone(shape: .bottomBar, width: 375, height: 667, top: 20, bottom: 83, least: 2),
+        Phone(shape: .bottomBar, width: 375, height: 812, top: 50, bottom: 83),
+        Phone(shape: .bottomBar, width: 390, height: 844, top: 47, bottom: 83),
+        Phone(shape: .bottomBar, width: 393, height: 852, top: 59, bottom: 83),
+        Phone(shape: .bottomBar, width: 402, height: 874, top: 62, bottom: 83),
+        Phone(shape: .bottomBar, width: 420, height: 912, top: 68, bottom: 83),
+        Phone(shape: .bottomBar, width: 430, height: 932, top: 59, bottom: 83),
+        Phone(shape: .bottomBar, width: 440, height: 956, top: 62, bottom: 83),
+        Phone(shape: .outsideBeside, width: 457, height: 678, top: 0, bottom: 21, trailing: 84),
+        Phone(shape: .outsideUnder, width: 457, height: 678, top: 0, bottom: 21, trailing: 84),
+        Phone(shape: .outsideBeside, width: 466, height: 678, top: 0, bottom: 34, trailing: 84),
+        Phone(shape: .outsideUnder, width: 466, height: 678, top: 0, bottom: 34, trailing: 84),
+    ]
+
+    private func place(on phone: Phone, head: Double = MapSheetPlace.head, rows: [Double]) -> MapSheetPlace {
+        return mapSheetPlace(shape: phone.shape, windowWidth: phone.width, windowHeight: phone.height, bottom: phone.bottom,
+                             trailing: phone.trailing, head: head, rows: rows, buttonsFoot: phone.buttons)
+    }
+
+    /// The rows of so many saved schools: "Add a school" too, until there are five.
+    private func rows(_ schools: Int, high: Double = MapSheetPlace.row) -> [Double] {
+        return Array(repeating: high, count: schools < 5 ? schools + 1 : 5)
+    }
+
+    /// How many rows are in view, each of them whole; nil where one is cut, or lies under the tab bar.
+    private func wholeRows(_ rows: [Double], in place: MapSheetPlace, on phone: Phone, head: Double = MapSheetPlace.head) -> Int? {
+        let end = phone.height - place.cover
+        var y = place.heights.highest + head
+        var seen = 0
+        for row in rows {
+            if y + row <= end + 0.001 {
+                seen += 1
+            } else if y < end - 0.001 {
+                return nil
+            }
+            y += row
+        }
+        return seen
+    }
+
+    func testTheUsualPhone() {
+        let phone = MapSheetPlaceTests.phones[5]
+        let three = place(on: phone, rows: rows(3))
+        XCTAssertEqual(three.heights.tops, [461, 709], "three schools and Add a school, and the title alone")
+        XCTAssertEqual(three.mapFoot, 461)
+        XCTAssertEqual(three.width, 402)
+        XCTAssertEqual(three.margin, 20)
+        XCTAssertEqual(three.cover, 98, "the tab bar's 83 and the drawing's 15 over it")
+        XCTAssertEqual(place(on: phone, rows: rows(2)).heights.tops, [523, 709])
+        XCTAssertEqual(place(on: phone, rows: rows(5)).heights.tops, [461, 709], "four of five, and the fifth is scrolled to")
+    }
+
+    func testTheClosedDuo() {
+        let beside = place(on: MapSheetPlaceTests.phones[9], rows: rows(2))
+        XCTAssertEqual(beside.heights.tops, [410, 596])
         XCTAssertEqual(beside.width, 373)
         XCTAssertEqual(beside.margin, 16)
-        let under = place(.outsideUnder, width: 457, height: 678, bottom: 21, trailing: 84, buttons: 180)
+        XCTAssertEqual(beside.cover, 15, "its rows end over the window's own foot, as drawn")
+        let under = place(on: MapSheetPlaceTests.phones[10], rows: rows(2))
         XCTAssertEqual(under.heights, beside.heights)
         XCTAssertEqual(under.width, 457)
+        let phone = place(on: MapSheetPlaceTests.phones[5], rows: rows(2))
         XCTAssertEqual([phone.trailing, beside.trailing, under.trailing], [20, 16, 100], "the rows never run under the side controls")
     }
 
-    /// Three answers with no tap: a third row in view, and no more than three.
-    func testAThirdSchoolIsInView() {
-        XCTAssertEqual(place(rows: 3).heights.highest, 524)
-        XCTAssertEqual(place(rows: 5).heights.highest, 524)
-        XCTAssertEqual(place(rows: 5).heights.lowest, 719)
-        let small = place(width: 375, height: 667, bottom: 49, rows: 5, buttons: 168)
-        XCTAssertEqual(small.heights.tops, [351, 546])
-        XCTAssertGreaterThan(small.heights.highest - 168, 150, "map and key over it on a small phone")
+    /// No row is ever cut or shows through the tab bar, and the map keeps its half: on every phone, for every
+    /// number of saved schools. (Before this rule "Add a school" began right at the bar with two schools or three.)
+    func testEveryRowIsWholeOrNotInView() {
+        for phone in MapSheetPlaceTests.phones {
+            for schools in 0...5 {
+                let what = "\(phone.width) x \(phone.height), \(phone.shape), \(schools) saved"
+                let all = rows(schools)
+                let shown = place(on: phone, rows: all)
+                guard let seen = wholeRows(all, in: shown, on: phone) else {
+                    XCTFail(what + ": a row is cut, or under the tab bar")
+                    continue
+                }
+                XCTAssertGreaterThanOrEqual(seen, min(all.count, phone.least), what)
+                XCTAssertGreaterThanOrEqual(shown.heights.highest, phone.height / 2, what)
+                XCTAssertGreaterThanOrEqual(shown.heights.highest - phone.buttons, 12 + 36 + 18, what + ": clear of the buttons and the key")
+                XCTAssertGreaterThanOrEqual(shown.cover, phone.shape == .bottomBar ? phone.bottom + 15 : 15, what)
+                if (schools == 2 && phone.least == 3) || (schools == 3 && (phone.height >= 844 || phone.shape != .bottomBar)) {
+                    XCTAssertEqual(seen, all.count, what + ": all of it is in view, Add a school too")
+                }
+                XCTAssertEqual(shown.heights.lowest + MapSheetPlace.head, phone.height - shown.cover, what + ": let down, the title alone")
+                XCTAssertTrue(shown.heights.moves, what)
+                XCTAssertEqual(shown.mapFoot, shown.heights.highest, what)
+            }
+        }
+        let small = MapSheetPlaceTests.phones[0]
+        XCTAssertGreaterThan(place(on: small, rows: rows(5)).heights.highest - small.buttons, 150, "map and key over it on a small phone")
     }
 
-    /// The largest text: under the buttons and the key, whatever the rows ask for, and never off the window.
+    /// Rows of the height their words need: a name on two lines, a day on two lines, a part of a point.
+    func testRowsAsTallAsTheirWords() {
+        for phone in MapSheetPlaceTests.phones {
+            for all in [[62.0, 84.5, 62], [101.3, 62, 62, 62], [84.4, 84.4, 84.4, 84.4, 84.4], [62, 62, 118, 62]] {
+                let shown = place(on: phone, head: 66.6, rows: all)
+                let end = phone.height - shown.cover
+                // What is in view, in the whole points the place counts in.
+                var y = shown.heights.highest + 67
+                var seen = 0
+                for row in all where y < end {
+                    y += row.rounded(.up)
+                    seen += 1
+                }
+                XCTAssertEqual(y, end, "\(phone.height) \(all): the last row in view is whole")
+                XCTAssertGreaterThanOrEqual(seen, 2, "\(phone.height) \(all)")
+            }
+        }
+    }
+
+    /// The largest text: as many whole rows as fit under the buttons and the key, and where not one does the
+    /// sheet has all the room there is; never off the window.
     func testTheLargestText() {
-        for (width, height, bottom, buttons) in [(402.0, 874.0, 83.0, 220.0), (375, 667, 49, 180), (457, 678, 21, 190)] {
+        for phone in MapSheetPlaceTests.phones {
             for scale in [1.4, 2.2, 3.1] {
-                let shown = place(width: width, height: height, bottom: bottom, rows: 5, scale: scale, buttons: buttons)
-                XCTAssertGreaterThanOrEqual(shown.heights.highest, buttons + 12 + 36 + 18, "\(height) \(scale)")
-                XCTAssertLessThan(shown.heights.highest, height - bottom, "\(height) \(scale)")
-                XCTAssertEqual(shown.mapFoot, shown.heights.highest)
+                let all = rows(5, high: MapSheetPlace.row * scale)
+                let head = MapSheetPlace.head * scale
+                let what = "\(phone.width) x \(phone.height) at \(scale)"
+                let shown = place(on: phone, head: head, rows: all)
+                let clear = phone.buttons + 12 + 36 + 18
+                XCTAssertGreaterThanOrEqual(shown.heights.highest, clear, what)
+                XCTAssertLessThan(shown.heights.highest, phone.height - phone.bottom, what)
+                XCTAssertEqual(shown.mapFoot, shown.heights.highest, what)
+                let room = phone.height - shown.cover - shown.heights.highest - head
+                if shown.heights.highest > clear {
+                    XCTAssertGreaterThanOrEqual(room, all[0], what + ": a whole row")
+                    XCTAssertEqual((room / all[0]).rounded(), room / all[0], accuracy: 0.02, what + ": and no part of one")
+                }
                 if shown.heights.moves {
-                    XCTAssertGreaterThanOrEqual(shown.heights.lowest - shown.heights.highest, 60)
+                    XCTAssertGreaterThanOrEqual(shown.heights.lowest - shown.heights.highest, 60, what)
                 }
             }
         }

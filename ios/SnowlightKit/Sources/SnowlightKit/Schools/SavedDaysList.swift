@@ -17,11 +17,20 @@
 import SnowlightCore
 import SwiftUI
 
+/// A part of the whole list whose height the Map tab's sheet stands by (SnowlightCore's MapSheetPlace).
+enum SavedDaysPart: Hashable {
+    case title
+    case school(HomeSchool)
+    case add
+}
+
 /// The rows.
 struct SavedDaysList: View {
     let rows: [SavedDayRow]
     /// Called with the school of the row tapped.
     let open: (HomeSchool) -> Void
+    /// Called with a row's height each time it changes.
+    var measures: (SavedDaysPart, CGFloat) -> Void = { _, _ in }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -33,6 +42,7 @@ struct SavedDaysList: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(row.isHome ? .isSelected : [])
+                .modifier(MeasuresPart(part: SavedDaysPart.school(row.school), measures: measures))
                 .overlay(alignment: .top) {
                     if row.school != rows.first?.school {
                         Hairline()
@@ -41,6 +51,21 @@ struct SavedDaysList: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// Tells the height a part of the list has.
+private struct MeasuresPart: ViewModifier {
+    let part: SavedDaysPart
+    let measures: (SavedDaysPart, CGFloat) -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .onGeometryChange(for: CGFloat.self) { room in
+                room.size.height
+            } action: { height in
+                measures(part, height)
+            }
     }
 }
 
@@ -156,13 +181,17 @@ struct SavedDaysColumn: View {
     let days: SavedDays
     let open: (HomeSchool) -> Void
     let add: () -> Void
+    /// Called with the height of a part of it each time that changes.
+    var measures: (SavedDaysPart, CGFloat) -> Void = { _, _ in }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             SavedDaysTitle(days: days)
-            SavedDaysList(rows: days.rows, open: open)
+                .modifier(MeasuresPart(part: SavedDaysPart.title, measures: measures))
+            SavedDaysList(rows: days.rows, open: open, measures: measures)
             if let title = days.add {
                 AddSchoolRow(title: title, left: days.left, height: CGFloat(MapSheetPlace.row), add: add)
+                    .modifier(MeasuresPart(part: SavedDaysPart.add, measures: measures))
             }
         }
     }

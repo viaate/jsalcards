@@ -119,6 +119,9 @@ final class MapTapTests: XCTestCase {
             XCTAssertTrue(row.isHittable)
             XCTAssertLessThanOrEqual(row.frame.maxY, map.frame.minY + 1, "clear of the tab bar")
         }
+        let add = button(startingWith: "Add a school", in: app)
+        XCTAssertTrue(add.isHittable, "Add a school is in view")
+        XCTAssertLessThanOrEqual(add.frame.maxY, map.frame.minY + 1, "whole, and clear of the tab bar as they are")
         XCTAssertTrue(second.label.contains("2-hour delay"), "with what is known of the late start: \(second.label)")
         XCTAssertTrue(home.isSelected, "it is the home school")
         XCTAssertFalse(second.isSelected)

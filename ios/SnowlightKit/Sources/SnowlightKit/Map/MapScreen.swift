@@ -55,9 +55,11 @@ struct MapScreen: View {
     @State private var window = CGSize.zero
     /// How far the list of the panel, or of the sheet, is scrolled.
     @State private var kept = KeptScroll()
-    /// The heights of the sheet's title and of a row, as drawn; they grow with the text.
+    /// The heights of the sheet's title and of a row, as drawn, which grow with the text; and those that the
+    /// title and each row really have, once they are laid out.
     @ScaledMetric(relativeTo: .largeTitle) private var head: CGFloat = CGFloat(MapSheetPlace.head)
     @ScaledMetric(relativeTo: .headline) private var row: CGFloat = CGFloat(MapSheetPlace.row)
+    @State private var parts: [SavedDaysPart: CGFloat] = [:]
     /// The foot of the round buttons, from the window's top, once they are laid out.
     @State private var buttonsFoot: CGFloat = 0
 
@@ -108,7 +110,8 @@ struct MapScreen: View {
                             key: live.key,
                             kept: kept,
                             open: open,
-                            add: add
+                            add: add,
+                            measures: { part, height in parts[part] = height }
                         )
                     }
                 }
@@ -169,15 +172,18 @@ struct MapScreen: View {
             return nil
         }
         let widthClass: WidthClass = sizeClass == .regular ? WidthClass.regular : WidthClass.compact
+        var rows: [CGFloat] = saved.rows.map { shown in parts[SavedDaysPart.school(shown.school)] ?? row }
+        if saved.add != nil {
+            rows.append(parts[SavedDaysPart.add] ?? row)
+        }
         return mapSheetPlace(
             shape: panelShape(outsideScreen: outsideScreen, widthClass: widthClass),
             windowWidth: Double(window.width),
             windowHeight: Double(window.height),
             bottom: Double(insets.bottom),
             trailing: Double(insets.trailing),
-            rows: saved.rows.count,
-            head: Double(head),
-            row: Double(row),
+            head: Double(parts[SavedDaysPart.title] ?? head),
+            rows: rows.map { height in Double(height) },
             buttonsFoot: Double(buttonsFoot)
         )
     }

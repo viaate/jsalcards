@@ -208,7 +208,7 @@ Each rule is held by a script, a test or the compiler, named beside it.
    the device's zone by mistake gives right answers. Each `swift test` step sets `TZ` and
    `SNOWLIGHT_EXPECT_ZONE` to the same odd zone (`workflow.zone`); no test may be skipped
    or kept from a platform (`tests.skip`); the count of tests in the source is the number
-   in `tools/test-count.txt` (`tests.count`, 573 today: 572 of XCTest's and one of Swift
+   in `tools/test-count.txt` (`tests.count`, 575 today: 574 of XCTest's and one of Swift
    Testing's, which `swift test` runs after them and which is written `@Test func test...()`,
    with no trait, so that it is counted and never left out; the UI tests have a count of their
    own, `tools/ui-test-count.txt`, 35 today, since they run on the `ui` job only). A test asks
@@ -462,7 +462,7 @@ left and the top:
 | every `<look>-myschool-*` with the school's name but `-ax5`, on the iPhone | 87%, 34% (32% with details or a note, 38% under the chance) | the round share button's `fill` within 8 |
 | `<look>-myschool-open-<fixture>` (the open Duo's room on an iPhone, the `map` job) | 71%, 50%; 60%, 45%; 21%, 65%; across y 38% | the marker's core in the middle of the free map; the map beside the panel and under its foot; the panel's words |
 | `light-map-card` (the `map` job: a tapped school's card) | 10%, 85%; across y 45% from x 61% to 63% | the card's first button, `solid`, within 8; the ring round the school's light, in ink, at least 150 from the map |
-| `<look>-map-saved` (the `map` job: the saved schools' days, R39) | 97%, 86%; 50%, 61%; across x 5% to 50% at y 70%, 77% and 84%; the boxes from 5%, 71% and 78% to 7%, 2% lower; down x 70% from 28% to 31% | `sheet` within 8, over the tab bar; the grabber within 16; each row's name, and the first two's status shapes, at least 60 from `sheet`; the lights over the sheet at least 60 from `mapBg` |
+| `<look>-map-saved` (the `map` job: the saved schools' days, R39) | 97%, 86%; 50%, 54%; across x 5% to 50% at y 63%, 70%, 77% and 85%; the boxes from 5%, 64% and 71% to 7%, 2% lower; the box from 16%, 91% to 24%, 92%; down x 70% from 25% to 28% | `sheet` within 8, over the tab bar; the grabber within 16; each row's name and "Add a school", and the first two's status shapes, at least 60 from `sheet`; the tab bar's glass within 14 of `sheet` all over, so no row shows through it; the lights over the sheet at least 60 from `mapBg` |
 | `light-map-saved-open` (the same in the open Duo's room) | 47%, 60% and 21%, 62%; the boxes from x 3% to 25% at y 38%, 41% and 44%, 1% high | the map beside the panel and under its foot, `mapBg` within 8; each row's words at least 60 from it |
 | `light-school-page`, `dark-school-page-chance` (the `map` job: any school's page, R39) | down x 98% from 20% to 90%; the boxes from x 5% to 50%, y 14% to 24% and 26% to 40% | `sheet` within 8 all the way; the school's name, and the day's big word or number, at least 60 from it |
 | the same `duo-closed` pictures | 38%, 13% (38%, 12% with details); 6%, 54%; 41%, 22% / 18% / 21%; 50%, 21% on B only | the marker's core within 12 (with details in dark, `#6fbae1`, the approved picture's own colour under the draft's panel shadow, R23 M1); the season card's `fill` within 8; the grabber's `grab` within 16, centred on the content left of the column; on B, `sheet` within 8 where a grabber centred on the whole panel would be. No page title line (My School draws none) |
@@ -754,7 +754,7 @@ one height draws none.
 | Panel | Its heights | The grabber |
 |---|---|---|
 | My School and Call it, at the window's foot (every iPhone, the closed Duo) | as drawn; let down until its first two rows, 110 pt, stand over the tab bar, with the map free above; and, where the page is longer than its room, up to the top of the screen | drawn |
-| The Map tab's saved schools, at the window's foot (every iPhone, the closed Duo) | as drawn, one row higher from three schools on; let down until the title alone stands over the tab bar | drawn |
+| The Map tab's saved schools, at the window's foot (every iPhone, the closed Duo) | as high as shows its rows whole, up to half of the window; let down until the title alone stands over the tab bar | drawn |
 | My School, Call it, Settings and Map's saved schools, floating (the open Duo) | whole at the top, as drawn; let down to the display's foot, where the same 110 pt of it stand | drawn, but on one so short that there is nothing to let down |
 | Pick's sheet (every iPhone, the closed Duo) | as drawn; and up at the top, where it stands while a name is typed | drawn, but in a window so short that the two are one |
 | Pick and Search, floating (the open Duo) | one: the country behind them is framed by it | none |
@@ -2370,18 +2370,23 @@ beside the panel would be read as the other school's, and a fold can cover the s
   "Closed today · Posted 5:42 AM · Offline · Updated 6:50 AM".
 - *Between two editions of the directory* a page does as My School does: shapes until the first look for the
   school's newer record has ended, then, should it have brought none, that the data cannot be reached.
-- The sheet has two heights by the panels' rules ("Panels that move" above): as drawn, one row higher from
-  three schools on, and its title alone. The map's own room ends at the higher one whichever it is at, so
+- The sheet has two heights by the panels' rules ("Panels that move" above): with its rows in view, and its
+  title alone. At either, whatever is in view is whole and ends 15 pt over the tab bar, and from there down
+  lies the sheet's own color, so that nothing of it shows through the bar's glass. As many rows are in view as
+  leave the map half of the window: two or three schools and "Add a school" on every iPhone from 844 pt high
+  and on the closed Duo; with more, the rest scroll. The rows' real heights count, which the kit measures: a
+  long name or a long day makes its row taller. The map's own room ends at the higher place whichever it is at, so
   letting the sheet down uncovers map and moves none. The key stands on its edge and goes with it. A card
-  takes its place while it is open. In a short window or at the largest text it stands under the round
-  buttons and the key, and its rows scroll.
+  takes its place while it is open. At the largest text on a small phone, where not one row fits whole under
+  the round buttons and the key, it starts there and its rows scroll. `MapSheetPlaceTests` holds all of it on
+  thirteen windows, for none to five schools.
 - One page at a time. Leaving the tab closes it; so does making its school the home school, which opens My
   School.
 
 **How it differs from the drawing.** No crests and no weather, as everywhere in the app; the home school
-has the glyph Settings marks it with; a chance has its pie in the shape's place; "Add a school" is wholly
-under the tab bar only where the drawing has it so, with two schools. A line too long for its room goes on
-under itself, never cut.
+has the glyph Settings marks it with; a chance has its pie in the shape's place; "Add a school", which the drawing has
+under the tab bar, stands over it, since iOS's bar is glass and showed the row's words garbled. A line too long for its
+room goes on under itself, never cut.
 
 **What proves it.** The core tests; six pictures of the `map` job: `light-myschool-others`, the rows at My School's
 foot; `light-map-saved` and

@@ -394,14 +394,14 @@ if [ "$TOUR_SET" = map ]; then
   check_facts light-map-card
   # Every saved school's day at a glance (lead R39), on the same map: three of the storm's own schools in the
   # sheet over the tab bar, both looks, and in the open Duo's room in the panel (-tour.schools storm,
-  # Tour/TourDays.swift). The app must say that the sheet stands where the drawing has it, one row higher
-  # for the third school.
+  # Tour/TourDays.swift). The app must say that the sheet stands where all of it is over the tab bar: the
+  # title, the three schools and Add a school (SnowlightCore's MapSheetPlace).
   for mode in light dark; do
     shoot "$mode" "$mode-map-saved" map diff -tour.camera national -tour.lights storm -tour.schools storm
     check_facts "$mode-map-saved"
-    if ! grep -q "the map's sheet stands at 524.0, let down at 719.0; 402.0 wide; its map down to 524.0" "$LOGS/$mode-map-saved.err" 2>/dev/null; then
+    if ! grep -q "the map's sheet stands at 461.0, let down at 709.0; 402.0 wide; its map down to 461.0" "$LOGS/$mode-map-saved.err" 2>/dev/null; then
       grep -h -o -E "tour: the map's sheet .*" "$LOGS/$mode-map-saved.err" 2>/dev/null | tail -2 || true
-      echo "::error::'$mode-map-saved': the app did not say its sheet of saved schools stands at 524 of 874."
+      echo "::error::'$mode-map-saved': the app did not say its sheet of saved schools stands at 461 of 874."
       FAILED=1
     fi
   done

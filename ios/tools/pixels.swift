@@ -1167,29 +1167,36 @@ func mapPoints(for picture: String, page: Shade) -> [NamedPoint] {
 }
 
 /// The points of the Map tab's sheet of saved schools (<look>-map-saved), worked out from
-/// State/MapSheetPlace.swift on the iPhone 17 Pro: three schools, so its top at 524 of 874, its rows 62
-/// high from 590 to 776, all over the tab bar at 791:
-///   - the sheet at 97%, 86% (389.9, 751.6 pt, right of the third row's words): `sheet` within 8;
-///   - the grabber at 50%, 61% (201.0, 533.1 pt; it is 183 to 219 by 531 to 536): `grab` within 16;
-///   - each row's words: across from x 5% to 50%, ink at the middle of its name (y 70%, 77% and 84%);
-///   - the first two rows' shapes, in the box from 5%, 71% to 7%, 73%, and 78% to 80%: something drawn;
-///   - the storm's lights, down x 70% from y 28% to 31%: the country stands 133 pt higher than with no
-///     sheet, so the chosen school's dot is at 281.4, 259.8.
+/// State/MapSheetPlace.swift on the iPhone 17 Pro: three schools and "Add a school", so its top at 461 of
+/// 874, its four rows 62 high from 528 to 776, all over the tab bar at 791:
+///   - the sheet at 97%, 86% (389.9, 751.6 pt, right of the last row's words): `sheet` within 8;
+///   - the grabber at 50%, 54% (201.0, 472.0 pt; it is 183 to 219 by 468 to 473): `grab` within 16;
+///   - each row's words: across from x 5% to 50%, ink at the middle of its name (y 63%, 70% and 77%), and of
+///     "Add a school" (85%), which stood half under the tab bar in version 4's first pictures;
+///   - the first two rows' shapes, in the box from 5%, 64% to 7%, 66%, and 71% to 73%: something drawn;
+///   - no row under the bar: its glass over the symbols, between two of them, in the box from 16%, 91% to
+///     24%, 92% (64.3 to 96.5 across, 795.3 to 804.1 down), `sheet` within 14 all over. The bar itself is
+///     within 10 of it there; with "Add a school" under it, whose words iOS showed upside down in it, the
+///     box had shades 22 away by day and 49 at night;
+///   - the storm's lights, down x 70% from y 25% to 28%: the country stands 165 pt higher than with no
+///     sheet, so the chosen school's dot is at 281.4, 228.4.
 func savedPoints(look dark: Bool) -> [NamedPoint] {
     let sheet = dark ? Wanted.sheetDark : Wanted.sheetLight
     let grab = dark ? Wanted.grabDark : Wanted.grabLight
     let ground = dark ? Wanted.mapBgDark : Wanted.mapBgLight
     var points = [
-        NamedPoint(x: 97, y: 86, expect: .near(sheet, 8), what: "the sheet beside the third row, over the tab bar, sheet " + sheet.hex, judged: placesMeasuredHere),
-        NamedPoint(x: 50, y: 61, expect: .near(grab, 16), what: "the sheet's grabber, grab " + grab.hex, judged: placesMeasuredHere),
-        NamedPoint(x: 70, y: 28, expect: .awayFrom(ground, 60), what: "the lights over the sheet: something of them somewhere down to y 31%", judged: placesMeasuredHere,
-                   runTo: 31, run: .someAwayFrom(ground, 60)),
+        NamedPoint(x: 97, y: 86, expect: .near(sheet, 8), what: "the sheet beside the last row, over the tab bar, sheet " + sheet.hex, judged: placesMeasuredHere),
+        NamedPoint(x: 50, y: 54, expect: .near(grab, 16), what: "the sheet's grabber, grab " + grab.hex, judged: placesMeasuredHere),
+        NamedPoint(x: 70, y: 25, expect: .awayFrom(ground, 60), what: "the lights over the sheet: something of them somewhere down to y 28%", judged: placesMeasuredHere,
+                   runTo: 28, run: .someAwayFrom(ground, 60)),
+        NamedPoint(x: 16, y: 91, expect: .near(sheet, 14), what: "no row shows through the tab bar: its glass, within 14 of the sheet, in the box to 24%, 92%", judged: placesMeasuredHere,
+                   runTo: 92, run: .allNear(sheet, 14), runAcrossTo: 24),
     ]
-    for (y, name) in [(70, "first"), (77, "second"), (84, "third")] {
-        points.append(NamedPoint(x: 5, y: y, expect: .awayFrom(sheet, 60), what: "the " + name + " school's name: ink somewhere across to x 50%", judged: placesMeasuredHere,
+    for (y, name) in [(63, "first school's name"), (70, "second school's name"), (77, "third school's name"), (85, "last row's words, Add a school")] {
+        points.append(NamedPoint(x: 5, y: y, expect: .awayFrom(sheet, 60), what: "the " + name + ": ink somewhere across to x 50%", judged: placesMeasuredHere,
                                  runTo: y, run: .someAwayFrom(sheet, 60), runAcrossTo: 50))
     }
-    for (y, name) in [(71, "first"), (78, "second")] {
+    for (y, name) in [(64, "first"), (71, "second")] {
         points.append(NamedPoint(x: 5, y: y, expect: .awayFrom(sheet, 60), what: "the " + name + " school's status shape: drawn somewhere in the box to 7%, " + String(y + 2) + "%",
                                  judged: placesMeasuredHere, runTo: y + 2, run: .someAwayFrom(sheet, 60), runAcrossTo: 7))
     }
