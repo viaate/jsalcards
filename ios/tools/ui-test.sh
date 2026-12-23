@@ -37,7 +37,9 @@
 #   no account, no secret. The project's scheme builds the UI test target for testing only.
 # - Each test's start and end is printed as it happens, so that a group that is stopped at its
 #   limit still says how far it came (the pretty printer holds its lines back to the end).
-# - Every label a test reads is printed (lines that start "ui-read"), from the raw log.
+# - Every label a test reads is printed (lines that start "ui-read"), from the raw log; and where a test
+#   failed, what the debug tour said of itself on the tests' launches (Tour/TourNotes.swift): the app's
+#   half of the story, which no test can read.
 # - The number of tests run is read from each group's result bundle.
 #
 # Bash 3.2 on macOS: no associative arrays, no mapfile.
@@ -52,6 +54,7 @@ esac
 OUT=ios/out/ui
 mkdir -p "$OUT"
 LOGS="$(cd "$OUT" && pwd)"
+BUNDLE=com.snowlightmap.app
 SPM="$RUNNER_TEMP/spm"
 DD="$RUNNER_TEMP/dd-ui"
 RAN_FILE="$RUNNER_TEMP/ui-ran.txt"
@@ -186,6 +189,15 @@ echo "[$SECONDS s] the UI tests of $CLASSES ran"
 # Every label read, from the raw log (the pretty printer may leave the test's own lines out).
 echo "--- what the UI test read"
 grep -a 'ui-read' "$TEST_LOG" || echo "::warning::The raw log holds no line that starts ui-read."
+if [ "$FAILED" -ne 0 ]; then
+  echo "--- what the tour said, by launch (the last 200 lines)"
+  DATA=$(xcrun simctl get_app_container "$UDID" "$BUNDLE" data 2>/dev/null || true)
+  if [ -n "$DATA" ] && [ -f "$DATA/Documents/tour-notes.txt" ]; then
+    tail -n 200 "$DATA/Documents/tour-notes.txt" | sed 's/^/ui-read tour: /'
+  else
+    echo "::warning::The app left no notes on this simulator."
+  fi
+fi
 
 # How many tests ran, from the result bundle. Its field names are printed with it.
 if [ ! -d "$RESULT" ]; then

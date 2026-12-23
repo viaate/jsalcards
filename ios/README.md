@@ -740,10 +740,13 @@ the panel waits for, so the two never move at once; one that runs across is a ro
 grabber is also a button: a tap turns the panel over, and VoiceOver reads it by what that does,
 "Lower the panel" or "Raise the panel". For a person who asked for less motion the panel is at its
 height at once. `UITests/PanelDragTests.swift` drags My School's panel and the glass one in the open
-Duo's room, throws one, taps the grabber, and folds the phone while a finger holds the panel
+Duo's room, throws one, taps both grabbers, and folds the phone while a finger holds the panel
 (`-tour.room folds` folds it under a finger that stays two seconds): a panel that goes away lets go of
-the drag, so the next one stands as drawn and its grabber answers. How it feels under a thumb only a
-phone shows.
+the drag, so the next one stands as drawn and its grabber answers. For these the room stands at its own
+size (`-tour.roomSize whole`: 951 x 669 from the screen's top corner, the glass panel on the screen and
+the rest past its edge), not drawn small as for the pictures: in a window drawn small, which only the
+tour makes, the test never found the grabber to be tapped (iOS app run 51200440789). How it feels under
+a thumb only a phone shows.
 
 ## My School (M1)
 
@@ -1490,7 +1493,12 @@ the real Pick, Search and Settings, with the schools kept in a settings store of
 emptied at each launch, and the made-up index in place of the site's (`SchoolList(madeUp:)`, a list
 with no reader), so nothing is asked of the network and the app's own schools are never touched.
 Every step waits for the element's own state, never for a set time, and taps an element, never a
-place.
+place. A step that is not so within 20 seconds ends its test, here and in the tests that tap the map and
+drag the panels, and prints what stands on the screen instead (`UITests/Telling.swift`); after a group
+that failed `tools/ui-test.sh` prints what the tour said of itself on those launches too
+(`Tour/TourNotes.swift`: the room it gave the window, where a panel can stand, how a finger let it go).
+A made-up fixture goes with a launch on My School alone, so the test of the sixth school opens there and
+taps Search.
 
 ## Call it (R36)
 

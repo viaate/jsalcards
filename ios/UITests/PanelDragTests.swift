@@ -6,13 +6,22 @@
 // The panel's grabber is a button whose label says what a tap does: "Lower the panel", or "Raise the
 // panel" once it is down. So its label is where the panel stands, and its frame how high. Every drag
 // starts on an element, and every step waits for the panel to be as said. What each found is
-// printed, starting "ui-read". The launches are the picture tour's: no test reads or sends anything.
+// printed, starting "ui-read", and where one never came true, what is on the screen instead
+// (Telling.swift). The launches are the picture tour's: no test reads or sends anything.
+//
+// The open Duo's room stands at its own size (-tour.roomSize whole, Tour/TourOpen.swift), so that the
+// panel is touched where it is drawn, as on every phone. Drawn small to fit this phone's screen, as the
+// pictures and the Search test have it, it is a window as only the tour makes one, and its grabber was
+// not found to be tapped there (iOS app run 51200440789).
 
 import XCTest
 
 final class PanelDragTests: XCTestCase {
-    /// How often a step looks before the test gives up, half a second apart.
-    private static let tries = 120
+    /// How often a step looks before the test gives up, half a second apart: under half a minute with
+    /// the looks themselves, so that a group whose every test fails still ends inside its limit.
+    private static let tries = 30
+    /// The open iPhone Duo's room at its own size.
+    private static let openRoom = ["-tour.room", "open", "-tour.roomSize", "whole", "-tour.row", "shown"]
 
     override func setUp() {
         super.setUp()
@@ -64,19 +73,30 @@ final class PanelDragTests: XCTestCase {
     /// height, has no grabber.
     @MainActor
     func testTheOpenDuosPanelGoesDownAndUp() throws {
-        let app = start("ui-panel-open", ["-tour.screen", "myschool", "-tour.fixture", "tour-closed", "-tour.room", "open", "-tour.row", "shown"])
-        let rest = stands(app, low: false, "the panel is as drawn")
-        // The room is drawn at 0.42 of its size here: the way down is 543 of its points.
-        drag(grabber(app, low: false), by: 200)
-        let low = stands(app, low: true, "a drag down lets it down")
-        XCTAssertGreaterThan(low, rest + 150)
-        drag(grabber(app, low: true), by: -200)
-        XCTAssertEqual(stands(app, low: false, "a drag up brings it back"), rest, accuracy: 1)
+        let app = start("ui-panel-open", ["-tour.screen", "myschool", "-tour.fixture", "tour-closed"] + PanelDragTests.openRoom)
+        let rest = stands(app, low: false, "open, the panel is as drawn")
+        // The way down is some 480 points.
+        drag(grabber(app, low: false), by: 330)
+        let low = stands(app, low: true, "open, a drag down lets it down")
+        XCTAssertGreaterThan(low, rest + 400)
+        drag(grabber(app, low: true), by: -60)
+        XCTAssertEqual(stands(app, low: true, "open, a short drag up goes back to the nearest"), low, accuracy: 1)
+        drag(grabber(app, low: true), by: -330)
+        XCTAssertEqual(stands(app, low: false, "open, a drag up brings it back"), rest, accuracy: 1)
+
+        grabber(app, low: false).tap()
+        XCTAssertEqual(stands(app, low: true, "open, a tap lets it down"), low, accuracy: 1)
+        grabber(app, low: true).tap()
+        XCTAssertEqual(stands(app, low: false, "open, and another brings it back"), rest, accuracy: 1)
         app.terminate()
 
-        let pick = start("ui-panel-open-pick", ["-tour.screen", "myschool", "-tour.pick", "first", "-tour.room", "open", "-tour.row", "shown"])
+        let pick = start("ui-panel-open-pick", ["-tour.screen", "myschool", "-tour.pick", "first"] + PanelDragTests.openRoom)
         let title = pick.staticTexts["Pick your school"].firstMatch
-        XCTAssertTrue(title.waitForExistence(timeout: 60))
+        let isThere = title.waitForExistence(timeout: 20)
+        if !isThere {
+            pick.tell("open, Pick is there", [("its title", title)])
+        }
+        XCTAssertTrue(isThere, "not so: open, Pick is there")
         XCTAssertFalse(grabber(pick, low: false).exists)
         XCTAssertFalse(grabber(pick, low: true).exists)
         pick.terminate()
@@ -87,9 +107,8 @@ final class PanelDragTests: XCTestCase {
     /// the drag, and its grabber answers the next tap.
     @MainActor
     func testAFoldUnderAFingerLeavesNoHold() throws {
-        let app = start("ui-panel-fold", ["-tour.screen", "myschool", "-tour.fixture", "tour-closed", "-tour.room", "folds", "-tour.row", "shown"])
-        _ = stands(app, low: false, "open, the panel is as drawn")
-        let open: CGFloat = grabber(app, low: false).frame.width
+        let app = start("ui-panel-fold", ["-tour.screen", "myschool", "-tour.fixture", "tour-closed", "-tour.room", "folds", "-tour.roomSize", "whole", "-tour.row", "shown"])
+        let open = stands(app, low: false, "to be folded, the panel is as drawn")
         let from = grabber(app, low: false).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
         from.press(
             forDuration: 0.1,
@@ -98,7 +117,7 @@ final class PanelDragTests: XCTestCase {
             thenHoldForDuration: 4
         )
         let rest = stands(app, low: false, "folded under the finger, the panel is as drawn")
-        XCTAssertGreaterThan(grabber(app, low: false).frame.width, open * 1.5, "it is the closed phone's, which is not drawn small")
+        XCTAssertGreaterThan(rest, open + 150, "it is the closed phone's, which rests lower than the open one's")
 
         grabber(app, low: false).tap()
         XCTAssertGreaterThan(stands(app, low: true, "the next tap lets it down"), rest + 200)
@@ -114,7 +133,7 @@ extension PanelDragTests {
         XCUIDevice.shared.appearance = XCUIDevice.Appearance.light
         let app = XCUIApplication()
         app.launchArguments = ["-tour.name", name] + arguments
-        app.launch()
+        app.launchAndDraw()
         return app
     }
 
@@ -140,6 +159,7 @@ extension PanelDragTests {
             }
             Thread.sleep(forTimeInterval: 0.5)
         }
+        app.tell(what, [("Lower the panel", grabber(app, low: false)), ("Raise the panel", grabber(app, low: true))])
         XCTFail("not so: \(what)")
         return last
     }

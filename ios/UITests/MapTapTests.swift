@@ -12,13 +12,15 @@
 // points, so the finger is on it alone. A tap at 248, 384 is on no light and near several, and the map
 // it zooms to has that same school's light within a finger's reach of 269.8, 542, where the country
 // has none (SnowlightCore's MapTapTests makes the same taps, and each a point to every side). Every
-// other step taps an element and waits for its state. What each step found is printed, starting "ui-read".
+// other step taps an element and waits for its state. What each step found is printed, starting "ui-read",
+// and where one never came true, what is on the screen instead (Telling.swift).
 
 import XCTest
 
 final class MapTapTests: XCTestCase {
-    /// How long a step waits before the test gives up: a cold simulator starts the app slowly.
-    private static let patience: TimeInterval = 60
+    /// How long a step waits before the test gives up. The slow start of a cold simulator is waited
+    /// for before the first one (`launchAndDraw`).
+    private static let patience: TimeInterval = 20
     private static let light = CGVector(dx: 255.6, dy: 392.5)
     /// Between several lights, and where the school's light is once the map has zoomed in on them.
     private static let several = CGVector(dx: 248, dy: 384)
@@ -107,11 +109,11 @@ extension MapTapTests {
         app.launchArguments = [
             "-tour.screen", "map", "-tour.name", name, "-tour.camera", "national", "-tour.lights", "storm", "-tour.schools", "two",
         ]
-        app.launch()
+        app.launchAndDraw()
         // The map's one element has its label from the moment the map stands at its home view.
         let map = app.descendants(matching: XCUIElement.ElementType.any)
             .matching(NSPredicate(format: "label == %@", "Map of weather school closings")).firstMatch
-        XCTAssertTrue(map.waitForExistence(timeout: MapTapTests.patience), "the map is there")
+        expect(map, "the map is there")
         return app
     }
 
@@ -141,6 +143,9 @@ extension MapTapTests {
     private func expect(_ element: XCUIElement, _ what: String) {
         let holds = element.waitForExistence(timeout: MapTapTests.patience)
         print("ui-read\tmap-tap\t\(what): \(holds ? "yes" : "no")")
+        if !holds {
+            XCUIApplication().tell(what, [("what was waited for", element)])
+        }
         XCTAssertTrue(holds, "not so: \(what)")
     }
 
@@ -149,6 +154,9 @@ extension MapTapTests {
         let gone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: element)
         let holds = XCTWaiter().wait(for: [gone], timeout: MapTapTests.patience) == XCTWaiter.Result.completed
         print("ui-read\tmap-tap\t\(what): \(holds ? "yes" : "no")")
+        if !holds {
+            XCUIApplication().tell(what, [("what was waited for", element)])
+        }
         XCTAssertTrue(holds, "not so: \(what)")
     }
 }

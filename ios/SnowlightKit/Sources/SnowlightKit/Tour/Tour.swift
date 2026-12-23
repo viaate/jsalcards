@@ -51,6 +51,9 @@
 //     -tour.room open             the app laid out in the open iPhone Duo's room on this phone
 //                                 (TourOpen.swift); folds: the same, folded and opened by turns,
 //                                 for the UI test of a fold
+//     -tour.roomSize whole        with -tour.room only: that room at its own size, not drawn small,
+//                                 its leading part on this phone's screen, for the UI tests that
+//                                 touch the panel there
 //     -tour.camera national       with -tour.screen map only: make the map view (M3 2.4,
 //                                 Map/MapHost.swift) and show it at the site's home view,
 //                                 the whole country, as the Map tab opens (M3 2.5)
@@ -691,6 +694,24 @@ enum Tour {
         }
     }
 
+    /// Writes the places a panel over the map can stand at (Panel/GlassPanel.swift); one of them is one
+    /// with no grabber.
+    static func noteHeights(_ heights: PanelHeights) {
+        guard TourPlan.ofThisLaunch != nil else {
+            return
+        }
+        note("the panel over the map stands at \(heights.tops), counted from the window's top")
+    }
+
+    /// Writes how a finger let a panel go (Panel/PanelDrag.swift): how far from where it took it, the
+    /// speed the pan tells, and how long it had stood still.
+    static func noteDrag(way: CGFloat, speed: CGFloat, stood: TimeInterval) {
+        guard TourPlan.ofThisLaunch != nil else {
+            return
+        }
+        note("a panel let go: \(way) pt from where it was taken, \(speed) pt a second, \(stood) s after its last move")
+    }
+
     /// Writes where the whole country stands beside a panel, in points (Pick/CountryMap.swift).
     static func noteCountry(_ place: CountryPlace) {
         guard TourPlan.ofThisLaunch != nil else {
@@ -1230,6 +1251,7 @@ enum Tour {
     /// One line on the app's standard error, which the script keeps in a file.
     static func note(_ message: String) {
         FileHandle.standardError.write(Data(("tour: " + message + "\n").utf8))
+        TourNotes.keep(message)
     }
 }
 

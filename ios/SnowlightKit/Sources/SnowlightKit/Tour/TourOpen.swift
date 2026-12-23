@@ -6,6 +6,13 @@
 //     -tour.room folds   the same, and each time the app comes back from the background, or a finger
 //                        has stayed on the screen for two seconds, the phone is folded: closed, whose
 //                        window is this phone's own, and then open again
+//     -tour.roomSize whole
+//                        with either: the room at its own size from the screen's top leading corner,
+//                        where the glass panel is, and the rest of it past the screen's edge. Then a
+//                        point of the window is that point of the screen, as on every phone. The UI
+//                        tests that touch the panel need it: in the room drawn small they never found
+//                        the grabber there to be tapped (iOS app run 51200440789, which did not say
+//                        why), and no window but the tour's is ever drawn small
 //
 // No documented command opens the simulated Duo: Apple gives three buttons in Device Hub (Xcode,
 // "Interacting with your app in Device Hub"), and GitHub's image runs no such app. So the window
@@ -15,7 +22,8 @@
 // An iPhone stands its tab bar, and a page's own buttons, at the window's foot, where the open Duo has
 // nothing: it stands them at its side. So in this room My School has no tab bar and Pick's Continue is
 // in the bar at the top, and the page has the whole height a Duo gives it. (Search keeps this phone's
-// own field at the foot.)
+// own field at the foot.) Drawn at its own size it also keeps this phone's inset at the top, so that the
+// panel is clear of the clock, which takes the touches there.
 //
 // What such a picture cannot show is the system's own part: where the open Duo stands the tab bar
 // and the time.
@@ -41,6 +49,20 @@ extension Tour {
     /// True where that room is folded and opened again by the app's going away and coming back, and
     /// under a finger that stays.
     static let foldsRoom: Bool = Tour.opensRoom && UserDefaults.standard.string(forKey: "tour.room") == "folds"
+}
+
+extension Tour {
+    /// True where that room is not drawn small.
+    static let keepsRoomSize: Bool = {
+        guard Tour.opensRoom, let size = UserDefaults.standard.string(forKey: "tour.roomSize") else {
+            return false
+        }
+        guard size == "whole" else {
+            Tour.note("there is no tour room size named " + size)
+            return false
+        }
+        return true
+    }()
 }
 
 /// In the open Duo's room, a page with no tab bar at the window's foot.
@@ -76,6 +98,8 @@ final class TourOpenView: UIView, UIGestureRecognizerDelegate {
     private var given = false
     /// The window as this phone gives it, for the fold.
     private var phone: CGRect?
+    /// The inset at the room's top: this phone's own where the room is drawn at its own size.
+    private var clearTop: CGFloat = 0
     private var isOpen = false
     private var wasAway = false
 
@@ -168,31 +192,40 @@ final class TourOpenView: UIView, UIGestureRecognizerDelegate {
         isOpen = true
         if phone == nil {
             phone = window.frame
+            // Under the clock and the display's own cutout in any case.
+            clearTop = Tour.keepsRoomSize ? max(window.safeAreaInsets.top, 54) : 0
         }
         let screen: CGSize = (phone ?? window.frame).size
         let room = CGSize(width: 951, height: 669)
-        let scale: CGFloat = min(screen.width / room.width, screen.height / room.height)
+        let scale: CGFloat = Tour.keepsRoomSize ? 1 : min(screen.width / room.width, screen.height / room.height)
         window.traitOverrides.horizontalSizeClass = UIUserInterfaceSizeClass.regular
         window.traitOverrides.verticalSizeClass = UIUserInterfaceSizeClass.regular
         window.bounds = CGRect(origin: CGPoint.zero, size: room)
         window.transform = CGAffineTransform(scaleX: scale, y: scale)
-        window.center = CGPoint(x: screen.width / 2, y: screen.height / 2)
+        if Tour.keepsRoomSize {
+            window.center = CGPoint(x: room.width / 2, y: room.height / 2)
+        } else {
+            window.center = CGPoint(x: screen.width / 2, y: screen.height / 2)
+        }
         Tour.note("room: the open Duo's, 951 x 669 pt, drawn at \(scale)")
         settle(tries: 3)
     }
 
     /// Gives the app the open Duo's safe area: the closed Duo's 84 of side controls, and none of
-    /// this phone's own insets. They are read back and put right a few times over, since what the
-    /// system keeps of the phone's in a window smaller than its screen comes and goes with its size.
+    /// this phone's own insets but `clearTop`. They are read back and put right a few times over, since
+    /// what the system keeps of the phone's in a window of another size comes and goes with that size.
     private func settle(tries: Int) {
         guard tries > 0, let root = window?.rootViewController, let page = root.view else {
+            if let window = window {
+                Tour.note("room: the window's frame is \(window.frame), its safe area \(window.rootViewController?.view.safeAreaInsets ?? UIEdgeInsets.zero)")
+            }
             return
         }
         page.layoutIfNeeded()
         let now: UIEdgeInsets = page.safeAreaInsets
         let added: UIEdgeInsets = root.additionalSafeAreaInsets
         root.additionalSafeAreaInsets = UIEdgeInsets(
-            top: added.top - now.top,
+            top: added.top - now.top + clearTop,
             left: added.left - now.left,
             bottom: added.bottom - now.bottom,
             right: added.right - now.right + 84

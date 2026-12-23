@@ -13,13 +13,14 @@
 // Every step waits for the element's own state (there, to be tapped, chosen, gone) and goes on as
 // soon as it holds; no step waits a set time, and none taps a place on the screen. A school taken,
 // saved or home has the "selected" trait, as VoiceOver says it. What each step found is printed,
-// starting "ui-read".
+// starting "ui-read", and where one never came true, what is on the screen instead (Telling.swift).
 
 import XCTest
 
 final class SchoolsTapTests: XCTestCase {
-    /// How long a step waits before the test gives up: a cold simulator starts the app slowly.
-    private static let patience: TimeInterval = 60
+    /// How long a step waits before the test gives up. The slow start of a cold simulator is waited
+    /// for before the first one (`launchAndDraw`).
+    private static let patience: TimeInterval = 20
 
     override func setUp() {
         super.setUp()
@@ -108,10 +109,13 @@ final class SchoolsTapTests: XCTestCase {
     }
 
     /// Five schools saved, and a sixth made the home school: the last one makes room for it, and My School
-    /// says which until it is left. Only to be saved, the sixth is not offered.
+    /// says which until it is left. Only to be saved, the sixth is not offered. The app opens to My School,
+    /// for the fixture that page is drawn from here (the tour reads one with no other screen), and Search
+    /// is a tap away.
     @MainActor
     func testASixthHomeSchoolTakesOneOff() throws {
-        let app = start("ui-schools-sixth", screen: "search", schools: "five", more: ["-tour.fixture", "tour-closed"])
+        let app = start("ui-schools-sixth", screen: "myschool", schools: "five", more: ["-tour.fixture", "tour-closed"])
+        press("Search", in: app)
         fill(app.searchFields.firstMatch, with: "brackenfell", in: app)
         let school = row("Brackenfell East Elementary", in: app)
         let asHome = button("Home school, opens first", in: app)
@@ -238,10 +242,13 @@ private enum State: String {
 extension SchoolsTapTests {
     @MainActor
     private func start(_ name: String, screen: String, schools: String, more: [String] = []) -> XCUIApplication {
+        // The tour refuses any other launch that names a fixture, and a refused launch is an ordinary one,
+        // with the phone's own schools and the site's files, which no test may read.
+        XCTAssertTrue(screen == "myschool" || !more.contains("-tour.fixture"), "a fixture goes with My School alone")
         XCUIDevice.shared.appearance = XCUIDevice.Appearance.light
         let app = XCUIApplication()
         app.launchArguments = ["-tour.screen", screen, "-tour.name", name, "-tour.schools", schools] + more
-        app.launch()
+        app.launchAndDraw()
         return app
     }
 
@@ -275,6 +282,16 @@ extension SchoolsTapTests {
             holds = XCTWaiter().wait(for: [held], timeout: SchoolsTapTests.patience) == XCTWaiter.Result.completed
         }
         print("ui-read\tschools\t\(what): \(holds ? "yes" : "no")")
+        if !holds {
+            // The app every test here starts, whichever test this is.
+            let app = XCUIApplication()
+            app.tell(what, [
+                ("what was waited for", element),
+                ("the system's search field", app.searchFields.firstMatch),
+                ("our own field", app.textFields.firstMatch),
+                ("Pick", saying("Pick your school", in: app)),
+            ])
+        }
         XCTAssertTrue(holds, "not so: \(what)")
     }
 
