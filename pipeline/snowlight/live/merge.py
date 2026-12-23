@@ -19,6 +19,11 @@ is recent). For each school and local day:
    (South Carolina's never does) says nothing against a list that gives one: the time a
    present row of a held list states for the same status stands, as long as nothing else was
    said since (:func:`_stated_time`).
+   A list that changes its word is dated from its first posting, since new words may only
+   re-render the old ones, so a TV list's delay raised to a closing looks as old as the delay.
+   A state board's status posted in between does not stand against it when that list was read
+   after the board's report was seen, and then still did not say what it says now: the list's
+   word is new since (:func:`_new_since`).
    Identical ones merge and keep the earliest trustworthy ``announced_at`` since
    the status last changed. (The spec compares first sightings only; two lists
    read a few minutes apart would then be ordered by when they were read.)
@@ -62,6 +67,10 @@ is recent). For each school and local day:
    (:attr:`Merged.held_vanishes`; one whose listing is still on a list in new words is
    marked :attr:`HeldVanish.reworded` and counted apart), so the soak can count both for the owner's
    ``vanish_retracts`` decision.
+   A source whose every good read is its whole list (a state's record,
+   :attr:`~snowlight.live.resolve.Resolved.whole`) keeps no vanished row: nothing ages off
+   such a list during its day, so a report gone from it was taken back, or cut to some of its
+   district's schools, which then have rows of their own.
 4. **Until further notice** (F14): a status the reader marks open-ended also covers
    the school days after its first, up to the school's local today and three
    school days in all, while its row is present and its source held.
@@ -102,6 +111,11 @@ UNBOUNDED: Final = datetime.min.replace(tzinfo=UTC)
 """The earliest posting time of a row whose posting time is unknown: before every other."""
 
 type Verdict = Literal["claim", "open", "dissent", "stand"]
+type Listings = Mapping[bytes, Sequence[RowResult]]
+"""Every row of each listing (a source's name, section and places), by the ledger's ``ident``."""
+NAMED: Final = frozenset(STATUS_BY_KIND) | {"open"}
+"""The kinds a row's words may name (:attr:`~snowlight.live.resolve.Derived.kinds`) that say
+plainly which status they give, or that none is."""
 SATURDAY: Final = 5
 
 
@@ -299,8 +313,10 @@ def merge(  # noqa: PLR0912, PLR0915 - the steps of the module, in order
     counts: Counter[str] = Counter()
     items: list[Item] = []
     standing: dict[int, list[Item]] = defaultdict(list)
+    listings: dict[bytes, list[RowResult]] = defaultdict(list)
     for source in resolved:
         for result in source.rows:
+            listings[result.row.ident].append(result)
             if result.present and not result.superseded and held.get(source.source_id, False):
                 for target in result.derived.stands:
                     standing[target.index].append(
@@ -326,7 +342,7 @@ def merge(  # noqa: PLR0912, PLR0915 - the steps of the module, in order
                     withheld[Withheld.STALE_SOURCE.value] += 1
                     if item.verdict == "open":
                         items.append(replace(item, verdict="dissent"))
-                elif not result.present and rules.vanish_retracts:
+                elif not result.present and (rules.vanish_retracts or source.whole):
                     withheld["vanished"] += 1
                 else:
                     items.append(item)
@@ -411,7 +427,12 @@ def merge(  # noqa: PLR0912, PLR0915 - the steps of the module, in order
         latest = max(item.posted_hi for item in group)
         newest = [item for item in group if item.posted_hi == latest]
         since = min(item.posted_lo for item in newest)
-        top = [item for item in group if item.posted_hi == latest or item.posted_hi > since]
+        top = [
+            item
+            for item in group
+            if item.posted_hi == latest
+            or (item.posted_hi > since and not _said_before(item, newest, listings))
+        ]
         verdicts = {item.verdict for item in top}
         if "claim" in verdicts and len(verdicts) > 1:
             withheld[Withheld.CONFLICT.value] += 1
@@ -500,6 +521,61 @@ def merge(  # noqa: PLR0912, PLR0915 - the steps of the module, in order
         held_vanishes=tuple(kept_vanished),
         counts=dict(sorted(counts.items())),
     )
+
+
+def _said_before(board: Item, newest: Sequence[Item], listings: Listings) -> bool:
+    """Whether ``board`` is a state board's status that every one of the ``newest`` rows is a
+    later word than, although their dating may reach back before it: each gives another kind of
+    status, which its list did not say yet at a read made since the board's row was first seen
+    (:func:`_new_since`)."""
+    if board.claim is None or not _of_board(board):
+        return False
+    for item in newest:
+        claim = item.claim
+        if claim is None or claim.kind == board.claim.kind or _of_board(item):
+            return False
+        new = _new_since(item.result, claim, listings[item.result.row.ident])
+        if new is None or new < board.posted_hi:
+            return False
+    return True
+
+
+def _of_board(item: Item) -> bool:
+    return item.result.derived.source_type == SourceType.STATE_BOARD
+
+
+def _new_since(result: RowResult, claim: DayClaim, listing: Sequence[RowResult]) -> datetime | None:
+    """The last read of a row's list, before the row, at which its listing stood in words of
+    another status, so that ``claim`` was put up after it; ``None`` when that is not known.
+
+    ``listing`` holds every row the ledger has of the listing. The words before it are the rows
+    last seen last before it. Where they already named the claim's kind for its day (or for a
+    day not known), it only re-words them, and the question goes to the words before those.
+    Words of which nothing is known (an older version's, or unsure ones) answer nothing.
+    """
+    first = result.row.hi
+    while True:
+        before = [other for other in listing if other.row.last_seen < first]
+        if not before:
+            return None
+        seen = max(other.row.last_seen for other in before)
+        words = [other for other in before if other.row.last_seen == seen]
+        if any(not other.derived.kinds or set(other.derived.kinds) - NAMED for other in words):
+            return None
+        same = [other for other in words if _says(other, claim)]
+        if not same:
+            return seen
+        first = min(other.row.hi for other in same)
+
+
+def _says(result: RowResult, claim: DayClaim) -> bool:
+    """Whether a row's words may give ``claim``'s kind of status for its day."""
+    derived = result.derived
+    if claim.kind not in derived.kinds:
+        return False
+    return not derived.claims or (claim.day, claim.kind) in {
+        (said.day, said.kind) for said in derived.claims
+    }
 
 
 def _timed(item: Item) -> bool:

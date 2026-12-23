@@ -18,7 +18,9 @@ For each station in the registry (in id order):
    loads (a frame, a script's data file) is followed to that file. A station
    polled at its page whose browser check (``page_check``) recorded the files the
    page loads must be led to one of them; a page that names another file, or
-   none, is an error (:func:`page_check_mismatch`).
+   none, is an error (:func:`page_check_mismatch`). An answer a server makes for each
+   request says when it was made (:data:`ANSWER_PLATFORMS`): one made more than
+   :data:`ANSWER_CURRENT` before its read is an old copy, and an error too.
 4. A list last written before the last winter began (its file's ``Last-Modified``,
    or the time the list itself says it was updated, is older than
    :func:`~snowlight.sources.stations.model.stale_before`) is judged by its market's
@@ -68,7 +70,7 @@ Outputs, under ``pipeline/out/internal/stations/`` (internal, never published)::
 from collections import Counter
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from email.utils import parsedate_to_datetime
 from pathlib import Path
 from urllib.parse import urljoin, urlsplit
@@ -122,6 +124,12 @@ TYPED_CURRENT = typed_history.TYPED_CURRENT
 TYPED_PAGE_ADAPTERS = frozenset({"district-homepage", "nexstar-typed", "scripps-typed"})
 """The adapters of stations that type their closings into a page: every read of their page
 is an observation in the typed history, whatever variant it was read as."""
+ANSWER_PLATFORMS = frozenset({"scdoe"})
+"""Platforms whose list the server makes anew for each request, and says when
+(``Listing.declared_at``, step 3)."""
+ANSWER_CURRENT = timedelta(hours=1)
+"""How long after it was made such an answer is taken as current: caches on the way may keep it
+for minutes."""
 UNREAD_STATES = frozenset({ListingState.COUNT_ONLY, ListingState.DEFERRED})
 
 
@@ -343,6 +351,7 @@ def _read_live(
     result.snapshots.append(_snapshot(station, url, fetched.fetched_at, fetched, None))
     try:
         listing = adapter(fetched.body)
+        _check_current(station, listing, fetched.fetched_at)
     except ShapeError as error:
         result.health.append(
             _health(
@@ -361,6 +370,13 @@ def _read_live(
         )
         return None
     return _LiveRead(url, fetched, listing)
+
+
+def _check_current(station: Station, listing: Listing, read_at: datetime) -> None:
+    """Refuse an answer that is an old copy (step 3)."""
+    made = listing.declared_at
+    if station.platform in ANSWER_PLATFORMS and made and made < read_at - ANSWER_CURRENT:
+        raise ShapeError(f"the answer was made {iso_utc(made)}, an old copy")
 
 
 def _robots_record(verdict: RobotsVerdict) -> RobotsRecord:

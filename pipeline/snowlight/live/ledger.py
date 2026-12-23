@@ -90,7 +90,7 @@ from zoneinfo import ZoneInfo
 
 from snowlight.listed.evidence import section_of
 from snowlight.listed.located import Places, stated_places
-from snowlight.live.provenance import BOARD_ROW_DATES
+from snowlight.live.provenance import BOARD_ROW_DATES, BOARD_ROW_DISTRICTS
 from snowlight.replays.rows import detail_of, posted_stamp, reader_text
 from snowlight.sources.stations.model import RawRow
 
@@ -222,6 +222,11 @@ class SeenRow:
     """A page-scoped or unmarked stamp's text: never a key or a date (D2), only a bound that
     keeps a self-dated row held when the page says it was last changed a week before
     (:mod:`snowlight.live.resolve`)."""
+    leaid: str = ""
+    """The NCES id of the district a board says the row is about
+    (:data:`~snowlight.live.provenance.BOARD_ROW_DISTRICTS`): no school outside it lights."""
+    one_school: bool = False
+    """Whether that board says the row is for one of the district's schools, never for it all."""
 
 
 def seen_row(raw: RawRow, *, variant: str, platform: str, zone: str) -> SeenRow:
@@ -249,6 +254,7 @@ def seen_row(raw: RawRow, *, variant: str, platform: str, zone: str) -> SeenRow:
     if platform in BOARD_ROW_DATES:  # the day the row is for, whatever stamp it carries
         value = extra.get(BOARD_ROW_DATES[platform])
         row_date = value if isinstance(value, str) else ""
+    leaid = extra.get(BOARD_ROW_DISTRICTS.get(platform, ""))
     return SeenRow(
         name=raw.raw_name,
         text=reader_text(raw.raw_status, detail),
@@ -257,6 +263,8 @@ def seen_row(raw: RawRow, *, variant: str, platform: str, zone: str) -> SeenRow:
         row_stamp=stamp,
         row_date=row_date,
         page_date=page_date,
+        leaid=leaid if isinstance(leaid, str) else "",
+        one_school=platform in BOARD_ROW_DISTRICTS and extra.get("all_schools") is False,
     )
 
 
@@ -1063,27 +1071,30 @@ def last_outcomes(path: Path) -> dict[str, str]:
         db.close()
 
 
-def _dates_row(stamp: object, hi: object, window: timedelta) -> bool:
+def _dates_row(source: object, stamp: object, hi: object, window: timedelta) -> bool:
     """Whether a row stamp dates its row as the resolver does: within ``window`` up to the
-    first sighting ``hi``."""
+    first sighting ``hi``, or at any time before it on a board whose rows also say the day they
+    are for (a source's id starts with its platform's)."""
     if stamp is None:
         return False
     at, first = datetime.fromisoformat(str(stamp)), datetime.fromisoformat(str(hi))
-    return first - window <= at <= first
+    board = any(str(source).startswith(f"{platform}-") for platform in BOARD_ROW_DATES)
+    return at <= first and (board or first - window <= at)
 
 
 def cold_census(path: Path, *, stamp_window: timedelta = LONGEST) -> str:
     """One counts-only line (no ids) of the standing rows the resolver withholds as
     ``unknown_start`` when it reaches them: present, ``lo`` unknown from a cold start, and no
     row stamp in the ``stamp_window`` (the resolver's ``Rules.stamp_window``, 36 h) up to their
-    first sighting (a row with one is dated by it, never withheld). Of them: first seen with no
-    good read of their source in the ``LONGEST`` (36 h) before (``good_reads``: a first read or
-    a gap), with one (back after 3 hours on a later day, or a tied successor), or before what
-    ``good_reads`` keeps (its 14 days before the source's last good read); the rows by UTC
-    first-seen day; and how many sources hold them. ``good_reads`` keeps the first good read
-    of each UTC hour only, so a row first seen within an hour of the 36 h edge can count as
-    with no good read when a later read of that hour was good. It reads the ledger read only
-    and never raises."""
+    first sighting (a row with one is dated by it, never withheld, and so is a row of a board
+    that also says the day each row is for by a stamp of any age: :func:`_dates_row`). Of them:
+    first seen with no good read of their source in the ``LONGEST`` (36 h) before
+    (``good_reads``: a first read or a gap), with one (back after 3 hours on a later day, or a
+    tied successor), or before what ``good_reads`` keeps (its 14 days before the source's last
+    good read); the rows by UTC first-seen day; and how many sources hold them. ``good_reads``
+    keeps the first good read of each UTC hour only, so a row first seen within an hour of the
+    36 h edge can count as with no good read when a later read of that hour was good. It reads
+    the ledger read only and never raises."""
     try:
         db = _read_only(path)
     except FileNotFoundError:
@@ -1098,7 +1109,7 @@ def cold_census(path: Path, *, stamp_window: timedelta = LONGEST) -> str:
                 " AND lo IS NULL AND start = ?",
                 (Start.COLD.value,),
             )
-            if not _dates_row(stamp, hi, stamp_window)
+            if not _dates_row(source, stamp, hi, stamp_window)
         ]
         last = {
             str(source): datetime.fromisoformat(str(at))

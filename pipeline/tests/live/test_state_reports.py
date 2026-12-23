@@ -21,6 +21,7 @@ from live.world import (
     ALPHA_DISTRICT,
     ALPHA_SCHOOL,
     CHICAGO,
+    EASTERN,
     StubMatcher,
     World,
     accepted,
@@ -35,6 +36,7 @@ from live.world import (
 from snowlight.live.guards import Withheld
 from snowlight.live.ledger import Outcome, SeenRow, seen_row
 from snowlight.live.merge import Merged
+from snowlight.live.provenance import WHOLE_LISTS
 from snowlight.live.resolve import f5_reader
 from snowlight.predict.labels import SILENT_LISTS, audiences
 from snowlight.schemas.live import Closing
@@ -44,6 +46,7 @@ from snowlight.sources.stations.model import ShapeError
 
 STATE = "scdoe-synthetic"
 TV = "gray-synthetic"
+TV2 = "tegna-synthetic"
 F5 = f5_reader()
 MONDAY, TUESDAY, WEDNESDAY = "2027-01-11", "2027-01-12", "2027-01-13"
 WEATHER = ("Weather_Conditions", "Weather Conditions")
@@ -51,6 +54,7 @@ OTHER = ("Facility_Maintenance", "Facility Maintenance")
 ALPHA_CHARTER_NAME = "SYNTHETIC Alpha Charter"
 ONE, TWO = 0, 1
 """The SYNTHETIC Alpha district's schools (their published indexes)."""
+BOTH = {(ONE, TUESDAY): "CLOSED", (TWO, TUESDAY): "CLOSED"}
 
 
 def _matcher() -> StubMatcher:
@@ -107,13 +111,19 @@ class State:
     def tv(self, when: str, *rows: SeenRow) -> Outcome:
         return self.world.read(at(when), rows, source=TV)
 
+    def tvs(self, when: str, *words: str) -> None:
+        """Each TV list read with one row for the district, in ``words`` (one for each list)."""
+        for source, text in zip((TV, TV2), words, strict=False):
+            self.world.read(at(when), [row(ALPHA_DISTRICT, text)], source=source)
+
     def warm(self, when: str = "2027-01-11 23:00", today: str = MONDAY) -> None:
-        """An empty read of both, so the next read's rows are dated from it."""
-        for hours in range(72, 0, -12):
-            before = at(when) - timedelta(hours=hours)
-            self.world.ledger.observe(TV, Outcome.EMPTY, before)
-            self.world.ledger.observe(STATE, Outcome.EMPTY, before)
-        self.tv(when)
+        """An empty read of every list, so the next read's rows are dated from it."""
+        for source in self.world.stations:
+            for hours in range(72, 0, -12):
+                before = at(when) - timedelta(hours=hours)
+                self.world.ledger.observe(source, Outcome.EMPTY, before)
+            if source != STATE:
+                self.world.read(at(when), [], source=source)
         self.reads(when, today=today)
 
     def shows(self, when: str) -> Merged:
@@ -273,6 +283,25 @@ def test_a_closing_of_many_days_reported_at_once_lights_each_as_it_comes_into_vi
     assert {closing.announced_at for closing in merged.closings} == {at(made)}
 
 
+def test_a_closing_of_two_weeks_reported_at_once_lights_every_school_day_of_it() -> None:
+    # Reported on Monday, a hurricane's two weeks: a day 7 or more after the report is lit as
+    # one the day after is, since each row's own date says which day it is for.
+    state = State()
+    state.warm("2027-01-11 14:50")
+    made = "2027-01-11 15:00"
+    first = datetime.fromisoformat(TUESDAY)
+    days = [(first + timedelta(days=number)).date() for number in range(15)]
+    dark = []
+    for today, tomorrow in pairwise(days):
+        pair = [alpha(made, day=day.isoformat()) for day in (today, tomorrow)]
+        for when in ("05:10", "05:40"):  # half the list new at midnight: asked twice
+            state.reads(f"{today} {when}", *pair, today=today.isoformat())
+            state.shows(f"{today} {when}")
+        if (ONE, today.isoformat()) not in lit(state.shows(f"{today} 11:00")):
+            dark.append(f"{today:%a}")
+    assert dark == ["Sat", "Sun"] * 2
+
+
 def test_two_days_reported_together_light_each_its_own() -> None:
     state = State()
     state.warm("2027-01-12 09:00", today=TUESDAY)
@@ -328,15 +357,56 @@ def test_a_report_not_for_weather_lights_nothing_and_darkens_nothing() -> None:
     }
 
 
-@pytest.mark.parametrize("reason", sorted(scdoe.OTHER_REASONS))
+NEW_REASONS = ("weather_conditions", "Weather", "Health and Safety Concerns", "Emergency")
+"""Codes the list does not have: known ones spelled otherwise, and one it may add."""
+
+
+@pytest.mark.parametrize("reason", [*sorted(scdoe.OTHER_REASONS), *NEW_REASONS])
 @pytest.mark.parametrize("kind", sorted(scdoe.TYPES))
-def test_no_other_reason_of_the_list_lights(reason: str, kind: str) -> None:
+def test_no_reason_but_the_weather_ones_lights(reason: str, kind: str) -> None:
     state = State()
     state.warm()
     words = reason.replace("_", " ")
     state.reads("2027-01-11 23:10", alpha("2027-01-11 23:06", kind=kind, reason=(reason, words)))
     assert reasons(state) == {Withheld.NOT_STATUS.value}
     assert state.shows("2027-01-11 23:11").closings == ()
+
+
+@pytest.fixture
+def _nces(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The state's code 9901 is the SYNTHETIC Alpha district's."""
+    agency = scdoe.Agency("2000001", ALPHA_DISTRICT)
+    monkeypatch.setattr(scdoe, "DISTRICTS", {"9901": agency})
+
+
+@pytest.mark.usefixtures("_nces")
+def test_a_row_lights_no_school_outside_the_district_of_its_code() -> None:
+    # Whatever its name matches: a namesake elsewhere, the district itself for one of its
+    # schools, another district for the whole one. Each waits in the private queue.
+    state = State()
+    table = state.world.matcher.table
+    namesake, town = "SYNTHETIC Eastern School", "SYNTHETIC Alpha"
+    table[f"{namesake} ({ALPHA_DISTRICT})"] = accepted(direct=(EASTERN,), reason="context")
+    table[f"{town} ({ALPHA_DISTRICT})"] = accepted(via=ALPHA, reason="context")
+    state.warm()
+    for when, name in (("23:10", namesake), ("23:20", town)):
+        state.reads(f"2027-01-11 {when}", alpha(f"2027-01-11 {when}", schools=[name]))
+        assert reasons(state) == {Withheld.REJECTED_MATCH.value}
+        (resolved,) = [found for found in state.world.resolve() if found.source_id == STATE]
+        assert [query.name for query in resolved.unmatched] == [f"{name} ({ALPHA_DISTRICT})"]
+        assert state.shows(f"2027-01-11 {when}").closings == ()
+    # The same report with the school's own name, and one for the whole district, both light.
+    state.reads("2027-01-11 23:30", alpha("2027-01-11 23:30", schools=[ALPHA_SCHOOL]))
+    assert lit(state.shows("2027-01-11 23:31")) == {(ONE, TUESDAY): "CLOSED"}
+    state.reads("2027-01-11 23:40", alpha("2027-01-11 23:40"))
+    assert lit(state.shows("2027-01-11 23:41")) == BOTH
+    # The district's name matched to schools of two districts lights its own alone.
+    table[ALPHA_DISTRICT] = accepted(via=(EASTERN, ALPHA[0]))
+    other = State()
+    other.world.matcher.table = table
+    other.warm()
+    other.reads("2027-01-11 23:10", alpha("2027-01-11 23:06"))
+    assert lit(other.shows("2027-01-11 23:11")) == {(ONE, TUESDAY): "CLOSED"}
 
 
 def test_a_report_under_an_unknown_review_lights_nothing_and_darkens_nothing() -> None:
@@ -370,10 +440,9 @@ def test_a_failed_read_changes_nothing_and_an_empty_list_opens_no_one() -> None:
 
 
 @pytest.mark.parametrize("tomorrow_stays", [True, False])
-def test_a_report_gone_from_the_list_in_its_day(tomorrow_stays: bool) -> None:
-    # A report taken back leaves the list. Where the list still names the district for another
-    # day it is alive and no longer says today; where the district is gone from it whole, the
-    # row is kept through its day, as any list's is.
+def test_a_report_gone_from_the_list_in_its_day_was_taken_back(tomorrow_stays: bool) -> None:
+    # The list holds every report for today and tomorrow, and none ages off it in its day: one
+    # gone from it was taken back, and lights nothing from the read that shows it.
     state = State()
     state.warm()
     today = alpha("2027-01-11 23:06")
@@ -384,10 +453,79 @@ def test_a_report_gone_from_the_list_in_its_day(tomorrow_stays: bool) -> None:
     state.reads("2027-01-12 15:00", today, tomorrow, today=TUESDAY)
     days = {day for _school, day in lit(state.shows("2027-01-12 15:01"))}
     assert days == {TUESDAY, WEDNESDAY}
-    for when in ("2027-01-12 16:00", "2027-01-12 16:30"):  # half a list gone is asked twice
-        state.reads(when, *([tomorrow] if tomorrow_stays else []), today=TUESDAY)
-    left = {day for _school, day in lit(state.shows("2027-01-12 16:31"))}
-    assert left == ({WEDNESDAY} if tomorrow_stays else {TUESDAY})
+    left = [tomorrow] if tomorrow_stays else []
+    assert state.reads("2027-01-12 16:00", *left, today=TUESDAY) is Outcome.PARTIAL
+    days = {day for _school, day in lit(state.shows("2027-01-12 16:01"))}
+    assert days == {TUESDAY, WEDNESDAY}  # half a list gone may be a slip: it is asked twice
+    state.reads("2027-01-12 16:30", *left, today=TUESDAY)
+    merged = state.shows("2027-01-12 16:31")
+    assert {day for _school, day in lit(merged)} == ({WEDNESDAY} if tomorrow_stays else set())
+    assert merged.opens == ()  # taken back is not open
+
+
+OTHERS = [f"SYNTHETIC Other District {number}" for number in range(9)]
+"""Nine districts more on the list (none of them in the directory)."""
+
+
+def _others() -> list[dict[str, Any]]:
+    return [alpha("2027-01-11 23:06", name=name) for name in OTHERS]
+
+
+@pytest.mark.parametrize("gone_at", ["2027-01-12 01:00", "2027-01-12 10:00"])
+def test_one_report_of_many_taken_back_goes_dark_at_the_next_read(gone_at: str) -> None:
+    # The evening before, and in the morning of its day.
+    state = State()
+    state.warm()
+    state.reads("2027-01-11 23:10", alpha("2027-01-11 23:06"), *_others())
+    assert lit(state.shows("2027-01-11 23:11")) == BOTH
+    for hours in (0, 4, 9):
+        when = at(gone_at) + timedelta(hours=hours)
+        today = TUESDAY if when >= at("2027-01-12 05:00") else MONDAY
+        state.reads(f"{when:%Y-%m-%d %H:%M}", *_others(), today=today)
+        merged = state.shows(f"{when + timedelta(minutes=1):%Y-%m-%d %H:%M}")
+        assert (merged.closings, merged.opens) == ((), ())
+
+
+def test_a_report_back_on_the_list_lights_again() -> None:
+    state = State()
+    state.warm()
+    report = alpha("2027-01-11 23:06")
+    state.reads("2027-01-11 23:10", report, *_others())
+    state.reads("2027-01-12 10:00", *_others(), today=TUESDAY)
+    assert lit(state.shows("2027-01-12 10:01")) == {}
+    state.reads("2027-01-12 10:30", report, *_others(), today=TUESDAY)
+    assert lit(state.shows("2027-01-12 10:31")) == BOTH
+
+
+def test_a_report_cut_to_some_schools_in_its_day_leaves_the_others_dark() -> None:
+    # The report changes from the district's row to a row for each school it still names: "4 of 4
+    # schools", then one of them.
+    state = State()
+    state.warm()
+    state.reads("2027-01-11 23:10", alpha("2027-01-11 23:06"), *_others())
+    assert lit(state.shows("2027-01-11 23:11")) == BOTH
+    cut = alpha("2027-01-12 09:55", schools=[ALPHA_SCHOOL])
+    for when in ("2027-01-12 10:00", "2027-01-12 20:00"):
+        state.reads(when, cut, *_others(), today=TUESDAY)
+        assert lit(state.shows(when[:-1] + "1")) == {(ONE, TUESDAY): "CLOSED"}
+    # And widened again to the whole district.
+    state.reads("2027-01-12 20:30", alpha("2027-01-12 20:25"), *_others(), today=TUESDAY)
+    assert lit(state.shows("2027-01-12 20:31")) == BOTH
+
+
+def test_only_the_states_list_takes_a_gone_row_as_taken_back() -> None:
+    # A TV list drops its rows as the day goes on: its closing is kept through its day, also
+    # when the state's report for the same district is taken back.
+    assert {"scdoe"} == WHOLE_LISTS
+    state = State()
+    state.warm()
+    state.tv("2027-01-11 23:05", row(ALPHA_DISTRICT, "Closed Tuesday"), row("SYNTHETIC Other"))
+    state.reads("2027-01-11 23:10", alpha("2027-01-11 23:06"), *_others())
+    state.reads("2027-01-12 14:00", *_others(), today=TUESDAY)
+    assert lit(state.shows("2027-01-12 14:01")) == BOTH
+    for when in ("2027-01-12 15:00", "2027-01-12 15:30"):
+        state.tv(when, row("SYNTHETIC Other"))
+    assert lit(state.shows("2027-01-12 15:31")) == BOTH
 
 
 def test_a_list_cut_short_is_no_read() -> None:
@@ -466,6 +604,138 @@ def test_the_later_word_wins_when_the_two_say_different_things() -> None:
     other.tv("2027-01-12 11:00")
     other.tv("2027-01-12 11:05", row(ALPHA_DISTRICT, "Closed"))
     assert one(other.shows("2027-01-12 11:06")).status.name == "CLOSED"
+
+
+NEW_WORDS = [
+    ("2 Hour Delay", "delayed_opening", "Closed", "CLOSED"),
+    ("2 Hour Delay on Tuesday", "delayed_opening", "Closed Tuesday", "CLOSED"),
+    ("2 Hour Delay on Tuesday", "delayed_opening", "eLearning Day Tuesday", "REMOTE"),
+    ("Closed Tuesday", "closed", "2 Hour Delay Tuesday", "DELAYED"),
+    ("Closed Tuesday", "closed", "eLearning Day Tuesday", "REMOTE"),
+    ("Closed Monday", "delayed_opening", "Closed Tuesday", "CLOSED"),  # its day is new
+]
+"""A TV list's words, the state's report since, and what the list then says instead."""
+
+
+@pytest.mark.parametrize("lists", [1, 2])
+@pytest.mark.parametrize(("before", "kind", "after", "shown"), NEW_WORDS)
+def test_a_tv_lists_new_word_since_the_states_report_wins(
+    before: str, kind: str, after: str, shown: str, lists: int
+) -> None:
+    # No read of the list without a row stands between its two words, so the new one is dated
+    # from the old one's first posting. The list was read with the old word after the state's
+    # report, though, so the new one came after it.
+    state = State()
+    if lists == 2:
+        state.world.stations[TV2] = station(TV2)
+    state.warm("2027-01-12 00:30")
+    state.tvs("2027-01-12 00:35", *[before] * lists)
+    state.shows("2027-01-12 00:36")
+    report = alpha("2027-01-12 01:05", kind=kind)
+    state.reads("2027-01-12 01:10", report)
+    state.shows("2027-01-12 01:11")
+    for when, today in (("2027-01-12 03:00", MONDAY), ("2027-01-12 11:00", TUESDAY)):
+        state.tvs(when, *[before] * lists)
+        state.reads(when, report, today=today)
+        state.shows(when)
+    for when in ("2027-01-12 11:30", "2027-01-12 14:00"):
+        state.tvs(when, *[after] * lists)
+        state.reads(when, report, today=TUESDAY)
+        merged = state.shows(when)
+        assert lit(merged) == {(ONE, TUESDAY): shown, (TWO, TUESDAY): shown}
+        assert merged.withheld.get("conflict", 0) == 0
+
+
+def test_a_tv_lists_word_stays_new_when_it_is_worded_again() -> None:
+    state = State()
+    state.warm("2027-01-12 00:30")
+    report = alpha("2027-01-12 01:05", kind="delayed_opening")
+    state.tvs("2027-01-12 00:35", "2 Hour Delay on Tuesday")
+    state.reads("2027-01-12 01:10", report)
+    words = ("2 Hour Delay on Tuesday", "Closed Tuesday", "Closed Tuesday due to ice")
+    for when, text in zip(("11:00", "11:30", "12:00"), words, strict=True):
+        state.tvs(f"2027-01-12 {when}", text)
+        state.reads(f"2027-01-12 {when}", report, today=TUESDAY)
+        state.shows(f"2027-01-12 {when}")
+    assert lit(state.shows("2027-01-12 12:01")) == BOTH
+
+
+@pytest.mark.parametrize(
+    ("before", "read_again", "after"),
+    [
+        ("Closed Tuesday", True, "Closed Tuesday due to ice"),  # the old closing in new words
+        ("2 Hour Delay on Tuesday", False, "Closed Tuesday"),  # which came first is not known
+        ("Possible closing Tuesday", True, "Closed Tuesday"),  # perhaps the same word before
+        ("See website", True, "Closed Tuesday"),  # what it said before is not known
+    ],
+)
+def test_a_tv_word_that_may_be_older_than_the_states_report_stays_a_conflict(
+    before: str, read_again: bool, after: str
+) -> None:
+    state = State()
+    state.warm("2027-01-12 00:30")
+    state.tvs("2027-01-12 00:35", before)
+    state.shows("2027-01-12 00:36")
+    report = alpha("2027-01-12 01:05", kind="delayed_opening")
+    state.reads("2027-01-12 01:10", report)
+    state.shows("2027-01-12 01:11")
+    if read_again:
+        state.tvs("2027-01-12 03:00", before)
+        state.shows("2027-01-12 03:01")
+    state.tvs("2027-01-12 11:30", after)
+    state.reads("2027-01-12 11:30", report, today=TUESDAY)
+    merged = state.shows("2027-01-12 11:31")
+    assert merged.closings == ()
+    assert merged.withheld["conflict"] == 2
+
+
+def test_a_tv_lists_new_word_that_says_what_the_state_said_stands_beside_it() -> None:
+    state = State()
+    state.warm("2027-01-12 00:30")
+    state.tvs("2027-01-12 00:35", "2 Hour Delay on Tuesday")
+    state.shows("2027-01-12 00:36")
+    report = alpha("2027-01-12 01:05")
+    state.reads("2027-01-12 01:10", report)
+    for when, text in (("11:00", "2 Hour Delay on Tuesday"), ("11:30", "Closed Tuesday")):
+        state.tvs(f"2027-01-12 {when}", text)
+        state.reads(f"2027-01-12 {when}", report, today=TUESDAY)
+        assert lit(state.shows(f"2027-01-12 {when}")) == BOTH
+    merged = state.shows("2027-01-12 11:31")
+    assert {line["sources"] for line in merged.provenance} == {2}
+
+
+def test_two_tv_lists_are_ordered_as_before() -> None:
+    # The rule is for a state board's report alone: a second TV list's bare delay stands where
+    # the state's does not.
+    state = State()
+    state.world.stations[TV2] = station(TV2)
+    state.warm("2027-01-12 00:30")
+    state.tvs("2027-01-12 00:35", "2 Hour Delay on Tuesday")
+    state.shows("2027-01-12 00:36")
+    for when in ("2027-01-12 01:10", "2027-01-12 11:00"):
+        state.tvs(when, "2 Hour Delay on Tuesday", "Delayed Tuesday")
+        state.shows(when)
+    state.tvs("2027-01-12 11:30", "Closed Tuesday", "Delayed Tuesday")
+    merged = state.shows("2027-01-12 11:31")
+    assert merged.closings == ()
+    assert merged.withheld["conflict"] == 2
+
+
+def test_the_same_report_with_a_newer_time_keeps_its_first() -> None:
+    # The list does not say what changed in a report made again: with the same words it is no
+    # new word, so a TV list's word posted since stands.
+    state = State()
+    state.warm()
+    state.reads("2027-01-11 23:10", alpha("2027-01-11 23:06"))
+    state.tv("2027-01-12 10:00", row("SYNTHETIC Pacific School"))
+    state.tv(
+        "2027-01-12 10:05", row("SYNTHETIC Pacific School"), row(ALPHA_DISTRICT, "2 Hour Delay")
+    )
+    state.reads("2027-01-12 11:00", alpha("2027-01-12 10:55"), today=TUESDAY)
+    shown = one(state.shows("2027-01-12 11:01"))
+    assert (shown.status.name, shown.announced_at) == ("DELAYED", at("2027-01-12 10:05"))
+    (kept,) = state.world.ledger.rows(STATE)
+    assert kept.row_stamp == at("2027-01-11 23:06")
 
 
 def test_a_tv_closing_since_its_delay_leaves_the_states_later_delay_as_it_is() -> None:

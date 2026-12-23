@@ -607,21 +607,31 @@ successor, so one run follows the other all day (about 5 a day), like `predict.y
   - It is asked for today and tomorrow, all the map shows, with one request a pass on the same
     cadence as every list (every 5 minutes in the windows and under an alert, else every 30),
     never closer than robots.txt's `Crawl-delay` of 5 s. An answer that is an error, a page, one
-    page of several, narrowed to a part or in another shape is no read: what was held stays until
-    its hold ends (G13) and then goes dark, never open.
+    page of several, narrowed to a part, in another shape or made more than an hour before the
+    read (an old copy, which may cover other days) is no read: what was held stays until its hold
+    ends (G13) and then goes dark, never open. One report that does not read among many is left
+    out and counted (`skipped_rows`), and lights nothing until it reads; more than one, and more
+    than one in ten, refuse the answer.
   - Each report says the day it is for and when it was made. The report lights its own day alone,
-    and was posted when it was made, however long before its day came into view: a week's closings
-    reported at once each light as their day comes.
+    and was posted when it was made, however long before its day came into view: two weeks'
+    closings reported at once each light as their day comes (the six days a status may reach
+    ahead of its posting do not bound a board's row that lights its own date alone).
   - A report for a whole district lights the district's schools, less its charters and virtual
-    schools; one for some schools lights those alone.
-  - The list has seven reasons, two of them weather (weather, roads). A report for any other
-    lights nothing and stands against nothing (`not_status`), though a TV list's row that names
-    such a cause does stand (`not_weather`): five neighbouring districts filed the same days'
-    closings (Nov 18-20, 2026) under three of those reasons, so the reason picked is no proof
-    that a closing a TV list shows is not for the storm.
-  - The list has no word for a report taken back, so one can only be gone. It goes dark once a good read shows it gone while
-    the list still names the district for another day; else it is kept through its day, as any list's
-    vanished row is (`vanish_retracts` is off).
+    schools; one for some schools lights those alone. Each names its district by the state's code,
+    which is NCES's, so no school outside that district lights by it, whatever its name matches,
+    and a school's row never lights the district (`rejected_match`: it waits in the private queue).
+  - The list has seven reasons, two of them weather (weather, roads). A report for any other, or
+    for a reason the adapter does not know (a known code spelled otherwise too), lights nothing
+    and stands against nothing (`not_status`), though a TV list's row that names such a cause does
+    stand (`not_weather`): five neighbouring districts filed the same days' closings (Nov 18-20,
+    2026) under three of those reasons, so the reason picked is no proof that a closing a TV list
+    shows is not for the storm.
+  - The list has no word for a report taken back, so one can only be gone. The list is whole at
+    every good read and nothing ages off it in its day (`WHOLE_LISTS` in
+    `snowlight/live/provenance.py`), so a report gone from it goes dark at that read, in its day
+    too, and one cut from the whole district to some of its schools leaves the others dark. A list
+    that is empty or half gone is asked a second time first, as any is. A TV list drops rows as the
+    day goes on, so its vanished rows are still kept through their day (`vanish_retracts` is off).
   - Its reviews (submitted, make-up recorded, approved) all leave a report standing. A review the
     adapter does not know lights nothing (`not_status`).
   - Beside a TV list the latest word wins, and two different words that may have been posted at
@@ -629,10 +639,20 @@ successor, so one run follows the other all day (about 5 a day), like `predict.y
     state's "Closed - eLearning" are two words. The state never gives an hour for a delay or an
     early dismissal, so its word never takes away the hour a TV list still gives for the same
     status (`_stated_time` in `snowlight/live/merge.py`, for state boards only).
+  - A TV list that changes its own word ("2 Hour Delay", then "Closed") is dated from its first
+    posting, as new words may only repeat the old ones, so another list's word from in between
+    makes the two a conflict. A state board's does not when the TV list was read after the state's
+    report was first seen and still had its old word then, another status or another day
+    (`_new_since` in `snowlight/live/merge.py`): the TV list's new word is the later one. It stays
+    a conflict when the list was not read in between, when it only re-words the same status, or
+    when what its old words said is not known. Two TV lists are ordered as before.
+  - A report made again with the same words and a newer time keeps its first time: the list does
+    not say what changed, so it is no new word and does not outrank a TV list's word posted since.
   - Its silence is no word: a district may report up to five days after it reopens. The labels and
     the live read never read a district as open by it (`SILENT_LISTS` in
-    `snowlight/predict/labels.py`), nor does it carry a district there: a closing it alone shows
-    lights the map and makes no label.
+    `snowlight/predict/labels.py`), nor does it carry a district there: a district that no other
+    list carries gets no label from it. Where another list carries the district and was read that
+    morning, the label is of what the map showed, the state's reports among it.
   - It names a new platform and changes the live code, so `live_version` moves (the reader's and
     the matcher's parts do not): the first run on it refuses the carry once (`carry: none (key)`)
     and reads every stored derivation again, as the plain details did above. It lands on a day the

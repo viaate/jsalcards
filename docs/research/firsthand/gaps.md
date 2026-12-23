@@ -301,16 +301,20 @@ made: 9 before the day, 21 on it (7 of those by 9 AM), 19 after it (up to 23 day
 **How it is read** (`scdoe.py`'s docstring, [docs/live.md](../../live.md) "State boards"): today and tomorrow, one
 request a read; a whole district's report as one row, another as a row a school; a reason that is not weather never
 lights, nor darkens another list's closing (five neighbouring districts filed the same days, Nov 18-20, under three
-of those reasons); a day's report lights that day alone; no silence is read as open.
+of those reasons); a day's report lights that day alone; a report gone from the list was taken back; no silence is read
+as open.
 
 **Matching.** The state's district code is NCES's own (`ST_LEAID` "SC-" and the code), so a district is named by its
 NCES name through the code, never by likeness: 92 agencies in the CCD of 2024-25, among them every one of the 19
 districts seen. In the directory the map is built from (built again on 2026-12-23), 90 of the 92 names find their own
 agency and exactly its schools; the other two are the juvenile justice and the corrections agencies, whose schools no
-district row lights. The 49 reports name 91 schools: 73 are matched (72 to the record of the state's own school id, 1 to
-the school of its exact name, which NCES files under another agency), none wrongly, and 18 are refused and wait in the
-private queue (13 are not in NCES's 2024-25 files under the state's id, 1 is there but not in the directory, 4 are
-spelled otherwise there).
+district row lights. Every row is held to the district of its code: no school outside it lights, and a school's row
+never lights a district. The 49 reports name 91 schools: 72 are matched, each to the record of the state's own school
+id, none wrongly, and 19 are refused and wait in the private queue (13 are not in NCES's 2024-25 files under the state's
+id, 1 is there but not in the directory, 4 are spelled otherwise there, and 1, a charter school, is filed by NCES under
+the state's charter district and by the state under the district it is in). Of the 1,277 schools NCES names in the
+state, 1,266 match by their own name in their own district; put under another district's code (3,788 tries), none
+lights a school outside it.
 
 **Replayed.** The 49 reports, each taken as made at 6 AM of its day, were read by the real adapter, status reader,
 matcher, directory and merge: 59 rows. As filed, none lights. With every reason set to weather, 45 rows light 154

@@ -17,7 +17,7 @@ import httpx
 import pytest
 
 from snowlight.live.ledger import seen_row
-from snowlight.live.provenance import BOARD_ROW_DATES
+from snowlight.live.provenance import BOARD_ROW_DATES, BOARD_ROW_DISTRICTS
 from snowlight.predict.labels import SILENT_LISTS
 from snowlight.sources.stations import fetch, scdoe
 from snowlight.sources.stations.http import USER_AGENT, ConditionalStore, PoliteClient, Timing
@@ -28,6 +28,7 @@ TODAY = "2027-01-11"
 TOMORROW = "2027-01-12"
 REPORTED = "2027-01-11T18:05:00-05:00"
 WEATHER = ("Weather_Conditions", "Weather Conditions")
+UNKNOWN = scdoe.UNKNOWN_REASON
 SUBMITTED = {
     "code": "submitted",
     "label": "Submitted",
@@ -134,6 +135,7 @@ def test_a_report_for_a_whole_district_is_one_row() -> None:
         "closure_date": TOMORROW,
         "district": "Example County School District",
         "district_code": "9901",
+        "leaid": None,
         "county": "Example",
         "type": "closed",
         "reason": "Weather_Conditions",
@@ -147,12 +149,19 @@ def test_a_report_for_a_whole_district_is_one_row() -> None:
 
 def test_a_district_is_named_by_the_code_the_state_and_nces_share() -> None:
     # Whatever the state calls it that day; a code NCES does not hold keeps the state's name.
-    assert scdoe.DISTRICTS["1001"] == "Charleston 01"
+    assert scdoe.DISTRICTS["1001"] == scdoe.Agency("4501440", "Charleston 01")
     (row,) = read(report(code="1001", name="A Name The State May Change")).rows
-    assert row.name == "Charleston 01"
+    assert (row.name, row.extra["leaid"]) == ("Charleston 01", "4501440")
     assert row.extra["district"] == "A Name The State May Change"
-    assert len(set(scdoe.DISTRICTS.values())) == len(scdoe.DISTRICTS) == 92
+    some = report(code="1001", everyone=False, count=1, schools=[school(1, "Example High")])
+    (one,) = read(some).rows
+    assert (one.name, one.extra["leaid"]) == ("Example High (Charleston 01)", "4501440")
+    assert len(scdoe.DISTRICTS) == 92
     assert all(len(code) == 4 and code.isdigit() for code in scdoe.DISTRICTS)
+    # NCES keeps each agency under an id of its own: the state's 45 and five digits.
+    ids = [agency.leaid for agency in scdoe.DISTRICTS.values()]
+    assert all(len(leaid) == 7 and leaid.isdigit() and leaid[:2] == "45" for leaid in ids)
+    assert len(set(ids)) == len({agency.name for agency in scdoe.DISTRICTS.values()}) == 92
 
 
 def test_a_report_for_some_schools_is_a_row_each_with_its_district() -> None:
@@ -223,7 +232,8 @@ def test_the_reasons_and_which_are_not_weather() -> None:
     reasons = {
         **{code: f"{closed} {code.replace('_', ' ')}" for code in scdoe.WEATHER_REASONS},
         **{code: f"Not for weather: {code.replace('_', ' ')}" for code in scdoe.OTHER_REASONS},
-        "Staff_Shortage": f"{closed} Staff Shortage",  # one the list may add: its own words
+        # one the list may add, and known ones spelled otherwise: no word of a status
+        **dict.fromkeys(["Staff_Shortage", "weather_conditions", "Weather", "other"], UNKNOWN),
     }
     for code, words in reasons.items():
         (row,) = read(report(reason=(code, code.replace("_", " ")))).rows
@@ -319,11 +329,10 @@ def _with(value: object, *path: str) -> Callable[[dict[str, Any]], None]:
         _without("district"),
         _without("district", "districtName"),
         _with("  ", "district", "districtName"),
+        _with("Example " * 1000, "district", "districtName"),
         _with(9901, "district", "districtCode"),
         _without("closureDate"),
         _with("01/12/2027", "closureDate"),
-        _with("2027-01-13", "closureDate"),
-        _with("2027-01-10", "closureDate"),
         _without("type"),
         _with("closed", "type"),
         _without("type", "code"),
@@ -338,23 +347,62 @@ def _with(value: object, *path: str) -> Callable[[dict[str, Any]], None]:
         _without("reportedAt"),
         _with("submitted", "status"),
         _with({"label": "Submitted"}, "status"),
+        _without("status"),  # never taken for "not reviewed": that is a null
     ],
 )
-def test_a_report_in_another_shape_is_refused(change: Callable[[dict[str, Any]], None]) -> None:
-    changed = report()
+def test_a_report_in_another_shape_is_never_a_row(change: Callable[[dict[str, Any]], None]) -> None:
+    changed = report(day=TODAY, name="Changed County School District")
     change(changed)
-    with pytest.raises(ShapeError):
-        read(report(), changed)
+    # Alone, or as every report is, the answer has another shape. One among others is left out.
+    for count in (1, 2, 30):
+        with pytest.raises(ShapeError, match=f"{count} of {count} reports do not read"):
+            read(*[changed] * count)
+    listing = read(report(), changed)
+    assert [row.name for row in listing.rows] == ["Example County School District"]
+    assert listing.skipped_rows == 1
 
 
 @pytest.mark.parametrize(
-    "item", ["Example Elementary", {"eeid": "9901001"}, {"schoolName": "Example Elementary"}]
+    ("odd", "good", "refused"),
+    [(1, 1, False), (1, 60, False), (2, 18, False), (2, 17, True), (6, 54, False), (7, 54, True)],
 )
-def test_a_school_in_another_shape_is_refused(item: object) -> None:
-    some = report(everyone=False, count=1)
-    some["scope"]["schools"] = [item]
-    with pytest.raises(ShapeError):
+def test_an_answer_with_several_odd_reports_is_refused(odd: int, good: int, refused: bool) -> None:
+    changed = report()
+    del changed["reportedAt"]
+    reports = [*[report()] * good, *[changed] * odd]
+    if refused:
+        with pytest.raises(ShapeError, match=f"{odd} of {odd + good} reports do not read"):
+            read(*reports)
+        return
+    listing = read(*reports)
+    assert (len(listing.rows), listing.skipped_rows) == (good, odd)
+
+
+@pytest.mark.parametrize("day", ["2027-01-10", "2027-01-13"])
+def test_a_report_outside_the_window_refuses_the_whole_answer(day: str) -> None:
+    # The list is asked for by day: a report for another is no odd one, but another list.
+    with pytest.raises(ShapeError, match="outside the window"):
+        read(*[report()] * 30, report(day=day))
+
+
+@pytest.mark.parametrize("item", ["Example Elementary", {"eeid": "9901001"}, {"schoolName": " "}])
+def test_a_school_with_no_name_is_left_out(item: object) -> None:
+    some = report(everyone=False, count=2)
+    some["scope"]["schools"] = [item, school(2, "Example High")]
+    listing = read(some)
+    assert [row.name for row in listing.rows] == ["Example High (Example County School District)"]
+    assert listing.skipped_rows == 1
+    some["scope"]["schools"] = [item, item]
+    with pytest.raises(ShapeError, match="names none of the schools it lists"):
         read(some)
+
+
+def test_a_school_needs_no_id() -> None:
+    # Its id is only kept, never read.
+    some = report(everyone=False, count=1)
+    some["scope"]["schools"] = [{"schoolName": "Example High"}]
+    (row,) = read(some).rows
+    assert (row.updated_text, row.extra["school_id"]) == (REPORTED, None)
 
 
 def test_a_full_answer_is_read_in_time_speed() -> None:
@@ -380,6 +428,22 @@ def test_a_row_keeps_both_its_day_and_when_it_was_reported() -> None:
     assert seen.row_stamp == datetime(2027, 1, 11, 23, 5, tzinfo=UTC)
     assert seen.text == "Closed on Tuesday, January 12, 2027. Weather Conditions"
     assert (seen.section, seen.places, seen.page_date) == (None, (), "")
+
+
+def test_a_row_says_its_district_and_whether_it_is_for_one_of_its_schools() -> None:
+    assert BOARD_ROW_DISTRICTS == {"scdoe": "leaid"}
+    now = datetime(2027, 1, 11, 23, 10, tzinfo=UTC)
+    some = report(code="1001", everyone=False, count=1, schools=[school(1, "Example High")])
+    listing = read(report(code="1001"), some, report())
+    found = [
+        seen_row(raw, variant=scdoe.VARIANT, platform="scdoe", zone="America/New_York")
+        for raw in fetch.stamp_rows("scdoe-statewide", now, listing)
+    ]
+    assert [(seen.leaid, seen.one_school) for seen in found] == [
+        ("4501440", False),
+        ("4501440", True),
+        ("", False),
+    ]
 
 
 # --- the registry entry and a read through the client ---------------------------------------------
@@ -454,6 +518,53 @@ def test_a_read_through_the_client(
     found = result.health[-1]
     assert (found.status, found.rows, len(result.rows)) == (health, rows, rows)
     assert found.robots[0].crawl_delay == 5.0
+
+
+@pytest.mark.parametrize(
+    ("made", "read_at"),
+    [
+        ("2027-01-11T18:09:59-05:00", True),
+        ("2027-01-11T17:10:01-05:00", True),
+        ("2027-01-11T17:09:00-05:00", False),  # an hour and a minute old
+        ("2027-01-10T18:10:00-05:00", False),  # yesterday's: it covers yesterday and today
+        ("2027-01-11", True),  # no moment: nothing is known of its age
+        (None, True),
+    ],
+)
+def test_an_old_copy_of_the_answer_is_no_read(
+    tmp_path: Path, made: str | None, read_at: bool
+) -> None:
+    # The list is whole at every read, so a report missing from an old copy would else be taken
+    # for one taken back.
+    raw = body(answer(report(), meta={"today": TODAY, "generatedAt": made}))
+    now = datetime(2027, 1, 11, 23, 10, tzinfo=UTC)
+    registry = load_registry()
+    station = registry.stations["scdoe-statewide"]
+    result = fetch.read_station(registry, station, _client(tmp_path, 200, raw, now), now)
+    found = result.health[-1]
+    assert (found.status, len(result.rows)) == (
+        (HealthStatus.OK, 1) if read_at else (HealthStatus.ERROR, 0)
+    )
+    assert ("an old copy" in (found.reason or "")) is not read_at
+
+
+def test_a_page_that_says_when_its_count_was_made_is_not_held_to_its_age() -> None:
+    # A TV page's cache entry may be old while its list is not: only a list made for each
+    # request is.
+    stations = load_registry().stations
+    listing = read(report())
+    late = datetime(2027, 1, 12, 23, 10, tzinfo=UTC)
+    other = next(found for found in stations.values() if found.platform == "cox")
+    fetch._check_current(other, listing, late)
+    with pytest.raises(ShapeError, match="an old copy"):
+        fetch._check_current(stations["scdoe-statewide"], listing, late)
+
+
+def test_when_the_answer_was_made() -> None:
+    assert read(report()).declared_at == datetime(2027, 1, 11, 23, 5, tzinfo=UTC)
+    for made in ("0001-01-01T00:00:00+05:00", "soon", 5):
+        meta = {"today": TODAY, "generatedAt": made}
+        assert scdoe.parse(body(answer(report(), meta=meta))).declared_at is None
 
 
 def test_the_words_name_the_right_weekday() -> None:

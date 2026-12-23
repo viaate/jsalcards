@@ -64,6 +64,22 @@ def test_the_cold_census_counts_rows_and_never_raises(tmp_path: Path) -> None:
     assert cold_census(path).startswith("ledger cold census: unreadable (")
 
 
+def test_the_cold_census_leaves_out_what_a_boards_stamp_of_any_age_dates(tmp_path: Path) -> None:
+    """A board whose rows also say the day they are for dates a report by when it was made, days
+    before its first sighting too (the resolver's rule); a stamp after the sighting dates none."""
+    path = tmp_path / "ledger.sqlite"
+    found = Ledger(path)
+    start = datetime(2026, 1, 14, 12, tzinfo=UTC)
+    row = SeenRow(name="Synthetic", text="closed", row_stamp=start - timedelta(days=9))
+    ahead = replace(row, name="Ahead", row_stamp=start + timedelta(hours=1))
+    for source in ("scdoe-synthetic", "gray-synthetic"):
+        found.observe(source, Outcome.OK, start, [row, ahead])
+    found.close()
+    line = cold_census(path)
+    assert line.startswith("ledger cold census: 3 rows present")
+    assert "in 2 sources" in line
+
+
 def test_the_census_line_never_raises(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     state = tmp_path / "state"
     state.mkdir()

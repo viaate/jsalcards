@@ -18,8 +18,11 @@ spec 7.4):
    (``DISTRICT_EXCLUDES_VIRTUAL``), a facility program or a school outside the
    station's states; a district row that names part of its district lights none of
    its schools and stands against their statuses; a public school matched by its
-   name alone with nothing to anchor it is withheld (``UNANCHORED``). G8: a row
-   reaching 150 schools or more needs an ``alias`` or ``name`` match at 0.95.
+   name alone with nothing to anchor it is withheld (``UNANCHORED``). A row whose board
+   says which district it is about lights no school outside that district, and the district
+   never by a row for one of its schools (``REJECTED_MATCH``, queued for review; South
+   Carolina's reports hold the state's district code). G8: a row reaching 150 schools or
+   more needs an ``alias`` or ``name`` match at 0.95.
 4. **Zones.** Every school must have a known zone (``ZONE_UNKNOWN``).
 5. **Interval dating** (spec 7.2, D1). A row stamp within 36 hours before the first
    sighting is the one posting time read (on a board that also says the day each row is
@@ -78,9 +81,11 @@ spec 7.4):
    0.7, owner Q5), only the notes ``undated`` and ``unread_words`` (``NOTE``),
    weather (G7, ``NOT_WEATHER``), the wording gates (:func:`~snowlight.live.guards.
    wording_reason`, ``WORDING``) and dates within two days before and six after
-   the posting day (``OUT_OF_WINDOW``). A board row's own date must be each day it
-   lights (G5, ``BOARD_DATE``). An undated row from a source with no read on the
-   previous school day cannot prove it is new (``STALE_UNPROVEN``).
+   the posting day (``OUT_OF_WINDOW``; a board's row whose own date is the one day it says
+   may be posted at any time before it: a closing of two weeks is reported once). A board
+   row's own date must be each day it lights (G5, ``BOARD_DATE``). An undated row from a
+   source with no read on the previous school day cannot prove it is new
+   (``STALE_UNPROVEN``).
 7. **Emit.** One status per school and day from the reader's schedule.
 
 Besides statuses a row can give:
@@ -212,6 +217,7 @@ from snowlight.live.provenance import (
     BOARD_ROW_DATES,
     BOARD_TYPES,
     PLATFORM_TYPES,
+    WHOLE_LISTS,
     SourceType,
 )
 from snowlight.live.versions import live_version, reader_matcher_version
@@ -1010,6 +1016,9 @@ class Resolved:
     counts: Mapping[str, int]
     version: str = ""
     """The resolver's ``derived_version`` for this pass."""
+    whole: bool = False
+    """Whether every good read of the source is its whole list
+    (:data:`~snowlight.live.provenance.WHOLE_LISTS`): a row gone from it was taken back."""
 
 
 # --- reading one row ---------------------------------------------------------------------------
@@ -1187,6 +1196,7 @@ class Resolver:
             tuple(unmatched),
             dict(sorted((name, number) for name, number in counts.items() if number)),
             version=version_now,
+            whole=station.platform in WHOLE_LISTS,
         )
 
     def _refused(self, station: Station) -> Derived | None:
@@ -1541,6 +1551,10 @@ class Resolver:
         section = seen.section or ""
         if record.state not in station.states:
             return Withheld.OUT_OF_STATE
+        if (seen.leaid and record.district_id != seen.leaid) or (
+            seen.one_school and level == "district"
+        ):
+            return Withheld.REJECTED_MATCH
         if (record.public and PRIVATE_SECTION.search(section)) or (
             not record.public and PUBLIC_SECTION.search(section)
         ):
@@ -1746,8 +1760,9 @@ class Resolver:
     ) -> Derived:
         readings: list[_Reading] = []
         split = False
+        own = board_date(seen.row_date) if station.platform in BOARD_ROW_DATES else None
         for moment in times:
-            here = [self._reading(seen, moment, zone) for zone in zones]
+            here = [self._reading(seen, moment, zone, own) for zone in zones]
             if any(reading.sig() != here[0].sig() for reading in here[1:]):
                 split = True
             readings.extend(here)
@@ -1811,7 +1826,11 @@ class Resolver:
         days |= {day for reading in readings for day in reading.days}
         return tuple(sorted(days))
 
-    def _reading(self, seen: SeenRow, moment: datetime, zone: str) -> _Reading:  # noqa: PLR0911
+    def _reading(  # noqa: PLR0911 - one return per gate
+        self, seen: SeenRow, moment: datetime, zone: str, own: date | None = None
+    ) -> _Reading:
+        """What a row's words say when posted at ``moment``. ``own`` is the day a board's row
+        date names: a status for that day alone may be posted any time before it."""
         rules = self.rules
         parsed = self.reader(seen.text, posted_at=moment, tz=zone)
         local = moment.astimezone(_zone(zone)).date()
@@ -1862,7 +1881,7 @@ class Resolver:
                 "dissent", days=entry_days, reason=Withheld.WORDING, notes=notes, kinds=dissent
             )
         low, high = local - timedelta(days=RANGE_BEFORE), local + timedelta(days=RANGE_AFTER)
-        if any(not low <= day <= high for day in entry_days):
+        if entry_days != (own,) and any(not low <= day <= high for day in entry_days):
             return _Reading("withheld", reason=Withheld.OUT_OF_WINDOW, notes=notes, kinds=named)
         claims = tuple(
             sorted(
