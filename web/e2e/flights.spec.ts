@@ -106,6 +106,15 @@ function airport(code: string, zone: string, cancel: number, made: Date, program
   };
 }
 
+/**
+ * How long a check may take once a page or a panel opens or a panel closes: the map's next frame is
+ * drawn in software here (SwiftShader), and Chrome's read of it (GLES2::ReadPixels) has held a
+ * phone's page for 6 s and more at its 2.6x screen, so the page could not answer a check within the
+ * default 5 s while the focus was already where it belongs (CI run 48073987638), and one question
+ * for a flight's rows, asked 2 s after the page opened, had no answer 5 s later (51273603069).
+ */
+const REDRAW = { timeout: 30_000 };
+
 /** Answers for the flights files the page reads from the site's data folder. */
 /** The rows under a Flights answer (LR-F18.2), each as "label | value". */
 async function factRows(scope: Locator): Promise<string[]> {
@@ -1170,7 +1179,7 @@ test('says a flight whose cancels are usual at both ends as usual, beside foreca
     /^\d+% Usual chance of a cancel on a Monday$/u,
     { timeout: 60_000 },
   );
-  await expect.poll(() => factRows(answer)).toContain('Windy days at LAX | 35 since 2020');
+  await expect.poll(() => factRows(answer), REDRAW).toContain('Windy days at LAX | 35 since 2020');
   const said = await factRows(answer);
   // The forecast's wind never as the reason for the usual cancel chance, and neither end is
   // said as not ready: both forecasts are there, their late chances shown.
@@ -1224,7 +1233,7 @@ test('marks a flight’s delay as usual where the larger end’s late value is t
     /^\d+% Usual chance of a cancel on a Monday$/u,
     { timeout: 60_000 },
   );
-  await expect.poll(() => factRows(answer)).toContain('45+ min late | 9%');
+  await expect.poll(() => factRows(answer), REDRAW).toContain('45+ min late | 9%');
   const said = await factRows(answer);
   // One note names both numbers as the usual rate and says what they leave out; no row does.
   expect(said.filter((row) => /^(Usual rate|Left out) \| /u.test(row))).toEqual([]);
@@ -1274,7 +1283,7 @@ test('marks JFK to BOS’s delay as usual, BOS’s usual arrival rate over JFK�
     /^\d+% Usual chance of a cancel on a Monday$/u,
     { timeout: 60_000 },
   );
-  await expect.poll(() => factRows(answer)).toContain('Windy days at JFK | 60 since 2020');
+  await expect.poll(() => factRows(answer), REDRAW).toContain('Windy days at JFK | 60 since 2020');
   const said = await factRows(answer);
   expect(said).toContain('45+ min late | 9%');
   expect(said.filter((row) => /^(Usual rate|Left out) \| /u.test(row))).toEqual([]);
@@ -2416,7 +2425,7 @@ test('says a live FAA ground stop under a calm answer, at the airport, the fligh
   const answer = page.getByTestId('flights-answer');
   await expect(answer.locator('.fl-hero-number')).toBeVisible({ timeout: 60_000 });
   // The airport's own panel names it already: the label is "FAA" alone.
-  await expect.poll(() => factRows(answer)).toContain('FAA now | Ground stop');
+  await expect.poll(() => factRows(answer), REDRAW).toContain('FAA now | Ground stop');
   await page.goto('/?mode=flights&flight=WN1234-MCI');
   const flight = page.getByTestId('flights-answer');
   await expect.poll(() => factRows(flight), { timeout: 60_000 }).toContain(stop);
@@ -3001,14 +3010,6 @@ test('says a live FAA ground stop under a flight with no forecast for its day', 
   await expect(flight).not.toContainText('this chance');
 });
 
-/**
- * How long a focus may take to show once a panel opens or closes: the map's next frame is drawn in
- * software here (SwiftShader), and Chrome's read of it (GLES2::ReadPixels) has held a phone's page
- * for 6 s and more at its 2.6x screen, so the page could not answer a check within the default
- * 5 s while the focus was already where it belongs (CI run 48073987638).
- */
-const REDRAW = { timeout: 30_000 };
-
 test('gives a keyboard its focus back when a panel closes, never to the page itself', async ({
   page,
 }) => {
@@ -3314,7 +3315,7 @@ for (const width of [360, 390]) {
     );
     expect(order.indexOf('fl-note')).toBe(order.indexOf('fl-hero-meaning') + 1);
     // The delay row's top is the afternoon's alone: named, in the cells' own words.
-    await expect.poll(() => factRows(answer)).toContain('45+ min late | 21%, noon to 5 pm');
+    await expect.poll(() => factRows(answer), REDRAW).toContain('45+ min late | 21%, noon to 5 pm');
     expect(await rowLines(answer)).toEqual([]);
     // The early time is over: one quiet first row, never a value, and first for a screen reader.
     const over = page.getByTestId('flights-over');
@@ -3335,7 +3336,7 @@ for (const width of [360, 390]) {
     await expect(answer.locator('.fl-hero-meaning')).toHaveText(
       '1% Usual chance of a cancel on a Tuesday, noon to 5 am',
     );
-    await expect.poll(() => factRows(answer)).toContain('45+ min late | 9%, 9 pm to 5 am');
+    await expect.poll(() => factRows(answer), REDRAW).toContain('45+ min late | 9%, 9 pm to 5 am');
     await expect(page.getByTestId('flights-over')).toHaveCount(0);
     await expect(page.getByTestId('flights-blocks')).toContainText('Time of day');
     expect(await rowLines(answer)).toEqual([]);
