@@ -362,7 +362,8 @@ timelines and C files the boards read; every other key is as it was, and a reade
 it reads the rest as before. The key also holds each finished day's sums by region (`days`: no
 district, school or ZIP code), from which every number is made. The scoreboard is read through the
 publisher for this, as the index is. A failure leaves the key as it was held, with a warning in the
-log. Nothing reads it but the admin view: no chance and no switch moves on it.
+log. The admin view reads it, and since Dec 23, 2026 the trial's switch, as its second key: it can
+hold a switch to C back or undo one, and nothing else ("The fair key" below).
 
 **A day's sums stay once it is scored in full** (`fair.merged`). The host lists its newest 30 days
 with a status and empties the files of older ones, about six weeks after each. A later run knows
@@ -572,23 +573,22 @@ picking the districts. An older scoreboard shows none. A line in the Who's winni
 are picked as the boards' are, points to it.
 
 Below the boards, "The trial beside the chance without it" (`CompetitorTrial.svelte`) reads the
-scoreboard's `trial` key and says A, B and C only, under the legend "A: the chance without the
-test step. B: the competitor's formula. C: the trial." (DECISIONS2 3; the older sections keep
-"Ours" and "Competitor"): what the switch state says and since when, the day it is checked
-through, the kill switch, what the newest issue served (`serving`) and why, the job's note when
-the switch says C and the newest issue served A, the parity verdicts (newest first, their counts
-and causes: "Parity" below), the 8 measures
-for A and C on the rule's rows with the calls at 50%, 90% and 99% and each measure's verdict, the
-rows, closing storms and closed district-days, the Brier gain with its 90% ranges over storms and
-over days, Missouri and the newest 6 closing storms (Brier for A and C), A, B and C on the board's
-own rows, the rule's checklist (each condition met or not, now and what it needs) and the
-switches. A condition with nothing counted yet (a count of 0, or no score, gain or measure compared)
-says "Nothing counted yet", never "Not met". A gain's 90% range needs two storms (or two days): with
-rows scored in one storm alone it says "One storm counted: a range needs two" (on one day alone,
-"One day counted: a range needs two"), as one is counted, not none. The switch's A says "The
-switch’s default until the rule is met over the whole country" while the kill switch is not off,
-some line of the rule is not met (a rule met at its first look, waiting on its second, says "The
-switch says"), and the switch's newest entry is not a switch back to A (a fresh start for a new
+scoreboard's `trial` key and says A, B and C only, under the legend "A: the chance without the test
+step. B: the competitor's formula. C: the trial." (DECISIONS2 3; the older sections keep "Ours" and
+"Competitor"): what the switch state says and since when, the day it is checked through, the kill
+switch, what the newest issue served (`serving`) and why, the job's note when the switch says C and
+the newest issue served A, the parity verdicts (newest first, their counts and causes: "Parity"
+below), the 8 measures for A and C on the rule's rows with the calls at 50%, 90% and 99% and each
+measure's verdict, the rows, closing storms and closed district-days, the Brier gain with its 90%
+ranges over storms and over days, Missouri and the newest 6 closing storms (Brier for A and C), A, B
+and C on the board's own rows, the rule's checklist (each condition met or not, now and what it
+needs) and the switches. A condition with nothing counted yet (a count of 0, or no score, gain or
+measure compared) says "Nothing counted yet", never "Not met". A gain's 90% range needs two storms
+(or two days): with rows scored in one storm alone it says "One storm counted: a range needs two"
+(on one day alone, "One day counted: a range needs two"), as one is counted, not none. The switch's
+A says "The switch’s default until the rule is met over the whole country" while the kill switch is
+not off, some line of the rule is not met (a rule met at its first look, waiting on its second, says
+"The switch says"), and the switch's newest entry is not a switch back to A (a fresh start for a new
 rule, model or winter makes A the default again); otherwise it says "The switch says". A run that
 held (a C file did not read) writes the checked-through day and no numbers: the section then says it
 held, and not "No finished storm day yet.", which it says only of a run that checked a day and
@@ -598,13 +598,17 @@ states that would serve, and neither decides the switch: so the label names the 
 "the rule below". Before its first scored row, the trial once read as losing, with every line "Not
 met" under a big A (Dec 11). When the switch state says C it adds "The rule was met at the switch.
 The switch goes back to the chance without the test step on a new checked-through day where the
-trial’s score over the newest 6 closing storms is worse than the score without the test step. It
-also goes back when the rule, the trial or the winter changes." That is the revert and the fresh
-starts of "The rule" below, and nothing else moves the switch back. It says "was met": after a
-switch the rule's lines are worked out again on every run, each row on what its file showed, so a
-line can read "Not met" while the switch says C (the job's own scoring over the rule's reference
-season, seed 1, served in one state: 15 of its 65 runs serving C after the switch). A scoreboard
-from before stage 2 (no `parity`, no `serving`) reads as it did, without those parts.
+trial’s score over the newest 6 closing storms is worse than the score without the test step, on the
+rule’s rows or on the fair board’s. It also goes back when the rule, the trial or the winter
+changes." That is the revert and the fresh starts of "The rule" and "The fair key" below, and
+nothing else moves the switch back. It says "was met": after a switch the rule's lines are worked
+out again on every run, each row on what its file showed, so a line can read "Not met" while the
+switch says C (the job's own scoring over the rule's reference season, seed 1, served in one state:
+15 of its 65 runs serving C after the switch). Under the rule's checklist, "The second key: the fair
+board" shows its closing storms against the 5 it needs and the low end of the gain's range, or that
+it could not be scored ("The fair key" below); while it holds a switch back a line under the tiles
+says so and since which day. A scoreboard from before stage 2 (no `parity`, no `serving`) or from
+before that key (no `fair_key`) reads as it did, without those parts.
 
 ## Who's winning (live)
 
@@ -992,7 +996,7 @@ when there are any): the pass serves C only in a state with 3 alert days and an 
 | `v1/competitor/trial/index.json` | `competitor run` | every C file made (with its active districts) and every issue that never gets one, with why |
 | `v1/competitor/trial/fits.json` | `competitor score` | every in-season fit, append-only |
 | `v1/competitor/trial/switch.json` | `competitor score` | the switch state and its history, and the newest parity verdicts (`parity`, never part of the rule) |
-| `v1/competitor/scoreboard.json` | `competitor score` | gains the `trial` key (aggregates only), with `parity`, `serving`, `serving_why` and `note` |
+| `v1/competitor/scoreboard.json` | `competitor score` | gains the `trial` key (aggregates only), with `parity`, `serving`, `serving_why`, `note`, and since Dec 23, 2026 `fair_key` ("The fair key" below; null when the fair board could not be scored) and `held_back` |
 | `v1/predictions/trial-pass.json` | the predict pass, in the same commit as `latest.json` | the beside record of a file made in an issue's window for the issue's own day, schema 2 with its held set since stage 3, schema 3 with `reads`, the A that C reads, since Dec 22, 2026 (docs/predict.md, "The trial on the passes"); from then on also for a file the job may pair that the pass made no C of its own for, with the reads alone |
 
 - The index, the fits and the switch state are read through the publisher, as the pair index is;
@@ -1108,7 +1112,8 @@ is on no board and in no rule: it is C's input alone.)
 closing and almost no quiet day ("The fair board" above), so C's lead on its Brier score, log loss,
 calibration error and both ranges of the gain is no evidence that C is better, and a revert would be
 slow for the same reason. The rule and its state are not changed. If it ever reads "met" while the
-fair board does not show C better, the kill switch (`serve: off`) is the owner's to use.
+fair board does not show C better, nothing switches ("The fair key" below), and the kill switch
+(`serve: off`) stays the owner's to use.
 
 **It no longer forgets.** Until Dec 23, 2026 the trial lost a day's closings about six weeks after
 it, so the rule, which asks for 8 closing storms over the season, counted about the last six weeks
@@ -1184,14 +1189,52 @@ judged scenarios and two settled forks are the tests (`tests/competitor/test_tri
   from the next pass; it needs no pin change. A YAML `off` written bare (read as false) is read as
   `off`.
 
+### The fair key (amendment of Dec 23, 2026)
+
+Made on Dec 23, 2026, before any day after Dec 17 was scored, so before any day the key reads. **It
+can only hold C back or send it back: C is served only where the locked rule alone would serve it.**
+The rule, its numbers and its sha256 are as they were locked, and it is evaluated as before. The key
+stands beside it, outside its hash (`fair.fair_key`, `trial_switch.advance`).
+
+Why: the rule's rows take every closing and few quiet days, so C can meet it by saying higher
+chances (the warning under "A and C on the same rows"). The fair board picks its districts before
+the day.
+
+**The days it reads.** The fair board's `trial` rows by the fair choice, of the days after Dec 22,
+2026 (`fair.A_CHANGED`: from then on A has today's levels), up to the rule's checked-through day and
+in its winter.
+
+- **A to C** happens only at an evaluation where the rule's own two looks have decided it, the rule
+  holds in full, and the fair board agrees: those rows rest on 5 storms or more with 3 or more
+  closed district-days, and the low end of the 90% range over storms of A's Brier less C's is above
+  0.
+- **When the rule decides and the fair board does not agree**, nothing switches. The rule's two
+  looks are done and not asked again: the decision stands, and `switch.json` says since which day
+  (`held_back`). It is carried out at the first evaluation where the fair board agrees and the rule
+  still holds. The run's log and the admin's trial section say "the rule is met, the fair board does
+  not agree yet", with what it has and what it needs, or that the rule was met and is not now.
+- **A decision held back ends where C would have gone back.** If C's Brier rises above A's over the
+  rule's newest 6 closing storms meanwhile, the locked rule alone would have reverted and not
+  switched again that winter, so the decision is dropped for the winter (the history says
+  `dropped`).
+- **C to A** happens when the locked revert fires, or when C's Brier is above A's over the newest 6
+  closing storms of those fair rows (fewer while there are fewer). Then no switch again that winter,
+  as after any revert.
+- **Missing, unreadable or too few never agrees**, and never sends C back: a run in which the fair
+  board could not be scored holds a switch, and leaves C to the locked revert.
+
 `switch.json` holds the rule's and C's sha256, the winter, what it serves, the checked-through day,
-the first hold's day, whether it reverted, and the history (each switch or revert with its numbers,
-each fresh start). It is the job's alone (the workflow runs one at a time), idempotent (the same
-rows and state give the same decision; a run with nothing new writes nothing), and a recorded
-decision is never undone by rescoring: only the revert moves it back. One that does not read is
-left as it is, with no decision. A switch or revert prints one `::warning::` line in the run's log;
-no issue and no permission change (DECISIONS 9): the lead's heartbeat reads `switch.json` from the
-live host and posts the notice.
+the first hold's day, whether it reverted, the day a switch has been held back since (`held_back`,
+only while one is), and the history (each switch, revert or dropped decision with the rule's numbers
+and the fair key's, each fresh start). A reader that does not know `held_back` reads the rest as
+before, so a predict run on an earlier commit serves what `served` says; an earlier commit's score
+run would ask the locked rule alone, but the job always runs the branch's head. It is the job's
+alone (the workflow runs one at a time), idempotent (the same rows and state give the same decision;
+a run with nothing new writes nothing), and a recorded decision is never undone by rescoring: only a
+revert, the rule's or the fair key's, moves it back. One that does not read is left as it is, with
+no decision. A switch, a revert or a dropped decision prints one `::warning::` line in the run's
+log; no issue and no permission change (DECISIONS 9): the lead's heartbeat reads `switch.json` from
+the live host and posts the notice.
 
 **Counts out of reach this winter.** On Dec 9 the live winter board held about 10 closed
 district-days on 25 days and no Missouri row. The counts stand as written (DECISIONS 1): if they are
@@ -1200,5 +1243,7 @@ still out of reach late in the winter, that is reported to the owner, not change
 **Runtime.** On a synthetic end of winter (204 C files, 302,632 active district-issues, 60 storm
 days of 4,000 districts) the trial's part of `competitor score` took 5.3 s a run with nothing new
 and 38 s with a backlog of 60 fits at once (the run's line `competitor: trial: scored in ...`),
-reading the files from disk; the C files' reads from the public copy add about 17 MB. The step's
-limit is 8 minutes.
+reading the files from disk; the C files' reads from the public copy add about 17 MB. Since Dec 23,
+2026 the trial's part works out the fair board too, once a run: 2.0 s in place of 0.7 s on the live
+host's files of that day (the whole score run 8.7 s from disk; in the job it took 31 s to 2 minutes
+that day, most of it reads). The step's limit is 8 minutes.

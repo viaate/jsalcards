@@ -2,7 +2,7 @@
 stage-1 review's generator and harness (DECISIONS Addendum 2.1: its rule2.py with scenarios2.py is
 the rule's reference). Every value is made up; nothing is a real district or outcome."""
 
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
@@ -18,6 +18,13 @@ REGION |= {"KY": "S", "CO": "W"}
 PAIRS = {"NE": ("RI", "MA"), "S": ("TX", "KY"), "MW": ("MO", "KS"), "W": ("CO",)}
 RULE_SHA = "rule"
 MODEL = "model"
+AGREES = {
+    "storms": 5, "need_storms": 5, "gain": 0.02, "low": 0.01, "agrees": True,
+    "last": {"storms": 5, "A": 0.2, "C": 0.18}, "behind": False,
+}  # fmt: skip
+"""What the fair board says when it is no bar (:func:`fair.fair_key`): the locked rule's own
+scenarios run with it, so they test that rule alone."""
+type KeyAt = Callable[[date], Mapping[str, Any] | None]
 
 
 @dataclass(frozen=True, slots=True)
@@ -184,8 +191,10 @@ def run(  # noqa: PLR0913, PLR0917 - its inputs, as given
     the_rule: trial.Rule | None = None,
     state: trial_switch.State | None = None,
     sha: str = RULE_SHA,
+    fair_at: KeyAt = lambda _through: AGREES,
 ) -> tuple[trial_switch.State, list[Logged]]:
-    """Every run's evaluation and step, logged when the state moved to a new day."""
+    """Every run's evaluation and step, logged when the state moved to a new day (``fair_at``:
+    what the fair board says through a day)."""
     used = the_rule or rule()
     rows = [r.row() for r in raws]
     state = state or trial_switch.State(rule=sha, model=MODEL)
@@ -193,7 +202,8 @@ def run(  # noqa: PLR0913, PLR0917 - its inputs, as given
     for at, status in runs:
         ev = trial_switch.evaluate(rows, status, (), start, at, used)
         before = state
-        state, act = trial_switch.advance(state, ev, used, sha, MODEL, at)
+        key = None if ev.through is None else fair_at(ev.through)
+        state, act = trial_switch.advance(state, ev, used, sha, MODEL, at, key)
         if ev.found is None or ev.through is None:
             continue
         moved = (

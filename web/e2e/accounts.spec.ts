@@ -1462,12 +1462,13 @@ test.describe('the admin view with a directory', () => {
   });
 
   /**
-   * The trial key of the admin's scoreboard in three states, as the score run writes them under
+   * The trial key of the admin's scoreboard in four states, as the score run writes them under
    * stage 3 (SYNTHETIC: made-up states, rows and scores, in the pipeline's shapes): `empty` the
    * day after the trial began, no row scored; `before` a month on, the rule not met yet, the
-   * trial would serve in Missouri alone; `after` the switch, serving there alone.
+   * trial would serve in Missouri alone; `held` with the rule met and the fair board not agreeing
+   * yet; `after` the switch, serving there alone.
    */
-  function trialKey(when: 'empty' | 'before' | 'after'): Record<string, unknown> {
+  function trialKey(when: 'empty' | 'before' | 'held' | 'after'): Record<string, unknown> {
     const full = (
       JSON.parse(
         readFileSync(path.join(WEB, 'src/admin/tests/fixtures/competitor-trial.json'), 'utf8'),
@@ -1508,6 +1509,16 @@ test.describe('the admin view with a directory', () => {
         key: 1.24,
       },
     };
+    if (when === 'held') {
+      // The rule met in full, and the fair board on 3 of the 5 storms it needs.
+      return {
+        ...trialKey('before'),
+        checked_through: '2027-02-10',
+        rule: full.rule,
+        fair_key: { storms: 3, need_storms: 5, gain: 0.0181, low: -0.0104, agrees: false },
+        held_back: '2027-02-08',
+      };
+    }
     const mo = { active: 140, at_a: 3, inside: 3, why: 'serves', days: 5, neff: 44.3, key: -0.42 };
     // A and C on the rule's rows: the trial ahead on 7 measures, not on calls at 99% or more.
     const sideA = (brier: number) => ({
@@ -1698,10 +1709,11 @@ test.describe('the admin view with a directory', () => {
     };
   }
 
-  for (const when of ['empty', 'before', 'after'] as const) {
+  for (const when of ['empty', 'before', 'held', 'after'] as const) {
     const named = {
       empty: 'before a row is scored',
       before: 'before a switch, where it would serve in one state',
+      held: 'with a switch the fair board holds back',
       after: 'after a switch, serving in one state',
     }[when];
     test(`the trial section ${named} says only what is true there`, async ({ browser }) => {
@@ -1730,7 +1742,7 @@ test.describe('the admin view with a directory', () => {
       const tile = section.locator('.tiles .tile').first();
       await expect(tile.locator('.value')).toHaveText(when === 'after' ? 'C' : 'A');
       await expect(tile.locator('.label')).toHaveText(
-        when === 'after'
+        when === 'after' || when === 'held'
           ? 'The switch says'
           : 'The switch’s default until the rule is met over the whole country',
       );
@@ -1762,6 +1774,16 @@ test.describe('the admin view with a directory', () => {
         await expect(where.locator('tbody tr').first()).toContainText(copy.where.would);
         await expect(section.getByTestId('competitor-trial-moved')).toHaveCount(0);
         await expect(section.getByTestId('competitor-trial-stage')).toHaveCount(0);
+        await expect(section).not.toContainText(copy.key.title);
+      } else if (when === 'held') {
+        await expect(states).toHaveText(Array<string>(8).fill(copy.met));
+        await expect(section.getByTestId('competitor-trial-held-back')).toContainText(
+          'The rule is met, the fair board does not agree yet. Nothing switches.',
+        );
+        const key = section.getByTestId('competitor-trial-key').locator('tbody tr');
+        await expect(key.nth(0).locator('td')).toHaveText(['3', '5', copy.notMet]);
+        await expect(key.nth(1).locator('td').last()).toHaveText(copy.notMet);
+        await expect(section.getByTestId('competitor-trial-stage')).toHaveCount(0);
       } else {
         await expect(states).toHaveText(Array<string>(8).fill(copy.met));
         await expect(section.getByTestId('competitor-trial-stage')).toHaveText(copy.ruleMet);
@@ -1783,7 +1805,12 @@ test.describe('the admin view with a directory', () => {
           const admin = document.querySelector('.admin');
           if (admin instanceof HTMLElement) admin.style.position = 'absolute';
         });
-        const name = { empty: 'no-rows', before: 'before-switch', after: 'after-switch' }[when];
+        const name = {
+          empty: 'no-rows',
+          before: 'before-switch',
+          held: 'held-back',
+          after: 'after-switch',
+        }[when];
         await section.screenshot({ path: path.join(shots, `admin-trial-${name}.png`) });
       }
       await context.close();

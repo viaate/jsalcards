@@ -254,6 +254,19 @@ export interface TrialParity {
   }[];
 }
 
+/**
+ * The trial's second key (docs/competitor.md, "The fair key"): what the fair board says of a switch
+ * to the trial, on its days since the chance without the test step last changed.
+ */
+export interface TrialFairKey {
+  readonly storms: number;
+  readonly needStorms: number;
+  /** The low end of the Brier gain's 90% range over storms (null: no range yet). */
+  readonly low: number | null;
+  /** Whether it lets a switch through. */
+  readonly agrees: boolean;
+}
+
 /** One state of the newest issue's held set (stage 3, display only). */
 export interface TrialState {
   readonly state: string;
@@ -354,6 +367,10 @@ export interface Trial {
   /** The parity block, or null on an older scoreboard. */
   readonly parity: TrialParity | null;
   readonly since: string | null;
+  /** The fair key, `unscored` when the fair board failed that run, or null (an older scoreboard). */
+  readonly fairKey: TrialFairKey | 'unscored' | null;
+  /** The checked-through day from which the fair board holds a switch the rule decided back. */
+  readonly heldBack: string | null;
   readonly history: readonly TrialHistory[];
   readonly killSwitch: 'auto' | 'off' | null;
   /** The trial's part of the score run did not read or failed. */
@@ -788,6 +805,8 @@ export function trialOf(raw: unknown): Trial | null {
     note: text(raw.note),
     parity: parityOf(raw.parity),
     since: text(raw.since),
+    fairKey: fairKeyOf(raw.fair_key),
+    heldBack: text(raw.held_back),
     history: kept(list(raw.history), (item): TrialHistory | null => {
       if (!isObject(item)) return null;
       const at = text(item.at);
@@ -800,6 +819,16 @@ export function trialOf(raw: unknown): Trial | null {
     servedShare: servedShareOf(raw.served_share),
     movedLast6: movedOf(raw.moved_last6),
   };
+}
+
+/** The fair key as the scoreboard has it: the job writes null when the fair board failed. */
+function fairKeyOf(raw: unknown): Trial['fairKey'] {
+  if (raw === null) return 'unscored';
+  if (!isObject(raw)) return null;
+  const storms = num(raw.storms);
+  const needStorms = num(raw.need_storms);
+  if (storms === null || needStorms === null) return null;
+  return { storms, needStorms, low: num(raw.low), agrees: raw.agrees === true };
 }
 
 /**

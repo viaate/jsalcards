@@ -47,6 +47,7 @@
   function action(name: string): string {
     if (name === 'switch') return copy.actions.switch;
     if (name === 'revert') return copy.actions.revert;
+    if (name === 'dropped') return copy.actions.dropped;
     return name.endsWith('served A') ? copy.fresh : name;
   }
 
@@ -95,6 +96,28 @@
     }
     return copy.nothingYet;
   }
+
+  /** The second key's two conditions, as the rule's lines are shown (none without its numbers). */
+  const keyLines = $derived.by(() => {
+    const key = trial.fairKey;
+    if (key === null || key === 'unscored') return [];
+    return [
+      {
+        name: copy.key.storms,
+        now: accountFormat.number(key.storms),
+        need: accountFormat.number(key.needStorms),
+        counted: key.storms > 0,
+        met: key.storms >= key.needStorms,
+      },
+      {
+        name: copy.key.gain,
+        now: key.low === null ? '' : accountFormat.signedScore(key.low),
+        need: '',
+        counted: key.low !== null,
+        met: key.low !== null && key.low > 0,
+      },
+    ];
+  });
 
   /**
    * Under the switch's A, while the rule decides, some line of it is not met and its newest entry
@@ -147,6 +170,12 @@
   </div>
   {#if trial.served === 'C'}
     <p class="note" data-testid="competitor-trial-stage">{copy.ruleMet}</p>
+  {/if}
+  {#if trial.heldBack !== null}
+    <p class="note" data-testid="competitor-trial-held-back">
+      {trial.rule.every((line) => line.met) ? copy.key.heldBack : copy.key.notNow}
+      {copy.key.since}: {accountFormat.scoredDay(trial.heldBack)}
+    </p>
   {/if}
   {#if trial.note !== null}
     <p class="note" data-testid="competitor-trial-note">{trial.note}</p>
@@ -437,6 +466,34 @@
       </tbody>
     </table>
   </div>
+
+  {#if trial.fairKey !== null}
+    <h4>{copy.key.title}</h4>
+    <p class="muted intro">{copy.key.intro}</p>
+    {#if trial.fairKey === 'unscored'}
+      <p class="muted" data-testid="competitor-trial-key">{copy.key.unscored}</p>
+    {:else}
+      <div class="scroll">
+        <table data-testid="competitor-trial-key">
+          <thead>
+            <tr><th></th><th>{copy.now}</th><th>{copy.need}</th><th></th></tr>
+          </thead>
+          <tbody>
+            {#each keyLines as line (line.name)}
+              <tr>
+                <th scope="row">{line.name}</th>
+                <td>{line.now}</td>
+                <td>{line.need}</td>
+                <td class:best={line.met} class:muted={!line.counted}
+                  >{line.met ? copy.met : line.counted ? copy.notMet : copy.nothingYet}</td
+                >
+              </tr>
+            {/each}
+          </tbody>
+        </table>
+      </div>
+    {/if}
+  {/if}
 
   {#if trial.parity !== null}
     {@const parity = trial.parity}

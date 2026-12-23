@@ -17,6 +17,14 @@ the rule and the last state (rule2's ``run_once``, DECISIONS 8 and the addenda):
   clears the first (Addendum 1.2). No switch after a revert this winter (DECISIONS 8).
 * **C to A** when C's Brier is above A's over the newest 6 closing region storms (either side of
   the switch).
+* **The fair key** (Dec 23, 2026: :func:`snowlight.competitor.fair.fair_key`), outside the locked
+  rule and its hash, which can only hold a switch back or undo one: C is served only where the
+  locked rule alone would serve it. The rule is evaluated as before, both looks. The switch it then
+  decides is carried out only at an evaluation where the fair board agrees and the rule still holds
+  in full; until then the decision stands (``held_back``), and the locked revert ends it for the
+  winter, as it would have ended C. C also goes back to A when the fair board shows it behind. A
+  fair board that is missing, does not read or has too few storms does not agree, and never sends C
+  back.
 * A changed rule (its sha256) or a changed model starts a fresh state, served A, the history kept;
   so does a new winter (from July 1).
 
@@ -126,16 +134,58 @@ def _numbers(found: Mapping[str, Any], rule: trial.Rule) -> dict[str, Any]:
     }
 
 
-def advance(  # noqa: PLR0913, PLR0917 - the state, the evaluation, the pins and the clock
+def _looks(state: State, ct: date, found: Mapping[str, Any]) -> tuple[date | None, bool]:
+    """The locked rule's two looks at the evaluation through ``ct``: the first one that stands
+    after it (``None``: none), and whether the rule decides to switch. A decision held back stands,
+    and is asked only whether the rule still holds."""
+    if state.held_back is not None:
+        return state.pending, bool(found["ok"])
+    if not found["ok"]:
+        return None, False
+    if state.pending is None:
+        return ct, False
+    return state.pending, any(first > state.pending for first in found["closing_firsts"])
+
+
+def _move(
+    state: State,
+    ct: date,
+    found: Mapping[str, Any],
+    rule: trial.Rule,
+    fair_key: Mapping[str, Any] | None,
+) -> tuple[State, str]:
+    """What the state serves and waits for after the evaluation through ``ct``, and what happened
+    (:func:`advance`'s words, or ``none``)."""
+    serves = state.served == "C"
+    behind = found["revert"] or (serves and fair_key is not None and fair_key["behind"] is True)
+    if behind and (serves or state.held_back is not None):
+        new = replace(state, served="A", reverted=True, pending=None, held_back=None)
+        return new, "revert" if serves else "dropped"
+    if serves or (state.reverted and not rule.reswitch_after_revert):
+        return replace(state, pending=None), "none"
+    pending, decides = _looks(state, ct, found)
+    if not decides:
+        first = pending is not None and state.pending is None
+        return replace(state, pending=pending), "pending" if first else "none"
+    if fair_key is not None and fair_key["agrees"] is True:
+        return replace(state, served="C", pending=None, held_back=None), "switch"
+    return replace(state, held_back=state.held_back or ct), "held"
+
+
+def advance(  # noqa: PLR0913, PLR0917 - the state, the evaluation, the pins, the clock, the key
     state: State,
     evaluation: Evaluation,
     rule: trial.Rule,
     rule_sha: str,
     model_id: str,
     run_at: datetime,
+    fair_key: Mapping[str, Any] | None,
 ) -> tuple[State, str]:
-    """The next state and what happened: ``switch``, ``revert``, ``pending``, ``fresh`` (a new
-    rule, model or winter) or ``none``."""
+    """The next state and what happened: ``switch``, ``revert``, ``pending``, ``held`` (the rule
+    decided a switch and the fair key holds it back), ``dropped`` (a switch held back that the
+    locked revert ended), ``fresh`` (a new rule, model or winter) or ``none``. ``fair_key``: what
+    the fair board says of the rows through the same day
+    (:func:`snowlight.competitor.fair.fair_key`; ``None``: it could not be scored)."""
     action = "none"
     if state.rule != rule_sha or state.model != model_id:
         why = "rule changed" if state.rule != rule_sha else "model changed"
@@ -158,30 +208,15 @@ def advance(  # noqa: PLR0913, PLR0917 - the state, the evaluation, the pins and
         action = "fresh"
     if state.through is not None and ct <= state.through:
         return state, action
-    served, pending, reverted = state.served, state.pending, state.reverted
-    if served == "A":
-        if reverted and not rule.reswitch_after_revert:
-            pending = None
-        elif found["ok"]:
-            if pending is None:
-                pending, action = ct, "pending"
-            elif any(first > pending for first in found["closing_firsts"]):
-                served, pending, action = "C", None, "switch"
-        else:
-            pending = None
-    elif found["revert"]:
-        served, reverted, pending, action = "A", True, None, "revert"
-    history = state.history
-    if action in {"switch", "revert"}:
-        entry = {"at": _z(run_at), "through": ct.isoformat(), "action": action}
-        history = (*history, {**entry, "numbers": _numbers(found, rule)})
-    new = replace(
-        state,
-        winter=winter,
-        served=served,
-        through=ct,
-        pending=pending,
-        reverted=reverted,
-        history=history,
-    )
-    return new, action
+    new, moved = _move(state, ct, found, rule, fair_key)
+    action = action if moved == "none" else moved
+    if moved in {"switch", "revert", "dropped"}:
+        entry = {
+            "at": _z(run_at),
+            "through": ct.isoformat(),
+            "action": moved,
+            "numbers": _numbers(found, rule),
+            "fair": None if fair_key is None else dict(fair_key),
+        }
+        new = replace(new, history=(*new.history, entry))
+    return replace(new, winter=winter, through=ct), action

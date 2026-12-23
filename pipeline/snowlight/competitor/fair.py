@@ -37,7 +37,11 @@ The scoreboard's ``fair`` key holds the scores and, under ``days``, each finishe
 region, from which every number is made: no district, school or ZIP code. **A day's sums stay as
 they were once it is scored in full** (:func:`merged`): the host lets go of its days one by one, so
 a later run would know less of what was shown before a day, and in the end nothing of the day.
-Report only: no rule reads it.
+
+**The second key** (:func:`fair_key`, Dec 23, 2026). The trial's switch reads this board: a switch
+from A to C is carried out only while its rows since A last changed show C better too, and C goes
+back to A when they show it worse (docs/competitor.md, "The fair key"). It can only hold a switch
+back or undo one.
 """
 
 import json
@@ -55,7 +59,7 @@ from snowlight.competitor.pairs import PairFile
 from snowlight.competitor.places import Directory, ZipPlaces
 from snowlight.competitor.trial_issue import CFile
 from snowlight.competitor.truth import Outcome
-from snowlight.predict import live_read, morning_reads
+from snowlight.predict import live_read, morning_reads, trial
 from snowlight.predict.geography import REGION_OF, state_of_leaid
 from snowlight.schemas.live import DayTimeline
 
@@ -101,6 +105,10 @@ times the schools), and the rows called at 25% and at 50% (those that closed, an
 LEFT_OUT: Final = ("dark", "part")
 """The fair choice's rows with an unknown outcome: a status was shown and taken down in the day,
 or one was shown for only some of the schools."""
+KEY_STORMS: Final = 5
+"""The fair key's storms with :data:`CLOSING_STORM` closed district-days (:func:`fair_key`)."""
+KEY_LAST: Final = 6
+"""The newest closing storms whose Brier scores send C back to A (:func:`fair_key`)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -570,6 +578,47 @@ def gap(
 def since_change(days: Iterable[Day]) -> list[Day]:
     """The days that score the A shown today: those after :data:`A_CHANGED`."""
     return [d for d in days if d["day"] > A_CHANGED.isoformat()]
+
+
+def fair_key(days: Iterable[Day], through: date) -> dict[str, Any]:
+    """What this board says of the trial's switch (docs/competitor.md, "The fair key"), on its
+    ``trial`` rows by the ``fair`` choice, of the days since A last changed, up to ``through`` and
+    of that day's winter (the rule's own days). ``agrees``: they rest on :data:`KEY_STORMS` storms
+    or more with :data:`CLOSING_STORM` closed district-days, and the low end of the 90% range over
+    storms of A's Brier less C's is above 0. ``behind``: over the newest :data:`KEY_LAST` of those
+    storms, C's Brier is above A's. With too few rows for either it is false."""
+    winter = trial.winter_of(through)
+    mine = [
+        d
+        for d in since_change(days)
+        if (day := date.fromisoformat(d["day"])) <= through and trial.winter_of(day) == winter
+    ]
+    storms = storms_of(mine)
+    scored = scores(mine, "trial", "fair", storms)
+    gain = next((g for g in scored.get("gaps", ()) if (g["of"], g["less"]) == ("A", "C")), None)
+    low = None if gain is None or gain["range"] is None else gain["range"][0]
+    closing = {
+        storm: values
+        for storm, values in by_storm(mine, "trial", "fair", storms).items()
+        if values[COUNTS.index("closed_days")] >= CLOSING_STORM
+    }
+    last = sorted(closing, key=lambda s: (s.split(":")[1], s.split(":")[0]))[-KEY_LAST:]
+    total = np.sum([closing[s] for s in last], axis=0) if last else None
+    a, c = (
+        None
+        if total is None
+        else _r(total[len(COUNTS) + at * len(SUMS)] / total[COUNTS.index("schools")])
+        for at in (0, SETS["trial"].index("C"))
+    )
+    return {
+        "storms": len(closing),
+        "need_storms": KEY_STORMS,
+        "gain": None if gain is None else gain["brier"],
+        "low": low,
+        "agrees": len(closing) >= KEY_STORMS and low is not None and low > 0,
+        "last": {"storms": len(last), "A": a, "C": c},
+        "behind": a is not None and c is not None and c > a,
+    }
 
 
 def merged(held: Mapping[date, Day], new: Mapping[date, Day]) -> list[Day]:

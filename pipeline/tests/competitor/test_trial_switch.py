@@ -256,6 +256,7 @@ def test_s27_a_changed_rule_starts_fresh_and_keeps_the_history(
         sc.RULE_SHA,
         "model 2",
         datetime(2027, 4, 1, tzinfo=UTC),
+        sc.AGREES,
     )
     assert (moved.served, act, moved.history[-1]["action"]) == (
         "A",

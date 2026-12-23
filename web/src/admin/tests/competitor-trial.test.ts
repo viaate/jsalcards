@@ -83,6 +83,61 @@ describe('the trial on the scoreboard', () => {
     expect(trial.failed).toBe(false);
   });
 
+  it('says the rule is met and the fair board does not agree yet, and what it needs', () => {
+    const trial = trialOfFixture();
+    // A scoreboard from before the second key shows none of it.
+    expect([trial.fairKey, trial.heldBack]).toEqual([null, null]);
+    const older = show(trial);
+    expect(older.textContent).not.toContain(copy.key.title);
+    expect(older.querySelector('[data-testid="competitor-trial-held-back"]')).toBeNull();
+    const raw = (TRIAL as { trial: Record<string, unknown> }).trial;
+    const read = (extra: Record<string, unknown>): Trial => {
+      const found = trialOf({ ...raw, served: 'A', serving: 'A', note: null, ...extra });
+      if (found === null) throw new Error('unread');
+      return found;
+    };
+    const rows = (target: HTMLElement): string[][] =>
+      [...target.querySelectorAll('[data-testid="competitor-trial-key"] tbody tr')].map((row) =>
+        [...row.querySelectorAll('th, td')].map((cell) => cell.textContent.trim()),
+      );
+    const words = (target: HTMLElement): string =>
+      (target.querySelector('[data-testid="competitor-trial-held-back"]')?.textContent ?? '')
+        .replaceAll(/\s+/gu, ' ')
+        .trim();
+    const key = { storms: 3, need_storms: 5, gain: 0.02, low: -0.0104, agrees: false };
+    const held = read({ fair_key: key, held_back: '2027-02-08' });
+    expect(held.fairKey).toEqual({ storms: 3, needStorms: 5, low: -0.0104, agrees: false });
+    const target = show(held);
+    expect(words(target)).toBe(
+      'The rule is met, the fair board does not agree yet. Nothing switches. Held back since: ' +
+        accountFormat.scoredDay('2027-02-08'),
+    );
+    expect(rows(target)).toEqual([
+      [copy.key.storms, '3', '5', copy.notMet],
+      [copy.key.gain, accountFormat.signedScore(-0.0104), '', copy.notMet],
+    ]);
+    // A decision that stands while the rule no longer holds says so, never that it is met.
+    const line = { met: false, name: 'closing_storms', need: 8, value: 7 };
+    const now = words(show(read({ fair_key: key, held_back: '2027-02-08', rule: [line] })));
+    expect(now).toContain('The rule was met and is not now');
+    // Nothing counted, both met, and a fair board that failed.
+    const none = { ...key, storms: 0, gain: null, low: null };
+    expect(rows(show(read({ fair_key: none })))).toEqual([
+      [copy.key.storms, '0', '5', copy.nothingYet],
+      [copy.key.gain, '', '', copy.nothingYet],
+    ]);
+    const agrees = read({ fair_key: { ...key, storms: 5, low: 0.004, agrees: true } });
+    expect(rows(show(agrees)).map((row) => row[3])).toEqual([copy.met, copy.met]);
+    const failed = show(read({ fair_key: null, held_back: '2027-02-08' }));
+    expect(failed.textContent).toContain(copy.key.unscored);
+    expect(words(failed)).toContain('the fair board does not agree yet');
+    // A key that does not read is no key.
+    expect(read({ fair_key: { storms: 'x' } }).fairKey).toBeNull();
+    // A switch held back that ended is in the list of switches, in words.
+    const entry = { at: '2027-03-16T12:00:00Z', action: 'dropped', through: '2027-03-15' };
+    expect(show(read({ history: [entry] })).textContent).toContain(copy.actions.dropped);
+  });
+
   it('reads what the newest issue served, why, and the parity block (stage 2)', () => {
     const trial = trialOfFixture();
     expect(trial.serving).toBe('A');
@@ -301,7 +356,7 @@ describe('the trial section after a switch', () => {
    * revert, on a new checked-through day, or a fresh start puts the switch back to A.
    */
   const RULE_MET =
-    'The rule was met at the switch. The switch goes back to the chance without the test step on a new checked-through day where the trial’s score over the newest 6 closing storms is worse than the score without the test step. It also goes back when the rule, the trial or the winter changes.';
+    'The rule was met at the switch. The switch goes back to the chance without the test step on a new checked-through day where the trial’s score over the newest 6 closing storms is worse than the score without the test step, on the rule’s rows or on the fair board’s. It also goes back when the rule, the trial or the winter changes.';
   const base = (TRIAL as { trial: Record<string, unknown> }).trial;
   const read = (more: Record<string, unknown>): Trial => {
     const found = trialOf({ ...base, ...more });

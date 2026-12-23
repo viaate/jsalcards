@@ -893,9 +893,14 @@ class SwitchState:
     reverted: bool = False
     history: tuple[Mapping[str, Any], ...] = field(default_factory=tuple)
     parity: tuple[Mapping[str, Any], ...] = field(default_factory=tuple)
+    held_back: date | None = None
+    """The checked-through day on which the rule decided to switch and the fair board held it back
+    (docs/competitor.md, "The fair key"), until the switch is carried out or ended. What is served
+    is ``served`` alone: a reader that does not know this field reads the rest as before."""
 
     def to_bytes(self) -> bytes:
-        """``switch.json`` (``parity`` only once there is a verdict)."""
+        """``switch.json`` (``parity`` only once there is a verdict, ``held_back`` only while a
+        switch is held back)."""
         body: dict[str, Any] = {
             "schema_version": FILES_SCHEMA_VERSION,
             "rule_sha256": self.rule,
@@ -909,6 +914,8 @@ class SwitchState:
         }
         if self.parity:
             body["parity"] = [dict(p) for p in self.parity]
+        if self.held_back is not None:
+            body["held_back"] = self.held_back.isoformat()
         return json.dumps(body, separators=(",", ":"), sort_keys=True).encode()
 
 
@@ -928,6 +935,7 @@ def switch_of(data: bytes | None, rule: str, model: str) -> SwitchState:
         if served not in {"A", "C"}:
             raise SwitchError(f"switch.json serves {served!r}")
         through, pending = body["checked_through"], body["pending"]
+        held_back = body.get("held_back")
         return SwitchState(
             rule=str(body["rule_sha256"]),
             model=str(body["model_sha256"]),
@@ -938,6 +946,7 @@ def switch_of(data: bytes | None, rule: str, model: str) -> SwitchState:
             reverted=bool(body["reverted"]),
             history=tuple(dict(h) for h in body["history"]),
             parity=tuple(dict(p) for p in body.get("parity", ())),
+            held_back=None if held_back is None else date.fromisoformat(held_back),
         )
     except (KeyError, TypeError, ValueError) as error:
         if isinstance(error, SwitchError):

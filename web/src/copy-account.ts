@@ -444,7 +444,7 @@ export const adminCopy = /* @__PURE__ */ deepFreeze({
       },
       limits:
         'A district picked here that no list showed counts as open. If some of them closed with no list saying so, every side looks too high here, and most of all the side with the highest chances.',
-      rule: 'This board moves no chance and no switch. The trial’s rule was locked before it and still reads days picked the old way.',
+      rule: 'This board moves no chance by itself. The trial’s rule was locked before it and still reads days picked the old way. So since Dec 23, 2026, a switch to the trial needs this board to agree too, and the trial goes back when this board shows it behind.',
     },
     trial: {
       title: 'The trial beside the chance without it',
@@ -529,7 +529,20 @@ export const adminCopy = /* @__PURE__ */ deepFreeze({
        * or by a fresh start (trial_switch.advance).
        */
       ruleMet:
-        'The rule was met at the switch. The switch goes back to the chance without the test step on a new checked-through day where the trial’s score over the newest 6 closing storms is worse than the score without the test step. It also goes back when the rule, the trial or the winter changes.',
+        'The rule was met at the switch. The switch goes back to the chance without the test step on a new checked-through day where the trial’s score over the newest 6 closing storms is worse than the score without the test step, on the rule’s rows or on the fair board’s. It also goes back when the rule, the trial or the winter changes.',
+      /** The second key: the fair board's word on a switch the rule decides (trial_switch.py). */
+      key: {
+        title: 'The second key: the fair board',
+        intro:
+          'Since Dec 23, 2026, a switch to the trial also needs the fair board to show it ahead, on the days after Dec 22, when the chance without the test step last changed. It can only hold the trial back.',
+        storms: 'Closing storms on the fair board',
+        gain: 'Brier gain over the fair board’s storms: the 90% range above 0',
+        unscored: 'The fair board could not be scored this run, so it does not agree.',
+        heldBack: 'The rule is met, the fair board does not agree yet. Nothing switches.',
+        notNow:
+          'The rule was met and is not now, and the fair board had not agreed. Nothing switches.',
+        since: 'Held back since',
+      },
       serving: 'The newest issue served',
       servingWhy: 'Why not the trial',
       noRecord: 'No record',
@@ -557,6 +570,7 @@ export const adminCopy = /* @__PURE__ */ deepFreeze({
       actions: {
         switch: 'Switched to the trial',
         revert: 'Back to the chance without the test step',
+        dropped: 'A switch held back is off for this winter',
       },
       fresh: 'Started fresh: back to the chance without the test step',
       checked: 'Checked through',

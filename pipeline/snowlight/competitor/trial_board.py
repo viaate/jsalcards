@@ -4,10 +4,12 @@ fits, the switch rule and the scoreboard's ``trial`` key (docs/competitor.md, "C
 Every run: the C index, the fits and the switch state are read through the publisher; every C file
 the index lists up to yesterday is read; each active district-issue gets its outcome by the
 board's own truth rule (a C file of the directory edition in use from the day's timeline, one of an
-earlier edition from the board's kept rows of that edition, matched by index only where the
-editions are the same); then the rule is evaluated through the checked-through day, one fit is
-appended per new labeled day, the switch state moves at most once, and the scoreboard gets its
-``trial`` key. Any failure here is logged and leaves the board as it would be without it.
+earlier edition, or of a day the live host has let go of, from the board's kept rows of its
+edition, matched by index only where the editions are the same); then the rule is evaluated through
+the checked-through day, one fit is appended per new labeled day, the fair board is asked for its
+key (:func:`snowlight.competitor.fair.fair_key`), the switch state moves at most once, and the
+scoreboard gets its ``trial`` key. Any failure here is logged and leaves the board as it would be
+without it.
 """
 
 import json
@@ -21,7 +23,7 @@ from typing import Any, Final
 import numpy as np
 import polars as pl
 
-from snowlight.competitor import pairs, trial_issue, trial_score, trial_switch, truth
+from snowlight.competitor import fair, pairs, trial_issue, trial_score, trial_switch, truth
 from snowlight.competitor.pairs import Issue
 from snowlight.competitor.places import Directory
 from snowlight.competitor.trial_issue import CFile, Index
@@ -32,6 +34,10 @@ from snowlight.predict.geography import REGION_OF, STATE_BY_FIPS
 PARITY_KEEP: Final = 20
 """The newest parity verdicts the scoreboard and switch.json keep."""
 FAULTS_SHOWN: Final = 5
+
+type CFiles = Mapping[tuple[date, str], CFile]
+type FairDays = Callable[[CFiles], Sequence[fair.Day]]
+"""The fair board's days with this run's C files (:mod:`fair`); it may raise."""
 
 
 def _out(text: str) -> None:
@@ -473,6 +479,62 @@ def _since(state: trial_switch.State, start: datetime) -> str:
     return str(fresh[-1]["at"]) if fresh else trial_issue.zulu(start)
 
 
+def fair_key_of(
+    fair_days: FairDays | None, c_files: CFiles, through: date | None
+) -> dict[str, Any] | None:
+    """What the fair board says of the switch, on its days through the checked-through one
+    (:func:`fair.fair_key`): ``None``, which never agrees, when no day is checked yet, when there is
+    no fair board or when it could not be scored (logged)."""
+    if fair_days is None or through is None:
+        return None
+    try:
+        return fair.fair_key(fair_days(c_files), through)
+    except Exception as error:  # it then holds a switch back, and nothing else
+        _out(f"::warning::competitor: trial: the fair board did not score ({error!r})")
+        return None
+
+
+HELD_BACK: Final = "the rule is met, the fair board does not agree yet"
+NOT_NOW: Final = "the rule was met and is not now, and the fair board had not agreed"
+
+
+def held_line(key: Mapping[str, Any] | None, *, met: bool) -> str:
+    """The run's line while a switch is held back: what the fair board has and what it needs
+    (``met``: the rule holds in full at this evaluation)."""
+    if not met:
+        return f"{NOT_NOW}; nothing switches"
+    if key is None:
+        return f"{HELD_BACK} (it could not be scored this run); nothing switches"
+    low = "none yet" if key["low"] is None else f"{key['low']:+.5f}"
+    return (
+        f"{HELD_BACK} ({key['storms']} of {key['need_storms']} closing storms; the low end of A's "
+        f"Brier less C's {low}, above 0 needed); nothing switches"
+    )
+
+
+def _say_switch(
+    state: trial_switch.State,
+    action: str,
+    evaluation: trial_switch.Evaluation,
+    key: Mapping[str, Any] | None,
+) -> None:
+    """The run's lines on the switch: a warning when it moved, and why it does not while one is
+    held back."""
+    if action in {"switch", "revert"}:
+        _out(
+            f"::warning::competitor: trial: {action} through {evaluation.through}: "
+            f"switch.json now says {state.served}; the predict pass serves C only while every "
+            "check on it holds"
+        )
+    if action == "dropped":
+        _out(
+            f"::warning::competitor: trial: the switch held back is off for this winter through "
+            f"{evaluation.through}: C fell behind A on the rule's own rows first"
+        )
+    if state.held_back is not None and evaluation.found is not None:
+        _out(f"competitor: trial: {held_line(key, met=evaluation.found['ok'] is True)}")
+
+
 def score_trial(  # noqa: PLR0913, PLR0915, PLR0917 - the run's every input, in one place
     store: trial_issue.Store,
     directory: Directory,
@@ -481,9 +543,12 @@ def score_trial(  # noqa: PLR0913, PLR0915, PLR0917 - the run's every input, in 
     issues: Sequence[BoardIssue],
     now: datetime,
     settings: trial.Settings | None = None,
+    *,
+    fair_days: FairDays | None = None,
 ) -> Result:
     """The trial's files to write and the scoreboard's ``trial`` key (see the module;
-    ``settings``: the committed ones by default)."""
+    ``settings``: the committed ones by default; ``fair_days``: the fair board this run, without
+    which nothing switches to C)."""
     found = Result()
     try:
         settings = trial.load_settings() if settings is None else settings
@@ -530,19 +595,17 @@ def score_trial(  # noqa: PLR0913, PLR0915, PLR0917 - the run's every input, in 
         entries = trial_issue.fit_entries(fits_held) + [f.entry() for f in added]
         found.files[trial_issue.FITS_KEY] = trial_issue.fits_bytes(entries)
         _out(f"competitor: trial: {len(added)} in-season fit(s) through {added[-1].through}")
+    fair_key = fair_key_of(fair_days, found.c_files, evaluation.through)
     if state is not None:
-        new, found.action = trial_switch.advance(state, evaluation, rule, rule_sha, model_id, now)
+        new, found.action = trial_switch.advance(
+            state, evaluation, rule, rule_sha, model_id, now, fair_key
+        )
         new = replace(new, parity=tuple(parity_verdicts(every)) or new.parity)
         data = new.to_bytes()
         if data != held_switch:
             found.files[trial_issue.SWITCH_KEY] = data
         state = new
-    if found.action in {"switch", "revert"} and state is not None:
-        _out(
-            f"::warning::competitor: trial: {found.action} through {evaluation.through}: "
-            f"switch.json now says {state.served}; the predict pass serves C only while every "
-            "check on it holds"
-        )
+        _say_switch(state, found.action, evaluation, fair_key)
     key: dict[str, Any] = {
         "start": trial_issue.zulu(start),
         "rule_sha256": rule_sha,
@@ -557,6 +620,8 @@ def score_trial(  # noqa: PLR0913, PLR0915, PLR0917 - the run's every input, in 
         if not fits and not added
         else max(f.through for f in [*fits, *added]).isoformat(),
     }
+    if evaluation.through is not None:
+        key["fair_key"] = fair_key  # null: the fair board could not be scored this run
     if evaluation.found is not None:
         key.update(trial_score.board_key(evaluation.found, rule))
         ct = evaluation.through
@@ -597,6 +662,7 @@ def score_trial(  # noqa: PLR0913, PLR0915, PLR0917 - the run's every input, in 
             since=_since(state, start),
             pending=None if state.pending is None else state.pending.isoformat(),
             reverted=state.reverted,
+            held_back=None if state.held_back is None else state.held_back.isoformat(),
             history=[dict(h) for h in state.history],
             serving=serving,
             serving_why=why,

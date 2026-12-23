@@ -781,6 +781,7 @@ def score_trial(  # noqa: PLR0913, PLR0917 - the store, the places, the days and
     fresh: set[Key],
     held: Mapping[str, bytes | None],
     now: datetime,
+    fair_days: trial_board.FairDays | None = None,
 ) -> trial_board.Result:
     """The trial's part of the score run (:func:`trial_board.score_trial`); any failure is
     logged and leaves the board as it is, with the failure in the scoreboard's ``trial`` key. A
@@ -800,12 +801,44 @@ def score_trial(  # noqa: PLR0913, PLR0917 - the store, the places, the days and
             trial_outcomes(days, directory, kept),
             board_issues(fresh_frame, fresh, directory, held, start),
             now,
+            fair_days=fair_days,
         )
     except Exception as error:  # nothing in the trial may stop the board
         _out(f"competitor: trial: not scored ({error!r})")
         return trial_board.Result(key={"error": repr(error)})
     _out(f"competitor: trial: scored in {time.monotonic() - began:.1f} s")
     return found
+
+
+def fair_scored(  # noqa: PLR0913, PLR0917 - the run's inputs, as the boards have them
+    held: bytes | None,
+    found: Sequence[PairFile],
+    days: LiveDays,
+    directory: Directory,
+    zips: ZipPlaces,
+    c_files: trial_board.CFiles,
+    lists: Callable[[], fair.Lists] = fair.Lists.load,
+) -> dict[str, Any]:
+    """The scoreboard's ``fair`` key (:mod:`fair`) from the same pairs, day timelines and C
+    files as the boards, over the days ``held`` (the published scoreboard) keeps. A day the host
+    has let go of (:attr:`LiveDays.gone`) is not scored: it keeps the sums held, and with none
+    held it is left out. It may raise."""
+    told = _told_by_day(days)
+    new = fair.days_from(
+        found,
+        days.timelines,
+        told,
+        audience_of(days, directory, told),
+        days.final,
+        directory,
+        zips,
+        c_files,
+        lists(),
+        days.read,
+    )
+    key = fair.board(fair.merged(fair.held_days(held), new))
+    _out(f"competitor: fair board: {len(key['days'])} days; {fair.summary_line(key)}")
+    return key
 
 
 def fair_board(  # noqa: PLR0913, PLR0917 - the run's inputs, as the boards have them
@@ -817,31 +850,13 @@ def fair_board(  # noqa: PLR0913, PLR0917 - the run's inputs, as the boards have
     trialed: trial_board.Result,
     lists: Callable[[], fair.Lists] = fair.Lists.load,
 ) -> dict[str, Any] | None:
-    """The scoreboard's ``fair`` key (:mod:`fair`) from the same pairs, day timelines and C
-    files as the boards, over the days ``held`` (the published scoreboard) keeps. A day the host
-    has let go of (:attr:`LiveDays.gone`) is not scored: it keeps the sums held, and with none
-    held it is left out. Any failure is logged and leaves the key as it was held: nothing in it
-    may stop the board, and nothing reads it but the admin view."""
+    """:func:`fair_scored`, or the key as it was held when it fails (logged): nothing in it may
+    stop the board."""
     try:
-        told = _told_by_day(days)
-        new = fair.days_from(
-            found,
-            days.timelines,
-            told,
-            audience_of(days, directory, told),
-            days.final,
-            directory,
-            zips,
-            trialed.c_files,
-            lists(),
-            days.read,
-        )
-        key = fair.board(fair.merged(fair.held_days(held), new))
+        return fair_scored(held, found, days, directory, zips, trialed.c_files, lists)
     except Exception as error:  # nothing in the fair board may stop the board
         _out(f"::warning::competitor: fair board: not scored, left as it was held ({error!r})")
         return _held_key(held, "fair")
-    _out(f"competitor: fair board: {len(key['days'])} days; {fair.summary_line(key)}")
-    return key
 
 
 def _held_key(held: bytes | None, name: str) -> dict[str, Any] | None:
@@ -893,14 +908,23 @@ def score_days(  # noqa: PLR0913, PLR0917 - the run's inputs, read
     passes: leadtime.Passes,
     now: datetime,
 ) -> Scored:
-    """Every board and the trial from what the run read (``held``: each month's kept
-    rows)."""
+    """Every board, the trial and its switch from what the run read (``held``: each month's kept
+    rows). The fair board is worked out once: the trial's switch asks for it with the C files it
+    read, and the scoreboard then says what the switch saw."""
     fresh_frame = scored_rows(found, days, directory, zips, zctas)
     fresh = fresh_issues(found, days, directory)
     frame, files = kept_rows(fresh_frame, fresh, directory, held)
     published = store.read(pairs.SCOREBOARD_KEY)
-    trialed = score_trial(store, directory, days, fresh_frame, fresh, held, now)
-    fair_key = fair_board(published, found, days, directory, zips, trialed)
+    fair_now: list[dict[str, Any]] = []
+
+    def fair_days(c_files: trial_board.CFiles) -> Sequence[fair.Day]:
+        fair_now.append(fair_scored(published, found, days, directory, zips, c_files))
+        return [*fair_now[-1]["days"]]
+
+    trialed = score_trial(store, directory, days, fresh_frame, fresh, held, now, fair_days)
+    fair_key = (
+        fair_now[-1] if fair_now else fair_board(published, found, days, directory, zips, trialed)
+    )
     files |= trialed.files | leaderboard_files(
         store, frame, fresh_frame, fresh, directory, held, trialed, now
     )
