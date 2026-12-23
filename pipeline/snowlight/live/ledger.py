@@ -10,10 +10,10 @@ A row is known by a key: an HMAC-SHA256, under the ledger's own secret, of its
 source, its normalized name, section, stated places, status words and row date
 (:func:`row_key`).
 The secret lives only in the ledger file (the private state store), so a key cannot
-be reversed by hashing guessed names and statuses. The row date is the row-scoped
-stamp's text (``updated_scope == "row"``) or a board's row-date field; a page-scoped
-stamp, HTTP Last-Modified and the fetch time are never part of a key or a date (D2),
-so a page whose stamp changes on every read keeps its keys. A row's identity
+be reversed by hashing guessed names and statuses. The row date is a board's row-date
+field or, on any other list, the row-scoped stamp's text (``updated_scope == "row"``); a
+page-scoped stamp, HTTP Last-Modified and the fetch time are never part of a key or a date
+(D2), so a page whose stamp changes on every read keeps its keys. A row's identity
 (:func:`row_ident`) is the same without the status words and row date: the listing
 the row is about. Two rows of one read with the same key are kept once and counted
 (``duplicate_keys``).
@@ -217,7 +217,7 @@ class SeenRow:
     row_stamp: datetime | None = None
     """The row-scoped stamp (``updated_scope == "row"``), parsed; never a page's."""
     row_date: str = field(default="", repr=False)
-    """The row's own date text: its row-scoped stamp's text, or a board's row-date field."""
+    """The row's own date text: a board's row-date field, else its row-scoped stamp's text."""
     page_date: str = field(default="", repr=False)
     """A page-scoped or unmarked stamp's text: never a key or a date (D2), only a bound that
     keeps a self-dated row held when the page says it was last changed a week before
@@ -246,7 +246,7 @@ def seen_row(raw: RawRow, *, variant: str, platform: str, zone: str) -> SeenRow:
         )
         if posted is not None and not posted.date_only:
             stamp = posted.at
-    elif platform in BOARD_ROW_DATES:
+    if platform in BOARD_ROW_DATES:  # the day the row is for, whatever stamp it carries
         value = extra.get(BOARD_ROW_DATES[platform])
         row_date = value if isinstance(value, str) else ""
     return SeenRow(

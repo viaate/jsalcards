@@ -15,6 +15,10 @@ is recent). For each school and local day:
    A row dated by the weekday or date its words name (its posting time unknown) may have been
    posted before every other row: when it is the newest, every row of the school and
    day is read as posted at the same time as it.
+   A state board that says a late start or an early dismissal and gives no time for it
+   (South Carolina's never does) says nothing against a list that gives one: the time a
+   present row of a held list states for the same status stands, as long as nothing else was
+   said since (:func:`_stated_time`).
    Identical ones merge and keep the earliest trustworthy ``announced_at`` since
    the status last changed. (The spec compares first sightings only; two lists
    read a few minutes apart would then be ordered by when they were read.)
@@ -450,10 +454,11 @@ def merge(  # noqa: PLR0912, PLR0915 - the steps of the module, in order
         )
         if narrowed:
             top = school_level  # a real tie: one list holds both, and the school's own row wins
+        top, said = _stated_time(top, group)
         if len({item.key() for item in top}) > 1:
             withheld[Withheld.CONFLICT.value] += 1
             continue
-        if _school_row_stands(top, group, standing.get(school, ())):
+        if _school_row_stands(top, said, standing.get(school, ())):
             withheld[Withheld.CONFLICT.value] += 1
             counts["school_row_stands"] += 1
             continue
@@ -463,7 +468,7 @@ def merge(  # noqa: PLR0912, PLR0915 - the steps of the module, in order
             day,
             winner=winner,
             top=top,
-            group=group,
+            group=said,
             narrowed=narrowed,
             generated_at=generated_at,
         )
@@ -495,6 +500,52 @@ def merge(  # noqa: PLR0912, PLR0915 - the steps of the module, in order
         held_vanishes=tuple(kept_vanished),
         counts=dict(sorted(counts.items())),
     )
+
+
+def _timed(item: Item) -> bool:
+    """Whether an item's status says how much later or earlier, or at what time."""
+    claim = item.claim
+    return claim is not None and (claim.shift_minutes is not None or claim.clock_minute is not None)
+
+
+def _untimed_board(item: Item) -> bool:
+    """Whether an item is a state board's late start or early dismissal with no time given."""
+    return (
+        item.claim is not None
+        and STATUS_BY_KIND[item.claim.kind] in SHIFTED
+        and not _timed(item)
+        and item.result.derived.source_type == SourceType.STATE_BOARD
+    )
+
+
+def _stated_time(top: list[Item], group: list[Item]) -> tuple[list[Item], list[Item]]:
+    """``top`` and ``group`` without a state board's untimed late start or early dismissal,
+    where another list says the same status and gives its time; else both as they were.
+
+    The other list's rows are those at the top beside the board's, or, with the board's alone
+    there (it reported later), its latest rows of the same status that are still on it, read as
+    :func:`merge` reads any latest word (the rows posted at the same time with them). They must
+    be the last word but the board's: a row of another status, an open statement or a dissent
+    that may have been posted after them leaves the board's own word, with no time.
+    """
+    kinds = {item.claim.kind for item in top if item.claim is not None}
+    if len(kinds) != 1 or not any(_untimed_board(item) for item in top):
+        return top, group
+    others = [item for item in group if not _untimed_board(item)]
+    beside = [item for item in top if not _untimed_board(item)]
+    if beside:
+        return beside, others
+    listed = [item for item in others if _timed(item) and item.result.present]
+    if not listed:
+        return top, group
+    latest = max(item.posted_hi for item in listed)
+    since = min(item.posted_lo for item in listed if item.posted_hi == latest)
+    said = [item for item in others if item.posted_hi == latest or item.posted_hi > since]
+    if len({item.key() for item in said}) > 1 or any(
+        item.claim is None or item.claim.kind not in kinds for item in said
+    ):
+        return top, group
+    return said, others
 
 
 def _school_row_stands(top: Sequence[Item], group: Sequence[Item], stands: Sequence[Item]) -> bool:

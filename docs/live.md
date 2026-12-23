@@ -598,6 +598,45 @@ successor, so one run follows the other all day (about 5 a day), like `predict.y
   part as "Pre-K-12" is, and "PK" inside a word ("PKWY") is not the program. The replay and
   the live guards read the words through one function (`names_part_of_district` in
   `snowlight/replays/build.py`), so both see the same text.
+- **State boards.** A state's or a county's own board lights a day only when the row's own date
+  says that day (`BOARD_ROW_DATES` in `snowlight/live/provenance.py`), or, on a board with no row
+  date, by a row stamp of the last 18 hours. A board registered as a district-level source (one
+  with `leaids`: Alabama's, Louisiana's) lights nothing: its rows are read and withheld
+  (`excluded_platform`). South Carolina's (`scdoe-statewide`, since Dec 23, 2026) is a statewide
+  list and lights:
+  - It is asked for today and tomorrow, all the map shows, with one request a pass on the same
+    cadence as every list (every 5 minutes in the windows and under an alert, else every 30),
+    never closer than robots.txt's `Crawl-delay` of 5 s. An answer that is an error, a page, one
+    page of several, narrowed to a part or in another shape is no read: what was held stays until
+    its hold ends (G13) and then goes dark, never open.
+  - Each report says the day it is for and when it was made. The report lights its own day alone,
+    and was posted when it was made, however long before its day came into view: a week's closings
+    reported at once each light as their day comes.
+  - A report for a whole district lights the district's schools, less its charters and virtual
+    schools; one for some schools lights those alone.
+  - The list has seven reasons, two of them weather (weather, roads). A report for any other
+    lights nothing and stands against nothing (`not_status`), though a TV list's row that names
+    such a cause does stand (`not_weather`): five neighbouring districts filed the same days'
+    closings (Nov 18-20, 2026) under three of those reasons, so the reason picked is no proof
+    that a closing a TV list shows is not for the storm.
+  - The list has no word for a report taken back, so one can only be gone. It goes dark once a good read shows it gone while
+    the list still names the district for another day; else it is kept through its day, as any list's
+    vanished row is (`vanish_retracts` is off).
+  - Its reviews (submitted, make-up recorded, approved) all leave a report standing. A review the
+    adapter does not know lights nothing (`not_status`).
+  - Beside a TV list the latest word wins, and two different words that may have been posted at
+    the same time are a conflict and dark, as between any two lists: a TV list's "Closed" and the
+    state's "Closed - eLearning" are two words. The state never gives an hour for a delay or an
+    early dismissal, so its word never takes away the hour a TV list still gives for the same
+    status (`_stated_time` in `snowlight/live/merge.py`, for state boards only).
+  - Its silence is no word: a district may report up to five days after it reopens. The labels and
+    the live read never read a district as open by it (`SILENT_LISTS` in
+    `snowlight/predict/labels.py`), nor does it carry a district there: a closing it alone shows
+    lights the map and makes no label.
+  - It names a new platform and changes the live code, so `live_version` moves (the reader's and
+    the matcher's parts do not): the first run on it refuses the carry once (`carry: none (key)`)
+    and reads every stored derivation again, as the plain details did above. It lands on a day the
+    public closings file holds few rows, or with another change that moves it too.
 - **Commits.** Each upload's commit message is `live <prefix> pass <start> run <id> sweep <s>
   due <n> good <n> lit <n> state <bytes>`: counts only, the public record the soak report reads.
   A message names its own commit only: any other write of a live-read process (an alerts file,

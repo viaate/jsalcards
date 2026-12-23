@@ -175,7 +175,7 @@ REPLAY_PLATFORMS: Final[frozenset[str]] = frozenset(
 )
 """Multi-organization TV and radio closing lists: the only rows a replay reads."""
 STATUS_BOARDS: Final[frozenset[str]] = frozenset(
-    {"gohsep", "flathead", "coesheet", "wveis", "alsde", "delaware"}
+    {"gohsep", "flathead", "coesheet", "wveis", "alsde", "delaware", "scdoe"}
 )
 """State and county status boards, out (a board can keep a stale layer up for days)."""
 DISTRICT_SITES: Final[frozenset[str]] = frozenset(

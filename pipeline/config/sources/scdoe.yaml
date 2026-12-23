@@ -1,0 +1,104 @@
+# Station registry for one platform. Loaded with every other file in this folder
+# by snowlight.sources.stations.registry; see its docstring for the fields.
+# `snowlight stations robots --update` rewrites the robots blocks in place.
+platform:
+  id: scdoe
+  name: 'South Carolina Department of Education: district and school closures'
+  operator: South Carolina Department of Education (SCDE)
+  adapter: scdoe
+  poll_minutes: 15
+  terms:
+    automated_access: permitted
+    summary: 'The SCDE''s User Agreement and Terms of Service (the site footer''s Privacy / Legal), read
+      2026-12-23: the site ''is intended for public use''; its materials are under copyright and may not
+      be copied, republished or distributed. No clause on robots, scraping, crawling or automated access
+      was found. Snowlight publishes none of the site''s material: it reads each report''s district or
+      school, day and status. robots.txt allows both addresses for every agent and asks for 5 seconds
+      between requests (Crawl-Delay: 5), which the reader keeps.'
+    evidence:
+    - url: https://ed.sc.gov/privacy-legal/
+      read_at: '2026-12-23T06:11:50Z'
+      sha256: c0c39d5f9bfc122311a766dc1b01c555d56813f42da5e0a2576b31be236d179d
+      excerpt:
+      - Although The South Carolina Department of Education Web Site is intended for public use, we do
+        not intend to give up our rights or anyone else's rights, to the information, materials, graphics,
+        or logos appearing on our site.
+      - You may not modify, copy, reproduce, republish, upload, post, transmit or distribute in any way
+        any material from our Site including code and software.
+      - (no clause on robots, spiders, scraping, crawling or automated access was found in the page's
+        text)
+    permission: null
+    owner_decision: null
+  notes: 'The state''s record of what its public school districts report: closings, eLearning days, delays
+    and early dismissals. It opened with the 2026-27 school year (its year list holds that year alone,
+    its first row is for 2026-08-14). What the page says of itself, read 2026-12-23: ''Each district reports
+    its own closures to SCDE. SCDE does not decide or confirm them.'' ''Districts report as closures happen
+    and have up to five days after reopening. No report does not mean schools are open.'' ''Districts
+    can change a report. The page shows the latest version and the time it was reported.'' So a report
+    lights the map, and the list''s silence is never read as open (snowlight.predict.labels.SILENT_LISTS).
+    It names public districts (81, by its own count), the charter authorizers and state schools among
+    them, and no private school. The station is a statewide list (basis state), not a district-level source:
+    a source with leaids lights nothing on the live map. Proof: a closings list, not a status board: any
+    report proves it.'
+  shared_paths: []
+stations:
+- id: scdoe-statewide
+  platform: scdoe
+  call_sign: SCDE
+  name: South Carolina District and School Closures (SCDE, ed.sc.gov)
+  market: South Carolina
+  dma: null
+  states: [SC]
+  counties:
+    basis: state
+    source: 'Statewide list: every county of SC in the Census 2025 county Gazetteer (2025_Gaz_counties_national.zip,
+      as snowlight.sources.stations.dma reads it), the 46 the list''s own reference answer names; the
+      list is the South Carolina Department of Education''s statewide closures record, reported to by
+      the public school districts'
+    fips: ['45001', '45003', '45005', '45007', '45009', '45011', '45013', '45015', '45017', '45019', '45021',
+      '45023', '45025', '45027', '45029', '45031', '45033', '45035', '45037', '45039', '45041', '45043',
+      '45045', '45047', '45049', '45051', '45053', '45055', '45057', '45059', '45061', '45063', '45065',
+      '45067', '45069', '45071', '45073', '45075', '45077', '45079', '45081', '45083', '45085', '45087',
+      '45089', '45091']
+  page_url: https://ed.sc.gov/districts-schools/schools/district-and-school-closures/
+  data_url: https://ed.sc.gov/sites/scdoe/includes/Salesforce_API/cfc/closuresProxy.cfc?method=proxy&p=%2Fclosures%2Factive&days=1&sort=closureDate%2CdistrictName&include=schools&limit=200&offset=0
+  export_url: null
+  archive_urls:
+  - https://ed.sc.gov/districts-schools/schools/district-and-school-closures/
+  - https://ed.sc.gov/sites/scdoe/includes/Salesforce_API/cfc/closuresProxy.cfc?method=proxy&p=%2Fclosures%2Factive&days=1&sort=closureDate%2CdistrictName&include=schools&limit=200&offset=0
+  poll_minutes: null
+  status: active
+  evidence: 'First-hand check, 2026-12-23 (docs/research/firsthand/gaps.md, ''South Carolina''s state
+    record''). Live read of the page 06:07:38Z: HTTP 200, 56,184 bytes; it holds no list and names its
+    data address in div#cl-app''s data-api-base, which its script closures_public.js reads. Live reads
+    of that address: /closures/reference 06:07:59Z (4 types, 7 reasons, 3 review statuses, 81 districts,
+    46 counties); /closures/active for 7 days 06:08:10Z, HTTP 200, 410 bytes, no report (schools are on
+    break); /closures/historical from 2026-07-01 06:08:21Z, HTTP 200, 55,604 bytes, 49 reports of 19 districts
+    for 2026-08-14 to 2026-12-04, all approved: 27 eLearning, 12 full day, 10 early dismissal, no delay,
+    and none for weather or roads (no winter weather had closed schools there yet). 15 of the 49 are for
+    a whole district and 34 for some of its schools. The address is asked for today and tomorrow (days=1),
+    all the map shows, as it gives at most 200 reports an answer (limit 1000 is refused, HTTP 400) and
+    a cut answer is refused here: 81 districts reporting for two days stay under it.'
+  list_files:
+  - url: https://ed.sc.gov/sites/scdoe/includes/Salesforce_API/cfc/closuresProxy.cfc?method=proxy&p=%2Fclosures%2Factive&days=1&sort=closureDate%2CdistrictName&include=schools&limit=200&offset=0
+    loaded_by: script
+    seen: The page's script closures_public.js reads /closures/active from the address its markup names
+      (data-api-base), with the same parameters but days=7 (read live 2026-12-23).
+  page_check: null
+  robots:
+  - url: https://ed.sc.gov/districts-schools/schools/district-and-school-closures/
+    checked_at: '2026-12-23T06:07:32Z'
+    state: parsed
+    allowed: true
+    rule: no rule matches
+    crawl_delay: 5.0
+    disallowed_agents: []
+    sha256: ab0061a6b437e7ba2869047c22523560dab1963eed2434a4bcc3d5801dbb7c80
+  - url: https://ed.sc.gov/sites/scdoe/includes/Salesforce_API/cfc/closuresProxy.cfc?method=proxy&p=%2Fclosures%2Factive&days=1&sort=closureDate%2CdistrictName&include=schools&limit=200&offset=0
+    checked_at: '2026-12-23T06:07:32Z'
+    state: parsed
+    allowed: true
+    rule: no rule matches
+    crawl_delay: 5.0
+    disallowed_agents: []
+    sha256: ab0061a6b437e7ba2869047c22523560dab1963eed2434a4bcc3d5801dbb7c80

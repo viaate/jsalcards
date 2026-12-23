@@ -267,6 +267,62 @@ sources and are read in their own forms (`nisd-notices`, `finalsite-homepage`), 
 No new count of coverage was made.
 
 
+## South Carolina's state record: built (2026-12-23, `scdoe-statewide`, new adapter `scdoe`)
+
+South Carolina had TV lists (17 active ones reach it) and no list of the state's own. Its Department of Education opened one
+with the 2026-27 school year: "District and School Closures"
+(`https://ed.sc.gov/districts-schools/schools/district-and-school-closures/`; `scschoolclosings.com` leads there).
+
+**Read first-hand** on 2026-12-23, 06:07-06:13 UTC, with a generic client name, one request at a time and 6 s or
+more between them. robots.txt (read 06:07:32) allows both addresses for every agent and asks for 5 s
+(`Crawl-Delay: 5`). The page holds no list; its script `closures_public.js` reads JSON from the address its markup
+names (`closuresProxy.cfc?method=proxy&p=<path>`), which answers a plain GET in 2 to 4 s:
+
+| Path | What it gave |
+|---|---|
+| `/closures/reference` | 4 types (full day, closed - eLearning, delayed opening, early dismissal), 7 reasons, 3 reviews, 81 districts, 46 counties, one school year |
+| `/closures/active` | today and the next `days` days; no report (schools are on break) |
+| `/closures/historical` | the days before today: 49 reports of 19 districts for 2026-08-14 to 2026-12-04 |
+
+At most 200 reports an answer (a larger `limit` is refused, HTTP 400). The terms (the footer's Privacy / Legal) say
+nothing of reading with software and bar copying the site's material. No refusal (403, 429, a bot check) was met.
+
+**What the page says of its list.** Each district reports its own closings and the Department does not confirm them.
+"Districts report as closures happen and have up to five days after reopening. No report does not mean schools are
+open." A report may be changed; the page shows the latest version and when it was reported.
+
+**The 49 reports.** 27 eLearning days, 12 full days, 10 early dismissals, no delay. 15 are for a whole district, 34 for
+some of its schools (by the page's own test: marked so, or as many schools as the district has; only 3 carry the mark).
+None is for weather or roads: the reasons were environmental issues 14, other 13, facility maintenance 12, health and
+safety 10. So **nothing in this record yet shows how fast districts report on a snow day**. By the day they were
+made: 9 before the day, 21 on it (7 of those by 9 AM), 19 after it (up to 23 days). All 49 were approved; the list has no
+"withdrawn" or "tentative", so a report taken back can only be gone from it (none was seen). No report gives an hour.
+
+**How it is read** (`scdoe.py`'s docstring, [docs/live.md](../../live.md) "State boards"): today and tomorrow, one
+request a read; a whole district's report as one row, another as a row a school; a reason that is not weather never
+lights, nor darkens another list's closing (five neighbouring districts filed the same days, Nov 18-20, under three
+of those reasons); a day's report lights that day alone; no silence is read as open.
+
+**Matching.** The state's district code is NCES's own (`ST_LEAID` "SC-" and the code), so a district is named by its
+NCES name through the code, never by likeness: 92 agencies in the CCD of 2024-25, among them every one of the 19
+districts seen. In the directory the map is built from (built again on 2026-12-23), 90 of the 92 names find their own
+agency and exactly its schools; the other two are the juvenile justice and the corrections agencies, whose schools no
+district row lights. The 49 reports name 91 schools: 73 are matched (72 to the record of the state's own school id, 1 to
+the school of its exact name, which NCES files under another agency), none wrongly, and 18 are refused and wait in the
+private queue (13 are not in NCES's 2024-25 files under the state's id, 1 is there but not in the directory, 4 are
+spelled otherwise there).
+
+**Replayed.** The 49 reports, each taken as made at 6 AM of its day, were read by the real adapter, status reader,
+matcher, directory and merge: 59 rows. As filed, none lights. With every reason set to weather, 45 rows light 154
+school-days (122 by a whole district's report, 32 by a school's own), none in a district that did not report; 12 rows
+are refused names, and 2 are the state's school for the deaf and blind, whose schools light by their own rows only
+(`facility`).
+
+**Not known yet.** The other 62 districts' names on the list (the code makes them unneeded), how early districts report
+on a storm morning, and whether the list then holds more than 200 reports for two days (81 districts, so it should
+not; a cut answer is refused). The first closing morning in the state will show all three.
+
+
 ## Critics' second round (s4, 2026-10-13 evening)
 
 The second critic panel found the gate still failing (Wyoming short), and three faults in what it counted. Each is

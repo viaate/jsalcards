@@ -20,7 +20,7 @@ gate display, not labels.
 * **Audience** of station ``s``: the districts it listed (any school or the district row,
   any status) on at least ``audience_days`` distinct local days; ``s`` carries ``d`` on D
   only from the first day it listed ``d`` (a list never shows a district open before it is
-  known to carry it).
+  known to carry it). A list whose silence says nothing (:data:`SILENT_LISTS`) carries none.
 * **Read on D**: a station that carries ``d`` on D has a populated or empty
   read fetched in [``read_from``, ``read_until``) local on D, in ``d``'s zone, that can
   show the district. Deferred and count-only reads never count, nor do:
@@ -224,6 +224,12 @@ type Audience = Mapping[str, Mapping[str, date]]
 """Station to each district it carries and the first local day it listed it."""
 
 
+SILENT_LISTS: Final = frozenset({"scdoe-statewide"})
+"""Lists whose silence says nothing of a district, so they carry none: a district they do not
+name is never open by them. South Carolina's state record: its districts may report up to
+five days after they reopen, and its page says "No report does not mean schools are open"."""
+
+
 def audiences(
     listings: Iterable[tuple[str, str, date]], min_days: int
 ) -> dict[str, dict[str, date]]:
@@ -233,11 +239,12 @@ def audiences(
     carry it.
 
     ``listings`` gives (station, district, local day) for every listing of a district or one
-    of its schools.
+    of its schools; those of :data:`SILENT_LISTS` are left out.
     """
     days: dict[tuple[str, str], set[date]] = defaultdict(set)
     for station, district, day in listings:
-        days[(station, district)].add(day)
+        if station not in SILENT_LISTS:
+            days[(station, district)].add(day)
     found: dict[str, dict[str, date]] = defaultdict(dict)
     for (station, district), seen in sorted(days.items()):
         if len(seen) >= min_days:

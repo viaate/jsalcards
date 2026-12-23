@@ -22,8 +22,9 @@ spec 7.4):
    reaching 150 schools or more needs an ``alias`` or ``name`` match at 0.95.
 4. **Zones.** Every school must have a known zone (``ZONE_UNKNOWN``).
 5. **Interval dating** (spec 7.2, D1). A row stamp within 36 hours before the first
-   sighting is the one posting time read. Otherwise ``lo`` must be known
-   (``UNKNOWN_START``, ``CHURN``) and at most 36 hours before ``hi``
+   sighting is the one posting time read (on a board that also says the day each row is
+   for, a stamp of any age before it: South Carolina's reports of a week's closings).
+   Otherwise ``lo`` must be known (``UNKNOWN_START``, ``CHURN``) and at most 36 hours before ``hi``
    (``INTERVAL_TOO_LONG``); a row that cannot be dated still darkens when its words
    retract, deny or say open at ``hi`` (a dissent needs no date: it only darkens).
    A dated row is read at ``lo``, ``hi``, every 15 minutes
@@ -1311,13 +1312,8 @@ class Resolver:
         """
         pred_key = entry.pred
         pred = None if pred_key is None else self.ledger.row(pred_key)
-        stamp = entry.row_stamp
         own_entry = entry._replace(pred=None, earliest=_successor_earliest(entry, pred))
-        if (
-            pred_key is None
-            or pred is None
-            or (stamp is not None and entry.hi - self.rules.stamp_window <= stamp <= entry.hi)
-        ):
+        if pred_key is None or pred is None or self._own_stamp(station, entry) is not None:
             self.ledger.settle(entry.key)
             counts["successor:own_date"] += 1
             return own_entry, None
@@ -1491,7 +1487,7 @@ class Resolver:
         zones = self._zones([*targets, *voters])
         if zones is None:
             return replace(base, withheld=Withheld.ZONE_UNKNOWN, targets=(), voters=()), ()
-        times, stamped, undatable = self._times(entry, zones)
+        times, stamped, undatable = self._times(station, entry, zones)
         if undatable is not None:
             dated = self._self_dated(
                 station, seen, entry, base, zones=zones, reason=undatable, matched=outcome.best_name
@@ -1583,13 +1579,26 @@ class Resolver:
             found.update(zones)
         return tuple(sorted(found))
 
+    def _own_stamp(self, station: Station, entry: LedgerRow) -> datetime | None:
+        """The row's own stamp where it dates the row: at most ``stamp_window`` before its first
+        sighting or, on a board that also says the day each row is for
+        (:data:`~snowlight.live.provenance.BOARD_ROW_DATES`), at any time before it. Such a
+        board's report may be made days before its day comes into view, and its words and its
+        row date name that day whenever they are read."""
+        stamp = entry.row_stamp
+        if stamp is None or stamp > entry.hi:
+            return None
+        if station.platform in BOARD_ROW_DATES:
+            return stamp
+        return stamp if entry.hi - self.rules.stamp_window <= stamp else None
+
     def _times(
-        self, entry: LedgerRow, zones: Sequence[str]
+        self, station: Station, entry: LedgerRow, zones: Sequence[str]
     ) -> tuple[list[datetime], bool, Withheld | None]:
         """The times a row is read at, whether its row stamp gives them, or why it is withheld."""
         rules = self.rules
-        stamp = entry.row_stamp
-        if stamp is not None and entry.hi - rules.stamp_window <= stamp <= entry.hi:
+        stamp = self._own_stamp(station, entry)
+        if stamp is not None:
             return [stamp], True, None
         if entry.lo is None:
             return [], False, _unknown_start(entry.start)

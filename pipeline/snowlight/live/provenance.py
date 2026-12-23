@@ -64,7 +64,7 @@ _BROADCASTERS: Final = (
     "wtop",
 )
 _AGGREGATORS: Final = ("ecc", "eventdelay", "flashalert", "riba", "weatherthreat")
-_STATE_BOARDS: Final = ("alsde", "delaware", "gohsep", "wveis")
+_STATE_BOARDS: Final = ("alsde", "delaware", "gohsep", "scdoe", "wveis")
 _COUNTY_OFFICES: Final = ("coesheet", "flathead", "hcoe", "santacruzcoe")
 _DISTRICT_SITES: Final = (
     "apptegy",
@@ -93,8 +93,14 @@ PLATFORM_TYPES: Final[Mapping[str, SourceType]] = {
 BOARD_TYPES: Final = frozenset({SourceType.STATE_BOARD, SourceType.COUNTY_OFFICE})
 """The source types held to the board-date rule (G5)."""
 
-BOARD_ROW_DATES: Final[Mapping[str, str]] = {"gohsep": "closure_date", "wveis": "day"}
-"""For each board platform with one, the row field that holds the day the row is for."""
+BOARD_ROW_DATES: Final[Mapping[str, str]] = {
+    "gohsep": "closure_date",
+    "scdoe": "closure_date",
+    "wveis": "day",
+}
+"""For each board platform with one, the row field that holds the day the row is for. It is the
+row's date also where the row carries a stamp of its own (South Carolina's reports say both the
+day they are for and when they were made): the stamp then only says when it was posted."""
 
 
 def source_type(platform: str) -> SourceType:
