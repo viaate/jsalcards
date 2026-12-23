@@ -274,12 +274,19 @@ body {
   max-width: 640px;
 }
 
+/* The shade under the words: dark enough that no town's name shows through them, and gone
+   before the story's own schools begin (picture.STORM_BOXES). */
 .stamp.is-storm::before {
   content: '';
   position: absolute;
-  inset: -110px -90px -90px -110px;
+  inset: -110px -24px -24px -110px;
   z-index: -1;
-  background: radial-gradient(closest-side, rgb(0 0 0 / 0.9) 62%, rgb(0 0 0 / 0) 100%);
+  background: rgb(0 0 0 / 0.96);
+  filter: blur(10px);
+}
+
+.stamp.is-storm.is-right::before {
+  inset: -110px -110px -24px -24px;
 }
 
 .stamp.is-storm .place {

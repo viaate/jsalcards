@@ -1767,7 +1767,7 @@ def _held_by(
 
 @pytest.mark.parametrize(
     ("spread", "count", "zooms"),
-    [(0.06, 12, (11.0, 11.5)), (0.3, 120, (9.0, 10.5)), (2.4, 800, (6.0, 7.2))],
+    [(0.06, 12, (11.0, 11.5)), (0.3, 120, (8.9, 10.5)), (2.4, 800, (5.9, 7.2))],
 )
 def test_a_storys_schools_fill_the_part_of_the_card_its_stamp_leaves_free(
     spread: float, count: int, zooms: tuple[float, float]
@@ -1785,19 +1785,33 @@ def test_a_storys_schools_fill_the_part_of_the_card_its_stamp_leaves_free(
 
 
 def test_a_few_far_schools_never_shrink_the_rest() -> None:
-    """19 schools of a town and one 60 miles off: the town sets the zoom; spread over a
+    """39 schools of a town and one 60 miles off: the town sets the zoom; spread over a
     whole state, every school does."""
-    lon, lat = _around(41.0, -93.0, 0.1, 20)
+    lon, lat = _around(41.0, -93.0, 0.1, 40)
     everywhere = _points(*_around(41.0, -93.0, 1.0, 20_000))
     close = story_view(lon, lat, everywhere)
     lon[0] += 1.2
     out = story_view(lon, lat, everywhere)
     assert abs(out[1] - close[1]) < 0.4
     x, y = _seen_at(lon, lat, out)
-    assert _held_by(x, y, STORM_BOXES[0]) == 0.95
+    assert _held_by(x, y, STORM_BOXES[0]) == 0.975
     wide = _around(41.0, -93.0, 2.0, 500)
     x, y = _seen_at(*wide, story_view(*wide, everywhere))
     assert _held_by(x, y, STORM_BOXES[0]) == 1.0
+
+
+@pytest.mark.parametrize("count", [10, 11, 25, 39])
+def test_a_small_storys_picture_shows_every_one_of_its_schools(count: int) -> None:
+    """Under 40 schools a reader counts the lights against the number: none is left out, however
+    far, and none is under the stamp or the logo."""
+    everywhere = _points(*_around(41.0, -93.0, 1.0, 20_000))
+    for far in (0.0, 0.2, 0.6, 1.2):
+        lon, lat = _around(41.0, -93.0, 0.1, count)
+        lon[0] += far
+        lat[1] -= far / 2
+        x, y = _seen_at(lon, lat, story_view(lon, lat, everywhere))
+        assert max(_held_by(x, y, box) for box in STORM_BOXES) == 1.0
+        assert min(_held_by(x, y, stamp) for stamp in STORM_STAMPS) == 0.0
 
 
 def test_a_storm_picture_takes_the_side_that_hides_fewer_far_schools() -> None:

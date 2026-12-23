@@ -8,8 +8,8 @@ Every report has the same shape, so a reader knows it at a glance::
     Fort Wayne area, Indiana: school closings today
 
     • 127 schools closed (62% of area schools)
-    • Includes Fort Wayne and East Allen County
     • 31 delayed
+    • Closed include Fort Wayne and East Allen County
 
     Updated 6:40 AM ET, Wed, Dec 23
     Map: snowlightmap.com
@@ -221,8 +221,10 @@ def number_lines(story: Story, prev: Prev | None = None) -> list[str]:
     """The lead status's count and its share, the first fact of every report."""
     count, lead = story.lead_count, LEADS[story.lead]
     if story.kind == "d":
-        all_of = f"ll {counted(count, 'school', 'schools')} {lead}"
-        return [f"A{all_of}"] if story.city is None else [f"{story.named[0].label}: a{all_of}"]
+        schools = counted(count, "school", "schools")
+        if story.city is None:
+            return [f"All {schools} in the district {lead}"]
+        return [f"{story.named[0].label}: all {schools} {lead}"]
     public = "" if story.kind == "m" else "public "
     schools = counted(count, f"{public}school", f"{public}schools")
     if prev is not None and follow_up(story, prev):
@@ -251,10 +253,11 @@ def names_of(story: Story) -> list[Named]:
     return [district for district in story.named if district.status == story.lead][:NAMES_MAX]
 
 
-def names_line(named: Sequence[Named]) -> str:
-    """ "Includes Fort Wayne and East Allen County": right under the lead status's count, so
-    it reads as those schools."""
-    return f"Includes {_and([district.label for district in named])}"
+def names_line(named: Sequence[Named], story: Story, *, others: bool) -> str:
+    """ "Includes Fort Wayne and East Allen County"; under the ``others``' counts it says whose they
+    are: "Closed include Fort Wayne and East Allen County"."""
+    says = f"{STATUS_WORDS[story.lead].capitalize()} include" if others else "Includes"
+    return f"{says} {_and([district.label for district in named])}"
 
 
 def snow(story: Story) -> bool:
@@ -263,10 +266,18 @@ def snow(story: Story) -> bool:
     return story.lead == 0 and story.cause == "snow"
 
 
+def own_tag(story: Story) -> tuple[str, ...]:
+    """The tag of the district a district's report is about, when it has one that says more
+    than the place's."""
+    tag = story.named[0].tag if story.kind == "d" and story.named else ""
+    return (tag,) if tag and tag.lower() != story.place_tag.lower() else ()
+
+
 def hashtags(story: Story) -> tuple[str, ...]:
     """The story's tags, in order: its state's weather tag (two when it spans two states), its
-    city's (or a state's name), its lead status's, and :data:`SNOW_TAG` for snow."""
-    tags = [*story.tags, story.place_tag, STATUS_TAGS[story.lead]]
+    city's (or a state's name), its one district's own (:attr:`Named.tag`), its lead status's,
+    and :data:`SNOW_TAG` for snow."""
+    tags = [*story.tags, story.place_tag, *own_tag(story), STATUS_TAGS[story.lead]]
     return tuple([*tags, SNOW_TAG] if snow(story) else tags)
 
 
@@ -278,16 +289,16 @@ def x_weight(text: str) -> int:
 def _text(
     story: Story, facts: Sequence[str], others: Sequence[str], names: Sequence[Named], tags: str
 ) -> str:
-    lines = [*facts, *([names_line(names)] if names else []), *others]
+    lines = [*facts, *others, *([names_line(names, story, others=bool(others))] if names else [])]
     body = "\n".join(BULLET + line for line in lines)
     return f"{headline(story)}\n\n{body}\n\nUpdated {updated(story)}\n{PLUG}\n{tags}"
 
 
 def write(story: Story, prev: Prev | None = None) -> str:
     """The story's report, with everything it can carry. Over :data:`AIM`, districts go, down
-    to one; over :data:`HARD`, then the snow tag, the other statuses, the last district and
-    the second state's tag. The place, the number, the date and time and the map line never
-    go.
+    to one; over :data:`HARD`, then the snow tag, a district's own tag, the other statuses, the
+    last district and the second state's tag. The place, the number, the date and time and the
+    map line never go.
 
     Raises:
         NoFitError: it does not fit.
@@ -303,6 +314,8 @@ def write(story: Story, prev: Prev | None = None) -> str:
             return text
         elif tags[-1] == SNOW_TAG:
             tags.pop()
+        elif own_tag(story) and own_tag(story)[0] in tags:
+            tags.remove(own_tag(story)[0])
         elif others:
             others = []
         elif names:
@@ -336,8 +349,8 @@ def _strip(text: str, story: Story) -> str:
 
 def _tags_ok(found: Sequence[str], story: Story) -> bool:
     """Whether the tags are the story's, in their order, 3 to 5, with nothing missing but the
-    snow tag and a second state's."""
-    may_go = {SNOW_TAG, *story.tags[1:]}
+    snow tag, a district's own and a second state's."""
+    may_go = {SNOW_TAG, *own_tag(story), *story.tags[1:]}
     mine = hashtags(story)
     return (
         TAGS[0] <= len(found) <= TAGS[1]

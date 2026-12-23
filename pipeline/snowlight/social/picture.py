@@ -91,6 +91,9 @@ state, still with school specks; and a town with its streets, about 20 miles acr
 STORM_BULK: Final = 0.9
 """The share of a story's schools its picture must hold in :data:`STORM_BOXES`: a few far ones
 never shrink the rest."""
+STORM_WHOLE: Final = 40
+"""A story of fewer schools than this shows every one of them, clear of the card's words: a
+reader counts the lights against the number."""
 STORM_TRIM: Final = 0.3
 """How many zoom levels leaving the far ones out must gain, or all of them set the zoom."""
 STORM_NEAR: Final = 0.15
@@ -100,15 +103,15 @@ STORM_SPECKS: Final = 25
 story's a scale; it steps back by :data:`ZOOM_STEP`, never past :data:`STORM_STEP_BACK`."""
 STORM_STEP_BACK: Final = 9.5
 STORM_BOXES: Final[tuple[tuple[float, float, float, float], ...]] = (
-    (720.0, 80.0, 1510.0, 690.0),
-    (90.0, 80.0, 880.0, 820.0),
+    (760.0, 90.0, 1510.0, 640.0),
+    (90.0, 90.0, 840.0, 810.0),
 )
 """Where a storm picture puts its schools (x0, y0, x1, y1 in pixels): beside the card's stamp,
 on its right (the usual one), or on its left when that hides fewer of them; both clear of the
-logo in the bottom right corner."""
+stamp's shade and of the logo's in the bottom right corner."""
 STORM_STAMPS: Final[tuple[tuple[float, float, float, float], ...]] = (
-    (0.0, 0.0, 680.0, 520.0),
-    (920.0, 0.0, 1600.0, 520.0),
+    (0.0, 0.0, 750.0, 520.0),
+    (850.0, 0.0, 1600.0, 520.0),
 )
 """The corner the stamp takes with each of :data:`STORM_BOXES`."""
 MOSTLY: Final = 0.5
@@ -848,16 +851,18 @@ def _box_zoom(
 
 def _framed(x: npt.NDArray[np.float64], y: npt.NDArray[np.float64]) -> npt.NDArray[np.bool_]:
     """Which of a story's schools (world pixels at zoom 0) set its picture's zoom: all of
-    them, unless leaving out the farthest from their middle, at most a tenth of them
-    (:data:`STORM_BULK`), brings the rest :data:`STORM_TRIM` closer; then as few as that
-    takes (:data:`STORM_NEAR`)."""
+    them, unless they are :data:`STORM_WHOLE` or more and leaving out the farthest from their
+    middle, at most a tenth of them (:data:`STORM_BULK`), brings the rest
+    :data:`STORM_TRIM` closer; then as few as that takes (:data:`STORM_NEAR`)."""
+    mask = np.ones(len(x), dtype=np.bool_)
+    if len(x) < STORM_WHOLE:
+        return mask
     order = np.argsort(np.hypot(x - np.median(x), y - np.median(y)), kind="stable")
     least = max(1, math.ceil(STORM_BULK * len(x)))
     zooms = {
         held: min(_box_zoom(x[order[:held]], y[order[:held]], STORM_BOXES[0]), STORM_ZOOMS[1])
         for held in range(least, len(x) + 1)
     }
-    mask = np.ones(len(x), dtype=np.bool_)
     if zooms[least] - zooms[len(x)] >= STORM_TRIM:
         held = max(held for held, zoom in zooms.items() if zoom >= zooms[least] - STORM_NEAR)
         mask[order[held:]] = False

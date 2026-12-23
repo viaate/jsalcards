@@ -352,9 +352,9 @@
             fail(`marks: ${JSON.stringify(mark)} is not a lit school`);
           }
         }
-        // The brighter of two halos, never their sum: a city's hundred schools stay their color.
-        g.globalCompositeOperation = 'lighten';
-        const reach = core * (marks.length > 300 ? 3.4 : 4.6);
+        // The halos add up, so a city with a hundred schools closed glows white.
+        g.globalCompositeOperation = 'lighter';
+        const reach = core * 4.6;
         for (const [x, y, status] of marks) {
           const rgb = COLOR[STATUSES[status]].join(' ');
           const halo = g.createRadialGradient(x, y, 0, x, y, reach);

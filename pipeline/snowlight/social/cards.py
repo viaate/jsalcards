@@ -53,6 +53,7 @@ from snowlight.social.picture import (
     HEIGHT,
     SHOWN_ZONE,
     STATUS_WORDS,
+    STORM_WHOLE,
     WIDTH,
     Counts,
     Taken,
@@ -96,7 +97,11 @@ RING_UNDER: Final = 200
 each lit spot (template C), so the few lit schools are found at a glance."""
 STORM_COVERED: Final = 0.1
 """The most of a story's schools in view a storm card's words may lie over: the far ones its
-picture was not framed on (:data:`snowlight.social.picture.STORM_BULK`)."""
+picture was not framed on (:data:`snowlight.social.picture.STORM_BULK`). None at all in a
+story of fewer than :data:`snowlight.social.picture.STORM_WHOLE` schools."""
+STORM_CLEAR: Final = 0.9
+"""How much of its brightness each light of such a small story keeps, at least: no shade of the
+stamp or the logo dims one."""
 RING_MERGE: Final = 24
 """Lit spots this close (pixels, each way) share one ring."""
 SPOT: Final = 1
@@ -285,13 +290,14 @@ def cover(
     map_rgb: npt.NDArray[np.uint8],
     card_rgb: npt.NDArray[np.uint8],
     spots: Sequence[tuple[int, int]] = (),
+    keep: float = 0.5,
 ) -> Measure:
-    """The lit-school pixels of the map the card darkens below half their brightness (its
-    words, badges, stamps, halos and scrims), with the map at the same place in both, and
+    """The lit-school pixels of the map the card darkens below half (``keep``) their brightness
+    (its words, badges, stamps, halos and scrims), with the map at the same place in both, and
     how many of the lit schools at ``spots`` have a darkened pixel within :data:`SPOT` of
     their centre."""
     mask = glow_mask(map_rgb)
-    darker = _luminance(card_rgb) < 0.5 * _luminance(map_rgb)
+    darker = _luminance(card_rgb) < keep * _luminance(map_rgb)
     height, width = darker.shape
     schools = 0
     for x, y in spots:
@@ -304,14 +310,21 @@ def cover(
 
 
 def storm_cover(
-    map_rgb: npt.NDArray[np.uint8], card_rgb: npt.NDArray[np.uint8], taken: Taken
+    bare_rgb: npt.NDArray[np.uint8],
+    card_rgb: npt.NDArray[np.uint8],
+    taken: Taken,
+    story: Story,
 ) -> Measure:
-    """:func:`cover` for a storm card: the story's own schools count, not the edges of other
-    schools' halos, and :data:`STORM_COVERED` of them may be under the words (its picture was
-    framed to keep the rest clear)."""
+    """:func:`cover` for a storm card against the same card without its stamp and logo
+    (``bare_rgb``: the map and the story's lights): the story's own schools count, not the
+    edges of other schools' halos, and :data:`STORM_COVERED` of them may be under the words
+    (its picture was framed to keep the rest clear). In a small story none is, nor dimmed
+    (:data:`STORM_CLEAR`)."""
     marks = [(x, y) for x, y, _ in taken.seen.marks]
-    spare = int(STORM_COVERED * len(marks))
-    return replace(cover(map_rgb, card_rgb, marks), covered=0, spare=spare)
+    small = story.lit < STORM_WHOLE
+    spare = 0 if small else int(STORM_COVERED * len(marks))
+    keep = STORM_CLEAR if small else 0.5
+    return replace(cover(bare_rgb, card_rgb, marks, keep), covered=0, spare=spare)
 
 
 def _month_day(moment: datetime) -> str:
@@ -462,13 +475,13 @@ def rings(taken: Taken, map_rgb: npt.NDArray[np.uint8]) -> list[tuple[int, int]]
 
 def storm_when(story: Story) -> list[str]:
     """A storm card's day, and when its closings were read, as its report says them: "Wed,
-    Dec 23 · 6:40 AM ET"; an evening's leads with the school day: "Tomorrow, Thu, Dec 24" and
+    Dec 23 · 6:40 AM ET"; an evening's leads with the school day: "Tomorrow (Thu, Dec 24)" and
     "As of 8:05 PM ET, Wed, Dec 23"."""
     at = story_clock(story.closings_at, story.zone)
     if story.part == "m":
         return [f"{day_words(story.day)} · {at}"]
     read = story.closings_at.astimezone(ZoneInfo(story.zone)).date()
-    return [f"Tomorrow, {day_words(story.day)}", f"As of {at}, {day_words(read)}"]
+    return [f"Tomorrow ({day_words(story.day)})", f"As of {at}, {day_words(read)}"]
 
 
 def storm_slots(taken: Taken, story: Story, anchor: str) -> dict[str, object]:
@@ -490,7 +503,7 @@ def storm_slots(taken: Taken, story: Story, anchor: str) -> dict[str, object]:
             "count": story.lead_count,
             "status": STORM_STATUSES[story.lead],
             "words": [noun, LEADS[story.lead]],
-            "of": None
+            "of": ("All of the district" if story.kind == "d" else None)
             if district is None
             else f"All of {district.name}"
             if district.label == district.name
@@ -719,6 +732,11 @@ INK: Final = """() => {
 }"""
 """Every visible word's and logo's box, and the card's words."""
 
+BARE: Final = """() => {
+  for (const what of ['stamp', 'brand']) document.getElementById(what).hidden = true;
+}"""
+"""Hides a storm card's words and logo: what is left is the map and the story's lights."""
+
 FRAME: Final = """() => {
   const copy = document.getElementById('copy').getBoundingClientRect();
   const frame = document.getElementById('frame').getBoundingClientRect();
@@ -827,6 +845,34 @@ def _first_line(error: Exception) -> str:
     return line.removeprefix("Error: ")[:240]
 
 
+def _measured(  # noqa: PLR0913, PLR0917 - the layout and what it is measured against
+    page: "Page",
+    scratch: "Page",
+    candidate: Candidate,
+    png: bytes,
+    map_rgb: npt.NDArray[np.uint8],
+    taken: Taken,
+    story: Story | None,
+    say: Callable[[str], None],
+) -> Measure:
+    """What the layout on ``page`` (its shot ``png``) hides of the map; a storm card is
+    measured against itself without its words (:func:`storm_cover`).
+
+    Raises:
+        CardError: B would crop or cover the map.
+    """
+    if candidate == "b":
+        frame = page.evaluate(FRAME)
+        if not frame["whole"] or frame["copyRight"] > frame["frameLeft"]:
+            raise CardError("b would crop or cover the map")
+        return Measure(glow=int(glow_mask(map_rgb).sum()), covered=0)
+    laid_rgb = rgb_of(scratch, png)
+    if story is None:
+        return cover(map_rgb, laid_rgb, taken.seen.spots)
+    page.evaluate(BARE)
+    return storm_cover(rgb_of(scratch, screenshot(page, say=say)), laid_rgb, taken, story)
+
+
 def compose(  # noqa: PLR0913 - the card's parts
     browser: "Browser",
     taken: Taken,
@@ -894,18 +940,10 @@ def compose(  # noqa: PLR0913 - the card's parts
                 return Measure(
                     glow=0, covered=0, refused="its model line is no longer a LIVE fact's words"
                 )
-            if candidate == "b":
-                frame = page.evaluate(FRAME)
-                if not frame["whole"] or frame["copyRight"] > frame["frameLeft"]:
-                    return Measure(glow=0, covered=0, refused="b would crop or cover the map")
-                result = Measure(glow=int(glow_mask(map_rgb).sum()), covered=0)
-            else:
-                laid_rgb = rgb_of(scratch, png)
-                result = (
-                    cover(map_rgb, laid_rgb, taken.seen.spots)
-                    if story is None
-                    else storm_cover(map_rgb, laid_rgb, taken)
-                )
+            try:
+                result = _measured(page, scratch, candidate, png, map_rgb, taken, story, say)
+            except CardError as error:
+                return Measure(glow=0, covered=0, refused=str(error))
             laid[candidate] = Laid(png, words, result)
             return result
 
@@ -1015,8 +1053,13 @@ def storm_card(  # noqa: PLR0913 - the card's parts
     brighter (:func:`storm_slots`); its alt text :func:`storm_alt`.
 
     Raises:
-        CardError: no corner of the stamp fits, or the picture is not the story's.
+        CardError: no corner of the stamp fits, or the picture is not the story's, or it leaves
+            a school of a small story out (:data:`snowlight.social.picture.STORM_WHOLE`).
     """
     if taken.slot != story.slot or taken.kind != "closings" or not taken.seen.marks:
         raise CardError("the picture is not the story's")
+    if story.lit < STORM_WHOLE and len(taken.seen.marks) != story.lit:
+        raise CardError(
+            f"the picture shows {len(taken.seen.marks)} of the story's {story.lit} schools"
+        )
     return compose(browser, taken, map_png, "storm", out, facts=facts, say=say, story=story)

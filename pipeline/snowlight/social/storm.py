@@ -20,6 +20,7 @@ and keeps the part rules, the caps and the duplicate guard (:mod:`snowlight.soci
 import json
 import math
 import re
+import unicodedata
 from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -212,7 +213,16 @@ def place_words(city: str | None, state: str) -> str:
 ID_TAIL: Final = re.compile(r"\s*\(\s*\d+\s*\)\s*$")
 NUMBER_TAIL: Final = re.compile(r"^(?P<place>[A-Za-z][A-Za-z .'-]*?) 0(?P<n>[1-9])$")
 ZERO_TAIL: Final = re.compile(r"(?<= )0(?P<n>[1-9])$")
+BARE_NUMBER: Final = re.compile(r"^(?P<place>.*[A-Za-z]) (?P<n>\d+[A-Za-z]?)$")
+"""A name that ends in its district's number and never says what it is ("Independence 30")."""
+OF_THE_CITY: Final = re.compile(
+    r"(?<=\w)(?: of the city of| in the (?:city and )?county of\b.*| of +the county of\b.*)$",
+    re.IGNORECASE,
+)
+"""The end of a legal name that the directory cut or that only repeats the place ("Flint School
+District of the City of", "Littleton School District No. 6 in the county of Arapahoe")."""
 SC_FIPS: Final = "45"
+MI_FIPS: Final = "26"
 NUMBERED: Final = re.compile(r"\b(District|Unit|RSU|SAU|MSAD|ESU|Region)\b", re.IGNORECASE)
 """The words that already say a number is a district's ("RSU 05", "Educational Service
 Unit 07"): a name holding one keeps its number as the directory writes it."""
@@ -250,7 +260,12 @@ SPELLED: Final[tuple[tuple[re.Pattern[str], str], ...]] = (
     (re.compile(r"\bCo\b(?= )"), "County"),
     (re.compile(r"\bCo\.(?= |$)", re.IGNORECASE), "County"),
     (re.compile(r"\b(?:Ctl|Cnt)\b", re.IGNORECASE), "Central"),
-    (re.compile(r"\bSchs\b", re.IGNORECASE), "Schools"),
+    (re.compile(r"\bSch(?:l?s|ls)\b", re.IGNORECASE), "Schools"),
+    (re.compile(r"\bPub\b", re.IGNORECASE), "Public"),
+    (re.compile(r"\bReg\b", re.IGNORECASE), "Regional"),
+    (re.compile(r"\bBoro\b", re.IGNORECASE), "Borough"),
+    (re.compile(r" The(?= School District$)"), ""),
+    (re.compile(r"(?<= District)\.$"), ""),
 )
 """The directory's short forms a reader would not type, spelled out (whole words only, in
 any case: a name that is not all caps keeps its short capital runs, so "DIST" is spelled
@@ -305,16 +320,17 @@ def recased(name: str) -> str:
 
 
 def district_name(raw: str, fips: str = "") -> str:
-    """A district's name as a report writes it, from the directory's own words: a trailing
-    state id dropped ("Cave Creek Unified District (4244)" is "Cave Creek Unified
-    District"), every all-caps word recased (:func:`recased`), the short forms of
-    :data:`SPELLED` spelled out ("Garrett-Keyser-Butler Com Sch Corp" is
-    "Garrett-Keyser-Butler Community School Corporation"), and a trailing zero-padded number
-    read as the district's only in South Carolina (``fips`` 45) when no word of
-    :data:`NUMBERED` and no capital acronym says what it is ("Spartanburg 02" is "Spartanburg
-    District 2"); anywhere else the number stays, its leading zero dropped ("RSU 05" is
-    "RSU 5")."""
-    plain = " ".join(ID_TAIL.sub("", raw).split())
+    """A district's name as a report writes it, from the directory's own words: a legal tail
+    dropped (:data:`OF_THE_CITY`), a trailing state id dropped ("Cave Creek Unified District
+    (4244)" is "Cave Creek Unified District"), every all-caps word recased (:func:`recased`), the
+    short forms of :data:`SPELLED` spelled out ("Garrett-Keyser-Butler Com Sch Corp" is
+    "Garrett-Keyser-Butler Community School Corporation"), a trailing number with no word that says
+    what it is read as the district's ("Independence 30" is "Independence District 30", never
+    "Independence 30 schools"), and a zero-padded one only in South Carolina (``fips`` 45) when no
+    word of :data:`NUMBERED` and no capital acronym says what it is ("Spartanburg 02" is
+    "Spartanburg District 2"); anywhere else the number stays, its leading zero dropped ("RSU 05"
+    is "RSU 5")."""
+    plain = OF_THE_CITY.sub("", " ".join(ID_TAIL.sub("", raw).split()))
     runs = LETTER_RUN.findall(plain)
     shouted = "".join(runs).isupper()
     acronym = any(
@@ -328,7 +344,10 @@ def district_name(raw: str, fips: str = "") -> str:
     if found is not None and fips == SC_FIPS and not acronym and not said:
         name = f"{found.group('place')} District {found.group('n')}"
     name = ZERO_TAIL.sub(lambda tail: tail.group("n"), name)
-    return name if school_worded(name) else f"{name} schools"
+    if school_worded(name):
+        return name
+    bare = BARE_NUMBER.match(name)
+    return f"{bare['place']} District {bare['n']}" if bare is not None else f"{name} schools"
 
 
 SCHOOL_WORDS: Final = frozenset(
@@ -370,7 +389,7 @@ GENERIC: Final = frozenset(
 )  # fmt: skip
 """The words a district's short name drops from its end: they say only that it is one."""
 KEEPS_WHOLE: Final = re.compile(
-    r"\b(elementary|high|middle|primary|secondary|vocational|technical|tech|career|special|"
+    r"\b(elementary|high|middle|primary|secondary|intermediate|vocational|technical|tech|career|special|"
     r"juvenile|virtual|online|services?|cooperative|agency|education|educational|charter|academy|"
     r"boces|region|department|state|h ?s|hsd|uhsd|chsd|jvsd?|esd|rsu|sau|msad|sad)\b|,",
     re.IGNORECASE,
@@ -405,7 +424,8 @@ MISREAD: Final = frozenset(
         "clay", "college", "colon", "colonial", "comfort", "commerce", "concrete", "covert",
         "crane", "crescent", "diamond", "early", "eden", "egyptian", "empire", "evergreen",
         "field", "fife", "forest", "fox", "freedom", "frontier", "gateway", "geyser", "glades",
-        "glide", "globe", "grand", "granite", "grant", "grants", "gulf", "harmony", "haven",
+        "glide", "globe", "grand", "granite", "grant", "grants", "gulf", "halifax", "hamburg",
+        "harmony", "haven", "mars", "moon",
         "hazard", "hemlock", "heritage", "highland", "highlands", "hominy", "hooks", "hope",
         "house", "humble", "imperial", "independence", "industrial", "institutional", "iron",
         "isle", "jay", "junction", "keystone", "kindred", "kings", "learn", "liberal", "liberty",
@@ -429,12 +449,28 @@ MISREAD: Final = frozenset(
 names keeps its whole name ("Reading School District")."""
 
 
-def short_name(name: str) -> str:
+def _clear(short: str) -> bool:
+    """Whether a short name says which place it is: not empty, a number, letters alone, a
+    direction, a plain word or a state's name."""
+    words_left = short.lower().split()
+    return not (
+        len(re.sub(r"[^A-Za-z]", "", short)) < 3  # noqa: PLR2004 - letters alone name nothing
+        or short.isupper()
+        or all(word in VAGUE for word in words_left)
+        or short.lower() in MISREAD
+        or words_left[0] in {"of", "the", "and"}
+        or words_left[-1] in {"of", "the", "and"}
+        or short in FIPS_OF
+    )
+
+
+def short_name(name: str, fips: str = "") -> str:
     """A district's name without the words that only say it is one ("Southeast Polk Community
     School District" is "Southeast Polk", "East Allen County Schools" is "East Allen County"),
-    or ``name`` itself when what is left would be empty, a number, a direction, a plain word, a
-    state's name or could be another district's (:data:`KEEPS_WHOLE`)."""
-    if KEEPS_WHOLE.search(name):
+    or ``name`` itself when what is left would not be clear (:func:`_clear`) or could be
+    another district's (:data:`KEEPS_WHOLE`; in Michigan, ``fips`` 26, an "ISD" is an
+    intermediate district, not the city's own)."""
+    if KEEPS_WHOLE.search(name) or (fips == MI_FIPS and name.endswith(" ISD")):
         return name
     found = DISTRICT_OF.match(name)
     left = (found.group("place") if found is not None else name).replace("- ", "-").split()
@@ -452,42 +488,63 @@ def short_name(name: str) -> str:
         else:
             break
     short = " ".join(left)
-    words_left = [word.lower() for word in left]
-    if (
-        len(re.sub(r"[^A-Za-z]", "", short)) < 3  # noqa: PLR2004 - letters alone name nothing
-        or short.isupper()
-        or all(word in VAGUE for word in words_left)
-        or short.lower() in MISREAD
-        or words_left[0] in {"of", "the", "and"}
-        or words_left[-1] in {"of", "the", "and"}
-        or short in FIPS_OF
-    ):
-        return name
-    return short
+    return short if short and _clear(short) else name
 
 
-def short_names(
-    directory: "Directory", indexes: Sequence[int], cities: Sequence["Anchor"] = ()
-) -> dict[int, str]:
-    """The short names (:func:`short_name`) of the districts at ``indexes``; one that another
-    district of its state would share, or two of ``indexes`` would, or that is a city of
-    ``cities`` in another state only (Iowa's "Denver"), stays whole."""
+def _less_area(short: str) -> str | None:
+    """A short name without its last word "Area" ("Appleton Area" is "Appleton"), or ``None``
+    when it has none or what is left is not clear ("Moon Area")."""
+    rest = short.removesuffix(" Area")
+    return rest if rest != short and _clear(rest) else None
+
+
+def _homes(cities: Sequence["Anchor"]) -> dict[str, set[str]]:
+    """Each city's name (lower case) and the states that hold one of it."""
     known: dict[str, set[str]] = {}
     for anchor in cities:
         known.setdefault(anchor.city.name.lower(), set()).add(anchor.state)
+    return known
+
+
+def short_names(
+    directory: "Directory",
+    indexes: Sequence[int],
+    cities: Sequence["Anchor"] = (),
+    home: tuple[str | None, str] = (None, ""),
+) -> dict[int, str]:
+    """The short names (:func:`short_name`, without "Area" where that stays clear) of the
+    districts at ``indexes``; one that another district of its state would share, or two of
+    ``indexes`` would, or that is a city of ``cities`` in another state only (Iowa's "Denver"),
+    stays whole. One with the name of the story's own city (``home``: the city, its state) in
+    another state says which it is: "Kansas City (Kansas)" under Kansas City, Missouri."""
+    known = _homes(cities)
     states = {index: district_state(directory, index) for index in indexes}
     used: dict[str, Counter[str]] = {code: Counter() for code in states.values()}
+    less: dict[str, Counter[str]] = {code: Counter() for code in states.values()}
     for index, raw in enumerate(directory.district_names):
         code = district_state(directory, index)
         if code in used:
-            used[code][short_name(district_name(raw, code)).lower()] += 1
+            short = short_name(district_name(raw, code), code)
+            used[code][short.lower()] += 1
+            if (rest := _less_area(short)) is not None:
+                less[code][rest.lower()] += 1
+
+    def away(short: str, code: str) -> bool:
+        homes = known.get(short.lower())
+        return homes is not None and STATES.get(code) not in homes
+
     out: dict[int, str] = {}
     for index, code in states.items():
         name = district_name(directory.district_names[index], code)
-        short = short_name(name)
-        homes = known.get(short.lower())
-        away = homes is not None and STATES.get(code) not in homes
-        out[index] = short if used[code][short.lower()] == 1 and not away else name
+        short = short_name(name, code)
+        rest = _less_area(short)
+        if rest is not None and not used[code][rest.lower()] and less[code][rest.lower()] == 1:
+            short = short if away(rest, code) else rest
+        if home[0] is not None and short.lower() == home[0].lower() and STATES[code] != home[1]:
+            out[index] = f"{short} ({STATES[code]})"
+        else:
+            alone = used[code][short.lower()] + (short == rest) == 1
+            out[index] = short if alone and not away(short, code) else name
     shown = Counter(short.lower() for short in out.values())
     return {
         index: short
@@ -495,6 +552,48 @@ def short_names(
         else district_name(directory.district_names[index], states[index])
         for index, short in out.items()
     }
+
+
+DISTRICT_TAG_MAX: Final = 30
+"""The longest tag a district gets, "#" included."""
+
+
+def district_tag(
+    directory: "Directory",
+    index: int,
+    label: str,
+    city: str | None,
+    cities: Sequence["Anchor"] = (),
+) -> str:
+    """The tag of the one district a report is about, from the name the report writes (``label``):
+    "#SoutheastPolk", "#FoxC6". It ends in the state's letters when the bare name is one word
+    ("#MinotND": many are also a word or a person's name), a district's of another state, a city's
+    elsewhere, or one of :data:`TWIN_CITIES` ("#PerryCountyKY"); "" when it would say no more than
+    the ``city``'s tag, or be too long."""
+    code = district_state(directory, index)
+    short = short_name(label, code)
+    if code == "" or (city is not None and short.lower() == city.lower()):
+        return ""
+    homes = _homes(cities).get(short.lower(), set())
+    elsewhere = bool(homes - {STATES[code]})
+    for at, raw in enumerate(directory.district_names):
+        state = district_state(directory, at)
+        if state not in {"", code}:
+            other = short_name(district_name(raw, state), state)
+            elsewhere |= short.lower() in {other.lower(), (_less_area(other) or "").lower()}
+    twins = {twin.lower() for twin in TWIN_CITIES}
+    placed = (
+        elsewhere
+        or len(re.split(r"[ -]", short)) == 1
+        or short.lower().removesuffix(" city") in twins
+        or short.lower() in twins
+    )
+    # With its state's letters the bare name says more than "schools" after it.
+    base = re.sub(r"['\u2019]s\b", "s", short if placed else label)
+    letters = unicodedata.normalize("NFKD", base).encode("ascii", "ignore").decode()
+    plain = "".join(word[:1].upper() + word[1:] for word in re.findall(r"[A-Za-z0-9]+", letters))
+    made = f"#{plain}{POSTAL[code] if placed else ''}"
+    return made if len(made) <= DISTRICT_TAG_MAX and plain[:1].isalpha() else ""
 
 
 VOWELLESS: Final = re.compile(r"\b[B-DF-HJ-NP-TV-Zb-df-hj-np-tv-z]{2,}\b")
@@ -911,6 +1010,8 @@ class Named(BaseModel):
     schools: int = Field(ge=1)
     short: str = Field(default="", max_length=120)
     """The name a report writes (:func:`short_names`)."""
+    tag: str = Field(default="", pattern=r"^(#[A-Za-z][A-Za-z0-9]{2,})?$", max_length=40)
+    """Its own tag (:func:`district_tag`), in a report about it alone."""
 
     @property
     def label(self) -> str:
@@ -952,9 +1053,10 @@ class Story(BaseModel):
     @property
     def place(self) -> str:
         """The place its first line and its card lead with (:func:`place_words`); a district
-        with no city near leads with its own name."""
+        with no city near leads with its own name (:attr:`Named.label`)."""
         if self.kind == "d" and self.city is None:
-            return f"{self.where}, {DC_SHOWN if self.state == DC else self.state}"
+            name = self.named[0].label if self.named else self.where
+            return f"{name}, {DC_SHOWN if self.state == DC else self.state}"
         return place_words(self.city, self.state)
 
     @property
@@ -1188,7 +1290,9 @@ def _named(  # noqa: PLR0913, PLR0917 - the story and the directory's parts
         picked.append((status != found.lead, status, -len(schools), owner))
     picked.sort()
     picked = picked[:NAMED_MAX]
-    shorts = short_names(directory, [owner for *_, owner in picked], cities)
+    shorts = short_names(
+        directory, [owner for *_, owner in picked], cities, (found.city, found.state)
+    )
     return tuple(
         Named(
             index=owner,
@@ -1388,7 +1492,14 @@ def framed(  # noqa: PLR0913 - the live files, the places and the time
     status: Literal[0, 1, 2] = 0 if pick.statuses[0] == 0 else 1 if pick.statuses[0] == 1 else 2
     short = short_names(directory, [int(pick.code)], cities)[int(pick.code)]
     named = (
-        Named(index=int(pick.code), name=pick.where, status=status, schools=pick.lit, short=short),
+        Named(
+            index=int(pick.code),
+            name=pick.where,
+            status=status,
+            schools=pick.lit,
+            short=short,
+            tag=district_tag(directory, int(pick.code), short, pick.city, cities),
+        ),
     )
     cause = _cause(pick, predictions, lit, directory, now)
     return _story(pick, named, cause, rows.generated_at, predictions_at), pick.counted

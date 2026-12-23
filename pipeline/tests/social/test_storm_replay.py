@@ -209,8 +209,8 @@ def test_a_synthetic_storm_morning_gives_the_expected_story_and_text() -> None:
     assert write(story) == (
         "Testville area, Indiana: school closings today\n\n"
         "\u2022 80 schools closed (36% of area schools)\n"
-        "\u2022 Includes <District A>, <District M0> and <District M1>\n"
-        "\u2022 20 delayed\n\n"
+        "\u2022 20 delayed\n"
+        "\u2022 Closed include <District A> and <District M0>\n\n"
         "Updated 6:57 AM ET, Wed, Dec 2\n"
         "Map: snowlightmap.com\n"
         "#INwx #Testville #SchoolClosings"

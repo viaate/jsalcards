@@ -1013,7 +1013,7 @@ def test_a_storm_render_frames_the_story_and_lays_the_storm_card_alone(
     card = Card.model_validate_json((tmp_path / "storm.json").read_text())
     assert (card.post, card.style, card.file) == ("storm", "c", "storm.png")
     assert card.alt == (
-        "Snowlight map of <District S> Schools, New York: 12 schools closed today, Thu, Dec 10."
+        "Snowlight map of <District S>, New York: 12 schools closed today, Thu, Dec 10."
         " The closed schools glow."
     )
     assert len(taken.seen.marks) == 12

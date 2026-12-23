@@ -399,8 +399,8 @@ shape every time, as weather accounts do it: the place, then the number, one fac
     Fort Wayne area, Indiana: school closings today
 
     • 127 schools closed (62% of area schools)
-    • Includes Fort Wayne and East Allen County
     • 31 delayed
+    • Closed include Fort Wayne and East Allen County
 
     Updated 6:40 AM ET, Wed, Dec 23
     Map: snowlightmap.com
@@ -414,32 +414,42 @@ There is one wording for each kind of story, filled by code from fixed templates
   the school day's date ("tomorrow (Thu, Dec 24)"), so nobody who reads it the next morning
   takes the wrong day. A metro is "<City> area, <State>" ("New York City area", "Washington,
   D.C. area"), a state its name. A district's report leads with the nearest city of its own
-  state within 40 miles (`storm.near_city`); with none, with its own name and state.
+  state within 40 miles (`storm.near_city`); with none, with its own short name and state
+  ("Minot, North Dakota").
 - **Facts**: the count and its share, always the ones that met the story's floor. A metro's
   share is "of area schools" (private ones counted), a state's "of the state's" public schools.
-  Then the public school districts whose every school in the area has that same status, the
-  biggest first, at most 4; then the other statuses. A district's report has one fact:
-  "Southeast Polk: all 11 schools closed". A follow-up (below) says "212 schools closed, up
-  from 150 last night" and gives the share on its own line.
-- **District names** are short (`storm.short_name`): the words that only say it is a district go
-  ("Southeast Polk Community School District" is "Southeast Polk"). The whole name stays when
-  the short one would be empty, a number, a direction, a state, a plain word or a far away
-  place ("Reading School District", "Northwest Local Schools"), or when another district of the
-  state, or an elementary or high school district of the same place, could be meant. The whole
-  name is the directory's own, in normal letters (`storm.district_name`). A name that may be cut
-  (58 characters or more), that lists places with a "/", or that is mostly abbreviations is
-  never named. No private school and no single school is ever named.
+  Then the other statuses, then the public school districts whose every school in the area has
+  the first status, the biggest first, at most 4: "Includes ...", or, under another status's
+  count, "Closed include ...", so nobody reads them as the delayed ones. A district's report
+  has one fact: "Southeast Polk: all 11 schools closed" ("All 21 schools in the district
+  closed" when the first line is the district). A follow-up (below) says "212 schools closed,
+  up from 150 last night" and gives the share on its own line.
+- **District names** are short (`storm.short_name`): the words that only say it is a district
+  go ("Southeast Polk Community School District" is "Southeast Polk"), and "Area" where the
+  rest is clear ("Appleton Area" is "Appleton"). The whole name stays when the short one would
+  be empty, a number, a direction, a state, a plain word or a far away place ("Reading School
+  District", "Northwest Local Schools"), or when another district of the state, or an
+  elementary, high school or intermediate district of the same place, could be meant. A
+  district with the name of the story's own city, but in the next state, says so: "Kansas City
+  (Kansas)". The whole name is the directory's own, in normal letters (`storm.district_name`);
+  a bare number is written as the district's ("Independence District 30", never "Independence
+  30 schools", which reads as a count). A name that may be cut (58 characters or more), that
+  lists places with a "/", or that is mostly abbreviations is never named. No private school
+  and no single school is ever named.
 - **When**: the time the closings were read, on the area's clock with its zone, and the date.
-- **Tags**, 3 to 5 on the last line: the state's weather tag (`#INwx`; two when the area lies in
-  two states), the city (`#FortWayne`; a state's report has `#Missouri`), then
+- **Tags**, 3 to 5 on the last line: the state's weather tag (`#INwx`; two when the area lies
+  in two states), the city (`#FortWayne`; a state's report has `#Missouri`), in a report about
+  one district the district's own (`#SoutheastPolk`, `#FoxC6`; `storm.district_tag`), then
   `#SchoolClosings`, `#SchoolDelays` or `#RemoteLearning`, and `#SnowDay` only when the story's
   own data puts the closings on snow. A city whose bare name is also a word, a name or a better
-  known place carries its state's letters (`#MobileAL`, `#PortlandME`; `storm.TWIN_CITIES`), and
-  a few states are spelled so they read as one (`#WashingtonState`, `#NewYorkState`,
-  `#GeorgiaUSA`).
-- **Length**: at most 280 characters as X counts them. Over 260, districts go, down to one. Over
-  280, `#SnowDay` goes, then the other statuses, the last district and the second state's tag.
-  The place, the number, the date and time and the map line never go.
+  known place carries its state's letters (`#MobileAL`, `#PortlandME`; `storm.TWIN_CITIES`), so
+  does a district whose name another state also has (`#PerryCountyKY`) or is one word
+  (`#MinotND`), and a few states are spelled so they read as one (`#WashingtonState`,
+  `#NewYorkState`, `#GeorgiaUSA`).
+- **Length**: at most 280 characters as X counts them. Over 260, districts go, down to one.
+  Over 280, `#SnowDay` goes, then a district's own tag, the other statuses, the last district
+  and the second state's tag. The place, the number, the date and time and the map line never
+  go.
 
 It never @-tags anyone (X's automation rules forbid automated mentions), never says a cause but
 the `#SnowDay` tag, a forecast ("likely", amounts, roads, "more closings") or the weather
@@ -763,13 +773,15 @@ network at all:
    relight by the file's zones once it reads them, after the map has settled:
    `render.RELIGHT_MS`), checks that the map lit that many at the zoom asked, and takes a
    1600 x 900 picture of the map alone.
-   A storm report's picture is framed on the story's own schools instead (`picture.story_view`):
-   they fill the part of the card its stamp leaves free, at zoom 5 to 11.5, so a district fills
-   it, a metro fits in it and a state's report shows the whole state, or the part most of its
-   closings are in. The farthest schools, at most a tenth, are left out of the framing when that
-   brings the rest clearly closer. A place with fewer than 25 schools in view steps back, to zoom
-   9.5 at most. The render checks the map opened at the center asked. The site shows the
-   contiguous US only, so a story in Alaska or Hawaii gets no picture, and no report.
+   A storm report's picture is framed on the story's own schools instead
+   (`picture.story_view`): they fill the part of the card its stamp leaves free, at zoom 5 to
+   11.5, so a district fills it, a metro fits in it and a state's report shows the whole
+   state, or the part most of its closings are in. In a story of 40 schools or more the
+   farthest, at most a tenth, are left out of the framing when that brings the rest clearly
+   closer. A smaller story shows every one of its schools, because a reader counts the lights
+   against the number; a card whose picture misses one is refused. A place with fewer than 25
+   schools in view steps back, to zoom 9.5 at most. The render checks the map opened at the
+   center asked.
 4. `cards.py` lays the Snowlight card over it for each kind of post (`dev-log`, `waitlist`)
    from three templates in `pipeline/snowlight/social/cards/` (the site's Geist fonts, OFL):
    **C stamp** first for every picture (the owner's pick: a short headline, the place, time
@@ -794,13 +806,15 @@ network at all:
    (the map draws none). The alt text is built from the same facts and set on the image.
 
    A storm report's card (`storm.png`) is the C stamp alone, with the report's own words and
-   number: the place, the count and the status big, a district's name, the other statuses with
-   their marks, then the day and the time ("Wed, Dec 23 · 6:40 AM ET"; an evening's "Tomorrow,
-   Thu, Dec 24" and "As of 8:05 PM ET, Wed, Dec 23"). The site draws a lit school a few pixels
-   wide, too small on a phone's timeline, so the card draws a brighter light in the same color
-   over each school the story counts (`picture.Seen.marks`); schools it does not count keep the
-   map's own small glow. The stamp takes the corner that covers fewer of the story's schools, and
-   at most a tenth of them (the far ones the picture was not framed on) may be under it.
+   number: the place, the count and the status big, a district's name, the other statuses
+   with their marks, then the day and the time ("Wed, Dec 23 · 6:40 AM ET"; an evening's
+   "Tomorrow (Thu, Dec 24)" and "As of 8:05 PM ET, Wed, Dec 23"). The site draws a lit school
+   a few pixels wide, too small on a phone's timeline, so the card draws a brighter light in
+   the same color over each school the story counts (`picture.Seen.marks`); schools it does
+   not count keep the map's own small glow. The stamp takes the corner that covers fewer of
+   the story's schools, on a shade dark enough that no town's name shows through its words.
+   At most a tenth of the schools (the far ones the picture was not framed on) may be under
+   it; under 40 schools none may be, nor may the stamp's or the logo's shade dim one.
 
 5. The last step prints the cards and `picture.json` as base64 lines of the render job's
    own log (`relay.py`), with their SHA-256 as the job's output. The post job reads that log

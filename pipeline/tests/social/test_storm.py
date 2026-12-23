@@ -558,8 +558,8 @@ def test_a_district_story_leads_with_the_nearest_city_of_its_own_state() -> None
         return found.city, found.state, found.place
 
     assert of(over, near, close, far) == ("Nearby", "Indiana", "Nearby area, Indiana")
-    assert of(over, far) == (None, "Indiana", "<District> Schools, Indiana")
-    assert of() == (None, "Indiana", "<District> Schools, Indiana")
+    assert of(over, far) == (None, "Indiana", "<District>, Indiana")
+    assert of() == (None, "Indiana", "<District>, Indiana")
 
 
 def test_a_short_name_another_district_of_the_state_or_a_far_city_has_stays_whole() -> None:
@@ -579,6 +579,69 @@ def test_a_short_name_another_district_of_the_state_or_a_far_city_has_stays_whol
     }
     assert storm.short_names(directory, [other], cities) == {other: "<Pike>"}
     assert storm.short_names(directory, [town]) == {town: "Denver"}
+
+
+def test_area_goes_from_a_short_name_only_where_the_rest_is_clear_and_alone() -> None:
+    world = World()
+    names = ("Appleton Area School District", "Moon Area School District", "Pike Area Schools",
+             "Pike Schools", "Troy Area Schools")  # fmt: skip
+    index = [world.district(name) for name in names]
+    cities = (storm.Anchor(City(1, "Troy", 42.7, -73.7), "New York"),)
+    shown = storm.short_names(world.directory(), index, cities)
+    assert [shown[at] for at in index] == [
+        "Appleton",
+        "Moon Area",
+        "Pike Area",
+        "Pike",
+        "Troy Area",
+    ]
+
+
+def test_a_namesake_of_the_storys_city_across_the_line_says_its_state() -> None:
+    """Kansas City's own schools in Kansas, under a first line that says Missouri."""
+    world = World()
+    kansas = world.district("Kansas City", state="20")
+    other = world.district("Olathe", state="20")
+    cities = (storm.Anchor(City(1, "Kansas City", 39.1, -94.6), "Missouri"),)
+    home = ("Kansas City", "Missouri")
+    shown = storm.short_names(world.directory(), [kansas, other], cities, home)
+    assert shown == {kansas: "Kansas City (Kansas)", other: "Olathe"}
+    assert storm.short_names(world.directory(), [kansas], cities) == {kansas: "Kansas City schools"}
+
+
+def test_a_districts_own_tag_reads_as_no_other_place() -> None:
+    world = World()
+    made = {
+        name: world.district(name, state=state)
+        for name, state in (
+            ("Southeast Polk Community School District", "19"), ("FOX C-6", "29"),
+            ("Perry County", "21"), ("Perry County 32", "29"), ("Denver Schools", "19"),
+            ("Reading School District", "42"), ("Des Moines Schools", "19"),
+            ("Boston", "25"), ("Birmingham City", "01"), ("PRINCE GEORGE'S COUNTY", "24"),
+            ("<Averyvery> Longlonglong Nameofatown Schools", "19"),
+            ("Ca\u00f1on City Schools", "08"),
+        )
+    }  # fmt: skip
+    directory = world.directory()
+    cities = (storm.Anchor(City(1, "Denver", 39.7, -105.0), "Colorado"),)
+
+    def of(name: str, city: str | None = None) -> str:
+        at = made[name]
+        label = storm.short_names(directory, [at], cities)[at]
+        return storm.district_tag(directory, at, label, city, cities)
+
+    assert of("Southeast Polk Community School District", "Des Moines") == "#SoutheastPolk"
+    assert of("FOX C-6", "St. Louis") == "#FoxC6"
+    assert of("Perry County") == "#PerryCountyKY"
+    assert of("Perry County 32") == "#PerryCountyMO"
+    assert of("Denver Schools") == "#DenverIA"
+    assert of("Reading School District") == "#ReadingSchoolDistrict"
+    assert of("Des Moines Schools", "Des Moines") == ""
+    assert of("Boston") == "#BostonMA"
+    assert of("Birmingham City") == "#BirminghamCityAL"
+    assert of("PRINCE GEORGE'S COUNTY") == "#PrinceGeorgesCounty"
+    assert of("<Averyvery> Longlonglong Nameofatown Schools") == ""
+    assert of("Ca\u00f1on City Schools") == "#CanonCity"
 
 
 def test_the_lead_statuses_districts_are_kept_first() -> None:

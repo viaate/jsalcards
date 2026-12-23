@@ -1346,7 +1346,7 @@ MARKS = [(900 + 40 * (k % 12), 200 + 60 * (k // 12), k % 3) for k in range(60)]
             {"part": "e", "day": "2026-12-11", "day_word": "tomorrow", "closed": 0, "remote": 0,
              "city": "Colorado Springs", "state": "South Carolina",
              "closings_at": "2026-12-11T01:05:00Z"},
-            ["31", "delayed", "Tomorrow, Fri, Dec 11", "As of 8:05 PM ET, Thu, Dec 10"],
+            ["31", "delayed", "Tomorrow (Fri, Dec 11)", "As of 8:05 PM ET, Thu, Dec 10"],
         ),
     ],
 )  # fmt: skip
@@ -1408,3 +1408,53 @@ def test_a_storm_card_keeps_the_storys_schools_clear_of_its_words(
         storm_card(browser, _marked(under), one, lit(under), tmp_path, facts=SHOWN, say=print)
     with pytest.raises(CardError, match="not the story's"):
         storm_card(browser, _marked([]), one, lit([]), tmp_path, facts=SHOWN, say=print)
+
+
+def test_a_small_storys_card_shows_and_dims_none_of_its_schools(
+    browser: Browser, tmp_path: Path
+) -> None:
+    """Under 40 schools: a picture with one missing is refused, and one under the stamp's words,
+    in its shade or in the logo's leaves no card; clear of them there is one."""
+    one = _storm_story(closed=11, delayed=0, remote=0, total=30)
+    path = tmp_path / "map.png"
+    path.write_bytes(png(canvas()))
+    rows = [(800 + 60 * k, 300, 0) for k in range(10)]
+
+    def card(last: tuple[int, int, int] | None) -> None:
+        marks = [*rows, last] if last is not None else rows
+        storm_card(browser, _marked(marks), one, path, tmp_path, facts=SHOWN, say=print)
+
+    card((765, 95, 0))  # the corner of the part the picture keeps for the schools
+    card((1505, 635, 0))
+    with pytest.raises(CardError, match="shows 10 of the story's 11 schools"):
+        card(None)
+    rows[1] = (1400, 250, 0)  # under the stamp on the right, so only the left can fit
+    for dimmed in ((300, 200, 0), (300, 60, 0), (1400, 740, 0)):
+        with pytest.raises(CardError, match="no style fits"):
+            card(dimmed)
+
+
+def test_no_towns_name_shows_through_a_storm_stamps_words(page: Page, tmp_path: Path) -> None:
+    """Over a map all as bright as its labels, the ground round the words is near black (with no
+    other status: its mark has a glow of its own at the edge)."""
+    bright = canvas()
+    bright[:, :] = 160
+    path = tmp_path / "bright.png"
+    path.write_bytes(png(bright))
+    for anchor in ("left", "right"):
+        shot, _ = lay(
+            page, f"c-{anchor}", _marked([(800, 850, 0)]), "storm", path, fallback=False,  # type: ignore[arg-type]
+            say=print, story=_storm_story(delayed=0, remote=0),
+        )  # fmt: skip
+        rgb = rgb_of(page, shot)
+        stamp = page.evaluate(
+            "() => { const r = document.getElementById('stamp').getBoundingClientRect();"
+            " return [r.left, r.top, r.right, r.bottom].map(Math.round); }"
+        )
+        x0, y0, x1, y1 = stamp
+        edge = np.concatenate(
+            [rgb[y0:y1, x0 - 2], rgb[y0:y1, x1 + 2], rgb[y0 - 2, x0:x1], rgb[y1 + 2, x0:x1]]
+        )
+        assert int(edge.max()) < 40
+        beyond = 760 if anchor == "left" else 840
+        assert int(rgb[300, beyond].min()) >= 150, "and gone where the schools begin"

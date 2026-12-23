@@ -143,8 +143,8 @@ def test_a_metro_report_leads_with_the_place_then_the_number() -> None:
     assert write(one) == (
         "Fort Wayne area, Indiana: school closings today\n\n"
         "\u2022 127 schools closed (62% of area schools)\n"
-        "\u2022 Includes Fort Wayne and East Allen County\n"
-        "\u2022 31 delayed\n\n"
+        "\u2022 31 delayed\n"
+        "\u2022 Closed include Fort Wayne and East Allen County\n\n"
         "Updated 6:40 AM ET, Wed, Dec 2\n"
         "Map: snowlightmap.com\n"
         "#INwx #FortWayne #SchoolClosings #SnowDay"
@@ -183,7 +183,7 @@ def test_a_district_report_leads_with_the_city_near_it() -> None:
     )
     alone = district("<Town> Public Schools", 30, 1, city=None)
     assert write(alone).startswith(
-        "<Town> Public Schools, Iowa: school delays today\n\n\u2022 All 30 schools delayed\n\n"
+        "<Town>, Iowa: school delays today\n\n\u2022 All 30 schools in the district delayed\n\n"
     )
     assert write(alone).endswith("#IAwx #Iowa #SchoolDelays")
     remote = district("<Town> Public Schools", 30, 2)
@@ -285,14 +285,14 @@ def test_one_tag_and_two_only_for_two_states() -> None:
         ("DeKalb Co Ctl United Sch Dist", "17", "DeKalb County Central United School District"),
         ("North Chicago SD 187", "17", "North Chicago SD 187"),
         ("Batavia USD 101", "17", "Batavia USD 101"),
-        ("Rock Hill 3", "45", "Rock Hill 3 schools"),
+        ("Rock Hill 3", "45", "Rock Hill District 3"),
         ("Corpus Christi ISD", "48", "Corpus Christi ISD"),
         ("Coal City CUSD 1", "17", "Coal City CUSD 1"),
         # F2: "Place 0N" is a district's number only in South Carolina, and only when no
         # word of the name already says what the number is
         ("Spartanburg 02", "45", "Spartanburg District 2"),
         ("Lexington 01", "45", "Lexington District 1"),
-        ("Spartanburg 02", "18", "Spartanburg 2 schools"),
+        ("Spartanburg 02", "18", "Spartanburg District 2"),
         ("Regional School District 05", "09", "Regional School District 5"),
         ("Regional School District 05", "45", "Regional School District 5"),
         ("RSU 05", "23", "RSU 5"),
@@ -305,7 +305,21 @@ def test_one_tag_and_two_only_for_two_states() -> None:
         ("MCALLEN ISD", "48", "McAllen ISD"),
         ("FORT BEND CISD", "48", "Fort Bend CISD"),
         ("ADRIAN R-III", "29", "Adrian R-III"),
-        ("NORTH KANSAS CITY 74", "29", "North Kansas City 74 schools"),
+        ("NORTH KANSAS CITY 74", "29", "North Kansas City District 74"),
+        # a bare number is the district's, never a count ("Independence 30 schools")
+        ("INDEPENDENCE 30", "29", "Independence District 30"),
+        ("Minot 1", "38", "Minot District 1"),
+        # a legal tail the directory cut, or that says the place again
+        ("Flint School District of the City of", "26", "Flint School District"),
+        ("Harper Woods The School District of the City of", "26", "Harper Woods School District"),
+        ("Littleton School District No. 6 in the county of Arapahoe", "08",
+         "Littleton School District No. 6"),
+        ("Pueblo School District No. 60 in the county of Pueblo and", "08",
+         "Pueblo School District No. 60"),
+        ("Shawnee Mission Pub Sch", "20", "Shawnee Mission Public School"),
+        ("Dudley-Charlton Reg", "25", "Dudley-Charlton Regional schools"),
+        ("Pitman Boro School District", "34", "Pitman Borough School District"),
+        ("Detroit Lakes Public School District.", "27", "Detroit Lakes Public School District"),
         ("ST. MARY'S CO. SCHOOLS", "24", "St. Mary's County Schools"),
         ("O'NEILL PUBLIC SCHOOLS", "31", "O'Neill Public Schools"),
         ("SCHOOL DISTRICT OF THE CHATHAMS", "34", "School District of the Chathams"),
@@ -345,7 +359,8 @@ def test_district_names_drop_ids_and_spell_out_short_forms(raw: str, fips: str, 
     # only letter case changes, the spelled-out short forms and a dropped leading zero
     added = set(shown.lower().split()) - set(raw.lower().split())
     assert added <= {
-        "community", "school", "schools", "corporation", "district", "county", "central"
+        "community", "school", "schools", "corporation", "district", "county", "central",
+        "public", "regional", "borough",
     } | {str(n) for n in range(1, 10)}  # fmt: skip
     lowered = shown.lower().split()
     assert all(a != b for a, b in pairwise(lowered))  # no repeat
@@ -430,6 +445,10 @@ def test_a_report_has_3_to_5_tags_and_snow_only_from_the_storys_own_data() -> No
         ("MSD Lawrence Township", "Lawrence Township"),
         ("School District of Philadelphia", "Philadelphia"),
         ("Boston schools", "Boston"),
+        ("Shawnee Mission Public School", "Shawnee Mission"),
+        ("Littleton School District No. 6", "Littleton"),
+        ("Independence District 30", "Independence District 30"),
+        ("Saginaw Intermediate School District", "Saginaw Intermediate School District"),
         # kept whole: a direction, a state, a plain word, a number, a high school district,
         # the letters alone, a far away place
         ("Northwest Local Schools", "Northwest Local Schools"),
@@ -447,6 +466,36 @@ def test_a_report_has_3_to_5_tags_and_snow_only_from_the_storys_own_data() -> No
 )
 def test_a_short_name_drops_only_the_words_that_say_it_is_a_district(name: str, short: str) -> None:
     assert short_name(name) == short
+
+
+def test_an_intermediate_district_of_michigan_keeps_its_letters() -> None:
+    """Michigan's "ISD" is a county's intermediate district; anywhere else an independent one."""
+    assert short_name("Saginaw ISD", "26") == "Saginaw ISD"
+    assert short_name("Saginaw ISD", "48") == "Saginaw"
+
+
+def test_a_report_about_one_district_carries_its_tag() -> None:
+    def of(name: str, own: str, city: str | None, part: str = "m") -> Story:
+        one = district(name, city=city, part=part)
+        return one.model_copy(
+            update={"named": (one.named[0].model_copy(update={"tag": own}),), "cause": "snow"}
+        )
+
+    one = of("Southeast Polk Community School District", "#SoutheastPolk", "Des Moines")
+    last = "#IAwx #DesMoines #SoutheastPolk #SchoolClosings #SnowDay"
+    assert write(one).split("\n")[-1] == last
+    assert check(write(one), one) == []
+    assert check(write(one).replace(" #SoutheastPolk", " #WestPolk"), one) != []
+    alone = of("<Town> Public Schools", "#Town", None)
+    assert write(alone).split("\n")[-1] == "#IAwx #Iowa #Town #SchoolClosings #SnowDay"
+    same = of("Des Moines Independent Community School District", "#DesMoines", "Des Moines")
+    assert write(same).split("\n")[-1] == "#IAwx #DesMoines #SchoolClosings #SnowDay"
+    # too long: the snow tag goes, then the district's, never the city's
+    long = of("<Q> " + "y" * 90, "#Qyyyyy", "Des Moines", "e")
+    assert write(long).split("\n")[-1] == "#IAwx #DesMoines #SchoolClosings"
+    assert check(write(long), long) == []
+    metro = story(named=(Named(index=0, name="<A>", status=0, schools=9, tag="#Aaaa"),))
+    assert "#Aaaa" not in write(metro)
 
 
 def test_every_word_of_a_report_is_cased_as_the_voice_writes_it() -> None:
@@ -551,7 +600,7 @@ def test_what_goes_first_when_a_report_is_long() -> None:
 
     def of(width: int, count: int = 3) -> Story:
         names = tuple(
-            Named(index=i, name=f"<Q{i}> {'y' * width}", status=0, schools=9) for i in range(count)
+            Named(index=i, name=f"<Q{i}>{'y' * width}", status=0, schools=9) for i in range(count)
         )
         return story(tags=("#INwx", "#OHwx"), named=names, cause="snow")
 
@@ -584,9 +633,12 @@ def test_what_goes_first_when_a_report_is_long() -> None:
 
 def test_only_districts_of_the_lead_status_are_named_biggest_first() -> None:
     names = named(("<Alder> Schools", 0, 30), ("<Birch> Schools", 1, 25), ("<Cedar> Schools", 0, 4))
-    assert "\u2022 Includes <Alder> and <Cedar>\n" in write(story(named=names))
-    assert "\u2022 Includes <Birch>\n" in write(story(named=names, counts=(40, 90, 0)))
-    assert "Includes" not in write(story(named=names[1:2]))
+    assert "\u2022 Closed include <Alder> and <Cedar>\n\n" in write(story(named=names))
+    delays = write(story(named=names, counts=(40, 90, 0)))
+    assert "\u2022 40 closed\n\u2022 Delayed include <Birch>\n\n" in delays
+    alone = write(story(named=names, counts=(212, 0, 0)))
+    assert "(37% of area schools)\n\u2022 Includes <Alder> and <Cedar>\n\n" in alone
+    assert "nclude" not in write(story(named=names[1:2]))
 
 
 def test_the_check_takes_a_names_own_short_capitals_only() -> None:
@@ -594,7 +646,7 @@ def test_the_check_takes_a_names_own_short_capitals_only() -> None:
     word outside the story's names is refused."""
     one = story(named=named(("MFL MarMac Community School District", 0, 30)))
     text = write(one)
-    assert "Includes MFL MarMac\n" in text
+    assert "Closed include MFL MarMac\n" in text
     assert check(text, one) == []
     other = story(named=named(("<District A> Schools", 0, 30)))
     swapped = write(other).replace("<District A>", "MFL")
