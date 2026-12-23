@@ -982,14 +982,18 @@ Where an alert goes depends on the mode:
   their own. `platform` (one issue per platform) and `source` stay open for days, so they
   always have an issue of their own (a comment on another alert's issue is lost when that one
   closes), and every change of them is a comment and is kept in `alerts.json`, which the next
-  run goes on from. An issue that could not be opened is tried again an hour later.
+  run goes on from. An issue that could not be opened, or a change of these two that could not
+  be told, is tried again an hour later, by the next run too: `alerts.json` is written once
+  GitHub has answered and marks such an alert `untold`. A closing that GitHub did not take is
+  not tried again: that issue stays open until someone closes it, or gets the next opening as a
+  comment.
 
 | Kind | Opens when | Clears when |
 |---|---|---|
 | `gate` | 2 refused passes in a row | a pass publishes |
 | `health` | healthy share under 60% for 3 passes in a row (a real reading problem lasts) | 2 passes at 60% or more |
-| `platform` | at least 3 and at least half of one platform's polled lists have had no good read for 60 minutes, errors and blocks alike ([Lists that stop reading](#lists-that-stop-reading)) | fewer than that are failing, for 30 minutes |
-| `source` | the daily digest (after 15:00 UTC) names a list with no good read for over 24 h ([Lists that stop reading](#lists-that-stop-reading)) | every list it named has read well again (or is no longer polled) |
+| `platform` | at least 3 and at least half of one platform's polled lists have had no good read for 60 minutes, errors and blocks alike ([Lists that stop reading](#lists-that-stop-reading)) | fewer than that are failing, for 30 minutes (3 hours where it opened again within a day of its last closing) |
+| `source` | the daily digest (after 15:00 UTC) names a list with no good read for over 24 h, or none on record ([Lists that stop reading](#lists-that-stop-reading)) | every list it named has read well again (or is no longer polled) |
 | `breaker` | the breaker or the spike hold fired | 2 clean passes |
 | `edition` | a mismatch, a blank, an unreadable deployment, or code ahead of the deploy for 15 min | the handshake is good |
 | `cold` | 20 or more candidate rows and over 25% `unknown_start` in a morning window | the window ends |
@@ -1019,6 +1023,9 @@ memory was empty, closed the issue as recovered 80 minutes later.
   first 10 ids. The number is told again only when it moved by a tenth of the lists (at least
   3) while the alert's own condition still holds: at most hourly on the first day, at most
   daily after it.
+- **A platform that hovers** at half of its lists, or whose one host goes up and down, opens two
+  issues and not one each time: an alert that opened within 24 hours of the same platform's last
+  closing closes only after 3 hours in which too few fail.
 - **A platform that always refuses.** Nearly all of Finalsite's 89 polled lists have answered 403
   since Dec 1 2026. The alert opens once for them, half an hour into the first run that has this
   code, and stays open with its number until they read again or are retired. It says nothing
@@ -1029,7 +1036,8 @@ memory was empty, closed the issue as recovered 80 minutes later.
   minutes old. Its text puts the names that are new since the last digest first, then those
   named before, then those that read well again. A day on which nothing changed says nothing.
   A list of a platform whose alert is open is not added, but a list once named stays named
-  until it reads well.
+  until it reads well. A digest made before the last one could be told counts that one's names
+  as new still.
 
 A replay of made-up reads shaped as those days (`test_list_health.py`: half the platform's lists
 failing by 19:43 UTC, all 46 by 21:25, handovers every 5 h 20 min) opens `platform` at 20:30 with

@@ -4,7 +4,8 @@
 publishes), ``health`` (healthy share under 60% for 3 passes in a row; clears after 2 passes
 at 60% or more),
 ``platform`` (one for each platform: at least 3 and at least half of its polled lists have had
-no good read for 60 minutes; clears when fewer are failing for 30 minutes), ``source`` (the
+no good read for 60 minutes; clears when fewer are failing for 30 minutes, or for 3 hours
+where it opened again within a day), ``source`` (the
 daily digest of the lists with no good read for over 24 hours; clears when each list it named
 has read well again; both judged in :mod:`snowlight.live.health`), ``breaker`` (the breaker
 or the spike hold fired; clears after 2 clean passes), ``edition`` (a mismatch, a blank, an
@@ -33,7 +34,9 @@ record's size valve dropped before any database held it; :mod:`snowlight.live.ke
   (root cause first). ``platform`` and ``source`` (:data:`LASTING`) stay open for days, so
   they always have an issue of their own, each change of them is a comment whenever it comes
   (:mod:`snowlight.live.health` bounds how often) and is kept in ``alerts.json``, which the
-  next run goes on from. An issue that could not be opened is tried again an hour later.
+  next run goes on from. An issue that could not be opened, or a change of these two that
+  could not be told, is tried again an hour later: ``alerts.json`` is written after GitHub
+  answered and says which alert is still ``untold``, so the next run tries it too.
   ``alerts.json`` is kept under the prefix the reader writes.
 
 Bodies, titles, comments, annotations and ``alerts.json`` carry kinds, UTC times, counts,
@@ -46,7 +49,8 @@ import json
 import logging
 import re
 import sys
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
@@ -204,7 +208,7 @@ class Open:
     subject: str = ""
     """Which platform a ``platform`` alert is of."""
     untold: datetime | None = None
-    """When the sink last failed to open it (``None``: it is told)."""
+    """When the sink last failed to open it or to tell its change (``None``: it is told)."""
 
     @property
     def key(self) -> str:
@@ -251,15 +255,15 @@ class AlertBook:
         """Open ``kind`` (or keep it open, updating its detail) when ``active``, else close
         it when open (a :data:`LASTING` one with the ``detail`` it closes on). ``subject``: the
         platform of a ``platform`` alert. A failing sink is logged by the error's type; the
-        book keeps its state, so the next change is tried again, and an alert whose opening
-        failed is opened again once :data:`COMMENT_EVERY` has passed."""
+        book keeps its state, so the next change is tried again, and what the sink marked
+        :attr:`Open.untold` is told again once :data:`COMMENT_EVERY` has passed."""
         name = key_of(kind, subject)
         found = self.open.get(name)
         try:
             if active and found is None:
                 alert = Open(str(Kind(kind)), now, clean(detail or {}), subject=subject)
                 self.open[name] = alert
-                self._tell(alert, now)
+                self.sink.opened(alert, self)
             elif active and found is not None and found.untold is not None:
                 found.detail = clean(detail or {})
                 self.retry(found, now)
@@ -286,18 +290,23 @@ class AlertBook:
             LOG.error("alert %s: %s", name, type(error).__name__)
 
     def retry(self, alert: Open, now: datetime) -> None:
-        """Open ``alert`` again where its opening failed :data:`COMMENT_EVERY` or more ago."""
+        """Tell ``alert`` again where that failed :data:`COMMENT_EVERY` or more ago (in this
+        run or the one before): its issue is opened, or gets the comment it missed."""
         if alert.untold is None or now - alert.untold < COMMENT_EVERY:
             return
+        alert.untold = None
         try:
-            self._tell(alert, now)
+            self.sink.opened(alert, self)
         except Exception as error:
             LOG.error("alert %s: %s", alert.key, type(error).__name__)
 
-    def _tell(self, alert: Open, now: datetime) -> None:
-        alert.untold = now
-        self.sink.opened(alert, self)
-        alert.untold = None
+    def closed_since(self, name: str, moment: datetime) -> bool:
+        """Whether the history has a closing of the alert ``name`` after ``moment``."""
+        return any(
+            ":".join(str(entry[key]) for key in ("kind", "platform") if key in entry) == name
+            and str(entry.get("closed", "")) > _when(moment)  # one form, so text compares
+            for entry in self.history
+        )
 
     def document(self, now: datetime) -> dict[str, JSONValue]:
         """``alerts.json``: the open alerts and the recent closed ones (codes only)."""
@@ -306,7 +315,12 @@ class AlertBook:
             "generated_at": _when(now),
             "prefix": self.prefix,
             "open": [
-                {**alert.entry(), "opened": _when(alert.opened), **alert.detail}
+                {
+                    **alert.entry(),
+                    "opened": _when(alert.opened),
+                    **({} if alert.untold is None else {"untold": _when(alert.untold)}),
+                    **alert.detail,
+                }
                 for alert in sorted(self.open.values(), key=lambda item: item.key)
             ],
             "closed": list(self.history),
@@ -380,7 +394,8 @@ def words(alert: Open) -> list[str]:
         since = detail.get("since")
         return [
             f"{unread} of the {detail.get('lists')} polled `{alert.subject}` lists have had no"
-            f" good read for 60 minutes or more (counted at {detail.get('counted')})",
+            " good read for 60 minutes or more, or have none on record"
+            f" (counted at {detail.get('counted')})",
             f"at least half of the platform's lists: since {since}"
             if since
             else "at least half of the platform's lists: no good read on record",
@@ -390,8 +405,8 @@ def words(alert: Open) -> list[str]:
     new, back = _named(alert, "new"), _named(alert, "back")
     before = [item for item in _named(alert, "sources") if item not in set(new)]
     lines = [
-        f"{detail.get('count')} lists have had no good read for over 24 hours"
-        f" (digest of {detail.get('digest')})",
+        f"{detail.get('count')} lists have had no good read for over 24 hours, or have none on"
+        f" record (digest of {detail.get('digest')})",
         f"NEW since the last digest ({len(new)}): {', '.join(new) or 'none'}",
         f"named before and still not read ({len(before)}): {', '.join(before) or 'none'}",
     ]
@@ -512,43 +527,47 @@ class IssueSink:
                     return number
         return None
 
+    @contextmanager
+    def _telling(self, alert: Open, book: AlertBook, what: str) -> Iterator[None]:
+        """Tell one change, then keep it in ``alerts.json``: as untold unless GitHub took it,
+        so a run that ends before the next try leaves it to its successor."""
+        alert.untold = self.clock()
+        try:
+            yield
+            alert.untold = None
+        finally:
+            if self.record is not None:
+                self.record.write = True
+                self.record.record_change(book, f"{what} {alert.kind}")
+
     def opened(self, alert: Open, book: AlertBook) -> None:
-        if self.record is not None:
-            self.record.write = True
-            self.record.record_change(book, f"open {alert.kind}")
+        with self._telling(alert, book, "open"):
+            self._open(alert, book)
+
+    def _open(self, alert: Open, book: AlertBook) -> None:
         root = self._root(book) if alert.kind in FOLLOWERS else None
         if root is not None:
             self.api.comment(root, f"also `{alert.kind}` since {_when(alert.opened)} (see {DOCS})")
             alert.commented = self.clock()
             return
+        self._issue(alert, book)
+
+    def _issue(self, alert: Open, book: AlertBook) -> None:
+        """A new issue where the alert has none open (its first, or it was closed by hand).
+        Where it has one, a comment for a :data:`LASTING` alert: its change, or what it says
+        now where the book was lost or the last closing failed on GitHub."""
         number = self._number(alert.key, book.prefix)
         if number is None:
-            self._create(alert, book)
-        elif alert.kind == Kind.SOURCE:  # the book was lost: the day's names are still told
-            self._comment(number, alert)
-
-    def _create(self, alert: Open, book: AlertBook) -> None:
-        self.api.ensure_label()
-        self.api.create(f"Live alert: {alert.title} ({book.prefix})", self._body(alert, book))
-
-    def _lasting(self, alert: Open, book: AlertBook) -> None:
-        """A change of a :data:`LASTING` alert: kept, then a comment on its issue, or a new
-        issue when it has none open (closed by hand), so no change is lost."""
-        if self.record is not None:
-            self.record.record_change(book, f"update {alert.kind}")
-        number = self._number(alert.key, book.prefix)
-        if number is None:
-            self._create(alert, book)
-            return
-        self._comment(number, alert)
-
-    def _comment(self, number: int, alert: Open) -> None:
-        lines = [f"still open at {_when(self.clock())}", *(f"- {line}" for line in words(alert))]
-        self.api.comment(number, "\n".join(lines))
+            self.api.ensure_label()
+            self.api.create(f"Live alert: {alert.title} ({book.prefix})", self._body(alert, book))
+        elif alert.kind in LASTING:
+            said = [f"still open at {_when(self.clock())}", *(f"- {it}" for it in words(alert))]
+            self.api.comment(number, "\n".join(said))
 
     def updated(self, alert: Open, book: AlertBook) -> None:
         if alert.kind in LASTING:
-            self._lasting(alert, book)
+            with self._telling(alert, book, "update"):
+                self._issue(alert, book)
             return
         now = self.clock()
         if alert.commented is not None and now - alert.commented < COMMENT_EVERY:
@@ -724,10 +743,19 @@ def _opened(entry: Mapping[str, JSONValue]) -> Open:
     """
     opened = datetime.fromisoformat(str(entry["opened"]).replace("Z", "+00:00"))
     detail = {
-        key: value for key, value in entry.items() if key not in {"kind", "platform", "opened"}
+        key: value
+        for key, value in entry.items()
+        if key not in {"kind", "platform", "opened", "untold"}
     }
-    subject = str(entry.get("platform", ""))
-    return Open(str(entry["kind"]), opened, clean(detail), subject=subject)  # type: ignore[arg-type]
+    alert = Open(
+        str(entry["kind"]),
+        opened,
+        clean(detail),  # type: ignore[arg-type]
+        subject=str(entry.get("platform", "")),
+    )
+    if "untold" in entry:
+        alert.untold = datetime.fromisoformat(str(entry["untold"]).replace("Z", "+00:00"))
+    return alert
 
 
 def load_book(book: AlertBook, data: bytes | None) -> None:

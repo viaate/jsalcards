@@ -86,6 +86,18 @@ class Rig:
             self.health.after_pass(self.clock.now, reads)
             self.clock.now += PASS
 
+    def kept(self) -> dict[str, Any]:
+        """The open alerts of ``alerts.json``, as the next run reads them."""
+        document = json.loads((self.root / "v1" / ALERTS).read_bytes())
+        return {f"{one['kind']}:{one.get('platform', '')}": one for one in document["open"]}
+
+    def github_down(self, patch: pytest.MonkeyPatch) -> None:
+        def refuse(*_args: object) -> int:
+            raise RuntimeError("SYNTHETIC")
+
+        for call in ("create", "comment", "close"):
+            patch.setattr(self.issues, call, refuse)
+
     def titles(self, state: str = "open") -> list[str]:
         return [
             str(item["title"]) for item in self.issues.issues.values() if item["state"] == state
@@ -161,7 +173,9 @@ def test_blocks_count_as_errors_do(rig: Rig) -> None:
 def test_lists_that_never_read_well_count_and_have_no_since(rig: Rig) -> None:
     rig.passes([*FINE, *lists("tegna", 5, good=False)], 35)
     assert "since" not in rig.book.open[DOWN].detail
-    assert "no good read on record" in str(rig.issues.issues[1]["body"])
+    body = str(rig.issues.issues[1]["body"])
+    assert "for 60 minutes or more, or have none on record (counted at " in body
+    assert "no good read on record" in body
 
 
 def test_one_failed_read_after_a_time_with_no_run_opens_nothing(rig: Rig) -> None:
@@ -250,21 +264,153 @@ def test_the_number_is_told_when_it_moved_and_not_each_pass(rig: Rig) -> None:
     assert len(rig.issues.comments) <= late + 1
 
 
+def tegna(bad: int, of: int = 47) -> list[ListRead]:
+    """``bad`` of the platform's lists unread for two hours, the rest reading."""
+    rest = lists("tegna", of, ago=PASS)[bad:]
+    return [*FINE, *lists("tegna", bad, good=False, ago=HOURS), *rest]
+
+
+@pytest.mark.parametrize("handover", [False, True], ids=["one run", "a handover between"])
 def test_an_issue_that_could_not_be_opened_is_opened_later(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, handover: bool
+) -> None:
+    with monkeypatch.context() as patch:
+        rig.github_down(patch)
+        rig.passes(tegna(47), 35)
+    assert rig.titles() == []
+    assert rig.kept()[DOWN]["untold"] == "2026-12-17T12:30:00Z"
+    if handover:
+        rig.start_run()
+    rig.passes(tegna(47), 55)
+    assert rig.titles() == []  # an hour after the failed try, not at each pass
+    rig.passes(tegna(47), 10)
+    assert rig.titles() == ["Live alert: platform tegna (v1)"]
+    assert "untold" not in rig.kept()[DOWN]
+    for _ in range(4):  # told once
+        rig.start_run()
+        rig.passes(tegna(47), 120)
+    assert (len(rig.issues.issues), rig.issues.comments) == (1, [])
+
+
+def test_every_kind_whose_issue_failed_is_tried_again_by_the_next_run(
     rig: Rig, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    def refuse(_title: str, _body: str) -> int:
-        raise RuntimeError("SYNTHETIC")
-
-    bad = [*FINE, *lists("tegna", 47, good=False, ago=HOURS)]
     with monkeypatch.context() as patch:
-        patch.setattr(rig.issues, "create", refuse)
-        rig.passes(bad, 35)
-    assert rig.titles() == []
-    rig.passes(bad, 55)
-    assert rig.titles() == []  # an hour after the failed try, not at each pass
-    rig.passes(bad, 10)
+        rig.github_down(patch)
+        rig.book.set(Kind.EVIDENCE, True, NOW, {"count": 2})
+    rig.start_run()
+    rig.passes(FINE, 65)
+    assert rig.titles() == ["Live alert: evidence (v1)"]
+
+
+@pytest.mark.parametrize("handover", [False, True], ids=["one run", "a handover between"])
+def test_a_number_that_could_not_be_told_is_told_later(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, handover: bool
+) -> None:
+    rig.passes(tegna(26), 100)
+    with monkeypatch.context() as patch:
+        rig.github_down(patch)
+        rig.passes(tegna(46), 5)
+    if handover:
+        rig.start_run()
+    rig.passes(tegna(46), 55)
+    assert rig.issues.comments == []
+    rig.passes(tegna(46), 24 * 60)
+    ((number, text),) = rig.issues.comments
+    assert number == 1
+    assert "46 of the 47 polled `tegna` lists" in text
+
+
+# A platform that hovers ---------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("total", "always", "down", "up"),
+    [(47, 23, 120, 120), (3, 0, 70, 35)],
+    ids=["one list at the threshold", "one host up and down"],
+)
+def test_a_platform_that_hovers_opens_two_issues_and_no_more(
+    rig: Rig, total: int, always: int, down: int, up: int
+) -> None:
+    every = always + 1 if always else total
+    for _ in range(2 * 24 * 60 // (down + up)):
+        rig.passes(tegna(every, total), down)
+        rig.passes(tegna(always, total), up)
+        rig.start_run()  # nor does a handover end the wait
+    assert len(rig.issues.issues) == 2
     assert rig.titles() == ["Live alert: platform tegna (v1)"]
+    assert [text.split(" at ")[0] for _, text in rig.issues.comments] == ["recovered"]
+    rig.passes(tegna(0, total), 180)
+    assert DOWN in rig.book.open  # three hours of reads close it now, not half of one
+    rig.passes(tegna(0, total), 5)
+    assert rig.titles() == []
+
+
+def test_a_day_after_the_last_closing_half_an_hour_closes_it_again(rig: Rig) -> None:
+    rig.passes(tegna(47), 35)
+    rig.passes(tegna(0), 24 * 60)
+    for _ in range(2):  # opens over 24 hours, then within 24 hours, of the closing before
+        rig.passes(tegna(47), 35)
+        rig.passes(tegna(0), 35)
+    assert [item["state"] for item in rig.issues.issues.values()] == ["closed", "closed", "open"]
+
+
+def test_an_issue_left_open_by_a_failed_closing_tells_the_next_break(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    rig.passes(tegna(47), 35)
+    with monkeypatch.context() as patch:
+        rig.github_down(patch)
+        rig.passes(tegna(0), 35)
+    assert (list(rig.book.open), len(rig.titles())) == ([], 1)
+    rig.passes(tegna(30), 60)
+    assert len(rig.issues.issues) == 1
+    ((_, text),) = rig.issues.comments
+    assert "30 of the 47 polled `tegna` lists" in text
+
+
+def test_a_change_after_its_issue_was_closed_by_hand_opens_a_new_one(rig: Rig) -> None:
+    rig.passes(tegna(26), 100)
+    rig.issues.issues[1]["state"] = "closed"
+    rig.passes(tegna(46), 10)
+    assert rig.titles() == ["Live alert: platform tegna (v1)"]
+    assert "46 of the 47 polled `tegna` lists" in str(rig.issues.issues[2]["body"])
+
+
+# The runner's network -----------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(("reading", "judged"), [(36, True), (35, False)], ids=["60%", "58%"])
+def test_a_platform_is_judged_while_60_percent_of_the_others_read(
+    rig: Rig, reading: int, judged: bool
+) -> None:
+    others = [replace(item, good=n < reading) for n, item in enumerate(FINE)]
+    rig.passes([*others, *lists("tegna", 47, good=False, ago=HOURS)], 90)
+    assert (DOWN in rig.book.open) is judged
+
+
+def test_a_network_outage_starts_the_time_before_a_closing_again(rig: Rig) -> None:
+    rig.passes(tegna(47), 35)
+    rig.passes(tegna(0), 20)
+    rig.passes([*lists("gray", 60, good=False, ago=HOURS), *lists("tegna", 47, ago=PASS)], 15)
+    rig.passes(tegna(0), 30)
+    assert DOWN in rig.book.open
+    rig.passes(tegna(0), 5)
+    assert DOWN not in rig.book.open
+
+
+def test_in_shadow_a_change_is_kept_for_the_next_run(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    host, clock = Host(tmp_path), Clock(NOW)
+    health = ListHealth(AlertBook(ShadowSink(host, clock), "v1-shadow"))
+    for bad, minutes in ((26, 100), (46, 10)):
+        for _ in range(minutes // 5):
+            health.after_pass(clock.now, tegna(bad))
+            clock.now += PASS
+    (kept,) = json.loads(host.read(f"v1-shadow/{ALERTS}") or b"")["open"]
+    assert kept["unread"] == 46
+    assert "live alert platform tegna changed (v1-shadow)" in capsys.readouterr().out
 
 
 def test_it_has_its_own_issue_while_the_state_alert_is_open(rig: Rig) -> None:
@@ -311,7 +457,8 @@ def test_the_digest_puts_the_new_names_first_and_closes_on_a_good_read(rig: Rig)
     assert rig.issues.comments == []  # nothing changed: nothing said, and never "recovered"
     digest_day(rig, dark("cox-a", "npg-b", "blox-c"), 2)
     text = rig.issues.comments[-1][1]
-    assert "3 lists have had no good read for over 24 hours (digest of 2026-12-20)" in text
+    assert "3 lists have had no good read for over 24 hours, or have none on record" in text
+    assert "(digest of 2026-12-20)" in text
     assert "NEW since the last digest (1): blox-c" in text
     assert "named before and still not read (2): cox-a, npg-b" in text
     digest_day(rig, dark("npg-b", "blox-c"), 3)
@@ -320,6 +467,73 @@ def test_the_digest_puts_the_new_names_first_and_closes_on_a_good_read(rig: Rig)
     digest_day(rig, [], 4)
     assert rig.titles() == []
     assert rig.issues.comments[-1][1].startswith("recovered at 15:30Z: every list it named has")
+
+
+@pytest.mark.parametrize("handover", [False, True], ids=["one run", "a handover between"])
+def test_a_digest_that_could_not_be_told_is_told_later_with_its_new_names(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, handover: bool
+) -> None:
+    digest_day(rig, dark("cox-a"), 0)
+    with monkeypatch.context() as patch:
+        rig.github_down(patch)
+        digest_day(rig, dark("cox-a", "blox-c"), 1)
+    if handover:
+        rig.start_run()
+    rig.passes([*FINE, *dark("cox-a", "blox-c")], 25)
+    assert rig.issues.comments == []
+    rig.passes([*FINE, *dark("cox-a", "blox-c")], 10)
+    assert "NEW since the last digest (1): blox-c" in rig.issues.comments[-1][1]
+    for day in (2, 3):  # days with nothing new
+        digest_day(rig, dark("cox-a", "blox-c"), day)
+    assert len(rig.issues.comments) == 1
+
+
+def test_a_digest_made_before_the_last_was_told_says_what_that_one_would_have(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def two_days_untold(first: list[ListRead], second: list[ListRead], day: int) -> str:
+        """GitHub is down until after the second day's digest; what the next try tells."""
+        before = len(rig.issues.comments)
+        with monkeypatch.context() as patch:
+            rig.github_down(patch)
+            digest_day(rig, first, day)
+            digest_day(rig, second, day + 1)
+        rig.passes([*FINE, *second], 60)
+        (told,) = rig.issues.comments[before:]
+        return told[1]
+
+    digest_day(rig, dark("cox-a", "npg-b"), 0)
+    text = two_days_untold(dark("npg-b", "blox-c"), dark("npg-b", "blox-c", "gray-d"), 1)
+    assert "(digest of 2026-12-20)" in text
+    assert "NEW since the last digest (2): blox-c, gray-d" in text
+    assert "named before and still not read (1): npg-b" in text
+    assert "read well again or no longer polled (1): cox-a" in text
+    # a name that read well again before it was told is not told
+    named = dark("npg-b", "blox-c", "gray-d")
+    text = two_days_untold([*named, *dark("gray-e")], named, 3)
+    assert "3 lists" in text
+    assert "NEW since the last digest (0): none" in text
+    assert "gray-e" not in text
+
+
+def test_a_digest_after_the_book_was_lost_is_a_comment_on_the_open_issue(rig: Rig) -> None:
+    digest_day(rig, dark("cox-a"), 0)
+    (rig.root / "v1" / ALERTS).unlink()
+    digest_day(rig, dark("cox-a", "blox-c"), 1)
+    assert len(rig.issues.issues) == 1
+    assert "NEW since the last digest (2): blox-c, cox-a" in rig.issues.comments[-1][1]
+
+
+def test_a_named_list_the_ledger_no_longer_knows_is_not_said_to_have_read_well(rig: Rig) -> None:
+    digest_day(rig, dark("cox-a"), 0)
+    digest_day(rig, [ListRead("cox-a", "cox", None)], 1)
+    assert rig.titles() == ["Live alert: source (v1)"]
+    assert rig.issues.comments == []
+
+
+def test_the_digest_does_not_say_a_list_with_no_good_read_on_record_had_a_day(rig: Rig) -> None:
+    digest_day(rig, [ListRead("cox-a", "cox", False, None, "error")], 0)
+    assert "over 24 hours, or have none on record" in str(rig.issues.issues[1]["body"])
 
 
 def test_the_digest_waits_for_the_run_to_settle_and_is_made_once_a_day(rig: Rig) -> None:
