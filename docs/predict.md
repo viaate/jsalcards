@@ -2552,6 +2552,49 @@ snow. Whether it sorts advisory days better was never computed.
 Neither change may be scored again on these days. A change that failed may come back only under a new
 registered rule, on live days from Jan 4, 2027 that no change was scored on.
 
+## Levels raised by a state's own record (Dec 23, 2026: tried, not served, the result of a registered test)
+
+**What was tried.** The share of schools that close on the same kind of alert day differs a lot from
+state to state, and our starting levels hardly do. The change learned a level for the state and for
+each district from the winters before, for advisory days and for storm-warning days, and used it
+only where it was higher than ours. An advisory could rise only on a day when at least 30% of the
+state's districts were under a snow alert. **It failed, so no chance changed.**
+
+**The set.** North Dakota's own school calendars, 2016-17 to 2025-26 without the pandemic months: the
+state sent them on request, and no model had read them. The labels were built and sealed by a lane
+that saw no chance, a reader from outside checked 57 days blind, and one fault found that way was
+repaired first (a "storm day" that stands alone in the state is mostly a day kept in reserve). The
+plan and its hash came before the one score. A second count from the plan's words gave every number
+of the rule again.
+
+**The rule, and its result**, over eight winters, each learned from the winters before it. A negative
+change in Brier score is better; intervals are 90%, by storm, and no storm counts for more than one
+day of the whole state.
+
+| Each kind of day alone | Advisory (5,875 district-days, 89 storms) | Storm warning (3,546 district-days, 44 storms) | Limit |
+|---|---|---|---|
+| Change in Brier | +0.00005, **out** | +0.0012, **out** | at most 0 |
+| Its upper end | +0.0001 | +0.0022 | at most +0.005 |
+| Winter storm warnings, blizzard warnings | does not apply | +0.0012 and +0.0013, **out** | at most 0 each |
+| Chances of 50% or more that were right | 2 of 19, too few to judge | 46.2% (upper end 55.6%) | upper end at least half |
+| Mean chance against the share that closed | 23.1% against 6.1%, **out** | 50.7% against 41.6% | at most 10 points over |
+
+Both kinds are out, so nothing ships, in North Dakota or in Ohio, which would have followed it.
+
+- **Why it failed.** By its own calendars North Dakota closes less often than we say, on both kinds of
+  day and in every winter, so there was nothing for a state's level to raise. Only single districts
+  rose, 30 advisory and 297 warning district-days, and those chances got slightly worse.
+- **It does not show that raising fails** in a state that closes more often than we say: that was
+  never put to the test here.
+- **The calendars may miss closings.** A school that never entered its lost days reads as open, so the
+  shares above lean low. About one district-day in five could not be judged and is left out.
+- **A level that may also fall was only reported, and it is no result.** It would have been better here
+  (-0.022 to -0.028 in Brier, by two ways to read its rules). It needs its own registered test, on
+  another state's calendars.
+
+No level may be scored again on North Dakota's snow-alert days. Its days under a cold warning alone
+were never read.
+
 ## The bus hour timing term (predict-next BUS-TIMING; off since TIMING-AUTO: the live switch's on arm)
 
 **Since Nov 4, 2026 no timing serves** (predict-next TIMING-AUTO, the owner's ruling: no timing
