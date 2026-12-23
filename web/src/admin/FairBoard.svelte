@@ -140,7 +140,6 @@
         {#if left.dark + left.part > 0}
           <p class="muted intro" data-testid={`competitor-fair-${set}-left`}>
             {accountFormat.fairLeftOut(left.dark, left.part)}
-            {left.dark > 0 ? copy.dark : ''}
           </p>
         {/if}
         <p class="muted intro" data-testid={`competitor-fair-${set}-changed`}>

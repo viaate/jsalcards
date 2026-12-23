@@ -165,7 +165,7 @@ def test_a_change_to_the_unread_lists_raises_the_reading() -> None:
     # A day scored before the change is held as it was until READING says to score it again.
     # With a new entry: raise fair.READING by one, then put both here.
     unread = (("tegna-", date(2026, 12, 17), date(2026, 12, 22)),)
-    assert fair.READING == 1
+    assert fair.READING == 2
     assert unread == fair.UNREAD_LISTS
 
 

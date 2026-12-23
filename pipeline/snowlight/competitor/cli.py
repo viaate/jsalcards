@@ -685,7 +685,7 @@ def fair_board(  # noqa: PLR0913, PLR0917 - the run's inputs, as the boards have
     try:
         kept = fair.held_days(held)
         final = days.final - days.gone
-        shown = {day: truth.last_shown(t) for day, t in days.timelines.items() if day in final}
+        shown = _shown_by_day(days)
         new = fair.days_from(
             found, days.timelines, shown, final, directory, zips, trialed.c_files, lists()
         )

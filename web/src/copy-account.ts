@@ -442,7 +442,6 @@ export const adminCopy = /* @__PURE__ */ deepFreeze({
         every: 'Every district, a quiet one read as open',
         board: 'As the boards below pick them',
       },
-      dark: 'Most lines taken down so far were of districts that had closed, so this board leans a little toward lower chances.',
       limits:
         'A district picked here that no list showed counts as open. If some of them closed with no list saying so, every side looks too high here, and most of all the side with the highest chances.',
       rule: 'This board moves no chance and no switch. The trial’s rule was locked before it and still reads days picked the old way.',
@@ -1018,7 +1017,7 @@ function fairStorms(closed: number, closing: number, each: number, need: number)
  * covered only some of the schools. */
 function fairLeftOut(dark: number, part: number): string {
   const rows = dark + part;
-  return `${format.number(rows)} more ${rows === 1 ? 'row is' : 'rows are'} left out, as what the district did is not known: its line was taken down during the day (${format.number(dark)}) or covered only some of its schools (${format.number(part)}).`;
+  return `${format.number(rows)} more ${rows === 1 ? 'row is' : 'rows are'} left out, as what the district did is not known: its line was taken down before 9:30 (${format.number(dark)}) or covered only some of its schools (${format.number(part)}).`;
 }
 
 /** How many of the fair board's days score the chance we show now. */

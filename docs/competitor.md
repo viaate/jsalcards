@@ -263,11 +263,9 @@ closing, a delay and a quiet day alike. What the district did is the boards' own
 differences: any district picked can be open, and it is open only when at most a tenth of its
 schools showed any status at any time that day, so one whose lines went dark is unknown, never open.
 A delay counts as not closed, and the delayed rows are counted beside it. An unknown one is no row.
-That is the one way the outcome still decides what is in: on Dec 14 to 17, 61 picked rows are out
-because the line was taken down during the day and 3 because it covered only some of the schools. By
-the last status still up at 9:30, 55 of the 61 had closed (81 of 104 on the rows without the trial).
-So the board leans a little toward lower chances. The key counts these rows (`left_out`), and the
-page says so.
+A line up at 9:30 that went dark later keeps its last status, so few rows are out this way: on Dec
+14 to 17, 6 picked rows because the line was taken back before 9:30, and 3 because it covered only
+some of the schools. The key counts these rows (`left_out`), and the page says so.
 
 The past lists must not be built again from this winter's lists: that would let this winter's
 closings pick the districts. A test holds the file to its digest, and a day is chosen only by lists
@@ -312,19 +310,16 @@ trial's rows, and Nov 10, the first day the host still listed, to Dec 17 for the
 
 | The trial's rows, by the choice | Rows | Closed | Brier, A | Brier, B | Brier, C |
 |---|---|---|---|---|---|
-| **Fair** | 481 | 35% | 0.261 | 0.312 | 0.238 |
-| Past lists alone | 410 | 36% | 0.268 | 0.330 | 0.236 |
-| Every district, a quiet one read as open | 4,382 | 20% | 0.160 | 0.204 | 0.173 |
-| As the present boards pick them | 889 | 79% | 0.592 | 0.227 | 0.338 |
+| **Fair** | 542 | 39% | 0.288 | 0.303 | 0.243 |
+| Past lists alone | 444 | 38% | 0.278 | 0.323 | 0.240 |
+| Every district, a quiet one read as open | 4,505 | 22% | 0.178 | 0.204 | 0.179 |
+| As the present boards pick them | 1,006 | 81% | 0.613 | 0.226 | 0.344 |
 
-By the fair choice A less B is -0.050 (-0.119 to +0.001), A less C +0.024 (-0.224 to +0.091) and B
-less C +0.074 (-0.105 to +0.187). **No side is shown to be better**: the rows rest on 4 storms with
-a closing, 2 of them with 3 or more closed district-days, all in one week. Without the trial (3,353
-rows, 5% closed) A scores 0.045 and B 0.100, a gap of -0.054 (-0.095 to -0.029); by the present
-choice of the same kind of rows it is A 0.395 and B 0.219.
-
-Where a line that goes dark after 9:30 is read as the last status it showed, and not left unknown,
-the fair choice has 542 rows: A 0.288, B 0.303, C 0.243 (A less C +0.044, -0.220 to +0.091).
+By the fair choice A less B is -0.015 (-0.118 to +0.057), A less C +0.044 (-0.220 to +0.091) and B
+less C +0.059 (-0.104 to +0.187). **No side is shown to be better**: the rows rest on 4 storms with
+a closing, 2 of them with 3 or more closed district-days, all in one week. Without the trial (3,614
+rows, 7% closed) A scores 0.056 and B 0.104, a gap of -0.048 (-0.092 to -0.019); by the present
+choice of the same kind of rows it is A 0.423 and B 0.226.
 
 **A here is the chance as it was shown then.** Its starting levels on alert days rose on Dec 22
 ("The levels of Dec 22", docs/predict.md) and no day has been scored since; the board counts the

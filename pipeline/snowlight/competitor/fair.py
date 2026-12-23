@@ -19,8 +19,7 @@ delay and an open day alike.
 district may read as open, not only a carried one, and one reads as open only when at most a tenth
 of its schools showed any status **at any time** that day, so a district whose lines went dark is
 unknown (or closed, where the truth keeps the last status), never open. An unknown one is no row,
-and most lines that went dark so far were closings, so the rows left out are counted and shown
-(``left_out``).
+so the rows left out are counted and shown (``left_out``).
 
 **Two more choices** are scored beside it as a check, and the present board's own on the same kind
 of rows: ``lists`` (the past lists alone), ``every`` (every district, a quiet one read as open) and
@@ -66,7 +65,7 @@ type Day = dict[str, Any]
 
 RULE: Final = 1
 """The choice's number: sums made by another are never read."""
-READING: Final = 1
+READING: Final = 2
 """How the day timelines are read (:func:`truth.last_shown`, :data:`UNREAD_LISTS`): raised when
 either changes, so every day the host still lists is scored again and the older ones stay."""
 CHOICES: Final = ("fair", "lists", "every", "board")

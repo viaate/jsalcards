@@ -151,7 +151,6 @@ describe('the fair board on the Competitor tab', () => {
     ).toContain('None of the 4 days here is from after that');
     const left = section.querySelector('[data-testid="competitor-fair-trial-left"]')?.textContent;
     expect(left).toContain(accountFormat.fairLeftOut(found.leftOut.trial.dark, 0));
-    expect(left).toContain(copy.dark);
     // Above the boards it is read against, which stand as they were.
     const headline = root.querySelector('[data-testid="competitor-headline"]');
     if (headline === null) throw new Error('no board');
@@ -178,7 +177,7 @@ describe('the fair board’s words', () => {
     );
     expect(accountFormat.fairStorms(1, 0, 3, 8)).toContain('Rests on 1 storm with a closing.');
     expect(accountFormat.fairLeftOut(61, 3)).toBe(
-      '64 more rows are left out, as what the district did is not known: its line was taken down during the day (61) or covered only some of its schools (3).',
+      '64 more rows are left out, as what the district did is not known: its line was taken down before 9:30 (61) or covered only some of its schools (3).',
     );
     expect(accountFormat.fairLeftOut(1, 0)).toContain('1 more row is left out');
     expect(accountFormat.fairChanged('2026-12-22', 1, 6)).toContain('1 of the 6 days here is ');
