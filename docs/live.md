@@ -721,6 +721,18 @@ successor, so one run follows the other all day (about 5 a day), like `predict.y
   school matches; TV lists cover the state. Flathead County's page and the Shasta sheet give no row
   a day and leave closings up for weeks. Santa Cruz's sheet has never been seen with a row, and
   Humboldt's rows are news posts.
+- **What a board says of other days.** A county's board lists every school every day, most of them
+  "Open", and may leave a row up for weeks. Such a row stands against a TV list's closing for its
+  own days alone: the day the row is for, or, where the board gives none, the days it may have
+  been put up on and those its words named then (`Derived.stand_days` in
+  `snowlight/live/resolve.py`). An "Open" on a board is for the day it was put up, also in the
+  evening, when a bare "Closed" would be for the next day: Flathead's page is set back to "Open"
+  at the end of a closed day, and until Dec 23, 2026 that took away the next day's closing. A row
+  that says its own day never stands against another, whatever its words. A TV list's row stands
+  as before.
+- **When these lists landed.** The rules of the five points above are in the live code, so
+  `live_version` moves once for all of them (the reader's and the matcher's parts do not): the
+  first run refuses the carry (`carry: none (key)`) and reads every stored derivation again.
 - **Commits.** Each upload's commit message is `live <prefix> pass <start> run <id> sweep <s>
   due <n> good <n> lit <n> state <bytes>`: counts only, the public record the soak report reads.
   A message names its own commit only: any other write of a live-read process (an alerts file,

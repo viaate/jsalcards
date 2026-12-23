@@ -39,6 +39,9 @@ ALDER, BIRCH, CEDAR = 20, 22, 24
 """Each SYNTHETIC district's first school (its second is the next index), and the private one."""
 
 
+type Answer = bytes | int | Mapping[str, bytes]
+
+
 @dataclass(frozen=True, slots=True)
 class Where:
     """The state a list is for: its FIPS code, one of its counties and its clock."""
@@ -119,8 +122,9 @@ class Lists:
         (found,) = [one for one in self.where.schools() if one.index == index]
         self.world.matcher.table[name] = accepted(direct=(found.record.id,), reason="context")
 
-    def read(self, source: str, when: str, answer: bytes | int) -> Outcome | None:
-        """One read of ``source``: its address answers with a body, or with a status alone."""
+    def read(self, source: str, when: str, answer: Answer) -> Outcome | None:
+        """One read of ``source``: its address answers with a body, or with a status alone (a
+        list in a page of another: a body for each path)."""
         now = self.where.at(when)
 
         def serve(request: httpx.Request) -> httpx.Response:
@@ -128,7 +132,8 @@ class Lists:
                 return httpx.Response(404)
             if isinstance(answer, int):
                 return httpx.Response(answer)
-            return httpx.Response(200, content=answer)
+            body = answer if isinstance(answer, bytes) else answer[request.url.path]
+            return httpx.Response(200, content=body)
 
         client = PoliteClient(
             httpx.Client(transport=httpx.MockTransport(serve), headers={"User-Agent": USER_AGENT}),
@@ -156,6 +161,11 @@ class Lists:
         )
         self._note(TV, outcome, now)
 
+    def tv_row(self, when: str, name: str, text: str) -> None:
+        """One read of that TV list with one row, under a name of its own."""
+        now = self.where.at(when)
+        self._note(TV, self.world.read(now, [row(name, text)], source=TV), now)
+
     def _note(self, source: str, outcome: Outcome, now: datetime) -> None:
         """After a read, as a pass does: its time, and every row's derivation kept (a row gone
         before it was ever derived says nothing)."""
@@ -163,7 +173,7 @@ class Lists:
             self.good[source] = now
         self.world.resolve()
 
-    def warm(self, when: str, bodies: Mapping[str, bytes]) -> None:
+    def warm(self, when: str, bodies: Mapping[str, Answer]) -> None:
         """Four days of reads before ``when``, every source with nothing for the days to come."""
         last = datetime.fromisoformat(when)
         for hours in (96, 72, 48, 36, 24, 12, 6, 1, 0):

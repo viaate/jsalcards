@@ -52,7 +52,8 @@ is recent). For each school and local day:
    own for the day (withheld, or dated by its posting time to another day) stands
    against its district's status when its words name another kind (``CONFLICT``):
    a school is never shown with its district's status while its own row says
-   something else.
+   something else. A board's row, which may be weeks old, stands for its own days alone
+   (:attr:`~snowlight.live.resolve.Derived.stand_days`).
 3. **A vanished row is kept through its day** while its source is held, unless
    the ``vanish_retracts`` flag is on, it is superseded (another row of its listing is
    present, or was seen later than it: the source no longer says it, so it gives no
@@ -323,18 +324,20 @@ def merge(  # noqa: PLR0912, PLR0915 - the steps of the module, in order
         for result in source.rows:
             listings[result.row.ident].append(result)
             if result.present and not result.superseded and held.get(source.source_id, False):
+                stand_days: Iterable[date | None] = result.derived.stand_days or (None,)
                 for target in result.derived.stands:
-                    standing[target.index].append(
+                    standing[target.index].extend(
                         Item(
                             "stand",
                             target.index,
                             target.nces_id,
-                            None,
+                            when,
                             None,
                             target.level,
                             source.source_id,
                             result,
                         )
+                        for when in stand_days
                     )
             for item in _items(result):
                 if item.verdict == "dissent":
@@ -486,7 +489,8 @@ def merge(  # noqa: PLR0912, PLR0915 - the steps of the module, in order
         if len({item.key() for item in top}) > 1:
             withheld[Withheld.CONFLICT.value] += 1
             continue
-        if _school_row_stands(top, said, standing.get(school, ())):
+        stands = [one for one in standing.get(school, ()) if one.day in (None, day)]
+        if _school_row_stands(top, said, stands):
             withheld[Withheld.CONFLICT.value] += 1
             counts["school_row_stands"] += 1
             continue

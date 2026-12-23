@@ -106,7 +106,10 @@ Besides statuses a row can give:
   (:mod:`snowlight.live.merge`) and is kept for S7. An open statement that cannot be
   dated so (posted at midday or in the evening with no day, or naming a day the exact
   reading does not cover) is never an open signal, but it still dissents
-  (``OPEN_UNDATED``): for the day a bare status posted then is for, or every day. An open
+  (``OPEN_UNDATED``): for the day a bare status posted then is for, or every day. A board
+  lists each school every day, and "Open" is what it shows when nothing was said: put up at
+  the end of a closed day it says nothing of the next, so a board's open statement that names
+  no day stands against the day it was put up and no other. An open
   statement from a row whose own words also say closed, delayed, remote or early dismissal
   (:func:`~snowlight.live.guards.names_a_status`: "Closed Wednesday. ANTC and Governors
   School report on time", "Open today, closed tomorrow"), or whose open words have a subject
@@ -125,7 +128,8 @@ Besides statuses a row can give:
   ``superseded``, ``ambiguous``, ``partial_program`` and ``conflict`` notes), says
   the day off is not for weather, or names a learning mode beside another status.
   A retraction dissents for every day, whatever day it names ("Closing rescinded
-  Monday evening", "Closings cancelled for Jan 15, 16 and 17"). A dissent never
+  Monday evening", "Closings cancelled for Jan 15, 16 and 17"). On a list whose rows say
+  the day they are for it dissents for that day alone. A dissent never
   lights; it stands against any status for its school and days.
 
 **Successors.** A row that replaced another row of the same listing in its source
@@ -660,6 +664,10 @@ class Derived:
     """The schools a present row names at school level and lights no claim of its own day for
     (withheld, or dated by its posting time): it stands against their district's
     different status (:mod:`snowlight.live.merge`)."""
+    stand_days: tuple[date, ...] = ()
+    """The days :attr:`stands` is for; empty: every day. A board leaves a row up for weeks, so
+    its row stands for the day it is for, or, saying none, for those it was put up on or
+    named then."""
     reach: tuple[str, ...] = ()
     """The districts (LEAIDs) of every school the matcher placed the row on and the guards
     kept, lit or not: what the list names, kept when the row is withheld (the automatic
@@ -708,8 +716,8 @@ class Derived:
 
     def to_json(self) -> dict[str, object]:
         """The stored form (codes, ids and times only; checked by :meth:`check_codes`).
-        ``details`` is written only when there are some, so every other row's stored form is
-        as it was before the field."""
+        ``details`` and ``stand_days`` are written only when there are some, so every other
+        row's stored form is as it was before the fields."""
         self.check_codes()
         stored: dict[str, object] = {
             "withheld": None if self.withheld is None else self.withheld.value,
@@ -732,6 +740,8 @@ class Derived:
             "stands": [[t.index, t.nces_id, t.level] for t in self.stands],
             "reach": list(self.reach),
         }
+        if self.stand_days:
+            stored["stand_days"] = [day.isoformat() for day in self.stand_days]
         if self.details:
             stored["details"] = list(self.details)
         if self.repeats:
@@ -778,6 +788,9 @@ class Derived:
             undated=undated,
             dated_by=_str(dated_by),
             stands=tuple(_target(item) for item in _list(body["stands"])),
+            stand_days=tuple(
+                date.fromisoformat(_str(day)) for day in _list(body.get("stand_days", []))
+            ),
             reach=tuple(_str(leaid) for leaid in _list(body["reach"])),
             details=tuple(_str(detail) for detail in _list(details)),
             repeats=tuple(_day_claim(item) for item in _list(body.get("repeats", []))),
@@ -1470,8 +1483,30 @@ class Resolver:
         own = tuple(target for target in named if target.level == "school")
         lights = derived.claims or derived.opens
         if own and set(derived.kinds) - {"dissent"} and (not lights or derived.undated):
-            return replace(derived, stands=own)
+            put_up = self._put_up(station, entry, seen, self._zones(own) or ())
+            return replace(derived, stands=own, stand_days=put_up)
         return derived
+
+    def _put_up(
+        self, station: Station, entry: LedgerRow, seen: SeenRow, zones: Sequence[str]
+    ) -> tuple[date, ...]:
+        """The days a board's row that lights none of them speaks for: its own when it says
+        one, else the local days it may have been put up on and those its words name then. None
+        for a row of any other list, which speaks for every day."""
+        own = _own_date(station, seen)
+        if own is not None:
+            return (own,)
+        if not _is_board(station):
+            return ()
+        known = entry.lo is not None and entry.hi - entry.lo <= self.rules.longest_interval
+        first = entry.lo if known and entry.lo is not None else entry.hi
+        days: set[date] = set()
+        for zone in zones:
+            for moment in (first, entry.hi):
+                reading = self._reading(seen, moment, zone, board=True)
+                days.add(moment.astimezone(_zone(zone)).date())
+                days.update(reading.days, (claim.day for claim in reading.claims))
+        return tuple(sorted(days))
 
     def _derive(  # noqa: PLR0911 - one return per step
         self, station: Station, entry: LedgerRow, seen: SeenRow
@@ -1527,7 +1562,8 @@ class Resolver:
             )
             if dated is not None:
                 return dated, base.targets
-            return self._undatable(seen, entry, base, zones, undatable), base.targets
+            held = self._undatable(station, seen, entry, base, zones=zones, reason=undatable)
+            return held, base.targets
         read = self._read(
             station, entry, seen=seen, base=base, zones=zones, times=times, stamped=stamped
         )
@@ -1761,24 +1797,44 @@ class Resolver:
                 return False
         return True
 
-    def _undatable(
+    def _undatable(  # noqa: PLR0913 - one row and why it is held
         self,
+        station: Station,
         seen: SeenRow,
         entry: LedgerRow,
         base: Derived,
+        *,
         zones: Sequence[str],
         reason: Withheld,
     ) -> Derived:
         """A row that cannot be dated lights nothing; when its words retract, deny or say
         open at its first sighting, or it names part of its district, it stands against
-        every day of its schools (a dissent needs no date: it only darkens)."""
-        readings = [self._reading(seen, entry.hi, zone) for zone in zones]
+        every day of its schools (a dissent needs no date: it only darkens), or the days of
+        :meth:`_against`."""
+        board = _is_board(station)
+        readings = [self._reading(seen, entry.hi, zone, board=board) for zone in zones]
         base = replace(base, kinds=_kinds(readings), undated=True)
         if base.voters or any(reading.verdict in {"dissent", "open"} for reading in readings):
             return replace(
-                base, withheld=reason, targets=(), voters=base.targets + base.voters, dissent=()
+                base,
+                withheld=reason,
+                targets=(),
+                voters=base.targets + base.voters,
+                dissent=self._against(station, seen, readings),
             )
         return replace(base, withheld=reason, targets=(), voters=())
+
+    def _against(
+        self, station: Station, seen: SeenRow, readings: Sequence[_Reading]
+    ) -> tuple[date, ...]:
+        """The days a row's words that cannot be kept stand against: its own day when it says
+        one; the day it was put up, for a board's "Open"; else every day (empty)."""
+        own = _own_date(station, seen)
+        if own is not None:
+            return (own,)
+        if _is_board(station) and all(reading.kinds == ("open",) for reading in readings):
+            return tuple(sorted({day for reading in readings for day in reading.days}))
+        return ()
 
     # --- reading -------------------------------------------------------------------------------
 
@@ -1796,8 +1852,9 @@ class Resolver:
         readings: list[_Reading] = []
         split = False
         own = _own_date(station, seen)
+        board = _is_board(station)
         for moment in times:
-            here = [self._reading(seen, moment, zone, own) for zone in zones]
+            here = [self._reading(seen, moment, zone, own, board=board) for zone in zones]
             if any(reading.sig() != here[0].sig() for reading in here[1:]):
                 split = True
             readings.extend(here)
@@ -1816,7 +1873,7 @@ class Resolver:
                 withheld=dissents[0].reason,
                 targets=(),
                 voters=base.targets + base.voters,
-                dissent=() if every else tuple(days),
+                dissent=(own,) if own is not None else () if every else tuple(days),
             )
         voters_dissent = self._voter_days(readings) if base.voters else None
         first = readings[0]
@@ -1837,7 +1894,10 @@ class Resolver:
             if any(reading.verdict == "open" for reading in readings):
                 # an open statement that cannot be kept still stands against every day
                 voters = base.targets + base.voters
-                return replace(base, withheld=withheld, targets=(), voters=voters, dissent=())
+                days_against = self._against(station, seen, readings)
+                return replace(
+                    base, withheld=withheld, targets=(), voters=voters, dissent=days_against
+                )
             return replace(base, withheld=withheld, targets=(), dissent=voters_dissent)
         lit = replace(
             base,
@@ -1862,10 +1922,17 @@ class Resolver:
         return tuple(sorted(days))
 
     def _reading(  # noqa: PLR0911 - one return per gate
-        self, seen: SeenRow, moment: datetime, zone: str, own: date | None = None
+        self,
+        seen: SeenRow,
+        moment: datetime,
+        zone: str,
+        own: date | None = None,
+        *,
+        board: bool = False,
     ) -> _Reading:
         """What a row's words say when posted at ``moment``. ``own`` is the day a board's row
-        date names: a status for that day alone may be posted any time before it."""
+        date names: a status for that day alone may be posted any time before it. ``board``:
+        the row is a board's, whose bare "Open" is for the day it was put up."""
         rules = self.rules
         parsed = self.reader(seen.text, posted_at=moment, tz=zone)
         local = moment.astimezone(_zone(zone)).date()
@@ -1900,7 +1967,7 @@ class Resolver:
             return _Reading("dissent", days=entry_days, reason=reason, notes=notes, kinds=dissent)
         if not entries:
             if says_open:
-                return self._open_reading(seen, moment, zone, parsed, notes)
+                return self._open_reading(seen, moment, zone, parsed, notes, board=board)
             return _Reading(
                 "withheld", reason=self._weak(parsed.confidence), notes=notes, kinds=named
             )
@@ -1941,15 +2008,22 @@ class Resolver:
             return Withheld.WEAK
         return Withheld.NOT_STATUS
 
-    def _open_reading(
-        self, seen: SeenRow, moment: datetime, zone: str, parsed: ParsedLike, notes: tuple[str, ...]
+    def _open_reading(  # noqa: PLR0913 - one reading of an open statement
+        self,
+        seen: SeenRow,
+        moment: datetime,
+        zone: str,
+        parsed: ParsedLike,
+        notes: tuple[str, ...],
+        *,
+        board: bool = False,
     ) -> _Reading:
         """An open statement's days: the days it names, or for an undated one the posting day,
         when the reader would give a bare status that day (overnight or morning).
 
         One that cannot be dated so is a dissent (``OPEN_UNDATED``), never an open signal:
-        for the days a bare status posted then is for, or every day when that names none
-        or the statement names a day the exact reading does not cover.
+        for the days a bare status posted then is for (a board's: the posting day), or every
+        day when that names none or the statement names a day the exact reading does not cover.
         """
         local = moment.astimezone(_zone(zone)).date()
         kinds = ("open",)
@@ -1966,7 +2040,7 @@ class Resolver:
         if bare_days != [local]:
             return _Reading(
                 "dissent",
-                days=tuple(bare_days),
+                days=(local,) if board else tuple(bare_days),
                 reason=Withheld.OPEN_UNDATED,
                 notes=notes,
                 kinds=kinds,
@@ -1989,7 +2063,7 @@ class Resolver:
             own = _own_date(station, seen)
             days = {claim.day for claim in first.claims} | set(first.days)
             return None if own is not None and days == {own} else Withheld.BOARD_DATE
-        if PLATFORM_TYPES.get(station.platform) not in BOARD_TYPES:
+        if not _is_board(station):
             return None
         stamp = entry.row_stamp
         fresh = (
@@ -2112,6 +2186,11 @@ def _own_date(station: Station, seen: SeenRow) -> date | None:
     """The day a row says it is for, on a list whose rows say one
     (:data:`~snowlight.live.provenance.BOARD_ROW_DATES`)."""
     return board_date(seen.row_date) if station.platform in BOARD_ROW_DATES else None
+
+
+def _is_board(station: Station) -> bool:
+    """Whether a station is a state's or a county's own status board."""
+    return PLATFORM_TYPES.get(station.platform) in BOARD_TYPES
 
 
 def _unknown_start(start: Start) -> Withheld:
