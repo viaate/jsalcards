@@ -176,16 +176,14 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-  pipeline:
-    name: pipeline
+  # The pipeline's checks run in jobs side by side: ruff and mypy (pipeline-checks), the tests in
+  # three parts (pipeline-tests), the timing tests on a machine of their own (pipeline-timing), and
+  # one last job, "pipeline", that is green only when every one of them passed and the coverage of
+  # all of them together holds.
+  pipeline-checks:
+    name: pipeline checks
     runs-on: ubuntu-24.04
-    # The suite has grown to 15 to 25 minutes, and slow runners vary by about a
-    # quarter: on Oct 27 two runs were cut at 25 minutes with no failure
-    # (pytest at 1458 s and 1468 s). The limit leaves room for that spread.
-    # By Nov 7 the serial suite took 38 minutes and one run was cut at 40 with
-    # pytest at 99% and no failure, so pytest now spreads the tests over every
-    # runner CPU (pytest-xdist) and the limit stays a backstop, not a budget.
-    timeout-minutes: 40
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: pipeline
@@ -208,15 +206,144 @@ jobs:
       - run: uv run ruff check
       - run: uv run ruff format --check
       - run: uv run mypy --strict snowlight tests
-      # Every test outside the timing tests that -k picks by name (the modules
-      # classify/test_classify_speed.py and match/test_match_perf.py, and any
-      # test whose own name ends in _speed), spread over every runner CPU.
-      - run: uv run pytest -n auto -k "not _perf and not _speed"
-      # Those timing tests, alone and one at a time so no other test shares
-      # their CPU. The -k above is this one negated, so the two steps run the
-      # whole suite; coverage adds to the step above and the total is held to
-      # fail_under here.
-      - run: uv run pytest -k "_perf or _speed" --cov-append
+
+  # Every test outside the timing tests, in three parts of about the same length (tests/predict,
+  # over a third of the whole, is cut in two by its files' first letters). The last part is
+  # everything the others leave, so a new test folder is always in one, and test_ci_workflow.py
+  # collects the parts and holds that every test file is in exactly one of them.
+  pipeline-tests:
+    name: pipeline tests (${{ matrix.part }})
+    runs-on: ubuntu-24.04
+    # As one job the suite took 22 to 26 minutes on most runners and up to 39 on the slowest
+    # seen, 1.7 times as long, and on Dec 22 two runs were cut at this limit of 40 minutes with no
+    # failure (one with only timing tests to go). A part should take 8 to 10 minutes on most
+    # runners and about 16 on the slowest: the limit is a backstop, not a budget. When a part
+    # nears 25 minutes, make a fourth.
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: predict-stations
+            tests: tests/predict/test_[a-f]*.py tests/stations
+          - part: predict-live
+            tests: tests/predict/test_[g-z]*.py tests/live
+          - part: rest
+            tests: tests --ignore=tests/predict --ignore=tests/stations --ignore=tests/live
+    defaults:
+      run:
+        working-directory: pipeline
+    env:
+      COVERAGE_FILE: .coverage.${{ matrix.part }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7 # v10.2.0
+        with:
+          python-version: "3.12"
+          working-directory: pipeline
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+
+      - run: uv sync --locked
+      # The timing tests that -k leaves out here are the modules classify/test_classify_speed.py,
+      # competitor/test_trial_perf.py, match/test_match_perf.py and predict/test_trial_dry_perf.py,
+      # and any test whose own name ends in _speed or _perf. The rest is spread over every runner
+      # CPU. No part can hold fail_under on its own: the last job holds the total to it.
+      - run: uv run pytest -n auto -k "not _perf and not _speed" --cov-fail-under=0 ${{ matrix.tests }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: pipeline-coverage-${{ matrix.part }}
+          path: pipeline/.coverage.${{ matrix.part }}
+          include-hidden-files: true
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 1
+
+  # The timing tests, alone on their machine and one at a time, so no other test shares their CPU.
+  # This -k is the parts' one negated and picks from the whole suite, so the parts and this job
+  # run every test once.
+  pipeline-timing:
+    name: pipeline timing
+    runs-on: ubuntu-24.04
+    # 3 to 4 minutes with the setup.
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: pipeline
+    env:
+      COVERAGE_FILE: .coverage.timing
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7 # v10.2.0
+        with:
+          python-version: "3.12"
+          working-directory: pipeline
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+
+      - run: uv sync --locked
+      - run: uv run pytest -k "_perf or _speed" --cov-fail-under=0
+      - uses: actions/upload-artifact@v7
+        with:
+          name: pipeline-coverage-timing
+          path: pipeline/.coverage.timing
+          include-hidden-files: true
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 1
+
+  # All of the pipeline passed: the one job to read, or to require, for it. It always runs, since
+  # GitHub counts a skipped required check as passed, and it fails unless every job above
+  # succeeded (one that failed, was cut at its limit, was cancelled or was skipped did not). Then
+  # it adds up the coverage of the parts and the timing tests, each named so a missing one is an
+  # error, and holds the total to fail_under. The coverage is kept for a day: to run a failed part
+  # again later than that, run all the jobs again.
+  pipeline:
+    name: pipeline
+    needs: [pipeline-checks, pipeline-tests, pipeline-timing]
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: pipeline
+    steps:
+      - name: every pipeline job passed
+        working-directory: .
+        env:
+          CHECKS: ${{ needs.pipeline-checks.result }}
+          TESTS: ${{ needs.pipeline-tests.result }}
+          TIMING: ${{ needs.pipeline-timing.result }}
+        run: |
+          echo "checks: $CHECKS, tests: $TESTS, timing: $TIMING"
+          [ "$CHECKS" = success ] && [ "$TESTS" = success ] && [ "$TIMING" = success ]
+
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7 # v10.2.0
+        with:
+          python-version: "3.12"
+          working-directory: pipeline
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+
+      - run: uv sync --locked
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: pipeline-coverage-*
+          path: pipeline
+          merge-multiple: true
+      - run: uv run coverage combine .coverage.predict-stations .coverage.predict-live .coverage.rest .coverage.timing
+      # Exits 2 under fail_under (pyproject.toml), which is on the total.
+      - run: uv run coverage report
 
   # The storm drill (docs/predict.md, "The storm drill"): one scripted storm through the real
   # loop and pass, hour by hour, and the storm-size night's 37% worst-case world. It serves

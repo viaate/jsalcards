@@ -6,9 +6,15 @@ dependencies change. These tests resolve paths the way each action does and
 fail locally instead.
 """
 
+import itertools
 import json
+import os
 import re
 import shlex
+import subprocess
+import sys
+import tomllib
+from collections import Counter
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -124,18 +130,195 @@ def test_e2e_jobs_leave_room_for_a_slow_setup(jobs: dict[str, Mapping]) -> None:
     assert timeout >= 25
 
 
-def test_pipeline_job_runs_every_required_check(jobs: dict[str, Mapping]) -> None:
-    pipeline = jobs["pipeline"]
-    assert _run_directory(pipeline) == "pipeline"
-    assert _commands(pipeline, "pipeline") == [
+def _parts(jobs: dict[str, Mapping]) -> dict[str, str]:
+    """Each part of the pipeline's tests, with the pytest arguments that name its files."""
+    strategy = _mapping(jobs["pipeline-tests"].get("strategy"), "the parts' strategy")
+    # One part's failure never cancels the others: a run shows every failure.
+    assert strategy.get("fail-fast") is False
+    matrix = _mapping(strategy.get("matrix"), "the parts' matrix")
+    assert set(matrix) == {"include"}
+    include = matrix["include"]
+    assert isinstance(include, list)
+    rows = [_mapping(row, "a part") for row in include]
+    parts = {str(row["part"]): str(row["tests"]) for row in rows}
+    assert len(parts) == len(rows), "two parts share a name"
+    return parts
+
+
+def test_pipeline_jobs_run_every_required_check(jobs: dict[str, Mapping]) -> None:
+    ran = [name for name in jobs if name.split("-")[0] == "pipeline"]
+    assert ran == ["pipeline-checks", "pipeline-tests", "pipeline-timing", "pipeline"]
+    for name in ran:
+        assert _run_directory(jobs[name]) == "pipeline"
+        assert any(job == name for job, _, _ in _steps_using(jobs, "astral-sh/setup-uv"))
+        assert "continue-on-error" not in jobs[name]
+        for step in _steps(jobs[name], name):
+            assert "continue-on-error" not in step
+            # Nothing is left out of a green job.
+            assert "if" not in step
+    assert _commands(jobs["pipeline-checks"], "pipeline-checks") == [
         "uv sync --locked",
         "uv run ruff check",
         "uv run ruff format --check",
         "uv run mypy --strict snowlight tests",
-        'uv run pytest -n auto -k "not _perf and not _speed"',
-        'uv run pytest -k "_perf or _speed" --cov-append',
     ]
-    assert any(name == "pipeline" for name, _, _ in _steps_using(jobs, "astral-sh/setup-uv"))
+    # The two -k expressions are each other's negation, so a test of a file both jobs collect
+    # runs in exactly one of them.
+    assert _commands(jobs["pipeline-tests"], "pipeline-tests") == [
+        "uv sync --locked",
+        'uv run pytest -n auto -k "not _perf and not _speed" --cov-fail-under=0 '
+        "${{ matrix.tests }}",
+    ]
+    assert _commands(jobs["pipeline-timing"], "pipeline-timing") == [
+        "uv sync --locked",
+        'uv run pytest -k "_perf or _speed" --cov-fail-under=0',
+    ]
+
+
+# A pytest plugin that notes each test file pytest collects and does not import it, so the whole
+# suite is listed in seconds and by pytest's own rules (testpaths, --ignore, file names). It notes
+# a file when pytest asks for its tests: pytest also makes a node for each file beside a folder
+# that an argument names, and never asks those.
+LIST_FILES = """
+import os
+from pathlib import Path
+
+import pytest
+
+
+class Listed(pytest.File):
+    def collect(self):
+        with Path(os.environ["LISTED_FILES"]).open("a", encoding="utf-8") as out:
+            print(self.path, file=out)
+        return []
+
+
+@pytest.hookimpl(tryfirst=True)
+def pytest_pycollect_makemodule(module_path, parent):
+    return Listed.from_parent(parent, path=module_path)
+"""
+
+
+LIST_ONLY = shlex.split("--collect-only -q -n 0 --no-cov -p no:cacheprovider -p list_files")
+
+
+def _shell_words(arguments: str) -> list[str]:
+    """What the runner's shell makes of a command's arguments, in the pipeline folder: a part may
+    name its files by a pattern."""
+    run = subprocess.run(  # noqa: S603 - the workflow's own words
+        ["/usr/bin/bash", "-c", f"printf '%s\\n' {arguments}"],
+        cwd=REPO_ROOT / "pipeline",
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return run.stdout.splitlines()
+
+
+def _files_collected(arguments: list[str], temp: Path) -> list[Path]:
+    """The test files that pytest collects for a job's arguments, in the pipeline folder."""
+    (temp / "list_files.py").write_text(LIST_FILES, encoding="utf-8")
+    listed = temp / "listed.txt"
+    listed.write_text("", encoding="utf-8")
+    run = subprocess.run(  # noqa: S603 - this suite's own pytest, on the workflow's own arguments
+        [sys.executable, "-m", "pytest", *arguments, *LIST_ONLY],
+        cwd=REPO_ROOT / "pipeline",
+        env={**os.environ, "PYTHONPATH": str(temp), "LISTED_FILES": str(listed)},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert run.returncode == pytest.ExitCode.NO_TESTS_COLLECTED, run.stdout + run.stderr
+    return [Path(line) for line in listed.read_text(encoding="utf-8").splitlines()]
+
+
+def test_the_pipeline_parts_hold_every_test_file_once(
+    jobs: dict[str, Mapping], tmp_path: Path
+) -> None:
+    """The parts' jobs collect the whole suite between them, and no file twice: a new test folder
+    that no part names is in the part that takes the rest; one named by a part and not left out of
+    the rest, or left out of the rest and named by no part, fails here."""
+    (command,) = [c for c in _commands(jobs["pipeline-tests"], "pipeline-tests") if "pytest" in c]
+    collected: Counter[Path] = Counter()
+    for part, tests in _parts(jobs).items():
+        argv = _shell_words(command.replace("${{ matrix.tests }}", tests))
+        assert argv[:3] == ["uv", "run", "pytest"]
+        files = _files_collected(argv[3:], tmp_path)
+        assert files, f"the part {part!r} has no tests"
+        collected.update(files)
+    twice = sorted(str(path) for path, times in collected.items() if times > 1)
+    assert not twice, f"in more than one part: {twice}"
+    # The whole suite as a plain "uv run pytest" collects it, and as the folders hold it.
+    whole = set(_files_collected([], tmp_path))
+    assert whole == set((REPO_ROOT / "pipeline" / "tests").rglob("test_*.py"))
+    missed = sorted(str(path) for path in whole - set(collected))
+    assert not missed, f"in no part: {missed}"
+    assert set(collected) == whole
+
+
+def test_pipeline_is_green_only_when_every_part_passed(jobs: dict[str, Mapping]) -> None:
+    last = jobs["pipeline"]
+    # A branch rule may ask for a check of this name: it means that all of the pipeline passed.
+    assert last.get("name") == "pipeline"
+    needs = last.get("needs")
+    assert needs == ["pipeline-checks", "pipeline-tests", "pipeline-timing"]
+    # It runs whatever became of the others: a skipped check counts as passed.
+    assert last.get("if") == "${{ always() }}"
+    gate = _steps(last, "pipeline")[0]
+    # Before the checkout there is no pipeline folder to run in.
+    assert gate.get("working-directory") == "."
+    read = _mapping(gate.get("env"), "the results the last job reads")
+    assert sorted(map(str, read.values())) == sorted(f"${{{{ needs.{n}.result }}}}" for n in needs)
+    script = gate.get("run")
+    assert isinstance(script, str)
+    results = ("success", "failure", "cancelled", "skipped", "")
+    for outcome in itertools.product(results, repeat=len(read)):
+        run = subprocess.run(  # noqa: S603 - the workflow's own script, as the runner starts it
+            ["/usr/bin/bash", "-e", "-c", script],
+            env=dict(zip(read, outcome, strict=True)),
+            capture_output=True,
+            check=False,
+        )
+        assert (run.returncode == 0) == (set(outcome) == {"success"}), outcome
+
+
+def test_pipeline_holds_the_coverage_of_every_part_to_the_limit(jobs: dict[str, Mapping]) -> None:
+    kept = {}
+    for name, job, step in _steps_using(jobs, "actions/upload-artifact"):
+        if name.startswith("pipeline"):
+            inputs = _inputs(step)
+            # A part without its coverage fails, and the file is kept as short as GitHub allows.
+            assert inputs.get("if-no-files-found") == "error"
+            assert inputs.get("include-hidden-files") is True
+            assert inputs.get("retention-days") == 1
+            data = _mapping(job.get("env"), f"the environment of {name}").get("COVERAGE_FILE")
+            assert inputs.get("path") == f"pipeline/{data}"
+            kept[str(inputs.get("name"))] = str(data)
+    part = "${{ matrix.part }}"
+    assert kept == {
+        f"pipeline-coverage-{part}": f".coverage.{part}",
+        "pipeline-coverage-timing": ".coverage.timing",
+    }
+    (download,) = [
+        _inputs(step)
+        for name, _, step in _steps_using(jobs, "actions/download-artifact")
+        if name == "pipeline"
+    ]
+    assert download == {
+        "pattern": "pipeline-coverage-*",
+        "path": "pipeline",
+        "merge-multiple": True,
+    }
+    # Every file by its name: coverage stops on one that is missing, where a bare
+    # "coverage combine" adds up whatever is there.
+    files = [f".coverage.{name}" for name in [*_parts(jobs), "timing"]]
+    assert _commands(jobs["pipeline"], "pipeline")[1:] == [
+        "uv sync --locked",
+        f"uv run coverage combine {' '.join(files)}",
+        "uv run coverage report",
+    ]
+    settings = tomllib.loads((REPO_ROOT / "pipeline" / "pyproject.toml").read_text("utf-8"))
+    assert settings["tool"]["coverage"]["report"]["fail_under"] >= 90
 
 
 def test_every_action_is_pinned(jobs: dict[str, Mapping]) -> None:
