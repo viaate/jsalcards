@@ -196,9 +196,10 @@ jobs:
     # then three groups, the last two on one simulator, built for testing unsigned once by
     # the first. The number of tests the groups ran together is held to
     # ios/tools/ui-test-count.txt. Also a standard runner, free for this public repository.
-    # The limit is the three groups' own and what comes before them.
+    # The limit is the three groups' own, 48 minutes, and what comes before them, some 2, with room
+    # for a slow machine, so that a group that hangs is ended by its own limit and the log says which.
     runs-on: macos-26
-    timeout-minutes: 50
+    timeout-minutes: 53
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
       SIM_OS_PREFIX: "iOS 26."
@@ -319,7 +320,7 @@ jobs:
   duo:
     name: duo (xcode-27, may fail)
     # The iPhone Duo's tour (tools/duo.sh), closed, on the newer image with its default
-    # Xcode and an iOS 27 runtime that makes the Duo, from a Debug build alone, given 1000
+    # Xcode and an iOS 27 runtime that makes the Duo, from a Debug build alone, given 1100
     # seconds of its own (M3 cut (3): moved here out of the job above), and after it that job's
     # core tests on Apple's Foundation. Also a standard runner, free for this public repository,
     # and allowed to fail as the job above is.
