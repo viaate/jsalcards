@@ -114,8 +114,14 @@ BOARD_ROW_DISTRICTS: Final[Mapping[str, str]] = {
     "scdoe": "leaid",
 }
 """For each board platform whose rows say which district they are about, the row field that
-holds its NCES id. No school outside that district lights by the row, and a row for one of the
-district's schools (its ``all_schools`` is false) never lights the district."""
+holds its NCES id. No school outside that district lights by the row, a row for one of the
+district's schools (its ``all_schools`` is false) never lights the district, and a row whose
+district the adapter does not know lights nothing."""
+
+NO_REMOTE_WORD: Final = frozenset({"alsde"})
+"""State boards whose list has no type for a day of learning at home: a system that has one
+reports it as "Closed" and may say so in a comment. Its "Closed" says nothing against another
+list's word that the school learns from home (:mod:`snowlight.live.merge`)."""
 
 WHOLE_LISTS: Final = frozenset({"alsde", "gohsep", "scdoe"})
 """Platforms whose every good read is the whole record of the days it covers, today among them:

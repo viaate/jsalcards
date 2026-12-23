@@ -21,11 +21,11 @@ spec 7.4):
    station's states; a district row that names part of its district lights none of
    its schools and stands against their statuses; a public school matched by its
    name alone with nothing to anchor it is withheld (``UNANCHORED``). A row whose board
-   says which district it is about lights no school outside that district, and the district
-   never by a row for one of its schools (``REJECTED_MATCH``, queued for review; South
-   Carolina's reports hold the state's district code, Louisiana's the parish's, Alabama's its
-   school system's name). G8: a row reaching 150 schools or
-   more needs an ``alias`` or ``name`` match at 0.95.
+   says which district it is about lights no school outside that district, the district never by
+   a row for one of its schools, and nothing at all where the adapter does not know the
+   district (``REJECTED_MATCH``, queued for review; South Carolina's reports hold the state's
+   district code, Louisiana's the parish's, Alabama's its school system's name). G8: a row
+   reaching 150 schools or more needs an ``alias`` or ``name`` match at 0.95.
 4. **Zones.** Every school must have a known zone (``ZONE_UNKNOWN``).
 5. **Interval dating** (spec 7.2, D1). A row stamp within 36 hours before the first
    sighting is the one posting time read (on a board that also says the day each row is
@@ -230,9 +230,11 @@ from snowlight.live.guards import (
 from snowlight.live.ledger import Darkens, Ledger, LedgerRow, SeenRow, Start
 from snowlight.live.provenance import (
     BOARD_ROW_DATES,
+    BOARD_ROW_DISTRICTS,
     BOARD_TYPES,
     DAY_LISTS,
     MORNING_LISTS,
+    NO_REMOTE_WORD,
     PLATFORM_TYPES,
     WHOLE_LISTS,
     SourceType,
@@ -547,6 +549,11 @@ class CommittedMatch:
 
     :attr:`version` names whether a gazetteer is used and digests its data, so a
     derivation made with another gazetteer (or none) is never reused.
+
+    A row whose board says which district it is about, and which matches nothing in the
+    station's counties, is matched again in its whole state: Alabama's list is registered for
+    the counties of the systems seen on it so far, and any of the state's may report. The
+    district holds it to its own schools (:meth:`Resolver.targets`).
     """
 
     matcher: Matcher = field(repr=False)
@@ -556,6 +563,9 @@ class CommittedMatch:
     def __call__(self, station: Station, row: SeenRow) -> Outcome:
         query = Query(station_context(station), row.name, row.section)
         outcome = match_one(self.matcher, query)
+        if row.leaid and not outcome.accepted and query.context.counties is not None:
+            query = replace(query, context=replace(query.context, counties=None))
+            outcome = match_one(self.matcher, query)
         if self.gazetteer is None or not outcome.accepted or not row.places:
             return outcome
         verdict = self.gazetteer.verdict(row.places, outcome.targets, query.context.states)
@@ -1053,6 +1063,9 @@ class Resolved:
     """Whether its list still shows a day's rows that morning
     (:data:`~snowlight.live.provenance.MORNING_LISTS`): a row last seen before it ended was
     taken back."""
+    no_remote_word: bool = False
+    """Whether its list has no type for a day of learning at home
+    (:data:`~snowlight.live.provenance.NO_REMOTE_WORD`): its "Closed" may be one."""
 
 
 # --- reading one row ---------------------------------------------------------------------------
@@ -1235,6 +1248,7 @@ class Resolver:
             whole=station.platform in WHOLE_LISTS,
             day_by_day=station.platform in DAY_LISTS,
             holds_mornings=station.platform in MORNING_LISTS,
+            no_remote_word=station.platform in NO_REMOTE_WORD,
         )
 
     def _refused(self, station: Station) -> Derived | None:
@@ -1621,8 +1635,10 @@ class Resolver:
         section = seen.section or ""
         if record.state not in station.states:
             return Withheld.OUT_OF_STATE
-        if (seen.leaid and record.district_id != seen.leaid) or (
-            seen.one_school and level == "district"
+        if station.platform in BOARD_ROW_DISTRICTS and (
+            not seen.leaid
+            or record.district_id != seen.leaid
+            or (seen.one_school and level == "district")
         ):
             return Withheld.REJECTED_MATCH
         if (record.public and PRIVATE_SECTION.search(section)) or (

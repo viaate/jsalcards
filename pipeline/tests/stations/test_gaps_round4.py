@@ -102,7 +102,7 @@ def test_synthetic_a_grid_with_no_data_row_is_empty() -> None:
 def test_synthetic_a_report_that_names_no_school_is_not_one_for_its_system() -> None:
     row = _synthetic_row("1/21/2025", "SYNTHETIC County", "", "Closed", "")
     [found] = alsde.parse(_synthetic_grid(row)).rows
-    assert found.name == "SYNTHETIC County"
+    assert (found.name, found.status) == ("SYNTHETIC County", alsde.NO_SCHOOL)
     assert found.extra == {
         "system": "SYNTHETIC County",
         "leaid": None,

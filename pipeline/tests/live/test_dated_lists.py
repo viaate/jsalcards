@@ -887,6 +887,108 @@ def test_alabamas_report_that_names_no_school_lights_nothing(tmp_path: Path) -> 
     assert lists.held_back(GRID.source) == [Withheld.REJECTED_MATCH.value]
 
 
+def test_alabamas_report_cut_to_an_empty_cell_goes_dark_and_one_filled_in_lights(
+    tmp_path: Path,
+) -> None:
+    # "All Schools" and an empty cell are two reports, though the rest of the two is the same.
+    lists = alabama(tmp_path)
+    for when in ("2027-01-11 18:10", "2027-01-12 05:10"):
+        rows = [report(Said()), report(Said(district="Birch"), schools="")]
+        lists.read(GRID.source, when, grid(*rows, *others()))
+        assert lists.lit(when) == both(ALDER, TUESDAY, "CLOSED")
+    rows = [report(Said(), schools=""), report(Said(district="Birch"))]
+    lists.read(GRID.source, "2027-01-12 05:40", grid(*rows, *others()))
+    assert lists.lit("2027-01-12 05:41") == both(BIRCH, TUESDAY, "CLOSED")
+
+
+@pytest.mark.parametrize("schools", ["All Schools", "SYNTHETIC Alder High"])
+def test_a_report_of_a_system_the_table_does_not_know_lights_nothing(
+    tmp_path: Path, schools: str
+) -> None:
+    # Its name matches a district (or a school of it), but no code holds the row to that one.
+    lists = alabama(tmp_path)
+    lists.district("SYNTHETIC Alder")
+    lists.school("SYNTHETIC Alder High (SYNTHETIC Alder)", ALDER + 1)
+    unknown = report(Said(), schools=schools).replace("SYNTHETIC Alder County", "SYNTHETIC Alder")
+    for when in ("2027-01-11 18:10", "2027-01-12 05:40"):
+        lists.read(GRID.source, when, grid(unknown))
+        assert lists.lit(when) == {}
+    assert lists.held_back(GRID.source) == [Withheld.REJECTED_MATCH.value]
+    (state,) = [one for one in lists.world.resolve() if one.source_id == GRID.source]
+    assert len(state.unmatched) == 1  # it waits in the private queue
+
+
+# Alabama has no type for a day of learning at home: a system reports one as "Closed".
+
+TV_REMOTE = "Closed Tuesday - eLearning day"
+
+
+@pytest.mark.parametrize(
+    ("tv_at", "state_at"),
+    [
+        ("2027-01-11 18:20", "2027-01-11 18:20"),
+        ("2027-01-11 18:20", "2027-01-11 20:10"),  # the state's word is the later one
+        ("2027-01-11 20:10", "2027-01-11 18:20"),
+    ],
+)
+@pytest.mark.parametrize("comment", ["eLearning day", ""])
+def test_alabamas_closed_never_takes_a_tv_lists_elearning_day_away(
+    tmp_path: Path, tv_at: str, state_at: str, comment: str
+) -> None:
+    lists = alabama(tmp_path)
+    said = Said(posted=f"{state_at[:-1]}1")
+    for number in range(8):
+        when = f"{local('2027-01-11 18:20') + timedelta(minutes=30 * number):%Y-%m-%d %H:%M}"
+        minutes = local(when)
+        lists.tv(when, **({"alder": TV_REMOTE} if minutes >= local(tv_at) else {}))
+        rows = [report(said, comment=comment)] if minutes >= local(state_at) else []
+        lists.read(GRID.source, when, grid(*rows, *others()))
+    merged = lists.shows("2027-01-11 21:51")
+    assert lists.lit("2027-01-11 21:51") == both(ALDER, TUESDAY, "REMOTE")
+    assert merged.withheld.get("conflict", 0) == 0
+
+
+def test_alabamas_closed_stands_alone_and_beside_a_tv_lists_closed(tmp_path: Path) -> None:
+    lists = alabama(tmp_path)
+    rows = [
+        report(Said(), comment="eLearning day"),
+        report(Said(district="Birch"), comment="eLearning day"),
+    ]
+    for when in ("2027-01-11 18:20", "2027-01-12 05:40"):
+        lists.tv(when, alder="Closed Tuesday")
+        lists.read(GRID.source, when, grid(*rows, *others()))
+        shown = both(ALDER, TUESDAY, "CLOSED") | both(BIRCH, TUESDAY, "CLOSED")
+        assert lists.lit(when) == shown
+
+
+def test_alabamas_closed_after_a_tv_lists_newer_word_stands_as_before(tmp_path: Path) -> None:
+    # The TV list changed its own eLearning day to a delay before the state said "Closed": the
+    # state's word is the last one. And one gone from the TV list no longer speaks for it.
+    lists = alabama(tmp_path)
+    lists.tv("2027-01-11 18:20", alder=TV_REMOTE, birch=TV_REMOTE)
+    lists.tv("2027-01-11 18:50", alder="2 Hour Delay Tuesday", birch=TV_REMOTE)
+    lists.tv("2027-01-12 05:10", alder="2 Hour Delay Tuesday")
+    rows = [report(Said(posted="2027-01-12 05:20")), report(Said(district="Birch"))]
+    lists.read(GRID.source, "2027-01-12 05:10", grid(*others()))
+    lists.read(GRID.source, "2027-01-12 05:40", grid(*rows, *others()))
+    shown = both(ALDER, TUESDAY, "CLOSED") | both(BIRCH, TUESDAY, "CLOSED")
+    assert lists.lit("2027-01-12 05:41") == shown
+
+
+@pytest.mark.parametrize("shape", [WDEL, FEED, TABLE], ids=lambda one: one.source)
+def test_a_closed_of_a_list_with_a_word_for_elearning_is_still_another_word(
+    tmp_path: Path, shape: Shape
+) -> None:
+    lists = shape.lists(tmp_path)
+    lists.warm("2027-01-11 18:00", {shape.source: shape.body(local("2027-01-11 18:00"), ())})
+    lists.tv("2027-01-11 18:30", alder=TV_REMOTE)
+    said = Said(posted="2027-01-11 18:20")
+    lists.read(shape.source, "2027-01-11 18:30", shape.body(local("2027-01-11 18:30"), [said]))
+    merged = lists.shows("2027-01-11 18:31")
+    assert merged.closings == ()
+    assert merged.withheld["conflict"] == 2
+
+
 def test_alabamas_report_gone_or_cut_to_some_schools_was_taken_back(tmp_path: Path) -> None:
     lists = alabama(tmp_path)
     lists.school("SYNTHETIC Alder High (SYNTHETIC Alder County)", ALDER + 1)

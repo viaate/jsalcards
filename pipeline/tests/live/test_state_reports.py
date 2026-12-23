@@ -57,6 +57,13 @@ ONE, TWO = 0, 1
 BOTH = {(ONE, TUESDAY): "CLOSED", (TWO, TUESDAY): "CLOSED"}
 
 
+@pytest.fixture(autouse=True)
+def _nces(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The state's code 9901 is the SYNTHETIC Alpha district's; it knows no other."""
+    agency = scdoe.Agency("2000001", ALPHA_DISTRICT)
+    monkeypatch.setattr(scdoe, "DISTRICTS", {"9901": agency})
+
+
 def _matcher() -> StubMatcher:
     found = default_matcher()
     found.table[f"{ALPHA_SCHOOL} ({ALPHA_DISTRICT})"] = accepted(
@@ -139,12 +146,16 @@ def alpha(  # noqa: PLR0913 - the fields a test sets
     schools: Sequence[str] = (),
     review: str = "submitted",
     name: str = ALPHA_DISTRICT,
+    code: str = "",
 ) -> dict[str, Any]:
-    """A SYNTHETIC report of the Alpha district made at ``reported`` (UTC): for its four
-    schools, or for the ``schools`` named."""
+    """A SYNTHETIC report of the Alpha district (or of ``name``, under a code no table knows)
+    made at ``reported`` (UTC): for its four schools, or for the ``schools`` named."""
     made = at(reported).isoformat()
     return {
-        "district": {"districtCode": "9901", "districtName": name},
+        "district": {
+            "districtCode": code or ("9901" if name == ALPHA_DISTRICT else "9902"),
+            "districtName": name,
+        },
         "closureDate": day,
         "type": {"code": kind, "label": kind},
         "reason": {"code": reason[0], "label": reason[1]},
@@ -244,7 +255,9 @@ def test_a_second_closing_days_after_the_first_is_not_taken_for_its_rewording() 
     }
 
 
-def test_a_closing_of_many_days_reported_at_once_lights_each_as_it_comes_into_view() -> None:
+def test_a_closing_of_many_days_reported_at_once_lights_each_as_it_comes_into_view(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     # A hurricane's week in six districts, reported on Monday morning for Tuesday to Friday. The
     # list shows today and tomorrow, so Friday's reports are first seen on Thursday at midnight
     # in the East, days after they were made and as Wednesday's leave the list: no rewording of
@@ -255,6 +268,11 @@ def test_a_closing_of_many_days_reported_at_once_lights_each_as_it_comes_into_vi
         for number, district in enumerate(districts)
         for school in district_schools(district, 1, 20 + number)
     ]
+    codes = {
+        f"991{number}": scdoe.Agency(district, f"SYNTHETIC District {number}")
+        for number, district in enumerate(districts)
+    }
+    monkeypatch.setattr(scdoe, "DISTRICTS", codes)
     state = State()
     state.world.dir = directory(extra)
     for number, found in enumerate(extra):
@@ -263,7 +281,7 @@ def test_a_closing_of_many_days_reported_at_once_lights_each_as_it_comes_into_vi
     made = "2027-01-11 15:00"
     days = [TUESDAY, WEDNESDAY, "2027-01-14", "2027-01-15"]
     week = {
-        day: [alpha(made, day=day, name=f"SYNTHETIC District {n}") for n in range(6)]
+        day: [alpha(made, day=day, name=known.name, code=code) for code, known in codes.items()]
         for day in days
     }
     state.reads("2027-01-11 15:10", *week[TUESDAY])
@@ -372,14 +390,6 @@ def test_no_reason_but_the_weather_ones_lights(reason: str, kind: str) -> None:
     assert state.shows("2027-01-11 23:11").closings == ()
 
 
-@pytest.fixture
-def _nces(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The state's code 9901 is the SYNTHETIC Alpha district's."""
-    agency = scdoe.Agency("2000001", ALPHA_DISTRICT)
-    monkeypatch.setattr(scdoe, "DISTRICTS", {"9901": agency})
-
-
-@pytest.mark.usefixtures("_nces")
 def test_a_row_lights_no_school_outside_the_district_of_its_code() -> None:
     # Whatever its name matches: a namesake elsewhere, the district itself for one of its
     # schools, another district for the whole one. Each waits in the private queue.
@@ -407,6 +417,16 @@ def test_a_row_lights_no_school_outside_the_district_of_its_code() -> None:
     other.warm()
     other.reads("2027-01-11 23:10", alpha("2027-01-11 23:06"))
     assert lit(other.shows("2027-01-11 23:11")) == {(ONE, TUESDAY): "CLOSED"}
+
+
+@pytest.mark.parametrize("schools", [(), (ALPHA_SCHOOL,)])
+def test_a_report_of_a_district_code_not_known_lights_nothing(schools: tuple[str, ...]) -> None:
+    # The state's name for the district matches, but nothing holds the row to that one.
+    state = State()
+    state.warm()
+    state.reads("2027-01-11 23:10", alpha("2027-01-11 23:06", schools=schools, code="9903"))
+    assert reasons(state) == {Withheld.REJECTED_MATCH.value}
+    assert state.shows("2027-01-11 23:11").closings == ()
 
 
 def test_a_report_under_an_unknown_review_lights_nothing_and_darkens_nothing() -> None:

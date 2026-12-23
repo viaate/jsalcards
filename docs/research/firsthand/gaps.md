@@ -342,8 +342,9 @@ bodies with the real adapters, status reader, matcher, directory (built 2026-12-
 | Alabama's list, 2025-01-21 17:26 UTC, 180 rows | 11:30 AM | 33 of the 34 weather district-days for Jan 21 and 22, none that is not on the list; the other is a charter's, whose schools light by their own rows only |
 | Louisiana's table, 2026-09-27 (12 closings of June and September 1) | the same time; June 17, 6:20 PM | none; 11 of its 12 parishes' closings, each on its own day (the twelfth is of September) |
 
-All 64 parishes and all 98 Alabama systems seen on the list find their own district and no other. Ten of Alabama's other
-systems (of 154 in the directory) match nothing, being outside the counties the station is registered for.
+All 64 parishes and all 154 of Alabama's systems find their own district and no other. Ten of these stand outside the
+counties the station is registered for (none has been seen on the list), so they are looked for in the whole state, as a
+row that names its district may be: their 109 schools, written as the list writes a school, each find themselves.
 
 
 ## Critics' second round (s4, 2026-10-13 evening)

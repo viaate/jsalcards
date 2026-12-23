@@ -652,7 +652,8 @@ successor, so one run follows the other all day (about 5 a day), like `predict.y
   - A report for a whole district lights the district's schools, less its charters and virtual
     schools; one for some schools lights those alone. Each names its district by the state's code,
     which is NCES's, so no school outside that district lights by it, whatever its name matches,
-    and a school's row never lights the district (`rejected_match`: it waits in the private queue).
+    a school's row never lights the district, and a report under a code the adapter does not know
+    lights nothing (`rejected_match`: it waits in the private queue). All 92 districts are known.
   - The list has seven reasons, two of them weather (weather, roads). A report for any other, or
     for a reason the adapter does not know (a known code spelled otherwise too), lights nothing
     and stands against nothing (`not_status`), though a TV list's row that names such a cause does
@@ -671,7 +672,7 @@ successor, so one run follows the other all day (about 5 a day), like `predict.y
     the same time are a conflict and dark, as between any two lists: a TV list's "Closed" and the
     state's "Closed - eLearning" are two words. The state never gives an hour for a delay or an
     early dismissal, so its word never takes away the hour a TV list still gives for the same
-    status (`_stated_time` in `snowlight/live/merge.py`, for state boards only: also where the
+    status (`_fuller_word` in `snowlight/live/merge.py`, for state boards only: also where the
     board gives a time on the clock, as Alabama's does, and the TV list a length).
   - A TV list that changes its own word ("2 Hour Delay", then "Closed") is dated from its first
     posting, as new words may only repeat the old ones, so another list's word from in between
@@ -717,13 +718,18 @@ successor, so one run follows the other all day (about 5 a day), like `predict.y
     are weather. "Other" covers a lack of drivers, a threat and a water main as well as ice, so it
     lights nothing and stands against nothing: of 142 such reports in the archive 45 name weather
     in their comment, and they stay dark. The comment is not read for a status, but one that
-    calls the report an error or rescinded leaves it dark. So a closed day that the comment calls
-    an eLearning one (37 of 270 weather closings in the archive) is shown as closed, and beside a
-    TV list's "eLearning" of the same time it is a conflict. A report that names no school lights
+    calls the report an error or rescinded leaves it dark. A report that names no school lights
     nothing.
-  - Ten of Alabama's 154 school systems match no school there, since the station is matched inside
-    the counties of the 98 systems seen on the list so far. Their reports would wait in the
-    private queue.
+  - The list has no type for a day of learning at home: a system reports one as "Closed", and its
+    comment may say so (37 of 270 weather closings in the archive). The map shows it as closed,
+    but the word says nothing against a TV list that still says the school learns from home, also
+    where the state's came later (`NO_REMOTE_WORD`). Beside a TV list's "Closed" it is the same
+    word. South Carolina's, Louisiana's and West Virginia's public lists have a word for such a
+    day, so their "Closed" is another one.
+  - The station is registered for the counties of the 98 systems seen on the list so far, of 154.
+    A report whose name matches nothing there is looked for in the whole state, held to the
+    schools of its own system as any (`CommittedMatch` in `snowlight/live/resolve.py`): all 154
+    match their own and no other. The coverage still counts the 98.
   - Louisiana's table shows each parish as "Open" until it says otherwise, so "Open" is no row
     here. As a row, a new table's "Open" took away every closing a TV list had for that parish. A
     parish set back to "Open" is a row gone. A "Planned Closure" lights nothing and stands against

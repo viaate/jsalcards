@@ -32,10 +32,12 @@ named for the system. Each school another report names (the School(s) cell, one 
 line) is a row of its own, with its system behind it in brackets ("Example High School
 (Example County)"), which tells it from its namesakes in the state. A report whose
 School(s) cell is empty does not say which schools it is for: it is one row named for the
-system, and lights nothing. The systems' names are NCES's (all 54 on the storm list, and
-all 98 seen), so the system's NCES id goes with every row of it (:data:`SYSTEMS`,
-``leaid``): no school outside that system lights by the row, and a school's row never lights a
-system (:data:`snowlight.live.provenance.BOARD_ROW_DISTRICTS`).
+system that says only that (:data:`NO_SCHOOL`), so a report cut from "All Schools" to an empty
+cell, or filled in later, is another row. The systems' names are NCES's (all 54 on the storm
+list, and all 98 seen), so the system's NCES id goes with every row of it (:data:`SYSTEMS`,
+``leaid``): no school outside that system lights by the row, a school's row never lights a
+system, and one of a system not in that table lights nothing
+(:data:`snowlight.live.provenance.BOARD_ROW_DISTRICTS`).
 
 ``raw_status`` is made of the report's cells, as the live reader needs them: the Type of
 Closure in the words the status reader knows, the opening or closing time, the day the report
@@ -50,9 +52,10 @@ says anything against another list.
 
 The superintendent's comment is kept in ``raw_extra`` (``comment_text``) and is not read as
 the report's words: most say the closing again, many name another day ("schools will reopen on
-Thursday") or call a closed day an eLearning one, and the Type is the state's own answer. One
-that says the report no longer holds (:data:`TAKEN_BACK`; never seen) leaves the row with no
-status.
+Thursday") or call a closed day an eLearning one, and the Type is the state's own answer. The
+list has no type for learning at home, so its "Closed" gives way to another list's word for it
+(:data:`snowlight.live.provenance.NO_REMOTE_WORD`). A comment that says the report no longer
+holds (:data:`TAKEN_BACK`; never seen) leaves the row with no status.
 
 ``raw_updated_text`` is the Modified cell (``9/25/2026 11:32:39 AM``, ``updated_scope``
 ``row``): when the system last changed the report, which may be long after its day. The rest of
@@ -126,6 +129,8 @@ UNKNOWN_REASON: Final = "Reason not known"
 """The words of a report for a reason this file does not know: they say no status."""
 NO_DAY_STATUS: Final = "Says nothing of the school day"
 """The words of a report of any other type, or for a day that does not read: they say no status."""
+NO_SCHOOL: Final = "Names no school"
+"""The words of a report with an empty School(s) cell: they say no status."""
 CHANGED: Final = "Changed by its comment"
 """The words of a report whose comment takes it back: they say no status."""
 TAKEN_BACK: Final = re.compile(
@@ -210,13 +215,13 @@ def _report(captions: list[str], cells: list[Node]) -> tuple[list[ParsedRow], in
         if checked is not None:
             extra["activities_cancelled"] = checked
     day = _day(str(extra.get("date", "")))
-    status = _status(extra, day)
+    schools = _lines(by_caption[SCHOOLS]) if SCHOOLS in by_caption else []
+    status = _status(extra, day) if schools else NO_SCHOOL
     if day is not None:
         extra["closure_date"] = day.isoformat()
     if modified:
         extra["updated_scope"] = "row"
     extra["leaid"] = SYSTEMS.get(system)
-    schools = _lines(by_caption[SCHOOLS]) if SCHOOLS in by_caption else []
     extra["schools"] = len(schools)
     rows: list[ParsedRow] = []
     skipped = 0

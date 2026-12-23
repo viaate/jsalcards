@@ -1,5 +1,6 @@
 """Resolve: interval dating, zones, gates, boards, the reuse of derivations and expansion."""
 
+from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 
 import polars as pl
@@ -25,6 +26,9 @@ from live.world import (
 )
 from snowlight.listed.build import GUARD_REASON
 from snowlight.listed.located import Place, Verdict
+from snowlight.listed.matching import Outcome as Match
+from snowlight.listed.matching import Query
+from snowlight.listed.scope import Context
 from snowlight.live import resolve as resolve_module
 from snowlight.live.guards import Rules, Withheld
 from snowlight.live.ledger import Outcome, seen_row
@@ -147,7 +151,7 @@ def test_t3_a_board_row_lights_only_its_own_date(row_date: str, reason: str | No
     world = World(stations={"gohsep-synthetic": station("gohsep-synthetic")})
     _warm(world, source="gohsep-synthetic")
     world.read(at("2026-11-17 11:00"), [], source="gohsep-synthetic")
-    board = row(ALPHA_DISTRICT, row_date=row_date)
+    board = replace(row(ALPHA_DISTRICT, row_date=row_date), leaid=ALPHA[0][:7])
     world.read(at("2026-11-17 11:05"), [board], source="gohsep-synthetic")
     assert _row_reason(world) == [reason]
     expected = {} if reason else {(0, "2026-11-17"): "CLOSED", (1, "2026-11-17"): "CLOSED"}
@@ -335,6 +339,39 @@ def test_matcher_fn_applies_the_place_guard(monkeypatch: pytest.MonkeyPatch) -> 
     bare = matcher_fn(object())  # type: ignore[arg-type]
     assert bare(station(), placed) is outcome
     assert bare.version == "gaz-none"
+
+
+@pytest.mark.parametrize(
+    ("leaid", "counties", "asked"),
+    [
+        ("0199991", ("01001",), [("01001",), None]),  # the board says the district: the state
+        ("0199991", ("01001", "01003"), [("01001", "01003")]),  # found in the station's counties
+        ("0199991", None, [None]),
+        ("", ("01001",), [("01001",)]),  # any other list keeps to its counties
+    ],
+)
+def test_a_row_of_a_known_district_is_looked_for_beyond_the_stations_counties(
+    monkeypatch: pytest.MonkeyPatch,
+    leaid: str,
+    counties: tuple[str, ...] | None,
+    asked: list[tuple[str, ...] | None],
+) -> None:
+    # The SYNTHETIC district stands in county 01003.
+    queries: list[Query] = []
+
+    def match_one(_matcher: object, query: Query) -> Match:
+        queries.append(query)
+        found = query.context.counties is None or "01003" in query.context.counties
+        return accepted(via=ALPHA) if found else refused()
+
+    monkeypatch.setattr(resolve_module, "match_one", match_one)
+    context = Context(market="synthetic", states=("AL",), counties=counties)
+    monkeypatch.setattr(resolve_module, "station_context", lambda _station: context)
+    seen = replace(row(ALPHA_DISTRICT), leaid=leaid)
+    outcome = matcher_fn(object())(station(), seen)  # type: ignore[arg-type]
+    assert [query.context.counties for query in queries] == asked
+    assert {query.context.states for query in queries} == {("AL",)}
+    assert outcome.accepted is (asked[-1] is None or "01003" in asked[-1])
 
 
 def test_addendum1_a_district_row_never_lights_charters_or_virtual_schools() -> None:

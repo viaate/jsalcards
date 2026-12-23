@@ -18,8 +18,11 @@ is recent). For each school and local day:
    A state board that says a late start or an early dismissal and does not say how long it is
    (South Carolina gives no time, Alabama a time on the clock) says nothing against a list that
    gives a time: the one a present row of a held list states for the same status stands, as
-   long as nothing else was said since (:func:`_stated_time`). "2 Hour Delay" and "Delayed
-   opening at 9:30 AM" are one word, not two.
+   long as nothing else was said since (:func:`_fuller_word`). "2 Hour Delay" and "Delayed
+   opening at 9:30 AM" are one word, not two. In the same way the "Closed" of a board with no
+   type for a day of learning at home (Alabama's:
+   :attr:`~snowlight.live.resolve.Resolved.no_remote_word`) says nothing against a list that
+   says the school learns from home.
    A list that changes its word is dated from its first posting, since new words may only
    re-render the old ones, so a TV list's delay raised to a closing looks as old as the delay.
    A state board's status posted in between does not stand against it when that list was read
@@ -102,7 +105,8 @@ does not depend on the order of its input.
 """
 
 from collections import Counter, defaultdict
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Set as AbstractSet
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Final, Literal
@@ -324,8 +328,11 @@ def merge(  # noqa: PLR0912, PLR0915 - the steps of the module, in order
     items: list[Item] = []
     standing: dict[int, list[Item]] = defaultdict(list)
     listings: dict[bytes, list[RowResult]] = defaultdict(list)
+    no_remote: set[str] = set()  # the sources whose "Closed" may be a day of learning at home
     for source in resolved:
         listed = _listed_days(source)
+        if source.no_remote_word:
+            no_remote.add(source.source_id)
         for result in source.rows:
             listings[result.row.ident].append(result)
             if result.present and not result.superseded and held.get(source.source_id, False):
@@ -493,7 +500,7 @@ def merge(  # noqa: PLR0912, PLR0915 - the steps of the module, in order
         )
         if narrowed:
             top = school_level  # a real tie: one list holds both, and the school's own row wins
-        top, said = _stated_time(top, group)
+        top, said = _fuller_word(top, group, no_remote)
         if len({item.key() for item in top}) > 1:
             withheld[Withheld.CONFLICT.value] += 1
             continue
@@ -617,6 +624,11 @@ def _says(result: RowResult, claim: DayClaim) -> bool:
     }
 
 
+def _kind(item: Item) -> str:
+    """An item's kind of status, empty for an open statement or a dissent."""
+    return "" if item.claim is None else item.claim.kind
+
+
 def _timed(item: Item) -> bool:
     """Whether an item's status says how much later or earlier, or at what time."""
     claim = item.claim
@@ -634,32 +646,55 @@ def _loose_board(item: Item) -> bool:
     )
 
 
-def _stated_time(top: list[Item], group: list[Item]) -> tuple[list[Item], list[Item]]:
-    """``top`` and ``group`` without a state board's late start or early dismissal of no stated
-    length, where another list says the same status and gives its time; else both as they were.
+def _fuller_word(
+    top: list[Item], group: list[Item], no_remote: AbstractSet[str]
+) -> tuple[list[Item], list[Item]]:
+    """``top`` and ``group`` without a state board's word that another list says in full; else
+    both as they were (:func:`_without`). Two words of a board leave something out: a late start
+    or an early dismissal of no stated length, where another list gives the time of the same
+    status, and the "Closed" of a board with no type for a day of learning at home
+    (``no_remote``: those sources), where another list says the school learns from home."""
+    kinds = {item.claim.kind for item in top if item.claim is not None}
+    if len(kinds) == 1:
+        top, group = _without(top, group, _loose_board, kinds, _timed)
+    return _without(
+        top,
+        group,
+        lambda item: item.source_id in no_remote and _kind(item) == "closed",
+        {"remote"},
+        lambda item: _kind(item) == "remote",
+    )
+
+
+def _without(
+    top: list[Item],
+    group: list[Item],
+    loose: Callable[[Item], bool],
+    kinds: AbstractSet[str],
+    full: Callable[[Item], bool],
+) -> tuple[list[Item], list[Item]]:
+    """``top`` and ``group`` without a board's ``loose`` words, where another list's word of
+    one of the ``kinds`` says in ``full`` what they leave out; else both as they were.
 
     The other list's rows are those at the top beside the board's, or, with the board's alone
-    there (it reported later), its latest rows of the same status that are still on it, read as
-    :func:`merge` reads any latest word (the rows posted at the same time with them). They must
-    be the last word but the board's: a row of another status, an open statement or a dissent
-    that may have been posted after them leaves the board's own word.
+    there (it reported later), its latest full rows that are still on it, read as :func:`merge`
+    reads any latest word (the rows posted at the same time with them). They must be the last
+    word but the board's: a row of another status, an open statement or a dissent that may have
+    been posted after them leaves the board's own word.
     """
-    kinds = {item.claim.kind for item in top if item.claim is not None}
-    if len(kinds) != 1 or not any(_loose_board(item) for item in top):
+    if not any(loose(item) for item in top):
         return top, group
-    others = [item for item in group if not _loose_board(item)]
-    beside = [item for item in top if not _loose_board(item)]
+    others = [item for item in group if not loose(item)]
+    beside = [item for item in top if not loose(item)]
     if beside:
-        return beside, others
-    listed = [item for item in others if _timed(item) and item.result.present]
+        return (beside, others) if {_kind(item) for item in beside} <= kinds else (top, group)
+    listed = [item for item in others if full(item) and item.result.present]
     if not listed:
         return top, group
     latest = max(item.posted_hi for item in listed)
     since = min(item.posted_lo for item in listed if item.posted_hi == latest)
     said = [item for item in others if item.posted_hi == latest or item.posted_hi > since]
-    if len({item.key() for item in said}) > 1 or any(
-        item.claim is None or item.claim.kind not in kinds for item in said
-    ):
+    if len({item.key() for item in said}) > 1 or not {_kind(item) for item in said} <= kinds:
         return top, group
     return said, others
 

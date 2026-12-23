@@ -105,7 +105,8 @@ def test_t15a_no_raw_text_is_kept_or_logged(
 
     world.ledger.observe = watched  # type: ignore[method-assign]
     station_rows = [row(names[part], texts[part]) for part in names if part != "board"]
-    board = [row(names["board"], texts["board"], row_date=f"{MARK} 2026-11-17")]
+    undated = row(names["board"], texts["board"], row_date=f"{MARK} 2026-11-17")
+    board = [replace(undated, leaid=SPLIT[:7])]
     for source in world.stations:
         world.read(at("2026-11-17 02:00"), [], source=source)
         world.read(at("2026-11-17 11:00"), [], source=source)
