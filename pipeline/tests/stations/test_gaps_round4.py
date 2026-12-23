@@ -51,26 +51,34 @@ def test_the_alsde_list_reads_one_row_per_school_named() -> None:
     assert listing.variant == alsde.VARIANT
     assert listing.state is ListingState.POPULATED
     assert [row.name for row in listing.rows] == [
-        "Pike County Elementary School",
-        "Pike County High School",
-        "Francis Marion School",
-        "Perry County Alternative School",
-        "Horseshoe Bend High School",
-        "Francis Marion School",
-        "Perry County Alternative School",
-        "Robert C Hatch High School",
+        "Pike County Elementary School (Pike County)",
+        "Pike County High School (Pike County)",
+        "Francis Marion School (Perry County)",
+        "Perry County Alternative School (Perry County)",
+        "Horseshoe Bend High School (Tallapoosa County)",
+        "Francis Marion School (Perry County)",
+        "Perry County Alternative School (Perry County)",
+        "Robert C Hatch High School (Perry County)",
     ]
-    assert [row.status for row in listing.rows] == ["Early Dismissal"] * 2 + ["Closed"] * 6
+    assert [row.extra["type"] for row in listing.rows] == ["Early Dismissal"] * 2 + ["Closed"] * 6
+    # Water, a threat, a septic tank: every one of the four is for "Other" and says no status.
+    assert {row.status for row in listing.rows} == {"Not for weather: Other"}
     first = listing.rows[0]
     assert first.updated_text == "9/25/2026 11:32:39 AM"
     assert first.extra == {
         "system": "Pike County",
+        "leaid": "0102790",
         "date": "9/25/2026",
+        "closure_date": "2026-09-25",
+        "type": "Early Dismissal",
         "time": "1:00 PM",
         "reason": "Other",
-        "comments": "Main waterline break in City of Brundidge. Must close PCES and PCHS at 1PM.",
+        "comment_text": "Main waterline break in City of Brundidge. "
+        "Must close PCES and PCHS at 1PM.",
         "activities_cancelled": False,
         "schools": 2,
+        "all_schools": False,
+        "updated_scope": "row",
     }
     horseshoe = listing.rows[4]
     assert horseshoe.extra["system"] == "Tallapoosa County"
@@ -91,11 +99,89 @@ def test_synthetic_a_grid_with_no_data_row_is_empty() -> None:
     assert listing.rows == ()
 
 
-def test_synthetic_a_report_that_names_no_school_is_named_for_its_system() -> None:
+def test_synthetic_a_report_that_names_no_school_is_not_one_for_its_system() -> None:
     row = _synthetic_row("1/21/2025", "SYNTHETIC County", "", "Closed", "")
     [found] = alsde.parse(_synthetic_grid(row)).rows
     assert found.name == "SYNTHETIC County"
-    assert found.extra == {"system": "SYNTHETIC County", "date": "1/21/2025", "schools": 0}
+    assert found.extra == {
+        "system": "SYNTHETIC County",
+        "leaid": None,
+        "date": "1/21/2025",
+        "closure_date": "2025-01-21",
+        "type": "Closed",
+        "schools": 0,
+        "all_schools": False,
+    }
+
+
+ON = "on Tuesday, January 12, 2027"
+
+
+@pytest.mark.parametrize(
+    ("kind", "time", "reason", "comment", "status"),
+    [
+        ("Closed", "", "Snow/Ice", "", f"Closed {ON}. Snow/Ice"),
+        ("Closed", "", "Tropical Storm/Hurricane", "", f"Closed {ON}. Tropical Storm/Hurricane"),
+        ("Closed", "9:30 AM", "Snow/Ice", "", f"Closed {ON}. Snow/Ice"),
+        ("Delayed", "9:30 AM", "Snow/Ice", "", f"Delayed opening at 9:30 AM {ON}. Snow/Ice"),
+        ("Delayed", "2 hours", "Snow/Ice", "", f"Delayed opening {ON}. Snow/Ice"),
+        (
+            "Early Dismissal",
+            "12:15 PM",
+            "Tornado Watch/Warning",
+            "",
+            f"Early dismissal at 12:15 PM {ON}. Tornado Watch/Warning",
+        ),
+        # The comment is not read: it often names another day, or calls the closing eLearning.
+        ("Closed", "", "Snow/Ice", "We will reopen on Thursday.", f"Closed {ON}. Snow/Ice"),
+        ("Closed", "", "Snow/Ice", "Entered in error.", alsde.CHANGED),
+        ("Closed", "", "Snow/Ice", "The closing is RESCINDED", alsde.CHANGED),
+        ("Closed", "", "Other", "Ice on the roads", alsde.NOT_WEATHER),
+        ("Closed", "", "Snow", "", alsde.UNKNOWN_REASON),
+        ("Closed", "", "Schools closed for snow", "", alsde.UNKNOWN_REASON),
+        ("Closed", "", "", "", alsde.UNKNOWN_REASON),
+        ("After School Activities Cancelled", "", "Snow/Ice", "", alsde.NO_DAY_STATUS),
+        ("COVID-19", "", "Other", "", alsde.NO_DAY_STATUS),
+        ("Remote", "", "Snow/Ice", "", alsde.NO_DAY_STATUS),
+    ],
+)
+def test_synthetic_a_report_in_the_status_readers_words(
+    kind: str, time: str, reason: str, comment: str, status: str
+) -> None:
+    captions = "".join(
+        f'<td id="ClosuresGrid_col{number}">{caption}</td>'
+        for number, caption in enumerate(
+            (
+                alsde.DATE,
+                alsde.SYSTEM,
+                alsde.SCHOOLS,
+                alsde.TYPE,
+                alsde.TIME,
+                alsde.REASON,
+                alsde.COMMENTS,
+            )
+        )
+    )
+    row = _synthetic_row(
+        "1/12/2027", "SYNTHETIC County", "All Schools", kind, time, reason, comment
+    )
+    [found] = alsde.parse(_synthetic_grid(row, captions=captions)).rows
+    assert found.status == status
+    assert (found.extra["closure_date"], found.extra["all_schools"]) == ("2027-01-12", True)
+
+
+@pytest.mark.parametrize("day", ["", "2/30/2027", "tomorrow", "1/12/27"])
+def test_synthetic_a_report_whose_day_does_not_read_says_no_status(day: str) -> None:
+    row = _synthetic_row(day, "SYNTHETIC County", "All Schools", "Closed", "")
+    [found] = alsde.parse(_synthetic_grid(row)).rows
+    assert found.status == alsde.NO_DAY_STATUS
+    assert "closure_date" not in found.extra
+
+
+def test_every_system_the_station_is_counted_for_is_in_the_table() -> None:
+    station = REGISTRY.stations["alsde-statewide"]
+    assert set(station.leaids) <= set(alsde.SYSTEMS.values())
+    assert len(set(alsde.SYSTEMS.values())) == len(alsde.SYSTEMS)
 
 
 @pytest.mark.parametrize(
@@ -122,21 +208,26 @@ def test_the_snowstorm_capture_names_whole_systems_by_their_system() -> None:
     assert len(listing.rows) == 180
     assert len({row.extra["system"] for row in listing.rows}) == 54
     assert sum(1 for row in listing.rows if row.extra.get("all_schools")) == 97
+    assert None not in {row.extra["leaid"] for row in listing.rows}  # each named as NCES does
     first = listing.rows[0]
     assert (first.name, first.status, first.updated_text) == (
         "Arab City",
-        "Delayed",
+        "Not for weather: Other",
         "1/20/2025 4:00:26 PM",
     )
     assert first.extra == {
         "system": "Arab City",
+        "leaid": "0100100",
         "date": "1/22/2025",
+        "closure_date": "2025-01-22",
+        "type": "Delayed",
         "time": "9:30 AM",
         "reason": "Other",
-        "comments": "Due to frigid temperatures",
+        "comment_text": "Due to frigid temperatures",
         "activities_cancelled": False,
         "schools": 1,
         "all_schools": True,
+        "updated_scope": "row",
     }
     assert [(row.name, row.extra.get("reason")) for row in listing.rows[1:3]] == [
         ("Butler County", "Snow/Ice"),
@@ -151,7 +242,8 @@ def test_the_school_years_capture_holds_baldwins_snow_closings() -> None:
     assert len(listing.rows) == 387
     assert len({row.extra["system"] for row in listing.rows}) == 67
     baldwin = [row for row in listing.rows if row.extra["system"] == "Baldwin County"]
-    assert [(row.name, row.status, row.extra["date"]) for row in baldwin] == [
+    assert {row.status.split(" on ")[0] for row in baldwin} == {"Closed"}
+    assert [(row.name, row.extra["type"], row.extra["date"]) for row in baldwin] == [
         ("Baldwin County", "Closed", "1/24/2025"),
         ("Baldwin County", "Closed", "1/23/2025"),
         ("Baldwin County", "Closed", "1/22/2025"),

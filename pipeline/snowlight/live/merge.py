@@ -15,10 +15,11 @@ is recent). For each school and local day:
    A row dated by the weekday or date its words name (its posting time unknown) may have been
    posted before every other row: when it is the newest, every row of the school and
    day is read as posted at the same time as it.
-   A state board that says a late start or an early dismissal and gives no time for it
-   (South Carolina's never does) says nothing against a list that gives one: the time a
-   present row of a held list states for the same status stands, as long as nothing else was
-   said since (:func:`_stated_time`).
+   A state board that says a late start or an early dismissal and does not say how long it is
+   (South Carolina gives no time, Alabama a time on the clock) says nothing against a list that
+   gives a time: the one a present row of a held list states for the same status stands, as
+   long as nothing else was said since (:func:`_stated_time`). "2 Hour Delay" and "Delayed
+   opening at 9:30 AM" are one word, not two.
    A list that changes its word is dated from its first posting, since new words may only
    re-render the old ones, so a TV list's delay raised to a closing looks as old as the delay.
    A state board's status posted in between does not stand against it when that list was read
@@ -599,31 +600,32 @@ def _timed(item: Item) -> bool:
     return claim is not None and (claim.shift_minutes is not None or claim.clock_minute is not None)
 
 
-def _untimed_board(item: Item) -> bool:
-    """Whether an item is a state board's late start or early dismissal with no time given."""
+def _loose_board(item: Item) -> bool:
+    """Whether an item is a state board's late start or early dismissal that does not say how
+    much later or earlier: with no time at all, or only one on the clock."""
     return (
         item.claim is not None
         and STATUS_BY_KIND[item.claim.kind] in SHIFTED
-        and not _timed(item)
+        and item.claim.shift_minutes is None
         and item.result.derived.source_type == SourceType.STATE_BOARD
     )
 
 
 def _stated_time(top: list[Item], group: list[Item]) -> tuple[list[Item], list[Item]]:
-    """``top`` and ``group`` without a state board's untimed late start or early dismissal,
-    where another list says the same status and gives its time; else both as they were.
+    """``top`` and ``group`` without a state board's late start or early dismissal of no stated
+    length, where another list says the same status and gives its time; else both as they were.
 
     The other list's rows are those at the top beside the board's, or, with the board's alone
     there (it reported later), its latest rows of the same status that are still on it, read as
     :func:`merge` reads any latest word (the rows posted at the same time with them). They must
     be the last word but the board's: a row of another status, an open statement or a dissent
-    that may have been posted after them leaves the board's own word, with no time.
+    that may have been posted after them leaves the board's own word.
     """
     kinds = {item.claim.kind for item in top if item.claim is not None}
-    if len(kinds) != 1 or not any(_untimed_board(item) for item in top):
+    if len(kinds) != 1 or not any(_loose_board(item) for item in top):
         return top, group
-    others = [item for item in group if not _untimed_board(item)]
-    beside = [item for item in top if not _untimed_board(item)]
+    others = [item for item in group if not _loose_board(item)]
+    beside = [item for item in top if not _loose_board(item)]
     if beside:
         return beside, others
     listed = [item for item in others if _timed(item) and item.result.present]

@@ -7,7 +7,9 @@ made up here, confined to these tests, and exercise the refusals and edge cases.
 
 import json
 import re
+from collections import Counter
 from collections.abc import Callable
+from datetime import UTC, datetime
 from typing import Any
 
 import pytest
@@ -38,18 +40,24 @@ def _body(name: str) -> bytes:
 # GOHSEP ---------------------------------------------------------------------------
 
 
-def test_the_live_parish_layer_lists_every_parish_on_every_date() -> None:
-    listing = gohsep.parse(_body("gohsep/query-live-20260927.json"))
+def test_the_live_parish_layer_gives_a_row_where_a_parish_is_not_open() -> None:
+    body = _body("gohsep/query-live-20260927.json")
+    features = [feature["attributes"] for feature in json.loads(body)["features"]]
+    assert len(features) == 640
+    assert {feature["GEOID"] for feature in features} == set(gohsep.PARISHES)
+    assert sum(feature["STATUS"] == "Open" for feature in features) == 627
+    listing = gohsep.parse(body)
     assert listing.variant == gohsep.VARIANT
     assert listing.state is ListingState.POPULATED
-    assert len(listing.rows) == 640
-    assert len({row.extra["geoid"] for row in listing.rows}) == 64
-    statuses: dict[str, int] = {}
-    for row in listing.rows:
-        statuses[row.status] = statuses.get(row.status, 0) + 1
-    assert statuses == {"Open": 627, "Closed": 11, "Early Dismissal": 1, "Planned Closure": 1}
+    assert Counter(str(row.extra["status"]) for row in listing.rows) == {
+        "Closed": 11,
+        "Early Dismissal": 1,
+        "Planned Closure": 1,
+    }
     closed = sorted(
-        (row.name, row.extra["closure_date"]) for row in listing.rows if row.status == "Closed"
+        (row.extra["name"], row.extra["closure_date"])
+        for row in listing.rows
+        if row.extra["status"] == "Closed"
     )
     assert closed == [
         ("Ascension", "2026-06-18"),
@@ -68,9 +76,14 @@ def test_the_live_parish_layer_lists_every_parish_on_every_date() -> None:
 
 def test_a_parish_row_keeps_its_raw_fields() -> None:
     listing = gohsep.parse(_body("gohsep/query-live-20260927.json"))
-    cameron = next(r for r in listing.rows if r.name == "Cameron" and r.status == "Closed")
+    cameron = next(r for r in listing.rows if r.name == "Cameron Parish")
+    assert cameron.status == "Closed on Tuesday, September 1, 2026"
     assert cameron.updated_text is None
     assert cameron.extra == {
+        "name": "Cameron",
+        "status": "Closed",
+        "leaid": "2200390",
+        "all_schools": True,
         "geoid": "22023",
         "objectid": 12,
         "date_group": 1,
@@ -81,11 +94,11 @@ def test_a_parish_row_keeps_its_raw_fields() -> None:
 
 def test_the_registered_parishes_are_the_layers() -> None:
     station = load_registry().stations["gohsep-parish-schools"]
-    listing = gohsep.parse(_body("gohsep/query-live-20260927.json"))
     assert station.counties is not None
-    assert sorted({str(r.extra["geoid"]) for r in listing.rows}) == list(station.counties.fips)
+    assert sorted(gohsep.PARISHES) == list(station.counties.fips)
     assert len(station.leaids) == 64
-    assert all(leaid.startswith("22") for leaid in station.leaids)
+    assert {leaid for leaid, _name in gohsep.PARISHES.values()} == set(station.leaids)
+    assert all(name.endswith(" Parish") for _leaid, name in gohsep.PARISHES.values())
 
 
 def _answer(features: list[dict[str, Any]], **extra: Any) -> bytes:
@@ -105,10 +118,47 @@ SYNTHETIC_FEATURE = {
 }
 
 
-def test_an_answer_with_no_features_is_an_empty_list() -> None:
-    listing = gohsep.parse(SYNTHETIC_EMPTY)
+def _parish(status: str | None, moment: int | None = 1781758800000) -> bytes:
+    attributes = {**SYNTHETIC_FEATURE["attributes"], "STATUS": status, "CLOSURE_DATE": moment}
+    return _answer([{"attributes": attributes}])
+
+
+@pytest.mark.parametrize(
+    "body", [SYNTHETIC_EMPTY, _parish("Open"), _parish(""), _parish(None), _parish(" ")]
+)
+def test_an_answer_with_no_parish_but_open_ones_is_an_empty_list(body: bytes) -> None:
+    listing = gohsep.parse(body)
     assert listing.state is ListingState.EMPTY
     assert listing.rows == ()
+
+
+@pytest.mark.parametrize(
+    ("status", "words"),
+    [
+        ("Closed", "Closed on Thursday, June 18, 2026"),
+        ("Virtual Classes", "Remote learning on Thursday, June 18, 2026"),
+        ("Early Dismissal", "Early dismissal on Thursday, June 18, 2026"),
+        ("Delayed Start", "Delayed opening on Thursday, June 18, 2026"),
+        ("Planned Closure", gohsep.PLANNED),
+        ("Shelter", gohsep.UNKNOWN_STATUS),
+    ],
+)
+def test_a_parishs_status_in_the_status_readers_words(status: str, words: str) -> None:
+    (row,) = gohsep.parse(_parish(status)).rows
+    assert (row.name, row.status, row.extra["status"]) == ("Acadia Parish", words, status)
+    assert (row.extra["closure_date"], row.extra["leaid"]) == ("2026-06-18", "2200030")
+
+
+@pytest.mark.parametrize("moment", [None, 1781758800000 + 3_600_000, 1781740800000])
+def test_an_instant_that_is_no_local_midnight_names_no_day(moment: int | None) -> None:
+    (row,) = gohsep.parse(_parish("Closed", moment)).rows
+    assert (row.status, row.extra["closure_date"]) == ("Closed", None)
+
+
+def test_a_midnight_is_louisianas_own_in_winter_too() -> None:
+    winter = int(datetime(2027, 1, 12, 6, tzinfo=UTC).timestamp() * 1000)
+    (row,) = gohsep.parse(_parish("Closed", winter)).rows
+    assert row.status == "Closed on Tuesday, January 12, 2027"
 
 
 @pytest.mark.parametrize(

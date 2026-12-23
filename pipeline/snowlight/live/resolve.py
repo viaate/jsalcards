@@ -4,7 +4,9 @@ For each row of a source, in this order (the first failure wins and is counted,
 spec 7.4):
 
 1. **Excluded.** A district site or banner platform, or a district-level source
-   (``leaids``): ``EXCLUDED_PLATFORM``. A station that is not active, or whose
+   (``leaids``): ``EXCLUDED_PLATFORM``. A state board's ``leaids`` are only the districts it is
+   counted for (Alabama's and Louisiana's name districts, not one district's notices), so it is
+   read as any list. A station that is not active, or whose
    platform's terms do not permit polling (neither permitted nor overridden by a
    recorded permission or owner decision), lights nothing (``TERMS``): the fetch
    layer skips such stations, and resolve checks again.
@@ -21,7 +23,8 @@ spec 7.4):
    name alone with nothing to anchor it is withheld (``UNANCHORED``). A row whose board
    says which district it is about lights no school outside that district, and the district
    never by a row for one of its schools (``REJECTED_MATCH``, queued for review; South
-   Carolina's reports hold the state's district code). G8: a row reaching 150 schools or
+   Carolina's reports hold the state's district code, Louisiana's the parish's, Alabama's its
+   school system's name). G8: a row reaching 150 schools or
    more needs an ``alias`` or ``name`` match at 0.95.
 4. **Zones.** Every school must have a known zone (``ZONE_UNKNOWN``).
 5. **Interval dating** (spec 7.2, D1). A row stamp within 36 hours before the first
@@ -1481,7 +1484,9 @@ class Resolver:
             station.platform, False
         ):
             return Derived(withheld=Withheld.TERMS, source_type=kind.value), ()
-        if station.platform in EXCLUDED_PLATFORMS or station.leaids:
+        if station.platform in EXCLUDED_PLATFORMS or (
+            station.leaids and kind is not SourceType.STATE_BOARD
+        ):
             return Derived(withheld=Withheld.EXCLUDED_PLATFORM, source_type=kind.value), ()
         outcome = self.match(station, seen)
         matched = Derived(

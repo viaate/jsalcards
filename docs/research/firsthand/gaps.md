@@ -327,6 +327,25 @@ on a storm morning, and whether the list then holds more than 200 reports for tw
 not; a cut answer is refused). The first closing morning in the state will show all three.
 
 
+## West Virginia's, Alabama's and Louisiana's state lists light (2026-12-23)
+
+The three were read since September and lit nothing: West Virginia's rows had no day where the live code looked for
+it, and Alabama's and Louisiana's were held for their district ids. How each is read now is in its adapter's docstring
+and [docs/live.md](../../live.md) ("West Virginia's lists", "Alabama's and Louisiana's lists"). Checked on archived
+bodies with the real adapters, status reader, matcher, directory (built 2026-12-23) and merge:
+
+| Body | Read as if at | Lit |
+|---|---|---|
+| West Virginia's feed, 2026-01-29 17:45 UTC, 55 counties | Jan 28, 7:45 PM; Jan 29, 12:45 PM; Jan 30, 6 AM, left up | 649 schools, every county with its own status, only for Jan 29; the same; none |
+| the feed, 2025-12-11 04:19 UTC, 37 lines | Dec 10, 11:19 PM | 395 schools for Dec 11; one school's line, for a water break, is refused |
+| the private schools' page, 2026-02-23 12:29 UTC, 7 rows | the same time | 4 schools; 3 names are refused |
+| Alabama's list, 2025-01-21 17:26 UTC, 180 rows | 11:30 AM | 33 of the 34 weather district-days for Jan 21 and 22, none that is not on the list; the other is a charter's, whose schools light by their own rows only |
+| Louisiana's table, 2026-09-27 (12 closings of June and September 1) | the same time; June 17, 6:20 PM | none; 11 of its 12 parishes' closings, each on its own day (the twelfth is of September) |
+
+All 64 parishes and all 98 Alabama systems seen on the list find their own district and no other. Ten of Alabama's other
+systems (of 154 in the directory) match nothing, being outside the counties the station is registered for.
+
+
 ## Critics' second round (s4, 2026-10-13 evening)
 
 The second critic panel found the gate still failing (Wyoming short), and three faults in what it counted. Each is

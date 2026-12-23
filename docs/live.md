@@ -620,10 +620,11 @@ successor, so one run follows the other all day (about 5 a day), like `predict.y
     days, or not the day it is filed under, or that has none, lights nothing.
 - **State boards.** A state's or a county's own board lights a day only when the row's own date
   says that day (`BOARD_ROW_DATES` in `snowlight/live/provenance.py`), or, on a board with no row
-  date, by a row stamp of the last 18 hours. A board registered as a district-level source (one
-  with `leaids`: Alabama's, Louisiana's) lights nothing: its rows are read and withheld
-  (`excluded_platform`). South Carolina's (`scdoe-statewide`, since Dec 23, 2026) is a statewide
-  list and lights:
+  date, by a row stamp of the last 18 hours. District ids of its own (`leaids`) say which
+  districts a state's board is counted for in the coverage, and do not hold it back. They hold
+  back every other source that has them, a county office's list (Santa Cruz's) and each district's
+  own page: those rows are read and withheld (`excluded_platform`). South Carolina's
+  (`scdoe-statewide`, since Dec 23, 2026) lights:
   - It is asked for today and tomorrow, all the map shows, with one request a pass on the same
     cadence as every list (every 5 minutes in the windows and under an alert, else every 30),
     never closer than robots.txt's `Crawl-delay` of 5 s. An answer that is an error, a page, one
@@ -658,7 +659,8 @@ successor, so one run follows the other all day (about 5 a day), like `predict.y
     the same time are a conflict and dark, as between any two lists: a TV list's "Closed" and the
     state's "Closed - eLearning" are two words. The state never gives an hour for a delay or an
     early dismissal, so its word never takes away the hour a TV list still gives for the same
-    status (`_stated_time` in `snowlight/live/merge.py`, for state boards only).
+    status (`_stated_time` in `snowlight/live/merge.py`, for state boards only: also where the
+    board gives a time on the clock, as Alabama's does, and the TV list a length).
   - A TV list that changes its own word ("2 Hour Delay", then "Closed") is dated from its first
     posting, as new words may only repeat the old ones, so another list's word from in between
     makes the two a conflict. A state board's does not when the TV list was read after the state's
@@ -694,6 +696,31 @@ successor, so one run follows the other all day (about 5 a day), like `predict.y
     One gone with its whole day stays to the end of that day, as a TV list's does: the list has
     moved on to the next day, or was cleared.
   - Whether every county posts there is not known, so its silence is no word (`SILENT_LISTS`).
+- **Alabama's and Louisiana's lists** (`alsde-statewide`, `gohsep-parish-schools`) light since
+  Dec 23, 2026, as South Carolina's does: each row its own day, held to the one district of its
+  code, a row gone from the list taken back, silence no word. Until then their district ids held
+  every row back.
+  - Alabama's list keeps the whole school year's reports, one for a system or for some of its
+    schools. Its words are made of the type, the time, the day and the reason. Of its reasons four
+    are weather. "Other" covers a lack of drivers, a threat and a water main as well as ice, so it
+    lights nothing and stands against nothing: of 142 such reports in the archive 45 name weather
+    in their comment, and they stay dark. The comment is not read for a status, but one that
+    calls the report an error or rescinded leaves it dark. So a closed day that the comment calls
+    an eLearning one (37 of 270 weather closings in the archive) is shown as closed, and beside a
+    TV list's "eLearning" of the same time it is a conflict. A report that names no school lights
+    nothing.
+  - Ten of Alabama's 154 school systems match no school there, since the station is matched inside
+    the counties of the 98 systems seen on the list so far. Their reports would wait in the
+    private queue.
+  - Louisiana's table shows each parish as "Open" until it says otherwise, so "Open" is no row
+    here. As a row, a new table's "Open" took away every closing a TV list had for that parish. A
+    parish set back to "Open" is a row gone. A "Planned Closure" lights nothing and stands against
+    nothing. The table keeps an event's old days for months: only today's and later ones are read.
+- **State lists still held.** Delaware's feed (`delaware-doe`) gives its row time in a form the
+  live code does not read, and the one row seen this season had a headline for a name, which no
+  school matches; TV lists cover the state. Flathead County's page and the Shasta sheet give no row
+  a day and leave closings up for weeks. Santa Cruz's sheet has never been seen with a row, and
+  Humboldt's rows are news posts.
 - **Commits.** Each upload's commit message is `live <prefix> pass <start> run <id> sweep <s>
   due <n> good <n> lit <n> state <bytes>`: counts only, the public record the soak report reads.
   A message names its own commit only: any other write of a live-read process (an alerts file,

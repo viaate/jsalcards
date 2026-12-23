@@ -95,6 +95,7 @@ BOARD_TYPES: Final = frozenset({SourceType.STATE_BOARD, SourceType.COUNTY_OFFICE
 """The source types held to the board-date rule (G5)."""
 
 BOARD_ROW_DATES: Final[Mapping[str, str]] = {
+    "alsde": "closure_date",
     "eventdelay": "closure_date",
     "gohsep": "closure_date",
     "scdoe": "closure_date",
@@ -106,12 +107,16 @@ row's date also where the row carries a stamp of its own (South Carolina's repor
 day they are for and when they were made): the stamp then only says when it was posted. Most are
 boards; WDEL's widget is a TV and radio market's list that files each closing under its day."""
 
-BOARD_ROW_DISTRICTS: Final[Mapping[str, str]] = {"scdoe": "leaid"}
+BOARD_ROW_DISTRICTS: Final[Mapping[str, str]] = {
+    "alsde": "leaid",
+    "gohsep": "leaid",
+    "scdoe": "leaid",
+}
 """For each board platform whose rows say which district they are about, the row field that
 holds its NCES id. No school outside that district lights by the row, and a row for one of the
 district's schools (its ``all_schools`` is false) never lights the district."""
 
-WHOLE_LISTS: Final = frozenset({"scdoe"})
+WHOLE_LISTS: Final = frozenset({"alsde", "gohsep", "scdoe"})
 """Platforms whose every good read is the whole record of the days it covers, today among them:
 nothing ages off such a list during its day, as rows do off a TV list, so a row gone from it was
 taken back or changed, and lights nothing from then on (:mod:`snowlight.live.merge`)."""

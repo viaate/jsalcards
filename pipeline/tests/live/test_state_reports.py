@@ -513,10 +513,10 @@ def test_a_report_cut_to_some_schools_in_its_day_leaves_the_others_dark() -> Non
     assert lit(state.shows("2027-01-12 20:31")) == BOTH
 
 
-def test_only_the_states_list_takes_a_gone_row_as_taken_back() -> None:
+def test_only_a_states_whole_list_takes_a_gone_row_as_taken_back() -> None:
     # A TV list drops its rows as the day goes on: its closing is kept through its day, also
     # when the state's report for the same district is taken back.
-    assert {"scdoe"} == WHOLE_LISTS
+    assert {"alsde", "gohsep", "scdoe"} == WHOLE_LISTS
     state = State()
     state.warm()
     state.tv("2027-01-11 23:05", row(ALPHA_DISTRICT, "Closed Tuesday"), row("SYNTHETIC Other"))

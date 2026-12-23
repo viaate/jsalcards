@@ -431,7 +431,7 @@ def test_a_row_keeps_both_its_day_and_when_it_was_reported() -> None:
 
 
 def test_a_row_says_its_district_and_whether_it_is_for_one_of_its_schools() -> None:
-    assert BOARD_ROW_DISTRICTS == {"scdoe": "leaid"}
+    assert BOARD_ROW_DISTRICTS["scdoe"] == "leaid"
     now = datetime(2027, 1, 11, 23, 10, tzinfo=UTC)
     some = report(code="1001", everyone=False, count=1, schools=[school(1, "Example High")])
     listing = read(report(code="1001"), some, report())
@@ -453,7 +453,7 @@ def test_the_registry_entry() -> None:
     registry = load_registry()
     station = registry.stations["scdoe-statewide"]
     platform = registry.platform_of(station)
-    # A source with district ids of its own never lights the live map; a statewide list does.
+    # The coverage counts every district of the state, so the list needs no district ids of its own.
     assert station.leaids == ()
     assert station.states == ("SC",)
     assert station.counties is not None

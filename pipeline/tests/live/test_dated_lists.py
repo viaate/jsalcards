@@ -6,10 +6,13 @@ them (:data:`SHAPES`) comes first: a row lights its own day alone, whenever it w
 however long it stays up. What is one list's own follows.
 """
 
+import json
+from collections import Counter
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import pytest
 
@@ -25,8 +28,10 @@ from live.lists import (
 )
 from snowlight.live.guards import Withheld
 from snowlight.live.ledger import Outcome
+from snowlight.live.morning import named_of
 from snowlight.live.provenance import BOARD_ROW_DATES, PLATFORM_TYPES, SourceType
 from snowlight.predict.labels import SILENT_LISTS, audiences
+from snowlight.sources.stations import alsde, gohsep
 from snowlight.sources.stations.registry import load_registry
 
 SUNDAY = MONDAY - timedelta(days=1)
@@ -222,7 +227,130 @@ PRIVATE = Shape(
 )
 CHARTER = replace(PRIVATE, source="wveis-charter")
 
-SHAPES = [WDEL, FEED, PRIVATE, CHARTER]
+# --- Alabama's list: every report of the school year, each for a system or for some schools ------
+
+ALABAMA = Where("AL", "01", "01089", "America/Chicago")
+AL_WORDS = {"CLOSED": "Closed", "DELAYED": "Delayed", "EARLY_DISMISSAL": "Early Dismissal"}
+AL_TIMES = {"DELAYED": "9:30 AM", "EARLY_DISMISSAL": "12:15 PM"}
+AL_CAPTIONS = (
+    alsde.DATE,
+    alsde.SYSTEM,
+    alsde.SCHOOLS,
+    alsde.TYPE,
+    alsde.TIME,
+    alsde.REASON,
+    alsde.COMMENTS,
+    alsde.MODIFIED,
+)
+
+
+def report(
+    said: Said, *, schools: str = "All Schools", reason: str = "Snow/Ice", comment: str = ""
+) -> str:
+    """One report of the grid."""
+    made = local(said.posted)
+    shown = (
+        f"{said.day.month}/{said.day.day}/{said.day.year}",
+        f"SYNTHETIC {said.district} County",
+        schools,
+        AL_WORDS[said.status],
+        AL_TIMES.get(said.status, "&nbsp;"),
+        reason,
+        comment or "&nbsp;",
+        f"{made.month}/{made.day}/{made.year} {made.hour % 12 or 12}:{made:%M:%S %p}",
+    )
+    return "".join(f'<td class="dxgv">{cell}</td>' for cell in shown)
+
+
+def grid(*reports: str) -> bytes:
+    captions = "".join(
+        f'<td id="ClosuresGrid_col{number}">{caption}</td>'
+        for number, caption in enumerate(AL_CAPTIONS)
+    )
+    rows = "".join(f'<tr class="dxgvDataRow">{one}</tr>' for one in reports)
+    return (
+        f"<html><body><table><tr>{captions}</tr></table>"
+        f'<table id="ClosuresGrid_DXMainTable">{rows}</table></body></html>'
+    ).encode()
+
+
+OCTOBER = Said(day=date(2026, 10, 8), posted="2026-10-08 05:10")
+
+
+def grid_body(_now: datetime, saids: Sequence[Said]) -> bytes:
+    # The year's older reports stay on it: a storm's, and one that was not for weather.
+    old = (report(OCTOBER), report(replace(OCTOBER, district="Birch"), reason="Other"))
+    return grid(*(report(said) for said in saids), *old)
+
+
+GRID = Shape(
+    "alsde-statewide",
+    ALABAMA,
+    grid_body,
+    "{} County",
+    statuses=("CLOSED", "DELAYED", "EARLY_DISMISSAL"),
+)
+
+# --- Louisiana's table: every parish on each of ten days, "Open" unless it was set otherwise -----
+
+LOUISIANA = Where("LA", "22", "22017", "America/Chicago")
+LA_WORDS = {
+    "CLOSED": "Closed",
+    "REMOTE": "Virtual Classes",
+    "DELAYED": "Delayed Start",
+    "EARLY_DISMISSAL": "Early Dismissal",
+}
+PARISH = {"Alder": "22991", "Birch": "22993"}
+
+
+def table(first: date, said: dict[tuple[str, date], str]) -> bytes:
+    """The layer's ten days from ``first``: ``said`` by parish and day, "Open" elsewhere."""
+    features: list[dict[str, dict[str, str | int]]] = []
+    for district, code in PARISH.items():
+        for group in range(10):
+            day = first + timedelta(days=group)
+            midnight = datetime(day.year, day.month, day.day, tzinfo=ZoneInfo(LOUISIANA.zone))
+            features.append(
+                {
+                    "attributes": {
+                        "OBJECTID": len(features) + 1,
+                        "GEOID": code,
+                        "NAME": f"SYNTHETIC {district}",
+                        "DATE_GROUP": group + 1,
+                        "CLOSURE_DATE": int(midnight.timestamp() * 1000),
+                        "STATUS": said.get((district, day), "Open"),
+                    }
+                }
+            )
+    names = ("OBJECTID", "GEOID", "NAME", "DATE_GROUP", "CLOSURE_DATE", "STATUS")
+    return json.dumps({"fields": [{"name": one} for one in names], "features": features}).encode()
+
+
+def table_body(_now: datetime, saids: Sequence[Said]) -> bytes:
+    said = {(one.district, one.day): LA_WORDS[one.status] for one in saids}
+    return table(date(2027, 1, 7), said)
+
+
+TABLE = Shape("gohsep-parish-schools", LOUISIANA, table_body, "{} Parish")
+
+SHAPES = [WDEL, FEED, PRIVATE, CHARTER, GRID, TABLE]
+
+
+@pytest.fixture(autouse=True)
+def _made_up_districts(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The SYNTHETIC districts by the codes and names the two states know them by."""
+    systems = {
+        "SYNTHETIC Alder County": ALABAMA.alder,
+        "SYNTHETIC Birch County": ALABAMA.birch,
+    }
+    parishes = {
+        PARISH["Alder"]: (LOUISIANA.alder, "SYNTHETIC Alder Parish"),
+        PARISH["Birch"]: (LOUISIANA.birch, "SYNTHETIC Birch Parish"),
+    }
+    monkeypatch.setattr(alsde, "SYSTEMS", systems)
+    monkeypatch.setattr(gohsep, "PARISHES", parishes)
+
+
 every_list = pytest.mark.parametrize("shape", SHAPES, ids=lambda shape: shape.source)
 
 
@@ -583,3 +711,157 @@ def test_the_state_lists_silence_never_carries_a_district() -> None:
         if PLATFORM_TYPES[station.platform] is SourceType.STATE_BOARD
     }
     assert state_lists >= SILENT_LISTS
+
+
+# --- Alabama's own --------------------------------------------------------------------------------
+
+
+def alabama(folder: Path, when: str = "2027-01-11 18:00") -> Lists:
+    lists = GRID.lists(folder)
+    lists.warm(when, {GRID.source: grid_body(local(when), ())})
+    return lists
+
+
+def others(posted: str = "2027-01-11 17:30") -> list[str]:
+    """Four other systems' closings (none of them in the directory)."""
+    return [report(Said(district=f"Other {number}", posted=posted)) for number in range(4)]
+
+
+@every_list
+def test_a_state_boards_district_ids_do_not_hold_it_back(shape: Shape) -> None:
+    station = load_registry().stations[shape.source]
+    assert bool(station.leaids) is (shape in (GRID, TABLE))
+    # District ids still hold back a county office's list and every district's own page.
+    kept = {PLATFORM_TYPES[one.platform] for one in load_registry().stations.values() if one.leaids}
+    assert kept == {SourceType.STATE_BOARD, SourceType.COUNTY_OFFICE, SourceType.DISTRICT_SITE}
+
+
+def test_alabamas_old_reports_are_not_on_the_list_the_map_reads(tmp_path: Path) -> None:
+    # Reports of October stay on the list all year. One for "Other" read as no status names its
+    # system for no day of its own, so the learning would take that system as never shown open.
+    lists = alabama(tmp_path)
+    assert lists.read(GRID.source, "2027-01-11 18:10", grid_body(local("2027-01-11 18:10"), ()))
+    assert lists.world.last[GRID.source] == []
+    today = report(Said(day=MONDAY, posted="2027-01-11 05:10"), reason="Other")
+    lists.read(GRID.source, "2027-01-11 18:20", grid(today, report(OCTOBER)))
+    assert len(lists.world.last[GRID.source]) == 1
+    assert named_of(lists.world.resolve()) == {ALABAMA.alder: {"*": {"?"}}}
+
+
+@pytest.mark.parametrize("reason", ["Other", "Schools closed for snow", ""])
+def test_alabamas_report_not_for_weather_lights_nothing_and_darkens_nothing(
+    tmp_path: Path, reason: str
+) -> None:
+    lists = alabama(tmp_path)
+    lists.tv("2027-01-11 18:05", alder="Closed Tuesday")
+    for when in ("2027-01-11 18:30", "2027-01-12 05:40"):
+        rows = [report(Said(), reason=reason), report(Said(district="Birch"), reason=reason)]
+        lists.read(GRID.source, when, grid(*rows))
+        lists.tv(when, alder="Closed Tuesday")
+        assert lists.lit(when) == both(ALDER, TUESDAY, "CLOSED")
+    assert lists.held_back(GRID.source) == [Withheld.NOT_STATUS.value] * 2
+
+
+def test_alabamas_report_for_some_schools_lights_those_of_its_system_alone(tmp_path: Path) -> None:
+    lists = alabama(tmp_path)
+    lists.school("SYNTHETIC Alder High (SYNTHETIC Alder County)", ALDER + 1)
+    lists.school("SYNTHETIC Namesake (SYNTHETIC Alder County)", BIRCH)  # another system's school
+    lists.district("SYNTHETIC Town (SYNTHETIC Alder County)")  # the system itself, by its likeness
+    named = "SYNTHETIC Alder High<br>SYNTHETIC Namesake<br/>SYNTHETIC Town"
+    for when in ("2027-01-11 18:10", "2027-01-12 05:40"):
+        lists.read(GRID.source, when, grid(report(Said(), schools=named)))
+        assert lists.lit(when) == {(ALDER + 1, TUESDAY): "CLOSED"}
+    rejected = Withheld.REJECTED_MATCH.value
+    assert Counter(lists.held_back(GRID.source)) == {None: 1, rejected: 2}
+
+
+def test_alabamas_report_that_names_no_school_lights_nothing(tmp_path: Path) -> None:
+    lists = alabama(tmp_path)
+    lists.read(GRID.source, "2027-01-11 18:10", grid(report(Said(), schools="")))
+    assert lists.lit("2027-01-11 18:11") == {}
+    assert lists.held_back(GRID.source) == [Withheld.REJECTED_MATCH.value]
+
+
+def test_alabamas_report_gone_or_cut_to_some_schools_was_taken_back(tmp_path: Path) -> None:
+    lists = alabama(tmp_path)
+    lists.school("SYNTHETIC Alder High (SYNTHETIC Alder County)", ALDER + 1)
+    lists.read(GRID.source, "2027-01-11 18:10", grid(report(Said()), *others()))
+    lists.read(GRID.source, "2027-01-12 05:10", grid(report(Said()), *others()))
+    assert lists.lit("2027-01-12 05:11") == both(ALDER, TUESDAY, "CLOSED")
+    cut = report(Said(posted="2027-01-12 05:30"), schools="SYNTHETIC Alder High")
+    lists.read(GRID.source, "2027-01-12 05:40", grid(cut, *others()))
+    assert lists.lit("2027-01-12 05:41") == {(ALDER + 1, TUESDAY): "CLOSED"}
+    lists.read(GRID.source, "2027-01-12 06:10", grid(*others()))
+    merged = lists.shows("2027-01-12 06:11")
+    assert (merged.closings, merged.opens) == ((), ())
+
+
+def test_alabamas_time_is_shown_and_never_disputes_a_tv_lists_hour(tmp_path: Path) -> None:
+    lists = alabama(tmp_path, "2027-01-12 04:50")
+    lists.tv("2027-01-12 05:00", alder="2 Hour Delay today")
+    saids = [
+        Said(status="DELAYED", posted="2027-01-12 05:05"),
+        Said(status="DELAYED", district="Birch", posted="2027-01-12 05:05"),
+    ]
+    for when in ("2027-01-12 05:10", "2027-01-12 05:40"):
+        lists.read(GRID.source, when, grid(*(report(said) for said in saids)))
+        lists.tv(when, alder="2 Hour Delay today")
+        merged = lists.shows(when)
+        assert merged.withheld.get("conflict", 0) == 0
+        shown = {one.school: (one.shift_minutes, one.clock_minute) for one in merged.closings}
+        tv, state = (120, None), (None, 9 * 60 + 30)
+        assert shown == {ALDER: tv, ALDER + 1: tv, BIRCH: state, BIRCH + 1: state}
+
+
+# --- Louisiana's own ------------------------------------------------------------------------------
+
+
+def louisiana(folder: Path, when: str = "2027-01-11 18:00") -> Lists:
+    lists = TABLE.lists(folder)
+    lists.warm(when, {TABLE.source: table(date(2026, 10, 7), {})})  # the last event's table
+    return lists
+
+
+def test_louisianas_new_table_never_takes_a_tv_lists_closing_away(tmp_path: Path) -> None:
+    # The state opens the next event's table: "Open" for every parish on each of ten days, before
+    # any parish has said a word.
+    lists = louisiana(tmp_path)
+    lists.tv("2027-01-11 18:20", alder="Closed Tuesday", birch="Closed Tuesday")
+    shown = both(ALDER, TUESDAY, "CLOSED") | both(BIRCH, TUESDAY, "CLOSED")
+    assert lists.lit("2027-01-11 18:21") == shown
+    for when in ("2027-01-11 18:40", "2027-01-12 05:10"):
+        assert lists.read(TABLE.source, when, table(MONDAY, {})) is Outcome.EMPTY
+        lists.tv(when, alder="Closed Tuesday", birch="Closed Tuesday")
+        merged = lists.shows(when)
+        assert lists.lit(when) == shown
+        assert merged.opens == ()
+
+
+def test_louisianas_planned_closure_says_nothing(tmp_path: Path) -> None:
+    lists = louisiana(tmp_path)
+    lists.tv("2027-01-11 18:20", alder="2 Hour Delay Tuesday")
+    said = {("Alder", TUESDAY): "Planned Closure", ("Birch", TUESDAY): "Planned Closure"}
+    for when in ("2027-01-11 18:40", "2027-01-12 05:10"):
+        lists.read(TABLE.source, when, table(MONDAY, said))
+        lists.tv(when, alder="2 Hour Delay Tuesday")
+        assert lists.lit(when) == both(ALDER, TUESDAY, "DELAYED")
+    assert lists.held_back(TABLE.source) == [Withheld.NOT_STATUS.value] * 2
+
+
+def test_louisianas_parish_set_back_to_open_goes_dark(tmp_path: Path) -> None:
+    lists = louisiana(tmp_path)
+    closed = {(name, day): "Closed" for name in PARISH for day in (TUESDAY, WEDNESDAY)}
+    lists.read(TABLE.source, "2027-01-11 18:10", table(MONDAY, closed))
+    lists.read(TABLE.source, "2027-01-12 05:10", table(MONDAY, closed))
+    every_day = [
+        both(first, day, "CLOSED") for first in (ALDER, BIRCH) for day in (TUESDAY, WEDNESDAY)
+    ]
+    assert lists.lit("2027-01-12 05:11") == {
+        key: one for part in every_day for key, one in part.items()
+    }
+    closed.pop(("Alder", TUESDAY))
+    lists.read(TABLE.source, "2027-01-12 05:40", table(MONDAY, closed))
+    assert (ALDER, TUESDAY) not in lists.lit("2027-01-12 05:41")
+    assert (ALDER, WEDNESDAY) in lists.lit("2027-01-12 05:41")
+    assert (BIRCH, TUESDAY) in lists.lit("2027-01-12 05:41")
+    assert lists.shows("2027-01-12 05:41").opens == ()
