@@ -261,9 +261,10 @@ class LiveDays:
     own edition: those of :attr:`other_edition` whose timeline is final, and :attr:`gone`."""
     gone: frozenset[date] = frozenset()
     """The days over that the host no longer says anything about: before the first day its index
-    lists (it lists the newest 30 with a status and empties the older files), or listed with a
-    file that is emptied or not there. Nothing shown on such a day is no news, so no board, fit or
-    rule reads it as a day with every district open: it keeps the rows it was last scored with."""
+    lists (it lists the newest 30 with a status and empties the older files), listed with a file
+    that is emptied or not there, or told of less now than when its kept rows were made
+    (:func:`_told_less`). Nothing shown on such a day is no news, so no board, fit or rule reads it
+    as a day with every district open: it keeps the rows it was last scored with."""
     waiting: frozenset[date] = frozenset()
     """The days over that wait for the list of districts read that morning (:meth:`read_on`)."""
     read: Mapping[date, frozenset[int]] = field(default_factory=dict)
@@ -367,31 +368,69 @@ def _read_each(
     return read, waiting
 
 
+def _shut(row: Sequence[Any]) -> bool:
+    """Whether a kept row says its district closed or was delayed (else it was open)."""
+    return bool(row[pairs.KEPT_COLUMNS.index("y")] or row[pairs.KEPT_COLUMNS.index("delayed")])
+
+
+def _told_less(days: LiveDays, k: pairs.KeptIssue) -> bool:
+    """Whether the host now tells less of the issue's finished day than when its rows were kept:
+    it lists no such day where a kept row holds a closing or a delay (its index is made from the
+    live change log, so a log brought back without a day has one missing between two it lists), or
+    its list of districts read that morning is not there where a kept row holds an open district
+    (from :data:`~snowlight.predict.morning_reads.FIRST_DAY` on none is kept open without it)."""
+    if k.day not in days.final | days.waiting:
+        return False
+    if k.day not in days.timelines and any(_shut(row) for row in k.rows):
+        return True
+    unlisted = morning_reads.covers(k.day) and k.day not in days.read
+    return unlisted and not all(_shut(row) for row in k.rows)
+
+
 def with_kept(days: LiveDays, held: Mapping[str, bytes | None], directory: Directory) -> LiveDays:
-    """``days`` with what the rows kept of ``directory``'s edition (``held``: each month's file)
-    still know of who is carried. The host lets go of its days one by one, and with each goes
-    what it said of who was shown: read from the days left alone, a district shown on one of them
-    and on one let go of would no longer be carried, and its open days would leave every board
-    while its closings stayed (docs/competitor.md, "A day the host lets go of keeps its rows")."""
-    shown: dict[date, set[int]] = {}
-    carried: dict[int, date] = {}
-    at_k, at_y, at_d = (pairs.KEPT_COLUMNS.index(name) for name in ("district", "y", "delayed"))
+    """``days`` with what the kept rows (``held``: each month's file) still know of them.
+
+    A day the host tells less of than they do (:func:`_told_less`) is let go of too
+    (:attr:`LiveDays.gone`): what it says now would write open rows over kept closings, or take the
+    open ones away.
+
+    And who is carried, from the rows of ``directory``'s edition. The host lets go of its days one
+    by one, and with each goes what it said of who was shown: read from the days left alone, a
+    district shown on one of them and on one let go of would no longer be carried, and its open
+    days would leave every board while its closings stayed (docs/competitor.md, "A day the host
+    lets go of keeps its rows")."""
+    kept: list[pairs.KeptIssue] = []
     for data in held.values():
         try:
-            kept = [] if data is None else pairs.kept_from(data)
+            found = [] if data is None else pairs.kept_from(data)
         except pairs.PairError:
             continue
-        for k in kept:
-            if not truth.scored(k.day) or directory.edition_of(k.directory):
-                continue
-            for row in k.rows:
-                district = int(row[at_k])
-                if not (row[at_y] or row[at_d]):
-                    carried[district] = min(k.day, carried.get(district, k.day))
-                elif k.day in days.gone:
-                    shown.setdefault(k.day, set()).add(district)
+        kept.extend(k for k in found if truth.scored(k.day))
+    less = {k.day for k in kept if _told_less(days, k)}
+    if less:
+        named = ", ".join(day.isoformat() for day in sorted(less))
+        _out(f"competitor: the host tells less of {named} than the rows kept: those stand")
+    gone = days.gone | less
+    shown: dict[date, set[int]] = {}
+    carried: dict[int, date] = {}
+    at_k = pairs.KEPT_COLUMNS.index("district")
+    for k in kept:
+        if directory.edition_of(k.directory):
+            continue
+        for row in k.rows:
+            district = int(row[at_k])
+            if not _shut(row):
+                carried[district] = min(k.day, carried.get(district, k.day))
+            elif k.day in gone:
+                shown.setdefault(k.day, set()).add(district)
     return replace(
-        days, shown_then={d: frozenset(s) for d, s in sorted(shown.items())}, carried=carried
+        days,
+        final=days.final - less,
+        waiting=days.waiting - less,
+        other_final=days.other_final | less,
+        gone=gone,
+        shown_then={d: frozenset(s) for d, s in sorted(shown.items())},
+        carried=carried,
     )
 
 

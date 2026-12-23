@@ -524,6 +524,90 @@ def test_a_district_once_read_open_stays_carried_from_that_day(tmp_path: Path) -
     assert by_day(run(store, listing(season, [MONDAY, TUESDAY]), NOW).frame) == by_day(first.frame)
 
 
+def test_a_finished_day_missing_between_two_the_index_lists_keeps_its_rows(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # The host makes its index from the live change log. A log brought back without Monday leaves
+    # it out between Friday and Tuesday, and its kept closing says that it was no quiet day.
+    store = DirPublisher(tmp_path)
+    with_c_files(store)
+    first = run(store, listing(SEASON, SEASON), NOW)
+    boards = {k: store.read(k) for k in (leaderboard.KEY, trial_issue.FITS_KEY)}
+    days = listing({d: SEASON[d] for d in (FRI, TUESDAY)}, [FRI, TUESDAY])
+    # By the index alone it is a day with nothing shown: an open row, and the closing is gone.
+    assert MONDAY in days.final - days.gone
+    assert did(days, MONDAY) == {A: Outcome.OPEN}
+    capsys.readouterr()
+    passes = NoVersions()
+    again = run(store, days, NOW, passes)
+    assert "the host tells less of 2026-12-14 than the rows kept" in capsys.readouterr().out
+    assert by_day(again.frame) == ALL
+    for key in ("live", "live_winter", "fair"):
+        assert again.board[key] == first.board[key], key
+    assert again.board["trial"] | {"fits": 3} == first.board["trial"] | {"fits": 3}
+    assert {k: store.read(k) for k in boards} == boards
+    assert passes.asked == 0
+    held = {"2026-12": store.read(pairs.kept_key("2026-12"))}
+    known = cli.with_kept(days, held, fixtures._directory())
+    assert known.gone - days.gone == {MONDAY}  # and every day before the first listed, as ever
+    assert MONDAY in known.other_final - known.final
+    assert known.shown_then == {MONDAY: frozenset({B})}
+    # So do rows kept in an earlier edition, which say who closed there and nobody here.
+    kept = [k for k in pairs.kept_from(held["2026-12"] or b"") if k.day == MONDAY]
+    other = [replace(k, directory={**k.directory, "generated_on": "2026-01-01"}) for k in kept]
+    known = cli.with_kept(days, {"2026-12": pairs.kept_bytes(other)}, fixtures._directory())
+    assert known.gone - days.gone == {MONDAY}
+    assert not known.shown_then
+
+
+def test_a_quiet_day_the_index_does_not_list_is_still_read_as_quiet(tmp_path: Path) -> None:
+    # Nobody closed or was delayed on Monday, so the index never listed it: its kept open rows do
+    # not freeze it, and a district carried since then still gets its open row.
+    store = DirPublisher(tmp_path)
+    with_c_files(store)
+    season = {FRI: SEASON[FRI], TUESDAY: SEASON[TUESDAY]}
+    first = run(store, listing(season, season), NOW)
+    assert by_day(first.frame)[MONDAY] == [(A, 0.0)]
+    held = {"2026-12": store.read(pairs.kept_key("2026-12"))}
+    assert MONDAY not in cli.with_kept(listing(season, season), held, fixtures._directory()).gone
+    later = date(2026, 12, 16)
+    more = {**season, later: showing(later, {0: CLOSED, 1: CLOSED, 2: CLOSED})}
+    again = run(store, listing(more, more), NOW)
+    assert by_day(again.frame)[MONDAY] == [(A, 0.0)]  # district 1 is carried from Tuesday only
+    assert MONDAY in cli.with_kept(listing(more, more), held, fixtures._directory()).final
+
+
+@pytest.mark.parametrize("now", ["2027-01-06T12:00:00Z", "2027-01-20T12:00:00Z"])
+def test_a_day_whose_list_of_reads_is_gone_again_keeps_its_open_rows(now: str) -> None:
+    # Monday was scored with its entry: its kept open row is no false one. A run that finds no
+    # file, or one the learning step has started again, keeps it, in the 72 hours and after them.
+    timelines = {**CARRIED, MON: showing(MON, {4: CLOSED, 5: CLOSED})}
+    stamp = fixtures._directory().stamp()
+
+    def row(district: int, y: int) -> tuple[Any, ...]:
+        values = {"district": district, "y": y, "delayed": 0}
+        return tuple(values.get(name, 0) for name in pairs.KEPT_COLUMNS)
+
+    def held(*rows: tuple[Any, ...]) -> dict[str, bytes | None]:
+        return {"2027-01": pairs.kept_bytes([pairs.KeptIssue(MON, "morning", stamp, rows)])}
+
+    directory = fixtures._directory()
+    for reads in (None, read_on((TUE, LEAIDS))):
+        days = over(timelines, reads, now)
+        known = cli.with_kept(days, held(row(A, 1), row(B, 0)), directory)
+        assert MON in known.gone & known.other_final
+        assert MON not in known.final | known.waiting
+        assert MON in cli.over_for_the_trial(known, {(MON, "morning"): trial_board.Kept({}, {})})
+        # A day kept with closings alone was scored without an entry: it still asks for one, and
+        # calls nobody open.
+        shut = cli.with_kept(days, held(row(A, 1)), directory)
+        assert (shut.final, shut.waiting, shut.gone) == (days.final, days.waiting, days.gone)
+        assert Outcome.OPEN not in did(shut, MON).values()
+    # With its entry there the day is read as ever.
+    days = over(timelines, read_on((MON, [LEAIDS[B]])), now)
+    assert MON in cli.with_kept(days, held(row(A, 1), row(B, 0)), directory).final
+
+
 def test_a_month_of_kept_rows_that_does_not_read_scores_no_trial(tmp_path: Path) -> None:
     # Without them the rule would count fewer storms than there were, and could move on that.
     store = DirPublisher(tmp_path)

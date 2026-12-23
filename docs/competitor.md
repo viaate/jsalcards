@@ -180,8 +180,9 @@ boards read it from the public copy (`cli.live_days`, `truth.outcomes`):
   day before that keeps the reading it had, so an open day of Nov 11 to Dec 17 still does not prove
   that a list was read: two lists went unread from Dec 10, and 44 more from the afternoon of Dec 17.
 - The file names the districts that **had** a read. A district it does not name is unknown, never
-  open. It says whether a list was read, not how much it named, so it does not pick the days by
-  how they ended.
+  open. It says whether a list known to carry the district before that day was read: not how much
+  the list named, and nothing of what any list showed for the day itself, so it does not pick the
+  days by how they ended.
 - A closing or a delay needs no read: a list said it.
 - **A day with no entry waits.** It is not over for the boards, the trial or the fits, as a day
   whose timeline is not final yet, for 72 hours after it ended (`morning_reads.WAIT`, the trial's
@@ -190,6 +191,10 @@ boards read it from the public copy (`cli.live_days`, `truth.outcomes`):
 - With no file at all (a 404) every such day waits, and then has no open district. A file that does
   not read stops the run before it writes anything; the learning step starts it again on its next
   run.
+- **An entry that was there and is not** (the file gone for a run, or started again with fewer days)
+  changes nothing: a day whose kept rows hold an open district was scored with its entry, so it
+  keeps those rows, as a day the host lets go of does (below). This holds only while no earlier code
+  scores a day from Jan 4 on: that code reads open without asking.
 
 **A day the host lets go of keeps its rows (Dec 23, 2026).** The host lists its newest 30 days with
 a status and empties the older files, about six weeks after each day. The boards used to read such a
@@ -197,6 +202,12 @@ day as one with nothing shown, and scored it again over the rows they had kept. 
 first one listed, or whose file is emptied or not there (`LiveDays.gone`), is scored only from its
 kept rows (`v1/competitor/rows/<YYYY-MM>.json`), on every board, in the trial's rows and in C's
 fits.
+
+So is a finished day missing **between** two the index lists, when its kept rows hold a closing or a
+delay (`cli.with_kept`). The host makes its index from the live change log, so a log brought back
+without a day leaves one out; with Dec 15 taken out of the index the boards read its 762 closed rows
+as none. A day with no closing and no delay kept is still read as quiet: the index lists only days
+with a status.
 
 - **Who is carried is kept too** (`cli.with_kept`). It is read from the days shown, so with each day
   let go of a district could stop being carried, and its open days would leave the boards while its
@@ -207,9 +218,11 @@ fits.
 - A day let go of that was never scored has no rows. The trial's rule waits for it and gives it up.
 - A month of kept rows that does not read, with such a day of the trial's in it, leaves the trial
   unscored that run (the scoreboard's `trial` key says so): no fit, no switch.
-- **The rows of the days let go of before this are lost**: those of Oct 27 to Nov 9, 2026, with 13
-  closings, 9 of them on Nov 2. They were scored again over their kept rows with nothing shown. They
-  are not restored. The leaderboard still holds those days as they were first scored.
+- **The rows of the days let go of before this are lost**: on Dec 23, 2026 those of Oct 27 to Nov
+  10, 28 district-days with 13 closings, 9 of them on Nov 2. They were scored again over their kept
+  rows with nothing shown. They are not restored. The leaderboard still holds those days as they
+  were first scored. Until this code runs, each new day the host lists pushes its oldest out, whose
+  rows are then lost too: the next are Nov 12 to 20, with 317 district-days and 31 closings.
 - After a directory deploy the kept rows of the edition before still score their own days, but no
   longer say who is carried: that starts over.
 
@@ -1228,13 +1241,15 @@ the first hold's day, whether it reverted, the day a switch has been held back s
 only while one is), and the history (each switch, revert or dropped decision with the rule's numbers
 and the fair key's, each fresh start). A reader that does not know `held_back` reads the rest as
 before, so a predict run on an earlier commit serves what `served` says; an earlier commit's score
-run would ask the locked rule alone, but the job always runs the branch's head. It is the job's
-alone (the workflow runs one at a time), idempotent (the same rows and state give the same decision;
-a run with nothing new writes nothing), and a recorded decision is never undone by rescoring: only a
-revert, the rule's or the fair key's, moves it back. One that does not read is left as it is, with
-no decision. A switch, a revert or a dropped decision prints one `::warning::` line in the run's
-log; no issue and no permission change (DECISIONS 9): the lead's heartbeat reads `switch.json` from
-the live host and posts the notice.
+run would ask the locked rule alone, but the job always runs the branch's head. **Before any
+rollback of this amendment set the kill switch to `off`**: the older code would carry out a switch
+held back here by the locked rule alone, and C would then stay until a revert. `switch.json` is the
+job's alone (the workflow runs one at a time), idempotent (the same rows and state give the same
+decision; a run with nothing new writes nothing), and a recorded decision is never undone by
+rescoring: only a revert, the rule's or the fair key's, moves it back. One that does not read is
+left as it is, with no decision. A switch, a revert or a dropped decision prints one `::warning::`
+line in the run's log; no issue and no permission change (DECISIONS 9): the lead's heartbeat reads
+`switch.json` from the live host and posts the notice.
 
 **Counts out of reach this winter.** On Dec 9 the live winter board held about 10 closed
 district-days on 25 days and no Missouri row. The counts stand as written (DECISIONS 1): if they are
