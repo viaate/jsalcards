@@ -53,11 +53,12 @@ THEN = (
     f"\n{PREVIEW}: dispatched (HTTP 204)"
 )
 THEN_WATCH = f"\n{WATCH}: dispatched (HTTP 204)\n{PREVIEW}: dispatched (HTTP 204)"
-# sha256 of live-read.yml as STORM-REPORT left it (its storm watch) and flights-live.yml as
-# CHANCES-WATCH-START found it (822410b): the script change is enough, both already run it. A
-# lane that changes either on purpose puts the new digest here.
+# sha256 of live-read.yml as the closings-posts-only change left it (a comment of its storm
+# watch alone; its steps are STORM-REPORT's) and flights-live.yml as CHANCES-WATCH-START found
+# it (822410b): the script change is enough, both already run it. A lane that changes either on
+# purpose puts the new digest here.
 LOOP_FILES = {
-    "live-read.yml": "2fea2737f535232f115e9d66279922ff871d6936520e369895935bb0d2e2d380",
+    "live-read.yml": "ab21c8345d11498b4da3148a919eb2c2086dc1ae833a92cc4ecc067dc30428ba",
     "flights-live.yml": "931294a8a7539c35b73ec02c09adb8ac0193062d737e369a6d3dc8e5d22cad48",
 }
 LOOPS = {"live-read.yml": "read", "flights-live.yml": "live"}
