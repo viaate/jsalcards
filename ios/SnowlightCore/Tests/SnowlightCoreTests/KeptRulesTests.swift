@@ -100,7 +100,7 @@ final class KeptRulesTests: XCTestCase {
     }
 
     /// Rule 8: as the file held, none was first had later than now. One a clock ahead dated does not count that
-    /// lead as the age of its chance (rule 9).
+    /// lead as the age of its chance (rule 9), and what has passed since on the clock that only moves forward still counts.
     func testACopyHeldWasHadNoLaterThanNow() {
         let now = LiveMoment(wall: noon, monotonic: 1_000)
         let before = LiveMoment(wall: noon - 5_000, monotonic: -4_000)
@@ -108,9 +108,13 @@ final class KeptRulesTests: XCTestCase {
         let ahead = KeptRules.since(held: noon + 2 * 3_600_000, now: now)
         XCTAssertEqual(KeptRules.had(ahead, now: now), now)
         let later = LiveMoment(wall: noon + 9_000, monotonic: 10_000)
-        XCTAssertEqual(KeptRules.had(ahead, now: later), later)
+        XCTAssertEqual(KeptRules.had(ahead, now: later), now)
         XCTAssertEqual(KeptRules.untilOver(made: noon - 60_000, since: ahead, now: now), 0)
         XCTAssertEqual(KeptRules.untilOver(made: noon - 60_000, since: KeptRules.had(ahead, now: now), now: now), predictionsFreshMs + 1 - 60_000)
+        // Set back to before the file was had, 30 minutes after that: those 30 still count, by the other clock.
+        let set = LiveMoment(wall: noon - 3_600_000, monotonic: 1_000 + 30 * 60_000)
+        XCTAssertEqual(KeptRules.had(now, now: set), LiveMoment(wall: set.wall - 30 * 60_000, monotonic: 1_000))
+        XCTAssertEqual(KeptRules.untilOver(made: noon - 60_000, since: KeptRules.had(now, now: set), now: set), predictionsFreshMs + 1 - 30 * 60_000)
     }
 
     /// Rule 9: 90 minutes after the file was made, by whichever clock says it sooner.

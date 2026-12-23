@@ -643,6 +643,9 @@ public struct LiveRun {
         case .failed:
             break
         }
+        if how == ReadEnd.unchanged {
+            hold.stands(file, at: now)
+        }
         if how == ReadEnd.newer || wasCopy {
             lookForEdition()
         }

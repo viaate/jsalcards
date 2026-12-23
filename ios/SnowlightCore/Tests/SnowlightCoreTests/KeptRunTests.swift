@@ -822,6 +822,49 @@ final class KeptRunTests: XCTestCase {
         }
     }
 
+    /// The app opened with the phone's clock two hours ahead, which has every chance over, and the clock put right
+    /// while it stays open: at the predictions file's next answer, five minutes on at most, the chance is there,
+    /// as old as its file, whether the host says that the file has not changed or sends the same one again.
+    func testAClockPutRightWhileTheAppIsOpen() throws {
+        for isUnchanged in [true, false] {
+            let world = try chanceLaunch(LiveRunTests.Phone(), later: 2 * 3_600_000)
+            world.run(until: 5_000)
+            XCTAssertNotEqual(world.step.model?.lead, .chance)
+            XCTAssertTrue(world.run.chanceIsOver)
+            world.wallFrom -= 2 * 3_600_000
+            if isUnchanged {
+                for name in ["closings", "predictions", "season"] {
+                    world.replies[name] = Reply(says: .unchanged)
+                }
+            }
+            world.run(until: 306_000)
+            XCTAssertEqual(world.step.model?.lead, .chance)
+            XCTAssertEqual(world.step.model?.age, "Live \u{b7} 6:50 AM")
+            XCTAssertFalse(world.run.chanceIsOver)
+            // And no longer than 90 minutes after its file was made.
+            let end: Int64 = 35 * 60_000
+            world.run(until: end)
+            XCTAssertEqual(world.step.model?.lead, .chance)
+            world.run(until: end + 1)
+            XCTAssertNotEqual(world.step.model?.lead, .chance)
+            XCTAssertTrue(world.run.chanceIsOver)
+        }
+    }
+
+    /// A right clock set back by two hours while the app is open, and the network answering all along: the clock cannot be
+    /// told from one that was ahead, but 90 minutes after the phone had the file its chance is over all the same.
+    func testAClockSetBackKeepsNoChanceForLongerThanItWasHad() throws {
+        let world = try chanceLaunch(LiveRunTests.Phone())
+        world.run(until: 20 * 60_000)
+        XCTAssertEqual(world.step.model?.lead, .chance)
+        world.wallFrom -= 2 * 3_600_000
+        world.run(until: 89 * 60_000)
+        XCTAssertFalse(world.run.chanceIsOver)
+        world.run(until: 91 * 60_000)
+        XCTAssertTrue(world.run.chanceIsOver)
+        XCTAssertNotEqual(world.step.model?.lead, .chance)
+    }
+
     /// With the closings file just read and the predictions file on its way, the chance is told from the copy
     /// meanwhile, and the page is not called live for it; the word that the file has not changed makes it so.
     func testAChanceFromACopyBesideAFileJustRead() throws {

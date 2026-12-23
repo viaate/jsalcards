@@ -29,9 +29,13 @@ import Foundation
 //      later than now is as none (rule 7): one first had later than now, by a clock since set back, is
 //      still the newer of the two, and an older file from a host that lags does not take its place. Its
 //      moment is then no later than now (`had`): a clock that was ahead says nothing of how old a chance is.
+//      The same is done for a file this launch read, at each answer the network gives for it, so a clock put
+//      right while the app stays open hides no chance for longer than until the next one.
 //   9. No chance is told before rule 3 lets a copy speak, and none 90 minutes after its file was made (`isOver`,
 //      the site's `PREDICTIONS_FRESH_MS`), by the wall clock and by the one that only moves forward: a clock set
-//      back while the app runs makes no chance young again.
+//      back while the app runs makes no chance young again. One exception: set back to before the file was
+//      had, and the network answering since, the clock cannot be told from one that was ahead (rule 8). Then what
+//      the file was old when it was had no longer counts, and the 90 minutes are counted from there.
 //  10. A chance from a copy is told only where it leads the page or stands beside a status from a copy: a
 //      status just read is never made to look old for it (`mayLead`). The page's age is the closings
 //      file's, as on every page, and not "Live" even where that file was just read (rule 4).
@@ -100,10 +104,14 @@ enum KeptRules {
         return LiveMoment(wall: held, monotonic: now.monotonic - max(0, now.wall - held))
     }
 
-    /// The moment a copy that is now the file held was first had (rule 8): none is had later than now, and one a
-    /// clock ahead said so of would have rule 9 count that lead as the chance's age.
+    /// The moment the file held was first had (rule 8): none is had later than now, and one a clock ahead said so
+    /// of would have rule 9 count that lead as the chance's age. It was then had as long ago as the clock that only
+    /// moves forward says, and the wall clock's time for it is counted back from now.
     static func had(_ since: LiveMoment, now: LiveMoment) -> LiveMoment {
-        return since.wall > now.wall ? now : since
+        guard since.wall > now.wall else {
+            return since
+        }
+        return LiveMoment(wall: now.wall - max(0, now.monotonic - since.monotonic), monotonic: since.monotonic)
     }
 
     /// How long until a predictions file's chance is over (rule 9), 0 for one that is: `made` by its own

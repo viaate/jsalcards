@@ -156,6 +156,12 @@ struct LiveHold: Equatable {
         return true
     }
 
+    /// The network has answered for a file and the one held stands: it was had no later than now (`KeptRules.had`),
+    /// whatever a clock said that has been put right since.
+    mutating func stands(_ file: LiveFile, at now: LiveMoment) {
+        since[file] = since[file].map { KeptRules.had($0, now: now) }
+    }
+
     /// A season file a read brought, checked: it takes the place of the one held (the site
     /// reads one season file per panel and keeps it, data/season.ts `readSeason`). The file does
     /// not say when it was made, only the last day it counted: one of the same school year and
