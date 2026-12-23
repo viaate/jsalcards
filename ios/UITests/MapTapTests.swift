@@ -197,17 +197,22 @@ extension MapTapTests {
         app.descendants(matching: XCUIElement.ElementType.any).matching(NSPredicate(format: "label BEGINSWITH %@", words)).firstMatch
     }
 
-    /// Waits until something that moves is as said: it looks twice a second.
+    /// Waits until something that moves is as said: it looks every half second, for under half a minute with
+    /// the looks themselves.
     @MainActor
     private func comes(_ what: String, _ isSo: () -> Bool) {
         var holds: Bool = isSo()
-        var tries = Int(2 * MapTapTests.patience)
+        var tries = 30
         while !holds && tries > 0 {
             Thread.sleep(forTimeInterval: 0.5)
             holds = isSo()
             tries -= 1
         }
         print("ui-read\tmap-tap\t\(what): \(holds ? "yes" : "no")")
+        if !holds {
+            let app = XCUIApplication()
+            app.tell(what, [("Lower the panel", button("Lower the panel", in: app)), ("Raise the panel", button("Raise the panel", in: app))])
+        }
         XCTAssertTrue(holds, "not so: \(what)")
     }
 

@@ -27,6 +27,10 @@ final class SchoolsTapTests: XCTestCase {
     /// How long a step waits before the test gives up. The slow start of a cold simulator is waited
     /// for before the first one (`launchAndDraw`).
     private static let patience: TimeInterval = 20
+    /// An iPhone Duo that is folded and opened by turns, its open room at its own size from the screen's top
+    /// corner, so that the panel is touched where it is drawn, as in PanelDragTests. What stands beside the
+    /// panel is past the screen's edge there: such a thing can be read and not tapped.
+    private static let foldingRoom = ["-tour.room", "folds", "-tour.roomSize", "whole", "-tour.row", "shown"]
 
     override func setUp() {
         super.setUp()
@@ -245,14 +249,14 @@ final class SchoolsTapTests: XCTestCase {
     /// sheet, then in the panel, one page at every moment, and the home school is the one it was.
     @MainActor
     func testAFoldWithAPageOpenKeepsIt() throws {
-        let app = start("ui-fold-page", screen: "settings", schools: "storm", more: ["-tour.room", "folds", "-tour.row", "shown"])
+        let app = start("ui-fold-page", screen: "settings", schools: "storm", more: SchoolsTapTests.foldingRoom)
         let second = row("Synthetic Middle School 49", in: app)
         let back = button("Back", in: app)
         let close = button("Close", in: app)
         let day = saying(startingWith: "Delayed start today", in: app)
-        expect(second, State.there, "open, Settings lists the schools in the panel")
+        expect(second, State.tappable, "open, Settings lists the schools in the panel")
         second.tap()
-        expect(back, State.there, "a tap opens the page in the panel")
+        expect(back, State.tappable, "a tap opens the page in the panel")
         expect(day, State.there, "which says the school's day")
         XCTAssertFalse(close.exists, "and no sheet is over it")
 
@@ -262,7 +266,7 @@ final class SchoolsTapTests: XCTestCase {
         XCTAssertFalse(back.exists)
 
         fold(app)
-        expect(back, State.there, "and opened again, in the panel")
+        expect(back, State.tappable, "and opened again, in the panel")
         expect(close, State.gone, "with no sheet over it")
         back.tap()
         expect(back, State.gone, "Back leaves the page")
@@ -276,13 +280,13 @@ final class SchoolsTapTests: XCTestCase {
     /// The tour opens the page as the app comes back (Tour/TourDays.swift): that map is not drawn here.
     @MainActor
     func testAPageOverTheHomeSchoolsWhy() throws {
-        let more = ["-tour.fixture", "tour-night", "-tour.page", "tour-details", "-tour.room", "folds", "-tour.row", "shown"]
+        let more = ["-tour.fixture", "tour-night", "-tour.page", "tour-details"] + SchoolsTapTests.foldingRoom
         let app = start("ui-page-over-why", screen: "myschool", schools: "two", more: more)
         let why = row("Why 64%", in: app)
         let alert = saying(containing: "Counts toward", in: app)
         let day = saying(startingWith: "Closed today", in: app)
         let close = button("Close", in: app)
-        expect(why, State.there, "open, My School is in the panel")
+        expect(why, State.tappable, "open, My School is in the panel")
         why.tap()
         expect(alert, State.there, "its Why has the day's alert beside it")
         XCTAssertFalse(day.exists)

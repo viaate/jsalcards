@@ -31,6 +31,11 @@
 #                          minutes; on the same simulator, because a new one takes 2
 #                          minutes to boot and up to 5 more to start its first test.
 #
+# What each took of its 15 minutes in run 51215714686: my-school 11:23 (6 of them the simulator's
+# boot and the build), map 7:31, taps 4:10. So a test of version 4 (lead R39) that types or folds
+# is one of SchoolsTapTests, in map, one that taps the map one of MapTapTests, in taps, and none is
+# in my-school.
+#
 # - The my-school group first checks the map engine's pin on the job's resolve (M3 2.1).
 # - Each simulator is made and booted as tools/tour.sh makes the tour's, and deleted on exit, but for
 #   the map group's, which taps deletes.

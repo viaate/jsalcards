@@ -1572,7 +1572,8 @@ School names the one taken off until it is left; and a fold with Search open, an
 the name typed in it (`-tour.room folds`: no simulator folds by a command, so the window is given
 the closed phone's room and the open one's by turns, as the app comes back to the front); and a fold with a
 school's page open moves it from the panel to the sheet and back; and another school's page opened over
-the home school's Why closes that Why, open and folded. They start
+the home school's Why closes that Why, open and folded. Those last two touch the open Duo's panel, so its room
+stands at its own size (`-tour.roomSize whole`), as for the tests that drag it. They start
 the app with `-tour.schools none`, `two`, `lost`, `five` or `storm` (`Tour/TourSchools.swift`, debug builds only):
 the real Pick, Search and Settings, with the schools kept in a settings store of the tour's own,
 emptied at each launch, and the made-up index in place of the site's (`SchoolList(madeUp:)`, a list
