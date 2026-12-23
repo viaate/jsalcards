@@ -49,7 +49,7 @@ if [ ! -d "$APP" ]; then
 fi
 
 # On the iOS 27 leg only, FIRST: the same tour on the iPhone Duo, closed (tools/duo.sh),
-# given 1000 seconds of its own. The job has 30 minutes: the steps before this one take
+# given 1100 seconds of its own. The job has 30 minutes: the steps before this one take
 # about 2 to 3 and those after it under 1, and both phones' boots and installs are slow on
 # this image (run 43226985119: the iPhone's tour took 713 s, then the Duo's create, boot and
 # install 518 s, and the Duo ran out of time after 9 of its 18 pictures). The Duo is what
@@ -63,7 +63,7 @@ fi
 # the Duo's that fails (a screen that never comes up, its words, its tab bar on the right)
 # fails the tour.
 # With DUO=0 (the xcode-27 job from M3's cut (3)) this leg is skipped: the duo job runs
-# tools/duo.sh alone with the same 1000 s, and the iPhone's tour here still stops at 1450 s.
+# tools/duo.sh alone with the same 1100 s, and the iPhone's tour here still stops at 1450 s.
 DUO_FAILED=0
 DEADLINE=""
 if [ "$SIM_OS_PREFIX" = "iOS 27." ] && [ "$TOUR_SET" != map ]; then
@@ -71,7 +71,7 @@ if [ "$SIM_OS_PREFIX" = "iOS 27." ] && [ "$TOUR_SET" != map ]; then
     echo "[$SECONDS s] DUO=0: no Duo leg here (the duo job takes it); the iPhone's tour has what is left of 1450 s"
   else
     echo "[$SECONDS s] the iPhone Duo's tour (tools/duo.sh)"
-    if ! DUO_BUDGET=1000 bash ios/tools/duo.sh; then
+    if ! DUO_BUDGET=1100 bash ios/tools/duo.sh; then
       echo "::error::A check of the iPhone Duo's tour failed (above)."
       DUO_FAILED=1
     fi
@@ -418,10 +418,12 @@ if [ "$TOUR_SET" = map ]; then
     fi
   done
   # The whole page of any school (lead R39), in the system's sheet over Settings: a closed day with its
-  # details, light, and a storm night's chance, dark (-tour.page, Tour/TourDays.swift). Not a map; here
-  # because this list is the shortest.
+  # details, light, and a storm night's chance, dark, with the status bar at that night's 8:14 (-tour.page,
+  # Tour/TourDays.swift). Not a map; here because this list is the shortest.
   shoot light light-school-page settings diff -tour.page tour-details
+  status_bar_at "8:14"
   shoot dark dark-school-page-chance settings diff -tour.page tour-night
+  status_bar_at "6:55"
   # When this copy of the app stops opening, and the button under it (lead R39): Settings with two
   # made-up schools saved and a made-up end (-tour.install ends, Tour/TourInstall.swift). The simulator's
   # own app holds no profile, so no other picture has them. No map is in it: it is here for the time this
@@ -430,7 +432,9 @@ if [ "$TOUR_SET" = map ]; then
   shoot light light-myschool-open-closed myschool diff -tour.fixture tour-closed -tour.room open
   shoot dark dark-myschool-open-closed myschool diff -tour.fixture tour-closed -tour.room open
   shoot light light-myschool-open-chance myschool diff -tour.fixture tour-chance-no-delay -tour.read live -tour.room open
-  for name in light-myschool-open-closed dark-myschool-open-closed light-myschool-open-chance; do
+  # And the other saved schools' days at its foot, there too (-tour.schools storm, as below).
+  shoot light light-myschool-open-others myschool diff -tour.fixture tour-closed -tour.schools storm -tour.room open
+  for name in light-myschool-open-closed dark-myschool-open-closed light-myschool-open-chance light-myschool-open-others; do
     grep -h -o -E 'tour: (room|my school floats|geometry): .*' "$LOGS/$name.err" 2>/dev/null | tail -4 | cut -c1-400 || true
     if ! grep -q 'my school floats: the panel at 8.0, 8.0, 400.0 wide, at most 653.0 high' "$LOGS/$name.err" 2>/dev/null; then
       echo "::error::'$name': the app did not say its panel floats where the open Duo's drawing has it."
@@ -441,8 +445,10 @@ if [ "$TOUR_SET" = map ]; then
   # just read, so the update line stands under them. Taken here because this list is the shortest.
   shoot light light-myschool-facts myschool diff -tour.fixture tour-facts -tour.read live
   # The other saved schools' days at the foot of My School (lead R39): the storm's second and third (-tour.schools
-  # storm), under tour-closed.
-  shoot light light-myschool-others myschool diff -tour.fixture tour-closed -tour.schools storm
+  # storm), under tour-closed, in both looks.
+  for mode in light dark; do
+    shoot "$mode" "$mode-myschool-others" myschool diff -tour.fixture tour-closed -tour.schools storm
+  done
   # What the phone keeps (lead ruling R39), taken here because this list has the time for it: the first reads
   # on their way with the school's name had (-tour.read named), and no network with the page told from the
   # phone's copies, by its age (-tour.read kept).
@@ -481,13 +487,14 @@ status_bar_at "4:15"
 for mode in light dark; do
   shoot "$mode" "$mode-myschool-tomorrow" myschool diff -tour.fixture tour-tomorrow
 done
-# The chance on My School (route step 6), light and dark, with the status bar at the 8:14 the
-# drafts draw (sheet D's D1 and D1b, from the approved chance page, myschool-chance-light.html):
-# D1, the chance with no late start (tour-chance-no-delay), and D1b, the chance with its late
-# start's line under it (tour-chance); then back at 6:55. Each with its files just read
+# The chance on My School (route step 6), light and dark, sheet D's D1 and D1b, from the approved
+# chance page (myschool-chance-light.html): D1, the chance with no late start
+# (tour-chance-no-delay), and D1b, the chance with its late start's line under it (tour-chance).
+# The drafts draw 8:14; the status bar is at the fixtures' own 6:55 in the morning, since the page
+# says how new its file is: "Live · 6:50 AM". Each with its files just read
 # (-tour.read live), as the pictures of the chance's details below: only then is it said under the
 # chance, and on the Why page, that nothing is posted yet (lead R39).
-status_bar_at "8:14"
+status_bar_at "6:55"
 for mode in light dark; do
   shoot "$mode" "$mode-myschool-chance" myschool diff -tour.fixture tour-chance-no-delay -tour.read live
 done
@@ -498,6 +505,7 @@ done
 # badge, the cold, the countdown, the night's bars and the rows) and its Why page (-tour.why
 # open), light and dark; and a calm day (tour-calm: a small chance, no alert, no snow) and its
 # Why page, light.
+status_bar_at "8:14"
 for mode in light dark; do
   shoot "$mode" "$mode-myschool-night" myschool diff -tour.fixture tour-night -tour.read live
   shoot "$mode" "$mode-myschool-why" myschool diff -tour.fixture tour-night -tour.read live -tour.why open
@@ -541,7 +549,7 @@ status_bar_at "6:55"
 # The other days (route step 12, sheet D's D1c and D4), light and dark, each at its fixture's own
 # time: tomorrow's chance in its card under today's closing, and a closing today with cards for
 # tomorrow and the day after, at 6:55; the evening after a closed day, today's line under the name
-# over tomorrow's chance, at 8:14; and tomorrow's closing posted early, at 1:05; then back at 6:55.
+# over tomorrow's chance, at 8:14, its files just read, so that both days say when they were told; and tomorrow's closing posted early, at 1:05; then back at 6:55.
 for mode in light dark; do
   shoot "$mode" "$mode-myschool-beside" myschool diff -tour.fixture tour-beside
 done
@@ -550,7 +558,7 @@ for mode in light dark; do
 done
 status_bar_at "8:14"
 for mode in light dark; do
-  shoot "$mode" "$mode-myschool-evening" myschool diff -tour.fixture tour-evening
+  shoot "$mode" "$mode-myschool-evening" myschool diff -tour.fixture tour-evening -tour.read live
 done
 status_bar_at "1:05"
 for mode in light dark; do

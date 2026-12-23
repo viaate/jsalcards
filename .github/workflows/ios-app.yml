@@ -341,7 +341,7 @@ jobs:
           BUILD_SET=debug bash ios/tools/build.sh
       - name: The iPhone Duo's tour
         run: |
-          DUO_BUDGET=1000 bash ios/tools/duo.sh
+          DUO_BUDGET=1100 bash ios/tools/duo.sh
       - name: Colors at named points in the pictures
         if: always()
         run: |

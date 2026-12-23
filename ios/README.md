@@ -355,13 +355,13 @@ A push whose changed files are all under `ios/` starts iOS core and iOS app and 
 else: `CI` ignores `ios/**`, and `Preview` ignores `ios/**` and the iOS workflow files.
 
 On the `xcode-27` job only, the tour also runs on the **iPhone Duo** (`tools/duo.sh`,
-FIRST, with 1000 s of its own; the iPhone 18 Pro's tour then has what is left of 1450 s of
+FIRST, with 1100 s of its own; the iPhone 18 Pro's tour then has what is left of 1450 s of
 the tour's clock, and a picture it has no time for is said and skipped: the iPhone tour
 that counts is the macos-26 job's): the five screens closed,
 light and dark (10 pictures, `duo-closed-<look>-<screen>`, from the outer screen,
 `--display=1`), with the Outside screen setting on Beside the map and My School drawn from
 the tour fixture `tour-closed` (`duo-closed-<look>-myschool-closed`); then, from route step
-6, the chance on My School with the status bar at the drafts' 8:14: D1 (`tour-chance-no-delay`)
+6, the chance on My School with the status bar at the fixtures' own 6:55: D1 (`tour-chance-no-delay`)
 Beside the map and Under the controls, light and dark (`duo-closed-<look>-myschool-chance`,
 `-chance-under`), and D1b (`tour-chance`) Beside the map, light only
 (`duo-closed-light-myschool-chance-delay`), as the route's LR-11 counts them; then Settings with
@@ -376,17 +376,20 @@ the chance's block, the first read on My School Beside the map, light only, from
 at a point of its reads (`-tour.read`), as the route's LR-11 counts them: D5's loading and
 can't reach (`duo-closed-light-myschool-loading`, `-cant-reach`), and after them Pick your school
 with a school picked, light only (`duo-closed-light-myschool-pick`), for Continue among the side
-controls (no tab bar may stand there): 26 pictures. **Four step 8
+controls (no tab bar may stand there); and what version 4 added, light only: the saved schools' sheet on the
+Map tab, the first picture of the map engine on this simulator (`duo-closed-light-map-saved`), and any school's
+page over Settings (`duo-closed-light-settings-page`): 28 pictures. **Four step 8
 pictures wait for route step 2** (LEAD-RULINGS R35): D5 in dark
 (`duo-closed-dark-myschool-loading`, `-cant-reach`) and D6 in light and dark
-(`duo-closed-<look>-myschool-live`), because this job's 1000 s cannot hold them: a picture
+(`duo-closed-<look>-myschool-live`), because the 1000 s this job had could not hold them: a picture
 starts only with 40 s left besides the grids' 60, so the last must start by 900 s, and at the
 slowest pace seen (run 49236784546: its 23 in 833 s, 14.4 s a picture in the chance's block
 and 12.8 s in the setting's, after one picture that took two to three minutes) the six would
 have put the last one's start past it (about 900 to 909 s), so it would not have been taken and
 the job, which may fail, would have ended red. The two add 26 to 29 s at that pace, so the last picture starts about 850 s; at the
 faster run's pace (8.5 s a picture) those 25 end about 775 s. (Pick's one picture adds one more: at the
-slowest pace the last then starts about 865 s, inside the 900.) Their launches (`closed()`'s
+slowest pace the last then starts about 865 s, inside the 900. Version 4's two add some 30 s, and the map up
+to 20 more, so the tour has 1100 s of the job's 30 minutes since; run 51257986225 took its 26 in 663.) Their launches (`closed()`'s
 `loading`, `cant-reach` and `live`), their pixel lines and their words files
 (`tools/tour-words/duo/dark-myschool-{loading,cant-reach,live}.txt`,
 `light-myschool-live.txt`) are kept for step 2's split of the Duo's pictures; until then no
@@ -397,7 +400,7 @@ the app's own geometry line must show the system's tab bar standing upright on t
 the four tab screens, and none on Pick. A screen that never comes up or cannot be pictured, a changed word,
 the app not knowing it is on a Duo or a tab bar elsewhere fails the job; so do, once the
 image has the Duo's device type and a runtime that makes it, a Duo that does not boot, an
-app that cannot be installed, and fewer than 26 pictures (out of time included). After each
+app that cannot be installed, and fewer than 28 pictures (out of time included). After each
 picture the tour counts the black pixels where the Dynamic Island is (above the time): run
 43204344211 caught a black disc there, drawn by the system in three light pictures in a
 row and gone 4 s later; such a picture is kept aside (`ios/out/duo/<name>-island.png`) and
@@ -422,8 +425,8 @@ for a generic iPhone (`generic/platform=iOS`, `CODE_SIGNING_ALLOWED=NO`, no team
 code only a real phone runs (`ThisPhone`'s `hw.machine`) is compiled; on the macos-26 job,
 the phone script's dry run under the Mac's own `/bin/bash` and the proof of the settings
 file's path (M6); every tour screen says
-it is ready; the words of 86 iPhone pictures equal
-`tools/tour-words/`, 64 on the app jobs (65 pictures with the probe, whose file is printed only) and 22
+it is ready; the words of 88 iPhone pictures equal
+`tools/tour-words/`, 64 on the app jobs (65 pictures with the probe, whose file is printed only) and 24
 on the `map` job, which takes every picture that came with version 4; the pixel
 lines; and, on the `ui` job, the UI tests. The tour also prints, and never judges, the
 measure of route step 3 (`measure-parse`, "The live files and the phone's clocks" below). The words file of a picture is **the words its
@@ -440,7 +443,7 @@ left and the top:
 | Pictures | Point | Must be |
 |---|---|---|
 | all but the probe and My School drawn from a fixture | 50%, 60% | the `page` color of the look the screen is in: `#ffffff` light, `#131418` dark (the two forced pictures are in the opposite look; Dark-then-System is light) |
-| the four tab screens | 94% from the top, at x 10%, 28%, 45%, 61% (My School, Map, Call it, Settings), inside each tab's capsule and clear of its symbol and name | the chosen tab's point at least 12 away from the page color (the system's capsule); the other three within 10 of it (the bar's glass) |
+| the four tab screens | 94% from the top, at x 10%, 28%, 45%, 61% (My School, Map, Call it, Settings), inside each tab's capsule and clear of its symbol and name | the chosen tab's point at least 12 away from the page color (the system's capsule); the other three within 10 of it (the bar's glass), but on the dark Settings (`dark-settings`, `light-settings-forced-dark`), a page that scrolls: there within 4 of `#1f2126`, the lighter glass iOS draws over one (measured in run 51257986225) |
 | settings but `-saved` and `-install` | 40%, 22% and 72%, 22% | the Light tile `#ffffff` and the Dark tile `#131418`, in either look |
 | settings but `-saved` and `-install` | x 10%, every point from 33% to 47% | the `page` color: no Outside screen row on an iPhone |
 | `light-settings-saved` (two schools saved, R36d) | 40%, 46% and 72%, 46%; x 5% to 50%, some point from 18% to 22% and from 25% to 29% | the two tiles, under the Saved schools section; at least 60 from the `page` color: the two schools' rows drawn |
@@ -457,13 +460,16 @@ left and the top:
 | `light-myschool-closed-ax5` (M1, the largest text size) | 5%, 23% and 43%, 17%; 87%, 12% | the map's ground and the marker's core, as on `-closed`, judged; `closedChip` (`#1791dc`) within 12 in the chip's trailing padding, so the callout's chip is whole on screen (LEAD-RULINGS R24 X2); the panel's ground and the tab points printed only; no card, grabber or ink line; "Tuesday," alone on its line over the tab bar: some point from x 5% to 40%, y 85% to 87%, at least 60 from `sheet`, and all of x 60% to 95% there within 8 of it. The rest of the picture is judged by eye: Posted under the day, nothing cut, nothing overlapping |
 | `duo-closed-<look>-myschool-{closed,details,closed-under}` (M1) | 40%, 75% and 25%, 94%; 90%, 40% | `sheet` within 8: the panel's ground, and no tab bar along the bottom; in the side column, the map's ground within 16 Beside the map (A), `sheet` within 16 Under the controls (B) |
 | `duo-closed-light-myschool-pick` (Pick your school) | 75%, 35%; 2%, 70%; 60%, 93%; and every Duo picture's run down x 90% | `sheet` within 8; the picked row's `fill` within 8; `sheet` within 8 where the wide Continue was; ink in the side column, where on this screen only Continue's chevron can be |
+| `duo-closed-light-map-saved` (the Map tab's sheet of saved schools) | x 41% from y 52% to 53%; the boxes from x 4% to 40% at y 64%, 73%, 82% and 93%, 1% high; x 80% from y 66% to 97%; the box from 4%, 98% to 80%, 99%; every Duo picture's run down x 90% | the grabber; each row's words, "Add a school" the last; `sheet` within 8 right of them and under them, so no row is cut at the foot; the map's ground at 90%, 40% printed only |
+| `duo-closed-light-settings-page` (any school's page) | the box from 4%, 10% to 60%, 45%; 60%, 20% | some point at least 60 from `sheet`: the page's words; at least 60 from `#131418`, which Settings has there; the share button's and Close's `fill` printed, until a first picture says where iOS stands the sheet |
 | `light-myschool-open-pick`, `dark-search-open-found` (the same room, the country behind the panel) | 47%, 60%; across y 35% from x 60% to 74%; down x 68% from y 43% to 52%; across y 36% or 39% from x 3% to 15% | the map beside the panel; the wordmark, or on Search the pill's words; the school found; the panel's words |
 | `light-myschool-open-first` (the same room, Pick as the app first opens) | down x 21% from y 47% to 58%; across y 35% and 36% as on `-pick`; the box from 20, 382.7 to 150, 385.4 pt | a line of the country under the short panel; the wordmark; the panel's words; the panel's glass (`#f3f5f7`) within 5: no line under "Use my location" with nothing below it |
 | `light-myschool-open-first`, `light-myschool-open-pick` | the box from 6, 312.7 to 70, 315.4 pt | the top of the title's letters at least 190 from `mapBg`: in full ink, not faded as under a bar |
 | `light-myschool-facts` (the `map` job: the school's phone and address) | `light-myschool-closed`'s points; across y 67% from x 62% to 95%, and y 77% from x 13% to 40% | as on `-closed`; some point of each at least 60 from `sheet`: the phone's number, and the address's second line |
-| `light-myschool-others` (the `map` job: the other saved schools' days, R39) | `light-myschool-closed`'s points, the ground at 3% across; the boxes from x 5% to 50% at y 65% to 68%, 70% to 74% and 77% to 81% | as on `-closed`; the heading and each row's words at least 60 from `sheet` |
+| `<look>-myschool-others` (the `map` job: the other saved schools' days, R39) | `<look>-myschool-closed`'s points, the ground at 3% across; the boxes from x 5% to 50% at y 65% to 68%, 70% to 74% and 77% to 81% | as on `-closed`; the heading and each row's words at least 60 from `sheet` |
 | every `<look>-myschool-*` with the school's name but `-ax5`, on the iPhone | 87%, 34% (32% with details or a note, 38% under the chance) | the round share button's `fill` within 8 |
 | `<look>-myschool-open-<fixture>` (the open Duo's room on an iPhone, the `map` job) | 71%, 50%; 60%, 45%; 21%, 65%; across y 38% | the marker's core in the middle of the free map; the map beside the panel and under its foot; the panel's words |
+| `light-myschool-open-others` (the same rows in that room) | the points above; the boxes from x 3% to 25% at y 49% to 50%, 51% to 52% and 54% to 55% | as above; the heading and the two names, at least 60 from `mapBg` |
 | `light-map-card` (the `map` job: a tapped school's card) | 9%, 85%; across y 45% from x 61% to 63% | the card's first button, `solid`, within 8, so the two stand side by side; the ring round the school's light, in ink, at least 150 from the map |
 | `<look>-map-saved` (the `map` job: the saved schools' days, R39) | 97%, 86%; 50%, 54%; across x 5% to 50% at y 63%, 70%, 77% and 85%; the boxes from 5%, 64% and 71% to 7%, 2% lower; the box from 16%, 91% to 24%, 92%; down x 70% from 25% to 28% | `sheet` within 8, over the tab bar; the grabber within 16; each row's name and "Add a school", and the first two's status shapes, at least 60 from `sheet`; the tab bar's glass within 14 of `sheet` all over, so no row shows through it; the lights over the sheet at least 60 from `mapBg` |
 | `light-map-saved-open` (the same in the open Duo's room) | 47%, 60% and 21%, 62%; down x 44% and 90% from y 42% to 62%; the boxes from x 3% to 25% at y 38%, 41% and 44%, 1% high | the map beside the panel and under its foot, `mapBg` within 8; the bare map all the way, within 16, so the country keeps clear of the panel and of the side controls; each row's words at least 60 from it |
@@ -481,7 +487,7 @@ left and the top:
 | `<look>-myschool-live` (route step 8, D6) | `-closed`'s points and four ink lines; across y 65%, x 38% to 62% | as on `-closed`; some point at least 60 from `sheet`: the update line drawn; its ink against the draft's own, printed until the new style is fitted |
 | `light-myschool-named` (the `map` job, lead ruling R39: the name over the first reads' shapes) | the points of `-loading` but its bones; 37%, 43% and 15%, 47%; 85%, 43% and 40%, 47%; the district line | the two shapes under the name, `fill` within 8, and right of each `sheet`; the line's ink as on `-closed` |
 | `light-myschool-kept` (the `map` job, R39: no network, the page told from the phone's copies) | `-live`'s points and `-closed`'s four ink lines | as on `-live`: its line reads "Offline · Updated 6:50 AM" |
-| `<look>-myschool-{delayed,remote,early,nothing,beside,days,evening,early-posted,note,season}` (route steps 9 and 12 to 14: D2, D3, D1c, D4, D8, D7) | 50%, 75% (3% where a card lies there); the four tab points at 94%; 5%, 23%; 43%, 17%; 50%, 31% (34% under the chance, none on `-note`); 8% at each card; 6% at the big word | as on `-closed`; the marker's core within 12, each in its own color; on `-delayed`, `-remote` and `-early` across y 12%, x 30% to 70%, some point at least 60 from `mapBg`: the callout drawn; the big word's own ink within 12 |
+| `<look>-myschool-{delayed,remote,early,nothing,beside,days,evening,early-posted,note,season}` (route steps 9 and 12 to 14: D2, D3, D1c, D4, D8, D7) | 50%, 75% (3% where a card lies there); the four tab points at 94%; 5%, 23%; 43%, 17%; 50%, 31% (34% under the chance, none on `-note`); 8% at each card; 6% at the big word | as on `-closed`; the marker's core within 12, each in its own color; on `-delayed`, `-remote` and `-early` across y 12%, x 30% to 70%, some point at least 60 from `mapBg`: the callout drawn; the big word's own ink within 12; on `-evening` across y 69%, x 5% to 45%, some point at least 60 from `sheet`: the line that says how new its files are, which moves what follows it down to there |
 | `duo-closed-<look>-myschool-{loading,cant-reach}` (route step 8; taken in light only until route step 2, R35) | M1's Duo My School points but the season card's and the marker's; 38%, 13%; on `-loading` 15%, 26%, 40%, 32% and 32%, 26% | as on `-closed`; `mapBg` within 8 where the marker would be; the bones' `fill` within 8, and `sheet` right of the district line's |
 | `duo-closed-<look>-myschool-live` (route step 8; not taken until route step 2, R35) | `-closed`'s points; across y 67%, x 30% to 52% | as on `-closed`; some point at least 60 from `sheet`: the update line drawn |
 | every `duo-closed-*` | x 90%, some point from 58% to 96% | at least 60 from the ground: the system's side controls drawn (tab icons, search glyph) |
@@ -1047,7 +1053,7 @@ the chance ("The chance (route step 6)" below), and from step 8 6 more on the iP
 first read and the update line, and 2 more on the Duo, of the first read in light, the other
 four waiting for route step 2 ("The first read, can't reach and the update line (route step
 8)" below), from step 9 8 more on the iPhone, from step 12 8 more and from steps 13 and 14 2 more each ("My School's
-other states" below): 37 of My School on the iPhone and 26 Duo pictures in all (one of them Pick's). Each picture's words file
+other states" below): 37 of My School on the iPhone and 28 Duo pictures in all (one of them Pick's, one the saved schools' sheet). Each picture's words file
 (`tools/tour-words/<picture>.txt`, `tools/tour-words/duo/`) holds the model's words; a line
 may end in a space the draft draws, which `tools/.editorconfig` keeps editors from trimming.
 Under the chance the model hands no season card (it is held), so no view can draw one there
@@ -1110,8 +1116,8 @@ school Tuesday" (`chanceOn`, `copy-chance.ts:487`, its `noSchool` `:43` and `wee
 The pictures: `<look>-myschool-chance` (D1, `tour-chance-no-delay`) and
 `<look>-myschool-chance-delay` (D1b, `tour-chance`) on the iPhone 17 Pro, light and dark;
 `duo-closed-<look>-myschool-chance` and `-chance-under` (D1 in A and B) and
-`duo-closed-light-myschool-chance-delay` (D1b in A) on the closed Duo; the status bar at the
-drafts' 8:14. Their pixel lines are in the table under "The workflows". The side by side
+`duo-closed-light-myschool-chance-delay` (D1b in A) on the closed Duo; the status bar at 6:55, not at the
+drafts' 8:14, since the page says "Live · 6:50 AM" of its file. Their pixel lines are in the table under "The workflows". The side by side
 (LEAD-RULINGS R17.2) puts each full-size picture (`ios-screens-full`; the Duo's from the
 xcode-27 job, `ios/out/full/duo/`) beside its sheet page at the same 3x: `d1-chance-<look>`,
 `d1b-chance-delay-<look>`, `duo-d1-chance-<look>`, `duo-b-d1-chance-<look>` and
@@ -1322,7 +1328,7 @@ and dark (`tour-closed` with `-tour.read loading`, `unreached`, `live`), and
 `duo-closed-light-myschool-loading` and `-cant-reach` on the closed Duo Beside the map, light
 only, as LR-11 counts them (R35), all at 6:55. The Duo's other four, D5 in dark and D6
 (`-live`) in light and dark, wait for route step 2's split of the Duo's pictures, since the
-Duo job's 1000 s cannot hold them ("The workflows"); their launches, pixel lines and words
+Duo job's 1100 s cannot hold them ("The workflows"); their launches, pixel lines and words
 files are kept for it. Their words files hold the model's words (the tabs alone under
 loading); their pixel and ink lines are in the table under "The workflows". The side by side
 (R17.2) puts each full-size picture beside its sheet page at 3x, `d5-loading-<look>`,
@@ -2397,11 +2403,12 @@ has the glyph Settings marks it with; a chance has its pie in the shape's place;
 under the tab bar, stands over it, since iOS's bar is glass and showed the row's words garbled. A line too long for its
 room goes on under itself, never cut.
 
-**What proves it.** The core tests; six pictures of the `map` job: `light-myschool-others`, the rows at My School's
-foot; `light-map-saved` and
+**What proves it.** The core tests; eight pictures of the `map` job: `<look>-myschool-others`, the rows at My School's
+foot, and `light-myschool-open-others`, the same in the open Duo's room; `light-map-saved` and
 `dark-map-saved`, three of the storm's own schools in the sheet (`-tour.schools storm`), and
 `light-map-saved-open`, the same in the open Duo's room, each held to its window's own safe area; and `light-school-page` and
-`dark-school-page-chance`, the page over Settings (`-tour.page <fixture>`, `Tour/TourDays.swift`). By hand,
+`dark-school-page-chance`, the page over Settings (`-tour.page <fixture>`, `Tour/TourDays.swift`); and the sheet
+and the page once each on the closed Duo (`tools/duo.sh`). By hand,
 in the simulator: `UITests/MapTapTests.swift` reads the three rows clear of the tab bar, lets the sheet down
 and up, opens a page and finds the home school as it was. The reads themselves run on no Mac job: only a
 phone shows them.
@@ -2870,7 +2877,8 @@ iOS app 42946510032.
 - **P1, Liquid Glass in the pictures:** for the lead's eyes. The tab bar reads as the
   system's own floating bar: a rounded pill with a soft shadow, a darker capsule on the
   chosen tab, and a round search button apart at the right. Over the plain page the
-  bar's glass is only a faint tint (`#fdfdfd` over `#ffffff`, `#17181b` over `#131418`),
+  bar's glass is only a faint tint (`#fdfdfd` over `#ffffff`, `#17181b` over `#131418`; over a dark
+  page that scrolls, as Settings since version 4, `#1f2126`, and `#23252b` over My School's dark sheet, `#1b1c21`),
   so those pictures cannot show glass bending what lies behind it. Over the probe's
   Metal teal, the glass button and the glass label take on a darker teal of their own,
   with a light rim and a soft shadow. Best seen in `light-myschool.jpg`,
