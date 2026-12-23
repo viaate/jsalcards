@@ -6,6 +6,7 @@ dependencies change. These tests resolve paths the way each action does and
 fail locally instead.
 """
 
+import copy
 import itertools
 import json
 import os
@@ -30,6 +31,11 @@ NPM_INSTALL = "npm ci --prefer-offline --no-audit --no-fund"
 
 # owner/repo[/path]@vN (a floating major tag) or @<full commit SHA>.
 PINNED_USES = re.compile(r"^[\w.-]+/[\w.-]+(?:/[\w./-]+)?@(?:v\d+|[0-9a-f]{40})$")
+
+# All that a part of the pipeline's tests may add to its pytest command: a path under tests, or one
+# left out. An option (a second -k replaces the first), a test's own name after "::" or a piece of
+# shell ("|| true") could drop tests or hide their failures where no list of files shows it.
+PART_WORD = re.compile(r"(?:--ignore=)?tests(?:/[\w\[\]*.-]+)*")
 
 type Mapping = dict[str, object]
 
@@ -142,7 +148,42 @@ def _parts(jobs: dict[str, Mapping]) -> dict[str, str]:
     rows = [_mapping(row, "a part") for row in include]
     parts = {str(row["part"]): str(row["tests"]) for row in rows}
     assert len(parts) == len(rows), "two parts share a name"
+    for part, tests in parts.items():
+        # Split at single spaces only: a line break would end the command.
+        for word in tests.split(" "):
+            assert PART_WORD.fullmatch(word), f"the part {part!r} may not hold {word!r}"
     return parts
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        " --deselect tests/predict/test_drill.py::test_x",
+        " --deselect=tests/predict/test_drill.py::test_x",
+        " tests/predict/test_drill.py::test_x",
+        " -k test_cli",
+        ' -m "not slow"',
+        " --ignore-glob=*drill*",
+        " --maxfail=1",
+        " || true",
+        " ; true",
+        " | cat",
+        " &",
+        " # tests",
+        " $EXTRA",
+        "\ntrue",
+        "\ntests",
+    ],
+)
+def test_a_part_names_only_files_and_folders(jobs: dict[str, Mapping], extra: str) -> None:
+    for index in range(len(_parts(jobs))):
+        changed = copy.deepcopy(jobs)
+        strategy = _mapping(changed["pipeline-tests"]["strategy"], "the parts' strategy")
+        include = _mapping(strategy["matrix"], "the parts' matrix")["include"]
+        assert isinstance(include, list)
+        include[index]["tests"] += extra
+        with pytest.raises(AssertionError, match="may not hold"):
+            _parts(changed)
 
 
 def test_pipeline_jobs_run_every_required_check(jobs: dict[str, Mapping]) -> None:
