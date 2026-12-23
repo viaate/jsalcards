@@ -8,7 +8,8 @@
 //
 // How they differ from the drawing: the crests and the weather are left out, as everywhere in the app; the
 // home school has the glyph Settings marks it with; a chance has its pie in the shape's place; and a line
-// that is longer than its room, as a late start's, goes on under itself, so no word of a day is ever cut.
+// that is longer than its room, as a late start's, goes on under itself, so no word of a day is ever cut. So
+// does a name, on a second line: it ends with the campus, by which alone two schools of one name differ.
 //
 // VoiceOver reads a row as one element: the name, then the day. Every word is SnowlightCore's
 // (Screens/SavedDays.swift).
@@ -47,7 +48,6 @@ struct SavedDaysList: View {
 private struct SavedDayLabel: View {
     let row: SavedDayRow
 
-    @Environment(\.dynamicTypeSize) private var textSize
     /// A row's height as drawn, which grows with the text.
     @ScaledMetric(relativeTo: .headline) private var height: CGFloat = CGFloat(MapSheetPlace.row)
     /// The line box of the day's first line, which its mark is centred on.
@@ -57,10 +57,10 @@ private struct SavedDayLabel: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .center, spacing: 6) {
                 if let name = row.name {
-                    // One line, as drawn; two at the accessibility text sizes.
+                    // One line, as drawn, where it fits.
                     ShownLabel(name)
                         .typeStyle(.textStrong)
-                        .lineLimit(textSize.isAccessibilitySize ? 2 : 1)
+                        .lineLimit(2)
                 }
                 if row.isHome {
                     GlyphName.schoolFill.decorative
@@ -171,27 +171,35 @@ struct SavedDaysColumn: View {
 /// The other saved schools and their days, for My School's foot: nothing with no other one saved, and
 /// nothing on the page of another school, which is handed no list (`schoolPages`).
 struct OtherSchoolDays: View {
+    /// Whether only the schools whose day is told are listed: under the line that the data cannot be reached.
+    var toldAlone: Bool = false
+
     @Environment(\.schoolPages) private var pages
 
     var body: some View {
         if let pages = pages {
-            OtherSchoolRows(days: pages.days, open: pages.open)
+            OtherSchoolRows(days: pages.days, toldAlone: toldAlone, open: pages.open)
         }
     }
 }
 
 private struct OtherSchoolRows: View {
     @ObservedObject var days: SchoolDays
+    let toldAlone: Bool
     let open: (HomeSchool) -> Void
 
     var body: some View {
-        if let saved = days.days, !saved.others.isEmpty {
+        if let saved = days.days, !rows(of: saved).isEmpty {
             VStack(alignment: .leading, spacing: 0) {
                 SectionHeading(title: saved.heading, aside: nil)
                     .padding(.top, 20)
                     .padding(.bottom, 2)
-                SavedDaysList(rows: saved.others, open: open)
+                SavedDaysList(rows: rows(of: saved), open: open)
             }
         }
+    }
+
+    private func rows(of saved: SavedDays) -> [SavedDayRow] {
+        toldAlone ? saved.othersTold : saved.others
     }
 }

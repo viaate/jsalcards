@@ -114,6 +114,15 @@ final class SavedDaysTests: XCTestCase {
         ])
         XCTAssertEqual(days.rows.map { $0.isHome }, [true, false, false])
         XCTAssertEqual(days.others.map { $0.school }, [school(second)], "My School's foot has neither its own school nor a lost one")
+        XCTAssertEqual(days.othersTold, days.others)
+        // Under My School's own line that the data cannot be reached stand only those that say something of the day.
+        for (records, isOut) in [([school(first): first], true), ([school(first): first], false)] {
+            let some = try XCTUnwrap(savedDays(schools, records: records, isOut: { _ in isOut }, map.forCard))
+            XCTAssertEqual(some.others.count, 1)
+            XCTAssertEqual(some.othersTold, [])
+        }
+        let none = MapCardInput(closings: nil, predictions: nil, viewerZone: map.forCard.viewerZone, now: map.now, settled: true)
+        XCTAssertEqual(savedDays(schools, records: [school(first): first, school(second): second], isOut: { _ in false }, none)?.othersTold, [])
         XCTAssertNil(savedDays(ChosenSchools(), records: [:], isOut: { _ in false }, map.forCard))
         XCTAssertEqual(savedDays(saved([(school(first), "A")]), records: [:], isOut: { _ in false }, map.forCard)?.hasSheet, false)
     }

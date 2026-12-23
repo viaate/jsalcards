@@ -49,12 +49,20 @@ public struct SavedDays: Equatable, Sendable {
     /// The saved schools besides the one shown, for that one's own page: none that is no longer listed,
     /// which has its line over the page.
     let othersOf: Set<HomeSchool>
+    /// Those whose row says something of the day: a posted status, a chance, or that nothing is on file.
+    let toldOf: Set<HomeSchool>
     /// The next instant a row changes with no new file; nil for none.
     public let nextChange: Int64?
 
     /// The rows of the other schools, for My School's foot.
     public var others: [SavedDayRow] {
         return rows.filter { othersOf.contains($0.school) }
+    }
+
+    /// Those of them that say something of the day, for My School's foot while its own line says that the data
+    /// cannot be reached: a row that says the same again, or has only a town, would hide the one that knows.
+    public var othersTold: [SavedDayRow] {
+        return others.filter { toldOf.contains($0.school) }
     }
 
     /// Whether the map has the sheet: from two saved schools on. With one, the map stays full
@@ -71,6 +79,7 @@ public func savedDays(_ schools: ChosenSchools, records: [HomeSchool: SchoolReco
         return nil
     }
     var next: Int64?
+    var toldOf: Set<HomeSchool> = []
     let rows = schools.all.map { school -> SavedDayRow in
         let said = schools.said(of: school)
         let isLost = schools.isLost(school)
@@ -83,7 +92,15 @@ public func savedDays(_ schools: ChosenSchools, records: [HomeSchool: SchoolReco
         } else if let known = record {
             let told = input.told(of: known)
             next = earlier(next, told.nextChange)
-            day = says(told) ?? day
+            if let said = says(told) {
+                day = said
+                switch told.lead {
+                case .posted, .other, .chance, .nothing:
+                    toldOf.insert(school)
+                case .cantReach, .loading, .held:
+                    break
+                }
+            }
         } else if isOut(school) {
             day = SavedDayRow.Day.line(AppWords.cantReach)
         }
@@ -101,6 +118,7 @@ public func savedDays(_ schools: ChosenSchools, records: [HomeSchool: SchoolReco
         add: section.add,
         left: section.left,
         othersOf: Set(schools.all.filter { $0 != schools.home && !schools.isLost($0) }),
+        toldOf: toldOf,
         nextChange: next
     )
 }

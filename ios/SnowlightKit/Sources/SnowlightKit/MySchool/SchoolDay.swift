@@ -30,8 +30,9 @@ struct SchoolDay: View {
             if loading || cantReach != nil {
                 WaitingDay(model: model)
                 if !loading {
-                    // This school's day cannot be told; another's may be.
-                    OtherSchoolDays()
+                    // This school's day cannot be told; another's may be. A row that cannot tell its own either
+                    // would only say this page's line again.
+                    OtherSchoolDays(toldAlone: true)
                 }
             } else {
                 if let header = model.header {
