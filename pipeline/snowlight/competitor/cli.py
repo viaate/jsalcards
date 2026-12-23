@@ -47,12 +47,13 @@ from snowlight.competitor import (
     served,
     trial_board,
     trial_issue,
+    trial_switch,
     truth,
 )
 from snowlight.competitor.pairs import Issue, PairFile
 from snowlight.competitor.places import Directory, Zctas, ZipPlaces
 from snowlight.competitor.rows import rows_of
-from snowlight.predict import nbm
+from snowlight.predict import morning_reads, nbm
 from snowlight.predict import trial as trial_model
 from snowlight.predict.config import PredictConfig
 from snowlight.schemas.live import DayTimeline
@@ -60,6 +61,8 @@ from snowlight.schemas.live import DayTimeline
 LIVE_ROOT: Final = "https://viaate.github.io/snowlight-live/"
 LIVE_REPOSITORY: Final = "viaate/snowlight-live"
 PREDICTIONS_KEY: Final = "v1/predictions/latest.json"
+READS_KEY: Final = f"v1/{morning_reads.READS_PATH}"
+"""The districts read each morning, which ``predict learn`` publishes with its labels."""
 LAUNCH: Final = date(2026, 10, 27)
 """The first school day the live host holds a predictions file for."""
 PIPELINE_ROOT: Final = Path(__file__).resolve().parents[2]
@@ -249,27 +252,53 @@ class LiveDays:
 
     timelines: Mapping[date, DayTimeline]
     final: frozenset[date]
-    """The days that are over everywhere (a final timeline, or none once the day is past)."""
+    """The days that are over everywhere (a final timeline, or none once the day is past) and
+    can be scored from what the host says of them now."""
     other_edition: frozenset[date] = frozenset()
     """Days whose timeline is of another directory edition: never scored, never open."""
     other_final: frozenset[date] = frozenset()
-    """The days of :attr:`other_edition` whose timeline is final: over, and scored only from
-    rows kept in their own edition (the trial's outcomes, :func:`trial_outcomes`)."""
+    """The days over but not in :attr:`final`, which are scored only from the rows kept in their
+    own edition: those of :attr:`other_edition` whose timeline is final, and :attr:`gone`."""
     gone: frozenset[date] = frozenset()
-    """The days of :attr:`final` the host no longer says anything about: before the first day its
-    index lists (it lists the newest 30 with a status and empties the older files), or listed
-    with a file that is emptied or not there. The boards read such a day as one with nothing
-    shown; the fair board never does (:func:`fair_board`)."""
+    """The days over that the host no longer says anything about: before the first day its index
+    lists (it lists the newest 30 with a status and empties the older files), or listed with a
+    file that is emptied or not there. Nothing shown on such a day is no news, so no board, fit or
+    rule reads it as a day with every district open: it keeps the rows it was last scored with."""
+    waiting: frozenset[date] = frozenset()
+    """The days over that wait for the list of districts read that morning (:meth:`read_on`)."""
+    read: Mapping[date, frozenset[int]] = field(default_factory=dict)
+    """Each day's districts read whole that morning, by index (a day whose list never came is not
+    in it)."""
+    shown_then: Mapping[date, frozenset[int]] = field(default_factory=dict)
+    """The districts the kept rows say closed or were delayed on each day of :attr:`gone`."""
+    carried: Mapping[int, date] = field(default_factory=dict)
+    """Each district a kept row reads open, with the first such day: some list was known to carry
+    it from then on (:func:`with_kept`)."""
+
+    def read_on(self, day: date) -> frozenset[int] | None:
+        """The districts that can be open on ``day``: those read whole that morning, none where
+        the day's list never came. ``None`` for a day before
+        :data:`~snowlight.predict.morning_reads.FIRST_DAY`, when any carried district can."""
+        return None if day < morning_reads.FIRST_DAY else self.read.get(day, frozenset())
 
 
 def live_days(
-    index: Any, read_timeline: Callable[[date], DayTimeline | None], directory: Directory
+    index: Any,
+    read_timeline: Callable[[date], DayTimeline | None],
+    directory: Directory,
+    reads: morning_reads.MorningReads | None = None,
+    now: datetime | None = None,
 ) -> LiveDays:
     """Every timeline the day index lists that is of ``directory``'s edition (its school
     indexes point into it), and the days that are over. A day whose timeline is of another
     edition is left out, and is not over: it is neither scored nor read as a day with no
-    status shown. A day the host has let go of is over all the same, and named in
-    :attr:`LiveDays.gone`."""
+    status shown. A day the host has let go of (:attr:`LiveDays.gone`) is over, and only its kept
+    rows are scored.
+
+    ``reads``: the districts read each morning (``None``: no file yet). A day it should hold and
+    does not (:func:`~snowlight.predict.morning_reads.covers`) is not over until
+    :data:`~snowlight.predict.morning_reads.WAIT` after it ended (at ``now``, by default when the
+    index was written); then it is over with no district known to be read."""
     timelines: dict[date, DayTimeline] = {}
     final: set[date] = set()
     other: set[date] = set()
@@ -300,22 +329,116 @@ def live_days(
             final.add(day)
         day += timedelta(days=1)
     first = min((entry.day for entry in index.days), default=date.max)
+    gone = {day for day in final if day < first or day in empty}
+    final -= gone
+    read, waiting = _read_each(
+        final, directory, reads or morning_reads.MorningReads.empty(), now or generated
+    )
     return LiveDays(
         timelines=timelines,
-        final=frozenset(final),
+        final=frozenset(final - waiting),
         other_edition=frozenset(other),
-        other_final=frozenset(other_final),
-        gone=frozenset(day for day in final if day < first or day in empty),
+        other_final=frozenset(other_final | gone),
+        gone=frozenset(gone),
+        waiting=frozenset(waiting),
+        read=read,
     )
 
 
-def _shown_by_day(days: LiveDays) -> dict[date, dict[int, truth.Shown]]:
+def _read_each(
+    final: Iterable[date], directory: Directory, reads: morning_reads.MorningReads, now: datetime
+) -> tuple[dict[date, frozenset[int]], set[date]]:
+    """Each finished day's districts read whole that morning, by ``directory``'s index, and the
+    days that still wait for them. A day whose time is up has none."""
+    at = {leaid: k for k, leaid in enumerate(directory.district_ids)}
+    read: dict[date, frozenset[int]] = {}
+    waiting: set[date] = set()
+    for day in sorted(final):
+        if not morning_reads.covers(day):
+            continue
+        leaids = reads.on(day)
+        if leaids is not None:
+            read[day] = frozenset(at[leaid] for leaid in leaids if leaid in at)
+        elif now < trial_switch.day_over(day) + morning_reads.WAIT:
+            _out(f"competitor: {day} waits for the list of districts read that morning")
+            waiting.add(day)
+        else:
+            _out(f"competitor: the districts read on {day} never came: none counts as open")
+    return read, waiting
+
+
+def with_kept(days: LiveDays, held: Mapping[str, bytes | None], directory: Directory) -> LiveDays:
+    """``days`` with what the rows kept of ``directory``'s edition (``held``: each month's file)
+    still know of who is carried. The host lets go of its days one by one, and with each goes
+    what it said of who was shown: read from the days left alone, a district shown on one of them
+    and on one let go of would no longer be carried, and its open days would leave every board
+    while its closings stayed (docs/competitor.md, "A day the host lets go of keeps its rows")."""
+    shown: dict[date, set[int]] = {}
+    carried: dict[int, date] = {}
+    at_k, at_y, at_d = (pairs.KEPT_COLUMNS.index(name) for name in ("district", "y", "delayed"))
+    for data in held.values():
+        try:
+            kept = [] if data is None else pairs.kept_from(data)
+        except pairs.PairError:
+            continue
+        for k in kept:
+            if not truth.scored(k.day) or directory.edition_of(k.directory):
+                continue
+            for row in k.rows:
+                district = int(row[at_k])
+                if not (row[at_y] or row[at_d]):
+                    carried[district] = min(k.day, carried.get(district, k.day))
+                elif k.day in days.gone:
+                    shown.setdefault(k.day, set()).add(district)
+    return replace(
+        days, shown_then={d: frozenset(s) for d, s in sorted(shown.items())}, carried=carried
+    )
+
+
+def audience_of(
+    days: LiveDays, directory: Directory, told: Mapping[date, truth.Told]
+) -> dict[int, date]:
+    """The districts some list is known to carry, each from its first day (:func:`truth.carried`,
+    over the days that are over only, so a day still in progress never changes an earlier day's
+    rows), with what the kept rows know of the days let go of (:func:`with_kept`)."""
+    lit = {day: truth.districts_shown(t.shown, directory) for day, t in told.items()}
+    found = truth.carried({**lit, **{day: set(ks) for day, ks in days.shown_then.items()}})
+    for district, first in days.carried.items():
+        found[district] = min(first, found.get(district, first))
+    return found
+
+
+def _told_by_day(days: LiveDays) -> dict[date, truth.Told]:
     """What each school did on every day that is over, by the labels' own rule and settings
-    (:func:`truth.last_shown`)."""
+    (:func:`truth.told`)."""
     settings = PredictConfig.load().labels
-    return {
-        day: truth.last_shown(t, settings) for day, t in days.timelines.items() if day in days.final
-    }
+    return {day: truth.told(t, settings) for day, t in days.timelines.items() if day in days.final}
+
+
+def _outcomes_of(
+    days: LiveDays, directory: Directory
+) -> Callable[[date], Mapping[int, truth.Outcome]]:
+    """What every district did on a day that is over (:func:`truth.outcomes`), as every board and
+    the trial read it."""
+    schools = truth.district_schools(directory)
+    told = _told_by_day(days)
+    audience = audience_of(days, directory, told)
+    found: dict[date, Mapping[int, truth.Outcome]] = {}
+
+    def on(day: date) -> Mapping[int, truth.Outcome]:
+        if day not in found:
+            day_told = told.get(day, truth.Told())
+            found[day] = truth.outcomes(
+                day_told.shown,
+                schools,
+                day,
+                audience,
+                taken_back=day_told.taken_back,
+                read=days.read_on(day),
+            )
+        return found[day]
+
+    return on
 
 
 def scored_rows(
@@ -325,14 +448,9 @@ def scored_rows(
     zips: ZipPlaces,
     zctas: Zctas,
 ) -> pl.DataFrame:
-    """Every pair of a day that is over, scored against what the districts did. The audience
-    (which districts some list is known to carry) is read from the days that are over only, so
-    a day still in progress never changes an earlier day's rows; a pair of another directory
-    edition than ``directory`` is left out."""
-    schools = truth.district_schools(directory)
-    shown_by_day = _shown_by_day(days)
-    lit_days = {day: truth.districts_shown(s, directory) for day, s in shown_by_day.items()}
-    audience = truth.carried(lit_days)
+    """Every pair of a day that is over, scored against what the districts did
+    (:func:`_outcomes_of`); a pair of another directory edition than ``directory`` is left out."""
+    did = _outcomes_of(days, directory)
     rows: list[dict[str, Any]] = []
     for pair in found:
         if pair.day not in days.final:
@@ -341,12 +459,11 @@ def scored_rows(
         if why:
             _out(f"competitor: the pair of {pair.day} {pair.issue.value} is left out: {why}")
             continue
-        outcomes = truth.outcomes(shown_by_day.get(pair.day, {}), schools, pair.day, audience)
         rows.extend(
             rows_of(
                 pair.day,
                 pair.issue.value,
-                outcomes,
+                did(pair.day),
                 pair.ours,
                 pair.theirs,
                 directory,
@@ -379,6 +496,21 @@ def kept_months(start: date, through: date) -> list[str]:
         months.append(f"{year:04d}-{month:02d}")
         year, month = (year + 1, 1) if month == 12 else (year, month + 1)  # noqa: PLR2004
     return months
+
+
+def _month(day: date) -> str:
+    return day.isoformat()[:7]
+
+
+def _months_unread(held: Mapping[str, bytes | None]) -> set[str]:
+    """The months whose kept rows are there and do not read."""
+    found: set[str] = set()
+    for month, data in held.items():
+        try:
+            _ = None if data is None else pairs.kept_from(data)
+        except pairs.PairError:
+            found.add(month)
+    return found
 
 
 def _read_kept(
@@ -416,7 +548,7 @@ def kept_rows(
     by_month, unread = _read_kept(held)
     columns = list(pairs.KEPT_COLUMNS)
     for key in sorted(fresh):
-        month = key[0].isoformat()[:7]
+        month = _month(key[0])
         if month in unread:
             continue
         part = frame.filter((pl.col("day") == key[0]) & (pl.col("issue") == key[1]))
@@ -479,21 +611,15 @@ def trial_outcomes(
     """Each C file's districts' outcomes by the board's own truth rule (1 no school, 0 open or
     delayed; an unknown one left out), by its index in the file: on a day that is over and of
     the directory edition in use, from the day's timeline, each district found by its LEAID (so a
-    C file of an earlier edition still reads); on a day over in an earlier edition, from the
-    board's rows kept in that edition, where the C file is of it too."""
-    schools = truth.district_schools(directory)
-    shown_by_day = _shown_by_day(days)
-    lit_days = {day: truth.districts_shown(s, directory) for day, s in shown_by_day.items()}
-    audience = truth.carried(lit_days)
+    C file of an earlier edition still reads); on a day over in an earlier edition, or one the
+    host has let go of (:attr:`LiveDays.other_final`), from the board's kept rows of that issue,
+    where the C file is of their edition too."""
+    did = _outcomes_of(days, directory)
     at = {leaid: k for k, leaid in enumerate(directory.district_ids)}
-    cache: dict[date, dict[int, truth.Outcome]] = {}
 
     def of(cf: trial_issue.CFile) -> dict[int, int]:
         if cf.day in days.final:
-            if cf.day not in cache:
-                shown = shown_by_day.get(cf.day, {})
-                cache[cf.day] = truth.outcomes(shown, schools, cf.day, audience)
-            found = cache[cf.day]
+            found = did(cf.day)
             ys: dict[int, int] = {}
             for row in cf.rows:
                 k = at.get(row.leaid)
@@ -638,6 +764,15 @@ def leadtime_files(  # noqa: PLR0913, PLR0917 - the store, the versions, the boa
     return {leadtime.KEY: found}
 
 
+def over_for_the_trial(days: LiveDays, kept: Mapping[Key, trial_board.Kept]) -> frozenset[date]:
+    """The days that are over for the trial's rule: every finished one, but a day the host has let
+    go of that was never scored (no issue of it kept), whose outcomes nobody knows any more. The
+    rule waits for such a day and gives it up, as it does one that never ends."""
+    scored = {day for day, _issue in kept}
+    never = {day for day in days.gone if day not in scored and truth.scored(day)}
+    return (days.final | days.other_final) - never
+
+
 def score_trial(  # noqa: PLR0913, PLR0917 - the store, the places, the days and the board's rows
     store: Store,
     directory: Directory,
@@ -648,15 +783,21 @@ def score_trial(  # noqa: PLR0913, PLR0917 - the store, the places, the days and
     now: datetime,
 ) -> trial_board.Result:
     """The trial's part of the score run (:func:`trial_board.score_trial`); any failure is
-    logged and leaves the board as it is, with the failure in the scoreboard's ``trial`` key."""
+    logged and leaves the board as it is, with the failure in the scoreboard's ``trial`` key. A
+    month of kept rows that does not read, with a day of the trial's the host has let go of in it,
+    is such a failure: without those rows the rule would count fewer storms than there were."""
     began = time.monotonic()
     try:
         start = trial_model.load_settings().rule.start
+        kept = trial_board.kept_by_issue(held)
+        lost = sorted(_months_unread(held) & {_month(d) for d in days.gone if d >= start.date()})
+        if lost:
+            raise pairs.PairError(f"the kept rows of {', '.join(lost)} do not read")
         found = trial_board.score_trial(
             store,
             directory,
-            days.final | days.other_final,
-            trial_outcomes(days, directory, trial_board.kept_by_issue(held)),
+            over_for_the_trial(days, kept),
+            trial_outcomes(days, directory, kept),
             board_issues(fresh_frame, fresh, directory, held, start),
             now,
         )
@@ -678,18 +819,24 @@ def fair_board(  # noqa: PLR0913, PLR0917 - the run's inputs, as the boards have
 ) -> dict[str, Any] | None:
     """The scoreboard's ``fair`` key (:mod:`fair`) from the same pairs, day timelines and C
     files as the boards, over the days ``held`` (the published scoreboard) keeps. A day the host
-    has let go of (:attr:`LiveDays.gone`) is never scored: it keeps the sums held, and with none
-    held it is left out. Any failure is
-    logged and leaves the key as it was held: nothing in it may stop the board, and nothing reads
-    it but the admin view."""
+    has let go of (:attr:`LiveDays.gone`) is not scored: it keeps the sums held, and with none
+    held it is left out. Any failure is logged and leaves the key as it was held: nothing in it
+    may stop the board, and nothing reads it but the admin view."""
     try:
-        kept = fair.held_days(held)
-        final = days.final - days.gone
-        shown = _shown_by_day(days)
+        told = _told_by_day(days)
         new = fair.days_from(
-            found, days.timelines, shown, final, directory, zips, trialed.c_files, lists()
+            found,
+            days.timelines,
+            told,
+            audience_of(days, directory, told),
+            days.final,
+            directory,
+            zips,
+            trialed.c_files,
+            lists(),
+            days.read,
         )
-        key = fair.board(fair.merged(kept, new))
+        key = fair.board(fair.merged(fair.held_days(held), new))
     except Exception as error:  # nothing in the fair board may stop the board
         _out(f"::warning::competitor: fair board: not scored, left as it was held ({error!r})")
         return _held_key(held, "fair")
@@ -722,6 +869,49 @@ def scoreboard_changed(held: bytes | None, board: Mapping[str, Any]) -> bool:
     before.pop("generated_at", None)
     after.pop("generated_at", None)
     return bool(before != after)
+
+
+@dataclass(frozen=True, slots=True)
+class Scored:
+    """What a score run made: the board's rows, the scoreboard, and the files to write."""
+
+    frame: pl.DataFrame
+    board: Mapping[str, Any]
+    scoreboard: bytes
+    files: Mapping[str, bytes]
+
+
+def score_days(  # noqa: PLR0913, PLR0917 - the run's inputs, read
+    store: Store,
+    found: Sequence[PairFile],
+    days: LiveDays,
+    directory: Directory,
+    zips: ZipPlaces,
+    zctas: Zctas,
+    held: Mapping[str, bytes | None],
+    backtest: Mapping[str, Any] | None,
+    passes: leadtime.Passes,
+    now: datetime,
+) -> Scored:
+    """Every board and the trial from what the run read (``held``: each month's kept
+    rows)."""
+    fresh_frame = scored_rows(found, days, directory, zips, zctas)
+    fresh = fresh_issues(found, days, directory)
+    frame, files = kept_rows(fresh_frame, fresh, directory, held)
+    published = store.read(pairs.SCOREBOARD_KEY)
+    trialed = score_trial(store, directory, days, fresh_frame, fresh, held, now)
+    fair_key = fair_board(published, found, days, directory, zips, trialed)
+    files |= trialed.files | leaderboard_files(
+        store, frame, fresh_frame, fresh, directory, held, trialed, now
+    )
+    files.update(leadtime_files(store, passes, fresh_frame, fresh, directory, held, trialed, now))
+    board = scoreboard(frame, backtest, now, trialed.key, fair_key)
+    data = json.dumps(board, separators=(",", ":"), sort_keys=True, default=str).encode()
+    if scoreboard_changed(published, board):
+        files[pairs.SCOREBOARD_KEY] = data
+    else:
+        _out("competitor: the scoreboard is unchanged; not written")
+    return Scored(frame, board, data, files)
 
 
 # --- the world --------------------------------------------------------------------------------
@@ -1088,46 +1278,32 @@ def run_score(args: argparse.Namespace) -> int:  # pragma: no cover - the networ
     if index_data is None:
         raise SystemExit("the live host holds no day index")
     index = host_files.index(index_data, where="live/days/index.json")
+    try:
+        reads = morning_reads.MorningReads.from_bytes(reading.read(READS_KEY))
+    except ValueError as error:  # an open day read without it could be a false one
+        raise SystemExit(
+            f"competitor: {READS_KEY} does not read ({type(error).__name__}); nothing done this run"
+        ) from error
 
     def timeline(day: date) -> DayTimeline | None:
         data = reading.read(f"v1/live/days/{day.isoformat()}.json")
         return None if data is None else dark_reads.timeline(data, where=f"live/days/{day}.json")
 
-    days = live_days(index, timeline, directory)
     now = datetime.now(UTC)
     held = {m: store.read(pairs.kept_key(m)) for m in kept_months(LAUNCH, now.date())}
-    fresh_frame = scored_rows(found, days, directory, zips, zctas)
-    fresh = fresh_issues(found, days, directory)
-    frame, files = kept_rows(fresh_frame, fresh, directory, held)
-    if args.frame is not None:
-        frame.write_parquet(args.frame)
+    days = with_kept(live_days(index, timeline, directory, reads, now), held, directory)
     backtest = (
         json.loads(args.backtest.read_text(encoding="utf-8")) if args.backtest.is_file() else None
     )
-    trialed = score_trial(store, directory, days, fresh_frame, fresh, held, now)
-    files |= trialed.files | leaderboard_files(
-        store, frame, fresh_frame, fresh, directory, held, trialed, now
-    )
     passes = predictions_history(http, os.environ.get("GITHUB_TOKEN"))
-    files.update(leadtime_files(store, passes, fresh_frame, fresh, directory, held, trialed, now))
-    published = store.read(pairs.SCOREBOARD_KEY)
-    board = scoreboard(
-        frame,
-        backtest,
-        now,
-        trialed.key,
-        fair_board(published, found, days, directory, zips, trialed),
-    )
-    data = json.dumps(board, separators=(",", ":"), sort_keys=True, default=str).encode()
-    if scoreboard_changed(published, board):
-        files[pairs.SCOREBOARD_KEY] = data
-    else:
-        _out("competitor: the scoreboard is unchanged; not written")
-    if files:
-        store.write(files)
+    done = score_days(store, found, days, directory, zips, zctas, held, backtest, passes, now)
+    if args.frame is not None:
+        done.frame.write_parquet(args.frame)
+    if done.files:
+        store.write(done.files)
     args.out.mkdir(parents=True, exist_ok=True)
-    (args.out / "scoreboard.json").write_bytes(data)
-    _out("competitor: live " + score.summary_line(board["live"]))
+    (args.out / "scoreboard.json").write_bytes(done.scoreboard)
+    _out("competitor: live " + score.summary_line(done.board["live"]))
     return 0
 
 

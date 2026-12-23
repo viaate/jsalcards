@@ -329,7 +329,8 @@ def test_scoring_leaves_out_pairs_and_timelines_of_another_edition() -> None:
 def test_the_audience_is_read_from_days_that_are_over_only() -> None:
     world = _world(fixtures._predictions())
     zips = _zips(world)
-    open_day = fixtures._timeline("2026-12-07", [])
+    # One of district 1's three schools shows a status: that district is unknown, 0 is quiet.
+    open_day = fixtures._timeline("2026-12-07", [(0, [(Status.DELAYED, 0)])])
     earlier = fixtures._timeline("2026-12-04", [(4, [(Status.CLOSED, 0)])])
     later = fixtures._timeline("2026-12-08", [(4, [(Status.CLOSED, 0)])])
     timelines = {DAY: open_day, date(2026, 12, 4): earlier, date(2026, 12, 8): later}

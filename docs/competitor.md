@@ -106,11 +106,18 @@ every file since Oct 27, 2026 is kept there). Whether its day counted an alert c
 **Live truth**: the live host's day timelines (`live/days/<day>.json`) of the days that are over.
 A district had no school when at least half its eligible schools were shown closed or remote for
 winter weather (a winter storm, ice, extreme cold, or no reason named), was delayed when at least
-half were delayed, and was open when at most a tenth showed any status and a list is known to
-carry it: shown on two or more days that are over, from the first of them (the archive's audience
-rule; the private record of which lists were read each morning never leaves the live job). The
-audience is read from the days that are over only, so a day still in progress never changes an
-earlier day's rows. Closings named for flooding, storms, a power outage or fog count neither way.
+half were delayed, and was open when at most a tenth showed any status and three more things hold:
+
+- **A list is known to carry it**: shown on two or more days that are over, from the first of them
+  (the archive's audience rule). The audience is read from the days that are over only, so a day
+  still in progress never changes an earlier day's rows.
+- **None of its eligible schools had its status taken back that day** ("Taken back is unknown",
+  below).
+- **From Jan 4, 2027: a list that carries it was read whole that morning** ("Open needs a read",
+  below).
+
+Anything else is unknown, and an unknown district has no row. Closings named for flooding, storms, a
+power outage or fog count neither way.
 
 What a school did is its last status of the day. One that went dark before the day ended keeps the
 last status it showed if a status was showing at 09:30 local, and was taken back otherwise: the
@@ -143,6 +150,68 @@ Brier in every row. A and B are scored on the same rows, as before. About 70 of 
 closings had no alert and named no reason, and count as winter closings here, as any closing with
 no reason does; a few of them are one day's water outage. Rows kept from a day no longer on the live
 host's index stay as they were scored.
+
+**Taken back is unknown (Dec 23, 2026).** A district with an eligible school whose status was taken
+back that day (dark at the day's end, with none showing at 09:30) is never read as open: a line was
+there and went, so nobody can say what the school did. The labels already read it so
+(docs/predict.md). A closing or a delay that at least half its schools still show stands. On the
+live host's files of Dec 23 (the job's own code, district-days at both issues) it moves 8
+district-days from open to unknown, 2 of the trial's rows among their 16, and no closing:
+
+| | Rows | Closed | Brier, A | Brier, B | Brier, C |
+|---|---|---|---|---|---|
+| Winter board, before | 3,645 | 1,050 | 0.223 | 0.117 | |
+| Winter board, now | 3,629 | 1,050 | 0.224 | 0.117 | |
+| Every closing, before | 4,014 | 1,186 | 0.236 | 0.139 | |
+| Every closing, now | 3,998 | 1,186 | 0.237 | 0.140 | |
+| The trial's rows (by schools), before | 1,006 | 403 days | 0.613 | | 0.344 |
+| The trial's rows (by schools), now | 1,004 | 403 days | 0.613 | | 0.344 |
+
+The fair board's rows and scores do not move: it left all 8 out already, or never picked them.
+
+**Open needs a read (from Jan 4, 2027).** A quiet list says a district is open only if somebody read
+it. Until now nothing here asked: on Dec 18 to 22 an outage left 46 lists unread, and only the
+planned break kept those days off the boards. The learning step (`predict learn`) knows which
+districts a list was read for each morning and now publishes it, a day at a time, with no list named
+(`v1/predictions/morning-reads.json`; docs/predict.md, "The districts read each morning"). The
+boards read it from the public copy (`cli.live_days`, `truth.outcomes`):
+
+- **It holds from Jan 4, 2027**, the first day after the winter break (`morning_reads.FIRST_DAY`). A
+  day before that keeps the reading it had, so an open day of Nov 11 to Dec 17 still does not prove
+  that a list was read: two lists went unread from Dec 10, and 44 more from the afternoon of Dec 17.
+- The file names the districts that **had** a read. A district it does not name is unknown, never
+  open. It says whether a list was read, not how much it named, so it does not pick the days by
+  how they ended.
+- A closing or a delay needs no read: a list said it.
+- **A day with no entry waits.** It is not over for the boards, the trial or the fits, as a day
+  whose timeline is not final yet, for 72 hours after it ended (`morning_reads.WAIT`, the trial's
+  own time to give a day up). Then it is over and no district of it is open. An entry that comes
+  later still counts, as every day the host lists is read again on each run.
+- With no file at all (a 404) every such day waits, and then has no open district. A file that does
+  not read stops the run before it writes anything; the learning step starts it again on its next
+  run.
+
+**A day the host lets go of keeps its rows (Dec 23, 2026).** The host lists its newest 30 days with
+a status and empties the older files, about six weeks after each day. The boards used to read such a
+day as one with nothing shown, and scored it again over the rows they had kept. Now a day before the
+first one listed, or whose file is emptied or not there (`LiveDays.gone`), is scored only from its
+kept rows (`v1/competitor/rows/<YYYY-MM>.json`), on every board, in the trial's rows and in C's
+fits.
+
+- **Who is carried is kept too** (`cli.with_kept`). It is read from the days shown, so with each day
+  let go of a district could stop being carried, and its open days would leave the boards while its
+  closings stayed. A kept open row now says the district is carried from that day on, and a kept
+  closing or delay of a day let go of counts as a day it was shown. Without this, letting go of the
+  days up to Dec 1 took 3,080 of the 5,792 open rows of the live board; with it, letting go of every
+  day changes no row, no fit and no day of the lead-time file (all tried on the files of Dec 23).
+- A day let go of that was never scored has no rows. The trial's rule waits for it and gives it up.
+- A month of kept rows that does not read, with such a day of the trial's in it, leaves the trial
+  unscored that run (the scoreboard's `trial` key says so): no fit, no switch.
+- **The rows of the days let go of before this are lost**: those of Oct 27 to Nov 9, 2026, with 13
+  closings, 9 of them on Nov 2. They were scored again over their kept rows with nothing shown. They
+  are not restored. The leaderboard still holds those days as they were first scored.
+- After a directory deploy the kept rows of the edition before still score their own days, but no
+  longer say who is carried: that starts over.
 
 **Planned days off count neither way.** On a day the labels' own rule reads no district
 (`calendar.likely_break`: the general Election Day, Veterans Day as observed, Columbus Day, the
@@ -250,13 +319,17 @@ where on the same alerts it was about 20% with every quiet district counted. Thr
 when one of these was already true before that day:
 
 1. A station's list carried it in past seasons (`pipeline/data/predict/audiences.json.gz`, built on
-   Oct 31 from the archive, 71 lists). A list known to go unread that day does not count
-   (`fair.UNREAD_LISTS`: the TEGNA stations' from Dec 17, when their pages stopped reading that
-   afternoon, to Dec 22), and a district that only such lists carried is out that day, shown before
-   or not. A new outage of that kind is added there by hand, with `fair.READING` raised.
+   Oct 31 from the archive, 71 lists).
 2. The map showed one of its eligible schools on a finished day before it, in the same school year.
    The host tells of its newest 30 days with a status, so this looks back about six weeks from the
    day it is first scored.
+
+**And a list that carries it was read that day**, whichever of the two let it in. From Jan 4, 2027
+the file of the districts read each morning says so ("Open needs a read", above). A day whose entry
+never came has no district here, closed or not, and is scored when the entry comes. Before Jan 4
+only the lists known to have gone unread are out, typed in by hand (`fair.UNREAD_LISTS`: the TEGNA
+stations' from Dec 17, when their pages stopped reading that afternoon, to Dec 22), with every
+district only they carried, shown before or not. Nothing is added to that list any more.
 
 Nothing shown on the day itself or later brings a district in, and the same test holds for a
 closing, a delay and a quiet day alike. What the district did is the boards' own truth, with two
@@ -297,9 +370,10 @@ less of who was shown before a day, and in the end nothing of the day itself. So
 
 - A day before the first one listed, or whose file is emptied or not there (`LiveDays.gone`), is
   never scored and never read as open. It keeps its sums, and with none held it is left out.
-- A day already held is scored again only when it now has more issues, or more with C, or when
-  `fair.READING` was raised because the timelines are read another way. A raise reaches the days
-  still listed; older ones keep the reading they had.
+- A day already held is scored again only when it now has more issues, or more with C; when its list
+  of districts read has come since; or when `fair.READING` was raised because the timelines are read
+  another way (3 since a status taken back is unknown). A raise reaches the days still listed; older
+  ones keep the reading they had.
 - The line "As the boards below pick them" follows the present boards for as long as the day is
   listed, as those count a district shown a second time later on.
 - After a directory deploy the days of the edition before keep their sums too. They no longer say who
@@ -313,7 +387,7 @@ trial's rows, and Nov 10, the first day the host still listed, to Dec 17 for the
 | **Fair** | 542 | 39% | 0.288 | 0.303 | 0.243 |
 | Past lists alone | 444 | 38% | 0.278 | 0.323 | 0.240 |
 | Every district, a quiet one read as open | 4,505 | 22% | 0.178 | 0.204 | 0.179 |
-| As the present boards pick them | 1,006 | 81% | 0.613 | 0.226 | 0.344 |
+| As the present boards pick them (a status taken back is unknown) | 1,004 | 81% | 0.613 | 0.226 | 0.344 |
 
 By the fair choice A less B is -0.015 (-0.118 to +0.057), A less C +0.044 (-0.220 to +0.091) and B
 less C +0.059 (-0.104 to +0.187). **No side is shown to be better**: the rows rest on 4 storms with
@@ -331,8 +405,8 @@ made once outside the job, puts A level with C or a little ahead by the fair cho
 
 - A district picked here that no list showed is read as open, and it may have closed unlisted. If
   about one quiet row in five of these really closed, C and the replay of today's A would tie.
-- Which lists were read on a morning is private, so an outage nobody has written down reads as open
-  days, which favours lower chances.
+- Before Jan 4, 2027 an outage nobody has written down reads as open days, which favours lower
+  chances. From then on the districts read each morning are published, and one not read is out.
 - It is not the country: the past lists carry about 1,640 of the districts scored, and most of the
   rows so far are in Missouri, Michigan and Kentucky.
 - The first showing of a district on no past list never counts.
@@ -415,16 +489,16 @@ starts no run here (GitHub does not chain those); the schedule covers it. Each r
    for again. Nothing new, nothing written. Each pair's C file goes in the same commit, and
    issues from `trial.start` with a pair and no C file are backfilled ("C, the trial" below).
 2. `snowlight competitor score --host github`: every pair whose day is over, scored, with the
-   committed backtest, into `v1/competitor/scoreboard.json`, and each issue's scored rows into
-   its month's `v1/competitor/rows/<YYYY-MM>.json` (a few KB a day: the rows only, with the
-   directory edition they were scored in). An issue whose pair or timeline no longer reads by
-   index (a later directory edition) is scored from those kept rows; a month file that does not
-   read is neither used nor written. The index and the month files are read through the
-   publisher, as both steps write them, never through the public site, whose copy can lag a
-   deploy by minutes: a month file read stale would lose the rows the run before kept. Each
-   file is written only when it says something the published one does not (the scoreboard's
-   time aside), all in one commit, so a run with nothing new makes no commit and no deploy. The
-   same commit carries the trial's new fits and switch state, the scoreboard its `trial` key and its
+   committed backtest, into `v1/competitor/scoreboard.json`, and each issue's scored rows into its
+   month's `v1/competitor/rows/<YYYY-MM>.json` (a few KB a day: the rows only, with the directory
+   edition they were scored in). An issue whose pair or timeline no longer reads by index (a later
+   directory edition), or whose day the host has let go of, is scored from those kept rows; a month
+   file that does not read is neither used nor written. The index and the month files are read
+   through the publisher, as both steps write them, never through the public site, whose copy can
+   lag a deploy by minutes: a month file read stale would lose the rows the run before kept. Each
+   file is written only when it says something the published one does not (the scoreboard's time
+   aside), all in one commit, so a run with nothing new makes no commit and no deploy. The same
+   commit carries the trial's new fits and switch state, the scoreboard its `trial` key and its
    `fair` key ("The fair board" above), `v1/competitor/leaderboard.json` when it changed ("Who's
    winning (live)" below), and `v1/competitor/leadtime.json` when it changed (a day counted, or one
    more run that counted none: "How early (live)" below).
@@ -1036,20 +1110,20 @@ calibration error and both ranges of the gain is no evidence that C is better, a
 slow for the same reason. The rule and its state are not changed. If it ever reads "met" while the
 fair board does not show C better, the kill switch (`serve: off`) is the owner's to use.
 
-**It also forgets.** The live boards and the trial read a day the host has let go of (about six weeks
-after it, "The fair board" above) as over with nothing shown, and score it again over the rows they
-kept. With Dec 14 to 17 let go, the trial's 889 rows and its 4 storms with closings fall to none. So
-the rule, which asks for 8 such storms over the season, counts about the last six weeks only. This
-is not changed yet.
+**It no longer forgets.** Until Dec 23, 2026 the trial lost a day's closings about six weeks after
+it, so the rule, which asks for 8 closing storms over the season, counted about the last six weeks
+only. A day the host lets go of now keeps its rows ("A day the host lets go of keeps its rows",
+above).
 
-The rows (DECISIONS 1): every active district-issue of a C file of a finished day whose district
-has a known outcome by the board's own truth rule: all districts on the blend's grid with a C
-value, not only the competitor's ZIP code rows. `y` is 1 for no school and 0 for open or delayed,
-weighted by the district's eligible schools (school-days). On a day of the directory edition in
-use the outcome comes from the day's timeline, each district found by its LEAID (so a C file of an
-earlier edition still reads); on a day over in an earlier edition, from the board's rows kept in
-that edition, where the C file is of it too. State, region, Missouri rows and keys come only from
-the C file's LEAID (L-B4, L-N5), so a directory deploy moves no storm, key or rule.
+The rows (DECISIONS 1): every active district-issue of a C file of a finished day whose district has
+a known outcome by the board's own truth rule: all districts on the blend's grid with a C value, not
+only the competitor's ZIP code rows. `y` is 1 for no school and 0 for open or delayed, weighted by
+the district's eligible schools (school-days). On a day of the directory edition in use the outcome
+comes from the day's timeline, each district found by its LEAID (so a C file of an earlier edition
+still reads); on a day over in an earlier edition, or one the host has let go of, from the board's
+kept rows of that issue, where the C file is of their edition too. State, region, Missouri rows and
+keys come only from the C file's LEAID (L-B4, L-N5), so a directory deploy moves no storm, key or
+rule.
 
 **Storms** (DECISIONS 5): the storm dates of a NOAA climate region are the days a C file holds an
 active district of a state in it, at either issue, with or without an outcome (Addendum 1.4),

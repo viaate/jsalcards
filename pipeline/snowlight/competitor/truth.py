@@ -12,9 +12,11 @@ virtual):
 * **no school** when at least half were shown closed or remote for winter weather (a winter
   storm, ice, extreme cold, or no reason named);
 * **delayed** when at least half were shown delayed for it;
-* **open** when at most a tenth were shown with any status, and some list is known to carry the
-  district (below);
-* **unknown** otherwise (partly shown, or no list known to carry it).
+* **open** when at most a tenth were shown with any status, some list is known to carry the
+  district (below), no school of it had its status taken back that day, and, from
+  :data:`~snowlight.predict.morning_reads.FIRST_DAY` on, a list that carries it was read whole
+  that morning (:mod:`snowlight.predict.morning_reads`: a quiet list nobody read says nothing);
+* **unknown** otherwise (partly shown, taken back, unread, or no list known to carry it).
 
 **Planned break days.** On a :func:`~snowlight.predict.calendar.likely_break` day (Election Day,
 Veterans Day, the Monday to Wednesday of Thanksgiving week, 18 December to 3 January and the
@@ -23,15 +25,17 @@ other days off it names) every district is unknown, as the labels' own rule has 
 and a quiet list says nothing about the weather (:func:`scored`).
 
 **Which districts a list carries.** The private record of which lists were read each morning
-never leaves the live job, so this uses the archive's audience rule on the public record: a
+never leaves the live job (only the districts read do), so this uses the archive's audience rule
+on the public record: a
 district is carried from the first live day the map showed one of its schools, once the map has
 shown it on two or more live days (a status taken back does not count as shown; one that went
 dark later in the day does). A district never shown is unknown, never open: the
 comparison scores only places some list is known to report.
 """
 
-from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
+from collections.abc import Collection, Iterable, Mapping
+from collections.abc import Set as AbstractSet
+from dataclasses import dataclass, field
 from datetime import date
 from enum import StrEnum
 from typing import Final
@@ -76,15 +80,32 @@ class Shown:
         return self.reason is None or self.reason in WINTER_REASONS
 
 
-def last_shown(timeline: DayTimeline, settings: LabelSettings) -> dict[int, Shown]:
-    """Each school's last status on the timeline's day; a school whose status was taken back
-    (:func:`~snowlight.predict.day_status.last_statuses`) is left out."""
-    found: dict[int, Shown] = {}
+@dataclass(frozen=True, slots=True)
+class Told:
+    """What a day's timeline says of its schools: each one's last status, and the schools whose
+    status was taken back (:func:`~snowlight.predict.day_status.last_statuses`)."""
+
+    shown: Mapping[int, Shown] = field(default_factory=dict)
+    taken_back: frozenset[int] = frozenset()
+
+
+def told(timeline: DayTimeline, settings: LabelSettings) -> Told:
+    """What ``timeline`` says each of its schools did."""
+    shown: dict[int, Shown] = {}
+    taken_back: set[int] = set()
     for school, at in last_statuses(timeline, settings):
         status = None if at is None else timeline.statuses[at]
-        if at is not None and status is not None:
-            found[school] = Shown(Status(status), timeline.reasons[at])
-    return found
+        if at is None or status is None:
+            taken_back.add(school)
+        else:
+            shown[school] = Shown(Status(status), timeline.reasons[at])
+    return Told(shown, frozenset(taken_back))
+
+
+def last_shown(timeline: DayTimeline, settings: LabelSettings) -> dict[int, Shown]:
+    """Each school's last status on the timeline's day; a school whose status was taken back is
+    left out (:func:`told`)."""
+    return dict(told(timeline, settings).shown)
 
 
 def district_schools(directory: Directory) -> list[npt.NDArray[np.int64]]:
@@ -121,14 +142,20 @@ def scored(day: date) -> bool:
     return not likely_break(day)
 
 
-def outcomes(
+def outcomes(  # noqa: PLR0913 - the day, what it showed and what says a quiet district is open
     shown: Mapping[int, Shown],
     schools: Iterable[npt.NDArray[np.int64]],
     day: date,
     audience: Mapping[int, date],
+    *,
+    taken_back: AbstractSet[int] = frozenset(),
+    read: Collection[int] | None = None,
 ) -> dict[int, Outcome]:
     """Each district's outcome on ``day`` (unknown ones left out; every one on a day the truth
-    does not score, :func:`scored`)."""
+    does not score, :func:`scored`). ``taken_back``: the schools whose status was taken back that
+    day, whose districts are never open. ``read``: the districts a list that carries them was
+    read whole for that morning, the only ones that can be open (``None``: a day from before
+    those are known, :data:`~snowlight.predict.morning_reads.FIRST_DAY`)."""
     found: dict[int, Outcome] = {}
     if not scored(day):
         return found
@@ -152,6 +179,12 @@ def outcomes(
             found[k] = Outcome.NO_SCHOOL
         elif delayed / total >= DELAYED_SHARE:
             found[k] = Outcome.DELAYED
-        elif any_status / total <= OPEN_MAX_SHARE and k in audience and audience[k] <= day:
+        elif (
+            any_status / total <= OPEN_MAX_SHARE
+            and k in audience
+            and audience[k] <= day
+            and (read is None or k in read)
+            and taken_back.isdisjoint(members.tolist())
+        ):
             found[k] = Outcome.OPEN
     return found

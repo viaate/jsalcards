@@ -8,12 +8,14 @@ by saying higher chances. This board chooses the districts first and reads what 
 
 **The choice** (:data:`CHOICES`, ``fair``). A district is in on a day, at both issues, when one of
 these was already true before the day: a station's list carried it in past seasons
-(``audiences.json.gz``, built before the winter; a list known to go unread that day does not count,
-:data:`UNREAD_LISTS`), or the map showed one of its eligible schools on a finished day before it
-in the same school year, as far back as the live host still lists its days (the newest 30 with a
-status, about six weeks). A district only unread lists carried is out that day either way. Nothing
-shown on the day itself or later brings a district in, and the same test holds for a closing, a
-delay and an open day alike.
+(``audiences.json.gz``, built before the winter), or the map showed one of its eligible schools on
+a finished day before it in the same school year, as far back as the live host still lists its days
+(the newest 30 with a status, about six weeks); and when a list that carries it was read that day.
+From :data:`~snowlight.predict.morning_reads.FIRST_DAY` on, that is the list of districts read
+whole that morning (:mod:`snowlight.predict.morning_reads`), for both parts; a day whose list never
+came has no district. Before it, only the lists known to have gone unread are out
+(:data:`UNREAD_LISTS`), with the districts only they carried. Nothing shown on the day itself or
+later brings a district in, and the same test holds for a closing, a delay and an open day alike.
 
 **What it did** is the boards' own truth (:func:`truth.outcomes`) with two differences: every
 district may read as open, not only a carried one, and one reads as open only when at most a tenth
@@ -53,7 +55,7 @@ from snowlight.competitor.pairs import PairFile
 from snowlight.competitor.places import Directory, ZipPlaces
 from snowlight.competitor.trial_issue import CFile
 from snowlight.competitor.truth import Outcome
-from snowlight.predict import live_read
+from snowlight.predict import live_read, morning_reads
 from snowlight.predict.geography import REGION_OF, state_of_leaid
 from snowlight.schemas.live import DayTimeline
 
@@ -65,18 +67,20 @@ type Day = dict[str, Any]
 
 RULE: Final = 1
 """The choice's number: sums made by another are never read."""
-READING: Final = 2
-"""How the day timelines are read (:func:`truth.last_shown`, :data:`UNREAD_LISTS`): raised when
-either changes, so every day the host still lists is scored again and the older ones stay."""
+READING: Final = 3
+"""How the day timelines are read (:func:`truth.told`, :data:`UNREAD_LISTS`): raised when either
+changes, so every day the host still lists is scored again and the older ones stay. 3: a district
+with a school whose status was taken back is never open."""
 CHOICES: Final = ("fair", "lists", "every", "board")
 SETS: Final[Mapping[str, tuple[str, ...]]] = {"trial": ("A", "B", "C"), "winter": ("A", "B")}
 """Each set of rows and the models scored on it."""
 UNREAD_LISTS: Final[tuple[tuple[str, date, date], ...]] = (
     ("tegna-", date(2026, 12, 17), date(2026, 12, 22)),
 )
-"""Lists known to have gone unread (the start of their ids, the first day and the last): a
-district no other past list carries is out on those days, shown before or not, as its quiet day
-says nothing. A new outage is added here, with :data:`READING` raised."""
+"""Lists known to have gone unread (the start of their ids, the first day and the last), typed by
+hand for the days before :data:`~snowlight.predict.morning_reads.FIRST_DAY`: a district no other
+past list carries is out on those days, shown before or not, as its quiet day says nothing. From
+that day on the list of districts read says it, and nothing is added here."""
 A_CHANGED: Final = date(2026, 12, 22)
 """When the chance the site shows on an alert day last changed its starting levels
 (docs/predict.md, "The levels of Dec 22"): days before it score an A no longer shown."""
@@ -162,7 +166,9 @@ class Lists:
 
 
 def _unread(name: str, day: date) -> bool:
-    return any(name.startswith(p) and a <= day <= b for p, a, b in UNREAD_LISTS)
+    return day < morning_reads.FIRST_DAY and any(
+        name.startswith(p) and a <= day <= b for p, a, b in UNREAD_LISTS
+    )
 
 
 def shown_before(lit_days: Mapping[date, set[int]], day: date, districts: int) -> Mask:
@@ -201,16 +207,19 @@ class Chosen:
 
 def choose(  # noqa: PLR0913, PLR0917 - the day, what the map showed and what was known before it
     day: date,
-    shown: Mapping[int, truth.Shown],
+    told: truth.Told,
     ever: Floats,
     places: Districts,
     past: Mask,
     earlier: Mask,
     carried: Mapping[int, date],
+    read: frozenset[int] | None = None,
 ) -> Chosen:
     """Every choice of ``day`` (``past``: :meth:`Lists.carry`; ``earlier``:
-    :func:`shown_before`; ``carried``: the boards' audience, :func:`truth.carried`)."""
+    :func:`shown_before`; ``carried``: the boards' audience, :func:`truth.carried`; ``read``: the
+    districts read whole that morning, ``None`` on a day before those are known)."""
     count = len(places.weight)
+    shown, back = told.shown, told.taken_back
     anyone = dict.fromkeys(range(count), day)
     did = truth.outcomes(shown, places.schools, day, anyone)
     closed, delayed, quiet = (np.zeros(count, dtype=bool) for _ in range(3))
@@ -220,15 +229,18 @@ def choose(  # noqa: PLR0913, PLR0917 - the day, what the map showed and what wa
         quiet[k] = outcome is Outcome.OPEN
     on_board = np.zeros(count, dtype=bool)
     on_board[[k for k, first in carried.items() if first <= day]] = True
-    dark = ever > truth.OPEN_MAX_SHARE * places.weight
+    taken = np.array([not back.isdisjoint(s.tolist()) for s in places.schools], dtype=bool)
+    dark = (ever > truth.OPEN_MAX_SHARE * places.weight) | taken
+    was_read = np.full(count, read is None, dtype=bool)
+    was_read[[k for k in read or () if k < count]] = True
     known = closed | delayed | (quiet & ~dark)
-    picked = past | earlier
+    picked = (past | earlier) & was_read
     return Chosen(
         take={
             "fair": known & picked,
-            "lists": known & past,
+            "lists": known & past & was_read,
             "every": known,
-            "board": closed | delayed | (quiet & on_board),
+            "board": closed | delayed | (quiet & on_board & was_read & ~taken),
         },
         closed=closed,
         delayed=delayed,
@@ -313,11 +325,19 @@ def order_of(p: Floats, y: Floats) -> float:
     return float(np.sum(under + over) / 2)
 
 
-def day_of(day: date, chosen: Chosen, issues: Sequence[Chances], places: Districts) -> Day:
+def day_of(
+    day: date,
+    chosen: Chosen,
+    issues: Sequence[Chances],
+    places: Districts,
+    *,
+    listed: bool | None = None,
+) -> Day:
     """A finished day's sums over its issues: per set and choice, each region's :data:`COUNTS`
     and each model's :data:`SUMS`; the pairs within an issue and each model's right ones
     (``order``); the rows the fair choice leaves out as unknown (``left_out``, :data:`LEFT_OUT`);
-    and the regions with a winter alert on our side (``alert``), which make the storms."""
+    the regions with a winter alert on our side (``alert``), which make the storms; and whether
+    the list of districts read that morning was there (``listed``; ``None``: a day before it)."""
     rows: dict[str, dict[str, dict[str, list[float | int]]]] = {}
     order: dict[str, dict[str, list[float | int]]] = {}
     left_out: dict[str, list[int]] = {}
@@ -375,6 +395,7 @@ def day_of(day: date, chosen: Chosen, issues: Sequence[Chances], places: Distric
         "issues": len(issues),
         "c_issues": sum(1 for found in issues if not np.all(np.isnan(found.c))),
         "alert": sorted(alert),
+        "listed": listed,
         "rows": rows,
         "order": order,
         "left_out": left_out,
@@ -384,19 +405,24 @@ def day_of(day: date, chosen: Chosen, issues: Sequence[Chances], places: Distric
 def days_from(  # noqa: PLR0913, PLR0917 - the run's inputs, as the boards have them
     pairs: Sequence[PairFile],
     timelines: Mapping[date, DayTimeline],
-    shown_by_day: Mapping[date, Mapping[int, truth.Shown]],
+    told_by_day: Mapping[date, truth.Told],
+    carried: Mapping[int, date],
     final: frozenset[date],
     directory: Directory,
     zips: ZipPlaces,
     c_files: Mapping[tuple[date, str], CFile],
     lists: Lists,
+    read_by_day: Mapping[date, frozenset[int] | None] | None = None,
 ) -> dict[date, Day]:
     """Every finished day (``final``: only those the host still tells of) the truth scores with a
     pair of the directory in use, in the school year the past lists were built for: a later build
-    has seen this winter's lists, so a day of an earlier year is never chosen by it."""
+    has seen this winter's lists, so a day of an earlier year is never chosen by it.
+    ``carried``: the boards' audience (:func:`snowlight.competitor.cli.audience_of`), for their own
+    choice.
+    ``read_by_day``: from :data:`~snowlight.predict.morning_reads.FIRST_DAY` on, each day's
+    districts read whole that morning (``None`` or absent: the list never came)."""
     places = districts_of(directory)
-    lit = {day: truth.districts_shown(s, directory) for day, s in shown_by_day.items()}
-    carried = truth.carried(lit)
+    lit = {day: truth.districts_shown(t.shown, directory) for day, t in told_by_day.items()}
     by_day: dict[date, list[PairFile]] = {}
     for pair in pairs:
         if (
@@ -408,20 +434,26 @@ def days_from(  # noqa: PLR0913, PLR0917 - the run's inputs, as the boards have 
             by_day.setdefault(pair.day, []).append(pair)
     found: dict[date, Day] = {}
     for day, issues in sorted(by_day.items()):
+        asked = day >= morning_reads.FIRST_DAY
+        read = (read_by_day or {}).get(day) if asked else None
+        earlier = shown_before(lit, day, len(places.weight))
         chosen = choose(
             day,
-            shown_by_day.get(day, {}),
+            told_by_day.get(day, truth.Told()),
             ever_shown(timelines.get(day), directory),
             places,
             lists.carry(day, places.at),
-            shown_before(lit, day, len(places.weight)) & ~lists.silent(day, places.at),
+            earlier & ~lists.silent(day, places.at),
             carried,
+            (read or frozenset()) if asked else None,
         )
         chances = [
             chances_of(p, c_files.get((day, p.issue.value)), directory, zips, places)
             for p in sorted(issues, key=lambda p: p.issue.value)
         ]
-        found[day] = day_of(day, chosen, chances, places)
+        found[day] = day_of(
+            day, chosen, chances, places, listed=read is not None if asked else None
+        )
     return found
 
 
@@ -450,25 +482,32 @@ def _r(value: float) -> float:
     return round(float(value), 5)
 
 
+def by_storm(
+    days: Iterable[Mapping[str, Any]], name: str, choice: str, storms: Mapping[tuple[str, str], str]
+) -> dict[str, Floats]:
+    """One set's sums by one choice over ``days``, by storm (a region's day with no alert, only
+    snow or ice in the forecast, is a storm of its own)."""
+    found: dict[str, Floats] = {}
+    for item in days:
+        for region, values in (item["rows"].get(name, {}).get(choice) or {}).items():
+            storm = storms.get((region, item["day"]), f"{region}:{item['day']}:forecast")
+            found[storm] = found.get(storm, 0.0) + np.array(values, dtype=np.float64)
+    return found
+
+
 def scores(
     days: Sequence[Mapping[str, Any]], name: str, choice: str, storms: Mapping[tuple[str, str], str]
 ) -> dict[str, Any]:
     """One set's scores by one choice over ``days``: the counts, each model's, and the gap in
-    Brier score between each two with its 90% range over whole storms (a region's day with no
-    alert, only snow or ice in the forecast, is a storm of its own)."""
+    Brier score between each two with its 90% range over whole storms (:func:`by_storm`)."""
     models = SETS[name]
-    clusters: dict[str, Floats] = {}
+    clusters = by_storm(days, name, choice, storms)
     order = np.zeros(1 + len(models))
     n_days = 0
     for item in days:
-        regions = item["rows"].get(name, {}).get(choice)
-        if not regions:
-            continue
-        n_days += 1
-        order += np.array(item["order"][name][choice], dtype=np.float64)
-        for region, values in regions.items():
-            storm = storms.get((region, item["day"]), f"{region}:{item['day']}:forecast")
-            clusters[storm] = clusters.get(storm, 0.0) + np.array(values, dtype=np.float64)
+        if item["rows"].get(name, {}).get(choice):
+            n_days += 1
+            order += np.array(item["order"][name][choice], dtype=np.float64)
     if not clusters:
         return {"rows": 0}
     table = np.array([clusters[s] for s in sorted(clusters)])
@@ -528,11 +567,17 @@ def gap(
     return found
 
 
+def since_change(days: Iterable[Day]) -> list[Day]:
+    """The days that score the A shown today: those after :data:`A_CHANGED`."""
+    return [d for d in days if d["day"] > A_CHANGED.isoformat()]
+
+
 def merged(held: Mapping[date, Day], new: Mapping[date, Day]) -> list[Day]:
     """The days, oldest first. One held stays as it is, as each run knows less than the one before
-    of what was shown before that day, but for two cases: the day scores more issues now, or more
-    with C, and no fewer of either; or it was held by another reading of the timelines
-    (:data:`READING`) and scores no fewer. The present boards' own choice (``board``) is taken from
+    of what was shown before that day, but for three cases: the day scores more issues now, or more
+    with C, and no fewer of either; it was held by another reading of the timelines
+    (:data:`READING`) and scores no fewer; or the list of districts read that morning, which had
+    not come (``listed``), has. The present boards' own choice (``board``) is taken from
     the new scoring whenever that scores no fewer, as those boards go on counting a district shown
     for the second time later. A day the truth no longer scores is dropped."""
     found = dict(held)
@@ -544,7 +589,8 @@ def merged(held: Mapping[date, Day], new: Mapping[date, Day]) -> list[Day]:
         more = [item[k] - before[k] for k in ("issues", "c_issues")]
         if min(more) < 0:
             continue
-        again = max(more) > 0 or item["reading"] != before["reading"]
+        came = bool(item["listed"]) and before.get("listed") is False
+        again = max(more) > 0 or item["reading"] != before["reading"] or came
         found[day] = item if again else _with_board(before, item)
     return [found[day] for day in sorted(found) if truth.scored(day)]
 
@@ -568,7 +614,7 @@ def board(days: Sequence[Day]) -> dict[str, Any]:
     """The scoreboard's ``fair`` key: each set's scores by each choice, the same by the fair one
     on the days since A last changed, and the days' sums."""
     storms = storms_of(days)
-    changed = [d for d in days if d["day"] >= A_CHANGED.isoformat()]
+    changed = since_change(days)
     return {
         "rule": RULE,
         "since": days[0]["day"] if days else None,

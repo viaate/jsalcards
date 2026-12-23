@@ -268,10 +268,10 @@ def test_a_carried_district_whose_lines_all_went_at_10_55_is_no_school_and_not_o
         closed: _dark(gone, "2026-12-07"),
     }
     days = cli.LiveDays(timelines=timelines, final=frozenset(timelines))
-    shown = cli._shown_by_day(days)
-    audience = truth.carried({d: truth.districts_shown(s, directory) for d, s in shown.items()})
+    told = cli._told_by_day(days)
+    audience = cli.audience_of(days, directory, told)
     assert audience == {1: first}
-    assert truth.outcomes(shown[closed], schools, closed, audience) == {1: Outcome.NO_SCHOOL}
+    assert truth.outcomes(told[closed].shown, schools, closed, audience) == {1: Outcome.NO_SCHOOL}
 
 
 def test_a_day_a_line_went_dark_counts_toward_who_is_carried_and_one_taken_back_does_not() -> None:

@@ -75,9 +75,8 @@ def test_a_district_is_chosen_by_what_was_known_before_the_day_whatever_it_did()
     places = _places(count)
     shown = _lit([0, 3, 6], CLOSED) | _lit([1, 4, 7], DELAYED)
     ever = np.array([2.0, 2, 0, 2, 2, 0, 2, 2, 0])
-    chosen = fair.choose(
-        DAY, shown, ever, places, _mask(count, [0, 1, 2]), _mask(count, [3, 4, 5]), {2: DAY}
-    )
+    past, earlier = _mask(count, [0, 1, 2]), _mask(count, [3, 4, 5])
+    chosen = fair.choose(DAY, truth.Told(shown), ever, places, past, earlier, {2: DAY})
     assert _taken(chosen, "fair") == [0, 1, 2, 3, 4, 5]
     assert _taken(chosen, "lists") == [0, 1, 2]
     assert _taken(chosen, "every") == list(range(9))
@@ -87,7 +86,7 @@ def test_a_district_is_chosen_by_what_was_known_before_the_day_whatever_it_did()
     # The same districts on a day that ended the other way round: the fair ones are the same.
     turned = fair.choose(
         DAY,
-        _lit([2, 5, 8], CLOSED),
+        truth.Told(_lit([2, 5, 8], CLOSED)),
         np.array([0.0, 0, 2, 0, 0, 2, 0, 0, 2]),
         places,
         _mask(count, [0, 1, 2]),
@@ -106,7 +105,8 @@ def test_a_district_whose_lines_went_dark_or_that_was_partly_shown_is_never_open
     ever = np.array([2.0, 1.0, 3.0])
     shown = {20 + s: CLOSED for s in range(3)}
     everyone = _mask(count, [0, 1, 2])
-    chosen = fair.choose(DAY, shown, ever, places, everyone, everyone, dict.fromkeys(range(3), DAY))
+    told = truth.Told(shown)
+    chosen = fair.choose(DAY, told, ever, places, everyone, everyone, dict.fromkeys(range(3), DAY))
     assert _taken(chosen, "fair") == _taken(chosen, "every") == [1]
     assert _taken(chosen, "board") == [0, 1]  # the present board reads the gone lines as open
     # The two left out are counted, by why; one nothing chose beforehand is not.
@@ -115,7 +115,7 @@ def test_a_district_whose_lines_went_dark_or_that_was_partly_shown_is_never_open
         "part": [2],
     }
     nobody = np.zeros(count, dtype=bool)
-    unpicked = fair.choose(DAY, shown, ever, places, nobody, nobody, {})
+    unpicked = fair.choose(DAY, told, ever, places, nobody, nobody, {})
     assert not any(m.any() for m in unpicked.left_out.values())
     # Both issues' rows, where they have a chance: district 2 has none of the competitor's.
     chances = fair.Chances(
@@ -129,6 +129,20 @@ def test_a_district_whose_lines_went_dark_or_that_was_partly_shown_is_never_open
     assert day["left_out"] == {"trial": [2, 0], "winter": [2, 0]}
     key = fair.board([day, {**day, "day": "2026-12-08"}])
     assert key["left_out"] == {"trial": {"dark": 4, "part": 0}, "winter": {"dark": 4, "part": 0}}
+
+
+def test_one_school_of_many_taken_back_leaves_its_district_out_as_gone_dark() -> None:
+    # One of 20 schools is under the tenth that still reads as open: only its being taken back
+    # says the district is unknown.
+    places = _places(2, schools=20)
+    everyone = _mask(2, [0, 1])
+    told = truth.Told({}, frozenset({7}))
+    ever = np.array([1.0, 1.0])
+    chosen = fair.choose(DAY, told, ever, places, everyone, everyone, {0: DAY, 1: DAY})
+    for choice in fair.CHOICES:
+        assert _taken(chosen, choice) == [1], choice
+    assert np.flatnonzero(chosen.left_out["dark"]).tolist() == [0]
+    assert not chosen.left_out["part"].any()
 
 
 def test_shown_before_counts_finished_days_strictly_before_in_the_same_school_year() -> None:
@@ -165,7 +179,7 @@ def test_a_change_to_the_unread_lists_raises_the_reading() -> None:
     # A day scored before the change is held as it was until READING says to score it again.
     # With a new entry: raise fair.READING by one, then put both here.
     unread = (("tegna-", date(2026, 12, 17), date(2026, 12, 22)),)
-    assert fair.READING == 2
+    assert fair.READING == 3
     assert unread == fair.UNREAD_LISTS
 
 
@@ -275,7 +289,7 @@ def test_saying_80_for_everything_wins_on_the_present_choice_and_not_on_the_fair
     everyone = _mask(count, range(count))
     chosen = fair.choose(
         DAY,
-        _lit(range(40), CLOSED),
+        truth.Told(_lit(range(40), CLOSED)),
         np.where(closed, 2.0, 0.0),
         places,
         everyone,
@@ -365,6 +379,7 @@ def _item(day: str, issues: int, c_issues: int, mark: str = "") -> fair.Day:
         "issues": issues,
         "c_issues": c_issues,
         "alert": [mark] if mark else [],
+        "listed": None,
         "rows": {"winter": {"fair": {"south": [mark]}, "board": {"south": [mark]}}} if mark else {},
         "order": {"winter": {"fair": [mark], "board": [mark]}} if mark else {},
         "left_out": {},
@@ -553,8 +568,8 @@ def test_a_day_the_host_has_let_go_of_keeps_its_sums_and_is_never_read_as_all_op
         _over(world, ["2026-12-08", "2026-12-07"], {later: quiet}),
         _over(world, [], {}),
     ):
-        assert DAY in let_go.final  # the present boards read it as over, with nothing shown
-        assert DAY in let_go.gone
+        assert DAY in let_go.other_final & let_go.gone  # over, and scored from its kept rows alone
+        assert DAY not in let_go.final
         again = cli.fair_board(held, found, let_go, world.directory, zips, _with_c(), lambda: LISTS)
         assert again == first
         # Nothing held for it: left out, never open.
@@ -660,7 +675,7 @@ def golden() -> dict[str, Any]:
         earlier = np.arange(count) % 7 == 0
         chosen = fair.choose(
             day,
-            _lit(np.flatnonzero(closed).tolist(), CLOSED),
+            truth.Told(_lit(np.flatnonzero(closed).tolist(), CLOSED)),
             np.where(closed | (np.arange(count) % 10 == 3), 2.0, 0.0),
             places,
             past,

@@ -419,7 +419,7 @@ export const adminCopy = /* @__PURE__ */ deepFreeze({
       legend: 'A: the chance without the test step. B: the competitor’s formula. C: the trial.',
       trust:
         'For who is better, trust this board. The boards below count right, and so does the live leaderboard, but the days they count were picked by how they ended.',
-      why: 'The boards below take every closing and delay a list shows, but an open day only for a district the map has shown on two days or more. So nearly every closing is in, most quiet days are out, and a side that says higher chances looks better there. This board picks the districts before each day: those on a station’s list in past winters, or shown on the map on an earlier day in the six weeks or so before. Then a closing, a delay and a quiet day all count alike.',
+      why: 'The boards below take every closing and delay a list shows, but an open day only for a district the map has shown on two days or more. So nearly every closing is in, most quiet days are out, and a side that says higher chances looks better there. This board picks the districts before each day: those on a station’s list in past winters, or shown on the map on an earlier day in the six weeks or so before. From Jan 4, 2027, a list that carries the district must also have been read that morning. Then a closing, a delay and a quiet day all count alike.',
       sets: {
         trial: 'Every chance on the same rows: the districts with a trial chance',
         winter:
