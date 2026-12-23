@@ -4226,8 +4226,8 @@ first step with a notice, and nothing fails.
    `https://viaate.github.io/snowlight-live/v1-shadow/predictions/latest.json`; it must load
    (and `README.md` too). Then set `PREDICT_PUBLISH` back to `on` (or delete it).
 
-   The learning step's files (`predictions/learn.json`, `learned.json`, and the outlook's
-   `predictions/outlook/`: its private record, cases, learned T and internal report) sit
+   The learning step's files (`predictions/learn.json`, `learn-reading.json`, `learned.json`, and
+   the outlook's `predictions/outlook/`: its private record, cases, learned T and internal report) sit
    beside `latest.json` in the hosting repository. Their contents are public-safe (model
    chances, NOAA-derived states and counts, never list text), but they are not for the site:
    the step "Keep the learning files off the site" leaves them out of what Pages serves, so
@@ -6469,8 +6469,9 @@ from 22:01 to 22:06); a delay that became a closing at 10:26 is a closing.
   docs/competitor.md, "Live truth"). In the labels at most 80 can become closings (79 of the 148, and
   one district-day the boards already had closed): the other 69 had no alert and named no reason, and
   the labels' own rule keeps those unknown.
-- **What the rule cannot tell.** 95 school-days went dark for good before 09:30 and stay unknown. A
-  line that was wrong all day is kept. An outside check found the district's own word for only 7 of
+- **What the rule cannot tell.** 95 school-days shown closed or remote (and 143 with another status)
+  went dark for good before 09:30 and stay unknown. A line that was wrong all day is kept. An outside
+  check found the district's own word for only 7 of
   the recovered district-days (6 closed, 1 not), 4 of them one water outage, so it is no error rate.
 
 **The count** (`snowlight/predict/day_after.py`; `uv run snowlight predict day-after-level
