@@ -2384,7 +2384,7 @@ under itself, never cut.
 **What proves it.** The core tests; six pictures of the `map` job: `light-myschool-others`, the rows at My School's
 foot; `light-map-saved` and
 `dark-map-saved`, three of the storm's own schools in the sheet (`-tour.schools storm`), and
-`light-map-saved-open`, the same in the open Duo's room; and `light-school-page` and
+`light-map-saved-open`, the same in the open Duo's room, each held to its window's own safe area; and `light-school-page` and
 `dark-school-page-chance`, the page over Settings (`-tour.page <fixture>`, `Tour/TourDays.swift`). By hand,
 in the simulator: `UITests/MapTapTests.swift` reads the three rows clear of the tab bar, lets the sheet down
 and up, opens a page and finds the home school as it was. The reads themselves run on no Mac job: only a

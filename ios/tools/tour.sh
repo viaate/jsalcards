@@ -405,8 +405,13 @@ if [ "$TOUR_SET" = map ]; then
       FAILED=1
     fi
   done
+  # The open room's own window and safe area, too, as My School measures them there: the panel's place counts
+  # from the window, and a layer that told the screen its own height would move what is measured (as the
+  # card's did in version 3's first Mac run).
   shoot light light-map-saved-open map diff -tour.camera national -tour.lights storm -tour.schools storm -tour.room open
-  for want in "map views made: 1" "network requests: 0" "map: idle"; do
+  grep '^window: ' "$OUT/words/light-map-saved-open.facts.txt" 2>/dev/null || true
+  for want in "map views made: 1" "network requests: 0" "map: idle" \
+    "window: 951.0 x 669.0 pt; insets top 0.0 leading 0.0 bottom 0.0 trailing 84.0"; do
     if ! grep -qxF "$want" "$OUT/words/light-map-saved-open.facts.txt" 2>/dev/null; then
       echo "::error::'light-map-saved-open': the facts do not say '$want'."
       FAILED=1
