@@ -83,6 +83,7 @@ from snowlight.predict import (
     learn,
     lines,
     live_switch,
+    morning_reads,
     nbm,
     ndfd,
     night_replay,
@@ -5285,6 +5286,7 @@ def learn_once(run: LearnRun) -> int:
         for key, data in zip((store_key, reading_key), labeled.files(store, held), strict=True)
         if data is not None
     }
+    files.update(_morning_reads(run, labeling.store))
     if decision.kind in ("swap", "reset") and decision.learned is not None:
         files[learned_key] = decision.learned.to_bytes()
     if files and not _written(run, files, learned_key):
@@ -5293,6 +5295,34 @@ def learn_once(run: LearnRun) -> int:
     if run.outlook_mode is not OutlookMode.OFF:
         _learn_outlook(run, labeling.store)
     return learn.EXIT_KEPT if decision.kind == "keep" else 0
+
+
+def _morning_reads(run: LearnRun, store: learn.LearnStore) -> dict[str, bytes]:
+    """The districts read each morning (:mod:`snowlight.predict.morning_reads`), to write with
+    the labels when a labeled day had no entry yet. Nothing here may stop the labels: a failure
+    writes no entry, and the boards wait for it and then call no district open that day. A file
+    that does not read is started again from the days still in reach."""
+    key = f"{run.prefix}/{morning_reads.READS_PATH}"
+    try:
+        data = run.host.read(key)
+        try:
+            held = morning_reads.MorningReads.from_bytes(data)
+        except ValueError:
+            _warn(f"predict learn: {key} does not read: it starts again")
+            held = morning_reads.MorningReads.empty()
+        kept = morning_reads.add_days(
+            held, store.labeled(), run.source, learn.directory_of(run.model), run.config, run.now,
+        )  # fmt: skip
+    except Exception as error:  # the labels and the served model never wait for it
+        _warn(f"predict learn: the districts read each morning: {type(error).__name__}: no entry")
+        return {}
+    for why, count in sorted(kept.skipped.items()):
+        _out(f"predict learn: {count} labeled days have no list of the districts read: {why}")
+    if not kept.added:
+        return {}
+    days = ", ".join(day.isoformat() for day in kept.added)
+    _out(f"predict learn: listed the districts read on {days}")
+    return {key: kept.reads.to_bytes()}
 
 
 def _written(run: LearnRun, files: Mapping[str, bytes], learned_key: str) -> bool:

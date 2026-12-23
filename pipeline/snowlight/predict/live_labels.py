@@ -337,6 +337,9 @@ class Morning:
     kinds named."""
     held: bool = False
     """The emergency stop held the map dark that day: nothing is labeled."""
+    lit: Mapping[str, Mapping[str, date]] = field(default_factory=dict)
+    """:attr:`audience` with one lit day enough: every district each source is known to list by
+    the end of ``day`` (what :mod:`snowlight.predict.morning_reads` asks; no label reads it)."""
 
 
 def leaid_of(nces_id: str) -> str | None:
@@ -346,9 +349,9 @@ def leaid_of(nces_id: str) -> str | None:
     return None
 
 
-def audience_of(changes: ChangeDays, day: date, min_days: int) -> dict[str, dict[str, date]]:
-    """Each source's audience up to ``day``: the districts whose schools it lit on at least
-    ``min_days`` live days, each from the first of them."""
+def listings_of(changes: ChangeDays, day: date) -> list[tuple[str, str, date]]:
+    """Every (source, district, live day) up to ``day`` on which the source lit one of the
+    district's schools."""
     listings: list[tuple[str, str, date]] = []
     for logged in changes.days():
         if logged > day:
@@ -358,7 +361,13 @@ def audience_of(changes: ChangeDays, day: date, min_days: int) -> dict[str, dict
             district = leaid_of(change.nces_id)
             if change.event in (Event.LIT, Event.CHANGED) and source and district:
                 listings.append((str(source), district, change.day))
-    return audiences(listings, min_days)
+    return listings
+
+
+def audience_of(changes: ChangeDays, day: date, min_days: int) -> dict[str, dict[str, date]]:
+    """Each source's audience up to ``day``: the districts whose schools it lit on at least
+    ``min_days`` live days, each from the first of them."""
+    return audiences(listings_of(changes, day), min_days)
 
 
 def held_on(changes: ChangeDays, day: date) -> bool:
@@ -568,15 +577,17 @@ class StateSource:
             )
         before = log.day(day - timedelta(days=1))
         changes = DarkChanges(ChangeLog(self.folder / "changes"))
+        listings = listings_of(changes, day)
         return Morning(
             day=day,
             slots={slot_start(day, key): slot for key, slot in record.slots.items()},
-            audience=audience_of(changes, day, self.settings.audience_days),
+            audience=audiences(listings, self.settings.audience_days),
             market_of=self.market_of,
             stats=self._stats,
             prefix=self.prefix,
             named_before=named_for(before, day),
             held=held_on(changes, day),
+            lit=audiences(listings, 1),
         )
 
 
@@ -749,6 +760,39 @@ def label_live_day(  # noqa: PLR0913 - the day, its three inputs and the rules
             }
         )
     return rows
+
+
+def whole_reads(
+    morning: Morning,
+    carriers: Mapping[str, Sequence[str]],
+    *,
+    directory: Directory,
+    settings: LabelSettings,
+) -> frozenset[str]:
+    """The districts of ``carriers`` (each LEAID with the sources known to list it) one of whose
+    sources was read whole that morning: in the district's window, in a pass the map showed with
+    its state not withheld, in a record that holds the window's last slot (:class:`_Windows`, as
+    a label asks), by a read that did not fail (:func:`station_window`: neither mostly unread or
+    unplaced, nor empty while another list of its market held rows). On a day the emergency stop
+    held the map dark none is.
+
+    The gates a label adds (``thin_station``, and on a storm day ``small_capture`` and
+    ``empty_uncorroborated``) are left out on purpose: they ask how much a list named, so a list
+    with little to name would read as unread, and the boards would pick their days by how they
+    ended."""
+    if morning.held:
+        return frozenset()
+    windows = _Windows(morning, settings)
+    found: set[str] = set()
+    for index, leaid in enumerate(directory.districts):
+        stations = carriers.get(leaid, ())
+        if not stations:
+            continue
+        window, _readers = windows.of(directory.zones[index], district_state(leaid))
+        reads = (window[source] for source in stations if source in window)
+        if any(item.populated or item.empty for item in reads):
+            found.add(leaid)
+    return frozenset(found)
 
 
 LIVE_SCHEMA: Final = {**LABEL_SCHEMA, "cluster": pl.String}

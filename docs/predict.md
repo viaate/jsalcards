@@ -4271,63 +4271,24 @@ first step with a notice, and nothing fails.
    dispatch starts a new chain like any other, and the `predict` concurrency group holds
    any run that arrives while one is going, so passes never overlap.
 
-4. Serve the live host's whole repository on Pages (once, the owner or the lead: it is
-   the owner's hosting repository, and nothing here changes it). Today the only Pages
-   workflow in `viaate/snowlight-live` is the S8-A timing probe, which deploys a folder
-   holding only `probe.json`; a file the publisher commits is never served, so
-   `v1/predictions/latest.json` stays 404. Replace `.github/workflows/probe.yml` there with
-   this workflow (it keeps the probe), in a commit to `main`:
+4. Serve the live host's whole repository on Pages (done: once, by the owner or the lead, as it is
+   the owner's hosting repository, and nothing here changes it). Its one workflow,
+   `.github/workflows/probe.yml` in `viaate/snowlight-live` (named `pages`), deploys the whole
+   repository on every push to `main`: it checks it out, stamps `probe.json` (the S8-A timing
+   probe), uploads the folder as it is and deploys it, trying the deploy up to three times.
 
-   ```yaml
-   name: pages
-   on:
-     push:
-       branches: [main]
-     workflow_dispatch:
-   permissions:
-     contents: read
-     pages: write
-     id-token: write
-   concurrency:
-     group: pages
-     cancel-in-progress: false
-   jobs:
-     deploy:
-       runs-on: ubuntu-latest
-       timeout-minutes: 10
-       environment:
-         name: github-pages
-         url: ${{ steps.deploy.outputs.page_url }}
-       steps:
-         - uses: actions/checkout@v4
-           with:
-             persist-credentials: false
-         - name: Stamp the probe
-           run: printf '{"n":%s,"t":"%s"}\n' "${{ github.run_number }}" "$(date -u +%Y-%m-%dT%H:%M:%S.%3NZ)" > probe.json
-         - name: Keep the learning files off the site
-           run: rm -rf v1*/predictions/learn*.json v1*/predictions/outlook
-         - uses: actions/upload-pages-artifact@v3
-           with:
-             path: .
-         - id: deploy
-           uses: actions/deploy-pages@v4
-   ```
-
-   Then check it with one shadow publish before `on`: set the repository variable
-   `PREDICT_PUBLISH` to `shadow`, run **predict** once, and open
-   `https://viaate.github.io/snowlight-live/v1-shadow/predictions/latest.json`; it must load
-   (and `README.md` too). Then set `PREDICT_PUBLISH` back to `on` (or delete it).
-
-   The learning step's files (`predictions/learn.json`, `learn-reading.json`, `learned.json`, and
-   the outlook's `predictions/outlook/`: its private record, cases, learned T and internal report) sit
-   beside `latest.json` in the hosting repository. Their contents are public-safe (model
-   chances, NOAA-derived states and counts, never list text), but they are not for the site:
-   the step "Keep the learning files off the site" leaves them out of what Pages serves, so
-   the S7-F chances recorded in shadow are not fetchable from the site before `on`. The passes
-   and the learning step read them through the GitHub contents API, never from Pages, so
-   leaving them out changes nothing they read. They remain readable wherever the hosting
-   repository itself is readable (its visibility is the owner's); the lead confirms this with
-   the owner before the first shadow night.
+   **Everything in that repository is public, the learning files too.** The step's files
+   (`predictions/learn.json`, `learn-reading.json`, `morning-reads.json`, `learned.json` once there
+   is one, and the outlook's `predictions/outlook/`: its record, cases, learned T and internal
+   report) sit beside `latest.json`, and the site serves them, as `read-audit.json` (on Dec 23, 2026
+   `https://viaate.github.io/snowlight-live/v1/predictions/learn.json` answers 200, and so do the
+   outlook's). An earlier version of this page planned a step that would keep `learn*.json` and
+   `outlook/` off the site; the workflow has no such step. The repository is public in any case, so
+   one would hide nothing. Their contents are public-safe: model chances, LEAIDs, days, outcomes,
+   NOAA-derived states and counts, never list text or a list's name. The passes and the learning
+   step read them through the GitHub contents API, not from Pages. `morning-reads.json` must stay on
+   the site: the competitor job reads it there ("The districts read each morning" below), which is
+   why it is not named `learn*`.
 
 The token is never written to a log, a file or a chat.
 
@@ -5270,7 +5231,8 @@ gained a named winter storm reason. The committed model is not refit for it: the
    unless one is already open. The same issue opens when the step fails, except in the one
    case below where the new version was written and not confirmed.
    The step writes its files (`learn.json` and `learn-reading.json` when it labeled a new day or
-   read one again, then `learned.json` on a swap or a reset) in one commit and reads each back, in that order, the way the passes
+   read one again, `morning-reads.json` when a labeled day had no entry in it, then `learned.json` on
+   a swap or a reset) in one commit and reads each back, in that order, the way the passes
    read theirs: at once, then again after 2, 4 and 8 s while the host gives other bytes
    (GitHub's API can answer with the file it held before the commit for a second or two;
    issue #65 was a single read that met it, after a write that had gone up). What is written
@@ -5334,6 +5296,41 @@ hours on the commit it started on) refuses a store with a field it does not know
 nothing. It reads and writes the store as before, and a day it adds is not in the file, so the
 next run on the new code reads that day again. A store with no such file, or one that does not
 read, is all of the first rule. A file of a later rule than the code's own is left alone.
+
+**The districts read each morning** (`predict/morning_reads.py`; `predictions/morning-reads.json`).
+The boards that compare A, B and C read a quiet district as open, and could not tell a quiet morning
+from one on which nobody read its list (docs/competitor.md, "Open needs a read"). The step knows, so
+from **Jan 4, 2027** (`morning_reads.FIRST_DAY`), the first day after the winter break, it lists for
+each day it labels the districts that had a whole read that morning, and writes the file in the same
+commit as the labels.
+
+- **Who is in it.** A district with a list that carries it and was read whole between 06:30 and
+  09:30 local (`live_labels.whole_reads`): in a pass the map showed, with its state not withheld, in
+  a record that holds the window's last half hour, by a read that did not fail (not mostly unread or
+  unplaced, and not empty while another list of its market held 5 rows or more). That is a label's own
+  read but for the gates that ask how much a list named (a list with few full reads, and on a storm
+  day one under half its usual rows or empty with no other list of its market read). With those a
+  quiet list on an alert morning would count as unread, and the boards, which pick their days by this
+  file, would pick them by how they ended. On a day the emergency stop held the map dark nobody is in.
+- **Which lists carry it.** Those of past seasons (`audiences.json.gz`, while it is of the season)
+  and every list that has lit one of its schools on a live day up to that one. One day is enough
+  here, where a label asks for two: the boards count a district as carried from the first of its two
+  showings, and an entry is never made again, so with two here the open days between the two would
+  be lost.
+- **What it says.** `districts`, a table of LEAIDs that only grows, and `days`, each with a bit for
+  each district of the table as hex. It names the districts that **had** a read: one it does not
+  name, or a day it does not hold, is not a read, so nothing missing can turn into an open day.
+- **What it does not say**: no list, no count of a list and no reason. Districts drop out together
+  when a list fails, and with the past lists in this repository a reader can often guess which: that
+  much the ids themselves show.
+- **Size.** The past lists and this winter's showings to Dec 23 carry 2,436 districts: 24 KB of
+  table and 0.6 KB a day, about 100 KB by June (7 KB zipped).
+- **An earlier commit** reads and writes its own files as before and makes no entry; the next run on
+  this code adds one for every labeled day of the last 44 that has none, at most 5 a run. A day
+  whose record cannot be read gets none, and the log counts it.
+- **Nothing in it stops the labels.** A failure is a warning and no entry; the boards then wait 72
+  hours for the day and call nothing open on it. A file that does not read starts again from the
+  days in reach. The step says `predict learn: listed the districts read on <days>`.
 
 Serving never depends on it: the step may fail or time out (5 minutes; it takes under a
 minute) and the passes run anyway. A learned file that is missing, does not validate, was
@@ -7993,18 +7990,18 @@ v3 rates in under S7-L's own no-worse check (`predictions/outlook/learned-rates.
 `model-f.json.gz`). The passes use it with the v3 rates (shadow and on); a file made over
 another artifact, or that does not build, is ignored. The v2 store and its swap are untouched.
 
-**Before `on`, the lead decides** (none changes a file while the outlook is shadow): the line's
-"by 12 PM Tuesday" (chart-on, Nov 1: the line no longer names its run's time) counts the snow from
-the run's time, up to about 3 h of run age and 90 min of file age before the reader's clock once
-the window is under way, so snow that fell in between can read as still to come: count it from
-the pass's time, or keep the line off once the window has begun; the size
-policy (above: the lines go first on the biggest nights); the tgftp fallback (below); that the
-identity of the Dark.FORECAST decision is `on`'s own v3 rates' issued-alerts-only chance (the
-class's rate under 5 AM labels, not the v2 rates' 9 PM one); that a file made before 5 AM keeps
-its line on screen after 5 AM until the next file (The line, above); that the learning files
-stay off the site (the Pages step); and the owner approves the line's words from the shots of
-this piece (they changed from the spec's examples: "a winter advisory", "covers half of",
-weekdays, the quiet forecast per kind, "in every case").
+**Before `on`, the lead decides** (none changes a file while the outlook is shadow): the line's "by
+12 PM Tuesday" (chart-on, Nov 1: the line no longer names its run's time) counts the snow from the
+run's time, up to about 3 h of run age and 90 min of file age before the reader's clock once the
+window is under way, so snow that fell in between can read as still to come: count it from the
+pass's time, or keep the line off once the window has begun; the size policy (above: the lines go
+first on the biggest nights); the tgftp fallback (below); that the identity of the Dark.FORECAST
+decision is `on`'s own v3 rates' issued-alerts-only chance (the class's rate under 5 AM labels, not
+the v2 rates' 9 PM one); that a file made before 5 AM keeps its line on screen after 5 AM until the
+next file (The line, above); that the outlook's own files are public already, shadow or not ("What
+the owner sets up once", step 4: the site serves `predictions/outlook/`); and the owner approves the
+line's words from the shots of this piece (they changed from the spec's examples: "a winter
+advisory", "covers half of", weekdays, the quiet forecast per kind, "in every case").
 
 **Not built here.** The tgftp fallback for a stale AWS listing (a stale run serves the
 identity instead; the lead decides before `on`), and the triggers in shadow (shadow keeps off's
