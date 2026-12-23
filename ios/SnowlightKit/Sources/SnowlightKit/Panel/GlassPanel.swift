@@ -214,6 +214,11 @@ struct GlassPanel<Content: View>: View {
         .environment(\.onGlass, true)
         .padding(.leading, CGFloat(floating.x))
         .padding(.top, top)
+        #if DEBUG
+        .onChange(of: heights, initial: true) {
+            Tour.noteHeights(heights)
+        }
+        #endif
     }
 
     /// Stands the panel at a height. Let down, it shows its first rows, wherever its page was.

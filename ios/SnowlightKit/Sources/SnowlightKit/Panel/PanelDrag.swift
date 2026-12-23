@@ -7,7 +7,9 @@
 // together: it is asked at the drag's first points whether it takes it, and the scroll in the panel
 // waits for that answer (`shouldBeRequiredToFailBy`). A drag it does not take, or one that runs
 // across, is the scroll's, or a row's swipe, as if there were no panel. A drag it takes ends the
-// touch on what is under it, so no button goes off with it.
+// touch on what is under it, so no button goes off with it. The speed it tells at the end may be that of
+// the finger's last move, also where the finger has stood still since; so the pan keeps when that was
+// (`FingerPan`), and only a finger still on its way throws the panel.
 //
 // The grabber is a button too: a tap, or VoiceOver's double tap, takes the panel down, and from its
 // lowest place up. For a person who asked for less motion the panel is where it settles at once.
@@ -15,6 +17,38 @@
 import SnowlightCore
 import SwiftUI
 import UIKit
+import UIKit.UIGestureRecognizerSubclass
+
+/// UIKit's pan, which also says how long its finger had stood still when it let go.
+final class FingerPan: UIPanGestureRecognizer {
+    /// When the finger last moved, by its touch's own time, not the time it is heard of here: a busy
+    /// app hears of both late.
+    private var lastMove: TimeInterval = 0
+    /// How many seconds it had stood still when it let go.
+    private(set) var stood: TimeInterval = 0
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+        if let touch = touches.first {
+            lastMove = touch.timestamp
+        }
+        super.touchesBegan(touches, with: event)
+    }
+
+    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
+        // Also called where only the finger's weight has changed.
+        if let touch = touches.first(where: { one in one.location(in: nil) != one.previousLocation(in: nil) }) {
+            lastMove = touch.timestamp
+        }
+        super.touchesMoved(touches, with: event)
+    }
+
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
+        if let touch = touches.first {
+            stood = touch.timestamp - lastMove
+        }
+        super.touchesEnded(touches, with: event)
+    }
+}
 
 /// The drag that moves a panel.
 struct PanelPan: UIGestureRecognizerRepresentable {
@@ -23,25 +57,25 @@ struct PanelPan: UIGestureRecognizerRepresentable {
     let takes: (Bool, CGFloat) -> Bool
     /// The finger is this far below where it took the panel; above it, less than 0.
     let moved: (CGFloat) -> Void
-    /// It let go there, moving down at so many points a second.
+    /// It let go there, moving down at so many points a second; 0 where it had stood still.
     let ended: (CGFloat, CGFloat) -> Void
 
     func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator {
         Coordinator(takes: takes)
     }
 
-    func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
-        let pan = UIPanGestureRecognizer()
+    func makeUIGestureRecognizer(context: Context) -> FingerPan {
+        let pan = FingerPan(target: nil, action: nil)
         pan.maximumNumberOfTouches = 1
         pan.delegate = context.coordinator
         return pan
     }
 
-    func updateUIGestureRecognizer(_ recognizer: UIPanGestureRecognizer, context: Context) {
+    func updateUIGestureRecognizer(_ recognizer: FingerPan, context: Context) {
         context.coordinator.takes = takes
     }
 
-    func handleUIGestureRecognizerAction(_ recognizer: UIPanGestureRecognizer, context: Context) {
+    func handleUIGestureRecognizerAction(_ recognizer: FingerPan, context: Context) {
         switch recognizer.state {
         case .began:
             // From here on, and not from where the finger went down: the panel does not jump.
@@ -50,7 +84,12 @@ struct PanelPan: UIGestureRecognizerRepresentable {
         case .changed:
             moved(recognizer.translation(in: nil).y)
         case .ended:
-            ended(recognizer.translation(in: nil).y, recognizer.velocity(in: nil).y)
+            let way: CGFloat = recognizer.translation(in: nil).y
+            let speed: CGFloat = recognizer.velocity(in: nil).y
+            #if DEBUG
+            Tour.noteDrag(way: way, speed: speed, stood: recognizer.stood)
+            #endif
+            ended(way, CGFloat(PanelHeights.thrown(at: Double(speed), stood: recognizer.stood)))
         case .cancelled:
             ended(recognizer.translation(in: nil).y, 0)
         case .possible, .failed:
@@ -114,7 +153,7 @@ struct MovesPanel: ViewModifier {
                     takes: { down, place in
                         heights.takes(
                             down: down,
-                            from: holdsGrabber ? Double(place) : Double.infinity,
+                            from: grabberStands ? Double(place) : Double.infinity,
                             at: Double(standing),
                             scrolled: Double(kept.offset),
                             more: Double(kept.more)
@@ -147,6 +186,12 @@ struct MovesPanel: ViewModifier {
             }
     }
 
+    /// Whether the grabber is at the panel's top edge now: where it goes up with the page, only while no
+    /// scroll can lift it, which is at the lowest place, or with nothing to scroll.
+    private var grabberStands: Bool {
+        holdsGrabber || Double(standing) >= heights.lowest || (kept.offset <= 0.5 && kept.more <= 0.5)
+    }
+
     private func letGo() {
         kept.isHeld = false
         dragged = nil
@@ -172,7 +217,7 @@ struct PanelGripButton<Mark: View>: View {
     /// How wide the button is, and how far down the panel it reaches: over the mark and the empty
     /// ground under it, and no word of the panel's first row.
     static var width: CGFloat { 120 }
-    static var height: CGFloat { 24 }
+    static var height: CGFloat { CGFloat(PanelHeights.handle) }
 
     init(lowers: Bool, kept: KeptScroll, turn: @escaping () -> Void, @ViewBuilder mark: () -> Mark) {
         self.lowers = lowers

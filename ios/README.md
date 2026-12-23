@@ -191,7 +191,7 @@ Each rule is held by a script, a test or the compiler, named beside it.
    the device's zone by mistake gives right answers. Each `swift test` step sets `TZ` and
    `SNOWLIGHT_EXPECT_ZONE` to the same odd zone (`workflow.zone`); no test may be skipped
    or kept from a platform (`tests.skip`); the count of tests in the source is the number
-   in `tools/test-count.txt` (`tests.count`, 452 today: 451 of XCTest's and one of Swift
+   in `tools/test-count.txt` (`tests.count`, 453 today: 452 of XCTest's and one of Swift
    Testing's, which `swift test` runs after them and which is written `@Test func test...()`,
    with no trait, so that it is counted and never left out; the UI tests have a count of their
    own, `tools/ui-test-count.txt`, 32 today, since they run on the `ui` job only). A test asks
@@ -722,13 +722,15 @@ one height draws none.
 
 **The rules**, all arithmetic, in `State/PanelHeights.swift` (`PanelHeightsTests`):
 
-- Let go, a panel goes to the nearest height; let go faster than 300 pt a second, to the next one
-  the way it was thrown. A finger never takes it past its first or its last, so it never leaves the
-  screen.
+- Let go, a panel goes to the nearest height; let go by a finger still on its way, faster than 300 pt a
+  second, to the next one the way it was thrown. A finger that has stood still for more than a tenth of a
+  second throws nothing, whatever the speed of its last move, which UIKit's pan may still tell. A finger
+  never takes the panel past its first height or its last, so it never leaves the screen.
 - A drag is the panel's or its page's, never both, and that is settled at its first points. By the
-  grabber (44 pt) it is the panel's. Elsewhere a pull down is the panel's where the page is at its
-  top; any other drag scrolls the page where it has more to show. A panel that is let down comes up
-  by a pull anywhere on it.
+  grabber (44 pt) it is the panel's; one that begins on the grabber itself (24 pt) is so also where the
+  panel can go no farther that way, and is no tap on it. Elsewhere a pull down is the panel's where the
+  page is at its top; any other drag scrolls the page where it has more to show. A panel that is let
+  down comes up by a pull anywhere on it.
 - At the window's foot, what lifts My School's and Call it's panel off its rest is still the
   system's own scroll, so its page is reached as before by a hand, VoiceOver and a keyboard; it stops
   with the panel at the top of the screen or back at rest, never between.

@@ -73,6 +73,24 @@ final class PanelHeightsTests: XCTestCase {
         XCTAssertEqual(three.settled(300, speed: -400), 60)
     }
 
+    /// A finger that moves the panel, stops to look and lets go has not thrown it, whatever speed the
+    /// pan still tells of its last move: the panel goes back to the nearest place.
+    func testAFingerThatStoodStillThrowsNothing() {
+        func letGo(_ top: Double, _ speed: Double, stood: Double) -> Double {
+            return phone.settled(top, speed: PanelHeights.thrown(at: speed, stood: stood))
+        }
+        // Up by 60 and held for half a second, at a speed that would have thrown it.
+        XCTAssertEqual(letGo(621, -750, stood: 0.5), 681)
+        XCTAssertEqual(letGo(621, -750, stood: 0.01), 260)
+        XCTAssertEqual(letGo(320, 750, stood: 0.5), 260)
+        XCTAssertEqual(letGo(320, 750, stood: 0.01), 681)
+        XCTAssertEqual(PanelHeights.thrown(at: -750, stood: 0), -750)
+        XCTAssertEqual(PanelHeights.thrown(at: -750, stood: 0.1), -750)
+        XCTAssertEqual(PanelHeights.thrown(at: -750, stood: 0.11), 0)
+        XCTAssertEqual(PanelHeights.thrown(at: .infinity, stood: 0), 0)
+        XCTAssertEqual(PanelHeights.thrown(at: 750, stood: .nan), 0)
+    }
+
     func testATapTurnsItOver() {
         XCTAssertEqual(phone.turned(from: 260), 681)
         XCTAssertEqual(phone.turned(from: 681), 260)
@@ -92,6 +110,13 @@ final class PanelHeightsTests: XCTestCase {
         XCTAssertFalse(takes(down: true, at: 302), "nothing is lower")
         XCTAssertTrue(takes(down: false, from: 320, at: 302), "by its grabber it comes up")
         XCTAssertTrue(takes(down: true, from: 100, at: 68, scrolled: 40), "and goes down, wherever the list is")
+        // With nowhere to go that way it is held where it is, and the touch ends as no tap; just under the
+        // grabber the list scrolls.
+        XCTAssertTrue(takes(down: true, from: 320, at: 302))
+        XCTAssertTrue(takes(down: false, from: 90, at: 68))
+        XCTAssertFalse(takes(down: false, from: 100, at: 68))
+        XCTAssertEqual(pick.held(302 + 90), 302)
+        XCTAssertEqual(pick.settled(302 + 90, speed: 900), 302)
         // At its lowest place there is no list to scroll through: a pull up anywhere raises it; and
         // between them only where the list has no more to show.
         XCTAssertTrue(takes(down: false, at: 302))
@@ -103,6 +128,8 @@ final class PanelHeightsTests: XCTestCase {
         XCTAssertTrue(phone.takes(down: true, from: 500, at: 260, scrolled: 0, more: 90))
         XCTAssertFalse(phone.takes(down: true, from: 500, at: 260, scrolled: 90, more: 90))
         XCTAssertTrue(phone.takes(down: false, from: 700, at: 681, scrolled: 0, more: 90))
+        XCTAssertTrue(phone.takes(down: true, from: 700, at: 681, scrolled: 0, more: 90))
+        XCTAssertFalse(phone.takes(down: true, from: 740, at: 681, scrolled: 0, more: 90))
         // One with a single place takes nothing.
         XCTAssertFalse(try open(100).takes(down: true, from: 9, at: 8, scrolled: 0, more: 0))
     }

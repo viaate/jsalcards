@@ -5,11 +5,12 @@
 //   - A panel's place is one of a few tops. The highest is as far up as it goes, the lowest as far
 //     down, and a finger never takes it past either, so it never leaves the screen.
 //   - Let go, it settles on the top nearest to where it is; thrown, on the next one the way it was
-//     thrown (`settled`).
+//     thrown (`settled`). A finger that stood still before it let go has thrown nothing (`thrown`).
 //   - A drag is the panel's or its content's, never both, and that is known when it begins
 //     (`takes`). Down is the panel's where the content is at its own top; everything else is the
 //     content's where it has more to show than its room. By the panel's top edge, where the grabber
-//     is, a drag is always the panel's.
+//     is, a drag is always the panel's. Begun on the grabber itself it is so also where the panel can
+//     go no farther that way: it stays where it is, and the finger has not tapped the grabber.
 //   - A panel with one place has no grabber to draw (`moves`).
 //
 // On a phone, My School's and Call it's panel is the window's own scroll view from its drawn rest
@@ -27,10 +28,15 @@ public struct PanelHeights: Equatable, Sendable {
     public static let peek: Double = 110.0
     /// How near the panel's top edge a drag is always the panel's: a finger's own 44.
     public static let grip: Double = 44.0
+    /// How far down from the panel's top edge the grabber itself is a button.
+    public static let handle: Double = 24.0
     /// Two places nearer to each other than this are one: nobody would see the panel move.
     static let least = 60.0
     /// A finger faster than this throws the panel, in points a second.
     static let flick = 300.0
+    /// A finger that has stood still for longer than this throws nothing when it lets go, in seconds: one
+    /// that moves is heard of every hundredth of a second or so.
+    static let still = 0.1
     /// The same for a scroll, by how far past the finger it would run on: at the system's own rate a
     /// scroll runs on by half of a second's way.
     static let runOn = 150.0
@@ -91,8 +97,15 @@ public struct PanelHeights: Equatable, Sendable {
         return min(max(top, highest), lowest)
     }
 
+    /// The speed a finger lets go with. A pan may tell the speed of the finger's last move, however long
+    /// ago that was: after `stood` seconds with no move it counts only where the finger was still on its
+    /// way.
+    public static func thrown(at speed: Double, stood seconds: Double) -> Double {
+        return speed.isFinite && seconds <= still ? speed : 0
+    }
+
     /// Where the panel comes to rest when it is let go at `top`, the finger moving down at `speed`
-    /// points a second (up, below zero).
+    /// points a second (up, below zero; `thrown`).
     public func settled(_ top: Double, speed: Double) -> Double {
         let now = held(top)
         if speed >= PanelHeights.flick, let below = tops.first(where: { $0 > now }) {
@@ -115,7 +128,7 @@ public struct PanelHeights: Equatable, Sendable {
     public func takes(down: Bool, from place: Double, at top: Double, scrolled: Double, more: Double) -> Bool {
         let now = held(top)
         guard down ? now < lowest : now > highest else {
-            return false
+            return moves && place <= now + PanelHeights.handle
         }
         if place <= now + PanelHeights.grip {
             return true
