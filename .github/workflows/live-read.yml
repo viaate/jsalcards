@@ -189,10 +189,9 @@ jobs:
       # the unlock)"): in the background while the loop runs, its first check a minute on and
       # then one every 10 minutes (nothing waits on it here); the cross-stop step after the
       # loop step stops it. In a US morning or evening window with closings on the live map it
-      # dispatches social-post.yml with kind=storm (at most every 40 minutes), and at the
-      # schedule's three times with kind=queue when no social-post run started in the hour
-      # before; while web/index.html holds the lock it starts nothing. A problem here is a
-      # notice, never a failure.
+      # dispatches social-post.yml with kind=storm (at most every 40 minutes); it starts no
+      # queue run while only closings posts go out; while web/index.html holds the lock it
+      # starts nothing. A problem here is a notice, never a failure.
       - if: steps.token.outputs.ready == 'true' && steps.directory.outcome == 'success'
         id: storm-start
         name: Watch for storms

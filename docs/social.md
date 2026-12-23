@@ -1,8 +1,9 @@
 # Posts on X (@SnowlightMap): runbook
 
-`.github/workflows/social-post.yml` posts on the X account @SnowlightMap by itself: queued
-posts written ahead, and up to three short posts a day Claude Haiku writes from the facts file
-(**switched off for now**: see "The Haiku writer's switch" below). Every post carries a
+`.github/workflows/social-post.yml` posts on the X account @SnowlightMap by itself. Right now
+it posts **closings only** (the storm reports): see "Closings posts only" below. Two other
+kinds are built and switched off: queued posts written ahead, and short posts Claude Haiku
+writes from the facts file. Every post carries a
 branded card made fresh from the real map at post time and passes the same checks first.
 Code: `pipeline/snowlight/social/`.
 
@@ -13,6 +14,25 @@ environment stops it too. Nothing else posts on the account.
 X asks that an account posting by itself carries its **Automated** label: on X, the
 account's Settings > Your account > Account information > Automation, with the owner's
 own account as the managing one.
+
+## Closings posts only
+
+Since Dec 23, 2026 only the storm reports go out. The dev logs, polls and other posts written
+ahead got almost no views and the closings did, so the account now says one thing: where
+schools are closed. Three switches in `social/facts.md` (and the same lines of
+`social/facts-at-launch.md`) decide it:
+
+- `STORM_POSTS = on`: the closings posts ("Storm reports" below).
+- `QUEUE_POSTS = off`: nothing in `social/queue/` goes out, whatever starts the run. Only one
+  line saying `on` switches it on.
+- `HAIKU_POSTS = off`: Haiku writes nothing.
+
+With the queue off, `social-post.yml` keeps one scheduled run a day (17:37 UTC, outside every
+storm window), which posts nothing and only keeps the X token's chain alive, and the storm
+watch (`.github/scripts/storm-start.sh`) starts storm runs and no queue runs. To bring the
+queue back, set `QUEUE_POSTS = on` in both files, put the three crons back and give the watch
+its slots (`STORM_START_SLOTS: "787 1057 41"` on its step in live-read.yml). What the next
+sections say about queued and Haiku posts is how they work once switched on.
 
 ## What posts, and when
 

@@ -5,6 +5,7 @@ stop steps in live-read.yml's reader job (docs/social.md "Storm reports (after t
 import json
 import os
 import subprocess
+import sys
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -105,6 +106,7 @@ def _env(tmp_path: Path, api: Stub, now: datetime) -> dict[str, str]:
         "RUNNER_TEMP": str(temp),
         "STORM_LIVE_ROOT": f"{api.url}/host/",
         "STORM_START_NOW": str(int(now.timestamp())),
+        "STORM_START_SLOTS": "787 1057 41",
     }
 
 
@@ -315,6 +317,28 @@ def test_the_real_page_holds_the_marker_the_watch_reads() -> None:
     """S-i: web/index.html holds the theme list's id once, so the open page reads as open."""
     page = (REPO_ROOT / "web" / "index.html").read_text(encoding="utf-8")
     assert page.count('id="sl-themes"') == 1
+
+
+@needs_tools
+@pytest.mark.parametrize("minute", [787, 1057, 41])
+def test_with_no_slots_given_the_queue_never_starts(
+    tmp_path: Path, api: Stub, monkeypatch: pytest.MonkeyPatch, minute: int
+) -> None:
+    """Closings posts only (docs/social.md): the watch as live-read.yml starts it, with no
+    slots, dispatches a storm run in a window and never a queue run at the old times."""
+    bare = _env(tmp_path, api, MORNING)
+    del bare["STORM_START_SLOTS"]
+    slot = datetime(2026, 12, 2, tzinfo=UTC) + timedelta(minutes=minute + 2)
+    bare["STORM_START_NOW"] = str(int(slot.timestamp()))
+    monkeypatch.setattr(sys.modules[__name__], "_env", lambda *_: bare)
+    _world(api, rows={"2026-12-01": 12, "2026-12-02": 12})
+    code, out = _check(tmp_path, api, slot)
+    assert code == 0
+    assert "queue" not in out
+    assert all(sent["inputs"] == {"kind": "storm"} for sent in _dispatches(api))
+    assert "STORM_START_SLOTS" not in (
+        REPO_ROOT / ".github" / "workflows" / "live-read.yml"
+    ).read_text(encoding="utf-8")
 
 
 @needs_tools

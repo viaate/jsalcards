@@ -18,7 +18,18 @@ from snowlight.social import logscan, seal
 from snowlight.social.cli import Output
 from snowlight.social.content import ContentError, load, site_of
 from snowlight.social.issue import REFUSED_TITLE, TITLE, UNCERTAIN_TITLE
-from snowlight.social.post import MAX_HAIKU_PER_DAY, QUIET, Deps, card_style, draft_mark, run
+from snowlight.social.post import (
+    MAX_HAIKU_PER_DAY,
+    QUIET,
+    Deps,
+    card_style,
+    draft_mark,
+    haiku_on,
+    queue_on,
+    run,
+    storm_on,
+)
+from snowlight.social.rules import parse_facts
 from snowlight.social.store import MAX_POSTS_PER_DAY, TABLES
 from snowlight.social.xapi import RefusedError, XClient
 from social import fakes
@@ -297,6 +308,41 @@ def test_the_haiku_writer_switch_decides_whether_any_run_calls_anthropic(
     assert runner.haiku.requests == [], "no Anthropic call"
     assert len(world.x.posts) == 1
     assert world.d1.row("SELECT COUNT(*) AS n FROM social_haiku_days") == {"n": 0}
+
+
+@pytest.mark.parametrize(
+    ("line", "on"),
+    [
+        pytest.param("QUEUE_POSTS = on", True, id="on"),
+        pytest.param("QUEUE_POSTS = off", False, id="off"),
+        pytest.param("", False, id="no-line"),
+        pytest.param("QUEUE_POSTS = on\nQUEUE_POSTS = on", False, id="two-lines"),
+    ],
+)
+@pytest.mark.parametrize("event", ["push", "schedule"])
+def test_the_queue_switch_decides_whether_a_queued_post_goes(
+    tmp_path: Path, world: World, line: str, on: bool, event: str
+) -> None:
+    """Closings posts only: with the queue switched off a waiting post never goes, whatever
+    starts the run, and the run is green and claims nothing."""
+    facts = fakes.FACTS.replace("QUEUE_POSTS = on", line).replace("HAIKU_POSTS = on", "")
+    runner = Runner(
+        make_root(tmp_path, queue=[queued("0001")], facts=facts),
+        world,
+        Clock(at("2026-10-26T16:37:00")),
+    )
+    assert runner(event) == 0
+    assert len(world.x.posts) == (1 if on else 0)
+    assert ("the queued posts are off" in runner.log) is not on
+    assert world.d1.row("SELECT COUNT(*) AS n FROM social_posts") == {"n": 1 if on else 0}
+
+
+def test_the_real_facts_send_closings_posts_only() -> None:
+    """The repository's own switches: the queue and Haiku off, the storm reports on."""
+    social = Path(__file__).resolve().parents[3] / "social"
+    for name in ("facts.md", "facts-at-launch.md"):
+        facts = parse_facts((social / name).read_text(encoding="utf-8"))
+        assert (queue_on(facts), haiku_on(facts), storm_on(facts)) == (False, False, True), name
 
 
 def test_no_haiku_post_within_3_hours_of_the_last_post(tmp_path: Path, world: World) -> None:
@@ -2368,6 +2414,13 @@ def test_the_real_repo_opened_by_the_unlock_loads_and_posts_the_launch_post(
     assert _facts_fit(content, "live", said.append)
     assert any("is a waitlist card and the facts have no waitlist" in line for line in said)
     taken = {item.slot for item in content.queue if item.when == "locked"}
+    # The real facts switch the queue off (closings posts only): nothing of it goes.
+    assert _queued(content, taken, {}, said.append, "live") == (None, False, False)
+    assert "the queued posts are off" in said[-1]
+    # Switched on again, the launch post is the next one.
+    facts = tmp_path / "social" / content.facts_file
+    facts.write_text(facts.read_text().replace("QUEUE_POSTS = off", "QUEUE_POSTS = on"))
+    content = load(tmp_path)
     pick, refused, waiting = _queued(content, taken, {}, said.append, "live")
     first = min(item.id for item in content.queue if item.when == "live")
     assert (first, refused, waiting) == ("0042", False, False)

@@ -6,6 +6,12 @@ then the queued posts marked `"when": "live"` are checked against it
 (pipeline/tests/social/test_rules_real.py), and it keeps every other fact of facts.md as
 it is (a test checks that too).
 
+QUEUE_POSTS = off
+
+The line above switches the queued posts (`social/queue/`: dev logs, polls and the other posts
+written ahead). While it says `off`, none of them goes out and only the storm reports post
+(docs/social.md, "Closings posts only").
+
 HAIKU_POSTS = off
 
 The line above switches the posts Claude Haiku writes, up to three a day (docs/social.md,

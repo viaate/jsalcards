@@ -129,6 +129,10 @@ HAIKU_SWITCH: Final = re.compile(r"^HAIKU_POSTS[ \t]*=[ \t]*(\S+)[ \t]*$", re.MU
 """The switch for the posts Haiku writes: a line of ``social/facts.md`` (docs/social.md,
 "The Haiku writer's switch"). Only one such line, saying ``on``, switches it on; no line, a
 line saying anything else, or two lines leave it off, and then no run calls Anthropic."""
+QUEUE_SWITCH: Final = re.compile(r"^QUEUE_POSTS[ \t]*=[ \t]*(\S+)[ \t]*$", re.MULTILINE)
+"""The switch for the queued posts (``social/queue/``): a line of ``social/facts.md``
+(docs/social.md, "Closings posts only"). Only one such line, saying ``on``, switches them on;
+off, no push, scheduled or dispatched run posts from the queue, whatever waits in it."""
 STORM_SWITCH: Final = re.compile(r"^STORM_POSTS[ \t]*=[ \t]*(\S+)[ \t]*$", re.MULTILINE)
 """The switch for storm reports: a line of ``social/facts.md`` (docs/social.md, "Storm
 reports"). Only one such line, saying ``on``, switches them on."""
@@ -232,6 +236,11 @@ def draft_mark(text: str) -> str:
 def haiku_on(facts: Facts) -> bool:
     """Whether the facts file switches the Haiku writer on (:data:`HAIKU_SWITCH`)."""
     return [value.lower() for value in HAIKU_SWITCH.findall(facts.text)] == ["on"]
+
+
+def queue_on(facts: Facts) -> bool:
+    """Whether the facts file switches the queued posts on (:data:`QUEUE_SWITCH`)."""
+    return [value.lower() for value in QUEUE_SWITCH.findall(facts.text)] == ["on"]
 
 
 def storm_on(facts: Facts) -> bool:
@@ -406,7 +415,14 @@ def _queued(
 ) -> tuple[Pick | None, bool, bool]:
     """The oldest queued post that may go while the site is ``site`` (one whose ``when`` does
     not fit waits, and holds nothing), whether one was refused by the checks, and whether a
-    ``fresh_only`` post waits for a fresh card (it holds the queue)."""
+    ``fresh_only`` post waits for a fresh card (it holds the queue). Nothing at all while the
+    facts file switches the queue off (:data:`QUEUE_SWITCH`)."""
+    if not queue_on(content.facts):
+        say(
+            "social: the queued posts are off (QUEUE_POSTS in social/facts.md): only storm"
+            " reports go out"
+        )
+        return None, False, False
     refused = False
     waits = [item.id for item in content.queue if item.slot not in taken and not item.fits(site)]
     if waits:
@@ -1293,8 +1309,8 @@ def _start(env: Env, root: Path, deps: Deps, picture: Path | None, begun: dateti
     switched_on = haiku_on(content.facts)
     if not switched_on:
         say(
-            "social: the Haiku writer is off (HAIKU_POSTS in social/facts.md): only queued"
-            " posts go out, and no run calls Anthropic"
+            "social: the Haiku writer is off (HAIKU_POSTS in social/facts.md): no run calls"
+            " Anthropic"
         )
     now = deps.now()
     fresh = fresh_picture(

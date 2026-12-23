@@ -14,8 +14,9 @@
 # 1. Window. Morning while any of the seven US clocks (America/New_York, America/Chicago,
 #    America/Denver, America/Phoenix, America/Los_Angeles, America/Anchorage,
 #    Pacific/Honolulu) reads 05:30 up to 09:30, evening while any reads 19:00 up to 21:30
-#    (TZ=<zone> date: the zone database decides daylight time). A queue slot is due from
-#    13:07, 17:37 and 00:41 UTC (the schedule's times) for 30 minutes. Neither: no call at all.
+#    (TZ=<zone> date: the zone database decides daylight time). A queue slot
+#    ($STORM_START_SLOTS, none given now: the queued posts are off) is due for 30 minutes from
+#    its minute. Neither: no call at all.
 # 2. Lock. web/index.html on the default branch, read raw through the contents API into a
 #    count of "lock-form" and of the Snowlight page's own marker, its theme list
 #    (id="sl-themes", an element only web/index.html has), in a pipe (never printed or
@@ -47,7 +48,9 @@ flow="$api/actions/workflows/social-post.yml"
 branch="${GITHUB_REF_NAME:-}"
 live="${STORM_LIVE_ROOT:-https://viaate.github.io/snowlight-live/v1/}"
 zones="America/New_York America/Chicago America/Denver America/Phoenix America/Los_Angeles America/Anchorage Pacific/Honolulu"
-slots="787 1057 41" # 13:07, 17:37 and 00:41 UTC, in minutes of the day
+# The queue slots, in minutes of the UTC day; none while only closings posts go out
+# (QUEUE_POSTS = off in social/facts.md). 13:07, 17:37 and 00:41 UTC are "787 1057 41".
+slots="${STORM_START_SLOTS:-}"
 stamp="$temp/storm-start.dispatched"
 again=2400    # no second storm dispatch sooner than 40 minutes
 stranded=1800 # a run queued this long has never started

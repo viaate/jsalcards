@@ -404,6 +404,8 @@ class FakeAnthropic:
 
 FACTS = """# Facts (SYNTHETIC test copy)
 
+QUEUE_POSTS = on
+
 HAIKU_POSTS = on
 
 - [LIVE] waitlist: The waitlist is open; the link is in my bio.

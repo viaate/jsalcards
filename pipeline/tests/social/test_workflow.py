@@ -37,13 +37,9 @@ def test_only_the_schedule_pushes_and_the_storm_dispatch_start_it(
     assert inputs["kind"]["type"] == "choice"
     assert inputs["kind"]["options"] == ["storm", "queue"]
     assert inputs["kind"]["required"] is True
-    # Three runs a day at good times for US parents and students (the owner: at least one
-    # post a day, 2 to 3 is best): about 8 AM, 12:30 PM and 7:40 PM Central in daylight time.
-    assert triggers["schedule"] == [
-        {"cron": "7 13 * * *"},
-        {"cron": "37 17 * * *"},
-        {"cron": "41 0 * * *"},
-    ]
+    # One run a day, outside every storm window: with the queue and Haiku off it posts nothing
+    # and only keeps the X token's chain alive (docs/social.md, "Closings posts only").
+    assert triggers["schedule"] == [{"cron": "37 17 * * *"}]
     assert triggers["push"] == {
         "branches": [BRANCH],
         "paths": ["social/queue/**", ".github/workflows/social-post.yml"],

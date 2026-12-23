@@ -197,9 +197,8 @@ successor, so one run follows the other all day (about 5 a day), like `predict.y
   checks in the background, a minute in and then every 10 minutes, with nothing in the
   step waiting on a check (a step before live-ingest's start step; the watches' shared stop
   step after the loop step stops it and prints its lines): in a US morning or evening
-  window it dispatches social-post with `kind=storm` when the live map holds closings, and at the schedule's three
-  times `kind=queue` when no run that may post the queue started in the hour before;
-  while `web/index.html` holds the lock it starts nothing (docs/social.md, "Storm reports
+  window it dispatches social-post with `kind=storm` when the live map holds closings (it
+  starts no queue run: docs/social.md, "Closings posts only"); while `web/index.html` holds the lock it starts nothing (docs/social.md, "Storm reports
   (after the unlock)"). It never fails a step.
 - **The two loops watch each other.** While the reader job's loop runs,
   `.github/scripts/cross-start.sh flights-live.yml` checks the Flights loop at once and then
