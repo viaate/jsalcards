@@ -85,6 +85,32 @@ MIN_SPECKS: Final = 400
 holds fewer, it steps back by :data:`ZOOM_STEP`), so a few lit schools in the country sit among
 the specks of the towns around them, not alone in the dark."""
 ZOOM_STEP: Final = 0.25
+STORM_ZOOMS: Final = (5.05, 11.5)
+"""The widest and the closest a storm report's picture goes (:func:`story_view`): a whole big
+state, still with school specks; and a town with its streets, about 20 miles across."""
+STORM_BULK: Final = 0.9
+"""The share of a story's schools its picture must hold in :data:`STORM_BOXES`: a few far ones
+never shrink the rest."""
+STORM_TRIM: Final = 0.3
+"""How many zoom levels leaving the far ones out must gain, or all of them set the zoom."""
+STORM_NEAR: Final = 0.15
+"""And no more far ones are left out than bring it this near the closest."""
+STORM_SPECKS: Final = 25
+"""The schools of the directory a storm picture holds at least, so other places give the
+story's a scale; it steps back by :data:`ZOOM_STEP`, never past :data:`STORM_STEP_BACK`."""
+STORM_STEP_BACK: Final = 9.5
+STORM_BOXES: Final[tuple[tuple[float, float, float, float], ...]] = (
+    (720.0, 80.0, 1510.0, 690.0),
+    (90.0, 80.0, 880.0, 820.0),
+)
+"""Where a storm picture puts its schools (x0, y0, x1, y1 in pixels): beside the card's stamp,
+on its right (the usual one), or on its left when that hides fewer of them; both clear of the
+logo in the bottom right corner."""
+STORM_STAMPS: Final[tuple[tuple[float, float, float, float], ...]] = (
+    (0.0, 0.0, 680.0, 520.0),
+    (920.0, 0.0, 1600.0, 520.0),
+)
+"""The corner the stamp takes with each of :data:`STORM_BOXES`."""
 MOSTLY: Final = 0.5
 """A description says "mostly" of states only when they hold more than this share."""
 SECOND_STATE: Final = 0.15
@@ -280,6 +306,9 @@ class Seen(BaseModel):
     spots: tuple[tuple[int, int], ...] = ()
     """Closings view: where each lit school in view sits in the picture (x, y pixels), so a
     card's words are measured against every one of them (:func:`snowlight.social.cards.cover`)."""
+    marks: tuple[tuple[int, int, int], ...] = ()
+    """A storm report's view: where each school the story counts sits in the picture and its
+    status (x, y, 0 closed, 1 delayed, 2 remote): the card draws these brighter."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -806,15 +835,82 @@ def _status_counts(counts: Counts) -> str:
     return ", ".join(f"{values[code]} {STATUS_WORDS[code]}" for code in range(4) if values[code])
 
 
+def _box_zoom(
+    x: npt.NDArray[np.float64],
+    y: npt.NDArray[np.float64],
+    box: tuple[float, float, float, float],
+) -> float:
+    """The zoom at which the points (world pixels at zoom 0) just fit ``box``."""
+    span_x = max(float(x.max() - x.min()), 1e-12)
+    span_y = max(float(y.max() - y.min()), 1e-12)
+    return math.log2(min((box[2] - box[0]) / span_x, (box[3] - box[1]) / span_y))
+
+
+def _framed(x: npt.NDArray[np.float64], y: npt.NDArray[np.float64]) -> npt.NDArray[np.bool_]:
+    """Which of a story's schools (world pixels at zoom 0) set its picture's zoom: all of
+    them, unless leaving out the farthest from their middle, at most a tenth of them
+    (:data:`STORM_BULK`), brings the rest :data:`STORM_TRIM` closer; then as few as that
+    takes (:data:`STORM_NEAR`)."""
+    order = np.argsort(np.hypot(x - np.median(x), y - np.median(y)), kind="stable")
+    least = max(1, math.ceil(STORM_BULK * len(x)))
+    zooms = {
+        held: min(_box_zoom(x[order[:held]], y[order[:held]], STORM_BOXES[0]), STORM_ZOOMS[1])
+        for held in range(least, len(x) + 1)
+    }
+    mask = np.ones(len(x), dtype=np.bool_)
+    if zooms[least] - zooms[len(x)] >= STORM_TRIM:
+        held = max(held for held, zoom in zooms.items() if zoom >= zooms[least] - STORM_NEAR)
+        mask[order[held:]] = False
+    return mask
+
+
+def story_view(
+    lon: npt.NDArray[np.float64], lat: npt.NDArray[np.float64], points: Points
+) -> tuple[tuple[float, float], float]:
+    """The center (lon, lat) and zoom of a storm report's picture: the story's schools fill
+    the part of the card its stamp leaves free (:data:`STORM_BOXES`), as close as
+    :data:`STORM_ZOOMS` lets them (:func:`_framed`: a few far ones do not count). The first
+    box, unless the second's stamp hides fewer of the far ones."""
+    x, y = project(lon, lat, 0.0)
+    mask = _framed(x, y)
+    low, high = STORM_ZOOMS
+    mid_x = float(x[mask].min() + x[mask].max()) / 2
+    mid_y = float(y[mask].min() + y[mask].max()) / 2
+    best: tuple[int, tuple[float, float], float] | None = None
+    for box, stamp in zip(STORM_BOXES, STORM_STAMPS, strict=True):
+        # Two decimals, as a link carries a zoom, rounded down to fit.
+        zoom = math.floor(min(max(_box_zoom(x[mask], y[mask], box), low), high) * 100) / 100
+        zoom = max(zoom, low)
+        while True:
+            scale = 2.0**zoom
+            shift_x = (box[0] + box[2]) / 2 - WIDTH / 2
+            shift_y = (box[1] + box[3]) / 2 - HEIGHT / 2
+            center = unproject(mid_x - shift_x / scale, mid_y - shift_y / scale, 0.0)
+            if zoom <= STORM_STEP_BACK or _held(points, center, zoom) >= STORM_SPECKS:
+                break
+            zoom = round(max(zoom - ZOOM_STEP, STORM_STEP_BACK), 2)
+        at_x = (x - mid_x) * scale + (box[0] + box[2]) / 2
+        at_y = (y - mid_y) * scale + (box[1] + box[3]) / 2
+        hidden = int(
+            (
+                (at_x >= stamp[0]) & (at_x <= stamp[2]) & (at_y >= stamp[1]) & (at_y <= stamp[3])
+            ).sum()
+        )
+        if best is None or hidden < best[0]:
+            best = hidden, center, zoom
+    assert best is not None  # noqa: S101 - there are two boxes
+    return best[1], best[2]
+
+
 def story_picture(
     frame: npt.NDArray[np.int64], aim: str, lit: Lit, directory: Directory, now: datetime
 ) -> Picture:
     """A storm report's picture: a closings view framed on the story's counted schools only
-    (``frame``; :func:`busiest_view` and :func:`_fit` as for the closings view, given only
-    them), so a metro report shows that metro, a state report the busiest part of that state
-    and a district report that district. Every lit school inside the view is counted and
-    spotted, as in the closings view; ``aim`` says what it is zoomed to ("the closed and
-    delayed schools of the Fort Wayne area").
+    (``frame``, :func:`story_view`), so a district fills it, a metro fits in it and a state
+    story shows the state, or the part of it most of the closings are in. Every lit school
+    inside the view is counted and spotted, as in the closings view, and the story's own are
+    marked with their status (:attr:`Seen.marks`); ``aim`` says what it is zoomed to ("the
+    closed and delayed schools of the Fort Wayne area").
 
     Raises:
         PictureError: the story has no counted school the map lights.
@@ -833,17 +929,17 @@ def _closings_picture(
     aim: str = "the area with the most schools lit up",
 ) -> Picture:
     points = directory.points
-    framed = lit.schools if frame is None else frame
-    lon = points.lon_e6[framed].astype(np.float64) / 1e6
-    lat = points.lat_e6[framed].astype(np.float64) / 1e6
-    (center_lon, center_lat), held = busiest_view(lon, lat)
+    lon = points.lon_e6[lit.schools].astype(np.float64) / 1e6
+    lat = points.lat_e6[lit.schools].astype(np.float64) / 1e6
     zoom: float = ZOOM
-    if (closer := _fit(lon[held], lat[held], points)) is not None:
-        (center_lon, center_lat), zoom = closer
-    if frame is not None:
+    if frame is None:
+        (center_lon, center_lat), held = busiest_view(lon, lat)
+        if (closer := _fit(lon[held], lat[held], points)) is not None:
+            (center_lon, center_lat), zoom = closer
+    else:
+        own = np.isin(lit.schools, frame)
+        (center_lon, center_lat), zoom = story_view(lon[own], lat[own], points)
         # Every lit school the framed view holds, whether the story counts it or not.
-        lon = points.lon_e6[lit.schools].astype(np.float64) / 1e6
-        lat = points.lat_e6[lit.schools].astype(np.float64) / 1e6
         x_all, y_all = project(lon, lat, zoom)
         cx_all, cy_all = project(np.array([center_lon]), np.array([center_lat]), zoom)
         held = (np.abs(x_all - cx_all[0]) <= WIDTH / 2) & (np.abs(y_all - cy_all[0]) <= HEIGHT / 2)
@@ -853,6 +949,17 @@ def _closings_picture(
     spots = tuple(
         (round(float(px - cx[0] + WIDTH / 2)), round(float(py - cy[0] + HEIGHT / 2)))
         for px, py in zip(x, y, strict=True)
+    )
+    marks = (
+        ()
+        if frame is None
+        else tuple(
+            (px, py, int(status))
+            for (px, py), status, mine in zip(
+                spots, lit.statuses[held], np.isin(in_view, frame), strict=True
+            )
+            if mine
+        )
     )
     query = f"?at={center_lat:.4f},{center_lon:.4f},{zoom:g}"
     ids = [directory.school_ids[int(index)] for index in in_view]
@@ -896,6 +1003,7 @@ def _closings_picture(
         closings_at=lit.generated_at,
         closings_read=True,
         spots=spots,
+        marks=marks,
     )
     return Picture("closings", query, shows, now, current, total, seen)
 

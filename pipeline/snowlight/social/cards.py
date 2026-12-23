@@ -5,6 +5,8 @@ step took it, under Snowlight's own words, laid out by one of three templates th
   the card library, :data:`HEADLINES`, then the place, time and one badge, small), the other
   statuses in a row along the bottom, the logo bottom right. The owner's pick: the first
   style tried for every picture, so the map fills the card.
+  A storm report's card is this stamp too, with the report's own number: the place, the
+  count and the status big, the day and time, and the story's schools drawn brighter.
 * **A, broadcast** (``cards/a``): a lower third, bottom left, with a short model line. Only
   where C does not fit.
 * **B, framed** (``cards/b``): the map whole in an inset frame, the words in a black column
@@ -34,10 +36,11 @@ import base64
 import json
 import re
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Final, Literal
+from zoneinfo import ZoneInfo
 
 import numpy as np
 import numpy.typing as npt
@@ -57,7 +60,8 @@ from snowlight.social.picture import (
     slot_of,
     still_giving,
 )
-from snowlight.social.report import check_alt
+from snowlight.social.report import LEADS, check_alt, day_words
+from snowlight.social.report import clock as story_clock
 from snowlight.social.rules import (
     Facts,
     chances_shown,
@@ -90,6 +94,9 @@ edges: no lit school's centre may be darkened at all, :data:`SPOT`)."""
 RING_UNDER: Final = 200
 """A closings card whose map has fewer lit-school pixels than this draws a light ring around
 each lit spot (template C), so the few lit schools are found at a glance."""
+STORM_COVERED: Final = 0.1
+"""The most of a story's schools in view a storm card's words may lie over: the far ones its
+picture was not framed on (:data:`snowlight.social.picture.STORM_BULK`)."""
 RING_MERGE: Final = 24
 """Lit spots this close (pixels, each way) share one ring."""
 SPOT: Final = 1
@@ -153,10 +160,11 @@ class Measure:
     glow: int
     covered: int
     refused: str | None = None
-    schools: int = 0
-    """How many lit schools' centres the layout darkens (none may be)."""
     """Why the layout could not be used at all (the template refused the facts, a word left
     the margin, or B would crop the map)."""
+    schools: int = 0
+    """How many lit schools' centres the layout darkens (at most :attr:`spare` may be)."""
+    spare: int = 0
 
     @property
     def share(self) -> float:
@@ -164,7 +172,7 @@ class Measure:
 
     @property
     def fits(self) -> bool:
-        return self.refused is None and self.schools == 0 and self.share <= FIT_SHARE
+        return self.refused is None and self.schools <= self.spare and self.share <= FIT_SHARE
 
     def __str__(self) -> str:
         if self.refused is not None:
@@ -250,7 +258,7 @@ def pick(
         tried.extend(measured)
         fitting = [pair for pair in measured if pair[1].fits]
         if fitting:
-            best = min(fitting, key=lambda pair: pair[1].covered)
+            best = min(fitting, key=lambda pair: (pair[1].schools, pair[1].covered))
             notes = "; ".join(f"{name} {result}" for name, result in tried)
             return best[0], f"{best[0]} is the first style that fits ({notes})"
     notes = "; ".join(f"{name} {result}" for name, result in tried)
@@ -293,6 +301,17 @@ def cover(
         if window.any():
             schools += 1
     return Measure(glow=int(mask.sum()), covered=int((mask & darker).sum()), schools=schools)
+
+
+def storm_cover(
+    map_rgb: npt.NDArray[np.uint8], card_rgb: npt.NDArray[np.uint8], taken: Taken
+) -> Measure:
+    """:func:`cover` for a storm card: the story's own schools count, not the edges of other
+    schools' halos, and :data:`STORM_COVERED` of them may be under the words (its picture was
+    framed to keep the rest clear)."""
+    marks = [(x, y) for x, y, _ in taken.seen.marks]
+    spare = int(STORM_COVERED * len(marks))
+    return replace(cover(map_rgb, card_rgb, marks), covered=0, spare=spare)
 
 
 def _month_day(moment: datetime) -> str:
@@ -441,39 +460,64 @@ def rings(taken: Taken, map_rgb: npt.NDArray[np.uint8]) -> list[tuple[int, int]]
     return ringed[:12]
 
 
-def storm_place(story: Story) -> str:
-    """A storm card's headline: the story's place ("Fort Wayne area", "Ohio", a district's
-    name as the directory writes it)."""
-    return story.where.removeprefix("the ")
+def storm_when(story: Story) -> list[str]:
+    """A storm card's day, and when its closings were read, as its report says them: "Wed,
+    Dec 23 · 6:40 AM ET"; an evening's leads with the school day: "Tomorrow, Thu, Dec 24" and
+    "As of 8:05 PM ET, Wed, Dec 23"."""
+    at = story_clock(story.closings_at, story.zone)
+    if story.part == "m":
+        return [f"{day_words(story.day)} · {at}"]
+    read = story.closings_at.astimezone(ZoneInfo(story.zone)).date()
+    return [f"Tomorrow, {day_words(story.day)}", f"As of {at}, {day_words(read)}"]
 
 
-def storm_slots(
-    taken: Taken, story: Story, anchor: str, ringed: Sequence[tuple[int, int]] = ()
-) -> dict[str, object]:
-    """Template C's slots for a storm card: the place as its headline, the time line, and no
-    count (the card never shows a number the post does not)."""
-    slots: dict[str, object] = {
+def storm_slots(taken: Taken, story: Story, anchor: str) -> dict[str, object]:
+    """Template C's slots for a storm card: the report's place, its lead status's count, the
+    other statuses, the day and time, and the story's schools to draw brighter
+    (:attr:`snowlight.social.picture.Seen.marks`). Every number is the report's own."""
+    public = "" if story.kind in {"m", "d"} else "public "
+    noun = f"{public}{'school' if story.lead_count == 1 else 'schools'}"
+    district = story.named[0] if story.kind == "d" and story.city is not None else None
+    return {
         "kind": "storm",
         "view": "closings",
         "current": taken.current,
         "anchor": anchor,
         "date": _month_day(taken.taken_at),
         "isFallback": False,
-        "place": storm_place(story),
-        "time": clock(taken.taken_at),
+        "place": story.place,
+        "news": {
+            "count": story.lead_count,
+            "status": STORM_STATUSES[story.lead],
+            "words": [noun, LEADS[story.lead]],
+            "of": None
+            if district is None
+            else f"All of {district.name}"
+            if district.label == district.name
+            else f"All of the {district.label} district",
+            "others": [
+                {"count": count, "status": STORM_STATUSES[status]}
+                for status, count in enumerate(story.counts)
+                if count and status != story.lead
+            ],
+            "when": storm_when(story),
+        },
         "states": [],
+        "marks": [list(mark) for mark in taken.seen.marks],
     }
-    if ringed:
-        slots["rings"] = [[x, y] for x, y in ringed]
-    return slots
 
 
 def storm_alt(story: Story) -> str:
-    """A storm card's alt text: the place, the story's own day word and only the statuses
-    with a count, in the order closed, delayed, remote."""
+    """A storm card's alt text: the report's place, number and day, and which schools glow
+    (only the statuses with a count)."""
     lit = [STORM_STATUSES[status] for status, count in enumerate(story.counts) if count]
-    its = "their" if story.where.endswith(" schools") else "its"  # "Boston schools" (SF-1)
-    text = f"Snowlight map of {story.where} {story.day_word}: {its} {_and(lit)} schools lit."
+    public = "" if story.kind in {"m", "d"} else "public "
+    schools = f"{public}{'school' if story.lead_count == 1 else 'schools'}"
+    of = f"{story.named[0].label}, " if story.kind == "d" and story.city is not None else ""
+    text = (
+        f"Snowlight map of {of}{story.place}: {story.lead_count:,} {schools} {LEADS[story.lead]}"
+        f" {story.day_word}, {day_words(story.day)}. The {_and(lit)} schools glow."
+    )
     check_words(text, current=True, fallback=False)
     problems = check_alt(text, story)
     if problems:
@@ -734,7 +778,7 @@ def lay(  # noqa: PLR0913 - one layout's parts
         if style == "c":
             anchor = candidate.removeprefix("c-")
             slots = (
-                storm_slots(taken, story, anchor, ringed)
+                storm_slots(taken, story, anchor)
                 if post == "storm" and story is not None
                 else c_slots(
                     taken, post, anchor, fallback=fallback, headline=headline, ringed=ringed
@@ -828,7 +872,7 @@ def compose(  # noqa: PLR0913 - the card's parts
             raise CardError("the map picture is not 1600 x 900")
         laid: dict[Candidate, Laid] = {}
         headline = None if story is not None else headline_for(taken, post, facts)
-        ringed = rings(taken, map_rgb)
+        ringed = rings(taken, map_rgb) if story is None else []
 
         def measure(candidate: Candidate) -> Measure:
             try:
@@ -856,7 +900,12 @@ def compose(  # noqa: PLR0913 - the card's parts
                     return Measure(glow=0, covered=0, refused="b would crop or cover the map")
                 result = Measure(glow=int(glow_mask(map_rgb).sum()), covered=0)
             else:
-                result = cover(map_rgb, rgb_of(scratch, png), taken.seen.spots)
+                laid_rgb = rgb_of(scratch, png)
+                result = (
+                    cover(map_rgb, laid_rgb, taken.seen.spots)
+                    if story is None
+                    else storm_cover(map_rgb, laid_rgb, taken)
+                )
             laid[candidate] = Laid(png, words, result)
             return result
 
@@ -962,12 +1011,12 @@ def storm_card(  # noqa: PLR0913 - the card's parts
     say: Callable[[str], None],
 ) -> Card:
     """The storm report's card over the story's picture (``storm.png``, ``storm.json``): the
-    C stamp with the story's place as its headline, the time line, and no count; its alt text
-    :func:`storm_alt`.
+    C stamp with the report's place, count, day and time, and the story's schools drawn
+    brighter (:func:`storm_slots`); its alt text :func:`storm_alt`.
 
     Raises:
         CardError: no corner of the stamp fits, or the picture is not the story's.
     """
-    if taken.slot != story.slot or taken.kind != "closings":
+    if taken.slot != story.slot or taken.kind != "closings" or not taken.seen.marks:
         raise CardError("the picture is not the story's")
     return compose(browser, taken, map_png, "storm", out, facts=facts, say=say, story=story)

@@ -12,6 +12,7 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 import numpy as np
+import numpy.typing as npt
 import pytest
 
 from snowlight.directory.points import NO_DISTRICT, Points
@@ -24,6 +25,10 @@ from snowlight.social.picture import (
     MAX_ZOOM,
     REGIONS,
     SCHOOL_STARTS,
+    STORM_BOXES,
+    STORM_STAMPS,
+    STORM_STEP_BACK,
+    STORM_ZOOMS,
     UNKNOWN_ZONE,
     UNREAD_ZONE,
     WIDTH,
@@ -48,6 +53,8 @@ from snowlight.social.picture import (
     region,
     school_zones,
     slot_of,
+    story_picture,
+    story_view,
     today_everywhere,
     unproject,
     view_states,
@@ -1716,3 +1723,119 @@ def test_while_chances_are_testing_the_zones_give_no_chance() -> None:
     assert picture.seen.chance is None
     assert not mentions_chance(picture.shows)
     assert "90" not in picture.shows
+
+
+# -- a storm report's picture (picture.story_view): SYNTHETIC places ------------------------------
+
+
+def _around(
+    lat: float, lon: float, spread: float, count: int, seed: int = 3
+) -> tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]:
+    rng = np.random.default_rng(seed)
+    return lon + rng.uniform(-spread, spread, count), lat + rng.uniform(-spread, spread, count)
+
+
+def _points(lon: npt.NDArray[np.float64], lat: npt.NDArray[np.float64]) -> Points:
+    return Points(
+        lon_e6=np.round(lon * 1e6).astype(np.int32),
+        lat_e6=np.round(lat * 1e6).astype(np.int32),
+        district=np.zeros(len(lon), dtype=np.uint32),
+        kind=np.zeros(len(lon), dtype=np.uint8),
+        district_count=1,
+    )
+
+
+def _seen_at(
+    lon: npt.NDArray[np.float64],
+    lat: npt.NDArray[np.float64],
+    view: tuple[tuple[float, float], float],
+) -> tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]:
+    (center_lon, center_lat), zoom = view
+    x, y = project(lon, lat, zoom)
+    cx, cy = project(np.array([center_lon]), np.array([center_lat]), zoom)
+    return x - cx[0] + WIDTH / 2, y - cy[0] + HEIGHT / 2
+
+
+def _held_by(
+    x: npt.NDArray[np.float64],
+    y: npt.NDArray[np.float64],
+    box: tuple[float, float, float, float],
+) -> float:
+    inside = (x >= box[0] - 1) & (x <= box[2] + 1) & (y >= box[1] - 1) & (y <= box[3] + 1)
+    return float(inside.mean())
+
+
+@pytest.mark.parametrize(
+    ("spread", "count", "zooms"),
+    [(0.06, 12, (11.0, 11.5)), (0.3, 120, (9.0, 10.5)), (2.4, 800, (6.0, 7.2))],
+)
+def test_a_storys_schools_fill_the_part_of_the_card_its_stamp_leaves_free(
+    spread: float, count: int, zooms: tuple[float, float]
+) -> None:
+    lon, lat = _around(41.0, -93.0, spread, count)
+    view = story_view(lon, lat, _points(*_around(41.0, -93.0, 3.0, 60_000)))
+    x, y = _seen_at(lon, lat, view)
+    assert zooms[0] <= view[1] <= zooms[1]
+    assert _held_by(x, y, STORM_BOXES[0]) == 1.0
+    box = STORM_BOXES[0]
+    if view[1] < STORM_ZOOMS[1]:
+        assert np.ptp(x) > 0.95 * (box[2] - box[0]) or np.ptp(y) > 0.95 * (box[3] - box[1]), (
+            "they fill it one way"
+        )
+
+
+def test_a_few_far_schools_never_shrink_the_rest() -> None:
+    """19 schools of a town and one 60 miles off: the town sets the zoom; spread over a
+    whole state, every school does."""
+    lon, lat = _around(41.0, -93.0, 0.1, 20)
+    everywhere = _points(*_around(41.0, -93.0, 1.0, 20_000))
+    close = story_view(lon, lat, everywhere)
+    lon[0] += 1.2
+    out = story_view(lon, lat, everywhere)
+    assert abs(out[1] - close[1]) < 0.4
+    x, y = _seen_at(lon, lat, out)
+    assert _held_by(x, y, STORM_BOXES[0]) == 0.95
+    wide = _around(41.0, -93.0, 2.0, 500)
+    x, y = _seen_at(*wide, story_view(*wide, everywhere))
+    assert _held_by(x, y, STORM_BOXES[0]) == 1.0
+
+
+def test_a_storm_picture_takes_the_side_that_hides_fewer_far_schools() -> None:
+    """The far tenth lies north-west, under a stamp on the left: the stamp goes right."""
+    lon, lat = _around(41.0, -93.0, 0.1, 40)
+    lon[:4] = -93.0 - np.array([0.15, 0.2, 0.25, 0.3])
+    lat[:4] = 41.06
+    view = story_view(lon, lat, _points(*_around(41.0, -93.0, 1.0, 20_000)))
+    x, y = _seen_at(lon, lat, view)
+    assert _held_by(x, y, STORM_BOXES[1]) >= 0.9
+    assert _held_by(x, y, STORM_STAMPS[1]) == 0.0
+
+
+def test_a_lone_country_district_steps_back_for_context() -> None:
+    lon, lat = _around(46.0, -104.0, 0.02, 10)
+    view = story_view(lon, lat, _points(lon, lat))
+    assert view[1] == STORM_STEP_BACK
+    town = _points(*(np.concatenate(pair) for pair in zip(
+        (lon, lat), _around(46.0, -104.0, 0.05, 30), strict=True)))  # fmt: skip
+    assert story_view(lon, lat, town)[1] == STORM_ZOOMS[1]
+    one = story_view(lon[:1], lat[:1], town)
+    assert one[1] == STORM_ZOOMS[1]
+
+
+def test_a_storm_picture_marks_only_the_storys_schools_and_spots_every_lit_one() -> None:
+    rows = [(0, 0), (1, 1), (2, 0), (3, 0), (4, 2), (5, 0), (6, 0)]
+    here = directory()
+    now = at("2026-12-10T12:10")
+    lit = lit_schools(closings(rows, "2026-12-10", "2026-12-10T12:05:00Z"), here, now)
+    assert lit is not None
+    picture = story_picture(np.array([0, 1, 4]), "the schools of a test", lit, here, now)
+    marks = picture.seen.marks
+    assert [status for _, _, status in marks] == [0, 1, 2]
+    assert {(x, y) for x, y, _ in marks} < set(picture.seen.spots)
+    assert picture.lit == 7
+    with pytest.raises(PictureError):
+        story_picture(np.array([0, 9]), "the schools of a test", lit, here, now)
+    assert not choose(
+        chances=False, closings_shown=True, predictions=None, directory=here, now=now,
+        closings=closings(rows, "2026-12-10", "2026-12-10T12:05:00Z"),
+    ).seen.marks, "every other picture stays as it was"  # fmt: skip

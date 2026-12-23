@@ -1,24 +1,34 @@
-"""The words of a storm report (docs/social.md, "Storm reports (after the unlock)"): fixed
-templates filled by code from a :class:`snowlight.social.storm.Story`, never by a model
-(LR-SR5), in the plain voice of a weather office account (LR-SR15: the T1-T15 templates of
-the storm-report voice guide), and the check that rebuilds the report from its story and
-reads every word before it is sent.
+"""The words of a storm report (docs/social.md, "Storm reports (after the unlock)"): one fixed
+layout filled by code from a :class:`snowlight.social.storm.Story`, never by a model
+(LR-SR5), and the check that rebuilds the report from its story and reads every word before
+it is sent.
 
-A report is three lines: a plain headline of at most :data:`snowlight.social.storm.HOOK_WORDS`
-words (the place and what happened, or ``[6:40 AM Update]`` and the place); the counts with
-the real share "of the area's schools", the named public school districts, one plain action
-and the state tag (``#INwx``; two when the story spans two states); and :data:`PLUG`. No
-emoji, no exclamation mark, no all-caps word, no @, no cause, no forecast word and nothing
-that reads as the weather service (LR-SR15). At most :data:`HARD` characters as X counts them
-(LR-SR12). A morning report of the place our report named the evening before, with the same
-lead status, is a follow-up (T13-T15) that says the evening's count; it posts only when the
-count grew (:mod:`snowlight.social.post`).
+Every report has the same shape, so a reader knows it at a glance::
+
+    Fort Wayne area, Indiana: school closings today
+
+    • 127 schools closed (62% of area schools)
+    • Includes Fort Wayne and East Allen County
+    • 31 delayed
+
+    Updated 6:40 AM ET, Wed, Dec 23
+    Map: snowlightmap.com
+    #INwx #FortWayne #SchoolClosings #SnowDay
+
+The place first, then the number, one fact a line. A district's report leads with the city
+near it; an evening's says "tomorrow" and the school day's date in its first line; a morning
+report of the place our report named the evening before, with the same lead status, says the
+evening's count (it posts only when the count grew: :mod:`snowlight.social.post`). There is
+one wording a story, on purpose; the date and the time make each text its own.
+
+No emoji, no exclamation mark, no all-caps word, no @, no cause but the ``#SnowDay`` tag, no
+forecast word and nothing that reads as the weather service (LR-SR15). At most :data:`HARD`
+characters as X counts them, and :data:`AIM` while a district's name can go.
 """
 
 import re
-from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, replace
-from datetime import datetime
+from collections.abc import Sequence
+from datetime import date, datetime
 from typing import Final, Literal
 from zoneinfo import ZoneInfo
 
@@ -38,23 +48,31 @@ from snowlight.social.rules import (
 )
 from snowlight.social.storm import (
     ACRONYMS,
-    HOOK_WORDS,
+    DC,
     KEPT_RUN,
     STATUS_WORDS,
     Named,
     Story,
-    words,
     zone_short,
 )
 
-HARD: Final = 230
-"""A report's most characters as X counts them, the domain as a link (LR-SR12)."""
-SITE: Final = "snowlightmap.com"
+HARD: Final = 280
+"""A report's most characters as X counts them, the domain as a link: X's own limit."""
+AIM: Final = 260
+"""Over this many, district names go, down to one."""
+NAMES_MAX: Final = 4
+"""The most districts a report names."""
 PLUG: Final = "Map: snowlightmap.com"
-"""Every report's last line (LR-SR15)."""
-KEPT_NAMES: Final = 1
-"""The names a report keeps before it drops its action to fit (LR-SR16 S-f: the plain
-action stays while a name can go)."""
+"""Every report's line before its tags."""
+BULLET: Final = "• "
+HEADS: Final = ("school closings", "school delays", "remote learning")
+"""What the first line says after the place, by the lead status."""
+STATUS_TAGS: Final = ("#SchoolClosings", "#SchoolDelays", "#RemoteLearning")
+SNOW_TAG: Final = "#SnowDay"
+LEADS: Final = ("closed", "delayed", "on remote learning")
+"""The lead status after its count ("30 schools on remote learning")."""
+TAGS: Final = (3, 5)
+"""The fewest and the most hashtags."""
 
 
 class Prev(BaseModel):
@@ -70,200 +88,27 @@ class Prev(BaseModel):
     at: datetime
 
 
-@dataclass(frozen=True, slots=True)
-class Template:
-    """One report shape: its headline, its numbers sentence, its plain action (or none) and
-    whether it may carry the other statuses' counts ("Also 31 delayed.")."""
-
-    head: str
-    numbers: str
-    action: str | None
-    breakdown: bool = True
-    short: str | None = None
-    """A shorter twin of the headline, taken when ``head`` runs over
-    :data:`snowlight.social.storm.HOOK_WORDS` words for the place (LR-SR16 round 3 SF-4)."""
-
-
-CHECK: Final = "Check your district before heading out."
-BUS: Final = "Check start times before the bus comes."
-AGAIN: Final = "Check your district again before leaving."
-HOURS: Final = "Check your district for start times."
-MORNING_AFTER: Final = "Check again in the morning."
-
-MORNING: Final[Mapping[int, tuple[Template, ...]]] = {
-    0: (
-        Template("{Area}: {n} {schools} closed", "That is {share}% {of}.", CHECK),
-        Template(
-            "[{time} Update] {Area} closings", "{n} {schools} closed so far, {share}% {of}.", CHECK
-        ),
-        Template("{Area}: {share}% closed", "{n} {schools} closed today.", CHECK),
-    ),
-    1: (
-        Template("{Area}: {n} {schools} delayed", "That is {share}% {of}.", BUS),
-        Template(
-            "[{time} Update] Delays across {area}",
-            "{tally_at}",
-            AGAIN,
-            breakdown=False,
-            short="[{time}] {Area} delays",
-        ),
-        Template("{Area}: {share}% delayed", "{n} {schools} delayed today.", BUS),
-    ),
-    2: (
-        Template(
-            "Remote learning in {area} today",
-            "{n} {schools} moved classes online, {share}% {of}.",
-            HOURS,
-        ),
-        Template(
-            "Class from home in {area}",
-            "{n} {schools} are learning from home today, {share}% {of}.",
-            HOURS,
-        ),
-        Template("{Area}: {n} {schools} remote", "That is {share}% {of}.", HOURS),
-        Template("{Area}: {share}% remote", "{n} {schools} remote today.", HOURS),
-    ),
-}
-"""T1, T2, T8-T10: a metro or state story of the morning, by its lead status."""
-MOSTLY: Final = Template(
-    "Mostly delays in {area} today", "{n} {schools} on a delayed start, {share}% {of}.", BUS
-)
-"""T7, only when the delays are more than half of the area's schools (so it reads true
-whether "mostly" is read of the area's schools or of its closings and delays)."""
-STATEWIDE: Final = Template(
-    "School closings across {area} today", "{n} {schools} closed {wide}, {share}% {of}.", None
-)
-"""T3, a state story's closings ("statewide" only at the statewide share, LR-SR16 S-b;
-"across <State>" at 8%)."""
-EVENING: Final[Mapping[int, tuple[Template, ...]]] = {
-    0: (
-        Template(
-            "{Area}: closings set for tomorrow",
-            "{n} {schools} have announced they are closed tomorrow, {share}% {of}.",
-            MORNING_AFTER,
-        ),
-        Template(
-            "[{time}] {Area} closings for tomorrow",
-            "{n} {schools} in {area} are closed tomorrow. That is {share}% {of}.",
-            MORNING_AFTER,
-        ),
-        Template("{Area}: {n} {schools} closed tomorrow", "That is {share}% {of}.", MORNING_AFTER),
-    ),
-    1: (
-        Template(
-            "{Area}: delays set for tomorrow",
-            "{n} {schools} have announced a delayed start tomorrow, {share}% {of}.",
-            MORNING_AFTER,
-        ),
-        Template(
-            "[{time}] {Area} delays for tomorrow",
-            "{n} {schools} in {area} start late tomorrow. That is {share}% {of}.",
-            MORNING_AFTER,
-        ),
-        Template("{Area}: {n} {schools} delayed tomorrow", "That is {share}% {of}.", MORNING_AFTER),
-    ),
-    2: (
-        Template(
-            "{Area}: remote learning tomorrow",
-            "{n} {schools} have announced remote learning tomorrow, {share}% {of}.",
-            MORNING_AFTER,
-        ),
-        Template(
-            "[{time}] {Area}: remote tomorrow",
-            "{n} {schools} in {area} learn from home tomorrow. That is {share}% {of}.",
-            MORNING_AFTER,
-        ),
-        Template("{Area}: {n} {schools} remote tomorrow", "That is {share}% {of}.", MORNING_AFTER),
-    ),
-}
-"""T11, T12: the closings already in for tomorrow (LR-SR10), by the lead status."""
-DISTRICT: Final[Mapping[int, tuple[Template, ...]]] = {
-    0: (
-        Template("{Area} {is} closed {day}", "All {n} of {its} schools are closed.", None),
-        Template("{Area} {closes} {day}", "Every one of {its} {n} schools is closed {day}.", None),
-    ),
-    1: (
-        Template(
-            "{Area} {is} delayed {day}", "All {n} of {its} schools are on a delayed start.", None
-        ),
-        Template(
-            "Delayed start for {Area} {day}", "All {n} of {its} schools start late {day}.", None
-        ),
-        Template("{Area} delayed {day}", "All {n} of {its} schools start late.", None),
-    ),
-    2: (
-        Template(
-            "{Area} {goes} remote {day}", "All {n} of {its} schools move classes online.", None
-        ),
-        Template(
-            "Remote learning for {Area} {day}",
-            "All {n} of {its} schools learn from home {day}.",
-            None,
-        ),
-        Template("{Area}: remote {day}", "All {n} of {its} schools learn from home.", None),
-    ),
-}
-"""T5, T6 (without the area's others): a district whose every school has one status; a
-district written "<Name> schools" (:func:`snowlight.social.storm.school_worded`) takes the
-plural ("Boston schools are closed today. All 108 of their schools are closed.")."""
-NOUN: Final[Mapping[int, str]] = {0: "Closings", 1: "Delays", 2: "Remote days"}
-FOLLOW: Final = (
-    Template(
-        "{Noun} keep coming in {area}",
-        "Now {n} {schools} {lead}, up from {prev} at {prev_time}. That is {share}% {of}.",
-        None,
-    ),
-    Template(
-        "[{time} Update] {Area}: {share}% {lead}",
-        "{n} {schools} {lead}, {new} more since {prev_time}.",
-        None,
-    ),
-    Template(
-        "{Area}: {n} {schools} {lead}",
-        "That is {share}% {of}, up from {prev} at {prev_time}.",
-        None,
-    ),
-    Template(
-        "{Area}: {share}% {lead}", "{n} {schools} {lead}, up from {prev} at {prev_time}.", None
-    ),
-)
-"""T13, T14 (and T1's shape for the longest places): a follow-up of our report of the
-evening before, when its count grew."""
-HALF: Final = Template(
-    "Over half of {area_schools} closed",
-    "{n} {schools} closed, {share}% {of}.",
-    None,
-    short="Over half of {bare_schools} closed",
-)
-"""T15: a follow-up whose closings went from half or less to over half."""
-NAMES: Final[Mapping[int, str]] = {
-    0: "Closed include {names}.",
-    1: "Delays include {names}.",
-    2: "Remote learning includes {names}.",
-}
-TALLY: Final[Mapping[int, tuple[str, str]]] = {
-    0: ("closing", "closings"),
-    1: ("delay", "delays"),
-    2: ("remote day", "remote days"),
-}
-"""Each status's noun, one and more (LR-SR16 S-c: "1 closing", never "1 closings")."""
-BREAKDOWN: Final = "Also {rest}."
-
 STATUS_WORD: Final = re.compile(
-    r"\b(?P<closed>closed|closing|closings|closes|close)\b|\b(?P<delayed>delayed|delays|late)\b"
+    r"\b(?P<closed>closed|closing|closings|closes|close)\b|\b(?P<delayed>delayed|delays?|late)\b"
     r"|\b(?P<remote>remote|online|home)\b",
     re.IGNORECASE,
 )
 DAY_WORD: Final = re.compile(
-    r"\b(today|tomorrow|tonight|this\s+morning|monday|tuesday|wednesday|thursday|friday"
-    r"|saturday|sunday)\b",
+    r"\b(today|tomorrow|tonight|yesterday|this\s+morning|last\s+night|this\s+evening"
+    r"|mon(?:day)?|tue(?:s|sday)?|wed(?:nesday)?|thu(?:rs|rsday)?|fri(?:day)?|sat(?:urday)?"
+    r"|sun(?:day)?)\b",
+    re.IGNORECASE,
+)
+MONTH_WORD: Final = re.compile(
+    r"\b(?:jan|feb|mar|apr|jun|jul|aug|sept?|oct|nov|dec)\b|\b(?:january|february|april|june|july"
+    r"|august|september|october|november|december)\b",
     re.IGNORECASE,
 )
 CAUSE_WORD: Final = re.compile(
     r"\b(snow\w*|cold|ice|icy|winter|storms?|freezing|blizzards?|weather|flood\w*|fog)\b",
     re.IGNORECASE,
 )
-"""No report says a cause (the voice guide's templates say none: LR-SR15)."""
+"""No report's own words say a cause (LR-SR15); only its ``#SnowDay`` tag does."""
 OFFICE_IDS: Final = ("APX", "GRR", "DTX", "MQT", "BUF", "MPX", "BOU", "BOX")
 BANNED: Final = re.compile(
     r"weather\s+service|\bNWS\b|\bNOAA\b|national\s+weather|weather\.gov|\bwarnings?\b"
@@ -284,103 +129,62 @@ FORECAST: Final = re.compile(
 come: no amounts, no roads, no "more closings likely")."""
 CAPS: Final = re.compile(r"\b[A-Z]{2,}\b")
 ZONE_SHORT: Final = frozenset({"ET", "CT", "MT", "PT", "AKT", "HT"})
-"""The zone marks a time carries when the story's schools span two zones (LR-SR16 S-d)."""
+"""The zone marks a time carries."""
 CAPS_OK: Final = frozenset({"AM", "PM"}) | ZONE_SHORT | ACRONYMS
-"""The capital words a report may hold, names included (LR-SR16 F3)."""
-STATEWIDE_WORD: Final = re.compile(r"\bstatewide\b", re.IGNORECASE)
+"""The capital words a report may hold, names included (LR-SR16 F3); its tags are held to the
+story's own apart."""
 NUMBER: Final = re.compile(r"(?<![\w])\d+(?:,\d{3})*(?:\.\d+)?%?")
+HASHTAG: Final = re.compile("[#\uff03]\\w+")
 DASHES: Final = re.compile("[\u2012-\u2015!\uff01]")
+EVENING_FROM: Final = 17
+"""A report of the evening before was "last night" from 5 PM on its own clock (and until 5 AM)."""
+MORNING_FROM: Final = 5
 
 
 class NoFitError(ValueError):
-    """The report does not fit in :data:`HARD` (never reached on the real areas: a test)."""
+    """The report does not fit in :data:`HARD` (never reached on the real places: a test)."""
 
 
 def _n(value: int) -> str:
     return f"{value:,}"
 
 
-def clock(moment: datetime, zone: str, *, marked: bool = False) -> str:
-    """``moment`` on ``zone``'s clock, as the guide writes a time ("6:40 AM"), with the
-    zone's mark when ``marked`` ("6:40 AM ET": the story's schools keep two clocks)."""
+def clock(moment: datetime, zone: str) -> str:
+    """``moment`` on ``zone``'s clock with the zone's mark ("6:40 AM ET")."""
     local = moment.astimezone(ZoneInfo(zone))
     noon = 12
     text = f"{local.hour % noon or noon}:{local.minute:02d} {'AM' if local.hour < noon else 'PM'}"
-    mark = zone_short(moment, zone) if marked else ""
+    mark = zone_short(moment, zone)
     return f"{text} {mark}" if mark else text
 
 
-def prev_clock(story: Story, prev: Prev) -> str | None:
-    """When the evening report was, as a morning report says it: "7:55 PM yesterday" (or
-    "12:10 AM today" past midnight), never a bare time; ``None`` when the evening report is
-    not of the night before the story's day (no follow-up then)."""
-    local = prev.at.astimezone(ZoneInfo(story.zone)).date()
-    when = clock(prev.at, story.zone, marked=story.zones > 1)
-    if local == story.day:
-        return f"{when} today"
-    if local.toordinal() == story.day.toordinal() - 1:
-        return f"{when} yesterday"
-    return None
+def day_words(day: date) -> str:
+    """A day as a report writes it: "Wed, Dec 23"."""
+    return f"{day:%a}, {day:%b} {day.day}"
+
+
+def updated(story: Story) -> str:
+    """When the closings the story counts were read: "6:40 AM ET, Wed, Dec 23"."""
+    local = story.closings_at.astimezone(ZoneInfo(story.zone)).date()
+    return f"{clock(story.closings_at, story.zone)}, {day_words(local)}"
+
+
+def last_night(story: Story, prev: Prev) -> bool:
+    """Whether ``prev`` was the night before the story's day (else it is no follow-up)."""
+    local = prev.at.astimezone(ZoneInfo(story.zone))
+    before = story.day.toordinal() - local.date().toordinal()
+    return (before == 1 and local.hour >= EVENING_FROM) or (
+        before == 0 and local.hour < MORNING_FROM
+    )
 
 
 def _and(items: Sequence[str]) -> str:
     return items[0] if len(items) == 1 else f"{', '.join(items[:-1])} and {items[-1]}"
 
 
-def _place(story: Story) -> str:
-    bare = story.where.removeprefix("the ")
-    return bare[:1].upper() + bare[1:]
-
-
 def counted(count: int, one: str, many: str) -> str:
     """ "1 school", "28 schools": the noun agrees with every count."""
     return f"{_n(count)} {one if count == 1 else many}"
-
-
-def _tally(story: Story) -> str:
-    order = [story.lead, *(status for status in range(3) if status != story.lead)]
-    return _and([counted(story.counts[s], *TALLY[s]) for s in order if story.counts[s]])
-
-
-def _fill(story: Story, prev: Prev | None) -> dict[str, str]:
-    state = story.kind in {"s", "w"}
-    plural = story.kind == "d" and story.where.endswith(" schools")
-    fill = {
-        "Area": _place(story),
-        "area": story.where,
-        "area_schools": f"{story.where} public schools" if state else f"{story.where}'s schools",
-        "bare_schools": f"{story.where} public schools"
-        if state
-        else f"{story.where.removeprefix('the ')} schools",
-        "is": "are" if plural else "is",
-        "its": "their" if plural else "its",
-        "closes": "close" if plural else "closes",
-        "goes": "go" if plural else "goes",
-        "schools": ("public school" if state else "school")
-        + ("" if story.lead_count == 1 else "s"),
-        "of": f"of all public schools in {story.where}" if state else "of the area's schools",
-        "wide": "statewide" if story.kind == "w" else f"across {story.where}",
-        "n": _n(story.lead_count),
-        "share": str(story.share),
-        "lead": story.lead_word,
-        "Noun": NOUN[story.lead],
-        "day": story.day_word,
-        "time": clock(story.closings_at, story.zone, marked=story.zones > 1),
-        "tally": _tally(story),
-    }
-    fill["tally_at"] = (
-        f"{fill['tally']}, delays at {fill['share']}% {fill['of']}."
-        if sum(1 for count in story.counts if count) > 1
-        else f"{fill['n']} {fill['schools']} delayed so far, {fill['share']}% {fill['of']}."
-    )  # "28 schools delayed so far", never "28 delays, delays at" (one status alone)
-    when = prev_clock(story, prev) if prev is not None else None
-    if prev is not None and when is not None:
-        fill |= {
-            "prev": _n(prev.count),
-            "prev_time": when,
-            "new": _n(story.lead_count - prev.count),
-        }
-    return fill
 
 
 def follow_up(story: Story, prev: Prev | None) -> bool:
@@ -389,7 +193,7 @@ def follow_up(story: Story, prev: Prev | None) -> bool:
     and the evening report was the night before the story's day."""
     return (
         prev is not None
-        and prev_clock(story, prev) is not None
+        and last_night(story, prev)
         and story.part == "m"
         and story.kind != "d"
         and prev.lead == story.lead
@@ -397,64 +201,73 @@ def follow_up(story: Story, prev: Prev | None) -> bool:
     )
 
 
-def templates_of(story: Story, prev: Prev | None = None) -> tuple[Template, ...]:
-    """The story's report shapes whose headline fits in
-    :data:`snowlight.social.storm.HOOK_WORDS` words, in turn order."""
-    lead = story.lead
-    if follow_up(story, prev):
-        assert prev is not None  # noqa: S101 - follow_up said so
-        crossed = lead == 0 and story.most and 2 * prev.count <= prev.total
-        shapes: tuple[Template, ...] = ((HALF,) if crossed else ()) + FOLLOW
-    elif story.kind == "d":
-        shapes = DISTRICT[lead]
-    elif story.part == "e":
-        shapes = EVENING[lead]
-    else:
-        shapes = MORNING[lead]
-        if lead == 1 and story.most:
-            shapes = (MOSTLY, *shapes)
-        if lead == 0 and story.kind in {"s", "w"}:
-            shapes = (*shapes, STATEWIDE)
-    fill = _fill(story, prev)
-    fitting: list[Template] = []
-    for shape in shapes:
-        if words(shape.head.format(**fill)) <= HOOK_WORDS:
-            fitting.append(shape)
-        elif shape.short is not None and words(shape.short.format(**fill)) <= HOOK_WORDS:
-            fitting.append(replace(shape, head=shape.short, short=None))
-    return tuple(fitting)
+def headline(story: Story) -> str:
+    """The first line: the place, what happened and the day, an evening's with its date
+    ("Fort Wayne area, Indiana: school closings tomorrow (Thu, Dec 24)"), so a reader who
+    sees it the next morning knows which day it means."""
+    day = story.day_word if story.part == "m" else f"{story.day_word} ({day_words(story.day)})"
+    return f"{story.place}: {HEADS[story.lead]} {day}"
 
 
-def turns(story: Story, prev: Prev | None = None) -> int:
-    """How many wordings the story has (one a shape)."""
-    return max(1, len(templates_of(story, prev)))
+def area_words(story: Story) -> str:
+    """What the share is of: "of area schools" (private ones too), or a state's public
+    schools."""
+    if story.kind == "m":
+        return "of area schools"
+    return "of the city's" if story.state == DC else "of the state's"
 
 
-def names_of(story: Story) -> list[Named]:
-    """The districts a report names, in order: the lead status's first, then the story's
-    order (status, then most schools, then index); none in a district story (its name is
-    the headline's)."""
+def number_lines(story: Story, prev: Prev | None = None) -> list[str]:
+    """The lead status's count and its share, the first fact of every report."""
+    count, lead = story.lead_count, LEADS[story.lead]
     if story.kind == "d":
-        return []
-    return sorted(story.named, key=lambda district: district.status != story.lead)
+        all_of = f"ll {counted(count, 'school', 'schools')} {lead}"
+        return [f"A{all_of}"] if story.city is None else [f"{story.named[0].label}: a{all_of}"]
+    public = "" if story.kind == "m" else "public "
+    schools = counted(count, f"{public}school", f"{public}schools")
+    if prev is not None and follow_up(story, prev):
+        of = area_words(story) + ("" if story.kind == "m" else " public schools")
+        return [
+            f"{schools} {lead}, up from {_n(prev.count)} last night",
+            f"{story.share}% {of} are {lead}",
+        ]
+    return [f"{schools} {lead} ({story.share}% {area_words(story)})"]
 
 
-def names_line(named: Sequence[Named]) -> str:
-    """ "Closed include A and B. Delays include C.", each status where its first name is."""
-    by: dict[int, list[str]] = {}
-    for district in named:
-        by.setdefault(district.status, []).append(district.name)
-    return " ".join(NAMES[status].format(names=_and(names)) for status, names in by.items())
-
-
-def breakdown_of(story: Story) -> str | None:
-    """The other statuses with a count ("Also 31 delayed and 9 remote."), or ``None``."""
-    rest = [
+def other_lines(story: Story) -> list[str]:
+    """The other statuses with a count ("31 delayed", "9 remote"), one a line."""
+    return [
         f"{_n(count)} {STATUS_WORDS[status]}"
         for status, count in enumerate(story.counts)
         if count and status != story.lead
     ]
-    return BREAKDOWN.format(rest=_and(rest)) if rest and story.kind != "d" else None
+
+
+def names_of(story: Story) -> list[Named]:
+    """The districts a report names: only those whose every school has the lead status, the
+    biggest first, at most :data:`NAMES_MAX`; none in a district's own report."""
+    if story.kind == "d":
+        return []
+    return [district for district in story.named if district.status == story.lead][:NAMES_MAX]
+
+
+def names_line(named: Sequence[Named]) -> str:
+    """ "Includes Fort Wayne and East Allen County": right under the lead status's count, so
+    it reads as those schools."""
+    return f"Includes {_and([district.label for district in named])}"
+
+
+def snow(story: Story) -> bool:
+    """Whether the report may say :data:`SNOW_TAG`: closings the story's own data puts on
+    snow (:func:`snowlight.social.storm.cause_of`)."""
+    return story.lead == 0 and story.cause == "snow"
+
+
+def hashtags(story: Story) -> tuple[str, ...]:
+    """The story's tags, in order: its state's weather tag (two when it spans two states), its
+    city's (or a state's name), its lead status's, and :data:`SNOW_TAG` for snow."""
+    tags = [*story.tags, story.place_tag, STATUS_TAGS[story.lead]]
+    return tuple([*tags, SNOW_TAG] if snow(story) else tags)
 
 
 def x_weight(text: str) -> int:
@@ -462,108 +275,108 @@ def x_weight(text: str) -> int:
     return weight(SITE_DOMAIN.sub("x" * LINK_WEIGHT, text))
 
 
-def _text(  # noqa: PLR0913, PLR0917 - one report's parts
-    head: str,
-    numbers: str,
-    rest: str | None,
-    names: Sequence[Named],
-    action: str | None,
-    tags: Sequence[str],
+def _text(
+    story: Story, facts: Sequence[str], others: Sequence[str], names: Sequence[Named], tags: str
 ) -> str:
-    body = [numbers, rest, names_line(names) if names else None, action, " ".join(tags)]
-    return "\n".join([head, " ".join(part for part in body if part), PLUG])
+    lines = [*facts, *([names_line(names)] if names else []), *others]
+    body = "\n".join(BULLET + line for line in lines)
+    return f"{headline(story)}\n\n{body}\n\nUpdated {updated(story)}\n{PLUG}\n{tags}"
 
 
-def write(story: Story, turn: int, prev: Prev | None = None) -> str:
-    """The report for ``turn`` (:func:`snowlight.social.store.Store.storm_turn`): shape
-    ``turn mod S``, filled, with everything it can carry; over :data:`HARD`, it drops (in
-    this order) the other statuses' counts, the names down to :data:`KEPT_NAMES`, the
-    action, the last name, then the second tag (LR-SR16 S-f).
+def write(story: Story, prev: Prev | None = None) -> str:
+    """The story's report, with everything it can carry. Over :data:`AIM`, districts go, down
+    to one; over :data:`HARD`, then the snow tag, the other statuses, the last district and
+    the second state's tag. The place, the number, the date and time and the map line never
+    go.
 
     Raises:
-        NoFitError: it does not fit (or the story has no headline that fits its words).
+        NoFitError: it does not fit.
     """
-    shapes = templates_of(story, prev)
-    if not shapes:
-        raise NoFitError("no headline of the story's group is short enough")
-    shape = shapes[turn % len(shapes)]
-    fill = _fill(story, prev)
-    head, numbers = shape.head.format(**fill), shape.numbers.format(**fill)
-    rest = breakdown_of(story) if shape.breakdown else None
-    names = names_of(story)
-    action, tags = shape.action, list(story.tags)
-    restored = False
+    facts, others, names = number_lines(story, prev), other_lines(story), names_of(story)
+    tags = list(hashtags(story))
     while True:
-        text = _text(head, numbers, rest, names, action, tags)
-        if x_weight(text) <= HARD:
-            return text
-        if rest is not None:
-            rest = None
-        elif len(names) > KEPT_NAMES:
+        text = _text(story, facts, others, names, " ".join(tags))
+        long = x_weight(text)
+        if long > AIM and len(names) > 1:
             names.pop()
-        elif action is not None:
-            action = None
+        elif long <= HARD:
+            return text
+        elif tags[-1] == SNOW_TAG:
+            tags.pop()
+        elif others:
+            others = []
         elif names:
             names.pop()
-            if not names and not restored:
-                action, restored = shape.action, True  # the action alone may fit (SF-2)
-        elif len(tags) > 1:
-            tags.pop()
+        elif len(story.tags) > 1 and story.tags[1] in tags:
+            tags.remove(story.tags[1])
         else:
             raise NoFitError(f"the report does not fit in {HARD}")
 
 
-def reports_of(story: Story, prev: Prev | None = None) -> tuple[str, ...]:
-    """Every report the story gives, one a turn whose report fits."""
-    out: list[str] = []
-    for turn in range(turns(story, prev)):
-        try:
-            out.append(write(story, turn, prev))
-        except NoFitError:
-            continue
-    return tuple(out)
-
-
-def _strip(text: str, story: Story, prev: Prev | None) -> str:
-    """The text with the story's district names, its place words, its tags, its clock times
-    and the plug taken out (case aside), longest first, so a word check never reads a name
-    ("Storm Lake ...") or a time as the report's own words."""
-    fill = _fill(story, prev)
-    times = {fill["time"], fill.get("prev_time", fill["time"])}
-    taken = sorted(
-        {district.name for district in story.named}
-        | {story.where, fill["Area"], fill["area_schools"], *story.tags, *times, PLUG},
-        key=len,
-        reverse=True,
-    )
-    for piece in taken:
-        text = re.sub(re.escape(piece), " ", text, flags=re.IGNORECASE)
+def _strip(text: str, story: Story) -> str:
+    """The text with the story's names, place words, tags, dates, times and the plug taken
+    out (case aside), longest first, so a word check never reads a name ("Storm Lake ...") or
+    a date as the report's own words."""
+    taken = {
+        *(word for district in story.named for word in (district.name, district.label)),
+        story.where,
+        story.place,
+        f"Updated {updated(story)}",
+        updated(story),
+        f"({day_words(story.day)})",
+        day_words(story.day),
+        PLUG,
+        *hashtags(story),
+    }
+    for piece in sorted(taken, key=len, reverse=True):
+        edge = r"(?!\w)" if piece.startswith("#") else ""
+        text = re.sub(re.escape(piece) + edge, " ", text, flags=re.IGNORECASE)
     return text
+
+
+def _tags_ok(found: Sequence[str], story: Story) -> bool:
+    """Whether the tags are the story's, in their order, 3 to 5, with nothing missing but the
+    snow tag and a second state's."""
+    may_go = {SNOW_TAG, *story.tags[1:]}
+    mine = hashtags(story)
+    return (
+        TAGS[0] <= len(found) <= TAGS[1]
+        and list(found) == [tag for tag in mine if tag in found]
+        and all(tag in found or tag in may_go for tag in mine)
+    )
 
 
 def check(text: str, story: Story, prev: Prev | None = None) -> list[str]:
     """Why ``text`` may not go out as the report of ``story``; empty when it may. It must be
-    one of the reports the story gives (:func:`reports_of`), and on its own: three lines, a
-    headline of :data:`snowlight.social.storm.HOOK_WORDS` words or fewer, the story's tags
-    (both, or the first) and no other hashtag, :data:`PLUG` last, X's count, no emoji, no @,
-    no exclamation mark or long dash, no link but the site's. Then, with its names, place
-    words, tags and times taken out: every number the story's and every % one of its shares,
-    status and day words only where the story has them, "mostly" and "half" only where they
-    are true, no all-caps word, no cause word, no forecast word and none of the weather
-    service's or an outlet's words (LR-SR2, LR-SR15)."""
+    the report the story gives (:func:`write`), and on its own: the first line (the place,
+    the lead status and the day), then only bullets, then when it was updated, :data:`PLUG`
+    and the story's tags; X's count, no emoji, no @, no exclamation mark or long dash, no link
+    but the site's. Then, with its names, place words, tags and dates taken out: every number
+    the story's and every % its share, status and day words only where the story has them, no
+    all-caps word, no cause word, no forecast word and none of the weather service's or an
+    outlet's words (LR-SR2, LR-SR15)."""
     problems: list[str] = []
-    if text not in reports_of(story, prev):
-        problems.append("it is not a report the story gives")
-    lines = text.split("\n")
-    if len(lines) != 3:  # noqa: PLR2004 - the headline, the body, the plug
-        problems.append("it is not three lines")
-    if words(lines[0]) > HOOK_WORDS:
-        problems.append(f"its headline is over {HOOK_WORDS} words")
-    if lines[-1] != PLUG:
-        problems.append(f'its last line is not "{PLUG}"')
-    hashtags = re.findall(r"[#\uff03]\w+", text)
-    if hashtags not in (list(story.tags), list(story.tags[:1])):
-        problems.append("its hashtags are not the story's state tags")
+    try:
+        mine: str | None = write(story, prev)
+    except NoFitError:
+        mine = None
+    if text != mine:
+        problems.append("it is not the report the story gives")
+    parts = text.split("\n\n")
+    if len(parts) != 3:  # noqa: PLR2004 - the first line, the facts, the end
+        problems.append("it is not a first line, the facts and the end")
+    if parts[0] != headline(story):
+        problems.append("its first line is not the place, what happened and the day")
+    if len(parts) > 1 and any(not line.startswith(BULLET) for line in parts[1].split("\n")):
+        problems.append("a fact is not a line of its own")
+    end = parts[-1].split("\n")
+    if len(end) != 3 or end[0] != f"Updated {updated(story)}":  # noqa: PLR2004
+        problems.append("it does not say when it was updated")
+    if PLUG not in end:
+        problems.append(f'it has no line "{PLUG}"')
+    found = HASHTAG.findall(text)
+    if not _tags_ok(found, story) or end[-1] != " ".join(found):
+        problems.append("its last line is not the story's tags")
     if x_weight(text) > HARD:
         problems.append(f"it is over {HARD} characters as X counts them")
     if emoji_count(text):
@@ -572,39 +385,43 @@ def check(text: str, story: Story, prev: Prev | None = None) -> list[str]:
         problems.append("it holds an @")
     if DASHES.search(text):
         problems.append("it holds a long dash or an exclamation mark")
-    own = {
-        word
-        for name in [district.name for district in story.named]
-        + ([story.where] if story.kind == "d" else [])
-        for word in CAPS.findall(name)
-        if len(word) <= KEPT_RUN
-    }
-    problems.extend(
-        f'"{found.group()}" is an all-caps word'
-        for found in CAPS.finditer(text)
-        if found.group() not in CAPS_OK | own
-    )
-    if not _names_place(lines[0], story):
-        problems.append("its headline does not name the place")
-    problems.extend(_words(_strip(text, story, prev), story, prev))
+    problems.extend(_caps(text, story))
+    problems.extend(_words(_strip(text, story), story, prev))
     return problems
 
 
-def _names_place(head: str, story: Story) -> bool:
-    """Whether the headline names the story's place (LR-SR16 S-e)."""
-    return story.where.removeprefix("the ").lower() in head.lower()
+def _caps(text: str, story: Story) -> list[str]:
+    """The all-caps words that are none of the story's own names' short ones, a zone's mark,
+    AM or PM."""
+    own = {
+        word
+        for name in [district.name for district in story.named]
+        for word in CAPS.findall(name)
+        if len(word) <= KEPT_RUN
+    }
+    for tag in hashtags(story):
+        text = re.sub(re.escape(tag) + r"(?!\w)", " ", text)
+    return [
+        f'"{found.group()}" is an all-caps word'
+        for found in CAPS.finditer(text)
+        if found.group() not in CAPS_OK | own
+    ]
 
 
-def _words(rest: str, story: Story, prev: Prev | None) -> list[str]:  # noqa: PLR0912 - one rule a branch
+def _statuses(rest: str, story: Story) -> list[str]:
     problems: list[str] = []
-    if "#" in rest or "\uff03" in rest:
-        problems.append("it holds a hashtag the story does not give")
-    if URL.search(SITE_DOMAIN.sub(" ", rest)) or SPOKEN_DOMAIN.search(rest):
-        problems.append("it holds a link or a domain other than snowlightmap.com")
-    rest = SITE_DOMAIN.sub(" ", rest)
+    for found in STATUS_WORD.finditer(rest):
+        status = next(name for name in STATUS_WORDS if found.group(name))
+        if not story.counts[STATUS_WORDS.index(status)]:
+            problems.append(f'"{found.group()}" says a status no school of the story has')
+    return problems
+
+
+def _numbers(rest: str, story: Story, prev: Prev | None) -> list[str]:
+    problems: list[str] = []
     allowed = {str(n) for n in story.numbers()}
     if prev is not None and follow_up(story, prev):
-        allowed |= {str(prev.count), str(story.lead_count - prev.count)}
+        allowed.add(str(prev.count))
     for found in NUMBER.finditer(rest):
         number = found.group().replace(",", "")
         if number.endswith("%"):
@@ -612,17 +429,28 @@ def _words(rest: str, story: Story, prev: Prev | None) -> list[str]:  # noqa: PL
                 problems.append(f"{found.group()} is not a share of the story")
         elif number not in allowed:
             problems.append(f"{found.group()} is not a number of the story")
-    for found in STATUS_WORD.finditer(rest):
-        status = next(name for name in STATUS_WORDS if found.group(name))
-        if not story.counts[STATUS_WORDS.index(status)]:
-            problems.append(f'"{found.group()}" says a status no school of the story has')
-    if re.search(r"\b(most|mostly|half)\b", rest, re.IGNORECASE) and not _over_half(story, rest):
-        problems.append('"mostly" or "half" where it is not true')
+    return problems
+
+
+def _words(rest: str, story: Story, prev: Prev | None) -> list[str]:
+    problems: list[str] = []
+    if "#" in rest or "\uff03" in rest:
+        problems.append("it holds a hashtag the story does not give")
+    if URL.search(SITE_DOMAIN.sub(" ", rest)) or SPOKEN_DOMAIN.search(rest):
+        problems.append("it holds a link or a domain other than snowlightmap.com")
+    rest = SITE_DOMAIN.sub(" ", rest)
+    problems.extend(_numbers(rest, story, prev))
+    problems.extend(_statuses(rest, story))
+    if re.search(r"\b(most|mostly|half|statewide|every)\b", rest, re.IGNORECASE):
+        problems.append('it says "most", "half", "statewide" or "every" of a share')
+    if re.search(r"\ball\b", rest, re.IGNORECASE) and story.lead_count != story.total:
+        problems.append('"all" where it is not true')
+    days = {story.day_word} | ({"last night"} if follow_up(story, prev) else set())
     for found in DAY_WORD.finditer(rest):
-        if found.group().lower() != story.day_word:
+        if " ".join(found.group().lower().split()) not in days:
             problems.append(f'"{found.group()}" is not the story\'s day')
-    if STATEWIDE_WORD.search(rest) and story.kind != "w":
-        problems.append('"statewide" where the story is not of 20% of a state')
+    if MONTH_WORD.search(rest):
+        problems.append("it holds a date the story does not give")
     problems.extend(f'"{found.group()}" names a cause' for found in CAUSE_WORD.finditer(rest))
     if BANNED.search(rest) or ALERT_NAMES.search(rest):
         problems.append("it reads like the weather service or an alert")
@@ -632,27 +460,25 @@ def _words(rest: str, story: Story, prev: Prev | None) -> list[str]:  # noqa: PL
     return problems
 
 
-def _over_half(story: Story, rest: str) -> bool:
-    """ "Mostly delays": the delays are over half the area's schools; "over half": the
-    closings are."""
-    if re.search(r"\bmostly\s+delays\b", rest, re.IGNORECASE):
-        return story.lead == 1 and story.most
-    return story.lead == 0 and story.most and re.search(r"\bmost\b", rest, re.I) is None
-
-
 def check_alt(alt: str, story: Story) -> list[str]:
-    """Why a storm card's alt text may not go out with ``story``: a day word not the story's,
-    or a status word whose status has no count (its place and names taken out first)."""
-    rest = _strip(alt, story, None)
+    """Why a storm card's alt text may not go out with ``story``: it does not name the place
+    or say the lead status's count and the story's day, or it says a number, a day or a
+    status the story does not have."""
     problems = [
+        f"the alt text does not say {what}"
+        for what, words in (
+            ("the place", story.place),
+            ("the report's number", f"{_n(story.lead_count)} "),
+            ("the story's day", f"{story.day_word}, {day_words(story.day)}"),
+        )
+        if words not in alt
+    ]
+    rest = _strip(alt, story)
+    problems += [f"the alt text: {why}" for why in _numbers(rest, story, None)]
+    problems += [f"the alt text: {why}" for why in _statuses(rest, story)]
+    problems += [
         f'the alt text says "{found.group()}", not the story\'s day'
         for found in DAY_WORD.finditer(rest)
         if found.group().lower() != story.day_word
     ]
-    for found in STATUS_WORD.finditer(rest):
-        status = next(name for name in STATUS_WORDS if found.group(name))
-        if not story.counts[STATUS_WORDS.index(status)]:
-            problems.append(f'the alt text says "{found.group()}", a status the story lacks')
-    if story.day_word not in rest.lower():
-        problems.append("the alt text does not say the story's day")
     return problems

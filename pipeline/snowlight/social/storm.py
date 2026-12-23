@@ -74,9 +74,11 @@ NAME_CUT: Final = 58
 """A directory name this long or longer may be cut short (the directory keeps 60 characters):
 it is never named."""
 NAMED_MAX: Final = 6
-HOOK_WORDS: Final = 8
-"""A headline's most words (LR-SR12, LR-SR15): a district story's is its name and three."""
-DISTRICT_NAME_WORDS: Final = HOOK_WORDS - 3
+DISTRICT_NAME_WORDS: Final = 5
+"""A district story is told only of a name of this many words or fewer."""
+NEAR_MILES: Final = 40.0
+"""A district story leads with the nearest city of its own state within this many miles of the
+middle of its schools ("Des Moines area, Iowa"); with none, with its own name and state."""
 MORNING: Final = (time(5, 30), time(9, 30))
 EVENING: Final = (time(19, 0), time(21, 30))
 """The windows on the area's clock, half-open: a "today" story from 05:30 up to 09:30, a
@@ -149,6 +151,62 @@ def tags_of(fips: Sequence[str], first: str | None = None) -> tuple[str, ...]:
     ordered = [first] if first is not None and first in fips else []
     ordered += [code for code in fips if code != first]
     return tuple(tag(code) for code in ordered[:MAX_TAGS])
+
+
+DC: Final = "the District of Columbia"
+DC_SHOWN: Final = "Washington, D.C."
+PLACE_TAGS: Final[Mapping[str, str]] = {
+    "New York": "#NYC",
+    "Washington": "#WashingtonDC",
+}
+"""The two cities a tag never spells as the names file does (New York is also a state, and
+Washington too)."""
+STATE_TAGS: Final[Mapping[str, str]] = {
+    DC: "#WashingtonDC",
+    "Georgia": "#GeorgiaUSA",
+    "New York": "#NewYorkState",
+    "Washington": "#WashingtonState",
+}
+"""The states whose bare name reads as a city or a country; every other state's tag is its name."""
+TWIN_CITIES: Final = frozenset(
+    {
+        "Abilene", "Albany", "Athens", "Auburn", "Augusta", "Aurora", "Beaumont", "Bend",
+        "Billings", "Birmingham", "Bismarck", "Bloomington", "Bridgeport", "Buffalo", "Casper",
+        "Charleston", "Chico", "Clarksville", "Columbia", "Columbus", "Davenport", "Duluth",
+        "Eugene", "Fayetteville", "Flint", "Frederick", "Gainesville", "Garden City",
+        "Greenville", "Indio", "Jackson", "Johnson City", "Jonesboro", "Lafayette", "Lancaster",
+        "Lexington", "Lincoln", "Logan", "Longview", "Lowell", "Macon", "Madison", "Mansfield",
+        "Medford", "Midland", "Mobile", "Montgomery", "Newark", "O'Fallon", "Oceanside", "Peoria",
+        "Portland", "Providence", "Reading", "Richmond", "Rochester", "Salem", "Santa Maria",
+        "Santa Rosa", "Springfield", "St. Cloud", "St. George", "Toledo", "Tyler", "Waterloo",
+        "Williston", "Wilmington", "Worcester",
+    }
+)  # fmt: skip
+"""The names file's cities whose bare name is also a word, a person's name or a better known
+place elsewhere: their tag ends in the state's letters ("#MobileAL", "#ColumbusGA")."""
+
+
+def city_tag(city: str, state: str) -> str:
+    """A city's tag, letters and digits only ("#FortWayne", "#StLouis", "#PortlandME")."""
+    if city in PLACE_TAGS and (city != "Washington" or state == DC):
+        return PLACE_TAGS[city]
+    plain = re.sub(r"[^A-Za-z0-9]", "", city)
+    return f"#{plain}{POSTAL[FIPS_OF[state]] if city in TWIN_CITIES else ''}"
+
+
+def state_name_tag(state: str) -> str:
+    """A state's name as a tag ("#Missouri", "#NorthCarolina")."""
+    return STATE_TAGS.get(state) or "#" + state.replace(" ", "")
+
+
+def place_words(city: str | None, state: str) -> str:
+    """A place as a report's first line and its card say it: "Fort Wayne area, Indiana", a
+    state alone "Indiana"; Washington is "Washington, D.C.", New York "New York City area"."""
+    if state == DC:
+        return DC_SHOWN if city is None else f"{DC_SHOWN} area"
+    if city is None:
+        return state
+    return "New York City area" if city == state else f"{city} area, {state}"
 
 
 ID_TAIL: Final = re.compile(r"\s*\(\s*\d+\s*\)\s*$")
@@ -301,6 +359,144 @@ def school_worded(name: str) -> bool:
     )
 
 
+GENERIC: Final = frozenset(
+    {
+        "school", "schools", "district", "districts", "corporation", "system", "community",
+        "public", "unified", "independent", "consolidated", "reorganized", "municipal",
+        "separate", "local", "joint", "unit", "isd", "cisd", "sd", "usd", "cusd", "ccsd", "ufsd",
+        "csd", "msd", "psd", "gsd", "cud", "ud", "sud", "com", "comm", "con", "cons", "schl",
+        "schls", "no", "no.",
+    }
+)  # fmt: skip
+"""The words a district's short name drops from its end: they say only that it is one."""
+KEEPS_WHOLE: Final = re.compile(
+    r"\b(elementary|high|middle|primary|secondary|vocational|technical|tech|career|special|"
+    r"juvenile|virtual|online|services?|cooperative|agency|education|educational|charter|academy|"
+    r"boces|region|department|state|h ?s|hsd|uhsd|chsd|jvsd?|esd|rsu|sau|msad|sad)\b|,",
+    re.IGNORECASE,
+)
+"""A name with one of these keeps every word: its short one could be another district's
+("Phoenix Union High School District" is not "Phoenix")."""
+DISTRICT_OF: Final = re.compile(
+    r"^(?:the )?(?:[a-z]+ )?(?:school (?:district|city|town)|(?:public|community) schools)"
+    r" of (?!the )(?P<place>.+)$",
+    re.IGNORECASE,
+)
+NUMBER_WORD: Final = re.compile(r"^#?\d+[a-z]?$")
+DESIGNATION_TAIL: Final = re.compile(r"^[a-z]{1,2}-?\d+[a-z]?$|^[a-z]{1,2}-[ivx]+$")
+VAGUE: Final = frozenset(
+    {
+        "north", "south", "east", "west", "northeast", "northwest", "southeast", "southwest",
+        "northern", "southern", "eastern", "western", "northeastern", "northwestern",
+        "southeastern", "southwestern", "central", "north-central", "mid", "middle", "upper",
+        "lower", "greater", "inter-lakes", "area", "city", "county", "town", "township", "parish",
+        "village", "borough", "regional", "union", "united", "community", "consolidated",
+        "valley", "lake", "lakes", "river", "hills", "prairie", "mountain", "coast", "island",
+        "of", "the", "and",
+    }
+)  # fmt: skip
+"""Words that name no place, however many (directions and kinds of land): a short name made
+only of these is not used."""
+MISREAD: Final = frozenset(
+    {
+        "alliance", "alpine", "alto", "amity", "atlantic", "aztec", "bath", "bay", "beach",
+        "beaver", "belfry", "bells", "bishop", "bland", "bow", "bright", "brown", "capital",
+        "carbon", "cardinal", "cascade", "cavalier", "center", "champion", "circle", "citrus",
+        "clay", "college", "colon", "colonial", "comfort", "commerce", "concrete", "covert",
+        "crane", "crescent", "diamond", "early", "eden", "egyptian", "empire", "evergreen",
+        "field", "fife", "forest", "fox", "freedom", "frontier", "gateway", "geyser", "glades",
+        "glide", "globe", "grand", "granite", "grant", "grants", "gulf", "harmony", "haven",
+        "hazard", "hemlock", "heritage", "highland", "highlands", "hominy", "hooks", "hope",
+        "house", "humble", "imperial", "independence", "industrial", "institutional", "iron",
+        "isle", "jay", "junction", "keystone", "kindred", "kings", "learn", "liberal", "liberty",
+        "loving", "loyal", "luck", "magnolia", "mammoth", "manor", "maple", "mentor", "mineral",
+        "mission", "mobile", "moody", "mustang", "needles", "noble", "normal", "northgate",
+        "northland", "northview", "orange", "pacific", "pacifica", "palisades", "panhandle",
+        "panorama", "paradise", "paramount", "parkway", "pearl", "peninsula", "petal", "pillager",
+        "pioneer", "plain", "plains", "pleasant", "ponder", "post", "prosper", "ranger",
+        "reading", "republic", "rich", "royal", "salmon", "seaman", "serena", "sierra", "silo",
+        "sisters", "snowflake", "snowline", "spring", "sterling", "sulphur", "summit", "sunburst",
+        "sundown", "superior", "taylor", "tomahawk", "tombstone", "triad", "trinity", "triton",
+        "unity", "vale", "valentine", "van", "venus", "victor", "vista", "wall", "warden", "ware",
+        "westside", "winter", "winters", "worth", "yukon", "athens", "berlin", "china", "cuba",
+        "denmark", "dublin", "geneva", "gibraltar", "havana", "jericho", "jersey", "jordan",
+        "lebanon", "london", "madrid", "mexico", "milan", "moscow", "norway", "ontario",
+        "palestine", "panama", "paris", "peru", "poland", "prague", "rome", "stuttgart",
+        "vancouver",
+    }
+)  # fmt: skip
+"""Words that alone read as a plain word or as a place far away: a district of one of these
+names keeps its whole name ("Reading School District")."""
+
+
+def short_name(name: str) -> str:
+    """A district's name without the words that only say it is one ("Southeast Polk Community
+    School District" is "Southeast Polk", "East Allen County Schools" is "East Allen County"),
+    or ``name`` itself when what is left would be empty, a number, a direction, a plain word, a
+    state's name or could be another district's (:data:`KEEPS_WHOLE`)."""
+    if KEEPS_WHOLE.search(name):
+        return name
+    found = DISTRICT_OF.match(name)
+    left = (found.group("place") if found is not None else name).replace("- ", "-").split()
+    if left[0].upper() == "MSD":  # "MSD Lawrence Township": Indiana's metropolitan districts
+        del left[0]
+    if [word.lower() for word in left[-3:]] == ["c", "s", "c"]:
+        del left[-3:]
+    while left:
+        last = left[-1].lower()
+        before = left[-2].lower() if len(left) > 1 else ""
+        if (last, before) in {("free", "union"), ("village", "exempted")}:
+            del left[-2:]
+        elif last in GENERIC or NUMBER_WORD.match(last) or DESIGNATION_TAIL.match(last):
+            left.pop()
+        else:
+            break
+    short = " ".join(left)
+    words_left = [word.lower() for word in left]
+    if (
+        len(re.sub(r"[^A-Za-z]", "", short)) < 3  # noqa: PLR2004 - letters alone name nothing
+        or short.isupper()
+        or all(word in VAGUE for word in words_left)
+        or short.lower() in MISREAD
+        or words_left[0] in {"of", "the", "and"}
+        or words_left[-1] in {"of", "the", "and"}
+        or short in FIPS_OF
+    ):
+        return name
+    return short
+
+
+def short_names(
+    directory: "Directory", indexes: Sequence[int], cities: Sequence["Anchor"] = ()
+) -> dict[int, str]:
+    """The short names (:func:`short_name`) of the districts at ``indexes``; one that another
+    district of its state would share, or two of ``indexes`` would, or that is a city of
+    ``cities`` in another state only (Iowa's "Denver"), stays whole."""
+    known: dict[str, set[str]] = {}
+    for anchor in cities:
+        known.setdefault(anchor.city.name.lower(), set()).add(anchor.state)
+    states = {index: district_state(directory, index) for index in indexes}
+    used: dict[str, Counter[str]] = {code: Counter() for code in states.values()}
+    for index, raw in enumerate(directory.district_names):
+        code = district_state(directory, index)
+        if code in used:
+            used[code][short_name(district_name(raw, code)).lower()] += 1
+    out: dict[int, str] = {}
+    for index, code in states.items():
+        name = district_name(directory.district_names[index], code)
+        short = short_name(name)
+        homes = known.get(short.lower())
+        away = homes is not None and STATES.get(code) not in homes
+        out[index] = short if used[code][short.lower()] == 1 and not away else name
+    shown = Counter(short.lower() for short in out.values())
+    return {
+        index: short
+        if shown[short.lower()] == 1
+        else district_name(directory.district_names[index], states[index])
+        for index, short in out.items()
+    }
+
+
 VOWELLESS: Final = re.compile(r"\b[B-DF-HJ-NP-TV-Zb-df-hj-np-tv-z]{2,}\b")
 """A word of two or more letters and no vowel ("Ctl", "Sch", "CCSD"): an abbreviation."""
 UNNAMEABLE_ABBREVIATIONS: Final = 3
@@ -424,6 +620,61 @@ class Area:
     fips: tuple[str, ...]
     members: npt.NDArray[np.int64]
     """The directory's schools it holds (its denominator)."""
+    city: str | None = None
+    """A metro's city, as the names file writes it."""
+    state: str = ""
+    """The state it is in (a metro's: its city point's)."""
+
+
+@dataclass(frozen=True, slots=True)
+class Anchor:
+    """A city with no bigger one within :data:`RADIUS_MILES`, and the state it is in."""
+
+    city: City
+    state: str
+
+
+def anchors(
+    cities: Sequence[City], shapes: Sequence[tuple[str, BaseGeometry]]
+) -> tuple[Anchor, ...]:
+    """The cities a story can lead with: each with no bigger city (a lower rank) within
+    :data:`RADIUS_MILES`, in the state whose outline holds its point (Washington in the
+    District of Columbia); biggest first."""
+    ordered = sorted(cities, key=lambda city: (city.rank, city.name, city.lat, city.lon))
+    out: list[Anchor] = []
+    for i, city in enumerate(ordered):
+        if any(
+            float(miles(np.array([other.lat]), np.array([other.lon]), city.lat, city.lon)[0])
+            <= RADIUS_MILES
+            for other in ordered[:i]
+        ):
+            continue
+        here = Point(city.lon, city.lat)
+        home = next((name for name, shape in shapes if shape.contains(here)), None)
+        if city.name == "Washington" and _in_dc(city):
+            home = DC
+        if home is not None:
+            out.append(Anchor(city, home))
+    return tuple(out)
+
+
+def near_city(
+    directory: Directory, schools: npt.NDArray[np.int64], state: str, found: Sequence[Anchor]
+) -> str | None:
+    """The city of ``state`` nearest the middle of ``schools``, within :data:`NEAR_MILES`, or
+    ``None``. A city across a state line is never taken: "Portland area, Oregon" would be false
+    of a district in Washington."""
+    points = directory.points
+    lat = float(np.median(points.lat_e6[schools])) / 1e6
+    lon = float(np.median(points.lon_e6[schools])) / 1e6
+    mine = [anchor.city for anchor in found if anchor.state == state]
+    if not mine:
+        return None
+    away = miles(
+        np.array([city.lat for city in mine]), np.array([city.lon for city in mine]), lat, lon
+    )
+    nearest = int(np.argmin(away))
+    return mine[nearest].name if float(away[nearest]) <= NEAR_MILES else None
 
 
 def state_codes(directory: Directory) -> npt.NDArray[np.str_]:
@@ -452,26 +703,16 @@ def areas(
     lon = points.lon_e6.astype(np.float64) / 1e6
     codes = state_codes(directory)
     names = Counter(city.name for city in cities)
-    ordered = sorted(cities, key=lambda city: (city.rank, city.name, city.lat, city.lon))
     out: list[Area] = []
-    for i, city in enumerate(ordered):
-        if any(
-            float(miles(np.array([other.lat]), np.array([other.lon]), city.lat, city.lon)[0])
-            <= RADIUS_MILES
-            for other in ordered[:i]
-        ):
-            continue
+    for anchor in anchors(cities, shapes):
+        city, home = anchor.city, anchor.state
         members = np.flatnonzero(miles(lat, lon, city.lat, city.lon) <= RADIUS_MILES).astype(
             np.int64
         )
         if len(members) < METRO_MIN_SCHOOLS:
             continue
-        here = Point(city.lon, city.lat)
-        home = next((name for name, shape in shapes if shape.contains(here)), None)
-        if city.name == "Washington" and _in_dc(city):
-            where, home = "the D.C. area", "the District of Columbia"
-        elif home is None:
-            continue
+        if home == DC:
+            where = "the D.C. area"
         else:
             where = (
                 f"the {city.name} area"
@@ -485,11 +726,23 @@ def areas(
             continue
         by_size = sorted(fips, key=lambda code: (-public[code], code))
         tags = tags_of(by_size, FIPS_OF.get(home))
-        out.append(Area("m", str(city.rank), city.rank, where, tags, fips, members))
+        out.append(
+            Area(
+                "m",
+                str(city.rank),
+                city.rank,
+                where,
+                tags,
+                fips,
+                members,
+                city=city.name,
+                state=home,
+            )
+        )
     for code, state in STATES.items():
         members = np.flatnonzero(codes == code).astype(np.int64)
         if len(members):
-            out.append(Area("s", code, 0, state, (tag(code),), (code,), members))
+            out.append(Area("s", code, 0, state, (tag(code),), (code,), members, state=state))
     return tuple(out)
 
 
@@ -656,6 +909,12 @@ class Named(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     status: Literal[0, 1, 2]
     schools: int = Field(ge=1)
+    short: str = Field(default="", max_length=120)
+    """The name a report writes (:func:`short_names`)."""
+
+    @property
+    def label(self) -> str:
+        return self.short or self.name
 
 
 class Story(BaseModel):
@@ -671,6 +930,10 @@ class Story(BaseModel):
     day_word: Literal["today", "tomorrow"]
     zone: str = Field(min_length=1, max_length=64)
     where: str = Field(min_length=1, max_length=120)
+    city: str | None = Field(default=None, min_length=1, max_length=60)
+    """A metro's city, or the one a district is in or near (:func:`near_city`)."""
+    state: str = Field(min_length=1, max_length=40)
+    """The state the story's first line names (a name of :data:`picture.STATES`)."""
     tags: tuple[str, ...] = Field(min_length=1, max_length=2)
     fips: tuple[str, ...] = Field(min_length=1, max_length=8)
     closed: int = Field(ge=0)
@@ -681,13 +944,25 @@ class Story(BaseModel):
     cause: Cause | None = None
     closings_at: datetime
     predictions_at: datetime | None = None
-    zones: int = Field(default=1, ge=1, le=8)
-    """How many clocks (``ET``, ``CT`` ...) the counted schools keep at the closings' time: a
-    report's times carry the zone's mark at two or more (LR-SR16 S-d)."""
 
     @property
     def counts(self) -> tuple[int, int, int]:
         return (self.closed, self.delayed, self.remote)
+
+    @property
+    def place(self) -> str:
+        """The place its first line and its card lead with (:func:`place_words`); a district
+        with no city near leads with its own name."""
+        if self.kind == "d" and self.city is None:
+            return f"{self.where}, {DC_SHOWN if self.state == DC else self.state}"
+        return place_words(self.city, self.state)
+
+    @property
+    def place_tag(self) -> str:
+        """The place's own tag: the city's, or the state's name."""
+        if self.city is None:
+            return state_name_tag(self.state)
+        return city_tag(self.city, self.state)
 
     @property
     def lit(self) -> int:
@@ -725,10 +1000,8 @@ class Story(BaseModel):
         return 2 * self.lead_count > self.total
 
     def numbers(self) -> frozenset[int]:
-        """Every number a report may say."""
-        return frozenset(
-            {self.total, self.lead_count, self.share, self.lit, *(n for n in self.counts if n)}
-        )
+        """Every count a report may say (its one share is :attr:`share`)."""
+        return frozenset(n for n in self.counts if n)
 
 
 def slot_of(kind: Kind, code: str, day: date, part: Part, fips: Sequence[str]) -> str:
@@ -860,10 +1133,17 @@ class _Found:
     zone: str
     part: Part
     day: date
+    city: str | None = None
+    state: str = ""
 
     @property
     def lit(self) -> int:
         return len(self.counted)
+
+    @property
+    def lead(self) -> int:
+        counts = [int((self.statuses == status).sum()) for status in range(3)]
+        return max(range(3), key=lambda status: (counts[status], -status))
 
     def key(self) -> tuple[int, Fraction, int, str]:
         return (-self.lit, -Fraction(self.lit, self.total), self.rank, self.code)
@@ -884,14 +1164,15 @@ def _named(  # noqa: PLR0913, PLR0917 - the story and the directory's parts
     names_ok: frozenset[int],
     schools_of: Mapping[int, npt.NDArray[np.int64]],
     inside: npt.NDArray[np.bool_],
+    cities: Sequence[Anchor],
 ) -> tuple[Named, ...]:
     """The districts a metro or state story names: every school of the district inside the
-    area and counted on the story day, all with one status, nameable; by status, then most
-    schools, then index; at most :data:`NAMED_MAX`."""
+    area and counted on the story day, all with one status, nameable; the lead status's first,
+    then by status, most schools and index; at most :data:`NAMED_MAX`."""
     district = directory.points.district
     owners = {int(district[school]) for school in found.counted.tolist()} - {NO_DISTRICT}
     day = found.day.toordinal()
-    picked: list[tuple[int, int, int]] = []
+    picked: list[tuple[bool, int, int, int]] = []
     for owner in owners:
         if owner not in names_ok:
             continue
@@ -904,33 +1185,30 @@ def _named(  # noqa: PLR0913, PLR0917 - the story and the directory's parts
         status = int(statuses[0])
         if status < 0:
             continue
-        picked.append((status, -len(schools), owner))
+        picked.append((status != found.lead, status, -len(schools), owner))
     picked.sort()
+    picked = picked[:NAMED_MAX]
+    shorts = short_names(directory, [owner for *_, owner in picked], cities)
     return tuple(
         Named(
             index=owner,
             name=district_name(directory.district_names[owner], district_state(directory, owner)),
             status=status,  # type: ignore[arg-type]
             schools=-size,
+            short=shorts[owner],
         )
-        for status, size, owner in picked[:NAMED_MAX]
+        for _, status, size, owner in picked
     )
 
 
-def _story(  # noqa: PLR0913, PLR0917 - the story's parts
+def _story(
     found: _Found,
-    lit: _Lit,
     named: tuple[Named, ...],
     cause: Cause | None,
     closings_at: datetime,
     predictions_at: datetime | None,
 ) -> Story:
     counts = [int((found.statuses == status).sum()) for status in range(3)]
-    clocks = {
-        zone_short(closings_at, name) or name
-        for name in {lit.zone[school] for school in found.counted.tolist()}
-        if name
-    }
     return Story(
         kind=found.kind,
         slot=slot_of(found.kind, found.code, found.day, found.part, found.fips),
@@ -939,6 +1217,8 @@ def _story(  # noqa: PLR0913, PLR0917 - the story's parts
         day_word="today" if found.part == "m" else "tomorrow",
         zone=found.zone,
         where=found.where,
+        city=found.city,
+        state=found.state,
         tags=found.tags,
         fips=found.fips,
         closed=counts[0],
@@ -949,7 +1229,6 @@ def _story(  # noqa: PLR0913, PLR0917 - the story's parts
         cause=cause,
         closings_at=closings_at,
         predictions_at=predictions_at,
-        zones=max(1, min(len(clocks), 8)),
     )
 
 
@@ -985,6 +1264,8 @@ def _area_found(area: Area, lit: _Lit, now: datetime) -> _Found | None:
         zone,
         part,
         day,
+        area.city,
+        area.state,
     )
 
 
@@ -995,6 +1276,7 @@ def _district_found(  # noqa: PLR0913, PLR0917, PLR0911 - one reason a return
     directory: Directory,
     zones: Zones,
     now: datetime,
+    cities: Sequence[Anchor],
 ) -> _Found | None:
     if len(schools) < DISTRICT_MIN_SCHOOLS:
         return None
@@ -1019,17 +1301,18 @@ def _district_found(  # noqa: PLR0913, PLR0917, PLR0911 - one reason a return
         return None
     return _Found(
         "d", str(owner), 0, name, (tag(code),), (code,), schools, statuses, len(schools),
-        zone, part, day,
+        zone, part, day, near_city(directory, schools, state, cities), state,
     )  # fmt: skip
 
 
-def find(
+def find(  # noqa: PLR0913 - the live files, the places and the time
     *,
     closings: Mapping[str, object] | None,
     predictions: Mapping[str, object] | None,
     directory: Directory,
     areas: Sequence[Area],
     now: datetime,
+    cities: Sequence[Anchor] = (),
 ) -> Story | None:
     """The run's one story, or ``None`` (a quiet day: nothing posts). Groups in order:
     statewide, metro, state at 8%, district; the first group with a member gives it. Inside a
@@ -1037,24 +1320,31 @@ def find(
     code; districts (:data:`DISTRICT_MIN_SCHOOLS` all closed, or :data:`DISTRICT_MIN_UNCLOSED`
     all delayed or all remote, and a name of :data:`DISTRICT_NAME_WORDS` words or fewer): most
     schools, then closed before delayed before remote, then the lower index. ``predictions``
-    is the file the page was served: each school's clock, and the cause.
+    is the file the page was served: each school's clock, and the cause; ``cities`` are the
+    ones a district story may lead with (:func:`anchors`).
 
     Raises:
         PictureError: a live file is malformed.
     """
     told = framed(
-        closings=closings, predictions=predictions, directory=directory, areas=areas, now=now
+        closings=closings,
+        predictions=predictions,
+        directory=directory,
+        areas=areas,
+        now=now,
+        cities=cities,
     )
     return None if told is None else told[0]
 
 
-def framed(
+def framed(  # noqa: PLR0913 - the live files, the places and the time
     *,
     closings: Mapping[str, object] | None,
     predictions: Mapping[str, object] | None,
     directory: Directory,
     areas: Sequence[Area],
     now: datetime,
+    cities: Sequence[Anchor] = (),
 ) -> tuple[Story, npt.NDArray[np.int64]] | None:
     """:func:`find`'s story and its counted schools (the picture frames them).
 
@@ -1081,24 +1371,27 @@ def framed(
             pick, area = min(groups[kind], key=lambda pair: pair[0].key())
             inside = np.zeros(size, dtype=np.bool_)
             inside[area.members] = True
-            named = _named(pick, lit, directory, names_ok, schools_of, inside)
+            named = _named(pick, lit, directory, names_ok, schools_of, inside, cities)
             cause = _cause(pick, predictions, lit, directory, now)
-            return _story(pick, lit, named, cause, rows.generated_at, predictions_at), pick.counted
+            return _story(pick, named, cause, rows.generated_at, predictions_at), pick.counted
     owners = {int(directory.points.district[school]) for school in rows.schools.tolist()}
     whole: list[tuple[int, int, int, _Found]] = []
     for owner in owners - {NO_DISTRICT}:
         if owner not in names_ok or owner not in schools_of:
             continue
-        found = _district_found(owner, schools_of[owner], lit, directory, zones, now)
+        found = _district_found(owner, schools_of[owner], lit, directory, zones, now, cities)
         if found is not None:
             whole.append((-found.lit, int(found.statuses[0]), owner, found))
     if not whole:
         return None
     pick = min(whole, key=lambda item: item[:3])[3]
     status: Literal[0, 1, 2] = 0 if pick.statuses[0] == 0 else 1 if pick.statuses[0] == 1 else 2
-    named = (Named(index=int(pick.code), name=pick.where, status=status, schools=pick.lit),)
+    short = short_names(directory, [int(pick.code)], cities)[int(pick.code)]
+    named = (
+        Named(index=int(pick.code), name=pick.where, status=status, schools=pick.lit, short=short),
+    )
     cause = _cause(pick, predictions, lit, directory, now)
-    return _story(pick, lit, named, cause, rows.generated_at, predictions_at), pick.counted
+    return _story(pick, named, cause, rows.generated_at, predictions_at), pick.counted
 
 
 def _cause(
@@ -1109,8 +1402,7 @@ def _cause(
     now: datetime,
 ) -> Cause | None:
     """The cause, for a story whose lead status is closed only."""
-    counts = [int((found.statuses == status).sum()) for status in range(3)]
-    if max(range(3), key=lambda status: (counts[status], -status)) != 0:
+    if found.lead != 0:
         return None
     return cause_of(
         predictions, found.day, found.counted, lit.reason[found.counted], directory, now

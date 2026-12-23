@@ -536,12 +536,6 @@ class Store:
         ).rows
         return rows[0] if rows else None
 
-    def storm_turn(self) -> int:
-        """How many storm rows there are (any state): the next report's turn of wording."""
-        rows = self.db.run("SELECT COUNT(*) AS n FROM social_posts WHERE kind = ?", (STORM,)).rows
-        n = rows[0].get("n") if rows else 0
-        return n if isinstance(n, int) else 0
-
     def skip_storm(self, slot: str, run: str, now: datetime) -> None:
         """Keep a storm slot whose text the check refused as ``skipped``: never tried again,
         counted toward no cap (a slot already claimed or posted is left as it is)."""

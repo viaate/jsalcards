@@ -57,7 +57,7 @@ from snowlight.social.cards import Card, Post
 from snowlight.social.content import Content, ContentError, Image, Site, check_image, load, site_of
 from snowlight.social.issue import REFUSED, SKIPPED, TOKEN, UNCERTAIN, GitHub, Issue
 from snowlight.social.picture import FRESH, LEAD, NOTE, Taken
-from snowlight.social.report import NoFitError, Prev, check_alt, turns, write
+from snowlight.social.report import NoFitError, Prev, check_alt, write
 from snowlight.social.report import check as check_report
 from snowlight.social.rules import (
     HOOK,
@@ -144,8 +144,6 @@ WATCH_LATE: Final = timedelta(minutes=90)
 within 30 minutes of the slot; a run can wait 30 more to start)."""
 STORM_GAP: Final = timedelta(minutes=30)
 """The least time between two storm reports."""
-STORM_TURNS: Final = 32
-"""The most wordings a storm run tries against the duplicate guard."""
 STORY: Final = "story.json"
 """The render job's story beside its picture (:class:`snowlight.social.storm.Story`)."""
 EPOCH: Final = datetime(2000, 1, 1, tzinfo=UTC)
@@ -602,7 +600,7 @@ class Run:
         (docs/social.md, "Storm reports"): the site open, the switch on, closings LIVE, a
         story and the storm card whose picture names its slot from this run's render, the
         area's clock still in its window, the closings it counts still current, the part
-        rules, the caps and the gap, and a wording whose mark no earlier post has. A text the
+        rules, the caps and the gap, and a text whose mark no earlier post has. A text the
         check refuses (a bug) sends nothing, keeps the slot ``skipped`` and ends the run red."""
         facts = self.content.facts
         if site != "live":
@@ -647,30 +645,27 @@ class Run:
             | self.store.haiku_marks(EPOCH, "")
             | {draft_mark(item.text) for item in self.content.queue}
         )
-        start = self.store.storm_turn()
-        for step in range(min(STORM_TURNS, turns(story, prev))):
-            try:
-                text = write(story, start + step, prev)
-            except NoFitError as error:
-                self.say(f"::warning::social: a wording of {story.slot} does not fit ({error})")
-                continue
-            problems = check_report(text, story, prev)
-            if problems:
-                self.say(
-                    f"::error::social: the storm report {story.slot} is refused: "
-                    + "; ".join(problems)
-                )
-                self.store.skip_storm(story.slot, self.run_id, now)
-                self.red = True
-                return None
-            if draft_mark(text) not in marks:
-                self.told = story
-                return Pick(story.slot, STORM, "dev_log", text, image)
-        self.say(
-            f"social: no wording of {story.slot} both fits and says what no earlier post said"
-            " (X refuses a duplicate): nothing posts"
-        )
-        return None
+        try:
+            text = write(story, prev)
+        except NoFitError as error:
+            self.say(f"::warning::social: {story.slot}: {error}: nothing posts")
+            return None
+        problems = check_report(text, story, prev)
+        if problems:
+            self.say(
+                f"::error::social: the storm report {story.slot} is refused: " + "; ".join(problems)
+            )
+            self.store.skip_storm(story.slot, self.run_id, now)
+            self.red = True
+            return None
+        if draft_mark(text) in marks:
+            self.say(
+                f"social: an earlier post says the same as {story.slot} (X refuses a duplicate):"
+                " nothing posts"
+            )
+            return None
+        self.told = story
+        return Pick(story.slot, STORM, "dev_log", text, image)
 
     def storm_prev(self, story: Story) -> Prev | None:
         """Our report of the same place the evening before (a morning story only), or

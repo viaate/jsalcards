@@ -6,10 +6,19 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from shapely.geometry import box
 
 from snowlight.social import storm
 from snowlight.social.picture import PictureError, lit_schools, school_zones
-from snowlight.social.storm import Story, cities_of, find, state_shapes, watch_window, window_at
+from snowlight.social.storm import (
+    City,
+    Story,
+    cities_of,
+    find,
+    state_shapes,
+    watch_window,
+    window_at,
+)
 from social.storm_world import (
     FAR,
     STATE,
@@ -521,6 +530,74 @@ def test_the_state_and_statewide_ties(
     assert (found.kind, found.where) == (kind, where)
 
 
+def test_a_district_story_leads_with_the_nearest_city_of_its_own_state() -> None:
+    """The city within 40 miles of the middle of the district's schools, never one across a
+    state line (its state would be false) nor one a bigger city's circle holds."""
+    shapes = (("Indiana", box(-88.1, 37.8, -84.8, 41.8)), ("Ohio", box(-84.8, 38.4, -80.5, 41.9)))
+    at_lat, at_lon = 41.0, -84.9  # by the state line
+    over = City(1, "Overline", at_lat, at_lon + 0.2)  # Ohio, 10 miles east
+    near = City(3, "Nearby", at_lat, at_lon - 0.6)  # Indiana, about 31 miles west
+    close = City(9, "Suburb", at_lat, at_lon - 0.5)  # within 25 miles of Nearby, smaller
+    far = City(2, "Faraway", at_lat, at_lon - 1.5)
+    world = World()
+    index = world.district("<District> Schools")
+    schools = world.schools(ring(at_lat, at_lon, 12, 3.0), index)
+    world.schools(ring(at_lat, at_lon, 90, 9.0), world.district("<Other> Schools"))
+
+    def of(*cities: City) -> tuple[str | None, str, str]:
+        found = find(
+            closings=closings(world, {DAY: dict.fromkeys(schools, 0)}, STAMP),
+            predictions=world.predictions((DAY, NEXT), STAMP),
+            directory=world.directory(),
+            areas=world.areas(()),
+            now=NOW,
+            cities=storm.anchors(cities, shapes),
+        )
+        assert found is not None
+        assert (found.kind, found.named[0].short) == ("d", "<District>")
+        return found.city, found.state, found.place
+
+    assert of(over, near, close, far) == ("Nearby", "Indiana", "Nearby area, Indiana")
+    assert of(over, far) == (None, "Indiana", "<District> Schools, Indiana")
+    assert of() == (None, "Indiana", "<District> Schools, Indiana")
+
+
+def test_a_short_name_another_district_of_the_state_or_a_far_city_has_stays_whole() -> None:
+    world = World()
+    one = world.district("<Pike> Schools")
+    world.district("<Pike> Community School Corporation")
+    other = world.district("<Pike> Schools", state="39")
+    town = world.district("Denver Community Schools")
+    lone = world.district("<Lone> School District")
+    directory = world.directory()
+    cities = (storm.Anchor(City(1, "Denver", 39.7, -105.0), "Colorado"),)
+    shown = storm.short_names(directory, [one, town, lone], cities)
+    assert shown == {
+        one: "<Pike> Schools",
+        town: "Denver Community Schools",
+        lone: "<Lone>",
+    }
+    assert storm.short_names(directory, [other], cities) == {other: "<Pike>"}
+    assert storm.short_names(directory, [town]) == {town: "Denver"}
+
+
+def test_the_lead_statuses_districts_are_kept_first() -> None:
+    """A story of delays keeps its delayed districts even when many small ones are closed."""
+    world = World()
+    rows: dict[int, int] = {}
+    for k in range(8):
+        made = world.schools(
+            ring(TOWN.lat, TOWN.lon, 3, 2.0 + k), world.district(f"<N{k}> Schools")
+        )
+        rows |= dict.fromkeys(made, 0)
+    late = world.district("<Late> Schools")
+    rows |= dict.fromkeys(world.schools(ring(TOWN.lat, TOWN.lon, 60, 11.0), late), 1)
+    world.schools(ring(TOWN.lat, TOWN.lon, 60, 13.0), world.district("<F> Schools"))
+    found = told(world, rows)
+    assert found is not None
+    assert (found.lead, found.named[0].name, len(found.named)) == (1, "<Late> Schools", 6)
+
+
 def test_named_districts_go_by_status_then_most_schools_then_index() -> None:
     world = World()
     statuses = {0: 1, 1: 0, 2: 0, 3: 0, 4: 2}
@@ -631,7 +708,7 @@ def test_story_numbers_and_share_are_floors() -> None:
     story = told(s, dict.fromkeys(s.metro[:29], 0) | dict.fromkeys(s.metro[29:33], 1))
     assert story is not None
     assert (story.lead_count, story.total, story.share) == (29, 220, 13)  # 13.18%
-    assert story.numbers() == frozenset({29, 4, 33, 220, 13})
+    assert story.numbers() == frozenset({29, 4})
     assert np.all(np.asarray(story.counts) >= 0)
 
 
@@ -682,17 +759,3 @@ def test_the_lead_status_alone_meets_the_floors() -> None:
     wide = told(s, dict.fromkeys(s.rest[:150], 0) | dict.fromkeys(s.metro[:100], 1))
     assert wide is not None
     assert (wide.kind, wide.lead_word, wide.lead_count) == ("w", "closed", 150)
-
-
-def test_a_story_counts_the_clocks_its_schools_keep() -> None:
-    """S-d: a metro whose schools keep Eastern and Central time says its times with the
-    zone; Eastern and Indiana's Eastern are one clock."""
-    for other, clocks in (("America/Chicago", 2), ("America/Indiana/Indianapolis", 1)):
-        world = World()
-        east = world.district("<East> Schools", zone="America/New_York")
-        west = world.district("<West> Schools", zone=other)
-        a = world.schools(ring(TOWN.lat, TOWN.lon, 60, 3.0), east)
-        b = world.schools(ring(TOWN.lat, TOWN.lon, 60, 6.0), west)
-        found = told(world, dict.fromkeys(a[:30] + b[:30], 0))
-        assert found is not None
-        assert (found.kind, found.zones) == ("m", clocks)

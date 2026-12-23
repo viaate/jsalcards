@@ -33,6 +33,7 @@ from snowlight.social.render import (
     Attempt,
     RenderError,
     View,
+    _centered,
     allowed,
     directory_of,
     guard,
@@ -118,6 +119,10 @@ window.snowlightMap = {
   ready: false,
   loaded() { return this.ready; }, areTilesLoaded() { return true; }, isMoving() { return false; },
   getZoom() { return zoom; },
+  getCenter() {
+    const [lat, lng] = at ? at.split(',').map(Number) : [38.5, -96];
+    return { lat, lng: lng + __LNG_OFFSET__ };
+  },
   getLayer(id) { return id === 'snowlight-glow' ? { implementation: { stats } } : undefined; },
 };
 (async () => {
@@ -173,6 +178,7 @@ class Site:
     lock: bool = True
     glow_offset: int = 0
     zoom_offset: float = 0.0
+    lng_offset: float = 0.0
     dust_in_view: int = 3
     stall: list[str] = field(default_factory=list)
     """``at`` values whose map never settles."""
@@ -209,6 +215,7 @@ def _handler(site: Site) -> type[BaseHTTPRequestHandler]:
                     .replace("__NOW__", site.now.isoformat().replace("+00:00", "Z"))
                     .replace("__GLOW_OFFSET__", str(site.glow_offset))
                     .replace("__ZOOM_OFFSET__", str(site.zoom_offset))
+                    .replace("__LNG_OFFSET__", str(site.lng_offset))
                     .replace("__DUST_IN_VIEW__", str(site.dust_in_view))
                     .replace("__STALL__", json.dumps(site.stall))
                     .replace("__NO_DUST__", json.dumps(site.no_dust))
@@ -1005,7 +1012,12 @@ def test_a_storm_render_frames_the_story_and_lays_the_storm_card_alone(
     assert "zoomed to the closed schools of <District S> Schools" in taken.shows
     card = Card.model_validate_json((tmp_path / "storm.json").read_text())
     assert (card.post, card.style, card.file) == ("storm", "c", "storm.png")
-    assert card.alt == "Snowlight map of <District S> Schools today: its closed schools lit."
+    assert card.alt == (
+        "Snowlight map of <District S> Schools, New York: 12 schools closed today, Thu, Dec 10."
+        " The closed schools glow."
+    )
+    assert len(taken.seen.marks) == 12
+    assert {status for _, _, status in taken.seen.marks} == {0}
     assert _png_size(tmp_path / "storm.png") == (1600, 900)
     for other in ("dev-log", "waitlist"):
         assert not (tmp_path / f"{other}.json").exists()
@@ -1013,6 +1025,15 @@ def test_a_storm_render_frames_the_story_and_lays_the_storm_card_alone(
     assert "/live-root/v1/predictions/latest.json" in site.requests
     assert not any("alerts" in path for path in site.requests)
     site.alerts = None
+    # The site opened the view somewhere else: the card would mark the wrong places.
+    site.lng_offset = 0.5
+    said.clear()
+    storm_again = render(
+        tmp_path, facts=SHOWN, site=base, now=lambda: site.now, say=said.append, storm=storm
+    )
+    assert storm_again is None
+    assert any("the map did not open at the center asked" in line for line in said)
+    site.lng_offset = 0.0
 
 
 def test_a_locked_storm_render_writes_nothing(served: tuple[Site, str], tmp_path: Path) -> None:
@@ -1033,3 +1054,15 @@ def test_a_locked_storm_render_writes_nothing(served: tuple[Site, str], tmp_path
     assert taken is None
     assert "the site is not open: no storm story" in "\n".join(said)
     assert sorted(path.name for path in tmp_path.iterdir()) == []
+
+
+@pytest.mark.parametrize(
+    ("center", "ok"),
+    [([-85.1, 41.2], True), ([-85.1005, 41.2], True), ([-85.2, 41.2], False), (None, False),
+     ([-85.1], False)],
+)  # fmt: skip
+def test_a_storm_picture_must_open_at_the_center_asked(center: object, ok: bool) -> None:
+    """The card draws the story's schools by the view asked, so a view the site moved (far
+    off the contiguous US) is no picture."""
+    assert _centered("?at=41.2000,-85.1000,10", center) is ok
+    assert not _centered("", center)

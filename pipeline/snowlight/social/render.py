@@ -51,6 +51,7 @@ from pathlib import Path
 from typing import Final
 from urllib.parse import urlsplit
 
+import numpy as np
 from playwright.sync_api import (
     Browser,
     BrowserContext,
@@ -81,6 +82,7 @@ from snowlight.social.picture import (
     calm_regions,
     choose,
     lit_schools,
+    project,
     region,
     school_zones,
     story_picture,
@@ -100,6 +102,8 @@ ATTEMPTS: Final = 2
 TIMEOUT_MS: Final = 120_000
 """How long one wait in an attempt may take (SwiftShader draws the map on the CPU)."""
 ZOOM_SLACK: Final = 0.05
+CENTER_SLACK: Final = 3.0
+"""How many pixels off its asked center a storm picture may open."""
 FILES_VIEW: Final = "?at=40.9000,-80.6000,6.1"
 """A view where the site reads the school directory and the closings file (it reads them
 only between zoom 5 and 10): the Great Lakes and the Northeast."""
@@ -164,6 +168,11 @@ STATE: Final = """() => {
     locked: lock !== null && !lock.hidden,
   };
 }"""
+CENTER: Final = """() => {
+  const center = window.snowlightMap?.getCenter();
+  return center === undefined ? null : [center.lng, center.lat];
+}"""
+"""The map's center ([lng, lat])."""
 TWO_FRAMES: Final = """() => new Promise((done) =>
   requestAnimationFrame(() => requestAnimationFrame(() => done(true))))"""
 
@@ -482,6 +491,9 @@ class Attempt:
             not isinstance(zoom, int | float) or abs(float(zoom) - asked) > ZOOM_SLACK
         ):
             raise RenderError(f"the map opened at zoom {zoom}, not the {asked} asked")
+        if picture.seen.marks and not _centered(picture.query, page.evaluate(f"({CENTER})()")):
+            # The card marks the story's schools by where the view asked puts them.
+            raise RenderError("the map did not open at the center asked")
         if picture.kind == "region" and not state.get("dustInView"):
             raise NoSpecksError("the map drew no school specks; the description says it does")
         return state
@@ -495,6 +507,18 @@ def _zoom(query: str) -> float | None:
         return float(query.removeprefix("?at=").split(",")[2])
     except (IndexError, ValueError):
         raise RenderError(f"the view {query} is malformed") from None
+
+
+def _centered(query: str, center: object) -> bool:
+    """Whether the map's ``center`` ([lng, lat]) is the one ``query`` asks for, within
+    :data:`CENTER_SLACK` pixels (the site moves a view it does not allow: far off the
+    contiguous US)."""
+    asked = _zoom(query)
+    if asked is None or not isinstance(center, list) or len(center) != 2:  # noqa: PLR2004
+        return False
+    lat, lon = (float(part) for part in query.removeprefix("?at=").split(",")[:2])
+    x, y = project(np.array([lon, float(center[0])]), np.array([lat, float(center[1])]), asked)
+    return max(abs(float(x[0] - x[1])), abs(float(y[0] - y[1]))) <= CENTER_SLACK
 
 
 def _attempt(  # noqa: PLR0913 - the attempt's parts
@@ -658,9 +682,13 @@ def _storm_view(  # noqa: PLR0913 - the inputs, the live files and the time
         raise NoStoryError("the site is not open: no storm story")
     if not shown or closings_file is None:
         raise NoStoryError("closings are not LIVE: no storm story")
-    areas = storms.areas(directory, storm.cities, storm.shapes)
     told = storms.framed(
-        closings=closings_file, predictions=zones, directory=directory, areas=areas, now=now
+        closings=closings_file,
+        predictions=zones,
+        directory=directory,
+        areas=storms.areas(directory, storm.cities, storm.shapes),
+        now=now,
+        cities=storms.anchors(storm.cities, storm.shapes),
     )
     if told is None:
         raise NoStoryError("the map tells no storm story now")

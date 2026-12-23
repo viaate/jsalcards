@@ -115,7 +115,7 @@ def _replay(s: Storm, rows_at: Any, start: datetime, end: datetime) -> Posted:
             )
             if story is not None and posted.post(story, now):
                 before = posted.prev_of(story)
-                text = write(story, len(posted.stories) - 1, before)
+                text = write(story, before)
                 assert check(text, story, before) == [], text
         now += timedelta(minutes=10)
     return posted
@@ -205,11 +205,15 @@ def test_a_synthetic_storm_morning_gives_the_expected_story_and_text() -> None:
         "<District M1> Schools",
     ]
     assert story.slot == "storm-2026-12-02-m-m5-18"
-    assert write(story, 0) == (
-        "Testville area: 80 schools closed\n"
-        "That is 36% of the area's schools. Closed include <District A> Community Schools and"
-        " <District M0> Schools. Check your district before heading out. #INwx\n"
-        "Map: snowlightmap.com"
+    assert (story.city, story.state) == ("Testville", "Indiana")
+    assert write(story) == (
+        "Testville area, Indiana: school closings today\n\n"
+        "\u2022 80 schools closed (36% of area schools)\n"
+        "\u2022 Includes <District A>, <District M0> and <District M1>\n"
+        "\u2022 20 delayed\n\n"
+        "Updated 6:57 AM ET, Wed, Dec 2\n"
+        "Map: snowlightmap.com\n"
+        "#INwx #Testville #SchoolClosings"
     )
 
 

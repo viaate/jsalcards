@@ -259,6 +259,125 @@ body {
   font-size: 40px;
 }
 
+/* ---- A storm report's card: its place, its number big, its day. Read at a phone's timeline
+   width (a quarter of this one) first ---- */
+
+.marks {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+/* The place's glyph box rises above its line: the stamp starts lower to keep it in. */
+.stamp.is-storm {
+  top: calc(var(--safe) + 12px);
+  max-width: 640px;
+}
+
+.stamp.is-storm::before {
+  content: '';
+  position: absolute;
+  inset: -110px -90px -90px -110px;
+  z-index: -1;
+  background: radial-gradient(closest-side, rgb(0 0 0 / 0.9) 62%, rgb(0 0 0 / 0) 100%);
+}
+
+.stamp.is-storm .place {
+  font-size: 53px;
+  line-height: 60px;
+}
+
+.stamp.is-storm .place span {
+  display: inline-block;
+}
+
+.news {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  margin-top: 18px;
+}
+
+.stamp.is-right .news {
+  flex-direction: row;
+  text-align: left;
+}
+
+.news-num {
+  font-size: 176px;
+  font-weight: 700;
+  line-height: 160px;
+  letter-spacing: -0.02em;
+  color: var(--status-closed);
+  text-shadow: var(--halo);
+}
+
+.news-num.is-delayed {
+  color: var(--status-delayed);
+}
+
+.news-num.is-remote {
+  color: var(--status-remote);
+}
+
+.news-word {
+  display: flex;
+  flex-direction: column;
+  font-size: 60px;
+  font-weight: 600;
+  line-height: 62px;
+  letter-spacing: -0.025em;
+  text-shadow: var(--halo);
+}
+
+.news-of {
+  margin: 14px 0 0;
+  font-size: 40px;
+  font-weight: 500;
+  line-height: 48px;
+  letter-spacing: -0.01em;
+  text-shadow: var(--halo);
+  text-wrap: balance;
+}
+
+.news-others {
+  display: flex;
+  gap: 34px;
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 40px;
+  font-weight: 500;
+  line-height: 48px;
+  text-shadow: var(--halo);
+  white-space: nowrap;
+}
+
+.news-others li {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.news-others .mark {
+  width: 24px;
+  height: 24px;
+}
+
+.stamp.is-storm .time {
+  margin-top: 14px;
+  font-size: 45px;
+  line-height: 53px;
+  color: var(--text-1);
+}
+
+.stamp.is-storm .time.is-second {
+  margin-top: 2px;
+  font-size: 40px;
+  line-height: 48px;
+  color: var(--text-2);
+}
+
 /* ---- The badge: the news, one number with its mark ---- */
 
 .badge {

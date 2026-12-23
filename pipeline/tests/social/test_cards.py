@@ -44,10 +44,12 @@ from snowlight.social.cards import (
     pick,
     rgb_of,
     rings,
+    storm_card,
     without_chances,
 )
 from snowlight.social.content import ContentError, load
 from snowlight.social.picture import Box, Chance, Counts, Seen, Taken
+from snowlight.social.report import write
 from snowlight.social.rules import (
     Facts,
     mentions_chance,
@@ -56,6 +58,7 @@ from snowlight.social.rules import (
     still_true,
 )
 from snowlight.social.shot import capture_failed
+from snowlight.social.storm import Story
 
 REPO = Path(__file__).resolve().parents[3]
 
@@ -1281,3 +1284,127 @@ def test_a_closings_card_with_little_glow_rings_each_lit_spot_without_darkening_
         assert int(drawn[y, x + 40].max()) > 150, (x, y)
         assert int(drawn[y + 40, x].max()) > 150, (x, y)
     assert int(drawn[450, 900].max()) < 60, "between the rings the map stays dark"
+
+
+# -- a storm report's card: the C stamp with the report's own number (SYNTHETIC) -----------------
+
+
+def _storm_story(**changes: object) -> Story:
+    base: dict[str, object] = {
+        "kind": "m",
+        "slot": "storm-2026-12-10-m-m5-18",
+        "part": "m",
+        "day": "2026-12-10",
+        "day_word": "today",
+        "zone": "America/New_York",
+        "where": "the Fort Wayne area",
+        "city": "Fort Wayne",
+        "state": "Indiana",
+        "tags": ("#INwx",),
+        "fips": ("18",),
+        "closed": 1127,
+        "delayed": 31,
+        "remote": 9,
+        "total": 2204,
+        "named": [
+            {"index": 0, "name": "<Town> Community Schools", "short": "<Town>", "status": 0,
+             "schools": 1127}
+        ],
+        "closings_at": "2026-12-10T11:40:00Z",
+    }  # fmt: skip
+    return Story.model_validate(base | changes)
+
+
+def _marked(marks: list[tuple[int, int, int]]) -> Taken:
+    seen = STORM.model_copy(update={"marks": tuple(marks), "spots": tuple(m[:2] for m in marks)})
+    slot = {"slot": "storm-2026-12-10-m-m5-18"}
+    return taken("closings", seen).model_copy(update=slot)
+
+
+MARKS = [(900 + 40 * (k % 12), 200 + 60 * (k // 12), k % 3) for k in range(60)]
+
+
+@pytest.mark.parametrize("anchor", ["left", "right"])
+@pytest.mark.parametrize(
+    ("changes", "shown"),
+    [
+        (
+            {},
+            ["Fort Wayne area, Indiana", "1,127", "schools", "closed", "31 delayed", "9 remote",
+             "Thu, Dec 10 \u00b7 6:40 AM ET"],
+        ),
+        (
+            {"kind": "d", "city": "Des Moines", "state": "Iowa", "closed": 11, "delayed": 0,
+             "remote": 0, "total": 11},
+            ["Des Moines area, Iowa", "11", "schools", "closed", "All of the <Town> district"],
+        ),
+        (
+            {"kind": "w", "city": None, "state": "North Carolina", "remote": 1300},
+            ["North Carolina", "1,300", "public schools", "on remote learning", "1,127 closed"],
+        ),
+        (
+            {"part": "e", "day": "2026-12-11", "day_word": "tomorrow", "closed": 0, "remote": 0,
+             "city": "Colorado Springs", "state": "South Carolina",
+             "closings_at": "2026-12-11T01:05:00Z"},
+            ["31", "delayed", "Tomorrow, Fri, Dec 11", "As of 8:05 PM ET, Thu, Dec 10"],
+        ),
+    ],
+)  # fmt: skip
+def test_a_storm_card_says_the_reports_place_number_and_day(
+    page: Page, maps: dict[str, Path], anchor: str, changes: dict[str, object], shown: list[str]
+) -> None:
+    one = _storm_story(**changes)
+    png_bytes, words = lay(
+        page, f"c-{anchor}", _marked(MARKS), "storm", maps["calm"], fallback=False,  # type: ignore[arg-type]
+        say=print, story=one,
+    )  # fmt: skip
+    for each in [one.place, *shown]:
+        assert each in words, (each, words)
+    assert "0 " not in re.sub(r"\d+0 ", "", words)
+    assert f"{one.lead_count:,}" in write(one)
+    if one.part == "m":
+        assert "Tomorrow" not in words
+    assert len(png_bytes) < MAX_BYTES
+
+
+def test_a_storm_cards_lights_show_at_a_phones_size(page: Page, maps: dict[str, Path]) -> None:
+    """Each of the story's schools is a light several pixels wide in its status's color, even
+    with a thousand of them, over a map whose own lights are a few pixels."""
+    for count, least in ((12, 60), (1000, 8)):
+        marks = [(800 + 37 * k % 720, 60 + 53 * k % 640, 0) for k in range(count)]
+        shot, _ = lay(
+            page, "c-left", _marked(marks), "storm", maps["calm"], fallback=False, say=print,
+            story=_storm_story(),
+        )  # fmt: skip
+        rgb = rgb_of(page, shot)
+        for x, y, _status in marks[:12]:
+            around = rgb[y - 12 : y + 13, x - 12 : x + 13]
+            assert int((around.max(axis=2) > 150).sum()) >= least
+
+
+def test_a_storm_card_keeps_the_storys_schools_clear_of_its_words(
+    browser: Browser, tmp_path: Path
+) -> None:
+    """Up to a tenth of the story's schools (the far ones) may be under the stamp; the side
+    that covers fewer is taken; with most of them under both sides, no card is made."""
+    one = _storm_story()
+    few = [(100, 160, 0), *MARKS]
+
+    def lit(marks: list[tuple[int, int, int]]) -> Path:
+        """The calm map with each of ``marks`` lit, as the site lights a school."""
+        picture = canvas()
+        for x, y, _ in marks:
+            picture[y - 3 : y + 4, x - 3 : x + 4] = BLUE
+        path = tmp_path / "lit.png"
+        path.write_bytes(png(picture))
+        return path
+
+    card = storm_card(browser, _marked(few), one, lit(few), tmp_path, facts=SHOWN, say=print)
+    assert card.alt.startswith("Snowlight map of Fort Wayne area, Indiana: 1,127 schools closed")
+    assert card.why.startswith("c-left is the first style that fits")
+    assert "over 1 lit schools" in card.why
+    under = [(at, 250, 0) for k in range(20) for at in (80 + 12 * k, 1520 - 12 * k)]
+    with pytest.raises(CardError, match="no style fits"):
+        storm_card(browser, _marked(under), one, lit(under), tmp_path, facts=SHOWN, say=print)
+    with pytest.raises(CardError, match="not the story's"):
+        storm_card(browser, _marked([]), one, lit([]), tmp_path, facts=SHOWN, say=print)

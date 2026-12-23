@@ -1,53 +1,49 @@
-"""The storm report's words (snowlight.social.report): the templates in the voice of a weather
-office account (LR-SR15), the fit and the check. Stories here are SYNTHETIC (made-up counts,
-<placeholder> names); the fit loop runs over the real place words of the map's files
-(web/public/geo)."""
+"""The storm report's words (snowlight.social.report): the one layout a kind of story, its
+tags, the fit and the check. Stories here are SYNTHETIC (made-up counts, <placeholder> names,
+or real place names with made-up counts); the fit loop runs over the real place words of the
+map's files (web/public/geo)."""
 
 import re
 from collections import Counter
-from collections.abc import Callable, Iterator
-from datetime import UTC, date, datetime
+from collections.abc import Callable
+from datetime import UTC, date, datetime, timedelta
 from itertools import pairwise
 from pathlib import Path
 
 import pytest
-from shapely.geometry import Point
 
 from snowlight.social import report
 from snowlight.social.picture import STATES
+from snowlight.social.post import draft_mark
 from snowlight.social.report import (
-    DISTRICT,
-    EVENING,
-    FOLLOW,
-    HALF,
+    AIM,
     HARD,
-    MORNING,
-    MOSTLY,
-    NAMES,
     PLUG,
-    STATEWIDE,
     NoFitError,
     Prev,
-    Template,
     check,
-    templates_of,
-    turns,
+    check_alt,
+    hashtags,
     write,
     x_weight,
 )
 from snowlight.social.rules import emoji_count
 from snowlight.social.storm import (
     FIPS_OF,
-    HOOK_WORDS,
+    POSTAL,
+    TWIN_CITIES,
     Named,
     Story,
+    anchors,
     cities_of,
+    city_tag,
     district_name,
     name_ok,
+    short_name,
+    state_name_tag,
     state_shapes,
     tag,
     tags_of,
-    words,
 )
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -65,6 +61,10 @@ def story(  # noqa: PLR0913, PLR0917 - a story's parts
     total: int = 560,
     part: str = "m",
     named: tuple[Named, ...] = (),
+    *,
+    city: str | None = "<City>",
+    state: str = "Indiana",
+    cause: str | None = None,
 ) -> Story:
     return Story.model_validate(
         {
@@ -75,6 +75,8 @@ def story(  # noqa: PLR0913, PLR0917 - a story's parts
             "day_word": "today" if part == "m" else "tomorrow",
             "zone": "America/New_York",
             "where": where,
+            "city": None if kind in {"s", "w"} else city,
+            "state": state,
             "tags": tags,
             "fips": ("18",),
             "closed": counts[0],
@@ -82,6 +84,7 @@ def story(  # noqa: PLR0913, PLR0917 - a story's parts
             "remote": counts[2],
             "total": total,
             "named": named,
+            "cause": cause,
             "closings_at": CLOSINGS_AT if part == "m" else EVENING_AT,
         }
     )
@@ -89,9 +92,25 @@ def story(  # noqa: PLR0913, PLR0917 - a story's parts
 
 def named(*names: tuple[str, int, int]) -> tuple[Named, ...]:
     return tuple(
-        Named(index=i, name=name, status=status, schools=size)  # type: ignore[arg-type]
+        Named(index=i, name=name, status=status, schools=size, short=short_name(name))  # type: ignore[arg-type]
         for i, (name, status, size) in enumerate(names)
     )
+
+
+def district(  # noqa: PLR0913, PLR0917 - a story's parts
+    name: str,
+    count: int = 11,
+    lead: int = 0,
+    part: str = "m",
+    city: str | None = "Des Moines",
+    state: str = "Iowa",
+) -> Story:
+    counts = [0, 0, 0]
+    counts[lead] = count
+    return story(
+        "d", name, (tag(FIPS_OF[state]),), tuple(counts), count, part,  # type: ignore[arg-type]
+        named((name, lead, count)), city=city, state=state,
+    )  # fmt: skip
 
 
 def prev(lead: int, count: int, total: int = 560) -> Prev:
@@ -110,65 +129,132 @@ NOT_OURS = re.compile(
 )
 
 
-def _every_template() -> Iterator[Template]:
-    for table in (MORNING, EVENING, DISTRICT):
-        for shapes in table.values():
-            yield from shapes
-    yield from (*FOLLOW, HALF, MOSTLY, STATEWIDE)
+def test_a_metro_report_leads_with_the_place_then_the_number() -> None:
+    names = named(
+        ("Fort Wayne Community Schools", 0, 50),
+        ("East Allen County Schools", 0, 20),
+        ("Northwest Allen County Schools", 0, 12),
+        ("Bluffton Schools", 1, 4),
+    )
+    one = story(
+        where="the Fort Wayne area", counts=(127, 31, 0), total=204, named=names,
+        city="Fort Wayne", cause="snow",
+    )  # fmt: skip
+    assert write(one) == (
+        "Fort Wayne area, Indiana: school closings today\n\n"
+        "\u2022 127 schools closed (62% of area schools)\n"
+        "\u2022 Includes Fort Wayne and East Allen County\n"
+        "\u2022 31 delayed\n\n"
+        "Updated 6:40 AM ET, Wed, Dec 2\n"
+        "Map: snowlightmap.com\n"
+        "#INwx #FortWayne #SchoolClosings #SnowDay"
+    )
+    assert x_weight(write(one)) <= AIM
+    assert check(write(one), one) == []
 
 
-def test_no_template_holds_the_weather_services_words_an_at_or_a_shout() -> None:
-    pieces = [
-        text
-        for shape in _every_template()
-        for text in (shape.head, shape.numbers, shape.action or "")
-    ]
-    pieces += [*NAMES.values(), PLUG]
-    for text in pieces:
-        assert not NOT_OURS.search(text), text
-        assert "@" not in text, text
-        assert "!" not in text, text
-        assert emoji_count(text) == 0, text
-        caps = set(re.findall(r"\b[A-Z]{2,}\b", re.sub(r"\{\w+\}", "", text)))
-        assert caps <= {"AM", "PM"}, text
+def test_a_state_report_counts_public_schools_and_takes_the_states_name_as_a_tag() -> None:
+    one = story("w", "Missouri", ("#MOwx",), (912, 120, 8), 2300, state="Missouri")
+    assert write(one) == (
+        "Missouri: school closings today\n\n"
+        "\u2022 912 public schools closed (39% of the state's)\n"
+        "\u2022 120 delayed\n"
+        "\u2022 8 remote\n\n"
+        "Updated 6:40 AM ET, Wed, Dec 2\n"
+        "Map: snowlightmap.com\n"
+        "#MOwx #Missouri #SchoolClosings"
+    )
+    dc = story("w", "the District of Columbia", ("#DCwx",), (180, 0, 0), 240,
+               state="the District of Columbia")  # fmt: skip
+    assert write(dc).startswith("Washington, D.C.: school closings today\n\n")
+    assert "180 public schools closed (75% of the city's)" in write(dc)
+    assert write(dc).endswith("#DCwx #WashingtonDC #SchoolClosings")
+    assert check(write(dc), dc) == []
 
 
-def test_every_headline_names_the_place_and_says_the_before_it_mid_sentence() -> None:
-    """S-e: no headline without the place; S-h: mid-sentence a metro is "the <City> area"
-    ({area}); {Area} only opens a headline (or follows its time) or is a district's name."""
-    for shape in _every_template():
-        assert re.search(r"\{(Area|area|area_schools)\}", shape.head), shape.head
-    for table in (MORNING, EVENING):
-        for shapes in table.values():
-            for shape in shapes:
-                for text in (shape.head, shape.numbers):
-                    for found in re.finditer(r"\{Area\}", text):
-                        before = text[: found.start()]
-                        assert before == "" or before.endswith("] "), text
-    for shape in (*FOLLOW, HALF, MOSTLY, STATEWIDE):
-        for found in re.finditer(r"\{Area\}", shape.head + shape.numbers):
-            assert found.start() == 0 or (shape.head + shape.numbers)[: found.start()].endswith(
-                "] "
-            ), shape.head
-    one = story(counts=(30, 0, 0), total=200)
-    text = write(one, 0)
-    headless = text.replace(text.split("\n")[0], "Closings set for tomorrow", 1)
-    assert "its headline does not name the place" in check(headless, one)
+def test_a_district_report_leads_with_the_city_near_it() -> None:
+    one = district("Southeast Polk Community School District")
+    assert write(one) == (
+        "Des Moines area, Iowa: school closings today\n\n"
+        "\u2022 Southeast Polk: all 11 schools closed\n\n"
+        "Updated 6:40 AM ET, Wed, Dec 2\n"
+        "Map: snowlightmap.com\n"
+        "#IAwx #DesMoines #SchoolClosings"
+    )
+    alone = district("<Town> Public Schools", 30, 1, city=None)
+    assert write(alone).startswith(
+        "<Town> Public Schools, Iowa: school delays today\n\n\u2022 All 30 schools delayed\n\n"
+    )
+    assert write(alone).endswith("#IAwx #Iowa #SchoolDelays")
+    remote = district("<Town> Public Schools", 30, 2)
+    assert "\u2022 <Town>: all 30 schools on remote learning\n" in write(remote)
+    assert write(remote).endswith("#IAwx #DesMoines #RemoteLearning")
+    for each in (one, alone, remote):
+        assert check(write(each), each) == []
 
 
-def test_times_carry_the_zone_when_the_schools_keep_two_clocks() -> None:
-    """S-d: "6:40 AM ET" when the story's schools span two zones, else "6:40 AM"."""
+def test_an_evening_report_gives_the_school_days_date_with_tomorrow() -> None:
+    for lead, words in enumerate(("school closings", "school delays", "remote learning")):
+        counts = [0, 0, 0]
+        counts[lead] = 96
+        one = story(counts=tuple(counts), total=480, part="e")  # type: ignore[arg-type]
+        text = write(one)
+        assert text.split("\n")[0] == f"<City> area, Indiana: {words} tomorrow (Wed, Dec 2)"
+        assert "Updated 8:05 PM ET, Tue, Dec 1\n" in text
+        assert "today" not in text
+        assert check(text, one) == []
+        assert check(text.replace(" (Wed, Dec 2)", ""), one)
+
+
+def test_a_follow_up_says_it_grew_since_last_night() -> None:
     one = story()
-    two = one.model_copy(update={"zones": 2})
-    assert write(one, 1).split("\n")[0] == "[6:40 AM Update] <City> area closings"
-    assert write(two, 1).split("\n")[0] == "[6:40 AM ET Update] <City> area closings"
-    assert check(write(two, 1), two) == []
-    grown = write(two, 1, prev(0, 150))
-    assert "since 8:05 PM ET yesterday" in grown
-    assert check(grown, two, prev(0, 150)) == []
-    assert report.clock(CLOSINGS_AT, "America/Chicago", marked=True) == "5:40 AM CT"
-    assert report.clock(CLOSINGS_AT, "America/Phoenix", marked=True) == "4:40 AM MT"
-    assert report.clock(CLOSINGS_AT, "Pacific/Honolulu", marked=True) == "1:40 AM HT"
+    text = write(one, prev(0, 150))
+    assert text.split("\n\n")[1].split("\n") == [
+        "\u2022 212 schools closed, up from 150 last night",
+        "\u2022 37% of area schools are closed",
+        "\u2022 31 delayed",
+        "\u2022 9 remote",
+    ]
+    assert check(text, one, prev(0, 150)) == []
+    assert check(text, one) != []  # the evening's count is no number of the story alone
+    assert check(text.replace("150", "151"), one, prev(0, 150)) != []
+    state = story("w", "Ohio", ("#OHwx",), (900, 0, 0), 3000, state="Ohio")
+    text = write(state, prev(0, 700, 3000))
+    assert "\u2022 900 public schools closed, up from 700 last night\n" in text
+    assert "\u2022 30% of the state's public schools are closed\n" in text
+    assert check(text, state, prev(0, 700, 3000)) == []
+
+
+def test_no_follow_up_of_another_status_a_district_a_smaller_count_or_an_older_evening() -> None:
+    one, plain = story(), write(story())
+    assert write(one, prev(1, 150)) == plain
+    assert write(one, prev(0, 212)) == plain
+    assert write(story(part="e"), prev(0, 150)) == write(story(part="e"))
+    town = district("<Town> Schools", 44)
+    assert write(town, prev(0, 40, 44)) == write(town)
+    before = Prev(lead=0, count=150, total=560, at=EVENING_AT - timedelta(days=1))
+    assert write(one, before) == plain
+    noon = Prev(lead=0, count=150, total=560, at=datetime(2026, 12, 1, 17, 0, tzinfo=UTC))
+    assert write(one, noon) == plain  # not "last night"
+
+
+def test_a_report_a_few_minutes_later_is_another_text() -> None:
+    """X refuses a duplicate, and so do our own marks: one wording a story, but the time and
+    the date are in it, so a later report of the same numbers is its own."""
+    one = story()
+    later = one.model_copy(update={"closings_at": CLOSINGS_AT + timedelta(minutes=10)})
+    tomorrow = one.model_copy(
+        update={"closings_at": CLOSINGS_AT + timedelta(days=1), "day": date(2026, 12, 3)}
+    )
+    marks = {draft_mark(write(each)) for each in (one, later, tomorrow)}
+    assert len(marks) == 3
+    assert write(one) == write(story())  # the same reading gives the same text
+
+
+def test_times_say_the_zone_of_the_areas_clock() -> None:
+    assert report.clock(CLOSINGS_AT, "America/Chicago") == "5:40 AM CT"
+    assert report.clock(CLOSINGS_AT, "America/Phoenix") == "4:40 AM MT"
+    assert report.clock(CLOSINGS_AT, "Pacific/Honolulu") == "1:40 AM HT"
 
 
 @pytest.mark.parametrize(
@@ -282,31 +368,107 @@ SHOUTED = (
 """Real-shaped all-caps directory names (the directory writes about 5,000 so)."""
 
 
+def test_every_city_and_state_has_a_tag_of_its_own() -> None:
+    """Every city a report can lead with and every state: letters and digits only, no two
+    alike, no bare name that is another state, a word or a better known place."""
+    found = anchors(cities_of(ROOT), state_shapes(ROOT))
+    assert len(found) > 200
+    tags = [city_tag(anchor.city.name, anchor.state) for anchor in found]
+    names = [state_name_tag(state) for state in STATES.values() if "Columbia" not in state]
+    assert len(set(tags) | set(names)) == len(tags) + len(names)
+    for each in tags + names:
+        assert re.fullmatch(r"#[A-Z][A-Za-z]{2,30}", each), each
+    bare = {state.replace(" ", "").lower() for state in STATES.values()}
+    assert not {each[1:].lower() for each in tags} & bare
+    repeated = {name for name, n in Counter(anchor.city.name for anchor in found).items() if n > 1}
+    assert repeated <= TWIN_CITIES
+    for anchor in found:
+        if anchor.city.name in TWIN_CITIES:
+            assert city_tag(anchor.city.name, anchor.state).endswith(POSTAL[FIPS_OF[anchor.state]])
+    for city, state, shown in (
+        ("Fort Wayne", "Indiana", "#FortWayne"),
+        ("St. Louis", "Missouri", "#StLouis"),
+        ("O'Fallon", "Missouri", "#OFallonMO"),
+        ("Mobile", "Alabama", "#MobileAL"),
+        ("Portland", "Maine", "#PortlandME"),
+        ("New York", "New York", "#NYC"),
+        ("Washington", "the District of Columbia", "#WashingtonDC"),
+    ):
+        assert city_tag(city, state) == shown
+    assert state_name_tag("North Carolina") == "#NorthCarolina"
+    assert state_name_tag("Washington") == "#WashingtonState"
+
+
+def test_a_report_has_3_to_5_tags_and_snow_only_from_the_storys_own_data() -> None:
+    two = ("#OHwx", "#KYwx")
+    snowy = story(tags=two, cause="snow")
+    assert hashtags(snowy) == ("#OHwx", "#KYwx", "#City", "#SchoolClosings", "#SnowDay")
+    assert write(snowy).split("\n")[-1] == " ".join(hashtags(snowy))
+    for other in (
+        story(cause="cold"),
+        story(),
+        story(counts=(3, 90, 0), cause="snow"),
+    ):
+        assert "#SnowDay" not in write(other)
+        assert len(hashtags(other)) == 3
+        assert check(write(other) + " #SnowDay", other) != []
+
+
+@pytest.mark.parametrize(
+    ("name", "short"),
+    [
+        ("Southeast Polk Community School District", "Southeast Polk"),
+        ("East Allen County Schools", "East Allen County"),
+        ("Fort Wayne Community Schools", "Fort Wayne"),
+        ("Des Moines Independent Community School District", "Des Moines"),
+        ("Hempstead Union Free School District", "Hempstead"),
+        ("Newton Falls Exempted Village School District", "Newton Falls"),
+        ("Rochester City School District", "Rochester City"),
+        ("Kansas City Public Schools", "Kansas City"),
+        ("Indian Prairie CUSD 204", "Indian Prairie"),
+        ("Adrian R-III", "Adrian"),
+        ("MSD Lawrence Township", "Lawrence Township"),
+        ("School District of Philadelphia", "Philadelphia"),
+        ("Boston schools", "Boston"),
+        # kept whole: a direction, a state, a plain word, a number, a high school district,
+        # the letters alone, a far away place
+        ("Northwest Local Schools", "Northwest Local Schools"),
+        ("North Central School District", "North Central School District"),
+        ("Nevada Community School District", "Nevada Community School District"),
+        ("Reading School District", "Reading School District"),
+        ("Paris ISD", "Paris ISD"),
+        ("Region 4", "Region 4"),
+        ("District 2", "District 2"),
+        ("Phoenix Union High School District", "Phoenix Union High School District"),
+        ("Hawaii Department of Education", "Hawaii Department of Education"),
+        ("AHSTW Community School District", "AHSTW Community School District"),
+        ("School District of the Chathams", "School District of the Chathams"),
+    ],
+)
+def test_a_short_name_drops_only_the_words_that_say_it_is_a_district(name: str, short: str) -> None:
+    assert short_name(name) == short
+
+
 def test_every_word_of_a_report_is_cased_as_the_voice_writes_it() -> None:
     """F3: the whole text, names included, holds no all-caps word but the acronym set, the
-    clock's AM/PM and a zone mark; over every shape of real-shaped all-caps names, as the
-    report, the storm card's headline and its alt text."""
-    from snowlight.social.cards import storm_alt, storm_place  # noqa: PLC0415 - one test
+    clock's AM/PM, a zone mark and a tag's own letters; over real-shaped all-caps names, as
+    the report and the storm card's alt text."""
+    from snowlight.social.cards import storm_alt  # noqa: PLC0415 - one test
 
     shown = [district_name(raw, "45") for raw in SHOUTED]
     allowed = report.CAPS_OK
     for name in shown:
-        assert all(word in allowed for word in re.findall(r"\b[A-Z]{2,}\b", name)), name
-    posts = 0
-    for name in shown:
-        one = story("d", name, counts=(40, 0, 0), total=40, named=named((name, 0, 40)))
-        metro = story(named=named(*((other, 0, 12) for other in shown[:6])))
-        for each in (one, metro):
-            for text in report.reports_of(each):
-                assert check(text, each) == [], text
-                assert all(word in allowed for word in re.findall(r"\b[A-Z]{2,}\b", text))
-                posts += 1
-            for text in (storm_place(each), storm_alt(each)):
-                assert all(word in allowed for word in re.findall(r"\b[A-Z]{2,}\b", text))
-    assert posts > 20
-    shout = story("d", "BROWNSVILLE ISD", counts=(40, 0, 0), total=40)
-    text = write(shout, 0)
-    assert any("all-caps" in why for why in check(text, shout))
+        for one in (
+            district(name, 40, city=None),
+            district(name, 40),
+            story(named=named(*((other, 0, 12) for other in shown[:6]))),
+        ):
+            text = write(one)
+            assert check(text, one) == [], text
+            for words in (text.rsplit("\n", 1)[0], storm_alt(one)):
+                assert all(word in allowed for word in re.findall(r"\b[A-Z]{2,}\b", words)), words
+    shout = district("BROWNSVILLE ISD", 40, city=None)
+    assert any("all-caps" in why for why in check(write(shout), shout))
 
 
 @pytest.mark.parametrize(
@@ -324,346 +486,119 @@ def test_a_slash_or_three_vowelless_abbreviations_is_never_named(raw: str, ok: b
     assert name_ok(raw) is ok
 
 
-def _places() -> list[tuple[str, str, tuple[str, ...]]]:
-    """Every real place word a story can take (every city, not only the metro anchors, so a
-    superset), with two state tags, and the widest district names (57 characters, 5 words)."""
-    cities, shapes = cities_of(ROOT), state_shapes(ROOT)
-    repeated = Counter(city.name for city in cities)
-    two = ("#MDwx", "#DCwx")
-    out: list[tuple[str, str, tuple[str, ...]]] = []
-    for city in cities:
-        home = next((n for n, g in shapes if g.contains(Point(city.lon, city.lat))), None)
-        if city.name == "Washington":
-            out.append(("m", "the D.C. area", two))
-        elif home is not None:
-            where = (
-                f"the {city.name} area"
-                if repeated[city.name] == 1
-                else f"the {city.name}, {home} area"
-            )
-            out.append(("m", where, two))
-    for state in STATES.values():
-        out += [("s", state, (tag(FIPS_OF[state]),)), ("w", state, (tag(FIPS_OF[state]),))]
-    out += [
-        ("d", "Xx" * 20 + "x Schools Ab Cd Ef", ("#NCwx",)),
-        ("d", "Abcdefghij Klmnopqrst Uvwxyzabcd Efghijklmn Opqrstuvwxyzabc", ("#SCwx",)),
+LONG = named(*((f"{'Xx' * 25} {i} High School District", i % 3, 5) for i in range(6)))
+
+
+def _stories() -> list[Story]:
+    """A story of each kind over every real place (each city that can lead, every state), its
+    widest counts, two state tags, long names, with and without snow."""
+    out: list[Story] = []
+    places: list[tuple[str, str, str | None, str, tuple[str, ...]]] = [
+        ("m", f"the {a.city.name} area", a.city.name, a.state, ("#MDwx", "#DCwx"))
+        for a in anchors(cities_of(ROOT), state_shapes(ROOT))
     ]
+    places += [
+        (kind, state, None, state, (tag(FIPS_OF[state]),))
+        for state in STATES.values()
+        for kind in ("s", "w")
+    ]
+    for kind, where, city, state, tags in places:
+        for lead in range(3):
+            for part in ("m", "e"):
+                counts = [1100, 1100, 1100]
+                counts[lead] = 9200
+                out.append(
+                    story(kind, where, tags, tuple(counts), 12123, part, LONG,  # type: ignore[arg-type]
+                          city=city, state=state, cause="snow")
+                )  # fmt: skip
+    for name in (
+        "Xx" * 20 + "x Schools Ab Cd Ef",
+        "Abcdefghij Klmnopqrst Uvwxyzabcd Efgh Opqrst",
+    ):
+        for lead in range(3):
+            for part in ("m", "e"):
+                for city in (None, "Colorado Springs"):
+                    out.append(district(name, 999, lead, part, city, "Colorado"))
     return out
 
 
-LONG = named(*((f"{'Xx' * 25} {i}", i % 3, 5) for i in range(6)))
-
-
-def _stories(kind: str, where: str, tags: tuple[str, ...]) -> list[tuple[Story, Prev | None]]:
-    out: list[tuple[Story, Prev | None]] = []
-    for lead in range(3):
-        for part in ("m", "e"):
-            for share in (5600, 9200, 2500):
-                counts = [0, 0, 0]
-                if kind == "d":
-                    counts[lead] = 999
-                    total = 999
-                    names = named((where, lead, 999))
-                else:
-                    counts[lead] = share
-                    counts[(lead + 1) % 3] = 500
-                    counts[(lead + 2) % 3] = 100
-                    total = 10123
-                    names = LONG
-                one = story(kind, where, tags, tuple(counts), total, part, names)  # type: ignore[arg-type]
-                out.append((one, None))
-                if part == "m" and kind != "d":
-                    out += [(one, prev(lead, 1000, total)), (one, prev(lead, 5100, total))]
-    return out
-
-
-def _widest() -> list[tuple[str, str, tuple[str, ...]]]:
-    places = _places()
-    widest = []
-    for kind in ("m", "s", "w", "d"):
-        mine = [p for p in places if p[0] == kind]
-        widest += sorted(mine, key=lambda p: -len(p[1]))[:4]
-        widest += sorted(mine, key=lambda p: -words(p[1]))[:3]
-    return list(dict.fromkeys(widest))
-
-
-def test_every_group_has_a_headline_over_every_real_place() -> None:
-    for kind, where, tags in _places():
-        for one, before in _stories(kind, where, tags):
-            assert templates_of(one, before), (kind, where, one.lead_word, one.part)
-
-
-def test_every_report_over_the_widest_real_places_is_in_the_voice_and_fits() -> None:
+def test_every_report_over_every_real_place_is_in_the_shape_and_fits() -> None:
     posts = 0
-    for kind, where, tags in _widest():
-        for one, before in _stories(kind, where, tags):
-            for turn in range(turns(one, before)):
-                text = write(one, turn, before)
-                lines = text.split("\n")
-                assert x_weight(text) <= HARD, text
-                assert len(lines) == 3, text
-                assert words(lines[0]) <= HOOK_WORDS, text
-                assert lines[-1] == PLUG
-                assert re.findall(r"#\w+", text) in (list(tags), list(tags[:1])), text
-                assert not NOT_OURS.search(text.replace(where, "")), text
-                assert "@" not in text, text
-                assert "!" not in text, text
-                assert emoji_count(text) == 0, text
-                assert check(text, one, before) == [], text
-                posts += 1
-    assert posts > 1_000
+    for one in _stories():
+        befores = [None, prev(one.lead, 9000, 12123)] if one.kind != "d" else [None]
+        for before in befores if one.part == "m" else [None]:
+            text = write(one, before)
+            assert x_weight(text) <= HARD, text
+            head, facts, end = text.split("\n\n")
+            assert head.startswith(one.place + ": "), text
+            assert f"{one.lead_count:,} " in facts.split("\n")[0] or one.kind == "d", text
+            assert all(line.startswith("\u2022 ") for line in facts.split("\n")), text
+            assert end.split("\n")[1] == PLUG
+            assert 3 <= len(re.findall(r"#\w+", text)) <= 5, text
+            assert one.place_tag in text, text
+            assert not NOT_OURS.search(text), text
+            assert "@" not in text, text
+            assert "!" not in text, text
+            assert emoji_count(text) == 0, text
+            assert check(text, one, before) == [], text
+            posts += 1
+    assert posts > 1_500
 
 
-def test_a_district_named_as_its_schools_takes_the_plural() -> None:
-    """SF-1: a bare directory name is written "<Name> schools", and the district story
-    agrees with it; the names line names it the same way."""
-    one = story("d", "Boston schools", counts=(108, 0, 0), total=108)
-    one = one.model_copy(update={"named": named(("Boston schools", 0, 108))})
-    texts = report.reports_of(one)
-    heads = [text.split("\n")[0] for text in texts]
-    assert heads == ["Boston schools are closed today", "Boston schools close today"]
-    assert "All 108 of their schools are closed." in texts[0]
-    from snowlight.social.cards import storm_alt  # noqa: PLC0415 - one test
+def test_what_goes_first_when_a_report_is_long() -> None:
+    """Districts down to one, the snow tag, the other statuses, the last district and the
+    second state's tag; never the place, the number, the date and time or the map line."""
 
-    assert storm_alt(one) == "Snowlight map of Boston schools today: their closed schools lit."
-    for text in texts:
+    def of(width: int, count: int = 3) -> Story:
+        names = tuple(
+            Named(index=i, name=f"<Q{i}> {'y' * width}", status=0, schools=9) for i in range(count)
+        )
+        return story(tags=("#INwx", "#OHwx"), named=names, cause="snow")
+
+    seen: list[tuple[int, bool, bool, bool]] = []
+    for width in range(1, 110):
+        one = of(width)
+        text = write(one)
         assert check(text, one) == [], text
-    for lead in (1, 2):
-        counts = (0, 108, 0) if lead == 1 else (0, 0, 108)
-        other = story("d", "Boston schools", counts=counts, total=108)
-        other = other.model_copy(update={"named": named(("Boston schools", lead, 108))})
-        for text in report.reports_of(other):
-            assert " is " not in text.split("\n")[0], text
-            assert " goes " not in text, text
-            assert " its " not in text, text
-            assert check(text, other) == [], text
-    metro = story(named=named(("Boston schools", 0, 40), ("Cambridge schools", 0, 20)))
-    assert "Closed include Boston schools and Cambridge schools." in write(metro, 0)
-    # a district whose name says it is a school system keeps the singular
-    kept = story("d", "<District A> Schools", counts=(40, 0, 0), total=40)
-    assert write(kept, 0).startswith("<District A> Schools is closed today")
+        shape = (text.count("<Q"), "#SnowDay" in text, "31 delayed" in text, "#OHwx" in text)
+        if not seen or seen[-1] != shape:
+            seen.append(shape)
+        for kept in ("<City> area, Indiana", "212 schools closed (37%", "Updated 6:40 AM ET", PLUG):
+            assert kept in text
+        assert "#City" in text
+    assert seen == [
+        (3, True, True, True),
+        (2, True, True, True),
+        (1, True, True, True),
+        (1, False, True, True),
+        (1, False, False, True),
+        (0, False, False, True),
+    ]
+    five = of(1, 5)
+    assert write(five).count("<Q") <= report.NAMES_MAX
+    huge = district("W" * 119, 300, 2, "e", city=None)
+    with pytest.raises(NoFitError):
+        write(huge)
+    assert "it is not the report the story gives" in check("", huge)
 
 
-def test_a_long_place_takes_the_short_twin_headline() -> None:
-    """SF-4: "[6:40 AM Update] Delays across the Fort Wayne area" (9 words) and "Over half of
-    the Fort Wayne area's schools closed" (9) are kept as their 8-word twins, and HALF's
-    numbers carry a verb."""
-    delays = story(where="the Fort Wayne area", counts=(10, 120, 0), total=400)
-    heads = [shape.head for shape in report.templates_of(delays)]
-    assert "[{time}] {Area} delays" in heads
-    assert any(
-        text.startswith("[6:40 AM] Fort Wayne area delays\n") for text in report.reports_of(delays)
-    )
-    half = story(where="the Fort Wayne area", counts=(260, 10, 0), total=400)
-    before = prev(0, 150, 400)
-    texts = report.reports_of(half, before)
-    assert texts[0].startswith("Over half of Fort Wayne area schools closed\n")
-    assert "260 schools closed, 65% of the area's schools." in texts[0]
-    for text in texts:
-        assert check(text, half, before) == [], text
-    short = story(where="the Erie area", counts=(260, 10, 0), total=400)
-    assert report.reports_of(short, before)[0].startswith("Over half of the Erie area's schools")
-
-
-def test_a_lone_name_too_long_to_fit_leaves_the_action_in() -> None:
-    """SF-2: a story with one name that cannot fit drops the name and keeps the action."""
-    one = story(counts=(212, 0, 0), named=named((f"<District> {'Yy' * 54}", 0, 30)))
-    text = write(one, 0)
-    assert "<District>" not in text
-    assert "Check your district before heading out." in text
-    assert x_weight(text) <= HARD
+def test_only_districts_of_the_lead_status_are_named_biggest_first() -> None:
+    names = named(("<Alder> Schools", 0, 30), ("<Birch> Schools", 1, 25), ("<Cedar> Schools", 0, 4))
+    assert "\u2022 Includes <Alder> and <Cedar>\n" in write(story(named=names))
+    assert "\u2022 Includes <Birch>\n" in write(story(named=names, counts=(40, 90, 0)))
+    assert "Includes" not in write(story(named=names[1:2]))
 
 
 def test_the_check_takes_a_names_own_short_capitals_only() -> None:
     """SF-3: a short capital run of the story's own name ("MFL") passes the check; the same
-    word outside the story's names, or a long shouted name, is refused."""
-    name = "MFL MarMac Community School District"
-    one = story(named=named((name, 0, 30)))
-    text = write(one, 0)
-    assert name in text
+    word outside the story's names is refused."""
+    one = story(named=named(("MFL MarMac Community School District", 0, 30)))
+    text = write(one)
+    assert "Includes MFL MarMac\n" in text
     assert check(text, one) == []
     other = story(named=named(("<District A> Schools", 0, 30)))
-    swapped = write(other, 0).replace("<District A> Schools", "MFL Schools")
+    swapped = write(other).replace("<District A>", "MFL")
     assert any("all-caps" in why for why in check(swapped, other))
-
-
-def test_two_turns_in_a_row_never_say_the_same() -> None:
-    for kind, where, tags in _widest():
-        for one, before in _stories(kind, where, tags):
-            assert turns(one, before) >= 2, (kind, where, one.lead_word, one.part)
-            for turn in range(8):
-                assert write(one, turn, before) != write(one, turn + 1, before)
-
-
-def test_names_drop_after_the_breakdown_then_the_action_then_a_tag() -> None:
-    """S-f: the breakdown goes first, then names down to one, and only then the action; the
-    last name, then the second tag, after it."""
-    many = named(*((f"<District {i}> {'Yy' * 15}", 0, 9) for i in range(6)))
-    text = write(story(named=many), 0)
-    body = text.split("\n")[1]
-    assert "Also" not in body
-    assert body.count("<District") == 1
-    assert "Check your district before heading out." in body
-    assert x_weight(text) <= HARD
-    seen = set()
-    for width in range(10, 53):
-        pair = named(*((f"<District {i}> {'Yy' * width}", 0, 9) for i in range(2)))
-        text = write(story(named=pair), 0)
-        has_name, has_action = "<District" in text, "Check your district" in text
-        bare = text.replace(" Check your district before heading out.", "")
-        if not has_name:  # SF-2: with the last name gone, the action comes back if it fits
-            assert (
-                has_action
-                or x_weight(bare.replace("\n#", " Check your district before heading out.\n#"))
-                > HARD
-            )
-        seen.add((has_name, has_action))
-    assert seen == {(True, True), (True, False), (False, True)}
-    few = write(story(named=A[:1]), 0)
-    assert few.split("\n")[1] == (
-        "That is 37% of the area's schools. Also 31 delayed and 9 remote. Closed include"
-        " <District A> Schools. Check your district before heading out. #INwx"
-    )
-    two = write(story(named=A), 0).split("\n")[1]
-    assert "Also" not in two  # the breakdown goes first
-    assert "<District A> Schools and <District B> City SD." in two
-    one_tag = []
-    for size in range(40, 115):
-        place = "Yy" * (size // 2) + "y" * (size % 2)
-        wide = story("s", place, ("#INwx", "#OHwx"), (300, 0, 0), 3000)
-        try:
-            text = write(wide, 0)
-        except NoFitError:
-            continue
-        assert check(text, wide) == []
-        if text.endswith(" #INwx\n" + PLUG):
-            one_tag.append(size)
-    assert one_tag  # the second tag goes last, and only when nothing else is left to drop
-    huge = story("s", "Ww" * 55, counts=(300, 0, 0), total=3000)
-    with pytest.raises(NoFitError):
-        write(huge, 0)
-
-
-def test_the_share_is_of_the_areas_schools_and_of_a_states_public_schools() -> None:
-    one = story(counts=(0, 28, 0), total=200)
-    assert write(one, 0) == (
-        "<City> area: 28 schools delayed\nThat is 14% of the area's schools. Check start times"
-        " before the bus comes. #INwx\n" + PLUG
-    )
-    assert write(one, 1).split("\n") == [
-        "[6:40 AM Update] Delays across the <City> area",
-        "28 schools delayed so far, 14% of the area's schools. Check your district again"
-        " before leaving. #INwx",
-        PLUG,
-    ]
-    mixed = story(counts=(40, 80, 5), total=600)
-    assert (
-        write(mixed, 1)
-        .split("\n")[1]
-        .startswith("80 delays, 40 closings and 5 remote days, delays at 13% of the area's")
-    )
-    # S-c: a count of 1 says its noun in the singular
-    single = story(counts=(1, 80, 1), total=600)
-    assert (
-        write(single, 1)
-        .split("\n")[1]
-        .startswith("80 delays, 1 closing and 1 remote day, delays at 13% of the area's schools.")
-    )
-    assert report.counted(1, "school", "schools") == "1 school"
-    assert report.counted(2, "school", "schools") == "2 schools"
-    state = story("s", "Ohio", ("#OHwx",), (300, 20, 0), 3000)
-    assert write(state, 0).split("\n")[:2] == [
-        "Ohio: 300 public schools closed",
-        "That is 10% of all public schools in Ohio. Also 20 delayed. Check your district"
-        " before heading out. #OHwx",
-    ]
-    # S-b: "statewide" only at 20% of the state; 8% says "across Ohio"
-    assert write(state, 3).split("\n")[:2] == [
-        "School closings across Ohio today",
-        "300 public schools closed across Ohio, 10% of all public schools in Ohio. Also 20"
-        " delayed. #OHwx",
-    ]
-    assert all("statewide" not in text for text in report.reports_of(state))
-    wide = story("w", "Ohio", ("#OHwx",), (900, 20, 0), 3000)
-    assert write(wide, 3).split("\n")[:2] == [
-        "School closings across Ohio today",
-        "900 public schools closed statewide, 30% of all public schools in Ohio. Also 20"
-        " delayed. #OHwx",
-    ]
-    lie = write(state, 3).replace("closed across Ohio", "closed statewide")
-    assert any("statewide" in why for why in check(lie, state))
-    district = story("d", "<District J> Public Schools", ("#VAwx",), (0, 0, 44), 44)
-    assert write(district, 0) == (
-        "<District J> Public Schools goes remote today\nAll 44 of its schools move classes"
-        " online. #VAwx\n" + PLUG
-    )
-
-
-def test_the_timed_update_says_the_closings_time_on_the_areas_clock() -> None:
-    assert write(story(), 1).split("\n")[0] == "[6:40 AM Update] <City> area closings"
-    evening = story(part="e", counts=(96, 0, 0), total=480)
-    assert write(evening, 1).split("\n")[0] == "[8:05 PM] <City> area closings for tomorrow"
-    assert all("tomorrow" in write(evening, turn) for turn in range(turns(evening)))
-    assert all("today" not in write(evening, turn) for turn in range(turns(evening)))
-
-
-def test_mostly_delays_only_when_delays_are_over_half() -> None:
-    assert templates_of(story(counts=(10, 151, 0), total=300))[0] is MOSTLY
-    assert MOSTLY not in templates_of(story(counts=(10, 150, 0), total=300))  # half is not most
-    assert MOSTLY not in templates_of(story(counts=(0, 40, 0), total=300))  # all lit, 13%
-    some = story(counts=(30, 40, 11), total=300)
-    text = write(some, 0).replace(
-        "<City> area: 40 schools delayed", "Mostly delays in the <City> area today"
-    )
-    assert '"mostly" or "half" where it is not true' in check(text, some)
-
-
-def test_a_follow_up_says_the_evenings_count_and_its_time() -> None:
-    one = story(counts=(212, 31, 9))
-    shapes = templates_of(one, prev(0, 150))
-    assert shapes[: len(FOLLOW)] == FOLLOW
-    texts = [write(one, turn, prev(0, 150)) for turn in range(3)]
-    assert texts[0].split("\n")[:2] == [
-        "Closings keep coming in the <City> area",
-        "Now 212 schools closed, up from 150 at 8:05 PM yesterday. That is 37% of the area's"
-        " schools."
-        " Also 31 delayed and 9 remote. #INwx",
-    ]
-    assert texts[1].split("\n")[:2] == [
-        "[6:40 AM Update] <City> area: 37% closed",
-        "212 schools closed, 62 more since 8:05 PM yesterday. Also 31 delayed and 9 remote. #INwx",
-    ]
-    assert all(check(text, one, prev(0, 150)) == [] for text in texts)
-    # S-h: never a bare time: past midnight it is "today", and an evening report older
-    # than the night before is no follow-up at all
-    late = Prev(lead=0, count=150, total=560, at=datetime(2026, 12, 2, 5, 10, tzinfo=UTC))
-    assert "up from 150 at 12:10 AM today." in write(one, 0, late)
-    old = Prev(lead=0, count=150, total=560, at=datetime(2026, 11, 30, 1, 5, tzinfo=UTC))
-    assert not report.follow_up(one, old)
-    for before in (prev(0, 150), late):
-        for text in report.reports_of(one, before):
-            assert not re.search(r"\d (AM|PM)[.,]", text), text
-    # the evening's count with no follow-up is not a number of the story
-    assert check(texts[0], one) != []
-
-
-def test_over_half_only_when_the_closings_cross_half() -> None:
-    one = story(counts=(300, 0, 0))
-    assert templates_of(one, prev(0, 200))[0] is HALF
-    head = write(one, 0, prev(0, 200)).split("\n")[0]
-    assert head == "Over half of the <City> area's schools closed"
-    assert HALF not in templates_of(one, prev(0, 290))  # already over half last night
-    assert HALF not in templates_of(story(counts=(250, 0, 0)), prev(0, 200))  # not over half
-
-
-def test_no_follow_up_for_another_status_a_district_or_a_count_that_did_not_grow() -> None:
-    one = story(counts=(212, 31, 9))
-    plain = templates_of(one)
-    assert templates_of(one, prev(1, 150)) == plain
-    assert templates_of(one, prev(0, 212)) == plain
-    assert templates_of(story(part="e"), prev(0, 150)) == templates_of(story(part="e"))
-    district = story("d", "<District J> Schools", ("#VAwx",), (44, 0, 0), 44)
-    assert templates_of(district, prev(0, 40, 44)) == DISTRICT[0]
 
 
 GOOD = story(named=A[:1])
@@ -674,86 +609,106 @@ GOOD = story(named=A[:1])
     [
         lambda t: t.replace("212", "213"),
         lambda t: t.replace("37%", "38%"),
-        lambda t: t.replace("31 delayed and 9 remote", "9 delayed and 31 remote"),
+        lambda t: t.replace("31 delayed", "9 delayed"),
         lambda t: t + "\nOne more line.",
         lambda t: t.replace("Map:", "Map @SnowlightMap"),
         lambda t: t.replace(PLUG, "Find yours: snowlightmap.com"),
         lambda t: t.replace("snowlightmap.com", "example.com"),
         lambda t: t.replace("#INwx", "#INwx #Snow"),
-        lambda t: t.replace("#INwx", "#Indiana"),
-        lambda t: t.replace("<District A> Schools", "<District Z> Schools"),
-        lambda t: t.replace("closed\n", "closed!\n", 1),
+        lambda t: t.replace("#INwx", "#OHwx"),
+        lambda t: t.replace(" #SchoolClosings", ""),
+        lambda t: t.replace("#City ", ""),
+        lambda t: t.replace("#City #SchoolClosings", "#SchoolClosings #City"),
+        lambda t: t.replace("<District A>", "<District Z>"),
+        lambda t: t.replace("closings today\n", "closings today!\n", 1),
         lambda t: "\U0001f6a8 " + t,
-        lambda t: "❄️ " + t,
-        lambda t: t.replace("<City> area:", "<CITY> AREA:"),
-        lambda t: t.replace("Check your district", "Snow day: check your district"),
-        lambda t: t.replace("Check your district before heading out.", "More closings likely."),
-        lambda t: t.replace("Check your district before heading out.", "Roads will be icy."),
-        lambda t: t.replace("Check your district before heading out.", "NWS APX says so."),
-        lambda t: t.replace("<City> area: 212", "BREAKING: <City> area: 212"),
-        lambda t: t.replace("Check your district", "Details at weather.gov. Check your district"),
+        lambda t: "\u2744\ufe0f " + t,
+        lambda t: t.replace("<City> area", "<CITY> AREA"),
+        lambda t: t.replace("Indiana", "Illinois"),
+        lambda t: t.replace("Wed, Dec 2", "Thu, Dec 3"),
+        lambda t: t.replace("Wed, Dec 2", "Wed"),
+        lambda t: t.replace("6:40 AM", "6:41 AM"),
+        lambda t: t.replace("\u2022 31 delayed", "31 delayed"),
+        lambda t: t.replace("\u2022 31 delayed", "\u2022 More closings likely"),
+        lambda t: t.replace("\u2022 31 delayed", "\u2022 Roads will be icy"),
+        lambda t: t.replace("<City> area", "BREAKING: <City> area"),
+        lambda t: t.replace("Updated", "Details at weather.gov. Updated"),
     ],
 )
 def test_check_refuses_a_changed_report(change: Callable[[str], str]) -> None:
-    text = write(GOOD, 0)
+    text = write(GOOD)
     assert check(text, GOOD) == []
+    assert change(text) != text
     assert check(change(text), GOOD)
 
 
 @pytest.mark.parametrize(
     ("bad", "why"),
     [
-        ("Late starts in the <City> area", "says a status"),
-        ("Most schools closed in the <City> area", '"mostly" or "half"'),
-        ("School closings tomorrow in the <City> area", "is not the story's day"),
-        ("Ice closings in the <City> area", "names a cause"),
-        ("Weather service closings: <City> area", "reads like the weather service"),
-        ("Official closings: <City> area", "reads like the weather service"),
-        ("Closings forecast for the <City> area", "is a forecast word"),
-        ("SCHOOL CLOSINGS: <City> area", "all-caps"),
-        ("Netflix and closings: <City> area", "another company"),
-        ("Closings in the <City> area, one two three four", "over 8 words"),
+        ("5 delayed", "says a status"),
+        ("Most schools closed", 'says "most"'),
+        ("Closed statewide", 'says "most"'),
+        ("All schools closed", '"all" where it is not true'),
+        ("Closed tomorrow", "is not the story's day"),
+        ("Closed Friday", "is not the story's day"),
+        ("Up from 30 last night", "is not the story's day"),
+        ("Closed on Dec 4", "a date the story does not give"),
+        ("Closed for ice", "names a cause"),
+        ("Closed for snow", "names a cause"),
+        ("The weather service says so", "reads like the weather service"),
+        ("Official closings", "reads like the weather service"),
+        ("Closings forecast", "is a forecast word"),
+        ("CLOSED", "all-caps"),
+        ("Netflix and closings", "another company"),
+        ("Closed: see example.com", "a link or a domain"),
+        ("77 closed", "is not a number of the story"),
+        ("16% closed", "is not a share of the story"),
     ],
 )
 def test_check_refuses_words_the_story_does_not_have(bad: str, why: str) -> None:
     plain = story(counts=(30, 0, 0), total=200)
-    base = write(plain, 0)
-    problems = check(base.replace(base.split("\n")[0], bad), plain)
+    text = write(plain)
+    fact = text.split("\n\n")[1]
+    problems = check(text.replace(fact, f"{fact}\n\u2022 {bad}"), plain)
     assert any(why in problem for problem in problems), problems
-    assert check(base, plain) == []
+    assert check(text, plain) == []
 
 
 def test_name_and_place_words_are_not_read_as_the_reports_words() -> None:
     for name in (
-        "Storm Lake Comm School District",
+        "Storm Lake Community School District",
         "Tomorrow River School District",
         district_name("BOX ELDER SD", "49"),
     ):
         one = story(counts=(30, 0, 0), total=200, named=named((name, 0, 5)))
-        text = write(one, 0)
-        assert name in text
+        text = write(one)
+        assert short_name(name) in text
         assert check(text, one) == []
-    lake = story(where="the Lake Forest area", counts=(30, 0, 0), total=200)
-    assert check(write(lake, 0), lake) == []
+    lake = story(where="the Lake Forest area", city="Lake Forest", counts=(30, 0, 0), total=200)
+    assert check(write(lake), lake) == []
 
 
-def test_synthetic_examples_pass() -> None:
-    cases = [
-        (story(counts=(0, 28, 0), total=200, named=named(("<District A> Schools", 1, 14))), None),
-        (story(counts=(212, 31, 9), total=560, named=A), None),
-        (story("w", "<State>", ("#INwx",), (1200, 300, 80), 3400, "m", A[:1]), None),
-        (story(counts=(470, 20, 0), total=500, named=A), prev(0, 120, 500)),
-        (story(counts=(96, 0, 0), total=480, part="e", named=A[:1]), None),
-        (story(counts=(0, 58, 0), total=390, part="e"), None),
-        (story(counts=(0, 20, 47), total=250, named=named(("<District G> ISD", 2, 10))), None),
-        (story("s", "<State>", ("#INwx",), (120, 160, 0), 2900), None),
-        (story("d", "<District J> Schools", ("#VAwx",), (44, 0, 0), 44, "m", A[:1]), None),
-        (story("d", "Spartanburg District 2", ("#SCwx",), (0, 0, 30), 30, "e"), None),
-    ]
-    for one, before in cases:
-        for turn in range(turns(one, before)):
-            text = write(one, turn, before)
-            assert check(text, one, before) == [], text
-            assert emoji_count(text) == 0
-            assert text.endswith("\n" + PLUG)
-    assert report.KEPT_NAMES == 1
+def test_the_alt_text_says_the_reports_place_number_and_day() -> None:
+    from snowlight.social.cards import storm_alt  # noqa: PLC0415 - one test
+
+    one = story(counts=(212, 31, 0))
+    alt = storm_alt(one)
+    assert alt == (
+        "Snowlight map of <City> area, Indiana: 212 schools closed today, Wed, Dec 2. The closed"
+        " and delayed schools glow."
+    )
+    assert check_alt(alt, one) == []
+    town = district("<Town> Schools", 44, part="e")
+    assert storm_alt(town) == (
+        "Snowlight map of <Town>, Des Moines area, Iowa: 44 schools closed tomorrow, Wed, Dec 2."
+        " The closed schools glow."
+    )
+    for bad in (
+        alt.replace("212", "213"),
+        alt.replace("today", "tomorrow"),
+        alt.replace("Dec 2", "Dec 3"),
+        alt.replace("delayed", "remote"),
+        alt.replace("<City>", "<Town>"),
+        alt + " 9 more.",
+    ):
+        assert check_alt(bad, one), bad

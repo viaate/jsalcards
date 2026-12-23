@@ -49,11 +49,18 @@
                     the one the subject leaves free)
         focus       {x0, y0, x1, y1}: the district's box in the frame, drawn as corner ticks
         sample      staged data: draws the SAMPLE tag (never posted)
+        news        storm: {count, status, words: [noun, status words], of, others: [{count,
+                    status}], when: [line, ...]}: the report's number, its district ("All of
+                    the Southeast Polk district", or null), its other counts, its day and time
+        marks       storm: [[x, y, status], ...]: the story's schools (picture.Seen.marks),
+                    drawn as brighter lights over the map's own
         rings       closings view whose glow is a few pixels: [[x, y], ...] lit spots
                     (picture.Seen.spots), each drawn with a light ring around it
     -->
     <main class="card" id="card">
       <img class="map" id="map" alt="" />
+
+      <canvas class="marks" id="marks" width="1600" height="900" hidden></canvas>
 
       <div class="rings" id="rings" hidden></div>
 
@@ -62,7 +69,14 @@
       <section class="stamp" id="stamp">
         <p class="label" id="label" hidden></p>
         <h1 class="place" id="place"></h1>
+        <div class="news" id="news" hidden>
+          <span class="news-num" id="news-num"></span>
+          <span class="news-word" id="news-word"></span>
+        </div>
+        <p class="news-of" id="news-of" hidden></p>
+        <ul class="news-others" id="news-others" hidden></ul>
         <p class="time" id="time"></p>
+        <p class="time is-second" id="time-second" hidden></p>
         <div class="badge" id="badge" hidden>
           <span class="mark" id="badge-mark"></span>
           <span class="num" id="badge-num"></span>
@@ -126,7 +140,7 @@
       };
       // picture.STATES names that do not read as a headline.
       const DISPLAY = { 'the District of Columbia': 'DC' };
-      const DEFAULT_LABEL = { 'dev-log': 'Dev log', waitlist: 'Join the waitlist', storm: 'Snowlight map' };
+      const DEFAULT_LABEL = { 'dev-log': 'Dev log', waitlist: 'Join the waitlist', storm: null };
       const MONTH = '(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)';
       const TIME_RE = /^(1[0-2]|[1-9]):[0-5]\d (AM|PM) [A-Z]{2,4}$/;
       const DATE_RE = new RegExp(`^${MONTH} ([1-9]|[12]\\d|3[01])(, 20\\d\\d)?$`);
@@ -323,6 +337,97 @@
         box.hidden = spots.length === 0;
       }
 
+      const COLOR = { closed: [127, 212, 255], delayed: [255, 196, 107], remote: [183, 156, 255] };
+
+      // A storm card's lights: each of the story's schools drawn over the map's own at a size
+      // that still shows on a phone (a quarter of this width). Fewer schools, bigger lights.
+      function drawMarks(marks) {
+        if (!Array.isArray(marks) || marks.length === 0) fail('marks: a storm card lights its schools');
+        const canvas = $('marks');
+        const g = canvas.getContext('2d');
+        const core = Math.min(11, Math.max(4.5, 17 - 2 * Math.log2(marks.length)));
+        for (const mark of marks) {
+          const [x, y, status] = Array.isArray(mark) ? mark : [];
+          if (![x, y].every(Number.isInteger) || ![0, 1, 2].includes(status)) {
+            fail(`marks: ${JSON.stringify(mark)} is not a lit school`);
+          }
+        }
+        // The brighter of two halos, never their sum: a city's hundred schools stay their color.
+        g.globalCompositeOperation = 'lighten';
+        const reach = core * (marks.length > 300 ? 3.4 : 4.6);
+        for (const [x, y, status] of marks) {
+          const rgb = COLOR[STATUSES[status]].join(' ');
+          const halo = g.createRadialGradient(x, y, 0, x, y, reach);
+          halo.addColorStop(0, `rgb(${rgb} / 0.5)`);
+          halo.addColorStop(0.3, `rgb(${rgb} / 0.2)`);
+          halo.addColorStop(1, `rgb(${rgb} / 0)`);
+          g.fillStyle = halo;
+          g.fillRect(x - reach, y - reach, 2 * reach, 2 * reach);
+        }
+        // The cores last and plain, so schools close together stay apart and keep their color.
+        g.globalCompositeOperation = 'source-over';
+        for (const [x, y, status] of marks) {
+          const rgb = COLOR[STATUSES[status]];
+          const dot = g.createRadialGradient(x, y, 0, x, y, core);
+          dot.addColorStop(0, '#fff');
+          dot.addColorStop(0.35, `rgb(${rgb.map((v) => Math.round((v + 510) / 3)).join(' ')})`);
+          dot.addColorStop(0.7, `rgb(${rgb.join(' ')})`);
+          dot.addColorStop(1, `rgb(${rgb.join(' ')} / 0)`);
+          g.fillStyle = dot;
+          g.fillRect(x - core, y - core, 2 * core, 2 * core);
+        }
+        canvas.hidden = false;
+      }
+
+      // "Grand Rapids area," and "Michigan": when both do not fit one line, the state takes the
+      // next, never "Grand Rapids" and "area, Michigan".
+      function stormPlace(place) {
+        const cut = place.lastIndexOf(', ');
+        const parts = cut < 0 ? [place] : [place.slice(0, cut + 1), place.slice(cut + 2)];
+        const node = $('place');
+        node.replaceChildren();
+        parts.forEach((part, i) => {
+          const span = document.createElement('span');
+          span.textContent = part;
+          node.append(...(i ? [' ', span] : [span]));
+        });
+      }
+
+      // The storm report's own number, big, and what goes with it.
+      function stormNews(news) {
+        const whole = (n) => Number.isInteger(n) && n > 0;
+        if (!news || !whole(news.count) || !COLOR[news.status]) fail('news: a count and its status');
+        if (!Array.isArray(news.words) || news.words.length !== 2) fail('news: two words lines');
+        if (!Array.isArray(news.when) || ![1, 2].includes(news.when.length)) fail('news: when');
+        $('news-num').textContent = number.format(news.count);
+        $('news-num').className = `news-num ${CLASS[news.status]}`;
+        $('news-word').replaceChildren(
+          ...news.words.map((line) => {
+            const span = document.createElement('span');
+            span.textContent = line;
+            return span;
+          }),
+        );
+        $('news').hidden = false;
+        text('news-of', news.of);
+        const others = $('news-others');
+        others.replaceChildren(
+          ...(news.others ?? []).map((other) => {
+            if (!whole(other.count) || !COLOR[other.status]) fail('news: another count');
+            const li = document.createElement('li');
+            const mark = document.createElement('i');
+            mark.className = `mark ${CLASS[other.status]}`;
+            const words = document.createElement('span');
+            words.textContent = `${number.format(other.count)} ${STATUS_WORD[other.status]}`;
+            li.append(mark, words);
+            return li;
+          }),
+        );
+        others.hidden = others.children.length === 0;
+        text('time', news.when[0]);
+        text('time-second', news.when[1]);
+      }
+
       window.fill = async (slots, background) => {
         const kind = slots.kind;
         const view = slots.view;
@@ -334,12 +439,12 @@
         // Where: the closings view says "mostly in" its top states, as the description does.
         let place;
         if (kind === 'storm') {
-          // A storm report's card: the story's place as its headline, and no count, so the
-          // card never shows a number the post does not.
+          // A storm report's card: the report's own place and number, nothing the post
+          // does not say.
           if (view !== 'closings') fail('a storm card is a closings view');
           if (!slots.place) fail('place: a storm card names the story\'s place');
           if (slots.states?.length || slots.over) fail('a storm card takes its place, not states');
-          place = display(slots.place);
+          place = slots.place;
         } else if (view === 'closings') {
           const states = slots.states;
           if (!Array.isArray(states) || states.length > 2) {
@@ -376,11 +481,16 @@
         }
         $('label').classList.toggle('is-headline', headline !== null);
         $('stamp').classList.toggle('has-headline', headline !== null);
-        text('label', headline !== null ? display(headline) : (slots.label ?? DEFAULT_LABEL[kind]));
+        $('stamp').classList.toggle('is-storm', kind === 'storm');
+        text('label', kind === 'storm' ? null : headline !== null ? display(headline) : (slots.label ?? DEFAULT_LABEL[kind]));
         text('place', place);
+        if (kind === 'storm') stormPlace(place);
 
         // When: a fallback shows only its own date; stale closings show when they were updated.
-        if (slots.isFallback) {
+        if (kind === 'storm') {
+          if (slots.isFallback || !slots.current) fail('a storm card is fresh');
+          stormNews(slots.news);
+        } else if (slots.isFallback) {
           if (slots.time) fail('a fallback card carries no clock');
           text('time', `From ${slots.date}`);
         } else if (slots.current === false && view !== 'closings') {
@@ -403,7 +513,8 @@
         const lit = values ? values.reduce((a, b) => a + b, 0) : 0;
         if (values && view !== 'closings' && lit > 0) fail('counts: only the closings view lights schools');
         if (kind === 'storm') {
-          if (values || slots.total != null) fail('a storm card shows no count');
+          if (values || slots.total != null) fail('a storm card shows its news, not the view\'s counts');
+          drawMarks(slots.marks);
         } else if (kind === 'chance') {
           chanceBadge(slots.chance, slots.chanceDay, slots.chanceScope, slots.chanceDistricts, slots.chanceLeftOut);
         } else if (kind === 'waitlist') {
@@ -458,7 +569,10 @@
         const pick = [
           ['label', '#label'],
           ['place', '#place'],
+          ['news number', '#news-num'],
+          ['news of', '#news-of'],
           ['time', '#time'],
+          ['time second', '#time-second'],
           ['badge number', '#badge-num'],
           ['wordmark', '.wordmark'],
           ['sample', '#sample'],

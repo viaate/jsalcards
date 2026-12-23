@@ -50,6 +50,8 @@ def story(  # noqa: PLR0913 - a story's parts
             "day_word": day_word,
             "zone": "America/New_York",
             "where": where,
+            "city": None if kind in {"s", "w"} else "<City>",
+            "state": "Indiana",
             "tags": ("#INwx",),
             "fips": fips,
             "closed": counts[0],
@@ -189,7 +191,7 @@ def test_a_dispatched_storm_run_posts_the_storm_report_alone(tmp_path: Path, wor
     runner = go(tmp_path, world)
     assert runner() == 0
     assert len(world.x.posts) == 1
-    assert world.x.posts[0]["text"] == write(story(), 0)
+    assert world.x.posts[0]["text"] == write(story())
     (row,) = runner.rows("SELECT * FROM social_posts")
     assert (row["slot"], row["kind"], row["state"]) == (story().slot, "storm", "posted")
     assert runner.rows("SELECT * FROM social_haiku_days") == []
@@ -336,11 +338,8 @@ def test_the_morning_after_the_evening_report_posts_only_a_grown_count(
     runner.keep(EVENING, 0, 60, 220, at)
     assert runner() == 0
     before = Prev(lead=0, count=60, total=220, at=at)
-    assert world2.x.posts[0]["text"] == write(grown, 1, before)
-    assert (
-        "up from 60" in world2.x.posts[0]["text"]
-        or "30 more since 8:05 PM" in (world2.x.posts[0]["text"])
-    )
+    assert world2.x.posts[0]["text"] == write(grown, before)
+    assert "90 schools closed, up from 60 last night" in world2.x.posts[0]["text"]
     kept = runner.rows("SELECT slot, lead, count, total FROM social_storms ORDER BY slot")
     assert kept == [
         {"slot": EVENING, "lead": 0, "count": 60, "total": 220},
@@ -352,7 +351,7 @@ def test_the_morning_after_the_evening_report_posts_only_a_grown_count(
     runner.seed(EVENING, claimed=at)
     runner.keep(EVENING, 1, 80, 220, at)
     assert runner() == 0
-    assert world3.x.posts[0]["text"] == write(story(), 1)
+    assert world3.x.posts[0]["text"] == write(story())
 
 
 def test_a_storm_403_skips_its_slot_and_never_holds_the_queue(tmp_path: Path, world: World) -> None:
@@ -629,9 +628,7 @@ def test_a_refused_text_is_red_sends_nothing_and_skips_the_slot(
     tmp_path: Path, world: World, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     runner = go(tmp_path, world)
-    monkeypatch.setattr(
-        post_module, "write", lambda one, turn, prev: write(one, turn, prev) + "\n@someone"
-    )
+    monkeypatch.setattr(post_module, "write", lambda one, prev: write(one, prev) + "\n@someone")
     assert runner() == 1
     assert world.x.posts == []
     assert "is refused" in runner.log
@@ -643,34 +640,44 @@ def test_a_refused_text_is_red_sends_nothing_and_skips_the_slot(
     assert world.x.posts == []
 
 
-def test_the_duplicate_guard_takes_the_next_wording_or_posts_nothing(
+def test_the_duplicate_guard_posts_nothing_that_an_earlier_post_said(
     tmp_path: Path, world: World
 ) -> None:
     runner = go(tmp_path, world)
     runner.seed("queue:0900", kind="queue")
     runner.world.d1.db.execute(
         "INSERT INTO social_marks (slot, mark, at) VALUES ('queue:0900', ?, ?)",
-        (draft_mark(write(story(), 0)), NOW.isoformat()),
+        (draft_mark(write(story())), NOW.isoformat()),
     )
     assert runner() == 0
-    assert world.x.posts[0]["text"] == write(story(), 1)
+    assert world.x.posts == []
+    assert "an earlier post says the same" in runner.log
+
+
+def test_a_retry_in_the_same_part_posts_with_the_same_or_a_newer_reading(
+    tmp_path: Path, world: World
+) -> None:
+    """One wording a story: a run X turned away (429: nothing was posted, the claim is let go)
+    leaves no mark, so the same story goes out on the next run, from the same closings file or
+    a newer one, whose text says its own time."""
+    runner = go(tmp_path, world)
+    world.x.post_status = 429
+    assert runner() == 1
+    assert runner.rows("SELECT * FROM social_posts") == []
+    world.x.post_status = 201
+    assert runner() == 0
+    assert [post["text"] for post in world.x.posts] == [write(story())]
     world2 = World()
     runner = go(tmp_path / "b", world2)
-    runner.seed("queue:0900", kind="queue")
-    for turn in range(32):
-        runner.world.d1.db.execute(
-            "INSERT INTO social_marks (slot, mark, at) VALUES (?, ?, ?)",
-            (
-                "queue:0900" if turn == 0 else f"queue:09{turn:02d}",
-                draft_mark(write(story(), turn)),
-                NOW.isoformat(),
-            ),
-        )
-        if turn:
-            runner.seed(f"queue:09{turn:02d}", kind="queue", claimed=NOW - timedelta(days=30))
+    world2.x.post_status = 429
+    assert runner() == 1
+    world2.x.post_status = 201
+    runner.now = NOW + timedelta(minutes=10)
+    newer = story(closings_at=NOW + timedelta(minutes=5))
+    runner.picture = picture(tmp_path / "b", newer, taken_at=runner.now)
     assert runner() == 0
-    assert world2.x.posts == []
-    assert "says what no earlier post said" in runner.log
+    assert [post["text"] for post in world2.x.posts] == [write(newer)]
+    assert write(newer) != write(story())
 
 
 def test_a_story_of_the_lock_never_reaches_x(tmp_path: Path, world: World) -> None:
@@ -678,7 +685,7 @@ def test_a_story_of_the_lock_never_reaches_x(tmp_path: Path, world: World) -> No
     for kind in ("storm", "queue"):
         runner(kind)
     assert all("lock" not in post["text"] for post in world.x.posts)
-    assert not any(post["text"] == write(story(), 0) for post in world.x.posts)
+    assert not any(post["text"] == write(story()) for post in world.x.posts)
 
 
 def _store(world: World) -> Any:
@@ -708,14 +715,12 @@ def test_claim_caps_each_family_apart_and_the_storm_queries(world: World) -> Non
     assert store.storm_today("2026-12-02") == 4
     assert store.storm_part("2026-12-02", "m") == [f"storm-2026-12-02-m-m{n}-18" for n in range(4)]
     assert store.storm_part("2026-12-02", "e") == []
-    assert store.storm_turn() == 4
     last = store.last_storm()
     assert last is not None
     assert last["slot"].startswith("storm-2026-12-02-m-")
     store.skip_storm("storm-2026-12-03-m-m1-18", "r", NOW)
     store.skip_storm("storm-2026-12-02-m-m0-18", "r", NOW)  # a claimed slot stays claimed
     assert store.storm_today("2026-12-02") == 4
-    assert store.storm_turn() == 5
     assert "storm-2026-12-03-m-m1-18" in store.taken_slots()
 
 
@@ -726,12 +731,15 @@ def test_the_storm_alt_text_says_the_storys_day_and_only_its_statuses() -> None:
     evening = story(part="e", counts=(40, 0, 0))
     evening = evening.model_copy(update={"day_word": "tomorrow"})
     alt = storm_alt(evening)
-    assert alt == "Snowlight map of the <City> area tomorrow: its closed schools lit."
+    assert alt == (
+        "Snowlight map of <City> area, Indiana: 40 schools closed tomorrow, Wed, Dec 2. The"
+        " closed schools glow."
+    )
     assert "today" not in alt
     assert check_alt(alt.replace("tomorrow", "today"), evening)
-    assert check_alt(alt.replace("closed", "closed and delayed"), evening)
+    assert check_alt(alt.replace("closed schools", "closed and delayed schools"), evening)
     both = storm_alt(story(counts=(40, 3, 0)))
-    assert both == "Snowlight map of the <City> area today: its closed and delayed schools lit."
+    assert both.endswith(" today, Wed, Dec 2. The closed and delayed schools glow.")
     # A picture note written before storm reports (no slot) still loads.
     old = {
         "kind": "closings",

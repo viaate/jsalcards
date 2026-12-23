@@ -393,42 +393,58 @@ Marking `closings` LIVE brings the closings view and its counts back with no cod
 
 ## Storm reports (after the unlock)
 
-What: a short report on the day's biggest closings story, in the plain voice of a weather
-office account (the owner's ruling LR-SR15: the main point first, measured words, no hype),
-never passing as one. Three lines: a plain headline of 8 words or fewer ("Fort Wayne area:
-212 schools closed", "[6:40 AM Update] Ohio closings", "Fort Wayne area: closings set for
-tomorrow"; every headline names the place, and mid-sentence a metro is "the Fort Wayne
-area"; a headline over 8 words for a long place takes its shorter twin, "[6:40 AM] Fort
-Wayne area delays" or "Over half of Fort Wayne area schools closed"; only the Washington
-point inside the District of Columbia is "the D.C. area"); the lead status's count and its real share (the ones that met the story's floor);
-the share is "of the area's schools" (a state's: "of all public schools in Ohio";
-"statewide" only for a story of 20% of a state, "across Ohio" at 8%), the other statuses
-when they fit ("Also 31 delayed."), the public school
-districts whose every school in the area has one status ("Closed include East Allen County
-Schools."; when a report is long, names go down to one before the action goes), one plain
-action ("Check your district before heading out.") and one state tag
-(`#INwx`; two when the story spans two states); then `Map: snowlightmap.com`. A count of 1
-says its noun in the singular ("1 closing"). A time says its zone ("6:40 AM ET") when the
-story's schools keep two clocks. Its picture
-is the map framed on the story's schools. It never @-tags anyone (X's automation rules
-forbid automated mentions), never names a private school or any single school (private
-schools are counted in a metro, never named), never says a cause, a forecast ("likely",
-amounts, roads, "more closings") or the weather service's words ("NWS", an office id,
-warning wording, "BREAKING"), and has no emoji, no exclamation mark and no all-caps word.
-District names are the directory's own words: a trailing state id dropped ("Cave Creek
-Unified District"), every word of an all-caps name in title case but the district kinds'
-letters, roman numerals and the state codes that are no English word ("MCALLEN ISD" is
-"McAllen ISD", "ADRIAN R-III" stays; only letter case changes, and "CO." is "County"), a
-short capital run of a name that is not all caps kept as written ("MFL MarMac", "AHSTW"),
-short forms spelled out ("Com Sch Corp" is "Community School Corporation", "Ctl" is
-"Central", "Schs" is "Schools"), a bare zero-padded number read as the district's only in
-South Carolina when no word of the name, spelled out or not, says what it is ("Spartanburg
-02" is "Spartanburg District 2"; "RSU 05" is "RSU 5"), and a name with no word that says
-it is a school system's written as its schools ("Boston" is "Boston schools": "Boston
-schools are closed today", never "Boston is closed today"); a name of 58 characters or more (the directory may have
-cut it), a name with a "/" (an agency's list of places) or with three or more abbreviations
-without a vowel is never named. Every word comes from fixed templates filled by code
-(`pipeline/snowlight/social/report.py`), never from a model. On a quiet day nothing posts.
+What: a short report on the day's biggest closings story, readable at a glance and the same
+shape every time, as weather accounts do it: the place, then the number, one fact a line.
+
+    Fort Wayne area, Indiana: school closings today
+
+    • 127 schools closed (62% of area schools)
+    • Includes Fort Wayne and East Allen County
+    • 31 delayed
+
+    Updated 6:40 AM ET, Wed, Dec 23
+    Map: snowlightmap.com
+    #INwx #FortWayne #SchoolClosings #SnowDay
+
+There is one wording for each kind of story, filled by code from fixed templates
+(`pipeline/snowlight/social/report.py`), never by a model. On a quiet day nothing posts.
+
+- **First line**: the place, then "school closings", "school delays" or "remote learning" (the
+  status most of the counted schools have), then "today" or "tomorrow". An evening report adds
+  the school day's date ("tomorrow (Thu, Dec 24)"), so nobody who reads it the next morning
+  takes the wrong day. A metro is "<City> area, <State>" ("New York City area", "Washington,
+  D.C. area"), a state its name. A district's report leads with the nearest city of its own
+  state within 40 miles (`storm.near_city`); with none, with its own name and state.
+- **Facts**: the count and its share, always the ones that met the story's floor. A metro's
+  share is "of area schools" (private ones counted), a state's "of the state's" public schools.
+  Then the public school districts whose every school in the area has that same status, the
+  biggest first, at most 4; then the other statuses. A district's report has one fact:
+  "Southeast Polk: all 11 schools closed". A follow-up (below) says "212 schools closed, up
+  from 150 last night" and gives the share on its own line.
+- **District names** are short (`storm.short_name`): the words that only say it is a district go
+  ("Southeast Polk Community School District" is "Southeast Polk"). The whole name stays when
+  the short one would be empty, a number, a direction, a state, a plain word or a far away
+  place ("Reading School District", "Northwest Local Schools"), or when another district of the
+  state, or an elementary or high school district of the same place, could be meant. The whole
+  name is the directory's own, in normal letters (`storm.district_name`). A name that may be cut
+  (58 characters or more), that lists places with a "/", or that is mostly abbreviations is
+  never named. No private school and no single school is ever named.
+- **When**: the time the closings were read, on the area's clock with its zone, and the date.
+- **Tags**, 3 to 5 on the last line: the state's weather tag (`#INwx`; two when the area lies in
+  two states), the city (`#FortWayne`; a state's report has `#Missouri`), then
+  `#SchoolClosings`, `#SchoolDelays` or `#RemoteLearning`, and `#SnowDay` only when the story's
+  own data puts the closings on snow. A city whose bare name is also a word, a name or a better
+  known place carries its state's letters (`#MobileAL`, `#PortlandME`; `storm.TWIN_CITIES`), and
+  a few states are spelled so they read as one (`#WashingtonState`, `#NewYorkState`,
+  `#GeorgiaUSA`).
+- **Length**: at most 280 characters as X counts them. Over 260, districts go, down to one. Over
+  280, `#SnowDay` goes, then the other statuses, the last district and the second state's tag.
+  The place, the number, the date and time and the map line never go.
+
+It never @-tags anyone (X's automation rules forbid automated mentions), never says a cause but
+the `#SnowDay` tag, a forecast ("likely", amounts, roads, "more closings") or the weather
+service's words ("NWS", an office id, warning wording, "BREAKING"), and has no emoji, no
+exclamation mark and no all-caps word.
 
 When and how it starts: the closings reader's job (live-read.yml) runs a storm watch,
 `.github/scripts/storm-start.sh`, in the background beside the Flights watch (docs/live.md
@@ -455,8 +471,8 @@ schedule never takes the day's cap from the next slot; a push or scheduled run's
 another slot's, or a locked site changes nothing. While the
 site is locked it starts nothing. A storm run's render (`social render --storm`) finds the
 story (`pipeline/snowlight/social/storm.py`) from the bytes the page read and writes
-`story.json` and the storm card (`storm.png`, `storm.json`: the C stamp with the place as
-its headline and no count) beside the picture; its post step posts that report or nothing.
+`story.json` and the storm card (`storm.png`, `storm.json`: "The picture", below) beside the
+picture; its post step posts that report or nothing.
 With no story the render exits 0; when every try failed it exits 1 with a warning, so a
 broken storm render shows on the run.
 
@@ -474,23 +490,21 @@ name of 5 words or fewer). A "today" story only from 05:30 to 09:30 on the area'
 floors.
 
 The follow-up: a morning report of the place our report named the evening before, with the
-same lead status, posts only when the count grew, and then says the evening's count and
-time, never a bare time ("Now 212 schools closed, up from 150 at 8:05 PM yesterday.",
-"Over half of the Toledo area's schools closed" when it crossed half). The store keeps each claimed report's lead status,
+same lead status, posts only when the count grew, and then says so ("212 schools closed, up
+from 150 last night"). The store keeps each claimed report's lead status,
 count, total and closings time for this (`social_storms`); a slot claimed again keeps the
 new claim's numbers, and a released claim (nothing was sent) drops its numbers, so a
 follow-up only ever compares with a report the slot's claim sent.
 
-The checks (`report.check`, in the post job before the claim): the text is one the story
-gives (a swapped number or name, an extra line, another hashtag, another domain, an @ is
-refused); every number one of the story's and every % one of its shares; status and day
-words only where the story has them, "mostly" and "half" only where true; the headline 8
-words or fewer, `Map: snowlightmap.com` last, the state tags alone; no emoji, no
-exclamation mark, no all-caps word in the whole text (names included; only the district
-kinds' letters, roman numerals, state codes, AM, PM, a zone's mark and a short capital run
-of the story's own names), "statewide" only at 20%, the
-place in the headline, no cause, forecast or weather-service word; at most 230
-characters as X counts them. A refused text is a bug: nothing is sent, the run ends red and
+The checks (`report.check`, in the post job before the claim) build the report again from the
+story and refuse any other text (a swapped number or name, an extra line, another hashtag,
+another domain, an @). They also read it on its own: the first line, the bullets, the "Updated"
+line, `Map: snowlightmap.com` and the story's tags in their places; every number one of the
+story's and every % its share; status and day words, dates and "all" only where the story has
+them; no emoji, no exclamation mark, no all-caps word (but the district kinds' letters, roman
+numerals, state codes, AM, PM, a zone's mark and a short capital run of the story's own names);
+no cause, forecast or weather-service word; at most 280 characters. The card's alt text must
+name the same place, number and day (`report.check_alt`). A refused text is a bug: nothing is sent, the run ends red and
 its slot is kept `skipped`. The post job also checks the site is open, `STORM_POSTS` is on,
 closings are LIVE, the card's picture names the story's slot, the area's clock is still in
 its window and the closings are still current.
@@ -502,9 +516,10 @@ a metro can be followed by its state, never a state by one of its metros. 30 min
 between two, 4 a UTC day.
 
 Duplicates: before the claim the report's mark is checked against every earlier post's
-mark (queued, Haiku or storm, any age) and every queued post; on a match the next wording
-of its turn is tried (2 to 4 a story, two turns in a row never the same); all matching,
-nothing posts and the run is green. X answers a storm report it refuses with a 403: that
+mark (queued, Haiku or storm, any age) and every queued post; on a match nothing posts and
+the run is green. The time and the date are in every report, so two reports of one place never
+match by chance, and a run X turned away (nothing was posted) leaves no mark, so the next run
+of the part can send the story, from the same closings or newer ones. X answers a storm report it refuses with a 403: that
 slot is skipped for good (when the store cannot mark it, its claim stays and is never
 dropped, so no run sends it again) and the owner's issue says so once, and posting is not held (a 403 of
 the token itself holds the queue at its own next post). After a storm report is skipped
@@ -748,6 +763,13 @@ network at all:
    relight by the file's zones once it reads them, after the map has settled:
    `render.RELIGHT_MS`), checks that the map lit that many at the zoom asked, and takes a
    1600 x 900 picture of the map alone.
+   A storm report's picture is framed on the story's own schools instead (`picture.story_view`):
+   they fill the part of the card its stamp leaves free, at zoom 5 to 11.5, so a district fills
+   it, a metro fits in it and a state's report shows the whole state, or the part most of its
+   closings are in. The farthest schools, at most a tenth, are left out of the framing when that
+   brings the rest clearly closer. A place with fewer than 25 schools in view steps back, to zoom
+   9.5 at most. The render checks the map opened at the center asked. The site shows the
+   contiguous US only, so a story in Alaska or Hawaii gets no picture, and no report.
 4. `cards.py` lays the Snowlight card over it for each kind of post (`dev-log`, `waitlist`)
    from three templates in `pipeline/snowlight/social/cards/` (the site's Geist fonts, OFL):
    **C stamp** first for every picture (the owner's pick: a short headline, the place, time
@@ -770,6 +792,15 @@ network at all:
    the card comes from the picture's facts, never from Haiku: counts in the picture say "in
    this view", the country's total says "across the US", the chance is a number on the card
    (the map draws none). The alt text is built from the same facts and set on the image.
+
+   A storm report's card (`storm.png`) is the C stamp alone, with the report's own words and
+   number: the place, the count and the status big, a district's name, the other statuses with
+   their marks, then the day and the time ("Wed, Dec 23 · 6:40 AM ET"; an evening's "Tomorrow,
+   Thu, Dec 24" and "As of 8:05 PM ET, Wed, Dec 23"). The site draws a lit school a few pixels
+   wide, too small on a phone's timeline, so the card draws a brighter light in the same color
+   over each school the story counts (`picture.Seen.marks`); schools it does not count keep the
+   map's own small glow. The stamp takes the corner that covers fewer of the story's schools, and
+   at most a tenth of them (the far ones the picture was not framed on) may be under it.
 
 5. The last step prints the cards and `picture.json` as base64 lines of the render job's
    own log (`relay.py`), with their SHA-256 as the job's output. The post job reads that log
