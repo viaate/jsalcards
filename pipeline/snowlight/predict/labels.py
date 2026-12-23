@@ -234,7 +234,9 @@ SILENT_LISTS: Final = frozenset(
         "wveis-statewide",
     }
 )
-"""Lists whose silence says nothing of a district, so they carry none: a district they do not
+"""Lists whose silence says nothing of a district, so they carry none, here
+(:func:`audiences`) and in the live read's record
+(:meth:`snowlight.predict.live_read.Coverage.candidates`): a district they do not
 name is never open by them. South Carolina's state record: its districts may report up to
 five days after they reopen, and its page says "No report does not mean schools are open".
 Alabama's: a system may report days after its closing. Louisiana's table: "Open" is its default,

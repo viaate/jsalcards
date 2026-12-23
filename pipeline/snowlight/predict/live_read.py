@@ -131,6 +131,7 @@ from snowlight.predict.config import PIPELINE_ROOT, LabelSettings, PredictConfig
 from snowlight.predict.dark_reads import ChangeDays, DarkChanges
 from snowlight.predict.geography import REGION_OF
 from snowlight.predict.labels import (
+    SILENT_LISTS,
     Outcome,
     StationRead,
     Unread,
@@ -377,7 +378,8 @@ class Coverage:
     """Which sources may read a district: the archive audiences (tier A, with the live
     audience of the day), the proven sources per county (tier B, each once it has
     ``min_captures`` closing-size captures in the archive and the live record before the
-    day), each district's county, and the district-level sources that never count."""
+    day), each district's county, and the district-level sources that never count. Nor does a
+    list whose silence says nothing (:data:`~snowlight.predict.labels.SILENT_LISTS`)."""
 
     county_sources: Mapping[str, tuple[str, ...]]
     archive: Carried
@@ -419,7 +421,8 @@ class Coverage:
             first = districts.get(leaid)
             if first is not None and first <= day:
                 found[source] = Tier.A
-        return {s: tier for s, tier in sorted(found.items()) if s not in self.district_sites}
+        never = self.district_sites | SILENT_LISTS
+        return {s: tier for s, tier in sorted(found.items()) if s not in never}
 
 
 def read_gzip_json(path: Path) -> object | None:
@@ -2048,13 +2051,13 @@ from); from then on G1 asks it too."""
 
 
 def tier_b_lists(coverage: Coverage, closing: Mapping[str, int]) -> int:
-    """The lists that are tier B: proven for a county, not a district site, with
-    ``min_captures`` closing-size values (``closing``: archive and counted live days,
-    :attr:`ListStats.closing`)."""
+    """The lists that are tier B: proven for a county, not a district site or a list whose
+    silence says nothing, with ``min_captures`` closing-size values (``closing``: archive and
+    counted live days, :attr:`ListStats.closing`)."""
     proven = {s for found in coverage.county_sources.values() for s in found}
     return sum(
         closing.get(source, 0) >= coverage.min_captures
-        for source in proven - coverage.district_sites
+        for source in proven - coverage.district_sites - SILENT_LISTS
     )
 
 

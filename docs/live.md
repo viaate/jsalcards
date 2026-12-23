@@ -686,8 +686,10 @@ successor, so one run follows the other all day (about 5 a day), like `predict.y
   - Its silence is no word: a district may report up to five days after it reopens. The labels and
     the live read never read a district as open by it (`SILENT_LISTS` in
     `snowlight/predict/labels.py`), nor does it carry a district there: a district that no other
-    list carries gets no label from it. Where another list carries the district and was read that
-    morning, the label is of what the map showed, the state's reports among it.
+    list carries gets no label from it, and is not among the districts read each morning
+    (`morning-reads.json`), which the boards ask before they call one open. Where another list
+    carries the district and was read that morning, the label is of what the map showed, the
+    state's reports among it.
   - It names a new platform and changes the live code, so `live_version` moves (the reader's and
     the matcher's parts do not): the first run on it refuses the carry once (`carry: none (key)`)
     and reads every stored derivation again, as the plain details did above. It lands on a day the

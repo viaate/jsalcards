@@ -47,7 +47,7 @@ from snowlight.live.history import ChangeLog, Event, Shown
 from snowlight.live.morning import MorningLog, Slot, slot_start
 from snowlight.predict import cli, learn, read_cli
 from snowlight.predict import live_read as live_read_module
-from snowlight.predict.labels import LitStatus
+from snowlight.predict.labels import SILENT_LISTS, LitStatus
 from snowlight.predict.live_labels import Directory, Lit, Morning, StateSource, StationStats
 from snowlight.predict.live_read import (
     BY_DATE_LISTS,
@@ -89,6 +89,7 @@ from snowlight.predict.live_read import (
     read_new_days,
     read_set,
     report_of,
+    tier_b_lists,
     trial_totals,
     trials_path,
     write_day,
@@ -2506,6 +2507,27 @@ def test_the_audit_is_published_before_the_private_report(
     audit = ReadAudit.from_json_bytes(host.files["v1/predictions/read-audit.json"])
     assert [d.day for d in audit.days] == [MONDAY, DAY]
     assert "error: the private report: ValueError" in capsys.readouterr().err
+
+
+def test_a_list_whose_silence_says_nothing_never_reads_a_district() -> None:
+    # The committed file names two of West Virginia's own lists as proven for each of its
+    # counties. However many storm days they come to count, and whether the archive or the live
+    # audience says they carry the district, they are of no tier: they never read it as open.
+    proven = load_read_sources()
+    district, county = "5499991", "54061"
+    lists = set(proven.counties[county])
+    assert lists & SILENT_LISTS
+    many = dict.fromkeys({*lists, *SILENT_LISTS}, 99)
+    coverage = Coverage(
+        county_sources=proven.counties,
+        archive={source: frozenset({district}) for source in SILENT_LISTS},
+        county_of={district: county},
+        min_captures=RULE.min_captures,
+    )
+    live = {source: {district: OCT28} for source in SILENT_LISTS}
+    assert set(coverage.candidates(district, OCT28, live, many)) == lists - SILENT_LISTS
+    assert not SILENT_LISTS & set(load_audiences())  # nor does the archive's file name one
+    assert tier_b_lists(coverage, many) == len(lists - SILENT_LISTS)
 
 
 def test_no_committed_list_reads_storm_days_against_a_quiet_day_reference() -> None:

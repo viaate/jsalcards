@@ -39,6 +39,7 @@ from snowlight.live.history import Change as LogChange
 from snowlight.live.morning import MorningLog
 from snowlight.live.publishers import PublishError
 from snowlight.predict import cli, learn, live_read, morning_reads
+from snowlight.predict.labels import SILENT_LISTS
 from snowlight.predict.live_labels import Morning, NoLiveSource, label_live_day, whole_reads
 from snowlight.predict.morning_reads import MorningReads
 from snowlight.predict.publish import State
@@ -49,6 +50,7 @@ READINGS = f"v1/{learn.READING_PATH}"
 READS = f"v1/{morning_reads.READS_PATH}"
 PAST = {"radio": frozenset({"2900003"})}
 """SYNTHETIC: a list of past seasons, which has lit no school of 2900003 this winter."""
+SILENT = sorted(SILENT_LISTS)
 QUIET = {**snapshots_for(DAY, WeatherClass.NONE), **snapshots_for(MONDAY, WeatherClass.NONE)}
 
 
@@ -252,6 +254,24 @@ def test_the_state_folder_gives_the_lists_that_lit_a_district_before_the_day(
     )
     assert found.lit == {"tv": {"2900001": MONDAY, "2900002": MONDAY}}  # not 2900003
     assert found.audience == {"tv": {"2900001": MONDAY}}  # a label asks two days, as before
+
+
+@pytest.mark.parametrize(
+    ("source", "read"), [("radio", {"2900002", "2900003"}), *((s, {"2900002"}) for s in SILENT)]
+)
+def test_a_list_whose_silence_says_nothing_never_makes_a_district_read(
+    tmp_path: Path, source: str, read: set[str]
+) -> None:
+    # The list showed 2900003 closed on Monday and is read whole on Tuesday, when it is quiet of
+    # it. A state's own list says nothing by that: the boards must not take the district as open.
+    found = state_of(
+        tmp_path,
+        listing(MONDAY, "290000200003", "tv"),
+        listing(MONDAY, "290000300001", source),
+    )
+    morning = replace(found, slots=morning_of({"tv": [WHOLE], source: [WHOLE]}).slots)
+    assert reads_of(morning, past={}) == read
+    assert (source in morning_reads.remember({}, morning)) is ("2900003" in read)
 
 
 @pytest.mark.parametrize("before", [False, True])
