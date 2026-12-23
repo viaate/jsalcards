@@ -342,12 +342,16 @@ def test_exact_rows_of_lists_first_read_in_round_two() -> None:
         "All schools in Marion County",
         "As of Jan 28, 11:08am: All schools in Marion County will be non-traditional learning"
         " on Thu. Jan. 29, 2026 due to Weather.",
-        "Wed, 28 Jan 2026 11:08:31 -0500",
+        "2026-01-28T11:08:31-05:00",
     )
     assert wv.rows[0].extra == {
         "link": "https://wveis.k12.wv.us/closings/county.php?id=47",
         "guid": "11677-1769616511",
+        "pub_date": "Wed, 28 Jan 2026 11:08:31 -0500",
+        "updated_scope": "row",
+        "closure_date": "2026-01-29",
     }
+    assert {row.extra["closure_date"] for row in wv.rows} == {"2026-01-29"}
     nj = read("townsquare/wkxw-20251227.html", "townsquare")
     assert [(r.name, r.status, r.updated_text) for r in nj.rows] == [
         (
@@ -454,13 +458,13 @@ def test_exact_rows_of_lists_first_read_in_round_two_e() -> None:
     )
     assert rows("wveis/statewide-page-20250105.html", "wveis")[0] == (
         "Berkeley",
-        "Closings: All; Delays: None; Dismissals: None; Non-traditional: None; Bus info: None",
-        "Jan 5, 2:23pm",
+        "Closed on Monday, January 6, 2025",
+        "2025-01-05 14:23",
     )
     assert rows("wveis/private-page-20260223.html", "wveis")[0] == (
         "Boone: Christian Faith Academy",
-        "Closed: Yes; Delayed: No; Early out: None",
-        "Feb 23, 4:34am",
+        "Closed on Monday, February 23, 2026",
+        "2026-02-23 04:34",
     )
     koam = rows("blox/koam-cgs-20230201.xml", "blox")
     assert (len(koam), koam[0]) == (

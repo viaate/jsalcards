@@ -572,9 +572,14 @@ def test_state_feeds() -> None:
     assert (posting.name, posting.status, posting.updated_text) == (
         "All schools in Synthetic County",
         "As of Jan 6, 5:00am: Closed.",
-        "Mon, 06 Jan 2025 05:00:00 -0500",
+        "2025-01-06T05:00:00-05:00",
     )
-    assert posting.extra == {"link": "https://example.invalid/county.php?id=1", "guid": "7-1"}
+    assert posting.extra == {
+        "link": "https://example.invalid/county.php?id=1",
+        "guid": "7-1",
+        "pub_date": "Mon, 06 Jan 2025 05:00:00 -0500",
+        "updated_scope": "row",
+    }  # its sentence names no day, so there is no closure_date
     with pytest.raises(ShapeError, match="without a title or description"):
         wveis.parse(
             rss.replace(b"<description><![CDATA[As of Jan 6, 5:00am: Closed.]]></description>", b"")
@@ -938,6 +943,120 @@ def test_eventdelay_list_mode_refuses_unseen_markup() -> None:
         )
     with pytest.raises(ShapeError, match=r"neither|something other"):
         eventdelay.parse(body.replace(b"There are no closings to display", b"Nothing to display"))
+
+
+def _wv_feed(sentence: str, posted: str = "Mon, 11 Jan 2027 18:02:31 -0500") -> bytes:
+    return (
+        '<?xml version="1.0"?><rss><channel><item><title>All schools in Synthetic County</title>'
+        f"<description><![CDATA[As of Jan 11, 6:02pm: {sentence}]]></description>"
+        f"<pubDate>{posted}</pubDate></item></channel></rss>"
+    ).encode()
+
+
+@pytest.mark.parametrize(
+    ("sentence", "day"),
+    [
+        ("All schools will be closed on Tue. Jan. 12, 2027 due to snow.", "2027-01-12"),
+        ("All schools will be on a 2-hour delay on Tuesday January 12, 2027.", "2027-01-12"),
+        ("Closed on Tue. Jan. 12, 2027, Code A. Also on Tue. Jan. 12, 2027.", "2027-01-12"),
+        ("Closed on Tue. Jan. 12, 2027 and on Wed. Jan. 13, 2027.", None),
+        ("Closed on Tue. Jan. 12, 2027 and on Tue. Jan. 13, 2027.", None),
+        ("Closed on Mon. Jan. 12, 2027.", None),  # that day is a Tuesday
+        ("Closed on Tue. Feb. 30, 2027.", None),
+        ("Closed Tuesday.", None),
+    ],
+)
+def test_a_west_virginia_posting_is_for_the_one_day_its_sentence_names(
+    sentence: str, day: str | None
+) -> None:
+    (posting,) = wveis.parse(_wv_feed(sentence)).rows
+    assert posting.extra.get("closure_date") == day
+    assert posting.status == f"As of Jan 11, 6:02pm: {sentence}"
+
+
+@pytest.mark.parametrize("posted", ["", "yesterday", "Mon, 11 Jan 2027 18:02:31 -0000"])
+def test_a_west_virginia_posting_with_no_time_of_its_own_says_none(posted: str) -> None:
+    (posting,) = wveis.parse(_wv_feed("Closed on Tue. Jan. 12, 2027.", posted)).rows
+    assert "updated_scope" not in posting.extra
+    assert posting.updated_text == (posted or None)
+
+
+def _wv_page(
+    cells: str, line: str = "For tomorrow, Tuesday January 12, 2027 - as of Jan 11, 6:05pm"
+) -> bytes:
+    heads = "".join(
+        f"<th>{head}</th>" for head in ("School", "Closed", "Delayed", "Early out", "Last update")
+    )
+    row = "".join(f"<td>{cell}</td>" for cell in ("Alder: Synthetic", *cells.split("|")))
+    return (
+        f'<div id="page-content"><table class="closings-table"><caption>{line}</caption>'
+        f"<tr>{heads}</tr><tr>{row}</tr></table></div>"
+    ).encode()
+
+
+TUESDAY = "on Tuesday, January 12, 2027"
+
+
+@pytest.mark.parametrize(
+    ("cells", "status"),
+    [
+        ("Yes|No|None", f"Closed {TUESDAY}"),
+        ("No|Yes|None", f"Delayed {TUESDAY}"),
+        ("No|No|Yes", f"Early dismissal {TUESDAY}"),
+        ("No|No|None", wveis.NO_PLAIN_STATUS),
+        ("Yes|Yes|None", wveis.NO_PLAIN_STATUS),
+        ("Some|No|None", wveis.NO_PLAIN_STATUS),
+        ("Yes|Some|None", wveis.NO_PLAIN_STATUS),
+        ("No|2 hours|None", wveis.NO_PLAIN_STATUS),
+    ],
+)
+def test_a_west_virginia_page_gives_the_one_status_that_is_for_all(cells: str, status: str) -> None:
+    (row,) = wveis.parse(_wv_page(f"{cells}|Jan 11, 6:02pm")).rows
+    assert row.status == status
+    shown = cells.split("|")
+    assert row.extra["columns"] == f"Closed: {shown[0]}; Delayed: {shown[1]}; Early out: {shown[2]}"
+    assert (row.extra["closure_date"], row.extra["updated_scope"]) == ("2027-01-12", "row")
+    assert (row.updated_text, row.extra["last_update"]) == ("2027-01-11 18:02", "Jan 11, 6:02pm")
+
+
+def test_a_west_virginia_page_column_this_reader_does_not_know_gives_no_status() -> None:
+    page = _wv_page("Yes|No|None|Jan 11, 6:02pm")
+    (known,) = wveis.parse(page.replace(b"Early out", b"Bus info")).rows
+    assert known.status == f"Closed {TUESDAY}"
+    page = page.replace(b"Early out", b"Reopened").replace(b"<td>None</td>", b"<td>Yes</td>")
+    assert wveis.parse(page).rows[0].status == wveis.NO_PLAIN_STATUS
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "For tomorrow - as of Jan 11, 6:05pm",
+        "For tomorrow, Monday January 12, 2027 - as of Jan 11, 6:05pm",
+        "For tomorrow, Tuesday January 12 - as of Jan 11, 6:05pm",
+    ],
+)
+def test_a_west_virginia_page_that_names_no_day_dates_no_row(line: str) -> None:
+    (row,) = wveis.parse(_wv_page("Yes|No|None|Jan 11, 6:02pm", line)).rows
+    assert row.status == "Closed"
+    assert not {"closure_date", "updated_scope"} & set(row.extra)
+    assert row.updated_text == "Jan 11, 6:02pm"
+
+
+@pytest.mark.parametrize(
+    ("shown", "day", "read"),
+    [
+        ("Dec 31, 6:02pm", "Friday January 1, 2027", "2026-12-31 18:02"),
+        ("Jan 1, 4:02am", "Friday January 1, 2027", "2027-01-01 04:02"),
+        ("Just now", "Friday January 1, 2027", None),
+        ("Feb 30, 6:02pm", "Friday January 1, 2027", None),
+    ],
+)
+def test_a_west_virginia_page_dates_a_rows_last_update_with_its_year(
+    shown: str, day: str, read: str | None
+) -> None:
+    (row,) = wveis.parse(_wv_page(f"Yes|No|None|{shown}", f"For today, {day} - as of x")).rows
+    assert row.updated_text == (read or shown)
+    assert row.extra.get("updated_scope") == (None if read is None else "row")
 
 
 def test_blox_files_and_pages() -> None:

@@ -157,8 +157,11 @@ class Lists:
         self._note(TV, outcome, now)
 
     def _note(self, source: str, outcome: Outcome, now: datetime) -> None:
+        """After a read, as a pass does: its time, and every row's derivation kept (a row gone
+        before it was ever derived says nothing)."""
         if outcome in {Outcome.OK, Outcome.EMPTY, Outcome.NOT_MODIFIED}:
             self.good[source] = now
+        self.world.resolve()
 
     def warm(self, when: str, bodies: Mapping[str, bytes]) -> None:
         """Four days of reads before ``when``, every source with nothing for the days to come."""

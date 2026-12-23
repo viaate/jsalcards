@@ -677,6 +677,23 @@ successor, so one run follows the other all day (about 5 a day), like `predict.y
     the matcher's parts do not): the first run on it refuses the carry once (`carry: none (key)`)
     and reads every stored derivation again, as the plain details did above. It lands on a day the
     public closings file holds few rows, or with another change that moves it too.
+- **West Virginia's lists** (`wveis-statewide`, the public schools' feed; `wveis-private` and
+  `wveis-charter`, two pages) light since Dec 23, 2026. Until then every row was held
+  (`board_date`), as the rule looked for the day in a field the feed does not have:
+  - In the feed the day is in each posting's own sentence ("All schools in ... County will be
+    closed on Thu. Jan. 29, 2026"), and each has its own time. A sentence that names no date, two,
+    or a date of another weekday lights nothing.
+  - A page says its day once, over its table, and each row's status in columns of "Yes" and "No"
+    ("All" and "None"). The adapter gives the status reader the one column that says yes. Read as
+    words, "Closed: Yes; Delayed: No" is a denial, and it took a TV list's closing for the same
+    school away. A row of which two columns say yes, or one says "Some", or a cell this code does
+    not know says nothing.
+  - The lists hold one day's announcements at a time (six filled captures, January 2025 to
+    February 2026: none of a day that was over). A row gone while the list still has others of its
+    day was taken back and goes dark at that read (`DAY_LISTS` in `snowlight/live/provenance.py`).
+    One gone with its whole day stays to the end of that day, as a TV list's does: the list has
+    moved on to the next day, or was cleared.
+  - Whether every county posts there is not known, so its silence is no word (`SILENT_LISTS`).
 - **Commits.** Each upload's commit message is `live <prefix> pass <start> run <id> sweep <s>
   due <n> good <n> lit <n> state <bytes>`: counts only, the public record the soak report reads.
   A message names its own commit only: any other write of a live-read process (an alerts file,

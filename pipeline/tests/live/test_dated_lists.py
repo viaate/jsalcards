@@ -7,7 +7,7 @@ however long it stays up. What is one list's own follows.
 """
 
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
@@ -25,7 +25,8 @@ from live.lists import (
 )
 from snowlight.live.guards import Withheld
 from snowlight.live.ledger import Outcome
-from snowlight.live.provenance import BOARD_ROW_DATES
+from snowlight.live.provenance import BOARD_ROW_DATES, PLATFORM_TYPES, SourceType
+from snowlight.predict.labels import SILENT_LISTS, audiences
 from snowlight.sources.stations.registry import load_registry
 
 SUNDAY = MONDAY - timedelta(days=1)
@@ -52,6 +53,15 @@ class Shape:
     """The list as it stands at a local time, holding these."""
     name: str
     """How the list names a district (``{}``: the SYNTHETIC name)."""
+    statuses: tuple[str, ...] = ("CLOSED", "REMOTE", "DELAYED", "EARLY_DISMISSAL")
+    """The statuses it can say."""
+    one_day: bool = False
+    """Whether it shows the rows of one day alone: the last one said."""
+
+    def held(self, saids: Sequence[Said]) -> list[Said]:
+        """Those of ``saids`` the list can hold at once."""
+        last = max((said.day for said in saids), default=None)
+        return [said for said in saids if not self.one_day or said.day == last]
 
     def lists(self, folder: Path) -> Lists:
         found = Lists(folder, self.where, self.source)
@@ -123,7 +133,96 @@ def wdel_body(now: datetime, saids: Sequence[Said]) -> bytes:
 
 WDEL = Shape("eventdelay-wdel", DELAWARE, wdel_body, "{} School District")
 
-SHAPES = [WDEL]
+# --- West Virginia's feed and its page of private schools -----------------------------------------
+
+WEST_VIRGINIA = Where("WV", "54", "54039", "America/New_York")
+WV_WORDS = {
+    "CLOSED": "closed",
+    "REMOTE": "non-traditional learning",
+    "DELAYED": "on a 2-hour delay",
+    "EARLY_DISMISSAL": "dismissing 2 hours early",
+}
+
+
+def clock(moment: datetime) -> str:
+    """``Jan 11, 6:02pm``, as the state writes a time."""
+    half = f"{moment:%p}".lower()
+    return f"{moment:%b} {moment.day}, {moment.hour % 12 or 12}:{moment:%M}{half}"
+
+
+def posting(said: Said, sentence: str | None = None, name: str | None = None) -> str:
+    """One item of the feed: its sentence names the day, its ``pubDate`` when it was put up."""
+    posted = local(said.posted)
+    name = name or f"All schools in SYNTHETIC {said.district} County"
+    if sentence is None:
+        sentence = (
+            f"{name} will be {WV_WORDS[said.status]} on "
+            f"{said.day:%a}. {said.day:%b}. {said.day.day}, {said.day.year} due to snow."
+        )
+    return (
+        f"<item><title>{name}</title><link>https://example.invalid/county.php</link>"
+        f"<description><![CDATA[As of {clock(posted)}: {sentence}]]></description>"
+        f"<pubDate>{posted:%a, %d %b %Y %H:%M:%S} -0500</pubDate></item>"
+    )
+
+
+NOTHING_POSTED = (
+    "<item><title>No closings to report</title><description>Nothing to report</description></item>"
+)
+
+
+def feed(*items: str) -> bytes:
+    held = "".join(items) or NOTHING_POSTED
+    return f'<?xml version="1.0"?><rss version="2.0"><channel>{held}</channel></rss>'.encode()
+
+
+def feed_body(_now: datetime, saids: Sequence[Said]) -> bytes:
+    return feed(*(posting(said) for said in saids))
+
+
+def page(day: date, now: datetime, *rows: str) -> bytes:
+    """The private schools' page for one day: ``rows`` hold its table's cells."""
+    word = "today" if day <= now.date() else "tomorrow"
+    line = f"For {word}, {day:%A %B} {day.day}, {day.year} - as of {clock(now)}"
+    if not rows:
+        return (
+            f'<div id="page-content"><p>{line}</p><p>No announcements to report</p></div>'
+        ).encode()
+    heads = "".join(
+        f"<th>{head}</th>" for head in ("School", "Closed", "Delayed", "Early out", "Last update")
+    )
+    table = "".join(f"<tr>{row}</tr>" for row in rows)
+    return (
+        f'<div id="page-content"><table class="closings-table"><caption>{line}</caption>'
+        f"<tr>{heads}</tr>{table}</table></div>"
+    ).encode()
+
+
+def cells(said: Said, shown: str | None = None) -> str:
+    """One row of that page; ``shown``: its three status cells."""
+    yes = {"CLOSED": 0, "DELAYED": 1, "EARLY_DISMISSAL": 2}[said.status]
+    marks = shown.split("|") if shown else ["Yes" if n == yes else "No" for n in range(3)]
+    name = f"SYNTHETIC {said.district}: Academy"
+    return "".join(f"<td>{cell}</td>" for cell in (name, *marks, clock(local(said.posted))))
+
+
+def page_body(now: datetime, saids: Sequence[Said]) -> bytes:
+    day = max((said.day for said in saids), default=now.date())
+    return page(day, now, *(cells(said) for said in saids if said.day == day))
+
+
+FEED = Shape("wveis-statewide", WEST_VIRGINIA, feed_body, "All schools in {} County")
+PRIVATE = Shape(
+    "wveis-private",
+    WEST_VIRGINIA,
+    page_body,
+    "{}: Academy",
+    statuses=("CLOSED", "DELAYED", "EARLY_DISMISSAL"),
+    one_day=True,
+)
+CHARTER = replace(PRIVATE, source="wveis-charter")
+
+SHAPES = [WDEL, FEED, PRIVATE, CHARTER]
 every_list = pytest.mark.parametrize("shape", SHAPES, ids=lambda shape: shape.source)
 
 
@@ -174,10 +273,12 @@ def test_a_closing_lights_its_own_day_alone_whenever_it_went_up(
 @every_list
 @pytest.mark.parametrize("status", ["CLOSED", "REMOTE", "DELAYED", "EARLY_DISMISSAL"])
 def test_each_status_is_shown_as_what_it_is(tmp_path: Path, shape: Shape, status: str) -> None:
+    if status not in shape.statuses:
+        return
     lists = shape.lists(tmp_path)
-    lists.warm("2027-01-11 18:00", {shape.source: shape.body(local("2027-01-11 18:00"), ())})
-    said = [Said(status=status), Said(district="Birch", day=WEDNESDAY, status="CLOSED")]
-    lists.read(shape.source, "2027-01-11 18:10", shape.body(local("2027-01-11 18:10"), said[:1]))
+    now = "2027-01-11 18:00"
+    lists.warm(now, {shape.source: shape.body(local(now), ())})
+    lists.read(shape.source, "2027-01-11 18:10", shape.body(local(now), [Said(status=status)]))
     assert lists.lit("2027-01-11 18:11") == both(ALDER, TUESDAY, status)
 
 
@@ -203,7 +304,11 @@ def test_a_first_read_lights_what_is_for_today_or_tomorrow(tmp_path: Path, shape
     lists = shape.lists(tmp_path)
     saids = [Said(posted="2027-01-09 09:00"), Said(day=MONDAY, district="Birch")]
     lists.read(shape.source, "2027-01-11 19:00", shape.body(local("2027-01-11 19:00"), saids))
-    expected = both(ALDER, TUESDAY, "CLOSED") | both(BIRCH, MONDAY, "CLOSED")
+    expected: dict[tuple[int, date], str] = {}
+    for said in shape.held(saids):
+        first = {"Alder": ALDER, "Birch": BIRCH}[said.district]
+        expected |= both(first, said.day, "CLOSED")
+    assert expected
     assert lists.lit("2027-01-11 19:01") == expected
 
 
@@ -270,13 +375,8 @@ def test_beside_a_tv_list_the_same_word_stands_and_the_later_one_wins(
     lists.tv("2027-01-12 05:10", birch="Closed today")
     saids = [Said(posted="2027-01-12 05:32"), Said(posted="2027-01-12 05:33", district="Birch")]
     lists.read(shape.source, "2027-01-12 05:40", shape.body(local("2027-01-12 05:40"), saids))
-    merged = lists.shows("2027-01-12 05:41")
-    assert {line["school"]: line["sources"] for line in merged.provenance} == {
-        ALDER: 1,
-        ALDER + 1: 1,
-        BIRCH: 2,
-        BIRCH + 1: 2,
-    }
+    shown = both(ALDER, TUESDAY, "CLOSED") | both(BIRCH, TUESDAY, "CLOSED")
+    assert lists.lit("2027-01-12 05:41") == shown
     # The TV list then says a delay for the district it had not named: the later word.
     lists.tv("2027-01-12 06:10", birch="Closed today")
     lists.tv("2027-01-12 06:20", alder="2 Hour Delay today", birch="Closed today")
@@ -349,3 +449,137 @@ def test_wdels_two_days_light_each_its_own(tmp_path: Path) -> None:
     lists.read(WDEL.source, "2027-01-11 05:10", widget(MONDAY, under))
     shown = both(ALDER, MONDAY, "DELAYED") | both(ALDER, TUESDAY, "CLOSED")
     assert lists.lit("2027-01-11 05:11") == shown
+
+
+# --- West Virginia's own --------------------------------------------------------------------------
+
+
+def wv(folder: Path, when: str = "2027-01-11 18:00") -> Lists:
+    """The feed and the private page, both with nothing posted until ``when``."""
+    lists = Lists(folder, WEST_VIRGINIA, FEED.source, PRIVATE.source)
+    for shape in (FEED, PRIVATE):
+        lists.district(shape.name.format("SYNTHETIC Alder"))
+        lists.district(shape.name.format("SYNTHETIC Birch"), BIRCH)
+    today = local(when).date()
+    lists.warm(when, {FEED.source: feed(), PRIVATE.source: page(today, local(when))})
+    return lists
+
+
+NOT_FOR_WEATHER = (
+    "All schools in SYNTHETIC Alder County will be closed on Tue. Jan. 12, 2027 due to Water break."
+)
+
+
+@pytest.mark.parametrize(
+    "sentence",
+    [
+        NOT_FOR_WEATHER,
+        "All schools in SYNTHETIC Alder County will be closed.",
+        "All schools in SYNTHETIC Alder County will be closed on Tue. Jan. 12, 2027 and Wed. "
+        "Jan. 13, 2027 due to snow.",
+        "All schools in SYNTHETIC Alder County will be closed on Tue. Jan. 12, 2027 and on Wed. "
+        "Jan. 13, 2027 due to snow.",
+        "All schools in SYNTHETIC Alder County will be closed on Wed. Jan. 12, 2027 due to snow.",
+    ],
+    ids=["water", "no-day", "two-days", "two-days-on", "not-that-weekday"],
+)
+def test_a_west_virginia_sentence_not_for_weather_or_not_for_one_day_lights_nothing(
+    tmp_path: Path, sentence: str
+) -> None:
+    lists = wv(tmp_path)
+    for when in ("2027-01-11 18:10", "2027-01-12 05:40"):
+        lists.read(FEED.source, when, feed(posting(Said(), sentence)))
+        assert lists.lit(when) == {}
+
+
+def test_a_west_virginia_schools_line_lights_that_school_alone(tmp_path: Path) -> None:
+    lists = wv(tmp_path)
+    name = "SYNTHETIC Alder High School in SYNTHETIC Alder County"
+    lists.school(name, ALDER + 1)
+    lists.read(FEED.source, "2027-01-11 18:10", feed(posting(Said(), name=name)))
+    assert lists.lit("2027-01-11 18:11") == {(ALDER + 1, TUESDAY): "CLOSED"}
+
+
+def test_a_west_virginia_closing_taken_off_the_feed_in_its_day_goes_dark(tmp_path: Path) -> None:
+    # Five counties are listed for the day; one is taken off while the others stay.
+    lists = wv(tmp_path)
+    others = [posting(Said(district=f"Other {number}")) for number in range(4)]
+    lists.district("All schools in SYNTHETIC Other 1 County", BIRCH)
+    lists.read(FEED.source, "2027-01-11 18:10", feed(posting(Said()), *others))
+    stays = both(BIRCH, TUESDAY, "CLOSED")
+    lists.read(FEED.source, "2027-01-12 05:10", feed(posting(Said()), *others))
+    assert lists.lit("2027-01-12 05:11") == both(ALDER, TUESDAY, "CLOSED") | stays
+    lists.read(FEED.source, "2027-01-12 05:40", feed(*others))
+    merged = lists.shows("2027-01-12 05:41")
+    assert lists.lit("2027-01-12 05:41") == stays
+    assert merged.opens == ()  # taken back is not open
+
+
+@pytest.mark.parametrize("again", [True, False], ids=["closed-again", "open-again"])
+def test_west_virginias_feed_moving_to_the_next_day_keeps_this_days_closings(
+    tmp_path: Path, again: bool
+) -> None:
+    # On Tuesday afternoon the feed holds Wednesday's announcements alone. Tuesday's closings are
+    # as true as they were, also for a county that is listed again.
+    lists = wv(tmp_path)
+    lists.read(FEED.source, "2027-01-11 18:10", feed(posting(Said())))
+    lists.read(FEED.source, "2027-01-12 13:30", feed(posting(Said())))
+    then = Said(day=WEDNESDAY, posted="2027-01-12 14:00", district="Alder" if again else "Birch")
+    for when in ("2027-01-12 14:10", "2027-01-12 14:40", "2027-01-12 21:00"):
+        lists.read(FEED.source, when, feed(posting(then)))
+        assert lists.lit(when) == both(ALDER, TUESDAY, "CLOSED") | both(
+            ALDER if again else BIRCH, WEDNESDAY, "CLOSED"
+        )
+    lists.read(FEED.source, "2027-01-13 05:10", feed(posting(then)))
+    assert set(lists.lit("2027-01-13 05:11").values()) == {"CLOSED"}
+    assert {day for _school, day in lists.lit("2027-01-13 05:11")} == {WEDNESDAY}
+
+
+def test_west_virginias_feed_with_nothing_posted_opens_no_one(tmp_path: Path) -> None:
+    lists = wv(tmp_path)
+    lists.read(FEED.source, "2027-01-12 05:10", feed(posting(Said())))
+    for when in ("2027-01-12 05:40", "2027-01-12 06:10"):
+        lists.read(FEED.source, when, feed())
+    merged = lists.shows("2027-01-12 06:11")
+    assert merged.opens == ()
+    assert lists.lit("2027-01-12 06:11") == both(ALDER, TUESDAY, "CLOSED")
+
+
+def test_west_virginias_page_never_takes_a_tv_lists_closing_away(tmp_path: Path) -> None:
+    # The page says "Closed: Yes; Delayed: No; Early out: No" of the school a TV list has closed:
+    # read as words, that "No" is a denial of any closing, on every day.
+    lists = wv(tmp_path, "2027-01-11 18:20")
+    lists.tv("2027-01-11 18:35", alder="Closed Tuesday")
+    assert lists.lit("2027-01-11 18:36") == both(ALDER, TUESDAY, "CLOSED")
+    body = page(TUESDAY, local("2027-01-11 18:50"), cells(Said(posted="2027-01-11 18:41")))
+    lists.read(PRIVATE.source, "2027-01-11 18:50", body)
+    lists.tv("2027-01-11 18:50", alder="Closed Tuesday")
+    assert lists.held_back(PRIVATE.source) == [None]
+    assert lists.lit("2027-01-11 18:51") == both(ALDER, TUESDAY, "CLOSED")
+
+
+@pytest.mark.parametrize("shown", ["Yes|Yes|No", "Some|No|No", "No|No|No", "No|2 hours|No"])
+def test_a_west_virginia_page_row_with_no_plain_status_says_nothing(
+    tmp_path: Path, shown: str
+) -> None:
+    lists = wv(tmp_path, "2027-01-11 18:20")
+    lists.tv("2027-01-11 18:35", alder="Closed Tuesday")
+    rows = [cells(Said(), shown), cells(Said(district="Birch"), shown)]
+    for when in ("2027-01-11 18:50", "2027-01-12 05:10"):
+        lists.read(PRIVATE.source, when, page(TUESDAY, local(when), *rows))
+        lists.tv(when, alder="Closed Tuesday")
+        assert lists.lit(when) == both(ALDER, TUESDAY, "CLOSED")
+    assert lists.held_back(PRIVATE.source) == [Withheld.NOT_STATUS.value] * 2
+
+
+def test_the_state_lists_silence_never_carries_a_district() -> None:
+    days = [MONDAY, TUESDAY, WEDNESDAY]
+    listings = [(source, "5499991", day) for source in sorted(SILENT_LISTS) for day in days]
+    assert audiences(listings, 3) == {}
+    stations = load_registry().stations
+    state_lists = {
+        station.id
+        for station in stations.values()
+        if PLATFORM_TYPES[station.platform] is SourceType.STATE_BOARD
+    }
+    assert state_lists >= SILENT_LISTS

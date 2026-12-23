@@ -70,7 +70,10 @@ is recent). For each school and local day:
    A source whose every good read is its whole list (a state's record,
    :attr:`~snowlight.live.resolve.Resolved.whole`) keeps no vanished row: nothing ages off
    such a list during its day, so a report gone from it was taken back, or cut to some of its
-   district's schools, which then have rows of their own.
+   district's schools, which then have rows of their own. One whose list holds one day's rows
+   at a time (West Virginia's, :attr:`~snowlight.live.resolve.Resolved.day_by_day`) keeps none
+   for a day it still has other rows of; once it has moved to the next day, its rows for this
+   one are kept as a TV list's.
 4. **Until further notice** (F14): a status the reader marks open-ended also covers
    the school days after its first, up to the school's local today and three
    school days in all, while its row is present and its source held.
@@ -315,6 +318,7 @@ def merge(  # noqa: PLR0912, PLR0915 - the steps of the module, in order
     standing: dict[int, list[Item]] = defaultdict(list)
     listings: dict[bytes, list[RowResult]] = defaultdict(list)
     for source in resolved:
+        listed = _listed_days(source)
         for result in source.rows:
             listings[result.row.ident].append(result)
             if result.present and not result.superseded and held.get(source.source_id, False):
@@ -342,7 +346,9 @@ def merge(  # noqa: PLR0912, PLR0915 - the steps of the module, in order
                     withheld[Withheld.STALE_SOURCE.value] += 1
                     if item.verdict == "open":
                         items.append(replace(item, verdict="dissent"))
-                elif not result.present and (rules.vanish_retracts or source.whole):
+                elif not result.present and (
+                    rules.vanish_retracts or source.whole or item.day in listed
+                ):
                     withheld["vanished"] += 1
                 else:
                     items.append(item)
@@ -520,6 +526,15 @@ def merge(  # noqa: PLR0912, PLR0915 - the steps of the module, in order
         fast_vanishes=tuple(vanishes),
         held_vanishes=tuple(kept_vanished),
         counts=dict(sorted(counts.items())),
+    )
+
+
+def _listed_days(source: Resolved) -> frozenset[date]:
+    """The days a list that holds one day's rows at a time still has rows for."""
+    if not source.day_by_day:
+        return frozenset()
+    return frozenset(
+        claim.day for result in source.rows if result.present for claim in result.derived.claims
     )
 
 

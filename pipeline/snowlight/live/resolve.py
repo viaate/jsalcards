@@ -222,6 +222,7 @@ from snowlight.live.ledger import Darkens, Ledger, LedgerRow, SeenRow, Start
 from snowlight.live.provenance import (
     BOARD_ROW_DATES,
     BOARD_TYPES,
+    DAY_LISTS,
     PLATFORM_TYPES,
     WHOLE_LISTS,
     SourceType,
@@ -1025,6 +1026,10 @@ class Resolved:
     whole: bool = False
     """Whether every good read of the source is its whole list
     (:data:`~snowlight.live.provenance.WHOLE_LISTS`): a row gone from it was taken back."""
+    day_by_day: bool = False
+    """Whether its list holds one day's rows at a time
+    (:data:`~snowlight.live.provenance.DAY_LISTS`): a row gone while others of its day are
+    there was taken back."""
 
 
 # --- reading one row ---------------------------------------------------------------------------
@@ -1203,6 +1208,7 @@ class Resolver:
             dict(sorted((name, number) for name, number in counts.items() if number)),
             version=version_now,
             whole=station.platform in WHOLE_LISTS,
+            day_by_day=station.platform in DAY_LISTS,
         )
 
     def _refused(self, station: Station) -> Derived | None:

@@ -98,7 +98,7 @@ BOARD_ROW_DATES: Final[Mapping[str, str]] = {
     "eventdelay": "closure_date",
     "gohsep": "closure_date",
     "scdoe": "closure_date",
-    "wveis": "day",
+    "wveis": "closure_date",
 }
 """For each platform whose rows say which day they are for, the row field that holds it: a row
 lights that day alone, and nothing when the field is empty or its words say another day. It is the
@@ -115,6 +115,13 @@ WHOLE_LISTS: Final = frozenset({"scdoe"})
 """Platforms whose every good read is the whole record of the days it covers, today among them:
 nothing ages off such a list during its day, as rows do off a TV list, so a row gone from it was
 taken back or changed, and lights nothing from then on (:mod:`snowlight.live.merge`)."""
+
+
+DAY_LISTS: Final = frozenset({"wveis"})
+"""Platforms whose list holds the announcements of one day at a time, all of them until it moves
+to the next: a row gone from it while others of its day are still there was taken back, and
+lights nothing from then on. Where its whole day is gone the list has moved on or was cleared,
+which says nothing of it, and it stays through its day as a TV list's row does."""
 
 
 def source_type(platform: str) -> SourceType:

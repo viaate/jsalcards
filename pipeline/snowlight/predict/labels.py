@@ -224,10 +224,13 @@ type Audience = Mapping[str, Mapping[str, date]]
 """Station to each district it carries and the first local day it listed it."""
 
 
-SILENT_LISTS: Final = frozenset({"scdoe-statewide"})
+SILENT_LISTS: Final = frozenset(
+    {"scdoe-statewide", "wveis-charter", "wveis-private", "wveis-statewide"}
+)
 """Lists whose silence says nothing of a district, so they carry none: a district they do not
 name is never open by them. South Carolina's state record: its districts may report up to
-five days after they reopen, and its page says "No report does not mean schools are open"."""
+five days after they reopen, and its page says "No report does not mean schools are open". West
+Virginia's lists: whether every county and school posts there is not known."""
 
 
 def audiences(

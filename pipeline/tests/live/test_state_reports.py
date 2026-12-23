@@ -535,7 +535,8 @@ def test_a_list_cut_short_is_no_read() -> None:
 
 
 def test_the_lists_silence_never_carries_a_district() -> None:
-    (silent,) = SILENT_LISTS
+    silent = "scdoe-statewide"
+    assert silent in SILENT_LISTS
     days = [at(f"2027-01-{day} 12:00").date() for day in (11, 12, 13)]
     listings = [(source, "4500001", day) for source in (silent, TV) for day in days]
     assert audiences(listings, 3) == {TV: {"4500001": days[0]}}
