@@ -1884,6 +1884,10 @@ run at once, since the app alone would meet them too: a key this Mac does not le
 locked phone. Where Xcode could not use its Apple Account, or the Mac did not get through to Apple, it says
 that Apple was not asked: that is no answer on the widget, and the proof is still open. Its last lines say
 which form is on the phone: "the app is on the iPhone WITH the widget" or "WITHOUT the widget", and why.
+A phone can also take that form and then not start it. For a developer it does not trust yet and for an app
+group it refuses iOS has one sentence, so the script cannot tell which: it says which form is on the phone and
+until when, what to tap or where the log is, and that, should the app still not open, a run with `--no-widget`
+puts the app alone on the phone. It ends with 3, as wherever the app is on the phone and was not seen to start.
 The extension takes a second of the 10 identifiers a free account can make in a week,
 `<phone app id>.widget`, the same every time.
 

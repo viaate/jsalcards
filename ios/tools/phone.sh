@@ -29,13 +29,15 @@
 # The app goes on the phone in one of two forms: with the proof of a widget in it, an extension that
 # shows the app's name and an app group (project-widget.yml, Widget/), or alone (project.yml). The one
 # with it is tried first. Where it does not build, does not sign or does not install, the app alone is
-# built and installed as if the other had never been: nothing of the widget's can keep the app off the
-# phone. One line at the end says which of the two is on it.
+# built and installed as if the other had never been. One the phone takes and then does not start is for the
+# owner to judge, since iOS gives a developer not trusted yet and an app group it refuses the same words: the
+# last line then says to run this again with --no-widget. Once the app is on the phone, whatever happens
+# after, a line says which of the two is on it and until when.
 #
 # Exit status: 0 the app is on the phone and started (or, with --check, --open, --dry-run and
 # --prove-include, all went as said); 1 stopped, with the sentence that says what to do; 2 an
-# option it does not know; 3 the app is on the phone but did not start, with what the owner
-# taps.
+# option it does not know; 3 the app is on the phone but did not start (or, with --geometry, was not
+# heard), with what the owner taps or what to run next.
 #
 # It prints no team id, phone id, phone name, person's name or email, nor the separate
 # identifier (it confirms a team id): the commands it shows carry <team>, <phone> and <phone
@@ -147,10 +149,14 @@ trap 'exit 143' TERM
 
 say() { printf 'phone: %s\n' "$*"; }
 
+# How a stop ends: 1, or 3 once the app is on the phone; and what is said after its sentence, where the form
+# with the widget is on the phone and did not start (on_phone).
+STOPS=1
+AFTER=""
 # stop <one plain sentence>: what the owner (or the lead) does next. Nothing after it runs.
 stop() {
-  printf '\nphone: stopped. %s\n' "$1"
-  exit 1
+  printf '\nphone: stopped. %s%s\n' "$1" "$AFTER"
+  exit "$STOPS"
 }
 
 # What the owner taps or clicks, said the same wherever the cause shows.
@@ -923,8 +929,10 @@ with_widget() {
   fi
 }
 
-# FORM: which of the two forms is on the phone, the one plain line that says so.
+# FORM: which of the two forms is on the phone, the one plain line that says so; WITH: 1 where it is the one
+# with the widget.
 FORM=""
+WITH=0
 # OLD_PROFILE: empty, or, where Xcode got no new profile and the app was built with the one it had, why
 # and what to do about it, which the ending says last.
 OLD_PROFILE=""
@@ -958,10 +966,12 @@ build_install() {
   if [ "$WIDGET" = 1 ]; then
     if with_widget; then
       INSTALLED=1
+      WITH=1
       FORM="the app is on the iPhone WITH the widget: Apple signed it and its app group. It shows the name Snowlight and nothing else: hold the Lock Screen, tap Customize, tap under the clock and choose Snowlight."
       if [ "$DRY" = 0 ]; then return 0; fi
       note "had that form not been built, signed or installed, the app alone would be, as follows"
       INSTALLED=0
+      WITH=0
     else
       say "the widget is left out: $(hide "$WHY"). Building the app alone."
       FORM="the app is on the iPhone WITHOUT the widget: $(hide "$WHY"). The app itself is the same."
@@ -1022,21 +1032,30 @@ ending() {
   say "each run asks Xcode for a new profile, for 7 days from then: before that day, plug the phone in, unlock it and run this again."
 }
 
+# on_phone: the app is on the phone and was not seen to run: which form of it and until when is said now, and
+# from here every end is 3. Where that form has the widget, the widget may be why: no phone has tried it yet.
+on_phone() {
+  STOPS=3
+  if [ "$WITH" = 1 ]; then
+    AFTER=" If the app still does not open, run this again with --no-widget: that puts the app alone on the phone."
+  fi
+  ending
+}
+
 # not_started <log>: the app is on the phone and did not start. Where the cause is the
 # owner's to fix on the phone (it was locked, or its developer is not trusted yet), says what
-# to tap and ends with 3; any other cause is explained as a failure.
+# to tap; any other cause is explained as a failure is. Both end with 3.
 not_started() {
   local sentence=""
   if grep -qiE "$LOCKED_WORDS" "$1"; then
     sentence="Unlock the iPhone and tap the Snowlight icon."
   elif grep -qiE "$UNTRUSTED_WORDS" "$1"; then
     sentence="$TRUST_DEVELOPER, then tap the Snowlight icon."
-  else
-    explain "$1"
   fi
-  ending
-  printf '\nphone: installed, not started. %s Opening it once also moves the reminder to the day of this install, if you set one in Settings.\n' "$sentence"
-  exit 3
+  on_phone
+  if [ -z "$sentence" ]; then explain "$1"; fi
+  printf '\nphone: installed, not started. %s Opening it once also moves the reminder to the day of this install, if you set one in Settings.%s\n' "$sentence" "$AFTER"
+  exit "$STOPS"
 }
 
 # --- The modes ---------------------------------------------------------------------------------
@@ -1081,6 +1100,7 @@ geometry_mode() {
   CONSOLE_PID=""
   if ! grep -q 'tour: geometry:' "$log"; then
     if grep -qiE "$LOCKED_WORDS|$UNTRUSTED_WORDS" "$log"; then not_started "$log"; fi
+    on_phone
     echo "phone: the app wrote no geometry line in 30 seconds. The lines that say error:"
     grep -iE 'error|failed' "$log" | tail -25 | redact || true
     stop "Read the whole log on the Mac, $log, then ask the lead."

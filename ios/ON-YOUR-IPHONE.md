@@ -26,7 +26,8 @@ free one you already have. Nothing to buy, nothing to sign up for.
    unlock it, swipe up, tap Enable and enter the passcode. (If Developer Mode is not there, do
    step 3 again: it only shows once the phone is paired.)
 5. **Tell the lead it is ready**, and leave the phone plugged in and unlocked. The lead runs
-   the script on the Mac. The first time takes about ten minutes; later times a few.
+   the script on the Mac. The first time takes about ten minutes; later times a few. The first
+   run that tries the small test widget ("Good to know" below) can take about twenty.
 
 If something is missing, the script stops and says in one sentence what to tap or click.
 Do that, then tell the lead to run it again.
@@ -60,7 +61,9 @@ moved. The same line says why and what to do. Most often you sign in to Xcode ag
 
 - The script first tries the app with a small test: a Lock Screen widget that only says Snowlight.
   If Apple does not sign it for a free account, the script puts the app on the phone without it.
-  Either way the app is the same, and the script says which of the two happened.
+  Either way the app is the same, and the script says which of the two happened. If the app with the
+  test widget does not open even after you tapped Trust, tell the lead: a run without the widget puts
+  the app alone on the phone.
 - Apple lets a free Apple Account keep at most three apps like this on one phone at a time,
   and make at most 10 new app identifiers a week. Snowlight uses one, and the test widget one more,
   the same ones every time.
