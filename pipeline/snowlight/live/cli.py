@@ -96,6 +96,7 @@ from snowlight.live.edition import (
     own_edition,
 )
 from snowlight.live.guards import Refusal, Rules
+from snowlight.live.health import ListHealth, polled_lists
 from snowlight.live.ingest import Ingest, SourceRead
 from snowlight.live.merge import AdminStatus, with_overrides
 from snowlight.live.morning import READ_BAND, MorningDay, MorningLog
@@ -1104,6 +1105,8 @@ class Runner:
     store: Any = None
     """The state store pushed in idle time (``None``: no push, as in overrides-only)."""
     alerts: ReaderAlerts | None = None
+    lists: ListHealth | None = field(default=None, init=False)
+    """The polled lists' alerts (``None``: none, as in a run that reads no source)."""
     state: _Loop = field(init=False)
     last_pulse: datetime | None = field(default=None, init=False)
     holds: "HoldsSink | None" = field(default=None, init=False)
@@ -1313,7 +1316,7 @@ class Runner:
         health = _read_health(self.args.internal)
         resolve = health.get("resolve") if isinstance(health.get("resolve"), dict) else {}
         share = health.get("healthy_share")
-        self.alerts.sources(self.loaders.clock(), self.ingest.last_outcomes, self.step())
+        self.list_health()
         self.alerts.after_pass(
             self.loaders.clock(),
             published=report.exit is Exit.OK and not report.refusals,
@@ -1326,6 +1329,20 @@ class Runner:
                 str(k): int(v) for k, v in dict(resolve or {}).items() if isinstance(v, int)
             },
         )
+
+    def list_health(self) -> None:
+        """The ``platform`` alerts and the ``source`` digest, from the ledger and the cadence
+        after the pass (:mod:`snowlight.live.health`). It never raises: an alert's judgment
+        never ends the loop."""
+        registry = getattr(self.parts.reads, "registry", None)
+        cadence = getattr(self.parts.reads, "cadence", None)
+        if self.lists is None or registry is None or cadence is None:
+            return
+        try:
+            lists = polled_lists(registry, self.ingest.ledger.sources(), cadence.clocks)
+            self.lists.after_pass(self.loaders.clock(), lists)
+        except Exception as error:
+            LOG.error("list health: %s", type(error).__name__)
 
     def check_abandoned(self) -> None:
         left = abandoned_threads(self.parts)
@@ -1679,6 +1696,8 @@ def run_loop(args: argparse.Namespace, loaders: Loaders | None = None) -> int:
     keeper = store if hasattr(store, "keep") else None if store is None else _LocalKeep(store)
     runner = runner_type(args, config, env, parts, loaders, keeper, alerts)
     runner.holds = sink
+    if alerts is not None and not args.overrides_only:
+        runner.lists = ListHealth(alerts.book)
     if isinstance(store, D1StateStore) and not args.overrides_only:
         runner.shipper = MorningShipper(store)
         runner.sources = sources_shipper(store, parts.ingest)

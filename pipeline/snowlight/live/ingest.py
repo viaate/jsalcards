@@ -294,9 +294,6 @@ class Ingest:
     """This run's id, for the upload's commit message."""
     state_bytes: int = 0
     """The packed state's size at the last push, for the commit message."""
-    last_outcomes: dict[str, tuple[bool, bool]] = field(default_factory=dict)
-    """Each source read in the last pass: whether it erred, and whether it was in a reading
-    window or an alert (the ``source`` alert's digest)."""
     carried: dict[str, Carried] = field(default_factory=dict)
     """The sources the run before held at its last pass and this process has not read (a
     good read, or a read the ledger could not take, ends it), each with the ``last_good_at``
@@ -789,17 +786,6 @@ class Ingest:
         LOG.error("overrides: %s", type(error).__name__)
         return self.publisher.refuse_pass((Refusal.OVERRIDES.value,), now)
 
-    def source_outcomes(
-        self, reads: Sequence[SourceRead], now: datetime
-    ) -> dict[str, tuple[bool, bool]]:
-        """Each source read: whether it erred, and whether it was in a window or an alert."""
-        found: dict[str, tuple[bool, bool]] = {}
-        for read in reads:
-            station = self.stations.get(read.source_id)
-            boosted = station is not None and self.boosted(station, now)
-            found[read.source_id] = (read.outcome is ReadOutcome.ERROR, boosted)
-        return found
-
     def overrides_pass(self, now: datetime, *, always: bool = False) -> PassReport:
         """A pass of an overrides-only run (the state could not be pulled): no list is read,
         and the admin's statuses are published alone, as a blank skips health and the spike
@@ -847,7 +833,6 @@ class Ingest:
         ``always``: upload even when nothing changed (a grid pass, ``live once``)."""
         now = max([now, *(read.fetched_at for read in reads)])
         outcomes = self.observe(reads, at=started)
-        self.last_outcomes = self.source_outcomes(reads, now)
         states = self.ledger.sources()  # once a pass: the reads are in, nothing below moves them
         self.note_boost(now, now if started is None else started, states)
         resolved = self.resolve(states)

@@ -3,10 +3,13 @@
 **Kinds** (:class:`Kind`): ``gate`` (2 refused passes in a row; clears when a pass
 publishes), ``health`` (healthy share under 60% for 3 passes in a row; clears after 2 passes
 at 60% or more),
-``source`` (a daily digest of the sources erroring 3 hours or more inside their windows that
-were not erroring in the 24 hours before), ``breaker`` (the breaker or the spike hold fired;
-clears after 2 clean passes), ``edition`` (a mismatch, a blank, an unreadable deployment, or
-code ahead of the deploy for 15 minutes; clears when the handshake is good), ``cold`` (at
+``platform`` (one for each platform: at least 3 and at least half of its polled lists have had
+no good read for 60 minutes; clears when fewer are failing for 30 minutes), ``source`` (the
+daily digest of the lists with no good read for over 24 hours; clears when each list it named
+has read well again; both judged in :mod:`snowlight.live.health`), ``breaker`` (the breaker
+or the spike hold fired; clears after 2 clean passes), ``edition`` (a mismatch, a blank, an
+unreadable deployment, or code ahead of the deploy for 15 minutes; clears when the handshake
+is good), ``cold`` (at
 least 20 candidate rows and over 25% ``unknown_start`` in a morning window; clears when the
 window ends), ``state`` (pull or push failed, the swap lost, overrides-only, the write cap,
 packed state over 12 MB), ``chain`` (2 runs in a row exited 1, or a successor dispatch failed
@@ -26,8 +29,12 @@ record's size valve dropped before any database held it; :mod:`snowlight.live.ke
   ``live-alert`` (created if missing) and found by its body marker
   ``<!-- live-alert:<kind>:<prefix> -->``; at most one comment an hour; closed with
   "recovered at HH:MMZ". While ``state`` or ``stale`` is open, ``gate``, ``health``,
-  ``source``, ``cold`` and ``chain`` add one comment to it instead of opening their own
-  (root cause first). ``alerts.json`` is kept under the prefix the reader writes.
+  ``cold`` and ``chain`` add one comment to it instead of opening their own
+  (root cause first). ``platform`` and ``source`` (:data:`LASTING`) stay open for days, so
+  they always have an issue of their own, each change of them is a comment whenever it comes
+  (:mod:`snowlight.live.health` bounds how often) and is kept in ``alerts.json``, which the
+  next run goes on from. An issue that could not be opened is tried again an hour later.
+  ``alerts.json`` is kept under the prefix the reader writes.
 
 Bodies, titles, comments, annotations and ``alerts.json`` carry kinds, UTC times, counts,
 codes, registry ids and the run link with a docs/live.md anchor; **never** listing text, a
@@ -43,13 +50,16 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
+from functools import cache
 from typing import Final, Protocol
 from zoneinfo import ZoneInfo
 
 import httpx
 
+from snowlight.live.causes import Cause
 from snowlight.live.publishers import Publisher, PublishError
 from snowlight.output import JSONValue, dumps_json
+from snowlight.sources.stations.registry import DEFAULT_REGISTRY_DIR
 
 LOG: Final = logging.getLogger(__name__)
 
@@ -58,7 +68,11 @@ LABEL: Final = "live-alert"
 ANNOTATIONS: Final = 8
 COMMENT_EVERY: Final = timedelta(hours=1)
 ROOT_CAUSES: Final = ("state", "stale")
-FOLLOWERS: Final = frozenset({"gate", "health", "source", "cold", "chain"})
+FOLLOWERS: Final = frozenset({"gate", "health", "cold", "chain"})
+LASTING: Final = frozenset({"platform", "source"})
+"""The alerts that stay open for days and name lists: a comment on another alert's issue would
+be lost when that one closes, and what they told last must reach the next run (see the
+module)."""
 DOCS: Final = "docs/live.md#alerts"
 HISTORY: Final = 50
 """Closed alerts kept in ``alerts.json`` (the newest)."""
@@ -86,17 +100,29 @@ _ENUMS: Final = {
             "dropped",
         }
     ),
+    "reason": frozenset(Cause),
 }
 """The detail keys whose value is one of a fixed set of codes."""
-_COUNTS: Final = frozenset({"healthy_permille", "candidates", "unknown_start", "count"})
-_PATTERNS: Final = {"exits": _EXITS}
-_LISTS: Final = {"sources": _SOURCE}
+_COUNTS: Final = frozenset(
+    {"healthy_permille", "candidates", "unknown_start", "count", "lists", "unread"}
+)
+_TIME: Final = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ")
+_PATTERNS: Final = {
+    "exits": _EXITS,
+    "since": _TIME,
+    "counted": _TIME,
+    "digest": re.compile(r"\d{4}-\d\d-\d\d"),
+}
+_LISTS: Final = {"sources": _SOURCE, "new": _SOURCE, "back": _SOURCE}
 """The detail keys whose value is a list, each item matching its pattern."""
 
 
 class Kind(StrEnum):
     GATE = "gate"
     HEALTH = "health"
+    PLATFORM = "platform"
+    """At least half of one platform's polled lists have had no good read for an hour; one
+    alert for each platform (its ``subject``)."""
     SOURCE = "source"
     BREAKER = "breaker"
     EDITION = "edition"
@@ -140,6 +166,29 @@ def clean(detail: Detail) -> dict[str, JSONValue]:
     return found
 
 
+@cache
+def platform_ids() -> frozenset[str]:
+    """The registry's platforms (its files' names): what an alert's subject may be."""
+    return frozenset(path.stem for path in DEFAULT_REGISTRY_DIR.glob("*.yaml"))
+
+
+def key_of(kind: Kind | str, subject: str = "") -> str:
+    """An alert's name in the book: its kind, and for ``platform`` which one.
+
+    Raises:
+        ValueError: no such kind, a platform alert of no registered platform, or a subject
+            for another kind.
+    """
+    name = Kind(kind)
+    if name is Kind.PLATFORM:
+        if subject not in platform_ids():
+            raise ValueError("a platform alert is of a registered platform")
+        return f"{name}:{subject}"
+    if subject:
+        raise ValueError("only a platform alert has a subject")
+    return str(name)
+
+
 def _when(moment: datetime) -> str:
     return moment.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
@@ -152,6 +201,22 @@ class Open:
     opened: datetime
     detail: dict[str, JSONValue]
     commented: datetime | None = None
+    subject: str = ""
+    """Which platform a ``platform`` alert is of."""
+    untold: datetime | None = None
+    """When the sink last failed to open it (``None``: it is told)."""
+
+    @property
+    def key(self) -> str:
+        return key_of(self.kind, self.subject)
+
+    @property
+    def title(self) -> str:
+        return f"{self.kind} {self.subject}".rstrip()
+
+    def entry(self) -> dict[str, JSONValue]:
+        """Its kind (and platform) as ``alerts.json`` names it."""
+        return {"kind": self.kind, **({"platform": self.subject} if self.subject else {})}
 
 
 class Sink(Protocol):
@@ -175,18 +240,29 @@ class AlertBook:
     history: list[dict[str, JSONValue]] = field(default_factory=list)
 
     def set(
-        self, kind: Kind | str, active: bool, now: datetime, detail: Detail | None = None
+        self,
+        kind: Kind | str,
+        active: bool,
+        now: datetime,
+        detail: Detail | None = None,
+        *,
+        subject: str = "",
     ) -> None:
         """Open ``kind`` (or keep it open, updating its detail) when ``active``, else close
-        it when open. A failing sink is logged by the error's type; the book keeps its
-        state, so the next change is tried again."""
-        name = str(Kind(kind))
+        it when open (a :data:`LASTING` one with the ``detail`` it closes on). ``subject``: the
+        platform of a ``platform`` alert. A failing sink is logged by the error's type; the
+        book keeps its state, so the next change is tried again, and an alert whose opening
+        failed is opened again once :data:`COMMENT_EVERY` has passed."""
+        name = key_of(kind, subject)
         found = self.open.get(name)
         try:
             if active and found is None:
-                alert = Open(name, now, clean(detail or {}))
+                alert = Open(str(Kind(kind)), now, clean(detail or {}), subject=subject)
                 self.open[name] = alert
-                self.sink.opened(alert, self)
+                self._tell(alert, now)
+            elif active and found is not None and found.untold is not None:
+                found.detail = clean(detail or {})
+                self.retry(found, now)
             elif active and found is not None:
                 fresh = clean(detail or {})
                 if fresh != found.detail:
@@ -194,9 +270,11 @@ class AlertBook:
                     self.sink.updated(found, self)
             elif not active and found is not None:
                 del self.open[name]
+                if detail and found.kind in LASTING:
+                    found.detail = clean(detail)
                 self.history.append(
                     {
-                        "kind": name,
+                        **found.entry(),
                         "opened": _when(found.opened),
                         "closed": _when(now),
                         **found.detail,
@@ -207,6 +285,20 @@ class AlertBook:
         except Exception as error:
             LOG.error("alert %s: %s", name, type(error).__name__)
 
+    def retry(self, alert: Open, now: datetime) -> None:
+        """Open ``alert`` again where its opening failed :data:`COMMENT_EVERY` or more ago."""
+        if alert.untold is None or now - alert.untold < COMMENT_EVERY:
+            return
+        try:
+            self._tell(alert, now)
+        except Exception as error:
+            LOG.error("alert %s: %s", alert.key, type(error).__name__)
+
+    def _tell(self, alert: Open, now: datetime) -> None:
+        alert.untold = now
+        self.sink.opened(alert, self)
+        alert.untold = None
+
     def document(self, now: datetime) -> dict[str, JSONValue]:
         """``alerts.json``: the open alerts and the recent closed ones (codes only)."""
         return {
@@ -214,8 +306,8 @@ class AlertBook:
             "generated_at": _when(now),
             "prefix": self.prefix,
             "open": [
-                {"kind": alert.kind, "opened": _when(alert.opened), **alert.detail}
-                for alert in sorted(self.open.values(), key=lambda item: item.kind)
+                {**alert.entry(), "opened": _when(alert.opened), **alert.detail}
+                for alert in sorted(self.open.values(), key=lambda item: item.key)
             ],
             "closed": list(self.history),
         }
@@ -258,20 +350,54 @@ class ShadowSink:
             LOG.error("alerts.json: %s", error)
 
     def opened(self, alert: Open, book: AlertBook) -> None:
-        self._say(f"live alert {alert.kind} opened at {_when(alert.opened)} ({book.prefix})")
+        self._say(f"live alert {alert.title} opened at {_when(alert.opened)} ({book.prefix})")
         self.record_change(book, f"open {alert.kind}")
 
     def updated(self, alert: Open, book: AlertBook) -> None:
-        del alert
-        del book
+        if alert.kind in LASTING:
+            self._say(f"live alert {alert.title} changed ({book.prefix})")
+            self.record_change(book, f"update {alert.kind}")
 
     def closed(self, alert: Open, at: datetime, book: AlertBook) -> None:
-        self._say(f"live alert {alert.kind} closed at {_when(at)} ({book.prefix})")
+        self._say(f"live alert {alert.title} closed at {_when(at)} ({book.prefix})")
         self.record_change(book, f"close {alert.kind}")
 
 
 def marker(kind: str, prefix: str) -> str:
     return f"<!-- live-alert:{kind}:{prefix} -->"
+
+
+def _named(alert: Open, key: str) -> list[str]:
+    value = alert.detail.get(key)
+    return [str(item) for item in value] if isinstance(value, list) else []
+
+
+def words(alert: Open) -> list[str]:
+    """What a :data:`LASTING` alert says, in lines (counts, times, codes and ids only)."""
+    detail = alert.detail
+    if alert.kind == Kind.PLATFORM:
+        shown, unread = _named(alert, "sources"), detail.get("unread")
+        since = detail.get("since")
+        return [
+            f"{unread} of the {detail.get('lists')} polled `{alert.subject}` lists have had no"
+            f" good read for 60 minutes or more (counted at {detail.get('counted')})",
+            f"at least half of the platform's lists: since {since}"
+            if since
+            else "at least half of the platform's lists: no good read on record",
+            f"commonest reason: `{detail.get('reason', 'not known')}`",
+            f"{len(shown)} of the {unread}: {', '.join(shown)}",
+        ]
+    new, back = _named(alert, "new"), _named(alert, "back")
+    before = [item for item in _named(alert, "sources") if item not in set(new)]
+    lines = [
+        f"{detail.get('count')} lists have had no good read for over 24 hours"
+        f" (digest of {detail.get('digest')})",
+        f"NEW since the last digest ({len(new)}): {', '.join(new) or 'none'}",
+        f"named before and still not read ({len(before)}): {', '.join(before) or 'none'}",
+    ]
+    if back:
+        lines.append(f"read well again or no longer polled ({len(back)}): {', '.join(back)}")
+    return lines
 
 
 class IssueError(RuntimeError):
@@ -367,9 +493,12 @@ class IssueSink:
         return None
 
     def _body(self, alert: Open, book: AlertBook) -> str:
-        lines = [f"{marker(alert.kind, book.prefix)}", f"live alert `{alert.kind}` ({book.prefix})"]
+        lines = [f"{marker(alert.key, book.prefix)}", f"live alert `{alert.title}` ({book.prefix})"]
         lines.append(f"opened at {_when(alert.opened)}")
-        lines.extend(f"- {key}: {value}" for key, value in sorted(alert.detail.items()))
+        if alert.kind in LASTING:
+            lines.extend(f"- {line}" for line in words(alert))
+        else:
+            lines.extend(f"- {key}: {value}" for key, value in sorted(alert.detail.items()))
         if book.run_url:
             lines.append(f"run: {book.run_url}")
         lines.append(f"see {DOCS}")
@@ -392,16 +521,39 @@ class IssueSink:
             self.api.comment(root, f"also `{alert.kind}` since {_when(alert.opened)} (see {DOCS})")
             alert.commented = self.clock()
             return
-        if self._number(alert.kind, book.prefix) is not None:
-            return
+        number = self._number(alert.key, book.prefix)
+        if number is None:
+            self._create(alert, book)
+        elif alert.kind == Kind.SOURCE:  # the book was lost: the day's names are still told
+            self._comment(number, alert)
+
+    def _create(self, alert: Open, book: AlertBook) -> None:
         self.api.ensure_label()
-        self.api.create(f"Live alert: {alert.kind} ({book.prefix})", self._body(alert, book))
+        self.api.create(f"Live alert: {alert.title} ({book.prefix})", self._body(alert, book))
+
+    def _lasting(self, alert: Open, book: AlertBook) -> None:
+        """A change of a :data:`LASTING` alert: kept, then a comment on its issue, or a new
+        issue when it has none open (closed by hand), so no change is lost."""
+        if self.record is not None:
+            self.record.record_change(book, f"update {alert.kind}")
+        number = self._number(alert.key, book.prefix)
+        if number is None:
+            self._create(alert, book)
+            return
+        self._comment(number, alert)
+
+    def _comment(self, number: int, alert: Open) -> None:
+        lines = [f"still open at {_when(self.clock())}", *(f"- {line}" for line in words(alert))]
+        self.api.comment(number, "\n".join(lines))
 
     def updated(self, alert: Open, book: AlertBook) -> None:
+        if alert.kind in LASTING:
+            self._lasting(alert, book)
+            return
         now = self.clock()
         if alert.commented is not None and now - alert.commented < COMMENT_EVERY:
             return
-        number = self._number(alert.kind, book.prefix)
+        number = self._number(alert.key, book.prefix)
         if number is None:
             return
         details = ", ".join(f"{key} {value}" for key, value in sorted(alert.detail.items()))
@@ -411,9 +563,15 @@ class IssueSink:
     def closed(self, alert: Open, at: datetime, book: AlertBook) -> None:
         if self.record is not None:
             self.record.record_change(book, f"close {alert.kind}")
-        number = self._number(alert.kind, book.prefix)
-        if number is not None:
-            self.api.close(number, f"recovered at {at.astimezone(UTC).strftime('%H:%MZ')}")
+        number = self._number(alert.key, book.prefix)
+        if number is None:
+            return
+        text = f"recovered at {at.astimezone(UTC).strftime('%H:%MZ')}"
+        if alert.kind == Kind.PLATFORM:
+            text += f": {alert.detail.get('unread')} of {alert.detail.get('lists')} lists not read"
+        elif alert.kind == Kind.SOURCE:
+            text += ": every list it named has read well again or is no longer polled"
+        self.api.close(number, text)
 
 
 # The reader's conditions --------------------------------------------------------------------
@@ -433,10 +591,6 @@ HEALTH_PASSES: Final = 3
 (The single-pass dips at :10 and :40 the 48-hour soak saw, 31 of them, were G12b's two windows
 counted from different clocks; they are one window since S3.)"""
 AHEAD_ALERT: Final = timedelta(minutes=15)
-SOURCE_HOURS: Final = timedelta(hours=3)
-SOURCE_BASELINE: Final = timedelta(hours=24)
-DIGEST_HOUR: Final = 15
-"""The UTC hour from which the day's source digest is made (after the morning windows)."""
 TIMER_LATE: Final = timedelta(minutes=15)
 
 
@@ -446,53 +600,15 @@ def morning(now: datetime) -> bool:
 
 
 @dataclass(slots=True)
-class SourceErrors:
-    """Each source's error spell (for the ``source`` digest): when it began, how long of it
-    fell inside the source's windows, and when the source last erred before it."""
-
-    spells: dict[str, tuple[datetime, float, datetime | None]] = field(default_factory=dict)
-    last_error_end: dict[str, datetime] = field(default_factory=dict)
-
-    def note(
-        self, source_id: str, *, error: bool, boosted: bool, now: datetime, step: timedelta
-    ) -> None:
-        spell = self.spells.get(source_id)
-        if error:
-            if spell is None:
-                self.spells[source_id] = (now, 0.0, self.last_error_end.get(source_id))
-            else:
-                began, windowed, before = spell
-                self.spells[source_id] = (
-                    began,
-                    windowed + (step.total_seconds() if boosted else 0.0),
-                    before,
-                )
-        elif spell is not None:
-            del self.spells[source_id]
-            self.last_error_end[source_id] = now
-
-    def digest(self) -> list[str]:
-        """The sources erring 3 hours or more inside their windows that had not erred in the
-        24 hours before their spell began."""
-        return sorted(
-            source_id
-            for source_id, (began, windowed, before) in self.spells.items()
-            if windowed >= SOURCE_HOURS.total_seconds()
-            and (before is None or began - before >= SOURCE_BASELINE)
-        )
-
-
-@dataclass(slots=True)
 class ReaderAlerts:
-    """Turns each pass of the reader into alert changes (see the module)."""
+    """Turns each pass of the reader into alert changes (see the module; ``platform`` and
+    ``source`` are :class:`snowlight.live.health.ListHealth`'s)."""
 
     book: AlertBook
     good_health: int = 0
     bad_health: int = 0
     clean: int = 0
     ahead_since: datetime | None = None
-    errors: SourceErrors = field(default_factory=SourceErrors)
-    digest_day: str | None = None
 
     def after_pass(  # noqa: PLR0913 - one pass's parts
         self,
@@ -550,19 +666,6 @@ class ReaderAlerts:
         elif state in {"different", "unreadable", "none_deployed"} or blank:
             self.book.set(Kind.EDITION, True, now, {"edition": state})
 
-    def sources(
-        self, now: datetime, outcomes: Mapping[str, tuple[bool, bool]], step: timedelta
-    ) -> None:
-        """Each source read this pass: ``(erred, in a window or alert)``; once a day after
-        :data:`DIGEST_HOUR` UTC the digest opens or closes ``source``."""
-        for source_id, (erred, boosted) in outcomes.items():
-            self.errors.note(source_id, error=erred, boosted=boosted, now=now, step=step)
-        day = now.astimezone(UTC).date().isoformat()
-        if now.astimezone(UTC).hour >= DIGEST_HOUR and self.digest_day != day:
-            self.digest_day = day
-            found = self.errors.digest()
-            self.book.set(Kind.SOURCE, bool(found), now, {"sources": found, "count": len(found)})
-
 
 def timer_late(latest: datetime | None, now: datetime) -> bool:
     """Whether no live-ingest run was created in 15 minutes, by the watches or the timer.
@@ -613,18 +716,34 @@ def book_for(  # noqa: PLR0913 - the mode's parts
     return AlertBook(IssueSink(issues, clock, record), prefix, run_url)
 
 
+def _opened(entry: Mapping[str, JSONValue]) -> Open:
+    """One open alert of ``alerts.json``.
+
+    Raises:
+        ValueError, KeyError, TypeError, AttributeError: it does not read.
+    """
+    opened = datetime.fromisoformat(str(entry["opened"]).replace("Z", "+00:00"))
+    detail = {
+        key: value for key, value in entry.items() if key not in {"kind", "platform", "opened"}
+    }
+    subject = str(entry.get("platform", ""))
+    return Open(str(entry["kind"]), opened, clean(detail), subject=subject)  # type: ignore[arg-type]
+
+
 def load_book(book: AlertBook, data: bytes | None) -> None:
     """Take the open alerts and history from a published ``alerts.json`` (a successor goes on
-    with them: an alert open when the last run ended stays one alert)."""
+    with them: an alert open when the last run ended stays one alert). An entry this code does
+    not know (another version's kind, a platform the registry dropped) is left out alone."""
     if data is None:
         return
     try:
         document = json.loads(data)
         for entry in document.get("open", []):
-            kind = str(entry["kind"])
-            opened = datetime.fromisoformat(str(entry["opened"]).replace("Z", "+00:00"))
-            detail = {key: value for key, value in entry.items() if key not in {"kind", "opened"}}
-            book.open[str(Kind(kind))] = Open(kind, opened, clean(detail))
+            try:
+                alert = _opened(entry)
+                book.open[alert.key] = alert
+            except (ValueError, KeyError, TypeError, AttributeError):
+                LOG.warning("alerts.json: an open alert does not read; left out")
         book.history = [entry for entry in document.get("closed", []) if isinstance(entry, dict)][
             -HISTORY:
         ]

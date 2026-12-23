@@ -6,7 +6,7 @@
 * T15a: synthetic names put through every path reach no title, body, comment,
   ``alerts.json``, annotation or commit message;
 * the reader's conditions: gate, health, breaker, edition (code ahead for 15 minutes), cold,
-  the source digest, the timer.
+  the timer (the ``platform`` alert and the source digest: ``test_list_health.py``).
 """
 
 import json
@@ -30,6 +30,7 @@ from snowlight.live.alerts import (
     ShadowSink,
     book_for,
     clean,
+    key_of,
     load_book,
     marker,
     timer_late,
@@ -185,6 +186,7 @@ def test_no_synthetic_name_reaches_any_alert_surface(
     for mode in ("shadow", "on"):
         book = book_for(mode, "v1-shadow" if mode == "shadow" else "v1", host=host, issues=issues)
         for kind in Kind:
+            subject = "tegna" if kind is Kind.PLATFORM else ""
             book.set(
                 kind,
                 True,
@@ -192,12 +194,19 @@ def test_no_synthetic_name_reaches_any_alert_surface(
                 {
                     "note": SYNTHETIC_NAMES[0],
                     "sources": list(SYNTHETIC_NAMES),
+                    "new": list(SYNTHETIC_NAMES),
+                    "back": list(SYNTHETIC_NAMES),
                     "count": 3,
-                    **dict.fromkeys(("edition", "why", "exits"), SYNTHETIC_NAMES[3]),
+                    **dict.fromkeys(
+                        ("edition", "why", "exits", "reason", "since", "counted", "digest"),
+                        SYNTHETIC_NAMES[3],
+                    ),
                 },
+                subject=subject,
             )
-            book.set(kind, True, NOW + timedelta(hours=2), {"note": SYNTHETIC_NAMES[1]})
-            book.set(kind, False, NOW + timedelta(hours=3))
+            later = NOW + timedelta(hours=2)
+            book.set(kind, True, later, {"note": SYNTHETIC_NAMES[1]}, subject=subject)
+            book.set(kind, False, NOW + timedelta(hours=3), subject=subject)
     surfaces = [capsys.readouterr().out, *host.messages]
     surfaces += [str(issue["title"]) + str(issue["body"]) for issue in issues.issues.values()]
     surfaces += [body for _, body in issues.comments]
@@ -226,6 +235,11 @@ def test_clean_keeps_codes_and_counts_only() -> None:
     assert clean({"exits": "1-124", "why": "end_push"}) == {"exits": "1-124", "why": "end_push"}
     assert clean({"note": "SYNTHETIC Alpha School"}) == {}
     assert clean({"url": "https://example.com/a?b"}) == {}
+    for name in SYNTHETIC_NAMES:  # nor an alert's subject: a registered platform only
+        with pytest.raises(ValueError, match="registered platform"):
+            key_of(Kind.PLATFORM, name)
+    with pytest.raises(ValueError, match="only a platform"):
+        key_of(Kind.GATE, "tegna")
     with pytest.raises(ValueError, match="not a code"):
         clean({"a key": 1})
 
@@ -304,36 +318,6 @@ def test_cold_still_counts_rows_dated_by_their_own_weekday(tmp_path: Path) -> No
     counts = {"kept": 22, "self_dated:unknown_start": 12, "self_dated:churn": 3}
     _pass(alerts, NOW, resolve_counts=counts)
     assert book.open["cold"].detail == {"candidates": 22, "unknown_start": 12}
-
-
-def test_the_source_digest(tmp_path: Path) -> None:
-    alerts, book = _reader(tmp_path)
-    step = timedelta(minutes=5)
-    start = datetime(2026, 11, 17, 9, tzinfo=UTC)
-    moment = start
-    while moment < start + timedelta(hours=4):  # 4 hours erring, inside the windows
-        alerts.sources(moment, {"gray-synthetic": (True, True), "gray-fine": (False, True)}, step)
-        moment += step
-    alerts.sources(datetime(2026, 11, 17, 15, tzinfo=UTC), {"gray-synthetic": (True, True)}, step)
-    assert book.open["source"].detail == {"sources": ["gray-synthetic"], "count": 1}
-    # the next day's digest has none: closed
-    alerts.sources(datetime(2026, 11, 17, 16, tzinfo=UTC), {"gray-synthetic": (False, True)}, step)
-    alerts.sources(datetime(2026, 11, 18, 15, tzinfo=UTC), {}, step)
-    assert "source" not in book.open
-
-
-def test_a_source_that_erred_the_day_before_is_not_new(tmp_path: Path) -> None:
-    alerts, book = _reader(tmp_path)
-    step = timedelta(minutes=5)
-    start = datetime(2026, 11, 17, 3, tzinfo=UTC)
-    alerts.sources(start, {"gray-synthetic": (True, True)}, step)
-    alerts.sources(start + step, {"gray-synthetic": (False, True)}, step)
-    moment = start + timedelta(hours=1)
-    while moment < start + timedelta(hours=6):
-        alerts.sources(moment, {"gray-synthetic": (True, True)}, step)
-        moment += step
-    alerts.sources(datetime(2026, 11, 17, 15, tzinfo=UTC), {}, step)
-    assert "source" not in book.open
 
 
 def test_the_timer_and_a_successor_keep_the_open_alerts(tmp_path: Path) -> None:
