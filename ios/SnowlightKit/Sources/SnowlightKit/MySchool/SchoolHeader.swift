@@ -10,6 +10,11 @@
 // SnowlightCore's SchoolShare). VoiceOver says "Share". The line is centred on the row (align-items: center), in `ink2`, and wraps if
 // it must. The name sits 9 below the row, in `ink`; VoiceOver reads it as a heading.
 //
+// At the accessibility text sizes the line needs the whole width, so the row has no button there: the button
+// has a row of its own under what leads the page (SchoolDay.swift). On the page of a school in the system's sheet
+// the button stands at the sheet's top corner, beside Close, and this row keeps clear of the two
+// (Schools/SchoolPageSheet.swift).
+//
 // The campus the site cuts off the name (route step 13, sheet D's D8: d8b-full-details-light.html)
 // stands on a line of its own straight under it, in the draft's grey line (CSS:277), as the site
 // sets it (ui/DetailPanel.svelte:273).
@@ -21,22 +26,25 @@ struct SchoolHeader: View {
     let header: MySchoolModel.Header
     /// What the share button hands over; nil for no button.
     let share: SchoolShare?
+    /// The room kept free at the row's end for buttons another view has there.
+    var corner: CGFloat = 0
 
-    @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.onGlass) private var onGlass
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: CGFloat(ChanceBands.shareGap)) {
+            HStack(spacing: 0) {
                 ShownLabel(header.districtLine)
                     .typeStyle(.panelLine)
                     .foregroundStyle(Color.token(.ink2))
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
-                if let handed = share {
-                    shareButton(handed)
+                if let handed = share, !textSize.isAccessibilitySize {
+                    ShareButton(share: handed)
+                        .padding(.leading, CGFloat(ChanceBands.shareGap))
                 }
             }
+            .padding(.trailing, corner)
             .frame(minHeight: CGFloat(Bands.length(Band.topRow)))
             if let name = header.name {
                 ShownLabel(name)
@@ -55,25 +63,50 @@ struct SchoolHeader: View {
         }
     }
 
-    private func shareButton(_ handed: SchoolShare) -> some View {
-        let side = CGFloat(ChanceBands.shareSide)
-        let reach = CGFloat(ChanceBands.shareReach)
-        return ShareSchool(handed) {
-            SymbolName.share.image
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(Color.token(.ink))
-                // The drawing's box stands higher than it is broad: raised to look centred in the round.
-                .offset(y: -1)
-                .frame(width: side, height: side)
-                .background {
-                    CardGround(look: colorScheme == .dark ? ResolvedAppearance.dark : ResolvedAppearance.light, onGlass: onGlass, radius: side / 2)
-                }
-                .padding(reach)
-                .contentShape(Rectangle())
+}
+
+/// The round share button.
+struct ShareButton: View {
+    let share: SchoolShare
+
+    var body: some View {
+        ShareSchool(share) {
+            // The drawing's box stands higher than it is broad: raised to look centred in the round.
+            TopRowRound(symbol: SymbolName.share, size: 16, raised: 1)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(SchoolShare.button.text)
-        // The finger's reach is past the button's own round; the row keeps its 36.
-        .padding(-reach)
+        .padding(-TopRowRound.reach)
+    }
+}
+
+/// A round button of the top row as it is drawn, with a finger's reach around it: whatever holds it takes the
+/// reach back, so that the row keeps its 36.
+struct TopRowRound: View {
+    let symbol: SymbolName
+    let size: CGFloat
+    var raised: CGFloat = 0
+
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.onGlass) private var onGlass
+
+    static let side = CGFloat(ChanceBands.shareSide)
+    static let reach = CGFloat(ChanceBands.shareReach)
+
+    var body: some View {
+        symbol.image
+            .font(.system(size: size, weight: .semibold))
+            .foregroundStyle(Color.token(.ink))
+            .offset(y: -raised)
+            .frame(width: TopRowRound.side, height: TopRowRound.side)
+            .background {
+                CardGround(
+                    look: colorScheme == .dark ? ResolvedAppearance.dark : ResolvedAppearance.light,
+                    onGlass: onGlass,
+                    radius: TopRowRound.side / 2
+                )
+            }
+            .padding(TopRowRound.reach)
+            .contentShape(Rectangle())
     }
 }

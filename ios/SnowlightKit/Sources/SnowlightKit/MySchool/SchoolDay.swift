@@ -14,8 +14,13 @@ struct SchoolDay: View {
     /// The lines that stand over the school, each on its own: when this copy of the app stops opening, the
     /// saved schools it is shown in place of, which the site's directory no longer has, and the one taken off a full list for it.
     var lost: [ShownText] = []
+    /// The room kept free at the end of the top row, for the buttons that the page of a school in the system's
+    /// sheet has there, the share button among them; nil where the day has the share button itself.
+    var corner: CGFloat?
     /// Asks for the chance's Why page.
     let openWhy: () -> Void
+
+    @Environment(\.dynamicTypeSize) private var textSize
 
     /// The panel's content, top to bottom (M1 2.6; route step 8).
     var body: some View {
@@ -28,7 +33,7 @@ struct SchoolDay: View {
                     .padding(.bottom, 6)
             }
             if loading || cantReach != nil {
-                WaitingDay(model: model)
+                WaitingDay(model: model, corner: corner ?? 0)
                 if !loading {
                     // This school's day cannot be told; another's may be. A row that cannot tell its own either
                     // would only say this page's line again.
@@ -36,7 +41,7 @@ struct SchoolDay: View {
                 }
             } else {
                 if let header = model.header {
-                    SchoolHeader(header: header, share: model.share)
+                    SchoolHeader(header: header, share: corner == nil ? model.share : nil, corner: corner ?? 0)
                 }
                 ForEach(model.bands.indices, id: \.self) { index in
                     OtherDayBand(band: model.bands[index])
@@ -49,6 +54,11 @@ struct SchoolDay: View {
                     NothingBlock(nothing: shown)
                 } else if let chance = model.leadingChance {
                     ChanceBlock(chance: chance, freshness: model.freshness, openWhy: openWhy)
+                }
+                // At the accessibility text sizes the top row is the district's alone.
+                if let handed = model.share, corner == nil, textSize.isAccessibilitySize {
+                    ShareButton(share: handed)
+                        .padding(.top, CGFloat(Bands.length(Band.cardGap)))
                 }
                 if hasCards {
                     cards

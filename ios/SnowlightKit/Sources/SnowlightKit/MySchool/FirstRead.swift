@@ -27,11 +27,13 @@ import SwiftUI
 /// says how new the closings file is.
 struct WaitingDay: View {
     let model: MySchoolModel
+    /// The room kept free at the end of the top row (SchoolDay.swift).
+    var corner: CGFloat = 0
 
     var body: some View {
         if let header = model.header {
             VStack(alignment: .leading, spacing: 0) {
-                SchoolHeader(header: header, share: nil)
+                SchoolHeader(header: header, share: nil, corner: corner)
                 // One column, so the gap over it is over its first line alone.
                 VStack(alignment: .leading, spacing: 0) {
                     if let line = cantReach {

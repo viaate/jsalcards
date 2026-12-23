@@ -1,8 +1,13 @@
 // The whole page of any school (lead ruling R39): from a saved school's row, a school found in Search, or
 // the card of one tapped on the map. No app drawing has it, so it is the simplest form of what the app
 // draws already: My School's own content (MySchool/SchoolDay.swift) in the system's sheet, with the map
-// card's close button at the top and its two actions at the foot, and no map behind it. The home school
-// stays the home school until a person taps "Home school, opens first".
+// card's two actions at the foot, and no map behind it. The home school stays the home school until a person
+// taps the first of them.
+//
+// Close stands at the sheet's top corner and the share button beside it, two rounds of one size on one line,
+// which they share with the district line; they stay as the page scrolls. The page starts under them where its
+// first line needs the whole width: at the accessibility text sizes, under a line that stands over the school,
+// and where the page has only a line to say.
 //
 // On the open iPhone Duo the same is in the panel that floats over the map, in place of what that panel
 // held, with the Why page's round button that goes back (Panel/GlassPanel.swift). A fold with a page open
@@ -90,33 +95,65 @@ private struct SchoolPageSheet: View {
     @ObservedObject var days: SchoolDays
     let pages: SchoolPages
 
+    @Environment(\.dynamicTypeSize) private var textSize
+
     var body: some View {
+        let gap = CGFloat(ChanceBands.shareGap)
+        let top = CGFloat(Bands.length(Band.contentTop))
+        let margin = CGFloat(Bands.length(Band.marginBottomBar))
+        // The room of the buttons, with the gap before each.
+        let corner: CGFloat = (TopRowRound.side + gap) * (share == nil ? 1 : 2)
         if let why = days.why {
             WhyPage(why: why.page, chance: why.chance, kept: days.keptWhy, widened: {}, close: { days.closeWhy() })
         } else {
-            VStack(spacing: 0) {
-                HStack(spacing: 0) {
-                    Spacer(minLength: 0)
-                    RoundCloseButton(label: SchoolPage.close) {
-                        days.close()
-                    }
-                }
-                .padding(.horizontal, 12)
-                .padding(.top, 8)
+            ZStack(alignment: .topTrailing) {
                 ScrollView(.vertical) {
-                    SchoolPageColumn(days: days, pages: pages)
+                    SchoolPageColumn(days: days, pages: pages, corner: isBeside ? corner : 0)
                         .readableColumn()
-                        .padding(.horizontal, CGFloat(Bands.length(Band.marginBottomBar)))
+                        .padding(.horizontal, margin)
+                        .padding(.top, isBeside ? top : top + TopRowRound.side + gap)
                         .padding(.bottom, 24)
                         .frame(maxWidth: .infinity)
                 }
                 .scrollBounceBehavior(.basedOnSize)
                 .modifier(KeepsScroll(days.kept))
+                HStack(spacing: gap) {
+                    if let handed = share {
+                        ShareButton(share: handed)
+                    }
+                    Button {
+                        days.close()
+                    } label: {
+                        TopRowRound(symbol: SymbolName.close, size: 15)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(SchoolPage.close.text)
+                    .padding(-TopRowRound.reach)
+                }
+                .padding(.top, top)
+                .padding(.trailing, margin)
+                // Read before the page they stand over.
+                .accessibilityElement(children: .contain)
+                .accessibilitySortPriority(1)
             }
             .accessibilityAction(.escape) {
                 days.close()
             }
         }
+    }
+
+    /// What the share button hands over; nil until the school's day is told.
+    private var share: SchoolShare? {
+        days.page?.model?.share
+    }
+
+    /// Whether the page's first line stands beside the buttons: the district line, or its shape.
+    private var isBeside: Bool {
+        guard let page = days.page, let model = page.model else {
+            return false
+        }
+        let startsShort: Bool = model.header != nil || model.lead == MySchoolModel.Lead.loading
+        return startsShort && page.lost.isEmpty && !textSize.isAccessibilitySize
     }
 }
 
@@ -161,12 +198,14 @@ struct SchoolPagePanel: View {
 private struct SchoolPageColumn: View {
     @ObservedObject var days: SchoolDays
     let pages: SchoolPages
+    /// The room kept free at the end of the top row; nil where the page has its share button itself.
+    var corner: CGFloat?
 
     var body: some View {
         if let page = days.page {
             VStack(alignment: .leading, spacing: 0) {
                 if let model = page.model {
-                    SchoolDay(model: model, lost: page.lost) {
+                    SchoolDay(model: model, lost: page.lost, corner: corner) {
                         days.openWhy()
                     }
                     // A page lists no other schools.

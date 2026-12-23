@@ -452,7 +452,7 @@ left and the top:
 | `<look>-myschool-{closed,details,tomorrow}` (M1) | 50%, 75%; the four tab points at 94% | `sheet` (`#ffffff` / `#1b1c21`) within 8, the panel's ground below the season card; the tab points as above, held to `sheet` (the bar floats over the panel) |
 | the same | 5%, 23%; 43%, 17% (43%, 16% on `-details`); 8%, 56%; 50%, 31% (not on `-details`) | the map's ground `mapBg` (`#e6ebf2` / `#000000`) within 8; the closed marker's core (`#1d9be6` / `#7fd4ff`) within 12; the season card `fill` (`#f2f3f5` / `#2a2b31`) within 8; the grabber `grab` (`#d4d5da` / `#55575f`) within 16 |
 | the same | four ink lines: the district line, the day line, Posted's words, the season card's line (and the details line on `-details`, printed only) | each line's first and last ink, in points, against the draft's own ink drawn from its HTML with the fixture's words: the edge the line is aligned by within 1 pt, the other within 1 pt or 1% of the line's width, whichever is larger (LEAD-RULINGS R21 B1, R22 F1) |
-| `light-myschool-closed-ax5` (M1, the largest text size) | 5%, 23% and 43%, 17%; 87%, 12% | the map's ground and the marker's core, as on `-closed`, judged; `closedChip` (`#1791dc`) within 12 in the chip's trailing padding, so the callout's chip is whole on screen (LEAD-RULINGS R24 X2); the panel's ground and the tab points printed only; no card, grabber or ink line. The rest of the picture is judged by eye: "Tuesday," whole, Posted under the day, nothing cut, nothing overlapping |
+| `light-myschool-closed-ax5` (M1, the largest text size) | 5%, 23% and 43%, 17%; 87%, 12% | the map's ground and the marker's core, as on `-closed`, judged; `closedChip` (`#1791dc`) within 12 in the chip's trailing padding, so the callout's chip is whole on screen (LEAD-RULINGS R24 X2); the panel's ground and the tab points printed only; no card, grabber or ink line; "Tuesday," alone on its line over the tab bar: some point from x 5% to 40%, y 85% to 87%, at least 60 from `sheet`, and all of x 60% to 95% there within 8 of it. The rest of the picture is judged by eye: Posted under the day, nothing cut, nothing overlapping |
 | `duo-closed-<look>-myschool-{closed,details,closed-under}` (M1) | 40%, 75% and 25%, 94%; 90%, 40% | `sheet` within 8: the panel's ground, and no tab bar along the bottom; in the side column, the map's ground within 16 Beside the map (A), `sheet` within 16 Under the controls (B) |
 | `duo-closed-light-myschool-pick` (Pick your school) | 75%, 35%; 2%, 70%; 60%, 93%; and every Duo picture's run down x 90% | `sheet` within 8; the picked row's `fill` within 8; `sheet` within 8 where the wide Continue was; ink in the side column, where on this screen only Continue's chevron can be |
 | `light-myschool-open-pick`, `dark-search-open-found` (the same room, the country behind the panel) | 47%, 60%; across y 35% from x 60% to 74%; down x 68% from y 43% to 52%; across y 36% or 39% from x 3% to 15% | the map beside the panel; the wordmark, or on Search the pill's words; the school found; the panel's words |
@@ -464,7 +464,7 @@ left and the top:
 | `light-map-card` (the `map` job: a tapped school's card) | 10%, 85%; across y 45% from x 61% to 63% | the card's first button, `solid`, within 8; the ring round the school's light, in ink, at least 150 from the map |
 | `<look>-map-saved` (the `map` job: the saved schools' days, R39) | 97%, 86%; 50%, 54%; across x 5% to 50% at y 63%, 70%, 77% and 85%; the boxes from 5%, 64% and 71% to 7%, 2% lower; the box from 16%, 91% to 24%, 92%; down x 70% from 25% to 28% | `sheet` within 8, over the tab bar; the grabber within 16; each row's name and "Add a school", and the first two's status shapes, at least 60 from `sheet`; the tab bar's glass within 14 of `sheet` all over, so no row shows through it; the lights over the sheet at least 60 from `mapBg` |
 | `light-map-saved-open` (the same in the open Duo's room) | 47%, 60% and 21%, 62%; the boxes from x 3% to 25% at y 38%, 41% and 44%, 1% high | the map beside the panel and under its foot, `mapBg` within 8; each row's words at least 60 from it |
-| `light-school-page`, `dark-school-page-chance` (the `map` job: any school's page, R39) | down x 98% from 20% to 90%; the boxes from x 5% to 50%, y 14% to 24% and 26% to 40% | `sheet` within 8 all the way; the school's name, and the day's big word or number, at least 60 from it |
+| `light-school-page`, `dark-school-page-chance` (the `map` job: any school's page, R39) | down x 98% from 20% to 90%; across y 12% from x 5% to 50%; 76%, 12% and 87%, 12%; the boxes from x 5% to 50%, y 16% to 17% and 24% to 25% | `sheet` within 8 all the way; the district line in the top row; in the same row the share button and Close, `fill` within 8; the school's name, and the day's big word or number, at least 60 from `sheet` |
 | the same `duo-closed` pictures | 38%, 13% (38%, 12% with details); 6%, 54%; 41%, 22% / 18% / 21%; 50%, 21% on B only | the marker's core within 12 (with details in dark, `#6fbae1`, the approved picture's own colour under the draft's panel shadow, R23 M1); the season card's `fill` within 8; the grabber's `grab` within 16, centred on the content left of the column; on B, `sheet` within 8 where a grabber centred on the whole panel would be. No page title line (My School draws none) |
 | `<look>-myschool-chance{,-delay}` (route step 6, D1 and D1b), `<look>-myschool-night` and `light-myschool-calm` (the chance's details) | 3%, 75% (the panel's margin: the rows run under the chance); the four tab points at 94%; 5%, 23%; 50%, 34% | as on `-closed`: `sheet`, the tab points held to `sheet`, `mapBg` within 8, the grabber `grab` within 16 (the panel at 288) |
 | the same | 43%, 17%; 46%, 18%; 40%, 17% | the chance marker's dot (`ink` `#0d0e12` / white) within 12; its ring's arc (`#12a594` / `#5fe3cc`; on `-calm`, 2%, the track there) within 16; its track (`#e6e6e7` / `#404040`: at night the track, `#333333`, under the dot's glow, the draft's own pixel there) within 12 |
@@ -1033,8 +1033,9 @@ grows with Posted's text (`@ScaledMetric`, 14 pt at the standard size); the call
 stops growing at `xxxLarge`, the system's own cap for its map and bar controls, its capsule's
 38 pt is a minimum height, and a name too long for its room ends in an ellipsis so the chip
 stays whole on screen (`MySchool/SchoolCallout.swift`); VoiceOver still reads the whole name.
-On the iPhone 17 Pro the capped callout fits its room whole, and Posted's line lies under
-the tab bar's glass, where the panel scrolls. The xcode-27
+On the iPhone 17 Pro the capped callout fits its room whole, "Tuesday," stands over the tab bar, and
+Posted's line lies under its glass, where the panel scrolls. At the accessibility sizes the district line has the
+whole width, and the share button a row of its own under the day (`MySchool/SchoolDay.swift`). The xcode-27
 job's Duo tour takes 6 (`duo-closed-<look>-myschool-closed`, `-details` and
 `-closed-under`). From route step 6 the iPhone's tour takes 4 more and the Duo's 5 more, of
 the chance ("The chance (route step 6)" below), and from step 8 6 more on the iPhone, of the
@@ -1208,7 +1209,8 @@ live`), so that they show the line.
 ### Share, and the school's phone and address (lead R39)
 
 **The share button.** At the end of the page's top row, as every drawing has it (36 round on the card's
-color, 44 for a finger). It opens iOS's own share sheet over one text: what the site's share card says of
+color, 44 for a finger); at the accessibility text sizes on a row of its own under what leads the page, and on
+the page of a school in the system's sheet beside Close. It opens iOS's own share sheet over one text: what the site's share card says of
 the school's day, then the site's link to it. "Synthetic Middle School B: Closed today · Tuesday, Jan 12.
 As of 6:50 AM ET. https://snowlightmap.com/?school=..." The words are the site's, whole
 (`Words/ShareLines.swift`, held to it letter for letter by `school-share`): each day by its date, and when
@@ -2317,8 +2319,8 @@ reads are on their way it draws none; the page of another school never has them.
 a tapped school's card opens that school's whole page: both days, the note, the chance with its night and
 its Why, the season and how fresh it is. The home school does not change; for the home school each of those
 taps opens My School. No drawing has the page, so it is the simplest form of what there is: My School's own
-content (`MySchool/SchoolDay.swift`) in the system's sheet, the card's close button at its top and its
-two actions at its foot, with no second map. On the open Duo it takes the place of what the floating panel
+content (`MySchool/SchoolDay.swift`) in the system's sheet, Close at its top corner with the share button
+beside it, on the district line's row, and the card's two actions at its foot, with no second map. On the open Duo it takes the place of what the floating panel
 shown holds, whichever screen's it is, with the round button that goes back; a fold moves it from the one
 to the other, with its Why and how far it was scrolled. Opened while the home school's own Why is open,
 which the map beside the open Duo's panel allows, it closes that Why (`schoolPageIsOpen`): the alert's card

@@ -88,6 +88,10 @@
 //     and the marker's core (43%, 17%) are judged, since the panel sits where it does at
 //     every text size; the panel's ground and the tab bar's points are printed only, and
 //     there is no season card point, no grabber point and no ink line (the text has grown).
+//     Of the text one thing is judged: the day line's first line, "Tuesday,", over the tab bar and alone on
+//     its line: ink from x 5% to 40%, y 85% to 87% (742.9 to 760.4 pt), and none from 60% to 95% there. In
+//     version 4's first pictures the share button took the district line's width, that line broke once more,
+//     and there stood the foot of "Closed", the day under the bar.
 //     One more line holds lead ruling R24 X2 there: the callout's chip whole on screen.
 //     With its text stopped at xxxLarge the callout fits its room (16 to 386) whole: it
 //     is drawn from 16, its chip 275.7 to 355.3 by 89 to 115 (the capsule keeps its 38
@@ -322,6 +326,10 @@ func mySchoolPoints(look dark: Bool, variant: String) -> [NamedPoint] {
         // Lead ruling R24 X2: the chip whole and on screen, in its trailing padding (the
         // chip 275.7 to 355.3 pt at this size, its word ending at 343.7).
         points.append(NamedPoint(x: 87, y: 12, expect: .near(Wanted.chipLight, 12), what: "the callout's chip, whole on screen, closedChip " + Wanted.chipLight.hex, judged: placesMeasuredHere))
+        points.append(NamedPoint(x: 5, y: 85, expect: .awayFrom(sheet, 60), what: "the day over the tab bar: ink somewhere in the box to x 40%, 87%", judged: placesMeasuredHere,
+                                 runTo: 87, run: .someAwayFrom(sheet, 60), runAcrossTo: 40))
+        points.append(NamedPoint(x: 60, y: 85, expect: .near(sheet, 8), what: "nothing after the day's first word, and nothing of the big word: the sheet all over the box to x 95%, 87%", judged: placesMeasuredHere,
+                                 runTo: 87, run: .allNear(sheet, 8), runAcrossTo: 95))
         return points
     }
     points.append(NamedPoint(x: 8, y: 56, expect: .near(fill, 8), what: "the season card, fill " + fill.hex, judged: placesMeasuredHere))
@@ -1223,20 +1231,29 @@ func savedOpenPoints() -> [NamedPoint] {
 }
 
 /// The points of the page of any school in the system's sheet, over Settings (light-school-page,
-/// dark-school-page-chance). Where iOS stands that sheet's top edge is its own, so only what holds wherever
-/// it is within its known room, 40 to 90 pt down, is asked for:
+/// dark-school-page-chance). iOS stands that sheet's top edge at 62, where the safe area starts (iOS app run
+/// 51257986225), and the page's top row is 22 under it, 36 high, its middle at 102:
 ///   - the sheet down x 98% (394 pt, outside the column) from y 20% to 90%: `sheet` within 8 all the way;
-///   - the school's words, in the box from 5%, 14% to 50%, 24% (122 to 210 pt), and the day's big word or
-///     number under them, to y 40%.
+///   - in that one row, across y 12% (104.9 pt): the district line, some ink from x 5% to 50%; the share
+///     button at 76% (305.5 pt, 14 left of its middle at 319) and Close at 87% (349.7, its middle at 364):
+///     `fill` within 8, inside each round and clear of its drawing. In version 4's first pictures that row
+///     was empty and the two stood one under the other;
+///   - the school's name in the box from 5%, 16% to 50%, 17% (139.8 to 148.6 pt), and the day's big word or
+///     number from 24% to 25% (209.8 to 218.5).
 func schoolPagePoints(look dark: Bool) -> [NamedPoint] {
     let sheet = dark ? Wanted.sheetDark : Wanted.sheetLight
+    let fill = dark ? Wanted.fillDark : Wanted.fillLight
     return [
         NamedPoint(x: 98, y: 20, expect: .near(sheet, 8), what: "the page's ground down to y 90%, sheet " + sheet.hex, judged: placesMeasuredHere,
                    runTo: 90, run: .allNear(sheet, 8)),
-        NamedPoint(x: 5, y: 14, expect: .awayFrom(sheet, 60), what: "the school's name: ink somewhere in the box to 50%, 24%", judged: placesMeasuredHere,
-                   runTo: 24, run: .someAwayFrom(sheet, 60), runAcrossTo: 50),
-        NamedPoint(x: 5, y: 26, expect: .awayFrom(sheet, 60), what: "the day's big word or number: ink somewhere in the box to 50%, 40%", judged: placesMeasuredHere,
-                   runTo: 40, run: .someAwayFrom(sheet, 60), runAcrossTo: 50),
+        NamedPoint(x: 5, y: 12, expect: .awayFrom(sheet, 60), what: "the district line in the top row: ink somewhere across to x 50%", judged: placesMeasuredHere,
+                   runTo: 12, run: .someAwayFrom(sheet, 60), runAcrossTo: 50),
+        NamedPoint(x: 76, y: 12, expect: .near(fill, 8), what: "the share button beside Close, fill " + fill.hex, judged: placesMeasuredHere),
+        NamedPoint(x: 87, y: 12, expect: .near(fill, 8), what: "Close at the row's end, fill " + fill.hex, judged: placesMeasuredHere),
+        NamedPoint(x: 5, y: 16, expect: .awayFrom(sheet, 60), what: "the school's name: ink somewhere in the box to 50%, 17%", judged: placesMeasuredHere,
+                   runTo: 17, run: .someAwayFrom(sheet, 60), runAcrossTo: 50),
+        NamedPoint(x: 5, y: 24, expect: .awayFrom(sheet, 60), what: "the day's big word or number: ink somewhere in the box to 50%, 25%", judged: placesMeasuredHere,
+                   runTo: 25, run: .someAwayFrom(sheet, 60), runAcrossTo: 50),
     ]
 }
 

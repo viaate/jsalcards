@@ -365,8 +365,7 @@ private struct MapCardView: View {
     }
 }
 
-/// The round button that closes a card or a page: a round of a card's color, with room for a finger around
-/// it.
+/// The round button that closes a card: a round of a card's color, with room for a finger around it.
 struct RoundCloseButton: View {
     let label: ShownText
     let act: () -> Void
