@@ -61,6 +61,14 @@ export interface Fair {
   readonly sets: Readonly<Record<FairSet, Readonly<Partial<Record<FairChoice, FairScores>>>>>;
   /** Each set's scored days since that change, by the fair choice. */
   readonly daysSinceChange: Readonly<Record<FairSet, number>>;
+  /** Each set's rows the fair choice leaves out, what the district did being unknown: its line
+   * was taken down during the day, or covered only some of its schools. */
+  readonly leftOut: Readonly<Record<FairSet, FairLeftOut>>;
+}
+
+export interface FairLeftOut {
+  readonly dark: number;
+  readonly part: number;
 }
 
 type Raw = Record<string, unknown>;
@@ -141,6 +149,11 @@ export function fairOf(raw: unknown): Fair | null {
   const after = isObject(raw.since_change) ? raw.since_change : {};
   const sets: Record<FairSet, Partial<Record<FairChoice, FairScores>>> = { trial: {}, winter: {} };
   const daysSinceChange: Record<FairSet, number> = { trial: 0, winter: 0 };
+  const left = isObject(raw.left_out) ? raw.left_out : {};
+  const leftIn = (set: FairSet): FairLeftOut => {
+    const found = isObject(left[set]) ? left[set] : {};
+    return { dark: num(found.dark) ?? 0, part: num(found.part) ?? 0 };
+  };
   for (const set of FAIR_SETS) {
     const choices = isObject(raw.sets[set]) ? raw.sets[set] : {};
     for (const choice of FAIR_CHOICES) {
@@ -158,6 +171,7 @@ export function fairOf(raw: unknown): Fair | null {
     closingStorm: num(raw.closing_storm) ?? 0,
     sets,
     daysSinceChange,
+    leftOut: { trial: leftIn('trial'), winter: leftIn('winter') },
   };
 }
 

@@ -255,6 +255,11 @@ class LiveDays:
     other_final: frozenset[date] = frozenset()
     """The days of :attr:`other_edition` whose timeline is final: over, and scored only from
     rows kept in their own edition (the trial's outcomes, :func:`trial_outcomes`)."""
+    gone: frozenset[date] = frozenset()
+    """The days of :attr:`final` the host no longer says anything about: before the first day its
+    index lists (it lists the newest 30 with a status and empties the older files), or listed
+    with a file that is emptied or not there. The boards read such a day as one with nothing
+    shown; the fair board never does (:func:`fair_board`)."""
 
 
 def live_days(
@@ -263,14 +268,17 @@ def live_days(
     """Every timeline the day index lists that is of ``directory``'s edition (its school
     indexes point into it), and the days that are over. A day whose timeline is of another
     edition is left out, and is not over: it is neither scored nor read as a day with no
-    status shown."""
+    status shown. A day the host has let go of is over all the same, and named in
+    :attr:`LiveDays.gone`."""
     timelines: dict[date, DayTimeline] = {}
     final: set[date] = set()
     other: set[date] = set()
     other_final: set[date] = set()
+    empty: set[date] = set()
     for entry in index.days:
         found = read_timeline(entry.day)
         if found is None:
+            empty.add(entry.day)
             continue
         why = directory.edition_of(found.directory.model_dump(mode="json"), found.content_sha256)
         if why:
@@ -280,6 +288,8 @@ def live_days(
                 other_final.add(entry.day)
             continue
         timelines[entry.day] = found
+        if found.content_sha256 is None and not found.counts:  # emptied
+            empty.add(entry.day)
         if entry.final and found.final:
             final.add(entry.day)
     generated: datetime = index.generated_at
@@ -289,11 +299,13 @@ def live_days(
         if day not in timelines and day not in other and generated >= start + FINAL_AFTER:
             final.add(day)
         day += timedelta(days=1)
+    first = min((entry.day for entry in index.days), default=date.max)
     return LiveDays(
         timelines=timelines,
         final=frozenset(final),
         other_edition=frozenset(other),
         other_final=frozenset(other_final),
+        gone=frozenset(day for day in final if day < first or day in empty),
     )
 
 
@@ -665,14 +677,17 @@ def fair_board(  # noqa: PLR0913, PLR0917 - the run's inputs, as the boards have
     lists: Callable[[], fair.Lists] = fair.Lists.load,
 ) -> dict[str, Any] | None:
     """The scoreboard's ``fair`` key (:mod:`fair`) from the same pairs, day timelines and C
-    files as the boards, over the days ``held`` (the published scoreboard) keeps. Any failure is
+    files as the boards, over the days ``held`` (the published scoreboard) keeps. A day the host
+    has let go of (:attr:`LiveDays.gone`) is never scored: it keeps the sums held, and with none
+    held it is left out. Any failure is
     logged and leaves the key as it was held: nothing in it may stop the board, and nothing reads
     it but the admin view."""
     try:
         kept = fair.held_days(held)
-        shown = {day: truth.last_shown(t) for day, t in days.timelines.items() if day in days.final}
+        final = days.final - days.gone
+        shown = {day: truth.last_shown(t) for day, t in days.timelines.items() if day in final}
         new = fair.days_from(
-            found, days.timelines, shown, days.final, directory, zips, trialed.c_files, lists()
+            found, days.timelines, shown, final, directory, zips, trialed.c_files, lists()
         )
         key = fair.board(fair.merged(kept, new))
     except Exception as error:  # nothing in the fair board may stop the board

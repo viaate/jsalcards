@@ -419,11 +419,11 @@ export const adminCopy = /* @__PURE__ */ deepFreeze({
       legend: 'A: the chance without the test step. B: the competitor’s formula. C: the trial.',
       trust:
         'For who is better, trust this board. The boards below count right, and so does the live leaderboard, but the days they count were picked by how they ended.',
-      why: 'The boards below take every closing and delay a list shows, but an open day only for a district the map has shown on two days or more. So nearly every closing is in, most quiet days are out, and a side that says higher chances looks better there. This board picks the districts before each day: those on a station’s list in past winters, or shown on the map on an earlier day this school year. Then a closing, a delay and a quiet day all count alike.',
+      why: 'The boards below take every closing and delay a list shows, but an open day only for a district the map has shown on two days or more. So nearly every closing is in, most quiet days are out, and a side that says higher chances looks better there. This board picks the districts before each day: those on a station’s list in past winters, or shown on the map on an earlier day in the six weeks or so before. Then a closing, a delay and a quiet day all count alike.',
       sets: {
         trial: 'Every chance on the same rows: the districts with a trial chance',
         winter:
-          'Since launch, without the trial: the districts with a winter alert or snow or ice in the forecast',
+          'More days, without the trial: the districts with a winter alert or snow or ice in the forecast',
       },
       compared: 'Compared',
       verdict: 'Better',
@@ -442,6 +442,7 @@ export const adminCopy = /* @__PURE__ */ deepFreeze({
         every: 'Every district, a quiet one read as open',
         board: 'As the boards below pick them',
       },
+      dark: 'Most lines taken down so far were of districts that had closed, so this board leans a little toward lower chances.',
       limits:
         'A district picked here that no list showed counts as open. If some of them closed with no list saying so, every side looks too high here, and most of all the side with the highest chances.',
       rule: 'This board moves no chance and no switch. The trial’s rule was locked before it and still reads days picked the old way.',
@@ -1010,7 +1011,14 @@ function better(name: string): string {
 /** What the fair board rests on: its storms with a closing, and how many it needs. */
 function fairStorms(closed: number, closing: number, each: number, need: number): string {
   const storms = `${format.number(closed)} ${closed === 1 ? 'storm' : 'storms'} with a closing`;
-  return `Rests on ${storms}. In ${format.number(closing)} of them, ${format.number(each)} or more of these districts closed. No side is called better before ${format.number(need)} storms like that.`;
+  return `Rests on ${storms}. ${format.number(closing)} of them had ${format.number(each)} or more closings among these districts, each district counted once a day. No side is called better before ${format.number(need)} storms like that.`;
+}
+
+/** The fair board's rows with an unknown outcome: a line taken down in the day, or one that
+ * covered only some of the schools. */
+function fairLeftOut(dark: number, part: number): string {
+  const rows = dark + part;
+  return `${format.number(rows)} more ${rows === 1 ? 'row is' : 'rows are'} left out, as what the district did is not known: its line was taken down during the day (${format.number(dark)}) or covered only some of its schools (${format.number(part)}).`;
 }
 
 /** How many of the fair board's days score the chance we show now. */
@@ -1065,6 +1073,7 @@ export const accountFormat = /* @__PURE__ */ deepFreeze({
   rightOf,
   better,
   fairStorms,
+  fairLeftOut,
   fairChanged,
 });
 

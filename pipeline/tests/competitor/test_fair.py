@@ -17,12 +17,13 @@ import pytest
 
 from competitor import test_places_truth as fixtures
 from competitor.test_leaderboard import _c_file
-from competitor.test_pass import DAY, _world, _zips
+from competitor.test_pass import DAY, _index, _world, _zips
 from competitor.test_trial_board import _days
 from snowlight.competitor import cli, fair, pairs, score, trial_board, truth
 from snowlight.competitor.pairs import Issue
 from snowlight.live.publishers import DirPublisher
 from snowlight.predict import live_read
+from snowlight.schemas.live import DayTimeline
 from snowlight.schemas.vocab import Status
 
 GOLDEN = (
@@ -108,6 +109,26 @@ def test_a_district_whose_lines_went_dark_or_that_was_partly_shown_is_never_open
     chosen = fair.choose(DAY, shown, ever, places, everyone, everyone, dict.fromkeys(range(3), DAY))
     assert _taken(chosen, "fair") == _taken(chosen, "every") == [1]
     assert _taken(chosen, "board") == [0, 1]  # the present board reads the gone lines as open
+    # The two left out are counted, by why; one nothing chose beforehand is not.
+    assert {w: np.flatnonzero(m).tolist() for w, m in chosen.left_out.items()} == {
+        "dark": [0],
+        "part": [2],
+    }
+    nobody = np.zeros(count, dtype=bool)
+    unpicked = fair.choose(DAY, shown, ever, places, nobody, nobody, {})
+    assert not any(m.any() for m in unpicked.left_out.values())
+    # Both issues' rows, where they have a chance: district 2 has none of the competitor's.
+    chances = fair.Chances(
+        a=np.full(count, 0.2),
+        b=np.array([0.5, 0.5, np.nan]),
+        c=np.array([0.3, 0.3, 0.3]),
+        alert=everyone,
+        wintry=nobody,
+    )
+    day = fair.day_of(DAY, chosen, [chances, chances], places)
+    assert day["left_out"] == {"trial": [2, 0], "winter": [2, 0]}
+    key = fair.board([day, {**day, "day": "2026-12-08"}])
+    assert key["left_out"] == {"trial": {"dark": 4, "part": 0}, "winter": {"dark": 4, "part": 0}}
 
 
 def test_shown_before_counts_finished_days_strictly_before_in_the_same_school_year() -> None:
@@ -134,8 +155,18 @@ def test_a_list_known_to_go_unread_chooses_no_district_of_its_own_on_those_days(
     first, last = date(2026, 12, 17), date(2026, 12, 22)
     for day in (first, last):
         assert np.flatnonzero(lists.carry(day, at)).tolist() == [1, 2]
+        assert np.flatnonzero(lists.silent(day, at)).tolist() == [0]
     for day in (first - timedelta(days=1), last + timedelta(days=1)):
         assert np.flatnonzero(lists.carry(day, at)).tolist() == [0, 1, 2]
+        assert not lists.silent(day, at).any()
+
+
+def test_a_change_to_the_unread_lists_raises_the_reading() -> None:
+    # A day scored before the change is held as it was until READING says to score it again.
+    # With a new entry: raise fair.READING by one, then put both here.
+    unread = (("tegna-", date(2026, 12, 17), date(2026, 12, 22)),)
+    assert fair.READING == 1
+    assert unread == fair.UNREAD_LISTS
 
 
 def test_the_past_lists_are_the_ones_built_before_the_winter() -> None:
@@ -176,7 +207,9 @@ def _made(  # one made-up day, every district chosen
 ) -> tuple[fair.Day, list[fair.Chances]]:
     count = len(places.weight)
     take = np.ones(count, dtype=bool)
-    chosen = fair.Chosen(dict.fromkeys(fair.CHOICES, take), closed, np.zeros(count, dtype=bool))
+    nobody = np.zeros(count, dtype=bool)
+    unknown = dict.fromkeys(fair.LEFT_OUT, nobody)
+    chosen = fair.Chosen(dict.fromkeys(fair.CHOICES, take), closed, nobody, unknown)
     issues = [_chances(rng, count), _chances(rng, count)]
     return fair.day_of(day, chosen, issues, places), issues
 
@@ -270,7 +303,10 @@ def test_the_winter_rows_need_an_alert_or_snow_whatever_the_district_did() -> No
         wintry=_mask(count, [1]),
     )
     everyone = _mask(count, range(count))
-    chosen = fair.Chosen(dict.fromkeys(fair.CHOICES, everyone), _mask(count, [2]), ~everyone)
+    unknown = dict.fromkeys(fair.LEFT_OUT, ~everyone)
+    chosen = fair.Chosen(
+        dict.fromkeys(fair.CHOICES, everyone), _mask(count, [2]), ~everyone, unknown
+    )
     day = fair.day_of(DAY, chosen, [chances], places)
     # 2 closed with no winter weather in sight, 3 has no value of the competitor's: neither is in.
     assert day["rows"]["winter"]["fair"]["northeast"][:6] == [2, 4, 0, 2, 0, 0]
@@ -325,15 +361,17 @@ def test_no_side_is_named_better_before_eight_storms_or_while_the_range_holds_0(
 def _item(day: str, issues: int, c_issues: int, mark: str = "") -> fair.Day:
     return {
         "day": day,
+        "reading": fair.READING,
         "issues": issues,
         "c_issues": c_issues,
         "alert": [mark] if mark else [],
-        "rows": {},
-        "order": {},
+        "rows": {"winter": {"fair": {"south": [mark]}, "board": {"south": [mark]}}} if mark else {},
+        "order": {"winter": {"fair": [mark], "board": [mark]}} if mark else {},
+        "left_out": {},
     }
 
 
-def test_a_day_scored_again_replaces_its_sums_only_when_it_scores_as_much() -> None:
+def test_a_day_scored_in_full_keeps_its_sums_and_one_that_scores_more_takes_new_ones() -> None:
     monday, tuesday = date(2026, 12, 14), date(2026, 12, 15)
     planned = date(2026, 12, 21)
     held = {
@@ -341,7 +379,7 @@ def test_a_day_scored_again_replaces_its_sums_only_when_it_scores_as_much() -> N
         tuesday: _item("2026-12-15", 2, 2, "held"),
         planned: _item("2026-12-21", 2, 0, "held"),
     }
-    # Monday's again in full; Tuesday's without its C file; a day not scored before.
+    # Monday's again as much, Tuesday's without its C file; a day not scored before.
     new = {
         monday: _item("2026-12-14", 2, 2, "new"),
         tuesday: _item("2026-12-15", 2, 1, "new"),
@@ -349,10 +387,28 @@ def test_a_day_scored_again_replaces_its_sums_only_when_it_scores_as_much() -> N
     }
     found = fair.merged(held, new)
     assert [(d["day"], d["alert"]) for d in found] == [
-        ("2026-12-14", ["new"]),
+        ("2026-12-14", ["held"]),
         ("2026-12-15", ["held"]),
         ("2026-12-16", ["new"]),
     ]
+    # Monday's own choice is as it was, and only the present boards' is the new one; Tuesday's
+    # is all as it was.
+    assert found[0]["rows"] == {
+        "winter": {"fair": {"south": ["held"]}, "board": {"south": ["new"]}}
+    }
+    assert found[0]["order"] == {"winter": {"fair": ["held"], "board": ["new"]}}
+    assert found[1] == held[tuesday]
+    assert held[monday] == _item("2026-12-14", 2, 2, "held")  # what was read is not changed
+    # Its second issue read since, or its C file, or the timelines read another way: all new.
+    for before in (
+        _item("2026-12-14", 1, 1, "held"),
+        _item("2026-12-14", 2, 1, "held"),
+        {**_item("2026-12-14", 2, 2, "held"), "reading": fair.READING - 1},
+    ):
+        assert fair.merged({monday: before}, {monday: new[monday]}) == [new[monday]]
+    # But another reading of fewer never does.
+    other = {**_item("2026-12-15", 2, 2, "held"), "reading": fair.READING - 1}
+    assert fair.merged({tuesday: other}, {tuesday: new[tuesday]}) == [other]
     # A day that no longer reads by index stays as held (the planned day off never does).
     assert [d["day"] for d in fair.merged(held, {})] == ["2026-12-14", "2026-12-15"]
 
@@ -372,7 +428,11 @@ def test_the_days_held_read_back_and_what_does_not_read_is_refused() -> None:
     narrow["fair"]["days"][0]["rows"]["trial"]["fair"]["northeast"].pop()
     unordered = json.loads(json.dumps(body))
     unordered["fair"]["days"][0]["order"]["trial"]["fair"].pop()
-    for broken in (narrow, unordered, {"fair": {"rule": fair.RULE}}, [1]):
+    miscounted = json.loads(json.dumps(body))
+    miscounted["fair"]["days"][0]["left_out"]["trial"] = [1]
+    unread = json.loads(json.dumps(body))
+    del unread["fair"]["days"][0]["reading"]
+    for broken in (narrow, unordered, miscounted, unread, {"fair": {"rule": fair.RULE}}, [1]):
         with pytest.raises(ValueError, match="do not read"):
             fair.held_days(json.dumps(broken).encode())
     with pytest.raises(ValueError, match="do not read"):
@@ -465,6 +525,89 @@ def test_only_a_finished_day_of_the_lists_school_year_and_of_this_edition_is_cho
     assert scored(off, replace(days, final=days.final | {planned}), LISTS) == {}
 
 
+def _over(
+    world: cli.World, days: Sequence[str], timelines: Mapping[date, DayTimeline]
+) -> cli.LiveDays:
+    """The host's days a season later, its index listing ``days`` alone."""
+    index = _index([(day, True) for day in days], "2027-02-02T12:00:00Z")
+    return cli.live_days(index, timelines.get, world.directory)
+
+
+def test_a_day_the_host_has_let_go_of_keeps_its_sums_and_is_never_read_as_all_open() -> None:
+    world, found, days = _run()
+    zips = _zips(world)
+    first = cli.fair_board(None, found, days, world.directory, zips, _with_c(), lambda: LISTS)
+    assert first is not None
+    assert first["sets"]["trial"]["fair"]["closed_days"] == 1
+    held = json.dumps({"fair": first}).encode()
+    later = date(2026, 12, 8)
+    quiet = fixtures._timeline("2026-12-08", [(4, [(Status.CLOSED, 0)])])
+    closed = days.timelines[DAY]
+    emptied = fixtures._timeline("2026-12-07", [])
+    # Off the index (the file emptied or not); still on it with its file emptied, or not there;
+    # and an index that lists nothing.
+    for let_go in (
+        _over(world, ["2026-12-08"], {later: quiet}),
+        _over(world, ["2026-12-08"], {later: quiet, DAY: closed}),
+        _over(world, ["2026-12-08", "2026-12-07"], {later: quiet, DAY: emptied}),
+        _over(world, ["2026-12-08", "2026-12-07"], {later: quiet}),
+        _over(world, [], {}),
+    ):
+        assert DAY in let_go.final  # the present boards read it as over, with nothing shown
+        assert DAY in let_go.gone
+        again = cli.fair_board(held, found, let_go, world.directory, zips, _with_c(), lambda: LISTS)
+        assert again == first
+        # Nothing held for it: left out, never open.
+        none = cli.fair_board(None, found, let_go, world.directory, zips, _with_c(), lambda: LISTS)
+        assert none is not None
+        assert none["days"] == []
+    # A quiet day between listed ones is over with nothing shown, and is scored.
+    between = _over(world, ["2026-12-08", "2026-12-04"], {later: quiet, date(2026, 12, 4): quiet})
+    assert DAY in between.final - between.gone
+    scored = cli.fair_board(None, found, between, world.directory, zips, _with_c(), lambda: LISTS)
+    assert scored is not None
+    assert scored["sets"]["trial"]["fair"]["closed_days"] == 0
+    assert scored["sets"]["trial"]["fair"]["rows"] == 2
+
+
+def test_the_days_the_host_lets_go_of_change_no_later_day_s_districts() -> None:
+    # District 1 was shown on Dec 4 and is on no past list: it is in on Dec 7 by that alone.
+    world, found, days = _run()
+    zips = _zips(world)
+    nowhere = fair.Lists({}, 2026)
+    earlier = fixtures._timeline("2026-12-04", [(0, [(Status.DELAYED, 0)])])
+    timelines = {date(2026, 12, 4): earlier, DAY: days.timelines[DAY]}
+
+    def scored(held: bytes | None, over: cli.LiveDays) -> dict[str, Any]:
+        key = cli.fair_board(held, found, over, world.directory, zips, _with_c(), lambda: nowhere)
+        assert key is not None
+        return key
+
+    first = scored(None, _over(world, ["2026-12-07", "2026-12-04"], timelines))
+    assert first["sets"]["trial"]["fair"]["rows"] == 2
+    short = _over(world, ["2026-12-07"], timelines)
+    assert scored(None, short)["sets"]["trial"]["fair"] == {"rows": 0}
+    assert scored(json.dumps({"fair": first}).encode(), short)["days"] == first["days"]
+
+
+def test_a_district_only_an_unread_list_carried_is_out_that_day_also_when_shown_before() -> None:
+    world, found, days = _run()
+    zips = _zips(world)
+    earlier = fixtures._timeline("2026-12-04", [(0, [(Status.DELAYED, 0)])])
+    timelines = {date(2026, 12, 4): earlier, DAY: days.timelines[DAY]}
+    over = _over(world, ["2026-12-07", "2026-12-04"], timelines)
+    unread = (("gray-", DAY, DAY),)
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(fair, "UNREAD_LISTS", unread)
+        key = cli.fair_board(None, found, over, world.directory, zips, _with_c(), lambda: LISTS)
+        other = fair.Lists({**LISTS.audiences, "tv-made": frozenset({"3600001"})}, 2026)
+        two = cli.fair_board(None, found, over, world.directory, zips, _with_c(), lambda: other)
+    assert key is not None
+    assert two is not None
+    assert key["sets"]["trial"]["fair"] == {"rows": 0}
+    assert two["sets"]["trial"]["fair"]["rows"] == 2
+
+
 def test_a_failure_leaves_the_fair_board_as_held_and_never_stops_the_run(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
@@ -518,7 +661,7 @@ def golden() -> dict[str, Any]:
         chosen = fair.choose(
             day,
             _lit(np.flatnonzero(closed).tolist(), CLOSED),
-            np.where(closed, 2.0, 0.0),
+            np.where(closed | (np.arange(count) % 10 == 3), 2.0, 0.0),
             places,
             past,
             earlier,
@@ -550,4 +693,4 @@ def test_the_web_s_golden_fixture_is_the_one_python_makes() -> None:
 def test_the_run_s_line_says_the_fair_choice_s_scores() -> None:
     assert fair.summary_line(fair.board([])) == "no rows with a trial chance"
     line = fair.summary_line(golden())
-    assert "3 or more closed districts: Brier A " in line
+    assert "3 or more closed district-days: Brier A " in line

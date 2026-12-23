@@ -3135,6 +3135,8 @@ describe('account copy (src/copy-account.ts)', () => {
       accountFormat.better('C'),
       accountFormat.fairStorms(1, 0, 3, 8),
       accountFormat.fairStorms(4, 2, 3, 8),
+      accountFormat.fairLeftOut(1, 0),
+      accountFormat.fairLeftOut(1_204, 3),
       accountFormat.fairChanged('2026-12-22', 0, 5),
       accountFormat.fairChanged('2026-12-22', 1, 5),
       accountFormat.fairChanged('2026-12-22', 1_204, 2_000),

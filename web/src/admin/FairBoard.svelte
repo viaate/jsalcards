@@ -49,6 +49,7 @@
   <p class="muted intro">{copy.why}</p>
   {#each FAIR_SETS as set (set)}
     {@const scores = fair.sets[set].fair}
+    {@const left = fair.leftOut[set]}
     {#if scores !== undefined}
       <div data-testid={`competitor-fair-${set}`}>
         <h5>{copy.sets[set]}</h5>
@@ -136,6 +137,12 @@
             </tbody>
           </table>
         </div>
+        {#if left.dark + left.part > 0}
+          <p class="muted intro" data-testid={`competitor-fair-${set}-left`}>
+            {accountFormat.fairLeftOut(left.dark, left.part)}
+            {left.dark > 0 ? copy.dark : ''}
+          </p>
+        {/if}
         <p class="muted intro" data-testid={`competitor-fair-${set}-changed`}>
           {accountFormat.fairChanged(fair.changed, fair.daysSinceChange[set], scores.scoredDays)}
         </p>

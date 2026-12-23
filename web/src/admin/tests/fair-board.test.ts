@@ -76,6 +76,8 @@ describe('the fair key', () => {
       'BC',
     ]);
     expect(found.daysSinceChange).toEqual({ trial: 0, winter: 0 });
+    expect(found.leftOut.trial.dark).toBeGreaterThan(0);
+    expect(fair({ ...KEY, left_out: undefined }).leftOut.winter).toEqual({ dark: 0, part: 0 });
     // The present choice's rows: nearly every one closed.
     expect(found.sets.trial.board?.closedShare).toBeGreaterThan(0.6);
     expect(found.sets.trial.fair?.closedShare).toBeLessThan(0.5);
@@ -147,10 +149,19 @@ describe('the fair board on the Competitor tab', () => {
     expect(
       section.querySelector('[data-testid="competitor-fair-trial-changed"]')?.textContent,
     ).toContain('None of the 4 days here is from after that');
+    const left = section.querySelector('[data-testid="competitor-fair-trial-left"]')?.textContent;
+    expect(left).toContain(accountFormat.fairLeftOut(found.leftOut.trial.dark, 0));
+    expect(left).toContain(copy.dark);
     // Above the boards it is read against, which stand as they were.
     const headline = root.querySelector('[data-testid="competitor-headline"]');
     if (headline === null) throw new Error('no board');
     expect(section.compareDocumentPosition(headline)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
+  it('says nothing of rows left out where there are none', async () => {
+    const root = await opened({ ...BOARD, fair: { ...KEY, left_out: {} } });
+    expect(root.querySelector('[data-testid="competitor-fair-trial-storms"]')).not.toBeNull();
+    expect(root.querySelector('[data-testid="competitor-fair-trial-left"]')).toBeNull();
   });
 
   it('is left out with a scoreboard that has none', async () => {
@@ -163,9 +174,13 @@ describe('the fair board on the Competitor tab', () => {
 describe('the fair board’s words', () => {
   it('count storms and days', () => {
     expect(accountFormat.fairStorms(4, 2, 3, 8)).toBe(
-      'Rests on 4 storms with a closing. In 2 of them, 3 or more of these districts closed. No side is called better before 8 storms like that.',
+      'Rests on 4 storms with a closing. 2 of them had 3 or more closings among these districts, each district counted once a day. No side is called better before 8 storms like that.',
     );
     expect(accountFormat.fairStorms(1, 0, 3, 8)).toContain('Rests on 1 storm with a closing.');
+    expect(accountFormat.fairLeftOut(61, 3)).toBe(
+      '64 more rows are left out, as what the district did is not known: its line was taken down during the day (61) or covered only some of its schools (3).',
+    );
+    expect(accountFormat.fairLeftOut(1, 0)).toContain('1 more row is left out');
     expect(accountFormat.fairChanged('2026-12-22', 1, 6)).toContain('1 of the 6 days here is ');
     expect(accountFormat.fairChanged('2026-12-22', 2, 6)).toContain('2 of the 6 days here are ');
     expect(accountFormat.rightOf(1_069, 2_107)).toBe('1,069 of 2,107');
