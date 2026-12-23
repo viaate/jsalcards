@@ -162,6 +162,10 @@ day are not read again (`cli.kept_rows`, `cli.board_issues`, `trial_board.kept_b
 leaderboard and the lead-time file, which keep what they scored before, drop a held issue or day on
 such a day (`leaderboard.merged`, `leadtime.update`).
 
+**Which days that lets in.** A closing or delay counts on a district's first showing, an open day
+only once the district is known to be carried, so these boards hold nearly every closing and few
+quiet days. For who is better, read "The fair board" below.
+
 **Two live boards.** The lists name no reason for almost every status (Oct 27 to Dec 4, only a
 handful name one: a power outage), so a closing after a flood or a squall line reads like a snow
 day. The live board counts every closing; the winter-weather board (`score.winter_only`) keeps a
@@ -223,6 +227,102 @@ view's past winters' button and lines say the same ("Past winters, the archive's
   district-days and closings of the seasons before it). A fold of fewer than 1,000 labeled
   district-days is flagged thin: 2020-21 (507; its last training season, 2019-20, has no labeled
   closing), 2021-22 (757) and 2022-23 (923). The served model is fit on every season.
+
+## The fair board (Dec 23, 2026)
+
+**The finding.** The live boards' truth ("Our side, and the truth", above) counts a district as
+closed or delayed whenever a list shows it, on its first showing too, but as open only when some
+list is known to carry it: shown on two or more days that are over. So a day enters by how it ended.
+On the trial's rows of Dec 11 to 17 every closing (668 rows) and every delay (207) is in, and 14 of
+3,653 quiet rows are; on Dec 14 all 296 rows are closings. Schools closed on 79% of those rows,
+where on the same alerts it was about 20% with every quiet district counted. Three things follow:
+
+- **A side gains by saying higher chances.** The same 80% said for every one of those rows scores a
+  Brier of 0.168, better than A, B or C (0.592, 0.227, 0.338). The log loss, the calibration error
+  and the precision of the calls lean the same way. The ranking (AUC) does not gain from it by
+  itself.
+- **C's lead and B's cannot be read from the boards.** C's gain over A there is 0.254. By any choice
+  made before the day it is between about -0.1 and +0.07, and nearly every range holds 0. That is
+  "no lead shown", not "C is worse": the sign turns on how a line that went dark in the day is read.
+- **B's lead over A mostly turns round** when the quiet days are in, as B's chances are the highest.
+
+**The fair choice** (`snowlight/competitor/fair.py`). A district is in on a day, at both issues,
+when one of these was already true before that day:
+
+1. A station's list carried it in past seasons (`pipeline/data/predict/audiences.json.gz`, built on
+   Oct 31 from the archive, 71 lists). A list known to go unread that day does not count
+   (`fair.UNREAD_LISTS`: the TEGNA stations' from Dec 17, when their pages stopped reading that
+   afternoon, to Dec 22), so a new outage of that kind is added there.
+2. The map showed one of its eligible schools on a finished day before it, in the same school year.
+
+Nothing shown on the day itself or later brings a district in, and the same test holds for a
+closing, a delay and a quiet day alike. What the district did is the boards' own truth, with two
+differences: any district picked can be open, and it is open only when at most a tenth of its
+schools showed any status at any time that day, so one whose lines went dark is unknown, never open.
+A delay counts as not closed, and the delayed rows are counted beside it.
+
+The past lists must not be built again from this winter's lists: that would let this winter's
+closings pick the districts. A test holds the file to its digest, and a day is chosen only by lists
+built for its own school year.
+
+**What it scores**: one row a district and issue, weighted by its eligible schools, B the
+school-weighted mean over its ZIP codes. Two sets of rows: `trial`, the districts a C file holds (A,
+B and C on the same rows), and `winter`, every district with a winter alert on our side or 0.1 in of
+snow or 0.01 in of ice in the forecast at one of its ZIP codes, whatever it did (A and B, since
+launch; the present winter board asks for winter weather of a closing or delay only). Each has the
+Brier score, the log loss, the mean chance, the share of a day's closings ranked over its other
+districts (within an issue), the calls at 25% and 50%, and each two sides' Brier gap with its 90%
+range over 2,000 resamples of whole region storms (days with an alert in a region at most one day
+apart; a day with only snow or ice in the forecast is a storm of its own). **No side is named better
+before 8 storms with 3 or more closed district-days, the count the trial's rule asks, or while the
+range holds 0.** Beside it stand the same rows by three other choices: past lists alone, every
+district with a quiet one read as open, and the present boards' own.
+
+**Where it is.** The scoreboard's `fair` key, written by `competitor score` from the pairs, day
+timelines and C files the boards read; every other key is as it was, and a reader that does not know
+it reads the rest as before. The key also holds each finished day's sums by region (`days`: no
+district, school or ZIP code), from which every number is made. A day that no longer reads by index
+after a directory deploy keeps the sums it had, and a day scored again takes their place only when
+it scores as many issues, with C as many too. After such a deploy the days of the edition before no
+longer say who was shown earlier, so part 2 starts over; part 1 goes by LEAID and does not. The
+scoreboard is read through the publisher for this, as the index is. A failure leaves the key as it
+was held, with a warning in the log. Nothing reads it but the admin view: no chance and no switch
+moves on it.
+
+**What it says so far** (the live host's files of Dec 22, the job's own code; Dec 11 to 17 for the
+trial's rows):
+
+| The trial's rows, by the choice | Rows | Closed | Brier, A | Brier, B | Brier, C |
+|---|---|---|---|---|---|
+| **Fair** | 481 | 35% | 0.261 | 0.312 | 0.238 |
+| Past lists alone | 410 | 36% | 0.268 | 0.330 | 0.236 |
+| Every district, a quiet one read as open | 4,382 | 20% | 0.160 | 0.204 | 0.173 |
+| As the present boards pick them | 889 | 79% | 0.592 | 0.227 | 0.338 |
+
+By the fair choice A less B is -0.050 (-0.119 to +0.001), A less C +0.024 (-0.224 to +0.091) and B
+less C +0.074 (-0.105 to +0.187). **No side is shown to be better**: the rows rest on 4 storms with
+a closing, 2 of them with 3 or more closed district-days, all in one week. Since launch (3,373 rows,
+5% closed) A scores 0.045 and B 0.100, a gap of -0.055 (-0.096 to -0.030); by the present choice of
+the same kind of rows it is A 0.395 and B 0.219.
+
+Where a line that goes dark after 9:30 is read as the last status it showed, and not left unknown,
+the fair choice has 542 rows: A 0.288, B 0.303, C 0.243 (A less C +0.044, -0.220 to +0.091).
+
+**A here is the chance as it was shown then.** Its starting levels on alert days rose on Dec 22
+("The levels of Dec 22", docs/predict.md) and no day has been scored since; the board counts the
+days after that change apart (`since_change`). A replay of today's levels on the same past days,
+made once outside the job, puts A level with C or a little ahead by the fair choice (C 0.02 worse,
+-0.21 to +0.05).
+
+**What it cannot say.**
+
+- A district picked here that no list showed is read as open, and it may have closed unlisted. If
+  about one quiet row in five of these really closed, C and the replay of today's A would tie.
+- Which lists were read on a morning is private, so an outage nobody has written down reads as open
+  days, which favours lower chances.
+- It is not the country: the past lists carry about 1,640 of the districts scored, and most of the
+  rows so far are in Missouri, Michigan and Kentucky.
+- The first showing of a district on no past list never counts.
 
 ## Scoring
 
@@ -311,10 +411,10 @@ starts no run here (GitHub does not chain those); the schedule covers it. Each r
    deploy by minutes: a month file read stale would lose the rows the run before kept. Each
    file is written only when it says something the published one does not (the scoreboard's
    time aside), all in one commit, so a run with nothing new makes no commit and no deploy. The
-   same commit carries the trial's new fits and switch state, the scoreboard its `trial` key,
-   `v1/competitor/leaderboard.json` when it changed ("Who's winning (live)" below), and
-   `v1/competitor/leadtime.json` when it changed (a day counted, or one more run that counted
-   none: "How early (live)" below).
+   same commit carries the trial's new fits and switch state, the scoreboard its `trial` key and its
+   `fair` key ("The fair board" above), `v1/competitor/leaderboard.json` when it changed ("Who's
+   winning (live)" below), and `v1/competitor/leadtime.json` when it changed (a day counted, or one
+   more run that counted none: "How early (live)" below).
 
 **Rounding.** A pair keeps the formula's value in tenths, so the number shown, and with it the
 band, can differ from the unrounded value's at a band's edge (by at most 0.05: a stored 86.5
@@ -377,7 +477,14 @@ each day that stayed open, ties half); the Brier score the mean squared gap betw
 outcome, and log loss the same gap read on a log scale, so a confident miss costs far more (chances
 held to 1% to 99%).
 
-Below them, "The trial beside the chance without it" (`CompetitorTrial.svelte`) reads the
+Above the boards, "Who is better: the fair board" (`FairBoard.svelte`, `fair.ts`) reads the
+scoreboard's `fair` key: which board to trust for who is better and why the boards differ, how many
+storms it rests on, each two sides' gap with its range and verdict ("Too few storms to say" before 8
+storms, "No clear winner" while the range holds 0), the scores, and the Brier scores by each way of
+picking the districts. An older scoreboard shows none. A line in the Who's winning tab, whose rows
+are picked as the boards' are, points to it.
+
+Below the boards, "The trial beside the chance without it" (`CompetitorTrial.svelte`) reads the
 scoreboard's `trial` key and says A, B and C only, under the legend "A: the chance without the
 test step. B: the competitor's formula. C: the trial." (DECISIONS2 3; the older sections keep
 "Ours" and "Competitor"): what the switch state says and since when, the day it is checked
@@ -909,6 +1016,12 @@ files' `a` are the chance without the test step whatever was served. (`a_read`, 
 is on no board and in no rule: it is C's input alone.)
 
 ### A and C on the same rows
+
+**Warning (Dec 23, 2026): the locked rule reads the old choice of days.** Its rows take every
+closing and almost no quiet day ("The fair board" above), so C's lead on its Brier score, log loss,
+calibration error and both ranges of the gain is no evidence that C is better, and a revert would be
+slow for the same reason. The rule and its state are not changed. If it ever reads "met" while the
+fair board does not show C better, the kill switch (`serve: off`) is the owner's to use.
 
 The rows (DECISIONS 1): every active district-issue of a C file of a finished day whose district
 has a known outcome by the board's own truth rule: all districts on the blend's grid with a C
