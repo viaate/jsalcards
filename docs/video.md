@@ -302,9 +302,22 @@ not crop it out. `ready` stays as far out as a storm video, where none is due.
 **`why`** (`web/video/looks/why.ts`): the headline over the real school, lit, with its town. As the
 voice says where it is, the camera jumps out to the whole country and dives back. The school is
 dark then but for one point of light, until the turn of the story, when the light runs through it.
-While she tells the end, the camera leaves for good, and it is one light among every school on the
-map. snowlightmap.com stands small under her words from the first scene on, and large over the
-country. The walls are at least 9 m high: the map data rarely says.
+While she tells the end, the camera leaves for good, to every school on the map, gray-white.
+snowlightmap.com stands small under her words from the first scene on, and large over the country.
+The walls are at least 9 m high: the map data rarely says.
+
+Blue means closed, there as on the site. So the end lights in blue only the schools that did close
+on one real day, each by itself, in the order they closed: `web/video/closings.ts` has the day and
+the number beside each other and reads them from the same record as the storm videos. If the record
+no longer has that number, the video stops. A small line says what they are ("928 schools closed
+Tue, Dec 15").
+
+A story may be acted out on that map: `web/video/looks/plays.ts` names those that are. A play has
+its own camera and draws on the streets with lines of light; every shape is this project's own
+code, and every frame depends on nothing but its time. `chickens.ts` is the first. Its figures
+stand in the same room as the map and are right from every side: `hen.ts`, `person.ts` and
+`truck.ts`, with the lines they share in `strokes.ts`. Every hen counts: twelve in the ring,
+seventy-three more, and all eighty-five go through the two doors, the last one late.
 
 **`ready`** (`web/video/looks/ready.ts`): the question, the chance as one huge number, and the area
 glowing under it, brighter where the chance is higher. The camera flies from area to area, then

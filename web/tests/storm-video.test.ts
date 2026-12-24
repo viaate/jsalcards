@@ -56,6 +56,7 @@ import {
   clockLetters,
   clockText,
   dateText,
+  closedWords,
   dayWords,
   labelWords,
   numberText,
@@ -971,6 +972,8 @@ describe('the words', () => {
     expect(weekdayText('2026-12-15')).toBe('Tuesday');
     expect(dayWords('2026-12-15', 326)).toBe('Tue, Dec 15');
     expect(dayWords('2027-01-01', -1)).toBe('Thu, Dec 31');
+    expect(closedWords(928, '2026-12-15')).toBe('928 schools closed Tue, Dec 15');
+    expect(closedWords(1, '2026-12-15')).toBe('1 school closed Tue, Dec 15');
   });
 });
 
