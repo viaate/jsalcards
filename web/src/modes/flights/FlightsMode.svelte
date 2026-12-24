@@ -1338,6 +1338,19 @@
     }
   }
 
+  /*
+    Up to 1279px the mode switch and the account button leave it no room in the strip: it runs
+    just under the strip, at its right end, as Schools' own does (UpdateTime.svelte).
+  */
+  @media (max-width: 1279px) {
+    .fl-updated {
+      top: calc(var(--inset-top) + var(--edge) + var(--bar-height) + 8px);
+      right: calc(var(--inset-right) + var(--edge));
+      height: auto;
+      line-height: 16px;
+    }
+  }
+
   /* On a phone the strip has no room: the line sits over the key, at the foot. */
   @media (max-width: 719px) {
     .fl-updated {
@@ -1345,8 +1358,8 @@
       right: auto;
       bottom: calc(var(--inset-bottom) + var(--edge) + var(--control-height) + 8px);
       left: calc(var(--inset-left) + var(--edge));
-      height: auto;
       font-size: 12px;
+      line-height: normal;
     }
   }
 

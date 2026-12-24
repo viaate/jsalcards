@@ -7216,25 +7216,20 @@ test.describe('with data staged', () => {
       await expect(updated.locator('time')).toHaveAttribute('datetime', '2026-01-12T12:42:00Z');
       await expect(updated.locator('.dot')).toHaveCount(1);
 
-      // On the search field's line at the right edge; on a phone, across from the wordmark,
-      // just before the menu's button at the end of that line.
+      // On the search field's line at the right edge; on a phone, whose strip has no room for it
+      // beside the mode switch, just under the field, at its right end.
+      await expect(page.locator('.mode-switch')).toBeVisible({ timeout: 30_000 });
       const line = await updated.boundingBox();
       const field = await page.locator('.search').boundingBox();
-      const name = await page.locator('h1.wordmark').boundingBox();
-      const button = await page.locator('button.menu-button').boundingBox();
-      if (line === null || field === null || name === null || button === null) {
-        throw new Error('no box');
-      }
+      if (line === null || field === null) throw new Error('no box');
       if (viewport.width >= 720) {
         expect(Math.abs(line.y + line.height / 2 - (field.y + field.height / 2))).toBeLessThan(1);
         expect(Math.abs(viewport.width - 20 - (line.x + line.width))).toBeLessThan(3);
         expect(line.x).toBeGreaterThan(field.x + field.width + 100);
       } else {
-        expect(Math.abs(line.y + line.height / 2 - (name.y + name.height / 2))).toBeLessThan(1);
-        expect(line.y + line.height).toBeLessThanOrEqual(field.y);
-        expect(line.x + line.width).toBeLessThanOrEqual(button.x - 8);
-        expect(button.x - (line.x + line.width)).toBeLessThan(12);
-        expect(line.x).toBeGreaterThan(name.x + name.width + 24);
+        expect(line.y).toBeGreaterThan(field.y + field.height + 4);
+        expect(line.y).toBeLessThan(field.y + field.height + 16);
+        expect(Math.abs(field.x + field.width - 8 - (line.x + line.width))).toBeLessThan(3);
       }
 
       // Offline, it says so, and keeps the file's time.
@@ -7266,7 +7261,7 @@ test.describe('with data staged', () => {
     await later.close();
   });
 
-  test('the update time at its longest keeps beside the field, and the list opens under it', async ({
+  test('the update time at its longest keeps clear of the field, the menu’s button and the mode switch, and the list opens under the field', async ({
     browser,
   }) => {
     const zone = 'America/Chicago';
@@ -7275,34 +7270,57 @@ test.describe('with data staged', () => {
     const nextDay = new Date('2026-01-13T15:00:00Z');
 
     /**
-     * The line's words right of the field and of the menu's button just after it, clear of both,
-     * inside the strip, ending at its edge.
+     * The line's words in full, at the page's right edge: from 1280 px inside the strip, right of
+     * the mode switch, and narrower just under it. With the account's room kept or not, as builds
+     * with an accounts API and without one are.
      */
-    async function besideField(page: Page, width: number, where: string): Promise<void> {
-      const field = await page.locator('.search').boundingBox();
-      const button = await page.locator('button.menu-button').boundingBox();
-      const name = await page.locator('h1.wordmark').boundingBox();
-      if (field === null || button === null || name === null) throw new Error('no field');
-      const words = await page.locator('.updated time').evaluate((time) => {
-        const range = document.createRange();
-        range.selectNodeContents(time);
-        const { left, right, top, bottom } = range.getBoundingClientRect();
-        return { left, right, top, bottom, clipped: time.scrollWidth > time.clientWidth };
-      });
-      expect(words.clipped, where).toBe(false);
-      if (width < 720) {
-        // A phone: between the wordmark and the menu's button on their line, over the field.
-        expect(words.left, where).toBeGreaterThanOrEqual(name.x + name.width + 12);
-        expect(words.right, where).toBeLessThanOrEqual(button.x - 8);
-        expect(words.top, where).toBeGreaterThanOrEqual(0);
-        expect(words.bottom, where).toBeLessThanOrEqual(field.y);
-        return;
+    async function clearOfStrip(page: Page, width: number, where: string): Promise<void> {
+      for (const accounts of [false, true]) {
+        const at = await page.evaluate((kept) => {
+          document.documentElement.toggleAttribute('data-accounts', kept);
+          const box = (selector: string): { left: number; right: number; bottom: number } => {
+            const found = document.querySelector(selector)?.getBoundingClientRect();
+            if (found === undefined) throw new Error(`no ${selector}`);
+            return { left: found.left, right: found.right, bottom: found.bottom };
+          };
+          const time = document.querySelector('.updated time');
+          if (time === null) throw new Error('no update time');
+          const range = document.createRange();
+          range.selectNodeContents(time);
+          const { left, right, top, bottom } = range.getBoundingClientRect();
+          const clipped = time.scrollWidth > time.clientWidth;
+          const room = getComputedStyle(document.documentElement).getPropertyValue(
+            '--account-room',
+          );
+          document.documentElement.removeAttribute('data-accounts');
+          return {
+            words: { left, right, top, bottom, clipped },
+            kept: room !== '',
+            field: box('.search'),
+            fieldTop: document.querySelector('.search')?.getBoundingClientRect().top ?? 0,
+            strip: box('header.bar'),
+            switcher: box('.mode-switch'),
+          };
+        }, accounts);
+        const { words, field, switcher } = at;
+        const here = `${where}${accounts ? ', account' : ''}`;
+        expect(at.kept, here).toBe(accounts);
+        expect(words.clipped, here).toBe(false);
+        expect(words.left, here).toBeGreaterThanOrEqual(at.strip.left);
+        if (width >= 1280) {
+          expect(words.left, here).toBeGreaterThanOrEqual(switcher.right + 12);
+          expect(Math.abs(width - 20 - (accounts ? 180 : 0) - words.right), here).toBeLessThan(4);
+          expect(words.top, here).toBeGreaterThanOrEqual(at.fieldTop);
+          expect(words.bottom, here).toBeLessThanOrEqual(field.bottom);
+        } else {
+          expect(words.top, here).toBeGreaterThanOrEqual(field.bottom + 4);
+          expect(words.top, here).toBeGreaterThanOrEqual(switcher.bottom);
+          expect(words.bottom - words.top, here).toBeLessThan(24);
+          expect(Math.abs(at.strip.right - (width < 720 ? 8 : 0) - words.right), here).toBeLessThan(
+            4,
+          );
+        }
       }
-      expect(button.x, where).toBeGreaterThanOrEqual(field.x + field.width + 8);
-      expect(words.left, where).toBeGreaterThanOrEqual(button.x + button.width + 12);
-      expect(Math.abs(width - 20 - words.right), where).toBeLessThan(4);
-      expect(words.top, where).toBeGreaterThanOrEqual(field.y);
-      expect(words.bottom, where).toBeLessThanOrEqual(field.y + field.height);
     }
 
     for (const viewport of [
@@ -7311,6 +7329,8 @@ test.describe('with data staged', () => {
       { width: 720, height: 900 },
       { width: 800, height: 900 },
       { width: 1024, height: 768 },
+      { width: 1279, height: 800 },
+      { width: 1280, height: 800 },
       { width: 844, height: 390 },
     ]) {
       const where = `${String(viewport.width)}x${String(viewport.height)}`;
@@ -7339,10 +7359,11 @@ test.describe('with data staged', () => {
       await expect(updated).toHaveText(format.updatedAt(generated, zone, nextDay), {
         timeout: 30_000,
       });
-      await besideField(page, viewport.width, where);
+      await expect(page.locator('.mode-switch')).toBeVisible({ timeout: 30_000 });
+      await clearOfStrip(page, viewport.width, where);
       await context.setOffline(true);
       await expect(updated).toHaveText(format.offline(generated, zone, nextDay));
-      await besideField(page, viewport.width, `${where}, offline`);
+      await clearOfStrip(page, viewport.width, `${where}, offline`);
       await context.setOffline(false);
       expect(problems).toEqual([]);
       await context.close();

@@ -1104,6 +1104,43 @@ test.describe('accounts', () => {
     }
   });
 
+  test('keep Flights’ update line at its longest clear of the switch and the account button', async ({
+    browser,
+  }) => {
+    test.skip(test.info().project.name !== 'desktop', 'it sets its own widths');
+    const context = await browser.newContext({ serviceWorkers: 'block' });
+    const page = await context.newPage();
+    const api = new StubApi();
+    await api.attach(page);
+    // No file of chances: the line says so, in the most words it ever has.
+    await page.route('**/data/flights/**', (route) => route.fulfill({ status: 404, body: '' }));
+    await page.goto(`${ACCOUNTS_URL}/?mode=flights`);
+    await expect(page.getByRole('button', { name: 'Sign up or log in' })).toBeVisible();
+    await expect(page.getByRole('radiogroup', { name: 'Show' })).toBeVisible();
+    await expect(page.locator('.fl-updated')).toBeVisible({ timeout: 60_000 });
+    for (const width of [390, 719, 720, 768, 844, 1024, 1100, 1180, 1279, 1280, 1440]) {
+      await page.setViewportSize({ width, height: 700 });
+      const under = await page.evaluate(() => {
+        const line = document.querySelector('.fl-updated')?.getBoundingClientRect();
+        if (line === undefined) throw new Error('no update line');
+        return ['.wordmark', '.fl-head > .search', '.mode-switch', '.account-button'].filter(
+          (selector) => {
+            const box = document.querySelector(selector)?.getBoundingClientRect();
+            if (box === undefined) throw new Error(`no ${selector}`);
+            return (
+              box.left < line.right + 8 &&
+              box.right > line.left - 8 &&
+              box.top < line.bottom &&
+              box.bottom > line.top
+            );
+          },
+        );
+      });
+      expect(under, `${String(width)} px`).toEqual([]);
+    }
+    await context.close();
+  });
+
   test('the account button stays on the screen and clear of its safe areas, signed in or out, on an unfolded iPhone or a phone, upright or on its side', async ({
     browser,
   }) => {
