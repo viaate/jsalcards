@@ -4,7 +4,7 @@
  * One per Flights start; it stops with the mode. Nothing is read until a panel asks (load), so
  * opening Flights asks the API for nothing.
  */
-import { untrack } from 'svelte';
+import { tick, untrack } from 'svelte';
 
 import { watchAccount, type SharedAccount } from '../../account/shared';
 import { tripsCopy } from '../../copy-trips';
@@ -305,4 +305,12 @@ function withoutTrip(trips: readonly Trip[], id: string): readonly Trip[] {
 /** The trips with this one's new copy in its place. */
 function replaceTrip(trips: readonly Trip[], saved: Trip): readonly Trip[] {
   return trips.map((t) => (t.id === saved.id ? saved : t));
+}
+
+/** Removes a saved trip from its panel, and keeps the keyboard's place there as its button goes. */
+export async function removeTrip(host: TripsHost, id: string): Promise<void> {
+  await host.remove(id);
+  await tick();
+  if (document.activeElement === document.body)
+    document.querySelector<HTMLElement>('.mode-ui .detail')?.focus({ preventScroll: true });
 }

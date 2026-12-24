@@ -299,6 +299,24 @@ for (const [when, file] of [
   });
 }
 
+test('a saved trip’s panel keeps the keyboard as its day changes and as the trip goes', async ({
+  page,
+}) => {
+  const api = new TripsApi();
+  const trip = saved();
+  api.trips = [trip];
+  await open(page, api, `?mode=flights&page=trips&trip=${trip.id}`);
+  const panel = page.locator('.mode-ui .detail');
+  await press(page, panel.getByRole('button', { name: 'Tomorrow', exact: true }));
+  await expect(page).toHaveURL(/flight=WN1234-MCI-LAX-600/);
+  await expect(panel).toBeFocused();
+  await page.goBack();
+  await press(page, panel.getByTestId('trip-remove'));
+  await expect.poll(() => api.trips).toEqual([]);
+  await expect(panel.getByTestId('trips-none')).toBeVisible();
+  await expect(panel).toBeFocused();
+});
+
 test('My trips gives no level to a trip whose chance is the usual rate', async ({ page }) => {
   const api = new TripsApi();
   api.trips = [

@@ -7,7 +7,7 @@
 -->
 <script lang="ts">
   import { TICKET_KEYS, legName, ticketName, tripsCopy, type TicketKey } from '../../copy-trips';
-  import type { TripsHost } from './trips-host.svelte';
+  import { removeTrip, type TripsHost } from './trips-host.svelte';
   import type { Trip } from './trips';
 
   interface Leg {
@@ -103,7 +103,7 @@
           class="fl-action"
           type="button"
           onclick={() => {
-            void host.remove(trip.id);
+            void removeTrip(host, trip.id);
           }}
           data-testid="trip-remove">{tripsCopy.remove}</button
         >

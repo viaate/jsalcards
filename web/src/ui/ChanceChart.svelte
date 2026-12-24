@@ -373,7 +373,8 @@
       background: GrayText;
     }
 
-    .col.is-lit {
+    .col.is-lit,
+    .sample.is-bar {
       background: CanvasText;
     }
   }

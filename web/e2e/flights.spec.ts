@@ -2592,6 +2592,27 @@ test('keeps the city picked for a flight that lands at two in its address, over 
   await expect(chip).toHaveAttribute('aria-pressed', 'true', { timeout: 60_000 });
 });
 
+test('"/" goes to the search, whose pick shows in a contrast theme', async ({ page }) => {
+  await page.emulateMedia({ forcedColors: 'active' });
+  await page.clock.setFixedTime(NOW);
+  await serveFlights(page, { generatedAt: new Date(NOW.getTime() - 5 * 60_000) });
+  await page.goto('/?mode=flights');
+  await expect(page.locator('.fl-updated')).toHaveText('Updated 5 min ago', { timeout: 60_000 });
+  const field = page.locator('.fl-head .search-input');
+  await page.keyboard.press('/');
+  await expect(field).toBeFocused();
+  await expect(field).toHaveValue('');
+  await field.fill('new');
+  await field.press('ArrowDown');
+  const outline = (picked: string): Promise<string> =>
+    page
+      .locator(`.fl-option${picked}`)
+      .first()
+      .evaluate((node) => getComputedStyle(node).outlineStyle);
+  expect(await outline('.is-target')).toBe('solid');
+  expect(await outline(':not(.is-target)')).toBe('none');
+});
+
 test('grays an old storm file on Best time to fly: no level, no safest time, gray rows', async ({
   page,
 }) => {

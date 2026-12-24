@@ -1,7 +1,7 @@
 <!-- A saved trip's Remove, where its panel has no flight card to put TripTools under. -->
 <script lang="ts">
   import { tripsCopy } from '../../copy-trips';
-  import type { TripsHost } from './trips-host.svelte';
+  import { removeTrip, type TripsHost } from './trips-host.svelte';
   import type { Trip } from './trips';
 
   interface Props {
@@ -18,7 +18,7 @@
       class="fl-action"
       type="button"
       onclick={() => {
-        void host.remove(trip.id);
+        void removeTrip(host, trip.id);
       }}
       data-testid="trip-remove">{tripsCopy.remove}</button
     >

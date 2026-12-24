@@ -538,6 +538,12 @@
    * (App's onShortcut), and gives a keyboard its focus back as Close does; the menu first.
    */
   function onShortcut(event: KeyboardEvent): void {
+    // App holds "/" back for a search, away from text fields: here it is this mode's.
+    if (event.key === '/' && event.defaultPrevented) {
+      inputElement?.focus();
+      inputElement?.select();
+      return;
+    }
     if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return;
     if (event.target instanceof Element && event.target.closest('.search') !== null) return;
     if (menuOpen) {
@@ -1154,6 +1160,7 @@
           leaves: openTrip.leaves,
           day,
         });
+        void focusPanel();
       }}
       onroute={() => undefined}
       onflight={() => undefined}
@@ -1463,6 +1470,11 @@
   @media (forced-colors: active) {
     .fl-key {
       forced-color-adjust: none;
+    }
+
+    .fl-option.is-target {
+      outline: 2px solid Highlight;
+      outline-offset: -2px;
     }
   }
 </style>
