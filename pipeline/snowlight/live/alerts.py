@@ -1,8 +1,9 @@
 """The live reader's alerts (S8-E section 4): where each goes depends on the mode.
 
 **Kinds** (:class:`Kind`): ``gate`` (2 refused passes in a row; clears when a pass
-publishes), ``health`` (healthy share under 60% for 3 passes in a row; clears after 2 passes
-at 60% or more),
+publishes, but not while passes go on with the admin statuses' last answer because the API
+cannot be read: ``why`` ``overrides``), ``health`` (healthy share under 60% for 3 passes in a
+row; clears after 2 passes at 60% or more),
 ``platform`` (one for each platform: at least 3 and at least half of its polled lists have had
 no good read for 60 minutes; clears when fewer are failing for 30 minutes, or for 3 hours
 where it opened again within a day), ``source`` (the
@@ -96,6 +97,7 @@ _ENUMS: Final = {
             "push",
             "end_push",
             "overrides_only",
+            "overrides",
             "size",
             "plan",
             "unreadable",
@@ -640,9 +642,12 @@ class ReaderAlerts:
         edition: str,
         ahead: bool,
         resolve_counts: Mapping[str, int],
+        admin_reused: bool = False,
     ) -> None:
         book = self.book
-        book.set(Kind.GATE, refused_alert and not published, now, {"edition": edition})
+        refused = refused_alert and not published
+        why = {"why": "overrides"} if admin_reused else {}
+        book.set(Kind.GATE, refused or admin_reused, now, {"edition": edition, **why})
         if share is not None:
             if share < HEALTH_MIN:
                 self.good_health = 0

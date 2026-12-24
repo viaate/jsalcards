@@ -331,8 +331,9 @@ class Ingest:
     stale: set[str] = field(default_factory=set)
     """Sources of :attr:`taken` read as an empty judged from old rows (:attr:`SourceRead.stale`)."""
     overrides: Callable[[datetime], Sequence[AdminStatus]] | None = None
-    """The admin's statuses at a moment (the API read each pass, S8-E); an error refuses
-    the pass. ``None``: none are applied (tests, ``off``)."""
+    """The admin's statuses at a moment (the API read each pass, S8-E; in an outage its last
+    answer, ``cli.ReaderOverrides``); an error refuses the pass. ``None``: none are applied
+    (tests, ``off``)."""
     run_id: str = "-"
     """This run's id, for the upload's commit message."""
     state_bytes: int = 0
@@ -791,7 +792,7 @@ class Ingest:
         started: datetime | None,
         always: bool,
     ) -> PassReport:
-        """The admin's statuses on top (an API error refuses the pass), then the gate."""
+        """The admin's statuses on top (an error refuses the pass), then the gate."""
         admin = None
         if self.overrides is not None:
             try:

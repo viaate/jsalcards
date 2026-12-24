@@ -6,12 +6,16 @@
   the last upload, publishes the last published list rows unchanged with the new statuses,
   under ``generated_at`` = the last published + 1 s (a status set after that has no
   "Posted" time); unchanged statuses wait for the gate;
+* an API that cannot be read for longer than a blip no longer holds the lists back: from the
+  third such pass in a row the statuses are its last good answer
+  (:class:`~snowlight.live.cli.ReaderOverrides`), each inside its own expiry, and one the admin
+  deleted never comes back, in the same run or the next;
 * :class:`~snowlight.live.overrides.ApiRoot` follows live-ingest.yml's check job, and
   :func:`~snowlight.live.overrides.fetch_live` asks a 404, a 5xx or no answer again once.
 """
 
 from collections.abc import Callable, Sequence
-from dataclasses import replace
+from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
@@ -21,6 +25,9 @@ import pytest
 from live.test_cli import MORNING, Rig, make_rig
 from live.test_edition import OWN, Source
 from live.test_publish import Host
+from live.test_rehearse import _schools
+from live.world import ALPHA, ALPHA_CHARTER
+from snowlight.live.cli import ReaderOverrides, reader_overrides
 from snowlight.live.edition import EditionWatch
 from snowlight.live.ingest import Ingest, SourceRead
 from snowlight.live.ledger import Outcome
@@ -168,6 +175,183 @@ def test_the_admin_does_not_wait_for_the_health_gate_across_midnight(
     assert report.uploaded
     manual = [row for row in _file(host, "v1-shadow").closings() if row.manual]
     assert [(row.school, row.day.day) for row in manual] == [(0, day) for day in shown]
+
+
+# An API that cannot be read for long ---------------------------------------------------------
+
+
+@dataclass
+class Api:
+    """A SYNTHETIC accounts API: its active overrides, or the HTTP status it answers with."""
+
+    active: list[dict[str, object]] = field(default_factory=list)
+    status: int = 200
+    body: bytes | None = None
+
+    def client(self) -> httpx.Client:
+        def handler(_request: httpx.Request) -> httpx.Response:
+            if self.status != 200:
+                return httpx.Response(self.status, text="error code: 1027")
+            if self.body is not None:
+                return httpx.Response(
+                    200, content=self.body, headers={"content-type": "application/json"}
+                )
+            return httpx.Response(200, json={"overrides": self.active})
+
+        return httpx.Client(transport=httpx.MockTransport(handler))
+
+
+def _wire(school: str, status: str = "closed", expires: str = "2026-11-18T06:00:00Z") -> dict[
+    str, object
+]:  # fmt: skip
+    return {
+        "scope": "school",
+        "id": school,
+        "status": status,
+        "minutes": None,
+        "at_local_time": None,
+        "days": ["2026-11-17"],
+        "time_zone": "America/Chicago",
+        "set_at": "2026-11-17T10:00:00Z",
+        "expires_at": expires,
+    }
+
+
+def _run(rig: Rig, host: Host, tmp: Path, api: Api) -> tuple[Ingest, ReaderOverrides]:
+    """A reader run of its own, on the state and host the runs before it left."""
+    ingest = _ingest(rig, host, tmp, Mode.ON, lambda _now: ())
+    found = reader_overrides(
+        {"SNOWLIGHT_API_ROOT": "https://api.synthetic.example/"},
+        api.client(),
+        ingest.publisher,
+        lambda: _schools(rig),
+        tmp / "overrides.json",
+    )
+    ingest.overrides = found
+    return ingest, found
+
+
+def _shown(host: Host) -> tuple[set[int], set[int]]:
+    """The schools the map shows: a list's and the admin's."""
+    rows = _file(host, "v1").closings()
+    return {row.school for row in rows if not row.manual}, {
+        row.school for row in rows if row.manual
+    }
+
+
+def _at(minutes: int) -> datetime:
+    return MORNING + timedelta(minutes=minutes)
+
+
+def test_an_api_down_for_hours_no_longer_holds_back_the_lists(tmp_path: Path) -> None:
+    rig, host = make_rig(), Host(tmp_path / "host")
+    api = Api([_wire(ALPHA[0], "open"), _wire(ALPHA[1])])
+    ingest, overrides = _run(rig, host, tmp_path, api)
+    quiet = [replace(read, rows=()) for read in rig.reads]
+    assert ingest.run_pass(quiet, MORNING).exit is Exit.OK
+    assert _shown(host) == (set(), {1})
+    api.status = 429
+    for minutes in (5, 10):  # a blip: nothing is dropped and nothing is guessed
+        report = ingest.run_pass(_reads(rig, _at(minutes)), _at(minutes))
+        assert (report.exit, report.refusals) == (Exit.REFUSED, ("overrides",))
+        assert not overrides.reused
+    for minutes in range(15, 120, 5):
+        report = ingest.run_pass(_reads(rig, _at(minutes)), _at(minutes))
+        assert (report.exit, report.refusals) == (Exit.OK, ())
+        assert overrides.reused
+        # the new closing of the lists shows; the admin's open still stands against a list
+        assert _shown(host) == ({7}, {1})
+        assert _file(host, "v1").generated_at == _at(minutes)
+    api.status, api.active = 200, [_wire(ALPHA[0], "open")]
+    assert ingest.run_pass(_reads(rig, _at(120)), _at(120)).exit is Exit.OK
+    assert _shown(host) == ({7}, set())  # taken down meanwhile
+    assert not overrides.reused
+
+
+@pytest.mark.parametrize("body", [b"{}", b"<html>", b'{"overrides": [{"scope": "state"}]}'])
+def test_an_answer_that_is_not_a_list_is_never_no_statuses(body: bytes, tmp_path: Path) -> None:
+    rig, host = make_rig(), Host(tmp_path / "host")
+    api = Api([_wire(ALPHA[1])])
+    ingest, _ = _run(rig, host, tmp_path, api)
+    assert ingest.run_pass(rig.reads, MORNING).exit is Exit.OK
+    api.body = body
+    for minutes in (5, 10, 15, 20):
+        ingest.run_pass(_reads(rig, _at(minutes)), _at(minutes))
+        assert _shown(host)[1] == {1}
+
+
+def test_a_status_still_ends_at_its_own_expiry_while_the_api_is_down(tmp_path: Path) -> None:
+    rig, host = make_rig(), Host(tmp_path / "host")
+    api = Api([_wire(ALPHA[1], expires=_at(32).isoformat()), _wire(ALPHA_CHARTER)])
+    ingest, _ = _run(rig, host, tmp_path, api)
+    assert ingest.run_pass(rig.reads, MORNING).exit is Exit.OK
+    api.status = 429
+    for minutes in range(5, 45, 5):
+        ingest.run_pass(_reads(rig, _at(minutes)), _at(minutes))
+        assert _shown(host)[1] == ({1, 2} if minutes < 32 else {2})
+
+
+def test_a_deleted_status_never_comes_back_from_an_older_answer(tmp_path: Path) -> None:
+    rig, host = make_rig(), Host(tmp_path / "host")
+    api = Api([_wire(ALPHA[1])])
+    ingest, _ = _run(rig, host, tmp_path, api)
+    assert ingest.run_pass(rig.reads, MORNING).exit is Exit.OK
+    assert _shown(host)[1] == {1}
+    pushed = (tmp_path / "overrides.json").read_bytes()  # the state's last push
+    api.active = []
+    assert ingest.run_pass(_reads(rig, _at(5)), _at(5)).exit is Exit.OK
+    assert _shown(host)[1] == set()
+    api.status = 429
+    for minutes in (6, 7, 8, 9):
+        ingest.run_pass(_reads(rig, _at(minutes)), _at(minutes))
+        assert _shown(host)[1] == set()
+    # a run after it that starts on the push from before the status was deleted: the map was
+    # published since, so that answer is not the newest and stands for nothing
+    (tmp_path / "overrides.json").write_bytes(pushed)
+    later, overrides = _run(rig, host, tmp_path, api)
+    for minutes in (10, 14, 18, 22, 26):  # inside the half hour: only the map's time tells
+        report = later.run_pass(_reads(rig, _at(minutes)), _at(minutes))
+        assert report.refusals == ("overrides",)
+        assert not overrides.reused
+        assert _shown(host)[1] == set()
+
+
+def test_the_next_run_goes_on_with_the_answer_the_run_before_kept(tmp_path: Path) -> None:
+    rig, host = make_rig(), Host(tmp_path / "host")
+    api = Api([_wire(ALPHA[1])])
+    ingest, _ = _run(rig, host, tmp_path, api)
+    assert ingest.run_pass(rig.reads, MORNING).exit is Exit.OK
+    api.status = 429
+    second, overrides = _run(rig, host, tmp_path, api)
+    # the run before could still read the API: the outage's first passes are refused here
+    for minutes, refusals in ((5, ("overrides",)), (10, ("overrides",)), (15, ()), (20, ())):
+        report = second.run_pass(_reads(rig, _at(minutes)), _at(minutes))
+        assert (report.refusals, _shown(host)[1]) == (refusals, {1})
+    assert overrides.reused
+    # the run before went on with it already: so does the next, from its first pass
+    third, overrides = _run(rig, host, tmp_path, api)
+    assert third.run_pass(_reads(rig, _at(25)), _at(25)).exit is Exit.OK
+    assert overrides.reused
+    assert _shown(host)[1] == {1}
+    # but not half an hour and more after the last pass that knew no newer answer
+    fourth, overrides = _run(rig, host, tmp_path, api)
+    for minutes in (56, 60, 65, 70):
+        report = fourth.run_pass(_reads(rig, _at(minutes)), _at(minutes))
+        assert report.refusals == ("overrides",)
+
+
+@pytest.mark.parametrize("kept", [None, b"", b"{}", b'{"known_at": "2026-11-17T11:05:00"}', b"[1]"])
+def test_with_no_answer_to_go_on_with_every_pass_stays_refused(
+    kept: bytes | None, tmp_path: Path
+) -> None:
+    rig, host = make_rig(), Host(tmp_path / "host")
+    if kept is not None:
+        (tmp_path / "overrides.json").write_bytes(kept)
+    ingest, _ = _run(rig, host, tmp_path, Api(status=429))
+    for minutes in (0, 5, 10, 15, 20):
+        report = ingest.run_pass(_reads(rig, _at(minutes)), _at(minutes))
+        assert report.refusals == ("overrides",)
+    assert not (host.root / "v1" / CLOSINGS).exists()
 
 
 # The API root ------------------------------------------------------------------------------

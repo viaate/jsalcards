@@ -114,7 +114,8 @@ notifications, or moves them, without asking.
   with the keys as bound parameters; after that it keeps them ("kept"). The
   private key is never printed, and never served: only the sender reads it.
 - **Status notifications**: `live-ingest.yml`'s `notify` job, after the publish
-  job, on every run whose check finished. Its first step counts the browsers
+  job, on every run whose check finished, also one that could not read the
+  admin's statuses. Its first step counts the browsers
   that get notifications over the Cloudflare API; with none, no Cloudflare
   secrets, or the tables not there yet, it says one line and stops before any
   setup. Otherwise `snowlight notify status` reads the public

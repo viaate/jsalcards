@@ -2,9 +2,9 @@
 
 live-read.yml, live-blank.yml and live-drill.yml as the S8-E addendum pins them; live-ingest.yml
 with its `reader` and `watch` jobs, the publish job's mode clause, and check and notify
-unchanged since 71d6ed9. The reader, watch, successor and export-check scripts run here
-against a stub GitHub API and a stub live host on a loopback port (bash, curl and jq, as the
-runner has).
+unchanged since 71d6ed9 but for when notify runs. The reader, watch, successor and
+export-check scripts run here against a stub GitHub API and a stub live host on a loopback
+port (bash, curl and jq, as the runner has).
 """
 
 import hashlib
@@ -35,9 +35,10 @@ needs_tools = pytest.mark.skipif(not TOOLS, reason="needs bash, curl, jq and tar
 DEFAULT_BRANCH_IF = "github.ref == format('refs/heads/{0}', github.event.repository.default_branch)"
 CLOUDFLARE = ("CLOUDFLARE_API_TOKEN", "CLOUDFLARE_ACCOUNT_ID")
 UNCHANGED = {
-    # sha256 of each job's canonical JSON at 71d6ed9 (check and notify stay byte-identical)
+    # sha256 of each job's canonical JSON at 71d6ed9 (check stays byte-identical; notify but
+    # for its `if`: it runs after a check that failed too, WF-1)
     "check": "1753fef393791ee636e8a3dde0d09520e6b2c4c20061a32002066c6b8a50bab3",
-    "notify": "97d3a933af06f41fa761aa09380bc59983129fb504a686d402d64d05025edefd",
+    "notify": "77410a78ebc7ebe55386b61a1a3e6e6bba7fc26d6ffc7eac7599855e0bee5620",
 }
 
 

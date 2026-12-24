@@ -70,6 +70,12 @@ def test_build_parts_tells_the_ingest_which_schools_are_under_an_alert() -> None
     assert [ast.unparse(value) for value in given] == ["schools_alerted(directory, reads.cadence)"]
 
 
+def test_build_parts_keeps_the_admins_last_answer_in_the_state() -> None:
+    """The run after an outage began has it only when it goes into the state folder."""
+    (overrides,) = _calls("reader_overrides")
+    assert ast.unparse(overrides.args[-1]) == "args.state / OVERRIDES_KEPT"
+
+
 def test_a_school_is_under_an_alert_while_its_county_is() -> None:
     """The cadence's set as it is when asked: a pass refreshes it before its reads."""
     fips = {ALPHA[0]: "20091", ALPHA[1]: "20045", PACIFIC: None}

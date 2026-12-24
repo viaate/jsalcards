@@ -64,9 +64,10 @@ LOOP_FILES = {
 LOOPS = {"live-read.yml": "read", "flights-live.yml": "live"}
 QUIET = {"live-read.yml": 240, "flights-live.yml": 540}
 # sha256 of live-ingest.yml's canonical JSON before LIVE-INGEST-FREE (e91c726): its jobs, and
-# the whole workflow but its concurrency group
-INGEST_JOBS = "2b775e922c9a5ab36af69b45eea7d9038cf2d63b674e3ee8d9cafef6f8d4fd9d"
-INGEST_REST = "828263ff8114497db4c6892a2863e5bde84f6cb2e3274d23d315124313d250ea"
+# the whole workflow but its concurrency group; since then only notify's `if` changed (it runs
+# after a check that failed too: WF-1)
+INGEST_JOBS = "7b87e02241bef24e73c4b4210f47baf76be5dae0fdda9e305be3f92dafa65f45"
+INGEST_REST = "b391690fe1ae8b022b6d6c2bf79e98a420cbe45ad00ba6543782622da41d3f9a"
 
 
 @pytest.fixture
