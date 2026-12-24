@@ -66,6 +66,7 @@ from snowlight.live.publishers import (
 )
 from snowlight.output import write_bytes_atomic, write_json
 from snowlight.predict import (
+    after_storm,
     alert_levels,
     anchor_cli,
     backtest,
@@ -412,6 +413,7 @@ def register(subparsers: "argparse._SubParsersAction[argparse.ArgumentParser]") 
                 day_after,
                 alert_levels,
                 state_history,
+                after_storm,
             )
         ),
     ):

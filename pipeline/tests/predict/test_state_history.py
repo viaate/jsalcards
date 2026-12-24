@@ -122,6 +122,7 @@ CALLED_OFF = date(2025, 1, 15)
 CALLED_OFF_LATE = date(2025, 1, 22)
 UPGRADED = date(2025, 1, 28)
 BY_HEIGHT = date(2025, 2, 4)
+SATURDAY = date(2025, 1, 11)
 ROWS: dict[int, list[dict[str, str]]] = {
     OLD: [alert("WW.Y", "MOZ002", REDRAWN, wfo="LSX", area=AREA_IN_2018)],
     NEW: [
@@ -157,6 +158,7 @@ ROWS: dict[int, list[dict[str, str]]] = {
         alert("WS.W", "MOZ003", UPGRADED, issued="22:00", event=6),
         # Issued "above 1000 feet": the archive has no such words, so the whole zone counts.
         alert("WW.Y", "MOZ003", BY_HEIGHT, event=7),
+        alert("WS.W", "MOZ002", SATURDAY, wfo="LSX", event=8),
     ],
 }
 ELSEWHERE = alert("WS.W", "UTZ105", SAME_ZONE, wfo="SLC")
@@ -172,6 +174,11 @@ EXPECTED = [
     (D, BY_HEIGHT, ADVISORY),
 ]
 EXPECTED_CHARTER = [(C, REDRAWN, ADVISORY), (C, SAME_ZONE, ADVISORY)]
+EXPECTED_OFF = [(B, SATURDAY, WARNING)]
+EXPECTED_LEFT = [
+    (A, CALLED_OFF),
+    (D, UPGRADED),  # its advisory; the warning that took its place is the day's class
+]
 
 
 def season_csv(rows: list[dict[str, str]]) -> bytes:
@@ -316,8 +323,12 @@ def test_the_history_of_a_state_worked_out_by_hand(server: Server, tmp_path: Pat
     assert found.weather.rows() == EXPECTED
     assert found.charter.rows() == EXPECTED_CHARTER
     assert found.weather.schema == {"district": pl.String, "day": pl.Date, "weather": pl.Int8}
+    assert found.off.rows() == EXPECTED_OFF
+    assert found.off.schema == found.weather.schema
+    assert found.left.rows() == EXPECTED_LEFT
+    assert found.left.schema == {"district": pl.String, "day": pl.Date}
     assert found.offices == ("EAX", "LSX")
-    assert (found.rows, found.rows_unresolved, found.today) == (8, 0, ())
+    assert (found.rows, found.rows_unresolved, found.today) == (9, 0, ())
     assert found.stats["zone_versions"] == {"iem": 1, "z_18mr25": 4}
     assert found.stats["outline_requests"] == 1
     assert (found.stats["districts"], found.stats["charter_leas"]) == (3, 1)
@@ -490,7 +501,7 @@ def test_the_command_writes_the_history_and_prints_counts_only(
     assert main(["predict", "state-history", *args, *cache]) == 0
     assert len(slept) == len(server.asked) - 1  # every request but the first waited its turn
     said = capsys.readouterr().out
-    assert "MO: offices EAX, LSX; 3 districts and 1 charter LEAs; 8 alert rows" in said
+    assert "MO: offices EAX, LSX; 3 districts and 1 charter LEAs; 9 alert rows" in said
     assert "    2018-19: advisory 2\n" in said
     assert "    2024-25: advisory 2, snow_warning 2\n" in said
     assert not [leaid for leaid in DISTRICTS if leaid in said]
@@ -498,8 +509,14 @@ def test_the_command_writes_the_history_and_prints_counts_only(
     assert sorted(path.name for path in out.iterdir()) == sorted(state_history.FILES)
     weather = pl.read_parquet(out / "weather.parquet")
     assert weather.rows() == EXPECTED
+    assert pl.read_parquet(out / "weather-off.parquet").rows() == EXPECTED_OFF
+    assert pl.read_parquet(out / "weather-left.parquet").rows() == EXPECTED_LEFT
+    assert "  days off with a class: 1; weather-off.parquet SHA-256 " in said
+    assert "  school days an alert left before the snapshot: 2; weather-left.parquet" in said
     kept = json.loads((out / "history.json").read_text(encoding="utf-8"))
-    assert kept["sha256"]["weather.parquet"] == train.file_sha256(out / "weather.parquet")
+    parquet = [name for name in state_history.FILES if name.endswith(".parquet")]
+    assert len(parquet) == 4
+    assert kept["sha256"] == {name: train.file_sha256(out / name) for name in parquet}
     assert kept["sha256"]["weather.parquet"] in said
     assert (kept["state"], kept["offices"]) == ("MO", ["EAX", "LSX"])
     assert kept["directory"]["generated_on"] == "2026-10-14"

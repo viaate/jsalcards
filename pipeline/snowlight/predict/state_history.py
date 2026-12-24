@@ -4,8 +4,16 @@ history, rebuilt from public data").
 ``snowlight predict state-history --state MO --out DIR`` writes what the labels run's
 ``weather.parquet`` holds for one state's districts (LEAID, day, class: the days above none), its
 charter LEAs' apart (``weather-charter.parquet``) as the labels run keeps them, and the counts
-behind both (``history.json``). ``predict day-after-level`` and ``predict alert-levels`` read the
-file as they read the labels run's. It serves nothing, scores nothing and reads no closing.
+behind them (``history.json``). ``predict day-after-level`` and ``predict alert-levels`` read the
+first as they read the labels run's. It serves nothing, scores nothing and reads no closing.
+
+Two more files hold what the labels run never kept, for the districts alone; ``predict
+state-test`` (:mod:`snowlight.predict.after_storm`) reads them beside the first:
+
+* ``weather-off.parquet``: the class of the days that are no school days (weekends, holidays),
+  worked out as a school day's is;
+* ``weather-left.parquet``: the school days a winter alert over any school of the district left
+  before the snapshot (:func:`snowlight.predict.alerts_history.row_left_days`).
 
 The rules are the labels run's own functions (:func:`snowlight.predict.train.places_from_files`,
 :func:`~snowlight.predict.train.history_classes`, :func:`~snowlight.predict.train.weather_history`):
@@ -25,7 +33,7 @@ rule of ``config/predict.yaml``'s ``weather`` block. What differs is what they a
 
 Every request goes through the pipeline's own client and cache, at most one a second.
 
-Codes, dates and counts only. Neither file is ever committed: the command writes outside the
+Codes, dates and counts only. No file of it is ever committed: the command writes outside the
 repository or under ``out/internal/``.
 """
 
@@ -49,10 +57,11 @@ import shapely
 from snowlight.directory.points import NO_DISTRICT
 from snowlight.output import JSONValue, write_json
 from snowlight.predict import train
+from snowlight.predict.alerts_history import no_school_day, school_left_days
 from snowlight.predict.calendar import season_label, season_of
 from snowlight.predict.config import PIPELINE_ROOT, PredictConfig
 from snowlight.predict.geography import STATE_BY_FIPS
-from snowlight.predict.situations import WeatherClass
+from snowlight.predict.situations import WeatherClass, Window
 from snowlight.sources.nws.http import HttpCache, make_client
 from snowlight.sources.nws.shapefile import Polygonal, polygonal
 from snowlight.weights import archive, zones
@@ -78,7 +87,14 @@ HURRICANE_STATES: Final = frozenset(
 """The states IEM files the hurricane and tropical storm warnings of 2015-16 and 2016-17 for under
 the hurricane center and not their own offices (no row of 2017-18 to 2025-26 is): its rows are
 asked for with theirs."""
-FILES: Final = ("weather.parquet", "weather-charter.parquet", "history.json")
+DISTRICTS, CHARTERS, OFF, LEFT = (
+    "weather.parquet",
+    "weather-charter.parquet",
+    "weather-off.parquet",
+    "weather-left.parquet",
+)
+COUNTS: Final = "history.json"
+FILES: Final = (DISTRICTS, CHARTERS, OFF, LEFT, COUNTS)
 
 
 class StateHistoryError(RuntimeError):
@@ -222,6 +238,10 @@ class StateHistory:
 
     weather: pl.DataFrame
     charter: pl.DataFrame
+    off: pl.DataFrame
+    """The districts' days that are no school days, in the same columns."""
+    left: pl.DataFrame
+    """``district`` and ``day``: the school days an alert left before the snapshot."""
     offices: tuple[str, ...]
     today: tuple[str, ...]
     """The zone versions placed on today's outline, none being found of their own time."""
@@ -258,9 +278,13 @@ def build(
     places = train.places_from_files(cache, counties, files, schools, settle)
     classes = train.history_classes(places, schools, config)
     weather, _, _, charter = train.weather_history(places, schools, config, classes)
+    off_classes = train.history_classes(places, schools, config, no_school_day)
+    off = train.weather_history(places, schools, config, off_classes)[0]
     return StateHistory(
         weather,
         charter,
+        off,
+        left_days(places, schools, config, classes.zone_by_index),
         tuple(of),
         tuple(today),
         classes.classes.rows,
@@ -282,15 +306,36 @@ def build(
     )
 
 
+def left_days(
+    places: train.HistoryPlaces,
+    schools: pl.DataFrame,
+    config: PredictConfig,
+    zone_by_index: Sequence[str | None],
+) -> pl.DataFrame:
+    """Each (district, day) a winter alert over any of the district's schools left before the
+    snapshot."""
+    hours = config.weather
+    window = Window(hours.window_from, hours.window_until, hours.snapshot_hour)
+    rows = train.history_rows(places)
+    return (
+        school_left_days(rows, places.reach, zone_by_index, window)
+        .join(train.school_zones(places, schools)[0], on="school", how="inner")
+        .select("district", "day")
+        .unique()
+        .sort("district", "day")
+    )
+
+
 def write(out: Path, found: StateHistory, more: Mapping[str, JSONValue]) -> dict[str, str]:
-    """Write the three files (:data:`FILES`); returns the two histories' SHA-256s."""
+    """Write the files (:data:`FILES`); returns the SHA-256 of each but the counts'."""
     out.mkdir(parents=True, exist_ok=True)
     digests: dict[str, str] = {}
-    for name, frame in zip(FILES[:2], (found.weather, found.charter), strict=True):
+    frames = {DISTRICTS: found.weather, CHARTERS: found.charter, OFF: found.off, LEFT: found.left}
+    for name, frame in frames.items():
         frame.write_parquet(out / name)
         digests[name] = train.file_sha256(out / name)
     write_json(
-        out / FILES[2],
+        out / COUNTS,
         {
             **more,
             "offices": list(found.offices),
@@ -313,13 +358,18 @@ def lines(state: str, found: StateHistory, digests: Mapping[str, str]) -> list[s
         f" {len(found.today)} zone versions on today's outline",
     ]
     for title, frame, name in (
-        ("district-days", found.weather, FILES[0]),
-        ("charter LEA days", found.charter, FILES[1]),
+        ("district-days", found.weather, DISTRICTS),
+        ("charter LEA days", found.charter, CHARTERS),
     ):
         said.append(f"  {title} by school year and class:")
         for season, counts in by_year(frame).items():
             said.append(f"    {season}: {', '.join(f'{k} {n}' for k, n in counts.items())}")
         said.append(f"    all: {frame.height}; {name} SHA-256 {digests[name]}")
+    for title, frame, name in (
+        ("days off with a class", found.off, OFF),
+        ("school days an alert left before the snapshot", found.left, LEFT),
+    ):
+        said.append(f"  {title}: {frame.height}; {name} SHA-256 {digests[name]}")
     return said
 
 

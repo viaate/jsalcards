@@ -25,6 +25,7 @@ import polars as pl
 from snowlight.predict import pool
 from snowlight.predict.alerts_history import (
     HistoryClasses,
+    HistoryRow,
     HistoryWinds,
     Reach,
     district_day_classes,
@@ -41,7 +42,7 @@ from snowlight.predict.artifact import (
     Training,
 )
 from snowlight.predict.backtest import FoldRows
-from snowlight.predict.calendar import school_days, season_label
+from snowlight.predict.calendar import is_school_day, school_days, season_label
 from snowlight.predict.config import PIPELINE_ROOT, LabelSettings, PredictConfig
 from snowlight.predict.geography import REGION_OF, majority, neighbors
 from snowlight.predict.labels import (
@@ -376,12 +377,24 @@ class SchoolClasses:
     zone_by_index: list[str | None]
 
 
+def history_rows(places: HistoryPlaces) -> list[HistoryRow]:
+    """The class rows of ``places``' season files."""
+    return [
+        row
+        for season, path in sorted(places.files.items())
+        for row in read_season(path.read_text(encoding="utf-8"), season)
+    ]
+
+
 def history_classes(
-    places: HistoryPlaces, schools: pl.DataFrame, config: PredictConfig
+    places: HistoryPlaces,
+    schools: pl.DataFrame,
+    config: PredictConfig,
+    days: Callable[[date], bool] = is_school_day,
 ) -> SchoolClasses:
     """Every school-day's class at the snapshot, from the class rows of ``places``' season
     files, each school in its district's zone (a private school in its own; a charter school
-    in its charter LEA's)."""
+    in its charter LEA's). ``days``: another kind of day (``alerts_history.no_school_day``)."""
     weather = config.weather
     window = Window(weather.window_from, weather.window_until, weather.snapshot_hour)
     _, _, zone_by_index = school_zones(places, schools)
@@ -394,13 +407,9 @@ def history_classes(
     for index, district in charter_of_school.iter_rows():
         if index < len(zone_by_index):
             zone_by_index[index] = zone_of_district.get(district)
-    rows = [
-        row
-        for season, path in sorted(places.files.items())
-        for row in read_season(path.read_text(encoding="utf-8"), season)
-    ]
+    rows = history_rows(places)
     return SchoolClasses(
-        school_day_classes(rows, places.reach, zone_by_index, window), zone_by_index
+        school_day_classes(rows, places.reach, zone_by_index, window, days), zone_by_index
     )
 
 
