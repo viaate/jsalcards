@@ -53,4 +53,96 @@ describe('search', () => {
       ['Hollywood Senior High', 'Holly Avenue Elementary'],
     );
   });
+
+  /** A list's first line, as the site writes it: it names the columns, so it looks like a school. */
+  const HEADING =
+    'Schools in New York whose names start so. Each line: name | city | grades | Public or Private | page';
+
+  /** Made-up name lists: `names` by their key, `longer` the keys a split list points to. */
+  function lists(
+    split: Record<string, { names?: string[]; longer?: string[] }>,
+    read: string[] = [],
+  ): typeof fetcher {
+    const files = new Map<string, string>();
+    for (const [key, { names = [], longer = [] }] of Object.entries(split)) {
+      const lines = names.map((name) => {
+        const page = `${SITE}/schools/ny/${name.toLowerCase().replaceAll(' ', '-')}/`;
+        return `${name} | Lakeview | K–5 | Public | ${page}`;
+      });
+      const pointers = longer.map(
+        (to) => `${to}: ${SITE}/schools/ny/names/${to.toLowerCase()}.txt`,
+      );
+      files.set(
+        `${SITE}/schools/ny/names/${key}.txt`,
+        [HEADING, ...lines, ...pointers, ''].join('\n'),
+      );
+    }
+    return (url) => {
+      read.push(url.replace(/^.*\/|\.txt$/gu, ''));
+      const body = files.get(url);
+      return Promise.resolve(
+        body === undefined ? new Response('not found', { status: 404 }) : new Response(body),
+      );
+    };
+  }
+  const many = (start: string): string[] =>
+    Array.from({ length: 6 }, (_, at) => `${start}${String.fromCharCode(97 + at)}`);
+
+  it('finds a school whose short name ends where the site split its list', async () => {
+    const split = lists({
+      ps: { longer: ['PS1', 'PS2'] },
+      ps1: { longer: ['PS10', 'PS11', 'PS1A', 'PS1B'] },
+      ps10: { names: many('PS 10 Maple ') },
+      ps11: { names: many('PS 11 Cedar ') },
+      ps1a: { names: ['PS 1 Aspen'] },
+      ps1b: { names: ['PS 1 Birch'] },
+      ps2: { names: ['PS 2'], longer: ['PS20', 'PS2A'] },
+      ps20: { names: many('PS 20 Maple ') },
+      ps2a: { names: ['PS 2 Aspen'] },
+    });
+    const names = async (query: string): Promise<string[]> =>
+      (await searchSchools(query, 'ny', split)).map((school) => school.name);
+    // The school asked for comes before PS 10 and PS 20, whose names only go on from it.
+    const one = await names('P.S. 1');
+    assert.deepEqual(one.slice(0, 3), ['PS 1 Aspen', 'PS 1 Birch', 'PS 10 Maple a']);
+    assert.equal(one.length, 8);
+    const two = await names('PS 2');
+    assert.deepEqual(two.slice(0, 3), ['PS 2', 'PS 2 Aspen', 'PS 20 Maple a']);
+    assert.equal((await names('ps')).length, 8);
+    assert.deepEqual(await names('PS 1 Birch'), ['PS 1 Birch']);
+    assert.deepEqual(await names('PS 3'), []);
+  });
+
+  it("never answers a list's heading as a school", async () => {
+    const split = lists({ sc: { names: ['Schoolhouse Lane'] } });
+    const found = await searchSchools('school', 'ny', split);
+    assert.deepEqual(
+      found.map((school) => school.name),
+      ['Schoolhouse Lane'],
+    );
+  });
+
+  it('reads no more lists than it needs, and never more than 12', async () => {
+    const read: string[] = [];
+    const letters = 'ABCDEFGHIJKLMNOPQRST'.split('');
+    const split = lists(
+      {
+        li: { longer: ['LIA', 'LIB', 'LIC'] },
+        lia: { names: many('Lia') },
+        // The same school twice, as a name with "The" can be, is one school.
+        lib: { names: ['Liaa', 'Liab', 'Libby'] },
+        lic: { names: many('Lic') },
+        ma: { longer: letters.map((letter) => `MA${letter}`) },
+        ...Object.fromEntries(letters.map((letter) => [`ma${letter.toLowerCase()}`, {}])),
+      },
+      read,
+    );
+    const found = await searchSchools('Li', 'ny', split);
+    assert.equal(found.length, 8);
+    assert.deepEqual(read.splice(0), ['li', 'lia', 'lib', 'lic']);
+    await searchSchools('Lia', 'ny', split);
+    assert.deepEqual(read.splice(0), ['li', 'lia']);
+    await searchSchools('Ma', 'ny', split);
+    assert.equal(read.length, 12);
+  });
 });

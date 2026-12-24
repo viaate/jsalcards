@@ -9,8 +9,8 @@
 export const SITE = 'https://snowlightmap.com';
 /** Results answered at most, each with its status and chance. */
 export const SEARCH_LIMIT = 8;
-/** How deep a long name list is followed by its next letters (the site splits to 4). */
-const MOST_KEY = 4;
+/** Name lists read at most for one search; with an id file a result, well under a Worker's 50 fetches. */
+const MOST_LISTS = 12;
 
 export interface SchoolFound {
   readonly name: string;
@@ -39,22 +39,34 @@ async function text(fetcher: Fetcher, url: string): Promise<string | null> {
   return response.ok ? await response.text() : null;
 }
 
-/** The school lines of the name list that holds `plain`, following a split list to its longer one. */
-async function nameLines(fetcher: Fetcher, state: string, plain: string): Promise<string[]> {
-  let key = plain.slice(0, 2);
-  const lines: string[] = [];
-  for (let depth = 2; depth <= MOST_KEY; depth++) {
+/**
+ * The school lines of the name lists that hold `plain`: a list the site split is followed by the
+ * next letters of `plain` and, where `plain` ends, into its longer lists, until SEARCH_LIMIT
+ * schools are found. After a digit the lists that go on with a letter come first: PS 1 before PS 10.
+ */
+async function nameLines(fetcher: Fetcher, state: string, plain: string): Promise<Set<string>> {
+  const lines = new Set<string>();
+  /** The lines whose names are sure to start with `plain`, as their list's key does. */
+  const sure = new Set<string>();
+  const keys = [plain.slice(0, 2)];
+  for (let read = 0; read < MOST_LISTS && sure.size < SEARCH_LIMIT; read++) {
+    const key = keys.shift();
+    if (key === undefined) break;
     const body = await text(fetcher, `${SITE}/schools/${state}/names/${key}.txt`);
-    if (body === null) break;
-    let next: string | null = null;
-    for (const line of body.split('\n')) {
-      if (line.includes(' | ')) lines.push(line);
-      const pointer = /^([A-Z0-9]+): https:\/\//u.exec(line);
-      if (pointer?.[1] !== undefined && plain.startsWith(pointer[1].toLowerCase()))
-        next = pointer[1].toLowerCase();
+    const longer: string[] = [];
+    for (const line of (body ?? '').split('\n')) {
+      // A school's line ends with its page; the list's heading names the same columns.
+      if (line.includes(' | https://')) {
+        lines.add(line);
+        if (key.startsWith(plain)) sure.add(line);
+      }
+      const pointer = /^([A-Z0-9]+): https:\/\//u.exec(line)?.[1]?.toLowerCase();
+      if (pointer !== undefined && (plain.startsWith(pointer) || pointer.startsWith(plain)))
+        longer.push(pointer);
     }
-    if (next === null) break;
-    key = next;
+    const digit = (to: string): number => (/\d$/u.test(to) ? 1 : 0);
+    if (digit(plain) === 1) longer.sort((one, other) => digit(one) - digit(other));
+    keys.unshift(...longer);
   }
   return lines;
 }
