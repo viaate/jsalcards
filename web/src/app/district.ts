@@ -35,7 +35,6 @@
 import { STATUS_KEYS, copy } from '../copy';
 import type { StatusKey } from '../copy';
 import { areaFormat } from '../copy-area';
-import { chanceCopy } from '../copy-chance';
 import { format } from '../copy-format';
 import { litStatus } from '../data/closings';
 import type { DetailsSource, SchoolRecord } from '../data/details';
@@ -65,7 +64,7 @@ import { PUBLISHED_PATHS } from '../types/generated';
 import type { DirectoryStamp, DistrictId, SchoolId, Status } from '../types/generated';
 import { tallyDay } from './area';
 import type { AreaCountView } from './area';
-import { chanceView, latestZone, nextTurn, waitsForNextDay } from './chance';
+import { chanceView, latestZone, nextTurn, waitLine, waitsForNextDay } from './chance';
 import type { ChanceView } from './chance';
 import {
   classDay,
@@ -434,7 +433,7 @@ export function districtView(input: DistrictInput): DistrictView | null {
     status: shared,
     updated,
     chance,
-    waitLine: waits ? chanceCopy.waitLine : null,
+    waitLine: waits ? waitLine(outlook, now) : null,
     tallyLabel:
       replay === null
         ? tallyDay(

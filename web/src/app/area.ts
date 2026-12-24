@@ -46,7 +46,7 @@
 import { STATUS_KEYS, copy } from '../copy';
 import type { StatusKey } from '../copy';
 import { areaFormat } from '../copy-area';
-import { chanceCopy, chanceFormat } from '../copy-chance';
+import { chanceFormat } from '../copy-chance';
 import type { Zones } from '../copy-chance';
 import { format } from '../copy-format';
 import { AREA_MIN_SCHOOLS, AREA_NEAR_MILES } from '../data/areas-format';
@@ -74,7 +74,7 @@ import type { Outlook, StatusRow } from '../data/school-day';
 import type { ReplayOn } from '../data/replay';
 import { PUBLISHED_PATHS, Status } from '../types/generated';
 import type { DirectoryStamp, LocalDate, SchoolId } from '../types/generated';
-import { chartView, headlineDay, nextTurn, waitsForNextDay } from './chance';
+import { chartView, headlineDay, nextTurn, waitLine, waitsForNextDay } from './chance';
 import type { ChartView } from './chance';
 import {
   districtShown,
@@ -156,7 +156,7 @@ export interface AreaView {
   readonly chance: AreaChanceView | null;
   /**
    * In the chance's place, as the school panel says it (school.ts SchoolView.waitLine): when
-   * the next chance shows (areaWaits); null otherwise.
+   * the next chance shows (areaWaitLine); null otherwise.
    */
   readonly waitLine: string | null;
   /** The day the counts are for: "Today", or a past day on the map, "Tue, Jan 16, 2024". */
@@ -320,16 +320,17 @@ export function lightTurn(
 }
 
 /**
- * Whether the area gives no chance only because the file holds no school day ahead yet: the file
- * is read and fresh for at least one of its schools, each school with an outlook waits for its
- * next school day (chance.ts waitsForNextDay), and none of them has a status posted for any day.
+ * When the next chance shows (chance.ts waitLine), where the area gives none only because the file
+ * holds no school day ahead yet: the file is read and fresh for at least one of its schools, each
+ * school with an outlook waits for its next school day (chance.ts waitsForNextDay), and none of
+ * them has a status posted for any day. Null otherwise.
  */
-export function areaWaits(
+export function areaWaitLine(
   members: readonly Member[],
   input: Pick<AreaInput, 'live' | 'shipped' | 'now'>,
-): boolean {
+): string | null {
   const { live, shipped, now } = input;
-  if (!shipped || live.predictions === null || members.length === 0) return false;
+  if (!shipped || live.predictions === null || members.length === 0) return null;
   const outlooks: Outlook[] = members.map(({ record }) =>
     schoolOutlook({
       district: record.district?.index ?? null,
@@ -342,9 +343,9 @@ export function areaWaits(
   );
   // A school with no outlook of its own: its status by the area's zone, as areaChance reads it.
   const areaZone = outlooks.find((outlook) => outlook !== null)?.timeZone ?? null;
-  if (areaZone === null) return false;
+  if (areaZone === null) return null;
   const nothing = { today: false, tomorrow: false };
-  return members.every(({ record }, i) => {
+  const waits = members.every(({ record }, i) => {
     const outlook = outlooks[i] ?? null;
     const status = schoolStatus({
       school: record.index,
@@ -356,6 +357,7 @@ export function areaWaits(
     });
     return !postedAny(status) && (outlook === null || waitsForNextDay(outlook, nothing, now));
   });
+  return waits ? waitLine(outlooks, now) : null;
 }
 
 /** The area's chance, and who decides, or null where no chance is given for its day. */
@@ -653,7 +655,8 @@ export function areaView(input: AreaInput): AreaView | null {
   }
   const chance = unread === 0 && replay === null ? areaChance(members, input) : null;
   // No chance only because the file holds no school day ahead yet, and nothing posted.
-  const waits = unread === 0 && replay === null && chance === null && areaWaits(members, input);
+  const waits =
+    unread === 0 && replay === null && chance === null ? areaWaitLine(members, input) : null;
   const few = area.own.length < AREA_MIN_SCHOOLS;
   return {
     zip,
@@ -661,7 +664,7 @@ export function areaView(input: AreaInput): AreaView | null {
     label,
     back,
     chance,
-    waitLine: waits ? chanceCopy.waitLine : null,
+    waitLine: waits,
     tallyLabel:
       replay === null
         ? tallyDay(

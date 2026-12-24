@@ -1617,7 +1617,7 @@ const NEXT_CHANCE_MOMENTS = [
       ['2026-01-16', 0.06],
       ['2026-01-17', null],
     ],
-    line: true,
+    line: 'Monday’s chance of no school shows up here on Sunday.',
   },
   {
     name: 'saturday-1000',
@@ -1626,7 +1626,7 @@ const NEXT_CHANCE_MOMENTS = [
       ['2026-01-17', null],
       ['2026-01-18', null],
     ],
-    line: true,
+    line: 'Monday’s chance of no school shows up here on Sunday.',
   },
   {
     name: 'thursday-0805',
@@ -1635,7 +1635,17 @@ const NEXT_CHANCE_MOMENTS = [
       ['2026-01-15', 0.02],
       ['2026-01-16', 0.06],
     ],
-    line: false,
+    line: null,
+  },
+  {
+    // Winter break: the reason, and the date the chances are back.
+    name: 'break-1000',
+    now: new Date('2026-12-28T16:00:00Z'),
+    days: [
+      ['2026-12-28', null],
+      ['2026-12-29', null],
+    ],
+    line: 'Most schools are on winter break. Snow day chances are back Sunday, Jan 3.',
   },
 ] as const;
 
@@ -5040,7 +5050,9 @@ test.describe('with data staged', () => {
     test.setTimeout(600_000);
     const shots = process.env.SNOWLIGHT_NEXT_CHANCE_SHOTS ?? '';
     for (const moment of NEXT_CHANCE_MOMENTS) {
-      for (const phone of moment.name === 'friday-0805' ? [false, true] : [false]) {
+      for (const phone of ['friday-0805', 'break-1000'].includes(moment.name)
+        ? [false, true]
+        : [false]) {
         const context = await browser.newContext({
           viewport: phone ? { width: 390, height: 844 } : { width: 1440, height: 900 },
           deviceScaleFactor: 2,
@@ -5068,9 +5080,9 @@ test.describe('with data staged', () => {
         await expect(panel.locator('h2')).toHaveText('Shawnee Mission East High', {
           timeout: 60_000,
         });
-        if (moment.line) {
+        if (moment.line !== null) {
           // No chance to give, and the line in its place, above the school's facts.
-          await expect(line).toHaveText(chanceCopy.waitLine, { timeout: 60_000 });
+          await expect(line).toHaveText(moment.line, { timeout: 60_000 });
           await expect(panel.locator('.chance')).toHaveCount(0);
           await expect(panel).not.toContainText('6%');
           const said = await line.boundingBox();
@@ -5100,7 +5112,7 @@ test.describe('with data staged', () => {
         if (moment.name === 'friday-0805' && !phone) {
           // The district's panel: the same line, by the same rule.
           await page.goto(`${site}?district=2011640`);
-          await expect(line).toHaveText(chanceCopy.waitLine, { timeout: 60_000 });
+          await expect(line).toHaveText(moment.line, { timeout: 60_000 });
           await expect(panel.locator('.chance')).toHaveCount(0);
           if (shots !== '') {
             await panel.screenshot({

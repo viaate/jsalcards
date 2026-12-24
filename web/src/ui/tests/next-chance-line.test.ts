@@ -12,7 +12,7 @@ import AreaPanel from '../AreaPanel.svelte';
 import DetailPanel from '../DetailPanel.svelte';
 import DistrictPanel from '../DistrictPanel.svelte';
 
-const LINE = 'The next chance of no school shows here the day before the day it is for.';
+const LINE = 'Most schools are on winter break. Snow day chances are back Sunday, Jan 3.';
 
 const SCHOOL: SchoolView = {
   id: 'ZZ000001',

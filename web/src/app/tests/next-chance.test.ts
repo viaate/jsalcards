@@ -5,7 +5,8 @@
  * file's only other day, Saturday, is no school day in the file's one calendar (no_threat): the
  * file holds today and the next calendar day alone, so no chance shows until it holds Monday,
  * early on Sunday. The school, district and area panels now say when the next chance shows, in
- * the chance's place, where that is the reason and only then. Made-up schools, districts and
+ * the chance's place, where that is the reason and only then, with the day it shows and, in a long
+ * break, why (the first line named no day and could not be understood). Made-up schools, districts and
  * chances, in the files' shapes.
  */
 
@@ -28,18 +29,15 @@ import type {
 } from '../../types/generated';
 import { areaView } from '../area';
 import type { AreaView } from '../area';
-import { waitsForNextDay } from '../chance';
+import { waitLine, waitsForNextDay } from '../chance';
 import { districtView } from '../district';
 import type { DistrictView } from '../district';
 import { schoolView } from '../school';
 import type { SchoolView } from '../school';
 
-/**
- * The line, word for word: it names no day off and no next school day, as the file's one
- * calendar is not the school's own, and it holds on every calendar (the next chance the file
- * gives shows the day before the day it is for, never sooner).
- */
-const LINE = 'The next chance of no school shows here the day before the day it is for.';
+/** The line before a Monday, and after the midnight before that chance shows, word for word. */
+const LINE = 'Monday’s chance of no school shows up here on Sunday.';
+const LATER = 'Monday’s chance of no school shows up here later today.';
 
 const EASTERN = 'America/New_York';
 const STAMP: DirectoryStamp = { generated_on: '2026-10-14', schools: 3, districts: 3 };
@@ -259,8 +257,11 @@ const NOTHING = { today: false, tomorrow: false };
 
 describe('a school panel with no chance for now says when the next one shows', () => {
   it('takes its words from the copy', () => {
-    expect(chanceCopy.waitLine).toBe(LINE);
-    expect(LINE).not.toMatch(/\bno school (?:today|tomorrow|monday)\b|saturday|sunday|weekend/iu);
+    expect(chanceCopy.waitLine).toBe('The next chance shows up here the day before school.');
+    // Never "no chance", which reads as 0%, nor a day off as if it were this school's own.
+    for (const line of [chanceCopy.waitLine, LINE, LATER]) {
+      expect(line).not.toMatch(/no chance|no school (?:today|tomorrow|monday)/iu);
+    }
   });
 
   it('gives Friday’s chance until 7:30 AM, then says when the next chance shows', () => {
@@ -277,13 +278,13 @@ describe('a school panel with no chance for now says when the next one shows', (
     const saturday = panel(SATURDAY_540, outlookAt(SATURDAY_540, WEEKEND));
     expect(saturday.chance).toBeNull();
     expect(saturday.waitLine).toBe(LINE);
-    // After the school's midnight the file does not hold its Monday yet: still true, still said.
+    // After the school's midnight the file does not hold its Monday yet: it comes that same day.
     const night = outlookAt(SUNDAY_100, WEEKEND);
     expect(night?.today.state).toBe('no_threat');
     expect(night?.tomorrow).toBeNull();
     const overnight = panel(SUNDAY_100, night);
     expect(overnight.chance).toBeNull();
-    expect(overnight.waitLine).toBe(LINE);
+    expect(overnight.waitLine).toBe(LATER);
     // Its Sunday is the file's second day: Monday is not in the file yet, and the next pass writes it.
     expect(night?.fileDay).toBe(1);
     // The first pass after midnight Pacific holds Monday: its chance, and no line.
@@ -456,7 +457,7 @@ describe('the district panel says it the same way, by the same rule', () => {
     expect(early.chance?.number).toBe('6');
     expect(early.waitLine).toBeNull();
     expect(district(SATURDAY_540, fileAt(SATURDAY_540, WEEKEND)).waitLine).toBe(LINE);
-    expect(district(SUNDAY_100, fileAt(SUNDAY_100, WEEKEND)).waitLine).toBe(LINE);
+    expect(district(SUNDAY_100, fileAt(SUNDAY_100, WEEKEND)).waitLine).toBe(LATER);
   });
 
   it('says nothing on a weekday, with a stale or missing file, a posted status or a past day', () => {
@@ -732,5 +733,92 @@ describe('the line where the trial serves in one state and not another (stage 3)
       now: new Date(FRIDAY_715),
     });
     expect(panel(FRIDAY_715, ridge).waitLine).toBe(LINE);
+  });
+});
+
+describe('the day the line names', () => {
+  /** An outlook whose file holds `day` and the day after, neither a school day ahead. */
+  const waitingAt = (timeZone: string, fileDay = 0): Outlook => ({
+    today: { state: 'no_threat' },
+    tomorrow: fileDay > 0 ? null : { state: 'no_threat' },
+    timeZone,
+    fileDay,
+  });
+  const said = (iso: string, timeZone = EASTERN, fileDay = 0): string =>
+    waitLine(waitingAt(timeZone, fileDay), new Date(iso)).replaceAll('\u00a0', ' ');
+  const BREAK = 'Most schools are on winter break. Snow day chances are back Sunday, Jan 3.';
+
+  it('says why and until when in winter break, each morning and evening of it', () => {
+    // Wednesday, Dec 23, is the last school day of the calendar: no school is said to be off yet.
+    expect(said('2026-12-23T14:00:00Z')).toBe(
+      'Snow day chances are back Sunday, Jan 3, after winter break.',
+    );
+    for (const day of [
+      '2026-12-24',
+      '2026-12-25',
+      '2026-12-28',
+      '2026-12-31',
+      '2027-01-01',
+      '2027-01-02',
+    ]) {
+      for (const hour of ['05:01', '13:00'])
+        expect([day, said(`${day}T${hour}:00Z`)]).toEqual([day, BREAK]);
+    }
+    // Sunday, Jan 3, 1 AM Eastern: the pass after midnight Pacific writes Monday's chance.
+    expect(said('2027-01-03T06:00:00Z', EASTERN, 1)).toBe(
+      'Most schools are on winter break. Snow day chances are back later today.',
+    );
+  });
+
+  it('turns with the school’s own midnight, not the reader’s or the east’s', () => {
+    const eve = '2026-12-24T06:30:00Z';
+    expect(said(eve)).toBe(BREAK);
+    expect(said(eve, 'America/Los_Angeles')).toContain('after winter break');
+    expect(said(eve, 'Pacific/Honolulu')).toContain('after winter break');
+    const sunday = '2027-01-03T07:30:00Z';
+    expect(said(sunday, EASTERN, 1)).toContain('later today');
+    for (const zone of ['America/Los_Angeles', 'America/Anchorage', 'Pacific/Honolulu']) {
+      expect([zone, said(sunday, zone)]).toEqual([zone, BREAK]);
+    }
+  });
+
+  it('names Monday after a weekend, a holiday Monday and Thanksgiving, whose chances show too', () => {
+    // Friday, Jan 8; the Friday before Martin Luther King Jr. Day; the eve of Thanksgiving, the
+    // day itself and the Saturday after it.
+    for (const iso of [
+      '2027-01-08T14:00:00Z',
+      '2027-01-15T14:00:00Z',
+      '2026-11-25T14:00:00Z',
+      '2026-11-26T14:00:00Z',
+      '2026-11-28T14:00:00Z',
+    ]) {
+      expect([iso, said(iso)]).toEqual([iso, LINE]);
+    }
+  });
+
+  it('says summer as summer', () => {
+    expect(said('2027-06-15T14:00:00Z')).toBe(
+      'Chances of no school are back Sunday, Aug 15, after summer break.',
+    );
+    expect(said('2027-07-04T14:00:00Z')).toBe(
+      'Most schools are out for the summer. Chances of no school are back Sunday, Aug 15.',
+    );
+  });
+
+  it('names no day where the file takes tomorrow off and the calendar does not', () => {
+    // A Tuesday in January whose Wednesday is no school day in the file alone.
+    expect(said('2027-01-12T14:00:00Z')).toBe(chanceCopy.waitLine);
+    expect(waitLine(null, new Date('2027-01-12T14:00:00Z'))).toBe(chanceCopy.waitLine);
+    expect(said('2026-12-28T14:00:00Z', 'Not/A_Zone')).toBe(chanceCopy.waitLine);
+  });
+
+  it('speaks for an area by the school whose day is the earliest', () => {
+    // Sunday 12:30 AM Eastern is Saturday 11:30 PM Central: "on Sunday" is true in both.
+    const now = new Date('2026-12-13T05:30:00Z');
+    const east = waitingAt(EASTERN, 1);
+    const central = waitingAt('America/Chicago');
+    expect(waitLine([east, null, central], now)).toBe(LINE);
+    expect(waitLine([central, east], now)).toBe(LINE);
+    expect(waitLine([east, null], now)).toBe(LATER);
   });
 });

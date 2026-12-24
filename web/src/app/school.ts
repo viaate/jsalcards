@@ -35,7 +35,6 @@ import { ALIKE_DISTRICTS } from 'virtual:snowlight/district-names';
 import { DISTRICT_NAME_FIXES, SCHOOL_NAME_FIXES } from 'virtual:snowlight/school-names';
 
 import { REASON_KEYS, STATUS_KEYS, copy } from '../copy';
-import { chanceCopy } from '../copy-chance';
 import { detailsFormat } from '../copy-details';
 import { format } from '../copy-format';
 import { seasonFormat } from '../copy-season';
@@ -97,6 +96,7 @@ import {
   nextTurn,
   shortDistrictName,
   todayUnderWay,
+  waitLine,
   waitsForNextDay,
 } from './chance';
 import type { ChanceView, DistrictNaming, Names } from './chance';
@@ -846,7 +846,7 @@ export function schoolView(input: ViewInput): SchoolView | null {
     place: place.length > 0 ? place.join(DOT) : null,
     status,
     chance,
-    waitLine: waits ? chanceCopy.waitLine : null,
+    waitLine: waits ? waitLine(input.outlook, now) : null,
     facts: factsOf(record),
     nearby: nearbyOf(record, input.closings ?? null, now, replay, input.nearbyZones ?? NO_ZONES),
     loading: false,

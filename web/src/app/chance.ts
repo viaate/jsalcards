@@ -42,6 +42,7 @@ import type {
   ReasonDetail,
   RecordDetail,
 } from '../data/forecast-detail';
+import { isSchoolDay, nextChance } from '../data/school-calendar';
 import type { DayOutlook, Outlook } from '../data/school-day';
 import { STATES } from '../search/states';
 import { parseInstant } from '../state/instant';
@@ -615,6 +616,32 @@ export function waitsForNextDay(
       : day.state === 'no_threat' ||
         (day.day !== undefined && underWay(day.day, now, timeZone, day.detail?.busesAt ?? null)),
   );
+}
+
+/**
+ * The line in the chance's place while the outlook waits (waitsForNextDay): when the next chance
+ * shows, and for which day, by the calendar the chances are made by. Where the file and that
+ * calendar differ on tomorrow (a day off in the file alone), no day is named. Of several
+ * outlooks (an area's schools), the one whose day is the earliest speaks: past midnight in the
+ * east alone, "on Sunday" is true for them all and "later today" is not.
+ */
+export function waitLine(outlooks: Outlook | readonly Outlook[], now: Date): string {
+  let first: { readonly today: LocalDate; readonly outlook: NonNullable<Outlook> } | null = null;
+  for (const outlook of [outlooks].flat() as readonly Outlook[]) {
+    if (outlook === null) continue;
+    let today: LocalDate;
+    try {
+      today = format.localDay(now, outlook.timeZone);
+    } catch {
+      return chanceCopy.waitLine;
+    }
+    if (first === null || today < first.today) first = { today, outlook };
+  }
+  if (first === null) return chanceCopy.waitLine;
+  const { today, outlook } = first;
+  const next = nextChance(today);
+  if (outlook.tomorrow?.state === 'no_threat' && next.shows === today) return chanceCopy.waitLine;
+  return chanceFormat.waiting({ today, schoolToday: isSchoolDay(today), ...next });
 }
 
 /** Which way the chance moved since the run before, in whole percent, and in words. */

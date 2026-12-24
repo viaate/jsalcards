@@ -56,12 +56,10 @@ export const chanceCopy = /* @__PURE__ */ deepFreeze({
   fold: 'See each part',
   /**
    * In the chance's place in the school, district and area panels, where the file holds no
-   * school day ahead yet (app/chance.ts waitsForNextDay): from 7:30 AM on a Friday until early
-   * on Sunday, through a break, and after midnight until the next day's chances come. It names
-   * no day off and no next school day: the file's calendar is not the school's own. Here, not in
-   * copy.ts, so the page's first script stays under its budget (e2e/shell.spec.ts).
+   * school day ahead yet (app/chance.ts waitsForNextDay) and its days are not the ones the
+   * calendar gives, so no day can be named. chanceFormat.waiting says it with the day.
    */
-  waitLine: 'The next chance of no school shows here the day before the day it is for.',
+  waitLine: 'The next chance shows up here the day before school.',
 });
 
 const NBSP = ' ';
@@ -546,6 +544,41 @@ function weekday(localDate: string): string {
 /** "Chance of no school Tuesday", for a calendar day. */
 function chanceOn(localDate: string): string {
   return `${chanceCopy.noSchool} ${weekday(localDate)}`;
+}
+
+/** What the wait for the next chance is said from (app/chance.ts waitLine). */
+export interface WaitInput {
+  /** The school's today. */
+  readonly today: string;
+  /** Whether that is a school day in the calendar the chances are made by. */
+  readonly schoolToday: boolean;
+  /** The day the next chance is for, and the day it first shows: that day or one before it. */
+  readonly day: string;
+  readonly shows: string;
+  /** The long break before that day, or null on a weekend or at Thanksgiving. */
+  readonly after: 'winter' | 'summer' | null;
+}
+
+/**
+ * When the next chance shows, in the chance's place (app/chance.ts waitsForNextDay): "Monday’s
+ * chance of no school shows up here on Sunday." In a long break the reason comes first, of most
+ * schools and never of this one, whose calendar the site does not hold: "Most schools are on
+ * winter break. Snow day chances are back Sunday, Jan 3." On the last school day before one, no
+ * school is said to be off yet. After the midnight before it shows, "later today". Never "no
+ * chance", which reads as a chance of 0%.
+ */
+function waiting({ today, schoolToday, day, shows, after }: WaitInput): string {
+  const later = shows === today;
+  if (after === null) {
+    const when = later ? 'later today' : `on ${weekday(shows)}`;
+    return `${weekday(day)}’s chance of no school shows up here ${when}.`;
+  }
+  const date = dateTimeFormat('monthDay', 'UTC').format(parseLocalDate(shows)).replace(' ', NBSP);
+  const back = `back ${later ? 'later today' : `${weekday(shows)}, ${date}`}`;
+  const chances = after === 'winter' ? 'Snow day chances are' : 'Chances of no school are';
+  if (schoolToday) return `${chances} ${back}, after ${after} break.`;
+  const off = after === 'winter' ? 'on winter break' : 'out for the summer';
+  return `Most schools are ${off}. ${chances} ${back}.`;
 }
 
 /** The headline number without its sign: "64", or "<1" and ">99" at the ends, as format.chance() says. */
@@ -2625,6 +2658,7 @@ const plain = /* @__PURE__ */ deepFreeze({
 export const chanceFormat = /* @__PURE__ */ deepFreeze({
   weekday,
   chanceOn,
+  waiting,
   chanceNumber,
   points,
   shortTime,
