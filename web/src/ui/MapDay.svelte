@@ -115,6 +115,15 @@
     between them and the padding under them, index.html).
   */
   @media (max-width: 719px) {
+    /*
+      Under a panel's sheet (ui/PanelShell.svelte, on layer 2), which covers the key's corner:
+      this line goes on the stage after a panel opened from a link, and on the sheet's own layer
+      would be drawn over its words.
+    */
+    .map-day {
+      z-index: 1;
+    }
+
     :global(.stage:has(.legend .count)) .map-day {
       bottom: calc(
         var(--inset-bottom) + var(--edge) + 40px + (var(--control-height) - 16px) / 2 + 6px

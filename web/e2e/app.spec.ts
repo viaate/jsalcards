@@ -3486,6 +3486,23 @@ test.describe('with data staged', () => {
         await expect(near, name).toHaveCount(1, { timeout: 30_000 });
         await expect(near.locator('.near-distance'), name).toHaveText(format.apart(2530));
         await expect(near.locator('.glyph'), name).toHaveCount(evening ? 0 : 1);
+        if (evening && name === 'phone') {
+          // Opened by its link, the panel is on the page before the day line: its sheet covers
+          // the line all the same, and no word of it is drawn over the panel's own.
+          const line = page.locator('.map-day');
+          await expect(line, name).toHaveText('Showing Tuesday', { timeout: 30_000 });
+          expect(
+            await line.evaluate((words) => {
+              // The line takes no touches, so it is asked for as if it did.
+              words.style.pointerEvents = 'auto';
+              const at = words.getBoundingClientRect();
+              const over = document.elementFromPoint(at.x + at.width / 2, at.y + at.height / 2);
+              words.style.pointerEvents = '';
+              return (over?.closest('aside.detail') ?? null) !== null;
+            }),
+            name,
+          ).toBe(true);
+        }
         expect(problems, name).toEqual([]);
         await context.close();
       }
