@@ -156,6 +156,12 @@ def tags_of(fips: Sequence[str], first: str | None = None) -> tuple[str, ...]:
 
 DC: Final = "the District of Columbia"
 DC_SHOWN: Final = "Washington, D.C."
+STATES_SHOWN: Final[Mapping[str, str]] = {
+    DC: DC_SHOWN,
+    "New York": "New York State",
+    "Washington": "Washington State",
+}
+"""The states whose bare name reads as the city, as a first line and a card write them."""
 PLACE_TAGS: Final[Mapping[str, str]] = {
     "New York": "#NYC",
     "Washington": "#WashingtonDC",
@@ -202,11 +208,12 @@ def state_name_tag(state: str) -> str:
 
 def place_words(city: str | None, state: str) -> str:
     """A place as a report's first line and its card say it: "Fort Wayne area, Indiana", a
-    state alone "Indiana"; Washington is "Washington, D.C.", New York "New York City area"."""
-    if state == DC:
-        return DC_SHOWN if city is None else f"{DC_SHOWN} area"
+    state alone "Indiana" ("New York State": :data:`STATES_SHOWN`); the cities are "New York City
+    area" and "Washington, D.C. area"."""
     if city is None:
-        return state
+        return STATES_SHOWN.get(state, state)
+    if state == DC:
+        return f"{DC_SHOWN} area"
     return "New York City area" if city == state else f"{city} area, {state}"
 
 

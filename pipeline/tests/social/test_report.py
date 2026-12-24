@@ -172,6 +172,29 @@ def test_a_state_report_counts_public_schools_and_takes_the_states_name_as_a_tag
     assert check(write(dc), dc) == []
 
 
+@pytest.mark.parametrize(
+    ("state", "shown"),
+    [("New York", "New York State"), ("Washington", "Washington State"), ("Ohio", "Ohio")],
+)
+def test_a_report_on_a_state_with_a_city_of_its_name_says_it_is_the_state(
+    state: str, shown: str
+) -> None:
+    """The bare "New York" reads as the city, so the first line and the alt text say more."""
+    one = story("s", state, (tag(FIPS_OF[state]),), city=None, state=state)
+    text = write(one)
+    assert text.split("\n", maxsplit=1)[0] == f"{shown}: school closings today"
+    assert state_name_tag(state) in text
+    assert check(text, one) == []
+    alt = f"Snowlight map of {shown}: 212 schools closed today, Wed, Dec 2."
+    assert check_alt(alt, one) == []
+    if shown != state:
+        assert check_alt(alt.replace(shown, state), one)
+        assert check(text.replace(f"{shown}:", f"{state}:"), one)
+    # Its cities' areas say the state as it is.
+    metro = write(story("m", "the <City> area", (tag(FIPS_OF[state]),), state=state))
+    assert metro.startswith(f"<City> area, {state}: ")
+
+
 def test_a_district_report_leads_with_the_city_near_it() -> None:
     one = district("Southeast Polk Community School District")
     assert write(one) == (
