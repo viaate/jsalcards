@@ -36,6 +36,8 @@
 
 import AREA_FILES from 'virtual:snowlight/files/area';
 import AREA_PANEL_FILES from 'virtual:snowlight/files/area-panel';
+import MODE_HOST_FILES from 'virtual:snowlight/files/mode-host';
+import SCHOOL_TAPS_FILES from 'virtual:snowlight/files/school-taps';
 import DETAIL_PANEL_FILES from 'virtual:snowlight/files/detail-panel';
 import DISTRICT_FILES from 'virtual:snowlight/files/district';
 import DISTRICT_HOST_FILES from 'virtual:snowlight/files/district-host';
@@ -349,6 +351,14 @@ export function boot(options: BootOptions): Services {
     signal,
     wanted: () => kinds.some((kind) => links.state.selection?.kind === kind),
   });
+  /**
+   * A module a link's page asks for once the near map is drawn, seconds later than any other visit
+   * does: a connection lost just then never keeps it out, its files fetched again until they come.
+   */
+  const lateForLink = <T>(files: readonly string[], load: () => Promise<T>): Promise<T> =>
+    opening === undefined
+      ? load()
+      : load().catch(() => lateCode(files, load, { signal, lost: () => undefined })());
   const schoolModule = lateCode(
     SCHOOL_FILES,
     () => import('./school'),
@@ -738,8 +748,8 @@ export function boot(options: BootOptions): Services {
       .then(async (map) => {
         if (map === undefined || aborted()) return;
         const kept = keepClicks(map.map);
-        const code = Promise.race([options.map.then(() => later), kept.heard]).then(
-          () => import('../map/school-taps'),
+        const code = Promise.race([options.map.then(() => later), kept.heard]).then(() =>
+          lateForLink(SCHOOL_TAPS_FILES, () => import('../map/school-taps')),
         );
         // Kept no longer once the code is in, or cannot be had.
         const clicks = await code.then(
@@ -1149,7 +1159,7 @@ export function boot(options: BootOptions): Services {
     .then(async (map) => {
       await later;
       if (map === undefined || aborted()) return;
-      const { startModes } = await import('../modes/host');
+      const { startModes } = await lateForLink(MODE_HOST_FILES, () => import('../modes/host'));
       if (aborted()) return;
       startModes({
         map,

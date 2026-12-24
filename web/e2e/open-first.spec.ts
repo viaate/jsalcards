@@ -398,6 +398,28 @@ test('street tiles that never come keep neither the map nor the rest back for go
   await context.close();
 });
 
+test('a connection lost as the near map is drawn keeps neither the mode switch nor the taps out', async ({
+  browser,
+}) => {
+  const { context, page, release } = await visit(browser, `?school=${ALPHA.id}`, /\.pbf$/);
+  // Each file's first request is lost; the next answers.
+  const lost = new Set<string>();
+  await context.route(/assets\/(?:host|school-taps)-[^/]*\.(?:js|css)/, async (route) => {
+    const url = route.request().url();
+    if (lost.has(url)) await route.fallback();
+    else {
+      lost.add(url);
+      await route.abort('internetdisconnected');
+    }
+  });
+  await expect(page.locator('aside.detail .number')).toHaveText('40%', WAIT);
+  release();
+  await expect(page.locator('.mode-switch').first()).toBeVisible(WAIT);
+  expect([...lost].some((url) => url.includes('/host-'))).toBe(true);
+  expect([...lost].some((url) => url.includes('/school-taps-'))).toBe(true);
+  await context.close();
+});
+
 /** The map is made, and has been given its layers: from here its street tiles are all it waits for. */
 const mapMade = (page: Page): Promise<unknown> =>
   page.waitForFunction(() => window.snowlightMap?.getZoom() !== undefined, null, WAIT);

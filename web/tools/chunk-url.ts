@@ -291,6 +291,9 @@ export const LATE_MODULES: Readonly<
   'district-host': 'src/ui/district-host.ts',
   'detail-panel': 'src/ui/DetailPanel.svelte',
   'area-panel': 'src/ui/AreaPanel.svelte',
+  // What a link's page asks for only once the map around its place is drawn (app/boot.ts later).
+  'mode-host': 'src/modes/host.ts',
+  'school-taps': 'src/map/school-taps.ts',
   // The data code the map's glow and the directory read with (app/data.ts): the school panel's
   // code imports the same chunks.
   directory: 'src/data/directory.ts',
