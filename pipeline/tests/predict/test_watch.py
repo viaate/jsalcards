@@ -339,7 +339,8 @@ def test_an_older_reader_of_a_newer_file_and_a_newer_reader_of_an_older_one(
     none. A file with one is that file and the key ``watch`` in its days' why, no more."""
     watches = watches_of(model, heads_of(watch()))
     new, old = (
-        json.loads(file_of(model, [], **k).to_json_bytes()) for k in ({"watches": watches}, {})
+        json.loads(file_of(model, [], watches=named).to_json_bytes())
+        for named in (watches, NO_WATCHES)
     )
     for file in (new, old):
         days = [d for e in file["districts"] for d in e["days"]] + file["outlooks"]
