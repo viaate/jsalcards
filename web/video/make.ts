@@ -1,5 +1,7 @@
 /**
- * Makes a storm's video: `npm run video -- --day 2026-12-15 --place michigan`.
+ * Makes a storm's video: `npm run video -- --day 2026-12-15 --place michigan`. On a storm morning
+ * `npm run video -- --storms 2026-12-15` says which places are worth one (storms.ts), and with
+ * `--make 3` makes the best three.
  *
  * Reads the site's own public files (the school directory, the time zones, the day's record),
  * works out the story (story.ts), draws every frame of it on a page of its own (stage.ts) in
@@ -28,15 +30,20 @@ import { chromium } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { build } from 'vite';
 
+import { aimOf } from './aim.ts';
 import { SCALE, SCREEN } from './camera.ts';
+import { dayIn, mayTurn } from './day.ts';
+import type { Day, Told } from './day.ts';
 import type { Job } from './design.ts';
-import { placeOf, stateOf } from './place.ts';
+import { PLACES, placeOf } from './place.ts';
 import type { Place, Shape } from './place.ts';
-import { isDay, onOneClock, readDay, sameStamp } from './record.ts';
-import { WHYS } from './words.ts';
+import { isDay, readDay, sameStamp } from './record.ts';
 import { dayFile, readSite } from './site.ts';
-import { FPS, tell } from './story.ts';
-import type { School, Story } from './story.ts';
+import type { Site } from './site.ts';
+import { WAIT, picksOf, tableOf } from './storms.ts';
+import { FPS, builds } from './story.ts';
+import type { School } from './story.ts';
+import { WHYS, clockLetters, clockText, numberText } from './words.ts';
 
 const here = import.meta.dirname;
 
@@ -44,14 +51,11 @@ const say = (line: string): void => {
   process.stdout.write(`${line}\n`);
 };
 
-/** The clocks a video can be on, and their letters. */
-const CLOCKS: Readonly<Record<string, string>> = {
-  'America/New_York': 'ET',
-  'America/Chicago': 'CT',
-  'America/Denver': 'MT',
-  'America/Phoenix': 'MT',
-  'America/Los_Angeles': 'PT',
-};
+/** One line for whoever typed the command; the cause, if there is one, on the next. */
+function complain(error: unknown): void {
+  for (let at = error; at instanceof Error; at = at.cause) process.stderr.write(`${at.message}\n`);
+  process.exitCode = 1;
+}
 
 /** The lower 48 from corner to corner. */
 const COUNTRY: readonly School[] = [
@@ -70,74 +74,59 @@ function shapes(): Shape[] {
   return data.states;
 }
 
-/**
- * What the camera frames: a state's own outline (its biggest piece of land), so its shape is
- * known at once; the lit schools themselves for anything bigger.
- */
-function aimOf(place: Place, story: Story, states: readonly Shape[]): readonly School[] {
-  const [code, second] = [...place.states];
-  if (code === undefined || second !== undefined) return story.schools;
-  const rings = states.find(({ name }) => name === place.name)?.rings ?? [];
-  const corners = rings.map((ring) =>
-    Array.from({ length: ring.length / 2 }, (_, i) => ({
-      lon: ring[i * 2] ?? 0,
-      lat: ring[i * 2 + 1] ?? 0,
-    })),
-  );
-  const area = (ring: readonly School[]): number =>
-    Math.abs(
-      ring.reduce((sum, a, i) => {
-        const b = ring[(i + 1) % ring.length] ?? a;
-        return sum + a.lon * b.lat - b.lon * a.lat;
-      }, 0),
-    );
-  return corners.sort((a, b) => area(b) - area(a))[0] ?? story.schools;
+/** `day` from the site's public record, read once however many videos it makes. */
+interface Read {
+  readonly day: Day;
+  readonly site: Site;
+  readonly states: readonly Shape[];
 }
 
-/** The story of `day` in `asked`, from the site's public record. */
-async function job(
-  { day, asked, why }: { day: string; asked: string; why: string },
-  seconds: number,
-  bpm: number | null,
-): Promise<Job> {
-  const place = placeOf(asked);
-  const cache = join(here, 'out/cache');
-  const [site, file] = await Promise.all([readSite(cache), dayFile(day)]);
+async function read(name: string): Promise<Read> {
+  const [site, file] = await Promise.all([readSite(join(here, 'out/cache')), dayFile(name)]);
   const record = readDay(file);
   if (!sameStamp(record.directory, site.stamp)) {
-    throw new Error(`the record of ${day} is for another edition of the school directory`);
+    throw new Error(
+      `the record of ${name} is for another edition of the school directory: try again later ` +
+        '(the site writes its last 30 days again after a new edition)',
+    );
   }
   const states = shapes();
-  const lon = (school: number): number => site.lngLat[school * 2] ?? 0;
-  const lat = (school: number): number => site.lngLat[school * 2 + 1] ?? 0;
-  const timed = record.runs.filter(({ school }) => site.zoneOf(school) !== null);
-  const inPlace = ({ school }: { school: number }): boolean => {
-    const state = stateOf(site.ids[school] ?? '', lon(school), lat(school), states);
-    return state !== null && place.states.has(state);
-  };
-  const runs = timed.filter(inPlace);
-  if (runs.length === 0) throw new Error(`no school in ${place.name} was closed or late on ${day}`);
-  // The clock most of the story's schools keep.
-  const zones = new Map<string, number>();
-  const zoneOf = (school: number): string => site.zoneOf(school) ?? 'America/New_York';
-  for (const { school } of runs) zones.set(zoneOf(school), (zones.get(zoneOf(school)) ?? 0) + 1);
-  const clock = [...zones].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 'America/New_York';
-  const around = timed.filter((run) => !inPlace(run));
-  const story = tell(
-    onOneClock({ day, runs }, zoneOf, clock),
-    (school) => ({ lon: lon(school), lat: lat(school) }),
-    onOneClock({ day, runs: around }, zoneOf, clock),
-  );
-  if (!record.final) say(`${day} is not over yet: this is the record so far`);
+  return { day: dayIn(record, site, states), site, states };
+}
+
+/** How a video is asked for beside its place. */
+interface Wish {
+  readonly why: string;
+  readonly bpm: number | null;
+  readonly seconds: number;
+}
+
+/** What the page needs to draw `place`'s day. */
+function jobOf({ day, site, states }: Read, place: Place, told: Told, wish: Wish): Job {
+  const { story, clock } = told;
+  const name = day.record.day;
+  if (!builds(story)) {
+    const count = story.closed + story.late;
+    const all = count === 1 ? 'the only school' : `all ${numberText(count)} schools`;
+    throw new Error(
+      `${all} in ${place.name} came on in the same minute, so there is nothing to build up: ` +
+        'try a bigger place',
+    );
+  }
+  if (told.dark > 0) {
+    say(
+      `${place.name}: the site's map had ${numberText(told.dark)} of these ` +
+        `${numberText(told.lit.length)} schools dark at ${clockText(story.end)}, a gap in the ` +
+        'reading (docs/video.md)',
+    );
+  }
   return {
     story,
     place: place.name,
-    day,
-    why,
-    zone: CLOCKS[clock] ?? '',
-    bpm,
-    seconds,
-    aim: aimOf(place, story, states),
+    day: name,
+    ...wish,
+    zone: clockLetters(clock),
+    aim: aimOf(place, story.schools, states),
     wide: place.slug === 'us' ? COUNTRY : null,
     dots: [...site.lngLat],
   };
@@ -202,51 +191,30 @@ function check(file: string): void {
   }
 }
 
-const USAGE = `npm run video -- --day YYYY-MM-DD [--place us|michigan|great-lakes] [--bpm 120]
-  [--why snow] [--seconds 10] [--out FILE.mp4] [--browsers N] [--stills 0,90,180 (PNG frames
-  beside the video's name, no video)] [--chromium PATH (or CHROMIUM; Playwright's own by default)]`;
+const USAGE = `npm run video -- --day YYYY-MM-DD [--place us|michigan|great-lakes]
+npm run video -- --storms YYYY-MM-DD [--make N]
+  The first makes a place's video. The second says which places are worth one, best first, and
+  makes the best N of them. Both take [--bpm 120] [--why snow] [--seconds 10] [--browsers N]
+  [--stills 0,90,180 (PNG frames beside the video's name, no video)]
+  [--chromium PATH (or CHROMIUM; Playwright's own by default)]; the first [--out FILE.mp4] too.`;
 
-async function main(): Promise<void> {
-  const { values: args } = parseArgs({
-    options: {
-      day: { type: 'string' },
-      place: { type: 'string', default: 'us' },
-      seconds: { type: 'string', default: '10' },
-      why: { type: 'string', default: 'weather' },
-      bpm: { type: 'string' },
-      out: { type: 'string' },
-      browsers: { type: 'string' },
-      stills: { type: 'string' },
-      chromium: { type: 'string', default: process.env.CHROMIUM },
-      help: { type: 'boolean', default: false },
-    },
-  });
-  if (args.help || args.day === undefined || !isDay(args.day)) {
-    say(USAGE);
-    process.exitCode = args.help ? 0 : 1;
-    return;
-  }
-  const seconds = Number(args.seconds);
-  if (!(seconds >= 8 && seconds <= 15)) throw new Error('--seconds is 8 to 15');
-  const bpm = args.bpm === undefined ? null : Number(args.bpm);
-  if (bpm !== null && !(bpm >= 60 && bpm <= 200)) throw new Error('--bpm is 60 to 200');
-  const count = Number(args.browsers ?? Math.max(1, Math.min(3, availableParallelism() - 1)));
-  if (!Number.isInteger(count) || count < 1) throw new Error('--browsers is 1 or more');
-  const asked = args.stills?.split(',').map(Number);
-  const frames = Math.round(seconds * FPS);
-  if (asked?.some((frame) => !Number.isInteger(frame) || frame < 0 || frame >= frames) === true) {
-    throw new Error(`--stills are frames from 0 to ${String(frames - 1)}`);
-  }
-  // Asked for now, not after minutes of drawing.
-  if (asked === undefined) ffmpeg(['-version']);
-  if (!(args.out ?? '.mp4').endsWith('.mp4')) throw new Error('--out is a file that ends in .mp4');
-  const began = Date.now();
-  if (!WHYS.includes(args.why)) throw new Error(`--why is one of ${WHYS.join(', ')}`);
-  const made = await job({ day: args.day, asked: args.place, why: args.why }, seconds, bpm);
-  const out = resolve(args.out ?? join(here, 'out', `${args.day}-${placeOf(args.place).slug}.mp4`));
-  mkdirSync(dirname(out), { recursive: true });
+/** One video to make: what is on it, and the file it goes to. */
+interface Film {
+  readonly job: Job;
+  readonly out: string;
+}
+
+/** Draws `films` one after another; one that fails leaves the rest to be made. */
+async function draw(
+  films: readonly Film[],
+  {
+    stills,
+    browsers,
+    chromium: executablePath,
+  }: { stills: readonly number[] | undefined; browsers: number; chromium: string | undefined },
+): Promise<void> {
   const browser = await chromium.launch({
-    ...(args.chromium === undefined ? {} : { executablePath: args.chromium }),
+    ...(executablePath === undefined ? {} : { executablePath }),
     args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
   });
   // Its own folder, so two videos can be made at once.
@@ -266,7 +234,7 @@ async function main(): Promise<void> {
     });
     server = await serve(root);
     const url = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}/video/index.html`;
-    const open = async (): Promise<{ page: Page; frames: number }> => {
+    const open = async (job: Job): Promise<{ page: Page; frames: number }> => {
       const context = await browser.newContext({
         viewport: SCREEN,
         deviceScaleFactor: SCALE,
@@ -283,68 +251,158 @@ async function main(): Promise<void> {
       });
       await page.goto(url);
       await page.waitForFunction(() => 'stage' in window);
-      const frames = await page.evaluate((given) => window.stage.open(given), made);
+      const frames = await page.evaluate((given) => window.stage.open(given), job);
       return { page, frames };
     };
-    const first = await open();
-    const todo = asked ?? Array.from({ length: first.frames }, (_, i) => i);
-    const { story } = made;
-    say(
-      `${made.place}, ${args.day}: ${String(story.closed)} closed, ${String(story.late)} late; ` +
-        `${String(todo.length)} frames`,
-    );
-    let next = 0;
-    const work = async ({ page }: { page: Page }): Promise<void> => {
-      const camera = await page.context().newCDPSession(page);
-      for (let at = next++; at < todo.length; at = next++) {
-        const frame = todo[at] ?? 0;
-        await page.evaluate((n) => window.stage.draw(n), frame);
-        // The browser's own picture of the page, as it stands: whole and lossless.
-        const { data } = await camera.send('Page.captureScreenshot', {
-          format: 'png',
-          optimizeForSpeed: true,
-          clip: { x: 0, y: 0, ...SCREEN, scale: SCALE },
-        });
-        writeFileSync(
-          asked === undefined
-            ? join(folder, `${String(at).padStart(5, '0')}.png`)
-            : out.replace(/\.mp4$/, `-${String(frame).padStart(3, '0')}.png`),
-          Buffer.from(data, 'base64'),
-        );
+    const film = async ({ job, out }: Film, pictures: string): Promise<void> => {
+      const began = Date.now();
+      mkdirSync(dirname(out), { recursive: true });
+      const first = await open(job);
+      const todo = stills ?? Array.from({ length: first.frames }, (_, i) => i);
+      const { closed, late } = job.story;
+      say(
+        `${job.place}, ${job.day}: ${String(closed)} closed, ${String(late)} late; ` +
+          `${String(todo.length)} frames`,
+      );
+      let next = 0;
+      const work = async ({ page }: { page: Page }): Promise<void> => {
+        const camera = await page.context().newCDPSession(page);
+        for (let at = next++; at < todo.length; at = next++) {
+          const frame = todo[at] ?? 0;
+          await page.evaluate((n) => window.stage.draw(n), frame);
+          // The browser's own picture of the page, as it stands: whole and lossless.
+          const { data } = await camera.send('Page.captureScreenshot', {
+            format: 'png',
+            optimizeForSpeed: true,
+            clip: { x: 0, y: 0, ...SCREEN, scale: SCALE },
+          });
+          writeFileSync(
+            stills === undefined
+              ? join(pictures, `${String(at).padStart(5, '0')}.png`)
+              : out.replace(/\.mp4$/, `-${String(frame).padStart(3, '0')}.png`),
+            Buffer.from(data, 'base64'),
+          );
+        }
+      };
+      const others = Array.from(
+        { length: Math.min(browsers, Math.ceil(todo.length / 30)) - 1 },
+        async () => work(await open(job)),
+      );
+      await Promise.all([work(first), ...others]);
+      if (stills === undefined) {
+        ffmpeg([
+          ...['-framerate', String(FPS), '-i', join(pictures, '%05d.png')],
+          ...['-vf', 'scale=out_color_matrix=bt709:out_range=tv,format=yuv420p'],
+          ...['-c:v', 'libx264', '-profile:v', 'high', '-preset', 'slow', '-crf', '17'],
+          ...['-maxrate', '10M', '-bufsize', '10M', '-g', String(FPS), '-an'],
+          ...['-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709'],
+          ...['-map_metadata', '-1', '-movflags', '+faststart', out],
+        ]);
+        check(out);
       }
+      say(
+        `${stills === undefined ? out : `${String(stills.length)} pictures beside ${out}`} in ` +
+          `${String(Math.round((Date.now() - began) / 1000))} s`,
+      );
     };
-    const others = Array.from(
-      { length: Math.min(count, Math.ceil(todo.length / 30)) - 1 },
-      async () => work(await open()),
-    );
-    await Promise.all([work(first), ...others]);
-    if (asked === undefined) {
-      ffmpeg([
-        ...['-framerate', String(FPS), '-i', join(folder, '%05d.png')],
-        ...['-vf', 'scale=out_color_matrix=bt709:out_range=tv,format=yuv420p'],
-        ...['-c:v', 'libx264', '-profile:v', 'high', '-preset', 'slow', '-crf', '17'],
-        ...['-maxrate', '10M', '-bufsize', '10M', '-g', String(FPS), '-an'],
-        ...['-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709'],
-        ...['-map_metadata', '-1', '-movflags', '+faststart', out],
-      ]);
-      check(out);
+    for (const [i, one] of films.entries()) {
+      const pictures = join(folder, String(i));
+      mkdirSync(pictures);
+      try {
+        await film(one, pictures);
+      } catch (error) {
+        complain(error);
+      } finally {
+        // Its pages hold a whole map each, and its pictures a gigabyte: gone before the next.
+        await Promise.all(browser.contexts().map((context) => context.close()));
+        rmSync(pictures, { recursive: true, force: true });
+      }
     }
   } finally {
     await browser.close();
     server?.close();
     clean();
   }
-  say(
-    `${asked === undefined ? out : `${String(asked.length)} pictures beside ${out}`} in ${String(Math.round((Date.now() - began) / 1000))} s`,
-  );
+}
+
+async function main(): Promise<void> {
+  const { values: args } = parseArgs({
+    options: {
+      day: { type: 'string' },
+      place: { type: 'string' },
+      storms: { type: 'string' },
+      make: { type: 'string' },
+      seconds: { type: 'string', default: '10' },
+      why: { type: 'string', default: 'weather' },
+      bpm: { type: 'string' },
+      out: { type: 'string' },
+      browsers: { type: 'string' },
+      stills: { type: 'string' },
+      chromium: { type: 'string', default: process.env.CHROMIUM },
+      help: { type: 'boolean', default: false },
+    },
+  });
+  const name = args.day ?? args.storms;
+  if (args.help || name === undefined || !isDay(name)) {
+    say(USAGE);
+    process.exitCode = args.help ? 0 : 1;
+    return;
+  }
+  if (args.storms === undefined) {
+    if (args.make !== undefined) throw new Error('--make goes with --storms');
+  } else if (args.day !== undefined || args.place !== undefined || args.out !== undefined) {
+    throw new Error('--storms finds the places itself: no --day, --place or --out with it');
+  }
+  const most = args.make === undefined ? 0 : Number(args.make);
+  if (!Number.isInteger(most) || most < 0 || args.make === '') {
+    throw new Error('--make is how many videos to make');
+  }
+  const seconds = Number(args.seconds);
+  if (!(seconds >= 8 && seconds <= 15)) throw new Error('--seconds is 8 to 15');
+  const bpm = args.bpm === undefined ? null : Number(args.bpm);
+  if (bpm !== null && !(bpm >= 60 && bpm <= 200)) throw new Error('--bpm is 60 to 200');
+  const browsers = Number(args.browsers ?? Math.max(1, Math.min(3, availableParallelism() - 1)));
+  if (!Number.isInteger(browsers) || browsers < 1) throw new Error('--browsers is 1 or more');
+  const stills = args.stills?.split(',').map(Number);
+  const frames = Math.round(seconds * FPS);
+  if (stills?.some((frame) => !Number.isInteger(frame) || frame < 0 || frame >= frames) === true) {
+    throw new Error(`--stills are frames from 0 to ${String(frames - 1)}`);
+  }
+  if (!(args.out ?? '.mp4').endsWith('.mp4')) throw new Error('--out is a file that ends in .mp4');
+  if (!WHYS.includes(args.why)) throw new Error(`--why is one of ${WHYS.join(', ')}`);
+  // Asked for now, not after minutes of drawing.
+  if (stills === undefined && (args.storms === undefined || most > 0)) ffmpeg(['-version']);
+  const place = placeOf(args.place ?? 'us');
+  const wish = { why: args.why, bpm, seconds };
+  const given = await read(name);
+  const { day } = given;
+  const outOf = ({ slug }: Place): string =>
+    resolve(args.out ?? join(here, 'out', `${name}-${slug}.mp4`));
+
+  const films: Film[] = [];
+  if (args.storms === undefined) {
+    const told = day.tell(place);
+    if (told === null) throw new Error(`no school in ${place.name} was closed or late on ${name}`);
+    if (!day.record.final) say(`${name} is not over yet: this is the record so far`);
+    if (mayTurn(told, day.record.final)) say(`${place.name} is mostly late starts: ${WAIT}`);
+    films.push({ job: jobOf(given, place, told, wish), out: outOf(place) });
+  } else {
+    const all = PLACES.flatMap((one) => {
+      const told = day.tell(one);
+      return told === null ? [] : [{ place: one, told }];
+    });
+    const picks = picksOf(all);
+    const country = all.find((one) => one.place.slug === 'us')?.told ?? null;
+    for (const line of tableOf(day.record, country, picks)) say(line);
+    for (const one of picks.best.slice(0, most)) {
+      films.push({ job: jobOf(given, one.place, one.told, wish), out: outOf(one.place) });
+    }
+  }
+  if (films.length > 0) await draw(films, { stills, browsers, chromium: args.chromium });
 }
 
 try {
   await main();
 } catch (error) {
-  // One line for whoever typed the command; the cause, if there is one, on the next.
-  for (let at: unknown = error; at instanceof Error; at = at.cause) {
-    process.stderr.write(`${at.message}\n`);
-  }
-  process.exitCode = 1;
+  complain(error);
 }

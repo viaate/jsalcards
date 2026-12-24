@@ -1,40 +1,68 @@
 /**
  * The storm videos (video/): the day's record read into lights in their true order, the counts
- * that are the lights, the clock's pace, the beats, the camera, and lights drawn as the approved
- * storm card draws them. Every day, school and place here is made up.
+ * that are the lights, the clock's pace, the beats, the camera, lights drawn as the approved
+ * storm card draws them, and which places are worth one. Every day, school and place here is
+ * made up.
  */
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { createHash } from 'node:crypto';
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import process from 'node:process';
 import { runInNewContext } from 'node:vm';
 
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { MAP_DAY_TURN } from '../src/data/map-day';
+import { aimOf, closest, holds } from '../video/aim.ts';
 import { CLOSEST, RUNG, SCREEN, between, fit, onScreen, rungs } from '../video/camera.ts';
 import { count } from '../video/count.ts';
+import { dayIn, mayTurn } from '../video/day.ts';
+import type { Told } from '../video/day.ts';
+import type { Job } from '../video/design.ts';
 import { coreOf, drawLights } from '../video/lights.ts';
 import { litOn } from '../video/lit.ts';
-import { REGIONS, placeOf, stateOf } from '../video/place.ts';
+import { PLACES, REGIONS, placeOf, stateOf } from '../video/place.ts';
 import {
   BLANK_MINUTES,
   CLOSED,
   LATE,
+  TURN,
   isDay,
+  minuteOn,
   offsetOf,
   onOneClock,
   readDay,
   settle,
 } from '../video/record.ts';
 import type { Change } from '../video/record.ts';
-import { readPoints } from '../video/site.ts';
-import { FPS, beatFrames, burstsOf, pace, tell } from '../video/story.ts';
+import { dayFile, kept, readPoints } from '../video/site.ts';
+import { LEAST, growth, picksOf, tableOf } from '../video/storms.ts';
+import type { Pick } from '../video/storms.ts';
+import { FPS, beatFrames, builds, burstsOf, pace, tell } from '../video/story.ts';
 import { timing } from '../video/timing.ts';
-import { clockText, dateText, dayWords, numberText, weekdayText } from '../video/words.ts';
+import {
+  ADDRESS,
+  REWIND,
+  WHYS,
+  clockLetters,
+  clockText,
+  dateText,
+  dayWords,
+  labelWords,
+  numberText,
+  secondWords,
+  weekdayText,
+} from '../video/words.ts';
 
 const DAY = '2027-02-03';
 const stamp = { generated_on: '2026-10-14', schools: 100, districts: 9 };
 
-/** A day's file: each school with its [minute, status] changes. */
-function dayOf(schools: Record<number, [number, number | null][]>): Record<string, unknown> {
+/** A day's file: each school with its [minute, status, reason] changes. */
+function dayOf(
+  schools: Record<number, [minute: number, status: number | null, reason?: number][]>,
+): Record<string, unknown> {
   const entries = Object.entries(schools).map(([school, changes]) => ({
     school: Number(school),
     changes,
@@ -54,6 +82,7 @@ function dayOf(schools: Record<number, [number, number | null][]>): Record<strin
     counts: entries.map(({ changes }) => changes.length),
     minutes: entries.flatMap(({ changes }) => changes.map(([minute]) => minute)),
     statuses: entries.flatMap(({ changes }) => changes.map(([, status]) => status)),
+    reasons: entries.flatMap(({ changes }) => changes.map(([, , reason]) => reason ?? null)),
   };
 }
 
@@ -78,7 +107,7 @@ describe('the day the video reads', () => {
   it('reads each school and its changes', () => {
     const record = readDay(dayOf({ 4: [[-120, 1]], 9: [[300, 1], [330, 0]] })); // prettier-ignore
     expect(record.day).toBe(DAY);
-    expect(record.runs).toEqual([
+    expect(record.runs).toMatchObject([
       { school: 4, changes: [{ minute: -120, status: LATE }] },
       {
         school: 9,
@@ -96,7 +125,9 @@ describe('the day the video reads', () => {
     expect(() => readDay({ ...good, schema_version: 2 })).toThrow(/schema_version/);
     expect(() => readDay({ ...good, day: '2027-02-30' })).toThrow(/day/);
     expect(() => readDay({ ...good, counts: [2] })).toThrow(/fewer changes/);
-    expect(() => readDay({ ...good, minutes: [1, 2], statuses: [0, 1] })).toThrow(/more changes/);
+    expect(() =>
+      readDay({ ...good, minutes: [1, 2], statuses: [0, 1], reasons: [null, null] }),
+    ).toThrow(/more changes/);
     expect(() => readDay({ ...good, statuses: ['closed'] })).toThrow(/status/);
     expect(() => readDay(dayOf({ 100: [[0, 0]] }))).toThrow(/not in the directory/);
     expect(() => readDay(dayOf({ 1: [[9, 0], [3, 1]] }))).toThrow(/out of order/); // prettier-ignore
@@ -142,15 +173,76 @@ describe('the day the video reads', () => {
 
   it('lights no remote or early dismissal day', () => {
     const record = readDay(dayOf({ 1: [[0, 2]], 2: [[0, 3]], 3: [[0, 0], [5, 2]] })); // prettier-ignore
-    expect(record.runs).toEqual([
+    expect(record.runs).toMatchObject([
       {
         school: 3,
         changes: [
           { minute: 0, status: CLOSED },
-          { minute: 5, status: null },
+          { minute: 5, status: null, turned: true },
         ],
       },
     ]);
+  });
+
+  it('lights a school only while the map can show its day', () => {
+    const from = TURN - 1440;
+    expect(TURN).toBe(MAP_DAY_TURN.hour * 60 + MAP_DAY_TURN.minute);
+    const record = readDay(
+      dayOf({
+        // Put up two days ahead, and changed on the way: on as the map turns to the day.
+        1: [[-2000, 1], [-900, 0]],
+        // Put up early and taken back before the map got there.
+        2: [[-1500, 0], [-700, null]],
+        // Taken back before, and said again after.
+        3: [[-1500, 0], [-700, null], [-200, 1], [400, null]],
+        // The minute itself, and the last one.
+        4: [[from, 0], [TURN - 1, null]],
+        // Put up once the map shows the day after: tomorrow's closing under today's date.
+        5: [[TURN, 0]],
+        6: [[23 * 60, 0]],
+      }),
+    ); // prettier-ignore
+    expect(record.runs).toMatchObject([
+      { school: 1, changes: [{ minute: from, status: CLOSED }] },
+      { school: 3, changes: [{ minute: -200, status: LATE }, { minute: 400, status: null }] },
+      { school: 4, changes: [{ minute: from, status: CLOSED }, { minute: TURN - 1, status: null }] },
+    ]); // prettier-ignore
+    expect(record.runs.map(({ changes }) => changes.length)).toEqual([1, 2, 2]);
+  });
+
+  it('lights no school that gives a cause other than the weather', () => {
+    const storm = 0;
+    const [heat, power, unnamed] = [6, 7, 8];
+    const record = readDay(
+      dayOf({
+        1: [[0, 0, storm]],
+        2: [[0, 0, heat]],
+        3: [[0, 1, power]],
+        4: [[0, 0, unnamed]],
+        // Closed for the storm, then for the power: dark from there, and no gap in the reading.
+        5: [[0, 0], [60, 0, power], [80, 0]],
+        6: [[0, 0, 5]],
+      }),
+    ); // prettier-ignore
+    expect(record.runs.map(({ school }) => school)).toEqual([1, 5, 6]);
+    expect(record.runs[1]?.changes).toMatchObject([
+      { minute: 0, status: CLOSED },
+      { minute: 60, status: null, turned: true },
+      { minute: 80, status: CLOSED },
+    ]);
+    const good = dayOf({ 4: [[-120, 1]] });
+    expect(() => readDay({ ...good, reasons: undefined })).toThrow(/reasons/);
+    expect(() => readDay({ ...good, reasons: [] })).toThrow(/reasons differ/);
+    expect(() => readDay({ ...good, reasons: ['ice'] })).toThrow(/a reason/);
+  });
+
+  it('knows when it was written, on any clock', () => {
+    const { written } = readDay({ ...dayOf({ 4: [[-120, 1]] }), generated_at: `${DAY}T12:30:00Z` });
+    expect(minuteOn(written, DAY, 'America/New_York')).toBe(7 * 60 + 30);
+    expect(minuteOn(written, DAY, 'America/Chicago')).toBe(6 * 60 + 30);
+    expect(() => readDay({ ...dayOf({ 4: [[-120, 1]] }), generated_at: 'soon' })).toThrow(
+      /generated_at/,
+    );
   });
 
   it('puts two time zones in their true order', () => {
@@ -190,14 +282,102 @@ describe('the directory the video reads', () => {
   });
 });
 
+describe('the files the video reads', () => {
+  const good = Buffer.from('{"ids": []}');
+  const hash = createHash('sha256').update(good).digest('hex').slice(0, 10);
+  const path = `schools/meta.${hash}.json`;
+  const page = '<!doctype html><title>Sign in</title>';
+  let cache = '';
+  let said = '';
+  const answers = (...given: (Buffer | string | number)[]): ReturnType<typeof vi.fn> => {
+    const fetched = vi.fn(() => {
+      const next = given.length > 1 ? given.shift() : given[0];
+      return Promise.resolve(
+        typeof next === 'number'
+          ? new Response('', { status: next })
+          : new Response(new Uint8Array(Buffer.from(next ?? ''))),
+      );
+    });
+    vi.stubGlobal('fetch', fetched);
+    return fetched;
+  };
+  /** Runs `work` with its waits over at once. */
+  const hurried = async <T>(work: () => Promise<T>): Promise<T> => {
+    vi.useFakeTimers({ toFake: ['setTimeout'] });
+    const done = work();
+    done.catch(() => undefined);
+    await vi.runAllTimersAsync();
+    return done;
+  };
+
+  beforeEach(() => {
+    cache = mkdtempSync(join(tmpdir(), 'storm-video-'));
+    said = '';
+    vi.spyOn(process.stderr, 'write').mockImplementation((line) => {
+      said += String(line);
+      return true;
+    });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    rmSync(cache, { recursive: true });
+  });
+
+  it('keeps a file of the directory only when it is the one its name says', async () => {
+    const fetched = answers(page, good);
+    expect(await hurried(() => kept(cache, path))).toEqual(good);
+    expect(said).toContain(path);
+    expect(said).toMatch(/not the file its name says/);
+    expect(readdirSync(cache)).toEqual([`meta.${hash}.json`]);
+    // Kept, it is not asked for again.
+    await kept(cache, path);
+    expect(fetched).toHaveBeenCalledTimes(2);
+  });
+
+  it('asks again for a kept file that went bad, and says which one never came', async () => {
+    writeFileSync(join(cache, `meta.${hash}.json`), page);
+    answers(good);
+    expect(await kept(cache, path)).toEqual(good);
+    answers(page);
+    rmSync(join(cache, `meta.${hash}.json`));
+    await expect(hurried(() => kept(cache, path))).rejects.toThrow(path);
+    expect(readdirSync(cache)).toEqual([]);
+  });
+
+  it('says a day has no record only when the site says so', async () => {
+    const none = answers(404);
+    await expect(dayFile(DAY)).rejects.toThrow(`the site has no record of ${DAY}`);
+    expect(none).toHaveBeenCalledTimes(1);
+    const silent = answers(503);
+    await expect(hurried(() => dayFile(DAY))).rejects.toThrow(/does not answer.*try again/);
+    expect(silent).toHaveBeenCalledTimes(3);
+    expect(said).toContain(`days/${DAY}.json did not read (the answer was 503)`);
+    answers(page);
+    const wrong = await hurried(() => dayFile(DAY)).catch((error: unknown) => error);
+    expect(((wrong as Error).cause as Error).message).toContain(`days/${DAY}.json`);
+  });
+});
+
 describe('the place', () => {
   it('knows the country, a state by name or code, and a region', () => {
     expect(placeOf('us').name).toBe('United States');
     expect(placeOf('MI')).toEqual(placeOf('Michigan'));
     expect([...placeOf('west virginia').states]).toEqual(['WV']);
     expect(placeOf('Great Lakes').name).toBe('The Great Lakes');
+    expect(placeOf('the Midwest')).toEqual(placeOf('midwest'));
+    for (const dc of ['DC', 'Washington, D.C.', 'washington dc', 'District of Columbia']) {
+      expect([...placeOf(dc).states]).toEqual(['DC']);
+    }
     expect(() => placeOf('Atlantis')).toThrow(/no place named/);
-    expect(() => placeOf('Hawaii')).toThrow(/no place named/);
+  });
+
+  it('says why a place has no video', () => {
+    for (const away of ['Hawaii', 'AK']) expect(() => placeOf(away)).toThrow(/does not cover it/);
+    expect(() => placeOf('New York City')).toThrow(/try new-york/);
+    // Its number would count whole states it is only a part of.
+    expect(() => placeOf('Appalachia')).toThrow(/counts whole ones/);
+    expect(PLACES.map(({ name }) => name)).not.toContain('Appalachia');
   });
 
   it('names only states of the map in its regions', () => {
@@ -262,6 +442,74 @@ describe('the story', () => {
     expect(() => tell([], spot)).toThrow(/no school/);
   });
 
+  describe('on a day that is mostly late', () => {
+    /** Thirty late at 340, after two at 0. */
+    const late = [
+      ...[0, 1].map((s) => change(s, 0, LATE)),
+      ...Array.from({ length: 28 }, (_, i) => change(2 + i, 340, LATE)),
+    ];
+    const gone = (school: number, minute: number): Change => ({
+      ...change(school, minute, null),
+      turned: true,
+    });
+
+    it('runs on to the most closings where many late starts turn', () => {
+      const turned = [
+        ...[2, 3, 4, 5, 6].map((s) => gone(s, 380)),
+        ...[7, 8].map((s) => change(s, 400, CLOSED)),
+        change(9, 430, CLOSED),
+        change(7, 500, null),
+      ];
+      expect(tell([...late, ...turned], spot)).toMatchObject({
+        lead: LATE,
+        end: 430,
+        closed: 3,
+        late: 22,
+      });
+      // None of them closes: to the end of the turning.
+      expect(tell([...late, ...turned.slice(0, 5)], spot)).toMatchObject({
+        end: 380,
+        closed: 0,
+        late: 25,
+      });
+    });
+
+    it('is about the closings once they are more than half as many', () => {
+      const turned = Array.from({ length: 14 }, (_, i) => change(2 + i, 400 + i, CLOSED));
+      expect(tell([...late, ...turned], spot)).toMatchObject({
+        lead: CLOSED,
+        end: 413,
+        closed: 14,
+        late: 16,
+      });
+    });
+
+    it('ends at the most late starts where few turn, or only go dark', () => {
+      const few = [change(2, 400, CLOSED), change(3, 410, CLOSED), gone(4, 420)];
+      expect(tell([...late, ...few], spot)).toMatchObject({ end: 340, closed: 0, late: 30 });
+      const dark = Array.from({ length: 20 }, (_, i) => change(2 + i, 500, null));
+      expect(tell([...late, ...dark], spot)).toMatchObject({ end: 340, late: 30 });
+    });
+
+    it('leaves a day that is mostly closed alone, however many late starts turn', () => {
+      const closed = Array.from({ length: 30 }, (_, i) => change(50 + i, 340, CLOSED));
+      const turned = [2, 3, 4, 5, 6].map((s) => gone(s, 380));
+      const more = [change(50, 400, null), change(51, 400, null), change(50, 500, CLOSED)];
+      expect(tell([...late, ...closed, ...turned, ...more], spot)).toMatchObject({
+        lead: CLOSED,
+        end: 340,
+        closed: 30,
+        late: 30,
+      });
+    });
+  });
+
+  it('has nothing to build up when every light came on in one minute', () => {
+    const at = (minutes: number[]): Change[] => minutes.map((m, i) => change(i, m, CLOSED));
+    expect(builds(tell(at([60, 60, 60]), spot))).toBe(false);
+    expect(builds(tell(at([60, 60, 61]), spot))).toBe(true);
+  });
+
   it('counts a burst by the lights that come on or change color', () => {
     const story = tell([change(1, 0, LATE), change(1, 5, CLOSED), change(2, 5, CLOSED)], spot);
     expect(burstsOf(story)).toEqual([
@@ -287,6 +535,51 @@ describe('the story', () => {
   it('holds for a story that is one single minute', () => {
     const at = pace(tell([change(1, 60, CLOSED)], spot));
     expect([at(0), at(0.5), at(1)]).toEqual([60, 60, 60]);
+  });
+});
+
+describe('a place’s day', () => {
+  const ids = ['260000100001', '260000100002', '180000100001', '390000100001', '390000100002'];
+  const zones = ['America/New_York', 'America/Chicago', 'America/New_York', 'America/New_York'];
+  const site = {
+    ids,
+    lngLat: Float64Array.from(ids.flatMap((_, i) => [spot(i).lon, spot(i).lat])),
+    zoneOf: (school: number): string | null => zones[school] ?? null,
+  };
+  const file = dayOf({
+    0: [[300, 0]],
+    // An hour west, so an hour later; dark on the map from 1 AM to 10 AM, and back the same.
+    1: [[-100, 0], [60, null], [600, 0]],
+    2: [[200, 1]],
+    3: [[100, 0]],
+    // The site knows no clock for it, so the map lights it on none.
+    4: [[100, 0]],
+  }); // prettier-ignore
+  const day = dayIn(readDay({ ...file, generated_at: `${DAY}T14:00:00Z`, final: false }), site, []);
+
+  it('is its own schools, on the clock most of them keep', () => {
+    const told = day.tell(placeOf('michigan'));
+    expect(told).toMatchObject({ clock: 'America/New_York', lit: [1, 0], now: 9 * 60 });
+    expect(told?.story).toMatchObject({ start: -40, end: 300, closed: 2, late: 0 });
+    expect(told?.story.around.schools).toHaveLength(2);
+    expect(day.tell(placeOf('ohio'))?.lit).toEqual([3]);
+    expect(day.tell(placeOf('texas'))).toBeNull();
+  });
+
+  it('counts the schools the map had dark at its end', () => {
+    expect(day.tell(placeOf('michigan'))?.dark).toBe(1);
+    expect(day.tell(placeOf('indiana'))?.dark).toBe(0);
+  });
+
+  it('trusts no count of late starts before 9 AM of a day in progress', () => {
+    const told = day.tell(placeOf('indiana'));
+    if (told === null) throw new Error('nothing lit');
+    expect(told.story.lead).toBe(LATE);
+    expect(mayTurn({ ...told, now: 8 * 60 + 59 }, false)).toBe(true);
+    expect(mayTurn({ ...told, now: 9 * 60 }, false)).toBe(false);
+    expect(mayTurn({ ...told, now: 8 * 60 }, true)).toBe(false);
+    const closed = day.tell(placeOf('ohio'));
+    expect(closed !== null && mayTurn({ ...closed, now: 0 }, false)).toBe(false);
   });
 });
 
@@ -403,6 +696,55 @@ describe('the camera', () => {
   });
 });
 
+describe('what the camera frames', () => {
+  /** A made-up state: a big square of land, and a long thin one off to its northwest. */
+  const square = (w: number, s: number, e: number, n: number): number[] => [w, s, e, s, e, n, w, n];
+  const big = square(-86, 41, -82, 45);
+  const small = square(-90, 46, -84, 47);
+  const shapes = [{ name: 'Michigan', rings: [small, big] }];
+  const state = placeOf('michigan');
+  const spread = (ring: number[], count: number): { lon: number; lat: number }[] => {
+    const [w = 0, s = 0, e = 0] = ring;
+    const n = ring[5] ?? 0;
+    return Array.from({ length: count }, (_, i) => ({
+      lon: w + ((e - w) * ((i * 7) % count)) / (count - 1),
+      lat: s + ((n - s) * i) / (count - 1),
+    }));
+  };
+  const corners = (ring: number[]): { lon: number; lat: number }[] =>
+    [0, 2, 4, 6].map((i) => ({ lon: ring[i] ?? 0, lat: ring[i + 1] ?? 0 }));
+
+  it('is a state’s biggest piece of land while the lit schools stand on it', () => {
+    expect(aimOf(state, spread(big, 50), shapes)).toEqual(corners(big));
+    const [lone] = spread(small, 2);
+    if (lone === undefined) throw new Error('no school');
+    // One in a hundred elsewhere does not move the camera.
+    expect(aimOf(state, [...spread(big, 100), lone], shapes)).toEqual(corners(big));
+  });
+
+  it('is the pieces the lit schools stand on, so none is cut off or behind the words', () => {
+    const north = spread(small, 50);
+    expect(holds(corners(big), north)).toBe(false);
+    expect(aimOf(state, north, shapes)).toEqual(corners(small));
+    const both = [...north, ...spread(big, 50)];
+    const aim = aimOf(state, both, shapes);
+    expect(aim).toHaveLength(8);
+    const view = closest(aim, both);
+    const lost = both.filter((school) => {
+      const [x, y] = onScreen(view, school);
+      return x < 0 || x > SCREEN.width || y < 290;
+    });
+    expect(lost.length).toBeLessThanOrEqual(2);
+  });
+
+  it('is the lit schools of anything bigger than a state', () => {
+    const lit = spread(small, 5);
+    expect(aimOf(placeOf('midwest'), lit, shapes)).toBe(lit);
+    // The map draws no shape of DC.
+    expect(aimOf(placeOf('dc'), lit, shapes)).toBe(lit);
+  });
+});
+
 describe('the camera’s way', () => {
   const story = tell(waves, spot);
   const wide = [
@@ -461,6 +803,229 @@ describe('the words', () => {
     expect(weekdayText('2026-12-15')).toBe('Tuesday');
     expect(dayWords('2026-12-15', 326)).toBe('Tue, Dec 15');
     expect(dayWords('2027-01-01', -1)).toBe('Thu, Dec 31');
+  });
+});
+
+describe('the words on the screen', () => {
+  /** `count` made-up schools lit in two bursts, one in five of them the other way. */
+  const jobOf = (count: number, status: typeof CLOSED | typeof LATE, why = 'weather'): Job => {
+    const other = status === CLOSED ? LATE : CLOSED;
+    const story = tell(
+      Array.from({ length: count + Math.floor(count / 5) }, (_, i) =>
+        change(i, i % 2 === 0 ? 0 : 300, i < count ? status : other),
+      ).sort((a, b) => a.minute - b.minute),
+      (school) => spot(school % 50),
+    );
+    const names = { place: 'Michigan', day: '2026-12-15', why, zone: 'ET' };
+    return { story, ...names, bpm: null, seconds: 10, aim: story.schools, wide: null, dots: [] };
+  };
+  /** The page's text with the design's words of `frame` on it, line by line. */
+  const linesOf = (job: Job, frame: number): HTMLElement[] => {
+    const root = document.createElement('div');
+    const design = count(job);
+    design.mount(root);
+    const lit = [...litOn(design, job.story.changes, frame).values()];
+    const closed = lit.filter(({ status }) => status === CLOSED).length;
+    const minute = design.beats[frame]?.minute ?? 0;
+    design.paint({ frame, t: frame / FPS, minute, closed, late: lit.length - closed });
+    return [...root.querySelectorAll<HTMLElement>('*')].filter(
+      (element) => element.children.length === 0 || element.textContent === REWIND,
+    );
+  };
+
+  it.each([
+    [999, 82],
+    [1000, 76],
+    [2479, 76],
+  ])('keeps a count of %i clear of the line under it', { timeout: 30_000 }, (schools, tall) => {
+    const lines = linesOf(jobOf(schools, CLOSED), 0);
+    const find = (text: string): HTMLElement => {
+      const found = lines.find(({ textContent }) => textContent === text);
+      if (found === undefined) throw new Error(`no line says ${text}`);
+      return found;
+    };
+    const number = find(numberText(schools));
+    expect(Number.parseFloat(number.style.fontSize)).toBe(tall);
+    if (schools < 1000) return;
+    // A comma's tail hangs to the foot of its line.
+    const foot = Number.parseFloat(number.style.top) + Number.parseFloat(number.style.fontSize);
+    const label = find(labelWords(CLOSED, schools, 'weather'));
+    expect(foot).toBeLessThanOrEqual(Number.parseFloat(label.style.top));
+  });
+
+  it('are held to the site’s own word rules', () => {
+    // Node's own reading of the script, whose first line Vite's does not take.
+    const { problems } = createRequire(import.meta.url)('../scripts/check-copy.mjs') as {
+      problems: (text: string) => string[];
+    };
+    // A line of a video goes on from the number over it, and a place is a name.
+    const wrong = (text: string, name = false): string[] =>
+      problems(text)
+        .filter((problem) => problem !== 'starts with a lowercase letter')
+        .filter((problem) => !name || !problem.startsWith('Title Case'))
+        .map((problem) => `${text}: ${problem}`);
+    const said = new Set<string>();
+    for (const status of [CLOSED, LATE] as const) {
+      for (const why of WHYS) {
+        for (const schools of [1, 12]) {
+          for (const frame of [0, 30, 45, 299]) {
+            for (const line of linesOf(jobOf(schools, status, why), frame)) {
+              said.add(line.textContent);
+            }
+          }
+        }
+      }
+    }
+    said.delete('');
+    for (const words of ['Rewind', 'snowlightmap.com', 'Tue, Dec 15', '5:00 AM ET', '2 closed']) {
+      expect(said).toContain(words);
+    }
+    expect([...said].flatMap((text) => wrong(text))).toEqual([]);
+    expect(PLACES.flatMap(({ name }) => wrong(name, true))).toEqual([]);
+    expect(wrong('probably closed')).not.toEqual([]);
+  });
+
+  it('say one school and many', () => {
+    expect(labelWords(CLOSED, 1, 'snow')).toBe('school closed for snow');
+    expect(labelWords(LATE, 545, 'weather')).toBe('schools start late for weather');
+    expect(labelWords(LATE, 1, 'weather')).toBe('school starts late for weather');
+    expect(secondWords(LATE, 2479)).toBe('2,479 start late');
+    expect(secondWords(LATE, 1)).toBe('1 starts late');
+    expect(secondWords(CLOSED, 46)).toBe('46 closed');
+    expect([ADDRESS, REWIND]).toEqual(['snowlightmap.com', 'Rewind']);
+    expect(clockLetters('America/Phoenix')).toBe('MT');
+  });
+});
+
+describe('the places worth a video', () => {
+  const range = (from: number, count: number): number[] =>
+    Array.from({ length: count }, (_, i) => from + i);
+  /** A place's day: `closed` and `late` schools, half of them the evening before. */
+  const pick = (
+    slug: string,
+    closed: number[],
+    late: number[] = [],
+    minutes = [-100, 300],
+  ): Pick => {
+    const status = new Map([
+      ...closed.map((s) => [s, CLOSED] as const),
+      ...late.map((s) => [s, LATE] as const),
+    ]);
+    const changes = [...status]
+      .map(([school, shown], i) => change(school, minutes[i % minutes.length] ?? 0, shown))
+      .sort((a, b) => a.minute - b.minute);
+    const story = tell(changes, (school) => spot(school % 50));
+    const told: Told = {
+      story,
+      clock: 'America/New_York',
+      lit: [...status.keys()],
+      dark: 0,
+      now: 24 * 60,
+    };
+    return { place: placeOf(slug), told };
+  };
+  const best = (all: Pick[]): string[] => picksOf(all).best.map(({ place }) => place.slug);
+  const left = (all: Pick[]): Record<string, string[]> =>
+    Object.fromEntries(
+      picksOf(all).left.map(({ place, like }) => [place.slug, like.map(({ slug }) => slug)]),
+    );
+
+  it('is the state alone for a storm that is nearly all in one', () => {
+    const missouri = range(0, 640);
+    const arkansas = range(1000, 160);
+    const all = [
+      pick('us', [...missouri, ...arkansas]),
+      pick('midwest', [...missouri, 5000]),
+      pick('south', [...arkansas, 5001]),
+      pick('missouri', missouri),
+      pick('arkansas', arkansas),
+    ];
+    expect(best(all)).toEqual(['missouri', 'arkansas']);
+    expect(left(all)).toEqual({ us: ['missouri'], midwest: ['missouri'], south: ['arkansas'] });
+  });
+
+  it('is the country, then its states, for a storm across many', () => {
+    const [michigan, indiana, ohio] = [range(0, 670), range(1000, 370), range(2000, 150)];
+    const all = [
+      pick('us', [...michigan, ...ohio], [...indiana, ...range(9000, 40)]),
+      pick('midwest', [...michigan, ...ohio], indiana),
+      pick('indiana', [], indiana),
+      pick('michigan', michigan),
+      pick('ohio', ohio),
+    ];
+    // A closing counts double a late start: 370 late before 150 closed, both after 670.
+    expect(best(all)).toEqual(['us', 'michigan', 'indiana', 'ohio']);
+    expect(left(all)).toEqual({ midwest: ['us'] });
+  });
+
+  it('is a region for a storm that is no one state’s, by its most exact name', () => {
+    const texas = range(0, 700);
+    const small = range(1000, 330);
+    const all = [
+      pick('us', [...texas, ...small]),
+      pick('northeast', small),
+      pick('new-england', small),
+      pick('texas', texas),
+      pick('maine', small.slice(0, 90)),
+      pick('vermont', small.slice(90, 180)),
+    ];
+    expect(best(all)).toEqual(['texas', 'new-england']);
+    expect(left(all)).toEqual({ us: ['texas'], northeast: ['new-england'] });
+  });
+
+  it('puts a big state before the region it is in, and leaves out a region its states tell', () => {
+    const oklahoma = range(0, 210);
+    const rest = range(1000, 285);
+    const others = range(5000, 900);
+    const all = [
+      pick('us', [...oklahoma, ...rest, ...others]),
+      pick('plains', [...oklahoma, ...rest]),
+      pick('oklahoma', oklahoma),
+    ];
+    expect(best(all)).toEqual(['us', 'oklahoma', 'plains']);
+    const kansas = pick('kansas', rest.slice(0, 190));
+    expect(best([...all, kansas])).toEqual(['us', 'oklahoma', 'kansas']);
+    expect(left([...all, kansas])).toEqual({ plains: ['oklahoma', 'kansas'] });
+  });
+
+  it('is none under a hundred schools, nor one with nothing to build up', () => {
+    expect(LEAST).toBe(100);
+    expect(best([pick('ohio', range(0, 99))])).toEqual([]);
+    expect(best([pick('ohio', range(0, 60), range(60, 40))])).toEqual(['ohio']);
+    expect(best([pick('ohio', range(0, 500), [], [300])])).toEqual([]);
+  });
+
+  it('says how a place stands: growing in the last hour, or whole since when', () => {
+    const { told } = pick('ohio', range(0, 60), range(60, 60), [-100, 250, 300]);
+    expect(growth(told, true)).toBe('highest at 5:00 AM ET');
+    expect(growth({ ...told, now: 310 }, false)).toBe('+40 in the last hour');
+    expect(growth({ ...told, now: 309 }, false)).toBe('+80 in the last hour');
+    expect(growth({ ...told, now: 400 }, false)).toBe('highest at 5:00 AM ET');
+  });
+
+  it('writes a short table with the country’s sum over it', () => {
+    const missouri = range(0, 1640);
+    const all = [
+      pick('us', [...missouri, 9000], [9001]),
+      pick('missouri', missouri),
+      pick('ohio', [], range(4000, 120)),
+    ].map((one) => ({ ...one, told: { ...one.told, now: 310 } }));
+    const day = { day: '2026-12-15', final: false, written: new Date('2026-12-15T10:10:00Z') };
+    expect(tableOf(day, all[0]?.told ?? null, picksOf(all))).toEqual([
+      '2026-12-15 is not over yet: this is the record as of Tue, Dec 15, 5:10 AM ET',
+      '2026-12-15, United States: 1,641 closed, 1 late (+821 in the last hour)',
+      '   place     closed  late  how it grew',
+      '1  missouri   1,640     0  +820 in the last hour',
+      '2  ohio           0   120  +60 in the last hour',
+      expect.stringMatching(/^mostly late starts \(ohio\): .* 9 AM/),
+      'not us: nearly the same schools as missouri',
+    ]);
+    const quiet = { ...day, final: true };
+    expect(tableOf(quiet, null, { best: [], left: [] })).toEqual([
+      '2026-12-15: no school was closed or late',
+    ]);
+    const few = pick('us', range(0, 40));
+    expect(tableOf(quiet, few.told, picksOf([few])).at(-1)).toMatch(/no place is worth a video/);
   });
 });
 

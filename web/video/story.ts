@@ -22,7 +22,7 @@ export interface Story {
   readonly schools: readonly School[];
   /** The count the video is about: closed, or late on a day that is mostly late. */
   readonly lead: Shown;
-  /** Its first light and the minute the lead count was highest, on the video's clock. */
+  /** Its first light and the minute it ends on (tell), on the video's clock. */
   readonly start: number;
   readonly end: number;
   /**
@@ -57,8 +57,61 @@ function numbered(
 const NOON = 12 * 60;
 
 /**
+ * A late story runs on while more than this share of its late schools has yet to close or go
+ * remote: the number it ends on must still be true of nearly all of them that morning.
+ */
+const STILL_TURNING = 0.1;
+
+/** What was lit after one minute's changes. */
+interface Moment {
+  readonly minute: number;
+  /** How many of the changes had come by then. */
+  readonly upTo: number;
+  readonly closed: number;
+  readonly late: number;
+  /** Late now, but closed or remote later that morning. */
+  readonly turning: number;
+}
+
+function momentsOf(changes: readonly Change[]): Moment[] {
+  const turns = new Map<number, number>();
+  for (const { school, minute, status, turned } of changes) {
+    if (status === CLOSED || turned === true) turns.set(school, minute);
+  }
+  const lit = new Map<number, Shown>();
+  const moments: Moment[] = [];
+  changes.forEach(({ school, minute, status }, i) => {
+    if (status === null) lit.delete(school);
+    else lit.set(school, status);
+    if (changes[i + 1]?.minute === minute) return;
+    const late = [...lit].filter(([, shown]) => shown === LATE);
+    moments.push({
+      minute,
+      upTo: i + 1,
+      closed: lit.size - late.length,
+      late: late.length,
+      turning: late.filter(([one]) => (turns.get(one) ?? minute) > minute).length,
+    });
+  });
+  return moments;
+}
+
+/** The first of `moments` with the most schools `kind`, and of those with the most of the other. */
+function most(kind: 'closed' | 'late', moments: readonly Moment[]): Moment | undefined {
+  const other = kind === 'closed' ? 'late' : 'closed';
+  return moments.reduce<Moment | undefined>((best, now) => {
+    if (best === undefined || now[kind] > best[kind]) return now;
+    // As many of its own and more of the other: a wave of late starts after the last closing.
+    return now[kind] === best[kind] && now[other] > best[other] ? now : best;
+  }, undefined);
+}
+
+/**
  * The story `changes` tell, up to the first minute its lead count (closed, or late) is highest, with
  * the most of the other kind beside it; `around` are the changes of the schools outside the place.
+ *
+ * Late starts often turn into closings within the hour. When many of them do (STILL_TURNING), the
+ * story runs on past the most late starts, to the most closings after that.
  */
 export function tell(
   changes: readonly Change[],
@@ -69,44 +122,35 @@ export function tell(
   // with nothing lit by then is told whole.
   const early = changes.filter(({ minute }) => minute <= NOON);
   if (early.length > 0 && early.length < changes.length) return tell(early, at, around);
-  const lit = new Map<number, Shown>();
-  const ends = [CLOSED, LATE].map(() => ({ most: 0, minute: 0, upTo: 0, closed: 0, late: 0 }));
-  for (let i = 0; i < changes.length;) {
-    const minute = changes[i]?.minute ?? 0;
-    for (; i < changes.length && changes[i]?.minute === minute; i++) {
-      const change = changes[i];
-      if (change === undefined) break;
-      if (change.status === null) lit.delete(change.school);
-      else lit.set(change.school, change.status);
-    }
-    const closed = [...lit.values()].filter((status) => status === CLOSED).length;
-    const late = lit.size - closed;
-    ends.forEach((end, kind) => {
-      const now = kind === CLOSED ? closed : late;
-      // As many of its own and more of the other: a wave of late starts after the last closing.
-      const more = now === end.most && lit.size > end.closed + end.late;
-      if (now > end.most || (now > 0 && more))
-        ends[kind] = { most: now, minute, upTo: i, closed, late };
-    });
-  }
+  const moments = momentsOf(changes);
+  const closings = most('closed', moments);
+  const lates = most('late', moments);
   // Closed leads, for that is what people come for; late does on a day that is mostly late.
-  const lead = (ends[LATE]?.most ?? 0) > 2 * (ends[CLOSED]?.most ?? 0) ? LATE : CLOSED;
-  const end = ends[lead];
-  if (end === undefined || end.most === 0) {
+  const lateLeads = (lates?.late ?? 0) > 2 * (closings?.closed ?? 0);
+  let end = lateLeads ? lates : closings;
+  const settled = ({ late, turning }: Moment): boolean => turning <= late * STILL_TURNING;
+  if (lateLeads && lates !== undefined && !settled(lates)) {
+    end = most(
+      'closed',
+      moments.filter((moment) => moment.minute >= lates.minute && settled(moment)),
+    );
+  }
+  if (end === undefined || end.closed + end.late === 0) {
     throw new Error('no school there was closed or late that day');
   }
+  const { minute, closed, late } = end;
   const kept = numbered(changes.slice(0, end.upTo), at);
   return {
     ...kept,
     around: numbered(
-      around.filter(({ minute }) => minute <= end.minute),
+      around.filter((change) => change.minute <= minute),
       at,
     ),
-    lead,
+    lead: late > 2 * closed ? LATE : CLOSED,
     start: kept.changes[0]?.minute ?? 0,
-    end: end.minute,
-    closed: end.closed,
-    late: end.late,
+    end: minute,
+    closed,
+    late,
   };
 }
 
@@ -131,6 +175,14 @@ export function burstsOf(story: Pick<Story, 'changes'>): Burst[] {
     else bursts.push({ minute, lit: 1 });
   }
   return bursts;
+}
+
+/**
+ * Whether there is anything to build up: a place whose lights all came on in one minute (one big
+ * district, a small state) would only stand still for ten seconds.
+ */
+export function builds(story: Pick<Story, 'changes'>): boolean {
+  return burstsOf(story).length > 1;
 }
 
 /** How much of the clock's running time goes to the bursts; the rest is spread over the hours. */

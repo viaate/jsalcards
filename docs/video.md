@@ -9,56 +9,119 @@ cd web && npm ci
 npm run video -- --day 2026-12-15 --place michigan
 ```
 
+On a storm morning, ask first [which places are worth one](#a-storm-morning).
+
 The file lands in `web/video/out/<day>-<place>.mp4` (git ignores the folder): 1080x1920, H.264,
 30 frames a second, no sound, under 20 MB. It takes a few minutes. The command reads the
-finished file and warns (and exits 1) if nothing moves for half a second or it is too large. It
-needs Node, `ffmpeg` and a Chromium: Playwright's own (`npx playwright install chromium`, once)
-or any other through `--chromium PATH` (or `CHROMIUM=PATH`). Nothing is posted, and nothing
-leaves the machine but reads of the site's public files.
+finished file and warns (and exits 1) if nothing moves for half a second or it is too large.
+When all of a place's lights came on in the same minute (one big district, a small state) there
+is nothing to build up: the command stops and says to try a bigger place. It needs Node,
+`ffmpeg` and a Chromium: Playwright's own (`npx playwright install chromium`, once) or any other
+through `--chromium PATH` (or `CHROMIUM=PATH`). Nothing is posted, and nothing leaves the
+machine but reads of the site's public files.
 
 | Option | What it does |
 | --- | --- |
 | `--day` | The school day, `YYYY-MM-DD`. |
-| `--place` | `us` (the default), a state's name (`michigan`, `new-york`) or a region: `midwest`, `great-lakes`, `upper-midwest`, `northeast`, `new-england`, `mid-atlantic`, `appalachia`, `south`, `plains`, `rockies`, `pacific-northwest` (`web/video/place.ts` lists their states). |
-| `--why` | What the label says the schools closed for: `weather` (the default), `snow`, `ice`, `cold` or `wind`. The record names a reason for very few schools and the site lights only closings for weather, so give another only when you know it is true for the whole place. |
+| `--place` | `us` (the default), a state's name (`michigan`, `new-york`) or a region: `midwest`, `great-lakes`, `upper-midwest`, `northeast`, `new-england`, `mid-atlantic`, `south`, `plains`, `rockies`, `pacific-northwest` (`web/video/place.ts` lists their states). A number counts whole states, so there is no Appalachia (most of its states are only partly in it) and no single city. |
+| `--storms`, `--make` | Instead of `--day` and `--place`: [a storm morning](#a-storm-morning). |
+| `--why` | What the label says the schools closed for: `weather` (the default), `snow`, `ice`, `cold` or `wind`. The record names a reason for very few schools, so give another only when you know it is true for the whole place. |
 | `--seconds` | 8 to 15; 10 by default. |
 | `--bpm` | 60 to 200: the beat setting, below. |
 | `--out` | Another file to write. |
 | `--stills 0,90` | Only those frames, as PNGs beside the video's name: a quick look before a full run. |
 | `--browsers` | How many browsers draw at once; up to 3 by default. |
 
-**The beat setting.** The file has no music: the app it is posted in adds the track. Give the
-track's beats per minute with `--bpm` and the lights come on in bursts that fall on its beats,
-counted from the video's first frame; the clock waits with them, so a slow
-track makes slow steps: 100 and up looks best. In the app, start the track on
-a beat. A length that is a whole number of beats keeps the loop on the beat too (10 s at 120).
+## A storm morning
+
+```sh
+npm run video -- --storms 2026-12-15            # the table alone, in a few seconds
+npm run video -- --storms 2026-12-15 --make 3   # the table, then its best three videos
+```
+
+It reads the day's record and says which places are worth a video, best first:
+
+```
+2026-12-15, United States: 928 closed, 529 late (highest at 10:45 AM ET)
+   place     closed  late  how it grew
+1  us           928   529  highest at 10:45 AM ET
+2  michigan     673    55  highest at 11:10 AM ET
+3  indiana       46   368  highest at 8:36 AM ET
+4  missouri     129     1  highest at 6:26 AM CT
+5  ohio          64    89  highest at 8:56 AM ET
+not midwest: nearly the same schools as us
+not great-lakes: nearly the same schools as us
+```
+
+Each row has the numbers its video would end on. While the day is not over, the first line says
+how old the record is, and a place still growing says how many more schools its count has than
+an hour before (`+79 in the last hour`). `--make` draws the best ones one after another, from
+the record the table was made of, each to its usual file; one that fails leaves the rest to be
+made. The other options go with it, but not `--day`, `--place` or `--out`.
+
+How it chooses (`web/video/storms.ts`):
+
+- **Big enough.** At least 100 schools closed or late, and not all in one minute.
+- **No storm twice.** Of two places with 60% of their schools in common only one is there: a
+  state before the country, and the country before a region. So a storm in one state is that
+  state's (Dec 14, 2026: Missouri, not the country), and one across many is the country's and
+  each big state's. A region is left out too when the states on the list have 60% of its
+  schools: it comes in for a storm spread over states too small to be there.
+- **Best first.** The country, then the rest by how many closed, a late start counting half. No
+  region comes before a state in it with 200 schools or more.
+
+A place that is mostly late is best made after 9 AM: before that, many late starts still turn
+into closings (in Indiana on Dec 15, 2026, 174 of 545 closed or went remote between 7:01 and
+8:36 AM). The command says so while it is too early.
+
+## The beat setting
+
+The file has no music: the app it is posted in adds the track. Give the track's beats per minute
+with `--bpm` and the lights come on in bursts that fall on its beats, counted from the video's
+first frame; the clock waits with them, so a slow track makes slow steps: 100 and up looks best.
+In the app, start the track on a beat. A length that is a whole number of beats keeps the loop
+on the beat too (10 s at 120).
 
 ## Where the lights come from
 
 - **The record** is `live/days/<day>.json` in the public live data (`docs/live.md`): for every
-  school the map lit for that day, each change and the minute the map first showed it. A day
-  that is not over gives the record so far. The minute is when Snowlight
-  saw it, some time after the school or its station posted it. What the file does not hold is
-  not in the video.
-- **The school directory** is the site's own, by the names in `data/files.json`. A day's record
-  points into the edition it was made with: once the site has a newer one, the command stops and
-  says so. So make a storm's video while it is news.
+  school the map lit for that day, each change and the minute Snowlight first saw it, some time
+  after the school or its station posted it. A day that is not over gives the record so far.
+  What the file does not hold is not in the video.
+- **The map's hours.** The map shows a school's next day from 3:30 PM on the school's own clock,
+  and that day until 3:30 PM (`docs/live.md`, "What the page lights"). So a closing put up two
+  days ahead lights at 3:30 PM the day before, as it did on the map, and one that comes under a
+  day's date after 3:30 PM of that day is not in its video.
+- **The school directory** is the site's own, by the names in `data/files.json`. Its files are
+  kept in `web/video/out/cache`, checked against the hash in their names. A day's record points
+  into the edition it was made with. After the site takes a newer one, the command stops and
+  says so until the live reader has written the day again: it does so for its last 30 days with
+  a record (`docs/live.md`), and an older day stays unreadable.
 - **One clock.** Each school's minutes are on its own clock. The video puts them all on the
   clock most of the place's lit schools keep, and names it (ET, CT, MT, PT).
 - **A gap is not a change.** A light that comes back within 30 minutes never went dark: the
   whole map does that when the reader starts again. So it is with one lost between midnight and
   4 AM that comes back the same in the morning: the reader is known to drop the evening's word
-  then (`docs/live.md`). The count can so be a little higher than the live map's was at that
-  minute, and a video made before those lights are back counts fewer. Any other light that goes
-  dark is a school that took it back, and goes dark in the video too.
+  then (`docs/live.md`). So the count can be higher than the live map's was at that minute:
+  mostly by a few (Dec 15, 2026: 928 against 920), but by half on a day the reader lost many
+  (Dec 18: 199 against 106). The command says how many of the counted schools the map had dark.
+  A video made before those lights are back counts fewer. Any other light that goes dark is a
+  school that took it back, and goes dark in the video too.
 - **Closed and late only.** A school that went remote or let out early stays plain and
   uncounted.
+- **For weather.** Few closings name a cause. One that names a cause other than the weather (a
+  power outage, heat, or one with no name yet) stays plain and uncounted, though the map lights
+  it.
 - **The count is the lights.** It counts the schools lit in the place, public and private, at
   that minute. Schools outside the place keep the map's own small glow and are never counted.
 - **The lead** is the closed count. On a day with more than twice as many late as closed, it is
   the late one.
 - **The end** is the first minute the lead count is highest (and, with it, the other count),
-  noon at the latest; what the day did after it is left out.
+  noon at the latest; what the day did after it is left out. Late starts often turn into
+  closings, though. Where more than a tenth of the late schools go on to close or go remote that
+  morning, the story runs on to the minute with the most closings after that, and the lead is
+  told from the counts there (Indiana, Dec 15, 2026: 368 late and 46 closed at 8:36 AM, not 545
+  and 1 at 7:01).
 
 ## The picture
 
@@ -70,6 +133,10 @@ with the site's own pulse. The marks are as large on a phone as a card's (a card
 wide, a video 1080). Schools outside the place have the map's own glow at half strength, so
 nobody takes them for the ones counted. The camera stays far enough out that the map needs no
 street tiles, so no map credit is due.
+
+A state is framed by its biggest piece of land, so its shape is known at once; a storm on
+another piece (Michigan's Upper Peninsula) is framed by the pieces it is on
+(`web/video/aim.ts`). Anything bigger is framed by its lit schools.
 
 ## The ten seconds
 
@@ -84,7 +151,8 @@ street tiles, so no map credit is due.
   loop has no seam.
 
 The words stay inside x 40 to 296 and y 96 to 292 of a 360x640 screen (120 to 888 and 288 to 876
-of the video), which is free in all of these:
+of the video). That is free in all of these but for TikTok's lower right corner (x over 780
+below y 840), which the short last line stays clear of:
 
 | Where | Top | Bottom | Left | Right | Source |
 | --- | --- | --- | --- | --- | --- |
