@@ -1,7 +1,7 @@
 /** What every video's page is drawn with: its parts, and the site's own map with its schools on it. */
 import type { Map as MapLibreMap } from 'maplibre-gl';
 
-import { SCHOOL_DUST_FROM } from '../src/map/basemap/dots';
+import { SCHOOL_DUST_FROM, SCHOOL_DUST_UNTIL } from '../src/map/basemap/dots';
 import { loadBasemap } from '../src/map/basemap/load';
 import { GLOW_LAYER_ID, mountGlow } from '../src/map/glow-mount';
 import { NOTHING_LIT } from '../src/data/closings';
@@ -75,6 +75,7 @@ export async function openMap(
     dotted: (zoom) =>
       dots.length === 0 ||
       zoom <= SCHOOL_DUST_FROM ||
+      zoom >= SCHOOL_DUST_UNTIL ||
       (glow.specks !== null && map.getLayer(GLOW_LAYER_ID) !== undefined),
   };
 }
