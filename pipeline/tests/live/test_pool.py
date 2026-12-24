@@ -1,8 +1,9 @@
 """The live pool (spec 7.1, T18 and T19) on SYNTHETIC hosts served in memory.
 
-Time is scaled: 1 s of real pacing is :data:`SCALE` s here (the 5 s floor is 50 ms, a
-Crawl-delay of 10 s is 100 ms, a 290 s ``Retry-After`` is 2.9 s), so the pool runs its real
-threads, pacer and clients in a fraction of a second.
+Pacing is scaled: 1 s of it is :data:`SCALE` s here (the 5 s floor is 50 ms, a Crawl-delay of
+10 s is 100 ms), so the pool runs its real threads, pacer and clients in a fraction of a
+second. A deadline that nothing should meet, and a ``Retry-After`` past it (never waited
+for), keep their real size: a busy machine has seconds to spare.
 """
 
 import json
@@ -334,23 +335,23 @@ def test_t18_a_stalled_host_delays_no_other_host(tmp_path: Path) -> None:
 
 def test_t18_retry_after_defers_only_that_source(tmp_path: Path) -> None:
     slow = "https://shared.example.test/busy"
-    answer = {slow: httpx.Response(429, headers={"Retry-After": "2.9"})}  # 290 s, scaled
+    answer = {slow: httpx.Response(429, headers={"Retry-After": "290"})}
     stations = [
         station("synthetic-busy", slow),
         station("synthetic-beside", "https://shared.example.test/calm"),
         station("synthetic-other", "https://other.example.test/calm"),
     ]
-    pool = make_pool(tmp_path, Server(answer=answer), source_deadline=0.6)
+    pool = make_pool(tmp_path, Server(answer=answer))
     began = time.monotonic()
     result = pool.run_pass(stations, read)
 
     by_id = {item.source_id: item for item in result.sources}
     assert by_id["synthetic-busy"].outcome is Outcome.DEFERRED
-    assert by_id["synthetic-busy"].retry_after == pytest.approx(2.9)
+    assert by_id["synthetic-busy"].retry_after == pytest.approx(290)
     assert by_id["synthetic-busy"].http_status == 429
     assert by_id["synthetic-beside"].outcome is Outcome.EMPTY
     assert by_id["synthetic-other"].outcome is Outcome.EMPTY
-    assert time.monotonic() - began < 2.0  # nobody slept through the wait
+    assert time.monotonic() - began < 60  # nobody slept through the wait
 
 
 def test_a_retry_within_the_deadline_is_waited_for(tmp_path: Path) -> None:
@@ -392,11 +393,12 @@ def test_the_pass_deadline_leaves_the_rest_late_and_starts_nothing_after(
     tmp_path: Path,
 ) -> None:
     stations = [
-        station(f"synthetic-{i:02d}", f"https://long.example.test/c/{i}") for i in range(30)
+        station(f"synthetic-{i:02d}", f"https://long.example.test/c/{i}") for i in range(60)
     ]
     server = Server()
     log = RequestLog()
-    pool = make_pool(tmp_path, server, log=log, pass_deadline=0.4)
+    # 1.5 s at a floor of 50 ms: 31 requests at most, on any machine
+    pool = make_pool(tmp_path, server, log=log, pass_deadline=1.5)
     origin: list[float] = []
 
     def monotonic() -> float:
@@ -409,12 +411,12 @@ def test_the_pass_deadline_leaves_the_rest_late_and_starts_nothing_after(
     result = pool.run_pass(stations, read)
 
     counts = result.counts()
-    assert counts.get("late", 0) >= 20
+    assert counts.get("late", 0) >= 29
     assert counts.get("empty", 0) >= 3
     # From the pool's own log, not the server's arrival times (a busy machine delays those):
     # every request the server saw was started by the pacer, and none at or after the end.
     assert len(server.hits) == len(log.entries)
-    assert all(entry.start < origin[0] + 0.4 for entry in log.entries)
+    assert all(entry.start < origin[0] + 1.5 for entry in log.entries)
 
 
 def test_a_403_blocks_the_source(tmp_path: Path) -> None:
@@ -607,8 +609,7 @@ def test_a_read_that_raises_is_an_error_or_its_deadline(tmp_path: Path) -> None:
     busy = "https://busy.example.test/c"
     pool = make_pool(
         tmp_path,
-        Server(answer={busy: httpx.Response(503, headers={"Retry-After": "2.9"})}),
-        source_deadline=0.6,
+        Server(answer={busy: httpx.Response(503, headers={"Retry-After": "290"})}),
     )
 
     def raising(source: Station, client: PoliteClient) -> RunResult:
@@ -624,7 +625,7 @@ def test_a_read_that_raises_is_an_error_or_its_deadline(tmp_path: Path) -> None:
     outcomes = {item.source_id: (item.outcome, item.retry_after) for item in result.sources}
     assert outcomes == {
         "synthetic-broken": (Outcome.ERROR, None),
-        "synthetic-busy": (Outcome.DEFERRED, pytest.approx(2.9)),
+        "synthetic-busy": (Outcome.DEFERRED, pytest.approx(290)),
     }
 
 
@@ -680,8 +681,9 @@ def waiting_pool(server: Waiting, store: RobotsStore, ticker: Ticker, log: Reque
             pace_key=pace_key,
         )
 
+    # both deadlines are before the 26 s and more the robots.txt asks for
     return Pool(
-        client=client, robots=store, pass_deadline=5.0, source_deadline=0.6, clock=ticker.clock
+        client=client, robots=store, pass_deadline=20.0, source_deadline=10.0, clock=ticker.clock
     )
 
 
@@ -726,7 +728,7 @@ def test_a_robots_retry_after_inside_a_source_stops_it_without_more_requests(
     store = RobotsStore(tmp_path / "robots.json")
     log = RequestLog()
     client = waiting_pool(server, store, Ticker(datetime.now(UTC)), log).client()
-    client.deadline = time.monotonic() + 0.6
+    client.deadline = time.monotonic() + 10
     with pytest.raises(DeadlineError) as stopped:
         client.fetch(WAIT_PAGE)
     assert stopped.value.kind == "deferred"
@@ -757,7 +759,7 @@ def test_a_robots_read_stopped_after_its_request_is_kept_unreachable(tmp_path: P
         pacer=HostPacer(),
         robots=store,
     )
-    client.deadline = time.monotonic() + 0.5  # the 2 s backoff would pass it
+    client.deadline = time.monotonic() + 1.5  # the 2 s backoff would pass it
     assert client.robots_for("https://down.example.test/a").state is RobotsState.UNREACHABLE
     assert client.stopped is not None
     assert client.stopped.kind == "late"
@@ -803,9 +805,14 @@ def test_violations_hold_every_request_to_the_keys_highest_floor() -> None:
 
 
 def test_an_answer_still_coming_at_the_deadline_is_cut_off(tmp_path: Path) -> None:
+    # the client's own clock, moved on by the body alone: a chunk every quarter second
+    now = [1000.0]
+    sent: list[float] = []
+
     def trickle() -> Iterator[bytes]:
         for _ in range(100):
-            time.sleep(0.05)
+            now[0] += 0.25
+            sent.append(now[0])
             yield b"SYNTHETIC "
 
     def serve(request: httpx.Request) -> httpx.Response:
@@ -818,15 +825,17 @@ def test_an_answer_still_coming_at_the_deadline_is_cut_off(tmp_path: Path) -> No
         ConditionalStore(tmp_path / "cache"),
         host_interval=0.0,
         attempts=LIVE_ATTEMPTS,
-        pacer=HostPacer(),
+        timing=Timing(monotonic=lambda: now[0]),
+        pacer=HostPacer(lambda: now[0]),
         robots=RobotsStore(None),
     )
-    began = time.monotonic()
-    client.deadline = began + 0.2
+    end = now[0] + 0.5 + REQUEST_GRACE
+    client.deadline = now[0] + 0.5
     with pytest.raises(DeadlineError) as stopped:
         client.fetch("https://trickle.example.test/c")
     assert stopped.value.kind == "late"
-    assert time.monotonic() - began < 0.2 + REQUEST_GRACE + 0.3  # not the 5 s it would take
+    # cut at the first chunk past the deadline and its grace, not after all 100
+    assert sent[-2] <= end < sent[-1]
 
 
 def test_a_robots_read_counts_once_with_its_retry_and_redirect_hop(tmp_path: Path) -> None:

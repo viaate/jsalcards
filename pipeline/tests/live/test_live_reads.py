@@ -14,12 +14,12 @@ import pytest
 from live import world
 from snowlight.live.cadence import STANDING_CAP, AlertWatch, Blocks, Cadence
 from snowlight.live.ledger import Outcome
-from snowlight.live.pool import PassResult, Request, RequestLog, SourceResult
+from snowlight.live.pool import PassResult, Pool, Request, RequestLog, SourceResult
 from snowlight.live.reads import LiveReads, alerts_reader, due_sources, live_pool, pool_read
 from snowlight.live.sweep import report
 from snowlight.sources.nws.alerts import ACTIVE_URL
 from snowlight.sources.stations.fetch import RunResult
-from snowlight.sources.stations.http import FetchError, PoliteClient
+from snowlight.sources.stations.http import DEFAULT_HOST_INTERVAL, FetchError, PoliteClient
 from snowlight.sources.stations.model import HealthStatus, SourceHealth
 from snowlight.sources.stations.registry import Registry, Station, load_registry
 
@@ -33,6 +33,21 @@ def fresh_robots(state: Path, urls: list[str]) -> None:
     state.mkdir(parents=True, exist_ok=True)
     body = {"version": 1, "origins": dict.fromkeys(sorted(origins), value)}
     (state / "robots.json").write_text(json.dumps(body), encoding="utf-8")
+
+
+def quick(pool: Pool) -> Pool:
+    """``pool`` with a floor of 50 ms between two requests to one host in place of 5 s, for a
+    test of what is read, not of the pace (tests/live/test_pool.py)."""
+    made = pool.client
+
+    def client() -> PoliteClient:
+        found = made()
+        assert found.host_interval == DEFAULT_HOST_INTERVAL
+        found.host_interval = 0.05
+        return found
+
+    pool.client = client
+    return pool
 
 
 def fake_reader(
@@ -93,7 +108,7 @@ def test_live_reads_read_the_due_sources_and_keep_the_cadence(tmp_path: Path) ->
     state = tmp_path / "state"
     fresh_robots(state, [registry.stations[sid].poll_url or "" for sid in picked])
     http = httpx.Client(transport=httpx.MockTransport(serve))
-    pool = live_pool(tmp_path / "cache", state, http=http)
+    pool = quick(live_pool(tmp_path / "cache", state, http=http))
     cadence = Cadence(registry.stations, {}, registry.poll_minutes, path=state / "cadence.json")
     cadence.record(NOW - timedelta(minutes=1), [(sid, Outcome.OK, None) for sid in ids])
     for sid in picked:
@@ -298,9 +313,8 @@ def test_an_alerts_read_that_was_stopped_does_not_stop_the_next(tmp_path: Path) 
         return answers.pop(0)
 
     fresh_robots(tmp_path, [ACTIVE_URL])
-    pool = live_pool(
-        tmp_path / "cache", tmp_path, http=httpx.Client(transport=httpx.MockTransport(serve))
-    )
+    http = httpx.Client(transport=httpx.MockTransport(serve))
+    pool = quick(live_pool(tmp_path / "cache", tmp_path, http=http))
     read = alerts_reader(pool)
     with pytest.raises(FetchError):
         read()  # deferred: the feed asked for an hour

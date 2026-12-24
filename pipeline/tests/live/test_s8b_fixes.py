@@ -111,6 +111,9 @@ def read(source: Station, client: PoliteClient) -> RunResult:
     return result
 
 
+SOURCE_DEADLINE = 10.0
+
+
 def pool_on(  # noqa: PLR0913 - the parts a test sets
     tmp_path: Path,
     serve: Callable[[httpx.Request], httpx.Response],
@@ -118,11 +121,11 @@ def pool_on(  # noqa: PLR0913 - the parts a test sets
     ticker: Ticker,
     log: RequestLog,
     *,
-    source_deadline: float = 10.0,
+    monotonic: Callable[[], float] = time.monotonic,
 ) -> Pool:
     http = httpx.Client(transport=httpx.MockTransport(serve))
     cache = ConditionalStore(tmp_path / "cache")
-    pacer = HostPacer(log=log)
+    pacer = HostPacer(monotonic, log)
 
     def client() -> PoliteClient:
         return PoliteClient(
@@ -130,7 +133,7 @@ def pool_on(  # noqa: PLR0913 - the parts a test sets
             cache,
             host_interval=FLOOR,
             attempts=LIVE_ATTEMPTS,
-            timing=Timing(clock=ticker.clock, sleep=lambda _seconds: None),
+            timing=Timing(ticker.clock, monotonic, sleep=lambda _seconds: None),
             pacer=pacer,
             robots=store,
             pace_key=pace_key,
@@ -140,7 +143,8 @@ def pool_on(  # noqa: PLR0913 - the parts a test sets
         client=client,
         robots=store,
         pass_deadline=60.0,
-        source_deadline=source_deadline,
+        source_deadline=SOURCE_DEADLINE,
+        monotonic=monotonic,
         clock=ticker.clock,
     )
 
@@ -243,7 +247,7 @@ def test_a_robots_429_stopped_by_the_deadline_keeps_the_known_file(tmp_path: Pat
         pacer=HostPacer(),
         robots=store,
     )
-    client.deadline = time.monotonic() + 0.5
+    client.deadline = time.monotonic() + 10
     robots = client.robots_for(f"{HOST}/a")
     assert client.stopped is not None
     assert client.stopped.kind == "deferred"
@@ -342,7 +346,7 @@ def test_an_alert_a_later_one_replaced_no_longer_counts() -> None:
 
 
 class Trickle(BaseHTTPRequestHandler):
-    """A SYNTHETIC page that sends one byte every 1.2 s: each read is inside the read
+    """A SYNTHETIC page that sends one byte every 3 s: each read is inside the read
     timeout, so only the deadline can end it."""
 
     def do_GET(self) -> None:
@@ -358,7 +362,7 @@ class Trickle(BaseHTTPRequestHandler):
             for _ in range(10):
                 self.wfile.write(b"x")
                 self.wfile.flush()
-                time.sleep(1.2)
+                time.sleep(3)
         except OSError:
             pass  # the client hung up
 
@@ -382,7 +386,7 @@ def test_a_trickling_body_is_cut_at_its_deadline(tmp_path: Path) -> None:
         )
         url = f"http://127.0.0.1:{server.server_address[1]}/closings"
         began = time.monotonic()
-        client.deadline = began + 0.3
+        client.deadline = began + 2.3
         with pytest.raises(DeadlineError) as stopped:
             client.fetch(url)
         took = time.monotonic() - began
@@ -391,8 +395,8 @@ def test_a_trickling_body_is_cut_at_its_deadline(tmp_path: Path) -> None:
         server.server_close()
     assert stopped.value.kind == "late"
     assert client.stopped is stopped.value
-    # The deadline and its grace (1.3 s), not the next byte after them (2.4 s).
-    assert took < 0.3 + REQUEST_GRACE + 0.5
+    # The deadline and its grace (3.3 s), not the next byte after them (6 s).
+    assert took < 2.3 + REQUEST_GRACE + 2.5
 
 
 class TrickleHead(BaseHTTPRequestHandler):
@@ -446,7 +450,7 @@ def test_trickling_headers_are_cut_at_the_deadline(tmp_path: Path) -> None:
         server.server_close()
     assert stopped.value.kind == "late"
     # The deadline and its grace (1.3 s), not the whole header (about 18 s).
-    assert took < 0.3 + REQUEST_GRACE + 0.5
+    assert took < 0.3 + REQUEST_GRACE + 9
 
 
 def test_a_finished_request_is_never_cut() -> None:
@@ -466,8 +470,10 @@ def test_a_finished_request_is_never_cut() -> None:
         assert near.recv(1) == b"x"  # the connection is still open
         cut = _Cutoff(0.0)
         cut.trace("connection.connect_tcp.complete", {"return_value": Stream()})
-        time.sleep(0.2)
-        assert cut.fired
+        until = time.monotonic() + 30
+        while not cut.fired and time.monotonic() < until:
+            time.sleep(0.01)
+        assert cut.fired  # by its own timer
         assert near.recv(1) == b""  # shut when the time was up
         cut.finish()
     finally:
@@ -529,7 +535,7 @@ def test_a_shared_file_that_asked_for_a_wait_is_not_asked_again_in_the_pass(
         return httpx.Response(503, headers={"Retry-After": "290"})
 
     ticker = Ticker(NOW)
-    pool = pool_on(tmp_path, serve, RobotsStore(None), ticker, RequestLog(), source_deadline=2.0)
+    pool = pool_on(tmp_path, serve, RobotsStore(None), ticker, RequestLog())
     sources = [station(f"synthetic-cowles-{n}", TICKER) for n in range(5)]
     result = pool.run_pass(sources, read)
     assert hits.count("/KULR_School_Results/closings.html") == 1
@@ -546,16 +552,20 @@ def test_a_shared_file_still_arriving_at_the_deadline_is_not_asked_again(
     tmp_path: Path,
 ) -> None:
     hits: list[str] = []
+    ahead = [0.0]
+
+    def monotonic() -> float:  # one clock for the pool, its pacer and its clients
+        return time.monotonic() + ahead[0]
 
     def serve(request: httpx.Request) -> httpx.Response:
         hits.append(request.url.path)
         if request.url.path == "/robots.txt":
             return httpx.Response(404)
-        time.sleep(REQUEST_GRACE + 0.4)  # past the deadline and its grace
+        ahead[0] += SOURCE_DEADLINE + REQUEST_GRACE + 1  # past the deadline and its grace
         return httpx.Response(200, content=b"SYNTHETIC list")
 
     pool = pool_on(
-        tmp_path, serve, RobotsStore(None), Ticker(NOW), RequestLog(), source_deadline=0.2
+        tmp_path, serve, RobotsStore(None), Ticker(NOW), RequestLog(), monotonic=monotonic
     )
     sources = [station(f"synthetic-cowles-{n}", TICKER) for n in range(5)]
     result = pool.run_pass(sources, read)
@@ -587,9 +597,7 @@ def test_a_later_sweep_never_asks_a_source_before_its_retry_after_ends(tmp_path:
     def sweep() -> dict[str, datetime]:
         cadence, due, held = sweep_plan(registry, [waiting, other], state, ticker.now)
         log = RequestLog()  # each sweep is its own process: its own pool and log
-        pool = pool_on(
-            tmp_path, serve, RobotsStore(state / "robots.json"), ticker, log, source_deadline=0.6
-        )
+        pool = pool_on(tmp_path, serve, RobotsStore(state / "robots.json"), ticker, log)
         keep_pass(cadence, pool.run_pass(due, read))
         return held
 
