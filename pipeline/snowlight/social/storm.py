@@ -410,6 +410,9 @@ DISTRICT_OF: Final = re.compile(
 )
 NUMBER_WORD: Final = re.compile(r"^#?\d+[a-z]?$")
 DESIGNATION_TAIL: Final = re.compile(r"^[a-z]{1,2}-?\d+[a-z]?$|^[a-z]{1,2}-[ivx]+$")
+SPACED_TAIL: Final = re.compile(r" (?:re|o r) \d+[a-z]?$", re.IGNORECASE)
+"""A designation written with spaces ("No. Re 1" in Colorado, "O R 1" in Nebraska): it goes
+whole, never its number alone."""
 VAGUE: Final = frozenset(
     {
         "north", "south", "east", "west", "northeast", "northwest", "southeast", "southwest",
@@ -480,7 +483,8 @@ def short_name(name: str, fips: str = "") -> str:
     if KEEPS_WHOLE.search(name) or (fips == MI_FIPS and name.endswith(" ISD")):
         return name
     found = DISTRICT_OF.match(name)
-    left = (found.group("place") if found is not None else name).replace("- ", "-").split()
+    left = (found.group("place") if found is not None else name).replace("- ", "-")
+    left = SPACED_TAIL.sub("", left).split()
     if left[0].upper() == "MSD":  # "MSD Lawrence Township": Indiana's metropolitan districts
         del left[0]
     if [word.lower() for word in left[-3:]] == ["c", "s", "c"]:
@@ -765,22 +769,40 @@ def anchors(
 
 
 def near_city(
-    directory: Directory, schools: npt.NDArray[np.int64], state: str, found: Sequence[Anchor]
+    directory: Directory,
+    schools: npt.NDArray[np.int64],
+    state: str,
+    found: Sequence[Anchor],
+    *,
+    alone: bool = False,
 ) -> str | None:
     """The city of ``state`` nearest the middle of ``schools``, within :data:`NEAR_MILES`, or
     ``None``. A city across a state line is never taken: "Portland area, Oregon" would be false
-    of a district in Washington."""
+    of a district in Washington. With ``alone`` there is none either when a bigger city of
+    another state is nearer still: a county beside Washington, D.C. is not in the Baltimore
+    area."""
     points = directory.points
     lat = float(np.median(points.lat_e6[schools])) / 1e6
     lon = float(np.median(points.lon_e6[schools])) / 1e6
-    mine = [anchor.city for anchor in found if anchor.state == state]
-    if not mine:
+    if not found:
         return None
     away = miles(
-        np.array([city.lat for city in mine]), np.array([city.lon for city in mine]), lat, lon
+        np.array([anchor.city.lat for anchor in found]),
+        np.array([anchor.city.lon for anchor in found]),
+        lat,
+        lon,
     )
-    nearest = int(np.argmin(away))
-    return mine[nearest].name if float(away[nearest]) <= NEAR_MILES else None
+    near = sorted(zip(away.tolist(), found, strict=True), key=lambda each: each[0])
+    mine = next((each for each in near if each[1].state == state), None)
+    if mine is None or mine[0] > NEAR_MILES:
+        return None
+    city = mine[1].city
+    if alone and any(
+        off < mine[0] and anchor.state != state and anchor.city.rank < city.rank
+        for off, anchor in near
+    ):
+        return None
+    return city.name
 
 
 def state_codes(directory: Directory) -> npt.NDArray[np.str_]:

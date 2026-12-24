@@ -428,8 +428,9 @@ There is one wording for each kind of story, filled by code from fixed templates
   closed" when the first line is the district). A follow-up (below) says "212 schools closed,
   up from 150 last night" and gives the share on its own line.
 - **District names** are short (`storm.short_name`): the words that only say it is a district
-  go ("Southeast Polk Community School District" is "Southeast Polk"), and "Area" where the
-  rest is clear ("Appleton Area" is "Appleton"). The whole name stays when the short one would
+  go ("Southeast Polk Community School District" is "Southeast Polk"), a number with its letters
+  too ("Limon School District No. Re 4J" is "Limon"), and "Area" where the rest is clear
+  ("Appleton Area" is "Appleton"). The whole name stays when the short one would
   be empty, a number, a direction, a state, a plain word or a far away place ("Reading School
   District", "Northwest Local Schools"), or when another district of the state, or an
   elementary, high school or intermediate district of the same place, could be meant. A
@@ -611,7 +612,9 @@ never named or told.
 The post says **whose number it is**, "Our estimate at 5:10 PM ET", in the text, on the card and in
 the alt text, so nobody takes it for the district's or the weather service's. A post about one
 district says "Same chance for all 42 schools" and "The district decides.", and has its own tag
-(`#SoutheastPolk`) and the city's. Over 280 characters, names go one by one, then a second state's
+(`#SoutheastPolk`) and the city's. Its line "In the Des Moines area" needs a city of its own state
+within 40 miles and no bigger one of another state nearer: a county beside Washington, D.C. is not in the
+Baltimore area. A name that ends as one school's does takes "schools" ("Kern High schools"). Over 280 characters, names go one by one, then a second state's
 tag, or the "In the Des Moines area" of one district and then its own tag. The number, the range,
 the day, who decides, the time and the map line never go. `outlook.check` builds the post again from
 its story, refuses any other text, and reads it on its own: no word of the weather service, no

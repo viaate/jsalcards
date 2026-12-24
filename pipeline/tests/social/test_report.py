@@ -470,8 +470,12 @@ def test_a_report_has_3_to_5_tags_and_snow_only_from_the_storys_own_data() -> No
         ("Boston schools", "Boston"),
         ("Shawnee Mission Public School", "Shawnee Mission"),
         ("Littleton School District No. 6", "Littleton"),
+        ("Douglas County School District No. Re 1", "Douglas County"),
+        ("Limon School District No. Re 4J", "Limon"),
+        ("Palmyra District O R 1", "Palmyra"),
         ("Independence District 30", "Independence District 30"),
         ("Saginaw Intermediate School District", "Saginaw Intermediate School District"),
+        ("Mountain Valley School District No. Re 1", "Mountain Valley School District No. Re 1"),
         # kept whole: a direction, a state, a plain word, a number, a high school district,
         # the letters alone, a far away place
         ("Northwest Local Schools", "Northwest Local Schools"),

@@ -325,6 +325,14 @@ def test_a_post_about_one_district() -> None:
     # A name that says it is a school district's takes no second "schools".
     named = district("Detroit Public Schools Community District", "#Detroit", city="Detroit")
     assert named.place == "Detroit Public Schools Community District, Illinois"
+    # A name that ends as one school's does says it is a district of many.
+    for name, place in (
+        ("Kern High", "Kern High schools"),
+        ("Billings Elem", "Billings Elem schools"),
+    ):
+        many = district(name, f"#{name.replace(' ', '')}", city="Bakersfield", state="California")
+        assert write(many).startswith(f"{place}, California: 61% chance of a snow day tomorrow\n")
+        assert check(write(many), many) == []
     # No city near: no line for it, and the state's own tag.
     alone = write(district("Southeast Polk", "#SoutheastPolk", city=None, state="Iowa"))
     assert "In the" not in alone
@@ -479,6 +487,13 @@ def test_the_alt_text_says_the_place_the_number_the_day_and_whose_it_is() -> Non
         "Snowlight map of Rockford schools, Illinois: 61% chance of a snow day tomorrow, "
         "Thu, Jan 7. Our estimate at 4:10 PM CT. The district's schools glow."
     )
+    # One chance for most schools: nothing is brighter for a reason the post gives.
+    same = story(numbers=(60, 60, 60))
+    assert alt_text(same).endswith(" The area's public schools glow.")
+    assert check_alt(alt_text(same), same) == []
+    capital = story("s", None, DC, (55, 50, 60), fips=("11",))
+    assert " The city's public schools glow, brighter where " in alt_text(capital)
+    assert check_alt(alt_text(capital), capital) == []
     white = " Schools that already announced have a white center."
     assert alt_text(FORT_WAYNE, announced=True) == alt_text(FORT_WAYNE) + white
     some = FORT_WAYNE.model_copy(update={"announced": 7})

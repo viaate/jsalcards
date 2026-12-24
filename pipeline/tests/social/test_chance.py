@@ -776,3 +776,16 @@ def test_a_city_in_the_name_makes_no_second_place() -> None:
     story = only(told(s.world, metro({**dict.fromkeys(METRO, 5), 0: 61}), cities=ohio))
     assert story.city is None
     assert isinstance(s, Storm)
+    # A city of its own state is named, but not when a bigger one over the line is nearer still.
+    own = Anchor(City(12, "Hometown", TOWN.lat + 0.4, TOWN.lon), STATES[STATE])
+
+    def city(*cities: Anchor) -> str | None:
+        given = metro({**dict.fromkeys(METRO, 5), 0: 61})
+        return only(told(s.world, given, cities=cities)).city
+
+    assert city(own) == "Hometown"
+    assert city(own, *ohio) is None
+    small = Anchor(City(90, "Smallville", TOWN.lat, TOWN.lon), "Ohio")
+    assert city(own, small) == "Hometown"
+    far = Anchor(City(9, "Farville", TOWN.lat - 0.5, TOWN.lon), "Ohio")
+    assert city(own, far) == "Hometown"

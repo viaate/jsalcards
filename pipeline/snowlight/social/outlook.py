@@ -57,7 +57,7 @@ from snowlight.social.rules import (
     URL,
     emoji_count,
 )
-from snowlight.social.storm import place_words
+from snowlight.social.storm import DC, place_words
 
 __all__ = [
     "HARD",
@@ -298,13 +298,15 @@ def check(text: str, story: ChanceStory) -> list[str]:
 
 def alt_text(story: ChanceStory, *, announced: bool | None = None) -> str:
     """A chance card's alt text: the place, the number, the day, whose number it is, and what the
-    lights are. ``announced``: whether the picture shows a school that already announced (the
-    story's own ones when not given)."""
-    lights = {
-        "d": "The district's schools glow.",
-        "m": "The area's public schools glow, brighter where the chance is higher.",
-        "s": "The state's public schools glow, brighter where the chance is higher.",
+    lights are: brighter ones only where the post gives a range. ``announced``: whether the
+    picture shows a school that already announced (the story's own ones when not given)."""
+    whose = {
+        "d": "district's schools",
+        "m": "area's public schools",
+        "s": "city's public schools" if story.state == DC else "state's public schools",
     }[story.kind]
+    brighter = "" if story.low == story.high else ", brighter where the chance is higher"
+    lights = f"The {whose} glow{brighter}."
     shown = story.announced > 0 if announced is None else announced
     white = " Schools that already announced have a white center." if shown else ""
     return (

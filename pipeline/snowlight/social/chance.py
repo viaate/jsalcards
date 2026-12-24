@@ -152,6 +152,9 @@ NO_TOWN: Final = re.compile(
 )
 """A district that is no town's (a state's prisons or its schools for the deaf, an agency of many
 districts, a career center): never named."""
+LEVELS: Final = frozenset({"elem", "elementary", "middle", "high"})
+"""The last words of a district's short name that alone read as one school's: "Kern High" is a
+district of many, so its story says "Kern High schools"."""
 NYC_FIPS: Final = "36"
 NYC: Final = "New York City"
 NYC_PART: Final = re.compile(r"^new york city geographic district #", re.IGNORECASE)
@@ -317,7 +320,7 @@ class ChanceStory(BaseModel):
         if self.kind != "d":
             return place_words(self.city, self.state)
         name = self.named[0].name
-        if not school_worded(name):
+        if not school_worded(name) or name.split()[-1].lower() in LEVELS:
             name = f"{name} schools"
         return f"{name}, {DC_SHOWN if self.state == DC else self.state}"
 
@@ -688,10 +691,10 @@ def _district_found(
     if weather is None:
         return None
     state = STATES[code]
+    city = near_city(files.directory, schools, state, cities, alone=True)
     return _Found(
-        "d", str(owner), (code,), (tag(code),), near_city(files.directory, schools, state, cities),
-        state, zone, day, schools, numbers.chance[files.owner[schools]], schools[:0], weather,
-        schools,
+        "d", str(owner), (code,), (tag(code),), city, state, zone, day,
+        schools, numbers.chance[files.owner[schools]], schools[:0], weather, schools,
     )  # fmt: skip
 
 
