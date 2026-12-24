@@ -238,7 +238,7 @@ test.describe('the open site', () => {
     );
   });
 
-  test("a school's guessed address: the 404 page says how to find it, and with a script opens the school in the map", async ({
+  test("a school's guessed address: the 404 page says how to find it, and with a script opens the school's page", async ({
     browser,
     request,
   }) => {
@@ -274,18 +274,18 @@ test.describe('the open site', () => {
     await expect(still.locator('main')).toContainText('By NCES id: ');
     expect(still.url()).toBe(`${site}${guess}`);
     await plain.close();
-    // With one, the school found by its id, open in the Snowlight map.
+    // With one, the school's own page, found by its id.
     const context = await browser.newContext({ serviceWorkers: 'block' });
     const page = await context.newPage();
     await page.goto(`${site}${guess}`);
-    await expect(page).toHaveURL(`${site}/?school=201164001574`, { timeout: 60_000 });
+    await expect(page).toHaveURL(`${site}${EAST}`, { timeout: 60_000 });
     // An address that names no school stays on the 404 page.
     await page.goto(`${site}/schools/ks/no-such-school/`);
     await expect(page.locator('h1')).toHaveText('Page not found');
     await context.close();
   });
 
-  test("a school's address opens the Snowlight map with the school's panel, and a district's the district's panel", async ({
+  test("a school's, a district's and a state's page keep their visitor, and the first two open the map from their link", async ({
     browser,
   }) => {
     test.setTimeout(180_000);
@@ -294,7 +294,11 @@ test.describe('the open site', () => {
       viewport: { width: 1280, height: 800 },
     });
     const page = await context.newPage();
-    await page.goto(`${site}/districts/ks/shawnee-mission-public-schools-2011640/`);
+    const district = '/districts/ks/shawnee-mission-public-schools-2011640/';
+    await page.goto(`${site}${district}`, { waitUntil: 'load' });
+    await expect(page.locator('h1')).toHaveText('Shawnee Mission Public Schools');
+    await expect(page).toHaveURL(`${site}${district}`);
+    await page.locator('p.map a').click();
     await expect(page).toHaveURL(`${site}/?district=2011640`);
     // The district's own panel, named in the tab's title as its page names it.
     await expect(page.locator('aside.detail h2')).toHaveText('Shawnee Mission Public Schools', {
@@ -303,11 +307,13 @@ test.describe('the open site', () => {
     await expect(page).toHaveTitle(
       /^Shawnee Mission Public Schools, KS: closings, delays and snow day chance \| Snowlight$/u,
     );
-    // The map has no view of a state's list: a visitor stays on it and reads it.
     await page.goto(`${site}/schools/ks/`, { waitUntil: 'load' });
     await expect(page.locator('h1')).toHaveText('School closings in Kansas');
     await expect(page).toHaveURL(`${site}/schools/ks/`);
-    await page.goto(`${site}${EAST}`);
+    await page.goto(`${site}${EAST}`, { waitUntil: 'load' });
+    await expect(page.locator('h1')).toHaveText('Shawnee Mission East High');
+    await expect(page).toHaveURL(`${site}${EAST}`);
+    await page.locator('p.map a').click();
     await expect(page).toHaveURL(`${site}/?school=201164001574`);
     // The map names the open school in the tab's title, as the school's own page does.
     await expect(page).toHaveTitle(
@@ -320,19 +326,7 @@ test.describe('the open site', () => {
     await context.close();
   });
 
-  test('a crawler that names itself stays on the school page and reads it', async ({ browser }) => {
-    const context = await browser.newContext({
-      serviceWorkers: 'block',
-      userAgent: 'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)',
-    });
-    const page = await context.newPage();
-    await page.goto(`${site}${EAST}`);
-    await expect(page.locator('h1')).toHaveText('Shawnee Mission East High');
-    expect(page.url()).toBe(`${site}${EAST}`);
-    await context.close();
-  });
-
-  test("with the map's service worker in control, a school's address still opens the school in the map", async ({
+  test("with the map's service worker in control, a school's address still opens its page", async ({
     browser,
   }) => {
     test.setTimeout(180_000);
@@ -343,10 +337,8 @@ test.describe('the open site', () => {
       timeout: 120_000,
     });
     await page.goto(`${site}${EAST}`);
-    await expect(page).toHaveURL(`${site}/?school=201164001574`);
-    await expect(page.locator('aside.detail')).toContainText('Shawnee Mission East High', {
-      timeout: 90_000,
-    });
+    await expect(page.locator('h1')).toHaveText('Shawnee Mission East High');
+    expect(page.url()).toBe(`${site}${EAST}`);
     await context.close();
   });
 

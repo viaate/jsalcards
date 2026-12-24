@@ -8,21 +8,21 @@ the search engines' rules these pages follow: docs/search.md.
 
 ## What is built
 
-| Address                             | What it is                                                                                                                                                                                                                                                       |
-| ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `/schools/`                         | every state                                                                                                                                                                                                                                                      |
-| `/schools/<st>/`                    | a state: its status and chance together, its counties, towns and districts (and any public school outside one), each district with what is posted and its chance                                                                                                 |
-| `/schools/<st>/private/`            | a state's private schools                                                                                                                                                                                                                                        |
-| `/schools/<st>/<name>-<NCES id>/`   | a school                                                                                                                                                                                                                                                         |
-| `/districts/<st>/<name>-<NCES id>/` | a district: how many of its schools have which status, its chance, its past winters, every school of it, and the counties and towns they are in                                                                                                                  |
-| `/counties/<st>/<name>/`            | a county with more than one school district (below)                                                                                                                                                                                                              |
-| `/towns/<st>/<name>/`               | a town with more than one school district (below)                                                                                                                                                                                                                |
-| `/schools/<st>/names/<ab>.txt`      | plain text for tools: a state's schools whose names start with `<ab>` (letters and digits only, lower case), one line each, `name \| city \| grades \| Public or Private \| page`; a list over 16,000 B points to longer ones by the next letter (in no sitemap) |
-| `/schools/ids/<key>.txt`            | plain text for tools: the schools whose NCES ids start with `<key>`, one line each, `NCES id \| name \| city, state \| latest status · Updated time \| snow day chance · Updated time \| page` (below; in no sitemap)                                            |
-| `/404.html`                         | what GitHub Pages serves for any address with no file: how to find a school (below)                                                                                                                                                                              |
-| `/sitemap.xml`, `/sitemaps/*.xml`   | every page but the second one of a school (below), with its lastmod                                                                                                                                                                                              |
-| `/robots.txt`                       | every crawler let in, the main AI crawlers by name, the sitemap                                                                                                                                                                                                  |
-| `/llms.txt`                         | what the site is, how to tell a user when the data was last updated and where to check it, never to guess a page's address, the name lists and id files, and the credit request                                                                                  |
+| Address | What it is |
+|---|---|
+| `/schools/` | every state |
+| `/schools/<st>/` | a state: its status and chance together, its counties, towns and districts (and any public school outside one), each district with what is posted and its chance |
+| `/schools/<st>/private/` | a state's private schools |
+| `/schools/<st>/<name>-<NCES id>/` | a school |
+| `/districts/<st>/<name>-<NCES id>/` | a district: how many of its schools have which status, its chance, its past winters, every school of it, and the counties and towns they are in |
+| `/counties/<st>/<name>/` | a county with more than one school district (below) |
+| `/towns/<st>/<name>/` | a town with more than one school district (below) |
+| `/schools/<st>/names/<ab>.txt` | plain text for tools: a state's schools whose names start with `<ab>` (letters and digits only, lower case), one line each, `name \| city \| grades \| Public or Private \| page`; a list over 16,000 B points to longer ones by the next letter (in no sitemap) |
+| `/schools/ids/<key>.txt` | plain text for tools: the schools whose NCES ids start with `<key>`, one line each, `NCES id \| name \| city, state \| latest status · Updated time \| snow day chance · Updated time \| page` (below; in no sitemap) |
+| `/404.html` | what GitHub Pages serves for any address with no file: how to find a school (below) |
+| `/sitemap.xml`, `/sitemaps/*.xml` | every page but the second one of a school (below), with its lastmod |
+| `/robots.txt` | every crawler let in, the main AI crawlers by name, the sitemap |
+| `/llms.txt` | what the site is, how to tell a user when the data was last updated and where to check it, never to guess a page's address, the name lists and id files, and the credit request |
 
 A school's page says its latest status and its chance of a snow day as Snowlight had them when
 the site was built, each line dated and with its `Updated` time (the live file's `generated_at`,
@@ -98,9 +98,11 @@ no time, leaves the date as it was.
 
 ### Going on to the map
 
-A school's and a district's page send a visitor with a script on to the map, that school or
-district open; a reader that names itself as a crawler (`render.ts` `CRAWLERS`) stays. Lists (states,
-counties, towns, private schools) send nobody anywhere: the map has no view of them.
+No page sends anybody anywhere: everyone reads the page a search engine reads. A school's and a
+district's page link the map with that school or district open. From Dec 1 to 24 a script sent
+people, and not readers that named themselves as crawlers, on to the map: a slow phone then showed
+the answer after 14 to 19 s in place of under 1 s, and search engines call showing them another page
+than people see abuse (docs/search.md).
 
 The pages are written by `web/tools/school-pages.ts` (with `web/src/pages/`) at the end of
 `vite build`, from the directory `npm run stage` staged and the live files
@@ -171,7 +173,7 @@ or the script's exit status. The log line is `ingest-start: preview: dispatched 
   does not apply if you build and publish your site with a custom GitHub Actions workflow"
   ([GitHub Pages limits](https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits),
   read Nov 30), and this site is published by one. The same page: a deployment times out after
-  10 minutes (ours are in progress 33 to 81 s), a published site may be at most 1 GB (642.6 MB, 147,583 files, Dec 1; the pages alone, with counties, towns and breadcrumbs, 736 MB in 170,490 files, Dec 24), and
+  10 minutes (ours are in progress 33 to 81 s), a published site may be at most 1 GB (642.6 MB, 147,583 files, Dec 1; the pages alone, with counties, towns and breadcrumbs, 709 MB in 170,490 files, Dec 24), and
   the bandwidth soft limit is 100 GB a month (a deploy uploads but serves nothing). So the
   shortest interval is the one the trigger already has, about 5 minutes: none is faster without
   a second trigger, and runs could not follow faster than one run's 4.7 minutes anyway.

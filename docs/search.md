@@ -12,19 +12,19 @@ DuckDuckGo (`https://duckduckgo.com/ac/?q=…`) give as someone types: 52 places
 the question forms below. A suggestion shows that people use a wording, not how many do: Google
 Trends gave no numbers that day, and it was winter break. The words change in a storm week.
 
-| What is typed                                                             | Our page                                                               | How it answers                                              |
-| ------------------------------------------------------------------------- | ---------------------------------------------------------------------- | ----------------------------------------------------------- |
-| `<district> closed tomorrow`, `… closed today`, `… schools closed monday` | the district's                                                         | how many of its schools are closed or delayed, by date      |
-| `is there school tomorrow <district>`                                     | the district's                                                         | the same, and the description asks that very question       |
-| `<county> school closings`, `school closings by county`                   | the county's (new)                                                     | each district with what is posted                           |
-| `<town> school closings`                                                  | the town's (new) where several districts share it, else the district's | the same                                                    |
-| `nyc schools closed`, `nyc snow day`                                      | New York City's (new)                                                  | all its districts on one page                               |
-| `<state> school closings`, `… and delays`, `… by county`                  | the state's                                                            | counts, then its counties, towns and districts              |
-| `<school> closed`                                                         | the school's                                                           | its own status by date                                      |
-| `snow day chance <place>`, `snow day predictor <place>`                   | the school's, district's, county's, state's                            | the chance where there is one; else when the next one comes |
-| `2 hour delay <district>`                                                 | the district's                                                         | "Delayed start Mon, Jan 11 · 2-hour delay: 9 of 9 schools"  |
-| `private school closings <city>`                                          | the town's, else the state's private schools                           | private schools listed under their town                     |
-| `school closings`, `… near me`, `… map`                                   | the map                                                                | the map                                                     |
+| What is typed | Our page | How it answers |
+|---|---|---|
+| `<district> closed tomorrow`, `… closed today`, `… schools closed monday` | the district's | how many of its schools are closed or delayed, by date |
+| `is there school tomorrow <district>` | the district's | the same, and the description asks that very question |
+| `<county> school closings`, `school closings by county` | the county's (new) | each district with what is posted |
+| `<town> school closings` | the town's (new) where several districts share it, else the district's | the same |
+| `nyc schools closed`, `nyc snow day` | New York City's (new) | all its districts on one page |
+| `<state> school closings`, `… and delays`, `… by county` | the state's | counts, then its counties, towns and districts |
+| `<school> closed` | the school's | its own status by date |
+| `snow day chance <place>`, `snow day predictor <place>` | the school's, district's, county's, state's | the chance where there is one; else when the next one comes |
+| `2 hour delay <district>` | the district's | "Delayed start Mon, Jan 11 · 2-hour delay: 9 of 9 schools" |
+| `private school closings <city>` | the town's, else the state's private schools | private schools listed under their town |
+| `school closings`, `… near me`, `… map` | the map | the map |
 
 No page of ours answers these, and none is made up for them:
 
@@ -42,14 +42,14 @@ No page of ours answers these, and none is made up for them:
 Measured on Dec 24 on the live site with a phone's screen, a slowed processor and a slowed 4G
 line (headless Chromium, 3 runs a page; not real phones):
 
-| Landing on                                            | First sight of the answer | What it took                                            |
-| ----------------------------------------------------- | ------------------------- | ------------------------------------------------------- |
-| a school's page, as a person (sent on to the map)     | 14.0 s                    | 1.3 MB, 127 requests                                    |
-| a district's page, as a person (sent on to the map)   | 19.4 s                    | 3.5 MB, 149 requests                                    |
-| a state's page, as a person (sent on to the bare map) | never                     | 2.8 MB, 99 requests                                     |
-| the same pages read in place, as a crawler gets them  | 0.4 to 0.9 s              | 4 to 24 kB (a school's then reads 0.6 MB of live files) |
+| Landing on | First sight of the answer | What it took |
+|---|---|---|
+| a school's page, as a person (then sent on to the map) | 14.0 s | 1.3 MB, 127 requests |
+| a district's page, as a person (then sent on to the map) | 19.4 s | 3.5 MB, 149 requests |
+| a state's page, as a person (then sent on to the bare map) | never | 2.8 MB, 99 requests |
+| the same pages read in place, as a crawler gets them | 0.4 to 0.9 s | 4 to 24 kB (a school's then reads 0.6 MB of live files) |
 
-So a list page now keeps its visitor.
+So every page now keeps its visitor and links the map; the map's rows above are how it was.
 
 ## The rules, from the search engines themselves
 
