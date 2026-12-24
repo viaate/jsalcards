@@ -163,6 +163,7 @@ async function visit(deviceName, sceneName, visitName, film) {
       '--disable-background-networking',
       '--disable-component-update',
       ...['--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+      ...(film === null ? [] : ['--force-device-scale-factor=2']),
     ],
   });
   try {
@@ -190,6 +191,12 @@ async function visit(deviceName, sceneName, visitName, film) {
     page.on('pageerror', (error) => errors.push(error.message));
     if (film !== null) {
       mkdirSync(film, { recursive: true });
+      // A film shows the browser's own window, the phone's whole screen at its top left.
+      const { windowId } = await session.send('Browser.getWindowForTarget');
+      await session.send('Browser.setWindowBounds', {
+        windowId,
+        bounds: { width: 500, height: 1100 },
+      });
       session.on('Page.screencastFrame', ({ data, metadata, sessionId }) => {
         const ms = Math.round((metadata.timestamp ?? 0) * 1000);
         writeFileSync(join(film, `${String(ms)}.jpg`), Buffer.from(data, 'base64'));
@@ -198,8 +205,8 @@ async function visit(deviceName, sceneName, visitName, film) {
       await session.send('Page.startScreencast', {
         format: 'jpeg',
         quality: 80,
-        maxWidth: 824,
-        maxHeight: 1678,
+        maxWidth: 2000,
+        maxHeight: 2600,
       });
     }
     const from = server.log.length;
