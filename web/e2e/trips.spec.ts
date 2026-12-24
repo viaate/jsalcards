@@ -272,6 +272,7 @@ test('a past trip says its day has passed, and that the FAA status is not about 
 for (const [when, file] of [
   ['the flight chances cannot be read', 'data/flights/latest.json'],
   ['its airport is no longer listed', 'flights/airports.json'],
+  ['the airport it leaves is no longer listed', 'flights/airports.json'],
 ] as const) {
   test(`a saved trip can still be removed when ${when}`, async ({ page }) => {
     const api = new TripsApi();
@@ -285,7 +286,8 @@ for (const [when, file] of [
       }
       const response = await route.fetch();
       const list = (await response.json()) as { airports: { code: string }[] };
-      const airports = list.airports.filter(({ code }) => code !== trip.to);
+      const gone = when.includes('leaves') ? trip.from : trip.to;
+      const airports = list.airports.filter(({ code }) => code !== gone);
       await route.fulfill({ response, json: { ...list, airports } });
     });
     await page.goto(`/?mode=flights&page=trips&trip=${trip.id}`);

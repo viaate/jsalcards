@@ -574,6 +574,7 @@
     {#if failed && host !== null && trip !== null}<RemoveTrip {host} {trip} />{/if}
   {:else if routes === undefined}
     <p class="fl-note">{flightsCopy.live.loading}</p>
+    {#if from === null && host !== null && trip !== null}<RemoveTrip {host} {trip} />{/if}
   {:else if routes === null && trip === null}
     <p class="fl-note">{flightsCopy.flight.notReady}</p>
   {:else if from !== null && regional !== null}
