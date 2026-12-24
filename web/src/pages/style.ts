@@ -166,6 +166,9 @@ h3~.k{margin:6px 0;${NONE}}
 .k b::before{content:"";forced-color-adjust:none;display:inline-block;width:.625rem;height:.625rem;margin-right:6px;border-radius:3px;box-shadow:inset 0 0 0 1.5px var(--k,var(--text-3));background:var(--k)}
 dl{display:grid;grid-template-columns:minmax(4rem,max-content) minmax(0,1fr);gap:16px;margin-top:16px}
 dt{color:var(--text-2)}
+dd:has(i){${NONE}}
+dd:has(i) a{${BODY}}
+dd i{display:block;margin-top:2px;${SMALL};color:var(--text-2)}
 dd a::after{${MORE};margin-left:6px;color:var(--text-2)}
 main>div>ul+.m{margin-top:16px}
 
