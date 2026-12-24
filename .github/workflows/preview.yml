@@ -41,6 +41,10 @@ name: Preview
 # built"): the live loops' watch (.github/scripts/ingest-start.sh, in live-read.yml and
 # flights-live.yml) dispatches this workflow with `ref` alone after each live-ingest
 # dispatch, since GitHub's schedule on this repository fires hours late or not at all.
+# While the owner's timer starts live-ingest, the watch finds a run just made and dispatches
+# nothing, for hours at a time (docs/live.md, "If the timer comes back"): each run the timer
+# starts then starts one here through workflow_run. GitHub fires no workflow_run for a run
+# dispatched with a job's token, so the watch's own runs start one build each, not two.
 # GitHub's own limit of 10 Pages builds an hour does not apply to a custom Actions
 # workflow ("GitHub Pages limits", docs.github.com). Each run uploads a second, small
 # artifact beside the site's (pages-directory, below), which the deployed-edition
@@ -66,6 +70,9 @@ on:
           directory past both, a date no deploy has used.
         type: boolean
         default: false
+  workflow_run:
+    workflows: [live-ingest]
+    types: [requested]
 
 permissions:
   contents: read
@@ -87,14 +94,18 @@ permissions:
 # group the preview has always used, "pages", so a run of an older version of
 # this file still in flight is waited for too. Runs on other branches build
 # nothing and sit in groups of their own, so they never hold up the default
-# branch's run.
+# branch's run. A run that a live-ingest run on another branch starts is one of those,
+# though GitHub gives it the default branch's ref.
 concurrency:
-  group: ${{ github.ref_name == github.event.repository.default_branch && 'pages' || format('pages-{0}', github.ref) }}
+  group: ${{ github.ref_name == github.event.repository.default_branch && (github.event_name != 'workflow_run' || github.event.workflow_run.head_branch == github.event.repository.default_branch) && 'pages' || format('pages-{0}', github.event.workflow_run.head_branch || github.ref) }}
   cancel-in-progress: false
 
 jobs:
   build:
-    if: github.ref_name == github.event.repository.default_branch
+    if: >-
+      github.ref_name == github.event.repository.default_branch
+      && (github.event_name != 'workflow_run'
+      || github.event.workflow_run.head_branch == github.event.repository.default_branch)
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     outputs:
@@ -223,7 +234,8 @@ jobs:
           cache-dependency-path: web/package-lock.json
       - if: steps.pages.outcome == 'success'
         working-directory: web
-        run: npm ci
+        # As ci.yml installs: from the npm cache, with no audit, which alone took most of a minute.
+        run: npm ci --prefer-offline --no-audit --no-fund
       - if: steps.pages.outcome == 'success'
         working-directory: web
         run: npm run stage

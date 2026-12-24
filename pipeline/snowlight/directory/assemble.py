@@ -4,7 +4,8 @@
 school id) and :func:`assemble_private` from the EDGE private school geocode file
 (one row per PSS PPIN). Both return every source row, in the shared
 :data:`SCHOOL_SCHEMA`, with a ``drop_reason`` that is ``null`` for kept rows.
-Nothing is inferred: a value missing from the sources stays ``null``.
+Nothing is inferred: a value missing from the sources stays ``null``. One field is
+repaired: a private school's ZIP code that lost its leading zero (:func:`_private_zip`).
 
 Where each field comes from:
 
@@ -313,6 +314,21 @@ def assemble_public(sources: PublicSources, config: DirectoryConfig) -> pl.DataF
     )
 
 
+# The states whose every ZIP code starts with 0.
+_ZERO_ZIP_STATES = ("CT", "MA", "ME", "NH", "NJ", "RI", "VT")
+
+
+def _private_zip() -> pl.Expr:
+    """A private school's ZIP code, with the leading zero EDGE lost put back.
+
+    Some ZIP+4 codes there lost their zero before they were cut to five digits, so
+    03833-2xxx reads 38332: the code is the zero and the first four digits.
+    """
+    given = pl.col("ZIP")
+    lost = pl.col("STATE").is_in(_ZERO_ZIP_STATES) & ~given.str.starts_with("0")
+    return pl.when(lost).then(pl.lit("0") + given.str.slice(0, 4)).otherwise(given)
+
+
 def assemble_private(sources: PrivateSources, config: DirectoryConfig) -> pl.DataFrame:
     """Return one row per EDGE private school geocode record, with its drop reason."""
     geocodes = require_unique(sources.geocodes, "PPIN", "EDGE private geocodes")
@@ -341,7 +357,7 @@ def assemble_private(sources: PrivateSources, config: DirectoryConfig) -> pl.Dat
         street=pl.col("STREET"),
         city=pl.col("CITY"),
         state=pl.col("STATE"),
-        zip=pl.col("ZIP"),
+        zip=_private_zip(),
         state_fips=pl.col("STFIP"),
         county_fips=pl.col("CNTY"),
         county_name=pl.col("NMCNTY"),

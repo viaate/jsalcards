@@ -22,6 +22,9 @@ CYCLE: Final = datetime(2026, 1, 26, 1, tzinfo=UTC)
 DAY: Final = date(2026, 1, 26)
 LIVE: Final = "owner/live"
 CODE: Final = "owner/code"
+HOLD_MOST_S: Final = 30.0
+"""The longest a held request waits: a caller that waited for it gets an answer, and its test
+fails on that answer and does not hang."""
 _PATH: Final = re.compile(r"/blend\.(\d{8})/(\d{2})/core/blend\.t\d{2}z\.core\.f(\d{3})\.co\.grib2")
 _MESSAGES: dict[tuple[Field, float], bytes] = {}
 GRID: Final[Mapping[str, Any]] = {
@@ -82,13 +85,14 @@ def ice_mm(valid: datetime) -> float:
 class Bucket:
     """Core files: each (cycle, hour) an ``.idx`` and its messages (snow, ice, precipitation, the
     freezing-rain chance and the temperature), served by range; ``missing`` cycles answer 404;
-    ``no_ice`` cycles carry no 1-hour ice (the precipitation and freezing chance stand in)."""
+    ``no_ice`` cycles carry no 1-hour ice (the precipitation and freezing chance stand in).
+    With ``hold``, each request waits until it is set."""
 
     missing: set[datetime] = field(default_factory=set)
     no_ice: set[datetime] = field(default_factory=set)
     missing_range: set[datetime] = field(default_factory=set)
     whole_for_range: bool = False
-    delay: float = 0.0
+    hold: threading.Event | None = None
     requests: list[httpx.Request] = field(default_factory=list)
     lock: threading.Lock = field(default_factory=threading.Lock)
 
@@ -116,8 +120,8 @@ class Bucket:
     def handle(self, request: httpx.Request) -> httpx.Response:
         with self.lock:
             self.requests.append(request)
-        if self.delay:
-            time.sleep(self.delay)
+        if self.hold is not None:
+            self.hold.wait(HOLD_MOST_S)
         found = _PATH.search(request.url.path)
         if found is None:
             return httpx.Response(404)
@@ -160,17 +164,18 @@ class Bucket:
 @dataclass
 class Api:
     """The contents API: ``files`` by path (``None``: a 404), each with an ETag; a request
-    carrying that ETag gets a 304. ``fail`` paths answer 500; ``hang`` paths wait first."""
+    carrying that ETag gets a 304. ``fail`` paths answer 500. With ``hold``, each request waits
+    until it is set."""
 
     files: dict[str, bytes | None] = field(default_factory=dict)
     fail: set[str] = field(default_factory=set)
-    hang: float = 0.0
+    hold: threading.Event | None = None
     requests: list[httpx.Request] = field(default_factory=list)
 
     def handle(self, request: httpx.Request) -> httpx.Response:
         self.requests.append(request)
-        if self.hang:
-            time.sleep(self.hang)
+        if self.hold is not None:
+            self.hold.wait(HOLD_MOST_S)
         path = request.url.path.split("/contents/", 1)[1]
         if path in self.fail:
             return httpx.Response(500)

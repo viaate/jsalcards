@@ -1,5 +1,5 @@
 import { flushSync, mount, unmount } from 'svelte';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { startLegal } from '../../app/legal';
 import type { MenuView } from '../../app/menu';
@@ -53,6 +53,11 @@ interface Shown {
 }
 
 describe('MenuPanel', () => {
+  // The page's own file, ready before the tests: their waits are for the page, not for its code.
+  beforeAll(async () => {
+    await import('../LegalPage.svelte');
+  });
+
   let component: ReturnType<typeof mount> | undefined;
 
   afterEach(() => {

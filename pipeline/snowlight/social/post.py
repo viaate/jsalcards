@@ -819,13 +819,16 @@ class Run:
 
     def storm_prev(self, story: Story) -> Prev | None:
         """Our report of the same place the evening before (a morning story only), or
-        ``None``; one the store cannot give back whole is ``None`` too."""
+        ``None``; one the store cannot give back whole is ``None`` too. A state is one place
+        whether its share made it statewide (``w``) or not (``s``); of two such reports the
+        statewide one is the later (:func:`part_rule`)."""
         if story.part != "m":
             return None
-        evening = story.slot.replace(
-            f"storm-{story.day.isoformat()}-m-", f"storm-{story.day.isoformat()}-e-", 1
-        )
-        row = self.store.storm_kept(evening)
+        start = f"storm-{story.day.isoformat()}"
+        place = story.slot.removeprefix(f"{start}-m-{story.kind}")
+        row = None
+        for kind in ("w", "s") if story.kind in {"w", "s"} else (story.kind,):
+            row = row or self.store.storm_kept(f"{start}-e-{kind}{place}")
         if row is None:
             return None
         try:

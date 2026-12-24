@@ -20,7 +20,7 @@ import httpx
 
 from live import world
 from live.test_cadence import feed
-from live.test_live_reads import fake_reader, fresh_robots
+from live.test_live_reads import fake_reader, fresh_robots, quick
 from snowlight.live.cadence import AlertWatch, Cadence
 from snowlight.live.ingest import Ingest
 from snowlight.live.ledger import Outcome
@@ -75,9 +75,8 @@ def rig(
     state = tmp_path / "state"
     ids = sorted(due_sources(registry))
     fresh_robots(state, [registry.stations[sid].poll_url or "" for sid in last])
-    pool = live_pool(
-        tmp_path / "cache", state, http=httpx.Client(transport=httpx.MockTransport(serve))
-    )
+    http = httpx.Client(transport=httpx.MockTransport(serve))
+    pool = quick(live_pool(tmp_path / "cache", state, http=http))
     zones = {
         fips: CALM_ZONE
         for station in registry.stations.values()

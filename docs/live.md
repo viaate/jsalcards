@@ -21,8 +21,8 @@ Settings: `pipeline/config/live.yaml`. Three workflows run it:
   snow-day chances (docs/predict.md, "Staying on air"): the loop's watch that dispatched it
   dispatches the chances watch right after, since GitHub does not fire `workflow_run` for the
   runs the watches dispatch with a job's token ([live-ingest without the timer](#the-reader));
-  a run the owner's token started starts it through `workflow_run`. A dispatch that fails
-  skips that one watch run.
+  a run the owner's token started starts it, and the site's build (`preview.yml`), through
+  `workflow_run`. A dispatch that fails skips that one watch run.
 - `.github/workflows/live-blank.yml`: the owner's stop. `live-drill.yml` holds the drills.
 
 ## The reader
@@ -360,9 +360,11 @@ successor, so one run follows the other all day (about 5 a day), like `predict.y
     5 s for about 80 s: some 20), so about 25-30 a run, 300-360 an hour. And the live reader's
     60-s checks read the new deployment once each: 3 more calls (the run's artifacts, the
     directory artifact and its redirect) about 12 times an hour.
-  - If the timer comes back (the stranded run gone), it and the watches may both start a
-    run: the concurrency group keeps at most one running and one pending (a newer pending
-    run replaces the older one, which ends cancelled). The one exception is the stranded run
+  - If the timer comes back, it and the watches may both start a run. (It is held by two
+    stranded runs: the one of Nov 25 and run 47900209897, queued since Dec 7 19:21Z. GitHub's
+    35-day limit ends the later one about Jan 11, 2027, so not before that, if nobody deletes
+    them.) Then the concurrency group keeps at most one running and one pending (a newer pending
+    run replaces the older one, which ends cancelled). The one exception is the Nov 25 run
     itself: it is in the old group `live-ingest`, so if GitHub ever starts it, it runs the
     Nov 25 code (4c31094) once beside a run in `live-ingest-2`, and two `notify` jobs could
     overlap (`notify_sent` is written after the send) and two `reader` jobs act at once. It
@@ -375,7 +377,12 @@ successor, so one run follows the other all day (about 5 a day), like `predict.y
     hours at a time (the timer's runs start the chances watch through `workflow_run`, the
     watches' runs through the watch's dispatch: one chances watch run for each live-ingest
     run either way, and its own group, `cancel-in-progress`, keeps one). The group still keeps
-    one running, so each `notify` and `reader` job is still one at a time.
+    one running, so each `notify` and `reader` job is still one at a time. While its check falls
+    under 4 minutes after a tick, the watch finds the timer's run each time and dispatches
+    nothing, for hours at a time (whole reader runs, in a trial of the real script on a made-up
+    clock): so `preview.yml` too is started by each of the timer's runs through `workflow_run`,
+    or the school pages would keep last night's status all morning. Where both start runs, its
+    group keeps one build going and one waiting.
   - The `timer` alert now means no live-ingest run created in 15 minutes, by the watches
     or the timer. Since the reader's own watch creates those runs, it no longer tells that
     the timer itself died (its token expired, below): predict.yml then loses its 5-minute
@@ -470,10 +477,26 @@ successor, so one run follows the other all day (about 5 a day), like `predict.y
 - **The admin's statuses.** Each pass reads `GET {API}/v1/overrides` (the check job's rules:
   `SNOWLIGHT_API_ROOT`, else the account's `snowlight-api` Worker) and puts them on top of the
   lists. No API means none; an API error refuses the pass, so a status is never dropped on a
-  blip. A pass refused only for health (G12b) or the spike hold (G12e), when the admin's
-  statuses changed since the last upload, publishes the last published list rows unchanged
-  with the new statuses under `generated_at` = the last published + 1 s, so the file's age
-  stays the list's age (a status set after that moment shows no "Posted" time).
+  blip. From the third such pass in a row the reader goes on with the API's last good answer,
+  so an outage of hours does not hold the lists' closings back; "could not read" is never taken
+  for "no statuses", and without a last answer every pass stays refused. Each status still ends
+  with its own days and expiry. One the admin deletes while the API cannot be read stays on the
+  map until the next good read or its expiry; once a good read has shown it gone it never comes
+  back. The next run goes on from `overrides.json` only when it is at most 30 minutes old and
+  nothing was published after it, nor after the last file the same state knows of. A `live blank`
+  and then a `live release` in such an outage lights a deleted status again: keep the hold until
+  the `gate` alert closes, or let the status expire. The `gate` alert stays open meanwhile. A pass refused only
+  for health (G12b) or the spike hold (G12e), when the admin's statuses changed since the last
+  upload, publishes the last published list rows unchanged with the new statuses under
+  `generated_at` = the last published + 1 s, so the file's age stays the list's age (a status
+  set after that moment shows no "Posted" time).
+- **A closing of several days.** Each school shows at most its own today and tomorrow. A list
+  that says "Closed Tuesday through Thursday" lights Thursday at the school's midnight on
+  Tuesday night, not at 04:00 UTC (`ingest.by_tomorrow`; counted under `withheld`
+  `out_of_window`), so one school's third day never makes the file invalid. A
+  manual status whose days cannot stand beside a list's (they are read in the district's time
+  zone) keeps its place and the list's day goes (`publish.beside_admin`); a district's status that
+  the school's own takes the place of takes no day away.
 - **Reasons.** A status shows the one reason its winning rows name, rows that name none
   left out (two different reasons: none). When they name none, it shows the one reason the
   rows of the same status since the school's status last changed name (after a real tie,
@@ -1148,7 +1171,7 @@ Where an alert goes depends on the mode:
 
 | Kind | Opens when | Clears when |
 |---|---|---|
-| `gate` | 2 refused passes in a row | a pass publishes |
+| `gate` | 2 refused passes in a row | a pass publishes with the admin's statuses read (not one that went on with their last answer) |
 | `health` | healthy share under 60% for 3 passes in a row (a real reading problem lasts) | 2 passes at 60% or more |
 | `platform` | at least 3 and at least half of one platform's polled lists have had no good read for 60 minutes, errors and blocks alike ([Lists that stop reading](#lists-that-stop-reading)) | fewer than that are failing, for 30 minutes (3 hours where it opened again within a day of its last closing) |
 | `source` | the daily digest (after 15:00 UTC) names a list with no good read for over 24 h, or none on record ([Lists that stop reading](#lists-that-stop-reading)) | every list it named has read well again (or is no longer polled) |
@@ -1928,8 +1951,8 @@ The workflow that serves the repository root, and the one-time shadow check, are
 A pass reads the sources due through a concurrent pool (`snowlight/live/pool.py`) on the cadence (`snowlight/live/cadence.py`).
 
 - **Politeness.** One request in flight per host and starts at least `max(5 s, Crawl-delay)` apart, across all 24 workers. Each of Gray's list files, path-style on `s3.amazonaws.com`, is paced under its own bucket (owner decision Q3), the same as its documented per-station address. robots.txt is read at most once per origin a day (kept in `robots.json`), and is still a record, never a gate. A robots.txt that fails, or that asks for a `Retry-After` the pass will not wait for, is kept as unreachable for the day; that wait holds every source on the origin as `deferred` until it ends, and a stopped source starts no further request. A request must answer by its source's deadline (plus a second): its connection, opened fresh for it, is shut then, so a server that trickles its headers or body holds the host no longer. A file several sources read (Cowles' five stations share one) is asked once a pass, and a `Retry-After` or a slow answer it gave is what every source reading it gets for that pass.
-- **Deadlines.** A source gets 60 s, attempts and follows included (two attempts); nothing starts after 240 s into the pass. A source cut off is `late` and due next pass. A server's `Retry-After` is honoured: the source is `deferred` until that wait has passed, and no other source waits for it. A 403 or 401 blocks the source for 24 hours. A refusal is never worked around.
-- **Cadence.** Every 5 minutes from 18:00 to 23:00 and from 04:00 to 09:00 in the station's own zone (the zone most of its counties are in; real zone rules, so the windows follow daylight saving time), and while an NWS alert of an allowlisted type covers one of its counties (the alerts are read every 5 minutes; a failed read keeps the last set for 2 hours). Otherwise every 30 minutes, or the registry's `poll_minutes` when longer. A source the pass did not get to (`late`) is due at the next pass; a failed read (`error`, such as a 429 or 5xx without `Retry-After`) keeps its cadence, so outside the windows and alerts it waits its calm interval, a successor's first read of it included (the successor shows its carried statuses meanwhile). A source is never read again in the same 5-minute grid slot, nor less than 4 minutes after its last pass.
+- **Deadlines.** A source gets 60 s, attempts and follows included (two attempts); nothing starts after 240 s into the pass. A source cut off is `late` and due next pass. A server's `Retry-After` is honoured: the source is `deferred` until that wait has passed (at most 24 hours: a longer one is a server's mistake), and no other source waits for it. A 403 or 401 blocks the source for 24 hours. A refusal is never worked around.
+- **Cadence.** Every 5 minutes from 18:00 to 23:00 and from 04:00 to 09:00 in the station's own zone (the zone most of its counties are in; real zone rules, so the windows follow daylight saving time), and while an NWS alert of an allowlisted type covers one of its counties (an alert that names an old Connecticut county counts for each planning region with a town in it, `cli.CONNECTICUT`; the alerts are read every 5 minutes; a failed read keeps the last set for 2 hours). Otherwise every 30 minutes, or the registry's `poll_minutes` when longer. A source the pass did not get to (`late`) is due at the next pass; a failed read (`error`, such as a 429 or 5xx without `Retry-After`) keeps its cadence, so outside the windows and alerts it waits its calm interval, a successor's first read of it included (the successor shows its carried statuses meanwhile). A source is never read again in the same 5-minute grid slot, nor less than 4 minutes after its last pass.
 - **Health share.** G12b counts the sources due in the passes of the last 15 minutes, and every source blocked now but a standing block (below), each by its latest read in that time. Both windows are counted from the passes' starts: a read is kept under the start of the pass that picked its source, the moment the cadence counted that source due, and both are dropped by the same test on the same start, so a source due in the window always has its picking pass's read in it, and that read is its latest (only a pass that picks a source reads it). A pass that read 10 sources or more also counts its own reads alone, and the gate takes the lower share: an outage that starts at a pass is refused at that pass, not only once the window holds nothing but failing reads (up to two passes later after a half-hourly sweep). From Oct 25 to 29 each of the 1261 uploaded passes with 10 reads or more had 84% or more of them good. This makes the gate stricter in one case: a broad degradation that keeps a pass's own reads under 60% (late reads of our pool and deferred reads count as not good, as in the window, since neither gives a fresh say) now refuses every pass until reads recover. Before, good reads still in the window from a half-hourly sweep before the degradation began could carry passes through it. A refusal is exit 3 and the loop goes on; v1 keeps its last good pass, and the `stale` alert opens once the served file is over 15 minutes old. Watch the own share (the commit's good over due) on the first storm-day soak. (Until Oct 30 the reads were kept under their own fetch times and measured from the clock after the reads: each :10 and :40 pass, 15 minutes after a half-hourly sweep, counted the sweep's sources due without their reads, dipped to 37-53% and was refused, 48 times from Oct 25 to 29.) The host commit's good and due stay the pass's raw reads (a standing block's refused re-read included).
 - **Standing blocks.** A standing block is a source whose every read for 12 hours or more was a 401 or 403: `cadence.json` keeps, as `refused_since`, the start of the pass that first refused it in its unbroken run of refusals, and any other answer (a good read, an empty list, an error, a 429, a late or deferred read) ends the run. So does a refusal more than 12 hours after the end of the hold the one before set (the live loop reads a source again within minutes of its hold's end, so only a stretch unread, such as the runs stopping or a station paused and put back, does this): it starts a new block. A manual `live sweep` keeps only the waits and refusals it reads, so its good read of a source does not end that source's run. G12b leaves the standing blocks out of the due sources and out of the pass's own reads, but only while all blocked sources, new and standing together, are no more than 15% of the polled sources (127 of 853 at the landing). Past that every block counts as before, all or nothing: a broad block lowers the share in full from its first pass and for as long as it lasts, and a pass is refused wherever that share is under 60% (or under half the previous pass's), exactly as before (a broad block of a few hundred lists can leave morning passes above 60%, and then they publish, as they did before this). A new block counts as not healthy for its first 12 hours, at its first pass and every pass after, so an onset still dips day passes, can refuse them and can open the `health` alert, as before Dec 1 (the standing blocks no longer pad its bad count, so a small new block under the cap dips the share without, in practice, refusing a pass). Why 12 hours: it is the morning record's read band (09:00-21:00 UTC), so a block first refused at any hour counts in every pass the read labels look at for the next 12 hours, whatever the zone, and it stands before the next day's first morning window (11:30 UTC) when it began by the evening before. Why 15%: 7 sources were held before Dec 1 and 97 to 102 since, which leaves 25 to 30 to spare, while the largest platform's 158 polled lists, a second event the size of Dec 1's on top of today's, or any block of 300 can never leave the share (20% would let the largest platform alone leave). A standing block is read again when its 24-hour hold ends: a refusal there confirms the block and keeps its run, so it stays out (counting each refused re-read would cost the slots of the daily re-read band every day for no safety, since the cap counts those sources either way), and any other answer counts at once. Evidence: from about 15:15 UTC Dec 1 2026 about 65 to 70 more lists answered 403 to the runner; morning passes fell from 0.98 to 0.84-0.88 (about 0.99 without the blocks), day passes to 0.35-0.58; run-start passes read 0.45 and 0.58 and were refused, the `health` alert was open on and off from 17:50 UTC Dec 1, and the read labels read nothing on the school days audited from Dec 2 (Dec 2-4 and Dec 7). A pass leaving k standing blocks out reads what the gate would read had those k lists been retired (the baseline before Dec 1); a pass leaving none out reads exactly as before. One relaxation is accepted: a new failure of another kind (timeouts, errors) is refused at the same share as before Dec 1, not earlier because the standing blocks pad its bad count. The count shows on every pass's log line (`blocks: N blocked, S standing, L left out (cap C)`), in `health.json` (`blocks`) and in the morning record (`left_out`, per slot). The `health` alert does not count standing blocks under the cap; when they are at least half of a platform's lists that platform's `platform` alert is open for them, and restoring or retiring those lists stays an operator's job. A pass whose recently due sources are all standing blocks has nothing left to count: it reads 0 and is refused, as it was before. A block kept before this landed (no `refused_since`) counts from its last refusal.
 
@@ -2038,9 +2061,15 @@ school's light, `closings.ts litStatus`), and the school panel's own today and t
   panel picked as the map flies came about a fifth later without them).
   The app's own code (`web/src/app/boot.ts`) is fetched first too, each file again after a failed
   or stalled download, but for the chunks it shares with the address store and the map's code,
-  which ask for them before it. Chromium keeps a module that failed to download failed, with
-  every module that imports it, for as long as the page is open, and Vite's preload helper asks
-  for a file only once, and waits on a style sheet that never answers for good. Lost so all the
+  which ask for them before it. Some browsers keep a module that failed to download failed, with
+  every module that imports it, for as long as the page is open (Chromium 141 does; 159 asks for
+  it again at the next import), and Vite's preload helper asks
+  for a file only once, and waits on a style sheet that never answers for good. The map's code
+  and its bundled lines and names are asked for again up to five times, a second after a failed
+  request and each wait doubling (the lights' code twice), the first failure taking another mode's mark off
+  the page so Schools shows whole meanwhile, and then, if the page's own address answers, no
+  panel or dialog is open and nothing has the focus, the page loads again as below
+  (`web/src/map/basemap/load.ts`, `web/src/app/map-lost.ts`). Lost so all the
   same: an import whose own request fails after its files have come (a service worker stopped as
   it answered), a chunk the app's code shares with code the page asks for first, the address
   store, the map's code or the data reader's cache keeper, whose first request, theirs, failed
@@ -2145,8 +2174,10 @@ So the account's limit holds about 4,500 page-hours of blocked, slow-link and sl
 one day, after its other uses (about 95,000 left of the 100,000, at about 20 an hour each). Past the limit, until midnight UTC: the proxy's requests fail, so a blocked page gets
 the copy its worker kept, with its time, or nothing (as before this proxy); the status page says
 it cannot load; the accounts stop answering; and if the timer is refused too, predict.yml
-loses that start, while live-ingest goes on from the reader's watch and live-read keeps the
-closings going through its successor and schedule. Nothing is ever billed. The proxy refuses another site's pages, but
+loses that start, while live-ingest goes on from the reader's watch (its check job fails, its
+notifications still go out) and live-read keeps the closings going through its successor and
+schedule: two passes are refused, then it goes on with the admin's last statuses
+([The reader](#the-reader), "The admin's statuses"). Nothing is ever billed. The proxy refuses another site's pages, but
 anyone can still send it requests from a script; each counts against the same limit.
 
 The chance job reads `closings.json`, `opens.json`, the day timelines and their index, and the
@@ -2172,6 +2203,7 @@ Private state (`out/internal/live/state/`, kept by the state store, [The state](
 - `pacer.json`: each pace key's last request start, so a host's Crawl-delay holds across a handoff.
 - `carry.json`: the sources the last pass held, each with the time of the good read holding them and the end of that hold, the sources whose states it withheld for a failing resolve, each with the end of that (`unknown`: 90 minutes from the last pass that failed to resolve it; a successor withholds the same states until its own read of the source, at most to that end, and a list that does not read carries nothing), the pass's time and a key of the resolver's version and the merge rules, so a successor shows them as that pass would have until its own read ([The handover carry](#the-reader)). Rewritten whole and atomically by every pass, unmarked, and marked final by `live finish --record` before the end push (a successor uses only a final record); ids, codes and times only; never exported.
 - `exits.json`: the last runs' exits (the `chain` alert).
+- `overrides.json`: the API's last good answer (the admin's active statuses as the public API serves them), the last pass that knew no newer one, and whether that pass went on with it because the API could not be read. Every good read replaces it, an empty one too.
 - `d1.json` (never packed): this run's epoch and its last push's counts. `pulse` (never packed): the watcher's heartbeat.
 - `cadence.json`: per source, the start of the pass that last read it, its outcome, the cause of that outcome (`live/causes.py`: a 401 apart from a 403, a 429, a timeout; counted in the export's `read causes:` line), the earliest next read of a deferred or blocked source and, for a blocked source, the start of the pass that first refused it in its unbroken run of 401/403 refusals (`refused_since`; a file kept before it counts a block from its last refusal).
 - `morning/<UTC day>.json`: the morning record the prediction model learns from (docs/predict.md, "The model learns on its own"). Per 30-minute UTC slot: the prefixes a pass was shown under, each whole read of a shown pass between 09:00 and 21:00 UTC (rows, rows placed, rows read as no status), the states a pass withheld whole, and the districts its rows named with the days and the status kinds (`?` when a dissenting, unsure or unread row named it); for the outcome-blind read labels (docs/predict.md, "The read labels"), the lowest healthy share of the slot's shown band passes in thousandths (`health`), the most standing blocks a shown band pass of the slot left out of that share (`left_out`, from the landing day) and the sources whose whole read was an empty judged from old rows, a list typed by hand not changed for 36 hours, old posts, undated page text or a list last written before the last winter, and the populated lists whose present dated rows all name days before the day before (`old_lists`: a list still holding an earlier storm's rows, judged from the rows' own dates, a row with no date of its own dated by when the list first posted it, never from what closed) (`stale`; a page that says it holds nothing now is not one). The read labels never count a stale read whole, nor count it toward a list's captures, size reference or recent days (lead ruling C2). A worst case of 400 stale ids (about 20 characters each) in each of 24 band slots adds about 196 KB raw and 2.5 KB gzip to a day (measured on synthetic ids). Per UTC day, `by`: each source read whole with the districts its own rows named for that day or every day, stored once a day per source as a run of `[slot, added, removed]` entries written only where its set changes, so a list naming the same districts all morning costs them once, not once a slot. Counts, ids and codes only. Rewritten whole and atomically by every pass; kept 45 days in the state, and every finished day kept for good in the evidence databases ([The evidence](#the-evidence)). A day leaves the state only once a database holds its exact bytes (`kept.json`): when it is over 45 days old, or (never the last 10) while the folder holds more than 16 MB; past 32 MB the oldest go even unkept, loudly. `live state export` and `predict learn` log `morning record: <days> days, <bytes> B (<first day> to <last day>)`. A file that does not read is marked damaged and no day of it is learned from.
@@ -2274,7 +2306,7 @@ deployment:
 - **The API does not answer, or answers with something that is not a list of overrides** (an
   HTTP error, not JSON): one error line, the run fails and publishes nothing. The public files
   stay as they were. No answer, a 404 or a 5xx is asked again once, 10 s later, so one bad
-  answer neither fails the run nor takes the map down.
+  answer neither fails the run nor takes the map down. The `notify` job still runs.
 
 Otherwise the `publish` job (environment `live`, `SNOWLIGHT_LIVE_TOKEN`; without it, one notice)
 runs `snowlight live overrides`:
@@ -2369,14 +2401,14 @@ The ingest reacts within one 60 s check of a deploy going live. The host's cache
 |---|---|---|
 | `edition` | The deployed directory is not the one this build indexes into, or it cannot be read (see above). | Nothing by hand: the run waits, or stops for its successor. If it repeats, see `docs/deployed-edition.md`. |
 | `held` | `live blank` set the hold. | `live release --prefix P` (or live-blank.yml, action `release`) once the cause is fixed. |
-| `overrides` | The admin's statuses could not be read from the API this pass. | Nothing by hand: the next pass reads them again. If it repeats, check the API (docs/accounts.md). |
+| `overrides` | The admin's statuses could not be read from the API this pass. | Nothing by hand: the next pass reads them again, and from the third in a row the reader goes on with their last good answer. If it repeats, check the API (docs/accounts.md). |
 | `host` | The live host (GitHub) refused for a rate limit; the pass line says until when. Nothing was sent after the refusal and nothing is lost. | Nothing by hand: the pass at that time uploads every change. Stop any bulk GitHub API use acting as the owner ([When the live host refuses](#when-the-live-host-refuses)). |
 | `health` | Under 60% of the sources due (the cadence's recently due sources, less the standing 401/403 blocks while blocks are no more than 15% of the polled sources: Standing blocks, under G12b) read cleanly in the last 15 min, or the share is under half the previous pass's. A due source not read counts as not clean. | Look at `health.json` `reads` and `blocks`. A network or runner problem passes by itself. Standing blocks under the cap raise no alert: restore or retire those lists. |
 | `not_newer` | Another writer published a newer file, or the clock went back. | Make sure only one ingest runs. |
 | `clock_ahead` | The box's clock is more than 60 s ahead of the host's. | Fix the clock (NTP). |
 | `oversize` | The file is over 400 KB gzipped. | A breaker or a bad match is likely: look at `health.json` `published`. |
 | `invalid` | The file does not validate. For example: a school index outside the directory, two rows for one school and day, or an open statement dated after the file. | A bug: keep the map as it is and report it. |
-| `spike_hold` | More than 2,000 new school-days at once with few alerts. Held once, then published if the next pass shows the same. | Check a few new rows by hand. `live blank` if they are wrong. |
+| `spike_hold` | More than 2,000 new school-days at once, fewer than half of them in a county under a weather alert. Held once, then published if the next pass still has at least nine in ten of them. | Check a few new rows by hand. `live blank` if they are wrong. |
 
 The pass report sets `alert` (S8-E opens an issue for it) when:
 

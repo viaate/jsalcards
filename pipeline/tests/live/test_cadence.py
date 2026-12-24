@@ -16,13 +16,20 @@ from snowlight.live.cadence import (
     in_window,
     station_zones,
 )
+from snowlight.live.cli import RegionWatch
 from snowlight.live.ledger import Outcome
 from snowlight.sources.stations.registry import Station
 
 CHICAGO = "America/Chicago"
 NEW_YORK = "America/New_York"
 LOS_ANGELES = "America/Los_Angeles"
-ZONES = {"20091": CHICAGO, "20045": CHICAGO, "36061": NEW_YORK, "06037": LOS_ANGELES}
+ZONES = {
+    "20091": CHICAGO,
+    "20045": CHICAGO,
+    "36061": NEW_YORK,
+    "06037": LOS_ANGELES,
+    "09110": NEW_YORK,
+}
 
 
 def at(text: str) -> datetime:
@@ -170,6 +177,28 @@ def test_only_actual_current_allowlisted_alerts_count() -> None:
     assert alert_counties(body, now) == frozenset({"20045", "36061"})
     with pytest.raises(ValueError, match="alerts"):
         alert_counties(b"[]", now)
+
+
+def test_an_alert_in_connecticut_counts_for_its_planning_regions() -> None:
+    """The feed names Connecticut's eight old counties; the directory's schools and the
+    registry's lists are in the planning regions that took their place."""
+    now = at("2026-11-16 18:00")  # 1 PM Eastern, outside the windows
+
+    def counties(*same: str) -> frozenset[str]:
+        body = feed({"geocode": {"SAME": list(same)}})
+        return RegionWatch(iter([body]).__next__).counties(now)
+
+    assert counties("009001", "020091") == {"09001", "09120", "09140", "09190", "20091"}
+    every = [f"0090{n:02}" for n in range(1, 16, 2)]
+    regions = {f"09{n}" for n in range(110, 191, 10)}
+    assert counties(*every) == regions | {code[1:] for code in every}
+    assert counties() == frozenset()
+    listed = station("synthetic-ct", ("09110", "09130"))
+    for same, minutes in (("009003", 5), ("009001", 30)):
+        body = feed({"geocode": {"SAME": [same]}})
+        clock = cadence(listed, alerts=RegionWatch(iter([body]).__next__))
+        clock.refresh_alerts(now)
+        assert clock.interval(listed, now) == timedelta(minutes=minutes)
 
 
 def test_due_after_reads_failures_deferrals_and_blocks() -> None:

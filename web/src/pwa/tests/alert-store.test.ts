@@ -21,6 +21,7 @@ function notes(options: Parameters<typeof fakeIdb>[0] = {}) {
 }
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -42,10 +43,20 @@ describe('the worker’s Flights alert notes, cleared by the page', () => {
   });
 
   it('a store that never answers does not hold the page up', async () => {
-    const started = Date.now();
-    await forgetAlerts(notes({ hung: true }).db);
-    await forgetTrip(TRIP, notes({ hung: true }).db);
-    expect(Date.now() - started).toBeLessThan(3000);
+    vi.useFakeTimers();
+    for (const forget of [
+      () => forgetAlerts(notes({ hung: true }).db),
+      () => forgetTrip(TRIP, notes({ hung: true }).db),
+    ]) {
+      let over = false;
+      const done = forget().then(() => (over = true));
+      // The page waits a second for each, and not a moment more.
+      await vi.advanceTimersByTimeAsync(999);
+      expect(over).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(over).toBe(true);
+      await done;
+    }
   });
 
   it('the drop waits for a note write under way, so no note is left after it', async () => {

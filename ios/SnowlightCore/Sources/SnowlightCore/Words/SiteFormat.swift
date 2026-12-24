@@ -184,6 +184,19 @@ enum SiteFormat {
         return name
     }
 
+    /// A calendar day by its weekday and its date, "Sunday, Jan 3", as `waiting` names one
+    /// past a long break.
+    static func weekdayAndDay(_ localDate: String) throws -> ShownText {
+        return ShownText(try weekdayAndDayOf(localDate))
+    }
+
+    private static func weekdayAndDayOf(_ localDate: String) throws -> String {
+        let parts = try partsOf(localDate)
+        let month = try monthName(parts.month)
+        let weekday = try weekdayOf(localDate)
+        return "\(weekday), \(month)\(noBreakSpace)\(parts.day)"
+    }
+
     /// "Chance of no school Tuesday", for a calendar day (copy-chance.ts `chanceOn`).
     static func chanceOn(_ localDate: String) throws -> ShownText {
         let weekday = try weekdayOf(localDate)
@@ -203,10 +216,8 @@ enum SiteFormat {
             let weekday = try weekdayOf(next.day)
             return ShownText(weekday + "\u{2019}s chance of no school shows up here " + when + ".")
         }
-        let shows = try partsOf(next.shows)
-        let month = try monthName(shows.month)
-        let weekday = try weekdayOf(next.shows)
-        let back = later ? "back later today" : "back \(weekday), \(month)\(noBreakSpace)\(shows.day)"
+        let shows = try weekdayAndDayOf(next.shows)
+        let back = later ? "back later today" : "back " + shows
         let chances: String
         let off: String
         let named: String

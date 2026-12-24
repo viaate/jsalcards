@@ -27,6 +27,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { expect, test } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import { build, preview } from 'vite';
 import type { Plugin, PreviewServer } from 'vite';
 
@@ -99,6 +100,19 @@ function pagesNotFound(outDir: string): Plugin {
       };
     },
   };
+}
+
+/**
+ * Every address the page is at from here on, in turn. The map adds its view to an address as soon
+ * as it has taken the place in, which on a busy machine can be before a test first looks: the
+ * address the page was sent to is read from these.
+ */
+function addressesOf(page: Page): string[] {
+  const been: string[] = [];
+  page.on('framenavigated', (frame) => {
+    if (frame === page.mainFrame()) been.push(frame.url());
+  });
+  return been;
 }
 
 test.describe('the open site', () => {
@@ -294,8 +308,9 @@ test.describe('the open site', () => {
     // With one, the school found by its id, open in the Snowlight map.
     const context = await browser.newContext({ serviceWorkers: 'block' });
     const page = await context.newPage();
+    const been = addressesOf(page);
     await page.goto(`${site}${guess}`);
-    await expect(page).toHaveURL(`${site}/?school=201164001574`, { timeout: 60_000 });
+    await expect.poll(() => been, { timeout: 60_000 }).toContain(`${site}/?school=201164001574`);
     // An address that names no school stays on the 404 page.
     await page.goto(`${site}/schools/ks/no-such-school/`);
     await expect(page.locator('h1')).toHaveText('Page not found');
@@ -311,8 +326,9 @@ test.describe('the open site', () => {
       viewport: { width: 1280, height: 800 },
     });
     const page = await context.newPage();
+    const been = addressesOf(page);
     await page.goto(`${site}/districts/ks/shawnee-mission-public-schools-2011640/`);
-    await expect(page).toHaveURL(`${site}/?district=2011640`);
+    await expect.poll(() => been, { timeout: 60_000 }).toContain(`${site}/?district=2011640`);
     // The district's own panel, named in the tab's title as its page names it.
     await expect(page.locator('aside.detail h2')).toHaveText('Shawnee Mission Public Schools', {
       timeout: 90_000,
@@ -325,7 +341,7 @@ test.describe('the open site', () => {
     await expect(page.locator('h1')).toHaveText('School closings in Kansas');
     await expect(page).toHaveURL(`${site}/schools/ks/`);
     await page.goto(`${site}${EAST}`);
-    await expect(page).toHaveURL(`${site}/?school=201164001574`);
+    await expect.poll(() => been, { timeout: 60_000 }).toContain(`${site}/?school=201164001574`);
     // The map names the open school in the tab's title, as the school's own page does.
     await expect(page).toHaveTitle(
       /^Shawnee Mission East High, Prairie Village, KS: closings and snow day chance \| Snowlight$/u,
@@ -345,6 +361,7 @@ test.describe('the open site', () => {
       userAgent: 'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)',
     });
     const page = await context.newPage();
+    const been = addressesOf(page);
     const district = '/districts/ks/shawnee-mission-public-schools-2011640/';
     for (const [address, name, map] of [
       [EAST, 'Shawnee Mission East High', '/?school=201164001574'],
@@ -355,7 +372,7 @@ test.describe('the open site', () => {
       expect(page.url()).toBe(`${site}${address}`);
       // Its button opens the map where a person is sent.
       await page.locator('main > div:first-child > p.m a').click();
-      await expect(page).toHaveURL(`${site}${map}`);
+      await expect.poll(() => been, { timeout: 60_000 }).toContain(`${site}${map}`);
     }
     await context.close();
   });
@@ -366,12 +383,13 @@ test.describe('the open site', () => {
     test.setTimeout(180_000);
     const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
     const page = await context.newPage();
+    const been = addressesOf(page);
     await page.goto(`${site}/`);
     await page.waitForFunction(() => navigator.serviceWorker.controller !== null, undefined, {
       timeout: 120_000,
     });
     await page.goto(`${site}${EAST}`);
-    await expect(page).toHaveURL(`${site}/?school=201164001574`);
+    await expect.poll(() => been, { timeout: 60_000 }).toContain(`${site}/?school=201164001574`);
     await expect(page.locator('aside.detail')).toContainText('Shawnee Mission East High', {
       timeout: 90_000,
     });

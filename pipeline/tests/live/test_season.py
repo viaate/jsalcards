@@ -14,7 +14,7 @@ from live.world import ALPHA, ALPHA_SCHOOL, EASTERN, PACIFIC, World, at, directo
 from snowlight.live.edition import EditionState, EditionVerdict
 from snowlight.live.history import Change, Event, Shown, content_of, timeline
 from snowlight.live.merge import AdminStatus, Merged, with_overrides
-from snowlight.live.publish import LivePublisher, Memory, Mode, blank_files
+from snowlight.live.publish import Exit, LivePublisher, Memory, Mode, blank_files
 from snowlight.live.publishers import DirPublisher, PublishError
 from snowlight.live.resolve import LiveDirectory, LiveSchool
 from snowlight.live.season import (
@@ -540,6 +540,82 @@ def test_a_blank_empties_the_season_file_and_the_next_upload_puts_it_back(rig: R
     assert Memory.load(rig.state / "publish.v1-shadow.json").season == {}
     assert f"{SHADOW}/{SEASON}" in over(rig, publisher, OVER + timedelta(minutes=10))
     assert rig.host.file(SEASON) == full
+
+
+@dataclass
+class LostAnswer(Host):
+    """A host whose next answers are lost: the hold's read right after a write fails, and the
+    blank that follows is written with no answer to say so."""
+
+    lost: bool = False
+    wrote: bool = False
+
+    def read(self, key: str) -> bytes | None:
+        if self.lost and self.wrote and key.endswith("hold.json"):
+            raise PublishError("read hold.json: ReadTimeout")
+        return super().read(key)
+
+    def write(self, files: Mapping[str, bytes]) -> None:
+        super().write(files)
+        if self.lost and self.wrote:
+            self.lost = False
+            raise PublishError("patch: ReadTimeout")
+        self.wrote = self.lost
+
+
+def _day_rows(rig: Rig) -> int:
+    data = rig.host.file(f"live/days/{DAY.isoformat()}.json")
+    assert data is not None
+    return len(DayTimeline.from_json_bytes(data).gaps)
+
+
+@pytest.mark.parametrize("restart", [False, True])
+def test_a_blank_whose_answer_is_lost_does_not_leave_the_past_days_empty(
+    restart: bool, tmp_path: Path
+) -> None:
+    """The day files and the season file go up again with the next upload, as after a blank
+    whose answer came: the index went on listing days whose files stayed empty."""
+    host = LostAnswer(tmp_path / "host")
+    rig = Rig(World(), host, tmp_path / "state", tmp_path / "internal")
+    publisher = rig.publisher()
+    publisher.publish(storm(rig.world), now=MORNING, healthy_share=1.0, edition=equal(MORNING))
+    over(rig, publisher)
+    season = rig.season()
+    assert season is not None
+    assert (_day_rows(rig), len(season.rows())) == (2, 2)
+    host.lost = True
+    bad = OVER + timedelta(days=1)
+    rig.world.read(bad, [])
+    report = publisher.publish(
+        rig.world.publish(bad), now=bad, healthy_share=1.0, edition=equal(bad)
+    )
+    assert (report.exit, report.blank, report.alert) == (Exit.ERROR, False, True)
+    assert _day_rows(rig) == 0  # the blank landed
+    if restart:
+        publisher = rig.publisher()
+    after = bad + timedelta(minutes=5)
+    assert f"{SHADOW}/{SEASON}" in over(rig, publisher, after)
+    season = rig.season()
+    assert season is not None
+    assert (_day_rows(rig), len(season.rows())) == (2, 2)
+
+
+def test_a_blank_whose_answer_is_lost_is_still_made_again_when_asked_again(
+    tmp_path: Path,
+) -> None:
+    """An edition blank is retried until it is known to be done: the statuses then go dark in
+    the change log, though the files it finds are blank already."""
+    host = LostAnswer(tmp_path / "host")
+    rig = Rig(World(), host, tmp_path / "state", tmp_path / "internal")
+    publisher = rig.publisher()
+    publisher.publish(storm(rig.world), now=MORNING, healthy_share=1.0, edition=equal(MORNING))
+    host.lost = host.wrote = True
+    later = MORNING + timedelta(minutes=5)
+    assert publisher.blank(now=later, stamp=None).exit is Exit.ERROR
+    assert publisher.memory.lit
+    again = publisher.blank(now=later + timedelta(minutes=1), stamp=None)
+    assert (again.exit, bool(again.uploaded)) == (Exit.OK, True)
+    assert not publisher.memory.lit
 
 
 def test_every_blank_carries_an_empty_season_file() -> None:

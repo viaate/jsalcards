@@ -173,16 +173,20 @@ in `RUNNER_TEMP` (`ingest-start.preview.refused`, `.off`), its own 422 hold (one
 per watch, none again for 30 minutes), its own time cap (`INGEST_START_PAGES`, 10 s, inside the
 check's 36 s) and its own notices, and never changes live-ingest's or the chances watch's state
 or the script's exit status. The log line is `ingest-start: preview: dispatched (HTTP 204)`.
+A live-ingest run that the owner's timer starts, should it come back, starts one build through
+`workflow_run`, as the watch dispatches nothing beside it (docs/live.md, "If the timer comes
+back"); GitHub fires none for the watch's own runs, so they are not built twice.
 
 - **How often.** One dispatch per live-ingest run the watches start: about 12 an hour, at most
-  15 in any hour. A run takes about 4.7 minutes (3.5 build, 1.2 deploy: runs 46499938773 and
+  15 in any hour (up to about 24 beside the timer). A run takes about 4.7 minutes (3.5 build, 1.2 deploy: runs 46499938773 and
   46509347155), so runs follow each other about every 5 minutes.
 - **Never a pile.** `preview.yml`'s concurrency group (`pages`, `cancel-in-progress: false`)
   keeps one run going and one waiting; a newer dispatch replaces the waiting one, which GitHub
   cancels before it starts (it built nothing and deployed nothing). A running deploy is never
   cancelled. A push's run and a dispatch's share the group, and each builds the branch's head.
 - **Default branch only.** `workflow_dispatch` takes `ref` alone (its one input,
-  `date_past_mismatch`, stays false), and the build job runs only on the default branch.
+  `date_past_mismatch`, stays false), and the build job runs only on the default branch, and not
+  for another branch's live-ingest run.
 - **GitHub's limits.** "GitHub Pages sites have a soft limit of 10 builds per hour. This limit
   does not apply if you build and publish your site with a custom GitHub Actions workflow"
   ([GitHub Pages limits](https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits),

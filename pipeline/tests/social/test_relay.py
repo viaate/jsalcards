@@ -130,6 +130,25 @@ def test_a_storm_renders_story_and_card_travel_and_are_size_checked(tmp_path: Pa
     lines = []
     digest = relay.send(folder, lines.append, None)
     assert "story.json" not in relay.receive("\n".join(lines), digest, tmp_path / "out2")
+    # Never without a word: the log says which file stayed behind and why.
+    assert [line for line in lines if not line.startswith(relay.MARK)] == [
+        "::warning::social: story.json is not handed over: 65,537 bytes, and the most is 65,536"
+    ]
+
+
+def test_a_picture_note_over_its_size_is_said_and_never_a_bundle_on_its_own(
+    tmp_path: Path,
+) -> None:
+    """A bundle without what its cards were made over is no hand-over: nothing would post, on a
+    green step."""
+    made = folder(tmp_path)
+    (made / "picture.json").write_text("x" * (64 * 1024 + 1))
+    lines: list[str] = []
+    with pytest.raises(RelayError, match=r"no picture\.json"):
+        send(made, lines.append, None)
+    assert lines == [
+        "::warning::social: picture.json is not handed over: 65,537 bytes, and the most is 65,536"
+    ]
 
 
 def test_a_chance_renders_three_stories_and_cards_travel_without_a_picture_note(

@@ -304,7 +304,9 @@ def chance_pushes(
 ) -> list[Push]:
     """The chance and night-before pushes due now, for tomorrow in each school's zone.
     ``outlooks`` is by school id (a school the file gives no chance gets none);
-    ``with_status`` lists the school-days the closings file already shows a status for."""
+    ``with_status`` lists the school-days the closings file already shows a status for. One the
+    account was told a status of gets no chance either, whether or not its row is still in the
+    file: nothing took the status back until an open statement lifted it."""
     pushes: list[Push] = []
     for account in accounts:
         settings = account.settings
@@ -317,9 +319,13 @@ def chance_pushes(
             local = _local(now, outlook.zone)
             tomorrow = local.date() + timedelta(days=1)
             percent = outlook.percent.get(tomorrow)
+            told, _ = parse_status(
+                sent.get(SentKey(account.user_id, school.id, "status", tomorrow))
+            )
             if (
                 percent is None
                 or (school.id, tomorrow) in with_status
+                or told not in {None, LIFTED}
                 or settings.quiet_at(local.time())
             ):
                 continue
