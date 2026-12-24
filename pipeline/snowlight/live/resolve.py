@@ -79,7 +79,9 @@ spec 7.4):
    unknown time up to ``hi`` (:mod:`snowlight.live.merge`). The resolver counts such rows as
    ``weekday_dated`` and ``date_dated``, and by the reason they were held
    (``self_dated:unknown_start``); the ``cold`` alert still counts them in its
-   ``unknown_start``, as before the rule.
+   ``unknown_start``, as before the rule. A successor held because it may be the posting it
+   replaced (``REWORDED``, ``INTERVAL_TOO_LONG``) is dated the same way when its words state the
+   date of every day they claim (:meth:`Resolver._dated_by_its_words`), never by a weekday.
    **A row that says its own day** (:data:`~snowlight.live.provenance.BOARD_ROW_DATES`) needs
    none of this: whenever it went up, it is for the day in its own field. Held for its posting
    time, whatever the reason, it is read once at ``hi``, lights only when its words give that
@@ -150,7 +152,10 @@ re-worded on Tuesday to "Closed tomorrow"), and its reading depends on which: it
 left undated (``REWORDED``, :meth:`~snowlight.live.ledger.Ledger.reword`), so it
 lights nothing under this or any later version and only darkens. The same holds when
 the predecessor has no readable derivation under the current version to compare
-with.
+with. The one exception: words that state the date of every day they claim ("Closed
+Wednesday" re-worded after a quiet week to "Closed 1/4") are that date's whichever posting
+they are, so they light it, as words posted at an unknown time
+(:meth:`Resolver._dated_by_its_words`).
 
 **The last word.** A row that is gone is **superseded** (:attr:`RowResult.superseded`) while
 its listing is present under another key, and after the listing has left the list too when
@@ -244,6 +249,7 @@ from snowlight.live.weekdays import (
     named_weekdays,
     names_date,
     post_ages,
+    slashed,
     stamp_dates,
     states_a_date,
     weekdays_in,
@@ -295,8 +301,12 @@ WEEKDAY_HELD: Final = frozenset({Withheld.UNKNOWN_START})
 it is dated by the weekday or date its status words name, when that is today or an
 evening's tomorrow. ``CHURN`` is not one: a read that re-keyed the list may re-key last
 week's rows or re-serve an old copy of the page, and nothing bounds when such a row went up
-(WD-R3-B1). ``INTERVAL_TOO_LONG`` is not one either: its ``lo`` is known (a successor dated
-from its predecessor's posting, R4C-B1), and it stays held."""
+(WD-R3-B1). ``REWORDED`` and ``INTERVAL_TOO_LONG`` are not either: such a row may be the
+posting it replaced, days old, so a weekday in it stays held (:data:`DATE_HELD`)."""
+DATE_HELD: Final = frozenset({Withheld.REWORDED, Withheld.INTERVAL_TOO_LONG})
+"""The reasons a successor is held because it may be the posting it replaced, for which the
+dates its status words state still date it (:meth:`Resolver._dated_by_its_words`): "Closed
+1/4" is the same day whichever posting it is."""
 SELF_DATED_BY: Final = frozenset({"weekday", "date"})
 """What a self-dated row is dated by (:attr:`Derived.dated_by`)."""
 POSTED_WINDOW: Final = timedelta(days=7)
@@ -1224,7 +1234,7 @@ class Resolver:
             counts[f"withheld:{derived.withheld}" if derived.withheld else "kept"] += 1
             if derived.dated_by:
                 counts[f"{derived.dated_by}_dated"] += 1
-                counts[f"self_dated:{_unknown_start(entry.start)}"] += 1
+                counts[f"self_dated:{_undated_for(entry)}"] += 1
             for reason, number in derived.target_drops.items():
                 counts[f"target:{reason}"] += number
             results.append(
@@ -1370,7 +1380,8 @@ class Resolver:
         a dissent: a change no re-render makes). Otherwise it is left undated
         (``REWORDED``): "Closed" re-worded on Tuesday to "Closed tomorrow" reads Wednesday
         if posted Tuesday and Tuesday if it re-renders Monday's posting, and nothing tells
-        which, so it lights neither.
+        which, so it lights neither. Words that state the date of every day they claim ("Closed
+        1/4") are that date's either way (:meth:`_dated_by_its_words`).
         """
         pred_key = entry.pred
         pred = None if pred_key is None else self.ledger.row(pred_key)
@@ -1740,7 +1751,8 @@ class Resolver:
             lights = read.withheld is None and bool(read.claims) and read.dissent is None
             return replace(read, announced_at=None, dated_by="date") if lights else None
         if reason not in WEEKDAY_HELD or entry.earliest is None:
-            return None
+            by_date = reason in DATE_HELD
+            return self._dated_by_its_words(station, seen, entry, base, zones) if by_date else None
         names: Callable[[date], bool]
         if states_a_date(seen.text, seen.name):
             dated_by, names = "date", lambda day: names_date(seen.text, day, seen.name)
@@ -1774,6 +1786,48 @@ class Resolver:
         ):
             return None
         return replace(read, announced_at=None, dated_by=dated_by)
+
+    def _dated_by_its_words(
+        self,
+        station: Station,
+        seen: SeenRow,
+        entry: LedgerRow,
+        base: Derived,
+        zones: Sequence[str],
+    ) -> Derived | None:
+        """A successor that may be the posting it replaced, dated by the dates its status words
+        state, or ``None`` when it is not: it then stays held.
+
+        Its words are read once, at its first sighting, and every day they claim must be one
+        they state as a date (:func:`~snowlight.live.weekdays.names_date`, never a weekday
+        alone) that its own dates allow (:func:`_posted_before`). Read at the earliest they can
+        have been on the list they must give the same, or days too far off for that time
+        (``OUT_OF_WINDOW``): words that also say "today" then claim another day, and hold. When
+        it was posted stays unknown (:attr:`Derived.dated_by`), so a word another source posted
+        since the row it replaced still darkens it."""
+        if entry.earliest is None:
+            return None
+        read, first = (
+            self._read(
+                station, entry, seen=seen, base=base, zones=zones, times=[moment], stamped=False
+            )
+            for moment in (entry.hi, entry.earliest)
+        )
+        days, words = {claim.day for claim in read.claims}, slashed(seen.text)
+        if (
+            not days
+            or read.withheld is not None
+            or read.opens
+            or read.dissent is not None
+            or not all(
+                names_date(words, day, seen.name)
+                and _posted_before(seen, entry, zones, day, weekday=False)
+                for day in days
+            )
+            or not (first.withheld is Withheld.OUT_OF_WINDOW or _same_reading(first, read))
+        ):
+            return None
+        return replace(read, announced_at=None, dated_by="date")
 
     def _watched(self, earliest: datetime) -> bool:
         """Whether the ledger has watched its sources for :data:`POSTED_WINDOW` before a row's
@@ -2226,6 +2280,11 @@ def _unknown_start(start: Start) -> Withheld:
     return {Start.CHURN: Withheld.CHURN, Start.REWORDED: Withheld.REWORDED}.get(
         start, Withheld.UNKNOWN_START
     )
+
+
+def _undated_for(entry: LedgerRow) -> Withheld:
+    """Why a row with no row stamp near its first sighting cannot be dated by its postings."""
+    return _unknown_start(entry.start) if entry.lo is None else Withheld.INTERVAL_TOO_LONG
 
 
 def _posted_before(

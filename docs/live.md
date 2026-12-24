@@ -1632,9 +1632,15 @@ never lights a day it does not name and never outlasts that day. The resolver co
 `unknown_start`, since their posting time is as unknown as before, so it reads as it did before
 the rule; the cold census still counts them too, since it reads the ledger's dating and not the
 words. A row date that does not exist ("2026-02-30 12:00" in a board's day field) keeps the hold
-and never stops the pass. A board row keeps its board rule (G5), and a row the ledger holds at a
-known posting bound over 36 hours (`interval_too_long`, a re-worded successor dated from its
-predecessor's posting) is not self-dated. A row whose reading carries a note other than
+and never stops the pass. A board row keeps its board rule (G5). A row held because it may be the
+posting it replaced (`reworded`, or `interval_too_long`: a re-worded successor dated from its
+predecessor's posting, over 36 hours before) is never dated by a weekday, but it is by its dates:
+"Closed Wednesday" before a quiet week and "Closed 1/4", "Closed Jan. 4" or "Closed 1-4-27" after
+it lights January 4, because that is the same day whichever posting it is. Every day the words
+claim must be a date they state, under the date rules above, and read at the earliest they can
+have been on the list they must say the same or a day too far off to read then ("Closed today,
+1/4" stays held). Such rows count as `self_dated:reworded` and `self_dated:interval_too_long`,
+which the `cold` alert does not add. A row whose reading carries a note other than
 `undated` and `unread_words` keeps its `note` hold: "Closed Thursday / No Activities" names its
 weekday, but the reader's `activities_cancelled` note holds it, self-dated or not.
 
@@ -1896,6 +1902,7 @@ A station's list mostly holds one line per school or district, and the line's wo
 - **The last word stays the last word.** Once a line has new words, its old words light nothing, also after the line has left the list. So a school that went from "2 Hour Delay" to "Closed" stays closed to the end of its day when the list is emptied at 10 AM, as a school that said "Closed" from the start does. A closing changed to another day, taken back, or changed to words the reader cannot read goes dark at once and does not come back.
 - **New words that repeat the old ones keep the day.** "Closed tomorrow" on Monday evening becomes "Closed today" after midnight. The reader cannot tell when the new words were written, so they light nothing themselves. But read when they first appeared, they give Tuesday the same status and the same length as the old line did, so the old line keeps Tuesday. It keeps only the days that every later wording repeats, and only while those say the same: "Closed tomorrow" read on Tuesday moves the closing to Wednesday, and "3 Hour Delay" does not repeat "2 Hour Delay". Words that state they were posted earlier than that day ("Closed today" with an age of a day, a stamp or a row date of Monday), or that carry a stamp with no day, repeat nothing.
 - **New words count from the last read without them.** They may have been put up at any time since that read, so they are read at each of those times too, and a day they drop at one of them is not kept. "Closed Monday and Tuesday" narrowed at 11:58 PM on Monday to "Closed today" means Monday only, so Tuesday goes dark also when we first read the new words at 12:25 AM. Words that cannot be read at one of those times, or that may have moved the closing to another day, keep nothing. "Closed tomorrow" changed to "Closed today" around midnight keeps its day: nobody closes a school day that is over.
+- **New words that state their date light it.** "Closed Wednesday" before the winter break and "Closed 1/4" after it: the date is January 4 whenever the words were written, so the new line lights that day itself. A weekday alone ("Closed Monday") may be last week's and lights nothing. When the words were written stays unknown, so an "open" or another status that another station posted since the old line still takes the day away.
 
 The old line keeps its own posting time, so an "open", a delay or a closing that another station posts after it still wins when the reader can date those words. Another station's closing or delay whose own words are an undated rewording gives no status, so it does not contest this one or any other; an "open" or a retraction in such words still darkens. It counts as a line that is gone: after an emergency stop is released it does not light again. It shows only the day and the status: the plain details of the old words ("staff report") go, and so does their reason, unless every later wording gives the same reason. The health file's count of statuses lit only by lines that are gone (`held_vanishes`) leaves it out while the station still lists it in new words, and counts it apart under `merge` as `held_reworded`.
 
