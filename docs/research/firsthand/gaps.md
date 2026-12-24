@@ -388,6 +388,16 @@ the names of their 256 schools and 30 districts (NCES 2024-25), none finds anoth
 counties next to them. The six more counties bring 127 schools and all 16 districts found by name; 5 school names of
 the market's four, shared with a school of the six, now match none.
 
+**Youngstown: WFMJ left out.** WFMJ would stand beside `nexstar-wkbn` and `nexstar-wytv`, two sites of one owner. Its
+page (https://www.wfmj.com/weather/school-closings-and-delays/) is an iframe of
+`https://jhansen.bloxcms.com/app/wfmj_weather_images/closings.html`, a file on a BLOX host that is not the station's
+own. At 13:28 UTC the file answered 200 to the pipeline's own client (566 bytes, "No Closings have been reported at this
+time"), in a form the BLOX adapter already reads (`closings-grid`). At 21:14 and, after half an hour with no request, at
+21:46 it answered HTTP 429, and it was not asked again. So WFMJ has no entry: the poller would meet the same refusal. It
+needs no code, only an entry with WKBN's four counties, once the file answers our client steadily. WFMJ's terms (read
+2026-12-24) forbid any use that "Involves a web crawler, robot, spider, or other automated method to retrieve, data
+mine, scrape or otherwise gather information or Content available through the Service".
+
 ## Critics' second round (s4, 2026-10-13 evening)
 
 The second critic panel found the gate still failing (Wyoming short), and three faults in what it counted. Each is
