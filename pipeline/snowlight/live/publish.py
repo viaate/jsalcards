@@ -785,7 +785,7 @@ class AdminPart:
 
     @property
     def digest(self) -> str:
-        rows = sorted(
+        rows = [
             (
                 status.school,
                 status.day.isoformat(),
@@ -796,7 +796,10 @@ class AdminPart:
                 status.key,
             )
             for status in self.statuses
-        )
+        ]
+        # A district's status and its school's own share a school and day, and an "open" has no
+        # code: None sorts before any value, since the two do not compare.
+        rows.sort(key=lambda row: [(value is not None, value) for value in row])
         return hashlib.sha256(json.dumps(rows).encode()).hexdigest()
 
 
