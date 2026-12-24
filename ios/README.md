@@ -987,7 +987,8 @@ spec's section 3; LEAD-RULINGS R17 to R23), and nothing else:
   showing the same whole name as the header.
 - **Words that are the site's:** the details line is the site's sentence ("No buses.
   After-school activities cancelled."); the district line is "<district> · Grades <grades>"
-  when the school has a district and grades, the district alone when it has no grades the
+  when the school has a district and grades (with a no-break space between "Grades" and them, so
+  that a line too long for its room breaks at the dot), the district alone when it has no grades the
   site reads, and the site's own kind line for a private, charter or virtual school; the day
   line is "Tuesday, January 12" (the site's weekday, the app's month table, approved through
   the draft).
@@ -1049,7 +1050,8 @@ stops growing at `xxxLarge`, the system's own cap for its map and bar controls, 
 stays whole on screen (`MySchool/SchoolCallout.swift`); VoiceOver still reads the whole name.
 On the iPhone 17 Pro the capped callout fits its room whole, "Tuesday," stands over the tab bar, and
 Posted's line lies under its glass, where the panel scrolls. At the accessibility sizes the district line has the
-whole width, and the share button a row of its own under the day (`MySchool/SchoolDay.swift`). The xcode-27
+whole width and may break at every space (`ShownText.loose`), and the share button a row of its own under the
+day (`MySchool/SchoolDay.swift`). The xcode-27
 job's Duo tour takes 6 (`duo-closed-<look>-myschool-closed`, `-details` and
 `-closed-under`). From route step 6 the iPhone's tour takes 4 more and the Duo's 5 more, of
 the chance ("The chance (route step 6)" below), and from step 8 6 more on the iPhone, of the

@@ -21,9 +21,10 @@ enum AppFormat {
     }
 
     /// A public school's district and grades: "Synthetic District One · Grades 6–8".
-    /// `grades` is the site's own (`SiteFormat.grades`).
+    /// `grades` is the site's own (`SiteFormat.grades`). The space before them is a no-break one, so a line
+    /// too long for its room breaks at the dot and never leaves "6–8" alone.
     static func districtLine(district: ShownText, grades: ShownText) -> ShownText {
-        return joined([district, AppWords.dot, AppWords.grades, AppWords.space, grades])
+        return joined([district, AppWords.dot, AppWords.grades, ShownText(SiteFormat.noBreakSpace), grades])
     }
 
     /// The counts of the season card: "2 closed · 1 delayed ", or with one count above 0

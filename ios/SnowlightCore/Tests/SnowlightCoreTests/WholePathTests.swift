@@ -173,7 +173,7 @@ final class WholePathTests: XCTestCase {
         try run(world, until: 1_000, name: "Brackenfell Middle")
         XCTAssertEqual(words(world.step.model), WholePathTests.tabs + [
             "Brackenfell Middle", "Closed",
-            "Synthetic District One · Grades 6–8", "Brackenfell Middle",
+            "Synthetic District One · Grades\u{00A0}6–8", "Brackenfell Middle",
             "Closed", "Tuesday, January 12", "Posted 5:46\u{00A0}AM", "Closed today",
             "22", "%", "Chance of no school Wednesday", "31% chance of a late start instead", "22%", "Wednesday", "Chance of no school",
             "This school year", "2 closed · 1 delayed ", "since Oct 27",
