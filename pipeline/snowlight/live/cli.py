@@ -97,7 +97,7 @@ from snowlight.live.edition import (
 )
 from snowlight.live.guards import Refusal, Rules
 from snowlight.live.health import ListHealth, polled_lists
-from snowlight.live.ingest import Ingest, SourceRead
+from snowlight.live.ingest import Ingest, SourceRead, county_alerted
 from snowlight.live.merge import AdminStatus, with_overrides
 from snowlight.live.morning import READ_BAND, MorningDay, MorningLog
 from snowlight.live.overrides import (
@@ -600,6 +600,7 @@ def build_parts(  # pragma: no cover - loads the directory, the matcher and the 
         due=due_sources(registry),
         morning=MorningLog(args.state / "morning"),
         boosted=reads.cadence.boosted,
+        alerted=county_alerted(directory, lambda: reads.cadence.alerted),
         overrides=reader_overrides(env, client, publisher, lambda: local_schools(args.site_data)),
         rules=LIVE_MERGE_RULES,
     )

@@ -165,6 +165,15 @@ def _never(_school: int) -> bool:
     return False
 
 
+def county_alerted(
+    directory: LiveDirectory, alerted: Callable[[], frozenset[str]]
+) -> Callable[[int], bool]:
+    """Whether a school (by index) is in a county of ``alerted``, which is asked at each call:
+    the cadence makes a new set each pass. A school with no known county is not."""
+    county = {school.index: school.record.county_fips for school in directory.schools.values()}
+    return lambda school: county.get(school) in alerted()
+
+
 def _boosted(_station: Station, _now: datetime) -> bool:
     return True
 

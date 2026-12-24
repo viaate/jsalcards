@@ -2376,7 +2376,7 @@ The ingest reacts within one 60 s check of a deploy going live. The host's cache
 | `clock_ahead` | The box's clock is more than 60 s ahead of the host's. | Fix the clock (NTP). |
 | `oversize` | The file is over 400 KB gzipped. | A breaker or a bad match is likely: look at `health.json` `published`. |
 | `invalid` | The file does not validate. For example: a school index outside the directory, two rows for one school and day, or an open statement dated after the file. | A bug: keep the map as it is and report it. |
-| `spike_hold` | More than 2,000 new school-days at once with few alerts. Held once, then published if the next pass shows the same. | Check a few new rows by hand. `live blank` if they are wrong. |
+| `spike_hold` | More than 2,000 new school-days at once with few alerts. Few: under half of the new schools are in a county under an alert (a school with no known county counts as not). Held once, then published if the next pass still shows at least 95% of the held ones (those the admin lit meanwhile left out). A pass refused for another reason, such as `health`, keeps the held ones waiting. | Check a few new rows by hand. `live blank` if they are wrong. |
 
 The pass report sets `alert` (S8-E opens an issue for it) when:
 

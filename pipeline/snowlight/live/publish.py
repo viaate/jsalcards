@@ -16,7 +16,7 @@ for the prediction model, owner decision Q8), and runs the publish gate (G12,
   400 KB gzipped;
 * **e** the spike hold: a rise of more than 2,000 lit school-days, with fewer than
   half of the newly lit schools under an alert, holds one pass and publishes on
-  the next only if those rows are still there.
+  the next only if nearly all of those rows (:data:`SPIKE_STILL`) are still there.
 
 Only when every check passes are the files uploaded: when what they show changed,
 or as a heartbeat on every pass that starts at least :data:`HEARTBEAT` less
@@ -156,6 +156,9 @@ REHEARSE: Final = "v1-rehearse"
 """The switch drill's prefix (E8, ``live rehearse``): never a mode's, never read by anything."""
 WRITABLE: Final = (*PREFIXES, REHEARSE)
 REFUSALS_TO_ALERT: Final = 2
+SPIKE_STILL: Final = 0.95
+"""A held spike publishes when at least this share of its rows is still there: in a storm a few
+of thousands change on almost every pass."""
 CLOCK_SLACK: Final = timedelta(seconds=60)
 REDACTED: Final = "redacted"
 """Withheld: a status the hold darkened, lit again after the release only by rows that
@@ -635,6 +638,21 @@ def rate_limited(error: PublishError) -> HostRefusal | None:
     return None
 
 
+def _still_there(
+    held: frozenset[tuple[int, str]] | None,
+    lit: frozenset[tuple[int, str]],
+    new_rows: frozenset[tuple[int, str]],
+) -> SpikeState | None:
+    """What :func:`~snowlight.live.guards.spike_hold` looks for again: the held rows the admin's
+    statuses have not lit meanwhile (``None`` when none is left), less the gone ones when they
+    are few (:data:`SPIKE_STILL`). It lives here because a change to ``guards.py`` makes the
+    next run refuse its carry (``live_version``)."""
+    if not held or not (waiting := held - lit):
+        return None
+    still = waiting & new_rows
+    return SpikeState(still if len(still) >= SPIKE_STILL * len(waiting) else waiting)
+
+
 @dataclass(frozen=True, slots=True)
 class _GateMemory:
     """What the gate keeps between passes (the spike hold, the last healthy share and the
@@ -957,7 +975,7 @@ class LivePublisher:
             lit_now=len(lit_now),
             new_rows=new_rows,
             alert_share=alert_share,
-            pending=None if memory.spike is None else SpikeState(memory.spike),
+            pending=_still_there(memory.spike, memory.lit, new_rows),
         )
         refusals = gate_refusals(
             GateInput(
@@ -973,7 +991,8 @@ class LivePublisher:
             )
         )
         memory.previous_healthy_share = healthy_share
-        memory.spike = None if pending is None else pending.rows
+        # A pass refused for another reason published nothing: the held rows still wait.
+        memory.spike = pending.rows if pending else before.spike if refusals else None
         counts = {
             "closings": len(merged.closings),
             "opens": len(merged.opens),
@@ -1111,6 +1130,7 @@ class LivePublisher:
         if refusals:
             return self._refuse(tuple(refusal.value for refusal in refusals), _whole(now), {})
         LOG.warning("gate refused (%s): publishing the admin's statuses alone", ", ".join(codes))
+        spike = self.memory.spike
         counts = {"closings": len(merged.closings), "opens": len(merged.opens), "gzip": gzip_bytes}
         digest = f"{self.prefix}:{content_digest(stamp, merged.closings, opens.opens)}"
         shown = {
@@ -1133,6 +1153,8 @@ class LivePublisher:
         if report.retry_at is not None:
             return report  # the host refused: nothing was written (the gate as it was)
         self.memory.refused_streak += 1  # the lists stay refused: the alert still counts
+        if report.exit is Exit.OK:
+            self.memory.spike = spike  # the held rows still wait for their one more pass
         self.memory.save(self.memory_path)
         return replace(
             report,
