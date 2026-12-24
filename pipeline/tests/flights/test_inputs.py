@@ -722,13 +722,22 @@ def test_alerts_in_effect_reach_their_airports() -> None:
                 "2026-11-22T13:00:00-05:00",
                 "Test",
             ),
+            _alert(
+                "Lake Effect Snow Warning",
+                "GAZ002",
+                "2026-11-21T12:00:00-05:00",
+                "2026-11-22T13:00:00-05:00",
+            ),
         ],
     }
     updated, found = inputs.read_alerts(
-        json.dumps(doc).encode(), {"AAA": ("MOZ001", "MOC001"), "BBB": ("GAZ001", "")}, NOW
+        json.dumps(doc).encode(),
+        {"AAA": ("MOZ001", "MOC001"), "BBB": ("GAZ001", ""), "CCC": ("GAZ002", "")},
+        NOW,
     )
     assert updated == datetime(2026, 11, 21, 22, 24, 35, tzinfo=UTC)
-    assert found == {"AAA": [FlightsAlert.WINTER_STORM]}
+    # A lake effect snow warning is a winter storm at the airport too.
+    assert found == {"AAA": [FlightsAlert.WINTER_STORM], "CCC": [FlightsAlert.WINTER_STORM]}
 
 
 @pytest.mark.parametrize("data", [b"{", b"{}", b'{"features": [], "updated": "x"}'])

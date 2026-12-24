@@ -825,6 +825,7 @@ def read_faa(data: bytes, now: datetime) -> tuple[datetime, list[Program]]:  # n
 
 ALERT_EVENTS: Final[dict[str, FlightsAlert]] = {
     "Winter Storm Warning": FlightsAlert.WINTER_STORM,
+    "Lake Effect Snow Warning": FlightsAlert.WINTER_STORM,
     "Blizzard Warning": FlightsAlert.BLIZZARD,
     "Ice Storm Warning": FlightsAlert.ICE_STORM,
     "Winter Weather Advisory": FlightsAlert.WINTER_WEATHER,
