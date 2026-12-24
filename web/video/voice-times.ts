@@ -24,6 +24,9 @@ export interface Stretch {
   readonly to: number;
 }
 
+/** Letters may overlap by this many seconds: the times are measured by a machine. */
+const ROUGH = 0.1;
+
 /** The letters' times in an answer of ElevenLabs, checked. Throws when they are not there. */
 export function readLetters(value: unknown): Letters {
   const {
@@ -45,7 +48,7 @@ export function readLetters(value: unknown): Letters {
     throw new Error('the times of the letters do not read');
   }
   starts.forEach((start, i) => {
-    if ((ends[i] ?? 0) < start || start < (starts[i - 1] ?? 0)) {
+    if ((ends[i] ?? 0) < start - ROUGH || start < (starts[i - 1] ?? 0) - ROUGH) {
       throw new Error('the times of the letters run backwards');
     }
   });

@@ -4,7 +4,7 @@
  * the video draws (story.ts), so what is said is what is seen.
  */
 import type { Half } from './script-read.ts';
-import { CLOSED, LATE } from './record.ts';
+import { LATE } from './record.ts';
 import type { Change, Shown } from './record.ts';
 
 /** Where a school is, in the words a story can use. */
@@ -113,5 +113,3 @@ export function passedAt(
   const step = run.find((each) => each.count >= count);
   return step === undefined ? null : Math.ceil(step.minute);
 }
-
-export const KINDS = [CLOSED, LATE] as const;

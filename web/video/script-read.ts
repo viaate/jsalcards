@@ -347,8 +347,9 @@ export function claimsOf(text: string, places: readonly PlaceName[]): Claim[] {
       return i + 1;
     }
 
-    // Numbers: a clock time, a stretch of time, or a count of schools.
-    const how = BEFORE_CLOCK[word(i - 1)];
+    // Numbers: a clock time, a stretch of time, or a count of schools. "Not even five" is before it.
+    const notYet = word(i - 1) === 'even' && word(i - 2) === 'not';
+    const how = notYet ? 'before' : BEFORE_CLOCK[word(i - 1)];
     const past = here.word === 'half' || here.word === 'quarter';
     if (past && ['past', 'to'].includes(word(i + 1))) {
       const hour = numberAt(tokens, i + 2);

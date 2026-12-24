@@ -128,6 +128,23 @@ function firstOther(text: string, said: string): string {
   return said.slice(Math.max(0, i - 15), i + 15);
 }
 
+/**
+ * The list of what was made gives for each letter how long it is, under the name of when it ends
+ * (seen on Dec 24, 2026, for this model): the ends worked out, as an answer has them.
+ */
+function endsOf(times: Record<string, unknown>): Record<string, unknown> {
+  const whole = (value: unknown): unknown => {
+    const row = recordOf(value);
+    const { character_start_times_seconds: starts, character_end_times_seconds: ends } = row;
+    if (!Array.isArray(starts) || !Array.isArray(ends)) return value;
+    const [last, over] = [Number(starts.at(-1)), Number(ends.at(-1))];
+    if (starts.length < 2 || over >= last) return value;
+    const added = ends.map((long, i) => Number(starts[i]) + Number(long));
+    return { ...row, character_end_times_seconds: added };
+  };
+  return Object.fromEntries(Object.entries(times).map(([name, value]) => [name, whole(value)]));
+}
+
 /** The voice of `text` already in `folder`, or null. */
 export function keptVoice(text: string, folder: string): Spoken | null {
   const files = filesOf(text, folder);
@@ -188,8 +205,8 @@ export async function speak(
     const body = await response.text().catch(() => '');
     const { detail } = recordOf(parse(body));
     const { message, status } = recordOf(detail);
-    const words = typeof detail === 'string' ? detail : (message ?? status ?? '');
-    return clean(`${String(response.status)} ${typeof words === 'string' ? words : ''}`.trim());
+    const words = [detail, status, message].filter((each) => typeof each === 'string');
+    return clean([String(response.status), ...words].join(', '));
   };
   const refusal = async (response: Response): Promise<Refused> => {
     const words = await why(response);
@@ -264,13 +281,24 @@ export async function speak(
 
   /** The same words said before, from ElevenLabs' own list: they are paid for. */
   const saidBefore = async (id: string): Promise<unknown> => {
-    const list = await getJson(`/v1/history?page_size=100&voice_id=${encodeURIComponent(id)}`);
+    const list = await getJson('/v1/history?page_size=100');
     const items = (Array.isArray(list.history) ? (list.history as unknown[]) : []).map(recordOf);
-    const item = items.find((each) => each.text === text && each.model_id === MODEL);
+    // This model's words are in the list's "dialogue", an older one's beside it. Newest first.
+    const item = items.find((each) => {
+      const { dialogue } = each;
+      const [part, more] = Array.isArray(dialogue) ? (dialogue as unknown[]).map(recordOf) : [each];
+      return (
+        more === undefined &&
+        part?.text === text &&
+        part.voice_id === id &&
+        each.model_id === MODEL &&
+        each.output_format === FORMAT
+      );
+    });
     if (typeof item?.history_item_id !== 'string') return undefined;
     const path = `/v1/history/${encodeURIComponent(item.history_item_id)}`;
     const whole = await getJson(path);
-    const times = recordOf(whole.alignments ?? item.alignments);
+    const times = endsOf(recordOf(whole.alignments ?? item.alignments));
     if (![times.alignment, times.normalized_alignment].some(isThere)) return undefined;
     const sound = await get(`${path}/audio`, async (response) =>
       Buffer.from(await response.arrayBuffer()),

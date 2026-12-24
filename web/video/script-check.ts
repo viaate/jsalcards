@@ -41,9 +41,9 @@ export interface Placed extends Span {
 
 /** ElevenLabs is paid by the letter, and a reel is 14 to 19 seconds long. */
 export const LETTERS = [200, 330] as const;
-/** What Jessica says in a second, from three takes of 273 to 276 letters: 14.2 to 14.6. */
-const LETTERS_A_SECOND = 14.4;
-const SECONDS = [13.5, 20] as const;
+/** What Jessica says in a second: 14.1 to 14.6 in four takes of 273 to 287 letters. */
+const LETTERS_A_SECOND = 14.2;
+const SECONDS = [13.5, 19.5] as const;
 
 /** "Barely anything" is at most this share of all the lights. */
 const HARDLY = 0.02;
@@ -120,6 +120,15 @@ export function placeMoments({
   });
 }
 
+/** How far the picture's clock may be from the hour she says, in minutes. */
+const AROUND_CLOCK = {
+  at: [-10, 10],
+  around: [-20, 20],
+  by: [-30, 5],
+  after: [0, 45],
+  before: [-45, 0],
+} as const;
+
 /** What no story says, and why. */
 const NEVER: readonly (readonly [RegExp, string])[] = [
   [
@@ -171,16 +180,21 @@ export interface Checked {
   readonly placed: readonly Placed[];
   /** The counts the text says, for the picture to be held to once the voice is there. */
   readonly counts: readonly Said[];
+  /** And the clock times it says: the minutes the picture may show then. */
+  readonly times: readonly SaidTime[];
 }
 
-/** A count the text says: what of, and between which numbers it is true. */
-export interface Said extends Span {
+/** Something the text says, true from `low` to `high`, both included. */
+export interface SaidTime extends Span {
   readonly words: string;
-  readonly kind: Kind;
-  readonly part: Part;
-  /** It is true from `low` to `high`, both included. */
   readonly low: number;
   readonly high: number;
+}
+
+/** A count the text says, and what of. */
+export interface Said extends SaidTime {
+  readonly kind: Kind;
+  readonly part: Part;
 }
 
 export const totalOf = ({ closed, late }: Count, kind: Kind): number =>
@@ -228,7 +242,7 @@ export function checkScript(
     wrong.push(
       /\d/.test(odd)
         ? 'numbers are written as words, so she says them as they are meant'
-        : `"${odd}" makes her pause or stumble: only letters and . , ! ? ' - are used`,
+        : `"${odd}" makes her pause or stumble: only words and . , ! ? ' - are used`,
     );
   }
   if (/-{2}|\.{2}|\s-|-\s/.test(text)) wrong.push('two dots or a loose dash make her pause');
@@ -289,6 +303,7 @@ export function checkScript(
   // What the text says, each against the record at its moment.
   const claims = claimsOf(text, names);
   const counts: Said[] = [];
+  const times: SaidTime[] = [];
   const partOf = (claim: Claim): Part | null => {
     if (claim.is !== 'place') return null;
     const part = parts.get(claim.place.key);
@@ -316,19 +331,15 @@ export function checkScript(
     const at = clockText(minute);
     switch (claim.is) {
       case 'clock': {
-        const range = {
-          at: [-10, 10],
-          around: [-20, 20],
-          by: [-30, 5],
-          after: [0, 45],
-          before: [-45, 0],
-        };
-        const [low = 0, high = 0] = range[claim.how];
-        const said = [claim.minute, claim.minute - HALF_DAY, claim.minute + HALF_DAY].filter(
-          (_, i) => claim.half === null || i === (claim.half === 'am' ? 0 : 1),
-        );
-        if (!said.some((each) => minute - each >= low && minute - each <= high)) {
+        const [low, high] = AROUND_CLOCK[claim.how];
+        const said = [claim.minute, claim.minute - HALF_DAY, claim.minute + HALF_DAY]
+          .filter((_, i) => claim.half === null || i === (claim.half === 'am' ? 0 : 1))
+          .find((each) => minute - each >= low && minute - each <= high);
+        if (said === undefined) {
           wrong.push(`${quote(claim)}, and the picture's clock is at ${at}`);
+        } else {
+          const { from, to } = claim;
+          times.push({ from, to, words: quote(claim), low: said + low, high: said + high });
         }
         break;
       }
@@ -489,7 +500,7 @@ export function checkScript(
   if (tokensOf(text).length > 0 && placed.length > 0 && placed.at(-1)?.minute === scene.end) {
     look.push('the last moment is the end of the story, so the clock stands still from there on');
   }
-  return { wrong, look, placed, counts };
+  return { wrong, look, placed, counts, times };
 }
 
 const isWhole = (part: Part | null, { states }: Scene): boolean =>

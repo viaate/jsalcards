@@ -14,7 +14,7 @@ import type { Cut, Gap, Letters, Pair } from './voice-times.ts';
 import { clockText, numberText } from './words.ts';
 
 /** A reel is about 14 to 19 seconds: a voice this far off it is told. */
-const SECONDS = [13, 20.5] as const;
+const SECONDS = [13, 20] as const;
 
 export interface VoicePlan {
   readonly cut: Cut;
@@ -30,7 +30,7 @@ export interface VoicePlan {
 }
 
 export function voicePlan(
-  { placed, counts }: Pick<Checked, 'placed' | 'counts'>,
+  { placed, counts, times }: Pick<Checked, 'placed' | 'counts' | 'times'>,
   scene: Scene,
   letters: Letters,
   heard: Heard,
@@ -80,6 +80,16 @@ export function voicePlan(
       wrong.push(`the picture shows only ${numberText(first ?? 0)} when she says ${said}`);
     } else if ((last ?? 0) > high) {
       look.push(`the picture is at ${numberText(last ?? 0)} before she has said ${said}`);
+    }
+  }
+  for (const { words: said, low, high, ...span } of times) {
+    const { from, to } = heardAt(letters, span, cut);
+    const [first, last] = [minuteAt(pairs, from), minuteAt(pairs, to)];
+    if (first < low || last > high) {
+      look.push(
+        `the picture's clock runs from ${clockText(first)} to ${clockText(last)} as she says ` +
+          `${said}: give the words a "from" and an "at" of their own`,
+      );
     }
   }
   return { cut, pairs, gaps, lines, wrong, look };

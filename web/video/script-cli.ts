@@ -20,12 +20,13 @@ import type { Checked, Script } from './script-check.ts';
 import { readScene } from './script-day.ts';
 import type { ToldScene } from './script-day.ts';
 import { factsOf } from './script-facts.ts';
+import { outside, throughProxy } from './voice-net.ts';
 import { voicePlan } from './voice-plan.ts';
 import type { VoicePlan } from './voice-plan.ts';
 import { heardIn, loudness, readSound } from './voice-sound.ts';
 import { readLetters } from './voice-times.ts';
 import { keepVoice, speak } from './voice.ts';
-import type { Outside, Spoken } from './voice.ts';
+import type { Spoken } from './voice.ts';
 import { clockText, numberText } from './words.ts';
 
 /** What is said of a day whose record is not whole yet. */
@@ -33,13 +34,6 @@ const CHANGES = 'can still change: check the script again after 6:30 PM ET that 
 
 const say = (line: string): void => {
   process.stdout.write(`${line}\n`);
-};
-
-const outside: Outside = {
-  fetch,
-  key: process.env.ELEVENLABS_API_KEY,
-  wait: (ms) => new Promise((done) => setTimeout(done, ms)),
-  now: Date.now,
 };
 
 /** Says what is wrong and what to look at; whether nothing is wrong. */
@@ -123,6 +117,7 @@ async function main(): Promise<void> {
   tellOf(plan);
 }
 
+throughProxy();
 try {
   await main();
 } catch (error) {

@@ -125,7 +125,7 @@ export function factsOf(scene: Scene): string[] {
     '',
     'HOW IT STARTS',
   );
-  const early = lights.filter(({ minute }) => minute <= start + 1);
+  const early = lights.filter(({ minute }) => minute <= Math.ceil(start));
   lines.push(
     `${clock(Math.ceil(start))}  the first: ${both(Math.ceil(start))} (${inOrder(early)})${sideOf(early)}`,
   );
