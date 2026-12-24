@@ -26,7 +26,8 @@ forecast in it, first comes in at midnight Los Angeles time, 3 AM Eastern: insid
 the default quiet hours, so a phone that keeps them hears of it no sooner than 5
 AM. One that turned them off can be told at any hour.) An evening check is sent
 only in the three hours after its time. A school-day that already shows a
-status gets no chance notification.
+status gets no chance notification, nor does one whose status the account was
+told, also once its row is off the map, until **Open today** lifts it.
 
 A status is lifted only where the school has said it is open that day (an open
 statement in `opens.json`, or the admin's **Open**): the person hears "Open
