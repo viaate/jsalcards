@@ -75,15 +75,17 @@ jobs:
       - run: npm run check
       - run: npm test
 
-  # The end-to-end suite runs in four jobs side by side, so each stays well
-  # inside the job's time limit as the suite grows. Nearly all of its time is
-  # in the desktop project (most phone tests skip themselves), so the desktop
-  # tests are split in three and the phone tests run on their own.
-  # Playwright splits a shard by its count of tests, and a file or describe in mode 'default'
-  # or 'serial' runs whole on one worker, so a long one sets its shard's time on its own.
-  # A desktop third's tests take 10 to 14 minutes on a typical runner and up to about 17 on
-  # the slowest seen, and the setup 1 minute, or 12 on the day Ubuntu's package mirror was slow;
-  # the limit leaves room for both at once. Each test keeps its own limit.
+  # The end-to-end suite runs in five jobs side by side: the desktop tests in four, by their files,
+  # and the phone tests on their own (most phone tests skip themselves). The files are split by the
+  # time they take, not by their count: the first two parts share theirs by halves, and the last is
+  # every file the others leave, so a new spec is always in one. web/tests/ci-e2e.test.ts lists the
+  # parts and holds that every test is in exactly one of them. When a part grows well past the
+  # others, move a file (docs/checks.md says how to see the times).
+  # Three tests run at once on a runner's four CPUs: the browser draws the map without a graphics
+  # card, so a fourth gains little. A file or describe in mode 'default' or 'serial' runs whole on
+  # one worker, so a long one sets its part's time on its own.
+  # The setup took 12 minutes on the day Ubuntu's package mirror was slow; the limit leaves room
+  # for that and a slow runner at once. Each test keeps its own limit.
   e2e:
     name: e2e (${{ matrix.part }})
     runs-on: ubuntu-24.04
@@ -92,12 +94,14 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - part: desktop 1 of 3
-            args: --project=desktop --shard=1/3
-          - part: desktop 2 of 3
-            args: --project=desktop --shard=2/3
-          - part: desktop 3 of 3
-            args: --project=desktop --shard=3/3
+          - part: desktop app 1 of 2
+            args: --project=desktop --shard=1/2 'e2e/(accounts|app|area|shell)[.]'
+          - part: desktop app 2 of 2
+            args: --project=desktop --shard=2/2 'e2e/(accounts|app|area|shell)[.]'
+          - part: desktop flights
+            args: --project=desktop 'e2e/(first-visit|flights|live-origin)[.]'
+          - part: desktop rest
+            args: --project=desktop 'e2e/(?!(accounts|app|area|shell|first-visit|flights|live-origin)[.])'
           - part: phone
             args: --project=phone
     defaults:
@@ -116,7 +120,7 @@ jobs:
 
       - run: npm ci --prefer-offline --no-audit --no-fund
       - run: npx playwright install --with-deps chromium
-      - run: npm run e2e -- ${{ matrix.args }}
+      - run: npm run e2e -- --workers=3 ${{ matrix.args }}
 
       # Traces of the tests that failed, for playwright show-trace.
       - if: failure()

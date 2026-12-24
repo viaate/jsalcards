@@ -130,7 +130,7 @@ def test_npm_jobs_install_from_the_cache(jobs: dict[str, Mapping]) -> None:
 
 
 def test_e2e_jobs_leave_room_for_a_slow_setup(jobs: dict[str, Mapping]) -> None:
-    # A desktop third's tests alone take 10 to 17 minutes.
+    # A part's tests take 6 to 12 minutes, and the setup has taken 12.
     timeout = jobs["e2e"].get("timeout-minutes")
     assert isinstance(timeout, int)
     assert timeout >= 25

@@ -223,7 +223,8 @@ jobs:
           cache-dependency-path: web/package-lock.json
       - if: steps.pages.outcome == 'success'
         working-directory: web
-        run: npm ci
+        # As ci.yml installs: from the npm cache, with no audit, which alone took most of a minute.
+        run: npm ci --prefer-offline --no-audit --no-fund
       - if: steps.pages.outcome == 'success'
         working-directory: web
         run: npm run stage
