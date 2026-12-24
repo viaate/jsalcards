@@ -228,8 +228,9 @@ export function notificationFor(data: unknown, scope: string, icon: string, now:
     options: {
       body: bodyOf(payload, now),
       icon,
-      // One notification per school, day and kind: a newer one replaces it.
+      // One notification per school, day and kind: a newer one replaces it, and rings.
       tag: `${group}-${payload.school}-${payload.day}`,
+      renotify: true,
       data: { url: schoolUrl(scope, payload.school) },
     },
   };
