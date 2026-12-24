@@ -4740,9 +4740,10 @@ part is no use to it.
 - **When they cannot.** Each part is then `{"schema_version":1,"gone":true}`, which the page
   refuses, and it reads the whole file. That is so when the cut fails (`predict: no parts this
   pass`, an entry whose id is not known among the reasons), and when the host does not take a
-  commit this large (a 413, a 422, a 5xx, or a connection lost or timed out): the file goes up at
-  once a second time with the parts gone (`the host did not take the parts`). Neither makes a pass
-  dark. A rate limit or a refused token is never tried again.
+  commit this large (any refusal, since GitHub names no limit nor what it answers past one, or a
+  connection lost or timed out): the file goes up at once a second time with the parts gone (`the
+  host did not take the parts`). Neither makes a pass dark. A rate limit or a refused token (a
+  401) is never tried again.
 - **What they cost.** Measured on the file of Dec 24, 2026 (4.4 MB, 556 kB gzip): 0.3 to 0.5 s to
   cut, 4.6 MB in all (883 kB gzip, 6 to 8 kB a part) and 5.1 MB more in the commit's one request,
   about 0.5 s at 10 MB/s. On a made-up file near the size budget (15.3 MB): about 1 s, and 18.4 MB

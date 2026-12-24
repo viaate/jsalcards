@@ -309,8 +309,7 @@ def lost(cause: Exception) -> Callable[[], Exception]:
 @pytest.mark.parametrize(
     "fault",
     [
-        refused(413),
-        refused(422),
+        *(refused(status) for status in (400, 403, 404, 408, 409, 413, 415, 422, 431)),
         refused(502),
         lost(httpx.WriteTimeout("slow")),
         lost(httpx.ReadTimeout("slow")),
@@ -334,7 +333,6 @@ def test_a_host_that_does_not_take_the_parts_gets_the_file_without_them(
     "fault",
     [
         refused(401),
-        refused(403),
         refused(429, NOW + timedelta(minutes=5)),
         refused(503, NOW + timedelta(minutes=5)),
         lost(httpx.ConnectError("down")),

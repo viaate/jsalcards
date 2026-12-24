@@ -501,15 +501,12 @@ def upload(
 
 
 def _too_much(error: PublishError) -> bool:
-    """Whether a write failed the way one too large for the host does: it refused the request
-    itself (a 413 or 422) or failed on it (a 5xx), or the connection was lost or timed out once
-    it was open. A rate limit, a lost token and a branch that moved are none of these."""
+    """Whether a write failed the way one too large for the host may: it refused the request, with
+    whatever status (GitHub names no size limit for a commit, nor what it answers past one), or
+    the connection was lost or timed out once it was open. A rate limit, a lost token (a 401) and
+    a branch that moved are none of these."""
     if isinstance(error, HostRefusedError):
-        status = error.refusal.status
-        return not error.rate_limited and (
-            status in {httpx.codes.REQUEST_ENTITY_TOO_LARGE, httpx.codes.UNPROCESSABLE_ENTITY}
-            or status >= httpx.codes.INTERNAL_SERVER_ERROR
-        )
+        return not error.rate_limited and error.refusal.status != httpx.codes.UNAUTHORIZED
     cause = error.__cause__
     return isinstance(cause, httpx.TransportError) and not isinstance(
         cause, httpx.ConnectError | httpx.ConnectTimeout
