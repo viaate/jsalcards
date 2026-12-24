@@ -494,7 +494,7 @@ final class CallItTests: XCTestCase {
         // Without a pick, one line says when the next shows.
         let none = callItModel(CallItBook(), night)
         XCTAssertNil(none.question)
-        XCTAssertEqual(none.line?.drawnString, "Your next pick shows up here the day before.")
+        XCTAssertEqual(none.line?.drawnString, "Your next pick shows up here on Tuesday.")
         XCTAssertEqual(none.school?.drawnString, "Synthetic Middle School B")
 
         // Posted: the site gives no chance, so there is no bar.
@@ -578,7 +578,7 @@ final class CallItTests: XCTestCase {
         let waits = try XCTUnwrap(MySchoolInput.decode(try FixtureFile.data("tour/tour-closed.json"), viewerZone: nil))
         XCTAssertEqual(words(callItModel(book.seen(waits), waits)), [
             "My School", "Map", "Call it", "Settings", "Synthetic Middle School B", "Closed", "Call it", "1,340", "1,340 flakes", "2", "Streak 2",
-            "Synthetic Middle School B", "Your next pick shows up here the day before.",
+            "Synthetic Middle School B", "Your next pick shows up here the day before school.",
         ] + rows)
     }
 
@@ -619,7 +619,7 @@ final class CallItTests: XCTestCase {
         XCTAssertNotNil(mySchoolModel(told).chance)
         XCTAssertNil(callItOffer(over))
         XCTAssertNil(callItModel(CallItBook(), over).question)
-        XCTAssertEqual(callItModel(CallItBook(), over).line, AppWords.callItWaits)
+        XCTAssertEqual(callItModel(CallItBook(), over).line, CallItLines.waits(nil))
         XCTAssertNil(mySchoolModel(over).chance)
         XCTAssertNotNil(told.schoolZone)
         XCTAssertEqual(over.schoolZone, told.schoolZone)
