@@ -5,20 +5,22 @@ platform:
   id: blox
   name: TownNews BLOX sites' closings (station pages and the closings application's files)
   operator: 'Several owners on TownNews BLOX: Morgan Murphy Media (KOAM, KXLY), WRCB, Draper Media (Coast
-    TV), Rincon (WRSP, WICS, KHQA; Sinclair partner stations)'
+    TV), Rincon (WRSP, WICS, KHQA; Sinclair partner stations), the University of Missouri (KOMU)'
   adapter: blox
   poll_minutes: 10
   terms:
     automated_access: forbidden
-    summary: Each site has its own BLOX terms page. Coast TV's (https://www.coasttv.com/site/terms.html,
-      read 2026-09-27) prohibits manipulating the service 'by any means, including but not limited to
-      the use of bots, botnets, automated scripts or other automated or electronic means'; the Rincon
-      sites' (WRSP foxillinois.com, WICS newschannel20.com, KHQA khqa.com; Sinclair's template) prohibit
-      accessing the service 'with any mining, scraping, data extraction or other tools'. KOAM's terms
-      answered HTTP 429 (TownNews throttling) and KXLY's and WRCB's were not found. The project owner
-      decided on 2026-09-25 to read the closings lists anyway for this non-commercial project (owner_decision
-      below); the terms stay recorded here. TownNews answers bursts with HTTP 429; the poller paces each
-      host and backs off, and never retries around a refusal.
+    summary: 'Each site has its own BLOX terms page. Coast TV''s (https://www.coasttv.com/site/terms.html,
+      read 2026-09-27) prohibits manipulating the service ''by any means, including but not limited to
+      the use of bots, botnets, automated scripts or other automated or electronic means''; the Rincon
+      sites'' (WRSP foxillinois.com, WICS newschannel20.com, KHQA khqa.com; Sinclair''s template) prohibit
+      accessing the service ''with any mining, scraping, data extraction or other tools''. KOAM''s terms
+      answered HTTP 429 (TownNews throttling) and KXLY''s and WRCB''s were not found. KOMU''s terms (https://www.komu.com/site/terms.html,
+      dated December 5, 2005; read 2026-12-24) say nothing of software: the material may be downloaded
+      for personal use only, and no one may ''modify, publish, transmit, ... create derivative works,
+      or in any way exploit'' it. The project owner decided on 2026-09-25 to read the closings lists anyway
+      for this non-commercial project (owner_decision below); the terms stay recorded here. TownNews answers
+      bursts with HTTP 429; the poller paces each host and backs off, and never retries around a refusal.'
     evidence:
     - url: https://www.coasttv.com/site/terms.html
       read_at: '2026-09-27T06:25:41Z'
@@ -43,6 +45,13 @@ platform:
       sha256: c78e56fcb0a30d723f27f936ae4e26c6417fc4bc52ba561387b3ab0ded8d7ff0
       excerpt:
       - Access the Service with any mining, scraping, data extraction or other tools;
+    - url: https://www.komu.com/site/terms.html
+      read_at: '2026-12-24T20:53:36Z'
+      sha256: e2d6f9547fc2b3549d683a7338c4ff68aeab621865d91bbf28026ee741c27342
+      excerpt:
+      - User may not modify, publish, transmit, participate in the transfer or sale, create derivative
+        works, or in any way exploit, any of the content, in whole or in part. User may download copyrighted
+        material for User's personal use only.
     permission: null
     owner_decision:
       decided_by: the project owner (Snowlight)
@@ -63,11 +72,12 @@ platform:
         file is requested (no crawling), requests are paced per host (any Crawl-delay is a floor) with
         conditional requests and backoff on 429 and 5xx answers, and a station that blocks the project
         (a 403, or a bot challenge) is not worked around.'
-  notes: 'Stations on TownNews BLOX sites whose closings the first-hand check of 2026-09-26 found: KOAM
-    and KXLY load a closings XML file by script, WRCB frames the closings application''s HTML export,
-    Coast TV writes each closing as an article card, and the Rincon/Sinclair partner stations WRSP, WICS
-    and KHQA write rows into hidden weather-closings tables. The live poller reads the list file where
-    the page names one, else the page.'
+  notes: 'Stations on TownNews BLOX sites whose closings the first-hand check of 2026-09-26 found, and
+    those added on 2026-12-24 as second lists of markets that rested on one: KOAM, KXLY and KOMU load
+    a closings XML file by script, WRCB frames the closings application''s HTML export, Coast TV writes
+    each closing as an article card, and the Rincon/Sinclair partner stations WRSP, WICS and KHQA write
+    rows into hidden weather-closings tables. The live poller reads the list file where the page names
+    one, else the page.'
   shared_paths: []
 stations:
 - id: blox-koam
@@ -642,3 +652,116 @@ stations:
     - webzio-extended
     - youbot
     sha256: 9f547e73ab0b8ac1d75b19427d1a55714d4243d2856b054da889a440c3b7452c
+- id: blox-komu
+  platform: blox
+  call_sign: KOMU
+  name: KOMU 8 (komu.com)
+  market: Columbia - Jefferson City, MO
+  dma: Columbia - Jefferson City, MO DMA
+  states: [MO]
+  counties:
+    basis: dma
+    source: 'DMA county list: alex-patton/US-TVDMA-BY-COUNTY usa-tvdma-county.csv at commit 7f254b8c1843c62ec976a71c40d366d45f6f29cd
+      (sha256 2e2cd00265a8d704...), names resolved to FIPS with the Census 2025 county Gazetteer; Connecticut
+      via the Census county-to-town crosswalk (snowlight.sources.stations.dma); market ''Columbia - Jefferson
+      City, MO DMA'''
+    fips: ['29007', '29019', '29027', '29041', '29051', '29053', '29089', '29125', '29131', '29135', '29139',
+      '29141', '29151', '29175']
+  page_url: https://www.komu.com/weather/closings/
+  data_url: https://www.komu.com/app/closings.xml
+  export_url: null
+  archive_urls:
+  - https://www.komu.com/weather/closings/
+  - https://www.komu.com/app/closings.xml
+  poll_minutes: null
+  status: active
+  evidence: 'First-hand reads of 2026-12-24, for a second list in a market that rested on KRCG''s. Live
+    read of https://www.komu.com/weather/closings/ 2026-12-24T13:27:18Z: HTTP 200, 355155 bytes, Last-Modified
+    Thu, 24 Dec 2026 13:22:24 GMT; the script of its closings block requests /app/closings.xml and writes
+    each RECORD''s name and COMPLETE_STATUS under "School Closings". Live read of https://www.komu.com/app/closings.xml
+    2026-12-24T20:57:00Z: HTTP 200, 2714 bytes, Last-Modified Thu, 24 Dec 2026 20:45:02 GMT; blox-newsticker-xml,
+    empty (NUM_CLOSINGS 0). Read at 13:45:01Z the same day too, last written at 13:40:02 GMT then: the
+    station''s NewsTicker writes the file anew through the day.'
+  list_files:
+  - url: https://www.komu.com/app/closings.xml
+    loaded_by: script
+    seen: The station's closings page's list script requests it and writes each RECORD's name and COMPLETE_STATUS
+      into the page (live read 2026-12-24).
+  page_check: null
+  robots:
+  - url: https://www.komu.com/weather/closings/
+    checked_at: '2026-12-24T20:52:36Z'
+    state: parsed
+    allowed: true
+    rule: no rule matches
+    crawl_delay: null
+    disallowed_agents:
+    - ai2bot
+    - ai2bot-dolma
+    - anthropic-ai
+    - applebot-extended
+    - bytespider
+    - ccbot
+    - chatgpt-user
+    - claude-web
+    - claudebot
+    - cohere-ai
+    - diffbot
+    - facebookbot
+    - friendlycrawler
+    - google-extended
+    - gptbot
+    - iaskspider/2.0
+    - icc-crawler
+    - imagesiftbot
+    - img2dataset
+    - meta-externalagent
+    - oai-searchbot
+    - omgili
+    - omgilibot
+    - perplexitybot
+    - petalbot
+    - scrapy
+    - timpibot
+    - velenpublicwebcrawler
+    - webzio-extended
+    - youbot
+    sha256: db2a4109bc22144a137699f52807c0c460f0c7a09750776cdb5f4fa0d9fbd41d
+  - url: https://www.komu.com/app/closings.xml
+    checked_at: '2026-12-24T20:52:36Z'
+    state: parsed
+    allowed: true
+    rule: no rule matches
+    crawl_delay: null
+    disallowed_agents:
+    - ai2bot
+    - ai2bot-dolma
+    - anthropic-ai
+    - applebot-extended
+    - bytespider
+    - ccbot
+    - chatgpt-user
+    - claude-web
+    - claudebot
+    - cohere-ai
+    - diffbot
+    - facebookbot
+    - friendlycrawler
+    - google-extended
+    - gptbot
+    - iaskspider/2.0
+    - icc-crawler
+    - imagesiftbot
+    - img2dataset
+    - meta-externalagent
+    - oai-searchbot
+    - omgili
+    - omgilibot
+    - perplexitybot
+    - petalbot
+    - scrapy
+    - timpibot
+    - velenpublicwebcrawler
+    - webzio-extended
+    - youbot
+    sha256: db2a4109bc22144a137699f52807c0c460f0c7a09750776cdb5f4fa0d9fbd41d

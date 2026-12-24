@@ -1083,6 +1083,28 @@
     "note": ""
   },
   {
+    "file": "blox/komu-live-20261224.xml",
+    "source_id": "blox-komu",
+    "adapter": "blox",
+    "mode": "live",
+    "url": "https://www.komu.com/app/closings.xml",
+    "captured_at": "2026-12-24T20:57:00Z",
+    "archive_url": null,
+    "retrieved_at": "2026-12-24T20:57:00Z",
+    "original_sha256": "8470e590a2a21cee9a9a8a5e211443d2573af634ccacca6dc7e398323885becb",
+    "original_bytes": 2714,
+    "slice": "blox-v1",
+    "sha256": "8470e590a2a21cee9a9a8a5e211443d2573af634ccacca6dc7e398323885becb",
+    "bytes": 2714,
+    "expected": {
+      "variant": "blox-newsticker-xml",
+      "state": "empty",
+      "rows": 0,
+      "names": []
+    },
+    "note": "KOMU's NewsTicker export with no closing (the DTD names every field of a record)."
+  },
+  {
     "file": "blox/kxly-page-20210215.html",
     "source_id": "blox-kxly",
     "adapter": "blox",

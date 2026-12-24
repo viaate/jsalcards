@@ -62,7 +62,7 @@ def test_station_counts() -> None:
     active = {p: sum(s.status is StationStatus.ACTIVE for s in by_platform[p]) for p in PLATFORMS}
     assert active == {
         "allen": 7,
-        "blox": 7,
+        "blox": 8,
         "cox": 6,
         "delaware": 1,
         "eventdelay": 1,
@@ -230,6 +230,38 @@ def test_krcg_has_both_its_lists() -> None:
     assert index[archive.url_key(shown.data_url)].id == "sinclair-krcg-ross"
     wstm = REGISTRY.stations["sinclair-wstm"]
     assert index[archive.url_key(wstm.data_url or "")].id == "sinclair-wstm"
+
+
+SECOND_LISTS_2026_12_24 = {
+    "blox-komu": (
+        "sinclair-krcg",
+        "https://www.komu.com/weather/closings/",
+        "https://www.komu.com/app/closings.xml",
+    ),
+}
+"""Lists added for markets that rested on one: the list each stands beside, its page, its file."""
+
+
+@pytest.mark.parametrize(("station_id", "beside"), SECOND_LISTS_2026_12_24.items())
+def test_a_second_list_covers_the_first_ones_counties(
+    station_id: str, beside: tuple[str, str, str]
+) -> None:
+    first, page, file = beside
+    station, other = REGISTRY.stations[station_id], REGISTRY.stations[first]
+    assert (station.status, other.status) == (StationStatus.ACTIVE, StationStatus.ACTIVE)
+    assert station.call_sign != other.call_sign
+    assert (station.dma, station.market, station.states) == (other.dma, other.market, other.states)
+    assert station.counties == other.counties
+    # The station's own page loads the file we read.
+    assert (station.page_url, station.data_url, station.archive_urls) == (page, file, (page, file))
+    assert [(item.url, item.loaded_by) for item in station.list_files] == [(file, "script")]
+    assert {str(robots.checked_at.date()) for robots in station.robots} == {"2026-12-24"}
+    for url in (page, file):
+        assert f"Live read of {url} 2026-12-24T" in station.evidence
+    # The terms its own site shows are kept with the platform's.
+    origin = page.split("/", 3)[2]
+    terms = {item.url: item.read_at for item in REGISTRY.platforms["blox"].terms.evidence}
+    assert str(terms[f"https://{origin}/site/terms.html"].date()) == "2026-12-24"
 
 
 def test_list_files_are_archive_urls_and_the_poller_reads_the_file() -> None:

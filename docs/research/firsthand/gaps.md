@@ -357,6 +357,19 @@ counties the station is registered for (none has been seen on the list), so they
 row that names its district may be: their 109 schools, written as the list writes a school, each find themselves.
 
 
+## Second lists for snowy markets that rested on one (2026-12-24)
+
+A market with one list goes dark when that list does (on 2026-12-24 KRCG's page was found to show another file than the
+one we read). Each list below is another station's of the same market, in a form an adapter already reads. For each,
+the station's own closings page was read first and is seen to load the file; the file was then read once by
+`read_station` with the pipeline's own client. No school was closed that day, so each stood empty. How a filled one
+reads is tested from its bytes to the map with made-up rows (`tests/live/test_second_lists.py`).
+
+| List | Market | Stands beside | Read (UTC) | Answer |
+|---|---|---|---|---|
+| `blox-komu` | Columbia - Jefferson City, MO (14 counties) | `sinclair-krcg`, `sinclair-krcg-ross` | 2026-12-24 20:57:00 | 200, 2,714 bytes, `blox-newsticker-xml`, 0 rows |
+
+
 ## Critics' second round (s4, 2026-10-13 evening)
 
 The second critic panel found the gate still failing (Wyoming short), and three faults in what it counted. Each is

@@ -64,6 +64,7 @@ This file is generated from the provenance files; edit those, not this.
 | `blox/koam-cgs-20230201.xml` | blox-koam (archive) | https://www.koamnewsnow.com/app/closings/closings.xml ([capture](https://web.archive.org/web/20230201181826id_/https://www.koamnewsnow.com/app/closings/closings.xml)) | 2023-02-01 18:18:26 | 2026-09-27 14:40:05 | `d5d9aa3f64dd6e44…` (1440 bytes) | blox-v1 | blox-cgs-xml | populated | 24 |
 | `blox/koam-live-20260927.xml` | blox-koam (live) | https://www.koamnewsnow.com/app/closings/KOAM-closingsC.xml | 2026-09-27 07:12:49 | 2026-09-27 07:12:49 | `59501bf296a98eb9…` (83 bytes) | blox-v1 | blox-sc-xml | empty | 0 |
 | `blox/koam-page-live-20260927.html` | blox-koam (live) | https://www.koamnewsnow.com/weather/closings-and-delays/ | 2026-09-27 07:10:04 | 2026-09-27 07:10:04 | `877b124061acecce…` (372184 bytes) | blox-v1 | blox-script-page | deferred | 0 |
+| `blox/komu-live-20261224.xml` | blox-komu (live) | https://www.komu.com/app/closings.xml | 2026-12-24 20:57:00 | 2026-12-24 20:57:00 | `8470e590a2a21cee…` (2714 bytes) | blox-v1 | blox-newsticker-xml | empty | 0 |
 | `blox/kxly-page-20210215.html` | blox-kxly (archive) | https://www.kxly.com/weather/school-closures/ ([capture](https://web.archive.org/web/20210215110102id_/https://www.kxly.com/weather/school-closures/)) | 2021-02-15 11:01:02 | 2026-09-27 20:50:49 | `49a9d5a57e60fb39…` (135780 bytes) | blox-v1 | heritage-bti-table | empty | 0 |
 | `blox/kxly-page-20221130.html` | blox-kxly (archive) | https://www.kxly.com/weather/school-closures/ ([capture](https://web.archive.org/web/20221130005457id_/https://www.kxly.com/weather/school-closures/)) | 2022-11-30 00:54:57 | 2026-09-27 20:50:02 | `e7e644bd292977ac…` (28314 bytes) | blox-v1 | heritage-bti-table | populated | 3 |
 | `blox/kxly-page-live-20260927.html` | blox-kxly (live) | https://www.kxly.com/weather/school-closures/ | 2026-09-27 06:57:17 | 2026-09-27 06:57:17 | `ed8d622a453dfa03…` (215859 bytes) | blox-v1 | blox-script-page | deferred | 0 |
@@ -248,6 +249,7 @@ Notes:
 - `blox/khqa-page-20260226.html`: The weather closings tables, archived empty; no capture of them holds rows.
 - `blox/koam-cgs-20230201.xml`: KOAM's earlier closings file, a CGS Mercury Publisher export; its page now loads KOAM-closingsC.xml.
 - `blox/koam-live-20260927.xml`: Last-Modified Tue, 10 Feb 2026 07:02:46 GMT: the file was last written in the last winter.
+- `blox/komu-live-20261224.xml`: KOMU's NewsTicker export with no closing (the DTD names every field of a record).
 - `blox/kxly-page-20210215.html`: The same page with its no-closings line.
 - `blox/kxly-page-20221130.html`: KXLY's page before BLOX: the schoolclosings.org table written into the page (GTxcel theme).
 - `blox/kxly-page-live-20260927.html`: The page's list script reads /app/closings/closings.xml through xml2json (oClosing.Name1); the file itself answered HTTP 429 after backoff on 2026-09-26 and 2026-09-27. Read at 06:20/06:57 UTC by this part's probe run, which used the same client (PoliteClient, the repository's User-Agent); a later capture of the file answered HTTP 429 (TownNews throttling).
