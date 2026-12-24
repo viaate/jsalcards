@@ -952,23 +952,34 @@ test.describe('first paint, before any script', () => {
     expect(html).toMatch(/font-display:\s*swap/);
     expect(html).not.toMatch(/fonts\.googleapis|fonts\.gstatic/);
 
-    // Hold the font for three seconds: text still paints at once, in the fallback face.
+    // Hold the font until the page has painted: it paints all the same, in the fallback face.
     const context = await newContext(browser, DESKTOP);
     const page = await context.newPage();
-    await page.route(/\.woff2$/, async (route) => {
-      await new Promise((resolve) => setTimeout(resolve, 3000));
-      await route.continue().catch(() => undefined);
-    });
+    const font = await hold(page, /\.woff2$/);
     await page.goto('/', { waitUntil: 'commit' });
+    await font.held;
     await page.waitForFunction(
       () => performance.getEntriesByName('first-contentful-paint').length > 0,
       null,
-      { timeout: 2000 },
+      { timeout: 60_000 },
     );
-    const fcp = await page.evaluate(
-      () => performance.getEntriesByName('first-contentful-paint')[0]?.startTime ?? Infinity,
-    );
-    expect(fcp).toBeLessThan(1000);
+    const wordmark = page.locator('h1.wordmark').first();
+    await expect(wordmark).toBeVisible();
+    /** Whether the wordmark's own face is in. */
+    const inFace = (): Promise<boolean> =>
+      wordmark.evaluate((element) => {
+        const { fontSize, fontFamily, fontWeight } = getComputedStyle(element);
+        const [face = ''] = fontFamily.split(',');
+        return document.fonts.check(`${fontWeight} ${fontSize} ${face}`, element.textContent);
+      });
+    expect(await inFace()).toBe(false);
+    // Nor would it have waited a moment first: every face the page has lets the fallback show at once.
+    expect(
+      await page.evaluate(() => [...new Set([...document.fonts].map((face) => face.display))]),
+    ).toEqual(['swap']);
+    // Let go, it takes the fallback's place.
+    font.release();
+    await expect.poll(inFace).toBe(true);
     await context.close();
   });
 });
@@ -1334,7 +1345,7 @@ test.describe('handover to the WebGL map', () => {
     await page.goto('/');
     await shared.held;
     await expect
-      .poll(() => [...requested].sort(), { timeout: 10_000 })
+      .poll(() => [...requested].sort(), { timeout: 30_000 })
       .toEqual([...MAP_DOWNLOADS].sort());
     await expect(page.locator('svg.still')).toHaveCount(1);
     shared.release();
@@ -1983,16 +1994,37 @@ test.describe('the map at rest', () => {
     const canvas = page.locator('.maplibregl-canvas');
     await canvas.focus();
 
-    // The initial view is zoom 4 at 1440x900. Each "=" zooms in by one level.
-    const zoomIn = async (): Promise<void> => {
-      await page.keyboard.press('Equal');
-      await page.waitForTimeout(700);
+    /** The zoom the map is at, once at rest with every tile it asked for answered. */
+    const settledZoom = async (): Promise<number> => {
+      await page.waitForFunction(
+        () => {
+          const map = window.snowlightMap;
+          return map !== undefined && !map.isMoving() && map.loaded() && map.areTilesLoaded();
+        },
+        null,
+        { timeout: 60_000 },
+      );
+      return page.evaluate(() => window.snowlightMap?.getZoom() ?? Number.NaN);
     };
-    await zoomIn();
-    await zoomIn();
-    expect(external).toEqual([]);
-    await zoomIn();
-    await expect.poll(() => external.length, { timeout: 10_000 }).toBeGreaterThan(0);
+    // The initial view is under zoom 5 at 1440x900. Each "=" zooms in by one level from where the
+    // map is, so the next waits until the one before has got there.
+    let zoom = await settledZoom();
+    expect(zoom).toBeLessThan(5);
+    while (zoom < 7) {
+      expect(external, `asked for by zoom ${String(zoom)}`).toEqual([]);
+      const next = zoom + 1;
+      await page.keyboard.press('Equal');
+      await page.waitForFunction(
+        (at) => {
+          const map = window.snowlightMap;
+          return map !== undefined && !map.isMoving() && Math.abs(map.getZoom() - at) < 0.01;
+        },
+        next,
+        { timeout: 60_000 },
+      );
+      zoom = next < 7 ? await settledZoom() : next;
+    }
+    await expect.poll(() => external.length).toBeGreaterThan(0);
     expect(external.every((url) => url.startsWith('https://tiles.openfreemap.org/'))).toBe(true);
     await context.close();
   });

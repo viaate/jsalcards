@@ -270,7 +270,10 @@ function byteRange(
 
 class Site {
   readonly log: SiteRequest[] = [];
-  private readonly overlay = new Map<string, { body: Buffer; modified: Date; delayMs?: number }>();
+  private readonly overlay = new Map<
+    string,
+    { body: Buffer; modified: Date; ready?: Promise<void> }
+  >();
   private server: Server | undefined;
   origin = '';
 
@@ -292,11 +295,14 @@ class Site {
 
   /**
    * Serves `body` at `file` (a path under the base) from now on, as a deploy
-   * would. With `delayMs`, each answer for it takes that long, as from a
-   * server far away rather than on this machine.
+   * would. With `ready`, no request for it is answered until that is.
    */
-  put(file: string, body: string | Buffer, modified = new Date(), delayMs = 0): void {
-    this.overlay.set(`${this.base}${file}`, { body: Buffer.from(body), modified, delayMs });
+  put(file: string, body: string | Buffer, modified = new Date(), ready?: Promise<void>): void {
+    this.overlay.set(`${this.base}${file}`, {
+      body: Buffer.from(body),
+      modified,
+      ...(ready === undefined ? {} : { ready }),
+    });
   }
 
   /** The requests the server answered for `file`, a path under the base. */
@@ -360,10 +366,10 @@ class Site {
       }
     }
     const found = file;
-    if (found.delayMs !== undefined && found.delayMs > 0) {
-      setTimeout(() => {
+    if (found.ready !== undefined) {
+      void found.ready.then(() => {
         this.answer(request, response, urlPath, found);
-      }, found.delayMs);
+      });
     } else {
       this.answer(request, response, urlPath, found);
     }
@@ -758,15 +764,21 @@ test('live data: the last copy at once, the new one in the background, and word 
 }) => {
   const context = await browser.newContext();
   const { site, page } = await openSite(context);
+  let release = (): void => undefined;
   try {
     await waitForOfflineReady(page, site);
-    // The new copy comes from a server some way off, as a deployed site's does. On this
-    // machine the server would answer as fast as the worker reads its cache, and whichever
-    // came first would decide the test.
-    site.put(CLOSINGS, syntheticClosings(SYNTHETIC_GENERATED_AT_LATER), new Date(), 400);
+    // The server holds the new copy back until the last one has been read, however long the
+    // worker takes over that.
+    const read = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const before = site.hits(CLOSINGS);
+    site.put(CLOSINGS, syntheticClosings(SYNTHETIC_GENERATED_AT_LATER), new Date(), read);
 
     // Stale first: the cached copy answers while the worker revalidates.
     expect((await fetchJson(page, site.url(CLOSINGS))).generated_at).toBe(SYNTHETIC_GENERATED_AT);
+    await expect.poll(() => site.hits(CLOSINGS)).toBeGreaterThan(before);
+    release();
     await page.waitForFunction(
       (url) => window.__e2e?.updates.includes(url) === true,
       site.url(CLOSINGS),
@@ -775,6 +787,7 @@ test('live data: the last copy at once, the new one in the background, and word 
       SYNTHETIC_GENERATED_AT_LATER,
     );
   } finally {
+    release();
     await context.close();
     await site.stop();
   }

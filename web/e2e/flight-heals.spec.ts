@@ -575,9 +575,10 @@ test('the mask out of reach for a while, then back: its streets come soon, untou
   const { context, page, errors } = await newPage(browser);
   await tileNetwork(context);
   let blocked = true;
-  let asked = 0;
+  // When each request for the mask came.
+  const asked: number[] = [];
   await context.route(US_MASK, async (route) => {
-    asked++;
+    asked.push(Date.now());
     if (blocked) await route.abort('connectionrefused');
     else await route.fallback();
   });
@@ -586,12 +587,14 @@ test('the mask out of reach for a while, then back: its streets come soon, untou
   // At the school, its streets waiting on the mask.
   await expectAtSchool(page, LENORA_BRAYNON_SMITH, { streets: false, timeout: 60_000 });
   await page.waitForTimeout(30_000);
-  expect(asked).toBeGreaterThan(1);
+  expect(asked.length).toBeGreaterThan(1);
   blocked = false;
   const back = Date.now();
   await expectAtSchool(page, LENORA_BRAYNON_SMITH, { timeout: 60_000 });
-  // Asked for again no more than about ten seconds apart, and at once as tiles wait on it.
-  expect(Date.now() - back).toBeLessThan(20_000);
+  // Asked for again no more than about ten seconds apart, and at once as tiles wait on it. Timed to
+  // the request, not to the streets: their drawing times the machine.
+  const next = asked.find((at) => at >= back) ?? Infinity;
+  expect(next - back).toBeLessThan(20_000);
   expect(errors).toEqual([]);
   await context.close();
 });

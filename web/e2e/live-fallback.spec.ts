@@ -218,6 +218,8 @@ interface SecondRoot {
   hang: boolean;
   /** Each path asked for, in order. */
   readonly asked: string[];
+  /** When the closings were first asked for since this was last cleared (NaN). */
+  closingsAt: number;
   close(): Promise<void>;
 }
 
@@ -228,11 +230,14 @@ async function secondRoot(port: number, siteOrigin: string): Promise<SecondRoot>
     status: 200,
     hang: false,
     asked: [],
+    closingsAt: Number.NaN,
     close: () => Promise.resolve(),
   };
   const server: Server = createServer((request, response) => {
     const url = new URL(request.url ?? '/', second.root);
     second.asked.push(url.pathname);
+    if (Number.isNaN(second.closingsAt) && url.pathname.endsWith('/live/closings.json'))
+      second.closingsAt = Date.now();
     if (second.hang) return;
     const headers = {
       'Access-Control-Allow-Origin': siteOrigin,
@@ -390,6 +395,8 @@ interface LiveHost {
   mode: Host;
   /** Each URL asked of it, by the page or its worker. */
   readonly asked: string[];
+  /** When the closings were first asked for since this was last cleared (NaN). */
+  closingsAt: number;
 }
 
 /**
@@ -397,10 +404,12 @@ interface LiveHost {
  * A filter closes the connection, or never answers; the host itself serves `closings`.
  */
 async function interceptLiveHost(context: BrowserContext, mode: Host): Promise<LiveHost> {
-  const host: LiveHost = { mode, asked: [] };
+  const host: LiveHost = { mode, asked: [], closingsAt: Number.NaN };
   const origin = new URL(theSite().url).origin;
   await context.route('https://viaate.github.io/**', async (route: Route) => {
     host.asked.push(route.request().url());
+    if (Number.isNaN(host.closingsAt) && route.request().url().endsWith('/live/closings.json'))
+      host.closingsAt = Date.now();
     const now = host.mode;
     if (now === 'closed') {
       await route.abort('connectionclosed');
@@ -671,10 +680,17 @@ async function keptAtHome(browser: Browser, file = FIRST): Promise<Visit> {
   return home;
 }
 
-/** The seconds from `since` until the page says it is live as of `at`. */
-async function secondsUntilLiveAt(page: Page, at: Date, since: number): Promise<number> {
+/**
+ * The seconds from the first ask for the closings, of `root`, until the page says it is live as of
+ * `at`: not from the reload, whose start times the machine.
+ */
+async function secondsUntilLiveAt(
+  page: Page,
+  at: Date,
+  root: { readonly closingsAt: number },
+): Promise<number> {
   await expect(page.locator('.updated')).toHaveText(format.liveAt(at, ZONE), SETTLE);
-  return (Date.now() - since) / 1000;
+  return (Date.now() - root.closingsAt) / 1000;
 }
 
 test('a worker that kept a copy, a live host that is blocked or silent and a second root that never answers: a reload shows the kept copy with its own time within the waits, and the second is left alone after', async ({
@@ -691,10 +707,10 @@ test('a worker that kept a copy, a live host that is blocked or silent and a sec
       sessionStorage.clear();
     });
     second.asked.length = 0;
-    const since = Date.now();
+    host.closingsAt = Number.NaN;
     await page.reload();
-    // The worker's wait (silent), then the second root's: 8 s at most past the page's own start.
-    expect(await secondsUntilLiveAt(page, AT_42, since)).toBeLessThan(15);
+    // The worker's wait (silent), then the second root's: 8 s at most past the first ask.
+    expect(await secondsUntilLiveAt(page, AT_42, host)).toBeLessThan(15);
     expect(await lit(page)).toBe(2);
     expect(closingsAsked(second.asked)).toBe(1);
     // The second failed: the next polls read the live host alone, and still show the kept copy.
@@ -738,10 +754,10 @@ test('a remembered second root that stops answering, with a worker copy of the l
     [DATA_CACHE, second.root] as const,
   );
   second.asked.length = 0;
-  const since = Date.now();
+  second.closingsAt = Number.NaN;
   await page.reload();
   // The second root's 4 s, then the worker's copy of the live host's file at once.
-  expect(await secondsUntilLiveAt(page, AT_42, since)).toBeLessThan(10);
+  expect(await secondsUntilLiveAt(page, AT_42, second)).toBeLessThan(10);
   expect(await lit(page)).toBe(2);
   expect(closingsAsked(second.asked)).toBe(1);
   expect(await remembered()).toEqual([false, true]);

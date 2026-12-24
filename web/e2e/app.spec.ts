@@ -186,10 +186,49 @@ async function fixDate(page: Page, now: Date): Promise<void> {
   }, now.getTime());
 }
 
+/**
+ * How long a page's first flight into streets may take here. The first frames that draw the
+ * street layers hold the page while the software renderer builds what it draws them with: 10 to
+ * 20 s on a busy machine (Chrome's trace: the frame's commit waits in ReadPixels on
+ * ContextVk::finishImpl), on top of the flight's own seconds. Later flights take seconds.
+ */
+const FIRST_FLIGHT_MS = 90_000;
+
 async function waitForMap(page: Page): Promise<void> {
   await page.waitForFunction(() => document.querySelector('svg.still') === null, null, {
-    timeout: 30_000,
+    timeout: FIRST_FLIGHT_MS,
   });
+}
+
+/**
+ * What `button` says from here on, each change of its words in turn, kept in the page: words that
+ * show for a moment are seen however late the test looks. `late` is whether `word` stayed longer
+ * than `ms`, by a timer of the page's own begun as it came: a page held by a frame holds that
+ * timer and the button's alike, so a slow machine does not make the word late.
+ */
+async function sayings(
+  button: Locator,
+  word: string,
+  ms: number,
+): Promise<() => Promise<{ said: string[]; late: boolean }>> {
+  const record = await button.evaluateHandle(
+    (element, { brief, most }) => {
+      const words = (): string => element.textContent.replace(/\s+/g, ' ').trim();
+      const kept = { said: [words()], late: false };
+      new MutationObserver(() => {
+        const now = words();
+        if (now === kept.said.at(-1)) return;
+        kept.said.push(now);
+        if (now !== brief) return;
+        setTimeout(() => {
+          if (words() === brief) kept.late = true;
+        }, most);
+      }).observe(element, { childList: true, characterData: true, subtree: true });
+      return kept;
+    },
+    { brief: word, most: ms },
+  );
+  return () => record.evaluate(({ said, late }) => ({ said, late }));
 }
 
 interface GlowStats {
@@ -251,7 +290,7 @@ async function settleMap(page: Page): Promise<void> {
       return map !== undefined && map.loaded() && map.areTilesLoaded() && !map.isMoving();
     },
     null,
-    { timeout: 30_000, polling: 100 },
+    { timeout: FIRST_FLIGHT_MS, polling: 100 },
   );
 }
 
@@ -279,14 +318,6 @@ async function mapView(page: Page): Promise<{ lat: number; lon: number; zoom: nu
 }
 
 /**
- * How long a page's first flight into streets may take here. The first frames that draw the
- * street layers hold the page while the software renderer builds what it draws them with: 10 to
- * 20 s on a busy machine (Chrome's trace: the frame's commit waits in ReadPixels on
- * ContextVk::finishImpl), on top of the flight's own seconds. Later flights take seconds.
- */
-const FIRST_FLIGHT_MS = 90_000;
-
-/**
  * Resolves once the map has come to rest near a place. The map is waited for first: a linked
  * school's panel can show before MapLibre has loaded, and a poll that throws is not polled again.
  */
@@ -295,7 +326,7 @@ async function expectMapNear(
   lat: number,
   lon: number,
   zoom: number,
-  timeout = 30_000,
+  timeout = FIRST_FLIGHT_MS,
 ): Promise<void> {
   await page.waitForFunction(() => window.snowlightMap !== undefined, null, { timeout });
   await expect
@@ -659,7 +690,7 @@ test.describe('with no data shipped', () => {
       );
       answered = true;
       await Promise.all(held.map((route) => route.continue()));
-      await expectMapNear(page, 42.33, -83.05, 12, FIRST_FLIGHT_MS);
+      await expectMapNear(page, 42.33, -83.05, 12);
       await waitForMap(page);
       expect(new URL(page.url()).search, shape).toBe('?at=42.33,-83.05,12');
       await context.close();
@@ -732,6 +763,13 @@ test.describe('with no data shipped', () => {
     );
   });
 });
+
+/**
+ * How many frames the page may draw from its same-place worker made to all of it asked: eight
+ * short tasks at most (src/map/same-places.ts), each a frame or two's wait on a busy page. A step
+ * that waited for the page to be idle, or on a timer, takes far more.
+ */
+const ASK_FRAMES = 30;
 
 /** How many times the phone test makes its cards, each on a phone new to the site. */
 const CARD_MAKES = 5;
@@ -3761,7 +3799,7 @@ test.describe('with data staged', () => {
               );
               return answer.done;
             },
-            { timeout: 15_000 },
+            { timeout: 30_000 },
           )
           .toBeDefined();
         if (answer.done?.ok === false) throw new Error(answer.done.error);
@@ -3797,6 +3835,8 @@ test.describe('with data staged', () => {
   test('search loads the index on first focus, lists results, and a pick takes the map there', async ({
     browser,
   }) => {
+    // A first flight into streets (FIRST_FLIGHT_MS), and two after it.
+    test.setTimeout(240_000);
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     const page = await context.newPage();
     const { problems, requests } = watch(page);
@@ -3958,6 +3998,8 @@ test.describe('with data staged', () => {
   test('each pick is a step: Back goes from a city to the ZIP code before it, then to the start', async ({
     browser,
   }) => {
+    // A first flight into streets (FIRST_FLIGHT_MS), and more after it.
+    test.setTimeout(240_000);
     const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
     const page = await context.newPage();
     const { problems } = watch(page);
@@ -4008,6 +4050,8 @@ test.describe('with data staged', () => {
   });
 
   test('a link to a school, or the pinned school, opens there', async ({ browser }) => {
+    // Two pages' first frames of streets.
+    test.setTimeout(240_000);
     const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
     const page = await context.newPage();
     const { problems } = watch(page);
@@ -4040,20 +4084,22 @@ test.describe('with data staged', () => {
         viewport: { width: 390, height: 844 },
         reducedMotion,
       });
-      // Every zoom the map is at, from the moment it exists.
+      // Every zoom the map is at, from the moment the page hands it over: its first jump comes
+      // after that, so no move is missed however late the page's next frame is.
       await context.addInitScript(() => {
         const zooms: number[] = [];
         Object.assign(window, { snowlightZooms: zooms });
-        const find = (): void => {
-          const map = window.snowlightMap;
-          if (map === undefined) {
-            requestAnimationFrame(find);
-            return;
-          }
-          zooms.push(map.getZoom());
-          map.on('move', () => zooms.push(map.getZoom()));
-        };
-        find();
+        let handed: Window['snowlightMap'];
+        Object.defineProperty(window, 'snowlightMap', {
+          configurable: true,
+          get: () => handed,
+          set: (map: Window['snowlightMap']) => {
+            handed = map;
+            if (map === undefined) return;
+            zooms.push(map.getZoom());
+            map.on('move', () => zooms.push(map.getZoom()));
+          },
+        });
       });
       const page = await context.newPage();
       const { problems } = watch(page);
@@ -4156,7 +4202,7 @@ test.describe('with data staged', () => {
     // After a pick the panel has the focus.
     await expect(panel).toBeFocused();
     // The map lands on the school: the share button's timer below then runs on a page at rest.
-    await expectMapNear(page, 39.033929, -94.580311, 15, FIRST_FLIGHT_MS);
+    await expectMapNear(page, 39.033929, -94.580311, 15);
 
     const [pin, share] = [panel.locator('.action').nth(0), panel.locator('.action').nth(1)];
     await pin.click();
@@ -4169,13 +4215,16 @@ test.describe('with data staged', () => {
     await share.click();
     await expect(share).toHaveAttribute('aria-expanded', 'true');
     const copyLink = panel.locator('.option[data-link]');
+    await settleMap(page);
+    const copied = await sayings(copyLink, copy.share.copied, COPIED_MS + 1000);
     await copyLink.click();
-    await expect(copyLink).toHaveText(copy.share.copied);
+    // Copy link, Copied, and Copy link again once the button's own time is up.
+    await expect
+      .poll(copied)
+      .toEqual({ said: [shareCopy.copyLink, copy.share.copied, shareCopy.copyLink], late: false });
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
       `${site}?school=${WRENWOOD_HILL}`,
     );
-    // Back to Copy link once the button's own time is up, with a moment's slack for a busy page.
-    await expect(copyLink).toHaveText(shareCopy.copyLink, { timeout: COPIED_MS + 3000 });
 
     // Escape closes it: the school leaves the address.
     await page.keyboard.press('Escape');
@@ -4184,13 +4233,15 @@ test.describe('with data staged', () => {
 
     // A link to a public school opens its panel too: closed today, with its district.
     await page.goto(`${site}?school=291640000557`);
-    await expect(panel.locator('h2')).toHaveText('Border Star Montessori');
+    await expect(panel.locator('h2')).toHaveText('Border Star Montessori', {
+      timeout: FIRST_FLIGHT_MS,
+    });
     await expect(panel.locator('.status .headline')).toHaveText([copy.statusLine.closed.today]);
     await expect(panel.locator('.status .glyph.is-closed')).toHaveCount(1);
     await expect(panel.locator('.fact dt').first()).toHaveText(copy.detail.district);
     await expect(panel.locator('.fact dd').first()).toHaveText('Kansas City 33');
     // It lands there first, as a link does: the nearby school below is picked from its streets.
-    await expectMapNear(page, 39.013304, -94.592692, 15, FIRST_FLIGHT_MS);
+    await expectMapNear(page, 39.013304, -94.592692, 15);
     // Its nearest school opens from the list: the map goes there, and its panel takes this one's place.
     await panel.locator('.near').first().click();
     await expect(panel.locator('h2')).toHaveText('The Wrenwood Hill SchoolFoxmere Campus');
@@ -4219,7 +4270,9 @@ test.describe('with data staged', () => {
     const { problems, requests } = watch(page);
     await page.goto(`${site}?school=${BORDER_STAR_ID}`);
     const panel = page.locator('aside.detail');
-    await expect(panel.locator('h2')).toHaveText('Border Star Montessori');
+    await expect(panel.locator('h2')).toHaveText('Border Star Montessori', {
+      timeout: FIRST_FLIGHT_MS,
+    });
     await expect(panel.locator('.status .headline')).toHaveText([copy.statusLine.closed.today]);
     // The cards' code is not loaded until Share is pressed.
     expect(requests.filter((url) => /share-cards?-[\w-]+\.js/.test(url))).toEqual([]);
@@ -4235,10 +4288,11 @@ test.describe('with data staged', () => {
     ] as const) {
       await page.evaluate(() => navigator.clipboard.writeText(''));
       const button = panel.locator(`.option[data-card="${kind}"]`);
+      const saved = await sayings(button, shareCopy.saved, COPIED_MS + 1000);
       const [download] = await Promise.all([page.waitForEvent('download'), button.click()]);
       // The button says so for COPIED_MS from the save on (DetailPanel.svelte), and it says so
-      // only once the link is copied: read both now, before the slower checks of the file.
-      await expect(button).toHaveText(shareCopy.saved);
+      // only once the link is copied.
+      await expect.poll(async () => (await saved()).said).toContain(shareCopy.saved);
       expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
         `${site}?school=${BORDER_STAR_ID}`,
       );
@@ -4404,16 +4458,18 @@ test.describe('with data staged', () => {
     // one run to the next, and slower again while the test beside this one draws its map in
     // software. So the cards are made several times, each on a phone that has never opened the
     // site, as a first press of Share finds it; the reference picture is timed beside each, and
-    // the Story's median time is read as the mid phone's: scaled by how the reference picture
-    // fared beside it (its median) against its time on the machine the 500 ms was set on.
-    const makes: { story: number; post: number }[] = [];
-    const references: number[] = [];
+    // each Story's time is read as the mid phone's: scaled by how the reference picture fared
+    // beside it, on the same phone, against its time on the machine the 500 ms was set on. The
+    // median of those is held to the 500 ms, so what slowed one phone counts against it alone.
+    const makes: { story: number; post: number; references: number[] }[] = [];
     let phone = await openPhone();
     for (;;) {
       const { context, page } = phone;
       const panel = page.locator('aside.detail');
       await page.goto(`${site}?school=${WRENWOOD_HILL}`);
-      await expect(panel.locator('h2')).toHaveText('The Wrenwood Hill SchoolFoxmere Campus');
+      await expect(panel.locator('h2')).toHaveText('The Wrenwood Hill SchoolFoxmere Campus', {
+        timeout: FIRST_FLIGHT_MS,
+      });
       await expect(panel.locator('.status .headline')).toHaveText([copy.statusLine.delayed.today]);
       // The page at rest (the map landed on the school), so the time is the card's own.
       await waitForMap(page);
@@ -4452,11 +4508,12 @@ test.describe('with data staged', () => {
       // The Post is made after the Story; the reference picture after both, the page at rest.
       await expect.poll(async () => Object.keys(await cardTimes())).toEqual(['story', 'post']);
       const { story = Infinity, post = Infinity } = await cardTimes();
+      const references: number[] = [];
       for (let sample = 0; sample < REFERENCE_SAMPLES; sample++) {
         references.push(await page.evaluate(referencePicture));
       }
       await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
-      makes.push({ story, post });
+      makes.push({ story, post, references });
       // The last phone stays open: what its sheet was handed is read below.
       if (makes.length === CARD_MAKES) break;
       expect(phone.problems).toEqual([]);
@@ -4469,13 +4526,15 @@ test.describe('with data staged', () => {
     const median = (times: number[]): number =>
       [...times].sort((a, b) => a - b)[Math.floor(times.length / 2)] ?? Infinity;
     const stories = makes.map((make) => make.story);
-    const onMidPhone = (median(stories) * REFERENCE_MS) / median(references);
+    const onMidPhone = median(
+      makes.map((make) => (make.story * REFERENCE_MS) / median(make.references)),
+    );
     test.info().annotations.push({
       type: 'share card ms (CPU / 4)',
-      description: JSON.stringify({ onMidPhone, makes, references }),
+      description: JSON.stringify({ onMidPhone, makes }),
     });
     console.warn(
-      `share card story on a mid phone: ${onMidPhone.toFixed(0)} ms; as timed, in turn: story ${ms(stories)}; post ${ms(makes.map((make) => make.post))}; reference picture ${ms(references)}`,
+      `share card story on a mid phone: ${onMidPhone.toFixed(0)} ms; as timed, in turn: story ${ms(stories)}; post ${ms(makes.map((make) => make.post))}; reference picture ${ms(makes.flatMap((make) => make.references))}`,
     );
     expect(onMidPhone).toBeLessThan(500);
     const [sheet] = (await page.evaluate(
@@ -4560,7 +4619,9 @@ test.describe('with data staged', () => {
     });
     await page.goto(`${site}?school=${WRENWOOD_HILL}`);
     const panel = page.locator('aside.detail');
-    await expect(panel.locator('.status .headline')).toHaveText([copy.statusLine.delayed.today]);
+    await expect(panel.locator('.status .headline')).toHaveText([copy.statusLine.delayed.today], {
+      timeout: FIRST_FLIGHT_MS,
+    });
     await panel.locator('.action').nth(1).click();
     await expect(panel.locator('.option')).toHaveText([
       shareCopy.story,
@@ -6510,6 +6571,8 @@ test.describe('with data staged', () => {
   test('on a phone a school opens in a sheet half up, over the map with the school in the middle of what it leaves, and the sheet drags', async ({
     browser,
   }) => {
+    // Two pages' first frames of streets.
+    test.setTimeout(240_000);
     const context = await browser.newContext({
       ...devices['Pixel 7'],
       timezoneId: 'America/Chicago',
@@ -6542,7 +6605,9 @@ test.describe('with data staged', () => {
     // A link with no view: the map goes to the school, which lands on its streets in the middle
     // of the map between the search field and the sheet, as a search pick lands.
     await page.goto(`${site}?school=${WRENWOOD_HILL}`);
-    await expect(sheet.locator('h2')).toHaveText('The Wrenwood Hill SchoolFoxmere Campus');
+    await expect(sheet.locator('h2')).toHaveText('The Wrenwood Hill SchoolFoxmere Campus', {
+      timeout: FIRST_FLIGHT_MS,
+    });
     await expect(sheet).toHaveAttribute('data-detent', 'open');
     await expect(grip).toHaveAttribute('aria-expanded', 'false');
     const barBottom = await page
@@ -6550,7 +6615,7 @@ test.describe('with data staged', () => {
       .evaluate((bar) => bar.getBoundingClientRect().bottom);
     await expect.poll(sheetTop).toBeCloseTo(opensAt, 0);
     await expect
-      .poll(() => new URL(page.url()).searchParams.get('at'), { timeout: 30_000 })
+      .poll(() => new URL(page.url()).searchParams.get('at'), { timeout: FIRST_FLIGHT_MS })
       .not.toBeNull();
     const school = await page.evaluate(() => {
       const map = window.snowlightMap;
@@ -6604,11 +6669,11 @@ test.describe('with data staged', () => {
     const stormy = await context.newPage();
     const stormProblems = watch(stormy).problems;
     const stormFailed = failedRequests(stormy);
-    await stormy.clock.setFixedTime(SYNTHETIC_NOW);
+    await fixDate(stormy, SYNTHETIC_NOW);
     await stormy.goto(`${site}?school=${WRENWOOD_HILL}&at=39.0313,-94.5803,15`);
     const panel = stormy.locator('aside.detail');
     await expect(panel.locator('.status .headline'))
-      .toHaveText([copy.statusLine.delayed.today])
+      .toHaveText([copy.statusLine.delayed.today], { timeout: FIRST_FLIGHT_MS })
       .catch(async (error: unknown) => {
         throw await withPageState(error, stormy, stormFailed, stormProblems);
       });
@@ -7618,7 +7683,7 @@ test.describe('with data staged', () => {
     await expect(page.locator('aside.detail h2')).toHaveText('Border Star Montessori', {
       timeout: FIRST_FLIGHT_MS,
     });
-    await expectMapNear(page, 39.013304, -94.592692, 15, FIRST_FLIGHT_MS);
+    await expectMapNear(page, 39.013304, -94.592692, 15);
     await expect.poll(() => new URL(page.url()).searchParams.get('at')).not.toBeNull();
     expect(new URL(page.url()).searchParams.get('school')).toBe('291640000557');
     expect(tries).toHaveLength(2);
@@ -7760,14 +7825,40 @@ test.describe('with data staged', () => {
     const page = await context.newPage();
     await fixDate(page, SYNTHETIC_NOW);
     const { problems, requests } = watch(page);
-    const indexWorkerDone = new Promise<void>((resolve) => {
-      page.on('worker', (worker) => {
-        if (/\/assets\/same-places-worker-[\w-]+\.js$/.test(worker.url())) {
-          worker.on('close', () => {
-            resolve();
-          });
+    // The same-place workers the page makes, by the frames the page had begun when each step came.
+    await page.addInitScript(() => {
+      const seen = { frame: 0, lit: -1, made: [] as number[], asked: -1, ended: false };
+      Object.assign(window, { samePlaceWorker: seen });
+      const own = (worker: object): boolean => worker instanceof Watched && worker.index;
+      class Watched extends Worker {
+        readonly index: boolean;
+        constructor(url: string | URL, options?: WorkerOptions) {
+          super(url, options);
+          this.index = /\/assets\/same-places-worker-[\w-]+\.js$/.test(String(url));
+          if (this.index) seen.made.push(seen.frame);
         }
-      });
+
+        override postMessage(message: unknown, options?: unknown): void {
+          super.postMessage(message, options as Transferable[]);
+          // The lit schools go last: the page has then asked all it asks.
+          if (own(this) && typeof message === 'object' && message !== null && 'lit' in message)
+            seen.asked = seen.frame;
+        }
+
+        override terminate(): void {
+          super.terminate();
+          if (own(this)) seen.ended = true;
+        }
+      }
+      window.Worker = Watched;
+      const next = (): void => {
+        seen.frame += 1;
+        const layer = window.snowlightMap?.getLayer('snowlight-glow') as unknown as
+          { implementation: { stats: { glowCount: number } } } | undefined;
+        if (seen.lit < 0 && (layer?.implementation.stats.glowCount ?? 0) > 0) seen.lit = seen.frame;
+        requestAnimationFrame(next);
+      };
+      requestAnimationFrame(next);
     });
     // SYNTHETIC: one of the two closed today, the other with no word.
     await page.route('**/data/live/closings.json*', (route) =>
@@ -7778,18 +7869,26 @@ test.describe('with data staged', () => {
     await waitForMap(page);
     await expect.poll(async () => (await glowStats(page)).glowCount, { timeout: 30_000 }).toBe(1);
     // The directory's same-place index comes from its own worker, off the page's thread, a
-    // moment after the light, not seconds on: the worker answers and is let go.
-    let wait: ReturnType<typeof setTimeout> | undefined;
-    const answered = await Promise.race([
-      indexWorkerDone.then(() => true),
-      new Promise<false>((resolve) => {
-        wait = setTimeout(() => {
-          resolve(false);
-        }, 2_000);
-      }),
-    ]);
-    clearTimeout(wait);
-    expect(answered, 'the same-place worker answers within 2 s of the light').toBe(true);
+    // moment after the light, not seconds on: made with the light, asked within a few frames of
+    // it (its steps wait on no idle time and no timer), and let go once it has answered.
+    const sameplace = (): Promise<{
+      lit: number;
+      made: number[];
+      asked: number;
+      ended: boolean;
+    }> =>
+      page.evaluate(
+        () =>
+          (window as unknown as { samePlaceWorker: Awaited<ReturnType<typeof sameplace>> })
+            .samePlaceWorker,
+      );
+    await expect
+      .poll(async () => (await sameplace()).ended, { timeout: FIRST_FLIGHT_MS })
+      .toBe(true);
+    const { lit: litAt, made, asked } = await sameplace();
+    expect(made).toHaveLength(1);
+    expect(made[0], 'the worker is made with the light').toBeLessThanOrEqual(litAt);
+    expect(asked - (made[0] ?? Number.NaN), 'frames to the ask').toBeLessThan(ASK_FRAMES);
     expect(
       requests.filter((url) => /\/assets\/same-places-worker-[\w-]+\.js$/.test(url)),
     ).toHaveLength(1);
@@ -8697,7 +8796,7 @@ test.describe('with data staged', () => {
         await expect(page.locator('p.updated:not(.replay) time'), label).toHaveAttribute(
           'datetime',
           new Date(now.getTime() - 5 * 60_000).toISOString().replace('.000Z', 'Z'),
-          { timeout: 20_000 },
+          { timeout: 30_000 },
         );
         await expectChartFits(page, label);
         const sideways = await panel.evaluate((node) => node.scrollWidth - node.clientWidth);
