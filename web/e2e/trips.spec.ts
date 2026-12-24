@@ -269,6 +269,34 @@ test('a past trip says its day has passed, and that the FAA status is not about 
   await expect.poll(() => api.trips).toEqual([]);
 });
 
+for (const [when, file] of [
+  ['the flight chances cannot be read', 'data/flights/latest.json'],
+  ['its airport is no longer listed', 'flights/airports.json'],
+] as const) {
+  test(`a saved trip can still be removed when ${when}`, async ({ page }) => {
+    const api = new TripsApi();
+    const trip = saved();
+    api.trips = [trip];
+    await open(page, api, '?mode=flights');
+    await page.route(`**/${file}`, async (route) => {
+      if (file.endsWith('latest.json')) {
+        await route.abort('failed');
+        return;
+      }
+      const response = await route.fetch();
+      const list = (await response.json()) as { airports: { code: string }[] };
+      const airports = list.airports.filter(({ code }) => code !== trip.to);
+      await route.fulfill({ response, json: { ...list, airports } });
+    });
+    await page.goto(`/?mode=flights&page=trips&trip=${trip.id}`);
+    const panel = page.locator('.mode-ui .detail');
+    await expect(panel.getByTestId('trip-remove')).toBeVisible({ timeout: 60_000 });
+    await expect(panel.getByTestId('flights-card')).toHaveCount(0);
+    await press(page, panel.getByTestId('trip-remove'));
+    await expect.poll(() => api.trips).toEqual([]);
+  });
+}
+
 test('My trips gives no level to a trip whose chance is the usual rate', async ({ page }) => {
   const api = new TripsApi();
   api.trips = [

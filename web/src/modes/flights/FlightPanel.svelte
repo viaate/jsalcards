@@ -42,6 +42,7 @@
     unbroken,
     faaNotCounted,
   } from '../../copy-flights';
+  import { tripsCopy } from '../../copy-trips';
   import PanelShell from '../../ui/PanelShell.svelte';
   import type {
     FlightsAirportLive,
@@ -568,8 +569,30 @@
     </h2>
   {/snippet}
 
+  <!-- A saved trip's Remove where the panel has no card to put its tools under (TripTools). -->
+  {#snippet removeTrip()}
+    {#if host !== null && trip !== null}
+      <section class="fl-block">
+        <div class="fl-actions">
+          <button
+            class="fl-action"
+            type="button"
+            onclick={() => {
+              void host.remove(trip.id);
+            }}
+            data-testid="trip-remove">{tripsCopy.remove}</button
+          >
+        </div>
+        {#if host.note !== null}
+          <p class="fl-small" role="status">{host.note}</p>
+        {/if}
+      </section>
+    {/if}
+  {/snippet}
+
   {#if live === null}
     <p class="fl-note">{liveWait(failed)}</p>
+    {#if failed}{@render removeTrip()}{/if}
   {:else if routes === undefined}
     <p class="fl-note">{flightsCopy.live.loading}</p>
   {:else if routes === null && trip === null}
@@ -604,6 +627,7 @@
         : notFoundAt(flightName(carrier, number), from.code)}
     </p>
     <p class="fl-note">{notFoundRegional(flightName('OO', number), airlineName('OO'))}</p>
+    {@render removeTrip()}
   {:else}
     <!--
       The day first, then the leg, as on the airport panel: the chips sit over everything they
