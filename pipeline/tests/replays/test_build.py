@@ -31,6 +31,7 @@ from snowlight.listed.matching import MatcherSpec
 from snowlight.replays.build import (
     DISPUTED_VOTE,
     OPEN_VOTE,
+    VIRTUAL_NAME,
     BuildError,
     DayInputs,
     Directory,
@@ -542,6 +543,11 @@ def test_a_roster_of_every_grade_with_no_students_is_reached_only_by_its_own_row
     assert settled.target_drops == ({} if drop is None else {drop.value: 1})
     world.row("gray-a", MORN, f"closed;{ON}", name="the program itself", direct=[b])
     assert settle_day(world.inputs(), DAY).lit[b].status is Status.CLOSED
+
+
+@pytest.mark.parametrize("name", ["MOCA at Linmere", "MOCA-S", "Northwest Allprep"])
+def test_an_online_program_is_virtual_by_its_name(name: str) -> None:
+    assert VIRTUAL_NAME.search(name)
 
 
 def test_a_fully_virtual_school_is_reached_only_by_its_own_row() -> None:

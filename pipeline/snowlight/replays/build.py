@@ -109,7 +109,7 @@ VIRTUAL_NAME: Final = re.compile(
     r"\b(?:virtual|online|cyber|e-?school|e-?academy|ecademy|digital\s+academy|"
     r"connections\s+academy|distance\s+learning|e-?learning|independent\s+study|"
     r"(?<!group\s)home\s*school|home\s*link|parent\s+partnership|flex\s+academy|digital\s+learning|"
-    r"insight\s+school|hybrid)\b",
+    r"insight\s+school|hybrid|moca|allprep)\b",
     re.IGNORECASE,
 )
 """A school's name that says it is taught online or at home, whatever the directory's flag."""

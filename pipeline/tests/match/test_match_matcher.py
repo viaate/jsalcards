@@ -1871,6 +1871,48 @@ def test_a_stray_school_leaves_a_district_whole() -> None:
     assert not Reach((), 1, (), 2, True).whole()
 
 
+def _small_district(*strays: DirectoryRecord) -> Matcher:
+    """SYNTHETIC: a town's district with three schools at home, and ``strays`` recorded far off."""
+    home = (
+        _place("SYN-L", "LINMERE ISD", "89005", _HOME, kind="district", city="LINMERE"),
+        _place("SYN-LH", "LINMERE H S", "89005", _HOME, district="SYN-L", city="LINMERE"),
+        _place("SYN-LM", "LINMERE MIDDLE", "89005", _HOME, district="SYN-L", city="LINMERE"),
+        _place("SYN-LE", "PERRIN EL", "89005", _HOME, district="SYN-L", city="LINMERE"),
+    )
+    return Matcher(Directory((*home, *strays)))
+
+
+def _linmere(matcher: Matcher) -> tuple[str | None, bool]:
+    """What ``Linmere ISD`` names in its own county, and whether its district is whole there."""
+    result = matcher.match("Linmere ISD", states=["TX"], counties=["89005"])
+    whole = matcher.index.reach(matcher.index.index_of("SYN-L"), {"89005"}).whole()
+    return (result.target.id if result.target is not None else None), whole
+
+
+def test_a_school_recorded_in_its_town_with_a_far_point_is_no_stray() -> None:
+    """One school's county and point are another county's; its own city says where it is."""
+
+    def far(record_id: str, name: str, city: str | None) -> DirectoryRecord:
+        return _place(record_id, name, "89002", _EAST, district="SYN-L", city=city)
+
+    assert _linmere(_small_district(far("SYN-LX", "HARROW AVENUE EL", "Linmere"))) == (
+        "SYN-L",
+        True,
+    )
+    # A school that says another town, or none, is a campus there.
+    for city in ("Keston", None):
+        assert _linmere(_small_district(far("SYN-LX", "HARROW AVENUE EL", city))) == (None, False)
+    # Two far schools under the office's town are campuses, not one wrong point.
+    two = (far("SYN-LX", "HARROW AVENUE EL", "Linmere"), far("SYN-LY", "HARROW H S", "Linmere"))
+    assert _linmere(_small_district(*two)) == (None, False)
+
+
+@pytest.mark.parametrize("name", ["MOCA AT LINMERE", "MOCA-S", "NORTHWEST ALLPREP"])
+def test_an_online_program_across_the_state_leaves_a_small_district_whole(name: str) -> None:
+    online = _place("SYN-LO", name, "89002", _EAST, district="SYN-L", city="KESTON")
+    assert _linmere(_small_district(online)) == ("SYN-L", True)
+
+
 def test_a_network_s_one_campus_in_the_market() -> None:
     matcher = _markets()
     result = matcher.match("Orvell High School", states=["TX"], counties=["89002"])

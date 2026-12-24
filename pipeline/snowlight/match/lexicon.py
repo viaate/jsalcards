@@ -902,8 +902,13 @@ VIRTUAL: Final[tuple[tuple[str, ...], ...]] = (
     ("eschool",),
     ("connections", "academy"),
     ("distance", "learning"),
+    ("moca",),
+    ("allprep",),
 )
-"""Words that say a school teaches online, in folded spelling."""
+"""Words that say a school teaches online, in folded spelling. ``MOCA`` (Missouri) and
+``Allprep`` (Washington and Oregon) are online programs that small districts run for
+pupils of the whole state: ``"MOCA-S"`` of Sturgeon, in Springfield, ``"Northwest
+Allprep"`` of Toppenish, in Vancouver."""
 
 # Civic bodies. A closings list carries city halls, libraries, senior centers,
 # churches and hospitals beside schools, and they share their town's name with
