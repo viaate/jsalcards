@@ -1224,6 +1224,10 @@ Pictures: `<look>-myschool-night`, `<look>-myschool-why` (`tour-night`), `light-
 and `light-myschool-why-calm` (`tour-calm`, with `-tour.why open`). No picture of the Why page on
 the Duo is taken yet (LR-11's budget).
 
+Under the Why page's bar the page asks for iOS's soft fade (`.scrollEdgeEffectStyle(.soft, for: .top)`).
+iOS 26 fades there by itself; iOS 27, left to itself, drew a flat band that ended in a line 115.7 pt down,
+on all three of its Why pictures. That the soft fade takes the line away there is not seen on a picture yet.
+
 **Not posted yet, and how new that is** (lead R39). Right under the chance, and under its late start
 where it has one, stands "Not posted yet · Live · 5:50 AM": the update line, moved up from the foot of
 this one page so that a small phone shows it at once, and said once. "Not posted yet" is said only where
