@@ -3,7 +3,8 @@ import XCTest
 @testable import SnowlightCore
 
 /// A whole made-up week, walked by the minute (lead ruling R39): a school's closings posted, changed and
-/// taken back, a new directory in the middle of it, the pipeline's files as they stood at each minute, and
+/// taken back, a new directory in the middle of it, which the site's files are of one after the other, the
+/// pipeline's files as they stood at each minute, and
 /// a phone whose app is opened, put away and ended at any step, on a good network, a slow one, a silent one
 /// and none, with its clock set back for a while. At every step of the app and at every minute, the page of My School is
 /// compared with an oracle.
@@ -51,11 +52,15 @@ final class KeptWeekTests: XCTestCase {
             (at(4, 14, 0), at(9, 0), 7, 0), // the Monday after, on Friday afternoon
         ]
 
-        /// The site's new directory, from Thursday night on: the school has another place in it.
-        static let edition = at(3, 22, 0)
+        /// The site's new directory, in which the school has another place: from Wednesday night on the closings file is
+        /// of it, from Thursday before dawn what the site has of the school, and from the middle of the morning the
+        /// predictions file. In life these are minutes apart; here a phone is opened at every hour between them.
+        static let edition = at(2, 21, 0)
+        static let siteEdition = at(3, 6, 0)
+        static let chancesEdition = at(3, 10, 0)
 
-        static func directory(_ now: Int64) -> Object {
-            return now < edition ? LiveRunTests.edition : LiveRunTests.nextEdition
+        static func directory(_ now: Int64, since: Int64 = edition) -> Object {
+            return now < since ? LiveRunTests.edition : LiveRunTests.nextEdition
         }
 
         static func place(_ now: Int64) -> Int {
@@ -104,14 +109,19 @@ final class KeptWeekTests: XCTestCase {
             }
             let stamp = World.instant(made)
             return (Data("p\(stamp)".utf8), files.bytes([
-                "schema_version": 1, "generated_at": stamp, "directory": Week.directory(made), "days": days.map { Week.date($0) },
+                "schema_version": 1, "generated_at": stamp, "directory": Week.directory(made, since: Week.chancesEdition), "days": days.map { Week.date($0) },
                 "districts": [["district": 0, "time_zone": "America/Chicago", "neighbors": [Any](), "days": told] as Object],
             ]))
         }
 
+        /// The site's own directory at a moment, which its list, its index and its shards are of.
+        static func site(_ now: Int64) -> Object {
+            return directory(now, since: siteEdition)
+        }
+
         func shard(_ now: Int64) -> Data {
-            let ids = now < Week.edition ? ["000000000001", "000000000002"] : ["000000000000", "000000000001", "000000000002"]
-            return files.shard(Week.directory(now), ids: ids)
+            let ids = now < Week.siteEdition ? ["000000000001", "000000000002"] : ["000000000000", "000000000001", "000000000002"]
+            return files.shard(Week.site(now), ids: ids)
         }
     }
 
@@ -176,6 +186,12 @@ final class KeptWeekTests: XCTestCase {
     private struct Oracle {
         var closings: Given?
         var predictions: Given?
+        /// The last closings file held of each other edition before the newest one's, by its edition.
+        var closingsBefore: [Int64: Given] = [:]
+        /// The editions this launch has had a predictions file of, each of which has the school's clock.
+        var clocks: Set<Int64> = []
+        /// The editions this launch has had the school's record of: its place in each is known.
+        var places: Set<Int64> = []
         /// The edition the school's record is of, and whether the phone has written it.
         var record: Int64?
         var isRecordWritten = false
@@ -237,11 +253,18 @@ final class KeptWeekTests: XCTestCase {
                 let isTried = isRecordTried || recordOver.map { now.monotonic >= $0 } ?? false
                 return (isTried && isSettled ? .cantReach : .waiting, false, nil)
             }
-            var closings = self.closings.flatMap { $0.edition == edition && maySpeak($0, now) ? $0 : nil }
+            var closings = self.closings.flatMap { maySpeak($0, now) ? $0 : nil }
+            // While the directory changes, the last file that has the school's place, told as a copy is.
+            var isLast = false
+            if let newest = closings, newest.edition != edition {
+                closings = closingsBefore[edition] ?? (places.contains(newest.edition) ? newest : nil)
+                closings?.isFresh = false
+                isLast = closings != nil
+            }
             let isStale = (self.closings.map { $0.isFresh && $0.edition != edition } ?? false)
                 || (self.predictions.map { $0.isFresh && $0.edition != edition } ?? false)
-            // The school's own clock is known by any predictions file of its directory.
-            let hasClock = self.predictions?.edition == edition
+            // The school's own clock is known by any predictions file of a directory its place in is known.
+            let hasClock = !clocks.isDisjoint(with: places)
             var today: Int64?
             var mapDay: Int64?
             if hasClock {
@@ -255,6 +278,10 @@ final class KeptWeekTests: XCTestCase {
             }
             func status(_ day: Int64?) -> Int? {
                 return day.flatMap { closings?.says[$0] }
+            }
+            // With nothing posted for the school in it, that file is as none.
+            if isLast, [mapDay, today, today.map { $0 + 1 }].allSatisfy({ status($0) == nil }) {
+                closings = nil
             }
             // The chance: by a file at most 90 minutes old on either clock and no more than 15 ahead, for the first of
             // today and tomorrow with no post that is not under way by 7:30 AM.
@@ -412,9 +439,9 @@ final class KeptWeekTests: XCTestCase {
                 let after: Int64 = name == "closings" ? (isSlow ? 9_000 : 120) : (isSlow ? 40_000 : 700)
                 return Reply(after: after, says: tag == file.tag ? .unchanged : .file(file.body), tag: file.tag)
             case "list", "list again":
-                return Reply(after: isSlow ? 5_000 : 90, says: .file(week.files.list(Week.directory(now))))
+                return Reply(after: isSlow ? 5_000 : 90, says: .file(week.files.list(Week.site(now))))
             case "index":
-                return Reply(after: isSlow ? 5_000 : 90, says: .file(week.files.index(Week.directory(now))))
+                return Reply(after: isSlow ? 5_000 : 90, says: .file(week.files.index(Week.site(now))))
             case "season":
                 return Reply(after: 100, says: .nothing)
             default:
@@ -437,9 +464,13 @@ final class KeptWeekTests: XCTestCase {
                     copy.isFresh = false
                     copy.forward = world.now - max(0, world.moment.wall - copy.wall)
                     oracle[keyPath: path] = copy
+                    if path == \Oracle.predictions {
+                        oracle.clocks.insert(copy.edition)
+                    }
                 }
             }
             oracle.record = oracle.record ?? oracle.kept.record
+            oracle.places.formUnion([oracle.record].compactMap { $0 })
         }
 
         private func hear(_ name: String, _ end: LiveEnd, _ world: World) {
@@ -461,8 +492,14 @@ final class KeptWeekTests: XCTestCase {
                     oracle.isRecordTried = true
                     oracle.hasRecordFailed = true
                 }
+                if case .brought(let brought) = end, case .list(let files) = brought.what, let live = oracle.closings, live.isFresh,
+                   live.edition != oracle.record, edition(files.directory) == oracle.record {
+                    // The site has not the new directory yet: that look brought nothing.
+                    oracle.hasRecordFailed = true
+                }
                 if case .brought(let brought) = end, case .shard(let directory, _) = brought.what {
                     oracle.record = edition(directory)
+                    oracle.places.insert(edition(directory))
                     oracle.isRecordTried = true
                     oracle.hasRecordFailed = false
                     pending[.record(world.phoneSchool)] = (nil, oracle.record)
@@ -510,6 +547,15 @@ final class KeptWeekTests: XCTestCase {
                     oracle[keyPath: path]?.isFresh = true
                     next.wall = held.wall
                 } else {
+                    if path == \Oracle.predictions {
+                        // One of another edition that was from later than now was never held.
+                        oracle.clocks = isAhead ? [next.edition] : oracle.clocks.union([next.edition])
+                    } else {
+                        oracle.closingsBefore[next.edition] = nil
+                        if let last = had, last.edition != next.edition, !isAhead {
+                            oracle.closingsBefore[last.edition] = last
+                        }
+                    }
                     oracle[keyPath: path] = next
                 }
                 if let record = oracle.record, let told = oracle[keyPath: path]?.edition, told != record, oracle.toldOf.insert(told).inserted {
@@ -607,7 +653,9 @@ final class KeptWeekTests: XCTestCase {
             var what = "\(page)"
             what = String(what.prefix(while: { $0 != "(" }))
             let isCopy = (should.line.map { !$0.isFresh } ?? false) || (page == .chance(-1))
-            seen[what + (isCopy ? " copy" : ""), default: 0] += 1
+            // Told by the last file that has the school's place, while the newest one is of another directory.
+            let isBetween = isCopy && oracle.closings?.isFresh == true && oracle.closings?.edition != oracle.record
+            seen[what + (isBetween ? " between" : isCopy ? " copy" : ""), default: 0] += 1
         }
 
         /// The app runs until a true moment, looked at every minute on the way, a little after it.
@@ -719,7 +767,7 @@ final class KeptWeekTests: XCTestCase {
         }
         XCTAssertGreaterThan(launches, 100)
         // The walk came by every kind of page, told by the network and told by a copy.
-        for page in ["posted", "posted copy", "chance", "chance copy", "other", "nothing", "waiting", "cantReach"] {
+        for page in ["posted", "posted copy", "posted between", "chance", "chance copy", "other", "nothing", "waiting", "cantReach"] {
             XCTAssertGreaterThan(seen[page] ?? 0, 20, "\(page): \(seen)")
         }
         XCTAssertNil(seen["nothing copy"])

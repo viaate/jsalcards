@@ -66,13 +66,9 @@ public struct MapCardInput: Sendable {
     }
 
     /// The school's own clock, from the predictions file read or, where there is none of its directory, the
-    /// phone's copy, as for My School (`LiveHold.input`).
+    /// phone's copy or one held before, as for My School (`LiveHold.input`).
     func clock(of record: SchoolRecord) -> String? {
-        var told = predictions
-        if let clocks = kept?.clocks, told.map({ !sameStamp($0.directory, record.directory) }) ?? true {
-            told = clocks
-        }
-        return toldSchoolZone(told, record: record)
+        return toldSchoolZone([predictions].compactMap { $0 } + (kept?.clocks ?? []), record: record)
     }
 
     /// My School's model of any school, from these files alone.

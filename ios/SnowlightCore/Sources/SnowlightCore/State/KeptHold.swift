@@ -94,12 +94,9 @@ struct KeptHold: Equatable {
             && KeptRules.untilOver(made: kept.file.generatedAtMs, since: kept.since, now: now) > 0
     }
 
-    /// The closings file a page of this directory may be told from; nil for none.
-    func saidClosings(_ directory: DirectoryStamp, at now: LiveMoment) -> ClosingsFile? {
-        guard saysClosings(at: now), let kept = closings, sameStamp(kept.file.directory, directory) else {
-            return nil
-        }
-        return kept.file
+    /// The closings file a page may be told from, of whichever directory; nil for none.
+    func saidClosings(at now: LiveMoment) -> ClosingsFile? {
+        return saysClosings(at: now) ? closings?.file : nil
     }
 
     /// The predictions file a chance may be told from; nil for none.

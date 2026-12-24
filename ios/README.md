@@ -939,7 +939,8 @@ a trace.
 
 - **`MySchoolModel.HeldLead`**, why nothing of the day is drawn: `unsaid` (nothing can be said of the day: the school has no
   day now by any clock the app has, the closings file is for another edition of the directory
-  than the school's record, or the site's own formatters refuse the row's line, so the site
+  than the school's record and the file before it has nothing posted for the school, or the site's
+  own formatters refuse the row's line, so the site
   shows none; the app never says then that nothing is posted). A delay, remote learning, an
   early dismissal and a day with nothing posted were held until route step 9 and are drawn from
   it (`Lead.posted`, `Lead.nothing`: sheet D's D2 and D3), and the other of today and tomorrow
@@ -1421,8 +1422,8 @@ the name, the season card, the update line) is that page's.
   `Words/ChanceLines.swift`, `Days/ChanceDay.swift`). Where the closings file is had and is for the
   school's own edition of the directory, the app says it exactly where the site does. In two states
   the site says it and the app does not: with no closings file the app says that it cannot reach its
-  data (`Lead.cantReach`), and with another edition's it says nothing of the day
-  (`HeldLead.unsaid`). The line stands under D3's day in the draft's grey line (`.details`):
+  data (`Lead.cantReach`), and with another edition's it says of the day only what the file before it
+  had posted for the school, or nothing ("While the directory changes" below). The line stands under D3's day in the draft's grey line (`.details`):
   "Monday’s chance of no school shows up here on Sunday."; in a long break the reason first, "Most
   schools are on winter break. Snow day chances are back Sunday, Jan 3." or "Most schools are out
   for the summer. Chances of no school are back Sunday, Aug 15."; on the last school day before one,
@@ -2025,7 +2026,8 @@ schools; LR-6's school built into the app was dropped (LEAD-RULINGS R36).
   and the record are read again at once, and while the site still serves the old edition, one,
   two, four, eight and then every ten minutes later. Until then a closings file of the other
   edition is not shown: a school is its place in one edition, so not even "nothing is posted" can
-  be said from it.
+  be said from it. What the file before it had posted for the school stays ("While the directory
+  changes" below).
 - A school the directory does not have (it closed, and the directory dropped it), by a list read
   anew, is looked for again every ten minutes while it is the one shown. `LiveSchool.directory` says
   so to the saved schools, which show the next one, or bring the Pick screen back where none is left
@@ -2097,8 +2099,9 @@ reads it, the others' as their rows and pages do (`Net/SchoolRecords.swift`), th
 `Net/LiveSchool.swift`'s. A school that is only looked at, on its page or a card, has none kept; saved from there it has its
 shard read once more, for the copy. The home school's name is drawn as soon as its record is read from the phone, over
 the shapes of what is coming, and the closings file alone can then say "Closed": the index and
-the shard are not asked for. A live file of another directory has the record read again, as before. So
-has a record had for a week, the age at which the site's own worker lets its directory go, since the names
+the shard are not asked for. A live file of another directory has the record read again, as before, and until
+that one is had the phone keeps the closings file that goes with the record it has ("While the directory changes"
+below). A record is read again too once it was had for a week, the age at which the site's own worker lets its directory go, since the names
 the site shows can change with its code. The network is asked for the record once the phone has said that it has none, or
 has said nothing for 2 s. A school made the home school whose record the app has already, its page being open or its row seen,
 keeps its name and its day: that record is handed on (`LiveRun.handed`), and its shard is read once more where the
@@ -2155,7 +2158,9 @@ is kept whole, read and written off the main thread.
   ahead, so the 90 minutes are then counted from when the phone had the file.
 - Beside a closings file just read, a copy gives the page its chance only where the chance leads, and the line then says
   "Updated" until the predictions file's own answer comes; a status just read is not made to look old for it.
-- The school's clock comes with a copy of any age: it is the same in every file of a directory.
+- The school's clock comes with a copy of any age: it is the same in every file of a directory. It does not change with
+  the directory either, so a file of the one before tells it too, by the place the school had there
+  (`SchoolRecord.place(in:)`), until the first one of the new directory is read.
 - Each live file is asked for once the phone has given its copy (2 s at most), with the tag its host gave it and only of
   the root that gave it (`copyFrom`, `State/RootedRun.swift`). An unchanged file then costs a 304. The live host
   gives every file a new tag each time it publishes any of them, so that saves a launch soon after another; one
@@ -2163,8 +2168,34 @@ is kept whole, read and written off the main thread.
 - With a record kept, nothing would read the site's list, which names the live roots: it is read once a launch, after the
   closings file. A school made the home school later in the same launch does not have it read again.
 
+**While the directory changes.** The site's school directory is made anew now and then, and the files do not change over at
+one moment: the closings file is of the new directory some minutes before the site serves a school's record of it, and the
+predictions file comes last, up to an hour later. A school is its place in one directory, so for those minutes the newest
+closings file says nothing of it. A day the app knows to be posted stays all the same (`State/KeptRules.swift`, rules 12
+and 13; `DirectoryChangeTests`), on My School and in every row, card and page:
+
+- The last closings file of the record's own directory is held in memory beside the newer one, and goes on telling what it
+  has posted for the school, by the rules of the phone's copies: with its age ("Updated 9:05 PM") and never "Live", never that
+  nothing is posted, and each day until its own end. While it has a day posted, no chance leads for that day. A school with nothing in
+  it has its page as if there were no such file: its chance stays while the predictions file is still of the record's
+  directory.
+- The new record, once read, is told by the new file alone. So a closing that was taken back meanwhile stays until then,
+  with its age.
+- The school's clock is told by the older predictions file until the new one comes, so "Closed" for tomorrow stays the big
+  word in the evening. Should the predictions file be the first to change, the record of the new directory comes before a
+  closings file of it: the older one then tells the closing by the place the school had.
+- A launch in between finds on the phone the closings file that goes with the record there, with its own tag: the newer file
+  does not take its place before the new record is had. That file is then read once more with no tag, since the word
+  that nothing changed would bring nothing to keep. The predictions and season files are kept the same way.
+- A record read again only for being a week old is not taken from a new directory before one of the live files is of it.
+
+What does change: the lights on the map are the newest file's, so a school's own light may be out for those minutes, and the
+season's line may be gone. A launch with only the new record and the older predictions file on the phone does not know the
+school's clock until the next one is read: "Closed tomorrow" is then a line, not the big word, in the evening.
+
 **A whole week, by the minute** (`KeptWeekTests`). A made-up school's closings are posted, changed and taken back over a week with a new
-directory in the middle, and a phone lives through it: the app opened, put away and ended at any
+directory in the middle, whose closings file, records and predictions file come hours apart, so that a phone is opened between them
+at any step, and a phone lives through it: the app opened, put away and ended at any
 step, a copy on its way to the disk lost with it, on a good, a slow and a silent network and on none, with the phone's clock set back for
 some launches. At every step and every minute the page is compared with an oracle written in that file from the rules
 above alone, which calls none of the app's rules; and at every step where a copy may speak, and every fourth of the others, the
@@ -2419,7 +2450,8 @@ beside the panel would be read as the other school's, and a fold can cover the s
   reads have had their time, and never while the live run itself holds a file for one of before
   (`LiveRun.isFromBefore`): a home school that is closed is shown before the predictions file has come,
   and another child's school may have a chance in it. What is posted is said at once. A closings file of
-  another edition of the directory than the school's record says nothing of it. Where a record cannot be
+  another edition of the directory than the school's record says nothing of it, and what the file before had posted for
+  it stays, with its age ("While the directory changes" above). Where a record cannot be
   reached, the row says that the data cannot; a school no longer listed says so, until a directory has it again:
   that comes of the look for it at each launch, of a person opening its page, or of that page left open as
   the directory changes (`RecordRun.isFound`).
@@ -2442,8 +2474,9 @@ beside the panel would be read as the other school's, and a fold can cover the s
   read of the closings file has ended, failed or gone on for 4 s, a chance no longer than 90 minutes, and
   never that nothing is posted. A row and a card have no update line, so the copy's age stands in their own words:
   "Closed today · Posted 5:42 AM · Offline · Updated 6:50 AM".
-- *Between two editions of the directory* a page does as My School does: shapes until the first look for the
-  school's newer record has ended, then, should it have brought none, that the data cannot be reached.
+- *Between two editions of the directory* a page does as My School does: a day the file before had posted stays, with its
+  age, and a chance stays while its file is of the record's own edition. With neither there are shapes until the first
+  look for the school's newer record has ended, then, should it have brought none, that the data cannot be reached.
 - The sheet has two heights by the panels' rules ("Panels that move" above): with its rows in view, and its
   title alone. At either, whatever is in view is whole and ends 15 pt over the tab bar, and from there down
   lies the sheet's own color, so that nothing of it shows through the bar's glass. As many rows are in view as
