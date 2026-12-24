@@ -108,6 +108,9 @@ function watchSheet(first: HTMLLinkElement): Sheet {
   };
 }
 
+/** A file of this page's build that the server no longer has: a newer build is live. */
+class Gone extends Error {}
+
 /** A download a try started, and when the last of its answer came, by `clock`. */
 interface Download {
   readonly done: Promise<unknown>;
@@ -124,7 +127,8 @@ interface Download {
  * downloads each file once. One that has had none for that long (a request that has stalled) is
  * called off, so no stalled request is left holding a connection, and asked for again, past the
  * browser's cache, as lateFiles' own get asks. A server's error, or a wait it asks for, is no
- * answer (data/files.ts noAnswer): the try fails, and the next asks again.
+ * answer (data/files.ts noAnswer): the try fails, and the next asks again. So does a file the
+ * server says it does not have (Gone), for which only a new page helps.
  */
 export function downloads(
   fetchImpl: (url: string, init: RequestInit) => Promise<Response> = (url, init) =>
@@ -148,6 +152,7 @@ export function downloads(
             await response.body?.cancel();
             throw new Error(`${url}: HTTP ${String(response.status)}`);
           }
+          if (response.status === 404 || response.status === 410) throw new Gone(url);
           const reader = response.body?.getReader();
           for (;;) {
             const piece = await reader?.read();
@@ -182,7 +187,8 @@ export interface LateCodeOptions {
   readonly head?: HTMLElement;
   /**
    * Hears that the module is lost to the page: a later try failed with every style sheet in, so
-   * its own request failed after its files had come, while an open panel waits on it. By default
+   * its own request failed after its files had come, or the server no longer has one of its files,
+   * while an open panel waits on it. By default
    * the page loads again, though not twice in a row (index.html snowlightLost).
    */
   readonly lost?: (error: unknown) => void;
@@ -214,7 +220,12 @@ export function lateCode<T>(
     times,
     fetchFiles = (urls, stop, waited) =>
       lateFiles(urls, undefined, stop, (url, attempt) =>
-        attempt > 0 && !waited() ? new Promise<never>(() => undefined) : get(url, attempt),
+        attempt > 0 && !waited()
+          ? new Promise<never>(() => undefined)
+          : get(url, attempt).catch((error: unknown) => {
+              if (error instanceof Gone && wanted()) lost(error);
+              throw error;
+            }),
       ),
     lost = (error) => {
       self.snowlightLost(error);
