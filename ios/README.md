@@ -208,7 +208,7 @@ Each rule is held by a script, a test or the compiler, named beside it.
    the device's zone by mistake gives right answers. Each `swift test` step sets `TZ` and
    `SNOWLIGHT_EXPECT_ZONE` to the same odd zone (`workflow.zone`); no test may be skipped
    or kept from a platform (`tests.skip`); the count of tests in the source is the number
-   in `tools/test-count.txt` (`tests.count`, 595 today: 594 of XCTest's and one of Swift
+   in `tools/test-count.txt` (`tests.count`, 607 today: 606 of XCTest's and one of Swift
    Testing's, which `swift test` runs after them and which is written `@Test func test...()`,
    with no trait, so that it is counted and never left out; the UI tests have a count of their
    own, `tools/ui-test-count.txt`, 35 today, since they run on the `ui` job only). A test asks
@@ -1641,16 +1641,39 @@ school's next school day the evening before, for flakes that are worth nothing. 
 no friends, nothing sent. `SnowlightCore/State/CallIt.swift` holds its rules and what it keeps,
 `Screens/CallItModel.swift` the screen, `Words/CallItLines.swift` its lines; the kit draws it in
 `CallIt/`, and `CallItStore` (`Shell/WindowStyle.swift`, the one view file with the settings
-store) keeps it. `CallItTests` holds all of it on a fake clock.
+store) keeps it. `CallItTests` holds all of it on a fake clock, and `CallItNextTests` the line on
+when the next pick shows.
 
 **A pick.** One a school a day, for the day of the site's own chance (`headlineDay`) where that
 is the school's tomorrow. Where the site gives no such chance (a Friday, a break, no file or an
 old one, today not under way yet, tomorrow posted) there is no pick, and one line says when the
-next shows. Picks close at 9 PM on the school's clock the evening before, by the phone's clock
+next shows (below). Picks close at 9 PM on the school's clock the evening before, by the phone's clock
 and by the files' own stamps, or once any row is posted for the day. A pick costs 100 flakes and
 a right one brings back 100 over the chance shown (64%: Closed 156, Open 278). Until picks close
 the side can change, at the chance shown then, for nothing more. A person starts with 1,000, and
 with under 100 left and no pick waiting is put back to 100, so there is always one to make.
+
+**When the next pick shows** (`callItNext`, `CallItLines.waits`). In the question's place the line
+names a day, from the calendar My School's own line reads (`nextChance`; "When the next chance
+shows" above) and in its shape: "Your next pick shows up here on Sunday.", "… later today." on that
+day itself, and with a long break before it the date too: "… Sunday, Jan 3."
+A pick for a day can be made on the day before it alone, so:
+
+| Why there is no question | The day the line names |
+|---|---|
+| today's own chance still leads (a school day before 7:30 AM), or the file does not hold tomorrow yet (after the school's midnight and before Los Angeles') | today, for tomorrow's pick: "later today"; the day before the next school day, where tomorrow is none |
+| picks for tomorrow have closed: 9 PM on the school's clock, by the phone's clock or a file's own stamp | the day before the school day after tomorrow, never "later today" |
+| a row is posted for tomorrow, or for the days after it | the day before the first school day with no row |
+| no school tomorrow: a Friday, a weekend, Thanksgiving, a break | the day before the next school day |
+| no chance file that speaks for the school (none, one over 90 minutes old, one of another edition), a closings file of another edition, or a chance file and a calendar that differ on tomorrow | none is sure: "Your next pick shows up here the day before school." |
+
+With no closings file at all the tab says that the data cannot be reached, and until the first reads
+end it says nothing. The day is the school's own, as picks are, whatever the reader's zone. "Later
+today" alone has to be the reader's today too: for one west of the school who is still on the day
+before, the line names the day until their own midnight. It turns with the tab left open
+(`CallItModel.nextLook`: the school's midnight, or that one of the reader's) and wraps to as many lines
+as it takes, in a page that scrolls. `CallItNextTests` reads it through whole weeks on five clocks and
+holds it to the pick that then shows.
 
 **Settling.** By what was posted, never by the phone's clock:
 
@@ -1690,8 +1713,8 @@ each other, and what a past pick brought under its day (My School's own rows do 
 on the map or in the fine print ("not other players" is cut), the school's last five picks in the
 Friends rows' place; no crest; the map's window, marker and callout are My School's own, and the
 panel rests where the chance's page does (288, drawn at 302); no shadow under the picked tile. The
-tiles are read, not tapped, once picks close. The seven words the drawing has none for are the
-lead's (R36; `tools/app-words.txt`, "R36 lane CALLIT").
+tiles are read, not tapped, once picks close. The ten words the drawing has none for are the
+lead's (`tools/app-words.txt`, "R36 lane CALLIT").
 
 **Pictures.** `-tour.callit picked` and `waits` (`Tour/TourCallIt.swift`) show it on a made-up
 book: `light-` and `dark-callit-picked`, `light-callit-waits`. Without the key the tab of a

@@ -6,9 +6,10 @@ import Foundation
 // One pick a school a day: Closed or Open, for the school's next school day. That day is the
 // day of the site's own chance (`headlineDay`) where it is the school's tomorrow, so where the
 // site gives no chance (a Friday, a break, a file too old, a day already posted) there is no
-// pick. Picks close at 9 PM on the school's clock the evening before, or once any row is posted
-// for the day. A pick costs 100 flakes; a right one brings back 100 over the chance shown when
-// it was made (at 64%, Closed brings 156 and Open 278).
+// pick, and the screen says when the next one shows (`callItNext`). Picks close at 9 PM on the
+// school's clock the evening before, or once any row is posted for the day. A pick costs 100
+// flakes; a right one brings back 100 over the chance shown when it was made (at 64%, Closed
+// brings 156 and Open 278).
 //
 // A pick is settled from what was posted, never from a guess and never by the phone's clock:
 //   1. a closings file made on the day or after it, with the school closed or remote on that
@@ -247,22 +248,29 @@ struct CallItOffer: Equatable {
     let zone: String
 }
 
-/// The site's chance section for a screen's input, and the clock its day is told on; nil where
-/// the site gives none.
-func callItChance(_ input: MySchoolInput) -> (headline: ChanceHeadline, zone: String)? {
+/// What the predictions file says of the school of a screen's input; nil where the site would not
+/// read a chance from it, or this launch's first reads are still on their way.
+private func callItOutlook(_ input: MySchoolInput) -> Outlook? {
     if let reads = input.reads, !reads.settled {
         return nil
     }
     let record = input.record
-    let now = input.now
-    let outlook = schoolOutlook(
+    return schoolOutlook(
         district: record.district?.index,
         school: record.district == nil ? record.index : nil,
         directory: record.directory,
         shipped: true,
         predictions: input.predictions,
-        now: now
+        now: input.now
     )
+}
+
+/// The site's chance section for a screen's input, and the clock its day is told on; nil where
+/// the site gives none.
+func callItChance(_ input: MySchoolInput) -> (headline: ChanceHeadline, zone: String)? {
+    let record = input.record
+    let now = input.now
+    let outlook = callItOutlook(input)
     let status = schoolStatus(school: input.school, directory: record.directory, closings: input.closings, now: now, zone: input.schoolZone)
     let headline = ChanceLines.headline(outlook, decidedToday: status.today != nil, decidedTomorrow: status.tomorrow != nil, now: now)
     guard let zone = outlook?.timeZone, let found = headline else {
@@ -285,6 +293,68 @@ func callItOffer(_ input: MySchoolInput) -> CallItOffer? {
     }
     let chance = shown.headline.noSchool
     return CallItOffer(day: shown.headline.day, chance: chance, percent: CallIt.percent(of: chance), closesAt: closesAt, zone: shown.zone)
+}
+
+/// When the next pick shows, where none can be made now.
+struct CallItNext: Equatable {
+    /// The day it first shows, YYYY-MM-DD, on the school's clock: the one before the day it is for.
+    let shows: String
+    /// Whether that day is today, at the school and for the reader too.
+    let isToday: Bool
+    /// Whether a long break lies before it, or is not over yet, so that its weekday alone would not
+    /// tell it. With none it is never a week off: the closings file holds no row past the day after
+    /// tomorrow.
+    let isAfterBreak: Bool
+    /// When this may read another way by the clock alone.
+    let turnsAt: Int64?
+}
+
+/// When the next pick shows, for an input that offers none (`callItOffer`): a day is the school's
+/// own, as picks are, and comes from the calendar the chances are made by (`nextChance`). A pick is
+/// for one school day and can be made on the day before it alone, from when that day's own chance
+/// is over (7:30 AM, or its midnight on a day off) to 9 PM. So with picks for tomorrow closed the
+/// next is for the school day after it, and a day with any row posted has none.
+///
+/// Nil where no day can be named: with no chance file that speaks for the school now (none, one
+/// too old, one of another edition), whether a pick shows today is not known; with no closings
+/// file of the school's edition, neither is which days are posted; and where the file and the
+/// calendar differ on tomorrow, the calendar cannot be the one the file is made by.
+func callItNext(_ input: MySchoolInput) -> CallItNext? {
+    guard let closings = input.closings, sameStamp(closings.directory, input.record.directory),
+          let predictions = input.predictions, let outlook = callItOutlook(input),
+          let today = localDay(input.now, outlook.timeZone), let tomorrow = siteNextDay(today),
+          let closesAt = atWall(today, CallIt.closesAtMinute, outlook.timeZone) else {
+        return nil
+    }
+    let isSame: Bool
+    switch outlook.tomorrow {
+    case .none:
+        // After the school's midnight and before the pass that writes its tomorrow.
+        isSame = outlook.fileDay > 0
+    case .some(.noThreat):
+        isSame = !isSchoolDay(tomorrow)
+    case .some(.forecast):
+        isSame = isSchoolDay(tomorrow)
+    }
+    let isClosed = max(input.now, closings.generatedAtMs, predictions.generatedAtMs) >= closesAt
+    guard isSame, var next = nextChance(today) else {
+        return nil
+    }
+    var isAfterBreak = next.after != nil
+    while (isClosed && next.day == tomorrow) || rowOn(closings, day: next.day, school: input.school) != nil,
+          let following = nextChance(next.day) {
+        next = following
+        isAfterBreak = isAfterBreak || next.after != nil
+    }
+    // A reader west of the school may still be on the day before: "later today" would be tomorrow
+    // for them, so the day is named until their own midnight.
+    let reader = input.viewerZone.flatMap { localDay(input.now, $0) } ?? today
+    return CallItNext(
+        shows: next.shows,
+        isToday: next.shows == today && reader >= today,
+        isAfterBreak: isAfterBreak,
+        turnsAt: reader < today ? input.viewerZone.flatMap { atWall(today, 0, $0) } : atWall(tomorrow, 0, outlook.timeZone)
+    )
 }
 
 /// All the game keeps.
