@@ -143,6 +143,60 @@ test('My trips shows the next trip big, later ones below, past ones folded, and 
   await expect(page.locator('.mode-ui .detail').getByTestId('trip-saved')).toBeVisible();
 });
 
+test('a saved trip keeps its airports and times when its number now flies somewhere else', async ({
+  page,
+}) => {
+  const api = new TripsApi();
+  // The usual flights have WN 300 going to Denver at 1:00 pm: the trip was saved to Los Angeles.
+  const trip = saved({ number: 300, leaves: 1090, lands: 1215 });
+  api.trips = [trip];
+  await open(page, api, `?mode=flights&page=trips&trip=${trip.id}`);
+  const panel = page.locator('.mode-ui .detail');
+  await expect(panel.locator('.fl-name')).toHaveText('Kansas City to Los Angeles', {
+    timeout: 60_000,
+  });
+  const card = panel.getByTestId('flights-card');
+  await expect(card).toContainText('LAX');
+  await expect(card).toContainText('6:10 pm');
+  await expect(card).toContainText('8:15 pm');
+  // Its chance is for its own two airports, and no posted month has these times to name.
+  await expect(panel.getByTestId('flights-answer')).toContainText('MCI and LAX');
+  await expect(panel).not.toContainText('Usual times from');
+  // The day it is already on keeps the trip open.
+  await press(page, panel.getByRole('button', { name: 'Today', exact: true }));
+  await expect(page).toHaveURL(/page=trips&trip=/);
+  await expect(panel.getByTestId('trip-saved')).toBeVisible();
+});
+
+test('a saved trip whose number is no longer in the usual flights still shows, and can be removed', async ({
+  page,
+}) => {
+  const api = new TripsApi();
+  const trip = saved({ number: 9876, leaves: 1090, lands: 1215 });
+  api.trips = [trip];
+  await open(page, api, `?mode=flights&page=trips&trip=${trip.id}`);
+  const panel = page.locator('.mode-ui .detail');
+  await expect(panel.locator('.fl-name')).toHaveText('Kansas City to Los Angeles', {
+    timeout: 60_000,
+  });
+  await expect(panel.getByTestId('flights-card')).toContainText('6:10 pm');
+  await press(page, panel.getByTestId('trip-remove'));
+  await expect.poll(() => api.trips).toEqual([]);
+});
+
+test('a saved flight that has left today can still be removed', async ({ page }) => {
+  const api = new TripsApi();
+  const trip = saved({ leaves: 400, lands: 520 });
+  api.trips = [trip];
+  await open(page, api, `?mode=flights&page=trips&trip=${trip.id}`);
+  const panel = page.locator('.mode-ui .detail');
+  await expect(panel.getByTestId('flights-answer')).toContainText('has passed', {
+    timeout: 60_000,
+  });
+  await press(page, panel.getByTestId('trip-remove'));
+  await expect.poll(() => api.trips).toEqual([]);
+});
+
 test('My trips gives no level to a trip whose chance is the usual rate', async ({ page }) => {
   const api = new TripsApi();
   api.trips = [

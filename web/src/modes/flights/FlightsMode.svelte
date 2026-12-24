@@ -1111,11 +1111,13 @@
       {files}
       {now}
       onday={(day: number) => {
+        if (day === tripDay) return;
         go({
           kind: 'flight',
           carrier: openTrip.carrier,
           number: openTrip.number,
           from: openTrip.from,
+          to: openTrip.to,
           day,
         });
       }}
@@ -1128,7 +1130,7 @@
         map.controlsChanged();
       }}
       host={trips}
-      toward={openTrip.to}
+      trip={openTrip}
     />
   {:else if view.kind === 'trips'}
     <TripsPanel

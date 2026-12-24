@@ -43,13 +43,19 @@
     faaNotCounted,
   } from '../../copy-flights';
   import PanelShell from '../../ui/PanelShell.svelte';
-  import type { FlightsAirportLive, FlightsRecord, FlightsRoutes } from '../../types/generated';
+  import type {
+    FlightsAirportLive,
+    FlightsRecord,
+    FlightsRoutes,
+    FlightsUsualFlight,
+  } from '../../types/generated';
   import Hero from './Hero.svelte';
   import type { Fact } from '../../copy-flights';
   import RecordBox from './RecordBox.svelte';
   import BackupPlans from './BackupPlans.svelte';
   import TripTools from './TripTools.svelte';
   import type { TripsHost } from './trips-host.svelte';
+  import type { Trip } from './trips';
   import { flightLegs, rowForDay } from './schedule';
   import { addDays, flightChance, instantOf, localParts, localToday, weekdayIndex } from './chance';
   import {
@@ -87,8 +93,10 @@
     onsettle: () => void;
     /** The account's trips (null: no accounts on this page): Save, the ticket type, Backup plans. */
     host?: TripsHost | null;
-    /** Opened from a route or a saved trip: where it lands. */
+    /** Opened from a route: where it lands. */
     toward?: string | null;
+    /** Opened from My trips: the flight as it was saved, whatever the usual flights say now. */
+    trip?: Trip | null;
   }
 
   let {
@@ -109,6 +117,7 @@
     onsettle,
     host = null,
     toward = null,
+    trip = null,
   }: Props = $props();
 
   let routes = $state<FlightsRoutes | null | undefined>(undefined);
@@ -127,7 +136,8 @@
 
   /**
    * This flight number's rows from this airport in the newest month it flew (to `toward`, where a
-   * month has it going there), and that month.
+   * month has it going there), and that month. For a saved trip, only a month with the airport and
+   * times it was saved with: the month those times are said to be from.
    */
   const found = $derived.by(() => {
     if (routes === null || routes === undefined) return null;
@@ -137,6 +147,14 @@
         rows: flights.filter((f) => f.carrier === carrier && f.number === number),
       }))
       .filter(({ rows }) => rows.length > 0);
+    if (trip !== null) {
+      const { to, leaves, lands } = trip;
+      return (
+        flown.find(({ rows }) =>
+          rows.some((f) => f.to_airport === to && f.leaves === leaves && f.lands === lands),
+        ) ?? null
+      );
+    }
     return flown.find(({ rows }) => rows.some((f) => f.to_airport === toward)) ?? flown[0] ?? null;
   });
   /**
@@ -145,7 +163,7 @@
    * those to later). Never "it does not fly from here", which would be false.
    */
   const regional = $derived.by(() => {
-    if (found !== null || routes === null || routes === undefined) return null;
+    if (trip !== null || found !== null || routes === null || routes === undefined) return null;
     for (const month of routes.months) {
       const row = month.flights.find(
         (f) => f.number === number && f.carrier !== carrier && REGIONAL_AIRLINES.has(f.carrier),
@@ -154,8 +172,8 @@
     }
     return null;
   });
-  const legs = $derived(found === null ? [] : flightLegs(found.rows));
-  // A route's flight or a saved trip opens on its own leg; the chips below still pick another.
+  const legs = $derived(trip !== null ? [trip.to] : found === null ? [] : flightLegs(found.rows));
+  // A route's flight opens on its own leg; the chips below still pick another.
   $effect(() => {
     if (toward === null) return;
     const index = legs.indexOf(toward);
@@ -166,10 +184,26 @@
   const date = $derived(today === null ? null : addDays(today, day));
   // From the clock, so a file that cannot be read again turns gray as it ages (data.ts isStale).
   const stale = $derived(isStale(live, now));
-  /** The row for the day shown: the one whose weekdays hold it, else the one that flies most. */
-  const flight = $derived(
-    found === null || dest === null ? null : rowForDay(found.rows, dest, date),
-  );
+  /**
+   * The row for the day shown: the one whose weekdays hold it, else the one that flies most. A
+   * saved trip keeps the airport and times it was saved with (as backup.ts tripPlan), since its
+   * number can fly elsewhere, or not at all, once a new month is posted.
+   */
+  const flight = $derived.by((): FlightsUsualFlight | null => {
+    if (trip !== null)
+      return {
+        carrier,
+        number,
+        to_airport: trip.to,
+        leaves: trip.leaves,
+        lands: trip.lands,
+        weekdays: 127,
+        days: 0,
+        cancelled: 0,
+        late: 0,
+      };
+    return found === null || dest === null ? null : rowForDay(found.rows, dest, date);
+  });
   const to = $derived(flight === null ? null : (byCode.get(flight.to_airport) ?? null));
   const fromLive = $derived<FlightsAirportLive | null>(
     from === null ? null : (live?.byCode.get(from.code) ?? null),
@@ -535,7 +569,7 @@
     <p class="fl-note">{liveWait(failed)}</p>
   {:else if routes === undefined}
     <p class="fl-note">{flightsCopy.live.loading}</p>
-  {:else if routes === null}
+  {:else if routes === null && trip === null}
     <p class="fl-note">{flightsCopy.flight.notReady}</p>
   {:else if from !== null && regional !== null}
     <p class="fl-text">
@@ -560,7 +594,7 @@
         ><span>{clock(regional.leaves)}</span></span
       ></button
     >
-  {:else if flight === null || from === null || to === null || found === null || date === null}
+  {:else if flight === null || from === null || to === null || date === null}
     <p class="fl-text">
       {from === null
         ? flightsCopy.flight.notFound
@@ -654,9 +688,10 @@
           </p>{/if}
       </div>
     </div>
-    <p class="fl-note">{usualTimes(found.month)}</p>
+    {#if found !== null}<p class="fl-note">{usualTimes(found.month)}</p>{/if}
 
-    {#if host !== null && flies && !gone}
+    <!-- Save for a flight still to leave; a trip already saved can always be removed. -->
+    {#if host !== null && (saved !== null || (flies && !gone))}
       <TripTools
         {host}
         {carrier}
