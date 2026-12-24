@@ -141,11 +141,12 @@ first.
 {
   "day": "2026-12-15",
   "place": "michigan",
-  "text": "Monday night, a few schools around Flint call it off. And Michigan sleeps for almost seven hours. Five A.M. hits. Two hundred closed. Three hundred! ...",
+  "text": "Monday night, a few small towns call off school. And Michigan sleeps for almost seven hours. Then five A.M. hits. Two hundred closed. Three hundred! ...",
   "moments": [
     { "words": "Monday night", "at": "7:20 PM" },
+    { "words": "a few small towns", "from": "7:31 PM", "at": "7:53 PM" },
     { "words": "Michigan sleeps for almost seven hours", "from": "9:55 PM", "at": "4:41 AM" },
-    { "words": "Five A.M. hits", "at": "5:00 AM" }
+    { "words": "five A.M. hits", "at": "5:00 AM" }
   ]
 }
 ```
@@ -156,6 +157,14 @@ first.
   `from`, the clock is there as they start and at `at` as they end. A PM time is the evening before. Every
   number, place and time she says needs one, and the clock only runs forward.
 - **Every number is true at its moment.** The check compares it with what the picture shows then.
+- **"A few" is a few on the big number too**, which counts the whole place, until the words around it are
+  over. The clock runs on while she talks, so give those words a `from` and an `at` close to each other.
+  Changing only the times costs nothing: the voice stays as it is.
+- **Say what the first sentence is about**: "call off school", not "call it off".
+- **Say whose number it is** right after naming a smaller place: after "Michigan wakes up", "five hundred
+  closed" sounds like Michigan's, so "five hundred closed across the country".
+- **Nobody, everybody, everything, "all of", "the whole"** never stand in a sentence with schools in it:
+  the record does not say how many stayed open. "Everybody goes to bed" is fine.
 - **Numbers and times in words** ("five thirty"), and only `. , ! ? ' -` as marks.
 - **No odd pauses**: never a last sentence of one or two words, no two dots, no loose dash.
 - **People hear it the morning after.** "Last night" would be the wrong night: name the day.

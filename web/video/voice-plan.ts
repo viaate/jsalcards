@@ -13,6 +13,9 @@ import { MOST_GAP, cutOf, gapsOf, heardAt, minuteAt, pairsOf, wordsOf } from './
 import type { Cut, Gap, Letters, Pair } from './voice-times.ts';
 import { clockText, numberText } from './words.ts';
 
+/** So many times more than a "few" is on the picture cannot pass for a few. */
+const FAR = 2;
+
 /** A reel is about 14 to 19 seconds: a voice this far off it is told. */
 const SECONDS = [13, 20] as const;
 
@@ -69,7 +72,7 @@ export function voicePlan(
       `${numberText(closed)} closed, ${numberText(late)} late  "${moment.words}"`
     );
   });
-  for (const { words: said, kind, part, low, high, ...span } of counts) {
+  for (const { words: said, kind, part, low, high, until, ...span } of counts) {
     const { from, to } = heardAt(letters, span, cut);
     const [first, last] = [from, to].map((second) =>
       totalOf(countAt(scene, minuteAt(pairs, second), part), kind),
@@ -83,6 +86,14 @@ export function voicePlan(
     } else if ((last ?? 0) > high) {
       look.push(`the picture is at ${numberText(last ?? 0)} before she has said ${said}`);
     }
+    if (until === undefined) continue;
+    const over = heardAt(letters, { from: span.from, to: until }, cut).to;
+    const all = totalOf(countAt(scene, minuteAt(pairs, over)), kind);
+    if (all <= high) continue;
+    (all > FAR * high ? wrong : look).push(
+      `the big number is at ${numberText(all)} by the end of the words around ${said}: give them a ` +
+        '"from" and an "at" close to each other, so the clock waits. The voice stays as it is',
+    );
   }
   for (const { words: said, low, high, ...span } of times) {
     const { from, to } = heardAt(letters, span, cut);

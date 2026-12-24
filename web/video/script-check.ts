@@ -161,9 +161,18 @@ const NEVER: readonly (readonly [RegExp, string])[] = [
   ],
 ];
 
-/** Weather the record names for very few schools. */
-const WEATHER =
-  /\b(?:snow\w*|ice|icy|blizzards?|sleet|freezing|flurries|inches|wind\w*|cold|frozen|flood\w*|hurricane|tornado\w*|rain\w*|roads?|plows?)\b/i;
+/** Causes the record names for very few schools. */
+const CAUSES =
+  /\b(?:snow\w*|ice|icy|blizzards?|sleet|freezing|flurries|inches|wind\w*|cold|frozen|flood\w*|hurricane|tornado\w*|rain\w*|roads?|plows?|power|outages?|electric\w*|blackouts?|heat\w*|boilers?|flu)\b/i;
+
+/**
+ * Everybody or nobody: fine in a sentence of its own ("Everybody goes to bed"), and never true of
+ * schools, beside which some always stay open. "All of a sudden", "that looks like all of it" and "the
+ * whole night" say nothing of that.
+ */
+const SWEEPING =
+  /\b(?:(?:no|any|every)(?:body|one|thing|where)|no one|none|all of(?! a sudden\b| (?:it|that)[.,!?])|the (?:whole|entire)(?! (?:time|night|evening|morning|day)\b))\b/i;
+const OF_SCHOOL = /\b(?:schools?|class(?:es)?|clos\w+|shut|open(?:s|ed|ing)?|late|delay\w*)\b/i;
 
 /** "Late", but not "late Monday night" or "by late morning". */
 const LATE_WORDS =
@@ -195,6 +204,11 @@ export interface SaidTime extends Span {
 export interface Said extends SaidTime {
   readonly kind: Kind;
   readonly part: Part;
+  /**
+   * Set for a "few" that is the first number she says: people hold it against the big number on the
+   * picture, which is of the whole place, until the letter these words end on.
+   */
+  readonly until?: number;
 }
 
 export const totalOf = ({ closed, late }: Count, kind: Kind): number =>
@@ -247,7 +261,8 @@ export function checkScript(
   }
   if (/-{2}|\.{2}|\s-|-\s/.test(text)) wrong.push('two dots or a loose dash make her pause');
   if (!/[.!?]$/.test(text)) wrong.push('it ends without a full stop');
-  const last = sentencesOf(text).at(-1) ?? [];
+  const sentences = sentencesOf(text);
+  const last = sentences.at(-1) ?? [];
   if (last.length < 3) {
     wrong.push(
       'the last sentence is too short: she would wait before it. Join it to the one before',
@@ -259,9 +274,19 @@ export function checkScript(
     const found = pattern.exec(text);
     if (found !== null) wrong.push(`"${found[0]}": ${why}`);
   }
-  const weather = WEATHER.exec(text)?.[0];
-  if (weather !== undefined) {
-    look.push(`"${weather}": the record does not say why schools closed, so be sure it is true`);
+  sentences.forEach(([first], i) => {
+    const sentence = text.slice(first?.from ?? 0, sentences[i + 1]?.[0]?.from).trim();
+    const sweeping = SWEEPING.exec(sentence)?.[0];
+    if (sweeping !== undefined && OF_SCHOOL.test(sentence)) {
+      wrong.push(
+        `"${sweeping}" in "${sentence}": the record does not say how many stayed open. Say the ` +
+          `number, or keep "${sweeping}" for a sentence without schools`,
+      );
+    }
+  });
+  const cause = CAUSES.exec(text)?.[0];
+  if (cause !== undefined) {
+    look.push(`"${cause}": the record does not say why schools closed, so be sure it is true`);
   }
   if (/\byou\b/i.test(text)) look.push('"you": she tells a story, and says nothing about viewers');
 
@@ -438,8 +463,20 @@ export function checkScript(
         const where = named === undefined ? '' : ` in ${text.slice(named.from, named.to)}`;
         const truth = `the picture shows ${numberText(now)} ${said}${where} at ${at}`;
         if (claim.is === 'some') {
+          const first = !claims.some(
+            (other) => (other.is === 'count' || other.is === 'some') && other.from < claim.from,
+          );
+          const all = totalOf(countAt(scene, minute), kind);
           if (now < claim.low || now > claim.high) wrong.push(`${quote(claim)}: ${truth}`);
-          else counts.push({ ...claim, words: quote(claim), kind, part });
+          else if (first && all > claim.high) {
+            wrong.push(
+              `${quote(claim)}: ${truth}, but the big number on it, all of ${scene.name}, is ` +
+                `${numberText(all)}: say it at an earlier time, or say another thing first`,
+            );
+          } else {
+            const until = first ? { until: moment.to } : {};
+            counts.push({ ...claim, words: quote(claim), kind, part, ...until });
+          }
           break;
         }
         const { value, how } = claim;

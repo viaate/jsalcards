@@ -277,6 +277,51 @@ describe('the script held to the record', () => {
     expect(wrongs(text, '5:30 AM').join('\n')).toContain(why);
   });
 
+  it.each([
+    'And nobody in Michigan has school at all.',
+    'Everything in Michigan is closed now.',
+    'No one opens on time.',
+    'All of Michigan is closed.',
+    'The whole place starts late.',
+  ])('never says how many stayed open: "%s"', (text) => {
+    expect(wrongs(text, '9:00 AM').join('\n')).toContain('how many stayed open');
+  });
+
+  it('lets everybody go to bed', () => {
+    const fine = 'Everybody goes to bed. All of a sudden, one hundred are closed.';
+    expect(wrongs(fine, '6:39 AM')).toEqual([]);
+    expect(wrongs('And the whole night, not one closes.', '4:00 AM').join()).not.toContain('open');
+  });
+
+  it('says so when a cause is named', () => {
+    const { look } = check('And the power is out all over town.', MOMENTS);
+    expect(look.join('\n')).toContain('"power": the record does not say why');
+  });
+
+  it('lets a first "few" be no few on the big number beside it', () => {
+    const early = sceneOf([
+      { state: 'MI', city: 'Flint, MI', from: -240, count: 8 },
+      { state: 'MI', city: 'Detroit, MI', from: -239, count: 60 },
+      { state: 'MI', city: 'Detroit, MI', from: 300, count: 230 },
+    ]);
+    expect(wrongs('A few schools around Flint close.', '8:05 PM', early)).toEqual([]);
+    expect(wrongs('A few schools around Flint close.', '8:20 PM', early)[0]).toContain(
+      'all of Michigan, is 28',
+    );
+    // Once she has said a number, a few more somewhere are only that.
+    const after = check(
+      'Fifty closed. And a few schools around Flint close.',
+      [
+        { words: 'Fifty closed', at: '8:50 PM' },
+        { words: 'a few schools around Flint close', at: '8:55 PM' },
+      ],
+      early,
+    );
+    expect(after.wrong.join('\n')).not.toContain('few');
+    const { look } = check('A few small towns call it off.', MOMENTS, early);
+    expect(look.join('\n')).toContain('"few small towns": the map counts schools');
+  });
+
   it('lets her never wait before her last word', () => {
     const end = (last: string): string =>
       check(`It is over. ${last}`, [{ words: 'It is over', at: '9:00 AM' }]).wrong.join('\n');
@@ -461,6 +506,29 @@ describe('the clock follows the voice', () => {
     expect(said(19, 200).wrong).toEqual([]);
     expect(said(20, 200).wrong[0]).toContain('shows only 19');
     expect(said(10, 19).look.join('\n')).toContain('before she has said');
+  });
+
+  it('holds a first "few" to the big number until its words are over', () => {
+    const words = 'a few schools in Missouri';
+    const heard = { from: 0.05, to: 18.92, silences: [] };
+    /** The first moment as given, the next one at five in the morning. */
+    const said = (more: Pick<Moment, 'at' | 'from'>): ReturnType<typeof voicePlan> => {
+      const next = { words: 'right around five A.M.', at: '5:50 AM' };
+      const found = placeMoments({ text: SAID, moments: [{ words, ...more }, next] });
+      const placed = found.filter((moment) => moment !== null);
+      const from = SAID.indexOf('few');
+      const until = SAID.indexOf(words) + words.length;
+      const few = { from, to: from + 3, words: '"few"', kind: 'closed', part: {} } as const;
+      const counts = [{ ...few, low: 2, high: 15, until }];
+      return voicePlan({ placed, counts, times: [] }, STORM, letters, heard);
+    };
+    expect(said({ at: '8:05 PM', from: '8:03 PM' })).toMatchObject({ wrong: [], look: [] });
+    expect(said({ at: '5:10 AM', from: '8:03 PM' }).look.join('\n')).toContain(
+      'is at 19 by the end',
+    );
+    expect(said({ at: '5:40 AM', from: '8:03 PM' }).wrong.join('\n')).toContain(
+      'so the clock waits',
+    );
   });
 
   it('says when the clock runs past the hour she names while she names it', () => {
