@@ -184,23 +184,31 @@ export function createAccountStore(api: Api, options: AccountOptions = {}): Acco
 
   /**
    * The API refused this page's session: the page signs out. A newer session that another tab
-   * has stored since stays stored; only a person's own log out forgets that one too.
+   * has stored since stays stored; only a person's own log out forgets that one too. An
+   * old session's late refusal changes nothing here.
    */
   const ended = (refused: string | null): void => {
+    if (refused !== token) return;
     if (readToken() === refused) writeToken(null);
     token = null;
     set({ user: null });
   };
 
-  /** A call with the session; a 401 signs the page out. */
+  /**
+   * A call with the session; a 401 signs the page out. An answer that comes once the page has
+   * logged out, or has another session, is dropped: it never shows the account it was for.
+   */
   const authed = async <T>(method: string, path: string, body?: unknown): Promise<T> => {
     const sent = token;
+    let answer: T;
     try {
-      return await api.call<T>(method, path, body, sent);
+      answer = await api.call<T>(method, path, body, sent);
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) ended(sent);
       throw error;
     }
+    if (token !== sent) throw new ApiError('signed_out', 401);
+    return answer;
   };
 
   /**

@@ -282,6 +282,61 @@ describe('two tabs in one browser', () => {
   });
 });
 
+describe('an answer that comes after the person logged out', () => {
+  /** Sam signed in, with a save of schools whose answer waits. */
+  const waiting = async () => {
+    let answer: (value: unknown) => void = () => undefined;
+    let refuse: (error: Error) => void = () => undefined;
+    const held = new Promise((resolve, reject) => {
+      answer = resolve;
+      refuse = reject;
+    });
+    const api = fakeApi((c) => {
+      if (c.path === '/v1/me/schools' || c.path === '/v1/me/trips') return held;
+      if (c.path !== '/v1/login') return {};
+      return (c.body as { login: string }).login === 'pat_l'
+        ? { token: NEW_TOKEN, user: user({ id: 'u2', name: 'Pat Lee', username: 'pat_l' }) }
+        : { token: TOKEN, user: user() };
+    });
+    const store = createAccountStore(api, opts());
+    await store.login('sam_r', 'pw');
+    const save = store.setSchools([{ id: '170000000001', name: 'Lincoln High' }]);
+    return { store, save, answer, refuse };
+  };
+
+  it('never brings the account back', async () => {
+    const { store, save, answer } = await waiting();
+    const heard = vi.fn();
+    store.onSchoolAdded(heard);
+    await store.logout();
+    answer({ user: user({ schools: [{ id: '170000000001', name: 'Lincoln High' }] }) });
+    await expect(save).rejects.toMatchObject({ code: 'signed_out' });
+    expect(store.state.user).toBeNull();
+    expect(heard).not.toHaveBeenCalled();
+  });
+
+  it('never takes the place of the next person signed in', async () => {
+    const { store, save, answer } = await waiting();
+    await store.logout();
+    await store.login('pat_l', 'pw');
+    answer({ user: user() });
+    await expect(save).rejects.toMatchObject({ code: 'signed_out' });
+    expect(store.state.user?.name).toBe('Pat Lee');
+  });
+
+  it('never signs the next person out when it is a refusal', async () => {
+    const { store, save, refuse } = await waiting();
+    const trips = createTripsClient(store).list();
+    await store.logout();
+    await store.login('pat_l', 'pw');
+    refuse(new ApiError('signed_out', 401));
+    await expect(save).rejects.toMatchObject({ status: 401 });
+    await expect(trips).rejects.toMatchObject({ status: 401 });
+    expect(store.state.user?.name).toBe('Pat Lee');
+    expect(store.token()).toBe(NEW_TOKEN);
+  });
+});
+
 describe('notifications around the session (account/notify.ts)', () => {
   it('ends this browser’s notifications with the session it is ending, before the API ends it', async () => {
     const order: string[] = [];
