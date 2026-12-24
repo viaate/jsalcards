@@ -16,7 +16,7 @@ import { MADE_WRONG, beside } from './look.ts';
 import type { Report } from './look.ts';
 import { placeOf } from './place.ts';
 import { planDay } from './plan-day.ts';
-import { throughProxy } from './proxy.ts';
+import { QUIET, throughProxy } from './proxy.ts';
 import { isDay } from './record.ts';
 import { readScene } from './script-day.ts';
 import { factsOf } from './script-facts.ts';
@@ -91,9 +91,13 @@ const toolsOf = ({ used, now, drawing }: Options): Tools => ({
   },
   make(args, out) {
     // On its own: a browser that dies takes no more than its own video with it.
-    const { status } = spawnSync(process.execPath, [join(here, 'make.ts'), ...args, ...drawing], {
-      stdio: 'inherit',
-    });
+    const { status } = spawnSync(
+      process.execPath,
+      [QUIET, join(here, 'make.ts'), ...args, ...drawing],
+      {
+        stdio: 'inherit',
+      },
+    );
     const report = beside(out, '.json');
     const made = (status === 0 || status === MADE_WRONG) && existsSync(report);
     return Promise.resolve(made ? (JSON.parse(readFileSync(report, 'utf8')) as Report) : null);

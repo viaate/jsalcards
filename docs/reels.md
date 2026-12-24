@@ -31,8 +31,8 @@ npm run zernio -- list
 
 **When:** from 6:30 PM Eastern on the closing day, best about 7 PM, so there is time to look before the
 morning. The map turns to the next day at 3:30 PM Pacific (6:30 PM Eastern), and from then on the day's
-story is whole. Before that the plan stops, for its numbers can still change. Two areas take about an
-hour, most of it drawing.
+story is whole. Before that the plan stops, for its numbers can still change. Each video takes
+4 to 7 minutes to draw, so two areas take about half an hour.
 
 - Closed on Tuesday: run it Tuesday evening, the reels go out Wednesday at 7:15 AM on the area's own
   clock.
