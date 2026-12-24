@@ -7716,6 +7716,10 @@ before DATE, and none after, through the real loop with the switch off and then 
 | Mon Jan 18, 2027 (the holiday) | Sat and Sun | 1% | 1% | 1% |
 | Mon Jan 4, 2027 | Fri Jan 1 to Sun | 1% | 1% | 1% |
 
+With the switch off the 520 files of the check above came out byte for byte the same from the code with this
+rule as from the code before it, even where every district was said to have had a storm warning over the
+days off.
+
 `tests/predict/test_days_off_serve.py` and `test_drill_days_off.py` hold these, with a lost state, a class
 not known, a storm still on Monday morning, a closing on the Friday, charters and private schools.
 
