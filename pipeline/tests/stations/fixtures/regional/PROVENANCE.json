@@ -1219,6 +1219,28 @@
     "note": "WISC's closings application file with no closing."
   },
   {
+    "file": "blox/wkbt-live-20261224.xml",
+    "source_id": "blox-wkbt",
+    "adapter": "blox",
+    "mode": "live",
+    "url": "https://www.news8000.com/app/bticlosings/WKBT-closings-C.xml",
+    "captured_at": "2026-12-24T21:08:56Z",
+    "archive_url": null,
+    "retrieved_at": "2026-12-24T21:08:56Z",
+    "original_sha256": "87a7634fa5f792f1ce01b5cd277853b5c84f0343b1b495998b78417303c41a0d",
+    "original_bytes": 83,
+    "slice": "blox-v1",
+    "sha256": "87a7634fa5f792f1ce01b5cd277853b5c84f0343b1b495998b78417303c41a0d",
+    "bytes": 83,
+    "expected": {
+      "variant": "blox-sc-xml",
+      "state": "empty",
+      "rows": 0,
+      "names": []
+    },
+    "note": "WKBT's closings application file with no closing."
+  },
+  {
     "file": "blox/wrcb-live-20260927.html",
     "source_id": "blox-wrcb",
     "adapter": "blox",

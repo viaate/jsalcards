@@ -371,6 +371,7 @@ but for WCSH's nine churches. How a filled one reads is tested from its bytes to
 | `blox-komu` | Columbia - Jefferson City, MO (14 counties) | `sinclair-krcg`, `sinclair-krcg-ross` | 2026-12-24 20:57:00 | 200, 2,714 bytes, `blox-newsticker-xml`, 0 rows |
 | `tegna-wcsh`, widened | Bangor, ME (6 counties, beside Portland's 11) | `gray-wabi` | 2026-12-24 21:00:21 | 200, 137,287 bytes, `tegna-closings-module`, 9 rows |
 | `blox-wisc` | Madison, WI (11 counties) | `allen-wkow`, `gray-wmtv` | 2026-12-24 21:02:28 | 200, 88 bytes, `blox-sc-xml`, 0 rows |
+| `blox-wkbt` | La Crosse - Eau Claire, WI (13 counties) | `allen-wxow`, `allen-wqow`, `gray-weau`, `nexstar-wlax` | 2026-12-24 21:08:56 | 200, 83 bytes, `blox-sc-xml`, 0 rows |
 
 **Bangor.** WCSH's page is WLBZ's too, and says so ("in WCSH 6 Portland and WLBZ 2 Bangor"), but it was registered for
 Portland's counties only, so few of Bangor's names on it matched. The widened entry was held to the page archived

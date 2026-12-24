@@ -74,6 +74,7 @@ class Second:
 SECOND = (
     Second("blox-komu", Where("MO", "29", "29019", "America/Chicago"), newsticker_xml),
     Second("blox-wisc", Where("WI", "55", "55025", "America/Chicago"), closings_xml),
+    Second("blox-wkbt", Where("WI", "55", "55063", "America/Chicago"), closings_xml),
 )
 
 

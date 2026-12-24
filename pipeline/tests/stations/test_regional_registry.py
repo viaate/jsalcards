@@ -62,7 +62,7 @@ def test_station_counts() -> None:
     active = {p: sum(s.status is StationStatus.ACTIVE for s in by_platform[p]) for p in PLATFORMS}
     assert active == {
         "allen": 7,
-        "blox": 9,
+        "blox": 10,
         "cox": 6,
         "delaware": 1,
         "eventdelay": 1,
@@ -242,6 +242,11 @@ SECOND_LISTS_2026_12_24 = {
         "allen-wkow",
         "https://www.channel3000.com/weather/school-closings/",
         "https://www.channel3000.com/app/school-closings/closings.xml",
+    ),
+    "blox-wkbt": (
+        "allen-wxow",
+        "https://www.news8000.com/weather/school-closings",
+        "https://www.news8000.com/app/bticlosings/WKBT-closings-C.xml",
     ),
 }
 """Further lists of snowy markets: the list each stands beside, its page, its file."""
