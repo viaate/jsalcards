@@ -6,6 +6,7 @@
 import { districtView } from '../app/district';
 import { ownDistrict } from '../app/school';
 import type { LiveFiles } from '../app/school';
+import { clearDistrict } from '../copy-post';
 import type { ChanceStory, ClosingsStory } from '../copy-post';
 import { litStatus } from '../data/closings';
 import type { Directory } from '../data/directory';
@@ -47,6 +48,8 @@ export interface Stories {
   readonly stale: boolean;
   readonly closings: Told<ClosingsStory> | null;
   readonly chance: Told<ChanceStory> | null;
+  /** Where the map waits for the next school day: when the next chance shows, as its panel says. */
+  readonly wait: string | null;
 }
 
 /** An area's closings lead its post from this many schools, or this share of them. */
@@ -88,7 +91,7 @@ export function storiesFor(input: {
   readonly now: Date;
 }): Stories {
   const { directory, live, place, area, now } = input;
-  const none: Stories = { stale: true, closings: null, chance: null };
+  const none: Stories = { stale: true, closings: null, chance: null, wait: null };
   const { closings, predictions } = live;
   const read = parseInstant(closings?.generated_at);
   const made = parseInstant(predictions?.generated_at);
@@ -117,12 +120,18 @@ export function storiesFor(input: {
       directory.meta.districts.ids[district] ?? '',
       directory.meta.districts.names[district] ?? '',
     ).district.replace(/^MSD (?:of )?(?=\S)/u, '');
-  const only = area.area ? null : nameOf(area.districts[0] ?? -1);
+  const sizes = new Map<number, number>();
+  for (const district of directory.district) sizes.set(district, (sizes.get(district) ?? 0) + 1);
+  const clear = (district: number, name = nameOf(district)): string =>
+    clearDistrict(name, sizes.get(district) ?? 0);
+  const alone = area.area ? null : (area.districts[0] ?? -1);
+  const only = alone === null ? null : nameOf(alone);
+  const own = alone !== null && only?.toLowerCase() === place.name.toLowerCase();
   const base = {
-    place: place.name,
+    place: own ? clear(alone, place.name) : place.name,
     state: place.state,
     area: area.area,
-    district: only === null || only.toLowerCase() === place.name.toLowerCase() ? null : only,
+    district: own ? null : only,
     link: place.link,
     tag: place.tag,
   };
@@ -178,7 +187,7 @@ export function storiesFor(input: {
           snow: named > 0 && snow * 2 > named,
           counts,
           schools: counted.length,
-          districts: withOne.map(nameOf),
+          districts: withOne.map((district) => clear(district)),
         },
         marks: lit,
       };
@@ -187,6 +196,7 @@ export function storiesFor(input: {
 
   // The chance: each district's, as its panel shows it.
   let chance: Told<ChanceStory> | null = null;
+  let wait: string | null = null;
   const shown = area.districts.flatMap((district) => {
     const view = districtView({
       id: directory.meta.districts.ids[district] ?? '',
@@ -199,7 +209,8 @@ export function storiesFor(input: {
       timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     });
     const panel = view?.chance ?? null;
-    return panel === null ? [] : [{ district, name: nameOf(district), chance: panel }];
+    wait ??= view?.waitLine ?? null;
+    return panel === null ? [] : [{ district, name: clear(district), chance: panel }];
   });
   const lead = shown[0];
   const zone =
@@ -227,5 +238,5 @@ export function storiesFor(input: {
       marks: area.schools.map((school) => ({ ...spot(school), status: null })),
     };
   }
-  return { stale: false, closings: told, chance };
+  return { stale: false, closings: told, chance, wait };
 }

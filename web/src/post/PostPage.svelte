@@ -77,7 +77,7 @@
       if (read === 'stale') message = postCopy.stale;
       else if (read === 'no-schools') message = postCopy.noSchools;
       else if (read.stories.closings === null && read.stories.chance === null) {
-        message = postCopy.noChance;
+        message = [postCopy.noChance, read.stories.wait ?? ''].join(' ').trim();
       } else {
         reading = read;
         show(read.stories.closings === null ? 'chance' : 'closings');

@@ -37,8 +37,8 @@ export const postCopy = Object.freeze({
   closings: 'Closings',
   chance: 'Chance',
   stale: 'The live files are missing or old, so there is no post. Try again in a few minutes.',
-  noChance:
-    'The map shows no chance here now. The next one shows the day before the day it is for.',
+  /** The site's own line about the next chance follows it, where the panel gives one. */
+  noChance: 'The map shows no chance here now.',
   noSchools: 'No schools near here.',
   noPicture: 'The picture was not made. Pick the place again.',
   noMap: 'The map did not draw, so the picture has the words alone.',
@@ -148,6 +148,18 @@ function aChance(story: ChanceStory): string {
 const dayOff = (story: PostStory): string => (story.snow ? 'a snow day' : 'no school');
 const schoolsText = (count: number): string =>
   `${numberFormat.format(count)} ${count === 1 ? 'school' : 'schools'}`;
+
+/** The last words of a district's name that alone read as one school's ("Kern High"). */
+const ONE_SCHOOL =
+  /\b(?:elementary|middle|high|junior|primary|intermediate|secondary|central|regional|memorial|collegiate|academy|charter|school|k-?(?:8|12))$/iu;
+
+/**
+ * A district's name as a post writes it, so nobody takes a district of several schools for one of
+ * them: "Kern High district". One that is a single school keeps its name.
+ */
+export function clearDistrict(name: string, schools: number): string {
+  return schools > 1 && ONE_SCHOOL.test(name) ? `${name} district` : name;
+}
 
 /** The status most of the schools have; the first of equals. */
 export function leadOf(counts: Counts): 0 | 1 | 2 | 3 {

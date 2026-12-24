@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { pictureWords, postText, replyText, xLength } from '../../copy-post';
+import { clearDistrict, pictureWords, postText, replyText, xLength } from '../../copy-post';
 import type { ChanceStory, ClosingsStory } from '../../copy-post';
 import { createDirectory } from '../../data/directory';
 import type { Directory } from '../../data/directory';
@@ -112,6 +112,15 @@ describe('the words', () => {
     ]) {
       expect(xLength(text)).toBeLessThanOrEqual(280);
     }
+  });
+
+  it('writes a district so nobody takes it for one school', () => {
+    expect(clearDistrict('Kern High', 25)).toBe('Kern High district');
+    expect(clearDistrict('Billings Elementary', 25)).toBe('Billings Elementary district');
+    expect(clearDistrict('Greece Central', 25)).toBe('Greece Central district');
+    expect(clearDistrict('Fort Wayne', 25)).toBe('Fort Wayne');
+    expect(clearDistrict('Highland', 25)).toBe('Highland');
+    expect(clearDistrict('Oak Charter School', 1)).toBe('Oak Charter School');
   });
 
   it('puts the same number on the picture', () => {
