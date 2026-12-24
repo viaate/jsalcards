@@ -1041,13 +1041,18 @@
     <li><span class="fl-key is-usual" aria-hidden="true"></span>{flightsCopy.legend.usual}</li>
   </ul>
 
+  <!-- Its words change every minute, so it is no live region, as Schools' own is not. -->
   {#if live !== null && age !== null}
-    <p class="fl-updated mode-updated mode-own" class:is-old={liveStale} role="status">
+    <p class="fl-updated mode-updated mode-own" class:is-old={liveStale}>
       <time datetime={live.file.generated_at}>{updated(age, liveStale)}</time>
     </p>
   {:else if tried}
     <p class="fl-updated mode-updated mode-own is-old" role="status">{flightsCopy.live.notRead}</p>
   {/if}
+  <!-- A search that finds nothing, said as Schools says it. -->
+  <p class="sr-only" role="status">
+    {listed && options.length === 0 ? flightsCopy.search.none : ''}
+  </p>
 
   {#if view.kind === 'airport'}
     <AirportPanel

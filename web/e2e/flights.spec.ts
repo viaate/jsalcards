@@ -3200,6 +3200,24 @@ test('gives a keyboard its focus back when a panel closes, never to the page its
   }
 });
 
+test('tells a screen reader once that a search found nothing, and never that a minute has passed', async ({
+  page,
+}) => {
+  await serveFlights(page, { generatedAt: new Date(Date.now() - 5 * 60_000) });
+  await page.goto('/?mode=flights');
+  const line = page.locator('.fl-updated');
+  await expect(line).toHaveText('Updated 5 min ago', { timeout: 60_000 });
+  expect(
+    await line.evaluate((node) => node.closest('[role="status"], [role="alert"], [aria-live]')),
+  ).toBeNull();
+  const none = 'No airport, flight or route found';
+  const said = page.locator('.mode-ui [role="status"]').filter({ hasText: none });
+  await expect(said).toHaveCount(0);
+  await page.getByRole('combobox', { name: 'Search an airport, flight or route' }).fill('zzzz');
+  await expect(page.locator('.fl-results-none')).toHaveText(none);
+  await expect(said).toHaveCount(1);
+});
+
 test('titles an FAA read past its limit without "now", at the airport and the flight', async ({
   page,
 }) => {
