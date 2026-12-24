@@ -1085,7 +1085,12 @@ def test_the_chances_watch_opens_comments_on_and_closes_one_issue(
         "when a fresh file is served."
     )
     assert lines[3].startswith("run: https://github.com/viaate/synthetic/actions/runs/")
-    assert lines[4] == "See docs/predict.md, Staying on air."
+    # The watch starts nothing itself, so the issue says how a person gets the chances back.
+    assert lines[4] == (
+        "What to do: open Actions, predict. If no run is in progress, press Run workflow. A run "
+        "that has been queued for over 30 minutes is stuck and does not hold up a new one."
+    )
+    assert lines[5:] == ["See docs/predict.md, Staying on air."]
     # One open, updated 10 minutes ago: nothing posted.
     stub.seen.clear()
     stub.answer("GET", ISSUES, 200, [*others, _open(5, 10, body=created["body"])])

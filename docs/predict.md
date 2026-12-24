@@ -4693,7 +4693,18 @@ minutes at most), `ahead` (over 15 minutes after now), `blank` (no districts), `
 issue: neither opens a second while one is open. While the file stays not fresh the watch
 adds `still <verdict> at <time>` at most once an hour. Once a file 45 minutes old or less is
 served, it adds `recovered at <time>` and closes the issue, so each new dark stretch opens a
-new one. It never cancels, reruns or starts anything.
+new one. It never cancels, reruns or starts anything; the issue says what to do.
+
+**A run GitHub leaves in "queued".** A `predict` run starts its successor once and does not look
+whether it begins. GitHub has twice left runs of other workflows here in "queued" for good (Nov 25
+and Dec 7, 2026). If that happens to a successor, no pass runs: the issue opens about 45 minutes
+after the last file, and the page shows no chances from 90 minutes on. The owner's timer starts
+nothing while a run is queued. The `*/20` schedule does, but GitHub fires it hours late (about 5
+hours as a rule in December, up to most of a day). So open **Actions**, **predict**, and if no run
+is in progress press **Run workflow**. The stuck run does not hold up a new one: two runs of
+`preview.yml`, which has a group of the same kind, have been stuck since Dec 7 and the ones after
+them ran. Nothing restarts the chain by itself: a watch that did would add stuck runs whenever
+GitHub is not starting any.
 
 A dark stretch is reported at the latest 61 minutes after the public file was made (45, plus
 10 for the CDN's copy, 5 for the live-ingest cycle, 1 for the watch run), and about 53 as a
