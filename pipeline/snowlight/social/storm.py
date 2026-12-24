@@ -262,7 +262,7 @@ UPPER_RUN: Final = re.compile(r"[A-Z]{2,}")
 LETTER_RUN: Final = re.compile(r"[A-Za-z]+")
 SPELLED: Final[tuple[tuple[re.Pattern[str], str], ...]] = (
     (re.compile(r"\bComm?\b(?= Sch\b| School\b)", re.IGNORECASE), "Community"),
-    (re.compile(r"\bSch\b", re.IGNORECASE), "School"),
+    (re.compile(r"\bSch\b\.?", re.IGNORECASE), "School"),
     (re.compile(r"\bCorp\b", re.IGNORECASE), "Corporation"),
     (re.compile(r"\bDist\b", re.IGNORECASE), "District"),
     (re.compile(r"\bCo\b(?= )"), "County"),
@@ -503,6 +503,38 @@ def short_name(name: str, fips: str = "") -> str:
     return short if short and _clear(short) else name
 
 
+ONE_SCHOOL: Final = re.compile(
+    r"(?<!public )(?<!community )\bschool\.?$|\b(?:school|institute|inst) (?:for|of)\b"
+    r"|\b(?:learning|education) center$|(?<!schools of )\btechnology$|\b(?:lab|spec\.)$"
+    r"|(?<!schools for the )\bdeaf (?:and|&)",
+    re.IGNORECASE,
+)
+"""A short name that says one school or one institute and that no plural makes clear ("School of
+the Osage", "Delaware County Technical High School"): such a district is never named."""
+ONE_SCHOOL_TAIL: Final = re.compile(
+    r"\b(?:(?P<elementary>elem(?:entary)?)|(?P<high>high|h\.? ?s)|middle|junior|jr|primary"
+    r"|intermediate|secondary|k-?(?:8|12)|central|regional|memorial|collegiate|academy|charter"
+    r"|prep(?:aratory)?|magnet)\.?$",
+    re.IGNORECASE,
+)
+"""The last words of a district's short name that alone read as one school's ("Billings Elem",
+"Kern High", "Greece Central")."""
+
+
+def clear_name(short: str) -> str:
+    """A district's short name (:func:`short_names`) as a post writes it, so nobody takes the
+    district for one school: a name that ends as one school's does (:data:`ONE_SCHOOL_TAIL`) takes
+    "schools", its level spelled out ("Billings Elementary schools", "Kern High schools", "Greece
+    Central schools"), and "Public School" is "Public Schools". Any other name stays."""
+    if short.lower().endswith(" school"):
+        return f"{short}s"
+    tail = ONE_SCHOOL_TAIL.search(short)
+    if tail is None:
+        return short
+    level = "Elementary" if tail["elementary"] else "High" if tail["high"] else tail.group()
+    return f"{short[: tail.start()]}{level} schools"
+
+
 def _less_area(short: str) -> str | None:
     """A short name without its last word "Area" ("Appleton Area" is "Appleton"), or ``None``
     when it has none or what is left is not clear ("Moon Area")."""
@@ -617,9 +649,11 @@ def name_ok(raw: str) -> bool:
     """Whether a directory name may be named at all: shorter than :data:`NAME_CUT`, none of
     ``@ # | + /`` (a "/" joins an agency's list of places: the Illinois ROE entries) and
     fewer than :data:`UNNAMEABLE_ABBREVIATIONS` abbreviations without a vowel, nothing X
-    would take for a link."""
+    would take for a link, and no short name of one school (:data:`ONE_SCHOOL`)."""
+    name = district_name(raw)
     return (
-        bool(district_name(raw))
+        bool(name)
+        and not ONE_SCHOOL.search(short_name(name))
         and len(raw) < NAME_CUT
         and not BAD_NAME.search(raw)
         and "/" not in raw
@@ -886,7 +920,8 @@ def _in_dc(city: City) -> bool:
 def nameable(directory: Directory) -> frozenset[int]:
     """The districts a report may name: at least :data:`NAME_MIN_SCHOOLS` schools, not all
     charter and not all virtual, and a name shorter than :data:`NAME_CUT` (never one the
-    directory may have cut) with none of ``@ # | +`` and nothing X would take for a link."""
+    directory may have cut) with none of ``@ # | +``, nothing X would take for a link, and that is
+    no one school's (:func:`name_ok`)."""
     points = directory.points
     names = directory.district_names
     district = points.district.astype(np.int64)
@@ -1037,7 +1072,7 @@ class Named(BaseModel):
     status: Literal[0, 1, 2]
     schools: int = Field(ge=1)
     short: str = Field(default="", max_length=120)
-    """The name a report writes (:func:`short_names`)."""
+    """The name a report writes (:func:`short_names`, :func:`clear_name`)."""
     tag: str = Field(default="", pattern=r"^(#[A-Za-z][A-Za-z0-9]{2,})?$", max_length=40)
     """Its own tag (:func:`district_tag`), in a report about it alone."""
 
@@ -1327,7 +1362,7 @@ def _named(  # noqa: PLR0913, PLR0917 - the story and the directory's parts
             name=district_name(directory.district_names[owner], district_state(directory, owner)),
             status=status,  # type: ignore[arg-type]
             schools=-size,
-            short=shorts[owner],
+            short=clear_name(shorts[owner]),
         )
         for _, status, size, owner in picked
     )
@@ -1525,7 +1560,7 @@ def framed(  # noqa: PLR0913 - the live files, the places and the time
             name=pick.where,
             status=status,
             schools=pick.lit,
-            short=short,
+            short=clear_name(short),
             tag=district_tag(directory, int(pick.code), short, pick.city, cities),
         ),
     )

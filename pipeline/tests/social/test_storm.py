@@ -10,6 +10,7 @@ from shapely.geometry import box
 
 from snowlight.social import storm
 from snowlight.social.picture import PictureError, lit_schools, school_zones
+from snowlight.social.report import check, write
 from snowlight.social.storm import (
     City,
     Story,
@@ -671,6 +672,76 @@ def test_a_districts_own_tag_reads_as_no_other_place() -> None:
     assert of("PRINCE GEORGE'S COUNTY") == "#PrinceGeorgesCounty"
     assert of("<Averyvery> Longlonglong Nameofatown Schools") == ""
     assert of("Ca\u00f1on City Schools") == "#CanonCity"
+
+
+def test_a_district_that_reads_as_one_school_is_named_as_many_or_not_at_all() -> None:
+    """In a metro's list: the level spelled out and "schools" after it; a name that says one
+    school whatever is done to it is left out, and the next biggest is named."""
+    world = World()
+    names = (
+        "SCHOOL OF THE <OSAGE>",
+        "<Billings> Elem",
+        "<Kern> High",
+        "<Greece> Central School District",
+        "<Billings> H S",
+        "<Toms> River Regional School District",
+        "<Alder> Schools",
+        "<Birch> Schools",
+    )
+    rows: dict[int, int] = {}
+    for k, name in enumerate(names):
+        made = world.schools(ring(TOWN.lat, TOWN.lon, 12 - k, 2.0 + k), world.district(name))
+        rows |= dict.fromkeys(made, 0)
+    world.schools(ring(TOWN.lat, TOWN.lon, 90, 11.0), world.district("<Filler> Schools"))
+    found = told(world, rows)
+    assert found is not None
+    assert found.kind == "m"
+    assert [n.short for n in found.named] == [
+        "<Billings> Elementary schools",
+        "<Kern> High schools",
+        "<Greece> Central schools",
+        "<Billings> High schools",
+        "<Toms> River Regional schools",
+        "<Alder>",
+    ]
+    assert 0 not in storm.nameable(world.directory())
+    assert "\u2022 Includes <Billings> Elementary schools and " in write(found)
+    assert check(write(found), found) == []
+
+
+@pytest.mark.parametrize(
+    ("name", "label", "own"),
+    [
+        ("<Billings> Elem", "<Billings> Elementary schools", "#BillingsElem"),
+        ("Kern High", "Kern High schools", "#KernHigh"),
+        ("Greece Central School District", "Greece Central schools", "#GreeceCentral"),
+        ("Billings H S", "Billings High schools", "#BillingsHS"),
+        ("<Town> Schools", "<Town>", "#TownIN"),
+    ],
+)
+def test_a_report_about_a_district_that_reads_as_one_school(
+    name: str, label: str, own: str
+) -> None:
+    """Its first line and its fact say many schools; its tag stays the district's own name."""
+    world, (schools,) = _districts(12, name=name)
+    found = told(world, dict.fromkeys(schools, 0))
+    assert found is not None
+    assert (found.kind, found.named[0].short, found.named[0].tag) == ("d", label, own)
+    assert write(found).startswith(f"{label}, Indiana: school closings today\n")
+    assert write(found).split("\n")[-1] == f"#INwx #Indiana {own} #SchoolClosings"
+    assert check(write(found), found) == []
+
+
+def test_a_district_named_as_one_school_has_no_report() -> None:
+    for name, reported in (
+        ("<East> Institute of Technology", False),
+        ("<Tech> High School", False),
+        ("<North> Learning Center", False),
+        ("<Town> Public School", True),
+        ("<Town> Center Schools", True),
+    ):
+        world, (schools,) = _districts(12, name=name)
+        assert (told(world, dict.fromkeys(schools, 0)) is not None) is reported, name
 
 
 def test_the_lead_statuses_districts_are_kept_first() -> None:

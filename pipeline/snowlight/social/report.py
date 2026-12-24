@@ -50,9 +50,11 @@ from snowlight.social.storm import (
     ACRONYMS,
     DC,
     KEPT_RUN,
+    ONE_SCHOOL,
     STATUS_WORDS,
     Named,
     Story,
+    clear_name,
     zone_short,
 )
 
@@ -224,7 +226,10 @@ def number_lines(story: Story, prev: Prev | None = None) -> list[str]:
         schools = counted(count, "school", "schools")
         if story.city is None:
             return [f"All {schools} in the district {lead}"]
-        return [f"{story.named[0].label}: all {schools} {lead}"]
+        name = story.named[0].label
+        if name.lower().endswith(" schools"):  # "Kern High schools: all 25 closed"
+            schools = _n(count)
+        return [f"{name}: all {schools} {lead}"]
     public = "" if story.kind == "m" else "public "
     schools = counted(count, f"{public}school", f"{public}schools")
     if prev is not None and follow_up(story, prev):
@@ -251,6 +256,16 @@ def names_of(story: Story) -> list[Named]:
     if story.kind == "d":
         return []
     return [district for district in story.named if district.status == story.lead][:NAMES_MAX]
+
+
+def one_school(names: Sequence[str]) -> list[str]:
+    """What is wrong with the ``names`` of a story's districts: the ones a reader takes for one
+    school's (:func:`~.storm.clear_name` writes them another way, or :data:`~.storm.ONE_SCHOOL`)."""
+    return [
+        f'"{name}" reads as one school'
+        for name in names
+        if clear_name(name) != name or ONE_SCHOOL.search(name)
+    ]
 
 
 def names_line(named: Sequence[Named], story: Story, *, others: bool) -> str:
@@ -364,10 +379,10 @@ def check(text: str, story: Story, prev: Prev | None = None) -> list[str]:
     the report the story gives (:func:`write`), and on its own: the first line (the place,
     the lead status and the day), then only bullets, then when it was updated, :data:`PLUG`
     and the story's tags; X's count, no emoji, no @, no exclamation mark or long dash, no link
-    but the site's. Then, with its names, place words, tags and dates taken out: every number
-    the story's and every % its share, status and day words only where the story has them, no
-    all-caps word, no cause word, no forecast word and none of the weather service's or an
-    outlet's words (LR-SR2, LR-SR15)."""
+    but the site's, no district whose name reads as one school's. Then, with its names, place
+    words, tags and dates taken out: every number the story's and every % its share, status and
+    day words only where the story has them, no all-caps word, no cause word, no forecast word
+    and none of the weather service's or an outlet's words (LR-SR2, LR-SR15)."""
     problems: list[str] = []
     try:
         mine: str | None = write(story, prev)
@@ -398,6 +413,7 @@ def check(text: str, story: Story, prev: Prev | None = None) -> list[str]:
         problems.append("it holds an @")
     if DASHES.search(text):
         problems.append("it holds a long dash or an exclamation mark")
+    problems.extend(one_school([district.label for district in story.named]))
     problems.extend(_caps(text, story))
     problems.extend(_words(_strip(text, story), story, prev))
     return problems

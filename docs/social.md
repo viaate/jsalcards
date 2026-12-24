@@ -430,9 +430,9 @@ There is one wording for each kind of story, filled by code from fixed templates
   Then the other statuses, then the public school districts whose every school in the area has
   the first status, the biggest first, at most 4: "Includes ...", or, under another status's
   count, "Closed include ...", so nobody reads them as the delayed ones. A district's report
-  has one fact: "Southeast Polk: all 11 schools closed" ("All 21 schools in the district
-  closed" when the first line is the district). A follow-up (below) says "212 schools closed,
-  up from 150 last night" and gives the share on its own line.
+  has one fact: "Southeast Polk: all 11 schools closed", or "Kern High schools: all 25 closed"
+  ("All 21 schools in the district closed" when the first line is the district). A follow-up
+  (below) says "212 schools closed, up from 150 last night" and gives the share on its own line.
 - **District names** are short (`storm.short_name`): the words that only say it is a district
   go ("Southeast Polk Community School District" is "Southeast Polk"), a number with its letters
   too ("Limon School District No. Re 4J" is "Limon"), and "Area" where the rest is clear
@@ -443,7 +443,12 @@ There is one wording for each kind of story, filled by code from fixed templates
   district with the name of the story's own city, but in the next state, says so: "Kansas City
   (Kansas)". The whole name is the directory's own, in normal letters (`storm.district_name`);
   a bare number is written as the district's ("Independence District 30", never "Independence
-  30 schools", which reads as a count). A name that may be cut (58 characters or more), that
+  30 schools", which reads as a count). No name may read as one school's (`storm.clear_name`): one
+  that ends in a level or in a word like "Central", "Regional" or "K-12" takes "schools", the
+  level spelled out ("Kern High schools", "Billings Elementary schools", "Greece Central
+  schools"). Its tag stays short (`#KernHigh`). A district that has the name of one school or one
+  institute ("School of the Osage") is never named, so a list takes the next biggest
+  (`storm.ONE_SCHOOL`). A name that may be cut (58 characters or more), that
   lists places with a "/", or that is mostly abbreviations is never named. No private school
   and no single school is ever named.
 - **When**: the time the closings were read, on the area's clock with its zone, and the date.
@@ -524,7 +529,8 @@ line, `Map: snowlightmap.com` and the story's tags in their places; every number
 story's and every % its share; status and day words, dates and "all" only where the story has
 them; no emoji, no exclamation mark, no all-caps word (but the district kinds' letters, roman
 numerals, state codes, AM, PM, a zone's mark and a short capital run of the story's own names);
-no cause, forecast or weather-service word; at most 280 characters. The card's alt text must
+no district whose name reads as one school's; no cause, forecast or weather-service word; at most
+280 characters. The card's alt text must
 name the same place, number and day (`report.check_alt`). A refused text is a bug: nothing is sent, the run ends red and
 its slot is kept `skipped`. The post job also checks the site is open, `STORM_POSTS` is on,
 closings are LIVE, the card's picture names the story's slot, the area's clock is still in
@@ -621,12 +627,13 @@ never named or told.
 The post says **whose number it is**, "Our estimate at 5:10 PM ET", in the text, on the card and in
 the alt text, so nobody takes it for the district's or the weather service's. A post about one
 district says "Same chance for all 42 schools" and "The district decides.", and has its own tag
-(`#SoutheastPolk`) and the city's. Its line "In the Des Moines area" needs a city of its own state
-within 40 miles and no bigger one of another state nearer: a county beside Washington, D.C. is not in the
-Baltimore area. A name that ends as one school's does takes "schools" ("Kern High schools"). Over 280 characters, names go one by one, then a second state's
-tag, or the "In the Des Moines area" of one district and then its own tag. The number, the range,
-the day, who decides, the time and the map line never go. `outlook.check` builds the post again from
-its story, refuses any other text, and reads it on its own: no word of the weather service, no
+(`#SoutheastPolk`) and the city's. Its line "In the Des Moines area" follows the closings reports'
+city rule (`storm.near_city`). Districts are written as in those reports too, so none reads as one
+school's ("Kern High schools 61%"). Over 280 characters, names go one by one, then a second
+state's tag, or the "In the Des Moines area" of one district and then its own tag. The number, the
+range, the day, who decides, the time and the map line never go. `outlook.check` builds the post
+again from its story, refuses any other text, and reads it on its own: no district whose name reads
+as one school's, no word of the weather service, no
 amount, road or cause, no "will", "likely", "closed" or "up to", no @, no ZIP code. Nobody is ever
 @-tagged.
 

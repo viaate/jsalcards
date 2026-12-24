@@ -221,6 +221,11 @@ def shot(page: Page, told: Chances, path: Path) -> tuple[npt.NDArray[np.uint8], 
             ["Rosemount-Apple Valley-Eagan schools, Minnesota", "61",
              "Our estimate at 4:10 PM CT"],
         ),
+        (
+            district("West Windsor-Plainsboro Regional schools", "#WestWindsor", 20, city=None,
+                     state="New Jersey"),
+            ["West Windsor-Plainsboro Regional schools, New Jersey", "61"],
+        ),
     ],
 )  # fmt: skip
 def test_the_card_says_the_posts_place_number_and_day(

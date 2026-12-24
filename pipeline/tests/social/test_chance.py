@@ -27,6 +27,7 @@ from snowlight.social.chance import (
     watch_window,
     weather_of,
 )
+from snowlight.social.outlook import check, write
 from snowlight.social.picture import FRESH, STATES, PictureError
 from snowlight.social.storm import Anchor, Area, City, anchors, areas
 from social.storm_world import FAR, STATE, TOWN, Storm, World, closings, ring, storm_world
@@ -423,6 +424,36 @@ def test_one_big_district_is_told_only_when_no_area_is() -> None:
     assert sorted(found.schools.tolist()) == sorted(s.metro[:20])
     # One of its schools has announced: the district has spoken.
     assert told(s.world, metro({**dict.fromkeys(METRO, 5), 0: 61}), {s.metro[3]: 1}) == ()
+
+
+def test_a_district_that_reads_as_one_school_is_named_as_many_or_not_at_all() -> None:
+    s = storm_world()
+    for index, name in enumerate(
+        (
+            "SCHOOL OF THE <OSAGE>",
+            "<Billings> Elem",
+            "<Kern> High",
+            "<Greece> Central School District",
+        )
+    ):
+        s.world.district_names[index] = name
+    # The one name that no plural makes clear is left out: the next biggest is named.
+    [found] = told(s.world, metro({1: 58, 2: 61, 3: 62}))
+    assert [(one.name, one.chance) for one in found.story.named] == [
+        ("<Billings> Elementary schools", 58),
+        ("<Kern> High schools", 61),
+        ("<Greece> Central schools", 62),
+    ]
+    assert check(write(found.story), found.story) == []
+    # One told on its own: many schools in its first line, its own name in its tag.
+    alone = only(told(s.world, metro({**dict.fromkeys(METRO, 5), 1: 61})))
+    assert alone.place == "<Billings> Elementary schools, Indiana"
+    assert (alone.named[0].name, alone.named[0].tag) == (
+        "<Billings> Elementary schools",
+        "#BillingsElem",
+    )
+    assert check(write(alone), alone) == []
+    assert told(s.world, metro({**dict.fromkeys(METRO, 5), 0: 61})) == ()
 
 
 def test_a_small_district_an_agency_or_a_long_name_is_never_told_alone() -> None:

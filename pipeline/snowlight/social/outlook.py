@@ -45,6 +45,7 @@ from snowlight.social.report import (
     clock,
     counted,
     day_words,
+    one_school,
     x_weight,
 )
 from snowlight.social.rules import (
@@ -275,10 +276,10 @@ def _marks(text: str) -> list[str]:
 def check(text: str, story: ChanceStory) -> list[str]:
     """Why ``text`` may not go out as the post of ``story``; empty when it may. It must be the
     post the story gives (:func:`write`), and on its own: its lines in their places, X's count,
-    no emoji, no @, no long dash or exclamation mark, no link but the site's. Then, with its
-    names, place, tags and day taken out: every percent the story's, no other number but a
-    district's count of schools, no word of the weather service, no amount, road or cause, no
-    "will", "likely", "closed" or "up to", and no ZIP code."""
+    no emoji, no @, no long dash or exclamation mark, no link but the site's, no district whose
+    name reads as one school's. Then, with its names, place, tags and day taken out: every percent
+    the story's, no other number but a district's count of schools, no word of the weather
+    service, no amount, road or cause, no "will", "likely", "closed" or "up to", and no ZIP code."""
     problems: list[str] = []
     try:
         mine: str | None = write(story)
@@ -290,6 +291,7 @@ def check(text: str, story: ChanceStory) -> list[str]:
     if x_weight(text) > HARD:
         problems.append(f"it is over {HARD} characters as X counts them")
     problems.extend(_marks(text))
+    problems.extend(one_school([district.name for district in story.named]))
     rest = _strip(text, story)
     problems.extend(_numbers(rest, story))
     problems.extend(_words(rest))

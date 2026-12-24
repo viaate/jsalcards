@@ -325,14 +325,14 @@ def test_a_post_about_one_district() -> None:
     # A name that says it is a school district's takes no second "schools".
     named = district("Detroit Public Schools Community District", "#Detroit", city="Detroit")
     assert named.place == "Detroit Public Schools Community District, Illinois"
-    # A name that ends as one school's does says it is a district of many.
-    for name, place in (
-        ("Kern High", "Kern High schools"),
-        ("Billings Elem", "Billings Elem schools"),
-    ):
-        many = district(name, f"#{name.replace(' ', '')}", city="Bakersfield", state="California")
-        assert write(many).startswith(f"{place}, California: 61% chance of a snow day tomorrow\n")
-        assert check(write(many), many) == []
+    # A name that says it is many schools' takes no second "schools" either.
+    many = district("Kern High schools", "#KernHigh", city="Bakersfield", state="California")
+    assert write(many).startswith(
+        "Kern High schools, California: 61% chance of a snow day tomorrow\n"
+    )
+    assert "\n• In the Bakersfield area\n" in write(many)
+    assert write(many).endswith("#CAwx #KernHigh #Bakersfield #SnowDay")
+    assert check(write(many), many) == []
     # No city near: no line for it, and the state's own tag.
     alone = write(district("Southeast Polk", "#SoutheastPolk", city=None, state="Iowa"))
     assert "In the" not in alone
@@ -470,6 +470,15 @@ def test_check_reads_every_word_apart_from_the_layout(bad: str, why: str) -> Non
 def test_a_name_is_never_read_as_the_posts_own_words() -> None:
     one = story(named=(("Storm Lake", 58), ("Watch Hill", 60), ("District 211", 66)))
     assert check(write(one), one) == []
+
+
+def test_a_name_that_reads_as_one_school_is_refused() -> None:
+    clear = story(named=(("Billings Elementary schools", 58), ("Kern High schools", 61)))
+    assert "\n• Billings Elementary schools 58%, Kern High schools 61%\n" in write(clear)
+    assert check(write(clear), clear) == []
+    for name in ("Billings Elem", "Kern High", "Greece Central", "School of the <Osage>"):
+        one = story(named=((name, 58),))
+        assert check(write(one), one) == [f'"{name}" reads as one school']
 
 
 def test_the_alt_text_says_the_place_the_number_the_day_and_whose_it_is() -> None:

@@ -79,7 +79,7 @@ from snowlight.social.rules import (
 )
 from snowlight.social.shot import screenshot
 from snowlight.social.storm import STATUS_WORDS as STORM_STATUSES
-from snowlight.social.storm import Story
+from snowlight.social.storm import Named, Story
 
 HERE: Final = Path(__file__).parent / "cards"
 
@@ -538,6 +538,16 @@ def storm_when(story: Story) -> list[str]:
     return [f"Tomorrow ({day_words(story.day)})", f"As of {at}, {day_words(read)}"]
 
 
+def all_of(district: Named) -> str:
+    """The storm card's line on one district, every school of which has the one status: "All of the
+    Southeast Polk district", "All of the Kern High schools"."""
+    if district.label.endswith(" schools"):
+        return f"All of the {district.label}"
+    if district.label == district.name:
+        return f"All of {district.name}"
+    return f"All of the {district.label} district"
+
+
 def storm_slots(taken: Taken, story: Story, anchor: str) -> dict[str, object]:
     """Template C's slots for a storm card: the report's place, its lead status's count, the
     other statuses, the day and time, and the story's schools to draw brighter
@@ -559,9 +569,7 @@ def storm_slots(taken: Taken, story: Story, anchor: str) -> dict[str, object]:
             "words": [noun, LEADS[story.lead]],
             "of": ("All of the district" if story.kind == "d" else None)
             if district is None
-            else f"All of {district.name}"
-            if district.label == district.name
-            else f"All of the {district.label} district",
+            else all_of(district),
             "others": [
                 {"count": count, "status": STORM_STATUSES[status]}
                 for status, count in enumerate(story.counts)

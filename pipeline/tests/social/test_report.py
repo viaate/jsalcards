@@ -37,6 +37,7 @@ from snowlight.social.storm import (
     anchors,
     cities_of,
     city_tag,
+    clear_name,
     district_name,
     name_ok,
     short_name,
@@ -305,6 +306,7 @@ def test_one_tag_and_two_only_for_two_states() -> None:
             "Garrett-Keyser-Butler Community School Corporation",
         ),
         ("Huntley Comm Sch Dist 158", "17", "Huntley Community School District 158"),
+        ("Lakeview Sch. District (Calhoun)", "26", "Lakeview School District (Calhoun)"),
         ("DeKalb Co Ctl United Sch Dist", "17", "DeKalb County Central United School District"),
         ("North Chicago SD 187", "17", "North Chicago SD 187"),
         ("Batavia USD 101", "17", "Batavia USD 101"),
@@ -501,6 +503,58 @@ def test_an_intermediate_district_of_michigan_keeps_its_letters() -> None:
     assert short_name("Saginaw ISD", "48") == "Saginaw"
 
 
+@pytest.mark.parametrize(
+    ("short", "shown"),
+    [
+        ("Billings Elem", "Billings Elementary schools"),
+        ("Chula Vista Elementary", "Chula Vista Elementary schools"),
+        ("Kern High", "Kern High schools"),
+        ("Sweetwater Union High", "Sweetwater Union High schools"),
+        ("Billings H S", "Billings High schools"),
+        ("<Town> HS", "<Town> High schools"),
+        ("<Town> Middle", "<Town> Middle schools"),
+        ("<Town> Jr High", "<Town> Jr High schools"),
+        ("<Town> Primary", "<Town> Primary schools"),
+        ("<Town> Academy", "<Town> Academy schools"),
+        ("<Town> Charter", "<Town> Charter schools"),
+        ("<Town> Prep", "<Town> Prep schools"),
+        ("Plains K-12", "Plains K-12 schools"),
+        ("Greece Central", "Greece Central schools"),
+        ("Greenfield-Central", "Greenfield-Central schools"),
+        ("Fall Mountain Regional", "Fall Mountain Regional schools"),
+        ("Shawnee Mission Public School", "Shawnee Mission Public Schools"),
+        # a district's own words, or a place: nothing is added
+        ("Southeast Polk", "Southeast Polk"),
+        ("East Allen County", "East Allen County"),
+        ("Kansas City (Kansas)", "Kansas City (Kansas)"),
+        ("Cleveland schools", "Cleveland schools"),
+        ("Orange Unified", "Orange Unified"),
+        ("Sioux Center", "Sioux Center"),
+        ("Central Bucks", "Central Bucks"),
+        ("Highlands", "Highlands"),
+        ("S and S", "S and S"),
+        ("Phoenix Union High School District", "Phoenix Union High School District"),
+    ],
+)
+def test_no_name_in_a_list_reads_as_one_school(short: str, shown: str) -> None:
+    assert clear_name(short) == shown
+    assert clear_name(shown) == shown
+
+
+def test_a_name_with_schools_in_it_is_not_followed_by_schools_again() -> None:
+    for label in ("Kern High schools", "Pearl Public Schools"):
+        one = story("d", label, counts=(25, 0, 0), total=25, named=named((label, 0, 25)))
+        one = one.model_copy(update={"named": (one.named[0].model_copy(update={"short": label}),)})
+        assert f"\u2022 {label}: all 25 closed\n" in write(one)
+        assert check(write(one), one) == []
+
+
+def test_the_check_refuses_a_name_that_reads_as_one_school() -> None:
+    for name in ("Kern High", "Billings Elem", "School of the <Osage>", "<Town> High School"):
+        one = story(named=(Named(index=0, name=name, status=0, schools=9, short=name),))
+        assert f'"{name}" reads as one school' in check(write(one), one)
+
+
 def test_a_report_about_one_district_carries_its_tag() -> None:
     def of(name: str, own: str, city: str | None, part: str = "m") -> Story:
         one = district(name, city=city, part=part)
@@ -555,10 +609,20 @@ def test_every_word_of_a_report_is_cased_as_the_voice_writes_it() -> None:
         ("DeKalb Co Ctl United Sch Dist", True),
         ("North Chicago SD 187", True),
         ("Huntley Comm Sch Dist 158", True),
+        ("SCHOOL OF THE <OSAGE>", False),
+        ("<County> Technical High School", False),
+        ("<Valley> Institute of Technology District", False),
+        ("<State> School for the Deaf", False),
+        ("<State> Schools for the Deaf and the Blind", True),
+        ("PEMISCOT CO. SPEC. SCH. DIST.", False),
+        ("School District of <Town>", True),
+        ("Mattawan Consolidated School", True),
+        ("Kern High", True),
     ],
 )
 def test_a_slash_or_three_vowelless_abbreviations_is_never_named(raw: str, ok: bool) -> None:
-    """S-g: an agency's list of places ("/") or a name of abbreviations is never named."""
+    """S-g: an agency's list of places ("/") or a name of abbreviations is never named, nor one
+    that says one school."""
     assert name_ok(raw) is ok
 
 

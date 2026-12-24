@@ -31,6 +31,7 @@ from snowlight.social.cards import (
     Measure,
     Post,
     a_facts,
+    all_of,
     alt_text,
     b_card,
     c_slots,
@@ -58,7 +59,7 @@ from snowlight.social.rules import (
     still_true,
 )
 from snowlight.social.shot import capture_failed
-from snowlight.social.storm import Story
+from snowlight.social.storm import Named, Story
 
 REPO = Path(__file__).resolve().parents[3]
 
@@ -1338,6 +1339,24 @@ MARKS = [(900 + 40 * (k % 12), 200 + 60 * (k // 12), k % 3) for k in range(60)]
              "remote": 0, "total": 11},
             ["Des Moines area, Iowa", "11", "schools", "closed", "All of the <Town> district"],
         ),
+        # The longest names of districts that read as one school's (their numbers are made up).
+        (
+            {"kind": "d", "city": "Santa Clarita", "state": "California", "closed": 0,
+             "delayed": 16, "remote": 0, "total": 16,
+             "named": [{"index": 0, "name": "William S. Hart Union High", "status": 1,
+                        "short": "William S. Hart Union High schools", "schools": 16}]},
+            ["Santa Clarita area, California", "16", "delayed",
+             "All of the William S. Hart Union High schools"],
+        ),
+        (
+            {"kind": "d", "city": None, "state": "New Jersey", "closed": 10, "delayed": 0,
+             "remote": 0, "total": 10,
+             "named": [{"index": 0, "name": "West Windsor-Plainsboro Regional School District",
+                        "short": "West Windsor-Plainsboro Regional schools", "status": 0,
+                        "schools": 10}]},
+            ["West Windsor-Plainsboro Regional schools, New Jersey", "10", "closed",
+             "All of the district"],
+        ),
         (
             {"kind": "w", "city": None, "state": "North Carolina", "remote": 1300},
             ["North Carolina", "1,300", "public schools", "on remote learning", "1,127 closed"],
@@ -1365,6 +1384,22 @@ def test_a_storm_card_says_the_reports_place_number_and_day(
     if one.part == "m":
         assert "Tomorrow" not in words
     assert len(png_bytes) < MAX_BYTES
+
+
+@pytest.mark.parametrize(
+    ("name", "short", "said"),
+    [
+        ("Southeast Polk Community School District", "Southeast Polk",
+         "All of the Southeast Polk district"),
+        ("Kern High", "Kern High schools", "All of the Kern High schools"),
+        ("Billings Elem", "Billings Elementary schools", "All of the Billings Elementary schools"),
+        ("<Town> Public Schools", "<Town> Public Schools", "All of <Town> Public Schools"),
+        ("<Town> School District 9", "<Town> School District 9", "All of <Town> School District 9"),
+    ],
+)  # fmt: skip
+def test_a_storm_card_says_all_of_a_district_as_people_do(name: str, short: str, said: str) -> None:
+    named = Named(index=0, name=name, status=0, schools=11, short=short)
+    assert all_of(named) == said
 
 
 def test_a_storm_cards_lights_show_at_a_phones_size(page: Page, maps: dict[str, Path]) -> None:

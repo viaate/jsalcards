@@ -77,6 +77,7 @@ from snowlight.social.storm import (
     Area,
     _by_district,
     city_tag,
+    clear_name,
     district_name,
     district_state,
     district_tag,
@@ -153,9 +154,6 @@ NO_TOWN: Final = re.compile(
 )
 """A district that is no town's (a state's prisons or its schools for the deaf, an agency of many
 districts, a career center): never named."""
-LEVELS: Final = frozenset({"elem", "elementary", "middle", "high"})
-"""The last words of a district's short name that alone read as one school's: "Kern High" is a
-district of many, so its story says "Kern High schools"."""
 NYC_FIPS: Final = "36"
 NYC: Final = "New York City"
 NYC_PART: Final = re.compile(r"^new york city geographic district #", re.IGNORECASE)
@@ -247,7 +245,8 @@ class District(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     name: str = Field(min_length=1, max_length=120)
-    """As a post writes it (:func:`snowlight.social.storm.short_names`)."""
+    """As a post writes it (:func:`snowlight.social.storm.short_names` and
+    :func:`~snowlight.social.storm.clear_name`)."""
     chance: int = Field(ge=1, le=99)
     schools: int = Field(ge=1)
     """How many public schools it has."""
@@ -321,7 +320,7 @@ class ChanceStory(BaseModel):
         if self.kind != "d":
             return place_words(self.city, self.state)
         name = self.named[0].name
-        if not school_worded(name) or name.split()[-1].lower() in LEVELS:
+        if not school_worded(name):
             name = f"{name} schools"
         return f"{name}, {DC_SHOWN if self.state == DC else self.state}"
 
@@ -767,7 +766,7 @@ def _named(
         (found.city, found.state),
     )
     return tuple(
-        District(name=NYC if owner < 0 else shorts[owner], chance=chance, schools=size)
+        District(name=NYC if owner < 0 else clear_name(shorts[owner]), chance=chance, schools=size)
         for size, owner, chance in picked
     )
 
@@ -775,12 +774,12 @@ def _named(
 def _own(found: _Found, files: _Files, cities: Sequence[Anchor]) -> District:
     """The one district of a district's story, with its own tag."""
     owner = int(found.code)
-    name = short_names(files.directory, [owner], cities)[owner]
+    short = short_names(files.directory, [owner], cities)[owner]
     return District(
-        name=name,
+        name=clear_name(short),
         chance=lower_middle(found.chances),
         schools=len(found.schools),
-        tag=district_tag(files.directory, owner, name, found.city, cities),
+        tag=district_tag(files.directory, owner, short, found.city, cities),
     )
 
 
