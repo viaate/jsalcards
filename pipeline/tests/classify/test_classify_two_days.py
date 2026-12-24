@@ -123,3 +123,44 @@ def test_two_names_of_a_day_that_disagree_still_leave_the_day_in_doubt() -> None
     parsed = parse_status("Closed tomorrow finals Thursday", posted_at=SUNDAY, tz=TZ)
     assert parsed.notes == ("date_mismatch",)
     assert parsed.dates == ()
+
+
+# A run whose last day is named twice ----------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("twice", "once"),
+    [
+        ("until January 5 (Tuesday)", "until January 5"),
+        ("until 1/5 Tuesday", "until 1/5"),
+        ("until 1/6 (Wed)", "until 1/6"),
+        ("until January 6, Wednesday", "until January 6"),
+        ("through 1/6 (Wed)", "through 1/6"),
+        ("through January 6th, Wednesday", "through January 6th"),
+        ("until January 11, Monday", "until January 11"),
+        ("until tomorrow (Tuesday)", "until tomorrow"),
+        ("through tomorrow, Tuesday", "through tomorrow"),
+        ("through tomorrow, 1/5", "through tomorrow"),
+    ],
+)
+@pytest.mark.parametrize("status", ["Closed", "2 hour delay", "Virtual", "Delayed"])
+def test_a_run_to_a_day_named_twice_is_the_run_to_that_day(
+    status: str, twice: str, once: str
+) -> None:
+    named = parse_status(f"{status} {twice}", posted_at=MONDAY, tz=TZ)
+    alone = parse_status(f"{status} {once}", posted_at=MONDAY, tz=TZ)
+    assert named.schedule == alone.schedule
+    assert named.confidence == alone.confidence
+    assert 4 in said(f"{status} {twice}", MONDAY)
+
+
+def test_the_day_school_reopens_is_not_closed() -> None:
+    assert said("Closed until January 5 (Tuesday)") == {4: "closed"}
+    assert said("Closed until 1/6 (Wed)") == {4: "closed", 5: "closed"}
+    assert said("Closed through 1/6 (Wed)") == {4: "closed", 5: "closed", 6: "closed"}
+
+
+def test_a_run_whose_last_day_has_two_names_that_disagree_is_in_doubt() -> None:
+    parsed = parse_status("Closed until 1/6 (Tuesday)", posted_at=SUNDAY, tz=TZ)
+    assert parsed.notes == ("date_mismatch",)
+    assert said("Closed until 1/6 (Tuesday)") == {}

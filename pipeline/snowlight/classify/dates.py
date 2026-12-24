@@ -2397,6 +2397,12 @@ class Calendar:
             ):
                 flags.flags |= UNCLEAR
                 break
+        opens = group[GROUP_OPEN_START]
+        if opens is not None:
+            # "Closed until January 5 (Tuesday)": the run up to the day, as "until January 5".
+            ends: DateGroup = (*group[:2], (atoms[top],), (), opens)
+            flags.dates = set()
+            self._resolve_into(flags, ends, default, latest, late_tomorrow=False)
         return flags
 
     def _resolve_restated(
