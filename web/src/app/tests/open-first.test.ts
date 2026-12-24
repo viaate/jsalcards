@@ -55,6 +55,14 @@ const record = (n: number): SchoolRecord => ({
   nearby: [],
   directory: STAMP,
 });
+const near = (n: number): SchoolRecord['nearby'][number] => ({
+  id: SCHOOLS[n]?.id ?? '',
+  index: n,
+  name: SCHOOLS[n]?.name ?? '',
+  metres: 900,
+  lon: SCHOOLS[n]?.lon ?? 0,
+  lat: SCHOOLS[n]?.lat ?? 0,
+});
 const forecast = (chance: number): object => ({
   state: 'forecast',
   p_no_school: chance,
@@ -300,6 +308,41 @@ describe('a linked school’s panel', () => {
     live.closings = CLOSINGS;
     await settle(1000);
     expect(early.views.at(-1)?.status).toMatchObject([{ tone: 'closed' }]);
+  });
+
+  it('says a nearby school is closed with its first answer, and where the whole file never comes', async () => {
+    // 6 AM in Kansas City: the same day on every clock of the lower 48, so no zone is needed.
+    live.closings = testClosings('2026-01-12T11:55:00Z', META, [
+      testDay('2026-01-12', [
+        [1, 0],
+        [2, 0],
+      ]),
+    ]);
+    live.whole = () => Promise.resolve(new Response('', { status: 404 }));
+    const early = open({ record: { ...record(0), nearby: [near(1), near(2)] } });
+    await settle();
+    expect(early.views.at(-1)?.nearby.map(({ tone }) => tone)).toEqual(['closed', 'closed']);
+    early.arrive();
+    await settle(60_000);
+    expect(early.views.at(-1)?.nearby.map(({ tone }) => tone)).toEqual(['closed', 'closed']);
+  });
+
+  it('tells a nearby school’s day by its own district’s clock where the clocks differ', async () => {
+    // 4 PM in Kansas City, 2 PM in Los Angeles: tomorrow for one, not yet for all. The school of
+    // its own district keeps its clock; the other district's is not known yet.
+    vi.setSystemTime(new Date('2026-01-12T22:00:00Z'));
+    live.closings = testClosings('2026-01-12T21:55:00Z', META, [
+      testDay('2026-01-13', [
+        [1, 0],
+        [2, 0],
+      ]),
+    ]);
+    const early = open({
+      record: { ...record(0), nearby: [near(1), near(2)] },
+      part: part(0.4, '2026-01-12T21:50:00Z'),
+    });
+    await settle();
+    expect(early.views.at(-1)?.nearby.map(({ tone }) => tone)).toEqual(['closed', null]);
   });
 
   it('gives no chance, nor when the next shows, while the closings got no answer', async () => {

@@ -557,7 +557,9 @@ export function shownName(id: string, name: string): string {
 /**
  * The zones the nearby schools' lights are told by (live.ts toldZones), and
  * each school's district, by its position, where the directory is read (a
- * district's zone is its schools'); null before it is.
+ * district's zone is its schools'); null before it is, when the schools of
+ * the record's own district are told by its zone, and any other as where no
+ * zones can be had: by the day every clock agrees on (map-day.ts UNREAD_ZONE).
  */
 export interface NearbyZones {
   readonly told: ToldZones;
@@ -569,35 +571,31 @@ const NO_ZONES: NearbyZones = { told: null, districtOf: null };
 
 /**
  * The status a nearby school's light shows (closings.ts litStatus), so its glyph is always its
- * light: its row on its own map day, by the clock the map tells it by; none where that clock
- * cannot be told yet (its district not read).
+ * light: its row on its own map day, by the clock the map tells it by.
  */
 function nearbyStatus(
   near: SchoolRecord['nearby'][number],
-  directory: DirectoryStamp,
+  record: SchoolRecord,
   closings: ClosingsFile | null,
   zones: NearbyZones,
   now: Date,
 ): Status | null {
-  const zone = nearbyZone(near, zones);
-  return zone === undefined ? null : litStatus(closings, directory, near.index, zone, now);
+  return litStatus(closings, record.directory, near.index, nearbyZone(near, record, zones), now);
 }
 
-/**
- * The clock a nearby school's light is told by (map-day.ts schoolZone); undefined where it
- * cannot be told yet (its district not read).
- */
+/** The clock a nearby school's light is told by (map-day.ts schoolZone). */
 function nearbyZone(
   near: SchoolRecord['nearby'][number],
-  zones: NearbyZones,
-): string | null | undefined {
-  const { told, districtOf } = zones;
-  let district = -1;
-  if (told !== null && told !== undefined) {
-    if (districtOf === null) return undefined;
-    district = districtOf(near.index);
-  }
-  return schoolZone(told, near.index, district, near.lon, near.lat);
+  record: SchoolRecord,
+  { told, districtOf }: NearbyZones,
+): string | null {
+  const tell = (zones: ToldZones, district: number): string | null =>
+    schoolZone(zones, near.index, district, near.lon, near.lat);
+  if (told === null || told === undefined) return tell(told, -1);
+  if (districtOf !== null) return tell(told, districtOf(near.index));
+  // A public school's id begins with its district's.
+  const own = record.district;
+  return own !== null && near.id.startsWith(own.id) ? tell(told, own.index) : tell(undefined, -1);
 }
 
 /**
@@ -612,10 +610,7 @@ export function nearbyTurn(
   now: Date,
 ): Date | null {
   const clocks = new Set<string | null>([zone]);
-  for (const near of record.nearby) {
-    const found = nearbyZone(near, zones);
-    if (found !== undefined) clocks.add(found);
-  }
+  for (const near of record.nearby) clocks.add(nearbyZone(near, record, zones));
   return nextTurnOf(now, [...clocks]);
 }
 
@@ -645,7 +640,7 @@ function nearbyOf(
         lat: near.lat,
       };
     }
-    const status = nearbyStatus(near, record.directory, closings, zones, now);
+    const status = nearbyStatus(near, record, closings, zones, now);
     return {
       id: near.id,
       name: shownName(near.id, near.name),
@@ -1234,8 +1229,7 @@ export function watchSchool(options: WatchOptions): () => void {
             timeZone: zone,
           });
     const steps = record === null ? null : stepsSource(record, predictions);
-    // A part gives the zones of its own schools alone: the nearby ones' lights wait for the
-    // whole file, as they do for the directory.
+    // A part gives the zones of its own schools alone: no other district's is looked for in it.
     const whole = record === null || part === null ? told : toldZones(files, record.directory);
     const nearbyZones: NearbyZones =
       whole === undefined && part !== null
