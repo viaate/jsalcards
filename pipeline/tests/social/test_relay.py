@@ -111,25 +111,40 @@ def test_a_render_without_a_picture_hands_nothing_over(tmp_path: Path) -> None:
         send(tmp_path, print, None)
 
 
-def test_a_storm_renders_story_and_card_travel_and_are_size_checked(tmp_path: Path) -> None:
+def test_a_storm_renders_three_stories_and_cards_travel_and_are_size_checked(
+    tmp_path: Path,
+) -> None:
+    """A storm run leaves no picture.json: each story holds its own picture's note."""
     folder = tmp_path / "render"
     folder.mkdir()
-    (folder / "story.json").write_text('{"kind": "m"}')
-    (folder / "storm.json").write_text('{"post": "storm"}')
-    (folder / "storm.png").write_bytes(b"PNG")
-    (folder / "picture.json").write_text("{}")
-    (folder / "other.txt").write_text("never sent")
+    (folder / "picture.png").write_bytes(PNG + b"MAP-ONLY")
+    names = []
+    for number in (1, 2, 3):
+        (folder / f"story-{number}.json").write_text(json.dumps({"story": number}))
+        (folder / f"storm-{number}.json").write_text(json.dumps({"post": "storm"}))
+        (folder / f"storm-{number}.png").write_bytes(PNG + bytes(2 * 1024 * 1024))
+        names += [f"story-{number}.json", f"storm-{number}.json", f"storm-{number}.png"]
+    for other in ("story.json", "storm.png", "story-4.json"):
+        (folder / other).write_text("never sent")
     lines: list[str] = []
     digest = relay.send(folder, lines.append, None)
     out = tmp_path / "out"
-    names = relay.receive("\n".join(lines), digest, out)
-    assert sorted(names) == ["picture.json", "storm.json", "storm.png", "story.json"]
-    assert (out / "story.json").read_text() == '{"kind": "m"}'
-    assert relay.FILES["story.json"] == 64 * 1024
-    (folder / "story.json").write_text("x" * (64 * 1024 + 1))
+    assert sorted(relay.receive("\n".join(lines), digest, out)) == sorted(names)
+    for name in names:
+        assert (out / name).read_bytes() == (folder / name).read_bytes()
+    # A note over its size is left out, and the others go on.
+    assert relay.FILES["story-1.json"] == 64 * 1024
+    (folder / "story-1.json").write_text("x" * (64 * 1024 + 1))
     lines = []
     digest = relay.send(folder, lines.append, None)
-    assert "story.json" not in relay.receive("\n".join(lines), digest, tmp_path / "out2")
+    assert "story-1.json" not in relay.receive("\n".join(lines), digest, tmp_path / "out2")
+    # The third story alone is enough; a card with no story is not.
+    for name in ("story-1.json", "story-2.json"):
+        (folder / name).unlink()
+    assert relay.send(folder, lines.append, None)
+    (folder / "story-3.json").unlink()
+    with pytest.raises(RelayError, match="no storm story"):
+        relay.send(folder, lines.append, None)
 
 
 def test_a_chance_renders_three_stories_and_cards_travel_without_a_picture_note(

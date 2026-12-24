@@ -24,10 +24,11 @@ from snowlight.social.storm import (
     district_name,
     district_state,
     find,
+    framed,
     state_shapes,
     watch_window,
 )
-from social.storm_world import ZONE, Storm, closings, storm_world
+from social.storm_world import ZONE, Storm, closings, ring, storm_world
 
 EASTERN = ZoneInfo(ZONE)
 WATCH_GAP = timedelta(minutes=40)
@@ -91,8 +92,8 @@ def _rows(file: dict[str, Any], now: datetime, part: str) -> int:
 
 def _replay(s: Storm, rows_at: Any, start: datetime, end: datetime) -> Posted:
     """Every 10 minutes from ``start`` to ``end``: the watch dispatches in its window with 10
-    rows or more, at most every 40 minutes; each dispatch finds the story and the post rules
-    decide."""
+    rows or more, at most every 40 minutes; each dispatch finds the stories and posts the first
+    the post rules take."""
     posted = Posted()
     last: datetime | None = None
     directory, found = s.world.directory(), s.world.areas()
@@ -104,7 +105,7 @@ def _replay(s: Storm, rows_at: Any, start: datetime, end: datetime) -> Posted:
         if part and _rows(file, now, part) >= 10 and (last is None or now - last >= WATCH_GAP):
             last = now
             day = now.astimezone(EASTERN).date()
-            story = find(
+            told = framed(
                 closings=file,
                 predictions=s.world.predictions(
                     (day, day + timedelta(days=1)), file["generated_at"]
@@ -113,7 +114,8 @@ def _replay(s: Storm, rows_at: Any, start: datetime, end: datetime) -> Posted:
                 areas=found,
                 now=now,
             )
-            if story is not None and posted.post(story, now):
+            story = next((one.story for one in told if posted.post(one.story, now)), None)
+            if story is not None:
                 before = posted.prev_of(story)
                 text = write(story, before)
                 assert check(text, story, before) == [], text
@@ -169,6 +171,26 @@ def test_storm_escalation(storm_day: date) -> None:
     assert [(story.kind, story.part) for _, story in posted.stories] == [("m", "m"), ("w", "m")]
     assert posted.stories[0][0] < _local(storm_day, 5, 40)
     assert _local(storm_day, 7) <= posted.stories[1][0] < _local(storm_day, 7, 40)
+
+
+@pytest.mark.parametrize("storm_day", [date(2026, 12, 2), date(2027, 3, 15)])
+def test_two_states_each_get_their_report(storm_day: date) -> None:
+    """A metro and another state's district hold all morning: the first run posts the metro,
+    the next, 40 minutes later, the district, and no run after it posts anything."""
+    s = storm_world()
+    ohio = s.world.district("<District O> Schools", state="39")
+    other = s.world.schools(ring(40.0, -83.0, 20, 3.0), ohio, state="39")
+
+    def rows_at(now: datetime) -> dict[date, dict[int, int]]:
+        if now < _local(storm_day, 5):
+            return {}
+        return {storm_day: dict.fromkeys(s.metro[1:61], 0) | dict.fromkeys(other, 0)}
+
+    posted = _replay(s, rows_at, _local(storm_day, 4), _local(storm_day, 10))
+    assert [(at, story.kind, story.state) for at, story in posted.stories] == [
+        (_local(storm_day, 5, 30), "m", "Indiana"),
+        (_local(storm_day, 6, 10), "d", "Ohio"),
+    ]
 
 
 def test_a_synthetic_storm_morning_gives_the_expected_story_and_text() -> None:

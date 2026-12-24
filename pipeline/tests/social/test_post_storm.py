@@ -39,8 +39,10 @@ def story(  # noqa: PLR0913 - a story's parts
     closings_at: datetime = NOW - timedelta(minutes=5),
     part: str = "m",
     day_word: str = "today",
+    state: str = "Indiana",
+    tag: str = "#INwx",
 ) -> Story:
-    where = {"m": "the <City> area", "d": "<District A> Schools"}.get(kind, "Indiana")
+    where = {"m": "the <City> area", "d": "<District A> Schools"}.get(kind, state)
     return Story.model_validate(
         {
             "kind": kind,
@@ -51,8 +53,8 @@ def story(  # noqa: PLR0913 - a story's parts
             "zone": "America/New_York",
             "where": where,
             "city": None if kind in {"s", "w"} else "<City>",
-            "state": "Indiana",
-            "tags": ("#INwx",),
+            "state": state,
+            "tags": (tag,),
             "fips": fips,
             "closed": counts[0],
             "delayed": counts[1],
@@ -66,37 +68,54 @@ def story(  # noqa: PLR0913 - a story's parts
     )
 
 
-def picture(tmp: Path, one: Story, *, slot: str | None = None, taken_at: datetime = NOW) -> Path:
-    """A storm render's folder: the picture naming the story's slot, the storm card, the story."""
+def ohio(**parts: Any) -> Story:
+    """The metro story of another state, smaller than :func:`story`'s."""
+    given = {"code": "7", "fips": ("39",), "counts": (30, 0, 0), "state": "Ohio", "tag": "#OHwx"}
+    return story(**(given | parts))
+
+
+def picture(
+    tmp: Path, *told: Story | None, slot: str | None = None, taken_at: datetime = NOW
+) -> Path:
+    """A storm render's folder: each story with its picture's note and its card, the best first
+    (``None``: a story whose card was not made, whose files are not there)."""
     folder = tmp / "picture"
     folder.mkdir(exist_ok=True)
     for stale in folder.iterdir():
         stale.unlink()
-    (folder / "picture.png").write_bytes(PNG + b"MAP")
-    (folder / "storm.png").write_bytes(PNG + b"STORM")
-    card = {
-        "post": "storm",
-        "style": "c",
-        "why": "SYNTHETIC: c-left is the first style that fits",
-        "alt": storm_alt(one),
-        "file": "storm.png",
-        "fallback": False,
-    }
-    (folder / "storm.json").write_text(json.dumps(card))
-    note = {
-        "kind": "closings",
-        "query": "?at=41.0000,-85.0000,8.5",
-        "shows": "SYNTHETIC storm picture of the closed and delayed schools of the <City> area",
-        "taken_at": taken_at.isoformat(),
-        "current": True,
-        "lit": one.lit,
-        "seen": {"lit": one.lit, "closings_read": True},
-        "file": "picture.png",
-        "slot": slot or one.slot,
-    }
-    (folder / "picture.json").write_text(json.dumps(note))
-    (folder / "story.json").write_text(one.model_dump_json())
+    for number, one in enumerate(told, 1):
+        if one is None:
+            continue
+        (folder / f"storm-{number}.png").write_bytes(PNG + f"STORM {number}".encode())
+        card = {
+            "post": "storm",
+            "style": "c",
+            "why": "SYNTHETIC: c-left is the first style that fits",
+            "alt": storm_alt(one),
+            "file": f"storm-{number}.png",
+            "fallback": False,
+        }
+        (folder / f"storm-{number}.json").write_text(json.dumps(card))
+        taken = {
+            "kind": "closings",
+            "query": "?at=41.0000,-85.0000,8.5",
+            "shows": "SYNTHETIC storm picture of the closed and delayed schools of the <City> area",
+            "taken_at": taken_at.isoformat(),
+            "current": True,
+            "lit": one.lit,
+            "seen": {"lit": one.lit, "closings_read": True},
+            "file": "picture.png",
+            "slot": slot or one.slot,
+        }
+        note = {"story": one.model_dump(mode="json"), "picture": taken}
+        (folder / f"story-{number}.json").write_text(json.dumps(note))
     return folder
+
+
+def edit(folder: Path, name: str, **changes: object) -> None:
+    """One of the render's JSON files with some of its keys set."""
+    path = folder / name
+    path.write_text(json.dumps(json.loads(path.read_text()) | changes))
 
 
 class Storm:
@@ -180,10 +199,9 @@ def world() -> World:
     return World()
 
 
-def go(tmp: Path, world: World, one: Story | None = None, **options: Any) -> Storm:
+def go(tmp: Path, world: World, *told: Story | None, **options: Any) -> Storm:
     runner = Storm(tmp, world, **options)
-    one = one or story()
-    runner.picture = picture(tmp, one)
+    runner.picture = picture(tmp, *(told or (story(),)))
     return runner
 
 
@@ -232,14 +250,146 @@ def test_nothing_storm_posts_while_dormant(
 
 def test_no_story_or_another_slots_card_posts_nothing(tmp_path: Path, world: World) -> None:
     runner = go(tmp_path, world)
-    assert runner.picture is not None
-    (runner.picture / "story.json").unlink()
-    assert runner() == 0
-    assert "told no storm story" in runner.log
+    for folder in (None, tmp_path / "empty"):
+        runner.picture = folder
+        assert runner() == 0
+        assert "told no storm story" in runner.log
+        assert "::warning::" not in runner.log
     runner.picture = picture(tmp_path, story(), slot="storm-2026-12-02-m-m9-18")
     assert runner() == 0
-    assert "no fresh storm card of this story" in runner.log
+    assert "its picture is of something else" in runner.log
+    runner.picture = picture(tmp_path, story(), taken_at=NOW - timedelta(minutes=41))
+    assert runner() == 0
+    assert "its picture is not from this run" in runner.log
     assert world.x.posts == []
+
+
+CHANCE_WORDS = "Snowlight map of a 61% chance of no school"
+
+
+@pytest.mark.parametrize(
+    ("spoil", "why"),
+    [
+        (lambda f: (f / "storm-1.png").unlink(), "is malformed"),
+        (lambda f: (f / "storm-1.json").unlink(), "is malformed"),
+        (lambda f: (f / "storm-1.png").write_bytes(b"not a picture"), "is malformed"),
+        (lambda f: (f / "story-1.json").write_text("{}"), "is malformed"),
+        (lambda f: edit(f, "story-1.json", extra=1), "is malformed"),
+        (lambda f: edit(f, "storm-1.json", file="storm-2.png"), "its card is of something else"),
+        (lambda f: edit(f, "storm-1.json", post="snow-chance"), "its card is of something else"),
+        (lambda f: edit(f, "storm-1.json", fallback=True), "its card is not this run's"),
+        (
+            lambda f: edit(f, "storm-1.json", alt=storm_alt(ohio())),
+            "the alt text does not say the place",
+        ),
+        (lambda f: edit(f, "storm-1.json", alt=storm_alt(story()) + " @someone"), "holds a link"),
+        (lambda f: edit(f, "storm-1.json", alt=storm_alt(story()) + " x.com/a"), "holds a link"),
+        (lambda f: edit(f, "storm-1.json", alt=CHANCE_WORDS), "while chances are TESTING"),
+    ],
+)
+def test_a_storm_story_whose_files_are_not_its_own_gives_way_to_the_next(
+    tmp_path: Path, world: World, spoil: Any, why: str
+) -> None:
+    runner = go(tmp_path, world, story(), ohio())
+    assert runner.picture is not None
+    spoil(runner.picture)
+    assert runner() == 0
+    assert why in runner.log
+    assert "left out" in runner.log
+    assert [post["text"] for post in world.x.posts] == [write(ohio())]
+    assert b"STORM 2" in world.x.uploaded[0]
+
+
+def test_two_states_post_one_a_run_the_best_first(tmp_path: Path, world: World) -> None:
+    """Two states qualify all morning: one run posts the first alone, the next, 40 minutes
+    later, the second with its own card, and the one after it none (the part's two are out)."""
+    runner = go(tmp_path, world, story(), ohio())
+    assert runner() == 0
+    assert [post["text"] for post in world.x.posts] == [write(story())]
+    assert b"STORM 1" in world.x.uploaded[0]
+
+    def later(minutes: int, *more: Story) -> tuple[Story, ...]:
+        runner.now = NOW + timedelta(minutes=minutes)
+        fresh: dict[str, Any] = {"closings_at": runner.now - timedelta(minutes=5)}
+        both = (story(**fresh), ohio(**fresh), *(one.model_copy(update=fresh) for one in more))
+        runner.picture = picture(tmp_path, *both, taken_at=runner.now)
+        return both
+
+    # A run too soon after posts neither: the gap holds every story of the run.
+    later(20)
+    assert runner() == 0
+    assert "its slot is taken" in runner.log
+    assert "under 30 minutes ago" in runner.log
+    assert len(world.x.posts) == 1
+    _, second = later(40)
+    assert runner() == 0
+    assert "its slot is taken" in runner.log
+    assert [post["text"] for post in world.x.posts] == [write(story()), write(second)]
+    assert b"STORM 2" in world.x.uploaded[1]
+    later(80, story(code="9", fips=("26",), state="Michigan", tag="#MIwx"))
+    assert runner() == 0
+    assert "the part already has 2 storm reports" in runner.log
+    assert len(world.x.posts) == 2
+    kept = runner.rows("SELECT slot, state FROM social_posts ORDER BY claimed_at")
+    assert kept == [
+        {"slot": story().slot, "state": "posted"},
+        {"slot": ohio().slot, "state": "posted"},
+    ]
+
+
+def test_a_story_whose_card_was_not_made_lets_the_next_go(tmp_path: Path, world: World) -> None:
+    runner = go(tmp_path, world, None, ohio())
+    assert runner() == 0
+    assert "::warning::" not in runner.log
+    assert [post["text"] for post in world.x.posts] == [write(ohio())]
+    # The first story's slot is still free: the next run's card of it goes out.
+    runner.now = NOW + timedelta(minutes=40)
+    first = story(closings_at=runner.now - timedelta(minutes=5))
+    runner.picture = picture(tmp_path, first, taken_at=runner.now)
+    assert runner() == 0
+    assert [post["text"] for post in world.x.posts] == [write(ohio()), write(first)]
+
+
+def test_the_second_story_goes_when_the_first_has_not_grown_or_says_an_earlier_posts_words(
+    tmp_path: Path, world: World
+) -> None:
+    at = datetime(2026, 12, 2, 1, 5, tzinfo=UTC)
+    runner = go(tmp_path, world, story(), ohio())
+    runner.seed(EVENING, claimed=at)
+    runner.keep(EVENING, 0, 60, 220, at)
+    assert runner() == 0
+    assert "the count has not grown" in runner.log
+    assert [post["text"] for post in world.x.posts] == [write(ohio())]
+    world2 = World()
+    runner = go(tmp_path / "b", world2, story(), ohio())
+    runner.seed("queue:0900", kind="queue")
+    runner.world.d1.db.execute(
+        "INSERT INTO social_marks (slot, mark, at) VALUES ('queue:0900', ?, ?)",
+        (draft_mark(write(story())), NOW.isoformat()),
+    )
+    assert runner() == 0
+    assert "an earlier post says the same" in runner.log
+    assert [post["text"] for post in world2.x.posts] == [write(ohio())]
+
+
+def test_every_story_is_asked_its_own_clock_and_the_days_cap(tmp_path: Path, world: World) -> None:
+    # 9:35 AM Eastern: the first story's window is over, a Central one's is open.
+    at = NOW.replace(hour=14, minute=35)
+    fresh: dict[str, Any] = {"closings_at": at - timedelta(minutes=5)}
+    central = ohio(**fresh).model_copy(update={"zone": "America/Chicago"})
+    runner = go(tmp_path, world)
+    runner.now = at
+    runner.picture = picture(tmp_path, story(**fresh), central, taken_at=at)
+    assert runner() == 0
+    assert "out of its window" in runner.log
+    assert [post["text"] for post in world.x.posts] == [write(central)]
+    world2 = World()
+    runner = go(tmp_path / "b", world2, story(), ohio())
+    for n in range(4):
+        runner.seed(f"storm-2026-12-01-e-m{n}-3{n}", claimed=NOW - timedelta(hours=1 + n))
+    assert runner() == 0
+    assert runner.log.count("the day's cap of 4 storm reports") == 2
+    assert world2.x.posts == []
 
 
 def test_the_closings_must_still_be_current_and_the_clock_in_its_window(
@@ -638,6 +788,33 @@ def test_a_refused_text_is_red_sends_nothing_and_skips_the_slot(
     assert runner() == 0
     assert "its slot is taken" in runner.log
     assert world.x.posts == []
+
+
+def test_a_refused_text_ends_the_days_storm_reports_whatever_the_next_story(
+    tmp_path: Path, world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The first story's text is refused (a bug): the run is red, the second story, whose text
+    is fine, is not sent in that run nor in a later one of the same UTC day."""
+
+    def spoiled(one: Story, prev: Prev | None) -> str:
+        return write(one, prev) + ("\n@someone" if one.slot == story().slot else "")
+
+    runner = go(tmp_path, world, story(), ohio())
+    monkeypatch.setattr(post_module, "write", spoiled)
+    assert runner() == 1
+    assert "is refused" in runner.log
+    assert "a storm report was refused earlier this UTC day" in runner.log
+    assert runner.rows("SELECT slot, state FROM social_posts") == [
+        {"slot": story().slot, "state": "skipped"}
+    ]
+    monkeypatch.undo()
+    runner.now = NOW + timedelta(minutes=40)
+    fresh: dict[str, Any] = {"closings_at": runner.now - timedelta(minutes=5)}
+    runner.picture = picture(tmp_path, story(**fresh), ohio(**fresh), taken_at=runner.now)
+    assert runner() == 0
+    assert "a storm report was refused earlier this UTC day" in runner.log
+    assert world.x.posts == []
+    assert world.x.uploads == 0
 
 
 def test_the_duplicate_guard_posts_nothing_that_an_earlier_post_said(

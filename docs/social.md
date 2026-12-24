@@ -87,8 +87,8 @@ sections say about queued and Haiku posts is how they work once switched on.
   nothing. The commit subjects Haiku sees leave out any with a digit, station
   call letters, a link or (while chances are TESTING) a word of a chance.
 - **Storm reports** (after the unlock, below): when schools close for weather, a run the
-  closings reader starts posts the day's biggest closings story with its real share and its
-  public districts named, up to 4 a UTC day on top of the queue's 3. The same watch starts a
+  closings reader starts posts one of the day's biggest closings stories with its real share and
+  its public districts named, up to 4 a UTC day on top of the queue's 3. The same watch starts a
   queue run at each of the three schedule times when no run started in the hour before, so
   the queue posts on time while the schedule's own runs come hours late.
 
@@ -399,8 +399,8 @@ Marking `closings` LIVE brings the closings view and its counts back with no cod
 
 ## Storm reports (after the unlock)
 
-What: a short report on the day's biggest closings story, readable at a glance and the same
-shape every time, as weather accounts do it: the place, then the number, one fact a line.
+What: a short report on one of the day's biggest closings stories, readable at a glance and the
+same shape every time, as weather accounts do it: the place, then the number, one fact a line.
 
     Fort Wayne area, Indiana: school closings today
 
@@ -498,14 +498,21 @@ posted by the watch's run claimed at 17:39 UTC", or "was claimed by the watch's 
 UTC (that post may or may not be on X)" while that claim is not yet posted), so the late
 schedule never takes the day's cap from the next slot; a push or scheduled run's claim,
 another slot's, or a locked site changes nothing. While the
-site is locked it starts nothing. A storm run's render (`social render --storm`) finds the
-story (`pipeline/snowlight/social/storm.py`) from the bytes the page read and writes
-`story.json` and the storm card (`storm.png`, `storm.json`: "The picture", below) beside the
-picture; its post step posts that report or nothing.
-With no story the render exits 0; when every try failed it exits 1 with a warning, so a
-broken storm render shows on the run.
+site is locked it starts nothing.
 
-The story: the closings file the page read, current by the page's own rule (at most 20
+Up to three stories a run: a storm run's render (`social render --storm`) finds up to three
+stories of different states (`pipeline/snowlight/social/storm.py`, `storm.STORIES`), the best
+first, from the bytes the page read, and gives each its own picture and card (`story-1.json`,
+`storm-1.png`, `storm-1.json` and so on: "The picture", below). A story whose picture or card fails
+is left out and the next still gets its own. Once a card is made, no further story is started
+later than 4 minutes after the stories were found (`render.MORE_FOR`), so a slow map never makes
+the first card's closings too old to post. The render holds no secret and cannot see what was
+posted, so the post job walks the stories in their order and posts the first one that nothing
+holds back, at most one a run: when the best story is already out, the next state's goes. With no
+story the render exits 0; when every try failed it exits 1 with a warning, so a broken storm render
+shows on the run.
+
+What makes a story: the closings file the page read, current by the page's own rule (at most 20
 minutes old), counted on each school's own map day by the predictions file's clocks (no
 clocks, no story; a school the clocks leave out counts on the day the page lights it);
 statewide (the lead status alone at 20% or more of a state's public schools and at least
@@ -516,7 +523,7 @@ and 150), then a district (every
 school with one status: 10 or more all closed, or 25 or more all delayed or all remote, a
 name of 5 words or fewer). A "today" story only from 05:30 to 09:30 on the area's clock, a
 "tomorrow" story (the closings already in for tomorrow) from 19:00 to 21:30. Shares are
-floors.
+floors. A state gives one story a run, its best.
 
 The follow-up: a morning report of the place our report named the evening before, with the
 same lead status, posts only when the count grew, and then says so ("212 schools closed, up
@@ -534,10 +541,11 @@ them; no emoji, no exclamation mark, no all-caps word (but the district kinds' l
 numerals, state codes, AM, PM, a zone's mark and a short capital run of the story's own names);
 no district whose name reads as one school's; no cause, forecast or weather-service word; at most
 280 characters. The card's alt text must
-name the same place, number and day (`report.check_alt`). A refused text is a bug: nothing is sent, the run ends red and
-its slot is kept `skipped`. The post job also checks the site is open, `STORM_POSTS` is on,
-closings are LIVE, the card's picture names the story's slot, the area's clock is still in
-its window and the closings are still current.
+name the same place, number and day (`report.check_alt`). A refused text is a bug: nothing is
+sent, not even the run's next story, the run ends red and its slot is kept `skipped`. The post
+job also checks the site is open, `STORM_POSTS` is on and closings are LIVE, and for each story
+that the card's picture names the story's slot, the area's clock is still in its window and the
+closings are still current.
 
 Parts and caps: a story's slot is `storm-<day>-<part>-<kind><code>-<FIPS>`, posted once
 ever. A part (the evening before, `e`, or the morning, `m`) holds at most 2 reports, and a
@@ -933,8 +941,8 @@ network at all:
    this view", the country's total says "across the US", the chance is a number on the card
    (the map draws none). The alt text is built from the same facts and set on the image.
 
-   A storm report's card (`storm.png`) is the C stamp alone, with the report's own words and
-   number: the place, the count and the status big, a district's name, the other statuses
+   A storm report's card (`storm-1.png` and so on) is the C stamp alone, with the report's own
+   words and number: the place, the count and the status big, a district's name, the other statuses
    with their marks, then the day and the time ("Wed, Dec 23 · 6:40 AM ET"; an evening's
    "Tomorrow (Thu, Dec 24)" and "As of 8:05 PM ET, Wed, Dec 23"). The site draws a lit school
    a few pixels wide, too small on a phone's timeline, so the card draws a brighter light in
@@ -961,8 +969,9 @@ network at all:
    (`picture.NoPictureError`: today's closings are never on tomorrow's card), nor for Alaska and
    Hawaii, which the site opens no such view of.
 
-5. The last step prints the cards and `picture.json` as base64 lines of the render job's
-   own log (`relay.py`), with their SHA-256 as the job's output. The post job reads that log
+5. The last step prints the cards and `picture.json` (a storm or chance run's stories, each with
+   its picture's note, instead) as base64 lines of the render job's own log (`relay.py`), with
+   their SHA-256 as the job's output. The post job reads that log
    with its `GITHUB_TOKEN` (`actions: read`), checks the lines' order, size and digest, and
    writes only the known files (`relay.FILES`). Anything wrong: the post goes with the library
    card, and a storm report or a chance post does not go.

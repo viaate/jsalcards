@@ -1,13 +1,14 @@
 """Storm reports: the day's biggest closings story on the live map, found from the bytes the
 page read (docs/social.md, "Storm reports (after the unlock)").
 
-A dispatched social-post run with ``kind=storm`` renders with ``--storm``: :func:`find` reads
+A dispatched social-post run with ``kind=storm`` renders with ``--storm``: :func:`framed` reads
 the closings file the page read (fresh by the page's own rule, :data:`picture.FRESH`), the
 directory the page read and the predictions file the page was served (each school's clock,
-and the cause), and gives at most one :class:`Story`: a whole state ("statewide" at 20% or
-more, a state at 8%), a metro area (every school within 25 miles of a city point), or one
-public school district whose every school has one status. Every count is of schools the map
-lights on the day the post names (statuses closed, delayed and remote; early dismissals are
+and the cause), and gives up to :data:`STORIES` stories (:class:`Story`) of different states,
+the best first: a whole state ("statewide" at 20% or more, a state at 8%), a metro area (every
+school within 25 miles of a city point), or one public school district whose every school has
+one status. The post job takes the first one nothing holds back. Every count is of schools the
+map lights on the day the post names (statuses closed, delayed and remote; early dismissals are
 not counted), on each school's own clock: "today" between 05:30 and 09:30 on the area's
 clock, "tomorrow" (the closings already in) between 19:00 and 21:30. Private schools count in
 a metro and are never named; the only names are public school districts' names as the
@@ -22,7 +23,7 @@ import math
 import re
 import unicodedata
 from collections import Counter
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from fractions import Fraction
@@ -70,6 +71,9 @@ DISTRICT_MIN_SCHOOLS: Final = 10
 DISTRICT_MIN_UNCLOSED: Final = 25
 """A district story: at least 10 schools all closed, or at least 25 all delayed or all remote
 (a small district's late start alone is no storm)."""
+STORIES: Final = 3
+"""The most stories a run hands over, each of other states (:func:`framed`): the best one may be
+told already, or its picture may fail."""
 NAME_MIN_SCHOOLS: Final = 3
 NAME_CUT: Final = 58
 """A directory name this long or longer may be cut short (the directory keeps 60 characters):
@@ -1100,8 +1104,8 @@ class Named(BaseModel):
 
 
 class Story(BaseModel):
-    """``story.json``: the one story a storm run tells, every number from the bytes the page
-    read (the render job writes it beside the picture)."""
+    """A story a storm run may tell, every number from the bytes the page read (the render job
+    writes it in its ``story-<n>.json``, :class:`snowlight.social.cards.StormNote`)."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -1490,6 +1494,15 @@ def _district_found(  # noqa: PLR0913, PLR0917, PLR0911 - one reason a return
     )  # fmt: skip
 
 
+@dataclass(frozen=True, slots=True)
+class Told:
+    """A story and what its picture is framed on."""
+
+    story: Story
+    schools: npt.NDArray[np.int64]
+    """The schools the story counts."""
+
+
 def find(  # noqa: PLR0913 - the live files, the places and the time
     *,
     closings: Mapping[str, object] | None,
@@ -1499,14 +1512,7 @@ def find(  # noqa: PLR0913 - the live files, the places and the time
     now: datetime,
     cities: Sequence[Anchor] = (),
 ) -> Story | None:
-    """The run's one story, or ``None`` (a quiet day: nothing posts). Groups in order:
-    statewide, metro, state at 8%, district; the first group with a member gives it. Inside a
-    group: most counted, then the higher exact share, then the lower city rank, then the lower
-    code; districts (:data:`DISTRICT_MIN_SCHOOLS` all closed, or :data:`DISTRICT_MIN_UNCLOSED`
-    all delayed or all remote, and a name of :data:`DISTRICT_NAME_WORDS` words or fewer): most
-    schools, then closed before delayed before remote, then the lower index. ``predictions``
-    is the file the page was served: each school's clock, and the cause; ``cities`` are the
-    ones a district story may lead with (:func:`anchors`).
+    """The best of :func:`framed`'s stories, or ``None`` (a quiet day: nothing posts).
 
     Raises:
         PictureError: a live file is malformed.
@@ -1519,7 +1525,7 @@ def find(  # noqa: PLR0913 - the live files, the places and the time
         now=now,
         cities=cities,
     )
-    return None if told is None else told[0]
+    return told[0].story if told else None
 
 
 def framed(  # noqa: PLR0913 - the live files, the places and the time
@@ -1530,8 +1536,11 @@ def framed(  # noqa: PLR0913 - the live files, the places and the time
     areas: Sequence[Area],
     now: datetime,
     cities: Sequence[Anchor] = (),
-) -> tuple[Story, npt.NDArray[np.int64]] | None:
-    """:func:`find`'s story and its counted schools (the picture frames them).
+) -> tuple[Told, ...]:
+    """The run's stories, the best first (:func:`_ranked`), none of a state another one holds,
+    at most :data:`STORIES`, each with its counted schools (the picture frames them); empty on
+    a quiet day. ``predictions`` is the file the page was served: each school's clock, and the
+    cause; ``cities`` are the ones a district story may lead with (:func:`anchors`).
 
     Raises:
         PictureError: a live file is malformed.
@@ -1540,50 +1549,80 @@ def framed(  # noqa: PLR0913 - the live files, the places and the time
     zones = school_zones(predictions, directory)
     rows = counted(closings, directory, now, zones)
     if rows is None or zones is None:
-        return None
-    size = len(directory.school_ids)
-    lit = _spread(rows, size)
-    groups: dict[str, list[tuple[_Found, Area]]] = {"w": [], "m": [], "s": []}
-    for area in areas:
-        found = _area_found(area, lit, now)
-        if found is not None:
-            groups[found.kind].append((found, area))
+        return ()
+    lit = _spread(rows, len(directory.school_ids))
     names_ok = nameable(directory)
     schools_of = _by_district(directory)
     predictions_at = _predictions_at(predictions)
-    for kind in ("w", "m", "s"):
-        if groups[kind]:
-            pick, area = min(groups[kind], key=lambda pair: pair[0].key())
-            inside = np.zeros(size, dtype=np.bool_)
+    owners = {int(directory.points.district[school]) for school in rows.schools.tolist()}
+    whole = {
+        owner: schools_of[owner]
+        for owner in owners - {NO_DISTRICT}
+        if owner in names_ok and owner in schools_of
+    }
+    told: list[Told] = []
+    states: set[str] = set()
+    for pick, area in _ranked(areas, whole, lit, directory, zones, now, cities):
+        if states & set(pick.fips):
+            continue
+        named: tuple[Named, ...]
+        if area is None:
+            named = (_own(pick, directory, cities),)
+        else:
+            inside = np.zeros(len(directory.school_ids), dtype=np.bool_)
             inside[area.members] = True
             named = _named(pick, lit, directory, names_ok, schools_of, inside, cities)
-            cause = _cause(pick, predictions, lit, directory, now)
-            return _story(pick, named, cause, rows.generated_at, predictions_at), pick.counted
-    owners = {int(directory.points.district[school]) for school in rows.schools.tolist()}
-    whole: list[tuple[int, int, int, _Found]] = []
-    for owner in owners - {NO_DISTRICT}:
-        if owner not in names_ok or owner not in schools_of:
-            continue
-        found = _district_found(owner, schools_of[owner], lit, directory, zones, now, cities)
-        if found is not None:
-            whole.append((-found.lit, int(found.statuses[0]), owner, found))
-    if not whole:
-        return None
-    pick = min(whole, key=lambda item: item[:3])[3]
-    status: Literal[0, 1, 2] = 0 if pick.statuses[0] == 0 else 1 if pick.statuses[0] == 1 else 2
-    short = short_names(directory, [int(pick.code)], cities)[int(pick.code)]
-    named = (
-        Named(
-            index=int(pick.code),
-            name=pick.where,
-            status=status,
-            schools=pick.lit,
-            short=clear_name(short),
-            tag=district_tag(directory, int(pick.code), short, pick.city, cities),
-        ),
+        cause = _cause(pick, predictions, lit, directory, now)
+        story = _story(pick, named, cause, rows.generated_at, predictions_at)
+        states |= set(pick.fips)
+        told.append(Told(story, pick.counted))
+        if len(told) == STORIES:
+            break
+    return tuple(told)
+
+
+def _ranked(  # noqa: PLR0913, PLR0917 - the places and the live files
+    areas: Sequence[Area],
+    whole: Mapping[int, npt.NDArray[np.int64]],
+    lit: _Lit,
+    directory: Directory,
+    zones: Zones,
+    now: datetime,
+    cities: Sequence[Anchor],
+) -> Iterator[tuple[_Found, Area | None]]:
+    """Every place that makes a story now, the best first. Groups in order: statewide, metro,
+    state at 8%, district. Inside a group: most counted, then the higher exact share, then the
+    lower city rank, then the lower code; districts (of ``whole``, the nameable ones with a
+    counted school: :data:`DISTRICT_MIN_SCHOOLS` all closed, or :data:`DISTRICT_MIN_UNCLOSED`
+    all delayed or all remote, and a name of :data:`DISTRICT_NAME_WORDS` words or fewer): most
+    schools, then closed before delayed before remote, then the lower index. Districts, which
+    come without an area, are looked at only when the areas give too few stories."""
+    found = [(place, area) for area in areas if (place := _area_found(area, lit, now)) is not None]
+    for kind in ("w", "m", "s"):
+        group = [pair for pair in found if pair[0].kind == kind]
+        yield from sorted(group, key=lambda pair: pair[0].key())
+    districts = [
+        place
+        for owner, schools in whole.items()
+        if (place := _district_found(owner, schools, lit, directory, zones, now, cities))
+        is not None
+    ]
+    for place in sorted(districts, key=lambda one: (-one.lit, one.lead, int(one.code))):
+        yield place, None
+
+
+def _own(found: _Found, directory: Directory, cities: Sequence[Anchor]) -> Named:
+    """The district a story is about, with its own tag."""
+    owner = int(found.code)
+    short = short_names(directory, [owner], cities)[owner]
+    return Named(
+        index=owner,
+        name=found.where,
+        status=found.lead,  # type: ignore[arg-type]
+        schools=found.lit,
+        short=clear_name(short),
+        tag=district_tag(directory, owner, short, found.city, cities),
     )
-    cause = _cause(pick, predictions, lit, directory, now)
-    return _story(pick, named, cause, rows.generated_at, predictions_at), pick.counted
 
 
 def _cause(

@@ -997,8 +997,8 @@ def _storm_site(site: Site) -> None:
 def test_a_storm_render_frames_the_story_and_lays_the_storm_card_alone(
     served: tuple[Site, str], tmp_path: Path
 ) -> None:
+    from snowlight.social.cards import StormNote  # noqa: PLC0415
     from snowlight.social.render import StormInputs  # noqa: PLC0415
-    from snowlight.social.storm import Story  # noqa: PLC0415
 
     site, base = served
     _storm_site(site)
@@ -1012,7 +1012,7 @@ def test_a_storm_render_frames_the_story_and_lays_the_storm_card_alone(
         tmp_path, facts=SHOWN, site=base, now=lambda: site.now, say=said.append, storm=storm
     )
     assert taken is not None, said
-    story = Story.model_validate_json((tmp_path / "story.json").read_text())
+    story = StormNote.model_validate_json((tmp_path / "story-1.json").read_text()).story
     assert (story.kind, story.where, story.closed, story.total) == (
         "d",
         "<District S> Schools",
@@ -1023,17 +1023,21 @@ def test_a_storm_render_frames_the_story_and_lays_the_storm_card_alone(
     assert taken.kind == "closings"
     assert taken.lit == 12
     assert "zoomed to the closed schools of <District S> Schools" in taken.shows
-    card = Card.model_validate_json((tmp_path / "storm.json").read_text())
-    assert (card.post, card.style, card.file) == ("storm", "c", "storm.png")
+    card = Card.model_validate_json((tmp_path / "storm-1.json").read_text())
+    assert (card.post, card.style, card.file) == ("storm", "c", "storm-1.png")
     assert card.alt == (
         "Snowlight map of <District S>, New York: 12 schools closed today, Thu, Dec 10."
         " The closed schools glow."
     )
     assert len(taken.seen.marks) == 12
     assert {status for _, _, status in taken.seen.marks} == {0}
-    assert _png_size(tmp_path / "storm.png") == (1600, 900)
-    for other in ("dev-log", "waitlist"):
-        assert not (tmp_path / f"{other}.json").exists()
+    assert _png_size(tmp_path / "storm-1.png") == (1600, 900)
+    assert sorted(path.name for path in tmp_path.iterdir()) == [
+        "picture.png",
+        "storm-1.json",
+        "storm-1.png",
+        "story-1.json",
+    ]
     assert not any(LOCK in line for line in said)
     assert "/live-root/v1/predictions/latest.json" in site.requests
     assert not any("alerts" in path for path in site.requests)
@@ -1055,7 +1059,8 @@ def test_a_locked_storm_render_writes_nothing(served: tuple[Site, str], tmp_path
     site, base = served
     _storm_site(site)
     said: list[str] = []
-    (tmp_path / "story.json").write_text("{}")  # a stale file from an earlier render
+    for stale in ("story-1.json", "storm-1.png", "storm-3.json", "picture.json"):
+        (tmp_path / stale).write_text("{}")  # from an earlier render
     taken = render(
         tmp_path,
         facts=SHOWN,

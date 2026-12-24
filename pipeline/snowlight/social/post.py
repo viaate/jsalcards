@@ -27,9 +27,9 @@
    owner's issue, and the run ends red; any 2xx answer but a 201 with the post's id is one)
    and a post X refused twice in a row with the same 4xx (``skipped``: never sent again, with
    the owner's issue; a 429 or a 5xx is never counted).
-6. A run the storm watch starts posts by its ``kind`` alone: ``storm`` the day's biggest
-   closings story (:meth:`Run.storm`), ``chance`` the first of the render's up to three chance
-   stories that nothing holds back (:meth:`Run.chance`), or nothing.
+6. A run the storm watch starts posts by its ``kind`` alone: ``storm`` the first of the
+   render's up to three closings stories that nothing holds back (:meth:`Run.storm`),
+   ``chance`` the first of its up to three chance stories (:meth:`Run.chance`), or nothing.
 7. A scheduled run with nothing to post still refreshes once when the chain stopped and the
    chain's secret is not the one that stopped (the owner pasted a new one), so the
    new token is checked and the owner's issue closes without waiting for a post.
@@ -56,7 +56,7 @@ import httpx
 from pydantic import ValidationError
 
 from snowlight.social import outlook, seal
-from snowlight.social.cards import Card, ChanceNote, Post
+from snowlight.social.cards import Card, ChanceNote, Post, StormNote
 from snowlight.social.chance import STORIES, ChanceStory, day_rule, held
 from snowlight.social.content import Content, ContentError, Image, Site, check_image, load, site_of
 from snowlight.social.issue import REFUSED, SKIPPED, TOKEN, UNCERTAIN, GitHub, Issue
@@ -94,6 +94,7 @@ from snowlight.social.store import (
     StoreError,
 )
 from snowlight.social.storm import KIND_RANK, Story, parse_slot, window_at
+from snowlight.social.storm import STORIES as STORMS
 from snowlight.social.writer import (
     ATTEMPTS,
     MAX_TOKENS,
@@ -154,8 +155,6 @@ within 30 minutes of the slot; a run can wait 30 more to start)."""
 STORM_GAP: Final = timedelta(minutes=30)
 """The least time between two storm reports, and between any storm report or chance post and a
 chance post after it (a chance post never holds a storm report back)."""
-STORY: Final = "story.json"
-"""The render job's story beside its picture (:class:`snowlight.social.storm.Story`)."""
 EPOCH: Final = datetime(2000, 1, 1, tzinfo=UTC)
 SCHEDULE: Final = re.compile(r"^(\d{1,2}) (\d{1,2}) \* \* \*$")
 """A daily cron of social-post.yml's schedule (minute, hour, UTC)."""
@@ -277,16 +276,80 @@ def part_rule(story: Story, posted: Sequence[str]) -> str | None:
     return None
 
 
-def fresh_story(folder: Path | None, say: Callable[[str], None]) -> Story | None:
-    """The render job's story (``story.json``), or ``None`` (the reason said)."""
-    if folder is None or not (folder / STORY).is_file():
+def past(story: Story, now: datetime) -> str | None:
+    """Why the clock holds a closings story back, or ``None``: its area's window is over, or the
+    closings it counts are no longer current."""
+    if window_at(now, story.zone) != (story.part, story.day):
+        return "the area's clock is out of its window"
+    if not -LEAD <= now - story.closings_at <= FRESH:
+        return "its closings are no longer current"
+    return None
+
+
+def fresh_storms(
+    folder: Path | None, now: datetime, say: Callable[[str], None], *, chances: bool
+) -> tuple[tuple[Story, Image], ...]:
+    """The render job's closings stories of this run, the best first, each with its own card
+    (``story-<n>.json`` and ``storm-<n>.png``); one whose files are missing, malformed, not from
+    the last :data:`FRESH_FOR` or not of the same story is left out (the reason said), and so is
+    one whose card's alt text does not say its story, holds a link, or, without ``chances`` (the
+    facts file's switch), gives a chance."""
+    found: list[tuple[Story, Image]] = []
+    for number in range(1, STORMS + 1):
+        note = folder / f"story-{number}.json" if folder is not None else None
+        if folder is None or note is None or not note.is_file():
+            continue
+        try:
+            told = StormNote.model_validate_json(note.read_text(encoding="utf-8"))
+            card = Card.model_validate_json(
+                (folder / f"storm-{number}.json").read_text(encoding="utf-8")
+            )
+            check_image(folder / card.file)
+        except (OSError, ValidationError, ContentError):
+            say(f"::warning::social: storm story {number} or its card is malformed: left out")
+            continue
+        story, taken = told.story, told.picture
+        why = None
+        if not timedelta(minutes=-2) <= now - taken.taken_at <= FRESH_FOR:
+            why = "its picture is not from this run"
+        elif taken.kind != "closings" or taken.slot != story.slot:
+            why = "its picture is of something else"
+        elif (card.post, card.file) != ("storm", f"storm-{number}.png"):
+            why = "its card is of something else"
+        elif card.fallback:
+            why = "its card is not this run's"
+        elif URL.search(card.alt) or MENTION.search(card.alt):
+            why = "its card's alt text holds a link"
+        elif not chances and (
+            taken.seen.chance is not None
+            or mentions_chance(taken.shows)
+            or mentions_chance(card.alt)
+        ):
+            why = "its card gives a chance while chances are TESTING"
+        elif alt := check_alt(card.alt, story):
+            why = "; ".join(alt)
+        if why is not None:
+            say(f"::warning::social: {story.slot}: {why}: left out")
+            continue
+        found.append((story, _told_image(folder, number, taken, card, STORM)))
+    if not found:
         say("social: the Render step told no storm story: nothing posts")
-        return None
-    try:
-        return Story.model_validate_json((folder / STORY).read_text(encoding="utf-8"))
-    except (OSError, ValidationError):
-        say("::warning::social: the storm story is malformed: nothing posts")
-        return None
+    return tuple(found)
+
+
+def _told_image(folder: Path, number: int, taken: Taken, card: Card, style: str) -> Image:
+    """The card of a render's ``number``-th story, as the post's image."""
+    return Image(
+        id=f"fresh-{taken.taken_at.astimezone(UTC):%Y%m%dt%H%M}-{number}",
+        path=folder / card.file,
+        day=taken.taken_at.astimezone(UTC).date(),
+        shows=taken.shows,
+        fresh=taken.kind,
+        current=taken.current,
+        alt=card.alt,
+        style=style,
+        slot=taken.slot,
+    )
 
 
 def fresh_chances(
@@ -324,18 +387,7 @@ def fresh_chances(
         if why is not None:
             say(f"::warning::social: {story.slot}: {why}: left out")
             continue
-        image = Image(
-            id=f"fresh-{taken.taken_at.astimezone(UTC):%Y%m%dt%H%M}-{number}",
-            path=folder / card.file,
-            day=taken.taken_at.astimezone(UTC).date(),
-            shows=taken.shows,
-            fresh=taken.kind,
-            current=taken.current,
-            alt=card.alt,
-            style=CHANCE,
-            slot=story.slot,
-        )
-        found.append((story, image))
+        found.append((story, _told_image(folder, number, taken, card, CHANCE)))
     if not found:
         say("social: the Render step told no chance story: nothing posts")
     return tuple(found)
@@ -350,13 +402,9 @@ def _when(value: object) -> datetime | None:
         return None
 
 
-CARD_OF: Final[Mapping[str, Post]] = {
-    "dev_log": "dev-log",
-    "waitlist": "waitlist",
-    STORM: "storm",
-}
-"""The card each post style goes out with: a storm report with the storm card of a storm
-render (whose picture names the story's slot), which makes no other card."""
+CARD_OF: Final[Mapping[str, Post]] = {"dev_log": "dev-log", "waitlist": "waitlist"}
+"""The card each queued or Haiku post's style goes out with (a storm report's and a chance
+post's come with their stories: :func:`fresh_storms`, :func:`fresh_chances`)."""
 
 
 def card_style(style: QueueStyle) -> Style:
@@ -369,7 +417,7 @@ type Fresh = Mapping[str, Image]
 """The run's fresh cards by post style."""
 
 
-def fresh_picture(  # noqa: PLR0911, PLR0912 - one reason a return
+def fresh_picture(  # noqa: PLR0911 - one reason a return
     folder: Path | None,
     now: datetime,
     say: Callable[[str], None],
@@ -414,8 +462,6 @@ def fresh_picture(  # noqa: PLR0911, PLR0912 - one reason a return
         return {}
     cards: dict[str, Image] = {}
     for style, post in CARD_OF.items():
-        if (style == STORM) != (taken.slot is not None):
-            continue  # a storm render makes the storm card alone; any other render, none
         try:
             card = Card.model_validate_json((folder / f"{post}.json").read_text(encoding="utf-8"))
             check_image(folder / card.file)
@@ -443,7 +489,6 @@ def fresh_picture(  # noqa: PLR0911, PLR0912 - one reason a return
             current=taken.current,
             alt=card.alt,
             style=style,
-            slot=taken.slot,
         )
     return cards
 
@@ -668,13 +713,10 @@ class Run:
             return None
         return Pick(slot, "haiku", style, written.text, written.image)
 
-    def storm(self, site: Site | None, story: Story | None) -> Pick | None:  # noqa: PLR0911, PLR0912 - one reason a return
-        """The storm report of a dispatched ``kind=storm`` run, when every check holds
-        (docs/social.md, "Storm reports"): the site open, the switch on, closings LIVE, a
-        story and the storm card whose picture names its slot from this run's render, the
-        area's clock still in its window, the closings it counts still current, the part
-        rules, the caps and the gap, and a text whose mark no earlier post has. A text the
-        check refuses (a bug) sends nothing, keeps the slot ``skipped`` and ends the run red."""
+    def storm(self, site: Site | None, told: Sequence[tuple[Story, Image]]) -> Pick | None:
+        """The storm report of a dispatched ``kind=storm`` run (docs/social.md, "Storm
+        reports"): the site open, the switch on, closings LIVE, and the first of the render's
+        stories that nothing holds back (:meth:`storm_pick`)."""
         facts = self.content.facts
         if site != "live":
             self.say("social: the site is not open: no storm report (dormant until the unlock)")
@@ -685,32 +727,28 @@ class Run:
         if not closings_shown(facts):
             self.say("social: closings are not LIVE in the facts: no storm report")
             return None
-        if story is None:
-            return None
-        image = self.fresh.get(STORM)
-        if image is None or image.slot != story.slot:
-            self.say("::warning::social: no fresh storm card of this story: nothing posts")
-            return None
-        alt = check_alt(image.alt or "", story)
-        if alt:
-            self.say("::warning::social: the storm card's alt text: " + "; ".join(alt))
-            return None
-        now = self.now
-        if window_at(now, story.zone) != (story.part, story.day):
-            self.say(f"social: {story.slot}: the area's clock is out of its window: no post")
-            return None
-        if not -LEAD <= now - story.closings_at <= FRESH:
-            self.say(f"social: {story.slot}: its closings are no longer current: no post")
-            return None
-        why = self.storm_blocked(story)
+        for story, image in told:
+            pick = self.storm_pick(story, image)
+            if pick is not None:
+                return pick
+        return None
+
+    def storm_pick(self, story: Story, image: Image) -> Pick | None:
+        """The report of one closings story with its own card, or ``None`` (the reason said):
+        the area's clock still in its window and the closings it counts still current
+        (:func:`past`), the part rules, the caps and the gap (:meth:`storm_blocked`), a count
+        that grew since the evening's report of the place, and a text whose mark no earlier post
+        has. A text the check refuses (a bug) sends nothing, keeps the slot ``skipped``, which
+        ends that UTC day's storm reports, and ends the run red."""
+        why = past(story, self.now) or self.storm_blocked(story)
         if why is not None:
-            self.say(f"social: {story.slot}: {why}: nothing posts")
+            self.say(f"social: {story.slot}: {why}: not posted")
             return None
         prev = self.storm_prev(story)
         if prev is not None and prev.lead == story.lead and story.lead_count <= prev.count:
             self.say(
                 f"social: {story.slot}: the evening's report of this place said"
-                f" {prev.count} {story.lead_word}, and the count has not grown: nothing posts"
+                f" {prev.count} {story.lead_word}, and the count has not grown: not posted"
             )
             return None
         marks = (
@@ -721,20 +759,20 @@ class Run:
         try:
             text = write(story, prev)
         except NoFitError as error:
-            self.say(f"::warning::social: {story.slot}: {error}: nothing posts")
+            self.say(f"::warning::social: {story.slot}: {error}: not posted")
             return None
         problems = check_report(text, story, prev)
         if problems:
             self.say(
                 f"::error::social: the storm report {story.slot} is refused: " + "; ".join(problems)
             )
-            self.store.skip_storm(story.slot, self.run_id, now)
+            self.store.skip_storm(story.slot, self.run_id, self.now)
             self.red = True
             return None
         if draft_mark(text) in marks:
             self.say(
                 f"social: an earlier post says the same as {story.slot} (X refuses a duplicate):"
-                " nothing posts"
+                " not posted"
             )
             return None
         self.told = story
@@ -1428,8 +1466,8 @@ def _start(  # noqa: PLR0913 - the run's parts
     env: Env, root: Path, deps: Deps, picture: Path | None, begun: datetime, *, cards: bool
 ) -> Run | int:
     """The run's state, or the exit code when it stops before the store. ``cards``: whether the
-    render made the posts' cards (:func:`fresh_picture`); a chance run's are read with their
-    stories (:func:`fresh_chances`)."""
+    render made the posts' cards (:func:`fresh_picture`); a storm or chance run's are read with
+    their stories (:func:`fresh_storms`, :func:`fresh_chances`)."""
     say = deps.say
     try:
         content = load(root)
@@ -1528,7 +1566,7 @@ def run(  # noqa: PLR0913, PLR0917, PLR0912 - the run's parts, one way a run goe
     never a Haiku post."""
     dispatched = event == "workflow_dispatch"
     started = _start(
-        env, root, deps, picture, deps.now(), cards=not (dispatched and kind == CHANCE)
+        env, root, deps, picture, deps.now(), cards=not (dispatched and kind in (STORM, CHANCE))
     )
     if isinstance(started, int):
         return started
@@ -1623,7 +1661,8 @@ def _storm_pick(one: Run, site: Site | None, picture: Path | None) -> Pick | Non
     """The storm report, or ``None``; a fault before the claim (a bad file, a bug) is one
     line and no post, never a red run every dispatch (a store failure is the caller's)."""
     try:
-        return one.storm(site, fresh_story(picture, one.say))
+        chances = chances_shown(one.content.facts)
+        return one.storm(site, fresh_storms(picture, one.now, one.say, chances=chances))
     except (ValueError, OSError, KeyError, TypeError) as error:
         one.say(f"::warning::social: the storm report stopped ({type(error).__name__}): no post")
         return None

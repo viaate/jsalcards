@@ -16,6 +16,7 @@ from snowlight.social.storm import (
     Story,
     cities_of,
     find,
+    framed,
     state_shapes,
     watch_window,
     window_at,
@@ -180,6 +181,61 @@ def test_statewide_beats_metro_beats_state_beats_district() -> None:
     )
     assert district.tags == ("#INwx",)
     assert district.slot == f"storm-2026-12-02-m-d10-{STATE}"
+
+
+def test_a_run_tells_up_to_three_stories_of_different_states_the_best_first() -> None:
+    """Statewide, metro, state, then districts, as for one story; a state another story holds
+    gives none (its metro's districts, its second metro), and each story counts its own
+    schools."""
+    s = storm_world()
+    world = s.world
+    rows = dict.fromkeys(s.metro[:60], 0) | dict.fromkeys(s.rest[:20], 0)  # Indiana: metro
+    places: dict[str, list[int]] = {}
+    for fips, count, spot in (("26", 250, (43.0, -84.5)), ("17", 1000, (40.0, -89.0)),
+                              ("39", 20, (40.0, -83.0)), ("55", 12, (44.0, -90.0))):  # fmt: skip
+        index = world.district(f"<District {fips}> Schools", state=fips)
+        places[fips] = world.schools(ring(*spot, count, 5.0), index, state=fips)
+
+    def stories(*lit: dict[int, int]) -> list[tuple[str, str, int]]:
+        shown = {school: status for part in lit for school, status in part.items()}
+        told = framed(
+            closings=closings(world, {DAY: shown}, STAMP),
+            predictions=world.predictions((DAY, NEXT), STAMP),
+            directory=world.directory(),
+            areas=world.areas(),
+            now=NOW,
+        )
+        for one in told:
+            assert len(one.schools) == one.story.lit
+            assert set(one.schools.tolist()) <= set(shown)
+        best = find(
+            closings=closings(world, {DAY: shown}, STAMP),
+            predictions=world.predictions((DAY, NEXT), STAMP),
+            directory=world.directory(),
+            areas=world.areas(),
+            now=NOW,
+        )
+        assert best == (told[0].story if told else None)
+        return [(one.story.kind, one.story.state, one.story.lit) for one in told]
+
+    michigan = dict.fromkeys(places["26"][:200], 0)  # 80% of the state: statewide
+    illinois = dict.fromkeys(places["17"][:160], 1)  # 16%: a state story
+    ohio = dict.fromkeys(places["39"], 0)  # a whole district
+    wisconsin = dict.fromkeys(places["55"], 0)  # a smaller one
+    assert stories(rows, michigan, illinois, ohio, wisconsin) == [
+        ("w", "Michigan", 200),
+        ("m", "Indiana", 60),
+        ("s", "Illinois", 160),
+    ]
+    assert stories(rows, ohio, wisconsin) == [
+        ("m", "Indiana", 60),
+        ("d", "Ohio", 20),
+        ("d", "Wisconsin", 12),
+    ]
+    assert stories(rows, wisconsin) == [("m", "Indiana", 60), ("d", "Wisconsin", 12)]
+    assert stories(rows) == [("m", "Indiana", 60)]
+    assert stories(wisconsin, ohio) == [("d", "Ohio", 20), ("d", "Wisconsin", 12)]
+    assert stories({}) == []
 
 
 def test_metro_ties_go_to_the_higher_share_then_the_lower_rank() -> None:
