@@ -168,7 +168,10 @@ for the map's code, the directory and the whole chances file. It now opens in th
    `live/closings.json` and the school's part of the chances (`docs/predict.md`, "The parts").
    It only asks: the panel's own code reads each answer by the rules it always had, and says it is
    loading until it holds both live files. Where a small file does not come within 6 seconds, is
-   not this directory's, or is too old, the panel reads the whole ones as before.
+   not this directory's, or is too old, the panel reads the whole ones as before. While the
+   closings file got no answer (a request that failed, a busy host), no panel gives a chance, a
+   school's, a district's or a ZIP code's: the day may be called off, and a chance alone would say
+   it is not. The file is asked for again after 1, 2, 4, 8 and 16 seconds.
 2. **The map around it**, made at the place where its small file said in time where that is
    (`web/src/app/near-tiles.ts` asks for its street tiles as the last of the map's code comes);
    else it starts on the country and goes there, as before.

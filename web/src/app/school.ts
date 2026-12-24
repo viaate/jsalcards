@@ -60,6 +60,7 @@ import {
   toldZones,
   turnTimer,
 } from '../data/live';
+import type { ClosingsReader } from '../data/live';
 import { mapDay, nextTurnOf, schoolZone, unreadZoneOf, zoneOf } from '../data/map-day';
 import type { ToldZones } from '../data/map-day';
 import {
@@ -1006,6 +1007,15 @@ export function missingLive(live: LiveFiles, read: LiveRead): LiveSides | null {
 }
 
 /**
+ * Whether the closings are not known only because their file got no answer: the day may well be
+ * called off, so a panel gives no chance until they are read. A server that answers it has no
+ * such file is an answer, and none is waited for then.
+ */
+export function unheard(live: LiveFiles, reader: ClosingsReader | null): boolean {
+  return live.closings === null && reader?.unanswered === true;
+}
+
+/**
  * A panel's reads of the live files its first read could not bring (missingLive): `read` runs
  * TRY_TIMES.wait later, and again each time the wait has doubled, while it resolves false and the
  * next wait is no longer than TRY_TIMES.longest: 1, 2, 4, 8 and 16 s, five reads in all, once a
@@ -1191,7 +1201,7 @@ export function watchSchool(options: WatchOptions): () => void {
             school: record.district === null ? record.index : null,
             directory: record.directory,
             shipped: files.has(PUBLISHED_PATHS.predictions),
-            predictions,
+            predictions: unheard(live, reader) ? null : predictions,
             now: at,
           });
     // The school's own today: its district's time zone (a private school's own), where the

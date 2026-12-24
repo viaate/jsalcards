@@ -301,6 +301,32 @@ describe('a linked school’s panel', () => {
     await settle(1000);
     expect(early.views.at(-1)?.status).toMatchObject([{ tone: 'closed' }]);
   });
+
+  it('gives no chance, nor when the next shows, while the closings got no answer', async () => {
+    // The day may well be called off: a chance beside no word of it would say it is not.
+    live.closings = () => Promise.resolve(brokenResponse());
+    for (const early of [open({}, 1), open({ part: null }, 1)]) {
+      await settle();
+      expect(early.views.at(-1)).toMatchObject({ loading: false, chance: null, waitLine: null });
+      early.arrive();
+      await settle(60_000);
+      expect(early.views.at(-1)).toMatchObject({ loading: false, chance: null, waitLine: null });
+      expect(early.views.every((view) => view?.chance === null)).toBe(true);
+    }
+    // They come at a later read: the closing.
+    const early = open({}, 1);
+    await settle();
+    live.closings = CLOSINGS;
+    await settle(1000);
+    expect(early.views.at(-1)?.status).toMatchObject([{ tone: 'closed' }]);
+  });
+
+  it('gives the chance where the server says it has no closings file', async () => {
+    live.closings = () => Promise.resolve(new Response('', { status: 404 }));
+    const early = open({}, 0);
+    await settle();
+    expect(early.views.at(-1)?.chance).not.toBeNull();
+  });
 });
 
 describe('a linked district’s panel', () => {
@@ -354,6 +380,17 @@ describe('a linked district’s panel', () => {
     const whole = openDistrict(null, null);
     await settle();
     expect(words(whole.views.at(-1))).toEqual(words(first));
+  });
+
+  it('gives no chance while the closings got no answer', async () => {
+    live.closings = () => Promise.resolve(brokenResponse());
+    for (const early of [openDistrict(own), openDistrict(null, null)]) {
+      await settle();
+      early.arrive();
+      await settle(60_000);
+      expect(early.views.at(-1)).toMatchObject({ loading: false, chance: null, waitLine: null });
+      expect(early.views.every((view) => view?.chance === null)).toBe(true);
+    }
   });
 
   it('reads the whole files at once where the live files point into another directory', async () => {

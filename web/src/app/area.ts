@@ -84,6 +84,7 @@ import {
   readLiveFiles,
   shownName,
   townOf,
+  unheard,
   viewerTimeZone,
 } from './school';
 import type { LiveFiles, LiveRead } from './school';
@@ -731,6 +732,7 @@ export function watchArea(options: WatchAreaOptions): () => void {
     const at = now();
     const shipped = files.has(PUBLISHED_PATHS.predictions);
     const told = area === null ? null : toldZones(files, area.directory, live.predictions);
+    const predictions = unheard(live, reader) ? null : live.predictions;
     onView(
       areaView({
         zip,
@@ -738,7 +740,7 @@ export function watchArea(options: WatchAreaOptions): () => void {
         area,
         records,
         settled,
-        live,
+        live: { ...live, predictions },
         shipped,
         now: at,
         timeZone: timeZone(),
@@ -755,7 +757,7 @@ export function watchArea(options: WatchAreaOptions): () => void {
         school: record.district === null ? record.index : null,
         directory: record.directory,
         shipped,
-        predictions: live.predictions,
+        predictions,
         now: at,
       });
       // A school with no outlook gives the area no chance, so no turn of its day changes it.

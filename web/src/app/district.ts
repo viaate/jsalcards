@@ -82,6 +82,7 @@ import {
   schoolLines,
   shownName,
   soon,
+  unheard,
   viewerTimeZone,
 } from './school';
 import type { LiveFiles, LiveRead, LiveSides, StatusLineView } from './school';
@@ -567,7 +568,7 @@ export function watchDistrict(options: WatchDistrictOptions): () => void {
       settled,
       records,
       ...(alone ? { names: null } : {}),
-      live: { ...live, predictions },
+      live: { ...live, predictions: unheard(live, reader) ? null : predictions },
       shipped,
       told,
       steps,
