@@ -5,6 +5,7 @@
  * saved school the directory still has becomes the pin. Pinning a school while logged in saves it too.
  * A page that opens already logged in does this only for what is not yet settled (SYNCED_KEY), so
  * a school the person removed stays removed, and an unpinned device stays unpinned.
+ * Each tab saves only the pins made in it, to its own account: two tabs can hold two people's.
  */
 
 import type { PinStore } from '../state/pin-store';
@@ -81,7 +82,9 @@ export function syncPins({ account, pins, nameOf }: PinSyncOptions): () => void 
     const name = await nameOf(id);
     const current = account.state.user;
     if (stopped || typeof name !== 'string' || current?.id !== user.id) return;
-    if (!has(current.schools) && withSchool(current.schools, { id, name }) === null) return;
+    // Only a list just read can say there is no room; else the account does.
+    if (listed && !has(current.schools) && withSchool(current.schools, { id, name }) === null)
+      return;
     try {
       await account.addSchool({ id, name });
     } catch {
@@ -109,7 +112,11 @@ export function syncPins({ account, pins, nameOf }: PinSyncOptions): () => void 
 
   const stopAccount = account.subscribe((state) => {
     const id = state.user?.id ?? null;
-    if (id === userId) return;
+    if (id === userId) {
+      // A change to the saved schools can bring a pin whose own save never heard its answer.
+      if (pins.school !== null) settled(pins.school);
+      return;
+    }
     userId = id;
     if (state.user === null) {
       forgetSettled();
@@ -124,18 +131,30 @@ export function syncPins({ account, pins, nameOf }: PinSyncOptions): () => void 
   });
 
   let first = true;
-  const stopPins = pins.subscribe((id) => {
+  const stopPins = pins.subscribe((id, elsewhere) => {
     // The subscription's first call is the pin as it stands, handled above.
     if (first) {
       first = false;
       return;
     }
+    // The tab it was made in saves it, and says so (onSettled).
+    if (elsewhere) return;
     if (id !== null) void save(id, id === listedPin);
     else if (account.state.user !== null) settlePin(account.state.user.id, null);
   });
 
+  /** Another tab of this account has saved its pin: the list here is read again to show it. */
+  const onSettled = (event: StorageEvent): void => {
+    const user = account.state.user;
+    if (event.key !== SYNCED_KEY || user === null) return;
+    const pin = settledPin(user.id) ?? '';
+    if (pin !== '' && !user.schools.some((s) => s.id === pin)) void account.refresh();
+  };
+  window.addEventListener('storage', onSettled);
+
   return () => {
     stopped = true;
+    window.removeEventListener('storage', onSettled);
     stopAccount();
     stopPins();
   };

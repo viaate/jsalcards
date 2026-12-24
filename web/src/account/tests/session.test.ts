@@ -586,6 +586,27 @@ describe('one saved school at a time', () => {
     expect(row.schools).toEqual([oak]);
   });
 
+  it('reads the list again after its own changes, and keeps what it has when that fails', async () => {
+    localStorage.setItem(TOKEN_KEY, TOKEN);
+    let fail = false;
+    let schools = [{ id: '360007700001', name: 'Oak' }];
+    const api = fakeApi((c) => {
+      if (fail) throw new ApiError('network', 0);
+      if (c.method === 'PUT') schools = [(c.body as { add: (typeof schools)[0] }).add, ...schools];
+      return { user: user({ schools }) };
+    });
+    const store = createAccountStore(api, opts());
+    await store.start();
+    const saving = store.addSchool({ id: '360007700002', name: 'Pine' });
+    await store.refresh();
+    await saving;
+    expect(api.calls.slice(-2).map((c) => c.method)).toEqual(['PUT', 'GET']);
+    expect(store.state.user?.schools).toHaveLength(2);
+    fail = true;
+    await store.refresh();
+    expect(store.state.user?.schools).toHaveLength(2);
+  });
+
   it('gives up a change that gets no answer, calls it off and sends the next one', async () => {
     vi.useFakeTimers();
     try {

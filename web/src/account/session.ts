@@ -113,6 +113,8 @@ export interface AccountStore {
   addSchool(school: SavedSchool): Promise<void>;
   /** Removes one saved school and leaves the others. */
   removeSchool(id: string): Promise<void>;
+  /** Reads the saved schools again: another tab changed them. A failed read changes nothing. */
+  refresh(): Promise<void>;
   /** Hears each school the account saves (not ones it had), after it is saved. */
   onSchoolAdded(listener: (school: SavedSchool) => void): () => void;
   /** A call sent with this session came back signed out: it is gone. */
@@ -506,6 +508,16 @@ export function createAccountStore(api: Api, options: AccountOptions = {}): Acco
     },
     removeSchool(id) {
       return changeSchools({ remove: id }, (schools) => schools.filter((s) => s.id !== id));
+    },
+    refresh() {
+      const id = state.user?.id;
+      // After the page's own changes, so that an older list never takes the place of theirs.
+      const read = lastChange.then(async () => {
+        if (id === undefined || state.user?.id !== id) return;
+        set({ user: (await limited<{ user: User }>('GET', '/v1/me')).user });
+      });
+      lastChange = read.catch(() => undefined);
+      return read.catch(() => undefined);
     },
     onSchoolAdded(listener) {
       added.add(listener);

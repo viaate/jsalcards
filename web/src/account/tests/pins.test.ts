@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 
-import type { PinStore } from '../../state/pin-store';
+import type { PinListener, PinStore } from '../../state/pin-store';
 import type { SchoolId } from '../../types/generated';
 import { syncPins } from '../pins';
 import {
@@ -12,26 +12,31 @@ import {
   type User,
 } from '../session';
 
-function fakePins(initial: SchoolId | null): PinStore {
+function fakePins(initial: SchoolId | null): PinStore & { elsewhere(id: SchoolId | null): void } {
   let school = initial;
-  const listeners = new Set<(id: SchoolId | null) => void>();
+  const listeners = new Set<PinListener>();
   return {
     get school() {
       return school;
     },
     saved: true,
+    /** Another tab pinned this school, or cleared the pin. */
+    elsewhere(id: SchoolId | null) {
+      school = id;
+      for (const l of listeners) l(id, true);
+    },
     subscribe(listener) {
       listeners.add(listener);
-      listener(school);
+      listener(school, false);
       return () => listeners.delete(listener);
     },
     pin(id) {
       school = id;
-      for (const l of listeners) l(id);
+      for (const l of listeners) l(id, false);
     },
     unpin() {
       school = null;
-      for (const l of listeners) l(null);
+      for (const l of listeners) l(null, false);
     },
     destroy() {
       listeners.clear();
@@ -44,6 +49,9 @@ function fakeAccount(): AccountStore & {
   leave(): void;
   failing: boolean;
   saved: SavedSchool[];
+  refreshed: number;
+  /** The list as the page reads or changes it. */
+  list(schools: SavedSchool[]): void;
 } {
   let state: AccountState = { available: true, ready: true, user: null };
   const listeners = new Set<(s: AccountState) => void>();
@@ -66,6 +74,14 @@ function fakeAccount(): AccountStore & {
     failing: false,
     leave() {
       set(null);
+    },
+    list(schools: SavedSchool[]) {
+      if (state.user !== null) set({ ...state.user, schools });
+    },
+    refreshed: 0,
+    refresh() {
+      store.refreshed += 1;
+      return Promise.resolve();
     },
     login(schools: SavedSchool[], id = 'u') {
       set({
@@ -96,6 +112,8 @@ function fakeAccount(): AccountStore & {
     leave(): void;
     failing: boolean;
     saved: SavedSchool[];
+    refreshed: number;
+    list(schools: SavedSchool[]): void;
   };
 }
 
@@ -283,5 +301,62 @@ describe('the next visit, already logged in', () => {
     syncPins({ account, pins: fakePins(pine.id), nameOf });
     await settle();
     expect(account.saved).toHaveLength(1);
+  });
+
+  it('never saves a removed school again, though the save of its pin never heard its answer', async () => {
+    const first = await visit([oak], null);
+    first.account.failing = true;
+    first.pins.pin(pine.id);
+    await settle();
+    // Another change brings the list, with the school the lost save had put there; then it goes.
+    first.account.list([pine, oak]);
+    first.account.list([oak]);
+    first.stop();
+    expect((await visit([oak], pine.id)).account.saved).toEqual([]);
+  });
+
+  it('asks the account to save a new pin even where the list on the page is full', async () => {
+    const full = ['1', '2', '3', '4', '5'].map((n) => ({
+      id: `36000770999${n}`,
+      name: n,
+    }));
+    const { pins, account } = await visit(full, oak.id);
+    pins.pin(pine.id);
+    await settle();
+    expect(account.saved.map((s) => s.id)).toEqual([pine.id]);
+  });
+
+  describe('beside another tab', () => {
+    const says = (value: string): void => {
+      localStorage.setItem('snowlight:pin-synced', value);
+      window.dispatchEvent(new StorageEvent('storage', { key: 'snowlight:pin-synced' }));
+    };
+
+    it('leaves a pin to the tab it was made in, which can be another person’s', async () => {
+      const { pins, account } = await visit([], null);
+      pins.elsewhere(pine.id);
+      await settle();
+      expect(account.saved).toEqual([]);
+    });
+
+    it('keeps what another person settled when they unpin in their own tab', async () => {
+      const { pins } = await visit([oak], oak.id);
+      says('someone-else ');
+      pins.elsewhere(null);
+      expect(localStorage.getItem('snowlight:pin-synced')).toBe('someone-else ');
+    });
+
+    it('reads the list again once another tab of this account has saved its pin', async () => {
+      const { account, stop } = await visit([oak], null);
+      says(`someone-else ${pine.id}`);
+      says(`u ${oak.id}`);
+      says('u ');
+      expect(account.refreshed).toBe(0);
+      says(`u ${pine.id}`);
+      expect(account.refreshed).toBe(1);
+      stop();
+      says(`u ${pine.id}`);
+      expect(account.refreshed).toBe(1);
+    });
   });
 });
