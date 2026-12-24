@@ -1617,6 +1617,43 @@ test.describe('a build with a directory', () => {
     await page.context().close();
   });
 
+  test('the keys that scroll a page scroll a panel that has just taken the focus', async ({
+    browser,
+  }) => {
+    const page = await schoolBehind(browser, { viewport: { width: 1280, height: 420 } });
+    const panel = page.locator('aside.detail');
+    const top = (): Promise<number> => panel.locator('.body').evaluate((body) => body.scrollTop);
+    // As the page gives it the focus after a pick (this build has no search to pick in).
+    await panel.focus();
+    for (const [down, up] of [
+      ['ArrowDown', 'ArrowUp'],
+      ['PageDown', 'PageUp'],
+      ['Space', 'Shift+Space'],
+      ['End', 'Home'],
+    ] as const) {
+      await page.keyboard.press(down);
+      await expect.poll(top, down).toBeGreaterThan(0);
+      await page.keyboard.press(up);
+      await expect.poll(top, up).toBe(0);
+    }
+    await page.context().close();
+
+    // On a phone a sheet half up scrolls nothing; at its full height it does.
+    const phone = await schoolBehind(browser, { ...PHONE, viewport: { width: 390, height: 500 } });
+    const sheet = phone.locator('aside.detail');
+    const scrolled = (): Promise<number> =>
+      sheet.locator('.body').evaluate((body) => body.scrollTop);
+    await sheet.focus();
+    await phone.keyboard.press('PageDown');
+    await phone.waitForTimeout(300);
+    expect(await scrolled()).toBe(0);
+    await sheetUp(phone);
+    await sheet.focus();
+    await phone.keyboard.press('PageDown');
+    await expect.poll(scrolled).toBeGreaterThan(0);
+    await phone.context().close();
+  });
+
   for (const colorScheme of ['dark', 'light'] as const) {
     test(`a ${colorScheme} contrast theme still shows the marks, the switches and what is chosen`, async ({
       browser,
