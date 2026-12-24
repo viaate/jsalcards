@@ -1211,20 +1211,20 @@ any such change does, on a day the public closings file holds few rows.
 **What `unknown_start` counts.** The `cold` alert's `unknown_start` is the resolver's count of
 rows withheld because their posting time cannot be bounded (`Withheld.UNKNOWN_START`): a present
 row with no row stamp near its first sighting whose `lo` is unknown from a cold start
-(`Start.COLD`). A row starts cold three ways: its list had no good read in the 36 hours before
+(`Start.COLD`). A row starts cold four ways: its list had no good read in the 36 hours before
 the read that first held it (a first read, or a reader gap); it came back after 3 hours or more
-on a later day; or it is a successor whose predecessor ties with another (the ledger's rules,
-`live/ledger.py`). The count is of rows, not of districts, and a row stays withheld as long as it
+on a later day; it is a successor whose predecessor ties with another; or it was on the first
+good read of its list at a new address (the ledger's rules, `live/ledger.py`). The count is of rows, not of districts, and a row stays withheld as long as it
 stands, so the same rows are counted pass after pass. From Oct 27 to Nov 2 the `cold` alert's
 `unknown_start` field read 116, then 115 on 5 mornings, then 117, of a `candidates` field of 115
 to 161 (CALL-TIME-1's measure). Which of
-the three made them is inferred, not measured, until the census: `live state export` (the end of
+the ways made them is inferred, not measured, until the census: `live state export` (the end of
 every live-read run) prints one counts-only line, `ledger cold census:` (read only, never
 raising, no ids). It counts the standing rows the resolver withholds as `unknown_start` when it
 reaches them: present, `lo` unknown from a cold start, and no row stamp in the 36 hours up to
 their first sighting (a row with one is dated by it, never withheld). It splits them into those
 first seen with no good read of their list in the 36 hours before, those with one (back after 3
-hours, or a tied successor) and those older than the 14 days of good reads the ledger keeps, with
+hours, a tied successor, or a list first read at a new address) and those older than the 14 days of good reads the ledger keeps, with
 the rows by UTC first-seen day and how many lists hold them. The ledger keeps only the first good
 read of each UTC hour, so a row first seen within an hour of the 36-hour edge can count as having
 no good read when a later read in that hour was good. Beside it the export prints `read causes:`
@@ -1592,7 +1592,8 @@ successors and their returns on a later day take their `earliest`), and for a ke
 posting bound on a cold read (more than 36 hours after the source's last good read, successors and returning
 keys too: their words may have gone up any time in the gap), the earliest of that source's
 previous good read and every sighting the ledger holds of it. When any of those sightings is of
-a row written before the column, `earliest` stays unknown. The resolver bounds a successor by
+a row written before the column, `earliest` stays unknown, and so it does for every row a list
+adds on its first good read at a new address (below). The resolver bounds a successor by
 its predecessor the same way when it settles how the successor is dated (both readings, and the
 widened one, carry the earlier sighting), so a row held on a cold read and re-worded on the
 next warm read stays held. A row is self-dated only when its `earliest` dates it to the same
@@ -1622,6 +1623,24 @@ day the words name. The live ledger's own counts find such reads rare: in the fo
 live reads up to Nov. 7, 2026 that round 4 measured, every list group counted "never read 0",
 and of the 193 rows the cold census held as `unknown_start`, 0 came from a first read of their
 source or a gap.
+
+A list read at another address starts anew. When the registry gives a list a new page or data
+file, that file may have held its rows for weeks, and the ledger knows only what the old one
+showed: read as before, "Closed" left there since December would light the morning after the
+change. So the ledger keeps, per source, a digest of the address its last good read was at
+(`sources.address`: 16 bytes under the ledger's own secret, never the address, since some carry
+a key; `list_address` in `snowlight/live/ingest.py` says what counts: the data file and the body
+it is asked with, else the page and the files it may lead to, as the registry has them). On the
+first good read after it changes, every row the old address was not showing at its last read has
+no known start, no predecessor and no `earliest`, so nothing dates it but a posting time of its
+own or the day its list files it under, and words with a full date ("Closed 1/4") stay held too.
+A row both addresses show keeps its date. From the next read on the list is dated as any other:
+what goes up there lights. A partial read does not take the new address, and a 304 without its
+rows confirms nothing from it. The digest is a nullable column a ledger written before gets on
+open; none kept means the address is taken as unchanged and written down, so a list whose
+address changes in the same push as this rule is not covered by it. The log names such a list by
+its id (`ledger: ... first read at its new address`). A closing put up between the two reads
+stays dark, so an address changes on a day without closings.
 
 A self-dated row gives no announced time, and merge takes it as posted at an unknown time: when
 it is the newest word for a school and day, every other row for that school and day counts as

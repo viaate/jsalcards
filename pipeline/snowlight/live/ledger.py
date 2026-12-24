@@ -67,6 +67,14 @@ Rules (spec 7.2):
   the same rows (the list really shrank or emptied);
 * a ``not_modified`` read without its rows confirms the last good read: it refreshes
   the rows present and the hold, and changes no presence;
+* a list read at **another address** than its last good read was starts anew, whatever the
+  old address showed: the new file or page may have held its rows for weeks. On the first good
+  read there, every key the old address was not showing at its last read has ``lo`` unknown,
+  no predecessor and no ``earliest``, so nothing dates it but its own row stamp or the day its
+  list says it is for; the rows both show keep theirs. From the next read on it is dated as
+  any list. The ledger keeps a digest of the address under its secret, never the address (some
+  carry a key); a source with none kept (a ledger from before the column) is taken as read at
+  the address it had;
 * keys unseen for 14 days are pruned;
 * ``good_reads`` keeps each source's first good read of every UTC hour for 14 days
   (:meth:`Ledger._note_good`), which is all the resolver asks of it.
@@ -138,7 +146,7 @@ class Start(StrEnum):
     WARM = "warm"
     """``lo`` is the source's previous good read."""
     COLD = "cold"
-    """No previous good read within ``longest``: ``lo`` is unknown."""
+    """No previous good read of this address within ``longest``: ``lo`` is unknown."""
     CHURN = "churn"
     """The read re-keyed the list: ``lo`` is unknown."""
     REWORDED = "reworded"
@@ -360,6 +368,8 @@ class Observed:
     """Churn on keys (F3): every new key that is not a successor has ``lo`` unknown."""
     reappeared: tuple[bytes, ...] = ()
     """Keys back after 3 hours or more that count as new appearances (T1f)."""
+    moved: bool = False
+    """The first good read at another address: every key it added has no known start."""
     counts: Mapping[str, int] = field(default_factory=dict)
 
 
@@ -376,7 +386,8 @@ CREATE INDEX IF NOT EXISTS rows_ident ON rows (ident);
 CREATE TABLE IF NOT EXISTS sources (
     source_id TEXT PRIMARY KEY, last_good_at TEXT, last_outcome TEXT NOT NULL,
     blocked_until TEXT, next_due TEXT, rows_last INTEGER NOT NULL DEFAULT 0,
-    etag TEXT, last_modified TEXT, sha256 TEXT, derived_version TEXT, pending TEXT
+    etag TEXT, last_modified TEXT, sha256 TEXT, derived_version TEXT, pending TEXT,
+    address BLOB
 );
 CREATE TABLE IF NOT EXISTS good_reads (source_id TEXT NOT NULL, at TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS good_reads_source ON good_reads (source_id, at);
@@ -399,10 +410,12 @@ _INSERT_ROW: Final = (
 )
 _IN_CHUNK: Final = 500
 """Keys per ``IN (...)`` lookup: under SQLite's bound-parameter limit."""
-_ADDED_COLUMNS: Final = (("rows", "earliest", "TEXT"),)
+_ADDED_COLUMNS: Final = (("rows", "earliest", "TEXT"), ("sources", "address", "BLOB"))
 """Columns added after a schema version was in use, each nullable: a ledger written before
 gets them on open (its rows read ``None``), and code from before reads a ledger with them
 unchanged, so neither needs a new schema version (which starts a new, cold ledger)."""
+_DIGEST_BYTES: Final = 16
+"""What is kept of a digest per source: enough to tell two apart, half the bytes in the state."""
 
 
 def _iso(moment: datetime | None) -> str | None:
@@ -627,12 +640,15 @@ class Ledger:
         outcome: Outcome,
         fetched_at: datetime,
         rows: Sequence[SeenRow] = (),
+        *,
+        address: str | None = None,
     ) -> Observed:
         """Fold one read of a source into the ledger (see the module's rules).
 
         A ``not_modified`` read may come without its rows: it then confirms the last
         good read as it was (see :meth:`_confirm`). Pass the rows when the fetch layer
-        has them, so the read is checked like any other.
+        has them, so the read is checked like any other. ``address`` is where the list was
+        read; ``None`` when the caller does not say (it is then taken as unchanged).
         """
         previous = self.source(source_id)
         with self._db:
@@ -643,14 +659,42 @@ class Ledger:
             if last is not None and fetched_at <= last:
                 self._set_outcome(source_id, Outcome.LATE, previous)
                 return Observed(outcome=Outcome.LATE)
+            digest = None if address is None else self._address(source_id, address)
+            moved = last is not None and self._moved(source_id, digest)
             if outcome is Outcome.NOT_MODIFIED and not rows:
-                return self._confirm(source_id, fetched_at, previous)
+                if moved:  # it confirms a body the ledger never took from this address
+                    self._set_outcome(source_id, Outcome.PARTIAL, previous)
+                    return Observed(outcome=Outcome.PARTIAL)
+                confirmed = self._confirm(source_id, fetched_at, previous)
+                self._read_at(source_id, digest)
+                return confirmed
             keys = {self.key(source_id, row): row for row in rows}
             duplicates = len(rows) - len(keys)
             if self._partial(source_id, previous, keys):
                 return Observed(outcome=Outcome.PARTIAL, counts={"duplicate_keys": duplicates})
-            observed = self._good(source_id, outcome, fetched_at, keys, last)
+            observed = self._good(source_id, outcome, fetched_at, keys, last, moved=moved)
+            self._read_at(source_id, digest)
             return replace(observed, counts={**observed.counts, "duplicate_keys": duplicates})
+
+    def _address(self, source_id: str, address: str) -> bytes:
+        """The digest kept of a source's address: under the ledger's secret, as a key is."""
+        parts = ("address", source_id, address)
+        digest = hmac.digest(self._secret, "\x1f".join(parts).encode("utf-8"), "sha256")
+        return digest[:_DIGEST_BYTES]
+
+    def _moved(self, source_id: str, digest: bytes | None) -> bool:
+        """Whether the source's last good read was at another address. One with no digest kept
+        (none told, or a ledger from before the column) is not known to have moved."""
+        (kept,) = self._db.execute(
+            "SELECT address FROM sources WHERE source_id = ?", (source_id,)
+        ).fetchone()
+        return digest is not None and kept is not None and kept != digest
+
+    def _read_at(self, source_id: str, digest: bytes | None) -> None:
+        if digest is not None:
+            self._db.execute(
+                "UPDATE sources SET address = ? WHERE source_id = ?", (digest, source_id)
+            )
 
     def _confirm(
         self, source_id: str, fetched_at: datetime, previous: SourceState | None
@@ -717,13 +761,15 @@ class Ledger:
         )
         return True
 
-    def _good(  # noqa: PLR0912, PLR0915 - the module's rules, in order
+    def _good(  # noqa: PLR0912, PLR0913, PLR0915 - the module's rules, in order
         self,
         source_id: str,
         outcome: Outcome,
         fetched_at: datetime,
         keys: Mapping[bytes, SeenRow],
         last: datetime | None,
+        *,
+        moved: bool = False,
     ) -> Observed:
         known = {row.key: row for row in self.rows(source_id, include_gone=False)}
         before = {key for key, row in known.items() if row.absent_since is None}
@@ -738,13 +784,16 @@ class Ledger:
         for key, entry in known.items():
             if key not in keys:
                 absent_by_ident.setdefault(entry.ident, []).append(entry)
-        warm = last is not None and fetched_at - last <= self.longest
+        warm = last is not None and fetched_at - last <= self.longest and not moved
         now = _iso(fetched_at)
         returned: list[bytes] = []
         reappeared: list[bytes] = []
         for key in keys.keys() & known.keys():
             entry = known[key]
             absent = entry.absent_since
+            if absent is not None and moved:
+                reappeared.append(key)  # gone from the old address: this one may be older
+                continue
             if absent is not None and fetched_at - absent >= FLAP:
                 if entry.lapsed:
                     reappeared.append(key)  # T1f: a new appearance, dated as any new key
@@ -767,7 +816,7 @@ class Ledger:
             tied = False
             earlier = known.get(key) or gone_before.get(key)
             seen_before = [] if earlier is None else [earlier]
-            if key in new:
+            if key in new and not moved:
                 replaced = absent_by_ident.get(idents[key], [])
                 pred, tied = _predecessor(replaced)
                 seen_before.extend(replaced)  # a successor may re-render the listing's words
@@ -786,7 +835,7 @@ class Ledger:
                 start = Start.CHURN
             else:
                 start = Start.COLD
-            moments = _sightings(seen_before)
+            moments = None if moved else _sightings(seen_before)
             unlinked = earlier is None and pred is None and not tied
             if moments is not None and last is not None and (unlinked or not warm):
                 # Unlinked (dated from the last read or not: part of a list moved to another
@@ -856,6 +905,7 @@ class Ledger:
             churn=churn,
             key_churn=key_churn,
             reappeared=tuple(sorted(reappeared)),
+            moved=moved,
             counts={
                 "rows": len(keys),
                 "new": len(new),
@@ -1111,12 +1161,12 @@ def cold_census(path: Path, *, stamp_window: timedelta = LONGEST) -> str:
     first sighting (a row with one is dated by it, never withheld, and so is a row of a board
     that also says the day each row is for by a stamp of any age: :func:`_dates_row`). Of them:
     first seen with no good read of their source in the ``LONGEST`` (36 h) before
-    (``good_reads``: a first read or a gap), with one (back after 3 hours on a later day, or a
-    tied successor), or before what ``good_reads`` keeps (its 14 days before the source's last
-    good read); the rows by UTC first-seen day; and how many sources hold them. ``good_reads``
-    keeps the first good read of each UTC hour only, so a row first seen within an hour of the
-    36 h edge can count as with no good read when a later read of that hour was good. It reads
-    the ledger read only and never raises."""
+    (``good_reads``: a first read or a gap), with one (back after 3 hours on a later day, a tied
+    successor, or a list first read at another address), or before what ``good_reads`` keeps
+    (its 14 days before the source's last good read); the rows by UTC first-seen day; and how
+    many sources hold them. ``good_reads`` keeps the first good read of each UTC hour only, so a
+    row first seen within an hour of the 36 h edge can count as with no good read when a later
+    read of that hour was good. It reads the ledger read only and never raises."""
     try:
         db = _read_only(path)
     except FileNotFoundError:
@@ -1164,7 +1214,7 @@ def cold_census(path: Path, *, stamp_window: timedelta = LONGEST) -> str:
         f"ledger cold census: {len(rows)} rows present with lo unknown from a cold start "
         "and no row stamp dating them (unknown_start) "
         f"({kinds['first']} with no good read of their source in the 36 h before: a first read "
-        f"or a gap; {kinds['warm']} with one: back after 3 h on a later day, or a tied "
-        f"successor; {kinds['past']} before what good_reads keeps) in {len(holding)} sources; "
+        f"or a gap; {kinds['warm']} with one: back after 3 h on a later day, a tied successor or "
+        f"a new address; {kinds['past']} before what good_reads keeps) in {len(holding)} sources; "
         f"by first-seen UTC day: {by_day}"
     )
