@@ -92,9 +92,11 @@ page. A place in two time zones tells the time most of its schools are on.
 
 ### How they look
 
-Every page has a button to the map near its top: a school's and a district's opens it there, the
+Every page has a white button to the map under its status, in the first screen or near it: a school's and a district's opens it there, the
 others say "Open the live map", as the map has no view of a state, a county or a town. A state's
-page leads to its counties, towns and districts from its top. The pages are always dark, as the
+page leads to its counties, towns and districts from its top. In a list, what is posted stands
+under the name, a day with several statuses in one line ("Mon, Jan 11, of 12 schools: 5 closed, 3
+delayed"). Text follows the size a reader set. The pages are always dark, as the
 map is by default, whatever theme a reader picked on the map, and print dark on white.
 
 ### Two pages of one school

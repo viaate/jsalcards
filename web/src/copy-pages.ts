@@ -82,7 +82,7 @@ export const pagesCopy = /* @__PURE__ */ deepFreeze({
   /** The site's page for an address it has no page at (404.html). */
   notFound: 'Page not found',
   notFoundIntro: 'There is no page at this address.',
-  notFoundAll: 'Or pick your state:',
+  notFoundEvery: 'Every state, district and school:',
 });
 
 export type PagesCopy = typeof pagesCopy;
@@ -183,6 +183,27 @@ function statusAmong(
   const said = detail === null ? '' : `${DOT}${detail}`;
   return `${statusOn(status, day)}${said}: ${format.number(n)} of ${format.schools(of)}`;
 }
+
+/**
+ * A day's statuses in a list, where there are two or more: "Mon, Jan 11, of 12 schools: 5 closed,
+ * 3 delayed", the total once and not in each.
+ */
+function statusesAmong(
+  day: string,
+  of: number,
+  counts: readonly { readonly status: StatusKey; readonly schools: number }[],
+): string {
+  const said = counts.map(({ status, schools }) => `${format.number(schools)} ${AMONG[status]}`);
+  return `${format.day(day)}, of ${format.schools(of)}: ${said.join(', ')}`;
+}
+
+/** A status after a count of schools. */
+const AMONG: Readonly<Record<StatusKey, string>> = {
+  closed: 'closed',
+  delayed: 'delayed',
+  remote: 'remote',
+  earlyDismissal: 'dismissed early',
+};
 
 /** A district's chance in a list: "30% chance of no school Mon, Jan 11". */
 function chanceIn(day: string, noSchool: number): string {
@@ -419,6 +440,7 @@ export const pagesFormat = /* @__PURE__ */ deepFreeze({
   chanceLine,
   waiting,
   statusAmong,
+  statusesAmong,
   chanceIn,
   chanceRange,
   seasonAmong,

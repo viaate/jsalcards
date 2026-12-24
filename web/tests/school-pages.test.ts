@@ -1229,8 +1229,8 @@ describe('the 404 page (src/pages/site-files.ts notFoundPage)', () => {
     // What a person can do comes before what a tool can.
     const at = (words: string): number => text.indexOf(words);
     expect(at('Find your school on the live map')).toBeGreaterThan(0);
-    expect(at('Or pick your state:')).toBeGreaterThan(at('Find your school on the live map'));
-    expect(at('By name: ')).toBeGreaterThan(at('Or pick your state:'));
+    expect(at('Schools by state')).toBeGreaterThan(at('Find your school on the live map'));
+    expect(at('By name: ')).toBeGreaterThan(at('Schools by state'));
     expect(text).toContain(
       `By name: ${SITE}/schools/<state>/names/<first two letters of the name>.txt`,
     );

@@ -410,6 +410,7 @@ export function notFoundPage(css: string): string {
   const items = [
     escapeHtml(lookupFormat.notFoundByName(SITE)),
     escapeHtml(lookupFormat.notFoundById(SITE)),
+    `${escapeHtml(pagesCopy.notFoundEvery)} ${anchor(INDEX_PATH, `${SITE}${INDEX_PATH}`)}`,
   ];
   return [
     '<!doctype html><html lang="en"><head><meta charset="utf-8">',
@@ -423,7 +424,7 @@ export function notFoundPage(css: string): string {
     `<main><h1>${escapeHtml(pagesCopy.notFound)}</h1>`,
     `<p>${escapeHtml(pagesCopy.notFoundIntro)}</p>`,
     `<p class="map">${anchor('/', pagesCopy.findOnMap)}</p>`,
-    `<p>${escapeHtml(pagesCopy.notFoundAll)} ${anchor(INDEX_PATH, `${SITE}${INDEX_PATH}`)}</p>`,
+    `<p>${anchor(INDEX_PATH, pagesCopy.schoolsByState)}</p>`,
     `<h2>${escapeHtml(pagesCopy.notFoundTools)}</h2>`,
     `<ul>${items.map((item) => `<li>${item}</li>`).join('')}</ul></main>`,
     `<script>${NOT_FOUND_SCRIPT}</script>`,

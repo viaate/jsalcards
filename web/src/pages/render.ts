@@ -389,11 +389,15 @@ function pastSection(past: readonly PastPart[] | null): string {
 /** A district in a list: how many schools, what is posted, and its chance where it has one. */
 function districtItem(district: DistrictEntry, schools: string): string {
   const forecast = district.chance?.forecast;
-  return listItem(district.same ?? district.path, district.name, [
-    schools,
-    ...(district.status?.posted ?? []),
-    forecast === undefined ? null : pagesFormat.chanceIn(forecast.day, forecast.noSchool),
-  ]);
+  return listItem(
+    district.same ?? district.path,
+    district.name,
+    [schools],
+    [
+      ...(district.status?.posted ?? []),
+      ...(forecast === undefined ? [] : [pagesFormat.chanceIn(forecast.day, forecast.noSchool)]),
+    ],
+  );
 }
 
 /** The button to the map, or to the school or district on it. */
@@ -411,9 +415,16 @@ function placeLinks(heading: string, places: readonly PlaceLink[], id?: string):
   return `<section${id === undefined ? '' : ` id="${id}"`}><h2>${escapeHtml(heading)}</h2><p class="places">${links}</p></section>`;
 }
 
-function listItem(path: string, name: string, after: readonly (string | null)[]): string {
-  const rest = after.filter((part): part is string => part !== null);
-  return `<li>${link(path, name)}${rest.length === 0 ? '' : escapeHtml(`${DOT}${rest.join(DOT)}`)}</li>`;
+/** A place or a school in a list: its name and a fact or two, and what is posted on lines below. */
+function listItem(
+  path: string,
+  name: string,
+  facts: readonly (string | null)[],
+  posted: readonly string[] = [],
+): string {
+  const after = facts.flatMap((fact) => (fact === null ? [] : [escapeHtml(`${DOT}${fact}`)]));
+  const below = posted.map((line) => ` <small>${escapeHtml(line)}</small>`);
+  return `<li>${link(path, name)}${after.join('')}${below.join('')}</li>`;
 }
 
 // Schools ----------------------------------------------------------------------------------
@@ -547,6 +558,7 @@ export function schoolPage(school: SchoolEntry, paths: SchoolPaths): string {
       null,
       school.season,
     ),
+    mapLink(`/?school=${school.id}`, pagesFormat.openOnMap(school.name)),
     blockSection(
       pagesCopy.chance,
       school.chance,
@@ -560,7 +572,6 @@ export function schoolPage(school: SchoolEntry, paths: SchoolPaths): string {
             address.length === 0 ? null : address.join(', '),
           ),
     ),
-    mapLink(`/?school=${school.id}`, pagesFormat.openOnMap(school.name)),
     pastSection(school.past),
     facts.length === 0
       ? ''
@@ -609,9 +620,7 @@ export function schoolPage(school: SchoolEntry, paths: SchoolPaths): string {
 
 function memberItems(schools: readonly SchoolEntry[]): string {
   return `<ul>${schools
-    .map((school) =>
-      listItem(school.path, school.name, [school.city, ...(school.status?.posted ?? [])]),
-    )
+    .map((school) => listItem(school.path, school.name, [school.city], school.status?.posted))
     .join('')}</ul>`;
 }
 
@@ -643,8 +652,8 @@ export function districtPage(
       null,
       district.season,
     ),
-    blockSection(pagesCopy.chance, district.chance, pagesCopy.chanceMissing),
     mapLink(`/?district=${district.id}`, pagesFormat.openOnMap(district.name)),
+    blockSection(pagesCopy.chance, district.chance, pagesCopy.chanceMissing),
     pastSection(district.past),
     `<section><h2>${escapeHtml(pagesFormat.schoolsIn(district.name))}</h2>${memberItems(district.members)}</section>`,
     placeLinks(pagesCopy.counties, counties),
@@ -686,8 +695,8 @@ export function statePage(state: StateEntry, css: string): string {
   const body = [
     `<h1>${escapeHtml(pagesFormat.closingsIn(state.name))}</h1>`,
     blockSection(pagesCopy.latestStatus, state.status, pagesCopy.statusMissing),
-    blockSection(pagesCopy.chance, state.chance, pagesCopy.chanceMissing),
     OPEN_MAP,
+    blockSection(pagesCopy.chance, state.chance, pagesCopy.chanceMissing),
     jumps.length < 2 ? '' : `<p class="places">${jumps.join(DOT)}</p>`,
     state.privates.length === 0
       ? ''
@@ -748,8 +757,8 @@ export function placePage(
     `<h1>${escapeHtml(pagesFormat.closingsIn(name))}</h1>`,
     `<p class="kind">${escapeHtml(pagesFormat.placeHolds(place.districts.length, place.schools.length))}</p>`,
     blockSection(pagesCopy.latestStatus, status, pagesCopy.statusMissing),
-    blockSection(pagesCopy.chance, chance, pagesCopy.chanceMissing),
     OPEN_MAP,
+    blockSection(pagesCopy.chance, chance, pagesCopy.chanceMissing),
     `<section><h2>${escapeHtml(pagesCopy.districts)}</h2><ul>${districts}</ul></section>`,
     listed
       ? `<section><h2>${escapeHtml(pagesCopy.schoolsHere)}</h2>${memberItems([...inDistricts].sort(byName))}</section>`
@@ -782,8 +791,8 @@ export function privatePage(state: StateEntry, css: string): string {
   const body = [
     `<h1>${escapeHtml(pagesFormat.privateIn(state.name))}</h1>`,
     blockSection(pagesCopy.latestStatus, state.privateStatus, pagesCopy.statusMissing),
-    blockSection(pagesCopy.chance, state.privateChance, pagesCopy.chanceMissing),
     OPEN_MAP,
+    blockSection(pagesCopy.chance, state.privateChance, pagesCopy.chanceMissing),
     memberItems(state.privates),
   ].join('');
   const modified = newestOf([state.privateStatus, state.privateChance]);
@@ -807,7 +816,7 @@ export function indexPage(states: readonly StateEntry[], schools: number, css: s
     `<h1>${escapeHtml(pagesCopy.schoolsByState)}</h1>`,
     status === undefined ? '' : updatedLine(status),
     OPEN_MAP,
-    `<ul>${states.map((state) => listItem(state.path, state.name, [format.schools(state.schools), ...(state.status?.posted ?? [])])).join('')}</ul>`,
+    `<ul>${states.map((state) => listItem(state.path, state.name, [format.schools(state.schools)], state.status?.posted)).join('')}</ul>`,
   ].join('');
   return page({ ...frame, jsonLd: pageLd('CollectionPage', frame.path, null, null), body }, css);
 }
@@ -815,28 +824,33 @@ export function indexPage(states: readonly StateEntry[], schools: number, css: s
 /** The pages' one style sheet: the site's dark look, readable on a 360 px screen. */
 export const PAGE_CSS = `:root{color-scheme:dark}
 *{box-sizing:border-box}
-body{margin:0 auto;max-width:44rem;padding:16px;background:#000;color:#fff;font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-wrap:anywhere}
+body{margin:0 auto;max-width:44rem;padding:16px;background:#000;color:#fff;font:1rem/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-wrap:anywhere}
 a{color:#fff}
 header a{font-weight:600;text-decoration:none}
-nav ol{display:flex;flex-wrap:wrap;gap:0 .5em;margin:8px 0 16px;padding:0;list-style:none;font-size:14px;color:#bbb}
+nav ol{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 .5em;margin:8px 0 16px;padding:0;list-style:none;font-size:.875rem;color:#bbb}
+nav li{margin:0}
 nav li+li::before{content:"\\203A";margin-right:.5em}
 nav a{color:#bbb}
-h1{font-size:28px;line-height:1.2;margin:0 0 4px}
-h2{font-size:18px;margin:24px 0 8px}
-h3{font-size:16px;margin:16px 0 4px}
+h1{font-size:1.75rem;line-height:1.2;margin:0 0 4px}
+h2{font-size:1.125rem;margin:24px 0 8px}
+h3{font-size:1rem;margin:16px 0 4px}
 .kind,.at,.for,.key{color:#bbb}
-.at{font-size:14px;margin-top:4px}
-.for,.key{font-size:14px}
+.at{font-size:.875rem;margin-top:4px}
+.for,.key,small{font-size:.875rem}
+small{display:block;color:#bbb}
 ul{padding-left:20px}
-li{margin:4px 0}
+li{margin:8px 0}
+li>a,footer a,header a{display:inline-block;padding:4px 0}
 dl{display:grid;grid-template-columns:max-content 1fr;gap:4px 16px;margin:0}
 dt{color:#bbb}
 dd{margin:0}
-.map a{display:inline-block;padding:10px 18px;border:1px solid #2a2a2a;border-radius:999px;background:#111;font-weight:600;text-decoration:none}
-.places{line-height:2}
-.built,.built-note{margin:24px 0 0;font-size:14px;color:#bbb}
+.map a{display:inline-block;padding:10px 18px;border:1px solid #fff;border-radius:24px;background:#fff;color:#000;font-weight:600;text-decoration:none}
+.map{margin:20px 0}
+.places{line-height:2.25}
+.places a{display:inline-block}
+.built,.built-note{margin:24px 0 0;font-size:.875rem;color:#bbb}
 .built-note{margin-top:4px}
-footer{margin-top:32px;padding-top:16px;border-top:1px solid #333;font-size:14px;color:#bbb}
+footer{margin-top:32px;padding-top:16px;border-top:1px solid #333;font-size:.875rem;color:#bbb}
 header+main{margin-top:16px}
-@media print{:root{color-scheme:light}body,a,.map a{background:#fff;color:#000}.kind,.at,.for,.key,nav ol,nav a,dt,.built,.built-note,footer{color:#444}}
+@media print{:root{color-scheme:light}body,a,.map a{background:#fff;color:#000}.map a{border-color:#000}small,.kind,.at,.for,.key,nav ol,nav a,dt,.built,.built-note,footer{color:#444}}
 `;

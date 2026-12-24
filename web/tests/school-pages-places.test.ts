@@ -896,6 +896,19 @@ describe('a page of many schools', () => {
     }
   });
 
+  it('has it above the chance, so a phone shows it with the status', () => {
+    for (const address of [
+      '/schools/ks/',
+      '/schools/ks/alpha-200001000001/',
+      '/towns/ks/millbrook/',
+    ]) {
+      const html = pageAt(files, address);
+      const at = html.indexOf('<p class="map">');
+      expect(at, address).toBeGreaterThan(html.indexOf('<h2>Latest status</h2>'));
+      expect(at, address).toBeLessThan(html.indexOf('<h2>Snow day chance</h2>'));
+    }
+  });
+
   it('leads from the top of a state to its counties, towns and districts', () => {
     const state = pageAt(files, '/schools/ks/');
     for (const id of ['counties', 'towns', 'districts']) {

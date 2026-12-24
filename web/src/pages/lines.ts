@@ -696,7 +696,13 @@ export function placeStatus(blocks: readonly (Block | null)[]): Block | null {
     day,
     line: pagesFormat.statusAmong(status, detail, day, schools, blocks.length),
   }));
-  const posted = lines.map(({ line }) => line);
+  // In a list, a day with several statuses says them in one line.
+  const posted = [...days].sort().map((day) => {
+    const those = rows.filter((row) => row.day === day);
+    return those.length > 1
+      ? pagesFormat.statusesAmong(day, blocks.length, those)
+      : (lines.find((line) => line.day === day)?.line ?? '');
+  });
   if (shown !== null && !days.has(shown)) {
     lines.push({ day: shown, line: pagesFormat.nothingPosted(shown) });
     lines.sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
