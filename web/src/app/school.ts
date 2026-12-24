@@ -875,6 +875,18 @@ export function classDay(outlook: Outlook): boolean {
   );
 }
 
+/**
+ * Whether one of its days is a storm's (its why starts from the warning's class): the standing
+ * file changes the numbers its rows give, so a link's panel reads it with its answer, ahead of the
+ * map. On any other day it only adds the habit box, which waits its turn.
+ */
+export function stormDay(outlook: Outlook): boolean {
+  if (outlook === null) return false;
+  return [outlook.today, outlook.tomorrow].some(
+    (day) => day?.state === 'forecast' && day.detail?.why?.base.kind === 'class',
+  );
+}
+
 /** When a live closings file was made, or null without one or a time it can be read by. */
 function closingsAt(closings: ClosingsFile | null): Date | null {
   return closings === null ? null : parseInstant(closings.generated_at);
@@ -1075,7 +1087,7 @@ export interface WatchOptions {
    * the whole files, as for any other school.
    */
   readonly early?: EarlySchool | null;
-  /** What the answer does not need waits for this (app/opening.ts afterNear). By default nothing does. */
+  /** What the answer does not need waits for this (app/opening.ts near). By default nothing does. */
   readonly later?: Promise<void>;
   /** Hears, once, that the view given last says all the first read of the day brought. */
   readonly onAnswer?: () => void;
@@ -1264,7 +1276,7 @@ export function watchSchool(options: WatchOptions): () => void {
       classDay(outlook) &&
       awaitStanding(files, named)
     ) {
-      void later
+      void (stormDay(outlook) ? Promise.resolve() : later)
         .then(() => (stopped ? null : readStanding(files, named)))
         .then((found) => {
           if (found !== null && !stopped) show();

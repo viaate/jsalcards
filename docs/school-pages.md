@@ -172,6 +172,8 @@ for the map's code, the directory and the whole chances file. It now opens in th
    closings file got no answer (a request that failed, a busy host), no panel gives a chance, a
    school's, a district's or a ZIP code's: the day may be called off, and a chance alone would say
    it is not. The file is asked for again after 1, 2, 4, 8 and 16 seconds.
+   On a storm's day the standing file, which changes the numbers of the chance's rows, is read with
+   the answer; on any other day it waits with the rest.
 2. **The map around it**, made at the place where its small file said in time where that is
    (`web/src/app/near-tiles.ts` asks for its street tiles as the last of the map's code comes);
    else it starts on the country and goes there, as before.

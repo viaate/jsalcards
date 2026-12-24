@@ -310,6 +310,32 @@ describe('a linked school’s panel', () => {
     expect(early.views.at(-1)?.status).toMatchObject([{ tone: 'closed' }]);
   });
 
+  it('reads what completes a storm’s why with its answer, and any other day’s after the near map', async () => {
+    const reads = async (kind: string, stamp: string): Promise<number> => {
+      const why = {
+        base: { kind, points: 40, alert: 'winter_storm_warning', standing: 'usual' },
+        reasons: [],
+      };
+      const day = { ...forecast(0.4), why };
+      const early = open({
+        part: {
+          ...part(0.4),
+          standing: stamp,
+          districts: [{ district: 0, time_zone: 'America/Chicago', days: [day, day] }],
+        } as unknown as PredictionsPart,
+      });
+      await settle();
+      expect(early.answered).toBe(1);
+      const before = asked(`standing/${stamp}.json`);
+      early.arrive();
+      await settle();
+      expect(asked(`standing/${stamp}.json`)).toBe(1);
+      return before;
+    };
+    expect(await reads('class', 'a1b2c3d4e5f6')).toBe(1);
+    expect(await reads('alert', 'b1b2c3d4e5f6')).toBe(0);
+  });
+
   it('says a nearby school is closed with its first answer, and where the whole file never comes', async () => {
     // 6 AM in Kansas City: the same day on every clock of the lower 48, so no zone is needed.
     live.closings = testClosings('2026-01-12T11:55:00Z', META, [

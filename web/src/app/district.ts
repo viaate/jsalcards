@@ -82,6 +82,7 @@ import {
   schoolLines,
   shownName,
   soon,
+  stormDay,
   unheard,
   viewerTimeZone,
 } from './school';
@@ -497,7 +498,7 @@ export interface WatchDistrictOptions {
    * (null) is read from the whole files, as for any other district.
    */
   readonly early?: EarlyDistrict | null;
-  /** What the answer does not need waits for this (app/opening.ts afterNear). By default nothing does. */
+  /** What the answer does not need waits for this (app/opening.ts near). By default nothing does. */
   readonly later?: Promise<void>;
   /** Hears, once, that the view given last says all the first read of the day brought. */
   readonly onAnswer?: () => void;
@@ -588,7 +589,7 @@ export function watchDistrict(options: WatchDistrictOptions): () => void {
       classDay(outlookOf(district, directory, input)) &&
       awaitStanding(files, named)
     ) {
-      void later
+      void (stormDay(outlookOf(district, directory, input)) ? Promise.resolve() : later)
         .then(() => (stopped ? null : readStanding(files, named)))
         .then((found) => {
           if (found !== null && !stopped) show();
