@@ -227,3 +227,44 @@ def test_a_row_moved_to_another_heading_is_no_newer_than_it_was(tmp_path: Path) 
         ingest.run_pass(reads, now)
         seen.append(_published(tmp_path))
     assert seen == [{(0, "CLOSED")}, set(), set(), set()]
+
+
+@pytest.mark.parametrize("day_headings", [False, True])
+def test_a_heading_that_names_the_day_makes_a_new_closing(
+    tmp_path: Path, day_headings: bool
+) -> None:
+    """Tuesday's "Closed" leaves "Tuesday" at 5 PM, and the same words go up under "Wednesday"
+    90 minutes later."""
+    now = at("2026-11-17 22:00")
+    world = _world()
+    _warm(world, A, at("2026-11-17 11:30"))
+    ingest = _ingest(world, tmp_path)
+    ingest.boosted = lambda _source, _now: True
+    first, second = ("Tuesday", "Wednesday") if day_headings else ("Schools", "Closings")
+    others = [row(f"SYNTHETIC Listing {n}", "Closed Tuesday") for n in range(12)]
+    morning = at("2026-11-17 11:30")
+    while morning < now:
+        world.ledger.observe(A, Outcome.OK, morning, [*others, row(ALPHA_SCHOOL, section=first)])
+        morning += timedelta(minutes=30)
+    for step in range(6):
+        rows = others if step < 4 else [*others, row(ALPHA_SCHOOL, section=second)]
+        ingest.run_pass([SourceRead(A, Outcome.OK, now, tuple(rows))], now)
+        now += timedelta(minutes=30)
+    data = (tmp_path / "host" / "v1-shadow" / "live" / "closings.json").read_bytes()
+    days = {closing.day.isoformat() for closing in ClosingsFile.from_json_bytes(data).closings()}
+    assert ("2026-11-18" in days) is day_headings
+
+
+def test_a_school_listed_twice_stays_lit_when_both_headings_change(tmp_path: Path) -> None:
+    world = _world()
+    _warm(world, A, START)
+    ingest = _ingest(world, tmp_path)
+    others = [row(f"SYNTHETIC Listing {n}", "Closed Wednesday") for n in range(12)]
+    now = START + timedelta(minutes=60)
+    world.ledger.observe(A, Outcome.OK, START, others)
+    world.ledger.observe(A, Outcome.OK, now - timedelta(minutes=5), others)
+    for headings in (("North", "South"), ("Upper", "Lower"), ("Upper", "Lower")):
+        rows = [*others, *(row(ALPHA_SCHOOL, section=heading) for heading in headings)]
+        ingest.run_pass([SourceRead(A, Outcome.OK, now, tuple(rows))], now)
+        assert _published(tmp_path) == {(0, "CLOSED")}, headings
+        now += timedelta(minutes=60)

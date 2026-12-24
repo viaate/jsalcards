@@ -90,6 +90,7 @@ kept, in one transaction (:func:`_rewrite`); that older code reads and writes th
 
 import hmac
 import json
+import re
 import secrets
 import sqlite3
 import unicodedata
@@ -157,6 +158,14 @@ class Start(StrEnum):
     REWORDED = "reworded"
     """A successor whose reading depends on whether it was posted at its own first sighting
     or re-renders its predecessor's posting, with nothing to tell which: ``lo`` is unknown."""
+
+
+DAY_HEADING: Final = re.compile(
+    r"\d|\b(?:to-?day|tonight|to-?morrow|yesterday|(?:mon|tues?|wed(?:nes)?|thu(?:rs?)?|fri|"
+    r"sat(?:ur)?|sun)(?:day)?s?)\b",
+    re.IGNORECASE,
+)
+"""A heading that may say which day its rows are for."""
 
 
 def norm(text: str) -> str:
@@ -859,7 +868,12 @@ class Ledger:
                 absent_by_ident.setdefault(entry.ident, []).append(entry)
         # The rows this process saw leave their heading less than FLAP ago, by what they keep
         # under another one (in memory: a run's first good read of a list fills it again).
-        plain = {key: self._headless(source_id, row) for key, row in keys.items()}
+        # A heading that names a day says something the words do not: no row moves over it.
+        plain = {
+            key: self._headless(source_id, row)
+            for key, row in keys.items()
+            if not DAY_HEADING.search(row.section or "")
+        }
         seen_plain = self._plain.get(source_id, {})
         moved: dict[bytes, list[LedgerRow]] = {}
         for key, entry in known.items():
@@ -896,8 +910,11 @@ class Ledger:
             earlier = known.get(key) or gone_before.get(key)
             seen_before = [] if earlier is None else [earlier]
             if key in new:
-                replaced = absent_by_ident.get(idents[key]) or moved.get(plain[key], [])
+                replaced = absent_by_ident.get(idents[key]) or []
                 pred, tied = _predecessor(replaced)
+                if not replaced and (replaced := moved.get(plain.get(key, b""), [])):
+                    # all in its own words, so any of them dates it: the one posted first
+                    pred = min(replaced, key=lambda entry: (entry.hi, entry.key)).key
                 seen_before.extend(replaced)  # a successor may re-render the listing's words
             ambiguous += tied
             if pred is not None:
