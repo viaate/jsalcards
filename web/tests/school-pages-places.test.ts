@@ -30,9 +30,13 @@ interface Made {
   readonly street?: string;
   readonly zip?: string;
   readonly grades?: readonly [low: string, high: string];
+  /** The school it stands next to, by id. */
+  readonly beside?: string;
 }
 
-function rowOf(made: Made): Row {
+function rowOf(made: Made, all: readonly Made[]): Row {
+  const next = all.find((one) => one.id === made.beside);
+  const ids = all.map((one) => one.id).sort();
   const [id = '', name = ''] = made.district ?? [];
   return [
     made.id,
@@ -50,7 +54,7 @@ function rowOf(made: Made): Row {
     made.grades?.[1] ?? '08',
     200,
     '9130000000',
-    [],
+    next === undefined ? [] : [[ids.indexOf(next.id), next.id, next.name, 500, -95, 39]],
   ];
 }
 
@@ -119,7 +123,7 @@ interface Live {
 }
 
 function build(made: readonly Made[], live: Live = {}): Map<string, string> {
-  const directory = directoryOf(made.map(rowOf));
+  const directory = directoryOf(made.map((one) => rowOf(one, made)));
   const { stamp, at } = directory;
   const when = live.at ?? AT;
   const days = live.days ?? [DAY, '2026-12-02'];
@@ -285,14 +289,61 @@ describe('the county and town pages (src/pages/places.ts)', () => {
     expect(addresses(both, 'towns')).toEqual([]);
   });
 
+  const inTown = (over: Partial<Made> & Pick<Made, 'id'>): Made => ({
+    name: `School ${over.id.slice(-1)}`,
+    town: 'Thornton',
+    county: 'Oak County',
+    zip: '66001',
+    ...over,
+  });
+
   it('count no prison system or office of education as a second district', () => {
-    for (const name of ['Department of Corrections', 'Oak County Office of Education', 'Oak ROE']) {
-      const files = build(
-        TOWN.map((one) =>
-          one.district === SOUTHSIDE ? { ...one, district: ['2000020', name] as const } : one,
+    const second = (name: string): string[] =>
+      addresses(
+        build(
+          TOWN.map((one) =>
+            one.district === SOUTHSIDE ? { ...one, district: ['2000020', name] as const } : one,
+          ),
         ),
+        'towns',
       );
-      expect(addresses(files, 'towns'), name).toEqual([]);
+    for (const name of [
+      'Department of Corrections',
+      'Oak County Office of Education',
+      'Oak ROE',
+      'Ulster BOCES',
+      'Division of Youth Service',
+      'Region 6 Service Cooperative',
+      'Bergen County Special Services School District',
+      'Educational Services Commission of Oak County',
+      'Oak County JDC',
+      'School for the Deaf',
+      'Western State Hospital',
+      'Oak RESA',
+      'Schools for the Severely Disabled',
+    ]) {
+      expect(second(name), name).toEqual([]);
+    }
+    // Michigan's intermediate districts are told by their ids; elsewhere the letters are a real one.
+    const michigan = (id: string): string[] =>
+      addresses(
+        build([
+          inTown({ id: '260001000001', state: 'MI', district: ['2600010', 'Thornton'] }),
+          inTown({ id: `${id}00002`, state: 'MI', district: [id, 'Kent ISD'] }),
+        ]),
+        'counties',
+      );
+    expect(michigan('2680620')).toEqual([]);
+    expect(michigan('2600020')).toEqual(['/counties/mi/oak-county/']);
+    for (const name of [
+      'Oak ISD',
+      'Oak ESD 4',
+      'Oak County Special School District',
+      'Blind Brook-Rye',
+      'Oak Cooperative School District',
+      'Oak Regional School District',
+    ]) {
+      expect(second(name), name).toEqual(['/towns/ks/millbrook/']);
     }
   });
 
@@ -319,6 +370,98 @@ describe('the county and town pages (src/pages/places.ts)', () => {
     const html = pageAt(build(near), '/towns/ks/west/');
     expect(html).toContain('School 4');
     expect(html).not.toContain('School 3');
+  });
+
+  it('keep a town’s own schools whose ZIP codes are far apart in one county', () => {
+    const files = build([
+      inTown({ id: '200001000001', district: NORTHSIDE, zip: '80229' }),
+      inTown({ id: '200002000002', district: SOUTHSIDE, zip: '80229' }),
+      inTown({ id: '200003000003', district: LONE, zip: '80602' }),
+      // Another town of the name, in another county.
+      inTown({ id: '200004000004', district: ACADEMY, zip: '81900', county: 'Far County' }),
+      inTown({ id: '200002000005', district: SOUTHSIDE, town: 'Elsewhere' }),
+      inTown({ id: '200002000006', district: SOUTHSIDE, town: 'Elsewhere' }),
+    ]);
+    const town = pageAt(files, '/towns/ks/thornton/');
+    expect(town).toContain('3 districts · 3 schools');
+    expect(town).toContain('School 3');
+    // The school left out does not say it is on the page.
+    expect(pageAt(files, '/schools/ks/school-4-200004000004/')).not.toContain(
+      '/towns/ks/thornton/',
+    );
+    expect(pageAt(files, '/schools/ks/school-3-200003000003/')).toContain('/towns/ks/thornton/');
+  });
+
+  it('give no place a school whose address is far from where it stands', () => {
+    const chain = ['2000050', 'Faraway'] as const;
+    const files = build([
+      inTown({ id: '200001000001', district: NORTHSIDE }),
+      inTown({ id: '200002000002', district: SOUTHSIDE }),
+      inTown({ id: '200002000003', district: SOUTHSIDE, town: 'Elsewhere' }),
+      // Two in Far County: one by its address too, one with a Thornton address.
+      inTown({
+        id: '200005000004',
+        district: chain,
+        town: 'Farville',
+        county: 'Far County',
+        zip: '67900',
+      }),
+      inTown({ id: '200005000005', district: chain, county: 'Far County', beside: '200005000004' }),
+      inTown({
+        id: '200003000006',
+        district: LONE,
+        town: 'Farville',
+        county: 'Far County',
+        zip: '67900',
+      }),
+      // One that stands in a third county, its district and its address in Oak County.
+      inTown({
+        id: '200001000007',
+        district: NORTHSIDE,
+        county: 'Third County',
+        beside: '200005000004',
+      }),
+      // A wrong ZIP code alone, next to a school of its town.
+      inTown({ id: '200002000008', district: SOUTHSIDE, zip: '70001', beside: '200001000001' }),
+    ]);
+    const town = pageAt(files, '/towns/ks/thornton/');
+    expect(town).toContain('2 districts · 3 schools');
+    expect(town).not.toContain('Faraway');
+    const far = pageAt(files, '/counties/ks/far-county/');
+    expect(far).toContain('2 districts · 3 schools');
+    expect(far).toContain('School 5');
+    expect(addresses(files, 'counties')).not.toContain('/counties/ks/third-county/');
+  });
+
+  it('write an independent city’s name as a name', () => {
+    const files = build(
+      TOWN.map((one) => ({ ...one, county: one.county.replace('Oak County', 'Oak city') })),
+    );
+    expect(pageAt(files, '/counties/ks/oak-city/')).toContain(
+      '<h1>School closings in Oak City, KS</h1>',
+    );
+  });
+
+  it('give Connecticut the counties people name, not its planning regions', () => {
+    const at = (id: string, town: string, district: readonly [string, string]): Made => ({
+      id,
+      name: `School ${id.slice(-1)}`,
+      town,
+      district,
+      state: 'CT',
+      zip: '06800',
+      county: 'Western Connecticut Planning Region',
+    });
+    const files = build([
+      at('090001000001', 'Danbury', ['0900010', 'Danbury']),
+      at('090002000002', 'NORWALK', ['0900020', 'Norwalk']),
+      at('090003000003', 'New Milford', ['0900030', 'New Milford']),
+    ]);
+    expect(addresses(files, 'counties')).toEqual(['/counties/ct/fairfield-county/']);
+    const html = pageAt(files, '/counties/ct/fairfield-county/');
+    expect(html).toContain('<h1>School closings in Fairfield County, CT</h1>');
+    expect(html).not.toContain('New Milford');
+    expect(pageAt(files, '/schools/ct/school-1-090001000001/')).toContain('>Fairfield County</a>');
   });
 
   it('name a big place that is nearly its whole county by its town, a small one by its county', () => {
@@ -365,6 +508,37 @@ describe('the county and town pages (src/pages/places.ts)', () => {
     expect(pageAt(spelled, '/towns/ks/st-marys/')).toContain(
       '<h1>School closings in St. Marys, KS</h1>',
     );
+  });
+
+  it('put a town written short and whole on one page, by its whole name', () => {
+    for (const [short, whole, address] of [
+      ['Ft Worth', 'Fort Worth', 'fort-worth'],
+      ['Mt. Prospect', 'Mount Prospect', 'mount-prospect'],
+      ['Clinton TWP', 'Clinton Township', 'clinton-township'],
+      ['N Oaks', 'North Oaks', 'north-oaks'],
+    ] as const) {
+      const files = build([
+        inTown({ id: '200001000001', district: NORTHSIDE, town: short }),
+        inTown({ id: '200002000002', district: SOUTHSIDE, town: short }),
+        inTown({ id: '200002000003', district: SOUTHSIDE, town: whole, county: 'Elm County' }),
+      ]);
+      expect(addresses(files, 'towns'), short).toEqual([`/towns/ks/${address}/`]);
+      const html = pageAt(files, `/towns/ks/${address}/`);
+      expect(html).toContain(`<h1>School closings in ${whole}, KS</h1>`);
+      expect(html).toContain('2 districts · 3 schools');
+    }
+    const saint = build([
+      inTown({ id: '200001000001', district: NORTHSIDE, town: 'St Louis' }),
+      inTown({ id: '200002000002', district: SOUTHSIDE, town: 'St Louis' }),
+      inTown({
+        id: '200002000003',
+        district: SOUTHSIDE,
+        town: 'Saint Louis',
+        county: 'Elm County',
+      }),
+    ]);
+    expect(addresses(saint, 'towns')).toEqual(['/towns/ks/st-louis/']);
+    expect(pageAt(saint, '/schools/ks/school-3-200002000003/')).toContain('/towns/ks/st-louis/');
   });
 
   it('give New York City one page, for the five counties its boroughs are', () => {
@@ -691,6 +865,12 @@ describe('what search engines are told', () => {
     expect(sitemap.has(`${SITE}${first ?? ''}`)).toBe(true);
     expect(sitemap.has(`${SITE}${second ?? ''}`)).toBe(false);
     expect(sitemap.has(`${SITE}${other ?? ''}`)).toBe(true);
+    // A place of both counts it once, and both its pages link the place.
+    expect(pageAt(files, '/towns/ks/millbrook/')).toContain('2 districts · 6 schools');
+    expect(pageAt(files, '/towns/ks/millbrook/')).not.toContain(second);
+    expect(pageAt(files, second ?? '')).toContain('/towns/ks/millbrook/');
+    // What it says to machines names the same address.
+    expect(pageAt(files, second ?? '')).toContain(`"url":"${SITE}${first ?? ''}"`);
     // A district that is one school of its own name: the school's page.
     const school = '/schools/ks/bright-star-academy-200004000006/';
     const district = '/districts/ks/bright-star-academy-2000040/';

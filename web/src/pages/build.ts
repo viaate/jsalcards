@@ -51,7 +51,7 @@ import {
   standingFor,
   statusBlock,
 } from './lines.ts';
-import { byName, placesOf } from './places.ts';
+import { byName, NYC, placesOf } from './places.ts';
 import type { PlaceEntry, PlaceLink } from './places.ts';
 import type { ChanceUnit, LiveInputs, PostedDays } from './lines.ts';
 import {
@@ -67,15 +67,7 @@ import {
   tieBreaks,
 } from './render.ts';
 import type { DistrictEntry, NearbyEntry, PlaceBlocks, SchoolEntry, StateEntry } from './render.ts';
-import {
-  countyPath,
-  districtPath,
-  INDEX_PATH,
-  privatePath,
-  schoolPath,
-  statePath,
-  townPath,
-} from './slug.ts';
+import { districtPath, INDEX_PATH, privatePath, schoolPath, statePath } from './slug.ts';
 import {
   idLists,
   llmsText,
@@ -435,7 +427,8 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
       city: cities[i] ?? null,
       street: record.street === null ? null : casedName(record.street),
       zip: record.zip,
-      county: record.county,
+      // An independent city, which the directory writes "Richmond city".
+      county: record.county?.replace(/ city$/u, ' City') ?? null,
       grades: record.grades,
       enrollment: record.enrollment,
       district:
@@ -542,16 +535,23 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
   const places = placesOf(schools, (school) =>
     districtAt.get(records[school.index]?.district?.index ?? -1),
   );
-  const placeLink = (path: string): PlaceLink | undefined => {
-    const place = places.get(path);
-    return place === undefined
-      ? undefined
-      : { name: place.name, path: place.path, schools: place.schools.length };
-  };
-  const countyOf = (school: SchoolEntry): PlaceLink | undefined =>
-    school.county === null ? undefined : placeLink(countyPath(school.state, school.county));
-  const townOf = (school: SchoolEntry): PlaceLink | undefined =>
-    school.city === null ? undefined : placeLink(townPath(school.state, school.city));
+  // Each school's county and town pages, only where that page has the school.
+  const linked = { county: new Map<number, PlaceLink>(), town: new Map<number, PlaceLink>() };
+  for (const place of places.values()) {
+    const link = { name: place.name, path: place.path, schools: place.schools.length };
+    const of = linked[place.kind];
+    for (const school of place.schools) {
+      // A borough's own page before the city's.
+      if (place.name !== NYC || !of.has(school.index)) of.set(school.index, link);
+    }
+  }
+  const at = new Map(schools.map((school) => [school.path, school.index]));
+  const linkTo =
+    (kind: PlaceEntry['kind']) =>
+    (school: SchoolEntry): PlaceLink | undefined =>
+      linked[kind].get(school.index) ?? linked[kind].get(at.get(school.same ?? '') ?? -1);
+  const countyOf = linkTo('county');
+  const townOf = linkTo('town');
 
   const byState = new Map<string, { schools: SchoolEntry[]; districts: DistrictEntry[] }>();
   const stateOf = (code: string): { schools: SchoolEntry[]; districts: DistrictEntry[] } => {

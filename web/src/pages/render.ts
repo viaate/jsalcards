@@ -509,7 +509,7 @@ export function schoolPage(school: SchoolEntry, paths: SchoolPaths): string {
     const county = paths.county;
     facts.push([
       pagesCopy.county,
-      county === undefined ? escapeHtml(school.county) : link(county.path, school.county),
+      county === undefined ? escapeHtml(school.county) : link(county.path, county.name),
     ]);
   }
   const grades = gradesOf(school.grades);
@@ -576,6 +576,7 @@ export function schoolPage(school: SchoolEntry, paths: SchoolPaths): string {
         school.path,
         newestOf([school.status, school.chance]),
         schoolLd(school),
+        school.same,
       ),
       body,
       ...(paths.live === undefined

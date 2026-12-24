@@ -60,15 +60,21 @@ nothing of the district.
 
 `places.ts`. A county or a town has a page only when two or more districts with a regular public
 school (not charter or online alone) have schools there: with one district its page would say again
-what the district's page says. A prison system, a county's office of education or another agency
-the federal list has as a district (`AGENCY`) is no second one. A town and a county of which each
+what the district's page says. A prison system, a county's office of education, a state's school for
+the deaf, a special education cooperative or another agency the federal list has as a district
+(`isAgency`) is no second one; its schools are listed with the private ones. A town and a county of which each
 holds nine tenths of the other's schools are one place: over 60 schools the town has the page
 (Brooklyn, not Kings County), else the county. Each
 lists its districts, with how many of their schools are there, what is posted and each one's
 chance; its private, charter and online schools; and, up to 60 schools, every school. A town is the
-town of the school's address, its name the spelling most schools give, without schools whose ZIP
-code is far from the rest (another town of that name); New York City is its five
-counties. On the directory of Oct 14: 2,101 counties and 2,741 towns.
+town of the school's address, "Ft Worth" and "Fort Worth" one town by its whole name (`townKey`),
+without schools whose ZIP code is far from the rest and whose county none of the rest is in
+(another town of that name); New York City is its five counties. Connecticut's counties are the
+eight that people name, not the planning regions the directory gives (`connecticut.ts`). A school whose
+address and position name two places (a chain's school in Fort Smith listed at its Little Rock
+office: `misplaced`) is in no town, and in the county it stands in only with another school of its
+district. A school the federal list has twice counts once. On the directory of Oct 14: 2,081
+counties and 2,575 towns.
 
 ### Statuses and chances together
 

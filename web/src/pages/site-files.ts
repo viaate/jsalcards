@@ -366,7 +366,7 @@ export function llmsText(schools: number, states: number): string {
     '## Pages',
     '',
     `- [Schools by state](${SITE}/schools/): every state, county, district and school on the map`,
-    `- [Sitemap](${SITE}/sitemap.xml): every page`,
+    `- [Sitemap](${SITE}/sitemap.xml): every page, and one address where two pages are of the same school`,
     `- [Live map](${SITE}/): the map, updated through the day`,
     `- [Find a school by name](${SITE}/schools/ca/names/ho.txt): fetch ${SITE}/schools/<state>/names/<first two letters of the name>.txt (lower case, letters and digits only, so Hollywood Senior High in California starts at /schools/ca/names/ho.txt; a name that starts with "The" is listed both with it and without it, so "The Lakeview School" is in th.txt and la.txt); each line is name | city | grades | Public or Private | the school's page, and a long list points to longer ones by the next letter`,
     `- [Search by name](https://snowlight-api.claudette-speaking.workers.dev/v1/search?q=hollywood%20senior&state=ca): GET https://snowlight-api.claudette-speaking.workers.dev/v1/search?q=<school name>&state=<two-letter state> answers JSON with each match's name, city, grades, page URL, latest status and snow day chance, each line with its Updated time`,
