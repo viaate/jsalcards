@@ -295,10 +295,10 @@ async function launchChrome() {
     // browser exits (ENOTEMPTY in CI run 36455905517), so the removal tries again as they finish.
     await rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   };
+  let stderr = '';
   try {
     /** @type {number} */
     const port = await new Promise((resolve, reject) => {
-      let stderr = '';
       const timer = setTimeout(() => {
         reject(new Error(`Chrome did not open a debugging port:\n${stderr}`));
       }, 30_000);
@@ -315,7 +315,7 @@ async function launchChrome() {
         reject(new Error(`Chrome exited (${String(code)}) before it was ready:\n${stderr}`));
       });
     });
-    return { port, kill };
+    return { port, kill, said: () => stderr };
   } catch (error) {
     await kill();
     throw error;
@@ -328,9 +328,14 @@ async function launchChrome() {
  */
 async function audit(config, settings) {
   const chrome = await launchChrome();
+  // Lighthouse leaves its navigation unwatched while it waits for the page to load, so a tab that
+  // closes then comes up as an unhandled rejection, which would end this script without a word.
+  /** @type {PromiseWithResolvers<never>} */
+  const lost = Promise.withResolvers();
+  process.on('unhandledRejection', lost.reject);
   try {
     if (THEME !== null) await keepTheme(chrome.port, THEME);
-    const result = await lighthouse(
+    const running = lighthouse(
       URL_UNDER_TEST,
       {
         port: chrome.port,
@@ -342,10 +347,15 @@ async function audit(config, settings) {
       },
       config,
     );
+    const result = await Promise.race([running, lost.promise]);
     if (result === undefined) throw new Error('Lighthouse returned no result');
     return result.lhr;
+  } catch (error) {
+    process.stderr.write(`Chrome's own messages in the run that failed:\n${chrome.said()}\n`);
+    throw error;
   } finally {
     await chrome.kill();
+    process.off('unhandledRejection', lost.reject);
   }
 }
 
@@ -385,6 +395,25 @@ function pageNeverLoaded(lhr) {
     error !== undefined &&
     error.code === 'FAILED_DOCUMENT_REQUEST' &&
     error.message.includes('net::ERR_ABORTED')
+  );
+}
+
+/**
+ * Whether the run failed before the page: Chrome never answered the navigation and then closed the
+ * tab, each time after some ten minutes (CI runs 46575537659, the chrome waitlist's desktop #1, and
+ * 51673088569, the site's desktop #2). Chrome answers Page.navigate once the document has begun to
+ * arrive, so no code of the page had run and nothing was measured: such a run counts with those of
+ * pageNeverLoaded, under the same gate. A page that takes its tab down once it is there fails on
+ * another command, and that still ends the job.
+ *
+ * @param {unknown} error
+ */
+function navigationNeverAnswered(error) {
+  return (
+    error instanceof Error &&
+    'protocolMethod' in error &&
+    error.protocolMethod === 'Page.navigate' &&
+    error.message.includes('Target closed')
   );
 }
 
@@ -616,9 +645,12 @@ async function main() {
     for (const plan of plans) {
       const runs = results[plan.preset] ?? [];
       const name = `${plan.preset}-${String(runs.length + 1)}`;
-      let lhr = await audit(plan.config, plan.settings);
-      if (pageNeverLoaded(lhr)) {
-        const reason = lhr.runtimeError?.message ?? '';
+      let lhr = await audit(plan.config, plan.settings).catch((/** @type {unknown} */ error) => {
+        if (navigationNeverAnswered(error)) return null;
+        throw error;
+      });
+      if (lhr === null || pageNeverLoaded(lhr)) {
+        const reason = lhr?.runtimeError?.message ?? 'Chrome never answered the navigation';
         await writeFile(join(RAW_DIR, `${name}-not-loaded.json`), JSON.stringify(lhr));
         retaken.push(`${name}: ${reason}`);
         process.stdout.write(
