@@ -682,15 +682,19 @@ function statusOwnLines(status: Block | null): string[] {
 
 /**
  * A school's or a district's statuses in its row: the first at the right, its word before its day
- * and what else it says; each other, and a day of several, on a line of its own.
+ * and what else it says, there or (`under`, a district's) on a line under the name, where a count of
+ * schools has room; each other, and a day of several, on a line of its own.
  */
-function statusCells(status: Block | null): string[] {
+function statusCells(status: Block | null, under = false): string[] {
   if (status === null) return [];
   return (status.posted ?? []).map((said, i) => {
     const row = toldIn(status, said)?.row;
     if (i > 0 || row === undefined) return statusOwnLine(status, said);
     const [word] = cutAt(said, ` ${format.day(row.day)}`);
-    return `<b class=${statusClass(row)}>${escapeHtml(word)}${said === word ? '' : ` ${small(held(said.slice(word.length + 1)))}`}</b>`;
+    const rest = held(said.slice(word.length + 1));
+    const open = `<b class=${statusClass(row)}>${escapeHtml(word)}`;
+    if (rest === '') return `${open}</b>`;
+    return under ? `${open}</b> <u>${escapeHtml(rest)}</u>` : `${open} ${small(rest)}</b>`;
   });
 }
 
@@ -700,7 +704,7 @@ function statusCells(status: Block | null): string[] {
  */
 function districtItem(district: DistrictEntry, schools: string): string {
   const forecast = district.chance?.forecast;
-  const cells = [small(schools), ...statusCells(district.status)];
+  const cells = [small(schools), ...statusCells(district.status, true)];
   if (forecast !== undefined) {
     const said = pagesFormat.chanceIn(forecast.day, forecast.noSchool);
     const [chance, words] = cutAt(said, ' ');

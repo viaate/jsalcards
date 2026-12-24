@@ -217,7 +217,10 @@ back"); GitHub fires none for the watch's own runs, so they are not built twice.
 
 GitHub Pages takes a site of at most 1 GB. The whole site was 642.6 MB in 147,583 files on Dec 1
 and 797 MB in 166,624 on Dec 24, before counties, towns and breadcrumbs; with them it is about
-822 MB in 171,281, of which the pages, lists and sitemaps are 691 MB. A national storm adds about
+822 MB in 171,281, of which the pages, lists and sitemaps are 691 MB. The script that sends a reader
+on to the map and the classes of the app's look add about 25 MB to that (120 to 160 bytes on a
+school's page, 180 to 260 on a district's; worked out from pages built of a small made-up directory,
+not from a whole build), so about 847 MB. A national storm adds about
 55 MB (a status or two and a reason on every page). So a page is written without what HTML lets it
 leave out, the quotes of plain attribute values and the end tags the next tag implies
 (`src/pages/compact.ts`, 34 MB), its JSON-LD is one block, and it names its district's page once
@@ -239,7 +242,8 @@ and a page prints dark on white.
   true then, and the live refresh changes the words in place (below).
 - **The button** to the map is white, or black on a light theme. A school's and a district's opens it
   there; the others say "Open the live map", as the map has no view of a state, a county or a town.
-- **Lists.** What is posted stands in a school's or a district's row with its status's shape. A day
+- **Lists.** What is posted stands at the right of a school's or a district's row with its status's
+  shape; a district's day and count are on a line under its name. A day
   with several statuses is one line, each count with its own shape ("Mon, Jan 11, of 12 schools: 5
   closed, 3 delayed"). A county's and a town's lists have the closed first, then the other
   statuses, then the rest. A state's page leads to its counties, towns and districts from its top.

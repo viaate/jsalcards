@@ -53,6 +53,9 @@ const SMALL = 'font-size:.8125rem;line-height:1.385';
 const BODY = 'font-size:.9375rem;line-height:1.467';
 const TITLE =
   'font-size:var(--title);line-height:var(--line);font-weight:600;letter-spacing:-.01em';
+/** A status told as a headline: larger than the title, smaller than the chance's number. */
+const STATUS =
+  'font-size:clamp(1.5rem,7vw,1.75rem);line-height:1.21;font-weight:600;letter-spacing:-.015em';
 const RULE = 'margin-top:24px;padding-top:24px;border-top:1px solid var(--border-1)';
 /** Dark words on white paper, whatever theme is kept: Daylight's colors, and grays for its lines. */
 const PAPER = `--bg:#fff;--surface-1:#fff;--surface-2:#fff;--border-1:#ccc;--border-2:#999;--text-1:#000;--text-2:#444;--text-3:#666;${STATUS_COLORS_ON_WHITE}`;
@@ -69,6 +72,7 @@ body::after{content:"";flex:1;background:var(--surface-1)}
 h1,h2,h3,p,ul,ol,dl,dd{margin:0;padding:0;list-style:""}
 h1{${TITLE};text-wrap:balance}
 h2,h3{font-size:inherit;font-weight:600}
+h2{font-size:1.125rem;line-height:1.35}
 p{text-wrap:pretty}
 b,strong{font-weight:inherit}
 i{font-style:normal}
@@ -105,6 +109,7 @@ section>div{order:1;display:flex;flex-direction:column;${RULE};${NONE}}
 .s+.m+section>div{order:1}
 section>p{order:4}
 section p{margin-top:8px;${SMALL};color:var(--text-2)}
+section ul+p,section>p{margin-top:16px}
 section .q{margin:0;${BODY};text-wrap:balance}
 section p+.q{margin-top:16px}
 section:not(.s):first-of-type .q:first-child,.s~section .q:first-child{font-size:1.25rem;line-height:1.3;font-weight:600;color:var(--text-1)}
@@ -115,7 +120,7 @@ section:not(.s):first-of-type .q:first-child,.s~section .q:first-child{font-size
 .e,.E{--k:var(--status-early-dismissal);--fill:linear-gradient(90deg,var(--k) 50%,#0000 50%);--ring:inset 0 0 0 1.5px var(--k)}
 ${SHAPE}{content:"";forced-color-adjust:none;position:absolute;width:var(--size,.5rem);height:var(--size,.5rem);border-radius:var(--round,50%);background:var(--fill);box-shadow:var(--ring,0 0),0 0 var(--glow) color-mix(in srgb,var(--k) 50%,#0000);transform:rotate(var(--turn,0deg))}
 ${NOW} b,${LATER} b,${FIRST} b{padding-right:1.25rem}
-${NOW} b::after,${LATER} b::after,${FIRST} b::after{display:inline-block;position:static;margin:0 -1rem 0 .5rem;vertical-align:.12em}
+${NOW} b::after,${LATER} b::after,${FIRST} b::after{display:inline-block;position:static;margin:0 -1rem 0 .5rem;vertical-align:.12em;width:calc(var(--size,.5rem) + .125rem);height:calc(var(--size,.5rem) + .125rem)}
 ${LATER} b::after{width:.6875rem;height:.6875rem;margin:0 -1.125rem 0 .4375rem;vertical-align:.06em;border:1px dashed var(--text-2);border-radius:50%;box-shadow:none;transform:none;background:var(--mark) 50%/.25rem .25rem no-repeat}
 .C{--mark:radial-gradient(var(--k) .11rem,#0000 .14rem)}
 .D{--mark:radial-gradient(#0000 .05rem,var(--k) .075rem .11rem,#0000 .14rem)}
@@ -124,7 +129,7 @@ ${LATER} b::after{width:.6875rem;height:.6875rem;margin:0 -1.125rem 0 .4375rem;v
 section ${NOW},section ${LATER}{margin:0;${NONE};color:var(--text-1)}
 section p+${NOW},section p+${LATER}{margin-top:16px}
 section p>:is(b,u,i){display:block}
-section p>b{${TITLE};text-wrap:balance}
+section p>b{${STATUS};text-wrap:balance}
 section p>u{${BODY}}
 section p>i{${BODY};color:var(--text-2)}
 
@@ -136,7 +141,7 @@ section .n{display:contents;${NONE}}
 .n .y{margin-left:8px;${BODY};font-weight:400;letter-spacing:0;color:var(--text-2);white-space:nowrap}
 .n :is(.y,.z)::before{content:none}
 .n b{order:2;color:var(--text-1);font-size:clamp(1.25rem,5.4vw,1.5rem)}
-.n>i{order:3;margin-top:4px}
+.n>i{order:3;margin-top:4px;color:var(--text-1)}
 .n~.w{order:4;${BODY};color:var(--text-1)}
 .n strong~i{order:5}
 .n~p{order:6}
@@ -149,7 +154,8 @@ ${COUNT}+li{margin-top:12px}
 ${FIRST}{display:block}
 section li:first-child+li{margin-top:16px}
 ${FIRST} :is(b,u,i){display:block}
-${FIRST} b{${TITLE}}
+${FIRST} i{margin-top:4px;font-size:1.125rem;line-height:1.35;font-weight:600;color:var(--text-1)}
+${FIRST} b{${STATUS}}
 ${FIRST} u{${BODY};color:var(--text-1)}
 ${COUNT}[class]:not(:first-child){padding-left:1rem}
 ${COUNT}::before{top:.4375rem;left:0}
@@ -190,11 +196,10 @@ li>b:not([class])>i{text-wrap:balance}
 li>a~u{position:relative;grid-column:1/-1;margin-top:2px;${SMALL};color:var(--text-2)}
 li>u[class]{padding-left:1rem}
 li>u[class]::before{top:.3125rem;left:0}
-u>b[class]{position:relative;display:inline-block;padding-left:.875rem}
+u>b[class]{position:relative;color:var(--text-1);margin-left:.25rem;display:inline-block;padding-left:.875rem}
 u>b[class]::before{top:.3125rem;left:0}
-u>b+b{margin-left:.25rem}
-li:has(>a~b):not(:has(>b>i)){grid-template-columns:4rem minmax(0,1fr)}
-li:has(>a~b):not(:has(>b>i))>:is(a,i){grid-column:2}
+li:has(>a~b:not([class])):not(:has(>b>i)){grid-template-columns:4rem minmax(0,1fr)}
+li:has(>a~b:not([class])):not(:has(>b>i))>:is(a,i){grid-column:2}
 li>a~b:not([class],:has(i)){grid-column:1;text-align:left;font-weight:400;color:var(--text-2)}
 main>div>.x>li{grid-template-columns:minmax(0,1fr) auto}
 .x>li>a{padding:3px 0}
@@ -216,8 +221,9 @@ ${ROW}:hover,.l a:hover{background:var(--surface-2)}
 .j a:hover{border-color:var(--text-3)}
 .m a:hover{color:var(--bg);background:color-mix(in srgb,var(--text-1) 88%,var(--bg))}}
 
-@media(max-width:22em){u>b+b{margin:0}
-${ROW},${COUNT}{grid-template-columns:minmax(0,1fr)}
+@media(max-width:44.99em){${ROW}{padding:12px 8px;contain-intrinsic-size:auto 66px}
+${ROW}+li::before{content:"";position:absolute;top:0;left:8px;right:8px;border-top:1px solid var(--border-1)}}
+@media(max-width:22em){${ROW},${COUNT}{grid-template-columns:minmax(0,1fr)}
 ${COUNT} i{grid-area:auto}
 li>a~b:is([class],:has(i)){grid-area:auto;text-align:left}
 li>a~b[class]{padding:0 0 0 1rem}
