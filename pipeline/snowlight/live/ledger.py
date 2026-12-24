@@ -940,7 +940,7 @@ class Ledger:
             churned=churn or key_churn,
         )
         undated = moved or old  # nothing tells when what this read adds went up
-        warm = last is not None and fetched_at - last <= self.longest and not undated
+        warm = last is not None and fetched_at - last <= self.longest and not moved
         live = live_from is not None  # a new storm's list: whatever it adds, it adds now
         now = _iso(fetched_at)
         returned: list[bytes] = []
@@ -984,7 +984,7 @@ class Ledger:
             ambiguous += tied
             if pred is not None:
                 successors.append(key)
-            if key in reappeared and not known[key].lapsed and not live:
+            if undated or (key in reappeared and not known[key].lapsed and not live):
                 lo = None
             elif warm and not tied and (pred is not None or not (churn or key_churn)):
                 lo = last
