@@ -2481,6 +2481,51 @@ then serves everything: `anchor.earlier_priors` gives none), `LIVE_SCORE_SHA256`
 sentence, and the tests that pin today's levels. It is not a revert of the code: the C files made
 since carry `a_read`, which the code before does not read.
 
+**Going back: how it is counted (added Dec 24, 2026, before any of its days and before any code for
+it).** The paragraph above stands as written and is changed in nothing. This settles what it leaves
+open. No outcome was read for it.
+
+1. **The rows that decide.** Every district that a C file holds at an issue (evening or morning) of
+   a school day from Jan 4, 2027, outside Missouri, with an outcome by the live boards' own truth
+   (docs/competitor.md, "Our side, and the truth"): the choice in use on the day the rule was
+   written. One row a district and issue, each of weight 1. Every such row is under an alert class.
+   *Now* is A as published (the C file's `a`), *before* the same chance at the levels before Dec 22
+   (its `a_read`), both on the same rows. An issue whose C file does not hold both is left out for
+   both: one made before Dec 22, or before the evening phase, where `a_read` only repeats `a`. The
+   same measures weighted by schools stand beside, to be read only.
+2. **The counts.** A storm is a climate region's days with such a district, its outcome known or
+   not, at most one calendar day apart, as on the fair board. The 3 storms are storms with a scored
+   row, and the 90% range draws those whole storms again, 2,000 times. The 30 closings and the 100
+   open ones are district-days: a district once a day, a delay open. The days said at 50% are
+   counted as the test of Dec 22 counted its 18: a district at an issue, by the chance now.
+3. **When.** Whole weeks, through the last Sunday whose weekdays are all over for the trial's rule.
+   A week is scored once and stands until the next one, so the answer moves once a week: on a Monday,
+   or a day or two later where the list of the districts read on its Friday never came. Each week
+   counts every row since Jan 4. While a floor is not met only counts are said, no Brier score.
+4. **The last time.** "Those days" are the days of this check, from Jan 4 on, never pooled with the
+   days the levels were admitted on. The last one is the 30th date with a closing under an alert, or
+   Apr 1, 2027 if that comes first, and no later day is counted. If a floor is still not met then,
+   nothing was decided and the levels stay.
+5. **The fair choice, beside it.** The same counts and measures on the same districts and issues, by
+   the fair board's choice and truth (`fair.py`, Dec 23; docs/competitor.md, "The fair board"). The
+   boards' own choice takes in nearly every closing and few of the open days, so it favours any
+   higher chance: it could hardly ever send the levels back.
+6. **Which one decides.** The registered rows, unless the lead rules before Jan 4, 2027 that the fair
+   ones do. Then the floors and both countable reasons are read on the fair rows instead.
+   **RULING, to be filled in by the lead before Jan 4, 2027: none yet. Without one the registered
+   rows decide.**
+7. **To be read only, deciding nothing:** the same without the rows of Jan 4 to 8, as some districts
+   may still be on their break; and by the fair choice each class's rows, storms, share closed and
+   mean chance now and before. The class is read from the C file: a warning by its flag (lake effect
+   snow in it), an advisory where there is no flag and the chance now is over the one before, and
+   cold for the rest, as the cold level did not move. On the two issues made at the new levels so far
+   (Dec 23, 2,262 rows, chances alone) that names the same class as our file on every row. An
+   advisory day of the few districts held at 6 closings a winter can read no higher than before, and
+   is then counted as cold.
+
+The third reason to go back, the plausibility check on a live build, is in the predict run's log and
+in no count here, so a person must look there each time.
+
 **Proof.** The code as committed, run by its own pass (`cli._pass_file`, nothing patched) on the
 stored inputs of four issues, two evenings and two mornings (Dec 11, 14, 15 and 17, 2026), beside
 the code before it on the same inputs:
