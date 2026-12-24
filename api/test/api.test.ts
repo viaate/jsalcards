@@ -1164,8 +1164,7 @@ describe('the daily clean-up', () => {
       api.sql('UPDATE sessions SET expires_at = ?2 WHERE user_id = ?1', id, at);
     await set(ended.body.user.id, now - DAY);
     await set(edge.body.user.id, now);
-    // A minute, not a second: the Worker's own clock runs on, and a slow machine still signs in.
-    await set(live.body.user.id, now + 60_000);
+    await set(live.body.user.id, now + 1000);
     for (const [name, r] of [
       ['ended', ended],
       ['edge', edge],
@@ -1187,7 +1186,7 @@ describe('the daily clean-up', () => {
       `${prefix}-hold-good`,
       now - DAY,
       now,
-      now + 60_000,
+      now + 1000,
     );
     return { ended, edge, live };
   }
@@ -1217,7 +1216,9 @@ describe('the daily clean-up', () => {
   });
 
   it('drops ended sessions with their push subscriptions and ended holds, and keeps the rest', async () => {
-    const now = Date.now();
+    // A minute ahead of the clock: the live session ends a second past the clean-up's moment, as
+    // the cut-off asks for, and is still a minute from its end when its browser signs in below.
+    const now = Date.now() + 60_000;
     const { ended, edge, live } = await rows('daily', now);
     const token = await adminToken();
     const [{ users }] = await api.sql('SELECT COUNT(*) AS users FROM users');
