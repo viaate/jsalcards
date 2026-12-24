@@ -223,8 +223,8 @@ school's page, 180 to 260 on a district's; worked out from pages built of a smal
 not from a whole build), so about 847 MB. A national storm adds about
 55 MB (a status or two and a reason on every page). So a page is written without what HTML lets it
 leave out, the quotes of plain attribute values and the end tags the next tag implies
-(`src/pages/compact.ts`, 34 MB), its JSON-LD is one block, and it names its district's page once
-under About. The Preview run's log says the site's size, and warns past 930 MB
+(`src/pages/compact.ts`, 34 MB), its JSON-LD is one block, and it names its district's page only in
+its breadcrumb and under About. The Preview run's log says the site's size, and warns past 930 MB
 (`.github/workflows/preview.yml`). The largest part that is not a page is the details shards
 (57.6 MB).
 
@@ -266,8 +266,8 @@ and `predictions/latest.json` from the live root the map reads (its second root 
 cannot be reached), when the page is shown and then every 5 minutes while it is, and works the
 status and chance lines out again with the build's own rules (`web/src/pages/lines.ts`) at the
 visitor's time, each with its `Updated` time. Until both files are read, and while either is for
-another directory than the page's, the page stays as built, and so does a section with the same
-news (its reason under the chance too). A section with other news says
+another directory than the page's, the page stays as built, and so does a section whose file is the one it was built from (its
+reason under the chance too). A section from a newer file says
 its lines, its time and the sentence of what the forecast is for (gone when there is no forecast now), but not the chance's plain
 reason: that needs the panel's whole why and the standing file, so the script leaves it to the
 live map (the build passes `reasonOf` to `chanceBlock`; the script does not, and carries none
@@ -275,7 +275,8 @@ of it). A line that cannot be said then (a file more than 90 minutes old) gives 
 words pointing to the live map, as at the build. The `<main>` of a school page carries
 `data-school`, the school's and its district's positions in the directory ("10,4", -1 for no
 district), for it. A section
-with the same news keeps every word, and only its time is new, so nothing on the page moves; one
+with the same news keeps every line in its place, and only its time is new (a reason from the older
+file goes, as the warning it names may be over); one
 that says something new is replaced whole, in the build's own markup, and the two may change
 places. The other pages carry no live refresh; the one script file each of them names is the
 theme's (`/pages/theme.js`). Each refresh asks for both files with `cache: no-cache`, so an

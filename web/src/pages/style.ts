@@ -40,7 +40,7 @@ const LATER = 'p:is(.C,.D,.R,.E)';
 /** A row of a list, and the counts of a place's statuses. */
 const ROW = 'main>div>ul>li';
 const COUNT = 'section li';
-/** The first of a place's counts, told as a headline: most of its schools have it. */
+/** The first of a place's counts, told as a headline. */
 const FIRST = 'section li[class]:first-child';
 /** Where a status has its shape: after a headline, before a count or a line, at a row's right. */
 const SHAPE = `${NOW} b::after,${LATER} b::after,${FIRST} b::after,${COUNT}[class]:not(:first-child)::before,li>u[class]::before,u>b[class]::before,li>b[class]::after`;
@@ -105,6 +105,7 @@ h1+p a::before,dd a::before{content:"";position:absolute;inset:-11px -8px}
 section{display:contents}
 section>div{order:1;display:flex;flex-direction:column;${RULE};${NONE}}
 .m{order:2;margin-top:24px}
+.m~ul{order:3}
 .s>div,.m+section>div{order:3}
 .s+.m+section>div{order:1}
 section>p{order:4}
@@ -176,7 +177,6 @@ dd:has(i){${NONE}}
 dd:has(i) a{${BODY}}
 dd i{display:block;margin-top:2px;${SMALL};color:var(--text-2)}
 dd a::after{${MORE};margin-left:6px;color:var(--text-2)}
-main>div>ul+.m{margin-top:16px}
 
 main>div>ul{margin:0 -8px -8px}
 main>div>ul:first-child{margin-top:-8px}
@@ -257,7 +257,7 @@ main.o>div:not(:has(ul)){max-width:var(--card)}
 footer{background:none;padding:8px 20px 16px}
 footer::before{content:none}
 }
-@media(min-width:45em) and (min-height:40em){main:not(.o)>div:first-child{position:sticky;top:20px;max-height:calc(100vh - 40px);overflow:auto}
+@media screen and (min-width:45em) and (min-height:40em){main:not(.o)>div:first-child{position:sticky;top:20px;max-height:calc(100vh - 40px);overflow:auto}
 main>div:first-child>*,section>*{flex-shrink:0}}
 @media(min-width:56em){:root{--card:368px}}
 @media(min-width:64em){:root{--card:420px}}
@@ -274,6 +274,7 @@ dl{grid-template-columns:repeat(2,minmax(4rem,max-content) minmax(0,1fr))}
 @media print{:root,:root[data-theme]{color-scheme:light;${PAPER};--lift:0 0;--drop:0 0;--glow:0px;background:none}
 .m a{background:none;color:var(--text-1);border:1px solid}
 ${SHAPE},.k b::before{print-color-adjust:exact}
+a,li{transition:none}
 main::before,.j{display:none}
 main>div:first-child{float:none;width:auto;max-height:none;margin:0 0 16px;position:static;overflow:visible}
 main>div+div{margin-left:0}}

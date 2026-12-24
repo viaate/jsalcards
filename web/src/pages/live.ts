@@ -7,10 +7,10 @@
  * root, else its second root when the first cannot be reached), at the visitor's time: when the
  * page is shown and then every 5 minutes while it is. Until both files are read, and while either
  * is for another directory than the page's, the page stays as it was built: each line on it is
- * dated. A section with the same news keeps every word, its reason too, and only its time is new;
- * one with other news says its lines and time, and the sentence under a forecast (what it is for),
- * but not the chance's plain reason: that needs the panel's whole why and the standing file, which
- * stay on the live map. No height is kept free for words that may come (style.ts).
+ * dated. A section with the same news keeps every element and only its time is new; one with other
+ * news says its lines and time, and the sentence under a forecast (what it is for). Neither says the
+ * chance's plain reason under a newer time: the warning it names may be over, and to tell needs the
+ * panel's whole why and the standing file, which stay on the live map. No height is kept free for words that may come (style.ts).
  */
 
 import { pagesCopy } from '../copy-pages.ts';
@@ -36,11 +36,14 @@ export interface LiveFiles {
   readonly predictions: unknown;
 }
 
-/** What a section says, but for a chance's reason and when it was updated, to tell the same news from other. */
+/**
+ * What a section says and the shape each line has (its class: a later day's differs), but for a
+ * chance's reason and when it was updated, to tell the same news from other.
+ */
 function saysOf(section: Element): string {
   return [...section.querySelectorAll('div > :not(.w), section > p')]
     .filter((line) => line.querySelector('time') === null)
-    .map((line) => line.textContent)
+    .map((line) => `${line.className} ${line.textContent}`)
     .join('\n');
 }
 
@@ -55,8 +58,8 @@ function made(doc: Document, { tag, letter, at, parts }: Part): Element {
 
 /**
  * Puts an answer in its section, in the build's own markup (render.ts answerPart). A section that
- * says the same as before keeps every element and the reason the build gave it, and only its time
- * is written anew, so nothing on the page moves. One with other news is replaced whole: a new
+ * says the same as before keeps every element, and only its time is written anew; a newer time takes
+ * away the reason, which the older file gave. One with other news is replaced whole: a new
  * element takes the old one's place, as the sheet orders the sections by their class, and one
  * moved by its class would count as a jump of the page.
  */
@@ -70,6 +73,7 @@ function replace(section: Element, answer: Answer, second = false): void {
   if (time !== null && newer !== null && time.dateTime !== newer.dateTime) {
     time.dateTime = newer.dateTime;
     time.textContent = newer.textContent;
+    section.querySelector('.w')?.remove();
   }
   if (next.className !== section.className) {
     const same = section.cloneNode(true) as Element;
@@ -78,6 +82,9 @@ function replace(section: Element, answer: Answer, second = false): void {
     section.replaceWith(same);
   }
 }
+
+/** What the build said a page's forecast is for, kept while a refresh has no forecast to say it of. */
+const sentences = new WeakMap<Document, string>();
 
 /**
  * The page's status and chance worked out again from `files` at `now`. Nothing changes unless
@@ -116,7 +123,8 @@ export function refresh(
   const season = [...statusSection.querySelectorAll('div > p:not([class])')].find(
     (line) => line.querySelector('time') === null,
   );
-  const sentence = chanceSection.querySelector('section > p');
+  const sentence = chanceSection.querySelector('section > p')?.textContent ?? sentences.get(doc);
+  if (sentence !== undefined) sentences.set(doc, sentence);
   replace(
     statusSection,
     {
@@ -131,7 +139,7 @@ export function refresh(
     title: pagesCopy.chance,
     block: chance,
     missing: pagesCopy.chanceMissing,
-    sentence: chance?.forecast === undefined ? null : (sentence?.textContent ?? null),
+    sentence: chance?.forecast === undefined ? null : (sentence ?? null),
   });
   return true;
 }

@@ -244,7 +244,7 @@ describe('the refresh (src/pages/live.ts)', () => {
   });
 
   it('changes only the time where the news is the same, and keeps the very same elements', () => {
-    const doc = withReason();
+    const doc = eastPage();
     const elements = [...doc.querySelectorAll('main *')];
     const words = doc.querySelector('main')?.textContent ?? '';
     // The files written again 10 minutes later, with nothing else new in them.
@@ -258,7 +258,6 @@ describe('the refresh (src/pages/live.ts)', () => {
     const after = [...doc.querySelectorAll('main *')];
     expect(after).toHaveLength(elements.length);
     expect(after.every((element, at) => element === elements[at])).toBe(true);
-    expect(doc.querySelector('p.w')).not.toBeNull();
     const times = [...doc.querySelectorAll('section time')];
     expect(times.map((time) => time.getAttribute('datetime'))).toEqual([
       '2026-12-01T12:00:00Z',
@@ -269,6 +268,49 @@ describe('the refresh (src/pages/live.ts)', () => {
         .replace('Updated Tue, Dec 1, 5:50', 'Updated Tue, Dec 1, 6:00')
         .replace('Updated Tue, Dec 1, 5:30', 'Updated Tue, Dec 1, 5:40'),
     );
+  });
+
+  it('gives no reason from an older file under a newer time, though the chance is the same', () => {
+    const doc = withReason();
+    const reason = doc.querySelector('p.w')?.textContent ?? '';
+    const words = doc.querySelector('main')?.textContent ?? '';
+    const later = { ...(inputs().predictions as object), generated_at: '2026-12-01T11:40:00Z' };
+    const again = { closings: inputs().closings, predictions: later };
+    expect(refresh(doc, again, new Date('2026-12-01T12:10:00Z'), STAMP)).toBe(true);
+    expect(doc.querySelector('p.w')).toBeNull();
+    expect(doc.querySelector('main')?.textContent).toBe(
+      words.replace(reason, '').replace('Updated Tue, Dec 1, 5:30', 'Updated Tue, Dec 1, 5:40'),
+    );
+  });
+
+  it('gives a later day its own shape once the page asks about that day', () => {
+    // Closed Tuesday and Wednesday: at 3:20 PM Wednesday is the later day, at 3:40 PM the one shown.
+    const both = (at: string): unknown =>
+      closings(at, {
+        '2026-12-01': [{ school: SHAWNEE_MISSION_EAST, status: 0, reason: 0, ago: 40 }],
+        '2026-12-02': [{ school: SHAWNEE_MISSION_EAST, status: 0, reason: 0, ago: 40 }],
+      });
+    const at = '2026-12-01T21:15:00Z';
+    const chances = predictions(at, DAYS, [0.62, 0.2, 0.3, 0.1]);
+    const built = { closings: both(at), predictions: chances };
+    const doc = eastPage({ ...built, builtAt: new Date('2026-12-01T21:20:00Z') });
+    const now = new Date('2026-12-01T21:40:00Z');
+    expect(refresh(doc, built, now, STAMP)).toBe(true);
+    const fresh = eastPage({ ...built, builtAt: now });
+    const shapes = (page: Document): string[] =>
+      [...page.querySelectorAll('section p[class]')].map((line) => line.className);
+    expect(shapes(doc)).toEqual(shapes(fresh));
+    expect(shapes(doc).length).toBeGreaterThan(1);
+  });
+
+  it('says what the forecast is for again once there is a forecast again', () => {
+    const doc = eastPage();
+    const sentence = doc.querySelector('section > p')?.textContent ?? '';
+    expect(sentence).not.toBe('');
+    expect(refresh(doc, NEWER, new Date('2026-12-01T14:10:00Z'), STAMP)).toBe(true);
+    expect(doc.querySelector('section > p')).toBeNull();
+    expect(refresh(doc, NEWER, AT, STAMP)).toBe(true);
+    expect(doc.querySelector('section > p')?.textContent).toBe(sentence);
   });
 
   it('keeps no height free for words that may come, before or after newer news', () => {
