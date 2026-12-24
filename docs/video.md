@@ -114,7 +114,8 @@ short time-lapses tied to that day's news:
 No school closings map that moves was found among them. Reels shows no counts to a visitor. What
 they share, read from this small sample: the full map from the first frame, one change anyone
 can see, one plain label that stays, clock and count, 6 to 15 seconds, readable with the sound
-off, and posted while the news is fresh. So **post a storm the same morning**.
+off, and posted while the news is fresh. The reels go out **the morning after**
+([reels.md](reels.md)).
 
 **How the design was picked.** Three designs of the same storm were made: this one, one that
 opens in the morning rush with a big clock and never runs back, and one that opens close in on

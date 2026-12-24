@@ -31,11 +31,11 @@ async function read(url: string): Promise<Buffer> {
   throw last;
 }
 
-async function readJson(url: string): Promise<unknown> {
+export async function readJson(url: string): Promise<unknown> {
   return JSON.parse((await read(url)).toString('utf8')) as unknown;
 }
 
-async function kept(cache: string, path: string): Promise<Buffer> {
+export async function kept(cache: string, path: string): Promise<Buffer> {
   const file = join(cache, basename(path));
   if (existsSync(file)) return readFileSync(file);
   const bytes = await read(`${SITE}data/${path}`);
@@ -49,6 +49,8 @@ export interface Site {
   readonly ids: readonly string[];
   /** Longitude and latitude of each school in turn. */
   readonly lngLat: Float64Array;
+  /** Each school's public district by its place in the directory, or -1. */
+  readonly district: Int32Array;
   /** A school's time zone, or null where the site gives none. */
   zoneOf(school: number): string | null;
 }
@@ -118,6 +120,7 @@ export async function readSite(cache: string): Promise<Site> {
     stamp,
     ids,
     lngLat,
+    district,
     zoneOf: (school) => ofDistrict.get(district[school] ?? -1) ?? ofSchool.get(school) ?? null,
   };
 }

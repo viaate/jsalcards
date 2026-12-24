@@ -192,6 +192,66 @@ The tool cannot see a reel posted by hand in the app, nor one made with `draft` 
 
 `again` for a failed post: first look in the app that the reel is really not there.
 
+## Which reels a day gets
+
+`web/video/area.ts` decides, from the day as each place's video ends (`web/video/day.ts`): the first
+minute before noon the most schools were closed.
+
+- **A state weighs** its closed schools, and a quarter of its late ones. **100** makes a reel: 100
+  closed, or 400 late.
+- **Two reels at most**, the hardest hit state first.
+- **A region** goes instead when no state weighs 100, but one region holds 80% of the day and weighs
+  200. When three states or more are over 100 and none has a third of the day, the region (or the
+  whole country) goes first and the hardest hit state second.
+- **Never Appalachia**: it counts whole states, all of Virginia and Tennessee.
+- **Left out**: a place where fewer than 5 districts closed (a power cut or a threat closes one), one
+  where more than a tenth of the schools name something else than weather as their reason, and one
+  whose schools were only shown closed after noon. The record names a reason for very few schools,
+  so **a person still looks** that the day was weather.
+
+The 100 comes from the 30 days the public record held on Dec 24, 2026. The eight heaviest state days were
+687, 645, 197, 160, 137, 129, 117 and 69: 100 lies in the gap. Of the days without such a state, Dec 18
+weighed 215 in the South, and the next one, Dec 17, 83 in the whole country. What those days give:
+
+| Day | Reels | Hardest hit states: closed / late |
+| --- | --- | --- |
+| Mon, Dec 14 | Missouri, Arkansas | MO 643 / 7, AR 160 / 0, NM 29 / 27 |
+| Tue, Dec 15 | Michigan, Indiana | MI 673 / 55, IN 1 / 545, MO 129 / 1 |
+| Wed, Dec 16 | Kentucky | KY 96 / 84, TN 53 / 62, WV 0 / 139 |
+| Fri, Dec 18 | The South | TN 66 / 6, VA 57 / 0, KY 39 / 37 |
+| Wed, Dec 23 | Minnesota | MN 197 / 0, WI 61 / 0, IA 37 / 0 |
+| the 25 others, Nov 12 to Dec 24 | none | at most CO 15 / 94 (Dec 3), IN 0 / 75 (Nov 16), NY 33 / 31 (Nov 13) |
+
+`--now 2026-12-16T03:00:00-05:00` plans a past day as if it were then.
+
+**The time** (`web/video/when.ts`) is 7:15 AM the next day on the clock most of the area's lit schools
+keep. Planned later than that, the reel goes out at once; from noon there on it is not planned.
+
+## The caption
+
+One or two sentences with the numbers the video ends on, the address, the hashtags; the same on both
+apps (`web/video/caption.ts`). `web/tests/storm-reels.test.ts` holds the words to the copy lint.
+
+**Five hashtags**, for both apps stop there. Instagram said so in
+[Dec 2025](https://www.socialmediatoday.com/news/instagram-implements-new-limits-on-hashtag-use/808309/),
+TikTok's app has done it since
+[Aug 2025](https://www.socialmediatoday.com/news/tiktok-implements-five-hashtag-limit-per-post/757857/).
+
+- **The state**, or the two or three hardest hit states of a region or the country.
+- **Up to two cities** (`web/video/towns.ts`): the ones with the most students of closed schools
+  within 40 miles, from the cities the site's own map names. A city needs 10 of the schools, 10% of
+  the students and 5% of all the schools around it, so an open city is not named, and two cities within
+  40 miles of each other are one. Where the map names none, the town of the schools' addresses, from
+  10 schools and 5,000 students on. Never a school or a district.
+- **`#SnowDay`**, November to March, unless the record names floods, heat or a hurricane more often
+  than snow and ice. Without it a third city fits.
+- **`#SchoolClosings`**, or `#SchoolDelays` on a day that is mostly late.
+
+A name that is also a word or a better known place has its state's letters (`#MobileAL`,
+`#PortlandME`), by the same list as the posts on X; so has every town the map does not name
+(`#LondonKY`). The states' weather tags (`#MIwx`) are left out: they are in use on X, but nothing
+found shows people use them on Instagram or TikTok.
+
 ## The songs
 
 TikTok gives a business account a list of the 100 songs that trend now among the ones a business may
