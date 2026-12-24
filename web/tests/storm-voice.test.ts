@@ -23,7 +23,7 @@ import { voicePlan } from '../video/voice-plan.ts';
 import { heardIn, loudness } from '../video/voice-sound.ts';
 import { cutOf, gapsOf, minuteAt, pairsOf, readLetters, wordsOf } from '../video/voice-times.ts';
 import type { Letters } from '../video/voice-times.ts';
-import { filesOf, speak } from '../video/voice.ts';
+import { MODEL, filesOf, speak } from '../video/voice.ts';
 import type { Outside } from '../video/voice.ts';
 
 /** A Tuesday: the evening before is Monday's, and people watch on Wednesday. */
@@ -249,7 +249,7 @@ describe('the script held to the record', () => {
 
   it('takes the last count at the last minute the clock shows', () => {
     const inside = { ...STORM, end: STORM.end + 0.999 };
-    const lastly = {
+    const lastly: Scene = {
       ...inside,
       where: [...STORM.where, { state: 'MI', city: null, east: 0.8, north: 0.2 }],
       changes: [
@@ -613,6 +613,16 @@ describe('the clock follows the voice', () => {
     expect(plan([0.9]).wrong.join('\n')).toContain('bed. ... And');
   });
 
+  it('refuses a sound that stops before her last word, and tells of one that cuts into it', () => {
+    const last = words.at(-1) ?? { start: 0, end: 0 };
+    const until = (to: number): ReturnType<typeof voicePlan> =>
+      voicePlan({ placed: [], counts: [], times: [] }, STORM, letters, { from: 0.05, to, silences: [] }); // prettier-ignore
+    expect(until(last.end).wrong).toEqual([]);
+    expect(until(last.end).look.join()).not.toContain('last word');
+    expect(until(last.start + 0.05).look.join()).toContain('is cut off');
+    expect(until(last.start).wrong.join()).toContain('is not heard');
+  });
+
   /** The plan of the accepted voice with silences of these lengths after "bed.". */
   function plan(silences: readonly number[]): ReturnType<typeof voicePlan> {
     const heard = {
@@ -646,9 +656,13 @@ describe('the clock follows the voice', () => {
   it('refuses a number the picture has left before she has said it', () => {
     // Sixty late by 6:00, and all of them closed from 6:01 on, one each minute.
     const scene = sceneOf([{ state: 'MI', from: 300, count: 60, status: LATE }]);
-    const changes = [
+    const changes: Change[] = [
       ...scene.changes,
-      ...scene.changes.map(({ school }, i) => ({ school, minute: 361 + i, status: CLOSED })),
+      ...scene.changes.map(({ school }, i): Change => ({
+        school,
+        minute: 361 + i,
+        status: CLOSED,
+      })),
     ];
     const turning: Scene = { ...scene, changes, end: 420 };
     const moments = placeMoments({
@@ -952,6 +966,29 @@ describe('buying the voice', () => {
     const later: Outside = { ...fake.outside(), now: () => Date.now() + 3_600_000 };
     await expect(speak(WORDS, folder, later)).rejects.toThrow('may be paid for');
     expect(fake.posts).toBe(1);
+  });
+
+  it('asks once for a voice that is slow, for it may still be made', async () => {
+    const fake = new Fake(() => {
+      throw new DOMException('The operation was aborted due to timeout', 'TimeoutError');
+    });
+    await expect(speak(WORDS, folder, fake.outside())).rejects.toThrow('again in 3 minutes');
+    expect(fake.posts).toBe(1);
+    // It came after all: the next run takes it, and pays for nothing.
+    fake.made.push({ history_item_id: 'slow', text: WORDS, model_id: MODEL });
+    fake.used += 21;
+    const later: Outside = { ...fake.outside(), now: () => Date.now() + 3_600_000 };
+    expect((await speak(WORDS, folder, later)).paid).toBe(0);
+    expect(fake.posts).toBe(1);
+  });
+
+  it('says in the network’s own words that a host is not let through', async () => {
+    const cause = new Error('cut', { cause: new Error('Proxy response (403) !== 200') });
+    const closed: Outside = {
+      ...new Fake(good).outside(),
+      fetch: () => Promise.reject(new TypeError('fetch failed', { cause })),
+    };
+    await expect(speak(WORDS, folder, closed)).rejects.toThrow('Proxy response (403)');
   });
 
   it('keeps a broken answer it paid for, and does not pay for the text again', async () => {

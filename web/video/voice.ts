@@ -60,7 +60,22 @@ class Refused extends Error {}
 /** It was turned away at the door, so nothing was paid for. */
 class Busy extends Error {}
 /** It may have been paid for, and what came back is no answer. */
-class Lost extends Error {}
+class Lost extends Error {
+  /** Nothing came in time: it may still be at work, so nothing says yet that it is not paid for. */
+  readonly slow: boolean;
+  constructor(message: string, slow = false) {
+    super(message);
+    this.slow = slow;
+  }
+}
+
+/** The first cause: "fetch failed" says nothing, the proxy's answer under it does. */
+function rootOf(error: unknown): string {
+  let at = error;
+  while (at instanceof Error && at.cause instanceof Error) at = at.cause;
+  return at instanceof Error ? at.message : 'no answer';
+}
+const isSlow = (error: unknown): boolean => error instanceof Error && error.name === 'TimeoutError';
 
 /** The names a text's files have in `folder`. */
 export function filesOf(
@@ -238,7 +253,7 @@ export async function speak(
       }
       const pause = PAUSES_MS[go];
       if (pause === undefined) {
-        const said = last instanceof Error ? clean(last.message) : 'no answer';
+        const said = clean(rootOf(last));
         throw new Error(`ElevenLabs does not answer (${said}): try again in a few minutes`);
       }
       await wait(pause);
@@ -330,13 +345,13 @@ export async function speak(
         },
       );
     } catch (error) {
-      throw new Lost(error instanceof Error ? clean(error.message) : 'no answer');
+      throw new Lost(clean(rootOf(error)), isSlow(error));
     }
     if (response.status === 429) throw new Busy(await why(response));
     if (response.status >= 500) throw new Lost(await why(response));
     if (!response.ok) throw await refusal(response);
-    const answer = await response.text().catch(() => {
-      throw new Lost('the answer broke off');
+    const answer = await response.text().catch((error: unknown) => {
+      throw new Lost('the answer broke off', isSlow(error));
     });
     return { answer, cost: Number(response.headers.get('character-cost') ?? text.length) };
   };
@@ -420,6 +435,14 @@ export async function speak(
         await wait(PAUSES_MS[0] ?? 0);
         const back = await recovered(id);
         if (back !== null) return { ...back, paid: text.length };
+        // The next run finds the note of this one, and the voice in the list by then.
+        if (error.slow) {
+          throw new Error(
+            'the voice was asked for and did not come in time, and may still be made and paid for: ' +
+              'run the same command again in 3 minutes, it looks for that one first',
+            { cause: error },
+          );
+        }
         const since = await letters();
         if (since.used !== used) {
           throw new Error(
