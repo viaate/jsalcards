@@ -5,9 +5,9 @@
 // left out: the app holds no school logo, and the search index holds no grades. The Search tab draws
 // the same rows.
 //
-// A name keeps to one line, as drawn, up to the largest of the ordinary text sizes; at the
-// accessibility sizes it takes the lines it needs, since a line there holds only a word or two
-// and two schools of a town would read the same.
+// A name that fits on one line has it, in a row 58 high, as drawn. A longer one takes a second line,
+// since schools of one town can differ only at the ends of their names; the town keeps to one. At the
+// accessibility sizes both take the lines they need, since a line there holds only a word or two.
 
 import SnowlightCore
 import SwiftUI
@@ -153,15 +153,16 @@ struct PickRowLabel: View {
                 NameLabel(row.name)
                     .typeStyle(.text)
                     .foregroundStyle(Color.token(.ink))
-                    .lineLimit(lines)
+                    .lineLimit(textSize.isAccessibilitySize ? nil : 2)
                 if let place = row.place {
                     ShownLabel(place)
                         .typeStyle(.sub)
                         .foregroundStyle(Color.token(.ink2))
-                        .lineLimit(lines)
+                        .lineLimit(textSize.isAccessibilitySize ? nil : 1)
                 }
             }
-            .padding(.vertical, textSize.isAccessibilitySize ? 8 : 0)
+            .multilineTextAlignment(.leading)
+            .padding(.vertical, air)
             Spacer(minLength: 0)
             PickRing(isOn: isOn)
         }
@@ -181,9 +182,18 @@ struct PickRowLabel: View {
         .contentShape(Rectangle())
     }
 
-    /// One line, as drawn; as many as it takes at the accessibility text sizes.
-    private var lines: Int? {
-        return textSize.isAccessibilitySize ? nil : 1
+    /// The air over and under the words, which is seen where a name has a second line. A name on one line and
+    /// its town keep under 58 with it at every ordinary text size (51 at the standard one, 57.7 at the
+    /// largest), so their row is as high as drawn.
+    private var air: CGFloat {
+        switch textSize {
+        case .xxLarge:
+            return 4
+        case .xxxLarge:
+            return 1.5
+        default:
+            return textSize.isAccessibilitySize ? 8 : 6
+        }
     }
 }
 

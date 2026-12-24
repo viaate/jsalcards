@@ -1625,9 +1625,11 @@ field in either look: the system's own grey for them, 1.8 to 1 by day and 2.6 at
 seen. On the closed Duo the sheet follows the Outside screen setting, as My School's panel does. On
 the Duo, Continue is the phone's own round button among the side controls, as drawn
 ("Approved Duo rulings" above), and open, the sheet is the panel over the live map. The
-glass, lock, arrow, plus and grip are the system's symbols. A name keeps to one line, as drawn,
-but at the accessibility text sizes, where it takes the lines it needs (two in Settings, whose rows
-are then half as high again, and whose counts go under their headings). In
+glass, lock, arrow, plus and grip are the system's symbols. A school found whose name fits on one line
+has the row of 58 that is drawn; a longer name takes a second line and its row grows, since schools of
+one town can differ only at the ends of their names. At the accessibility text sizes a name takes the
+lines it needs. In Settings a name keeps to one line, or two at those sizes, where the rows are half as
+high again and the counts go under their headings. In
 Settings a school is held and dragged to change its place, or swiped to delete it (the system's own
 word). A tap on a school, there and in Search, opens its page ("Every saved school's day, and any
 school's page" below) and changes none; the page offers to make it the home school, which goes on to My
