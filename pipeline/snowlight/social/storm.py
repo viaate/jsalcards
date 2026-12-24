@@ -79,8 +79,9 @@ DISTRICT_NAME_WORDS: Final = 5
 """A district story is told only of a name of this many words or fewer."""
 NEAR_MILES: Final = 40.0
 """A story about one district says it is in the area of the nearest city of its own state, within
-this many miles of the middle of its schools and with no bigger city of another state nearer
-(:func:`near_city`); with none, its own name and state are its place."""
+this many miles of the middle of its schools and, but for a district with a namesake, with no
+bigger city of another state nearer (:func:`near_city`); with none, its own name and state are its
+place."""
 MORNING: Final = (time(5, 30), time(9, 30))
 EVENING: Final = (time(19, 0), time(21, 30))
 """The windows on the area's clock, half-open: a "today" story from 05:30 up to 09:30, a
@@ -448,7 +449,8 @@ MISREAD: Final = frozenset(
         "reading", "republic", "rich", "royal", "salmon", "seaman", "serena", "sierra", "silo",
         "sisters", "snowflake", "snowline", "spring", "sterling", "sulphur", "summit", "sunburst",
         "sundown", "superior", "taylor", "tomahawk", "tombstone", "triad", "trinity", "triton",
-        "unity", "vale", "valentine", "van", "venus", "victor", "vista", "wall", "warden", "ware",
+        "unity", "university", "vale", "valentine", "van", "venus", "victor", "vista", "wall",
+        "warden", "ware",
         "westside", "winter", "winters", "worth", "yukon", "athens", "berlin", "china", "cuba",
         "denmark", "dublin", "geneva", "gibraltar", "havana", "jericho", "jersey", "jordan",
         "lebanon", "london", "madrid", "mexico", "milan", "moscow", "norway", "ontario",
@@ -803,6 +805,19 @@ def anchors(
     return tuple(out)
 
 
+def _has_namesake(directory: Directory, index: int) -> bool:
+    """Whether another district of its state has the very same whole name: New Jersey has three
+    called "Washington Township School District"."""
+    code = district_state(directory, index)
+    name = district_name(directory.district_names[index], code).lower()
+    return any(
+        at != index
+        and district_state(directory, at) == code
+        and district_name(raw, code).lower() == name
+        for at, raw in enumerate(directory.district_names)
+    )
+
+
 def near_city(
     directory: Directory,
     schools: npt.NDArray[np.int64],
@@ -812,7 +827,9 @@ def near_city(
     """The city whose area the district of ``schools`` is in, as a closings report and a chance
     post both say it: the city of ``state`` nearest the middle of its schools, within
     :data:`NEAR_MILES`, unless a bigger city of another state is nearer still (a county beside
-    Washington, D.C. is not in the Baltimore area). A city across a state line is never taken:
+    Washington, D.C. is not in the Baltimore area). A district with a namesake in its state
+    (:func:`_has_namesake`) keeps its city even then: its name and state alone would tell the
+    other one's families that their schools are closed. A city across a state line is never taken:
     "Portland area, Oregon" would be false of a district in Washington."""
     points = directory.points
     lat = float(np.median(points.lat_e6[schools])) / 1e6
@@ -830,10 +847,11 @@ def near_city(
     if mine is None or mine[0] > NEAR_MILES:
         return None
     city = mine[1].city
-    if any(
+    over_the_line = any(
         off < mine[0] and anchor.state != state and anchor.city.rank < city.rank
         for off, anchor in near
-    ):
+    )
+    if over_the_line and not _has_namesake(directory, int(points.district[schools[0]])):
         return None
     return city.name
 

@@ -836,3 +836,8 @@ def test_a_city_in_the_name_makes_no_second_place() -> None:
     assert city(own, small) == "Hometown"
     far = Anchor(City(9, "Farville", TOWN.lat - 0.5, TOWN.lon), "Ohio")
     assert city(own, far) == "Hometown"
+    # Another district of its state has the very same name: the city says which one it is.
+    s.world.district(s.world.district_names[0], state="39")
+    assert city(own, *ohio) is None
+    s.world.district(s.world.district_names[0])
+    assert city(own, *ohio) == "Hometown"

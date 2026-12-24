@@ -567,6 +567,51 @@ def test_a_district_story_leads_with_the_nearest_city_of_its_own_state() -> None
     assert of() == (None, "Indiana", "<District>, Indiana")
 
 
+def test_a_district_with_a_namesake_in_its_state_says_which_city_it_is_near() -> None:
+    """Two of one name in a state: its own name and state would tell the other's families that
+    their schools are closed, so it leads with its nearest city whatever is over the line."""
+    shapes = (("Indiana", box(-88.1, 37.8, -84.8, 41.8)), ("Ohio", box(-84.8, 38.4, -80.5, 41.9)))
+    over = City(1, "Overline", 41.0, -84.7)  # Ohio, 10 miles east, the bigger
+    near = City(3, "Nearby", 41.0, -85.5)  # Indiana, about 31 miles west
+
+    def of(other: str, state: str, *cities: City) -> tuple[str, str]:
+        world = World()
+        made = world.district("<Pike> Township School District")
+        schools = world.schools(ring(41.0, -84.9, 12, 3.0), made)
+        world.schools(ring(*FAR, 4, 3.0), world.district(other, state=state), state=state)
+        world.schools(ring(41.0, -84.9, 90, 9.0), world.district("<Other> Schools"))
+        found = find(
+            closings=closings(world, {DAY: dict.fromkeys(schools, 0)}, STAMP),
+            predictions=world.predictions((DAY, NEXT), STAMP),
+            directory=world.directory(),
+            areas=world.areas(()),
+            now=NOW,
+            cities=storm.anchors(cities, shapes),
+        )
+        assert found is not None
+        text = write(found)
+        assert check(text, found) == []
+        first, _, fact, *_ = text.split("\n")
+        return first, fact
+
+    says = ("Nearby area, Indiana: school closings today",
+            "\u2022 <Pike> Township School District: all 12 schools closed")  # fmt: skip
+    # In capitals in the directory, or not: a reader sees one name.
+    assert of("<PIKE> TOWNSHIP SCHOOL DISTRICT", STATE, over, near) == says
+    assert of("<Pike> Township School District", STATE, over, near) == says
+    # No other of the name in its state, or no city of its state near: its own name and state.
+    alone = "\u2022 All 12 schools in the district closed"
+    for other, state, cities in (
+        ("<Lake> Township School District", STATE, (over, near)),
+        ("<Pike> Township School District", "39", (over, near)),
+        ("<Pike> Township School District", STATE, (over,)),
+    ):
+        first, fact = of(other, state, *cities)
+        assert first.startswith("<Pike> Township")
+        assert first.endswith(", Indiana: school closings today")
+        assert fact == alone
+
+
 def test_a_county_beside_the_capital_is_not_in_baltimore() -> None:
     """The real city points: a district's place by the middle of its schools (made up), in a
     closings report and a chance post alike (both ask :func:`~.storm.near_city`)."""

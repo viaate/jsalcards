@@ -484,6 +484,7 @@ def test_a_report_has_3_to_5_tags_and_snow_only_from_the_storys_own_data() -> No
         ("North Central School District", "North Central School District"),
         ("Nevada Community School District", "Nevada Community School District"),
         ("Reading School District", "Reading School District"),
+        ("University Schools", "University Schools"),
         ("Paris ISD", "Paris ISD"),
         ("Region 4", "Region 4"),
         ("District 2", "District 2"),
