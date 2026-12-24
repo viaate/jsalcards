@@ -132,9 +132,14 @@ function nothingPosted(day: string): string {
   return `No closing, delay or remote day posted for ${format.day(day)}.`;
 }
 
+/** Whose chance a day's is, where some of a place's schools have a status for it already. */
+function chanceLead(day: string, partly: boolean): string {
+  return `Chance of no school on ${format.day(day)}${partly ? ' where nothing is posted yet' : ''}`;
+}
+
 /** "Chance of no school on Tue, Dec 1: 4% · Delayed start: 2%". */
-function chanceLine(day: string, noSchool: number, delay: number): string {
-  return `Chance of no school on ${format.day(day)}: ${format.chance(noSchool)}${DOT}Delayed start: ${format.chance(delay)}`;
+function chanceLine(day: string, noSchool: number, delay: number, partly = false): string {
+  return `${chanceLead(day, partly)}: ${format.chance(noSchool)}${DOT}Delayed start: ${format.chance(delay)}`;
 }
 
 /**
@@ -186,7 +191,7 @@ function chanceRange(
   partly: boolean,
 ): string {
   const [least, most] = [format.chance(low), format.chance(high)];
-  const lead = `Chance of no school on ${format.day(day)}${partly ? ' where nothing is posted yet' : ''}`;
+  const lead = chanceLead(day, partly);
   return least === most ? `${lead}: ${least}` : `${lead}: from ${least} to ${most}, by ${by}`;
 }
 

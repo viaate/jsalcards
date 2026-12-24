@@ -75,10 +75,13 @@ counties. On the directory of Oct 14: 2,101 counties and 2,741 towns.
 `lines.ts` `placeStatus` and `placeChance`. A district, county, town or state says how many of its
 schools have each status ("Closed Mon, Jan 11: 43 of 45 schools"), or that nothing is posted, and
 only when every school's status can be told. Its chance is from the lowest to the highest of its
-districts' for the earliest day any gives one. A day that more than half a place's schools have a
-status for is decided: its page and the lists give no chance for that day. Where some have one, the
-line says the chance is "where nothing is posted yet". A place in two time zones tells the time most
-of its schools are on.
+districts' for one day: the first that most of them still have ahead (so the few on a later clock do
+not speak for a state at 7:40 AM) and that most of its schools have no status for. A day that more
+than half a place's schools have a status for is decided: a district's page gives no chance for it,
+and a county, town or state gives its open districts' only where no later day has one. Where some
+schools have a status for the day, the line says the chance is "where nothing is posted yet". Which
+days are decided is read from the closings file however old it is (`postedDays`), as on a school's
+page. A place in two time zones tells the time most of its schools are on.
 
 ### Two pages of one school
 

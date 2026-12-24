@@ -76,15 +76,33 @@ export interface Block {
   /** Those rows as a list says them after a name, without when they were posted. */
   readonly posted?: readonly string[];
   readonly shown?: LocalDate | null;
-  /** For a place, the days on which more than half its schools have a status: its days decided. */
-  readonly decided?: readonly LocalDate[];
   /** A chance's day and its chance of no school; absent where the lines say why there is none. */
   readonly forecast?: { readonly day: LocalDate; readonly noSchool: number };
+  /**
+   * For a place's range (placeChance), each day still ahead at the file's time that the file gives
+   * a chance for, earliest first, and whether a posted status decides it here already.
+   */
+  readonly ahead?: readonly DayChance[];
+  /** Where the lines say when the next chance shows, the clock's day they are told on. */
+  readonly waitsFrom?: LocalDate;
   /**
    * When what the lines say last changed, as far as the files tell (changedAt, chanceChanged):
    * the page's sitemap lastmod, which a file read again with the same news in it never moves.
    */
   readonly changed?: Date;
+}
+
+/** One day's chance of no school, before a place's schools are read together. */
+export interface DayChance {
+  readonly day: LocalDate;
+  readonly noSchool: number;
+  readonly decided: boolean;
+}
+
+/** The days a place's schools have a posted status for: any of them, and more than half of them. */
+export interface PostedDays {
+  readonly some: ReadonlySet<LocalDate>;
+  readonly most: ReadonlySet<LocalDate>;
 }
 
 /** One day's status, without when it was posted. */
@@ -103,6 +121,8 @@ export interface LiveContext {
   readonly zones: MapZones | null;
   /** The schools the closings file has a row for on any day, when it is for this directory. */
   readonly listed: ReadonlySet<number>;
+  /** Those of each day. */
+  readonly postedOn: ReadonlyMap<LocalDate, ReadonlySet<number>>;
   /** Each district's outlook, worked out once for all its schools. */
   readonly outlooks: Map<number, Outlook>;
   /** The directory's district names, as the panel reads them for the districts next door. */
@@ -125,9 +145,13 @@ export function liveContext(
   const zones =
     predictions !== null && sameStamp(predictions.directory, stamp) ? zonesOf(predictions) : null;
   const listed = new Set<number>();
+  const postedOn = new Map<LocalDate, ReadonlySet<number>>();
   if (closings !== null && sameStamp(closings.directory, stamp)) {
-    for (const group of closings.days)
-      for (const school of decodeDay(group).schools) listed.add(school);
+    for (const group of closings.days) {
+      const { schools } = decodeDay(group);
+      postedOn.set(group.day, new Set(schools));
+      for (const school of schools) listed.add(school);
+    }
   }
   const privates = new Map<number, number>();
   if (predictions !== null && sameStamp(predictions.directory, stamp)) {
@@ -138,6 +162,7 @@ export function liveContext(
     stamp,
     zones,
     listed,
+    postedOn,
     outlooks: new Map(),
     names,
     reasons: new Map(),
@@ -304,6 +329,22 @@ function statusAt(context: LiveContext, school: number, timeZone: string, at: Da
   });
 }
 
+/**
+ * The days a place's schools have a status for, from the closings file however old it is and
+ * whether or not every school's clock is known: a day a school is posted closed on is decided even
+ * where the status itself cannot be shown (statusBlock), as on the school's own page.
+ */
+export function postedDays(context: LiveContext, schools: readonly number[]): PostedDays {
+  const some = new Set<LocalDate>();
+  const most = new Set<LocalDate>();
+  for (const [day, posted] of context.postedOn) {
+    const n = schools.reduce((sum, school) => (posted.has(school) ? sum + 1 : sum), 0);
+    if (n > 0) some.add(day);
+    if (2 * n > schools.length) most.add(day);
+  }
+  return { some, most };
+}
+
 /** A school's time zone, as the predictions file gives it (its district's, or its own). */
 export function schoolZoneOf(
   context: LiveContext,
@@ -416,8 +457,9 @@ function nextDay(day: LocalDate): LocalDate {
  * its district's, or -1 for a private school; `unit`, who its chance section names, for a
  * school's reason, and `explain`, what finds it (reasonOf): the build gives it, the page's live
  * refresh (live.ts) does not, so its script carries none of the panel's why. `place`, for a
- * district's page, is its schools' statuses together (placeStatus): a day most of them have a
- * status for is decided, so its page and lists give no chance for it.
+ * district's page, is the days its schools have a status for (postedDays): a day most of them have
+ * one for is decided, so its page and lists give no chance for it, and one some have it for says
+ * that the chance is the others'.
  */
 export function chanceBlock(
   context: LiveContext,
@@ -425,7 +467,7 @@ export function chanceBlock(
   district: number,
   unit: ChanceUnit | null = null,
   explain: typeof reasonOf | null = null,
-  place: Block | null = null,
+  place: PostedDays | null = null,
 ): Block | null {
   const { predictions, builtAt } = context.live;
   if (predictions === null || !sameStamp(predictions.directory, context.stamp)) return null;
@@ -452,13 +494,18 @@ export function chanceBlock(
     const status = school === null ? NO_STATUS : statusAt(context, school, outlook.timeZone, at);
     const today = format.localDay(at, outlook.timeZone);
     const decided = {
-      today:
-        (status.today !== null && status.today !== 'open') ||
-        place?.decided?.includes(today) === true,
-      tomorrow: status.tomorrow !== null || place?.decided?.includes(nextDay(today)) === true,
+      today: (status.today !== null && status.today !== 'open') || place?.most.has(today) === true,
+      tomorrow: status.tomorrow !== null || place?.most.has(nextDay(today)) === true,
     };
+    // Only what a place's range is read from: a public school's page speaks for itself alone.
+    const ahead =
+      school === null || district < 0 ? { ahead: daysAhead(outlook, decided, today, at) } : {};
     const forecast = headlineDay(outlook, decided, at);
-    if (forecast === null) return noChance(context, outlook, decided, at);
+    if (forecast === null) {
+      const none = noChance(context, outlook, decided, at);
+      return none === null ? null : { ...none, ...ahead };
+    }
+    const partly = place?.some.has(forecast.day) === true;
     const reason =
       school === null || unit === null || explain === null
         ? null
@@ -472,17 +519,41 @@ export function chanceBlock(
             base: forecast.detail?.why?.base,
           });
     return {
-      lines: [pagesFormat.chanceLine(forecast.day, forecast.noSchool, forecast.delay)],
+      lines: [pagesFormat.chanceLine(forecast.day, forecast.noSchool, forecast.delay, partly)],
       at,
       generatedAt: predictions.generated_at,
       timeZone: outlook.timeZone,
       reason,
       forecast: { day: forecast.day, noSchool: forecast.noSchool },
+      ...ahead,
       changed: chanceChanged(forecast, at, dayBegan(context, at, outlook.timeZone)),
     };
   } catch {
     return null;
   }
+}
+
+/** The days a file still gives a chance for at `at` (headlineDay with nothing decided). */
+function daysAhead(
+  outlook: Outlook,
+  decided: { readonly today: boolean; readonly tomorrow: boolean },
+  today: LocalDate,
+  at: Date,
+): DayChance[] {
+  const found: DayChance[] = [];
+  for (const only of [
+    { today: false, tomorrow: true },
+    { today: true, tomorrow: false },
+  ]) {
+    const day = headlineDay(outlook, only, at);
+    if (day === null) continue;
+    found.push({
+      day: day.day,
+      noSchool: day.noSchool,
+      decided: day.day === today ? decided.today : decided.tomorrow,
+    });
+  }
+  return found;
 }
 
 /**
@@ -513,10 +584,12 @@ function noChance(
   at: Date,
 ): Block | null {
   let line: string;
+  let waits: { readonly waitsFrom?: LocalDate } = {};
   if (decided.today || decided.tomorrow) line = pagesCopy.chanceDecided;
   else if (waitsForNextDay(outlook, decided, at)) {
     const wait = waitInput(outlook, at);
     line = wait === null ? pagesCopy.chanceWaits : pagesFormat.waiting(wait);
+    waits = { waitsFrom: format.localDay(at, outlook.timeZone) };
   } else return null;
   return {
     lines: [line],
@@ -524,6 +597,7 @@ function noChance(
     generatedAt: context.live.predictions?.generated_at ?? '',
     timeZone: outlook.timeZone,
     reason: null,
+    ...waits,
     changed: dayBegan(context, at, outlook.timeZone),
   };
 }
@@ -571,10 +645,6 @@ export function placeStatus(blocks: readonly (Block | null)[]): Block | null {
     line: pagesFormat.statusAmong(status, detail, day, schools, blocks.length),
   }));
   const posted = lines.map(({ line }) => line);
-  const decided = [...days].filter(
-    (day) =>
-      2 * rows.reduce((n, row) => n + (row.day === day ? row.schools : 0), 0) > blocks.length,
-  );
   if (shown !== null && !days.has(shown)) {
     lines.push({ day: shown, line: pagesFormat.nothingPosted(shown) });
     lines.sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
@@ -587,7 +657,6 @@ export function placeStatus(blocks: readonly (Block | null)[]): Block | null {
     rows,
     posted,
     shown,
-    decided,
     changed,
   };
 }
@@ -600,47 +669,60 @@ function mostZone(blocks: readonly Block[]): string {
 }
 
 /**
- * The chances of a place's districts (or private schools) together: from the lowest to the
- * highest for the earliest day any of them gives one, or the one line they all say (the wait for
- * the next school day). `status` is the place's own (placeStatus): a day more than half its
- * schools have a status for has no chance here, as on a district's page, and a day some have one
- * for says that the chance is the others'. Null where they say neither.
+ * The chances of a place's districts (or private schools) together, for one day: from the lowest
+ * to the highest of all that have that day open, or the one line they say (the wait for the next
+ * school day). The day is the first that most of them still have ahead and that most of its
+ * schools have no status for (`posted`, postedDays); so where one clock of two is past a morning,
+ * the few on the other do not speak for the place. With no such day, the chance of those still
+ * open on a day most are decided on. A day some schools have a status for says that the chance is
+ * the others'. Null where they say neither.
  */
 export function placeChance(
   blocks: readonly (Block | null)[],
-  status: Block | null = null,
+  posted: PostedDays | null = null,
   by: 'district' | 'school' = 'district',
 ): Block | null {
   const told = blocks.filter((block): block is Block => block !== null);
   const first = told[0];
   if (first === undefined) return null;
   const { at, generatedAt } = first;
-  const timeZone = status?.timeZone ?? mostZone(told);
+  const timeZone = mostZone(told);
   const changed = told.reduce(
     (newest, block) => (block.changed === undefined ? newest : later(newest, block.changed)),
     new Date(0),
   );
-  const given = told.flatMap(({ forecast }) =>
-    forecast === undefined || status?.decided?.includes(forecast.day) === true ? [] : [forecast],
-  );
-  const day = given.map((forecast) => forecast.day).sort()[0];
-  if (day !== undefined) {
-    const chances = given.filter((forecast) => forecast.day === day).map((each) => each.noSchool);
-    const partly = status?.rows?.some((row) => row.day === day) === true;
-    const [low, high] = [Math.min(...chances), Math.max(...chances)];
-    const line = pagesFormat.chanceRange(day, low, high, by, partly);
+  // Each day most of them have ahead, and the chances of those it is still open for.
+  const days = new Map<LocalDate, { ahead: number; open: number[] }>();
+  for (const block of told) {
+    for (const { day, noSchool, decided } of block.ahead ?? []) {
+      const found = days.get(day) ?? { ahead: 0, open: [] };
+      days.set(day, found);
+      found.ahead++;
+      if (!decided) found.open.push(noSchool);
+    }
+  }
+  const given = [...days]
+    .filter(([, { ahead, open }]) => 2 * ahead >= told.length && open.length > 0)
+    .sort(([a], [b]) => (a < b ? -1 : 1));
+  const chosen = given.find(([day]) => posted?.most.has(day) !== true) ?? given[0];
+  if (chosen !== undefined) {
+    const [day, { open }] = chosen;
+    // Some of thousands of schools: Math.min takes no list that long.
+    const low = open.reduce((least, each) => Math.min(least, each));
+    const high = open.reduce((most, each) => Math.max(most, each));
+    const line = pagesFormat.chanceRange(day, low, high, by, posted?.some.has(day) === true);
     return { lines: [line], at, generatedAt, timeZone, changed };
   }
   if (told.length !== blocks.length) return null;
-  // Where some have a status for every day ahead and the others wait, the wait is what is left.
-  const waits = new Set(
-    told.flatMap(({ forecast, lines: [line] }) =>
-      forecast !== undefined || line === undefined || line === pagesCopy.chanceDecided
-        ? []
-        : [line],
-    ),
-  );
-  if (waits.size > 1) return null;
-  const line = [...waits][0] ?? pagesCopy.chanceDecided;
-  return { lines: [line], at, generatedAt, timeZone, changed };
+  // Where some have a status for every day ahead and the others wait, the wait is what is left;
+  // past midnight on one clock of two, the one told on the earlier day holds for both.
+  const waits = told
+    .filter((block) => block.waitsFrom !== undefined)
+    .sort((a, b) => ((a.waitsFrom ?? '') < (b.waitsFrom ?? '') ? -1 : 1));
+  const line =
+    waits[0]?.lines[0] ??
+    (told.every(({ lines }) => lines[0] === pagesCopy.chanceDecided)
+      ? pagesCopy.chanceDecided
+      : undefined);
+  return line === undefined ? null : { lines: [line], at, generatedAt, timeZone, changed };
 }

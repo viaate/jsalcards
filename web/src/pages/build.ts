@@ -46,19 +46,19 @@ import {
   liveContext,
   placeChance,
   placeStatus,
+  postedDays,
   reasonOf,
   standingFor,
   statusBlock,
 } from './lines.ts';
 import { byName, placesOf } from './places.ts';
 import type { PlaceEntry, PlaceLink } from './places.ts';
-import type { ChanceUnit, LiveInputs } from './lines.ts';
+import type { ChanceUnit, LiveInputs, PostedDays } from './lines.ts';
 import {
   districtPage,
   gradesOf,
   indexPage,
   newestOf,
-  placeBlocks,
   placeOf,
   placePage,
   privatePage,
@@ -66,7 +66,7 @@ import {
   statePage,
   tieBreaks,
 } from './render.ts';
-import type { DistrictEntry, NearbyEntry, SchoolEntry, StateEntry } from './render.ts';
+import type { DistrictEntry, NearbyEntry, PlaceBlocks, SchoolEntry, StateEntry } from './render.ts';
 import {
   countyPath,
   districtPath,
@@ -493,6 +493,11 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
     if (list === undefined) members.set(index, [school]);
     else list.push(school);
   }
+  const postedOf = (some: readonly SchoolEntry[]): PostedDays =>
+    postedDays(
+      context,
+      some.map((school) => school.index),
+    );
   const districtStatus = new Map(
     [...refs.keys()].map((index) => [
       index,
@@ -510,7 +515,7 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
     members: (members.get(index) ?? []).slice().sort(byName),
     status: districtStatus.get(index) ?? null,
     season: districtSeason(members.get(index) ?? [], seasons),
-    chance: chanceBlock(context, null, index, null, null, districtStatus.get(index) ?? null),
+    chance: chanceBlock(context, null, index, null, null, postedOf(members.get(index) ?? [])),
     past: districtPast(index, districtUnit(ref, alike).name),
   }));
   // Two districts of a state with one name are told apart by where most of their schools are.
@@ -575,12 +580,12 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
         status,
         chance: placeChance(
           found.districts.map((district) => district.chance),
-          status,
+          postedOf(found.schools),
         ),
         privateStatus,
         privateChance: placeChance(
           privates.map((school) => school.chance),
-          privateStatus,
+          postedOf(privates),
           'school',
         ),
         code,
@@ -641,12 +646,18 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
   const placePages: SitemapPage[] = [];
   const counts = { county: 0, town: 0 };
   for (const place of places.values()) {
-    const { status, chance } = placeBlocks(place);
-    write(fileOf(place.path), placePage(place, statePath(place.state), css));
+    const blocks: PlaceBlocks = {
+      status: placeStatus(place.schools.map((school) => school.status)),
+      chance: placeChance(
+        place.districts.map(({ district }) => district.chance),
+        postedOf(place.schools),
+      ),
+    };
+    write(fileOf(place.path), placePage(place, blocks, statePath(place.state), css));
     counts[place.kind]++;
     placePages.push({
       path: place.path,
-      modified: newestOf([status, chance]),
+      modified: newestOf([blocks.status, blocks.chance]),
     });
   }
   const hubs: SitemapPage[] = [

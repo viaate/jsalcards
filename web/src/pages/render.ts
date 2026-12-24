@@ -16,7 +16,6 @@ import type { SchoolKind } from '../copy-pages.ts';
 import type { PastPart } from './history.ts';
 import { byName } from './places.ts';
 import type { PlaceEntry, PlaceLink } from './places.ts';
-import { placeChance, placeStatus } from './lines.ts';
 import type { Block } from './lines.ts';
 import { INDEX_PATH } from './slug.ts';
 
@@ -686,19 +685,22 @@ export function statePage(state: StateEntry, css: string): string {
 }
 
 /** What a county's or a town's page says together: its schools' statuses, its districts' chances. */
-export function placeBlocks(place: PlaceEntry): { status: Block | null; chance: Block | null } {
-  const status = placeStatus(place.schools.map((school) => school.status));
-  const chances = place.districts.map(({ district }) => district.chance);
-  return { status, chance: placeChance(chances, status) };
+export interface PlaceBlocks {
+  readonly status: Block | null;
+  readonly chance: Block | null;
 }
 
 /**
  * A county's or a town's page (places.ts): its schools' statuses and its districts' chances
  * together, then each district with schools there, with its own, and the schools in none.
  */
-export function placePage(place: PlaceEntry, statePath: string, css: string): string {
+export function placePage(
+  place: PlaceEntry,
+  { status, chance }: PlaceBlocks,
+  statePath: string,
+  css: string,
+): string {
   const name = pagesFormat.placeIn(place.name, place.state);
-  const { status, chance } = placeBlocks(place);
   const frame = {
     path: place.path,
     title: pagesFormat.placeTitle(place.name, place.state),

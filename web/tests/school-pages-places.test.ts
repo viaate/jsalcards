@@ -95,10 +95,23 @@ const TOWN: readonly Made[] = [
 const AT = '2026-12-01T12:00:00Z';
 const DAY = '2026-12-01';
 
+type Post = Omit<FixtureRow, 'school'> & { readonly id: string };
+
 interface Live {
   /** Each district's chance of no school that day, by its NCES id; none for no storm. */
   readonly chances?: Readonly<Record<string, number>>;
-  readonly posted?: readonly (Omit<FixtureRow, 'school'> & { readonly id: string })[];
+  readonly posted?: readonly Post[];
+  /** The same for the file's second day. */
+  readonly next?: {
+    readonly chances?: Readonly<Record<string, number>>;
+    readonly posted?: readonly Post[];
+  };
+  /** The districts on a clock other than Central, by NCES id. */
+  readonly clocks?: Readonly<Record<string, string>>;
+  /** Private schools the predictions file leaves out, so their clock is not known. */
+  readonly unknown?: readonly string[];
+  /** When the closings file was made, where not when the pages are built. */
+  readonly closingsAt?: string;
   readonly checked?: string;
   readonly at?: string;
   readonly days?: readonly [string, string];
@@ -111,8 +124,10 @@ function build(made: readonly Made[], live: Live = {}): Map<string, string> {
   const when = live.at ?? AT;
   const days = live.days ?? [DAY, '2026-12-02'];
   const ids = [...new Set(made.flatMap((one) => one.district?.[0] ?? []))].sort();
-  const forecast = (id: string): unknown => {
-    const chance = live.chances?.[id];
+  const rows = (posted: readonly Post[] | undefined): FixtureRow[] =>
+    (posted ?? []).map(({ id, ...row }) => ({ ...row, school: at.get(id) ?? -1 }));
+  const forecast = (id: string, chances: Live['chances']): unknown => {
+    const chance = chances?.[id];
     return chance === undefined
       ? { state: 'no_threat' }
       : { state: 'forecast', p_no_school: chance, p_delay: 0, reasons: [] };
@@ -124,12 +139,10 @@ function build(made: readonly Made[], live: Live = {}): Map<string, string> {
     alike: [],
     standing: null,
     closings: closings(
-      live.checked ?? when,
+      live.closingsAt ?? live.checked ?? when,
       {
-        [days[0]]: (live.posted ?? []).map(({ id, ...row }) => ({
-          ...row,
-          school: at.get(id) ?? -1,
-        })),
+        [days[0]]: rows(live.posted),
+        ...(live.next?.posted === undefined ? {} : { [days[1]]: rows(live.next.posted) }),
       },
       stamp,
     ),
@@ -140,11 +153,11 @@ function build(made: readonly Made[], live: Live = {}): Map<string, string> {
       days,
       districts: ids.map((id, district) => ({
         district,
-        time_zone: 'America/Chicago',
-        days: [forecast(id), { state: 'no_threat' }],
+        time_zone: live.clocks?.[id] ?? 'America/Chicago',
+        days: [forecast(id, live.chances), forecast(id, live.next?.chances)],
       })),
       schools: made
-        .filter((one) => one.district === undefined)
+        .filter((one) => one.district === undefined && live.unknown?.includes(one.id) !== true)
         .map((one) => ({ school: at.get(one.id), zone: 0, neighbors: [0], days: [0, 0] }))
         .sort((a, b) => (a.school ?? 0) - (b.school ?? 0)),
       zones: ['America/Chicago'],
@@ -463,8 +476,95 @@ describe('a place’s status and chance together (src/pages/lines.ts)', () => {
     });
     const town = pageAt(files, '/towns/ks/millbrook/');
     expect(says(town, 'Latest status')).toContain('Closed Tue, Dec 1: 3 of 4 schools');
-    expect(says(town, 'Snow day chance')).not.toContain('Dec 1:');
-    expect(says(town, 'Snow day chance')).not.toMatch(/\d%/u);
+    // Its one open district's chance stands in the list below, so it is not said to have none.
+    expect(says(town, 'Snow day chance')).toContain(
+      'Chance of no school on Tue, Dec 1 where nothing is posted yet: 30%',
+    );
+    expect(says(town, 'Districts')).toContain('30% chance of no school Tue, Dec 1');
+    expect(town).not.toContain('90%');
+  });
+
+  const NORTH = '/districts/ks/northside-2000010/';
+  const COUNTY = '/counties/ks/oak-county/';
+  const shut = (...ids: string[]): Post[] => ids.map((id) => ({ id, status: 0, ago: 30 }));
+  const northside = shut('200001000001', '200001000002');
+  const chanceOf = (files: Map<string, string>, address: string): string =>
+    says(pageAt(files, address), 'Snow day chance');
+
+  it('gives no chance the evening before for a day most of the place is posted closed on', () => {
+    const files = build(TOWN, {
+      at: '2026-12-01T23:30:00Z',
+      chances: { '2000010': 0.9, '2000020': 0.9 },
+      next: { chances: { '2000010': 0.9, '2000020': 0.4 }, posted: northside },
+    });
+    expect(says(pageAt(files, NORTH), 'Latest status')).toContain('Closed Wed, Dec 2: 2 of 2');
+    expect(chanceOf(files, NORTH)).toContain(pagesCopy.chanceDecided);
+    expect(chanceOf(files, COUNTY)).toContain('Wed, Dec 2 where nothing is posted yet: 40%');
+  });
+
+  it('says whose chance a district’s is where some or half of its schools are posted', () => {
+    const files = build(TOWN, {
+      chances: { '2000010': 0.6 },
+      posted: shut('200001000001'),
+    });
+    expect(chanceOf(files, NORTH)).toContain(
+      'Chance of no school on Tue, Dec 1 where nothing is posted yet: 60% · Delayed start',
+    );
+  });
+
+  it('gives no chance for a closed day when the closings file is too old to be shown', () => {
+    const files = build(TOWN, {
+      closingsAt: '2026-12-01T10:20:00Z',
+      chances: { '2000010': 0.9, '2000020': 0.3 },
+      posted: northside,
+    });
+    expect(says(pageAt(files, NORTH), 'Latest status')).toBe(pagesCopy.statusMissing);
+    expect(chanceOf(files, NORTH)).toContain(pagesCopy.chanceDecided);
+    for (const address of [COUNTY, '/schools/ks/']) {
+      expect(chanceOf(files, address), address).toContain('where nothing is posted yet: ');
+      expect(pageAt(files, address), address).not.toContain('90%');
+    }
+  });
+
+  it('keeps a closed day decided where one school’s clock is not known', () => {
+    const files = build(TOWN, {
+      unknown: ['A0000007'],
+      chances: { '2000010': 0.9, '2000020': 0.3 },
+      posted: northside,
+    });
+    expect(chanceOf(files, COUNTY)).toContain('Tue, Dec 1 where nothing is posted yet: 30%');
+  });
+
+  it('gives the next day’s range of every open district, one with a chance for today too', () => {
+    const files = build(TOWN, {
+      chances: { '2000010': 0.9, '2000020': 0.8 },
+      next: { chances: { '2000010': 0.05, '2000020': 0.6 } },
+      posted: [...northside, ...shut('200004000006')],
+    });
+    // Three of the county's five schools are closed today, so it speaks of tomorrow.
+    expect(chanceOf(files, COUNTY)).toContain(
+      'Chance of no school on Wed, Dec 2: from 5% to 60%, by district',
+    );
+  });
+
+  it('speaks for the clock most of its districts are on past a school morning', () => {
+    // 7:40 AM in the east, 6:40 AM in the center.
+    const files = build(TOWN, {
+      at: '2026-12-01T12:40:00Z',
+      clocks: { '2000010': 'America/New_York', '2000020': 'America/New_York' },
+      chances: { '2000010': 0.9, '2000020': 0.8, '2000030': 0.7 },
+      next: { chances: { '2000010': 0.1, '2000020': 0.2, '2000030': 0.35 } },
+    });
+    expect(chanceOf(files, '/schools/ks/')).toContain('Wed, Dec 2: from 10% to 35%, by district');
+  });
+
+  it('says when chances are back past midnight on one of its clocks', () => {
+    const files = build(TOWN, {
+      at: '2026-12-24T05:40:00Z',
+      days: ['2026-12-23', '2026-12-24'],
+      clocks: { '2000010': 'America/New_York' },
+    });
+    expect(chanceOf(files, COUNTY)).toContain('Snow day chances are back Sun, Jan 3');
   });
 
   const block = (over: Partial<Block>): Block => ({
@@ -478,7 +578,9 @@ describe('a place’s status and chance together (src/pages/lines.ts)', () => {
   it('says the wait where some districts are decided and the others wait', () => {
     const wait = 'The chance for Mon, Jan 18 shows up here on Sun, Jan 17.';
     const decided = block({ lines: [pagesCopy.chanceDecided] });
-    expect(placeChance([decided, block({ lines: [wait] })])?.lines).toEqual([wait]);
+    expect(
+      placeChance([decided, block({ lines: [wait], waitsFrom: '2027-01-12' })])?.lines,
+    ).toEqual([wait]);
     expect(placeChance([decided, decided])?.lines).toEqual([pagesCopy.chanceDecided]);
     // A district whose chance cannot be told leaves the place's untold too.
     expect(placeChance([decided, null])).toBeNull();

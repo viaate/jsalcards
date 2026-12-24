@@ -283,7 +283,9 @@ export function closings(
     schema_version: 1,
     generated_at: at,
     directory: stamp,
+    // The pipeline writes no day without a row, and the site reads no file that has one.
     days: Object.keys(days)
+      .filter((day) => (days[day] ?? []).length > 0)
       .sort()
       .map((day) => {
         const rows = [...(days[day] ?? [])].sort((a, b) => a.school - b.school);
