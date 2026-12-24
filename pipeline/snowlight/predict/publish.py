@@ -48,16 +48,19 @@ from datetime import UTC, date, datetime, timedelta
 from enum import StrEnum
 from typing import Final, Protocol
 
+import httpx
 from pydantic import ValidationError
 
 from snowlight.live.publish import LiveHold, holds
 from snowlight.live.publishers import (
     GuardRefusedError,
+    HostRefusedError,
     PublishError,
     WriteGuard,
     guarded_write,
     read_back_until,
 )
+from snowlight.predict import parts as parts_module
 from snowlight.predict.config import ServeSettings
 from snowlight.schemas.directory import DirectoryStamp
 from snowlight.schemas.predictions import PredictionsFile
@@ -450,12 +453,22 @@ def beside(key: str, name: str) -> str:
     return f"{key.rsplit('/', 1)[0]}/{name}"
 
 
-def upload(host: Host, key: str, data: bytes, *, extra: Mapping[str, bytes] | None = None) -> None:
+def upload(
+    host: Host,
+    key: str,
+    data: bytes,
+    *,
+    extra: Mapping[str, bytes] | None = None,
+    parts: Mapping[str, bytes] | None = None,
+) -> bool:
     """Write the file, guarded by the hold (read in the very commit on GitHub), and read it
     back, up to 4 times over about 14 s while the host still gives other bytes
     (:func:`~snowlight.live.publishers.read_back_until`: GitHub's API can answer with the file
     it held before the commit for a second or two). ``extra``: files written in the same commit
     (the night chart's shadow summary, the stamp), never the predictions file itself.
+    ``parts``: the file's parts, in the same commit too. They double what the commit carries, so
+    where the host does not take it (:func:`_too_much`) the file goes up once more with each part
+    gone (:data:`snowlight.predict.parts.GONE`). Gives back whether they went up as given.
 
     Raises:
         DarkError: the hold is set (nothing written), or no read-back gave the bytes sent or a
@@ -463,9 +476,17 @@ def upload(host: Host, key: str, data: bytes, *, extra: Mapping[str, bytes] | No
             read's status and blob, or the read that failed).
         PublishError: the host failed writing (an answer lost after the commit leaves it up).
     """
-    files = {**(extra or {}), key: data}
+    beside_it, cut = dict(extra or {}), dict(parts or {})
+    guard = WriteGuard(hold_key(key), held)
+    whole = True
     try:
-        guarded_write(host, files, WriteGuard(hold_key(key), held))
+        try:
+            guarded_write(host, {**beside_it, **cut, key: data}, guard)
+        except PublishError as error:
+            if not cut or not _too_much(error):
+                raise
+            whole = False
+            guarded_write(host, {**beside_it, **parts_module.gone(cut), key: data}, guard)
     except GuardRefusedError as error:
         raise DarkError(Dark.HELD, hold_key(key)) from error
     try:
@@ -476,6 +497,23 @@ def upload(host: Host, key: str, data: bytes, *, extra: Mapping[str, bytes] | No
         ) from error
     if not back.confirmed:
         raise DarkError(Dark.READ_BACK, f"{key} written, not confirmed ({back.text()})")
+    return whole
+
+
+def _too_much(error: PublishError) -> bool:
+    """Whether a write failed the way one too large for the host does: it refused the request
+    itself (a 413 or 422) or failed on it (a 5xx), or the connection was lost or timed out once
+    it was open. A rate limit, a lost token and a branch that moved are none of these."""
+    if isinstance(error, HostRefusedError):
+        status = error.refusal.status
+        return not error.rate_limited and (
+            status in {httpx.codes.REQUEST_ENTITY_TOO_LARGE, httpx.codes.UNPROCESSABLE_ENTITY}
+            or status >= httpx.codes.INTERNAL_SERVER_ERROR
+        )
+    cause = error.__cause__
+    return isinstance(cause, httpx.TransportError) and not isinstance(
+        cause, httpx.ConnectError | httpx.ConnectTimeout
+    )
 
 
 def stamp_file(data: bytes) -> bytes:

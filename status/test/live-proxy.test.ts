@@ -6,6 +6,7 @@ import { onRequest } from '../page/functions/api/live/v1/[[path]].ts';
 import {
   BROWSER_CACHE_CONTROL,
   LIVE_EDGE_TTL_SECONDS,
+  LIVE_PATHS,
   LIVE_UPSTREAM,
   LIVE_UPSTREAM_TIMEOUT_MS,
   serveLive,
@@ -66,6 +67,10 @@ test('an allowlisted file is read from the live host and passed on with its head
   for (const path of [
     'live/closings.json',
     'predictions/latest.json',
+    'predictions/parts/0.json',
+    'predictions/parts/7.json',
+    'predictions/parts/99.json',
+    'predictions/parts/126.json',
     'predictions/standing/7c4cc6e710a6.json',
     'live/season.json',
     'live/days/2026-01-12.json',
@@ -96,6 +101,17 @@ test('an allowlisted file is read from the live host and passed on with its head
   }
 });
 
+test('the parts of the chances are allowed from 0 to 126, and no other number', () => {
+  const allowed: number[] = [];
+  for (let k = -10; k <= 2000; k += 1) {
+    if (LIVE_PATHS.test(`predictions/parts/${k}.json`)) allowed.push(k);
+  }
+  assert.deepEqual(
+    allowed,
+    Array.from({ length: 127 }, (_, k) => k),
+  );
+});
+
 test('the Pages Function answers with the live host it reads through fetch', async () => {
   const live = host(() => ok());
   globalThis.fetch = live.fetch as typeof fetch;
@@ -120,6 +136,23 @@ test('any other path is a 404 that never reaches the live host', async () => {
     '%2e%2e/secret',
     'live%2fclosings.json',
     'predictions/hold.json',
+    'predictions/parts/',
+    'predictions/parts/127.json',
+    'predictions/parts/130.json',
+    'predictions/parts/200.json',
+    'predictions/parts/1000.json',
+    'predictions/parts/00.json',
+    'predictions/parts/01.json',
+    'predictions/parts/007.json',
+    'predictions/parts/-1.json',
+    'predictions/parts/1.5.json',
+    'predictions/parts/a.json',
+    'predictions/parts/.json',
+    'predictions/parts/index.json',
+    'predictions/parts/7.jsonx',
+    'predictions/parts/7.json/',
+    'predictions/parts/7/x.json',
+    'predictions/parts7.json',
     'predictions/standing/7C4CC6E710A6.json',
     'predictions/standing/7c4cc6e710a.json',
     'v1/live/closings.json',

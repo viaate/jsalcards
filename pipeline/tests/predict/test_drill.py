@@ -49,6 +49,7 @@ from snowlight.predict import (
     inputs,
     ndfd,
     outlook_live,
+    parts,
     serve,
     trial_serve,
 )
@@ -788,6 +789,7 @@ def test_the_host_is_the_drills_and_only_the_public_keys_move(story: Spied) -> N
         "v1/predictions/stamp.json",
         drill.TIMELINE,
         trial_serve.record_key(drill.LATEST),
+        *(f"v1/predictions/{name}" for name in parts.NAMES),  # its parts, in the same commit
     }
     assert len(standing) == 1  # the drill's real model passes the guard
     assert all(re.fullmatch(r"v1/predictions/standing/[0-9a-f]{12}\.json", key) for key in standing)

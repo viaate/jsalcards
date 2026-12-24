@@ -12,7 +12,7 @@ import pytest
 
 from predict import night, world
 from predict.test_publish import MemoryHost, make_pass
-from snowlight.predict import cli, learn
+from snowlight.predict import cli, learn, parts
 from snowlight.predict import outlook as outlook_module
 from snowlight.predict.outlook import OutlookMode
 from snowlight.predict.outlook_live import outlook_mode_of
@@ -51,8 +51,9 @@ def test_off_publishes_the_pass_before_s7f_byte_for_byte() -> None:
 def test_shadow_publishes_as_off_and_keeps_a_private_record(capsys: Any) -> None:
     files, run, host = night.run_night(prepare=night.with_outlook(OutlookMode.SHADOW))
     assert before_alert_out(files) == GOLDEN
-    # Nothing new is published: the file and the stamp every upload puts beside it.
-    assert sorted(host.files) == [night.KEY, "v1/predictions/stamp.json"]
+    # Nothing new is published: the file, and the stamp and the parts every upload puts beside it.
+    beside = {f"v1/predictions/{name}" for name in ("stamp.json", *parts.NAMES)}
+    assert set(host.files) == {night.KEY, *beside}
     out = capsys.readouterr().out
     assert "predict (shadow): outlook record:" in out
     content = learn.content_key(world.directory())
