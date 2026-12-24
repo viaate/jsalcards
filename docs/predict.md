@@ -5197,6 +5197,47 @@ flags, and drops `alert_starts` from the state (the next pass of this code start
 the kept events tell). The contract file `tests/predict/golden/late_alert_predictions.json` is a SYNTHETIC morning
 with two such alerts, for the page's test and the app's (`ios/tools/sync-fixtures.mjs` copies it).
 
+### A watch is out (`why.watch`, Dec 24, 2026)
+
+**A higher start on such days: the test, written before any number (Dec 24, 2026).** The page may
+name the watch out for a day, but the day keeps the chance of a day with no alert. A watch often
+turns into an advisory or a warning, so its days may close more than that says. This is how it will
+be asked. Nothing was worked out for it yet: no share, no raised chance, no score, and no outcome
+was read.
+
+1. **The days.** A school day, from Jan 4, 2027 on, on which a district's day has `why.watch` in the
+   file that stood at the issue: the newest one of the public file history made by 7 AM, or by 4 PM,
+   on the day before, on the district's own clock. The field is the whole record of it: a day whose
+   file does not name a watch (none was out, it had a class, or the file had no room) is no row,
+   whatever the alerts say later.
+2. **What is tried.** The day would start from the larger of two numbers: the chance as served, and
+   the sum, over the classes an advisory or a warning makes, of *the share of past watch days that
+   woke to that class* times *our level for it*. So it is never under what is served. Our level is
+   the chance the same code gives the same district and day with that class in place of none and all
+   else as it was. A day the district has posted as open keeps its chance.
+3. **The shares** come from past alerts only, never from a closing. Of the district school days of
+   the winters through 2025-26 with this kind of watch out and no class, by what was issued at the
+   same moment (7 AM or 4 PM the day before), the share whose class at 5 AM on the day, what the
+   district woke up to ("The 05:00 record", below), is each one. One share for the whole country by
+   kind of watch, issue and class. They are worked out once and written here before any outcome of
+   these days is read.
+4. **The rows that decide.** The fair choice's (docs/competitor.md, "The fair board"), with its own
+   truth: closed, or not (a delay is not). One row a district and issue, each of weight 1, both
+   kinds of watch together. Private schools have no rows, so the answer says nothing of them.
+5. **The floors.** 100 district-days, on 5 storms, with 3 or more closed ones among them. A
+   district-day counts once, whichever issues it has. A storm is a climate region's days with such
+   a row at most one calendar day apart, as on the fair board.
+6. **It passes** if both hold: the 90% range of the Brier change (raised less served), over 2,000
+   draws of whole storms, is wholly below 0; and the mean raised chance is at most 10 points over
+   the share that closed.
+7. **One look**: on the first Monday when the floors are met, over whole weeks through the Sunday
+   before it, or on Apr 1, 2027 if that comes first. Before it only the counts of point 5 are read.
+   With a floor not met on Apr 1 it has not passed, and no score is worked out.
+8. **To be read only, deciding nothing**: the same by kind of watch, by issue, and without the days
+   the forecast's snow or ice had raised already.
+
+Until it passes, a watch moves no chance.
+
 ## The storm drill (predict-next STORM-DRILL)
 
 Before a big storm we play one through the real system, hour by hour, and read the number a
