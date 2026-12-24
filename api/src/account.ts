@@ -23,7 +23,7 @@ import {
   type SavedSchool,
   type UserRow,
 } from './auth';
-import { HttpError, clientIp, json, networkOf, readBody, type Env } from './http';
+import { HttpError, clientIp, clientOf, json, networkOf, readBody, type Env } from './http';
 import { RELEASED_HOLD, holdUsername, legacySalt, usableUsername } from './names';
 import { eraseGoogle, revokeAt } from './google';
 import { eraseNotify } from './notify';
@@ -295,7 +295,7 @@ export async function login(env: Env, request: Request, now: number): Promise<Re
   const key = v.key(body.key);
   if (raw.length === 0 || raw.length > 254 || key === null) throw new HttpError(400, 'bad_login');
   const ip = clientIp(request);
-  const ipBucket = await bucket('login-ip', ip);
+  const ipBucket = await bucket('login-ip', clientOf(ip));
   const isAdmin = raw === adminLogin(env);
   // The login is an email (it has an @), the admin's name, or a username.
   const byEmail = raw.includes('@');

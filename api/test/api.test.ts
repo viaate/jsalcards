@@ -409,6 +409,25 @@ describe('rate limits', () => {
     );
   });
 
+  it('counts every address of one IPv6 /64 as one, and another /64 apart', async () => {
+    const wrong = async (i: number, address: string) =>
+      (
+        await api.call('POST', '/v1/login', {
+          body: { login: `six${i}@example.com`, key: fakeKey('bad') },
+          ip: address,
+        })
+      ).status;
+    const tries = [];
+    for (let i = 0; i < 12; i++)
+      tries.push(await wrong(i, `2001:db8:64:1:${i + 1}:2:3:${(i * 791).toString(16)}`));
+    assert.deepEqual(tries, [...Array<number>(10).fill(401), 429, 429]);
+    assert.equal(await wrong(12, '2001:db8:64:2::1'), 401);
+    // IPv4 addresses beside each other still have a budget each.
+    const beside = [];
+    for (let i = 0; i < 12; i++) beside.push(await wrong(i, `100.64.20.${i + 1}`));
+    assert.deepEqual(beside, Array<number>(12).fill(401));
+  });
+
   it('keeps no address in the clear', async () => {
     const rows = await api.sql('SELECT bucket FROM rate_limits');
     assert.ok(rows.length > 0);

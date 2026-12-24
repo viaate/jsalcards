@@ -250,8 +250,9 @@ and 5 sign ups per hour per address. A username is public, so anyone can use
 up its 10 tries; logging in by email still works then. Each try is counted
 before the password is checked, so tries sent all at once cannot get past the
 limit. The live username check and the login salt lookup are limited per
-address too (120 and 30 per 15 minutes). Accounts are for people 13 and older; the sign up
-form asks.
+address too (120 and 30 per 15 minutes). For logins and these two lookups, all
+the IPv6 addresses that share their first four groups count as one address.
+Accounts are for people 13 and older; the sign up form asks.
 
 The admin name is public, so anyone can use up its 10 tries. When that happens:
 

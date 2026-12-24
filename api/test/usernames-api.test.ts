@@ -504,6 +504,23 @@ describe('the live username check, from one address', () => {
     const r = await api.call('GET', '/v1/usernames/check?name=one_more', { ip: address });
     assert.equal(r.status, 429);
   });
+
+  it('is limited, as the salt request is, over all of one IPv6 /64', async () => {
+    const host = (i: number) => `2001:db8:65:1:${(i + 1).toString(16)}::${i % 7}`;
+    const ask = async (count: number, send: (i: number) => Promise<{ status: number }>) => {
+      const statuses = [];
+      for (let i = 0; i < count; i++) statuses.push((await send(i)).status);
+      return statuses;
+    };
+    const checks = await ask(121, (i) =>
+      api.call('GET', `/v1/usernames/check?name=name_${i}`, { ip: host(i) }),
+    );
+    assert.deepEqual(checks, [...Array<number>(120).fill(200), 429]);
+    const salts = await ask(31, (i) =>
+      api.call('POST', '/v1/login/salt', { body: { login: `x${i}` }, ip: host(i) }),
+    );
+    assert.deepEqual(salts, [...Array<number>(30).fill(200), 429]);
+  });
 });
 
 describe('moderation', () => {
