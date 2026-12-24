@@ -595,6 +595,17 @@ class Memory:
         }
         self.season = {key: digest for key, digest in self.season.items() if key != prefix}
 
+    def doubt_days(self, prefix: str) -> None:
+        """What the day files and the season file under ``prefix`` hold now is not known (a
+        blank failed, and its answer may be lost: the files may be empty): they are to be
+        published again, and a blank asked for again still knows of each day."""
+        self.days = {
+            key: replace(record, token="") if key.startswith(f"{prefix}/") else record
+            for key, record in self.days.items()
+        }
+        self.season = {key: digest for key, digest in self.season.items() if key != prefix}
+        self.last_content = None
+
 
 @dataclass(frozen=True, slots=True)
 class PassReport:
@@ -1447,7 +1458,9 @@ class LivePublisher:
 
         It skips the health check and the spike hold; its ``generated_at`` is newer than the
         file it replaces (a second after it when the clock gives no newer one), and never
-        ahead of the host's clock. What this process showed goes dark in the change log.
+        ahead of the host's clock. What this process showed goes dark in the change log. After
+        a write that failed, which may have landed with its answer lost, every day file goes up
+        again with the next upload (:meth:`Memory.doubt_days`).
         """
         generated_at = _whole(now)
         files: dict[str, bytes] = {}
@@ -1502,6 +1515,9 @@ class LivePublisher:
                     retry_at=refusal.until,
                 )
             LOG.error("blank: %s", error)
+            if mine is not None and f"{mine}/{CLOSINGS}" in files:
+                self.memory.doubt_days(mine)
+                self.memory.save(self.memory_path)
             return PassReport(Exit.ERROR, generated_at, blank=True, note=f"blank: {error}")
         if mine is not None and f"{mine}/{CLOSINGS}" in files:
             self._darken(generated_at, by_hold=by_hold)
