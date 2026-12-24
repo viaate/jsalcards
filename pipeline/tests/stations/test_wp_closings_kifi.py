@@ -7,17 +7,27 @@ speaks of closing, cancelling or delaying school, found by searches of that list
 matches). Each case keeps the post's date, link, title and the opening of its dateline only
 (the article's text is not kept); the expected verdicts are the ones the titles call for:
 47 of the station's own closings articles (27 storm-day lists, 20 stories of one closing),
-and the wire's stories and the stories about closings that announce none.
+and the wire's stories and the stories about closings that announce none. Four posts of
+December 2026 (read 2026-12-24) are added to them, among them the first two titles of a new
+kind of list, whose schools stand in it with no status.
+
+The articles further down are MADE UP in the form of those two and of the story of a whole
+district's closing: their sentences are the newsroom's kind, their schools, taken from the
+titles and the 2024 fixture, closed on none of these days.
 """
 
 import json
-from datetime import UTC, date, datetime
+from collections.abc import Sequence
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import pytest
 
+from snowlight.live.resolve import f5_reader
+from snowlight.replays.rows import detail_of, reader_text
 from snowlight.sources.stations import fetch, wp_closings
-from snowlight.sources.stations.model import ListingState, stale_before
+from snowlight.sources.stations.model import ListingState, ParsedRow, stale_before
 from snowlight.sources.stations.seasons import ClosureEvent, ClosureSeasons
 
 # (published day, link, title, dateline opening, a closings article, a list article)
@@ -486,6 +496,38 @@ CASES: list[tuple[str, str, str, str, bool, bool]] = [
         True,
         False,
     ),
+    (
+        "2026-12-15",
+        "https://localnews8.com/alerts/2026/12/15/madison-school-district-closes-all-schools-tuesday-due-to-icy-roads/",
+        "Multiple Schools Close Tuesday Due to Icy Roads",
+        "EASTERN IDAHO —",
+        True,
+        True,
+    ),
+    (
+        "2026-12-16",
+        "https://localnews8.com/alerts/2026/12/15/emergency-school-closures-at-district-93/",
+        "Emergency school closures at District 93",
+        "IDAHO FALLS, Idaho (KIFI)–",
+        True,
+        False,
+    ),
+    (
+        "2026-12-16",
+        "https://localnews8.com/alerts/2026/12/16/more-school-closures-announced-across-eastern-idaho/",
+        "More school closures announced across Eastern Idaho",
+        "EASTERN IDAHO —",
+        True,
+        True,
+    ),
+    (
+        "2026-12-21",
+        "https://localnews8.com/news/local-news/2026/12/21/teton-weighs-school-closures-teacher-cuts-after-accounting-errors/",
+        "Teton weighs school closures, teacher cuts after accounting errors",
+        "DRIGGS (IdahoEdNews.org) –",
+        False,
+        False,
+    ),
 ]
 
 
@@ -513,10 +555,10 @@ def test_every_real_kifi_post_is_read_as_its_title_calls_for(
 
 def test_the_recall_covers_every_kind_of_closings_title() -> None:
     closings = [case for case in CASES if case[4]]
-    assert len(closings) == 47
-    assert sum(1 for case in closings if case[5]) == 27
+    assert len(closings) == 47 + 3
+    assert sum(1 for case in closings if case[5]) == 27 + 2
     newest = max(case[0] for case in closings)
-    assert newest == "2026-10-07"
+    assert newest == "2026-12-16"
 
 
 def test_a_wire_story_under_the_stations_own_news_path_is_not_its_list() -> None:
@@ -589,3 +631,350 @@ def test_a_newsroom_with_a_closings_article_since_the_winter_began_is_in_use() -
     read_at = datetime(2026, 10, 13, 16, 0, tzinfo=UTC)
     newest = datetime(2026, 10, 7, 10, 55, tzinfo=UTC)
     assert fetch.old_write(None, newest, stale_before(read_at)) is None
+
+
+# Schools named with no status, under a sentence that says it for all of them -------------
+
+ICY = "Multiple Schools Close Tuesday Due to Icy Roads"
+MORE = "More school closures announced across Eastern Idaho"
+OLD = "School closures and delays for Tuesday, December 15"
+DISTRICT = "Emergency school closures at District 93"
+AS_OF = "As of Tuesday morning, these school districts have announced closures:"
+NAMES = (
+    "Firth School District 59",
+    "Madison School District 321",
+    "Sugar Salem School District #322",
+)
+TUESDAY, WEDNESDAY, THURSDAY = date(2026, 12, 15), date(2026, 12, 16), date(2026, 12, 17)
+LABEL = {
+    TUESDAY: "Tuesday, December 15, 2026",
+    WEDNESDAY: "Wednesday, December 16, 2026",
+    THURSDAY: "Thursday, December 17, 2026",
+}
+BOISE = ZoneInfo("America/Boise")
+READER = f5_reader()
+
+
+def _p(text: str) -> str:
+    return f'<p class="wp-block-paragraph">{text}</p>'
+
+
+def _ul(names: Sequence[str]) -> str:
+    items = "\n\n\n\n".join(f"<li>{name}</li>" for name in names)
+    return f'<ul class="wp-block-list">\n{items}\n</ul>'
+
+
+def _article(
+    title: str, *parts: str, at: str = "2026-12-15 06:09", changed: str | None = None
+) -> dict[str, Any]:
+    """A MADE UP post, with the local times it was published and last changed."""
+    first, last = (
+        datetime.fromisoformat(text).replace(tzinfo=BOISE).astimezone(UTC)
+        for text in (at, changed or at)
+    )
+    return {
+        "id": 1,
+        "date_gmt": f"{first:%Y-%m-%dT%H:%M:%S}",
+        "modified_gmt": f"{last:%Y-%m-%dT%H:%M:%S}",
+        "link": "https://localnews8.com/alerts/2026/12/15/synthetic/",
+        "title": {"rendered": title},
+        "content": {"rendered": "\n" + "\n\n\n\n".join(parts) + "\n"},
+    }
+
+
+def _read(*posts: dict[str, Any]) -> tuple[ParsedRow, ...]:
+    return wp_closings.parse(json.dumps(posts).encode()).rows
+
+
+def _days(row: ParsedRow, read_at: str) -> dict[date, str]:
+    """What the status reader makes of a row first seen at a local time: each day's status."""
+    text = reader_text(row.status, detail_of(row.name, row.status, row.extra))
+    moment = datetime.fromisoformat(read_at).replace(tzinfo=BOISE)
+    parsed = READER(text, posted_at=moment, tz="America/Boise")
+    return {day: str(entry.kind) for entry in parsed.schedule for day in entry.dates}
+
+
+def _closed_for(rows: Sequence[ParsedRow], day: date, names: Sequence[str] = NAMES) -> None:
+    """``rows`` are ``names``, each closed on ``day`` and no other, whenever it is read."""
+    assert [row.name for row in rows] == list(names)
+    for row in rows:
+        assert (row.status, row.extra["day_label"]) == ("Closed", LABEL[day])
+        midnight = datetime.combine(day, datetime.min.time())
+        for hours in (-14, -4, 6, 12, 20, 30, 54):  # the evening before to two mornings after
+            when = f"{midnight + timedelta(hours=hours):%Y-%m-%d %H:%M}"
+            assert _days(row, when) == {day: "closed"}, when
+
+
+ICY_ARTICLE = (
+    _p(
+        "<strong>EASTERN IDAHO</strong> &#8212; Ice on the roads keeps schools shut on Tuesday, "
+        "December 15, in many districts."
+    ),
+    _p(AS_OF),
+    _ul(NAMES),
+    _p("Holy Rosary Catholic School is closed on Tuesday, too."),
+    _p(
+        "Aberdeen School District 58 and Hope Lutheran School have both announced a "
+        "<strong>two-hour late start</strong>."
+    ),
+    _p("Classes should be back to normal on Wednesday, December 16."),
+    _p("This list may change as more closures and delays come in."),
+)
+MORE_LEAD = "Many other districts have also announced closures Wednesday, including:"
+MORE_ARTICLE = (
+    _p("<strong>EASTERN IDAHO</strong> &#8212; The snow has shut more schools for Wednesday."),
+    _p("No school in Blackfoot School District 55 opens today."),
+    _p("Games after 3 p.m. are still on."),
+    _p(MORE_LEAD),
+    _ul(NAMES),
+    _p("Parents can ask their own school about a change of schedule."),
+)
+
+
+def test_the_names_under_a_sentence_of_closures_are_closed_on_the_day_it_names() -> None:
+    rows = _read(_article(ICY, *ICY_ARTICLE))
+    _closed_for(rows, TUESDAY)
+    assert {row.updated_text for row in rows} == {"2026-12-15T13:09:00Z"}
+    assert {row.extra["updated_scope"] for row in rows} == {"page"}
+    assert rows[0].extra["title"] == ICY
+    assert rows[0].extra["lead"] == AS_OF
+    assert "note" not in rows[0].extra
+
+
+def test_further_closures_are_for_the_day_their_own_sentence_names() -> None:
+    _closed_for(_read(_article(MORE, *MORE_ARTICLE, at="2026-12-16 04:30")), WEDNESDAY)
+    # Posted the evening before, it names the same day; the day it was posted is not it.
+    _closed_for(_read(_article(MORE, *MORE_ARTICLE, at="2026-12-15 20:30")), WEDNESDAY)
+    # A Sunday evening's article names Monday, and so does a Friday's.
+    monday = (_p("The following schools will be closed Monday, Dec. 14:"), _ul(NAMES))
+    for posted in ("2026-12-13 19:00", "2026-12-11 15:00"):
+        rows = _read(_article(MORE, *monday, at=posted))
+        assert [row.extra["day_label"] for row in rows] == ["Monday, December 14, 2026"] * 3
+
+
+@pytest.mark.parametrize(
+    "lead",
+    [
+        "The following schools and districts are closed Tuesday, December 15:",
+        "IDAHO FALLS, Idaho (KIFI) - The following schools are closed Tuesday, Dec. 15, 2026:",
+        "These districts will be closed on Tuesday due to icy roads and winter weather:",
+        "Many other schools across Eastern Idaho have now announced school closures for Tuesday:",
+        "The following area school districts are closing all schools Tuesday:",
+        "As of early Tuesday morning, several districts in the region are closed Tuesday, including:",
+    ],
+)
+def test_the_known_sentences_close_the_names_under_them(lead: str) -> None:
+    for title in (ICY, MORE):
+        _closed_for(_read(_article(title, _p(lead), _ul(NAMES))), TUESDAY)
+
+
+@pytest.mark.parametrize(
+    "lead",
+    [
+        # Another status, alone or beside the closures.
+        "The following districts are closed or delayed Tuesday:",
+        "The following districts have announced closures and late starts Tuesday:",
+        "The following districts have announced a two-hour late start Tuesday:",
+        "The following districts have announced delays Tuesday:",
+        "The following districts are closed Tuesday and will learn remotely:",
+        "The following districts will release early Tuesday:",
+        "The following districts are open Tuesday:",
+        "The following districts are not closed Tuesday:",
+        "The following districts are no longer closed Tuesday:",
+        "The following districts will be closed Tuesday, unless noted:",
+        "The following districts were closed Tuesday but have reopened:",
+        # Not every school of each name, or not surely.
+        "Some schools in the following districts are closed Tuesday:",
+        "Several schools in the following districts are closed Tuesday:",
+        "The following districts may be closed Tuesday:",
+        "The following districts are considering closures Tuesday:",
+        "The following districts have canceled activities Tuesday:",
+        # No closing of a day.
+        "The board voted to close the following schools Tuesday:",
+        "The following schools have announced closures at the end of the year:",
+        "The following schools will be permanently closed Tuesday:",
+        "The following roads are closed Tuesday:",
+        # No day, or more than one.
+        "The following districts have announced closures:",
+        "The following districts have announced closures today:",
+        "The following districts are closed until Wednesday:",
+        "The following districts are closed Tuesday and Wednesday:",
+        "As of Tuesday evening, the following districts have announced closures for Wednesday:",
+        "The following districts are closed Tuesday through Thursday:",
+        # A date its own weekday is not, a day gone by, and one too far ahead.
+        "The following districts are closed Tuesday, December 16:",
+        "The following districts are closed Tuesday, December 15, 2025:",
+        "The following districts have announced closures Monday:",
+        "The following districts have announced closures Friday:",
+        # Not a sentence leading into the list.
+        "Closures Tuesday:",
+        "The following districts have announced closures Tuesday",
+        "The following districts have announced closures Tuesday. Check with your school:",
+    ],
+)
+def test_any_other_sentence_over_a_list_closes_nothing(lead: str) -> None:
+    assert _read(_article(MORE, _p(lead), _ul(NAMES))) == ()
+    # Under an older title the names stand as they were typed, with no status.
+    rows = _read(_article("School closures and delays", _p(lead), _ul(NAMES)))
+    assert [(row.name, row.status) for row in rows] == [(name, "") for name in NAMES]
+    for row in rows:
+        assert _days(row, "2026-12-15 06:15") == {}
+
+
+def test_the_day_of_writing_alone_is_not_the_day_of_the_closures() -> None:
+    article = (_p(AS_OF), _ul(NAMES))
+    _closed_for(_read(_article(ICY, *article)), TUESDAY)
+    assert _read(_article("Multiple Schools Close Due to Icy Roads", *article)) == ()
+    # Written in the evening, it may well be about the next day, whatever day the title names.
+    evening = _p("As of Tuesday evening, the following districts have announced closures:")
+    for title in ("Multiple Schools Close Wednesday", "Multiple Schools Close After Tuesday Storm"):
+        assert _read(_article(title, evening, _ul(NAMES), at="2026-12-15 19:00")) == ()
+
+
+def test_a_day_the_title_or_the_text_gainsays_closes_nothing() -> None:
+    lead = _p("The following districts have announced closures Wednesday:")
+    assert _read(_article(ICY, lead, _ul(NAMES), at="2026-12-15 20:00")) == ()
+    dated = _p("Several districts are closing Tuesday, December 22, because of icy roads.")
+    assert _read(_article(ICY, dated, _p(AS_OF), _ul(NAMES))) == ()
+
+
+def test_only_a_list_right_under_its_own_sentence_is_read() -> None:
+    lead = _p("The following districts have announced closures Tuesday:")
+    delays = _p("The following districts have announced a two-hour late start Tuesday:")
+    late = _ul(["Aberdeen School District 58"])
+    rows = _read(_article(ICY, lead, _ul(NAMES), delays, late))
+    _closed_for(rows, TUESDAY)
+    _closed_for(_read(_article(ICY, delays, late, lead, _ul(NAMES))), TUESDAY)
+    for between in (_p("Drivers are urged to slow down."), "<h3>Two-hour late start</h3>", "Late:"):
+        assert _read(_article(ICY, lead, between, _ul(NAMES))) == ()
+    assert _read(_article(ICY, _ul(NAMES), lead)) == ()
+    # A quote's list, a table and a paragraph of names are no list of the newsroom's.
+    quote = f"<blockquote>{lead}{_ul(NAMES)}</blockquote>"
+    table = "<table><tr><td>Firth School District 59</td><td></td></tr></table>"
+    for other in (quote, table, _p("<br>".join(NAMES))):
+        assert _read(_article(ICY, lead, other)) == ()
+
+
+def test_only_a_bare_name_in_the_list_is_closed_by_the_sentence() -> None:
+    lead = _p("The following districts have announced closures Tuesday:")
+    items = [
+        NAMES[0],
+        "Aberdeen School District 58 - two-hour late start",
+        "Hope Lutheran School (two-hour delay)",
+        "Ririe School District: open",
+        "Blackfoot School District 55, elementary schools only",
+        "Teton School District 401 Wednesday",
+        "Holy Rosary Catholic School until 10:30",
+        "White Pine Charter School activities",
+        '<a href="https://localnews8.com/news/x/">Bonneville School District 93</a>',
+        "Snake River Montessori School<ul><li>two-hour delay</li></ul>",
+        "North Fremont Junior and High School<br>late start",
+        "",
+        f"{NAMES[1]} - closed",
+        NAMES[2],
+        NAMES[0],
+    ]
+    _closed_for(_read(_article(ICY, lead, _ul(items))), TUESDAY)
+
+
+def test_a_name_the_article_says_something_else_of_is_left_out() -> None:
+    lead = _p("The following districts have announced closures Tuesday:")
+    late = _p(f"UPDATE: {NAMES[0]} will now start two hours late.")
+    _closed_for(_read(_article(ICY, lead, _ul(NAMES), late)), TUESDAY, NAMES[1:])
+    _closed_for(_read(_article(ICY, late, lead, _ul(NAMES))), TUESDAY, NAMES[1:])
+    # Standing in both of an article's lists, it is in neither.
+    for over in (
+        _p("The following districts have announced a two-hour late start Tuesday:"),
+        '<h3 class="wp-block-heading">Two-hour delays</h3>',
+    ):
+        delayed = _ul([NAMES[0], "Aberdeen School District 58"])
+        rows = _read(_article(ICY, lead, _ul(NAMES), over, delayed))
+        _closed_for(rows, TUESDAY, NAMES[1:])
+
+
+def test_an_edited_article_is_for_the_day_it_names_then() -> None:
+    before = _read(_article(ICY, _p(AS_OF), _ul(NAMES[:1])))
+    _closed_for(before, TUESDAY, NAMES[:1])
+    # Two hours later: more names, the first one's row the same but for the page's time.
+    after = _read(_article(ICY, *ICY_ARTICLE, changed="2026-12-15 08:50"))
+    _closed_for(after, TUESDAY)
+    assert after[0].extra["day_label"] == before[0].extra["day_label"]
+    assert after[0].updated_text == "2026-12-15T15:50:00Z"
+    # Changed the next morning and still about Tuesday, it says nothing of Wednesday.
+    _closed_for(_read(_article(ICY, *ICY_ARTICLE, changed="2026-12-16 06:00")), TUESDAY)
+    # Rewritten the next evening for Thursday, it is for Thursday.
+    lead = _p("The following districts have announced closures Thursday:")
+    thursday = "Multiple Schools Close Thursday Due to Icy Roads"
+    rewritten = _article(thursday, lead, _ul(NAMES), changed="2026-12-16 17:00")
+    _closed_for(_read(rewritten), THURSDAY)
+    # A change more than a day and a half on does not make its day this week's.
+    late = _read(_article(ICY, *ICY_ARTICLE, changed="2026-12-22 06:00"))
+    _closed_for(late, TUESDAY)
+    assert {row.updated_text for row in late} == {"2026-12-15T13:09:00Z"}
+
+
+def test_an_older_title_gives_the_names_its_sentence_closes_the_sentences_day() -> None:
+    lead = _p("The following schools and districts are closed Tuesday, December 15:")
+    late = "Teton County School District 1 - 2 hour late start"
+    rows = _read(_article(OLD, lead, _ul([f"{NAMES[0]} - closed", *NAMES[1:], late])))
+    _closed_for(rows[:3], TUESDAY)
+    assert (rows[3].name, rows[3].status) == ("Teton County School District 1", "2 hour late start")
+    assert "day_label" not in rows[3].extra
+
+
+@pytest.mark.parametrize(
+    "title",
+    [
+        "Teton weighs school closures, teacher cuts after accounting errors",
+        "Multiple schools close for good as enrollment drops",
+        "Several schools close permanently in Eastern Idaho",
+        "More school closures announced in budget plan",
+        "Several schools close after board votes to merge",
+    ],
+)
+def test_a_title_of_closures_for_good_is_not_read_under_the_stations_own_credit(title: str) -> None:
+    post = _article(title, *ICY_ARTICLE)
+    assert not wp_closings.closings_article(post)
+    assert _read(post) == ()
+
+
+def test_a_whole_districts_closing_is_its_opening_sentences() -> None:
+    opening = (
+        "IDAHO FALLS, Idaho (KIFI)&#8211; Following a night of heavy snow, all "
+        "Blackfoot School District 55 schools will be closed tomorrow, Wednesday Dec. 16."
+    )
+    more = _p("The district had kept its schools open on Tuesday.")
+    rows = _read(_article(DISTRICT, _p(opening), more, at="2026-12-15 20:32"))
+    _closed_for(rows, WEDNESDAY, ["Blackfoot School District 55"])
+    # Changed the next morning, it is still for the date it gives.
+    rows = _read(
+        _article(DISTRICT, _p(opening), more, at="2026-12-15 20:32", changed="2026-12-16 07:00")
+    )
+    _closed_for(rows, WEDNESDAY, ["Blackfoot School District 55"])
+
+
+@pytest.mark.parametrize(
+    "opening",
+    [
+        "All Blackfoot School District 55 schools will be closed tomorrow.",
+        "All Blackfoot School District 55 schools will be closed Wednesday.",
+        "All Blackfoot School District 55 schools will be closed Wednesday, Dec. 17.",
+        "All Blackfoot School District 55 schools will be closed Thursday, Dec. 24.",
+        "All Blackfoot School District 55 schools will be closed Wednesday Dec. 16 if it snows.",
+        "All Blackfoot School District 55 elementary schools will be closed Wednesday Dec. 16.",
+        "All Blackfoot School District 55 schools will be delayed Wednesday Dec. 16.",
+        "Not all Blackfoot School District 55 schools will be closed Wednesday Dec. 16.",
+        "The board will decide if all Firth School District 59 schools will be closed Wednesday Dec. 16.",
+        "All schools will be closed Wednesday Dec. 16.",
+    ],
+)
+def test_any_other_opening_of_a_districts_story_closes_nothing(opening: str) -> None:
+    (row,) = _read(_article(DISTRICT, _p(opening), at="2026-12-15 20:32"))
+    assert row.name == DISTRICT  # the story's own row, as before: a headline names no district
+    assert "day_label" not in row.extra
+
+
+def test_a_site_whose_clock_is_not_known_names_no_day() -> None:
+    post = _article(ICY, *ICY_ARTICLE)
+    post["link"] = "https://example.invalid/alerts/2026/12/15/synthetic/"
+    assert _read(post) == ()

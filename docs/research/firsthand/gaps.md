@@ -398,6 +398,42 @@ needs no code, only an entry with WKBN's four counties, once the file answers ou
 2026-12-24) forbid any use that "Involves a web crawler, robot, spider, or other automated method to retrieve, data
 mine, scrape or otherwise gather information or Content available through the Service".
 
+## KIFI's closings articles in a new form (2026-12-24)
+
+KIFI's articles (`npg-articles-kifi`) are the one source we read for the whole Idaho Falls - Pocatello market; the
+others there are single districts' own pages. The three articles it wrote for the ice of 2026-12-15 and 16 lit nothing:
+their titles were not known, or were read as a headline, and the names in their lists stand with no status beside them.
+Read by the pipeline's own client on 2026-12-24 at 22:34:47 UTC (200, 307,456 bytes):
+
+| Article | What says who is closed, and when | Rows before | Rows now |
+|---|---|---|---|
+| "Multiple Schools Close Tuesday Due to Icy Roads" | a sentence that districts have announced closures as of that morning, then a list of names; the title names the day | 0 | 6 |
+| "Emergency school closures at District 93" | its opening sentence: all schools of one named district, on a weekday with its date | 1, its headline | 1, the district |
+| "More school closures announced across Eastern Idaho" | a sentence that more schools have announced closures on a weekday, then a list of names | 1, its headline | 10 |
+
+Each row is for the day its article names. A name with no status is read as closed only when the sentence that leads
+straight into its list is one the reader knows word for word, announces closures and nothing else, and names one day; the
+row carries that date in full, so it lights no other day however late it is read. The rule and its limits are in the
+adapter (`wp_closings`, "Names under a sentence"); made-up articles of each form, and of the forms that must light
+nothing, are in `tests/stations/test_wp_closings_kifi.py`, and `tests/live/test_closings_articles.py` follows some to the
+map.
+
+What of KIFI's articles still lights nothing:
+
+- **Prose.** One more school closed and two on a two-hour late start stand in sentences below the first list, and are
+  left out.
+- **Names the matcher does not place.** Of the 17 names in the three articles it places 10 (on an NCES 2024-25 directory
+  without towns, so the live count may differ by a few). Two of the other seven are whole districts, written with
+  "County" where NCES has none or where another state's county shares the name. `config/aliases.yaml` is where such names
+  are pinned; an entry there moves `derived_version`.
+- **The older lists, with a status on each row under one sentence for both** ("The following schools and districts are
+  closed or delayed Wednesday, March 6:"). The live reader reads each row together with that sentence, cannot tell which
+  of the two it says, and holds it: none of the 19 rows of 2024-03-06 would light. Rows that say "closed" under a
+  sentence of closures alone do light since this day.
+- **Stories of a single closing** ("Taylorview Middle School closed Thursday ..."). Each is one row named by its
+  headline, and the matcher places none of the 20 headlines. "Teton Elementary Closed Monday Due to Power Outage"
+  (2026-12-21) is not even read, for want of the word "school" in its title.
+
 ## Critics' second round (s4, 2026-10-13 evening)
 
 The second critic panel found the gate still failing (Wyoming short), and three faults in what it counted. Each is
@@ -579,7 +615,8 @@ another outlet is not: the AP's story of UK school closures of 2024-11-19, carri
 not read), keeps an article's rows while stamped within 36 hours, and takes the newest closings article's publication
 as the list's own time, judged by the closure-season rule like any list's (2026-10-07 on 2026-10-13: in use). The poller
 reads all 47 of KIFI's own closings articles of 2022-10 to 2026-10 as closings and none of the wire's or the stories
-about closings that announce none (`tests/stations/test_wp_closings_kifi.py`). In the winter of 2025-26 KIFI wrote no
+about closings that announce none (`tests/stations/test_wp_closings_kifi.py`); which of them can light a school is
+under "KIFI's closings articles in a new form (2026-12-24)", above. In the winter of 2025-26 KIFI wrote no
 weather list, but it still wrote weather closings as stories: "SCHOOL CLOSURE" (2026-04-27, "Butte County Joint School
 District is closed today due to snow and inclement weather"), beside an illness closing ("Classes Canceled: Rising
 illnesses and absences force multi-day closure for Ririe School District", 2026-01-28); the list's current time is set

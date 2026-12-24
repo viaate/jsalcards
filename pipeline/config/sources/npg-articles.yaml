@@ -109,7 +109,12 @@ stations:
     by-hand reads of these articles (a scratch fetcher, 2026-10-13, 74 requests to localnews8.com and
     lcsd2.org) sent the project''s User-Agent with each page, but read each host''s robots.txt under Python''s
     default (''Python-urllib/3.12''); the verdict recorded below is the pipeline''s own read, with the
-    project''s User-Agent.'
+    project''s User-Agent. Read again by the pipeline''s own client on 2026-12-24T22:34:47Z (HTTP 200,
+    307,456 bytes, 50 posts back to 2026-12-04): three closings articles for icy roads, of 2026-12-15
+    and 16, in a new form. The closed schools and districts are named with no status beside them, under
+    a sentence that says it for all of them (''Multiple Schools Close Tuesday Due to Icy Roads'', ''More
+    school closures announced across Eastern Idaho''), and one whole district''s closing is told in one
+    sentence (''Emergency school closures at District 93''). wp_closings reads both forms since that day.'
   list_files: []
   page_check: null
   robots:
