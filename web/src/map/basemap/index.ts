@@ -373,10 +373,11 @@ const NOT_CHECKED = { validate: false } as const;
  */
 export const LINK_REVEAL_MS = 4000;
 /**
- * The same for a map made at a link's school (BasemapOptions open): as long as a map on screen
- * waits before it cuts to one (FLIGHT_HOLD_MS).
+ * How long after a link's map shows what waits for it (app/opening.ts near) still waits for the
+ * last of its street tiles, in milliseconds: about what they take on a slow phone. Tiles that are
+ * slower, or never come, hold back no school's light.
  */
-const OPEN_REVEAL_MS = FLIGHT_HOLD_MS;
+const NEAR_TILES_MS = 3000;
 /** Waits between the tries for the bundled lines a link's map left for later, in milliseconds. */
 const LINES_BACKOFF = [1000, 2000, 4000, 8000, 15_000] as const;
 /** How long one of those tries may take. */
@@ -991,6 +992,8 @@ export async function createBasemap({
   const ready = new Promise<void>((resolve) => {
     markReady = resolve;
   });
+  /** What waits for the map around a link's place waits no longer than this for its tiles. */
+  let nearTimer: number | undefined;
   const goLive = (): void => {
     if (live) return;
     live = true;
@@ -1001,7 +1004,10 @@ export async function createBasemap({
     // On screen, someone may zoom out: the lines drawn there are on their way from now.
     if (linesLater) void readLines();
     // At rest already, the map says so again (whenNear): it draws no more by itself.
-    if (opening !== undefined) map.triggerRepaint();
+    if (opening !== undefined) {
+      map.triggerRepaint();
+      nearTimer = window.setTimeout(arrive, NEAR_TILES_MS);
+    }
     void afterNextFrame().then(markReady);
   };
   /** Shows the canvas once the GPU has drawn what it was given, so no half-drawn frame shows. */
@@ -1029,7 +1035,7 @@ export async function createBasemap({
   // The still shows the whole country: a map opening anywhere else is shown in time, as a link's.
   const revealTimer = opensNational
     ? undefined
-    : window.setTimeout(goLive, open === null ? LINK_REVEAL_MS : OPEN_REVEAL_MS);
+    : window.setTimeout(goLive, LINK_REVEAL_MS);
 
   /**
    * Leaves out these national city and state names, and brings back any other
@@ -1545,14 +1551,17 @@ export async function createBasemap({
       ? sourceIn(BASEMAP_IDS.usSource) && sourceIn(BASEMAP_IDS.usCitySource)
       : coarsestStreetTiles() !== null;
   // A map opening off the national view shows as soon as it has every layer and has drawn its
-  // view, all of it on screen: every other tile (a school's, a name's) can come after.
+  // view, all of it on screen: every other tile (a school's, a name's) can come after. Tiles that
+  // failed are not waited for, and draw no frame.
   if (!opensNational) {
     const revealWhenDrawn = (): void => {
-      if (live || pendingLayers.length > 0 || !viewDrawn()) return;
+      if (live || pendingLayers.length > 0 || !(viewDrawn() || streetTilesFailed())) return;
       map.off('render', revealWhenDrawn);
+      map.off('error', revealWhenDrawn);
       goLiveWhenDrawn();
     };
     map.on('render', revealWhenDrawn);
+    map.on('error', revealWhenDrawn);
   }
   /**
    * Cuts to `view`: the frame the map shows now stays on screen, still, until
@@ -2140,6 +2149,18 @@ export async function createBasemap({
   map.on('zoomend', onZoomEnd);
   // A wheel or trackpad zoom often starts without an event on movestart; its wheel event says who moved it.
   map.on('wheel', onUserMove);
+  // Off the country the still stands in for a map that takes no pointer yet: a hand on it shows
+  // the map at once, whatever it has, and the same press or the next turn of the wheel moves it.
+  if (!opensNational) {
+    const onStill = (): void => {
+      if (live) return;
+      needAllLayers();
+      goLive();
+    };
+    for (const event of ['pointerdown', 'wheel'] as const) {
+      container.addEventListener(event, onStill, { once: true, capture: true, passive: true });
+    }
+  }
   map.on('resize', onResize);
   // Someone pressing on a school is on their way to it: what its streets need comes meanwhile.
   // A lit school's light, drawn by the glow, is pressed on through its taps (map/school-taps.ts).
@@ -2249,6 +2270,7 @@ export async function createBasemap({
       // A flight on its way goes no further.
       cancelFlight();
       window.clearTimeout(revealTimer);
+      window.clearTimeout(nearTimer);
       window.clearTimeout(stateNamesTimer);
       firstShown.cancel();
       stopHealing();

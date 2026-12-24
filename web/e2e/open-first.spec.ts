@@ -398,6 +398,72 @@ test('street tiles that never come keep neither the map nor the rest back for go
   await context.close();
 });
 
+/** The map is made, and has been given its layers: from here its street tiles are all it waits for. */
+const mapMade = (page: Page): Promise<unknown> =>
+  page.waitForFunction(() => window.snowlightMap?.getZoom() !== undefined, null, WAIT);
+
+test('street tiles that fail do not hold the map back: it shows what it has at once', async ({
+  browser,
+}) => {
+  const { context, page, asked } = await visit(browser, `?school=${ALPHA.id}`, null, {
+    script: () => undefined,
+  });
+  await context.route(`${TILES}**`, (route) => route.abort());
+  await page.reload({ waitUntil: 'commit' });
+  asked.length = 0;
+  await mapMade(page);
+  // Well before the longest it waits for tiles still on their way (LINK_REVEAL_MS).
+  await expect(page.locator('.map.is-live')).toBeVisible({ timeout: 3000 });
+  await expect.poll(() => count(asked, /data\/schools\/points/), { timeout: 4500 }).toBe(1);
+  await context.close();
+});
+
+test('street tiles that are slow hold the lights back a few seconds, not for as long as they take', async ({
+  browser,
+}) => {
+  const { context, page, asked } = await visit(browser, `?school=${ALPHA.id}`, /\.pbf$/);
+  await mapMade(page);
+  await expect(page.locator('.map.is-live')).toBeVisible({ timeout: 6000 });
+  await expect.poll(() => count(asked, /data\/schools\/points/), { timeout: 4500 }).toBe(1);
+  await context.close();
+});
+
+test('a drag or a wheel on the still country moves the map, before its tiles are in', async ({
+  browser,
+}) => {
+  for (const how of ['drag', 'wheel'] as const) {
+    const { context, page } = await visit(browser, `?school=${ALPHA.id}`, /\.pbf$/, {
+      viewport: { width: 1200, height: 800 },
+      isMobile: false,
+      hasTouch: false,
+    });
+    await mapMade(page);
+    await expect
+      .poll(() => page.evaluate(() => window.snowlightMap?.getZoom() ?? 0))
+      .toBeGreaterThan(8);
+    const view = (): Promise<string> =>
+      page.evaluate(() => {
+        const at = window.snowlightMap?.getCenter();
+        return `${String(at?.lng)} ${String(at?.lat)} ${String(window.snowlightMap?.getZoom())}`;
+      });
+    const before = await view();
+    expect(await page.locator('.map.is-live').count()).toBe(0);
+    await page.mouse.move(800, 400);
+    if (how === 'drag') {
+      await page.mouse.down();
+      await page.mouse.move(700, 340, { steps: 5 });
+      await page.mouse.up();
+    } else {
+      await page.mouse.wheel(0, 300);
+      await page.waitForTimeout(100);
+      await page.mouse.wheel(0, 300);
+    }
+    await expect(page.locator('.map.is-live')).toBeVisible({ timeout: 1000 });
+    await expect.poll(view, { timeout: 1500 }).not.toBe(before);
+    await context.close();
+  }
+});
+
 test('a phone without WebGL opens the panel, and says the day', async ({ browser }) => {
   const { context, page, asked } = await visit(browser, `?school=${ALPHA.id}`, null, {
     script: () => {

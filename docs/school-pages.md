@@ -178,7 +178,9 @@ for the map's code, the directory and the whole chances file. It now opens in th
    (`web/src/app/near-tiles.ts` asks for its street tiles as the last of the map's code comes);
    else it starts on the country and goes there, as before.
 3. **Everything else.** The country's borders come as soon as the map shows. The rest comes once
-   it is drawn, someone moves it or closes the panel, or 12 seconds after the answer at most: the
+   it is drawn, 3 seconds after it shows at most (it shows 4 seconds after it is made at most,
+   sooner where its street tiles fail or someone puts a hand on it), once someone moves it or
+   closes the panel, or 12 seconds after the answer and the map's code at most: the
    whole chances file, the directory, the other schools' lights, accounts, Flights, the service
    worker (`web/src/app/opening.ts`).
 
