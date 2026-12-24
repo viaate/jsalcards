@@ -517,6 +517,18 @@ starts no run here (GitHub does not chain those); the schedule covers it. Each r
    winning (live)" below), and `v1/competitor/leadtime.json` when it changed (a day counted, or one
    more run that counted none: "How early (live)" below).
 
+   **The scoreboard's `levels` key** (`levels_check.py`, since Dec 24, 2026) is the weekly check of
+   the levels of Dec 22: whether they stay or go back (docs/predict.md, "Going back: how it is
+   counted"). It is not there before the week of Jan 4, 2027 is over, moves once a week and ends by
+   Apr 1. It holds the verdict (`wait`, `stay` or `back`) with its reasons, the counts, the floors
+   still `missing`, both Brier scores with the change and its range, and the days said at 50% or
+   more, by the boards' own rows (`board`) and by the fair choice (`fair`). While a floor is not met
+   it says counts alone. The fair choice's sums by day and region stay in it (`days`: no district,
+   school or ZIP code), as the host lets go of its days. From those sums a score could be worked out
+   by hand before the floors are met; nothing does, and nobody should. Nothing served, no switch and
+   no other key reads it, a reader that does not know it reads the rest as before, and a failure
+   leaves it as it was held, with a warning in the log.
+
 **Rounding.** A pair keeps the formula's value in tenths, so the number shown, and with it the
 band, can differ from the unrounded value's at a band's edge (by at most 0.05: a stored 86.5
 shows 87, an unrounded 86.46 would show 86). Our chances are kept in whole percent, as

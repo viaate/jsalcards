@@ -2526,6 +2526,47 @@ open. No outcome was read for it.
 The third reason to go back, the plausibility check on a live build, is in the predict run's log and
 in no count here, so a person must look there each time.
 
+**Going back: how to read it and what to do (added Dec 24, 2026, with its code).** The code is
+`snowlight/competitor/levels_check.py`, run by `competitor score`; docs/competitor.md ("Live, from
+now on") says what the scoreboard's `levels` key holds.
+
+1. **Read one line.** From Monday, Jan 11, 2027, open the newest run of the competitor workflow,
+   step "Score the days that are over", and find `competitor: levels:`. Every run says it:
+   - `WAIT (through <Sunday>): 2 storms (3 needed), ...`: a floor is not met, so nothing is decided
+     and no Brier score is said. The levels stay.
+   - `STAY (through <Sunday>): Brier ...`: the floors are met and neither countable reason holds.
+   - `GO BACK (through <Sunday>): <why>. ...`, also a warning on the run's page: the levels go back.
+   - "the last time" in the brackets: the check has ended, and a last `WAIT` leaves the levels as
+     they are. Write that result here.
+   - `no week checked yet`, or on a Monday the Sunday of eight days before: the trial's rule still
+     waits for a day of the last week (a Friday whose list never came is given up on Tuesday at
+     10:00 UTC). Look again the next day.
+   - `not scored`: the trial's part or the check failed. The line after it, where there is one, is
+     the last good one.
+2. **Then look for the third reason.** In the newest predict run's log, the step that runs
+   `snowlight predict run`, find `predict: anchor plausibility:` and `predict: forecast adjustment
+   plausibility:`. If either says `FAILS`, which is also a warning on that run's page, the levels go
+   back whatever the line above says. The same two that start `predict: earlier levels:` are about
+   the levels before Dec 22 and do not count.
+3. **To go back, one commit of three edits:**
+   - `pipeline/config/predict.yaml`, under `live_score.prior`, the values `earlier_levels` holds:
+     `advisory: {target: 0.10, alpha_mean: -2.953, alpha_sd: 0.85}` and
+     `warning: {target: 0.45, alpha_mean: -0.284, alpha_sd: 1.20}`. `cold` and `earlier_levels` stay
+     as they are.
+   - `pipeline/snowlight/predict/config.py`: `LIVE_SCORE_SHA256`, with a dated sentence there and
+     one in the dated history above. `cd pipeline && uv run python -c "from snowlight.predict.config
+     import PredictConfig as C, live_score_sha256 as s; print(s(C.load()))"` prints the new one.
+   - the tests that pin today's levels: `tests/predict/test_retention.py`, the values and the
+     sha256; `tests/predict/test_levels.py`, which compares the two sets of levels, so its config
+     must then hold the higher ones itself; and `tests/predict/test_why_steps.py`, which holds the
+     How page's two numbers to `live_score.prior`. So the words change in the same commit: all that
+     `web/src/copy-how.ts` says of the raised starts (held by `web/src/tests/copy-chance.test.ts`),
+     and the admin view's line on Dec 22 in `web/src/copy-account.ts`.
+4. **If the lead rules for the fair choice** (point 6 above), the line reads the fair rows once
+   `levels_check.DECIDES` is `"fair"`, with the one assert in `test_levels_check.py` that says so.
+5. **After going back**, one model serves everything. The line then says `the levels before Dec 22
+   are served again; no longer checked`, and the key keeps its last block.
+
 **Proof.** The code as committed, run by its own pass (`cli._pass_file`, nothing patched) on the
 stored inputs of four issues, two evenings and two mornings (Dec 11, 14, 15 and 17, 2026), beside
 the code before it on the same inputs:
