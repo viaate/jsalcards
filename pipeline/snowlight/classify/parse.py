@@ -179,7 +179,8 @@ The steps, all over the normalized text (:func:`snowlight.classify.text.normaliz
 
 Two phrasings get a reading of their own in step 3. A delay with no length or
 time until a day ("School delayed until Monday") puts the start off to that
-day, so it is a closure before it, at 0.8. "No school" beside a status another
+day, so it is a closure before it, at 0.8; with an hour after that day ("until
+Tuesday at 10 AM") it is unclear, as ambiguous. "No school" beside a status another
 "no" denies, with no day named ("No school - no delay"), reads as two answers
 of no as much as a closure: it is unclear.
 
@@ -5137,6 +5138,11 @@ def _analyse_normalized(  # noqa: PLR0912, PLR0915 - one pass
                 # "Delayed until this afternoon", "Opening delayed until noon today": the
                 # school opens later today, so the delay is today's, not the days before it.
                 own = [(*own[0][:GROUP_OPEN_START], None)]
+            elif _opens_on_end_day(normalized, mention, own[0]):
+                # "School delayed until Tuesday at 10 AM": the hour is Tuesday's, and no day
+                # before it is a late start. What each day is takes two statuses to say.
+                notes.add("ambiguous")
+                strength = min(strength, HEDGED)
         if narrowed and kind in narrowed:
             mention.delay = mention.opens_at = mention.dismissal = mention.early = None
         if mention.revoked and revoked_by.get(index) in assigned:
@@ -9609,6 +9615,24 @@ def _delayed_until_day(text: str, mention: Mention, groups: Sequence[DateGroup])
         # "Delayed until this afternoon": a late start today.
         and not _later_today(text, groups[0])
     )
+
+
+def _opens_on_end_day(text: str, mention: Mention, group: DateGroup) -> bool:
+    """Whether a delay's opening hour comes after the day it runs until, and so is that day's:
+    "School delayed until Tuesday at 10 AM", "delayed until Wednesday, Jan. 6, at 9:30 AM".
+
+    In "opening at 10 AM until Friday" the hour comes first and is each day's, and "delayed
+    until 10 AM Tuesday" names Tuesday alone.
+    """
+    return (
+        mention.opens_at is not None
+        and mention.delay is None
+        and _AN_HOUR.search(text, mention.start, group[GROUP_START]) is None
+        and _AN_HOUR.search(text, group[GROUP_END]) is not None
+    )
+
+
+_AN_HOUR = re.compile(r"\d|\bnoon\b|\bmidday\b", re.ASCII)
 
 
 def _later_today(text: str, group: DateGroup) -> bool:

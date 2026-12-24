@@ -181,3 +181,40 @@ def test_the_hours_of_an_office_or_a_meal_are_no_day() -> None:
     assert said("Closed Monday, office hours 1-5") == {4: "closed"}
     assert said("Closed Monday; meal pickup 11-1") == {4: "closed"}
     assert said("Delayed 2 hours 1/5") == {5: "delayed"}
+
+
+# An opening hour after the day a delay runs until ----------------------------------------
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Opening delayed until Tuesday at 10 AM",
+        "School delayed until Tuesday, January 5 at 10 AM",
+        "School delayed until Wednesday, Jan. 6, at 9:30 AM",
+        "Start of classes delayed until Tuesday at 8 AM",
+        "Delayed until Tuesday (10 AM)",
+        "Delayed until Tuesday at noon",
+        "Delayed until 1/5 (Tuesday) at 10 AM",
+        "School delayed until tomorrow at 10",
+    ],
+)
+def test_an_hour_after_the_end_day_opens_no_day_before_it(text: str) -> None:
+    parsed = parse_status(text, posted_at=MONDAY, tz=TZ)
+    assert "ambiguous" in parsed.notes
+    assert said(text) == said(text, MONDAY) == {}
+
+
+@pytest.mark.parametrize(
+    ("text", "days"),
+    [
+        ("Opening delayed until 10 AM Tuesday", {5: "delayed"}),
+        ("Delayed until 10 AM on Tuesday", {5: "delayed"}),
+        ("Opening at 10 AM until Wednesday", {4: "delayed", 5: "delayed"}),
+        ("Delayed through Tuesday at 10 AM", {4: "delayed", 5: "delayed"}),
+        ("Opening delayed until Tuesday", {4: "closed"}),
+        ("2 hour delay until Wednesday", {4: "delayed", 5: "delayed"}),
+    ],
+)
+def test_an_hour_before_the_day_or_none_reads_as_it_says(text: str, days: dict[int, str]) -> None:
+    assert said(text) == days
