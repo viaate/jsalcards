@@ -226,7 +226,9 @@ describe('the story', () => {
   });
 
   it('is about the late schools on a day that is mostly late', () => {
-    const late = waves.map((wave) => ({ ...wave, status: wave.school < 5 ? CLOSED : LATE }));
+    const late = waves.map(({ school, minute }) =>
+      change(school, minute, school < 5 ? CLOSED : LATE),
+    );
     expect(tell([...late, change(40, 500, CLOSED), change(6, 500, null)], spot)).toMatchObject({
       lead: LATE,
       end: 340,
