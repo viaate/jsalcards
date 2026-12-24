@@ -366,21 +366,23 @@ the tour fixture `tour-closed` (`duo-closed-<look>-myschool-closed`); then, from
 6, the chance on My School with the status bar at the fixtures' own 6:55: D1 (`tour-chance-no-delay`)
 Beside the map and Under the controls, light and dark (`duo-closed-<look>-myschool-chance`,
 `-chance-under`), and D1b (`tour-chance`) Beside the map, light only
-(`duo-closed-light-myschool-chance-delay`), as the route's LR-11 counts them; then Settings with
+(`duo-closed-light-myschool-chance-delay`), as the route's LR-11 counts them, and the Why page over that
+chance, light only (`duo-closed-light-myschool-why`, `-tour.why open`); then Settings with
 Under the controls chosen (`duo-closed-<look>-settings-under`), My School with details
 known Beside the map (`duo-closed-<look>-myschool-details`, `tour-details`) and My School
 closed Under the controls (`duo-closed-<look>-myschool-closed-under`); then Under the
 controls chosen in code through the tiles' own call
 (`duo-closed-light-settings-chose-under`) and, after the app is stopped and started again
 without the tour touching the kept layout, Settings once more (`duo-closed-light-settings-kept`,
-which must show Under the controls chosen): 23 pictures; and from route step 8, right after
+which must show Under the controls chosen): 24 pictures; and from route step 8, right after
 the chance's block, the first read on My School Beside the map, light only, from `tour-closed`
 at a point of its reads (`-tour.read`), as the route's LR-11 counts them: D5's loading and
 can't reach (`duo-closed-light-myschool-loading`, `-cant-reach`), and after them Pick your school
 with a school picked, light only (`duo-closed-light-myschool-pick`), for Continue among the side
-controls (no tab bar may stand there); and what version 4 added, light only: the saved schools' sheet on the
+controls (no tab bar may stand there), and the same screen as a new user meets it, with nothing typed and
+Continue waiting (`duo-closed-light-myschool-pick-first`); and what version 4 added, light only: the saved schools' sheet on the
 Map tab, the first picture of the map engine on this simulator (`duo-closed-light-map-saved`), and any school's
-page over Settings (`duo-closed-light-settings-page`): 28 pictures. **Four step 8
+page over Settings (`duo-closed-light-settings-page`): 30 pictures. **Four step 8
 pictures wait for route step 2** (LEAD-RULINGS R35): D5 in dark
 (`duo-closed-dark-myschool-loading`, `-cant-reach`) and D6 in light and dark
 (`duo-closed-<look>-myschool-live`), because the 1000 s this job had could not hold them: a picture
@@ -391,7 +393,9 @@ have put the last one's start past it (about 900 to 909 s), so it would not have
 the job, which may fail, would have ended red. The two add 26 to 29 s at that pace, so the last picture starts about 850 s; at the
 faster run's pace (8.5 s a picture) those 25 end about 775 s. (Pick's one picture adds one more: at the
 slowest pace the last then starts about 865 s, inside the 900. Version 4's two add some 30 s, and the map up
-to 20 more, so the tour has 1100 s of the job's 30 minutes since; run 51257986225 took its 26 in 663.) Their launches (`closed()`'s
+to 20 more, so the tour has 1100 s of the job's 30 minutes since; run 51257986225 took its 26 in 663, and
+run 51586208724 its 28 in 843. The Why page and the first screen add 4 to 10 s each there: about 865 s, some
+235 s left.) Their launches (`closed()`'s
 `loading`, `cant-reach` and `live`), their pixel lines and their words files
 (`tools/tour-words/duo/dark-myschool-{loading,cant-reach,live}.txt`,
 `light-myschool-live.txt`) are kept for step 2's split of the Duo's pictures; until then no
@@ -399,10 +403,11 @@ picture reads those four files. Their words are compared with `tools/tour-words/
 there is a file (Settings, with the Outside screen row), else with the iPhone's
 `tools/tour-words/` files; the app must say it is on a phone with an outside screen; and
 the app's own geometry line must show the system's tab bar standing upright on the right on
-the four tab screens, and none on Pick. A screen that never comes up or cannot be pictured, a changed word,
+the four tab screens, and none on Pick; on the Why page, which covers the tabs, the line is printed only.
+A screen that never comes up or cannot be pictured, a changed word,
 the app not knowing it is on a Duo or a tab bar elsewhere fails the job; so do, once the
 image has the Duo's device type and a runtime that makes it, a Duo that does not boot, an
-app that cannot be installed, and fewer than 28 pictures (out of time included). After each
+app that cannot be installed, and fewer than 30 pictures (out of time included). After each
 picture the tour counts the black pixels where the Dynamic Island is (above the time): run
 43204344211 caught a black disc there, drawn by the system in three light pictures in a
 row and gone 4 s later; such a picture is kept aside (`ios/out/duo/<name>-island.png`) and
@@ -427,8 +432,8 @@ for a generic iPhone (`generic/platform=iOS`, `CODE_SIGNING_ALLOWED=NO`, no team
 code only a real phone runs (`ThisPhone`'s `hw.machine`) is compiled; on the macos-26 job,
 the phone script's dry run under the Mac's own `/bin/bash` and the proof of the settings
 file's path (M6); every tour screen says
-it is ready; the words of 88 iPhone pictures equal
-`tools/tour-words/`, 64 on the app jobs (65 pictures with the probe, whose file is printed only) and 24
+it is ready; the words of 93 iPhone pictures equal
+`tools/tour-words/`, 69 on the app jobs (70 pictures with the probe, whose file is printed only) and 24
 on the `map` job, which takes every picture that came with version 4; the pixel
 lines; and, on the `ui` job, the UI tests. The tour also prints, and never judges, the
 measure of route step 3 (`measure-parse`, "The live files and the phone's clocks" below). The words file of a picture is **the words its
@@ -462,6 +467,10 @@ left and the top:
 | `light-myschool-closed-ax5` (M1, the largest text size) | 5%, 23% and 43%, 17%; 87%, 12% | the map's ground and the marker's core, as on `-closed`, judged; `closedChip` (`#1791dc`) within 12 in the chip's trailing padding, so the callout's chip is whole on screen (LEAD-RULINGS R24 X2); the panel's ground and the tab points printed only; no card, grabber or ink line; "Tuesday," alone on its line over the tab bar: some point from x 5% to 40%, y 85% to 87%, at least 60 from `sheet`, and all of x 60% to 95% there within 8 of it. The rest of the picture is judged by eye: Posted under the day, nothing cut, nothing overlapping |
 | `duo-closed-<look>-myschool-{closed,details,closed-under}` (M1) | 40%, 75% and 25%, 94%; 90%, 40% | `sheet` within 8: the panel's ground, and no tab bar along the bottom; in the side column, the map's ground within 16 Beside the map (A), `sheet` within 16 Under the controls (B) |
 | `duo-closed-light-myschool-pick` (Pick your school) | 75%, 35%; 2%, 70%; 60%, 93%; and every Duo picture's run down x 90% | `sheet` within 8; the picked row's `fill` within 8; `sheet` within 8 where the wide Continue was; ink in the side column, where on this screen only Continue's chevron can be |
+| `duo-closed-light-myschool-pick-first` (the same, nothing typed) | 75%, 35%; 2%, 70%; 60%, 93%; down x 90% from y 58% to 96% | `sheet` within 8 at all three: no row is picked; some point at least 40 from the page: Continue's chevron, paler while it waits (84 away in `light-myschool-open-first` of run 51586208724; on this phone not measured yet) |
+| `duo-closed-light-myschool-why` (the Why page, Beside the map) | 0%, 75% and 0%, 97%; the box from 4%, 40% to 40%, 60%; 90%, 40% | `sheet` within 8, the panel's ground to the window's foot; some point at least 60 from it: the page's words; the map's ground within 16, so the panel stops at the side controls; the alert's card at 75%, 17% and the run down x 90% printed, until a first picture says where iOS stands the button there |
+| `<look>-pick` (Pick your school on the iPhone) | 90%, 23%; 97%, 40%; 3%, 66%; 15%, 92% | `mapBg`; `sheet`; the picked row's `fill`; Continue's `solid`: each within 8 |
+| `<look>-pick-first` (the same, nothing typed) | 90%, 23%; 97%, 40%; 3%, 66%; down x 50% from y 58% to 85%; 15%, 92% | `mapBg`; `sheet` at the next three, all the way down, so nothing is listed: each within 8; at the last, at least 20 from `sheet` and at least 60 from `solid`: Continue is there and waits; its exact shade printed |
 | `duo-closed-light-map-saved` (the Map tab's sheet of saved schools) | x 41% from y 52% to 53%; the boxes from x 4% to 40% at y 64%, 73%, 82% and 93%, 1% high; x 80% from y 66% to 97%; the box from 4%, 98% to 80%, 99%; every Duo picture's run down x 90% | the grabber; each row's words, "Add a school" the last; `sheet` within 8 right of them and under them, so no row is cut at the foot; the map's ground at 90%, 40% printed only |
 | `duo-closed-light-settings-page` (any school's page) | the box from 4%, 10% to 60%, 45%; 60%, 20% | some point at least 60 from `sheet`: the page's words; at least 60 from `#131418`, which Settings has there; the share button's and Close's `fill` printed, until a first picture says where iOS stands the sheet |
 | `light-myschool-open-pick`, `dark-search-open-found` (the same room, the country behind the panel) | 47%, 60%; across y 35% from x 60% to 74%; down x 68% from y 43% to 52%; across y 36% or 39% from x 3% to 15% | the map beside the panel; the wordmark, or on Search the pill's words; the school found; the panel's words |
@@ -480,7 +489,8 @@ left and the top:
 | `<look>-myschool-chance{,-delay}` (route step 6, D1 and D1b), `<look>-myschool-night` and `light-myschool-calm` (the chance's details) | 3%, 75% (the panel's margin: the rows run under the chance); the four tab points at 94%; 5%, 23%; 50%, 34% | as on `-closed`: `sheet`, the tab points held to `sheet`, `mapBg` within 8, the grabber `grab` within 16 (the panel at 288) |
 | the same | 43%, 17%; 46%, 18%; 40%, 17% | the chance marker's dot (`ink` `#0d0e12` / white) within 12; its ring's arc (`#12a594` / `#5fe3cc`; on `-calm`, 2%, the track there) within 16; its track (`#e6e6e7` / `#404040`: at night the track, `#333333`, under the dot's glow, the draft's own pixel there) within 12 |
 | `<look>-myschool-chance{,-delay}`, `<look>-myschool-night` | across y 63%, x 5% to 45% (66% on `-delay`, one line lower) | some point at least 60 from `sheet`: the line under the chance drawn ("Not posted yet · Live · 6:50 AM") |
-| `<look>-myschool-why`, `light-myschool-why-calm` (the Why page) | 5%, 4%; 3%, 75%; 3%, 94%; 90%, 15% (not on `-calm`) | `mapBg`; `sheet` twice, so no tab bar; the alert's card in `sheet`: each within 8 |
+| `<look>-myschool-late` (an alert that starts too late to count) | `light-myschool-calm`'s points; across y 60%, x 5% to 45%; across y 70%, x 13% to 60% | as on `-calm`; some point of each at least 60 from `sheet`: the line under the chance, and the row that says no alert starts before school |
+| `<look>-myschool-why`, `light-myschool-why-calm`, `light-myschool-why-late` (the Why page) | 5%, 4%; 3%, 75%; 3%, 94%; 90%, 15% (on `<look>-myschool-why` only: the others have no card) | `mapBg`; `sheet` twice, so no tab bar; the alert's card in `sheet`: each within 8 |
 | `<look>-myschool-chance{,-delay}` | the district line; on `-delay` the late start's line; the number, its sign and the chance's line printed only | each line's ink against the draft's own, as M1's ink lines; the three new styles' lines printed until fitted |
 | `duo-closed-<look>-myschool-chance{,-under,-delay}` (route step 6) | M1's Duo My School points but the season card's, the panel's ground at 2%, 75%; 38%, 13%; 39%, 15% (A) or 40%, 14% (B) | as on `-closed` and `-closed-under`; the chance marker's dot within 12; its ring's arc printed |
 | `<look>-myschool-{loading,cant-reach}` (route step 8, D5) | 50%, 75%; the four tab points at 94%; 5%, 23%; 43%, 17%; 50%, 11%; 50%, 31% | `sheet`, the tab points held to `sheet`, `mapBg` within 8, and `mapBg` within 8 where the marker and the callout would be (none is drawn), the grabber `grab` within 16 (the panel at 260) |
@@ -492,7 +502,7 @@ left and the top:
 | `<look>-myschool-{delayed,remote,early,nothing,beside,days,evening,early-posted,note,season}` (route steps 9 and 12 to 14: D2, D3, D1c, D4, D8, D7) | 50%, 75% (3% where a card lies there); the four tab points at 94%; 5%, 23%; 43%, 17%; 50%, 31% (34% under the chance, none on `-note`); 8% at each card; 6% at the big word | as on `-closed`; the marker's core within 12, each in its own color; on `-delayed`, `-remote` and `-early` across y 12%, x 30% to 70%, some point at least 60 from `mapBg`: the callout drawn; the big word's own ink within 12; on `-evening` across y 69%, x 5% to 45%, some point at least 60 from `sheet`: the line that says how new its files are, which moves what follows it down to there |
 | `duo-closed-<look>-myschool-{loading,cant-reach}` (route step 8; taken in light only until route step 2, R35) | M1's Duo My School points but the season card's and the marker's; 38%, 13%; on `-loading` 15%, 26%, 40%, 32% and 32%, 26% | as on `-closed`; `mapBg` within 8 where the marker would be; the bones' `fill` within 8, and `sheet` right of the district line's |
 | `duo-closed-<look>-myschool-live` (route step 8; not taken until route step 2, R35) | `-closed`'s points; across y 67%, x 30% to 52% | as on `-closed`; some point at least 60 from `sheet`: the update line drawn |
-| every `duo-closed-*` | x 90%, some point from 58% to 96% | at least 60 from the ground: the system's side controls drawn (tab icons, search glyph) |
+| every `duo-closed-*` but `-myschool-pick-first` and `-myschool-why` (their own rows) | x 90%, some point from 58% to 96% | at least 60 from the ground: the system's side controls drawn (tab icons, search glyph) |
 | every `duo-closed-*` but search and My School | across y 4%, some point from x 4% to 40% | at least 60 from the ground: the page title drawn |
 | `duo-closed-*-settings*` | across y 42%: x 2% to 4%, and x 41% to 42% | the chosen tile's ring (at least 60 from the page) at the first place with Beside the map, at the second with Under the controls (`-under`, `-chose-under`, `-kept`); the other place the page (within 12) |
 
@@ -1061,7 +1071,8 @@ the chance ("The chance (route step 6)" below), and from step 8 6 more on the iP
 first read and the update line, and 2 more on the Duo, of the first read in light, the other
 four waiting for route step 2 ("The first read, can't reach and the update line (route step
 8)" below), from step 9 8 more on the iPhone, from step 12 8 more and from steps 13 and 14 2 more each ("My School's
-other states" below): 37 of My School on the iPhone and 28 Duo pictures in all (one of them Pick's, one the saved schools' sheet). Each picture's words file
+other states" below), and with the late alert 3 more ("The chance's details and the Why page (R36)" below): 40 of My School on the
+iPhone and 30 Duo pictures in all (two of them Pick's, one the saved schools' sheet). Each picture's words file
 (`tools/tour-words/<picture>.txt`, `tools/tour-words/duo/`) holds the model's words; a line
 may end in a space the draft draws, which `tools/.editorconfig` keeps editors from trimming.
 Under the chance the model hands no season card (it is held), so no view can draw one there
@@ -1226,8 +1237,10 @@ the line beside it; the chart names the hour the snow starts only where it fits.
 are in `tools/app-words.txt`.
 The lengths are in `State/ChanceBands.swift`; the four new type styles are not fitted yet.
 Pictures: `<look>-myschool-night`, `<look>-myschool-why` (`tour-night`), `light-myschool-calm`
-and `light-myschool-why-calm` (`tour-calm`, with `-tour.why open`). No picture of the Why page on
-the Duo is taken yet (LR-11's budget).
+and `light-myschool-why-calm` (`tour-calm`, with `-tour.why open`); `<look>-myschool-late` and
+`light-myschool-why-late` (`tour-late`: 6:55 AM on a school day, an advisory from 10 AM); and on the closed
+Duo `duo-closed-light-myschool-why` (`tour-chance`). The last four are in the scripts and wait for their
+first Mac run: `TourWordsTests` holds their words here, and nobody has seen them drawn yet.
 
 Under the Why page's bar the page asks for iOS's soft fade (`.scrollEdgeEffectStyle(.soft, for: .top)`).
 iOS 26 fades there by itself; iOS 27, left to itself, drew a flat band that ended in a line 115.7 pt down,
@@ -1672,7 +1685,9 @@ nearest schools above the others of its name):
 
 
 The tour's pictures are `light-pick` and `dark-pick` (`-tour.pick found`: a made-up name typed and
-the first school picked, over the golden family's made-up index) and `light-settings-saved`
+the first school picked, over the golden family's made-up index), `light-pick-first` and `dark-pick-first`
+(`-tour.pick first`: the screen a new user meets, nothing typed and Continue waiting; in the scripts, not yet
+taken by a Mac run), and `light-settings-saved`
 (`-tour.schools two`: two of its schools saved); no tour launch reads the site's list.
 
 **The UI tests** (`UITests/SchoolsTapTests.swift`, nine, on the `ui` job, in the map's group, which
