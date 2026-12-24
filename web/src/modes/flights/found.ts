@@ -82,7 +82,8 @@ export function matchFound(found: FoundFlight, routes: FlightsRoutes | null): Ma
   const there = flown.flat().filter((row) => row.to_airport === to);
   const own = there.find(near) ?? there[0];
   if (own !== undefined) return { state: 'matched', trip: tripOf(own) };
-  const trips = (flown[0] ?? []).map(tripOf);
+  // The time that fits what it says goes last: the last one of each airport is kept.
+  const trips = (flown[0] ?? []).map(tripOf).sort((a, b) => Number(near(a)) - Number(near(b)));
   const legs = [...new Map(trips.map((trip) => [trip.to, trip])).values()];
   if (legs.length === 0) return { state: 'none', found };
   if (to !== null) return { state: 'pick', options: legs };

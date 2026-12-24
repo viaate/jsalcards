@@ -503,6 +503,27 @@ describe('found flights (calendar, Gmail) matched to the usual flights', () => {
     if (match.state === 'pick') expect(match.options.map((o) => o.to)).toEqual(['DEN', 'LAX']);
     expect(matchFound({ ...found, to: 'LAX' }, twoLegs).state).toBe('matched');
   });
+  it('takes the time the event says when the number leaves at two, with no place said', () => {
+    const twice = routes('MCI', [f('WN', 88, 'LAX', 600, 760), f('WN', 88, 'LAX', 1080, 1240)]);
+    const found: FoundFlight = {
+      carrier: 'WN',
+      number: 88,
+      from: 'MCI',
+      to: null,
+      day: DAY,
+      minute: 605,
+      ticket: 'unsure',
+      source: 'calendar',
+    };
+    for (const [minute, leaves] of [
+      [605, 600],
+      [1075, 1080],
+    ] as const)
+      expect(matchFound({ ...found, minute }, twice)).toMatchObject({
+        state: 'matched',
+        trip: { leaves },
+      });
+  });
   describe('an event that says where it goes', () => {
     /** One number, to Denver in the newest month and to Los Angeles in the one after. */
     const months: FlightsRoutes = {
