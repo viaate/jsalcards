@@ -12,6 +12,7 @@ import {
   test,
   type Browser,
   type BrowserContext,
+  type Locator,
   type Page,
   type Route,
 } from '@playwright/test';
@@ -232,6 +233,11 @@ class StubApi {
       return reply(200, { ok: true });
     }
     if (path === '/v1/me' && request.method() === 'PATCH') {
+      // A new name alone needs no key.
+      if (typeof body.name === 'string') {
+        me.name = body.name;
+        return reply(200, { user: this.publicUser(me) });
+      }
       // Fresh keys: a v1 account's first login, or a new password or email.
       const emailSalt = loginSalt(typeof body.email === 'string' ? body.email : (me.email ?? ''));
       if (body.email_salt !== emailSalt) return reply(400, { error: 'bad_key' });
@@ -1483,6 +1489,131 @@ test.describe('a build with a directory', () => {
     });
     await page.getByRole('button', { name: 'Not now' }).tap({ timeout: 5_000 });
     await expect(page.getByRole('button', { name: 'Turn on notifications' })).toHaveCount(0);
+    await page.context().close();
+  });
+
+  /** Escape closes the account sheet alone: the school behind it stays, the focus on `back`. */
+  async function escapeClosesSheet(page: Page, back: Locator): Promise<void> {
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page.locator('aside.detail')).toBeVisible();
+    expect(new URL(page.url()).searchParams.get('school')).toBe('410000100001');
+    await expect(back).toBeFocused();
+  }
+
+  /** Whether the focus is on the open account sheet or on something in it. */
+  const focusInSheet = (page: Page): Promise<boolean> =>
+    page.evaluate(
+      () => document.querySelector('.sheet')?.contains(document.activeElement) === true,
+    );
+
+  test('My schools and Settings keep the keyboard, and Escape closes them alone', async ({
+    browser,
+  }) => {
+    const page = await schoolBehind(browser);
+    const account = page.getByRole('button', { name: 'Account menu for Jo' });
+    const sheet = page.getByRole('dialog');
+
+    await account.click();
+    await page.getByRole('menuitem', { name: 'My schools' }).click();
+    await expect(sheet).toBeVisible({ timeout: 15_000 });
+    await expect.poll(() => focusInSheet(page)).toBe(true);
+    for (const key of ['Shift+Tab', 'Tab', 'Tab', 'Tab', 'Tab']) {
+      await page.keyboard.press(key);
+      expect(await focusInSheet(page)).toBe(true);
+    }
+    await escapeClosesSheet(page, account);
+
+    // A school removed takes its button with it: the focus stays in the sheet.
+    await account.click();
+    await page.getByRole('menuitem', { name: 'My schools' }).click();
+    await sheet.getByRole('button', { name: 'Remove' }).click();
+    await expect(sheet.getByRole('button', { name: 'Remove' })).toHaveCount(0);
+    await expect.poll(() => focusInSheet(page)).toBe(true);
+    await escapeClosesSheet(page, account);
+
+    // A name saved takes its Save button with it, and a screen reader is told.
+    await account.click();
+    await page.getByRole('menuitem', { name: 'Settings' }).click();
+    await sheet.getByLabel('Name', { exact: true }).fill('Jo Snow');
+    await sheet.getByRole('button', { name: 'Save' }).click();
+    await expect(sheet.getByRole('status').filter({ hasText: 'Saved' })).toHaveCount(1);
+    await expect.poll(() => focusInSheet(page)).toBe(true);
+    await escapeClosesSheet(page, page.getByRole('button', { name: 'Account menu for Jo Snow' }));
+    await page.context().close();
+  });
+
+  test('log in and sign up keep the keyboard, and Escape closes them alone', async ({
+    browser,
+  }) => {
+    const page = await schoolBehind(browser);
+    await page.getByRole('button', { name: 'Account menu for Jo' }).click();
+    await page.getByRole('menuitem', { name: 'Log out' }).click();
+    const control = page.getByRole('button', { name: 'Sign up or log in' });
+    const sheet = page.getByRole('dialog');
+
+    // A password refused after a press on Log in, which cannot be pressed while it waits.
+    await control.click();
+    await sheet.getByLabel('Username or email').fill('jo_snow');
+    await sheet.getByLabel('Password').fill('not the password');
+    await sheet.getByRole('button', { name: 'Log in' }).click();
+    await expect(sheet.getByRole('alert')).toBeVisible();
+    await expect.poll(() => focusInSheet(page)).toBe(true);
+    await escapeClosesSheet(page, control);
+
+    // The other form takes the place of the link pressed.
+    await control.click();
+    await sheet.getByRole('button', { name: 'New here? Sign up' }).click();
+    await expect(sheet.getByLabel('Name', { exact: true })).toBeFocused();
+    await escapeClosesSheet(page, control);
+    await page.context().close();
+  });
+
+  test('a page opened from Settings or the menu keeps the keyboard, and Escape closes it alone', async ({
+    browser,
+  }) => {
+    const page = await schoolBehind(browser);
+    const legal = page.locator('div.legal');
+    const behind = (): Promise<boolean> =>
+      page.evaluate(
+        () => document.querySelector('main.stage')?.contains(document.activeElement) === true,
+      );
+
+    // From the menu, over the school.
+    const menu = page.getByRole('button', { name: copy.menu.label, exact: true });
+    await menu.click();
+    await page.locator('aside.menu').getByRole('button', { name: copy.nav.about }).click();
+    await page.locator('aside.menu').getByRole('link', { name: 'Privacy policy' }).click();
+    await expect(legal.getByRole('heading', { level: 1 })).toBeFocused();
+    for (let press = 0; press < 3; press += 1) {
+      await page.keyboard.press('Tab');
+      expect(await behind()).toBe(false);
+    }
+    await page.keyboard.press('Escape');
+    await expect(legal).toHaveCount(0);
+    await expect(page.locator('aside.detail')).toBeVisible();
+    expect(new URL(page.url()).searchParams.get('school')).toBe('410000100001');
+    await expect(menu).toBeFocused();
+
+    // From Settings, over Settings: one Escape for each, the top one first.
+    const account = page.getByRole('button', { name: 'Account menu for Jo' });
+    const settings = page.getByRole('dialog', { name: 'Settings' });
+    await account.click();
+    await page.getByRole('menuitem', { name: 'Settings' }).click();
+    for (const name of ['Privacy policy', 'Terms of use']) {
+      const link = settings.getByRole('link', { name });
+      await link.click();
+      await expect(legal.getByRole('heading', { level: 1 })).toBeFocused();
+      for (let press = 0; press < 3; press += 1) {
+        await page.keyboard.press('Tab');
+        expect(await behind()).toBe(false);
+      }
+      await page.keyboard.press('Escape');
+      await expect(legal).toHaveCount(0);
+      await expect(settings).toBeVisible();
+      await expect(link).toBeFocused();
+    }
+    await escapeClosesSheet(page, account);
     await page.context().close();
   });
 

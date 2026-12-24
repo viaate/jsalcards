@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
 
   import { ApiError } from '../../account/api';
   import { normalizeLogin } from '../../account/key';
@@ -49,6 +49,29 @@
   let passwordOpen = $state(false);
   let deleteOpen = $state(false);
 
+  /** What had the focus as the sheet opened, to have it back as it closes. */
+  const opener = document.activeElement;
+
+  /** A page opened from Settings (app/legal.ts) is over the sheet: the keys are its own. */
+  const pageOver = (): boolean => document.querySelector('div.legal') !== null;
+
+  /**
+   * Brings the focus into the sheet where it is anywhere else: as a view opens, on its first
+   * field with `field`, and after a button that had it went or could not be pressed for a while.
+   * Never moved within the sheet: a field in use keeps it, and a phone's keyboard stays as it is.
+   */
+  async function holdFocus(field: boolean): Promise<void> {
+    await tick();
+    if (dialog === undefined || pageOver() || dialog.contains(document.activeElement)) return;
+    const first = field ? dialog.querySelector<HTMLElement>('input, button.primary') : null;
+    (first ?? dialog).focus();
+  }
+
+  // Each view as it opens, the first one too. My schools has no field.
+  $effect(() => {
+    void holdFocus(view !== 'schools');
+  });
+
   onMount(() => {
     const stop = store.subscribe((next) => {
       account = next;
@@ -56,12 +79,22 @@
     const user = store.state.user;
     newName = user?.name ?? '';
     newEmail = user?.email ?? '';
-    queueMicrotask(() => dialog?.querySelector<HTMLElement>('input, button.primary')?.focus());
     // The sheet and the focused field stay above an on-screen keyboard (keyboard.ts).
     const unfollow = dialog === undefined ? () => undefined : followKeyboard(dialog);
+    // On the window, before anything under the sheet hears a key: the focus can be out of the
+    // sheet, and Escape would then close the school behind it.
+    window.addEventListener('keydown', onKeydown, true);
+    const sheet = dialog;
     return () => {
       stop();
       unfollow();
+      window.removeEventListener('keydown', onKeydown, true);
+      // Back to what opened the sheet, unless the focus has gone on elsewhere (a school opened).
+      const focus = document.activeElement;
+      const held = focus === null || focus === document.body || sheet?.contains(focus) === true;
+      if (held && opener instanceof HTMLElement && opener.isConnected) {
+        opener.focus({ preventScroll: true });
+      }
     };
   });
 
@@ -107,6 +140,7 @@
       return false;
     } finally {
       busy = false;
+      void holdFocus(false);
     }
   }
 
@@ -143,8 +177,10 @@
 
   async function savePassword(event: SubmitEvent): Promise<void> {
     event.preventDefault();
-    if (await run(() => store.update({ currentPassword, newPassword }), 'password'))
+    await run(async () => {
+      await store.update({ currentPassword, newPassword });
       passwordOpen = false;
+    }, 'password');
     currentPassword = '';
     newPassword = '';
   }
@@ -168,6 +204,7 @@
   }
 
   function onKeydown(event: KeyboardEvent): void {
+    if (event.defaultPrevented || event.isComposing || pageOver()) return;
     if (event.key === 'Escape') {
       event.preventDefault();
       if (privacyOpen) showPrivacy(false);
@@ -184,10 +221,12 @@
     const first = focusable[0];
     const last = focusable.at(-1);
     if (first === undefined || last === undefined) return;
-    if (event.shiftKey && document.activeElement === first) {
+    const focus = document.activeElement;
+    const outside = !dialog.contains(focus);
+    if (event.shiftKey && (outside || focus === first || focus === dialog)) {
       event.preventDefault();
       last.focus();
-    } else if (!event.shiftKey && document.activeElement === last) {
+    } else if (!event.shiftKey && (outside || focus === last)) {
       event.preventDefault();
       first.focus();
     }
@@ -220,7 +259,6 @@
   aria-labelledby="account-title"
   tabindex="-1"
   bind:this={dialog}
-  onkeydown={onKeydown}
 >
   <header>
     <div class="title">
@@ -248,6 +286,9 @@
       </button>
     {/if}
   </header>
+
+  <!-- What was saved, said once: the word itself shows beside its field. -->
+  <p class="sr-only" role="status">{saved === null ? '' : accountCopy.settings.saved}</p>
 
   {#if view === 'signup'}
     <form onsubmit={submitSignup}>
