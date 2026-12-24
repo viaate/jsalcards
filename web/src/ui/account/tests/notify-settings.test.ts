@@ -52,12 +52,17 @@ afterEach(() => {
   document.body.innerHTML = '';
 });
 
-async function show(client: NotifyClient, support: Support, schools = 1): Promise<HTMLElement> {
+async function show(
+  client: NotifyClient,
+  support: Support,
+  schools = 1,
+  store = {} as AccountStore,
+): Promise<HTMLElement> {
   const target = document.createElement('div');
   document.body.append(target);
   component = mount(NotifySettings, {
     target,
-    props: { store: {} as AccountStore, schools, client, support },
+    props: { store, schools, client, support },
   });
   flushSync();
   await settle();
@@ -247,5 +252,78 @@ describe('Settings > Notifications', () => {
   it('says so when there is no saved school', async () => {
     const target = await show(fakeClient().client, 'supported', 0);
     expect(target.textContent).toContain('Save a school first');
+  });
+
+  it('puts a threshold and a time back when they do not save', async () => {
+    const { client } = fakeClient({ save: () => Promise.reject(new Error('offline')) }, 1, true);
+    const target = await show(client, 'supported');
+    const radios = [...target.querySelectorAll<HTMLInputElement>('input[type="radio"]')];
+    at(radios, 2).click();
+    const quiet = at(target.querySelectorAll<HTMLSelectElement>('select'), 0);
+    quiet.value = '18:00';
+    quiet.dispatchEvent(new Event('change', { bubbles: true }));
+    await settle();
+    expect(radios.map((r) => r.checked)).toEqual([false, true, false]);
+    expect(quiet.value).toBe('22:00');
+  });
+});
+
+describe('Settings > Notifications > Flights', () => {
+  const FLIGHTS = {
+    alerts: true,
+    threshold: 50,
+    night_before: true,
+    night_time: '20:00',
+    email: false,
+  };
+
+  /** An account whose API keeps the Flights choices, and refuses to save while `down`. */
+  const flightsStore = () => {
+    const api = { down: true, saved: FLIGHTS };
+    const store = {
+      token: () => 't',
+      signedOut: () => undefined,
+      api: {
+        root: '',
+        call: (method: string, path: string, body?: unknown) => {
+          if (path !== '/v1/me/flights/notify') return Promise.reject(new Error('not here'));
+          if (method === 'PATCH') {
+            if (api.down) return Promise.reject(new Error('offline'));
+            api.saved = { ...api.saved, ...(body as Partial<typeof FLIGHTS>) };
+          }
+          return Promise.resolve({ settings: api.saved });
+        },
+      },
+    } as unknown as AccountStore;
+    return { api, store };
+  };
+
+  it('puts each choice back when it does not save, and drops “Try again” once one does', async () => {
+    const { api, store } = flightsStore();
+    const target = await show(fakeClient().client, 'supported', 1, store);
+    await settle();
+    const flights = at(target.querySelectorAll<HTMLElement>('[data-testid="notify-flights"]'), 0);
+    const line = () => target.querySelector('[role="status"]')?.textContent.trim();
+    const radios = [...flights.querySelectorAll<HTMLInputElement>('input[type="radio"]')];
+    const night = at(flights.querySelectorAll('select'), 0);
+    for (const input of switches(flights)) {
+      input.click();
+      await settle();
+      expect(input.checked).toBe(true);
+      expect(line()).toBe('Try again');
+    }
+    at(radios, 0).click();
+    night.value = '18:00';
+    night.dispatchEvent(new Event('change', { bubbles: true }));
+    await settle();
+    expect(radios.map((r) => r.checked)).toEqual([false, true, false]);
+    expect(night.value).toBe('20:00');
+
+    api.down = false;
+    at(radios, 2).click();
+    await settle();
+    expect(api.saved.threshold).toBe(70);
+    expect(radios.map((r) => r.checked)).toEqual([false, false, true]);
+    expect(line()).toBe('');
   });
 });
