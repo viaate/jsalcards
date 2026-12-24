@@ -664,6 +664,36 @@ def test_the_chance_notifier_reads_a_grown_closings_file(push: PushService, caps
     host_files.forget()
 
 
+def test_a_chance_push_that_breaks_the_sender_is_said_as_a_warning(
+    push: PushService, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake = database()
+    add_vapid(fake)
+    add_user(
+        fake,
+        "u1",
+        [(IDS[0], "Lincoln High")],
+        [Browser.make(push.endpoint("phone"))],
+        settings={"night_before": 1, "night_time": "17:00"},
+    )
+
+    def breaks(*_args: Any, **_more: Any) -> Any:
+        raise ZeroDivisionError
+
+    monkeypatch.setattr("snowlight.notify.deliver.send", breaks)
+    notifier = cli.ChanceNotifier(
+        secrets=Secrets(token="tok", account="acct", api=API),  # noqa: S106 - a test token
+        client=routed(fake),
+        closings=lambda: None,
+        pause=0,
+        loopback=True,
+    )
+    file = PredictionsFile.from_json_bytes((EXAMPLES / "synthetic-predictions.json").read_bytes())
+    said = notifier(file, directory(), datetime(2027, 1, 11, 23, 7, tzinfo=UTC))
+    assert said.startswith("::warning::notify chance: 1 due, 0 sent")
+    assert "(ZeroDivisionError)" in said
+
+
 def test_the_chance_notifier_is_handed_its_reader(push: PushService) -> None:
     fake = database()
     add_vapid(fake)
