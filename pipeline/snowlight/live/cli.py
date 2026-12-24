@@ -77,7 +77,7 @@ from snowlight.live.alerts import (
     load_book,
     timer_late,
 )
-from snowlight.live.cadence import active_holds, merge_holds
+from snowlight.live.cadence import Cadence, active_holds, merge_holds
 from snowlight.live.d1 import (
     D1StateStore,
     LostStateError,
@@ -600,12 +600,25 @@ def build_parts(  # pragma: no cover - loads the directory, the matcher and the 
         due=due_sources(registry),
         morning=MorningLog(args.state / "morning"),
         boosted=reads.cadence.boosted,
+        alerted=schools_alerted(directory, reads.cadence),
         overrides=reader_overrides(env, client, publisher, lambda: local_schools(args.site_data)),
         rules=LIVE_MERGE_RULES,
     )
     ingest.start_carry(args.state / CARRY, datetime.now(UTC))
     reads.ingest = ingest
     return Parts(ingest, reads)
+
+
+def schools_alerted(directory: LiveDirectory, cadence: Cadence) -> Callable[[int], bool]:
+    """Whether a school (its index) is in a county under an alert (:attr:`Ingest.alerted`):
+    the cadence's set as it is when asked, which each pass refreshes before its reads. Without
+    it the spike hold (G12e) holds every big storm, alerts or not."""
+    counties = {school.index: school.record.county_fips for school in directory.schools.values()}
+
+    def alerted(school: int) -> bool:
+        return counties.get(school) in cadence.alerted
+
+    return alerted
 
 
 def local_schools(site_data: Path) -> DeployedSchools:  # pragma: no cover - this build's files

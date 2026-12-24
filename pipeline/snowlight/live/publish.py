@@ -16,7 +16,8 @@ for the prediction model, owner decision Q8), and runs the publish gate (G12,
   400 KB gzipped;
 * **e** the spike hold: a rise of more than 2,000 lit school-days, with fewer than
   half of the newly lit schools under an alert, holds one pass and publishes on
-  the next only if those rows are still there.
+  the next only if at least nine in ten of those rows are still there
+  (:data:`SPIKE_SAME`).
 
 Only when every check passes are the files uploaded: when what they show changed,
 or as a heartbeat on every pass that starts at least :data:`HEARTBEAT` less
@@ -156,6 +157,10 @@ REHEARSE: Final = "v1-rehearse"
 """The switch drill's prefix (E8, ``live rehearse``): never a mode's, never read by anything."""
 WRITABLE: Final = (*PREFIXES, REHEARSE)
 REFUSALS_TO_ALERT: Final = 2
+SPIKE_SAME: Final = 0.9
+"""The share of a held spike's rows that must still be lit for the next pass to show it: in a
+storm of thousands of schools a listing is taken back or reworded between most passes, and one
+of them must not hold the rest again. Fewer, and it is another spike, held in its turn."""
 CLOCK_SLACK: Final = timedelta(seconds=60)
 REDACTED: Final = "redacted"
 """Withheld: a status the hold darkened, lit again after the release only by rows that
@@ -656,6 +661,18 @@ class _GateMemory:
         memory.refused_streak = self.refused_streak
 
 
+def _held_spike(
+    waiting: frozenset[tuple[int, str]] | None, new_rows: frozenset[tuple[int, str]]
+) -> SpikeState | None:
+    """The spike a pass before held (``waiting``), as :func:`~snowlight.live.guards.spike_hold`
+    compares it with this pass's new rows: less the rows taken back since, while at least
+    :data:`SPIKE_SAME` of it is still there."""
+    if waiting is None:
+        return None
+    still = waiting & new_rows
+    return SpikeState(still if len(still) >= SPIKE_SAME * len(waiting) else waiting)
+
+
 def _text(value: object) -> str | None:
     return None if value is None else str(value)
 
@@ -982,7 +999,7 @@ class LivePublisher:
             lit_now=len(lit_now),
             new_rows=new_rows,
             alert_share=alert_share,
-            pending=None if memory.spike is None else SpikeState(memory.spike),
+            pending=_held_spike(memory.spike, new_rows),
         )
         refusals = gate_refusals(
             GateInput(
@@ -1146,6 +1163,8 @@ class LivePublisher:
             (str(line["nces_id"]), closing.day): (Shown.of(closing), _change_fields(line))
             for closing, line in zip(merged.closings, merged.provenance, strict=True)
         }
+        lit = frozenset((closing.school, closing.day.isoformat()) for closing in merged.closings)
+        waiting = self.memory.spike
         report = self._upload(
             files,
             shown,
@@ -1153,7 +1172,7 @@ class LivePublisher:
             generated_at=generated_at,
             stamp=stamp,
             digest=digest,
-            lit=frozenset((closing.school, closing.day.isoformat()) for closing in merged.closings),
+            lit=lit,
             provenance=merged.provenance,
             counts=counts,
             admin=admin.digest,
@@ -1161,6 +1180,8 @@ class LivePublisher:
         )
         if report.retry_at is not None:
             return report  # the host refused: nothing was written (the gate as it was)
+        if report.exit is Exit.OK and waiting is not None:
+            self.memory.spike = waiting - lit or None  # a held spike still waits for its next pass
         self.memory.refused_streak += 1  # the lists stay refused: the alert still counts
         self.memory.save(self.memory_path)
         return replace(
