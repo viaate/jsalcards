@@ -41,7 +41,10 @@ export const WAIVERS_FRESH_MINUTES = 120;
  * file").
  */
 export const WAIVERS_PUBLISHED: boolean = import.meta.env.VITE_WAIVERS === 'on';
-/** How often the page looks for a newer pass while Flights shows. */
+/**
+ * How often the page looks for a newer pass while Flights shows, and it is seen; seen again, or
+ * awake again, after longer than this, it looks at once (data/live.ts pollWhileVisible).
+ */
 export const POLL_MS = 5 * 60_000;
 
 export type Fetcher = (url: string, init?: RequestInit) => Promise<Response>;
@@ -151,6 +154,16 @@ export interface LiveRead {
  */
 export function isStale(read: LiveRead | null, now: number): boolean {
   return read === null || !read.named || now - read.at > LIVE_FRESH_MINUTES * 60_000;
+}
+
+/**
+ * The live file to show: `next`, unless the read failed (null) or it was made before the one
+ * shown, `prev`: a read begun before the phone slept can land after the one made as it woke, and
+ * never steps the page back.
+ */
+export function newerLive(prev: LiveRead | null, next: LiveRead | null): LiveRead | null {
+  if (next === null) return prev;
+  return prev === null || next.at >= prev.at ? next : prev;
 }
 
 function isBlockRows(value: unknown): boolean {

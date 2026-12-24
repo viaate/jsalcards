@@ -14,6 +14,7 @@ import {
   createFlightsFiles,
   faaLive,
   isStale,
+  newerLive,
   readAirports,
   readLive,
   readWaivers,
@@ -57,6 +58,20 @@ describe('the live file', () => {
   it('is old when its stamp is not the one latest.json names (a cached slot)', () => {
     const older = { ...latest, stamp: '20260105T1220Z' };
     expect(isStale(readLive(older, file), MADE_MS)).toBe(true);
+  });
+
+  it('never steps back to an older read that lands late, nor to a failed one', () => {
+    const older = readLive(latest, file);
+    const madeLater = new Date(MADE_MS + 20 * 60_000).toISOString();
+    const newer = readLive(latest, { ...file, generated_at: madeLater });
+    expect(newerLive(null, older)).toBe(older);
+    expect(newerLive(older, newer)).toBe(newer);
+    // Asked for before the phone slept, in only after the read made as it woke.
+    expect(newerLive(newer, older)).toBe(newer);
+    expect(newerLive(newer, null)).toBe(newer);
+    // The same pass read again is the later read: whether latest.json still names it may differ.
+    const again = readLive({ ...latest, stamp: '20260105T1220Z' }, file);
+    expect(newerLive(older, again)).toBe(again);
   });
 
   it('refuses a file of another version and drops an airport that does not read', () => {

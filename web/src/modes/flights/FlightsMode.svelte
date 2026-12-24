@@ -3,6 +3,7 @@
   import type { Attachment } from 'svelte/attachments';
 
   import { flightsCopy, flightName, routeName, sectionName, updated } from '../../copy-flights';
+  import { pollWhileVisible } from '../../data/live';
   import type { Basemap, MapView } from '../../map/basemap';
   import { followKeyboard } from '../../ui/account/keyboard';
   import AirportPanel from './AirportPanel.svelte';
@@ -19,7 +20,7 @@
   import { backOf, backState, hrefOfView, sameView, viewOfSearch } from './address';
   import type { FlightsView } from './address';
   import { dotStates, dotStatesInTurns } from './layer';
-  import { POLL_MS, isStale, trackRecordFits } from './data';
+  import { POLL_MS, isStale, newerLive, trackRecordFits } from './data';
   import type { Airport, FlightsFiles, LiveRead, WaiversRead } from './data';
   import type { FlightsTrackRecord } from '../../types/generated';
   import { mountFlightsLayer } from './layer';
@@ -732,7 +733,7 @@
       if (stopped()) return;
       tried = true;
       // A failed read keeps what was shown, which turns gray with its age; never a blank map.
-      if (next !== null) live = next;
+      live = newerLive(live, next);
       now = Date.now();
       // The waivers file only once a panel shows a waiver line (W8), never at the first view.
       if (view.kind !== 'airport' && view.kind !== 'flight' && view.kind !== 'trips') return;
@@ -803,7 +804,11 @@
         });
       });
     });
-    const timer = window.setInterval(() => void poll(), POLL_MS);
+    // Seen again after a sleep, the page's words follow the clock at once, before the read is in.
+    const stopPolling = pollWhileVisible(() => {
+      now = Date.now();
+      void poll();
+    }, POLL_MS);
     const clock = window.setInterval(() => (now = Date.now()), 30_000);
     // A flight's entry come back to by a reload: Close still goes back to its route's entry.
     const reloaded = backOf(entryState());
@@ -822,7 +827,7 @@
     window.addEventListener('popstate', onPop);
     return () => {
       alive.abort();
-      window.clearInterval(timer);
+      stopPolling();
       window.clearInterval(clock);
       window.removeEventListener('popstate', onPop);
       layer?.remove();

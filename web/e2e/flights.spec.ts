@@ -2325,6 +2325,41 @@ test('turns what it shows old by the clock when the live host cannot be read aga
     .toBe(true);
 });
 
+test('reads again at once when a phone wakes the next day, never yesterday’s chance as today’s', async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(NOW);
+  await serveFlights(page, {
+    generatedAt: new Date(NOW.getTime() - 5 * 60_000),
+    mciCancel: 300,
+  });
+  let reads = 0;
+  page.on('request', (request) => {
+    if (request.url().endsWith('/data/flights/latest.json')) reads += 1;
+  });
+  await page.goto('/?mode=flights&airport=MCI');
+  const number = page.getByTestId('flights-answer').locator('.fl-hero-number');
+  await expect(number).toHaveText('30%', { timeout: 60_000 });
+  expect(reads).toBe(1);
+  const seen = (state: 'hidden' | 'visible'): Promise<void> =>
+    page.evaluate((to) => {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => to });
+      document.dispatchEvent(new Event('visibilitychange'));
+    }, state);
+  // Asleep, the screen off, until the same time the next day, whose file says another chance.
+  await seen('hidden');
+  const nextDay = new Date(NOW.getTime() + 24 * 60 * 60_000);
+  await serveFlights(page, {
+    generatedAt: new Date(nextDay.getTime() - 5 * 60_000),
+    mciCancel: 20,
+  });
+  await page.clock.setFixedTime(nextDay);
+  await seen('visible');
+  await expect(number).toHaveText('2%');
+  await expect(page.locator('.fl-updated')).toHaveText('Updated 5 min ago');
+  expect(reads).toBe(2);
+});
+
 test('grays an old storm file on Best time to fly: no level, no safest time, gray rows', async ({
   page,
 }) => {
