@@ -209,7 +209,7 @@ npm run video -- --kind why --story KEY            # the video, from the voice t
 - **`ready`** says, the evening before winter weather, where there may be no school tomorrow: up
   to three areas and the chance in each, and what is coming.
 
-Each is 1080x1920, H.264 with AAC sound, 30 frames a second, 12 to 22 s, under 20 MB. She starts on
+Each is 1080x1920, H.264 with AAC sound, 30 frames a second, 12 to 26 s, under 20 MB. She starts on
 the first frame, and the video ends about 0.2 s after her last word. There is no music and no
 other sound in the file. Beside `name.mp4` the command leaves `name.jpg`, a frame of every caption,
 and `name.json`: her words, the post's words, what was measured, and for `ready` the facts and the
@@ -237,7 +237,11 @@ Nobody looks at these before they go out, so no word in them is written by a mac
 same rules, not a copy. It adds a few facts of its own, each only when most of the area's schools
 have it: snow or ice, the National Weather Service's warning by name, cold, and the heaviest
 hours. `web/video/ready-words.ts` puts those values into fixed sentences, and says of the weather
-only what is true of every area told. No amounts, no promise, no advice.
+only what is true of every area told. No amounts, no promise, no advice. Her last sentence says that
+Snowlight checks for closings all night: true of any evening, for the reader of the closing lists
+runs around the clock ([live.md](live.md), "The reader"), and nothing is made while closings are off
+in `social/facts.md`. It does not say that a school will close, nor that every school is on a list.
+The more areas there are, the fewer words are left for the rest, so that every evening fits.
 
 - With nothing to tell (a calm evening, an old file, the switches in `social/facts.md`) it prints
   `no video: ...` with the reason, writes nothing and exits 0.
@@ -254,12 +258,17 @@ NOTE.json` (the note beside the video). It reads the site's files again and exit
 It needs [uv](https://docs.astral.sh/uv/) for the pipeline's code.
 
 **`why`** reads `web/video/stories.json`: every story with its script, each fact the script uses,
-and the sources that say it. There are 39. Each has at least two that are independent
+and the sources that say it. There are 34. Each has at least two that are independent
 (two news outlets, or one and the district's own words). One agent found it, another checked it from the sources alone, and
 a third held the finished script against them; any doubt left the story out. So did any death,
 injury, illness, violence, threat, crime, lawsuit, or joke at the cost of a person or a school.
 `share` is a guess at how much a stranger would want to send it on. To add a story, do the same,
 and run `npx vitest run tests/spoken-video.test.ts`: it refuses one that is not whole.
+
+A script says what happened first, then where and when in the short way ("Philadelphia, 2008."), then
+two or three things that make the story, then the sentence with Snowlight in it. The school's
+own name is not said: it stands in the post's words. A story leaves the list when there is nothing in
+it to see, or when its one odd detail is at somebody's cost.
 
 `how` says whether the school closed or only sent its students home early, and the first line must
 say the same. The light is on the school's own place in the school directory (`schools` holds its
@@ -274,12 +283,18 @@ from the text; `voice-times.ts` finds her words in them; `voice-mix.ts` lays her
 -14 LUFS. The captions and the picture follow those times. Keep the folder of voices between runs,
 or the same words are paid for again. The key is the network's to add, or `ELEVENLABS_API_KEY`.
 
-**She tells the story, or the weather, and nothing else.** `web/video/spoken-voice.ts` refuses, before a
-letter is paid for:
+**She tells the story, or the weather, and one sentence brings it back to Snowlight.** That is the last
+one, and only there does she say the name: "Snowlight can't predict chickens, only snow days." It
+grows out of the story or the evening and calls nobody to anything: the address stands on the picture.
+`web/video/spoken-voice.ts` refuses, before a letter is paid for:
 
+- a last sentence without the name Snowlight, or the name in any other;
 - the address, or any call to look something up;
 - a last sentence of one or two words, or a mark before the last word: she would wait there;
-- a text that would take her less than 12 or more than 22 seconds.
+- a text that would take her less than 12 or more than 26 seconds.
+
+Changing one sign of a text means paying for all of it again: a story whose voice is kept keeps its
+words (`chickens-philadelphia-pa-2008`).
 
 Once she has said it, a pause over 0.8 s stops the video and one over 0.5 s is told: change the text
 there. `--silent` puts the same words on her pace (right within 2% for the four takes it was
