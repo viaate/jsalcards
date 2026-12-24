@@ -52,7 +52,7 @@ type Verdict = Literal["yes", "no", "not judged", "not set", "judged before"]
 
 QUESTIONS: Final[tuple[Question, ...]] = ("next_day", "after_off", "off_advisory", "off_warning")
 RULE_PATH: Final = PIPELINE_ROOT / "data" / "predict" / "state-test.json"
-RULE_SHA256: Final = ""
+RULE_SHA256: Final = "9c45120981cc0f50830b9b86616f615ae6aedbc3b026605312a36d0d85016c40"
 """The frozen rule file's digest. It never changes once the numbers are in it."""
 RECEIPTS: Final = Path.home() / ".snowlight" / "state-test"
 """Where a score leaves its receipt: outside the repository, and never cleaned."""

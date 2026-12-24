@@ -7557,6 +7557,57 @@ on a file that comes later, by the same limits.
 lead's ruling. A question that fails or is not judged allows nothing. A state's own file allows that
 state's own number, counted as Missouri's was, by a ruling of its own; it is no part of this test.
 
+**Missouri's four numbers, counted** (Dec 24, 2026, after the rule above and the code that counts and
+scores were committed; nothing was changed after the first count). All four are set.
+
+| Question | District-days | Dates | Closed | Share | Said as | Brier 1% / held out | Log loss 1% / held out | Without the largest date |
+|---|---|---|---|---|---|---|---|---|
+| `next_day` | 3,684 | 42 | 1,246 | 33.8% | **34%** | 0.3316 / 0.2469 | 1.5642 / 0.6917 | 1,245 of 3,387 (36.8%) |
+| `after_off` | 849 | 9 | 140 | 16.5% | **16%** | 0.1617 / 0.1493 | 0.7678 / 0.4915 | 71 of 419 (16.9%) |
+| `off_advisory` | 3,346 | 22 | 699 | 20.9% | **21%** | 0.2048 / 0.2020 | 0.9700 / 0.6227 | 571 of 2,905 (19.7%) |
+| `off_warning` | 596 | 7 | 253 | 42.4% | **42%** | 0.4161 / 0.3163 | 1.9607 / 0.8419 | 104 of 344 (30.2%) |
+
+- **They swing from winter to winter.** Closed by school year: `next_day` 35%, 13%, 23%, 57% and 49%
+  (2016-17, 2017-18, 2018-19, 2024-25, 2025-26); `after_off` 0%, all 51, 2%, 16% and 55%;
+  `off_advisory` 11%, 38%, 9%, 30% and 62%; `off_warning` 0% of 129, 54% of 369, 0 of 4 and 59% of 94,
+  with none in 2017-18. Each number beats 1% over all years together, not in each: held out it is worse
+  on Brier in 2017-18 (`next_day`), 2016-17 and 2018-19 (`after_off`), 2018-19 (`off_advisory`), and
+  2016-17 and 2024-25 (`off_warning`).
+- **`off_warning` rests on few storms:** 7 dates, and one of them holds 252 of the 596 days.
+- **Against the day after's own count** ("The count", above): the 849 days and 140 closings of
+  `after_off` are its 559 and 290 pairs. Of its 4,033 next days 3,684 are here. In 329 the day's own
+  alert was called off by 9 PM (186 of them closed), and in 20 the closing itself fell on one of the
+  calendar's days off. 143 more days were left out for a silent year. A second count from the rule's
+  words, by code that shares nothing with the first, gave the same days, dates and closings.
+- **What each needs elsewhere.** By limits 2 to 4 a number can pass only where enough closed:
+  `next_day` at least 24%, `after_off` more than 8.5%, `off_advisory` more than 11%, `off_warning` at
+  least 32%.
+- **The frozen file** is `pipeline/data/predict/state-test.json`: the limits, the numbers and the
+  SHA-256 of the files they were counted from. Its own SHA-256, which the scorer checks, is
+  `9c45120981cc0f50830b9b86616f615ae6aedbc3b026605312a36d0d85016c40`. The alert history is not
+  committed; `state-history --state MO` makes it again, and `state-test-levels --check` then compares.
+
+**What to run when a file arrives** (from `pipeline/`; `DIR` is outside the repository):
+
+1. `uv run snowlight predict state-history --state WV --out DIR/WV`: the state's alerts, about a
+   minute. It reads no closing.
+2. `uv run snowlight predict state-test --state WV --days WV.csv --weather DIR/WV/weather.parquet
+   --state NM --days NM.csv --weather DIR/NM/weather.parquet`: the score, once. From Jan 26 one state
+   alone is taken.
+
+The second says YES, NO or NOT JUDGED for each question. It says nothing and keeps nothing when a file
+is not what it must be, so a broken file can be mended and tried again; the reasons it gives never say
+who closed. Once it has scored, its receipt is in `~/.snowlight/state-test` and it refuses the same file
+and the same state. The receipt guards against a second run by mistake and goes with its machine, so
+**the result is written here the same day**, passed or not.
+
+**Rehearsed** (Dec 24, 2026). Both commands ran on both states: the real alert histories (West Virginia
+56 districts, New Mexico 95, every zone outline found) and made-up closings, with a receipt folder of
+its own. West Virginia alone was refused, the two together were scored in 6 seconds, and the second run
+was refused. No closing of either state was read. `tests/predict/test_after_storm.py` holds the rest on
+made-up states: one question that passes, one that fails, one with too few rows, one with rows an
+alert left, each limit alone, a changed rule file, a broken file, and the second count by other code.
+
 ## The forecast history (S7-F, piece F1: data only)
 
 Nothing on the site changes with this piece, and `predict.yml` serves exactly as before. It

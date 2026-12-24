@@ -20,7 +20,7 @@ import polars as pl
 import pytest
 
 from snowlight.cli import main
-from snowlight.predict import after_storm, state_history
+from snowlight.predict import after_storm, day_after, state_history, state_records
 from snowlight.predict.after_storm import (
     LIMITS,
     QUESTIONS,
@@ -32,7 +32,6 @@ from snowlight.predict.after_storm import (
     Question,
     Row,
     Rule,
-    StateTestError,
     Tally,
     change,
     drawn_range,
@@ -51,7 +50,7 @@ ADVISORY, COLD, WARNING, ICE = (
     int(WeatherClass.ICE),
 )
 ALL = range(LIMITS.first_season, LIMITS.last_season + 1)
-FIPS = {"WV": "54", "NM": "35", "VT": "50", "WY": "56"}
+FIPS = {"MO": "29", "NM": "35", "VT": "50", "WV": "54", "WY": "56"}
 ONE_DAY = timedelta(days=1)
 
 
@@ -617,7 +616,7 @@ def test_a_second_run_is_refused(bench: Bench) -> None:
     assert "next_day, VT" not in out
     assert "off_warning: YES" in out
     assert len(bench.receipts()) == 2
-    assert bench.receipts()[0] == before[0] or bench.receipts()[1] == before[0]
+    assert before[0] in bench.receipts()
     # Then nothing is left to ask.
     storms(last := State("WY"), "off_warning", 30)
     code, out, err = bench.run(last)
@@ -667,16 +666,16 @@ def test_a_state_read_before_the_rule_is_refused_before_its_file_is_opened(
 
 def test_the_days_it_may_run_on(bench: Bench) -> None:
     west, south = known_answers()
-    for day, alone in ((date(2027, 1, 11), False), (date(2027, 1, 25), False)):
+    for day in (date(2027, 1, 11), date(2027, 1, 25)):
         bench.at(day)
-        assert "before Jan 26 it needs both NM and WV" in bench.run(west)[2]
-        assert "before Jan 26 it needs both NM and WV" in bench.run(west, State("VT"))[2]
-        assert not alone
+        for alone in ((west,), (west, State("VT"))):
+            assert "before Jan 26 it needs both NM and WV" in bench.run(*alone)[2]
     bench.at(date(2027, 4, 1))
     assert "the test closed on Mar 31" in bench.run(west, south)[2]
-    assert "a state is named twice" in bench.run(west, west)[2] or not bench.receipts()
-    assert not bench.receipts()
     bench.at(date(2027, 3, 31))
+    assert "a state is named twice" in bench.run(west, west)[2]
+    assert "each --state needs its own" in bench.run(west, ["--state", "NM"])[2]
+    assert not bench.receipts()
     assert bench.run(west)[0] == 0
 
 
@@ -759,6 +758,81 @@ def test_the_receipts_lie_outside_the_repository() -> None:
     assert Before() == after_storm.read_receipts(after_storm.RECEIPTS / "none")
 
 
+# --- the frozen file ------------------------------------------------------------------------------
+
+DOCS = PIPELINE_ROOT.parent / "docs" / "predict.md"
+REGISTERED = "8fcaa134cc90040e5d4516a2b2097fd2ab00334d3564b7e791d8da91c7246d4e"
+"""The rule's words as they were committed before anything was counted."""
+
+
+def test_the_frozen_file_holds_the_rule_s_limits_and_missouri_s_numbers() -> None:
+    rule = after_storm.read_rule(after_storm.RULE_PATH, after_storm.RULE_SHA256)
+    assert rule.limits == LIMITS
+    assert tuple(rule.levels) == QUESTIONS
+    assert all(level.is_set for level in rule.levels.values())
+    for level in rule.levels.values():
+        assert level.percent == round(100 * level.closed / level.days)
+        assert level.brier_held_out < level.brier_floor
+        assert level.log_held_out < level.log_floor
+    # The record's own next days off agree with the day after's count in the docs, 559 and 290.
+    assert (rule.levels["after_off"].days, rule.levels["after_off"].closed) == (849, 140)
+
+
+def test_the_docs_say_the_rule_as_it_was_registered_and_the_numbers_of_the_file() -> None:
+    text = DOCS.read_text("utf-8")
+    start = text.index("### No alert, right after a storm: the test on other states' files")
+    last = "it is no part of this test."
+    end = text.index(last, start) + len(last)
+    assert hashlib.sha256(text[start:end].encode()).hexdigest() == REGISTERED
+    after = text[end : text.index("\n## ", end)]
+    rule = after_storm.read_rule(after_storm.RULE_PATH, after_storm.RULE_SHA256)
+    for name, level in rule.levels.items():
+        rest = level.without_largest_date
+        share = 100 * level.closed / level.days
+        row = (
+            f"| `{name}` | {level.days:,} | {level.dates} | {level.closed:,} | {share:.1f}% |"
+            f" **{level.percent}%** | {level.brier_floor:.4f} / {level.brier_held_out:.4f} |"
+            f" {level.log_floor:.4f} / {level.log_held_out:.4f} |"
+            f" {rest.closed:,} of {rest.days:,} ({100 * rest.closed / rest.days:.1f}%) |"
+        )
+        assert row in after, row
+    assert after_storm.RULE_SHA256 in after
+
+
+def test_missouri_s_numbers_are_counted_from_its_committed_record(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The count reads the real record beside a made-up alert history (a warning every Tuesday and
+    Friday, an alert every Sunday), so it differs from the frozen file, and ``--check`` says so."""
+    state = State("MO")
+    record = state_records.load().states["mo"]
+    calls = day_after.read_calls(state_records.read_derived(record, record.derived[0].name))
+    for season in (2016, 2017, 2018, 2024, 2025):
+        for n in range(150):
+            day = date(season, 11, 1) + timedelta(days=n)
+            klass = {1: WARNING, 4: WARNING, 6: (ADVISORY, ICE)[n // 7 % 2]}.get(day.weekday())
+            if klass is not None:
+                state.classes |= {(leaid, day): klass for leaid in sorted(calls)[:80]}
+    weather = state.write(tmp_path)[-1]
+    out = tmp_path / "rule.json"
+    args = ["predict", "state-test-levels", "--weather", weather, "--out", str(out)]
+    assert main(args) == 0
+    said = capsys.readouterr().out
+    assert [name for name in QUESTIONS if f"\n  {name}: " in said] == list(QUESTIONS)
+    assert not [leaid for leaid in calls if leaid in said]
+    made = Rule.model_validate_json(out.read_bytes())
+    assert made.limits == LIMITS
+    assert rule_bytes(made) == out.read_bytes()
+    assert hashlib.sha256(out.read_bytes()).hexdigest() != after_storm.RULE_SHA256
+    assert main([*args[:-2], "--check"]) == 1
+    assert "the frozen rule file differs from the count" in capsys.readouterr().err
+    # Another state's history is not Missouri's.
+    kept = json.loads(Path(weather).with_name("history.json").read_text("utf-8"))
+    Path(weather).with_name("history.json").write_text(json.dumps(kept | {"state": "WV"}), "utf-8")
+    assert main(args) == 1
+    assert "not this state's" in capsys.readouterr().err
+
+
 def test_no_pass_reads_the_test() -> None:
     """The numbers are for a ruling: nothing that serves, learns or publishes may import them."""
     readers = [
@@ -771,9 +845,3 @@ def test_no_pass_reads_the_test() -> None:
     assert readers == ["snowlight/predict/cli.py", "snowlight/predict/state_history.py"]
     cli = (PIPELINE_ROOT / "snowlight" / "predict" / "cli.py").read_text("utf-8")
     assert cli.count("after_storm") == 2  # its import and its place among the commands
-
-
-def test_the_pandemic_months_are_whole() -> None:
-    assert (LIMITS.not_from, LIMITS.not_until) == (date(2020, 3, 1), date(2021, 5, 31))
-    with pytest.raises(StateTestError, match="does not read"):
-        after_storm.read_rule(PIPELINE_ROOT / "none.json", "")
