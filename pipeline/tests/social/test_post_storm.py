@@ -3,7 +3,7 @@
 
 import io
 import json
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -722,6 +722,64 @@ def test_claim_caps_each_family_apart_and_the_storm_queries(world: World) -> Non
     store.skip_storm("storm-2026-12-02-m-m0-18", "r", NOW)  # a claimed slot stays claimed
     assert store.storm_today("2026-12-02") == 4
     assert "storm-2026-12-03-m-m1-18" in store.taken_slots()
+
+
+def test_chance_posts_have_their_own_cap_for_each_school_day(world: World) -> None:
+    store = _store(world)
+    # 4:14 PM Pacific on Dec 2: already Dec 3 in UTC, and the school day is Dec 3 too.
+    evening = datetime(2026, 12, 3, 0, 14, tzinfo=UTC)
+    first, second = date(2026, 12, 3), date(2026, 12, 4)
+
+    def claim(slot: str, kind: str, day: date | None, now: datetime = evening) -> bool:
+        return bool(
+            store.claim(slot, kind=kind, style="dev_log", image="i", run="r", now=now, day=day)
+        )
+
+    earlier = evening - timedelta(hours=2)  # still Dec 2 in UTC: the same school day
+    assert claim("chance-2026-12-03-s18-18", "chance", first, earlier)
+    assert not claim("chance-2026-12-03-s18-18", "chance", first)  # once ever
+    assert claim("chance-2026-12-03-m5-39", "chance", first)
+    assert not claim("chance-2026-12-03-m6-29", "chance", first)  # two for one school day
+    assert claim("chance-2026-12-04-m6-29", "chance", second)
+    # Each family is counted on its own.
+    for n in range(4):
+        assert claim(f"storm-2026-12-03-e-m{n}-18", "storm", None)
+    assert not claim("storm-2026-12-03-e-m9-18", "storm", None)
+    for n in range(3):
+        assert claim(f"queue:00{n}", "queue", None)
+    assert not claim("queue:009", "queue", None)
+    assert store.posts_on("2026-12-03") == 3
+    assert store.storm_today("2026-12-03") == 4
+    assert store.chance_on("2026-12-03") == ["chance-2026-12-03-s18-18", "chance-2026-12-03-m5-39"]
+    assert store.chance_on("2026-12-02") == []
+
+
+def test_a_refused_chance_post_ends_that_school_days_chances_and_no_storms(world: World) -> None:
+    store = _store(world)
+    assert store.last_story() is None
+    assert not store.chance_refused_on("2026-12-03")
+    store.skip_storm("chance-2026-12-03-s18-18", "r", NOW, kind="chance", day=date(2026, 12, 3))
+    assert store.chance_refused_on("2026-12-03")
+    assert not store.chance_refused_on("2026-12-04")
+    assert not store.storm_refused_on("2026-12-03")
+    assert store.chance_on("2026-12-03") == []
+    assert store.last_story() is None  # nothing was sent
+    # The newest of either kind, for the 30 minutes between two.
+    for slot, kind, minutes in (
+        ("storm-2026-12-02-m-m1-18", "storm", 0),
+        ("chance-2026-12-03-s39-39", "chance", 20),
+    ):
+        now = NOW + timedelta(minutes=minutes)
+        assert store.claim(slot, kind=kind, style="dev_log", image="i", run="r", now=now)
+        last = store.last_story()
+        assert last is not None
+        assert last["slot"] == slot
+    last_storm = store.last_storm()
+    assert last_storm is not None
+    assert last_storm["slot"] == "storm-2026-12-02-m-m1-18"
+    store.skip_storm("storm-2026-12-02-m-m7-18", "r", NOW)
+    assert store.storm_refused_on("2026-12-02")
+    assert not store.chance_refused_on("2026-12-02")
 
 
 def test_the_storm_alt_text_says_the_storys_day_and_only_its_statuses() -> None:

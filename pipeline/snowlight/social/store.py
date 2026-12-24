@@ -40,8 +40,11 @@ post, the run stopped), and a day holds at most
 ``haiku:<UTC day>#<n>``),
 claimed before anything is sent with one ``INSERT ... SELECT ... WHERE`` that also enforces
 the day's cap, so a slot is posted at most once and a day never holds more than
-:data:`MAX_POSTS_PER_DAY` posts. ``state`` is ``claimed``, then ``posted`` (with the post id)
-or ``uncertain`` (X may have posted it: never sent again). A post X refused is deleted, so a
+:data:`MAX_POSTS_PER_DAY` posts. Storm reports and chance posts count apart, each against its own
+cap; a chance post's ``day`` is the school day it is about, not the UTC day it was sent on (4 to
+7 PM Pacific is the next UTC day already, and one evening could else hold two caps). ``state``
+is ``claimed``, then ``posted`` (with the post id) or ``uncertain`` (X may have posted it: never
+sent again). A post X refused is deleted, so a
 later run may try it again, except that :data:`REFUSALS_TO_SKIP` refusals in a row with the
 same 4xx (not 429, not one that holds posting; counted in ``social_refusals``) keep it as
 ``skipped``: never sent again and counted toward no cap, with the owner's issue. A
@@ -63,7 +66,7 @@ a posted queue file is removed from ``social/queue`` (docs/social.md).
 import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any, Final
 
 import httpx
@@ -82,9 +85,16 @@ STALE_CLAIM: Final = timedelta(minutes=30)
 """A claim older than this belongs to a run that stopped mid-send (the Post step's timeout is
 10 minutes)."""
 MAX_POSTS_PER_DAY: Final = 3
-"""Queued and Haiku posts in one UTC day, claimed or posted (storm reports count apart)."""
+"""Queued and Haiku posts in one UTC day, claimed or posted (storm reports and chance posts count
+apart)."""
 STORM: Final = "storm"
 """The kind of a storm report's row (``storm-<day>-<part>-<kind><code>-<FIPS>``)."""
+CHANCE: Final = "chance"
+"""The kind of a chance post's row (``chance-<school day>-<kind><code>-<FIPS>``), whose ``day``
+is the school day."""
+MAX_CHANCE_PER_DAY: Final = 2
+"""Chance posts about one school day, claimed or posted, on top of the storm reports: together
+fewer than the 7 posts a day the account could send with the queue."""
 MAX_STORM_PER_DAY: Final = 4
 """Storm reports in one UTC day, claimed or posted, on top of the queue's (LR-SR9)."""
 MAX_STORM_PER_PART: Final = 2
@@ -114,12 +124,14 @@ CLAIM: Final = (
     "INSERT INTO social_posts (slot, kind, style, day, state, image, claimed_at, run)"
     " SELECT ?, ?, ?, ?, 'claimed', ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM social_posts"
     " WHERE slot = ?) AND (SELECT COUNT(*) FROM social_posts WHERE day = ?"
-    " AND state != 'skipped' AND kind != ?) < ?"
+    " AND state != 'skipped' AND kind NOT IN (?, ?)) < ?"
 )
 """The claim of a queued or Haiku post: the slot is free and the day holds fewer than the
-cap of posts that are not storm reports."""
-CLAIM_STORM: Final = CLAIM.replace("AND kind != ?", "AND kind = ?")
-"""The claim of a storm report: the day holds fewer than the cap of storm reports."""
+cap of posts that are no storm report and no chance post."""
+CLAIM_KIND: Final = CLAIM.replace("AND kind NOT IN (?, ?)", "AND kind = ?")
+"""The claim of a storm report or a chance post: the day holds fewer than the cap of its kind."""
+CAPS: Final[Mapping[str, int]] = {STORM: MAX_STORM_PER_DAY, CHANCE: MAX_CHANCE_PER_DAY}
+"""The kinds with a cap of their own."""
 REFUSALS_TO_SKIP: Final = 2
 """How many times X may refuse one slot with the same kind of answer (a 4xx other than 429
 and :data:`snowlight.social.xapi.FOR_GOOD`) before the slot is skipped for good."""
@@ -485,14 +497,50 @@ class Store:
         return {str(row["slot"]) for row in self.db.run("SELECT slot FROM social_posts").rows}
 
     def posts_on(self, day: str) -> int:
-        """Queued and Haiku posts claimed or posted on ``day`` (storm reports count apart)."""
+        """Queued and Haiku posts claimed or posted on ``day`` (storm reports and chance posts
+        count apart)."""
         rows = self.db.run(
             "SELECT COUNT(*) AS n FROM social_posts WHERE day = ? AND state != 'skipped'"
-            " AND kind != ?",
-            (day, STORM),
+            " AND kind NOT IN (?, ?)",
+            (day, STORM, CHANCE),
         ).rows
         n = rows[0].get("n") if rows else 0
         return n if isinstance(n, int) else 0
+
+    # -- the chance posts ----------------------------------------------------------------
+
+    def chance_on(self, day: str) -> list[str]:
+        """The slots of the chance posts about the school day ``day``, claimed, posted or
+        uncertain."""
+        rows = self.db.run(
+            "SELECT slot FROM social_posts WHERE day = ? AND kind = ? AND state != 'skipped'"
+            " ORDER BY claimed_at",
+            (day, CHANCE),
+        ).rows
+        return [str(row["slot"]) for row in rows]
+
+    def chance_refused_on(self, day: str) -> bool:
+        """Whether a chance post about the school day ``day`` was skipped: X refused it (403,
+        or one refusal too many) or the check refused its text."""
+        return self._skipped(day, CHANCE)
+
+    def last_story(self) -> Row | None:
+        """The newest storm report or chance post claimed, posted or uncertain, or ``None``."""
+        rows = self.db.run(
+            "SELECT slot, claimed_at FROM social_posts WHERE kind IN (?, ?)"
+            " AND state != 'skipped' ORDER BY claimed_at DESC LIMIT 1",
+            (STORM, CHANCE),
+        ).rows
+        return rows[0] if rows else None
+
+    def _skipped(self, day: str, kind: str) -> bool:
+        rows = self.db.run(
+            "SELECT COUNT(*) AS n FROM social_posts WHERE day = ? AND state = 'skipped'"
+            " AND kind = ?",
+            (day, kind),
+        ).rows
+        n = rows[0].get("n") if rows else 0
+        return not isinstance(n, int) or n > 0
 
     # -- the storm reports ---------------------------------------------------------------
 
@@ -509,13 +557,7 @@ class Store:
     def storm_refused_on(self, day: str) -> bool:
         """Whether a storm report claimed on ``day`` (a UTC date) was skipped: X refused it
         (403, or one refusal too many) or the check refused its text."""
-        rows = self.db.run(
-            "SELECT COUNT(*) AS n FROM social_posts WHERE day = ? AND state = 'skipped'"
-            " AND kind = ?",
-            (day, STORM),
-        ).rows
-        n = rows[0].get("n") if rows else 0
-        return not isinstance(n, int) or n > 0
+        return self._skipped(day, STORM)
 
     def storm_part(self, day: str, part: str) -> list[str]:
         """The slots of the storm reports claimed or posted in one part (``e`` the evening
@@ -536,13 +578,16 @@ class Store:
         ).rows
         return rows[0] if rows else None
 
-    def skip_storm(self, slot: str, run: str, now: datetime) -> None:
-        """Keep a storm slot whose text the check refused as ``skipped``: never tried again,
-        counted toward no cap (a slot already claimed or posted is left as it is)."""
+    def skip_storm(
+        self, slot: str, run: str, now: datetime, *, kind: str = STORM, day: date | None = None
+    ) -> None:
+        """Keep a storm slot (or a chance post's, with its school ``day``) whose text the check
+        refused as ``skipped``: never tried again, counted toward no cap (a slot already claimed
+        or posted is left as it is)."""
         self.db.run(
             "INSERT INTO social_posts (slot, kind, style, day, state, image, claimed_at, run)"
             " VALUES (?, ?, 'dev_log', ?, 'skipped', '-', ?, ?) ON CONFLICT (slot) DO NOTHING",
-            (slot, STORM, now.date().isoformat(), _iso(now), run),
+            (slot, kind, (day or now.date()).isoformat(), _iso(now), run),
         )
 
     def keep_storm(
@@ -635,11 +680,20 @@ class Store:
         )
 
     def claim(  # noqa: PLR0913 - one row's columns
-        self, slot: str, *, kind: str, style: str, image: str, run: str, now: datetime
+        self,
+        slot: str,
+        *,
+        kind: str,
+        style: str,
+        image: str,
+        run: str,
+        now: datetime,
+        day: date | None = None,
     ) -> bool:
         """Claim a slot before sending it: false when it is taken or the day is full (storm
-        reports, :data:`MAX_STORM_PER_DAY`, and every other kind, :data:`MAX_POSTS_PER_DAY`,
-        each against its own family's rows).
+        reports and chance posts, :data:`CAPS`, and every other kind,
+        :data:`MAX_POSTS_PER_DAY`, each against its own family's rows). ``day`` is the day the
+        post counts on, a chance post's school day; the UTC date of ``now`` when not given.
 
         When the claim's answer is lost, the row is read back: a row this run holds counts
         as claimed, so a claim that was made is never left stranded.
@@ -647,13 +701,13 @@ class Store:
         Raises:
             StoreError: the claim failed and its row could not be read back.
         """
-        day = now.date().isoformat()
-        storm = kind == STORM
-        cap = MAX_STORM_PER_DAY if storm else MAX_POSTS_PER_DAY
+        on = (day or now.date()).isoformat()
+        cap = CAPS.get(kind)
+        family = (CHANCE, STORM, MAX_POSTS_PER_DAY) if cap is None else (kind, cap)
         try:
             made = self.db.run(
-                CLAIM_STORM if storm else CLAIM,
-                (slot, kind, style, day, image, _iso(now), run, slot, day, STORM, cap),
+                CLAIM if cap is None else CLAIM_KIND,
+                (slot, kind, style, on, image, _iso(now), run, slot, on, *family),
                 retry=False,
             )
         except StoreError:
