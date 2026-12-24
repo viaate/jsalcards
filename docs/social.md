@@ -1171,6 +1171,59 @@ run posts it. Then close the issue. Every such post:
 is made again, every file still in `social/queue/` posts again. Never drop it, and remove a
 queued file from `social/queue/` once it is posted.
 
+## Accounts of districts (for posts sent by hand only)
+
+`pipeline/config/x-accounts.json` says which X account belongs to which school district: the 1,500
+biggest districts of 35 snow states, each by its NCES id with the page the account was read from
+and the day. It is for posts the owner sends by hand.
+
+**The automatic posts never use it.** X's developer guidelines
+(docs.x.com/developer-guidelines) say "No unsolicited @mentions". The checks of every kind of post
+refuse an `@`, and `tests/social/test_x_accounts_kept_out.py` fails if anything under
+`pipeline/snowlight/social` or a workflow names the file or loads its reader.
+
+In a row:
+
+- `page` and `read`: the address the page came from, and the day it was asked.
+- `found`: `one` account, `several`, `none`, `broken` (a link to X that opens no account),
+  `refused` (the site or its robots.txt says no) or `unreached` (no page came back, or no address
+  is known).
+- `x`: the account as the page writes it. One that belongs to a person, one school or a team is
+  left out.
+- `sure`: the page shows it as the district's own. `checked` says how: by the `rule` (the page's
+  only account, in its header, footer or social links, with the district's name, web address,
+  initials or number in it and no word of a role or a person) or by `hand` (somebody looked at the
+  page).
+- `wikidata`: the account Wikidata has. Many are old, so it alone never makes a row sure.
+
+`left_x` names the districts that said they stopped using X, with the day of the news and its
+address. The account of one that left never goes to the post page, even if its site still links to
+it. Add one there when you see it.
+
+**To run it again** (once a year, in the fall; nothing schedules it), from `pipeline/`:
+
+```sh
+python -m snowlight.sources.xaccounts read --work /tmp/homepages   # asks each page, about 25 minutes
+python -m snowlight.sources.xaccounts pick --work /tmp/homepages   # rewrites the list
+python -m snowlight.sources.xaccounts page                         # writes the post page's file
+```
+
+`read` asks with the pipeline's own User-Agent, reads robots.txt first and obeys it, leaves 5
+seconds between two requests to a host, asks 6 hosts at once at most and no address twice, and
+leaves a refusal alone. It never asks a host of Finalsite, which refuses us nearly everywhere, and
+never asks X. Stopped halfway, it goes on where it was.
+
+`pick` prints every page the rule is not sure of, with where each link stands. Look at those, and
+for one that is the district's own write `"x"` as the page has it, `"sure": true` and
+`"checked": "hand"` in its row; for one that is not, take `x` out and write `"checked": "hand"`.
+The next run keeps a verdict made by hand for as long as the page still has that account, and keeps
+a sure account whose page did not answer this time, which `pick` says. Read the sure rows once
+more: an address can pass to somebody else, so the page must be the district's. A wrong `page` is
+corrected in its row, and `read` then asks the new one alone.
+
+Then run `page`, and `pytest tests/stations/test_x_accounts_file.py`. Delete the folder of pages
+after.
+
 ## Secrets (the owner adds them; never paste them anywhere else)
 
 | Secret                                              | Where                      | What for                                                         |
