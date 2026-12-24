@@ -1662,18 +1662,21 @@ A pick for a day can be made on the day before it alone, so:
 | Why there is no question | The day the line names |
 |---|---|
 | today's own chance still leads (a school day before 7:30 AM), or the file does not hold tomorrow yet (after the school's midnight and before Los Angeles') | today, for tomorrow's pick: "later today"; the day before the next school day, where tomorrow is none |
-| picks for tomorrow have closed: 9 PM on the school's clock, by the phone's clock or a file's own stamp | the day before the school day after tomorrow, never "later today" |
+| picks for tomorrow have closed: 9 PM on the school's clock, by the phone's clock or a file's own stamp | the day before the school day after tomorrow, so never "later today" at the school |
 | a row is posted for tomorrow, or for the days after it | the day before the first school day with no row |
 | no school tomorrow: a Friday, a weekend, Thanksgiving, a break | the day before the next school day |
 | no chance file that speaks for the school (none, one over 90 minutes old, one of another edition), a closings file of another edition, or a chance file and a calendar that differ on tomorrow | none is sure: "Your next pick shows up here the day before school." |
 
 With no closings file at all the tab says that the data cannot be reached, and until the first reads
-end it says nothing. The day is the school's own, as picks are, whatever the reader's zone. "Later
-today" alone has to be the reader's today too: for one west of the school who is still on the day
-before, the line names the day until their own midnight. It turns with the tab left open
-(`CallItModel.nextLook`: the school's midnight, or that one of the reader's) and wraps to as many lines
-as it takes, in a page that scrolls. `CallItNextTests` reads it through whole weeks on five clocks and
-holds it to the pick that then shows.
+end it says nothing. The day is found on the school's clock, as picks are, but "today" is the
+reader's: one west of the school who is still on the day before reads the weekday until their own
+midnight, and one ahead of it reads "later today" from theirs, while it is still the evening before at
+the school (My School's line, as the site's, goes by the school's day alone). For a reader so far ahead
+that 7:30 AM at the school falls on their next day (a school in Los Angeles read in Japan), that next
+day is the one named. It turns with the tab left open (`CallItModel.nextLook`: the school's midnight and
+the reader's) and wraps to as many lines as it takes, in a page that scrolls. `CallItNextTests` reads it
+through whole weeks on five clocks, for readers on those and others, and holds it to the pick that then
+shows.
 
 **Settling.** By what was posted, never by the phone's clock:
 

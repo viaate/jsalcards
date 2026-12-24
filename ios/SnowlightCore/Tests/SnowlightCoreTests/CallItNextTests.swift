@@ -212,9 +212,9 @@ final class CallItNextTests: XCTestCase {
         ])
     }
 
-    /// Picks open and close on the school's clock, and so does the day the line names. Only "later
-    /// today" is the reader's too: where they are still on the day before, the day is named until
-    /// their own midnight.
+    /// Picks open and close on the school's clock; "today" is the reader's. One west of the school who
+    /// is still on the day before reads the weekday until their own midnight, and one ahead of it reads
+    /// "later today" from theirs.
     func testAReaderOnAnotherClock() throws {
         XCTAssertEqual(try changes(Place(viewer: "America/Los_Angeles"), "2027-01-16", "2027-01-18"), [
             "Sat, Jan 16, 12:00 AM: on Sunday.", "Sun, Jan 17, 3:00 AM: Closed or open Monday?", "Sun, Jan 17, 9:00 PM: on Monday.",
@@ -223,11 +223,25 @@ final class CallItNextTests: XCTestCase {
             "Sun, Jan 17, 12:00 AM: on Sunday.", "Sun, Jan 17, 3:00 AM: Closed or open Monday?", "Sun, Jan 17, 9:00 PM: on Monday.",
             "Mon, Jan 18, 5:00 AM: later today.", "Mon, Jan 18, 7:30 AM: Closed or open Tuesday?", "Mon, Jan 18, 9:00 PM: on Tuesday.",
         ])
-        // A reader ahead of the school reads what one beside it does.
-        for viewer in ["America/New_York", "Pacific/Guam"] {
-            let west = Place(zone: "America/Los_Angeles")
-            XCTAssertEqual(try changes(Place(zone: west.zone, viewer: viewer), "2027-01-14", "2027-01-19"), try changes(west, "2027-01-14", "2027-01-19"), viewer)
-        }
+        // Three hours ahead: picks close as the reader's own Monday begins.
+        XCTAssertEqual(try changes(Place(zone: "America/Los_Angeles", viewer: "America/New_York"), "2027-01-14", "2027-01-19"), [
+            "Thu, Jan 14, 12:00 AM: later today.", "Thu, Jan 14, 7:30 AM: Closed or open Friday?", "Thu, Jan 14, 9:00 PM: on Sunday.",
+            "Sat, Jan 16, 9:00 PM: later today.", "Sun, Jan 17, 12:00 AM: Closed or open Monday?", "Sun, Jan 17, 9:00 PM: later today.",
+            "Mon, Jan 18, 7:30 AM: Closed or open Tuesday?", "Mon, Jan 18, 9:00 PM: later today.",
+        ])
+        // One hour ahead, over the end of the winter break.
+        XCTAssertEqual(try changes(Place(zone: "America/Chicago", viewer: "America/New_York"), "2027-01-02", "2027-01-04"), [
+            "Sat, Jan 2, 12:00 AM: Sunday, Jan 3.", "Sat, Jan 2, 11:00 PM: later today.", "Sun, Jan 3, 2:00 AM: Closed or open Monday?",
+            "Sun, Jan 3, 9:00 PM: Monday, Jan 4.", "Sun, Jan 3, 11:00 PM: later today.",
+        ])
+        // Eighteen hours ahead, 7:30 AM at the school is 1:30 AM on the reader's next day, so that day is the
+        // one named; a day off has its pick from its midnight, 6 PM there.
+        XCTAssertEqual(try changes(Place(zone: "America/Los_Angeles", viewer: "Pacific/Guam"), "2027-01-14", "2027-01-19"), [
+            "Thu, Jan 14, 12:00 AM: on Friday.", "Thu, Jan 14, 6:00 AM: later today.", "Thu, Jan 14, 7:30 AM: Closed or open Friday?",
+            "Thu, Jan 14, 9:00 PM: on Sunday.", "Sat, Jan 16, 6:00 AM: later today.", "Sun, Jan 17, 12:00 AM: Closed or open Monday?",
+            "Sun, Jan 17, 9:00 PM: on Tuesday.", "Mon, Jan 18, 6:00 AM: later today.", "Mon, Jan 18, 7:30 AM: Closed or open Tuesday?",
+            "Mon, Jan 18, 9:00 PM: on Wednesday.",
+        ])
         // A phone set to a zone the app has no clock for is told the school's own day.
         let now = try moment("2027-01-18", 6)
         var nowhere = try input(Place(), closings(now, []), predictions(now, zone: "America/New_York"), now: now)
@@ -242,7 +256,8 @@ final class CallItNextTests: XCTestCase {
 
     /// Whatever the line says, on five clocks and for readers on others, through an ordinary week,
     /// posted days, Thanksgiving, both ends of the long breaks and both clock changes: the next pick
-    /// that can be made is made on the very day named, and "later today" is today for the reader too.
+    /// that can be made is made on the very day named, the reader's own or, where that is still the day
+    /// before, the school's; and it is "later today" on that day of the reader's and on no other.
     func testTheDayNamedIsTheDayOfTheNextPick() throws {
         let weeks: [(from: String, to: String, posted: [String])] = [
             ("2027-01-10", "2027-01-19", []),
@@ -254,8 +269,9 @@ final class CallItNextTests: XCTestCase {
             ("2027-03-12", "2027-03-17", []),
         ]
         let clocks = [
-            ("America/New_York", ["America/New_York", "America/Los_Angeles", "Pacific/Honolulu"]), ("America/Chicago", ["America/New_York"]),
-            ("America/Denver", ["America/Denver"]), ("America/Phoenix", ["America/Chicago"]), ("America/Los_Angeles", ["America/Los_Angeles", "America/New_York"]),
+            ("America/New_York", ["America/New_York", "America/Los_Angeles", "Pacific/Honolulu", "Pacific/Auckland"]), ("America/Chicago", ["America/New_York"]),
+            ("America/Denver", ["America/Denver", "Europe/London"]), ("America/Phoenix", ["America/Chicago"]),
+            ("America/Los_Angeles", ["America/Los_Angeles", "America/New_York", "Asia/Tokyo", "Pacific/Kiritimati"]),
         ]
         var lines = 0
         for week in weeks {
@@ -274,17 +290,15 @@ final class CallItNextTests: XCTestCase {
                                 pick = now
                             } else if let at = pick {
                                 lines += 1
-                                let day = try XCTUnwrap(localDay(at, zone))
+                                let day = max(try XCTUnwrap(localDay(at, zone)), try XCTUnwrap(localDay(at, viewer)))
                                 let words = said(shown)
                                 let here = "\(zone) in \(viewer), \(LiveRunTests.World.instant(now)): \(words) The pick is on \(day)."
-                                if words == "later today." {
-                                    XCTAssertEqual(localDay(now, zone), day, here)
-                                    XCTAssertEqual(localDay(now, viewer), localDay(at, viewer), here)
+                                if localDay(now, viewer) == day {
+                                    XCTAssertEqual(words, "later today.", here)
                                     continue
                                 }
                                 let date = try SiteFormat.weekdayAndDay(day).drawnString.replacingOccurrences(of: SiteFormat.noBreakSpace, with: " ")
                                 XCTAssertTrue(["on \(try SiteFormat.weekday(day).drawnString).", "\(date)."].contains(words), here)
-                                XCTAssertFalse(localDay(now, zone) == day && localDay(now, viewer) == day, "today for both is not said so. \(here)")
                             }
                         }
                         tick -= 3 * halfHour
@@ -367,7 +381,8 @@ final class CallItNextTests: XCTestCase {
         let places = [
             (Place(), "2027-01-09"), (Place(viewer: "Pacific/Honolulu"), "2027-01-09"), (Place(viewer: "America/Los_Angeles"), "2027-01-10"),
             (Place(zone: "America/Los_Angeles", viewer: "America/New_York"), "2027-01-10"), (Place(zone: "America/Chicago", posted: ["2027-01-12"]), "2027-01-10"),
-            (Place(posted: ["2027-01-04"]), "2027-01-02"),
+            (Place(posted: ["2027-01-04"]), "2027-01-02"), (Place(zone: "America/Chicago", viewer: "America/New_York"), "2027-01-10"),
+            (Place(zone: "America/Los_Angeles", viewer: "Pacific/Guam"), "2027-01-13"),
         ]
         for (place, from) in places {
             var tick = try moment(from, 0, 0, place.zone)
@@ -392,10 +407,14 @@ final class CallItNextTests: XCTestCase {
         XCTAssertGreaterThan(turns, 30)
     }
 
-    /// The same as the tab runs it: each look says when to look again, and at midnight the line turns.
+    /// The same as the tab runs it: each look says when to look again, and at the reader's midnight the line
+    /// turns, whether the school's is past, is the same or is still to come.
     func testTheLineTurnsAtMidnightWithTheTabLeftOpen() throws {
-        for (viewer, midnight) in [("America/New_York", try moment("2027-01-10", 0)), ("America/Los_Angeles", try moment("2027-01-10", 3))] {
-            let input = try newest(Place(viewer: viewer), now: midnight - 20 * minute)
+        for (zone, viewer) in [
+            ("America/New_York", "America/New_York"), ("America/New_York", "America/Los_Angeles"), ("America/Los_Angeles", "America/New_York"),
+        ] {
+            let midnight = try moment("2027-01-10", 0, 0, viewer)
+            let input = try newest(Place(zone: zone, viewer: viewer), now: midnight - 20 * minute)
             var now = input.now
             var told: [String] = []
             while now < midnight + minute {
