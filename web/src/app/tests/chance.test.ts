@@ -977,18 +977,18 @@ describe('what the section leaves out', () => {
         steps: { file, unit: { kind: 'district', index: 0 }, forecastCheck: [] },
       })?.habit.end;
     // Monday 9:05 PM in Kansas City, for Tuesday: the evening before.
-    expect(end('2026-01-13', A_NOW)).toBe('This does not change Tuesday’s 30% yet.');
+    expect(end('2026-01-13', A_NOW)).toBe('These past days do not change Tuesday’s 30%.');
     // Monday 11:59 PM there is still Monday (05:59Z Tuesday).
     expect(end('2026-01-13', new Date('2026-01-13T05:59:00Z'))).toBe(
-      'This does not change Tuesday’s 30% yet.',
+      'These past days do not change Tuesday’s 30%.',
     );
     // Tuesday 6 AM there, for Tuesday: today.
     expect(end('2026-01-13', new Date('2026-01-13T12:00:00Z'))).toBe(
-      'This does not change today’s 30% yet.',
+      'These past days do not change today’s 30%.',
     );
     // Tuesday 6 AM there, for Wednesday: a later day.
     expect(end('2026-01-14', new Date('2026-01-13T12:00:00Z'))).toBe(
-      'This does not change Wednesday’s 30% yet.',
+      'These past days do not change Wednesday’s 30%.',
     );
   });
 });

@@ -912,7 +912,7 @@ describe('a page’s past winters (src/pages/history.ts)', () => {
         '<p>About 3 school days a winter. That is twice as many as a typical district gets.</p>',
         '<p>About 1.2 to 4.6 inches is usual here on days like this.</p>',
         '<h3>Shawnee Mission’s past storm warning days</h3>',
-        '<p>Closed on 3 of 5 in past closing lists. Those lists show mostly days off.</p>',
+        '<p>Past closing lists show 5 of these days. Shawnee Mission closed on 3 of them. Those lists show mostly days off.</p>',
         '<h3>Cold warnings are rare here</h3>',
         '<p>Almost none in 10 winters. That is less than the 3 a typical district gets.</p>',
         '</section>',
@@ -1025,7 +1025,7 @@ describe('a page’s past winters (src/pages/history.ts)', () => {
         title: 'Border Star Montessori’s past storm warning days',
         key: [],
         lead: null,
-        lines: [words.recordLists(1, 2)],
+        lines: [words.recordLists('Border Star Montessori', 1, 2)],
       },
       { title: 'Cold warnings are rare here', key: [], lead: null, lines: [county(0, 0.3)] },
     ]);

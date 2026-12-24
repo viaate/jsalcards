@@ -687,7 +687,7 @@ describe('the why in plain words (WHY-PLAIN)', () => {
           ],
           lead: 'No school on 2 of 3.',
           text: 'Districts near it had no school on about 3 of those 3 days.',
-          end: 'This does not change Tuesday’s 64% yet.',
+          end: 'These past days do not change Tuesday’s 64%.',
         },
         still: 'The National Weather Service forecast’s snow does not change the chance.',
         rows: [
@@ -785,7 +785,7 @@ describe('the why in plain words (WHY-PLAIN)', () => {
       'No school on 2 of 3. Districts near it had no school on about 3 of those 3 days.',
     ]);
     expect(words(target, '.habit-text strong')).toEqual(['No school on 2 of 3.']);
-    expect(words(target, '.habit-end')).toEqual(['This does not change Tuesday’s 64% yet.']);
+    expect(words(target, '.habit-end')).toEqual(['These past days do not change Tuesday’s 64%.']);
     expect(words(target, '.how a')).toEqual(['How Snowlight guesses']);
     void unmount(app);
     target.remove();

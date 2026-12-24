@@ -2922,31 +2922,35 @@ chart, so the chart never pushes the why down. The words are web/src/copy-chance
   look at the day after a day off for winter weather. No winter alert was out on those days.
   School was off again on more than 3 in 10 of them." (where a late alert is named: "No winter
   alert was out before school on those days.")
-* **The habit box**, titled "Does {district} close easily or hold out?", reads the standing
+* **The habit box**, titled "{district}'s past storm warning days", reads the standing
   file's `record` for the kind of day the chance is counted over: the day's class, or on an
   ordinary day the class of the base's alert or weather (storm warnings where it names none).
   **A closings-only record (the lists) is never judged** (records-mo MO-4): its open days are
-  mostly unseen (1,027 closed of 1,071 storm warning days), so the box says "We do not know
-  yet." and the counts, and under 5 days "That is not enough to know." (from 5 on more list days
-  would not settle it, so it is not said). A district with a **complete record**
-  (the standing file's `record_full`, from a state's calendar file: Missouri, below) shows it in
-  place of the lists, in at most five short sentences (lead ruling LR-4): the verdict, "We
-  checked 13 past school days with a winter advisory.", "It had no school on 7 and school on
-  6." (no school is closed or at home; a short day counts as school), "Districts near it had no
-  school on about 3 in 5 of those days." (only with a verdict; the nearest plain share, ties to
-  the smaller) and the ending ("Its habit does not change today's chance yet." on a storm day).
-  Its verdict tests its no-school days against `p = same100 / (100 x days)`, the same-day
-  no-school share of the districts near it (its NWS forecast office area, LR-5), by a one-sided
-  exact binomial at 1 in 20 over 5 days or more, and "It tends to hold out." needs 2 days with
-  school (`HABIT_MIN_SCHOOL`: on storm warning days nearly every district near it has no school,
-  so one day read as school held, which may be a closing the file does not hold, would give the
-  verdict alone); with 1 the box gives no verdict ("We do not know yet."), never "about like
-  most", which the test rejected. Under 5 days: "We do not know yet." and "That is not enough to know." It ends with
-  whether the habit changed today's chance: it does not on a storm day (the own part is in shadow)
-  or a pooled day; an ordinary day counted over no alert days says the chance does not come from
-  storm warning days; an own base of an alert or a weather (`alert`, or `similar_days` naming a
-  weather) shows that kind's counts and says "Today's chance comes from what it did on days like
-  those."
+  mostly unseen (1,027 closed of 1,071 storm warning days), so the box says what the lists show,
+  the days first: "Past closing lists show 5 of these days. {district} closed on 3 of them. Those
+  lists show mostly days off." (one day: "closed that day" or "did not close that day"; else
+  "closed on none of them", "closed on both of them" of two, "closed on all 5"). The last
+  sentence is why the count looks high; the box never says that days are missing or too few. A
+  district with a **complete record** (the standing file's `record_full`, from a state's calendar
+  file: Missouri, below) shows it in place of the lists: its days as marks with their key
+  ("Closed 5", "Remote 2", "School 6"), then "No school on 7 of 13." (no school is closed or at
+  home; a short day counts as school), and from 5 days on the verdict, "It tends to close
+  easily." or "It tends to hold out.", with "Districts near it had no school on about 5 of those
+  11 days." Its verdict tests its no-school days against `p = same100 / (100 x days)`, the
+  same-day no-school share of the districts near it (its NWS forecast office area, LR-5), by a
+  one-sided exact binomial at 1 in 20 over 5 days or more, and "It tends to hold out." needs 2
+  days with school (`HABIT_MIN_SCHOOL`: on storm warning days nearly every district near it has
+  no school, so one day read as school held, which may be a closing the file does not hold, would
+  give the verdict alone). With no verdict the box says only a gap of a day or more ("That is a
+  bit fewer than districts near it, about 4 of 10."), never "about like most". Under 5 days it
+  says the districts near it on those same days. With no record of the kind there is no box. It
+  ends with whether the days shown are in the chance: "These past days do not change today's
+  22%." (or "Tuesday's 22%"), the same on a storm day (the own part is in shadow), on a pooled day
+  or a state's record and on an ordinary day, whose chance is counted over other days than storm
+  warning days. Only a chance made from the district's own past days of the kind (`alert`, or
+  `similar_days` naming a weather) does not end so: its start row says it already, and beside a
+  complete record the box ends "Today's 40% starts from its days in our past closing lists." A
+  school page's "Past winters" (docs/school-pages.md) shows the same box with no ending.
 * **The rows**: the start (`levels.now`, and `prior` where it moved); the place (standing,
   region and held parts summed, with "also" or "But" by the region part's sign against the
   standing part's, and "So the chance goes down/up" by the row's sum); the forecast. At `held`
@@ -2965,7 +2969,7 @@ chart, so the chart never pushes the why down. The words are web/src/copy-chance
   where the chart or the timeline already gives its numbers, it names itself without them.
 * **The fallback**: with no standing file, a stamp or directory mismatch, or rows that would not
   add, the start row is the published base ("For {district}, days like that start at 31%."), the
-  forecast rows follow without the usual snow, and the habit box says it cannot show the habit.
+  forecast rows follow without the usual snow, and there is no habit box.
   Where neither adds to the chance, the panel shows no why. The standing file is read on any day
   with a why, so ordinary days get their habit box too.
 * **Shares at the ends**: a published 1% base is a record under 1 in 20 with no school

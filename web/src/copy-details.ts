@@ -27,9 +27,9 @@ export type DetailKey = keyof typeof Detail;
 /** Each detail as one short sentence, in the order the panel says them (the codes' order). */
 export const detailsCopy = /* @__PURE__ */ deepFreeze({
   said: {
-    students_and_staff: 'Students and staff.',
-    staff_report: 'Staff report, students stay home.',
-    staff_late: 'Staff report late.',
+    students_and_staff: 'For students and staff.',
+    staff_report: 'Staff go in, students stay home.',
+    staff_late: 'Staff start late too.',
     buses_snow_routes: 'Buses run snow routes.',
     buses_emergency_routes: 'Buses run emergency routes.',
     buses_paved_roads: 'Buses run on paved roads only.',
@@ -65,7 +65,7 @@ function sentences(codes: readonly number[]): string[] {
   return keys.map((key) => detailsCopy.said[key]);
 }
 
-/** "Students and staff. Buses run snow routes. No breakfast.", or null with none. */
+/** "For students and staff. Buses run snow routes. No breakfast.", or null with none. */
 function said(codes: readonly number[]): string | null {
   const found = sentences(codes);
   return found.length > 0 ? found.join(' ') : null;

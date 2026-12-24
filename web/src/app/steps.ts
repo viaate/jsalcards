@@ -252,10 +252,10 @@ export function verdictOf(
 
 /** What the habit box ends on, and the day and chance it names (WHY-V2 V3). */
 export interface Ending {
-  /** `storm`, a chance counted over days of the kind its record shows, which the habit did not
-   * change; `ordinary`, a chance counted over other days than storm warning days (the record
-   * shown); `alert`, a chance counted over the district's own past days of the kind. */
-  readonly kind: 'storm' | 'ordinary' | 'alert';
+  /** Whether the chance is counted over the district's own past days of the kind (the record
+   * shown). Every other chance leaves them out: a storm day's is counted over many districts'
+   * days of the kind, an ordinary day's over other days than storm warning days. */
+  readonly own: boolean;
   /** The weekday the chance is for, or null when it is for today. */
   readonly day: string | null;
   readonly percent: number;
@@ -310,11 +310,9 @@ export function habitView(
     const end =
       ending === null
         ? null
-        : ending.kind === 'alert'
+        : ending.own
           ? build.ownLists(ending.day, ending.percent)
-          : ending.kind === 'ordinary'
-            ? build.notStorm(ending.day, ending.percent)
-            : build.notUsed(ending.day, ending.percent);
+          : build.notUsed(ending.day, ending.percent);
     return { title, days, key, lead: build.recordLead(noSchool, of), text, end };
   }
   // A closings-only record (the lists) is never judged: its open days are mostly unseen.
@@ -322,13 +320,8 @@ export function habitView(
   // No record of the kind: nothing (the file holds no area count for it either).
   if (record === null || record.of <= 0) return empty;
   // An own base's start row says already that these days made the chance: no ending again.
-  const end =
-    ending === null || ending.kind === 'alert'
-      ? null
-      : ending.kind === 'ordinary'
-        ? build.notStorm(ending.day, ending.percent)
-        : build.notUsed(ending.day, ending.percent);
-  return { ...empty, text: build.recordLists(record.closed, record.of), end };
+  const end = ending === null || ending.own ? null : build.notUsed(ending.day, ending.percent);
+  return { ...empty, text: build.recordLists(name, record.closed, record.of), end };
 }
 
 export interface StepsInput {
@@ -769,7 +762,7 @@ function classView(input: StepsInput): PlainWhyView | null {
     habitView(
       unit,
       klass,
-      { kind: 'storm', day: dayNamed(input), percent: input.shown ?? percent },
+      { own: false, day: dayNamed(input), percent: input.shown ?? percent },
       d,
     ),
     rows,
@@ -1067,7 +1060,7 @@ function fallbackView(input: StepsInput): PlainWhyView | null {
     habitView(
       null,
       day.klass,
-      { kind: 'storm', day: dayNamed(input), percent: input.shown ?? percent },
+      { own: false, day: dayNamed(input), percent: input.shown ?? percent },
       d,
     ),
     rows,
@@ -1091,8 +1084,8 @@ function ordinaryView(input: StepsInput): PlainWhyView | null {
   let reason: string | null;
   // The habit box shows the record of the kind of day the base counted (storm warning days
   // where it counted none), and says truly whether that record made the chance: a district's
-  // own days of an alert or weather did; a pool's did not; any other day's chance does not come
-  // from storm warning days.
+  // own days of an alert or weather did; a pool's did not, nor do storm warning days make any
+  // other day's chance.
   const counted =
     base.kind === 'alert' || base.kind === 'pooled'
       ? base.alert
@@ -1120,12 +1113,7 @@ function ordinaryView(input: StepsInput): PlainWhyView | null {
   const calm = (): string | null =>
     late ?? (out ? headline.calmOut(snowy, other) : headline.calm(p, snowy, other));
   // A pool's or a state's record is not the district's own days: they did not make the chance.
-  const ending: 'storm' | 'ordinary' | 'alert' =
-    named === null
-      ? 'ordinary'
-      : base.kind === 'pooled' || base.kind === 'state_record'
-        ? 'storm'
-        : 'alert';
+  const own = named !== null && base.kind !== 'pooled' && base.kind !== 'state_record';
   // The start's title names the alert or the calm day, so its line does not say it again.
   switch (base.kind) {
     case 'alert':
@@ -1214,7 +1202,7 @@ function ordinaryView(input: StepsInput): PlainWhyView | null {
   return finish(
     percent,
     reason,
-    habitView(unit, klass, { kind: ending, day: dayNamed(input), percent }, d),
+    habitView(unit, klass, { own, day: dayNamed(input), percent }, d),
     rows,
     null,
   );

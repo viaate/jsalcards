@@ -59,7 +59,7 @@ export const chanceCopy = /* @__PURE__ */ deepFreeze({
    * school day ahead yet (app/chance.ts waitsForNextDay) and its days are not the ones the
    * calendar gives, so no day can be named. chanceFormat.waiting says it with the day.
    */
-  waitLine: 'The next chance shows up here the day before school.',
+  waitLine: 'The chance of no school shows up here the day before each school day.',
 });
 
 const NBSP = ' ';
@@ -2739,13 +2739,34 @@ const build = {
       ? 'Most districts near it had no school that day.'
       : 'Most districts near it had school that day.';
   },
-  recordLists: (closed: number, of: number) =>
-    `Closed on ${String(closed)} of ${String(of)} in past closing lists. Those lists show mostly days off.`,
-  /** The endings, on the day the chance is for (WHY-V2 V3): null `day` is today. */
+  /**
+   * A closings-only record: how many days of the title's kind the lists show, then on how many of
+   * them `d` closed. The last sentence is why that number looks high. Never that days are missing
+   * or too few (the owner, Nov 30).
+   */
+  recordLists: (d: string, closed: number, of: number) => {
+    if (!Number.isInteger(closed) || !Number.isInteger(of) || of < 1 || closed < 0 || closed > of)
+      throw new RangeError('copy: the lists show each day it closed');
+    const own =
+      of === 1
+        ? closed === 1
+          ? 'closed that day'
+          : 'did not close that day'
+        : closed === 0
+          ? 'closed on none of them'
+          : closed < of
+            ? `closed on ${String(closed)} of them`
+            : of === 2
+              ? 'closed on both of them'
+              : `closed on all ${String(of)}`;
+    return `Past closing lists show ${String(of)} of these days. ${d} ${own}. Those lists show mostly days off.`;
+  },
+  /**
+   * The endings, on the day the chance is for (WHY-V2 V3): null `day` is today. The days shown are
+   * not in the chance, on a storm day and on an ordinary one alike.
+   */
   notUsed: (day: string | null, n: number) =>
-    `This does not change ${dayOwn(day, false)} ${String(n)}% yet.`,
-  notStorm: (day: string | null, n: number) =>
-    `${dayOwn(day, true)} ${String(n)}% does not come from storm warning days.`,
+    `These past days do not change ${dayOwn(day, false)} ${String(n)}%.`,
   ownLists: (day: string | null, n: number) =>
     `${dayOwn(day, true)} ${String(n)}% starts from its days in our past closing lists.`,
 };

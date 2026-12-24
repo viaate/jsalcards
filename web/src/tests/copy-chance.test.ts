@@ -598,7 +598,7 @@ function buildForms(): string[] {
   ] as const) {
     out.push(build.snowGap(s, u));
   }
-  for (const n of [1, 3, 4, 5, 6, 13, 40]) {
+  for (const n of [1, 2, 3, 4, 5, 6, 13, 40]) {
     for (const near of [0, 0.4, 0.5, 0.6, n * 0.6, n]) {
       if (near <= n) out.push(build.recordNear(n, near));
     }
@@ -611,13 +611,12 @@ function buildForms(): string[] {
           if (gap !== null) out.push(gap, `${build.recordLead(k, n)} ${gap}`);
         }
       }
-      out.push(build.recordLists(k, n));
+      for (const d of NAMES) out.push(build.recordLists(d, k, n));
     }
   }
   for (const day of DAYS) {
     for (const n of [1, 15, 59, 99]) {
-      out.push(build.notUsed(day, n), build.notStorm(day, n));
-      out.push(build.ownLists(day, n));
+      out.push(build.notUsed(day, n), build.ownLists(day, n));
     }
   }
   return out;
@@ -967,6 +966,56 @@ describe('the build-up reads at grade 6 (WHY-V2)', () => {
     expect(copy).not.toMatch(/recordFew|recordNone|recordUnseen|recordCannot/u);
   });
 
+  it('says what the past closing lists show: how many of the days, then on how many it closed', () => {
+    const last = 'Those lists show mostly days off.';
+    // A name that ends in s, as any other: no word of the sentence depends on it.
+    for (const d of ['Danbury', 'Lantern Hills']) {
+      const said = (
+        [
+          [0, 1, 'did not close that day'],
+          [1, 1, 'closed that day'],
+          [0, 2, 'closed on none of them'],
+          [1, 2, 'closed on 1 of them'],
+          [2, 2, 'closed on both of them'],
+          [0, 5, 'closed on none of them'],
+          [3, 5, 'closed on 3 of them'],
+          [5, 5, 'closed on all 5'],
+        ] as const
+      ).map(([k, n, own]) => [
+        build.recordLists(d, k, n),
+        `Past closing lists show ${String(n)} of these days. ${d} ${own}. ${last}`,
+      ]);
+      for (const [text, words] of said) expect(text).toBe(words);
+    }
+    for (const [k, n] of [
+      [1, 0],
+      [0, 0],
+      [-1, 3],
+      [4, 3],
+      [1.5, 3],
+      [1, 2.5],
+    ] as const) {
+      expect(() => build.recordLists('Danbury', k, n)).toThrow(RangeError);
+    }
+  });
+
+  it('reads each sentence of the past closing lists alone at grade 6, and never says days are missing', () => {
+    const name = 'Lantern Hills';
+    for (let n = 1; n <= 40; n += 1) {
+      for (let k = 0; k <= n; k += 1) {
+        const text = build.recordLists(name, k, n);
+        const each = [text, ...(text.match(/[^.]+\./gu) ?? []).map((one) => one.trim())];
+        expect([text, each.length]).toEqual([text, 4]);
+        for (const one of each) {
+          const { grade, longest } = measure(one, [name]);
+          expect([one, grade === null || grade <= 6, longest <= 15]).toEqual([one, true, true]);
+          expect([one, bannedIn(one)]).toEqual([one, []]);
+        }
+        expect(text).not.toMatch(/missing|too few|only|enough|not on|yet/iu);
+      }
+    }
+  });
+
   it('gives every kind of row its own title, no two alike in their first three words (S6)', () => {
     const kinds = [
       'snow_total',
@@ -1097,9 +1146,9 @@ describe('the build-up reads at grade 6 (WHY-V2)', () => {
   });
 
   it('names the day the chance is for, "today’s" only for today (WHY-V2 V3)', () => {
-    expect(build.notUsed(null, 15)).toBe('This does not change today’s 15% yet.');
-    expect(build.notUsed('Tuesday', 15)).toBe('This does not change Tuesday’s 15% yet.');
-    expect(build.notStorm(null, 4)).toBe('Today’s 4% does not come from storm warning days.');
+    // One sentence for a storm day and an ordinary one: the days shown are in neither chance.
+    expect(build.notUsed(null, 15)).toBe('These past days do not change today’s 15%.');
+    expect(build.notUsed('Tuesday', 15)).toBe('These past days do not change Tuesday’s 15%.');
     expect(build.ownLists('Monday', 30)).toBe(
       'Monday’s 30% starts from its days in our past closing lists.',
     );

@@ -5504,7 +5504,9 @@ test.describe('with data staged', () => {
       'School 6',
     ]);
     await expect(section.locator('.habit-text')).toHaveText('No school on 7 of 13.');
-    await expect(section.locator('.habit-end')).toHaveText('This does not change today’s 10% yet.');
+    await expect(section.locator('.habit-end')).toHaveText(
+      'These past days do not change today’s 10%.',
+    );
     await expect(section).not.toContainText('like most');
     await expect(section).not.toContainText('closing lists');
     await expect(section.locator('.number')).toHaveText('10%');
@@ -5580,7 +5582,7 @@ test.describe('with data staged', () => {
     await expect(section.locator('.number')).toHaveText('64%', { timeout: 60_000 });
     await expect(section.locator('.meaning')).toContainText(chanceFormat.chanceOn('2026-01-13'));
     await expect(section.locator('.habit-end')).toHaveText(
-      'This does not change Tuesday’s 64% yet.',
+      'These past days do not change Tuesday’s 64%.',
     );
     await expect(section).not.toContainText(/today’s|Today’s/u);
     expect(
@@ -5656,7 +5658,7 @@ test.describe('with data staged', () => {
         full: null,
         lists: [3, 4, 1, 9],
         lead: null,
-        text: 'Closed on 4 of 9 in past closing lists. Those lists show mostly days off.',
+        text: 'Past closing lists show 9 of these days. Kansas City closed on 4 of them. Those lists show mostly days off.',
         marks: 0,
       },
     ];
@@ -5738,7 +5740,7 @@ test.describe('with data staged', () => {
         );
         // The ending, on the day the chance is for (today here).
         await expect(habit.locator('.habit-end')).toHaveText(
-          'This does not change today’s 10% yet.',
+          'These past days do not change today’s 10%.',
         );
         // A remote day is never called closed.
         if (one.full !== null && (one.full[2] ?? 0) > 0) {
@@ -5901,9 +5903,11 @@ test.describe('with data staged', () => {
       'Shawnee Mission’s past winter advisory days',
     );
     await expect(section.locator('.habit-text')).toHaveText(
-      'Closed on 1 of 2 in past closing lists. Those lists show mostly days off.',
+      'Past closing lists show 2 of these days. Shawnee Mission closed on 1 of them. Those lists show mostly days off.',
     );
-    await expect(section.locator('.habit-end')).toHaveText('This does not change today’s 7% yet.');
+    await expect(section.locator('.habit-end')).toHaveText(
+      'These past days do not change today’s 7%.',
+    );
     // The past days come after the rows, and the How link last.
     const order = await section.evaluate((node) =>
       ['.why-title', '.build', '.total', '.quiet', '.habit', '.how'].map(
@@ -5999,10 +6003,10 @@ test.describe('with data staged', () => {
         // 9 storm warning days in the lists: a closings-only record is never judged (records-mo
         // MO-4: its open days are mostly unseen), so the box says what the lists show.
         await expect(section.locator('.habit-text')).toHaveText(
-          'Closed on 6 of 9 in past closing lists. Those lists show mostly days off.',
+          'Past closing lists show 9 of these days. Shawnee Mission closed on 6 of them. Those lists show mostly days off.',
         );
         await expect(section.locator('.habit-end')).toHaveText(
-          'This does not change today’s 58% yet.',
+          'These past days do not change today’s 58%.',
         );
         await expect(rows.nth(2).locator('.name')).toContainText('About 3.9 inches of snow by');
         await expect(rows.nth(2).locator('.says')).toContainText(
@@ -6038,7 +6042,7 @@ test.describe('with data staged', () => {
         await expect(section.locator('.status')).toBeVisible();
         // A chance for a later day names that day, never "today’s" (WHY-V2 V3).
         await expect(section.locator('.habit-end')).toHaveText(
-          'This does not change Wednesday’s 19% yet.',
+          'These past days do not change Wednesday’s 19%.',
         );
       }
       if (shape === 'private') {
