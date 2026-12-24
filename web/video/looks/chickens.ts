@@ -32,7 +32,8 @@ function chance(i: number, salt: number): number {
   h = Math.imul(h ^ (h >>> 12), 0x297a2d39);
   return ((h ^ (h >>> 15)) >>> 0) / 4294967296;
 }
-const between = (i: number, salt: number, a: number, b: number): number => mix(a, b, chance(i, salt));
+const between = (i: number, salt: number, a: number, b: number): number =>
+  mix(a, b, chance(i, salt));
 const wrap = (a: number): number => a - Math.PI * 2 * Math.round(a / (Math.PI * 2));
 
 /** A hen looks about in jerks: she holds, then her head is somewhere else. */
@@ -82,7 +83,6 @@ export function chickens(set: Stand): Play {
   const circle = said('in a circle') + 0.08;
   const more = said('And there');
   const herd = said('Workers');
-  const baths = said('bathrooms');
   const canceled = said('Classes');
   const farm = said('And the hens');
   const eggs = said('and lay');
@@ -153,7 +153,12 @@ export function chickens(set: Stand): Play {
         const r = reach * Math.sqrt(chance(i, salt + 1)) * Math.min(1, 0.3 + i / 900);
         const at = from(around, r * Math.cos(a), r * Math.sin(a));
         if (!good(at)) continue;
-        if ([...taken, ...found].some((other) => apart(at, other) < least + (other === taken[0] ? gap * 0.25 : 0))) continue;
+        if (
+          [...taken, ...found].some(
+            (other) => apart(at, other) < least + (other === taken[0] ? gap * 0.25 : 0),
+          )
+        )
+          continue;
         found.push(at);
       }
       if (found.length === need) return found;
@@ -163,11 +168,17 @@ export function chickens(set: Stand): Play {
   /** The cover: hens far larger than the school, on its roof and all around it. */
   const GIANT = 58;
   const onRoof = (at: Point): boolean =>
-    [[0, 0], [8, 0], [-8, 0], [0, 8], [0, -8]].every(([e = 0, s = 0]) => set.within(from(at, e, s)));
+    [
+      [0, 0],
+      [8, 0],
+      [-8, 0],
+      [0, 8],
+      [0, -8],
+    ].every(([e = 0, s = 0]) => set.within(from(at, e, s)));
   const shown = first.bearing + 8;
   /** Those of the first picture, by hand: right and down of the school's middle, and their way. */
   const POSED: readonly (readonly [number, number, number, number, Partial<Hen>])[] = [
-    [-30, 78, 50, 1.9, { look: -0.45, tilt: 0.3 }],
+    [-30, 78, 50, 1.9, { look: -0.1, tilt: 0.25 }],
     [-84, -56, 14, 1, {}],
     [12, -58, 168, 0.95, { look: 0.5 }],
     [72, -8, 200, 1.05, { look: 0.8 }],
@@ -179,7 +190,15 @@ export function chickens(set: Stand): Play {
     [62, 176, 192, 1.35, { look: 0.3 }],
   ];
   const posed = POSED.map(([right, down]) => from(hub, ...along(shown, right, down)));
-  const crowd = scatter(ALL - posed.length, from(hub, ...along(shown, 0, 60)), 330, 46, (at) => !set.within(at) || chance(Math.round(at[0] * 1e9) % 9973, 12) < 0.22, posed, 11);
+  const crowd = scatter(
+    ALL - posed.length,
+    from(hub, ...along(shown, 0, 60)),
+    330,
+    46,
+    (at) => !set.within(at) || chance(Math.round(at[0] * 1e9) % 9973, 12) < 0.22,
+    posed,
+    11,
+  );
   const cover: Bird[] = [...posed, ...crowd].map((at, i) => ({
     at,
     size: GIANT * (POSED[i]?.[3] ?? between(i, 51, 0.74, 0.94)),
@@ -207,21 +226,27 @@ export function chickens(set: Stand): Play {
     ring.map(({ at }) => at),
     21,
   ).sort((a, b) => apart(a, middle) - apart(b, middle));
-  const inside = [
-    ...ring,
-    ...rest.map((at, i) => ({ at, way: between(i, 53, 0, Math.PI * 2) })),
-  ];
+  const inside = [...ring, ...rest.map((at, i) => ({ at, way: between(i, 53, 0, Math.PI * 2) }))];
   /** The lamps: the first over the ring, then others, each over the hens nearest to it. */
-  const lamps = scatter(7, hub, 160, 50, (at) => set.within(at) && apart(at, middle) > 50, [middle], 71).sort(
-    (a, b) => apart(a, middle) - apart(b, middle),
-  );
+  const lamps = scatter(
+    7,
+    hub,
+    160,
+    50,
+    (at) => set.within(at) && apart(at, middle) > 50,
+    [middle],
+    71,
+  ).sort((a, b) => apart(a, middle) - apart(b, middle));
   const lampAt = (i: number): number => more + 0.03 + i * 0.165;
   const lampOf = rest.map((at) =>
-    lamps.reduce((best, lamp, i) => (apart(at, lamp) < apart(at, lamps[best] ?? hub) ? i : best), 0),
+    lamps.reduce(
+      (best, lamp, i) => (apart(at, lamp) < apart(at, lamps[best] ?? hub) ? i : best),
+      0,
+    ),
   );
   /** When each hen is first seen: one by one, after her lamp. */
   const seenAt = [
-    ...ring.map((_, i) => light + 0.02 + 0.028 * ((i * 5) % RING)),
+    ...ring.map((_, i) => light + 0.02 + 0.02 * ((i * 5) % RING)),
     ...rest.map((_, i) => lampAt(lampOf[i] ?? 0) + 0.04 + chance(i, 61) * 0.36),
   ];
 
@@ -236,12 +261,19 @@ export function chickens(set: Stand): Play {
   const runs = inside.map(({ at }, i) => {
     const place = order.indexOf(i);
     const lane = between(i, 63, -1, 1);
-    const near = from(door, outX * 92 + sideX * (6 + lane * 26), outY * 92 + sideY * (6 + lane * 26));
+    const near = from(
+      door,
+      outX * 92 + sideX * (6 + lane * 26),
+      outY * 92 + sideY * (6 + lane * 26),
+    );
     const sill = from(door, sideX * lane * 7.5 - sideX * 3, sideY * lane * 7.5 - sideY * 3);
     const through_ = from(sill, -outX * 26, -outY * 26);
     // All at one speed, one after another: so they are a stream, and no heap before the door.
     const end = herd + 0.42 + place * 0.043;
-    const start = Math.max(herd - 0.1 + between(i, 64, 0, 0.2), end - 0.18 - (apart(at, near) + apart(near, sill)) / 118);
+    const start = Math.max(
+      herd - 0.1 + between(i, 64, 0, 0.2),
+      end - 0.18 - (apart(at, near) + apart(near, sill)) / 118,
+    );
     return { path: [at, near, sill, through_] as const, start, end: Math.max(end, start + 0.4) };
   });
   const steps = 40;
@@ -250,7 +282,8 @@ export function chickens(set: Stand): Play {
     for (let k = 0; k <= steps; k++) {
       const u = k / steps;
       const v = 1 - u;
-      points.push([0, 1].map((j) => v * v * (a[j as 0] ?? 0) + 2 * v * u * (b[j as 0] ?? 0) + u * u * (c[j as 0] ?? 0)) as [number, number]);
+      const bend = (j: 0 | 1): number => v * v * a[j] + 2 * v * u * b[j] + u * u * c[j];
+      points.push([bend(0), bend(1)]);
     }
     points.push(d);
     const far = [0];
@@ -261,9 +294,13 @@ export function chickens(set: Stand): Play {
     return { points, far, sill: far[steps] ?? 1 };
   });
   /** Where a running hen is `t` seconds in, how far she has come, and which way she goes. */
-  const running = (i: number, t: number): { at: Point; way: number; gone: number; past: number; speed: number } => {
+  const running = (
+    i: number,
+    t: number,
+  ): { at: Point; way: number; gone: number; past: number; speed: number } => {
     const [run, path] = [runs[i], paths[i]];
-    if (run === undefined || path === undefined) return { at: hub, way: 0, gone: 0, past: 0, speed: 0 };
+    if (run === undefined || path === undefined)
+      return { at: hub, way: 0, gone: 0, past: 0, speed: 0 };
     const long = run.end - run.start;
     // She starts from standing and is at full speed in a third of a second.
     const dt = Math.max(0, t - run.start);
@@ -274,7 +311,8 @@ export function chickens(set: Stand): Play {
     const s = Math.min(gone, total);
     let k = 0;
     while (k < path.far.length - 2 && (path.far[k + 1] ?? 0) < s) k++;
-    const f = (s - (path.far[k] ?? 0)) / Math.max(1e-6, (path.far[k + 1] ?? 1) - (path.far[k] ?? 0));
+    const f =
+      (s - (path.far[k] ?? 0)) / Math.max(1e-6, (path.far[k + 1] ?? 1) - (path.far[k] ?? 0));
     const [p, q] = [path.points[k] ?? hub, path.points[k + 1] ?? hub];
     return {
       at: [mix(p[0], q[0], f), mix(p[1], q[1], f)],
@@ -287,7 +325,8 @@ export function chickens(set: Stand): Play {
 
   // ---- The farm.
   const farmBearing = keys.at(-1)?.bearing ?? 0;
-  const onFarm = (right: number, down: number): Point => from(FARM, ...along(farmBearing + 4, right, down));
+  const onFarm = (right: number, down: number): Point =>
+    from(FARM, ...along(farmBearing + 4, right, down));
   /** The hens nearest to us, by hand; each lays. */
   const LAYERS: readonly (readonly [number, number, number, Partial<Hen>])[] = [
     [-30, 14, 15, { sit: 1 }],
@@ -299,13 +338,21 @@ export function chickens(set: Stand): Play {
     [40, 62, 200, { sit: 1 }],
   ];
   const layers = LAYERS.map(([right, down]) => onFarm(right, down));
-  const grazing = scatter(ALL - layers.length, onFarm(0, -40), 330, 27, (at) => {
-    // Not in the barn, nor right before the lens.
-    const [e, s] = [(at[0] - FARM[0]) / meter, (at[1] - FARM[1]) / meter];
-    const [c, n] = [Math.cos((farmBearing + 4) * deg), Math.sin((farmBearing + 4) * deg)];
-    const [right, down] = [e * c + s * n, -e * n + s * c];
-    return down < 104 && down > -112 && !(Math.abs(right - 30) < 46 && down < -36);
-  }, layers, 81);
+  const grazing = scatter(
+    ALL - layers.length,
+    onFarm(0, -40),
+    330,
+    27,
+    (at) => {
+      // Not in the barn, nor right before the lens.
+      const [e, s] = [(at[0] - FARM[0]) / meter, (at[1] - FARM[1]) / meter];
+      const [c, n] = [Math.cos((farmBearing + 4) * deg), Math.sin((farmBearing + 4) * deg)];
+      const [right, down] = [e * c + s * n, -e * n + s * c];
+      return down < 104 && down > -112 && !(Math.abs(right - 30) < 46 && down < -36);
+    },
+    layers,
+    81,
+  );
   const farmhouse = onFarm(30, -52);
   /** Each egg: beside its hen, and when it is laid. */
   const laid = [...layers, ...grazing]
@@ -371,7 +418,14 @@ export function chickens(set: Stand): Play {
     const { room, ground, scale, bearing } = frame;
     const hens = birds.map(({ at, size, way, up = 0, pose = {} }) => {
       const [x, y] = ground(at);
-      const hen: Hen = { x, y, size: size * scale, turn: way - bearing, ...pose, hop: (pose.hop ?? 0) + up / size };
+      const hen: Hen = {
+        x,
+        y,
+        size: size * scale,
+        turn: way - bearing,
+        ...pose,
+        hop: (pose.hop ?? 0) + up / size,
+      };
       return {
         y,
         draw: (): void => {
@@ -382,9 +436,11 @@ export function chickens(set: Stand): Play {
         },
       };
     });
-    [...hens, ...among].sort((a, b) => a.y - b.y).forEach((one) => {
-      one.draw();
-    });
+    [...hens, ...among]
+      .sort((a, b) => a.y - b.y)
+      .forEach((one) => {
+        one.draw();
+      });
   };
   /** Which way is towards us, for a hen that faces `way`: her head's turn. */
   const toUs = (way: number, bearing: number): number =>
@@ -394,19 +450,31 @@ export function chickens(set: Stand): Play {
   const COLD = '223 241 255';
 
   /** A pool of lamp light on the floor, `wide` meters across from its middle, and its cone. */
-  const pool = ({ g, room, ground, scale }: Frame, at: Point, wide: number, high: number, much: number, cone: number, tiles = cone, floor?: Path2D): void => {
+  const pool = (
+    { g, room, ground, scale }: Frame,
+    at: Point,
+    wide: number,
+    high: number,
+    much: number,
+    cone: number,
+    tiles = cone,
+    floor?: Path2D,
+  ): void => {
     if (much <= 0.004) return;
     const [x, y] = ground(at);
     const rim = Array.from({ length: 72 }, (_, k) => {
       const a = (k / 72) * Math.PI * 2;
       return room.cast(x + wide * scale * Math.cos(a), y + wide * scale * Math.sin(a), 0);
     });
-    const [cx, cy] = room.cast(x, y, 0);
+    const [, cy] = room.cast(x, y, 0);
     const xs = rim.map(([px]) => px);
     const ys = rim.map(([, py]) => py);
     const rx = (Math.max(...xs) - Math.min(...xs)) / 2;
     const ry = (Math.max(...ys) - Math.min(...ys)) / 2;
-    const [mx, my] = [(Math.max(...xs) + Math.min(...xs)) / 2, (Math.max(...ys) + Math.min(...ys)) / 2];
+    const [mx, my] = [
+      (Math.max(...xs) + Math.min(...xs)) / 2,
+      (Math.max(...ys) + Math.min(...ys)) / 2,
+    ];
     g.save();
     if (floor !== undefined) g.clip(floor, 'evenodd');
     g.globalCompositeOperation = 'lighter';
@@ -459,7 +527,6 @@ export function chickens(set: Stand): Play {
       const [lx, ly] = room.cast(x, y, high * scale);
       const mouth = 3.4 * scale * 3;
       const left = rim.reduce((a, b) => (b[0] < a[0] ? b : a));
-      const right = rim.reduce((a, b) => (b[0] > a[0] ? b : a));
       const air = g.createLinearGradient(0, ly, 0, my + ry);
       air.addColorStop(0, `rgb(${COLD} / ${(0.34 * much * cone).toFixed(3)})`);
       air.addColorStop(0.35, `rgb(190 224 246 / ${(0.13 * much * cone).toFixed(3)})`);
@@ -477,7 +544,14 @@ export function chickens(set: Stand): Play {
   };
 
   /** The lamp itself, a few lines: its cord, its shade, its bulb. */
-  const lamp = (g: G, { room, ground, scale }: Frame, at: Point, high: number, on: number, seen: number): void => {
+  const lamp = (
+    g: G,
+    { room, ground, scale }: Frame,
+    at: Point,
+    high: number,
+    on: number,
+    seen: number,
+  ): void => {
     const [x, y] = ground(at);
     const p = (r: number, up: number): readonly [number, number] => {
       const [px, py] = room.cast(x + r * scale, y, (high + up) * scale);
@@ -486,7 +560,15 @@ export function chickens(set: Stand): Play {
     const w = Math.max(2, scale * 1.1);
     g.fillStyle = `rgb(${COLD} / ${(seen * mix(0.4, 0.95, on)).toFixed(3)})`;
     pen(g, [p(0, 60), p(0, 6)], w * 0.7, { ends: 0, even: true });
-    pen(g, through([p(-6.4, 0), p(-5.4, 2.6), p(-2.6, 4.9), p(0, 5.6), p(2.6, 4.9), p(5.4, 2.6), p(6.4, 0)], false), w, { ends: 0 });
+    pen(
+      g,
+      through(
+        [p(-6.4, 0), p(-5.4, 2.6), p(-2.6, 4.9), p(0, 5.6), p(2.6, 4.9), p(5.4, 2.6), p(6.4, 0)],
+        false,
+      ),
+      w,
+      { ends: 0 },
+    );
     pen(g, through([p(-6.4, 0), p(0, -1.1), p(6.4, 0)], false), w * 0.8, { ends: 0 });
     if (on > 0.01) {
       const [bx, by] = p(0, -0.6);
@@ -510,11 +592,13 @@ export function chickens(set: Stand): Play {
   };
 
   /** A lit surface standing up at the door's place: right and up, in meters, to the picture. */
-  const doorway = ({ room, ground, scale }: Frame) => (right: number, up: number, out = 0): readonly [number, number] => {
-    const [x, y] = ground(from(door, sideX * right + outX * out, sideY * right + outY * out));
-    const [px, py] = room.cast(x, y, up * scale);
-    return [px, py];
-  };
+  const doorway =
+    ({ room, ground, scale }: Frame) =>
+    (right: number, up: number, out = 0): readonly [number, number] => {
+      const [x, y] = ground(from(door, sideX * right + outX * out, sideY * right + outY * out));
+      const [px, py] = room.cast(x, y, up * scale);
+      return [px, py];
+    };
 
   const outline = (g: G, points: readonly (readonly [number, number])[]): void => {
     g.beginPath();
@@ -544,7 +628,17 @@ export function chickens(set: Stand): Play {
     ink.fillStyle = `rgb(${COLD} / ${seen.toFixed(3)})`;
     const w = frame.scale * 2.4;
     const o = 1.4;
-    pen(ink, [at(-wide / 2 - o, 0), at(-wide / 2 - o, high + o), at(wide / 2 + o, high + o), at(wide / 2 + o, 0)], w, { ends: 0, even: true });
+    pen(
+      ink,
+      [
+        at(-wide / 2 - o, 0),
+        at(-wide / 2 - o, high + o),
+        at(wide / 2 + o, high + o),
+        at(wide / 2 + o, 0),
+      ],
+      w,
+      { ends: 0, even: true },
+    );
     // The wall it stands in: a line to both sides, going into the dark.
     const [lx, ly] = at(-62, 0);
     const [rx, ry] = at(62, 0);
@@ -556,7 +650,7 @@ export function chickens(set: Stand): Play {
     ink.fillStyle = wall;
     pen(ink, [at(-62, 0), at(-wide / 2 - o, 0)], w * 0.5, { ends: 0, even: true });
     pen(ink, [at(wide / 2 + o, 0), at(62, 0)], w * 0.5, { ends: 0, even: true });
-        // Its sign.
+    // Its sign.
     const [mx, my] = at(0, high + 11);
     const [sw, sh] = [40 * frame.scale * 3, 9.6 * frame.scale * 3];
     ink.save();
@@ -605,7 +699,15 @@ export function chickens(set: Stand): Play {
       return [px, py];
     };
     const w = scale * 1.5;
-    const front = [[-20, 0], [-20, 17], [-14, 27], [0, 33.5], [14, 27], [20, 17], [20, 0]] as const;
+    const front = [
+      [-20, 0],
+      [-20, 17],
+      [-14, 27],
+      [0, 33.5],
+      [14, 27],
+      [20, 17],
+      [20, 0],
+    ] as const;
     const deep = 46;
     const g = ink;
     const body = [...front.map(([r, u]) => p(r, 0, u))];
@@ -620,12 +722,36 @@ export function chickens(set: Stand): Play {
     g.fillStyle = red(0.75);
     const sideOn = p(20, deep, 0)[0] > p(20, 0, 0)[0] ? 1 : -1;
     const to = (from_: number): number => clamp((drawn - from_) / 0.4);
-    const roofs = sideOn > 0 ? [[0, 33.5], [14, 27], [20, 17], [20, 0]] : [[0, 33.5], [-14, 27], [-20, 17], [-20, 0]];
-    for (const [r = 0, u = 0] of roofs) pen(g, [p(r, 0, u), p(r, deep, u)], w * 0.7, { to: to(0.35), ends: 0, even: true });
-    pen(g, roofs.map(([r = 0, u = 0]) => p(r, deep, u)), w * 0.7, { to: to(0.55), ends: 0, even: true });
+    const roofs =
+      sideOn > 0
+        ? [
+            [0, 33.5],
+            [14, 27],
+            [20, 17],
+            [20, 0],
+          ]
+        : [
+            [0, 33.5],
+            [-14, 27],
+            [-20, 17],
+            [-20, 0],
+          ];
+    for (const [r = 0, u = 0] of roofs)
+      pen(g, [p(r, 0, u), p(r, deep, u)], w * 0.7, { to: to(0.35), ends: 0, even: true });
+    pen(
+      g,
+      roofs.map(([r = 0, u = 0]) => p(r, deep, u)),
+      w * 0.7,
+      { to: to(0.55), ends: 0, even: true },
+    );
     const other = roofs.slice(1, 3).map(([r = 0, u = 0]) => [-r, u] as const);
-    for (const [r, u] of other) pen(g, [p(r, 0, u), p(r, deep, u)], w * 0.5, { to: to(0.35), ends: 0, even: true });
-    pen(g, [p(0, deep, 33.5), ...other.map(([r, u]) => p(r, deep, u))], w * 0.5, { to: to(0.55), ends: 0, even: true });
+    for (const [r, u] of other)
+      pen(g, [p(r, 0, u), p(r, deep, u)], w * 0.5, { to: to(0.35), ends: 0, even: true });
+    pen(g, [p(0, deep, 33.5), ...other.map(([r, u]) => p(r, deep, u))], w * 0.5, {
+      to: to(0.55),
+      ends: 0,
+      even: true,
+    });
     outline(g, body);
     g.fillStyle = `rgb(8 7 9 / ${seen.toFixed(3)})`;
     g.fill();
@@ -636,13 +762,22 @@ export function chickens(set: Stand): Play {
     pen(g, [p(-20, 0, 17), p(20, 0, 17)], w * 0.6, { to: to(0.3), ends: 0, even: true });
     // Its door, with the crossed boards every barn has, and the hay loft's window.
     g.fillStyle = `rgb(255 214 190 / ${seen.toFixed(3)})`;
-    pen(g, [p(-9, 0, 0), p(-9, 0, 14), p(9, 0, 14), p(9, 0, 0)], w * 0.8, { to: to(0.35), ends: 0, even: true });
+    pen(g, [p(-9, 0, 0), p(-9, 0, 14), p(9, 0, 14), p(9, 0, 0)], w * 0.8, {
+      to: to(0.35),
+      ends: 0,
+      even: true,
+    });
     for (const s of [-1, 1]) {
       pen(g, [p(0, 0, 0), p(0, 0, 14)], w * 0.6, { to: to(0.45), ends: 0, even: true });
       pen(g, [p(s * 9, 0, 0), p(0, 0, 14)], w * 0.5, { to: to(0.5), ends: 0, even: true });
       pen(g, [p(0, 0, 0), p(s * 9, 0, 14)], w * 0.5, { to: to(0.5), ends: 0, even: true });
     }
-    pen(g, [p(-3.6, 0, 20), p(-3.6, 0, 26), p(3.6, 0, 26), p(3.6, 0, 20), p(-3.6, 0, 20)], w * 0.6, { to: to(0.55), ends: 0, even: true });
+    pen(
+      g,
+      [p(-3.6, 0, 20), p(-3.6, 0, 26), p(3.6, 0, 26), p(3.6, 0, 20), p(-3.6, 0, 20)],
+      w * 0.6,
+      { to: to(0.55), ends: 0, even: true },
+    );
   };
   const field = (frame: Frame, drawn: number, seen: number): void => {
     const { room, ground, scale } = frame;
@@ -673,7 +808,8 @@ export function chickens(set: Stand): Play {
       const here = clamp(drawn * 1.6 - (k + 14) / 40);
       pen(ink, [p(x, -46), p(x, -46, 9 * here)], w * 0.9, { ends: 0, even: true });
       if (here > 0) {
-        for (const up of [3.4, 6.8]) pen(ink, [p(x - 14, -46, up), p(x, -46, up)], w * 0.6, { to: here, ends: 0, even: true });
+        for (const up of [3.4, 6.8])
+          pen(ink, [p(x - 14, -46, up), p(x, -46, up)], w * 0.6, { to: here, ends: 0, even: true });
       }
     }
     // Grass: small strokes, a few together.
@@ -685,7 +821,20 @@ export function chickens(set: Stand): Play {
       const bow = Math.sin(frame.t * 1.7 + right * 0.05 + down * 0.03) * 0.5;
       for (const lean of [-1.5, 0.1, 1.7]) {
         const h = between(i, 104, 2.6, 4.4) * here;
-        pen(ink, through([p(right + lean * 0.4, down), p(right + lean * 0.8 + bow * 0.3, down, h * 0.6), p(right + lean * 1.5 + bow, down, h)], false, 3), w * 0.6, { ends: 0.6 });
+        pen(
+          ink,
+          through(
+            [
+              p(right + lean * 0.4, down),
+              p(right + lean * 0.8 + bow * 0.3, down, h * 0.6),
+              p(right + lean * 1.5 + bow, down, h),
+            ],
+            false,
+            3,
+          ),
+          w * 0.6,
+          { ends: 0.6 },
+        );
       }
     }
   };
@@ -700,9 +849,23 @@ export function chickens(set: Stand): Play {
     const shell = (k: number): void => {
       g.beginPath();
       g.moveTo(0, -1.32 * r * k);
-      g.bezierCurveTo(0.78 * r * k, -1.32 * r * k, 1.02 * r * k, -0.28 * r * k, 1.0 * r * k, 0.12 * r * k);
+      g.bezierCurveTo(
+        0.78 * r * k,
+        -1.32 * r * k,
+        1.02 * r * k,
+        -0.28 * r * k,
+        1.0 * r * k,
+        0.12 * r * k,
+      );
       g.bezierCurveTo(0.96 * r * k, 0.72 * r * k, 0.52 * r * k, 1.0 * r * k, 0, 1.0 * r * k);
-      g.bezierCurveTo(-0.52 * r * k, 1.0 * r * k, -0.96 * r * k, 0.72 * r * k, -1.0 * r * k, 0.12 * r * k);
+      g.bezierCurveTo(
+        -0.52 * r * k,
+        1.0 * r * k,
+        -0.96 * r * k,
+        0.72 * r * k,
+        -1.0 * r * k,
+        0.12 * r * k,
+      );
       g.bezierCurveTo(-1.02 * r * k, -0.28 * r * k, -0.78 * r * k, -1.32 * r * k, 0, -1.32 * r * k);
       g.closePath();
     };
@@ -764,7 +927,10 @@ export function chickens(set: Stand): Play {
                 drawn,
                 light: gone,
                 look: look + glance(i, t, 0.8) * (rank < 0 ? wakes : 1),
-                peck: rank < 0 ? mix(peck, pecks(i, t), smooth((t - 0.5 - chance(i, 5)) / 0.4)) : pecks(i, t),
+                peck:
+                  rank < 0
+                    ? mix(peck, pecks(i, t), smooth((t - 0.5 - chance(i, 5)) / 0.4))
+                    : pecks(i, t),
                 tilt,
               },
             },
@@ -784,11 +950,27 @@ export function chickens(set: Stand): Play {
       const HIGH = 37;
       const room_ = 1 - smooth((t - more) / 0.9);
       if (on > 0) {
-        pool(frame, middle, WIDE + 12, HIGH, on * mix(0.55, 1, leaving) * gone, mix(0.25, 1, room_) * leaving);
+        pool(
+          frame,
+          middle,
+          WIDE + 12,
+          HIGH,
+          on * mix(0.55, 1, leaving) * gone,
+          mix(0.25, 1, room_) * leaving,
+        );
         const floor = t > more ? frame.floor() : undefined;
         lamps.forEach((at, i) => {
           const a = t - lampAt(i);
-          pool(frame, at, 44, HIGH, smooth(a / 0.14) * mix(0.55, 0.95, leaving) * gone, 0, 0.9 * leaving, floor);
+          pool(
+            frame,
+            at,
+            44,
+            HIGH,
+            smooth(a / 0.14) * mix(0.55, 0.95, leaving) * gone,
+            0,
+            0.9 * leaving,
+            floor,
+          );
         });
       }
       const doorOn = smooth((t - herd + 0.15) / 0.45) * gone;
@@ -797,7 +979,7 @@ export function chickens(set: Stand): Play {
 
       const grow = mix(1, 1.22, smooth((t - more) / 1.2)) * mix(1, 0.9, smooth((t - herd) / 0.8));
       const birds = inside.flatMap(({ at, way }, i): (Bird & { past: number })[] => {
-        const seen = i < RING ? 0.3 + (t - (seenAt[i] ?? 0)) / 0.5 : (t - (seenAt[i] ?? 0)) / 0.45;
+        const seen = i < RING ? 0.4 + (t - (seenAt[i] ?? 0)) / 0.45 : (t - (seenAt[i] ?? 0)) / 0.45;
         if (i < RING && t < (seenAt[i] ?? 0)) return [];
         if (seen <= 0) return [];
         const go = running(i, t);
@@ -805,9 +987,13 @@ export function chickens(set: Stand): Play {
         const size = LARGE * grow * between(i, 54, 0.94, 1.06);
         if (go.gone <= 0) {
           // Not quite straight at us: from a little aside a hen is all comb and beak.
-          const aside = 0.62 * (Math.cos(way - bearing) > 0 || i % 2 === 0 ? 1 : -1) * (Math.cos(way - bearing) < -0.2 ? -1 : 1);
+          const aside =
+            0.62 *
+            (Math.cos(way - bearing) > 0 || i % 2 === 0 ? 1 : -1) *
+            (Math.cos(way - bearing) < -0.2 ? -1 : 1);
           const us = Math.max(-2.5, Math.min(2.5, wrap(way - bearing - Math.PI / 2 + aside)));
-          const turnAt = i < RING ? circle + 0.02 * ((i * 7) % RING) : herd - 0.3 + chance(i, 55) * 0.15;
+          const turnAt =
+            i < RING ? circle + 0.02 * ((i * 7) % RING) : herd - 0.3 + chance(i, 55) * 0.15;
           const turned = arrive((t - turnAt) / 0.16);
           const calm = i < RING ? 1 - smooth((t - more - 0.6) / 0.5) : 0;
           const idle = glance(i, t, i < RING ? 0.35 : 0.9);
@@ -819,7 +1005,10 @@ export function chickens(set: Stand): Play {
               past: -1,
               pose: {
                 drawn: clamp(seen),
-                look: i < RING ? mix(idle, mix(idle, us, Math.max(calm, 0)), turned) : mix(idle, us * 0.5, turned),
+                look:
+                  i < RING
+                    ? mix(idle, mix(idle, us, Math.max(calm, 0)), turned)
+                    : mix(idle, us * 0.5, turned),
                 tilt: i < RING ? turned * calm * (chance(i, 56) - 0.5) * 1.6 : 0,
                 peck: i < RING ? (1 - turned) * pecks(i, t, 0.35) : pecks(i, t, 0.4) * (1 - turned),
               },
@@ -857,9 +1046,15 @@ export function chickens(set: Stand): Play {
       const lampSeen = near * room_ * (1 - smooth((t - more - 0.1) / 0.6));
       const mid = ground(middle)[1];
       const outside = birds.filter(({ past }) => past <= 0);
-      flock(frame, outside.filter(({ at }) => ground(at)[1] <= mid));
+      flock(
+        frame,
+        outside.filter(({ at }) => ground(at)[1] <= mid),
+      );
       if (lampSeen > 0) lamp(ink, frame, middle, HIGH, on, lampSeen);
-      flock(frame, outside.filter(({ at }) => ground(at)[1] > mid));
+      flock(
+        frame,
+        outside.filter(({ at }) => ground(at)[1] > mid),
+      );
 
       // Before the lamp: twelve pairs of eyes.
       const dark = 1 - smooth((t - light - 0.1) / 0.3);
@@ -870,9 +1065,18 @@ export function chickens(set: Stand): Play {
           const age = t - wakes;
           if (age <= 0) return;
           // Two blinks at most, never two hens together.
-          const shut = [0.55 + chance(i, 71) * 0.5].reduce((s, b) => s * (1 - Math.exp(-(((age - b) / 0.05) ** 2))), 1);
+          const shut = [0.55 + chance(i, 71) * 0.5].reduce(
+            (s, b) => s * (1 - Math.exp(-(((age - b) / 0.05) ** 2))),
+            1,
+          );
           const lids = smooth(age / 0.12) * shut * dark;
-          const pose: Hen = { x, y, size: LARGE * scale, turn: way - bearing, look: toUs(way, bearing) * 0.9 };
+          const pose: Hen = {
+            x,
+            y,
+            size: LARGE * scale,
+            turn: way - bearing,
+            look: toUs(way, bearing) * 0.9,
+          };
           for (const eye of eyesOf(room, pose)) {
             const r = eye.r * 2.1;
             ink.fillStyle = `rgb(255 214 140 / ${(eye.open * Math.min(1, lids * 1.4)).toFixed(3)})`;
@@ -920,7 +1124,14 @@ export function chickens(set: Stand): Play {
           {
             y,
             draw: (): void => {
-              egg(ink, mix(near(px, W), near(sx, W), far), mix(near(py, H), near(sy, H), far), mix(r, 3.5, smooth((go - 0.3) / 0.7)), 1 - smooth((go - 0.88) / 0.12), 1 - smooth(go * 2));
+              egg(
+                ink,
+                mix(near(px, W), near(sx, W), far),
+                mix(near(py, H), near(sy, H), far),
+                mix(r, 3.5, smooth((go - 0.3) / 0.7)),
+                1 - smooth((go - 0.88) / 0.12),
+                1 - smooth(go * 2),
+              );
             },
           },
         ];
@@ -957,9 +1168,16 @@ export function chickens(set: Stand): Play {
           })),
         ];
         const back_ = ground(farmhouse)[1];
-        flock(frame, birds.filter(({ at }) => ground(at)[1] < back_));
+        flock(
+          frame,
+          birds.filter(({ at }) => ground(at)[1] < back_),
+        );
         barn(frame, drawn, here * gone);
-        flock(frame, birds.filter(({ at }) => ground(at)[1] >= back_), t < leave - 0.05 ? clutch : []);
+        flock(
+          frame,
+          birds.filter(({ at }) => ground(at)[1] >= back_),
+          t < leave - 0.05 ? clutch : [],
+        );
       }
       // As the camera leaves, each egg goes up and out, to a school of its own.
       if (t >= leave - 0.05) for (const { draw: put } of clutch) put();

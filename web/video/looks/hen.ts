@@ -88,9 +88,7 @@ function spline(at: number, of: (i: number) => number): number {
     number,
     number,
   ];
-  return (
-    b + 0.5 * f * (c - a + f * (2 * a - 5 * b + 4 * c - d + f * (3 * (b - c) + d - a)))
-  );
+  return b + 0.5 * f * (c - a + f * (2 * a - 5 * b + 4 * c - d + f * (3 * (b - c) + d - a)));
 }
 
 /** A ring at rest: its middle, half the way from belly to back, and its half width. */
@@ -105,7 +103,12 @@ const RIBS: readonly Rib[] = Array.from({ length: LONG }, (_, i) => {
   const [tx, tz, bx, bz, w] = [0, 1, 2, 3, 4].map((k) =>
     spline(s, (at) => SIDE[at]?.[k as 0] ?? 0),
   ) as [number, number, number, number, number];
-  return { s, m: [(tx + bx) / 2, (tz + bz) / 2], d: [(tx - bx) / 2, (tz - bz) / 2], w: Math.max(0.004, w) };
+  return {
+    s,
+    m: [(tx + bx) / 2, (tz + bz) / 2],
+    d: [(tx - bx) / 2, (tz - bz) / 2],
+    w: Math.max(0.004, w),
+  };
 });
 /** The ring that stays where it is as she bends: over her legs. */
 const KEEL = 17;
@@ -169,7 +172,10 @@ function plume([x, z, slant, long]: (typeof TAIL)[number]): { at: V2; over: V2; 
   const edge = (u: number, side: number): { at: V2; over: V2; u: number } => {
     const a = ((slant - 20 * u * u) * Math.PI) / 180;
     const wide =
-      0.066 * (u < 0.7 ? 0.55 + 0.45 * smooth(u / 0.7) : Math.sqrt(Math.max(0, 1 - ((u - 0.7) / 0.3) ** 2)));
+      0.066 *
+      (u < 0.7
+        ? 0.55 + 0.45 * smooth(u / 0.7)
+        : Math.sqrt(Math.max(0, 1 - ((u - 0.7) / 0.3) ** 2)));
     return {
       at: [x - long * u * Math.cos(a), z + long * u * Math.sin(a)],
       over: [side * wide * Math.sin(a), side * wide * Math.cos(a)],
@@ -177,7 +183,13 @@ function plume([x, z, slant, long]: (typeof TAIL)[number]): { at: V2; over: V2; 
     };
   };
   const us = Array.from({ length: 12 }, (_, i) => 0.3 + 0.7 * (1 - (1 - i / 11) ** 2));
-  return [...us.map((u) => edge(u, -1)), ...us.slice(0, -1).reverse().map((u) => edge(u, 1))];
+  return [
+    ...us.map((u) => edge(u, -1)),
+    ...us
+      .slice(0, -1)
+      .reverse()
+      .map((u) => edge(u, 1)),
+  ];
 }
 /** The fan is a tent: the lowest feathers lean farthest out, to both sides, and the top one stands. */
 const PLUMES = TAIL.flatMap((one, i) => {
@@ -201,7 +213,11 @@ export function through(points: readonly V2[], closed: boolean, steps = 6): V2[]
       const f = k / steps;
       const one = (j: 0 | 1): number =>
         b[j] +
-        0.5 * f * (c[j] - a[j] + f * (2 * a[j] - 5 * b[j] + 4 * c[j] - d[j] + f * (3 * (b[j] - c[j]) + d[j] - a[j])));
+        0.5 *
+          f *
+          (c[j] -
+            a[j] +
+            f * (2 * a[j] - 5 * b[j] + 4 * c[j] - d[j] + f * (3 * (b[j] - c[j]) + d[j] - a[j])));
       out.push([one(0), one(1)]);
     }
   }
@@ -270,7 +286,10 @@ function pointed(points: readonly V2[], tips: ReadonlySet<number>): V2[] {
   const corners = [...tips].sort((a, b) => a - b);
   return corners.flatMap((from, k) => {
     const to = corners[k + 1] ?? (corners[0] ?? 0) + n;
-    const part = Array.from({ length: to - from + 1 }, (_, i) => points[(from + i) % n] ?? [0, 0] as V2);
+    const part = Array.from(
+      { length: to - from + 1 },
+      (_, i) => points[(from + i) % n] ?? ([0, 0] as V2),
+    );
     return through(part, false, 4).slice(0, -1);
   });
 }
@@ -297,7 +316,9 @@ function hoops({ peck = 0, look = 0, tilt = 0, run = 0, step = 0, sit = 0, hop =
     const neck = smooth((s - 6.6) / 3.6);
     const head = smooth((s - 10.4) / 2.6);
     // Pecking the neck goes down and out, and the beak a little less; running it stretches out.
-    return peck * (1.62 * neck - 0.72 * head) + run * (0.62 * neck - 0.7 * head) - sit * 0.05 * neck;
+    return (
+      peck * (1.62 * neck - 0.72 * head) + run * (0.62 * neck - 0.7 * head) - sit * 0.05 * neck
+    );
   };
   const round = (s: number): number => look * smooth((s - 7.6) / 4.4);
   const roll = (s: number): number => tilt * 0.55 * smooth((s - 10) / 3);
@@ -333,7 +354,9 @@ function hoops({ peck = 0, look = 0, tilt = 0, run = 0, step = 0, sit = 0, hop =
     const high = Math.hypot(...up);
     const [cq, sq] = [Math.cos(q), Math.sin(q)];
     const u = unit(up);
-    const rolledUp: V3 = [0, 1, 2].map((k) => ((u[k] ?? 0) * cq + (side[k] ?? 0) * sq) * high) as V3;
+    const rolledUp: V3 = [0, 1, 2].map(
+      (k) => ((u[k] ?? 0) * cq + (side[k] ?? 0) * sq) * high,
+    ) as V3;
     const rolledSide: V3 = [0, 1, 2].map((k) => (side[k] ?? 0) * cq - (u[k] ?? 0) * sq) as V3;
     const at = tipped([m[0], m[1], m[2] - hip]);
     const [dd, ss] = [tipped(rolledUp), tipped(rolledSide)];
@@ -394,12 +417,20 @@ export function drawHen(
       return { p: [0, 0, 0], n: [0, 0, 1] };
     }
     const h = Math.sqrt(Math.max(0, 1 - v * v));
-    const one = (hoop: Hoop, w: number): V3 =>
-      add(add(hoop.m, hoop.d, v), hoop.side, left * h * w);
+    const one = (hoop: Hoop, w: number): V3 => add(add(hoop.m, hoop.d, v), hoop.side, left * h * w);
     const p = one(a, ra.w).map((x, k) => mix(x, one(b, rb.w)[k] ?? 0, f)) as V3;
     const wide = mix(ra.w, rb.w, f);
     const high = Math.hypot(...a.d);
-    return { p, n: unit(add([0, 0, 0].map((_, k) => ((a.d[k] ?? 0) / high) * (v / high)) as V3, a.side, (left * h) / wide)) };
+    return {
+      p,
+      n: unit(
+        add(
+          [0, 0, 0].map((_, k) => ((a.d[k] ?? 0) / high) * (v / high)) as V3,
+          a.side,
+          (left * h) / wide,
+        ),
+      ),
+    };
   };
 
   // Her skin, ring by ring: where it is, which way it faces, and where that is in the picture.
@@ -419,13 +450,20 @@ export function drawHen(
   const id = (i: number, j: number): number => i * ROUND + ((j + ROUND) % ROUND);
   const faces: number[] = spots.map((p, k) => {
     const [i, j] = [Math.floor(k / ROUND), k % ROUND];
-    const along = add(spots[id(Math.min(LONG - 1, i + 1), j)] ?? p, spots[id(Math.max(0, i - 1), j)] ?? p, -1);
+    const along = add(
+      spots[id(Math.min(LONG - 1, i + 1), j)] ?? p,
+      spots[id(Math.max(0, i - 1), j)] ?? p,
+      -1,
+    );
     const around = add(spots[id(i, j + 1)] ?? p, spots[id(i, j - 1)] ?? p, -1);
     return dot(unit(cross(around, along)), toEye(p));
   });
 
   // Where the skin turns away from the eye: her outline, chained into loops.
-  const nodes = new Map<string, { at: V2; deep: number; s: number; a: number; next: string | null }>();
+  const nodes = new Map<
+    string,
+    { at: V2; deep: number; s: number; a: number; next: string | null }
+  >();
   const cut = (a: number, b: number): string => {
     const key = a < b ? `${String(a)}-${String(b)}` : `${String(b)}-${String(a)}`;
     if (!nodes.has(key)) {
@@ -447,26 +485,38 @@ export function drawHen(
   for (let i = 0; i < LONG - 1; i++) {
     for (let j = 0; j < ROUND; j++) {
       const [a, b, c, d] = [id(i, j), id(i + 1, j), id(i + 1, j + 1), id(i, j + 1)];
-      for (const [p, q, r] of [[a, b, c], [a, c, d]] as const) {
+      for (const [p, q, r] of [
+        [a, b, c],
+        [a, c, d],
+      ] as const) {
         const on = [p, q, r].map((k) => (faces[k] ?? 0) > 0);
         const count = on.filter(Boolean).length;
         if (count === 0 || count === 3) continue;
         // The corner that is alone on its side; the lit side stays on the left.
         const alone = on.findIndex((v) => v === (count === 1));
-        const [x, y, z] = [[p, q, r][alone], [p, q, r][(alone + 1) % 3], [p, q, r][(alone + 2) % 3]] as [number, number, number];
+        const [x, y, z] = [
+          [p, q, r][alone],
+          [p, q, r][(alone + 1) % 3],
+          [p, q, r][(alone + 2) % 3],
+        ] as [number, number, number];
         const [from, to] = count === 1 ? [cut(x, z), cut(x, y)] : [cut(x, y), cut(x, z)];
         const node = nodes.get(from);
         if (node !== undefined) node.next = to;
       }
     }
   }
-  type Node = { at: V2; deep: number; s: number; a: number };
+  interface Node {
+    readonly at: V2;
+    readonly deep: number;
+    readonly s: number;
+    readonly a: number;
+  }
   const chains: Node[][] = [];
   const taken = new Set<string>();
   const aimed = new Set([...nodes.values()].map(({ next }) => next));
   const follow = (start: string): void => {
     const chain: Node[] = [];
-    for (let key: string | null = start; key !== null && !taken.has(key); ) {
+    for (let key: string | null = start; key !== null && !taken.has(key);) {
       taken.add(key);
       const node = nodes.get(key);
       if (node === undefined) break;
@@ -481,7 +531,8 @@ export function drawHen(
   const loops: Node[][] = [];
   const open = chains.filter((c) => {
     const [a, b] = [c[0], c.at(-1)];
-    const loose = (n: Node | undefined): boolean => n !== undefined && (n.s <= 0.001 || n.s >= LONG - 1.001);
+    const loose = (n: Node | undefined): boolean =>
+      n !== undefined && (n.s <= 0.001 || n.s >= LONG - 1.001);
     if (loose(a) && loose(b)) return true;
     loops.push(c);
     return false;
@@ -514,7 +565,10 @@ export function drawHen(
         if (a[2] > near && c[2] > near) continue;
         if (Math.max(a[0], b[0], c[0], d[0]) < x || Math.min(a[0], b[0], c[0], d[0]) > x) continue;
         if (Math.max(a[1], b[1], c[1], d[1]) < y || Math.min(a[1], b[1], c[1], d[1]) > y) continue;
-        for (const [p, q, r] of [[a, b, c], [a, c, d]] as const) {
+        for (const [p, q, r] of [
+          [a, b, c],
+          [a, c, d],
+        ] as const) {
           const det = (q[0] - p[0]) * (r[1] - p[1]) - (r[0] - p[0]) * (q[1] - p[1]);
           if (Math.abs(det) < 1e-6) continue;
           const u = ((x - p[0]) * (r[1] - p[1]) - (r[0] - p[0]) * (y - p[1])) / det;
@@ -528,9 +582,7 @@ export function drawHen(
   };
 
   // The light comes from above: gold at her crown, rust at her belly.
-  const xs = flat.map(([x]) => x);
   const ys = flat.map(([, y]) => y);
-  const [x0, x1] = [Math.min(...xs), Math.max(...xs)];
   const [top, low] = [Math.min(...ys), Math.max(...ys)];
   const ink = g.createLinearGradient(0, top - tall * 0.05, 0, low);
   ink.addColorStop(0, rgb(INK.high, light));
@@ -566,7 +618,11 @@ export function drawHen(
       const along = (thigh * thigh - shank * shank + f * f) / (2 * f);
       const out = Math.sqrt(Math.max(0, thigh * thigh - along * along));
       // A hen's heel points backwards.
-      const hock: V3 = [hip[0] + (dx * along) / far + (dz * out) / far, hip[1], hip[2] + (dz * along) / far - (dx * out) / far];
+      const hock: V3 = [
+        hip[0] + (dx * along) / far + (dz * out) / far,
+        hip[1],
+        hip[2] + (dz * along) / far - (dx * out) / far,
+      ];
       const tipDown = run * Math.max(0, Math.sin(phase));
       const toes = [-0.62, 0, 0.62].map((spread): V3 => [
         foot[0] + 0.135 * Math.cos(spread) * (1 - 0.3 * tipDown),
@@ -581,7 +637,15 @@ export function drawHen(
     g.fillStyle = rgb(INK.leg, light * 0.95 * away);
     for (const { hip, hock, foot, toes, heel } of legs) {
       const line = (points: V3[], w: number): void => {
-        pen(g, points.map((p) => { const [x, y] = cast(p); return [x, y] as const; }), fat * w, { to, ends: 0, even: true });
+        pen(
+          g,
+          points.map((p) => {
+            const [x, y] = cast(p);
+            return [x, y] as const;
+          }),
+          fat * w,
+          { to, ends: 0, even: true },
+        );
       };
       line([hock, foot], 1.05);
       for (const toe of toes) {
@@ -594,7 +658,15 @@ export function drawHen(
       const long = Math.hypot(kx - hx, ky - hy) || 1;
       const [sx, sy] = [(-(ky - hy) / long) * tall, ((kx - hx) / long) * tall];
       const round = (k: number): V2[] =>
-        through([[hx + sx * 0.075 * k, hy + sy * 0.075 * k], [mix(hx, kx, 0.55) + sx * 0.062 * k, mix(hy, ky, 0.55) + sy * 0.062 * k], [mix(hx, kx, 0.98) + sx * 0.014 * k, mix(hy, ky, 0.98) + sy * 0.014 * k]], false, 5);
+        through(
+          [
+            [hx + sx * 0.075 * k, hy + sy * 0.075 * k],
+            [mix(hx, kx, 0.55) + sx * 0.062 * k, mix(hy, ky, 0.55) + sy * 0.062 * k],
+            [mix(hx, kx, 0.98) + sx * 0.014 * k, mix(hy, ky, 0.98) + sy * 0.014 * k],
+          ],
+          false,
+          5,
+        );
       const [one, other] = [round(1), round(-1)];
       g.beginPath();
       [...one, ...other.reverse()].forEach(([x, y], i) => {
@@ -622,7 +694,9 @@ export function drawHen(
     if (base === undefined || root === undefined) return;
     // The ones on the far side first, then the near ones over them, from the lowest up.
     const near = Math.sign(dot([0, 1, 0], toEye([0, 0, 0.5]))) || 1;
-    const order = [...PLUMES].sort((a, b) => Math.sign(a.lean) * near - Math.sign(b.lean) * near || a.i - b.i);
+    const order = [...PLUMES].sort(
+      (a, b) => Math.sign(a.lean) * near - Math.sign(b.lean) * near || a.i - b.i,
+    );
     const last = order.findIndex(({ lean }) => lean === 0);
     // From the side the top one is the middle one; from behind all of them are in sight.
     if (last >= 0) order.push(...order.splice(last, 1));
@@ -632,7 +706,11 @@ export function drawHen(
         const [dx, dz] = [x + ox * flatly - root.m[0], z + oz * flatly - root.m[1]];
         const across = Math.hypot(ox, oz) * Math.sign(oz);
         const out = lean * (0.18 + u) - across * (Math.sign(lean) * 0.35 + lean * 2);
-        const [px, py] = cast([base.m[0] + dx * lean0 + dz * lean1, out, base.m[2] - dx * lean1 + dz * lean0]);
+        const [px, py] = cast([
+          base.m[0] + dx * lean0 + dz * lean1,
+          out,
+          base.m[2] - dx * lean1 + dz * lean0,
+        ]);
         return [px, py];
       });
       g.beginPath();
@@ -667,8 +745,18 @@ export function drawHen(
     return add(add(add(hoop.m, upNow, u), hoop.on, f), hoop.side, y);
   };
   const facing = dot(hoop.on, toEye(hoop.m));
-  const shape = (points: readonly V3[], fill: readonly [number, number, number], alpha: number, width: number, from: number, tips?: ReadonlySet<number>): void => {
-    const spotsAt = points.map((p) => { const [x, y] = cast(p); return [x, y] as const; });
+  const shape = (
+    points: readonly V3[],
+    fill: readonly [number, number, number],
+    alpha: number,
+    width: number,
+    from: number,
+    tips?: ReadonlySet<number>,
+  ): void => {
+    const spotsAt = points.map((p) => {
+      const [x, y] = cast(p);
+      return [x, y] as const;
+    });
     const line = tips === undefined ? through(spotsAt, true, 5) : pointed(spotsAt, tips);
     const start = line[0];
     if (start === undefined) return;
@@ -686,12 +774,30 @@ export function drawHen(
   const face = (): void => {
     const sides = dot(hoop.side, toEye(hoop.m)) > 0 ? [-1, 1] : [1, -1];
     for (const left of sides) {
-      shape(WATTLE.map(([x, z]) => head(x, z, left * 0.03)), INK.comb, 0.5, fat * 0.7, 0.6);
+      shape(
+        WATTLE.map(([x, z]) => head(x, z, left * 0.03)),
+        INK.comb,
+        0.5,
+        fat * 0.7,
+        0.6,
+      );
     }
-    const beak = [head(0.436, 0.958, 0.024), head(0.436, 0.958, -0.024), head(0.525, 0.902), head(0.448, 0.888, -0.02), head(0.448, 0.888, 0.02)];
+    const beak = [
+      head(0.436, 0.958, 0.024),
+      head(0.436, 0.958, -0.024),
+      head(0.525, 0.902),
+      head(0.448, 0.888, -0.02),
+      head(0.448, 0.888, 0.02),
+    ];
     const [a, b, tip, c, d] = beak as [V3, V3, V3, V3, V3];
     const near = dot(hoop.side, toEye(hoop.m)) > 0;
-    shape([near ? a : b, head(0.5, 0.945), tip, head(0.495, 0.9), near ? d : c], INK.leg, 0.55, fat * 0.75, 0.55);
+    shape(
+      [near ? a : b, head(0.5, 0.945), tip, head(0.495, 0.9), near ? d : c],
+      INK.leg,
+      0.55,
+      fat * 0.75,
+      0.55,
+    );
   };
   // Seen from behind, her own head stands before her beak.
   const turnedAway = facing < -0.2;
@@ -755,7 +861,8 @@ export function drawHen(
       out: covered.get(node) ?? false,
     }));
     const early = line.slice(0, Math.ceil(line.length * 0.3));
-    if (early.reduce((sum, { a }) => sum + a, 0) < 0) line = [...line.slice(0, 1), ...line.slice(1).reverse()];
+    if (early.reduce((sum, { a }) => sum + a, 0) < 0)
+      line = [...line.slice(0, 1), ...line.slice(1).reverse()];
     const first = line[0];
     if (first !== undefined) line.push(first);
     // A light hand: the small steps between the rings are smoothed away.
@@ -765,7 +872,13 @@ export function drawHen(
         if (a === undefined || b === undefined) return node;
         const near = Math.hypot(a.at[0] - b.at[0], a.at[1] - b.at[1]) < tall * 0.16;
         return near
-          ? { ...node, at: [node.at[0] / 2 + (a.at[0] + b.at[0]) / 4, node.at[1] / 2 + (a.at[1] + b.at[1]) / 4] as const }
+          ? {
+              ...node,
+              at: [
+                node.at[0] / 2 + (a.at[0] + b.at[0]) / 4,
+                node.at[1] / 2 + (a.at[1] + b.at[1]) / 4,
+              ] as const,
+            }
           : node;
       });
     }
@@ -787,7 +900,12 @@ export function drawHen(
       if (long < tall * 0.07) continue;
       const whole = part.length > line.length - 3;
       const to = clamp((drawn * 1.25 * line.length - from) / part.length);
-      pen(g, part.map(({ at }) => at), fat * (small ? 1.12 : 1), { to, ends: whole && to >= 1 ? 0 : 0.2 });
+      pen(
+        g,
+        part.map(({ at }) => at),
+        fat * (small ? 1.12 : 1),
+        { to, ends: whole && to >= 1 ? 0 : 0.2 },
+      );
     }
   }
 

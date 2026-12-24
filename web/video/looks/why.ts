@@ -815,7 +815,7 @@ export const look: Look<WhyJob> = async (job, { g, words }) => {
           g.fill('evenodd');
           for (const { from, to } of pieces) {
             const corners = [flat(from), flat(to), flat(to, up), flat(from, up)];
-            const [[ax, ay], [bx, by], [cx, cy], [ex, ey]] = corners as [number, number, number][] as [
+            const [[ax, ay], [bx, by], [cx, cy], [ex, ey]] = corners as [
               [number, number, number],
               [number, number, number],
               [number, number, number],
@@ -916,7 +916,13 @@ export const look: Look<WhyJob> = async (job, { g, words }) => {
         if (ix < 1 || iy < 1 || ix > W - 3 || iy > H - 3) continue;
         const past = front - (far[i] ?? 0);
         const light = past < 0 ? 0.3 : 0.42 + 1.5 * Math.exp(-past / 0.006) * (1 - wake);
-        const cold = snowed <= 0 ? 0 : smooth((snowed * 1.5 - (x / W) * 0.75 - (y / H) * 0.3 - ((i * 0.618034) % 1) * 0.35) / 0.12);
+        const cold =
+          snowed <= 0
+            ? 0
+            : smooth(
+                (snowed * 1.5 - (x / W) * 0.75 - (y / H) * 0.3 - ((i * 0.618034) % 1) * 0.35) /
+                  0.12,
+              );
         const gleam = light * (1 + 1.6 * cold + 2.2 * cold * (1 - cold) * 4);
         const [fx, fy] = [x - 0.5 - ix, y - 0.5 - iy];
         const p = iy * W + ix;
