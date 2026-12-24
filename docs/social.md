@@ -964,8 +964,10 @@ network at all:
 5. The last step prints the cards and `picture.json` as base64 lines of the render job's
    own log (`relay.py`), with their SHA-256 as the job's output. The post job reads that log
    with its `GITHUB_TOKEN` (`actions: read`), checks the lines' order, size and digest, and
-   writes only the known files (`relay.FILES`). Anything wrong: the post goes with the library
-   card, and a storm report or a chance post does not go.
+   writes only the known files (`relay.FILES`). `picture.json` lists no school's place, so it
+   stays small however many schools a storm closes; a file over its size stays behind, and the
+   log says which. Anything wrong: the post goes with the library card, and a storm report or a
+   chance post does not go.
 
 A try that fails gets one more. When the map fails twice, or a card fails twice, that post
 goes with the library's newest card for its style: `social/images/<id>.png` and `.json`,

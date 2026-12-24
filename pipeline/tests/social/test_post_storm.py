@@ -3,13 +3,18 @@
 
 import io
 import json
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
 
+from snowlight.cli import main
 from snowlight.social import post as post_module
+from snowlight.social import render as render_module
 from snowlight.social.cards import storm_alt
 from snowlight.social.cli import Output
 from snowlight.social.post import Deps, draft_mark, run
@@ -19,6 +24,8 @@ from snowlight.social.storm import Named, Story
 from snowlight.social.xapi import XClient
 from social import fakes
 from social.fakes import PNG, World, make_root, queued
+from social.storm_world import FAR, closings, ring
+from social.storm_world import World as StormWorld
 
 NOW = datetime(2026, 12, 2, 12, 0, tzinfo=UTC)
 """07:00 Eastern: inside the morning window."""
@@ -196,6 +203,86 @@ def test_a_dispatched_storm_run_posts_the_storm_report_alone(tmp_path: Path, wor
     assert (row["slot"], row["kind"], row["state"]) == (story().slot, "storm", "posted")
     assert runner.rows("SELECT * FROM social_haiku_days") == []
     assert (runner.root / "social" / "queue" / "0001.json").is_file()  # the queue waits
+
+
+def _browserless(monkeypatch: pytest.MonkeyPatch, files: StormWorld, lit: int) -> None:
+    """The render with everything real but the browser: the page's files are ``files``, whose
+    first ``lit`` schools are closed today, and the picture and the storm card are stubs."""
+    stamp = "2026-12-02T11:55:00Z"
+    days = (NOW.date(), NOW.date() + timedelta(days=1))
+
+    @contextmanager
+    def opened(*_: object, **__: object) -> Iterator[Any]:
+        yield SimpleNamespace(
+            attempt=SimpleNamespace(
+                take=lambda _page, _picture, out: (out / "picture.png").write_bytes(PNG)
+            ),
+            page=None,
+            directory=files.directory(),
+            closings=closings(files, {days[0]: dict.fromkeys(range(lit), 0)}, stamp),
+            zones=files.predictions(days, stamp),
+        )
+
+    def card(_browser: object, _taken: object, one: Story, _map: Path, out: Path, **_: Any) -> None:
+        drawn = {"post": "storm", "style": "c", "why": "SYNTHETIC", "alt": storm_alt(one)}
+        drawn |= {"file": "storm.png"}
+        (out / "storm.png").write_bytes(PNG + b"STORM")
+        (out / "storm.json").write_text(json.dumps({**drawn, "fallback": False}))
+
+    monkeypatch.setattr(render_module, "_open", opened)
+    monkeypatch.setattr(render_module, "storm_card", card)
+    monkeypatch.setattr(render_module, "sync_playwright", contextmanager(_nothing))
+    monkeypatch.setattr(
+        render_module, "launch", lambda *_, **__: SimpleNamespace(close=lambda: None)
+    )
+
+
+def _nothing() -> Iterator[Any]:
+    yield SimpleNamespace(chromium=None)
+
+
+def test_a_storm_of_4000_closed_schools_goes_from_the_render_job_to_x(
+    tmp_path: Path,
+    world: World,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """The workflow's own steps (render, relay-out, relay-in, post): the note the render writes
+    holds no school's place, so the biggest storm's fits the relay as the smallest's does."""
+    from snowlight.social.picture import Taken  # noqa: PLC0415
+    from snowlight.social.rules import parse_facts  # noqa: PLC0415
+
+    files = StormWorld()
+    for n in range(50):
+        index = files.district(f"<District S{n}> Schools")
+        files.schools(ring(FAR[0], FAR[1], 200, 2.0 + n / 5, turn=n), index)
+    _browserless(monkeypatch, files, 4000)
+    folder, taken = tmp_path / "render", tmp_path / "taken"
+    shown = render_module.render(
+        folder,
+        facts=parse_facts(FACTS),
+        now=lambda: NOW,
+        say=print,
+        storm=render_module.StormInputs("live", (), ()),
+    )
+    assert shown is not None, capsys.readouterr().out
+    assert (len(shown.seen.marks), len(shown.seen.spots)) == (4000, 4000)  # the card's own
+    capsys.readouterr()
+    monkeypatch.setenv("GITHUB_OUTPUT", str(tmp_path / "output"))
+    assert main(["social", "relay-out", "--dir", str(folder)]) == 0
+    log = capsys.readouterr().out
+    assert "::warning::" not in log
+    (tmp_path / "render.log").write_text(log)
+    digest = (tmp_path / "output").read_text().strip().removeprefix("digest=")
+    relay_in = ["social", "relay-in", "--log", str(tmp_path / "render.log"), "--digest", digest]
+    assert main([*relay_in, "--out", str(taken)]) == 0
+    runner = Storm(tmp_path, world)
+    runner.picture = taken
+    assert runner() == 0
+    assert len(world.x.posts) == 1, runner.log
+    assert "4,000 public schools closed (40% of the state's)" in world.x.posts[0]["text"]
+    note = Taken.model_validate_json((taken / "picture.json").read_text())
+    assert (note.seen.marks, note.seen.spots, note.seen.lit) == ((), (), 4000)
 
 
 def test_a_dispatched_queue_run_posts_the_queue_alone(tmp_path: Path, world: World) -> None:
