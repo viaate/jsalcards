@@ -85,10 +85,10 @@ import SnowlightCore
         let number = state.ask()
         let ready = loading
         asking = Task { [weak self] in
-            guard await ready?.value == true, let rows = await list.schools(for: query), !Task.isCancelled else {
+            guard await ready?.value == true, let found = await list.schools(for: query), !Task.isCancelled else {
                 return
             }
-            self?.state.answer(rows, to: number)
+            self?.state.answer(found, to: number)
         }
     }
 
@@ -129,10 +129,10 @@ import SnowlightCore
                 none()
                 return
             }
-            guard await ready?.value == true, let rows = await list.schools(near: here), !Task.isCancelled else {
+            guard await ready?.value == true, let found = await list.schools(near: here), !Task.isCancelled else {
                 return
             }
-            self?.state.answer(rows, to: number)
+            self?.state.answer(found, to: number)
         }
     }
 

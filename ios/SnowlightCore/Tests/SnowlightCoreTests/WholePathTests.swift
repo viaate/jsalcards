@@ -102,13 +102,13 @@ final class WholePathTests: XCTestCase {
         // The list names the index's file, whose bytes the search reads.
         let files = try XCTUnwrap(SiteFiles.decode(try list()))
         XCTAssertEqual(files.searchIndex?.address.lastPathComponent, "search-index.0123456789.bin")
-        let engine = try XCTUnwrap(SearchEngine(index: try FixtureFile.data("tour/tour-search.bin")))
+        let finder = try XCTUnwrap(SchoolFinder(index: try FixtureFile.data("tour/tour-search.bin")))
         var state = PickState()
         for length in 1...typed.count {
             var query = SearchQuery()
             query.typed = String(typed.prefix(length))
             let number = state.ask()
-            state.answer(engine.schools(for: query), to: number)
+            state.answer(finder.schools(for: query), to: number)
         }
         guard case .found(_, _, let rows) = PickResults(state) else {
             throw NoRow()

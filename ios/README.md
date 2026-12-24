@@ -1511,9 +1511,30 @@ file out of form is refused whole and asked for again.
 - The list is read, taken apart and searched in one actor (`Pick/SchoolList.swift`), never on the
   main thread; a key pressed only starts a task. Each question has a number and gives up the one
   before it, and an answer to an older question never takes a newer one's place (`PickState`).
-- Only schools can be picked. Where the text names a place first (a ZIP code, a city), the rows
-  are the schools there whose own name has the words, then the ones nearest it, then other
-  schools of that name; where it finds only a district, the schools nearest it. At most 20 rows.
+- Only schools can be picked. Where the text names a town first, the rows are up to five schools
+  there whose own name has the words, then the first five the text finds anywhere, then the 30
+  nearest the town, then the rest of both. A ZIP code gives the schools nearest it, after up to five
+  there whose name has it; a district alone, the schools nearest it. At most 60 rows.
+- **What the app does beyond the site's search** (`Screens/SchoolFinder.swift`). In the engine every
+  typed word must match, and the site shows its answer as it is. Here the text is asked again where
+  people write a name another way than the directory, and what that finds goes under what the text
+  itself finds:
+  - without "the", "my", "school" and "schools", with hs, ms and es written out as high, middle and
+    elementary, and with "ps121" as two words. A school whose whole name is those words goes first,
+    unless the text itself found one of that name;
+  - with fewer than 20 schools so far, without the words for a level too ("high", "elementary",
+    "jr"), so that a wrong level still finds the school;
+  - with none at all, with one word left out at a time, never a level, and the reading that finds
+    the fewest schools first;
+  - a text that is just a town's name, with or without its state, means the town of that name whose
+    schools have the most pupils, by the schools' own addresses (`SchoolTowns`, made once with the
+    engine). The engine's own first town is the one with the most people, and its list has no parts of
+    a city.
+
+  The marked letters in a name are still the ones the typed words match there.
+- The count beside "Results" stands only over a whole list: every school that was found, and none
+  that is there only for being near. Over a list that was cut, or filled with the nearest schools,
+  there is no count, since it would read as if that were all.
 - The engine is let go when neither screen is open; the file as it came stays in memory for the
   run and is never written to the phone.
 - Where the list does not come, the line says so once something is typed (spaces alone ask
@@ -1579,8 +1600,8 @@ file out of form is refused whole and asked for again.
 
 **How it differs from the drawings**: no map picture and no pins behind the sheet but on the open Duo,
 where the map is the whole country ("The country behind Pick and Search" above), no school logos, no
-app icon beside the wordmark, no grades beside the town (the index holds none), and
-Settings' Alerts are not there. The drawing shows no keyboard: while one is
+app icon beside the wordmark, no grades beside the town (the index holds none), no count beside
+"Results" where the list is not whole, and Settings' Alerts are not there. The drawing shows no keyboard: while one is
 up the sheet rises to the top and Continue steps aside. Continue waits, paler, until a school is
 tapped. On the closed Duo the sheet follows the Outside screen setting, as My School's panel does. On
 the Duo, Continue is the phone's own round button among the side controls, as drawn
@@ -1596,11 +1617,33 @@ directory cut off in the middle of its last word is shown as written, where the 
 the fix from its build, drops the cut word.
 
 **Measured** on the site's real index (198,726 records) on a busy Linux server, Release: read and
-taken apart in a third to half a second; the rows for a key pressed in 1.4 ms at the median and 15
-ms at most over 2,828 texts; the schools nearest a point in 1 ms; and on the main thread at most
-0.04 ms a key. The engine gave the site's own answer to all 8,738 texts asked of both (6,043 of
-them picked again by a second check, with typos, marks, other scripts and long runs of words), and
-each of 141,079 real names read as the site shows it.
+taken apart in half a second, and its towns in a quarter to a third of a second more; the rows for a
+key pressed in 1.9 ms at the median and 39 ms at most over 31,000 texts; the schools nearest a point
+in 1 ms; and on the main thread at most 0.04 ms a key. The engine gave the site's own answer to all
+8,738 texts asked of both (6,043 of them picked again by a second check, with typos, marks, other
+scripts and long runs of words), and each of 141,079 real names read as the site shows it.
+
+Those 31,000 texts are real schools written 31 ways, a thousand each. How often the school that was
+meant is among the rows, with the rules above and without them (the engine's first 20 rows, a town's
+nearest schools above the others of its name):
+
+| What is typed | Without | With |
+|---|---|---|
+| its name; its town or its ZIP code with it | 98 to 100% | 99 to 100% |
+| its name without "High School" and the like | 89%, in the first five 66% | 95%, in the first five 78% |
+| "school" where the name has none | 3% | 99% |
+| "my school is" before it | 1% | 99% |
+| another word for the level | 12% | 95% |
+| hs, jr high, grade school | 44% | 96% |
+| "ps121" in one word | 1% | 100% |
+| two typos | 82% | 94% |
+| a name half typed | 73% | 82% |
+| the town alone; with its state | 58%; 73% | 78%; 86% |
+| the ZIP code alone | 94% | 100% |
+| the big town near it alone | 9% | 23% |
+| words run together | 7% | 11% |
+| the first letters of its words | 0% | 0% |
+
 
 The tour's pictures are `light-pick` and `dark-pick` (`-tour.pick found`: a made-up name typed and
 the first school picked, over the golden family's made-up index) and `light-settings-saved`
@@ -2052,8 +2095,8 @@ status, shift, reason, note and detail, older, missing and other editions' predi
 Each went through `LiveRun` from the files' bytes: all 7,878 pages say what the site's panel says,
 line for line (name, campus, what the school is, status lines, chance, wait line, season, update
 line and the map's light), and shows itself again no later than the site's next turn. By its shown
-name, 302 of the 303 are among the search's twenty rows; the other is listed twice at one place,
-and its twin is there, as on the site.
+name, 302 of the 303 were among the twenty rows the search gave then; the other is listed twice at
+one place, and its twin was there, as on the site.
 
 **How it differs from the site.** The site's panel shows a posted status only once the predictions
 file has been read or given up, and shows what it holds from the day before while it reads; the app
@@ -2919,7 +2962,8 @@ Slices B and C, the days and the words, are in `Days/`, `Words/` and `State/`:
 | `Search/GzipFile.swift` (R36) | the header and trailer of a gzip file taken off (RFC 1952); the site's browser inflates by itself | `SearchTests` |
 | `Words/WrittenName.swift`, `NameTables.swift` (R36) | a written name as the site shows it (`text/names.ts`, and `stateOfId` of `text/school-names.ts`) | `WrittenNameTests` |
 | `State/RecordRun.swift`, `FilesFromBefore.swift`, `Screens/SavedDays.swift`, `SchoolPage.swift` (R39) | the app's own, over `mySchoolModel`; the waits between tries are `TRY_TIMES` (`app/tries.ts`) | `RecordRunTests`, `SavedDaysTests` |
-| `Screens/PickModel.swift`, `Words/PickLines.swift` (R36) | the rows' names as the site's list draws them (`app/search.ts`), and the app's own: which answers are schools to pick, and which answer is shown | `PickModelTests`, `SearchTests` |
+| `Screens/PickModel.swift`, `Words/PickLines.swift` (R36) | the rows' names as the site's list draws them (`app/search.ts`), and the app's own: which answer is shown, and when its count is said | `PickModelTests`, `SearchTests` |
+| `Screens/SchoolFinder.swift`, `Words/PlainWords.swift` | the app's own: which of the engine's answers are rows, in what order, and what else is asked where people write a name another way | `SchoolFinderTests`, `PickModelTests` |
 
 A zone is asked one thing only, its offset at an instant, and only a name the app's zone check
 accepts is asked; any other name has no clock (no day, no time, a refused line), never a

@@ -1,8 +1,9 @@
 // The schools found, as approved draft 3 draws them on "Pick your school"
-// (onboarding-pick-light.html): the heading with the count beside it, then a row each, its name
-// stronger where it matched, its town under it, and a ring at the right that fills with a tick
-// when the school is taken. The draft's crests and grades are left out: the app holds no school
-// logo, and the search index holds no grades. The Search tab draws the same rows.
+// (onboarding-pick-light.html): the heading with the count beside it, where the list is all there is
+// (PickResults), then a row each, its name stronger where it matched, its town under it, and a ring
+// at the right that fills with a tick when the school is taken. The draft's crests and grades are
+// left out: the app holds no school logo, and the search index holds no grades. The Search tab draws
+// the same rows.
 //
 // A name keeps to one line, as drawn, up to the largest of the ordinary text sizes; at the
 // accessibility sizes it takes the lines it needs, since a line there holds only a word or two

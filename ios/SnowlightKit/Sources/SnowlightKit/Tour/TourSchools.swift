@@ -54,7 +54,7 @@ enum TourSchools {
             return nil
         }
         let suite = "tour.schools.kept"
-        guard let bytes = TourSchools.bytes, let engine = SearchEngine(index: bytes), let store = UserDefaults(suiteName: suite) else {
+        guard let bytes = TourSchools.bytes, let finder = SchoolFinder(index: bytes), let store = UserDefaults(suiteName: suite) else {
             Tour.note("the tour's list of schools does not read")
             return nil
         }
@@ -75,7 +75,7 @@ enum TourSchools {
             for one in asked {
                 var query = SearchQuery()
                 query.typed = one.typed
-                for row in engine.schools(for: query).prefix(one.first) {
+                for row in finder.schools(for: query).rows.prefix(one.first) {
                     schools.add(row.school)
                     schools.learn(row)
                 }
