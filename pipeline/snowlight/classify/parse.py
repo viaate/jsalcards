@@ -3885,6 +3885,18 @@ def _others_days(
     for at in range(1, len(ordered)):
         before, after = ordered[at - 1], ordered[at]
         heads = after[GROUP_END] <= mention.start  # ("Monday and Tuesday closed")
+        if (
+            before[GROUP_END] <= mention.start < after[GROUP_START]
+            and _home(clauses, before[GROUP_START]) == _home(clauses, after[GROUP_START])
+            and _said_before(text, before[GROUP_END], mention.start)
+        ):
+            # "Monday in-person and closed for all students Tuesday": the first day is the other
+            # word's, and the second one is, too, when words of its own stand before it.
+            first = at
+            if _own_words(words(text, mention.end, after[GROUP_START])):
+                last = at
+                break
+            continue
         start = before[GROUP_END] if heads else max(before[GROUP_END], mention.end)
         if _home(clauses, start - 1) != _home(clauses, after[GROUP_START]) or _goes_on(
             text, start, after[GROUP_START], timed=timed
@@ -3895,6 +3907,15 @@ def _others_days(
             break
         first = at
     return [*ordered[:first], *ordered[last:]]
+
+
+def _said_before(text: str, start: int, end: int) -> bool:
+    """Whether words of its own and then an "and" stand between a day, which ends at ``start``,
+    and the status at ``end``: "Monday in-person and closed", but not "Monday and closed"."""
+    joined = start
+    for joint in _DAY_JOINT.finditer(text, start, end):
+        joined = joint.start()
+    return _own_words(words(text, start, joined)) and not _own_words(words(text, joined, end))
 
 
 def _goes_on(text: str, start: int, end: int, *, timed: bool) -> bool:
@@ -3947,11 +3968,19 @@ def _cause_dated(  # noqa: PLR0913 - the assignment's state, passed through
 
     A status with no day of its own takes the cause's ("No school due to snow
     tomorrow"). One with its own day keeps it, but a day in the cause ("Closed
-    today due to snow Wednesday") leaves the reading less than certain.
+    today due to snow Wednesday") leaves the reading less than certain. A day before the
+    status that another word has ("Monday in-person and closed due to snow Tuesday") is not
+    its own.
     """
     after = _after_cause(text, stop, bound, groups, stops)
     if after:
         mention.strength = min(mention.strength, JUDGMENT)
+        if (
+            chosen
+            and chosen[-1][GROUP_END] <= mention.start
+            and _said_before(text, chosen[-1][GROUP_END], mention.start)
+        ):
+            return after
     return chosen or after
 
 

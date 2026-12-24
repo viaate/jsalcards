@@ -461,3 +461,39 @@ def test_the_marks_after_the_days_need_not_be_the_same(joint: str, first: str, s
 @pytest.mark.parametrize("words", ["under review for delay", "decision on closing by 5"])
 def test_an_entry_under_review_lights_nothing(words: str) -> None:
     assert 5 not in said(f"Monday - closed / Tuesday - {words}")
+
+
+# A status between two days whose first day has words of its own --------------------------
+
+
+@pytest.mark.parametrize("joint", [" and ", " & ", " / "])
+@pytest.mark.parametrize("days", PAIRS[:2])
+@pytest.mark.parametrize(
+    "first", ["{} in-person", "Finals {}", "{} full day", "Students report {}"]
+)
+@pytest.mark.parametrize(
+    "details", ["", " for all students", " for students and staff", " for snow", " due to snow"]
+)
+def test_a_status_after_and_is_not_the_day_s_that_has_other_words(
+    joint: str, days: tuple[str, str], first: str, details: str
+) -> None:
+    text = f"{first.format(days[0])}{joint}closed{details} {days[1]}"
+    assert said(text) == {5: CLOSED}, text
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Monday closed for all students and Tuesday",
+        "Closed Monday and closed for all students Tuesday",
+        "Closed (weather) on Monday, and closed due to snow on Tuesday at all campuses",
+        "Monday and Tuesday closed for all students",
+    ],
+)
+def test_two_closed_days_with_details_between_them_stay_closed(text: str) -> None:
+    assert said(text) == {4: CLOSED, 5: CLOSED}
+
+
+def test_a_practice_s_day_beside_a_closing_is_not_closed() -> None:
+    text = "Practice - 1/4 & closed for students and staff on 1/5"
+    assert said(text) == {5: CLOSED}
