@@ -47,6 +47,11 @@ export async function readScene(day: string, asked: string): Promise<ToldScene> 
   const opened = await openDay(day);
   const told = opened.day.tell(place);
   if (told === null) throw new Error(`no school in ${place.name} was closed or late on ${day}`);
+  return toldScene(opened, told);
+}
+
+/** `told` of an opened day, with the cities the map names. */
+export function toldScene(opened: Opened, told: Told): ToldScene {
   const cities = citiesOf(mapNames(), (lon, lat) => stateOf('', lon, lat, opened.shapes));
   return sceneOf(opened, told, cities);
 }

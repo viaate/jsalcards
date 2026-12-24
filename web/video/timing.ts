@@ -6,6 +6,8 @@
 import type { Beat } from './design.ts';
 import { FPS, beatFrames, pace } from './story.ts';
 import type { Story } from './story.ts';
+import { minuteAt } from './voice-times.ts';
+import type { Pair } from './voice-times.ts';
 
 export interface Parts {
   /** Seconds in all. */
@@ -16,6 +18,8 @@ export interface Parts {
   readonly hold: number;
   /** Beats per minute of the music the build starts and ends on, or null for none. */
   readonly bpm: number | null;
+  /** What the clock shows over the build, or null for the storm's own pace (story.ts). */
+  readonly clock: readonly Pair[] | null;
 }
 
 const ease = (t: number): number => t * t * (3 - 2 * t);
@@ -27,7 +31,7 @@ export interface Timing {
   readonly to: number;
 }
 
-export function timing(story: Story, { seconds, open, back, hold, bpm }: Parts): Timing {
+export function timing(story: Story, { seconds, open, back, hold, bpm, clock }: Parts): Timing {
   const total = Math.round(seconds * FPS);
   const turn = Math.round(open * FPS);
   let from = turn + Math.round(back * FPS);
@@ -40,9 +44,10 @@ export function timing(story: Story, { seconds, open, back, hold, bpm }: Parts):
     from = ticks[0] ?? from;
     to = ticks.at(-1) ?? to;
   }
-  const minuteAt = pace(story);
-  const { start, end } = story;
-  const minute = (frame: number): number => minuteAt((frame - from) / (to - from));
+  const paced = pace(story);
+  const minute = (frame: number): number =>
+    clock === null ? paced((frame - from) / (to - from)) : minuteAt(clock, frame / FPS);
+  const [start, end] = [minute(from), story.end];
   const beats: Beat[] = [];
   for (let frame = 0; frame < total; frame++) {
     if (frame < turn || frame > to) {

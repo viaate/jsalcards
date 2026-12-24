@@ -381,13 +381,13 @@ describe('the clock follows the voice', () => {
     }).filter((moment) => moment !== null);
     const pairs = pairsOf(letters, moments, cut, { start: -409, end: 645 });
     expect(pairs.map(([second, minute]) => [Number(second.toFixed(2)), minute])).toEqual([
-      [0, -409],
+      [0.5, -409],
       [1.79, -324],
       [5.95, 305],
       [9.15, 326],
       [11.07, 361],
       [15.19, 560],
-      [18.87, 645],
+      [18.57, 645],
     ]);
     expect(minuteAt(pairs, 0)).toBe(-409);
     expect(minuteAt(pairs, 7.55)).toBeCloseTo(315.5);
@@ -395,6 +395,21 @@ describe('the clock follows the voice', () => {
     expect(() => pairsOf(letters, moments.toReversed(), cut, { start: -409, end: 645 })).toThrow(
       'run back',
     );
+  });
+
+  it('shows what she says before the opening is over as it ends, and stands whole at her end', () => {
+    const moments = placeMoments({
+      text: SAID,
+      moments: [
+        { words: 'Monday night', at: '6:00 PM' },
+        { words: 'nine hundred schools are closed', from: '9:20 AM', at: '10:40 AM' },
+      ],
+    }).filter((moment) => moment !== null);
+    const pairs = pairsOf(letters, moments, cut, { start: -409, end: 645 });
+    expect(pairs[0]).toEqual([0.5, -360]);
+    expect(pairs.at(-1)?.[0]).toBeCloseTo(18.57);
+    expect(pairs.at(-1)?.[1]).toBe(645);
+    expect(pairs).toHaveLength(3);
   });
 
   it('runs through a stretch of time while its words are said', () => {

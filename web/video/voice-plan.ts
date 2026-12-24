@@ -22,6 +22,8 @@ export interface VoicePlan {
   readonly pairs: readonly Pair[];
   /** Every pause longer than half a second, in seconds of the sound. */
   readonly gaps: readonly Gap[];
+  /** The words of each number and of each moment, and the second each is said, in order. */
+  readonly said: readonly { readonly second: number; readonly words: string }[];
   /** What each number and moment looks like on the picture, one line each. */
   readonly lines: readonly string[];
   /** Why this voice is not to be used, and what a person looks at. */
@@ -92,5 +94,16 @@ export function voicePlan(
       );
     }
   }
-  return { cut, pairs, gaps, lines, wrong, look };
+  // A number is over when it is understood, so its frame is the one its last letter ends on.
+  const said = [
+    ...placed.map((moment) => ({
+      second: heardAt(letters, moment, cut).from,
+      words: moment.words,
+    })),
+    ...counts.map((count) => ({
+      second: heardAt(letters, count, cut).to,
+      words: count.words.replaceAll('"', ''),
+    })),
+  ].sort((a, b) => a.second - b.second);
+  return { cut, pairs, gaps, said, lines, wrong, look };
 }

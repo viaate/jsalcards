@@ -4,6 +4,7 @@
  */
 import type { View } from './camera.ts';
 import type { School, Story } from './story.ts';
+import type { Pair } from './voice-times.ts';
 
 /** What the page is given: the story and its few words. */
 export interface Job {
@@ -18,6 +19,8 @@ export interface Job {
   readonly zone: string;
   /** Beats per minute of the music the build starts and ends on, or null for none. */
   readonly bpm: number | null;
+  /** What the clock shows as a voice speaks (voice-times.ts), or null for a video without one. */
+  readonly clock: readonly Pair[] | null;
   readonly seconds: number;
   /** What the camera frames (camera.ts fit): the state's outline, or the lit schools. */
   readonly aim: readonly School[];

@@ -21,6 +21,7 @@ import {
   numberText,
   secondWords,
 } from './words.ts';
+import * as voice from './voice-times.ts';
 
 /** Seconds of the finished map first, of the run back, and of the finished map at the end. */
 const OPEN = 0.6;
@@ -69,15 +70,14 @@ function back(view: View, out: number): View {
 
 export function count(job: Job): Design {
   const { story } = job;
-  const { beats, from } = timing(story, {
-    seconds: job.seconds,
-    open: OPEN,
-    back: BACK,
-    hold: HOLD,
-    bpm: job.bpm,
-  });
+  const { seconds, bpm, clock } = job;
+  const ends =
+    clock === null
+      ? { open: OPEN, back: BACK, hold: HOLD }
+      : { open: voice.OPEN, back: voice.BACK, hold: 0 };
+  const { beats, from } = timing(story, { seconds, ...ends, bpm, clock });
   const total = beats.length;
-  const turn = Math.round(OPEN * FPS);
+  const turn = Math.round(ends.open * FPS);
   const near = closest(job.aim, story.schools);
   const far =
     job.wide === null ? back(near, PUSH) : fit(job.wide, { x0: 14, y0: 300, x1: 346, y1: 600 }, 0);
@@ -234,10 +234,9 @@ export function count(job: Job): Design {
         number.style.color = `color-mix(in srgb, #fff ${String(Math.round(hit * 75))}%, ${lateLeads ? LATE_COLOR : CLOSED_COLOR})`;
       }
       // The address comes as the count is whole, stays over the loop and leaves as time runs back.
-      const signs = Math.max(
-        clamp((frame - (total - (HOLD + 0.3) * FPS)) / 9),
-        frame < turn ? 1 : 0,
-      );
+      // Under a voice, which never says it, it stands all through the build.
+      const comes = clock === null ? total - (HOLD + 0.3) * FPS : from;
+      const signs = Math.max(clamp((frame - comes) / 9), frame < turn ? 1 : 0);
       for (const address of parts.address) address.style.opacity = signs.toFixed(3);
       const rewinds = frame >= turn && frame < from ? '1' : '0';
       for (const rewind of parts.rewind) rewind.style.opacity = rewinds;

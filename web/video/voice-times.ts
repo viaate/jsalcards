@@ -133,13 +133,22 @@ export function cutOf(words: readonly Word[], heard: Stretch): Cut {
   return { skip: heard.from, seconds: Math.round((over + TAIL) * FPS) / FPS, over };
 }
 
+/**
+ * A video with a voice opens on the full map for a blink and runs back fast, for she is speaking
+ * already; and the full map stands again from a little before her last word is over. In seconds.
+ */
+export const OPEN = 0.2;
+export const BACK = 0.3;
+const HOLD = 0.3;
+
 /** [second of the video, minute of the picture's clock]. */
 export type Pair = readonly [second: number, minute: number];
 
 /**
  * What the picture's clock shows as she speaks: at each moment's first word its own time, and
  * straight on between two of them. A stretch of time runs by while its words are said. The clock
- * starts on the story's first light and is on its last minute when her last word is over.
+ * runs from the end of the opening, on the story's first light, and is on its last minute HOLD
+ * before her last word is over. What she says earlier or later than that is shown then.
  */
 export function pairsOf(
   letters: Letters,
@@ -147,12 +156,12 @@ export function pairsOf(
   { skip, over }: Cut,
   { start, end }: { readonly start: number; readonly end: number },
 ): Pair[] {
-  const pairs: Pair[] = [[0, start]];
+  const [first, last] = [OPEN + BACK, over - HOLD];
+  const pairs: Pair[] = [[first, start]];
   const add = (heard: number, minute: number): void => {
-    const second = Math.max(0, heard - skip);
-    const [before, shown] = pairs.at(-1) ?? [0, start];
+    const second = Math.min(last, Math.max(first, heard - skip));
+    const [before, shown] = pairs.at(-1) ?? [first, start];
     if (minute < shown) throw new Error('the clock would run back: moments go in order of time');
-    // Said with the very first word: the picture starts there.
     if (second <= before) pairs.pop();
     pairs.push([second, minute]);
   };
@@ -161,8 +170,7 @@ export function pairsOf(
     if (since !== null) add(startOf(letters, from), since);
     add(since === null ? startOf(letters, from) : endOf(letters, to), minute);
   }
-  const [second, minute] = pairs.at(-1) ?? [0, start];
-  if (minute < end && second < over) pairs.push([over, end]);
+  add(over + skip, end);
   return pairs;
 }
 

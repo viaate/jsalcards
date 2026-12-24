@@ -679,7 +679,7 @@ describe('a place’s day', () => {
 
 describe('the timing', () => {
   const story = oneByOne(tell(waves, spot));
-  const parts = { seconds: 10, open: 0.8, back: 0.6, hold: 1, bpm: null };
+  const parts = { seconds: 10, open: 0.8, back: 0.6, hold: 1, bpm: null, clock: null };
 
   it('opens and ends on every light, and never goes back while it builds', () => {
     const { beats, from, to } = timing(story, parts);
@@ -711,6 +711,31 @@ describe('the timing', () => {
     expect(steps.filter((step) => step > 0).length).toBeGreaterThan(20);
     expect(lit.at(-1)).toBe(30);
     expect(beats.at(-1)?.minute).toBe(story.end);
+  });
+
+  it('shows what a voice’s clock says at every second, and never goes back while it builds', () => {
+    const { start, end } = story;
+    const clock = [
+      [0.5, start],
+      [4, 300],
+      [6, 320],
+      [9.5, end],
+    ] as const;
+    const { beats, from } = timing(story, { ...parts, open: 0.2, back: 0.3, hold: 0, clock });
+    expect(from).toBe(15);
+    // The full map for a blink, then back to the first light in a third of a second.
+    expect(beats.slice(0, 6).every(({ minute }) => minute === end)).toBe(true);
+    for (let frame = 6; frame < from; frame++) {
+      expect(beats[frame]?.minute).toBeLessThan(beats[frame - 1]?.minute ?? 0);
+    }
+    expect(beats[from]?.minute).toBe(start);
+    expect(beats[120]?.minute).toBe(300);
+    expect(beats[150]?.minute).toBeCloseTo(310);
+    for (let frame = from + 1; frame < beats.length; frame++) {
+      expect(beats[frame]?.minute).toBeGreaterThanOrEqual(beats[frame - 1]?.minute ?? Infinity);
+    }
+    expect(beats.slice(285).every(({ minute }) => minute === end)).toBe(true);
+    expect(litOn({ beats }, story.changes, 299).size).toBe(30);
   });
 
   it('puts beats where the music has them', () => {
@@ -858,11 +883,18 @@ describe('the camera’s way', () => {
     aim: story.schools,
     dots: [],
   };
+  const voiced = [
+    [0.5, story.start],
+    [17.5, story.end],
+  ] as const;
 
+  // Under a voice the run back is a blink, so the ground goes by faster in it.
   it.each([
-    { from: 'near', wide: null, bpm: null },
-    { from: 'the whole country', wide, bpm: null },
-    { from: 'near, on a beat', wide: null, bpm: 97 },
+    { from: 'near', wide: null, bpm: null, clock: null },
+    { from: 'the whole country', wide, bpm: null, clock: null },
+    { from: 'near, on a beat', wide: null, bpm: 97, clock: null },
+    { from: 'near, under a voice', wide: null, bpm: null, clock: voiced, seconds: 18 },
+    { from: 'the whole country, under a voice', wide, bpm: null, clock: voiced, seconds: 18 },
   ])('never stands still or jumps, over the loop too, from $from', (given) => {
     const design = count({ ...job, ...given });
     const { beats } = design;
@@ -882,7 +914,7 @@ describe('the camera’s way', () => {
     });
     for (const move of moves) {
       expect(move).toBeGreaterThan(0.02);
-      expect(move).toBeLessThan(40);
+      expect(move).toBeLessThan(given.clock === null ? 40 : 60);
     }
     // The loop's seam is as smooth as the frames beside it.
     expect(moves[total - 1]).toBeLessThan(2 * (moves[total - 2] ?? 0) + 0.1);
@@ -914,7 +946,8 @@ describe('the words on the screen', () => {
       (school) => spot(school % 50),
     );
     const names = { place: 'Michigan', day: '2026-12-15', why, zone: 'ET' };
-    return { story, ...names, bpm: null, seconds: 10, aim: story.schools, wide: null, dots: [] };
+    const time = { bpm: null, clock: null, seconds: 10 };
+    return { story, ...names, ...time, aim: story.schools, wide: null, dots: [] };
   };
   /** The page's text with the design's words of `frame` on it, line by line. */
   const linesOf = (job: Job, frame: number): HTMLElement[] => {
@@ -948,6 +981,20 @@ describe('the words on the screen', () => {
     const foot = Number.parseFloat(number.style.top) + Number.parseFloat(number.style.fontSize);
     const label = find(labelWords(CLOSED, schools, 'weather'));
     expect(foot).toBeLessThanOrEqual(Number.parseFloat(label.style.top));
+  });
+
+  it('keep the address up under a voice, but for the run back', () => {
+    const job = jobOf(12, CLOSED);
+    const clock = [
+      [0.5, job.story.start],
+      [9.5, job.story.end],
+    ] as const;
+    const shown = (given: Job, frame: number): string | undefined =>
+      linesOf(given, frame).find(({ textContent }) => textContent === ADDRESS)?.style.opacity;
+    const frames = [0, 5, 10, 60, 150, 299];
+    const voiced = frames.map((frame) => Number(shown({ ...job, clock }, frame)));
+    expect(voiced).toEqual([1, 1, 0, 1, 1, 1]);
+    expect(frames.map((frame) => Number(shown(job, frame)))).toEqual([1, 1, 1, 0, 0, 1]);
   });
 
   it('are held to the site’s own word rules', () => {
