@@ -591,9 +591,9 @@ C1: list[tuple[str, str, Lit]] = [
     ("Closed tomorrow", "2026-11-17 11:00", {}),
     ("Closed tomorrow due to snow", "2026-11-18 00:00", {}),
     ("2 hour delay tomorrow", "2026-11-18 00:00", {(0, "2026-11-18"): "DELAYED"}),
-    # reads Wednesday either way, so it is dated from Monday's posting (R4C-B1): 37 hours,
-    # longer than any interval read, so it is dark (fail dark)
-    ("Closed Wednesday", "2026-11-18 00:00", {}),
+    # reads Wednesday either way, a later day than Monday's words said: new words, dated by
+    # their own reads (dated from Monday's posting they were 37 hours old, and dark)
+    ("Closed Wednesday", "2026-11-18 00:00", {(0, "2026-11-18"): "CLOSED"}),
     ("Closed Wednesday", "2026-11-17 22:00", {(0, "2026-11-18"): "CLOSED"}),
     ("Closed tomorrow", "2026-11-17 02:00", {(0, "2026-11-17"): "CLOSED"}),
 ]

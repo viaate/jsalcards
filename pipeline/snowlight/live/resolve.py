@@ -144,6 +144,10 @@ the wider interval only adds readings. It keeps its own dating when its words na
 kind of status, an open statement or a dissent the predecessor's did not (an upgrade
 or a retraction: no re-render changes those). On a list whose rows say the day they are for,
 where the readings always agree, that is asked first: a delay raised to a closing is new words.
+When it reads the same either way and gives only days after every day the predecessor gave
+("Closed Tuesday", then "Closed Wednesday" on Tuesday evening: :func:`_moved_on`), its words are
+new too, put up since the old ones were last seen, and it is dated from then: a line changed to
+the next day each evening of a storm never outgrows the 36 hours an interval may span.
 Otherwise it may be new words posted now or the old posting re-rendered (a station
 rewording its whole list overnight, "Closed" to "Closed due to snow", or "Closed"
 re-worded on Tuesday to "Closed tomorrow"), and its reading depends on which: it is
@@ -971,6 +975,16 @@ def _named_changed(now: Sequence[str], before: Sequence[str]) -> bool:
     return set(now) != set(before)
 
 
+def _moved_on(now: Derived, before: Derived) -> bool:
+    """Whether every day a row gives a status is after every day the row it replaced gave: no
+    re-render of the old words says a day they did not ("Closed Tuesday" for "Closed Monday").
+    Words that held until further notice said the later days too."""
+    old = before.claims or before.repeats
+    if not now.claims or not old or any(claim.ufn for claim in old):
+        return False
+    return min(claim.day for claim in now.claims) > max(claim.day for claim in old)
+
+
 def _said(claims: Iterable[DayClaim]) -> frozenset[DayClaim]:
     """``claims`` without their reasons: rewording why a school is closed changes no day."""
     return frozenset(replace(claim, reason=None) for claim in claims)
@@ -1365,7 +1379,8 @@ class Resolver:
         Its own interval when a row stamp dates it; from its predecessor's earliest
         posting to its own first sighting when it reads the same at both intervals (it
         may re-render the old posting, and merge orders rows by when they were posted);
-        its own interval when its words
+        from the last sighting of its predecessor when it then gives only later days
+        (:func:`_moved_on`); its own interval when its words
         name something its predecessor's did not (a kind of status, an open statement or
         a dissent: a change no re-render makes). Otherwise it is left undated
         (``REWORDED``): "Closed" re-worded on Tuesday to "Closed tomorrow" reads Wednesday
@@ -1385,9 +1400,17 @@ class Resolver:
         own = self.derive(station, own_entry, seen)
         before = self.derive(station, as_before, seen)
         same = _same_reading(own, before)
-        earlier = None
-        if not same or _own_date(station, seen) is not None:
-            earlier = self._said_earlier(station, pred_key, counts, version)
+        earlier = self._said_earlier(station, pred_key, counts, version)
+        if same and _own_date(station, seen) is None:
+            if own_entry.lo is not None and earlier is not None and _moved_on(own, earlier):
+                # New words, put up since the old ones were last seen. That is the last read,
+                # or earlier when the line left the list for some hours: a read without it may
+                # have been a slip, and a word another source posted meanwhile the newer one.
+                since = own_entry._replace(lo=min(pred.last_seen, own_entry.lo))
+                self.ledger.widen(entry.key, since.lo, since.start)
+                counts["successor:moved_on"] += 1
+                return since, self.derive(station, since, seen)
+            earlier = None
         changed = earlier is not None and _named_changed(own.kinds, earlier.kinds)
         if same and not changed:
             # The reading holds either way, but when it was posted does not: merge orders

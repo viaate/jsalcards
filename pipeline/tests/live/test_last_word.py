@@ -519,6 +519,117 @@ def test_new_words_after_a_quiet_spell_and_a_gap_in_the_reads_stay_dark() -> Non
     assert lists.shown() == {}
 
 
+# --- a storm of several days on one line ------------------------------------------------------
+
+FRI = date(2026, 12, 18)
+
+
+def _reads(lists: Lists, until: datetime) -> None:
+    """The main list as it is, read every half hour up to ``until``."""
+    while lists.now + timedelta(minutes=35) <= until:
+        lists._read(lists.now + timedelta(minutes=30), MAIN)
+
+
+@pytest.mark.parametrize("cleared", [False, True])
+@pytest.mark.parametrize(
+    "words",
+    [
+        ("Closed Tuesday", "Closed Wednesday", "Closed Thursday", "Closed Friday"),
+        ("Closed 12/15", "Closed 12/16", "Closed 12/17", "Closed 12/18"),
+        (
+            "Closed Tuesday, December 15",
+            "Closed Wednesday, December 16",
+            "Closed Thursday, December 17",
+            "Closed Friday, December 18",
+        ),
+        ("2 Hour Delay Tuesday", "Closed Wednesday", "Closed Thursday", "2 Hour Delay Friday"),
+    ],
+)
+def test_a_line_changed_to_the_next_day_each_evening_lights_every_day(
+    words: Sequence[str], cleared: bool
+) -> None:
+    # each evening's words name a later day than any before them: they are new, however long the
+    # line has been up, whether it stays on the list or goes at noon with nothing new since
+    lists = Lists()
+    for eve, day, text in zip((MON, TUE, WED, THU), (TUE, WED, THU, FRI), words, strict=True):
+        _reads(lists, t(eve, "18:00"))
+        lists.say(t(eve, "18:00"), text)
+        status = "DELAYED" if "Delay" in text else "CLOSED"
+        assert lists.shown() == {day: status}, text
+        _reads(lists, t(day, "7:00"))
+        assert lists.shown() == {day: status}, text
+        if cleared:
+            lists.say(t(day, "12:00"))
+            assert lists.shown() == {day: status}, text
+
+
+@pytest.mark.parametrize(
+    ("other", "shown"), [("Open Wednesday", {}), ("Closed Wednesday", {WED: "CLOSED"})]
+)
+def test_a_line_that_was_away_is_no_newer_than_what_was_said_meanwhile(
+    other: str, shown: Mapping[date, str]
+) -> None:
+    # the list was read without the line from noon to 6:00 PM, which may have been a fault, so
+    # an "open" another station posted at 3:00 PM may be the later word
+    lists = Lists()
+    lists.say(t(MON, "18:00"), "Closed Tuesday")
+    _reads(lists, t(TUE, "12:00"))
+    lists.say(t(TUE, "12:00"))
+    lists.say(t(TUE, "15:00"), other, source=OTHER)
+    _reads(lists, t(TUE, "18:00"))
+    lists.say(t(TUE, "18:00"), "Closed Wednesday")
+    assert lists.shown() == shown
+
+
+def test_a_closing_of_the_second_day_stays_lit_when_its_line_is_reworded() -> None:
+    # 37 hours after the listing first said Tuesday, but 13 after it first said Wednesday
+    lists = Lists()
+    lists.say(t(MON, "18:00"), "Closed Tuesday")
+    _reads(lists, t(TUE, "18:00"))
+    lists.say(t(TUE, "18:00"), "Closed Wednesday")
+    _reads(lists, t(WED, "7:05"))
+    lists.say(t(WED, "7:05"), "Closed Wednesday due to snow")
+    assert lists.shown() == {WED: "CLOSED"}
+
+
+@pytest.mark.parametrize(
+    ("clock", "shown"),
+    [("16:00", {WED: "CLOSED"}), ("19:00", {})],
+)
+def test_words_for_a_new_day_win_over_older_words_only(
+    clock: str, shown: Mapping[date, str]
+) -> None:
+    # another station's "open" for Wednesday: posted before the line was changed to Wednesday,
+    # or after it
+    lists = Lists()
+    lists.say(t(MON, "18:00"), "Closed Tuesday")
+    if clock == "16:00":
+        lists.say(t(TUE, clock), "Open Wednesday", source=OTHER)
+    _reads(lists, t(TUE, "18:00"))
+    lists.say(t(TUE, "18:00"), "Closed Wednesday")
+    if clock == "19:00":
+        lists.say(t(TUE, clock), "Open Wednesday", source=OTHER)
+    assert lists.shown() == shown
+
+
+@pytest.mark.parametrize(
+    ("first", "then"),
+    [
+        ("Closed Wednesday", "Closed Wednesday due to snow"),  # the same day
+        ("Closed Tuesday and Wednesday", "Closed Wednesday"),  # a day it said before
+        ("Closed until further notice", "Closed Wednesday"),  # it said Wednesday too
+    ],
+)
+def test_words_for_a_day_the_line_said_before_are_no_newer_than_it(first: str, then: str) -> None:
+    # they may only re-render the old posting, so an "open" posted since then still darkens them
+    lists = Lists()
+    lists.say(t(MON, "18:00"), first)
+    lists.say(t(TUE, "0:30"), "Open Wednesday", source=OTHER)
+    _reads(lists, t(TUE, "5:00"))
+    lists.say(t(TUE, "5:00"), then)
+    assert WED not in lists.shown()
+
+
 # --- what a kept closing shows, and how it is counted ------------------------------------------
 
 
