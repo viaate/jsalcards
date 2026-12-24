@@ -491,6 +491,11 @@ function answerTable() {
   };
 }
 
+/** The rows of a why in plain words, each [key, number, points, title, text, parts, holds], a part [label, number]. */
+function whyRows(why) {
+  return why.rows.map((row) => [row.key, row.number, row.points, row.title, row.text, row.parts?.map((part) => [part.label, part.number]) ?? [], row.holds === true]);
+}
+
 /**
  * A piece of the site restated here: lines the generator runs as the site runs them, because
  * they sit inside a function that reads the network and the page (school.ts watchSchool) and
@@ -2775,8 +2780,7 @@ const FAMILIES = [
                 chanceFormat.countdown(night.end, at, outlook.timeZone)],
             why === null
               ? null
-              : [why.title, why.headline, why.rows.map((row) => [row.key, row.number, row.points, row.title, row.text, row.parts?.map((part) => [part.label, part.number]) ?? [], row.holds === true]),
-                why.still, why.total.label, why.total.number],
+              : [why.title, why.headline, whyRows(why), why.still, why.total.label, why.total.number],
           ];
           seen.moved += shown[0] === null ? 0 : 1;
           seen.night += shown[1] === null ? 0 : 1;
@@ -2810,6 +2814,200 @@ const FAMILIES = [
         ['directory', TOUR_DIRECTORY],
         ...[...files].map(([key, { line }]) => ['file', key, ...line]),
         ...answers.lines(),
+        ...caseLines,
+      ];
+    },
+  },
+  {
+    // A winter alert that starts too late to count for the day (`why.alert_from`, docs/predict.md, "An
+    // alert that starts too late"): what `whyView` says of it, over the detail the site reads from the
+    // file (`schoolOutlook`), with no directory read and no standing file, as in chance-details. The
+    // words follow the clock, and every alert of the kind starts after 7:30 AM, when the panel leaves
+    // the day: so the why is asked here of a day at any moment, from the evening before it to the
+    // midnight it ends, and not only while the panel shows it. The files are the examples file with its
+    // first day changed, and the pipeline's own late_alert_predictions.json. The cases: every start
+    // on both sides of 9 AM and 4 PM, at noon, on the half hour and to the day's last minute; every
+    // alert the site names (LATE_ALERTS); each clock a US school keeps, on both sides of its midnights
+    // and of the alert's own minute, for a reader on it and one elsewhere; the days both clocks change,
+    // and the day after each; every kind of day, with the forecast raising it and not; and an alert the
+    // page refuses, which leaves the rest of the why. The kinds of case:
+    // ["file", key, path, base, changes], as chance-view names one;
+    // ["said", index, headline]: every distinct headline once, null where the why has none (or there is none);
+    // ["sum", index, sum]: the rest of the why once, null for none, else [title, rows, still, total's
+    //   label, total's number], a row as in chance-details;
+    // ["case", file, district, school, day, now, viewer, said, sum].
+    family: 'late-alert',
+    minCases: 650,
+    maxBytes: 105_000,
+    modules: ['app/chance.ts', 'data/school-day.ts', 'data/map-day.ts', 'data/forecast-detail.ts'],
+    cases: (site) => {
+      const { whyView, NOTHING_SAID } = site['app/chance.ts'];
+      const { schoolOutlook } = site['data/school-day.ts'];
+      const { parsePredictions } = site['data/map-day.ts'];
+      const { LATE_ALERTS } = site['data/forecast-detail.ts'];
+      const EXAMPLES = 'schemas/examples/synthetic-predictions.json';
+      const PIPELINES = 'predict/golden/late_alert_predictions.json';
+      const files = new Map([
+        ['examples', { line: [EXAMPLES, null, []], raw: fixture(EXAMPLES) }],
+        ['pipeline', { line: [PIPELINES, null, []], raw: fixture(PIPELINES) }],
+      ]);
+      const plus = (key, from, changes) => files.set(key, { line: [null, from, changes], raw: withChanges(files.get(from).raw, changes) });
+      const TODAY = ['districts', 0, 'days', 0];
+      const TOMORROW = ['districts', 0, 'days', 1];
+      const FROM = [...TODAY, 'why', 'alert_from'];
+      /** A day whose chance is its sum's. */
+      const dayOf = (why) => {
+        const sum = why.base.points + (why.reasons ?? []).reduce((all, one) => all + one.points, 0);
+        return { state: 'forecast', p_no_school: sum / 100, p_delay: 0, reasons: [], why };
+      };
+      const iso = (at) => new Date(at).toISOString().replace('.000Z', 'Z');
+      const starts = (day, minute, zone, alert = 'advisory') => ({ alert, at: iso(atLocal(day, minute, zone)) });
+      const TEN = 10 * 60;
+      const SIX = 18 * 60;
+
+      const said = answerTable();
+      const sums = answerTable();
+      const caseLines = [];
+      let raised = 0;
+      const parsed = new Map();
+      const one = (key, [district, school], day, now, viewer) => {
+        if (!parsed.has(key)) parsed.set(key, parsePredictions(copyOf(files.get(key).raw)));
+        const file = parsed.get(key);
+        if (file === null) throw new Stop(EXIT_CANNOT_LOAD, `late-alert: the site refuses the ${key} file`);
+        const outlook = schoolOutlook({ district, school, directory: file.directory, shipped: true, predictions: file, now: new Date(file.generated_at) });
+        const forecast = [outlook?.today, outlook?.tomorrow].find((found) => found?.state === 'forecast' && found.day === day);
+        if (forecast === undefined) throw new Stop(EXIT_CANNOT_LOAD, `late-alert: the ${key} file has no forecast for ${day}`);
+        const why = whyView({
+          detail: forecast.detail, chance: forecast.noSchool, day, district: district === null ? 'Synthetic Private School' : 'Synthetic District', nameOf: () => null,
+          now: new Date(now), zones: { school: outlook.timeZone, viewer }, state: null, steps: null, said: NOTHING_SAID,
+        });
+        raised += why?.headline?.includes(' does raise it.') === true ? 1 : 0;
+        caseLines.push([
+          'case', key, district, school, day, now, viewer,
+          said.index(why === null ? null : why.headline),
+          sums.index(why === null ? null : [why.title, whyRows(why), why.still, why.total.label, why.total.number]),
+        ]);
+      };
+      const CHICAGO = 'America/Chicago';
+      const NEW_YORK = 'America/New_York';
+      const DISTRICT = [0, null];
+      const TUESDAY = '2027-01-12';
+      /** From the evening before to the midnight after, and each side of every turn of the words. */
+      const around = (day, minute, zone) => {
+        const [first, start, next] = [atLocal(day, 0, zone), atLocal(day, minute, zone), atLocal(addDays(day, 1), 0, zone)];
+        return [atLocal(addDays(day, -1), 19 * 60, zone), first - 1, first, start - 1, start, next - 1, next];
+      };
+
+      // A day like any other, in Chicago: every start, all the day, for a reader there and one an hour on.
+      const calm = dayOf({ base: { kind: 'similar_days', points: 1 }, alert_out: true });
+      plus('calm', 'examples', [[TODAY, calm]]);
+      for (const minute of [9 * 60, TEN, 10 * 60 + 30, 12 * 60, 12 * 60 + 45, 16 * 60 - 1, 16 * 60, 18 * 60 + 30, 24 * 60 - 1]) {
+        plus(`at ${minute}`, 'calm', [[FROM, starts(TUESDAY, minute, CHICAGO)]]);
+        for (const now of around(TUESDAY, minute, CHICAGO)) for (const viewer of [CHICAGO, NEW_YORK]) one(`at ${minute}`, DISTRICT, TUESDAY, now, viewer);
+      }
+      // Every alert the site names.
+      for (const alert of LATE_ALERTS) {
+        plus(alert, 'calm', [[FROM, starts(TUESDAY, TEN, CHICAGO, alert)]]);
+        for (const now of around(TUESDAY, TEN, CHICAGO).slice(3, 7)) one(alert, DISTRICT, TUESDAY, now, CHICAGO);
+      }
+      // Every clock, each side of its own midnights, for a reader on it and for one on another.
+      const CLOCKS = [
+        NEW_YORK, 'America/Denver', 'America/Phoenix', 'America/Los_Angeles', 'America/Anchorage', 'America/Adak', 'Pacific/Honolulu', 'Pacific/Pago_Pago',
+        'Pacific/Guam', 'America/Puerto_Rico',
+      ];
+      for (const zone of CLOCKS) {
+        for (const minute of [TEN + 30, 16 * 60 - 1, 16 * 60]) {
+          const key = `${zone} ${minute}`;
+          plus(key, 'calm', [[['districts', 0, 'time_zone'], zone], [FROM, starts(TUESDAY, minute, zone)]]);
+          const moments = around(TUESDAY, minute, zone);
+          for (const now of minute === TEN + 30 ? moments.slice(1) : moments.slice(1, 2)) one(key, DISTRICT, TUESDAY, now, zone);
+          if (minute === TEN + 30) for (const now of moments.slice(1, 3)) one(key, DISTRICT, TUESDAY, now, CHICAGO);
+        }
+      }
+      // The Sundays the clocks change, whose hours do not count from midnight, and their Mondays.
+      for (const [sunday, monday] of [['2026-11-01', '2026-11-02'], ['2027-03-14', '2027-03-15']]) {
+        for (const minute of [9 * 60 - 1, 9 * 60, 16 * 60 - 1, 16 * 60]) {
+          const key = `${sunday} ${minute}`;
+          plus(key, 'calm', [
+            [['generated_at'], `${sunday}T14:00:00Z`], [['days'], [sunday, monday]], [FROM, starts(sunday, minute, CHICAGO)],
+            [TOMORROW, dayOf({ base: { kind: 'similar_days', points: 1 }, alert_out: true, alert_from: starts(monday, minute, CHICAGO) })],
+          ]);
+          for (const day of [sunday, monday]) {
+            const moments = around(day, minute, CHICAGO);
+            for (const now of minute === 9 * 60 ? moments : moments.slice(1, 2)) one(key, DISTRICT, day, now, CHICAGO);
+          }
+        }
+      }
+      // Every kind of day with no alert of its own, as it is and with the forecast raising it, the alert
+      // at 10 AM and at 6 PM in turn; then what else a forecast says, which is no raise by snow or ice.
+      const base = (kind, points, more = {}) => ({ kind, points, ...more });
+      const snow = (points, more = {}) => ({ kind: 'snow_total', points, low: 3, high: 5, overnight: false, at: '2027-01-12T06:00:00Z', against: 'none', ...more });
+      const ice = { kind: 'ice', points: 3, inches: 0.2, at: '2027-01-12T06:00:00Z' };
+      const kinds = [
+        base('similar_days', 4), base('similar_days', 9, { borrowed: true, live: true }), base('pooled', 2, { scope: 'state' }), base('pooled', 3, { scope: 'nearby', borrowed: true }),
+        base('day_after', 4), base('state_record', 32, { state: 'MO' }), base('state_record', 32, { state: 'MO', borrowed: true }),
+        base('pooled', 7, { scope: 'state', of: 'private_schools' }), base('pooled', 7, { scope: 'nation', of: 'private_schools', borrowed: true }),
+      ];
+      const whys = kinds.flatMap((of) => [[], [snow(4)], [ice]].map((reasons) => ({ base: of, reasons })));
+      const own = base('similar_days', 40);
+      for (const reasons of [
+        [snow(-7, { against: 'here' })], [snow(4), ice], [{ kind: 'cold', points: 4, feels_like: -8 }], [{ kind: 'sun', points: -7 }], [{ kind: 'said_open', points: -39 }],
+      ]) whys.push({ base: own, reasons });
+      whys.forEach((why, at) => {
+        const late = starts(TUESDAY, at % 2 === 0 ? TEN : SIX, CHICAGO, LATE_ALERTS[at % LATE_ALERTS.length]);
+        const day = dayOf({ ...why, alert_out: true, alert_from: late });
+        const school = why.base.of === 'private_schools';
+        plus(`day ${at}`, 'examples', [[school ? ['outlooks', 0] : TODAY, day]]);
+        one(`day ${at}`, school ? [null, 4] : DISTRICT, TUESDAY, atLocal('2027-01-11', 19 * 60, CHICAGO), CHICAGO);
+      });
+      // An alert the page refuses: one that would count, another day's, one it does not know or that is
+      // not whole. The rest of the why stands, but for a flag the file may not hold.
+      const at = starts(TUESDAY, TEN, CHICAGO).at;
+      const refused = [
+        starts(TUESDAY, 9 * 60 - 1, CHICAGO), starts(TUESDAY, 0, CHICAGO), starts('2027-01-11', TEN, CHICAGO), starts('2027-01-13', 0, CHICAGO), starts('2027-01-13', TEN, CHICAGO),
+        { alert: 'tropical', at }, { alert: 'winter_storm_watch', at }, { alert: 'winter_weather_advisory', at }, { alert: 'extreme_cold_warning', at }, { alert: null, at }, { at },
+        { alert: 'advisory' }, { alert: 'advisory', at: null }, { alert: 'advisory', at: 'ten in the morning' }, { alert: 'advisory', at: Date.parse(at) },
+        'advisory', true, [], [{ alert: 'advisory', at }], {}, null,
+      ];
+      const alone = { base: calm.why.base };
+      const named = { base: base('similar_days', 12, { weather: 'advisory' }) };
+      const late = { alert_from: { alert: 'advisory', at } };
+      const beside = [
+        { ...alone, ...late }, { ...alone, alert_out: false, ...late }, { ...alone, alert_out: 1, ...late }, { ...alone, alert_over: true, ...late }, { ...alone, alert_out: true, alert_over: true, ...late },
+        { ...named, alert_out: true, ...late }, { ...named, alert_over: true, ...late }, { ...named, ...late },
+        { base: base('state_record', 32, { state: 'MO', alert: 'blizzard_warning', floor: 'day_after' }), alert_out: true, ...late },
+        { base: base('class', 45, { alert: 'winter_storm_warning' }), ...late }, { base: base('class', 45, { alert: 'winter_storm_warning' }), alert_out: true, ...late },
+        // More beside the two is passed over, as everywhere in the file.
+        { ...alone, alert_out: true, alert_from: { ...late.alert_from, until: at } },
+      ];
+      refused.forEach((value, i) => {
+        plus(`refused ${i}`, 'calm', [[FROM, value]]);
+        one(`refused ${i}`, DISTRICT, TUESDAY, atLocal('2027-01-11', 19 * 60, CHICAGO), CHICAGO);
+      });
+      beside.forEach((why, i) => {
+        plus(`beside ${i}`, 'examples', [[TODAY, dayOf(why)]]);
+        one(`beside ${i}`, DISTRICT, TUESDAY, atLocal('2027-01-11', 19 * 60, CHICAGO), CHICAGO);
+      });
+      // The pipeline's own morning, on both its days: five districts and three private schools.
+      const { days, districts, schools } = files.get('pipeline').raw;
+      for (const unit of [...districts.map((entry) => [entry.district, null]), ...schools.map((entry) => [null, entry.school])]) {
+        for (const day of days) {
+          for (const now of ['2026-01-07T13:05:00Z', '2026-01-07T16:00:00Z', '2026-01-08T07:00:00Z', '2026-01-08T19:00:00Z']) one('pipeline', unit, day, Date.parse(now), CHICAGO);
+        }
+      }
+
+      const lines = said.lines().map(([, index, line]) => ['said', index, line]);
+      const wants = [
+        ' starts at ', ' started at ', ' at noon.', ' at noon on Tuesday.', ':30\u00a0AM', ' on Sunday.', ' on Monday.', ' on Thursday.', 'decide before then', 'are out by then',
+        '\u00a0CT ', '\u00a0MST ', ' does raise it.', 'School was off the day before. A', 'the next day too. A', 'Missouri’s number here. A',
+      ];
+      const missing = wants.filter((want) => !lines.some(([, , line]) => line?.includes(want)));
+      if (missing.length > 0) throw new Stop(EXIT_DIFFERS, `late-alert: no case says ${missing.map((want) => `'${want}'`).join(', ')}`);
+      say(`late-alert: ${caseLines.length} cases, ${raised} with a raise, ${said.size} distinct headlines, ${sums.size} distinct sums, ${files.size} files`);
+      return [
+        ...[...files].map(([key, { line }]) => ['file', key, ...line]),
+        ...lines,
+        ...sums.lines().map(([, index, sum]) => ['sum', index, sum]),
         ...caseLines,
       ];
     },

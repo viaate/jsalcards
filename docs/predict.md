@@ -4989,7 +4989,8 @@ and the page says it.
   "Right after a day with no school", and on a Missouri day after a winter closing the row says that
   the list's days "had no winter alert before school", never that they had none.
 - **Where it is said**: the panels of a school, a private school and a district, and the reason on
-  a school page. The share card, the area panel and the posts do not repeat the headline. The How
+  a school page, and the iPhone app's Why page (`ios/README.md`, "The chance's details and the Why
+  page"). The share card, the area panel and the posts do not repeat the headline. The How
   Snowlight guesses page says by when an alert has to start (`tests/predict/test_why_steps.py`
   holds its hour to `weather.window_until`).
 - **Beside an outlook** (`PREDICT_OUTLOOK`, off on the site) the line is held back, and the start row
@@ -5001,7 +5002,8 @@ and the page says it.
   left out and the rest of the chance's reasons stand: the day says what it said before.
 - The words are `headline.late` and `build.startLate` in `web/src/copy-chance.ts`. The page's tests
   read this file's own golden day by day through to the words
-  (`web/src/data/tests/predictions.contract.test.ts`).
+  (`web/src/data/tests/predictions.contract.test.ts`). The app's are the same, held to the page's
+  code by its golden family `late-alert` (`ios/tools/gen-golden.mjs`).
 
 **What changed: the file says which alert, and when it starts.** On a day with `why.alert_out`,
 `why.alert_from: {alert, at}` (left out where there is none) names the winter alert out that starts
@@ -5092,15 +5094,14 @@ alone overflows the private schools' table (a start can be any minute, so
 `serve.possible_outlooks` does not count it), the table is made again without it, then without
 `why.alert_over` too; the districts keep both.
 
-**Old readers.** The page and the app look up the fields they know and pass over the rest: on a
-file with the field they say what they said before it. A page that knows it reads a file from
-before it as a day with none. So the pipeline and the page may go out in either order, or
+**Old readers.** The page and the app look up the fields they know and pass over the rest: one from
+before the field says of a file with it what it said before. One that knows it reads a file from
+before it as a day with none. So the pipeline, the page and the app may go out in any order, or
 together. The pipeline's own reader forbids keys it does not know: a run from before this change
 that reads a newer file as its last file takes it as none for that pass, as it did for the two
 flags, and drops `alert_starts` from the state (the next pass of this code starts again from what
 the kept events tell). The contract file `tests/predict/golden/late_alert_predictions.json` is a SYNTHETIC morning
-with two such alerts, for the page's test; the app's fixtures copy two other files, which hold no
-such day and did not change.
+with two such alerts, for the page's test and the app's (`ios/tools/sync-fixtures.mjs` copies it).
 
 ## The storm drill (predict-next STORM-DRILL)
 

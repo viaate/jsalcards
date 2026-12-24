@@ -87,6 +87,24 @@ struct NamedAlert: Equatable {
         }
     }
 
+    /// An alert that starts too late for its day, by the same names.
+    init(_ late: LateAlert) {
+        switch late {
+        case .winterStormWarning:
+            self.init(DayAlert.winterStormWarning)
+        case .iceStormWarning:
+            self.init(DayAlert.iceStormWarning)
+        case .blizzardWarning:
+            self.init(DayAlert.blizzardWarning)
+        case .advisory:
+            self.init(DayWeather.advisory)
+        case .cold:
+            self.init(DayWeather.cold)
+        case .lakeSnow:
+            self.init(DayWeather.lakeSnow)
+        }
+    }
+
     /// "A winter storm warning", "An ice storm warning" (`anAlert`).
     var withArticle: String {
         let first = name.utf8.first.map { [0x61, 0x65, 0x69, 0x6F, 0x75].contains($0) } ?? false
@@ -390,6 +408,8 @@ enum ChanceWords {
     static let partSum = "Together"
     static let startCalm = "No winter alert"
     static let startCalmOut = "No winter alert for this day"
+    /// The same, where the alert out starts on the day itself, too late to count for it.
+    static let startLate = "No winter alert before school"
     static let startAfter = "Right after a day with no school"
     /// The weather service, as every sentence of the site names it.
     static let weatherService = "National Weather Service"
@@ -544,6 +564,23 @@ enum ChanceWords {
             : "School was off the day before. No winter warning or advisory is out now."
     }
 
+    /// From this minute on the school's clock, 4 PM, most schools are out: an alert that starts then
+    /// is too late for the day whenever they decide (`SCHOOL_OUT_HOUR`).
+    private static let schoolOutMinute = 16 * 60
+
+    /// A day with no alert of its own on which a winter alert starts too late to count (`late`):
+    /// which, when, and that the chance leaves it out. The words follow the school's clock: the
+    /// weekday is named on every day but the alert's own, and from its own minute on it "started".
+    /// `snowy`: the forecast's snow or ice raised the day.
+    static func late(_ from: LateStart, now: Int64, _ zones: ChanceZones, snowy: Bool) throws -> String {
+        let starts = try wall(from.at, zones.school)
+        let on = try wall(now, zones.school).day == starts.day ? "" : " on " + SiteFormat.weekday(starts.day).drawnString
+        let why = starts.minute >= schoolOutMinute ? "Most schools are out by then" : "Most schools decide before then"
+        let said = try "\(NamedAlert(from.alert).sentenceStart) \(now >= from.at ? "started" : "starts") at \(plainClock(from.at, zones))\(on). "
+            + "\(why), so it does not raise this chance."
+        return snowy ? said + " The snow or ice in the forecast does raise it." : said
+    }
+
     static func alertDays(_ alert: NamedAlert, _ points: Int, was: String?) -> String {
         let often: String
         if points <= 1 {
@@ -670,7 +707,15 @@ enum ChanceWords {
         return try "\(shareStart(points)) of \(own ? "them" : "those days") had no school."
     }
 
-    static let recordAfter = "This chance comes from Missouri’s list of school days lost to weather. Those are days with no winter alert, right after a winter day with no school."
+    /// The day after a winter closing, from Missouri's own school records (`ordRecord`). `late`: a
+    /// winter alert starts on this day too late to count, and the page names it, so the days are not
+    /// said to have none at all.
+    static func recordAfter(late: Bool) -> String {
+        return "This chance comes from Missouri’s list of school days lost to weather. " + (late
+            ? "Those are days right after a winter day with no school. They had no winter alert before school."
+            : "Those are days with no winter alert, right after a winter day with no school.")
+    }
+
     static let recordLent = "We use Missouri’s list in other states too."
 
     /// `ordRecordAlert`: Missouri's list of an alert class's days.

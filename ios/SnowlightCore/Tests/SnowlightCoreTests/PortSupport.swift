@@ -209,6 +209,17 @@ func goldenRow(_ row: StatusRow?) -> GoldenValue {
     ])
 }
 
+/// The rows of a why in the golden files' encoding (gen-golden.mjs `whyRows`): each
+/// [key, number, points, title, text, parts, holds], a part [label, number].
+func goldenRows(_ rows: [WhyRow]) -> GoldenValue {
+    return .array(rows.map { row in
+        .array([
+            .string(row.key), .string(row.number), .number(Double(row.points)), .string(row.title), .string(row.text),
+            .array(row.parts.map { .array([.string($0.label), .string(ChanceWords.points($0.points))]) }), .bool(row.holds),
+        ])
+    })
+}
+
 /// The app's words in the golden files' encoding: the text, null for none, or the refusal
 /// mark where the app's function threw.
 func shownAnswer(_ call: () throws -> ShownText?) -> GoldenValue {

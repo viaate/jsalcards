@@ -7,8 +7,10 @@ import Foundation
 // and the rest still shows; a sum with one part that does not read is nil whole, since a sum
 // with a part left out would be false.
 //
-// Read here: `previous`, `night`, `why` (its base, its reasons, `alert_out`, what the forecast
-// step read) and the record, with `buses_at` and `hours` for the checks across parts. Not read:
+// Read here: `previous`, `night`, `why` (its base, its reasons, `alert_out`, `alert_from`,
+// `alert_over`, what the forecast step read) and the record, with `buses_at` and `hours` for the
+// checks across parts. `alert_from` changes the day's words alone, so one that does not read is
+// left out and the rest of the sum stands. Not read:
 // `announces_at` and `events` (the site's timeline, which no drawing of the app has), the
 // record of few days (`thin`, which nothing says), and the night-before outlook's line
 // (`outlook`), which the pipeline has switched off: a sum that holds one reads as nil here,
@@ -29,6 +31,23 @@ enum DayWeather: String, Equatable, CaseIterable {
     case cold
     case lakeSnow = "lake_snow"
     case tropical
+}
+
+/// The winter alerts a day can name as starting too late for it (`LateAlert`).
+enum LateAlert: String, Equatable, CaseIterable {
+    case winterStormWarning = "winter_storm_warning"
+    case iceStormWarning = "ice_storm_warning"
+    case blizzardWarning = "blizzard_warning"
+    case advisory
+    case cold
+    case lakeSnow = "lake_snow"
+}
+
+/// The winter alert that starts on a day too late to count for it (`LateAlertDetail`): which, and
+/// when it starts.
+struct LateStart: Equatable {
+    let alert: LateAlert
+    let at: Int64
 }
 
 /// Where the districts of a pooled base are, around the district (`PoolScope`).
@@ -168,6 +187,9 @@ struct ChanceWhy: Equatable {
     let reasons: [ChancePart]
     /// A winter alert is out for the district now, though none counts for this day.
     let alertOut: Bool
+    /// With `alertOut`: the alert that is out starts on this very day, at 9 AM or later on the
+    /// school's clock, so it does not count for it. Nil: none does, or the file does not say.
+    let alertFrom: LateStart?
     /// The alert the base names for this day is over, though it still counts for the day: it was
     /// out, and is never said to be out.
     let alertOver: Bool
@@ -592,6 +614,21 @@ private func forecastRead(_ why: [String: JSONValue]) -> ForecastRead? {
     return ForecastRead(left: left, snow: snow, feels: feels, ice: ice, held: held)
 }
 
+/// An alert counts for a school day when it starts before this minute of it, on the school's clock:
+/// 9 AM (`ALERT_COUNTS_UNTIL_HOUR`).
+private let alertCountsUntilMinute = 9 * 60
+
+/// The alert that starts on the day too late to count for it (`lateOf`), or nil for one that is not
+/// what the contract says: another alert, another day, a start that would count.
+private func lateStart(_ value: JSONValue?, _ context: DetailContext) -> LateStart? {
+    guard let late = value?.fields, let alert = late["alert"]?.text.flatMap({ LateAlert(rawValue: $0) }),
+          let at = parseInstant(late["at"]), let wall = wallTime(at, context.timeZone),
+          wall.day == context.day, wall.minute >= alertCountsUntilMinute else {
+        return nil
+    }
+    return LateStart(alert: alert, at: at)
+}
+
 /// The sum's parts, all of them read, or nil (`whyOf`).
 private func chanceWhy(_ value: JSONValue?, _ context: DetailContext, busesAt: Int64?, hours: HourlySeries?) -> ChanceWhy? {
     guard let why = value?.fields, let base = chanceBase(why["base"]) else {
@@ -651,11 +688,16 @@ private func chanceWhy(_ value: JSONValue?, _ context: DetailContext, busesAt: I
     if out, case .stormClass = base.kind {
         return nil
     }
-    // An alert that is over is said only of a day whose base names one.
-    guard let over = flag(why["alert_over"]), !over || (!out && (base.alert != nil || base.weather != nil)) else {
+    // An alert that is over is said only of a day whose base names one; one that starts too late for
+    // the day, only of a day with one out whose base names none.
+    let named = base.alert != nil || base.weather != nil
+    guard let over = flag(why["alert_over"]), !over || (!out && named) else {
         return nil
     }
-    return ChanceWhy(base: base, reasons: reasons, alertOut: out, alertOver: over, read: forecastRead(why))
+    return ChanceWhy(
+        base: base, reasons: reasons, alertOut: out, alertFrom: out && !named ? lateStart(why["alert_from"], context) : nil,
+        alertOver: over, read: forecastRead(why)
+    )
 }
 
 /// The district's record, checked (`recordOf`) and counted (`recordCount`).

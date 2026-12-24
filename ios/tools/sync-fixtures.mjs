@@ -48,6 +48,7 @@ const FILES = [
   'schemas/examples/synthetic-live-season.json',
   'schemas/examples/synthetic-directory-edition.json',
   'live/golden/*',
+  'predict/golden/late_alert_predictions.json',
   'predict/golden/synthetic_predictions.json',
 ];
 

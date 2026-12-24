@@ -105,13 +105,7 @@ final class ChanceDetailsTests: XCTestCase {
         let sum: GoldenValue = why.map { found in
             .array([
                 .string(found.title), golden(found.headline),
-                .array(found.rows.map { row in
-                    .array([
-                        .string(row.key), .string(row.number), .number(Double(row.points)), .string(row.title), .string(row.text),
-                        .array(row.parts.map { .array([.string($0.label), .string(ChanceWords.points($0.points))]) }), .bool(row.holds),
-                    ])
-                }),
-                golden(found.still), .string(found.totalLabel), .string(found.totalNumber),
+                goldenRows(found.rows), golden(found.still), .string(found.totalLabel), .string(found.totalNumber),
             ])
         } ?? .null
         return .array([golden(moved), chart, sum])
