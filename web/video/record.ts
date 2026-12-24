@@ -64,6 +64,8 @@ export interface Change {
   readonly status: Shown | null;
   /** The light went out because the school went remote, or gave a cause that is not the weather. */
   readonly turned?: true;
+  /** The minute the map lit it in, where `minute` is its turn among that minute's (oneByOne). */
+  readonly burst?: number;
 }
 
 /** One school's changes on its own clock, before the zones are applied. */

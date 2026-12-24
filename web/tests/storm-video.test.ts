@@ -40,7 +40,16 @@ import type { Change } from '../video/record.ts';
 import { dayFile, kept, readPoints } from '../video/site.ts';
 import { LEAST, growth, picksOf, tableOf } from '../video/storms.ts';
 import type { Pick } from '../video/storms.ts';
-import { FPS, beatFrames, builds, burstsOf, pace, tell } from '../video/story.ts';
+import {
+  FPS,
+  TURN_WAIT,
+  beatFrames,
+  builds,
+  burstsOf,
+  oneByOne,
+  pace,
+  tell,
+} from '../video/story.ts';
 import { timing } from '../video/timing.ts';
 import {
   ADDRESS,
@@ -518,8 +527,51 @@ describe('the story', () => {
     ]);
   });
 
+  it('lets the schools of one minute come on one by one, never before their minute', () => {
+    const told = tell(waves, spot);
+    const story = oneByOne(told);
+    const minutes = story.changes.map(({ minute }) => minute);
+    expect(new Set(minutes).size).toBe(minutes.length);
+    expect([...minutes].sort((a, b) => a - b)).toEqual(minutes);
+    const real = new Map(told.changes.map((one) => [one.school, one.minute]));
+    for (const { school, minute, burst } of story.changes) {
+      expect(burst).toBe(real.get(school));
+      expect(minute).toBeGreaterThanOrEqual(burst ?? Infinity);
+      expect(minute - (burst ?? -Infinity)).toBeLessThan(TURN_WAIT);
+    }
+    // The same schools and the same end on the clock: only their turns are new.
+    expect(story.changes).toHaveLength(told.changes.length);
+    expect(Math.floor(story.end)).toBe(told.end);
+    expect(burstsOf(story)).toEqual(burstsOf(told));
+  });
+
+  it('never shows a count the map had not reached by the time on its clock', () => {
+    const told = tell(waves, spot);
+    const story = oneByOne(told);
+    const upTo = (changes: readonly Change[], minute: number): number =>
+      changes.filter((one) => one.minute <= minute).length;
+    for (let minute = told.start; minute <= told.end; minute += 1) {
+      expect(upTo(story.changes, minute + 0.99)).toBeLessThanOrEqual(upTo(told.changes, minute));
+    }
+    expect(upTo(story.changes, story.end)).toBe(told.changes.length);
+  });
+
+  it('keeps a school’s own changes in their order', () => {
+    const story = oneByOne(
+      tell(
+        [change(1, 0, LATE), change(2, 0, LATE), change(1, 1, CLOSED), change(3, 2, CLOSED)],
+        spot,
+      ),
+    );
+    const own = story.changes.filter(({ school }) => school === 0 || school === 1);
+    expect(own.filter(({ status }) => status === CLOSED).at(-1)?.minute).toBeGreaterThanOrEqual(1);
+    expect(own.filter(({ status }) => status === LATE).every(({ minute }) => minute < 1)).toBe(
+      true,
+    );
+  });
+
   it('runs its clock forward from start to end, slower where many light', () => {
-    const story = tell(waves, spot);
+    const story = oneByOne(tell(waves, spot));
     const at = pace(story);
     const minutes = Array.from({ length: 101 }, (_, i) => at(i / 100));
     expect(minutes[0]).toBe(story.start);
@@ -533,8 +585,8 @@ describe('the story', () => {
   });
 
   it('holds for a story that is one single minute', () => {
-    const at = pace(tell([change(1, 60, CLOSED)], spot));
-    expect([at(0), at(0.5), at(1)]).toEqual([60, 60, 60]);
+    const at = pace(oneByOne(tell([change(1, 60, CLOSED)], spot)));
+    expect([at(0), at(0.5), at(1)].map(Math.floor)).toEqual([60, 60, 60]);
   });
 });
 
@@ -584,7 +636,7 @@ describe('a place’s day', () => {
 });
 
 describe('the timing', () => {
-  const story = tell(waves, spot);
+  const story = oneByOne(tell(waves, spot));
   const parts = { seconds: 10, open: 0.8, back: 0.6, hold: 1, bpm: null };
 
   it('opens and ends on every light, and never goes back while it builds', () => {
@@ -605,14 +657,17 @@ describe('the timing', () => {
     }
   });
 
-  it('changes the lights and the clock only on a beat', () => {
+  it('starts and ends its build on a beat, and lights the schools one by one between', () => {
     const { beats, from, to } = timing(story, { ...parts, bpm: 120 });
     const ticks = new Set(beatFrames(120, 0, 300));
     expect(ticks).toContain(from);
     expect(ticks).toContain(to);
-    for (let frame = from + 1; frame <= to; frame++) {
-      if (beats[frame]?.minute !== beats[frame - 1]?.minute) expect(ticks).toContain(frame);
-    }
+    const lit = beats.map((_, frame) => litOn({ beats }, story.changes, frame).size);
+    const steps = lit.map((now, frame) => (frame > from ? now - (lit[frame - 1] ?? now) : 0));
+    // 30 schools, most of them in two bursts: no frame lights more than a couple.
+    expect(Math.max(...steps)).toBeLessThanOrEqual(2);
+    expect(steps.filter((step) => step > 0).length).toBeGreaterThan(20);
+    expect(lit.at(-1)).toBe(30);
     expect(beats.at(-1)?.minute).toBe(story.end);
   });
 

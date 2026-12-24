@@ -163,7 +163,7 @@ export interface Burst {
 export function burstsOf(story: Pick<Story, 'changes'>): Burst[] {
   const lit = new Map<number, Shown>();
   const bursts: { minute: number; lit: number }[] = [];
-  for (const { school, minute, status } of story.changes) {
+  for (const { school, minute, status, burst = minute } of story.changes) {
     if (status === null) {
       lit.delete(school);
       continue;
@@ -171,10 +171,57 @@ export function burstsOf(story: Pick<Story, 'changes'>): Burst[] {
     if (lit.get(school) === status) continue;
     lit.set(school, status);
     const last = bursts.at(-1);
-    if (last?.minute === minute) last.lit++;
-    else bursts.push({ minute, lit: 1 });
+    if (last?.minute === burst) last.lit++;
+    else bursts.push({ minute: burst, lit: 1 });
   }
   return bursts;
+}
+
+/** The longest a school's light waits for its turn, in minutes on the video's clock. */
+export const TURN_WAIT = 15;
+/** The part of its last minute a story still runs: its last lights come on in it. */
+const LAST = 0.999;
+
+/** How long the lights of `minute` have to come on, in minutes: to the next ones, or the end. */
+function roomOf(minute: number, next: number | undefined, end: number): number {
+  return next === undefined ? end + LAST - minute : Math.min(TURN_WAIT, next - minute);
+}
+
+/** Any order, but always the same: neighbors in a list do not light side by side. */
+const shuffled = (school: number): number => Math.imul(school + 1, 0x9e3779b1) >>> 0;
+
+/**
+ * `story` with its schools coming on one by one. The record learns of many in one minute, and a
+ * burst of them reads as one flash; here they take turns until the next burst, TURN_WAIT minutes
+ * at the most. A light is never earlier than its minute, so no count is ever more than the map
+ * showed by the time on the clock, and the last one is on before the story's last minute is over.
+ */
+export function oneByOne(story: Story): Story {
+  const spread = (changes: readonly Change[]): Change[] => {
+    const groups = new Map<number, Change[]>();
+    for (const change of changes) {
+      const group = groups.get(change.minute);
+      if (group === undefined) groups.set(change.minute, [change]);
+      else group.push(change);
+    }
+    const minutes = [...groups.keys()];
+    return [...groups].flatMap(([minute, group], at) => {
+      const room = roomOf(minute, minutes[at + 1], story.end);
+      return group
+        .sort((a, b) => shuffled(a.school) - shuffled(b.school))
+        .map((change, i) => ({
+          ...change,
+          minute: minute + (room * i) / group.length,
+          burst: minute,
+        }));
+    });
+  };
+  return {
+    ...story,
+    changes: spread(story.changes),
+    around: { ...story.around, changes: spread(story.around.changes) },
+    end: story.end + LAST,
+  };
 }
 
 /**
@@ -190,14 +237,13 @@ const BURST_SHARE = 0.86;
 
 /**
  * The clock's pace over the build: `minuteAt(share)` for a share 0 to 1 of its time. It hurries
- * through the quiet hours and slows where many schools light, and never stops or runs back.
+ * through the quiet hours and slows while many schools light, and never runs back.
  */
 export function pace(story: Story, burstShare = BURST_SHARE): (share: number) => number {
   const { start, end } = story;
-  // The first lights are on as the clock starts: time spent on them would hold it still.
-  const bursts = burstsOf(story).filter(({ minute }) => minute > start);
+  const bursts = burstsOf(story);
   const span = Math.max(1, end - start);
-  // A burst twice as big gets less than twice the time, so no one minute holds the clock still.
+  // A burst twice as big gets less than twice the time: its lights come faster, as the storm does.
   const weights = bursts.map(({ lit }) => Math.sqrt(lit));
   const whole = Math.max(
     1e-9,
@@ -208,10 +254,13 @@ export function pace(story: Story, burstShare = BURST_SHARE): (share: number) =>
   let spent = 0;
   let minute = start;
   bursts.forEach((burst, i) => {
-    // The time a burst is given runs up to it, from the minute of the one before.
-    spent += (burstShare * (weights[i] ?? 0)) / whole;
     spent += ((1 - burstShare) * (burst.minute - minute)) / span;
-    minute = burst.minute;
+    corners.push([spent, burst.minute]);
+    // The time a burst is given runs from its first light to its last, the clock with it.
+    const room = Math.min(TURN_WAIT, (bursts[i + 1]?.minute ?? end) - burst.minute);
+    spent += (burstShare * (weights[i] ?? 0)) / whole;
+    spent += ((1 - burstShare) * room) / span;
+    minute = burst.minute + room;
     corners.push([spent, minute]);
   });
   corners.push([1, end]);

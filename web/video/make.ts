@@ -41,7 +41,7 @@ import { isDay, readDay, sameStamp } from './record.ts';
 import { dayFile, readSite } from './site.ts';
 import type { Site } from './site.ts';
 import { WAIT, picksOf, tableOf } from './storms.ts';
-import { FPS, builds } from './story.ts';
+import { FPS, builds, oneByOne } from './story.ts';
 import type { School } from './story.ts';
 import { WHYS, clockLetters, clockText, numberText } from './words.ts';
 
@@ -121,7 +121,7 @@ function jobOf({ day, site, states }: Read, place: Place, told: Told, wish: Wish
     );
   }
   return {
-    story,
+    story: oneByOne(story),
     place: place.name,
     day: name,
     ...wish,
@@ -264,11 +264,9 @@ async function draw(
         `${job.place}, ${job.day}: ${String(closed)} closed, ${String(late)} late; ` +
           `${String(todo.length)} frames`,
       );
-      let next = 0;
-      const work = async ({ page }: { page: Page }): Promise<void> => {
+      const drawer = async (page: Page): Promise<(frame: number) => Promise<string>> => {
         const camera = await page.context().newCDPSession(page);
-        for (let at = next++; at < todo.length; at = next++) {
-          const frame = todo[at] ?? 0;
+        return async (frame) => {
           await page.evaluate((n) => window.stage.draw(n), frame);
           // The browser's own picture of the page, as it stands: whole and lossless.
           const { data } = await camera.send('Page.captureScreenshot', {
@@ -276,6 +274,34 @@ async function draw(
             optimizeForSpeed: true,
             clip: { x: 0, y: 0, ...SCREEN, scale: SCALE },
           });
+          return data;
+        };
+      };
+      // The browsers take the frames in turn, so what one draws unlike the others would flicker.
+      // Each draws the nearest view and the widest first, and all must be the same picture.
+      const trial = [0, Math.min(first.frames - 1, Math.round(1.4 * FPS))];
+      const pattern = (async () => {
+        const draw = await drawer(first.page);
+        const pictures: string[] = [];
+        for (const frame of trial) pictures.push(await draw(frame));
+        return { draw, pictures };
+      })();
+      let next = 0;
+      const work = async (page: Page): Promise<void> => {
+        const { draw: firstDraws, pictures: same } = await pattern;
+        const draw = page === first.page ? firstDraws : await drawer(page);
+        if (page !== first.page) {
+          for (const [i, frame] of trial.entries()) {
+            if ((await draw(frame)) !== same[i]) {
+              throw new Error(
+                `two browsers drew frame ${String(frame)} differently: the video would flicker`,
+              );
+            }
+          }
+        }
+        for (let at = next++; at < todo.length; at = next++) {
+          const frame = todo[at] ?? 0;
+          const data = await draw(frame);
           writeFileSync(
             stills === undefined
               ? join(pictures, `${String(at).padStart(5, '0')}.png`)
@@ -286,9 +312,9 @@ async function draw(
       };
       const others = Array.from(
         { length: Math.min(browsers, Math.ceil(todo.length / 30)) - 1 },
-        async () => work(await open(job)),
+        async () => work((await open(job)).page),
       );
-      await Promise.all([work(first), ...others]);
+      await Promise.all([work(first.page), ...others]);
       if (stills === undefined) {
         ffmpeg([
           ...['-framerate', String(FPS), '-i', join(pictures, '%05d.png')],

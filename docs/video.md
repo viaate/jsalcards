@@ -20,17 +20,20 @@ is nothing to build up: the command stops and says to try a bigger place. It nee
 through `--chromium PATH` (or `CHROMIUM=PATH`). Nothing is posted, and nothing leaves the
 machine but reads of the site's public files.
 
-| Option | What it does |
-| --- | --- |
-| `--day` | The school day, `YYYY-MM-DD`. |
-| `--place` | `us` (the default), a state's name (`michigan`, `new-york`) or a region: `midwest`, `great-lakes`, `upper-midwest`, `northeast`, `new-england`, `mid-atlantic`, `south`, `plains`, `rockies`, `pacific-northwest` (`web/video/place.ts` lists their states). A number counts whole states, so there is no Appalachia (most of its states are only partly in it) and no single city. |
-| `--storms`, `--make` | Instead of `--day` and `--place`: [a storm morning](#a-storm-morning). |
-| `--why` | What the label says the schools closed for: `weather` (the default), `snow`, `ice`, `cold` or `wind`. The record names a reason for very few schools, so give another only when you know it is true for the whole place. |
-| `--seconds` | 8 to 15; 10 by default. |
-| `--bpm` | 60 to 200: the beat setting, below. |
-| `--out` | Another file to write. |
-| `--stills 0,90` | Only those frames, as PNGs beside the video's name: a quick look before a full run. |
-| `--browsers` | How many browsers draw at once; up to 3 by default. |
+| Option               | What it does                                                                                                                                                                                                                                                                                                                                                                        |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--day`              | The school day, `YYYY-MM-DD`.                                                                                                                                                                                                                                                                                                                                                       |
+| `--place`            | `us` (the default), a state's name (`michigan`, `new-york`) or a region: `midwest`, `great-lakes`, `upper-midwest`, `northeast`, `new-england`, `mid-atlantic`, `south`, `plains`, `rockies`, `pacific-northwest` (`web/video/place.ts` lists their states). A number counts whole states, so there is no Appalachia (most of its states are only partly in it) and no single city. |
+| `--storms`, `--make` | Instead of `--day` and `--place`: [a storm morning](#a-storm-morning).                                                                                                                                                                                                                                                                                                              |
+| `--why`              | What the label says the schools closed for: `weather` (the default), `snow`, `ice`, `cold` or `wind`. The record names a reason for very few schools, so give another only when you know it is true for the whole place.                                                                                                                                                            |
+| `--seconds`          | 8 to 15; 10 by default.                                                                                                                                                                                                                                                                                                                                                             |
+| `--bpm`              | 60 to 200: the beat setting, below.                                                                                                                                                                                                                                                                                                                                                 |
+| `--out`              | Another file to write.                                                                                                                                                                                                                                                                                                                                                              |
+| `--stills 0,90`      | Only those frames, as PNGs beside the video's name: a quick look before a full run.                                                                                                                                                                                                                                                                                                 |
+| `--browsers`         | How many browsers draw at once; up to 3 by default.                                                                                                                                                                                                                                                                                                                                 |
+
+The browsers take the frames in turn, so each first draws the same two frames as the first one: if
+any pixel differs the command stops, because that video would flicker.
 
 ## A storm morning
 
@@ -78,10 +81,11 @@ into closings (in Indiana on Dec 15, 2026, 174 of 545 closed or went remote betw
 ## The beat setting
 
 The file has no music: the app it is posted in adds the track. Give the track's beats per minute
-with `--bpm` and the lights come on in bursts that fall on its beats, counted from the video's
-first frame; the clock waits with them, so a slow track makes slow steps: 100 and up looks best.
-In the app, start the track on a beat. A length that is a whole number of beats keeps the loop
-on the beat too (10 s at 120).
+with `--bpm` and the lights start on one of its beats, counted from the video's first frame, and
+the last one is on by another. Between them each school comes on by itself, in the storm's own
+time: lights held back to land on every beat come in blocks, and look worse. In the app, start
+the track on a beat. A length that is a whole number of beats keeps the loop on the beat too
+(10 s at 120).
 
 ## Where the lights come from
 
@@ -146,8 +150,10 @@ another piece (Michigan's Upper Peninsula) is framed by the pieces it is on
 - **0 to 0.6 s**: the finished map and the full number, the camera already moving in.
 - **to 1.4 s**: "Rewind": the clock runs back to the first light, and the camera pulls out (for
   `us`, to the whole country, so a stranger sees which part the storm hit).
-- **to 9.1 s**: the lights come on again in their true order. The number swells with each burst.
-  The clock hurries through the quiet hours and slows where many schools light.
+- **to 9.1 s**: the lights come on again, one by one, in their true order. The number swells as
+  many come at once. The clock hurries through the quiet hours and slows where many schools light.
+  The record learns of many schools in the same minute: they take turns until the next ones, 15
+  minutes at the most and never early, so no count is more than the map had by the time shown.
 - **to 10 s**: the full number with snowlightmap.com. The last frame runs into the first, so the
   loop has no seam.
 
@@ -155,11 +161,11 @@ The words stay inside x 40 to 296 and y 96 to 292 of a 360x640 screen (120 to 88
 of the video). That is free in all of these but for TikTok's lower right corner (x over 780
 below y 840), which the short last line stays clear of:
 
-| Where | Top | Bottom | Left | Right | Source |
-| --- | --- | --- | --- | --- | --- |
-| TikTok (ads) | 240 | 660 | 120 | 120 (300 below y 840) | [ads.tiktok.com](https://ads.tiktok.com/help/article/video-ads-specifications) |
-| Reels (ads) | 269 | 672 | 65 | 65 | Meta's ads guide (percentages there, pixels worked out) |
-| YouTube Shorts | 288 | 672 | 48 | 192 | [Google's safe zone sheet](https://services.google.com/fh/files/misc/universalsafezones-youtube.pdf) |
+| Where          | Top | Bottom | Left | Right                 | Source                                                                                               |
+| -------------- | --- | ------ | ---- | --------------------- | ---------------------------------------------------------------------------------------------------- |
+| TikTok (ads)   | 240 | 660    | 120  | 120 (300 below y 840) | [ads.tiktok.com](https://ads.tiktok.com/help/article/video-ads-specifications)                       |
+| Reels (ads)    | 269 | 672    | 65   | 65                    | Meta's ads guide (percentages there, pixels worked out)                                              |
+| YouTube Shorts | 288 | 672    | 48   | 192                   | [Google's safe zone sheet](https://services.google.com/fh/files/misc/universalsafezones-youtube.pdf) |
 
 X and TikTok's ordinary posts name no official area.
 
@@ -168,17 +174,17 @@ X and TikTok's ordinary posts name no official area.
 **What does well** (public pages, counts read in Dec 2026). The most watched map clips found are
 short time-lapses tied to that day's news:
 
-| Clip | Views | Length |
-| --- | --- | --- |
-| [Daily Mail, planes leave Iran's sky](https://www.tiktok.com/@dailymail/video/7515364811937729838) (TikTok) | 18.9M | 8 s |
-| [US Stormwatch, the CrowdStrike ground stop](https://x.com/US_Stormwatch/status/1814268813879206397) (X) | 14.6M | 7 s |
-| [the same clip, Daily Mail](https://www.tiktok.com/@dailymail/video/7393381703793970478) (TikTok) | 13.9M | 7 s |
-| [Daily Mail, the no-fly zone over Paris](https://www.tiktok.com/@dailymail/video/7396063230965157163) (TikTok) | 6.0M | 14 s |
-| [Smithsonian, the sky on 9/11](https://www.youtube.com/watch?v=bo1ZtpKqlYw) (YouTube) | 4.2M | 23 s |
-| [Flightradar24, a day of flights](https://www.youtube.com/watch?v=J93qjCJSmGU) (YouTube) | 1.1M | 15 s |
-| [US Stormwatch, a ground stop, with a clock and a count](https://x.com/US_Stormwatch/status/2121407993627722117) (X) | 981K | 9 s |
-| [CIRA, lightning in hurricane Milton](https://x.com/CIRA_CSU/status/1844119816535408948) (X) | 535K | |
-| [Belgherze, storm Boris on radar](https://x.com/WxNB_/status/1835276554424697325) (X) | 399K | 6 s |
+| Clip                                                                                                                 | Views | Length |
+| -------------------------------------------------------------------------------------------------------------------- | ----- | ------ |
+| [Daily Mail, planes leave Iran's sky](https://www.tiktok.com/@dailymail/video/7515364811937729838) (TikTok)          | 18.9M | 8 s    |
+| [US Stormwatch, the CrowdStrike ground stop](https://x.com/US_Stormwatch/status/1814268813879206397) (X)             | 14.6M | 7 s    |
+| [the same clip, Daily Mail](https://www.tiktok.com/@dailymail/video/7393381703793970478) (TikTok)                    | 13.9M | 7 s    |
+| [Daily Mail, the no-fly zone over Paris](https://www.tiktok.com/@dailymail/video/7396063230965157163) (TikTok)       | 6.0M  | 14 s   |
+| [Smithsonian, the sky on 9/11](https://www.youtube.com/watch?v=bo1ZtpKqlYw) (YouTube)                                | 4.2M  | 23 s   |
+| [Flightradar24, a day of flights](https://www.youtube.com/watch?v=J93qjCJSmGU) (YouTube)                             | 1.1M  | 15 s   |
+| [US Stormwatch, a ground stop, with a clock and a count](https://x.com/US_Stormwatch/status/2121407993627722117) (X) | 981K  | 9 s    |
+| [CIRA, lightning in hurricane Milton](https://x.com/CIRA_CSU/status/1844119816535408948) (X)                         | 535K  |        |
+| [Belgherze, storm Boris on radar](https://x.com/WxNB_/status/1835276554424697325) (X)                                | 399K  | 6 s    |
 
 No school closings map that moves was found among them. Reels shows no counts to a visitor. What
 they share, read from this small sample: the full map from the first frame, one change anyone
