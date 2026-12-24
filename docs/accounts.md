@@ -221,8 +221,8 @@ visit and end at log out, a password change, or when the account is disabled or
 deleted.
 
 Deleting an account (in Settings, or by the admin) removes its name, email,
-username, saved schools, keys, sessions, login counts, push subscriptions,
-notification settings and sent log at once. The admin log
+username, saved schools, keys, sessions, login and email change counts, push
+subscriptions, notification settings and sent log at once. The admin log
 names accounts only by their id, with the username and join number they had
 when you acted on them; it never holds their email or name, and entries made
 before usernames that named an email now name the account's id, or "deleted
@@ -252,7 +252,9 @@ before the password is checked, so tries sent all at once cannot get past the
 limit. The live username check and the login salt lookup are limited per
 address too (120 and 30 per 15 minutes). For logins and these two lookups, all
 the IPv6 addresses that share their first four groups count as one address.
-Accounts are for people 13 and older; the sign up form asks.
+An account can try to change its email 5 times a day, since the answer says
+whether the new email already has an account. Accounts are for people 13 and
+older; the sign up form asks.
 
 The admin name is public, so anyone can use up its 10 tries. When that happens:
 

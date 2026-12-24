@@ -31,7 +31,8 @@ function keys(email: string, key: string) {
     email_salt: createHash('sha256').update(`snowlight-v1|${login}`).digest('base64url'),
     name_key: fakeKey(`name|${login}`),
     name_salt: nameSalt,
-    username: `snowfan_${userCounter}`,
+    // The count in letters: some numbers are blocked in a username (src/usernames).
+    username: `snowfan_${String(userCounter).replace(/\d/g, (d) => 'abcdefghij'[Number(d)]!)}`,
   };
 }
 
@@ -407,6 +408,40 @@ describe('rate limits', () => {
     await api.sql(
       "DELETE FROM rate_limits WHERE bucket LIKE 'login-account:%' OR bucket LIKE 'login-net:%'",
     );
+  });
+
+  it('answers 5 email changes a day for one account, taken or not, and still renames', async () => {
+    const key = fakeKey('asker');
+    await signup('asked@example.com');
+    const { body } = await signup('asker@example.com', 'Asker', key);
+    let token = body.token;
+    const ask = async (email: string, current_key = key) => {
+      const r = await api.call('PATCH', '/v1/me', {
+        token,
+        body: { email, current_key, new_key: key },
+      });
+      token = r.body.token ?? token;
+      return r;
+    };
+    // A wrong password and the email it already has ask nothing.
+    assert.equal((await ask('asked@example.com', fakeKey('not-it'))).status, 403);
+    assert.equal((await ask('asker@example.com')).status, 200);
+    const statuses = [];
+    for (let i = 0; i < 5; i++)
+      statuses.push((await ask(i % 2 === 0 ? 'asked@example.com' : `free${i}@example.com`)).status);
+    assert.deepEqual(statuses, [409, 200, 409, 200, 409]);
+    for (const email of ['asked@example.com', 'free9@example.com']) {
+      const over = await ask(email);
+      assert.equal(over.status, 429);
+      assert.equal(over.body.error, 'too_many_emails');
+    }
+    const named = await api.call('PATCH', '/v1/me', { token, body: { name: 'Asker Two' } });
+    assert.equal(named.status, 200);
+    // Its count goes with the account.
+    const counts = () => api.sql("SELECT * FROM rate_limits WHERE bucket LIKE 'email-change:%'");
+    const before = (await counts()).length;
+    assert.equal((await api.call('DELETE', '/v1/me', { token, body: { key } })).status, 200);
+    assert.equal((await counts()).length, before - 1);
   });
 
   it('counts every address of one IPv6 /64 as one, and another /64 apart', async () => {

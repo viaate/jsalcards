@@ -35,6 +35,9 @@ const LOGIN_WINDOW = 15 * 60 * 1000;
 const LOGIN_LIMIT = 10;
 const SIGNUP_WINDOW = 60 * 60 * 1000;
 const SIGNUP_LIMIT = 5;
+/** Email changes one account may ask for a day: each answer says whether an email has an account. */
+const EMAIL_WINDOW = DAY_MS;
+const EMAIL_LIMIT = 5;
 /** Sign-ups per network (an IPv4 /24 or IPv6 /64) per day, so that one host with many addresses cannot use up the join numbers. */
 const SIGNUP_NETWORK_WINDOW = DAY_MS;
 export const SIGNUP_NETWORK_LIMIT = 20;
@@ -416,6 +419,10 @@ export async function updateMe(env: Env, request: Request, now: number): Promise
     const keys = await keyColumns(body, 'new_key', email);
     if (wantsEmail) {
       if (email !== user.email) {
+        const [asked] = await hits(env, [
+          hit(env, await bucket('email-change', user.id), EMAIL_WINDOW, now),
+        ]);
+        if (asked! > EMAIL_LIMIT) throw new HttpError(429, 'too_many_emails');
         const taken = await env.DB.prepare('SELECT id FROM users WHERE login = ?1')
           .bind(email)
           .first();
@@ -464,18 +471,19 @@ export async function updateMe(env: Env, request: Request, now: number): Promise
 /**
  * Removes an account and everything that names it: its row (name, email,
  * schools, keys), its sessions, its push subscriptions, notification settings
- * and sent log, its login rate counts, and every admin log
+ * and sent log, its login and email change counts, and every admin log
  * entry's mention of its email (v1 entries named accounts by email; they now
  * name its id). The admin log keeps only the id, join number and username.
  * The username it picked is held for 30 days (by a hash of its skeleton,
  * linked to nothing), so that nobody can take it at once and pass for it.
  */
 export async function eraseAccount(env: Env, user: UserRow, now: number): Promise<void> {
-  const buckets = await Promise.all(
-    [user.id, user.email, user.username, user.login]
+  const buckets = await Promise.all([
+    bucket('email-change', user.id),
+    ...[user.id, user.email, user.username, user.login]
       .filter((value): value is string => value !== null)
       .flatMap((value) => [bucket('login-account', value), bucket('login-name', value)]),
-  );
+  ]);
   // Google is asked to revoke first: its token is gone with the account's rows below.
   await revokeAt(env, user.id);
   await env.DB.batch([
