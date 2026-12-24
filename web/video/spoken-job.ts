@@ -29,6 +29,10 @@ export interface WhyJob extends Spoken {
   readonly when: string;
   /** Where the school is; every school of a district that closed whole. */
   readonly places: readonly School[];
+  /** The schools that closed on one real day (closings.ts), longitude and latitude in turn, the first first. */
+  readonly closings: readonly number[];
+  /** What they are: "928 schools closed Tue, Dec 15". */
+  readonly closed: string;
 }
 
 /** One area of a "get ready" video. */

@@ -87,3 +87,8 @@ export function momentText(at: string, zone: string): string {
   }).format(new Date(at));
   return `${time.replace(/\s/gu, ' ')} ${clockLetters(zone)}`.trim();
 }
+
+/** "928 schools closed Tue, Dec 15": what the lights at the end of a spoken video are. */
+export function closedWords(count: number, day: string): string {
+  return `${numberText(count)} ${count === 1 ? 'school' : 'schools'} closed ${dayWords(day, 0)}`;
+}

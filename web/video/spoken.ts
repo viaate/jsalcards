@@ -21,6 +21,7 @@ import { join, resolve } from 'node:path';
 import process from 'node:process';
 import { parseArgs } from 'node:util';
 
+import { STORM, stormClosings } from './closings.ts';
 import { ffmpeg } from './ffmpeg.ts';
 import { say, shoot } from './film.ts';
 import { MADE_WRONG, MOST_BYTES, beside, linesOf, measure, sheet, wrongIn } from './look.ts';
@@ -37,7 +38,7 @@ import { isOf, longDate, readTales, stateName, talePost, wrongWith } from './sto
 import { FPS } from './story.ts';
 import { outside } from './voice-net.ts';
 import { keptVoice, speak } from './voice.ts';
-import { dayWords, momentText, numberText } from './words.ts';
+import { closedWords, dayWords, momentText, numberText } from './words.ts';
 
 const here = import.meta.dirname;
 const root = join(here, '../..');
@@ -82,6 +83,7 @@ async function why(key: string): Promise<Plan> {
     return { lon: lngLat[at * 2] ?? 0, lat: lngLat[at * 2 + 1] ?? 0 };
   });
   if (tale.place !== undefined) places.push({ lon: tale.place[0], lat: tale.place[1] });
+  const closings = await stormClosings();
   return {
     name: `why-${key}`,
     script: readScript(tale.lines),
@@ -98,6 +100,8 @@ async function why(key: string): Promise<Plan> {
       when: longDate(tale.date),
       places,
       visit: tale.visit === undefined ? null : tale.schools.indexOf(tale.visit),
+      closings,
+      closed: closedWords(closings.length / 2, STORM.day),
     }),
     hosts: [TILES],
     post: talePost(tale),
