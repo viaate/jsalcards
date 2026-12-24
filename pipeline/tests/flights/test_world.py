@@ -515,6 +515,43 @@ def test_without_the_observed_reports_the_last_files_chances_of_the_same_runs_st
     assert run(turned, flags.clear(), before).observed_at is None
 
 
+def test_a_file_with_no_forecast_left_says_the_observed_reports_were_not_read(
+    trained: tuple[Path, Path],
+) -> None:
+    """``observed_at`` is empty when every chance is the usual rate: the time never passes from
+    file to file through an outage after the last forecast made with the reports is gone."""
+    made = artifact.read(trained[1])
+    for key in list(made.model.published):
+        made.model.published[key] = True
+    before = _pass(made, _runs(snow=True), NOW)
+    assert before.observed_at is not None
+    usual = before.model_copy(
+        update={
+            "airports": tuple(
+                entry.model_copy(
+                    update={
+                        "usual": tuple(tuple(255 for _ in days) for days in entry.usual),
+                        "rough_usual": 7,
+                    }
+                )
+                for entry in before.airports
+            )
+        }
+    )
+    for earlier, kept in ((before, True), (usual, False)):
+        after = live.Pass(
+            artifact=made,
+            airports=AIRPORTS,
+            now=NOW + timedelta(minutes=20),
+            read=live.Inputs(runs=_runs(snow=True)),
+            earlier=earlier,
+        )
+        document = after.build()
+        assert any(_forecasts(document).values()) is kept
+        assert (document.observed_at is not None) is kept
+        assert bool(after.kept) is kept
+
+
 def test_a_chance_of_another_run_or_model_is_never_kept(trained: tuple[Path, Path]) -> None:
     made = artifact.read(trained[1])
     for key in list(made.model.published):

@@ -424,7 +424,8 @@ not be read. An airport whose own observed reports end more than 3 hours before 
 shows the usual rate. The hours a run needs were over when it was issued, so when the observed
 reports cannot be read the pass reads back the file `latest.json` names and keeps its values,
 usual marks and reasons (`live.Pass.earlier`) for each airport day with the same date, the same
-run and the same model file (`fit`); `observed_at` is then that file's. A day of a newer run, or
+run and the same model file (`fit`); `observed_at` is then that file's, while a forecast is left
+among them; once every value is the usual rate nothing is kept, reasons included, and it is `None`. A day of a newer run, or
 any day after a refit, shows the usual rate until the reports can be read again, and the pass
 log counts the days kept. A value outside the file's range (a visibility over 100 miles, a gust over
 200 knots, a delay over a day, `nan` or `inf`) is read as no value. Every source time is read
