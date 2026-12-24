@@ -85,7 +85,9 @@ function fakeAccount(): AccountStore & {
     addSchool(school: SavedSchool) {
       if (store.failing) return Promise.reject(new Error('network'));
       saved.push(school);
-      if (state.user !== null) set({ ...state.user, schools: [school, ...state.user.schools] });
+      const had = state.user?.schools.some((s) => s.id === school.id) === true;
+      if (state.user !== null && !had)
+        set({ ...state.user, schools: [school, ...state.user.schools] });
       return Promise.resolve();
     },
   };
@@ -217,6 +219,27 @@ describe('the next visit, already logged in', () => {
 
   it('saves the pinned school when its first save failed', async () => {
     (await visit([], pine.id, true)).stop();
+    expect((await visit([], pine.id)).account.saved).toHaveLength(1);
+  });
+
+  it('saves a school pinned in a page whose list still has it, as another device removed it', async () => {
+    const page = await visit([pine], pine.id);
+    page.pins.unpin();
+    page.pins.pin(pine.id);
+    await settle();
+    expect(page.account.saved.map((s) => s.id)).toEqual([pine.id]);
+    page.stop();
+    // Saved for certain: a Remove since stays.
+    expect((await visit([], pine.id)).account.saved).toEqual([]);
+  });
+
+  it('never takes a school from such a list as saved when its save failed', async () => {
+    const page = await visit([pine], pine.id);
+    page.pins.unpin();
+    page.account.failing = true;
+    page.pins.pin(pine.id);
+    await settle();
+    page.stop();
     expect((await visit([], pine.id)).account.saved).toHaveLength(1);
   });
 

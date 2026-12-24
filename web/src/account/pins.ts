@@ -55,6 +55,8 @@ export interface PinSyncOptions {
 export function syncPins({ account, pins, nameOf }: PinSyncOptions): () => void {
   let userId: string | null = null;
   let stopped = false;
+  /** The school being pinned from the list just read, not by the person. */
+  let listedPin: SchoolId | null = null;
 
   /** Notes that the pin is among the saved schools, so that only the person's own Remove or unpin counts from here. */
   const settled = (id: SchoolId): void => {
@@ -63,18 +65,28 @@ export function syncPins({ account, pins, nameOf }: PinSyncOptions): () => void 
       settlePin(user.id, id);
   };
 
-  const save = async (id: SchoolId): Promise<void> => {
+  /**
+   * Saves the pin. `listed`: whether the list the page holds may answer for the account, as it
+   * may when it was just read. Later it can be old, with a school another device has removed
+   * since, so a press on the pin always asks the account.
+   */
+  const save = async (id: SchoolId, listed: boolean): Promise<void> => {
     const user = account.state.user;
     if (user === null) return;
-    if (user.schools.some((s) => s.id === id)) {
+    const has = (schools: User['schools']): boolean => schools.some((s) => s.id === id);
+    if (listed && has(user.schools)) {
       settled(id);
       return;
     }
     const name = await nameOf(id);
     const current = account.state.user;
     if (stopped || typeof name !== 'string' || current?.id !== user.id) return;
-    if (withSchool(current.schools, { id, name }) === null) return;
-    await account.addSchool({ id, name }).catch(() => undefined);
+    if (!has(current.schools) && withSchool(current.schools, { id, name }) === null) return;
+    try {
+      await account.addSchool({ id, name });
+    } catch {
+      return; // Not settled: the next visit saves it.
+    }
     settled(id);
   };
 
@@ -88,7 +100,9 @@ export function syncPins({ account, pins, nameOf }: PinSyncOptions): () => void 
       const current = account.state.user;
       if (stopped || name === undefined || current?.id !== user.id || pins.school !== null) return;
       if (name === null || !current.schools.some((s) => s.id === id)) continue;
+      listedPin = id;
       pins.pin(id);
+      listedPin = null;
       return;
     }
   };
@@ -106,7 +120,7 @@ export function syncPins({ account, pins, nameOf }: PinSyncOptions): () => void 
     const known = settledPin(state.user.id);
     if (pinned === null) {
       if (known === null) void pinSaved(state.user);
-    } else if (pinned !== known) void save(pinned);
+    } else if (pinned !== known) void save(pinned, true);
   });
 
   let first = true;
@@ -116,7 +130,7 @@ export function syncPins({ account, pins, nameOf }: PinSyncOptions): () => void 
       first = false;
       return;
     }
-    if (id !== null) void save(id);
+    if (id !== null) void save(id, id === listedPin);
     else if (account.state.user !== null) settlePin(account.state.user.id, null);
   });
 
