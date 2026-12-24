@@ -35,7 +35,8 @@ import {
   settle,
 } from '../video/record.ts';
 import type { Change } from '../video/record.ts';
-import { dayFile, kept, readPoints } from '../video/site.ts';
+import { opened } from '../video/plan-day.ts';
+import { dayFile, kept, readPoints, wasQuiet } from '../video/site.ts';
 import {
   FPS,
   TURN_WAIT,
@@ -44,8 +45,9 @@ import {
   burstsOf,
   oneByOne,
   pace,
-  tell,
+  tell as storyOf,
 } from '../video/story.ts';
+import type { Story } from '../video/story.ts';
 import { timing } from '../video/timing.ts';
 import {
   ADDRESS,
@@ -60,6 +62,13 @@ import {
   secondWords,
   weekdayText,
 } from '../video/words.ts';
+
+/** The story of a day that has one. */
+function tell(...given: Parameters<typeof storyOf>): Story {
+  const story = storyOf(...given);
+  if (story === null) throw new Error('there is no story');
+  return story;
+}
 
 const DAY = '2027-02-03';
 const stamp = { generated_on: '2026-10-14', schools: 100, districts: 9 };
@@ -393,6 +402,24 @@ describe('the files the video reads', () => {
     const wrong = await hurried(() => dayFile(DAY)).catch((error: unknown) => error);
     expect(((wrong as Error).cause as Error).message).toContain(`days/${DAY}.json`);
   });
+
+  it('takes a day without a record for a quiet one only when the site says that too', async () => {
+    const list = (written: string, ...days: string[]): string =>
+      JSON.stringify({ generated_at: written, days: days.map((day) => ({ day })) });
+    const open = (): Promise<never> => dayFile(DAY) as Promise<never>;
+    const plan = (...given: (string | number)[]): ReturnType<typeof opened> => {
+      answers(...given);
+      return opened(DAY, { open, quiet: wasQuiet });
+    };
+    // Written at 6:35 PM ET that day, after the map had turned everywhere.
+    expect(await plan(404, list(`${DAY}T23:35:00Z`, '2027-02-02'))).toBeNull();
+    // A day to come, or one that is not over; a file that is only gone for now; no list at all.
+    const why = `the site has no record of ${DAY}`;
+    await expect(plan(404, list(`${DAY}T23:25:00Z`, '2027-02-02'))).rejects.toThrow(why);
+    await expect(plan(404, list('2027-01-20T12:00:00Z'))).rejects.toThrow('the right day');
+    await expect(plan(404, list(`${DAY}T23:35:00Z`, DAY, '2027-02-02'))).rejects.toThrow(why);
+    await expect(plan(404, 404)).rejects.toThrow('index.json is not there');
+  });
 });
 
 describe('the place', () => {
@@ -474,8 +501,12 @@ describe('the story', () => {
     expect(tell(late, spot).closed).toBe(2);
   });
 
-  it('refuses a day with nothing to tell', () => {
-    expect(() => tell([], spot)).toThrow(/no school/);
+  it('has no story where nothing is lit at its end', () => {
+    expect(storyOf([], spot)).toBeNull();
+    // Late, and by the time that is settled all of them are remote.
+    const gone = [1, 2].map((n): Change => ({ ...change(n, 420, null), turned: true }));
+    expect(storyOf([change(1, 360, LATE), change(2, 361, LATE), ...gone], spot)).toBeNull();
+    expect(storyOf([change(1, 360, LATE), change(2, 361, LATE)], spot)?.late).toBe(2);
   });
 
   describe('on a day that is mostly late', () => {

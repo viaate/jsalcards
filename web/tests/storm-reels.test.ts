@@ -54,6 +54,8 @@ interface Part {
   zone?: string;
   /** How many of them closed for a power cut. */
   cut?: number;
+  /** The minute all of them went remote. */
+  remote?: number;
 }
 
 function chosen(parts: readonly Part[]): Choice {
@@ -73,8 +75,12 @@ function chosen(parts: readonly Part[]): Choice {
       final: true,
       written: new Date(`${DAY}T23:59:00Z`),
       directory: { generated_on: '2026-10-14', schools: all.length, districts: 9 },
-      runs: lit.map(({ status = CLOSED, minute, school }) => {
-        const changes = [{ minute, status }];
+      runs: lit.map(({ status = CLOSED, minute, remote, school }) => {
+        const gone = remote === undefined ? [] : [{ minute: remote, status: null }];
+        const changes = [
+          { minute, status },
+          ...gone.map((change) => ({ ...change, turned: true as const })),
+        ];
         return { school, changes, raw: changes, cause: null };
       }),
       others: all.flatMap(({ other, minute }, school) => (other ? [{ school, minute }] : [])),
@@ -164,6 +170,15 @@ describe('which reels a day gets', () => {
   it('leaves out schools shown closed only after noon', () => {
     const parts = [{ state: 'WI', count: 200, minute: 800 }];
     expect(chosen(parts)).toMatchObject({ reels: [], refused: [{ area: 'wisconsin' }] });
+  });
+
+  it('is not stopped by a state whose only school was late and then went remote', () => {
+    const { reels, states } = chosen([
+      { state: 'MI', count: 300 },
+      { state: 'OH', count: 1, status: LATE, minute: 360, remote: 420 },
+    ]);
+    expect(reels.map((hit) => hit.told.place.slug)).toEqual(['michigan']);
+    expect(states).toHaveLength(1);
   });
 
   it('counts no school without a state', () => {
@@ -365,6 +380,15 @@ describe('the cities a reel names', () => {
   it('leave out a city nearly all of whose schools were open', () => {
     expect(of(rows(12, -90, 38.6, 'A'), rows(400, -90, 38.6, 'A'))).toEqual(['#AMO']);
     expect(of(rows(12, -90, 38.6, 'A'), rows(100, -90, 38.6, 'A'))).toEqual(['#StLouis']);
+  });
+
+  it('leave out a city that was open, whatever closed in the towns around it', () => {
+    // 20 to 25 miles out, and nearest to no other city.
+    const out = rows(40, -90, 38.93, 'FAR TOWN');
+    expect(of(out, rows(100, -90, 38.6, 'A'))).toEqual(['#FarTownMO']);
+    expect(of([...out, ...rows(12, -90, 38.6, 'A')], rows(100, -90, 38.6, 'A'))).toEqual([
+      '#StLouis',
+    ]);
   });
 
   it('take a town of the addresses when the map names none, but no small one', () => {

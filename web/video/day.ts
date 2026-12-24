@@ -51,7 +51,7 @@ export interface Day {
   at(school: number): School;
   /** The state it is in by postal code, or null outside the map. */
   stateOf(school: number): string | null;
-  /** The story of `place`, or null when nothing was lit there. */
+  /** The story of `place`, or null when it has none: nothing was lit there, or not for long. */
   tell(place: Place): Told | null;
 }
 
@@ -100,6 +100,7 @@ export function dayIn(
       const changes = onOneClock({ day, runs: own }, zoneOf, clock);
       const around = onOneClock({ day, runs: runs.filter((run) => !inPlace(run)) }, zoneOf, clock);
       const story = tell(changes, at, around);
+      if (story === null) return null;
       const lit = new Map<number, Shown>();
       for (const { school, minute, status } of changes) {
         if (minute > story.end) break;

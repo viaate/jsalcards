@@ -3,12 +3,15 @@ import { beforeEach, test } from 'node:test';
 import { STAND_IN } from '../client.mjs';
 import { bodyOf } from '../post.mjs';
 import { explain } from '../say.mjs';
-import { songsFor, tiktoks } from '../used.mjs';
+import { onLists } from '../songs.mjs';
+import { songsFor, tiktoks, unnamed } from '../used.mjs';
 import { fakeZernio, KEY } from './fake.mjs';
 
 const songs = ['100000000000000001', '100000000000000002', '100000000000000003'].map((clip) => ({
   clip,
   name: `Song ${clip.at(-1)}`,
+  artist: 'Somebody',
+  lists: ['US 13', `${['CA', 'GB', 'DE'][clip.at(-1) - 1]} 40`],
 }));
 const day = '2027-01-06';
 
@@ -25,7 +28,7 @@ async function send(slot, at, song, platform = 'tiktok') {
 }
 
 const pick = async (areas, on = day) => {
-  const chosen = songsFor(songs, await tiktoks(api.v2), { day: on, areas });
+  const chosen = await songsFor(songs, await tiktoks(api.v2), { day: on, areas });
   return areas.map((area) => chosen[area].name);
 };
 
@@ -64,11 +67,51 @@ test('another song can be asked for, whatever is there', async () => {
   const slot = 'reel-2027-01-06-michigan-tiktok';
   await send(slot, '2027-01-07T12:15:00Z', songs[1]);
   const held = await tiktoks(api.v2);
-  const chosen = songsFor(songs, held, { day, areas: ['michigan'], not: songs[1].clip });
+  const chosen = await songsFor(songs, held, { day, areas: ['michigan'], not: [songs[1].clip] });
   assert.equal(chosen.michigan.name, 'Song 1');
   // Not there: nothing went out yet with the song that is not wanted.
-  const next = songsFor(songs, [], { day, areas: ['michigan'], not: songs[0].clip });
+  const next = await songsFor(songs, [], { day, areas: ['michigan'], not: [songs[0].clip] });
   assert.equal(next.michigan.name, 'Song 2');
+  // Nor one another reel of the day has.
+  const not = [songs[0].clip, songs[1].clip];
+  const third = await songsFor(songs, [], { day, areas: ['michigan'], not });
+  assert.equal(third.michigan.name, 'Song 3');
+});
+
+/** The song for Michigan, with TikTok's lists as they are. */
+const listed = async (log = []) => {
+  const held = log.map((song) => ({ slot: null, dead: false, clip: song.clip }));
+  const onList = onLists(api.zernio);
+  return (await songsFor(songs, held, { day, areas: ['michigan'], onList })).michigan;
+};
+const [one, two, three] = songs.map(({ clip }) => clip);
+
+test('a song TikTok still lists goes before one that is on none of its lists any more', async () => {
+  api.lists = { US: ['9'], CA: ['9'], GB: [two], DE: [three] };
+  const { name, look } = await listed();
+  assert.deepEqual([name, look], ['Song 2', undefined]);
+  // Each list is read once, and none that is not needed.
+  assert.equal(api.calls.filter((c) => c.pathname.endsWith('commercial-music')).length, 3);
+  // On its first list: no other is asked for.
+  api.lists = { US: [one] };
+  assert.equal((await listed()).look, undefined);
+});
+
+test('when none is listed any more the next one is taken, and a person is told', async () => {
+  api.lists = { US: ['9'], CA: ['9'], GB: ['9'], DE: ['9'] };
+  const { name, look } = await listed();
+  assert.equal(name, 'Song 1');
+  assert.match(look.join(), /"Song 1" by Somebody is on none of the lists/);
+  // Only songs whose turn it is: one that went out last time does not come again for being listed.
+  api.lists = { US: ['9'], CA: ['9'], GB: [two], DE: ['9'] };
+  assert.equal((await listed([songs[0], songs[2], songs[1]])).name, 'Song 1');
+});
+
+test('a list that does not read takes no song out', async () => {
+  api.lists = { CA: ['9'] };
+  const { name, look } = await listed();
+  assert.equal(name, 'Song 1');
+  assert.match(look.join(), /did not read/);
 });
 
 test('a TikTok that names no song does no harm, and is told', async () => {
@@ -76,11 +119,13 @@ test('a TikTok that names no song does no harm, and is told', async () => {
   delete api.posts[0].platforms[0].platformOptions;
   assert.equal((await tiktoks(api.v2))[0].clip, null);
   assert.deepEqual(await pick(['michigan']), ['Song 1']);
+  assert.match(unnamed(await tiktoks(api.v2)), /these TikToks play.*: by-hand\. .*--used/);
+  assert.equal(unnamed([{ slot: 'x', clip: '1' }]), null);
 });
 
-test('with every song refused it says so', () => {
+test('with every song refused it says so', async () => {
   const none = songs.map((song) => ({ ...song, refused: true }));
-  assert.throws(() => songsFor(none, [], { day, areas: ['michigan'] }), /Every song/);
+  await assert.rejects(songsFor(none, [], { day, areas: ['michigan'] }), /Every song/);
 });
 
 test('the key is sent when there is one, else a stand-in the network can replace', async () => {

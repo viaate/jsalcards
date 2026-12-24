@@ -62,7 +62,7 @@ const toolsOf = ({ used, now, drawing }: Options): Tools => ({
         ...(existsSync(own) ? [`--env-file=${own}`] : []),
         join(TOP, 'social/zernio/zernio.mjs'),
         ...['next-songs', day, ...areas],
-        ...(not === undefined ? [] : ['--not', not]),
+        ...not.flatMap((clip) => ['--not', clip]),
         ...(used === undefined ? [] : ['--used', used]),
       ],
       { stdio: ['ignore', 'pipe', 'inherit'], encoding: 'utf8', env },

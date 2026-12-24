@@ -3,8 +3,9 @@
  *
  * A city is one the site's own map names (public/geo/us-names.*.json) with no bigger one within 25
  * miles, as the posts on X have their areas (pipeline/snowlight/social/storm.py), and each school
- * counts for the nearest within 40 miles. Where the map names none, the town of the schools' own
- * addresses is taken when it is no small one. Never a school's or a district's name.
+ * counts for the nearest within 40 miles. The city itself has to have closed too, not only towns
+ * far out. Where the map names none, the town of the schools' own addresses is taken when it is no
+ * small one. Never a school's or a district's name.
  */
 import { metresBetween } from '../src/data/details-format.ts';
 
@@ -34,8 +35,13 @@ const NEAR = 40 * MILE;
 const SCHOOLS = 10;
 /** ... with this share of its students ... */
 const SHARE = 0.1;
-/** ... and this share of all the schools around the city: where nearly all were open is no place. */
-const AROUND = 0.05;
+/**
+ * ... and this share of all the schools close to its middle: people there know if it was open. On
+ * Dec 15, 2026, 2 of the 338 schools this close to Indianapolis were late, and 98 of the 703 within
+ * 40 miles.
+ */
+const CLOSED_THERE = 0.1;
+const CLOSE = 12 * MILE;
 /** A town the map does not name is no small one from this many of the reel's students on. */
 const TOWN_STUDENTS = 5000;
 
@@ -139,18 +145,17 @@ export function townsOf(
     const city = cityOf[i];
     if (city?.state === state) add(near, city, row);
   });
-  const around = new Map<City, number>();
-  for (const { lon, lat } of all) {
-    const city = nearest(cities, lon, lat);
-    if (city !== null) around.set(city, (around.get(city) ?? 0) + 1);
-  }
+  const closeTo = (city: City, spots: readonly { lon: number; lat: number }[]): number =>
+    spots.filter(({ lon, lat }) => metresBetween(lon, lat, city.lon, city.lat) <= CLOSE).length;
   const named: City[] = [];
-  for (const [city, { schools }] of bySize(near)) {
+  for (const [city] of bySize(near)) {
     // Two cities this close are one place: St. Louis says O'Fallon too.
     const same = named.some(
       (other) => metresBetween(city.lon, city.lat, other.lon, other.lat) <= NEAR,
     );
-    if (!same && schools >= AROUND * (around.get(city) ?? 0)) named.push(city);
+    if (same) continue;
+    const there = closeTo(city, rows);
+    if (there > 0 && there >= CLOSED_THERE * closeTo(city, all)) named.push(city);
   }
 
   const towns = new Map<string, Group>();

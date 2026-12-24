@@ -1,6 +1,6 @@
 // Which song each reel of a day gets. Zernio's own list of posts is the memory of the songs that were
 // used, so a machine that was wiped does not play one again.
-import { nextSong } from './next-song.mjs';
+import { turns } from './next-song.mjs';
 import { slotOf } from './post.mjs';
 import { isDead } from './slots.mjs';
 
@@ -24,22 +24,55 @@ export async function tiktoks(v2) {
   return posts.sort((a, b) => a.at - b.at);
 }
 
+const words = ({ name, artist }) => `"${name}" by ${artist}`;
+
 /**
  * The song of each of `areas`, by area: the one of its reel that is there already, else the next, a
- * different one for each. `held` is what `tiktoks` gave; `not` is a clip that is not to come now.
+ * different one for each. `held` is what `tiktoks` gave; `not` are clips that are not to come now.
+ *
+ * `onList` says of a song whether TikTok still lists it (songs.mjs), or null when that is not known.
+ * One that is on no list goes behind the others whose turn it is. It is not refused, for the lists
+ * are only what trends: `look` beside the song says what a person tries first.
  */
-export function songsFor(songs, held, { day, areas, not }) {
-  const log = [...held.map(({ clip }) => clip), not].filter(Boolean);
-  return Object.fromEntries(
-    areas.map((area) => {
-      const slot = slotOf(day, area, 'tiktok');
-      const there = held.find((post) => post.slot === slot && !post.dead);
-      const own = songs.find(({ clip }) => clip === there?.clip && clip !== not);
-      if (own !== undefined) return [area, own];
-      const next = nextSong(songs, log);
-      if (next === null) throw new Error('Every song in songs.json is refused: pick new ones.');
-      log.push(next.clip);
-      return [area, next];
-    }),
-  );
+export async function songsFor(songs, held, { day, areas, not = [], onList }) {
+  const log = [...held.map(({ clip }) => clip), ...not].filter(Boolean);
+  const chosen = {};
+  for (const area of areas) {
+    const slot = slotOf(day, area, 'tiktok');
+    const there = held.find((post) => post.slot === slot && !post.dead);
+    const own = songs.find(({ clip }) => clip === there?.clip && !not.includes(clip));
+    if (own !== undefined) {
+      chosen[area] = own;
+      continue;
+    }
+    const turn = turns(songs, log);
+    let [next] = turn;
+    if (next === undefined) throw new Error('Every song in songs.json is refused: pick new ones.');
+    const look = [];
+    if (onList !== undefined) {
+      let listed = false;
+      for (const song of turn) {
+        listed = await onList(song);
+        if (listed === false) continue;
+        next = song;
+        break;
+      }
+      if (listed === false)
+        look.push(
+          `${words(next)} is on none of the lists it was picked from any more, nor is any other song whose turn it is. It may have left TikTok's library: play it in the app first, or pick new songs (docs/reels.md, "The songs").`,
+        );
+      if (listed === null)
+        look.push(`TikTok's lists did not read, so it is not known if ${words(next)} is on one.`);
+    }
+    log.push(next.clip);
+    chosen[area] = look.length > 0 ? { ...next, look } : next;
+  }
+  return chosen;
+}
+
+/** What to say of the TikToks Zernio holds without a song: one of those may come again. Or null. */
+export function unnamed(held) {
+  const silent = held.filter(({ clip }) => clip === null).map(({ slot }) => slot ?? 'one by hand');
+  if (silent.length === 0) return null;
+  return `Zernio does not say which song these TikToks play, so it may be the same: ${silent.join(', ')}. Name the clips that went out with --used if it is.`;
 }

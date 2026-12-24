@@ -11,6 +11,7 @@ import { join } from 'node:path';
 
 import type { Report } from './look.ts';
 import { beside } from './look.ts';
+import { hold } from './lock.ts';
 import { placeOf } from './place.ts';
 import type { DayPlan, Planned } from './plan-day.ts';
 import type { Script } from './script-check.ts';
@@ -26,6 +27,8 @@ export interface Song {
   readonly endMs: number;
   readonly bpm: number;
   readonly seconds: number;
+  /** What a person looks at before it goes out: it is on no list any more, for one. */
+  readonly look?: readonly string[];
 }
 
 /** What is found in a script or a voice: why it may not go, and what a person looks at. */
@@ -36,11 +39,11 @@ export interface Found {
 
 export interface Tools {
   readonly plan: (day: string) => Promise<DayPlan>;
-  /** The next song for each area, never `not`. Throws when it cannot be known. */
+  /** The next song for each area, and none of the clips `not`. Throws when it cannot be known. */
   readonly songs: (
     day: string,
     areas: readonly string[],
-    not?: string,
+    not: readonly string[],
   ) => Promise<Readonly<Record<string, Song>>>;
   /** What there is to write a script from. */
   readonly facts: (day: string, area: string) => Promise<readonly string[]>;
@@ -83,9 +86,13 @@ const readJson = (file: string): unknown => JSON.parse(readFileSync(file, 'utf8'
 const messageOf = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
 
-/** The part of a post a person may have written into the plan: which try it is (docs/reels.md). */
+/**
+ * The part of a post a person may have written into the plan (docs/reels.md): which try it is, and
+ * the post that was deleted in the app.
+ */
 interface Try {
   readonly again?: number;
+  readonly gone?: string;
 }
 type OldPlan = { reels?: readonly { area: string; instagram?: Try; tiktok?: Try }[] } | null;
 
@@ -103,20 +110,32 @@ interface Reel {
 
 /** Makes everything that can be made. Whether every reel is ready. */
 export async function evening(asked: Asked, tools: Tools): Promise<boolean> {
+  const done = hold(join(asked.folder, 'running'));
+  try {
+    return await steps(asked, tools);
+  } finally {
+    done();
+  }
+}
+
+async function steps(asked: Asked, tools: Tools): Promise<boolean> {
   const { day, folder } = asked;
   const { say } = tools;
   const file = (name: string): string => join(folder, name);
   const planFile = file('plan.json');
 
-  // 1. The plan, the same however often this runs.
+  // 1. The plan, the same however often this runs. One without a reel is not kept: nothing is
+  // built on it, and a storm must not be missed for it.
   const dayFile = file('day.json');
+  const old = existsSync(dayFile) ? (readJson(dayFile) as Kept) : null;
+  if (old !== null && old.day !== day) {
+    throw new Error(`${folder} is the folder of ${old.day}: take another`);
+  }
   let kept: Kept;
-  if (existsSync(dayFile)) {
-    kept = readJson(dayFile) as Kept;
-    if (kept.day !== day) throw new Error(`${folder} is the folder of ${kept.day}: take another`);
-  } else {
+  if (old !== null && old.reels.length > 0) kept = old;
+  else {
     kept = { ...(await tools.plan(day)), songs: {} };
-    writeJson(dayFile, kept);
+    if (kept.reels.length > 0) writeJson(dayFile, kept);
   }
   for (const note of kept.notes) say(note);
   const reels = kept.reels.flatMap((reel) => {
@@ -137,21 +156,20 @@ export async function evening(asked: Asked, tools: Tools): Promise<boolean> {
     throw new Error(`there is no reel of ${newSong} on ${day}`);
   }
   const without = reels.map(({ area }) => area).filter((area) => kept.songs[area] === undefined);
-  const take = async (areas: readonly string[], not?: string): Promise<void> => {
+  /** New songs for `areas`, none of them one the day has already: kept only when that is so. */
+  const take = async (areas: readonly string[]): Promise<void> => {
     if (areas.length === 0) return;
-    kept = { ...kept, songs: { ...kept.songs, ...(await tools.songs(day, areas, not)) } };
+    const not = Object.values(kept.songs).map(({ clip }) => clip);
+    const given = await tools.songs(day, areas, not);
+    const clips = [...not, ...areas.map((area) => given[area]?.clip)];
+    if (new Set(clips).size < clips.length) {
+      throw new Error('there is no other song left: add one to social/zernio/songs.json');
+    }
+    kept = { ...kept, songs: { ...kept.songs, ...given } };
     writeJson(dayFile, kept);
   };
   await take(without);
-  if (newSong !== undefined && !without.includes(newSong)) {
-    const others = Object.entries(kept.songs).filter(([area]) => area !== newSong);
-    const old = kept.songs[newSong];
-    await take([newSong], old?.clip);
-    const now = kept.songs[newSong];
-    if (now?.clip === old?.clip || others.some(([, { clip }]) => clip === now?.clip)) {
-      throw new Error('there is no other song left: add one to social/zernio/songs.json');
-    }
-  }
+  if (newSong !== undefined && !without.includes(newSong)) await take([newSong]);
 
   // 3. The words, before the long work: a person or an agent writes them from the facts.
   const scriptOf = (area: string): string => file(`${area}.script.json`);
@@ -170,9 +188,10 @@ export async function evening(asked: Asked, tools: Tools): Promise<boolean> {
     );
     return false;
   }
-  const voiced = reels.filter(({ area }) => existsSync(scriptOf(area)));
+  const about = missing.map(({ area }) => `no reel of ${area} on Instagram: it has no script`);
+  const voiced: string[] = [];
   let mend = 0;
-  for (const { area } of voiced) {
+  for (const { area } of reels.filter((reel) => !missing.includes(reel))) {
     const all: string[] = [];
     let look: readonly string[] = [];
     try {
@@ -188,10 +207,16 @@ export async function evening(asked: Asked, tools: Tools): Promise<boolean> {
     }
     for (const line of all) say(`WRONG    ${area}: ${line}`);
     for (const line of look) say(`Look at  ${area}: ${line}`);
-    mend += all.length;
+    if (all.length === 0) voiced.push(area);
+    else if (asked.tiktokOnly === true) {
+      about.push(`no reel of ${area} on Instagram: its script is not right`);
+    } else mend += all.length;
   }
   if (mend > 0) {
-    say('STOPPED: mend the script, then run the same command again. Nothing was paid for.');
+    say(
+      'STOPPED: mend the script, then run the same command again. Nothing was paid for. With\n' +
+        '--tiktok-only it goes on without that reel on Instagram.',
+    );
     return false;
   }
 
@@ -202,7 +227,7 @@ export async function evening(asked: Asked, tools: Tools): Promise<boolean> {
     say(words);
   };
   const spoken = new Set<string>();
-  for (const { area } of voiced) {
+  for (const area of voiced) {
     try {
       const { wrong, look, lines, paid } = await tools.speak(scriptOf(area));
       say(`\n${area}: the voice is there, ${numberText(paid)} letters paid for now`);
@@ -211,8 +236,8 @@ export async function evening(asked: Asked, tools: Tools): Promise<boolean> {
       if (wrong.length === 0) spoken.add(area);
       else {
         leave(
-          `NO INSTAGRAM for ${area}: ${wrong.join('; ')}. Change the words of its script and run ` +
-            'the same command again',
+          `NO INSTAGRAM for ${area}: ${wrong.join('; ')}. Mend its script and run the same command ` +
+            'again',
         );
       }
     } catch (error) {
@@ -221,12 +246,12 @@ export async function evening(asked: Asked, tools: Tools): Promise<boolean> {
   }
 
   // 5. The videos, each looked at by the command that makes it.
-  const old = existsSync(planFile) ? (readJson(planFile) as OldPlan) : null;
+  const before = existsSync(planFile) ? (readJson(planFile) as OldPlan) : null;
   const tryOf = (area: string, platform: 'instagram' | 'tiktok'): Try => {
-    const again = old?.reels?.find((reel) => reel.area === area)?.[platform]?.again;
-    return again === undefined ? {} : { again };
+    const said: Try = before?.reels?.find((reel) => reel.area === area)?.[platform] ?? {};
+    const { again, gone } = said;
+    return { ...(again === undefined ? {} : { again }), ...(gone === undefined ? {} : { gone }) };
   };
-  const about = missing.map(({ area }) => `no reel of ${area} on Instagram: it has no script`);
   /** The file's name when it may go out, else null. */
   const make = async (
     { area, closed, late }: Planned,
@@ -265,8 +290,13 @@ export async function evening(asked: Asked, tools: Tools): Promise<boolean> {
     const instagram = spoken.has(area)
       ? await make(reel, 'Instagram', ['--script', scriptOf(area)])
       : null;
-    const { clip, name, artist, startMs, endMs } = song;
-    if (tiktok !== null) about.push(`  ${area}'s song: ${name} by ${artist}`);
+    const { clip, name, artist, startMs, endMs, look = [] } = song;
+    if (tiktok !== null) {
+      about.push(
+        `  ${area}'s song: ${name} by ${artist}`,
+        ...look.map((line) => `  Look at  ${line}`),
+      );
+    }
     ready.push({
       area,
       at,

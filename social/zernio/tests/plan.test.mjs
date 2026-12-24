@@ -37,6 +37,25 @@ test('the same area twice in a plan is refused, by any of its names', async () =
   assert.equal(problems.filter((x) => /Michigan twice/.test(x)).length, 2);
 });
 
+test('two reels of a day with one song are refused, and the way out is said', async () => {
+  const second = (p, reel, more = {}) => {
+    const tiktok = { ...reel.tiktok, song: { ...reel.tiktok.song, ...more } };
+    p.reels.push({ ...reel, area: 'indiana', instagram: undefined, tiktok });
+  };
+  await wrong(/Michigan and Indiana play the same song: .*--new-song indiana/, second);
+  const { problems } = await check((p, reel) => second(p, reel, { clip: '7483181394770675714' }));
+  assert.deepEqual(problems, []);
+});
+
+test('the post a person calls gone is named by its id', async () => {
+  const { posts } = await check((_, reel) => (reel.tiktok.gone = '6b2d58'));
+  assert.deepEqual(
+    posts.map(({ gone }) => gone),
+    [undefined, '6b2d58'],
+  );
+  await wrong(/"gone" must be the id/, (_, reel) => (reel.tiktok.gone = true));
+});
+
 test('what the planner writes for a person passes, a slip is pointed out', async () => {
   const { problems, notes } = await check((p, reel) => {
     Object.assign(p, { refused: [], states: [] });

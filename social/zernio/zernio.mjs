@@ -10,7 +10,7 @@
 //   npm run zernio -- result <postId>
 //   npm run zernio -- result <closing day> <area>
 //   npm run zernio -- songs <folder>
-//   npm run zernio -- next-songs <closing day> <area> [<area>] [--not <clip>] [--used <clip>,<clip>]
+//   npm run zernio -- next-songs <closing day> <area> [<area>] [--not <clip>]... [--used <clip>,<clip>]
 //
 //   npm run zernio -- accounts
 //   npm run zernio -- connect instagram
@@ -33,8 +33,8 @@ import { morningAfter, PLATFORMS, readPlan } from './plan.mjs';
 import { slotOf } from './post.mjs';
 import { explain, redact } from './say.mjs';
 import { schedule, upload } from './schedule.mjs';
-import { songs } from './songs.mjs';
-import { songsFor, tiktoks } from './used.mjs';
+import { onLists, songs } from './songs.mjs';
+import { songsFor, tiktoks, unnamed } from './used.mjs';
 import { cancel, list, report, result, resultAt } from './watch.mjs';
 
 const BACK = 'https://snowlightmap.com/';
@@ -104,8 +104,8 @@ const commands = {
       args: words,
       allowPositionals: true,
       options: {
-        // A song that is not to come now, whatever else.
-        not: { type: 'string' },
+        // Songs that are not to come now: the ones the day's other reels have, and one not wanted.
+        not: { type: 'string', multiple: true },
         // The clips that went out, the oldest first, instead of asking Zernio.
         used: { type: 'string' },
       },
@@ -119,10 +119,15 @@ const commands = {
         ? await tiktoks(zernio().v2)
         : values.used.split(',').map((clip) => ({ slot: null, dead: false, clip }));
     const list = JSON.parse(readFileSync(new URL('songs.json', import.meta.url), 'utf8'));
+    const onList = values.used === undefined ? onLists(zernio()) : undefined;
+    const chosen = await songsFor(list, held, { day, areas, not: values.not, onList });
+    const line = unnamed(held);
+    if (line !== null) {
+      const [first] = areas;
+      chosen[first] = { ...chosen[first], look: [...(chosen[first].look ?? []), line] };
+    }
     // The songs alone, for web/video/reels.ts reads them.
-    say(JSON.stringify(songsFor(list, held, { day, areas, not: values.not })));
-    const silent = held.filter(({ clip }) => clip === null).length;
-    if (silent > 0) console.error(`${silent} TikToks at Zernio name no song: look at them.`);
+    say(JSON.stringify(chosen));
   },
 
   async accounts() {

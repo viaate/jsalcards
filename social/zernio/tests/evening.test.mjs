@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { evening } from '../../../web/video/evening.ts';
 import { readPlan } from '../plan.mjs';
+import { songsFor } from '../used.mjs';
 import { seen } from './plans.mjs';
 
 const day = '2027-02-02';
@@ -58,4 +59,39 @@ test('the plan of an evening passes every check', async () => {
       ['tiktok', false, song.clip],
     ],
   );
+});
+
+test('another song for one reel is never the one the other reel has', async () => {
+  const own = await mkdtemp(join(tmpdir(), 'evening-'));
+  after(() => rm(own, { recursive: true }));
+  const songs = JSON.parse(await readFile(new URL('../songs.json', import.meta.url), 'utf8'));
+  const held = [{ slot: null, dead: false, clip: songs[0].clip }];
+  const end = { second: 10, closed: 240, late: 0 };
+  const caption = 'Schools closed.\n\nsnowlightmap.com\n\n#Michigan #Indiana #SnowDay';
+  const reel = { clock: 'America/New_York', caption, closed: 240, late: 0 };
+  const tools = {
+    say: () => {},
+    now: () => now,
+    plan: async () => ({
+      day,
+      notes: [],
+      reels: [
+        { ...reel, area: 'michigan', name: 'Michigan' },
+        { ...reel, area: 'indiana', name: 'Indiana' },
+      ],
+    }),
+    songs: (of, areas, not) => songsFor(songs, held, { day: of, areas, not }),
+    make: async () => ({ first: end, last: end, frames: [], lines: [], wrong: [] }),
+  };
+  const run = async (newSong) => {
+    await evening({ day, folder: own, tiktokOnly: true, newSong }, tools);
+    const { reels } = JSON.parse(await readFile(join(own, 'plan.json'), 'utf8'));
+    return reels.map(({ tiktok }) => tiktok.song.clip);
+  };
+  const [michigan, indiana] = await run();
+  const again = await run('michigan');
+  assert.equal(again[1], indiana);
+  assert.equal(new Set([michigan, indiana, again[0], songs[0].clip]).size, 4);
+  // What was given is kept.
+  assert.deepEqual(await run(), again);
 });

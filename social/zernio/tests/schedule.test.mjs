@@ -160,6 +160,49 @@ test('a post called failed that has a link on the platform counts as out', async
   assert.equal(api.posts.length, 2);
 });
 
+test('a reel deleted in the app can be sent again, once Zernio saw it or a person says so', async () => {
+  await go();
+  const out = (post) => {
+    post.status = 'published';
+    Object.assign(post.platforms[0], { status: 'published', platformPostId: '7' });
+  };
+  api.posts.forEach(out);
+  const other = (more) => (reel) => {
+    Object.assign(reel.tiktok, more);
+    reel.tiktok.song.clip = '7483181394770675714';
+  };
+  // Nobody says it is gone: it is out, and the line says how to go on.
+  assert.equal(await go(other({ again: 1 })), true);
+  assert.equal(api.posts.length, 2);
+  assert.match(text(), /post-2 is published. Not sent again.\n.*"gone": "post-2" and "again": 1/);
+  // Saying so without a new try sends nothing either, nor does another post's id.
+  assert.equal(await go(other({ gone: 'post-2' })), false);
+  assert.match(text(), /post-2 for it was deleted on the platform\n.*"again": 1/);
+  assert.equal(await go(other({ gone: 'post-1', again: 1 })), true);
+  assert.equal(api.posts.length, 2);
+  assert.equal(await go(other({ gone: 'post-2', again: 1 })), true);
+  assert.equal(api.posts.length, 3);
+  assert.equal(api.posts[2].platforms[0].platformOptions.musicSoundInfo.musicSoundId.at(-1), '4');
+  // The new one is there now, and is not made twice.
+  assert.equal(await go(other({ gone: 'post-2', again: 1 })), true);
+  assert.equal(api.posts.length, 3);
+  // Later Zernio sees for itself that a post was taken down.
+  out(api.posts[2]);
+  api.posts[1].platforms[0].removedFromPlatformAt = '2026-12-16T15:00:00Z';
+  api.posts[2].platforms[0].removedFromPlatformAt = '2026-12-16T15:00:00Z';
+  assert.equal(await go(other({ again: 1 })), false);
+  assert.match(text(), /"again": 2/);
+  assert.equal(await go(other({ again: 2 })), true);
+  assert.equal(api.posts.length, 4);
+});
+
+test('a post that still waits is never called gone', async () => {
+  await go();
+  assert.equal(await go((reel) => Object.assign(reel.tiktok, { gone: 'post-2', again: 1 })), false);
+  assert.match(text(), /is gone, but it is scheduled\. .*cancel post-2/);
+  assert.equal(api.posts.length, 2);
+});
+
 test('any other account stops the whole plan before the first post', async () => {
   for (const broken of [
     { username: 'someone' },

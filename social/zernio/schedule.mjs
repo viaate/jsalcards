@@ -9,14 +9,17 @@ import { basename } from 'node:path';
 import { accountFor, NAME, ours } from './accounts.mjs';
 import { bodyOf, keyOf } from './post.mjs';
 import { explain, when } from './say.mjs';
-import { postsAt } from './slots.mjs';
+import { isOut, postsAt } from './slots.mjs';
 
 /** The upload address works for an hour; the file is small, so ten minutes is plenty. */
 const PUT_MS = 10 * 60_000;
 const TRIES = 3;
 
-const reason = (post) =>
-  post.platforms.map((leg) => leg.error?.message).find(Boolean) ?? 'no reason given';
+/** Why a post is no more. */
+const ended = (post) =>
+  isOut(post)
+    ? 'was deleted on the platform'
+    : `failed: ${post.platforms.map((leg) => leg.error?.message).find(Boolean) ?? 'no reason given'}`;
 
 /** Puts bytes at Zernio's upload address. */
 export async function put(url, bytes, contentType) {
@@ -53,17 +56,28 @@ export async function upload(v2, file, contentType, send = put) {
 
 /** Why the slot takes no post now, or null when it is free. */
 async function taken(v2, post) {
-  const { live, dead } = await postsAt(v2, post.slot);
-  if (live.length > 0) {
+  const { live, dead } = await postsAt(v2, post.slot, post.gone);
+  const [there] = live;
+  if (there !== undefined) {
+    // A person says it is deleted, and it was never out: it may still go out.
+    if (there.id === post.gone) {
+      return {
+        ok: false,
+        text: `the plan says post ${there.id} is gone, but it is ${there.status}. Not sent again. One that is not out yet is stopped with: cancel ${there.id}`,
+      };
+    }
+    const how = isOut(there)
+      ? `\n  Deleted it in the app to send another? Put "gone": "${there.id}" and "again": ${dead.length + 1} beside its "file" in the plan, and run this again.`
+      : '';
     return {
       ok: true,
-      text: `already there: post ${live[0].id} is ${live[0].status}. Not sent again.`,
+      text: `already there: post ${there.id} is ${there.status}. Not sent again.${how}`,
     };
   }
   if (dead.length > post.again) {
     return {
       ok: false,
-      text: `post ${dead[0].id} for it failed: ${reason(dead[0])}\n  Mend that, put "again": ${dead.length} beside its "file" in the plan, and run this again.`,
+      text: `post ${dead[0].id} for it ${ended(dead[0])}\n  Mend that, put "again": ${dead.length} beside its "file" in the plan, and run this again.`,
     };
   }
   return null;
@@ -107,7 +121,7 @@ async function read(v2, post, made) {
     wrong.push(`its time is ${when(made.scheduledFor)}, not ${when(post.at)}`);
   if (made.externalId !== post.slot)
     wrong.push('it lost its name, so a second run would not find it');
-  const { live } = await postsAt(v2, post.slot);
+  const { live } = await postsAt(v2, post.slot, post.gone);
   const twins = live.filter((p) => p.id !== made.id).map((p) => p.id);
   if (twins.length > 0) wrong.push(`the same reel is there twice (${twins.join(', ')})`);
   const warnings = (made.warnings ?? []).map((w) => `\n  Zernio warns: ${w}`).join('');
