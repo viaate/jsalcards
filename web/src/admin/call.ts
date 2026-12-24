@@ -9,10 +9,11 @@ export type AdminCall = <T>(method: string, path: string, body?: unknown) => Pro
 /** Calls with the session; a 401 signs the page out (the view then closes). */
 export function adminCall(store: AccountStore): AdminCall {
   return async <T>(method: string, path: string, body?: unknown): Promise<T> => {
+    const sent = store.token();
     try {
-      return await store.api.call<T>(method, path, body, store.token());
+      return await store.api.call<T>(method, path, body, sent);
     } catch (error) {
-      if (error instanceof ApiError && error.status === 401) store.signedOut();
+      if (error instanceof ApiError && error.status === 401) store.signedOut(sent);
       throw error;
     }
   };

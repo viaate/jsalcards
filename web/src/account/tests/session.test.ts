@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError, type Api } from '../api';
 import { loginSalt } from '../key';
 import { TOKEN_KEY, createAccountStore, type User } from '../session';
+import { adminCall } from '../../admin/call';
+import { createTripsClient } from '../../modes/flights/trips';
 
 const TOKEN = 'a'.repeat(43);
 const NEW_TOKEN = 'b'.repeat(43);
@@ -230,6 +232,53 @@ describe('the account store', () => {
     await store.login('sam@example.com', 'pw');
     await expect(store.setSchools([])).rejects.toBeInstanceOf(ApiError);
     expect(store.state.user).toBeNull();
+  });
+});
+
+describe('two tabs in one browser', () => {
+  /** A tab whose session has ended, after another tab stored a newer one. */
+  const staleTab = async () => {
+    localStorage.setItem(TOKEN_KEY, TOKEN);
+    let live = TOKEN;
+    const api = fakeApi((c) => {
+      if (c.path === '/v1/health') return { ok: true };
+      if (c.token !== live) throw new ApiError('signed_out', 401);
+      return { user: user() };
+    });
+    const store = createAccountStore(api, opts());
+    await store.start();
+    expect(store.state.user?.name).toBe('Sam Rivera');
+    live = NEW_TOKEN;
+    localStorage.setItem(TOKEN_KEY, NEW_TOKEN);
+    return store;
+  };
+
+  it('signs out only the tab whose session was refused, never the newer one', async () => {
+    const store = await staleTab();
+    await expect(store.setSchools([])).rejects.toMatchObject({ status: 401 });
+    expect(store.state.user).toBeNull();
+    expect(store.token()).toBeNull();
+    expect(localStorage.getItem(TOKEN_KEY)).toBe(NEW_TOKEN);
+  });
+
+  it('does the same for a refused trips or admin call', async () => {
+    const trips = await staleTab();
+    await expect(createTripsClient(trips).list()).rejects.toMatchObject({ status: 401 });
+    expect(trips.state.user).toBeNull();
+    expect(localStorage.getItem(TOKEN_KEY)).toBe(NEW_TOKEN);
+
+    const admin = await staleTab();
+    await expect(adminCall(admin)('GET', '/v1/admin/summary')).rejects.toMatchObject({
+      status: 401,
+    });
+    expect(admin.state.user).toBeNull();
+    expect(localStorage.getItem(TOKEN_KEY)).toBe(NEW_TOKEN);
+  });
+
+  it('forgets every session on this browser when a person logs out', async () => {
+    const store = await staleTab();
+    await store.logout();
+    expect(localStorage.getItem(TOKEN_KEY)).toBeNull();
   });
 });
 

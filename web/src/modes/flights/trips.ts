@@ -99,10 +99,11 @@ export function localDay(at: number | undefined): string | null {
 export function createTripsClient(store: AccountStore): TripsClient {
   const api: Api = store.api;
   const call = async <T>(method: string, path: string, body?: unknown): Promise<T> => {
+    const sent = store.token();
     try {
-      return await api.call<T>(method, path, body, store.token());
+      return await api.call<T>(method, path, body, sent);
     } catch (error) {
-      if (error instanceof ApiError && error.status === 401) store.signedOut();
+      if (error instanceof ApiError && error.status === 401) store.signedOut(sent);
       throw error;
     }
   };

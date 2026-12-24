@@ -94,8 +94,8 @@ export interface AccountStore {
   setSchools(schools: readonly SavedSchool[]): Promise<void>;
   /** Hears each school the account saves (not ones it had), after it is saved. */
   onSchoolAdded(listener: (school: SavedSchool) => void): () => void;
-  /** A call came back signed out: the session is gone. */
-  signedOut(): void;
+  /** A call sent with this session came back signed out: it is gone. */
+  signedOut(refused: string | null): void;
 }
 
 interface Storage_ {
@@ -182,12 +182,23 @@ export function createAccountStore(api: Api, options: AccountOptions = {}): Acco
     set({ user: null });
   };
 
+  /**
+   * The API refused this page's session: the page signs out. A newer session that another tab
+   * has stored since stays stored; only a person's own log out forgets that one too.
+   */
+  const ended = (refused: string | null): void => {
+    if (readToken() === refused) writeToken(null);
+    token = null;
+    set({ user: null });
+  };
+
   /** A call with the session; a 401 signs the page out. */
   const authed = async <T>(method: string, path: string, body?: unknown): Promise<T> => {
+    const sent = token;
     try {
-      return await api.call<T>(method, path, body, token);
+      return await api.call<T>(method, path, body, sent);
     } catch (error) {
-      if (error instanceof ApiError && error.status === 401) clear();
+      if (error instanceof ApiError && error.status === 401) ended(sent);
       throw error;
     }
   };
@@ -265,7 +276,7 @@ export function createAccountStore(api: Api, options: AccountOptions = {}): Acco
         const { user } = await api.call<{ user: User }>('GET', '/v1/me', undefined, token);
         set({ available: true, ready: true, user });
       } catch (error) {
-        if (error instanceof ApiError && error.status === 401) clear();
+        if (error instanceof ApiError && error.status === 401) ended(token);
         set({ available: true, ready: true });
       }
     },
@@ -387,7 +398,7 @@ export function createAccountStore(api: Api, options: AccountOptions = {}): Acco
       added.add(listener);
       return () => added.delete(listener);
     },
-    signedOut: clear,
+    signedOut: ended,
   };
   return store;
 }
