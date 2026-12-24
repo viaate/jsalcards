@@ -4991,6 +4991,22 @@ kept between passes: in 454,560 readings of a zone's day the class changed for o
 day. Eleven zones were moved later this way that week, and it is the one whose new start no longer
 counts for the day. The memory's events were the same at all 580 passes.
 
+### An alert put back in force (Dec 24, 2026)
+
+An advisory is upgraded to a warning; later the warning is called off and the same advisory comes
+back. The active feed keeps the message of the upgrade until the advisory's first end, beside the
+newer one. While the advisory was in the feed it counted. Once it ran out, or a message that it
+soon would took its place, each pass took it back by that old upgrade, and the day fell to the
+chance of one with no alert (57% to 1% in the test district), for half an hour or for the rest of
+the morning.
+
+Now a take-back drops only what was sent by then (`alerts_live.Memory.withdraw`), as the history
+rebuild and the product log, which replay the messages in the order sent, already read it. The
+advisory still counts once it has run out in the night, and the words say it is over. This is no
+choice between two readings either, so no test was registered: the rule for alerts that end ("The
+alert is over" above) is as it was, and a take-back sent after the alert's last message drops it
+as before.
+
 ### An alert that starts too late (`why.alert_from`, Dec 24, 2026)
 
 **What runs.** A winter alert counts for a school day when it starts before 9 AM on it. One that

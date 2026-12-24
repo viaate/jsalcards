@@ -26,7 +26,9 @@ the memory is rebuilt (below). Until then the event is kept as one that left the
 it still counts for says it is over (``why.alert_over``,
 :func:`snowlight.predict.serve.alerts_over`). A registered test of Dec 22, 2026 changed none of
 this; no change here goes without one (docs/predict.md, "The alert is over"). That is about alerts
-that end. One moved to a later start before it began is below.
+that end. One moved to a later start before it began is below. An event the NWS puts back in
+force later is not taken back by the older upgrade, which the feed may hold for hours beside it
+(:meth:`Memory.withdraw`).
 
 When the memory has a gap (a lost or stale state), the pass rebuilds it from the NWS alert
 history (``api.weather.gov/alerts?start=...``): every product issued since, in order, as the
@@ -354,9 +356,13 @@ class Memory:
 
     def withdraw(self, taken: Iterable[Withdrawal]) -> None:
         """Drop the zones a cancel or upgrade took back from every remembered entry of its
-        event (an entry left with no zone is dropped)."""
-        for key, zones, _sent in taken:
+        event (an entry left with no zone is dropped). A take-back sent before an entry's own
+        message says nothing of it: the feed holds an upgrade until the event's first end, also
+        once the event is back in force."""
+        for key, zones, sent in taken:
             for entry in [item for item in self.seen if item[0] == key]:
+                if self.seen[entry].event.event.issued > sent:
+                    continue
                 remembered = self.seen.pop(entry)
                 left = entry[1] - zones
                 if left:
