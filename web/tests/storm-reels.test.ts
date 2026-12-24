@@ -391,6 +391,15 @@ describe('the cities a reel names', () => {
     ]);
   });
 
+  it('leave out a city that was open under the name its addresses give it too', () => {
+    const around = rows(40, -91.9, 36.7, null);
+    // Too few of the city's own schools closed, though more than enough for a town.
+    const own = (town: string): Row[] => [...around, ...rows(12, -90, 38.6, town, 1000)];
+    expect(of(own('ST LOUIS'), rows(300, -90, 38.6, 'ST LOUIS'))).toEqual([]);
+    expect(of(own('SAINT LOUIS'), rows(300, -90, 38.6, 'A'))).toEqual([]);
+    expect(of(own('LADUE'), rows(300, -90, 38.6, 'A'))).toEqual(['#LadueMO']);
+  });
+
   it('take a town of the addresses when the map names none, but no small one', () => {
     const far = (count: number, students: number): string[] =>
       of(rows(count, -91.9, 36.7, 'WEST PLAINS', students));

@@ -158,10 +158,17 @@ export function townsOf(
     if (there > 0 && there >= CLOSED_THERE * closeTo(city, all)) named.push(city);
   }
 
+  // A city of the map that is not named above was open, or is told by the one beside it: the
+  // addresses do not bring it back.
+  const mapped = new Set(
+    cities.filter((city) => city.state === state).map(({ name }) => townName(name)),
+  );
   const towns = new Map<string, Group>();
   rows.forEach((row) => {
+    if (row.town === null) return;
+    const town = townName(row.town);
     const told = named.some(({ lon, lat }) => metresBetween(row.lon, row.lat, lon, lat) <= NEAR);
-    if (!told && row.town !== null) add(towns, townName(row.town), row);
+    if (!told && !mapped.has(town)) add(towns, town, row);
   });
   const found: Named[] = named.map(({ name }) => ({ name, state, onMap: true }));
   for (const [name, group] of bySize(towns)) {
