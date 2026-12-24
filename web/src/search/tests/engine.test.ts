@@ -532,6 +532,53 @@ describe('a name and the town after it', () => {
   });
 });
 
+describe('a joining word before the town', () => {
+  // SYNTHETIC: a school whose town is not among the index's places, one in the
+  // fourth town of its name, and two whose own names have a joining word.
+  const school = (id: string, name: string, sub: string, lat: number, lon: number) =>
+    ({ kind: 'school', id, name, sub, state: sub.slice(-2), lat, lon, weight: 0 }) as const;
+  const city = (id: string, name: string, state: string, w: number, lat: number, lon: number) =>
+    ({ kind: 'city', id, name, sub: state, state, lat, lon, weight: w }) as const;
+  const records: SearchRecord[] = [
+    school('SYNJ1', 'WRENWOOD HIGH SCHOOL', 'Brooklyn, NY', 40.63, -73.96),
+    school('SYNJ2', 'Merrivale School', 'Acton, MA', 42.48, -71.45),
+    school('SYNJ3', 'School in the Pines', 'Brooklyn, NY', 40.63, -73.97),
+    school('SYNJ4', 'Lake Primary', 'Hollow, IL', 41.2, -89.2),
+    city('SYNA1', 'Acton', 'CA', 7000, 34.48, -118.18),
+    city('SYNA2', 'Acton', 'IN', 6000, 39.65, -85.97),
+    city('SYNA3', 'Acton', 'ME', 5000, 43.53, -70.91),
+    city('SYNA4', 'Acton', 'MA', 4000, 42.48, -71.45),
+    city('SYNL1', 'Lake in the Hollow', 'IL', 28_000, 42.19, -88.35),
+  ];
+  const engine = new SearchEngine(loadIndex(encodeIndex(records).bytes));
+
+  it.each([
+    ['wrenwood high school', 'brooklyn', 'SYNJ1'],
+    ['wrenwood', 'brooklyn ny', 'SYNJ1'],
+    ['merrivale school', 'acton', 'SYNJ2'],
+    ['school in the pines', 'brooklyn', 'SYNJ3'],
+  ])('never finds less for "%s" in "%s" than without the word', (name, town, id) => {
+    const plain = engine.search(`${name} ${town}`);
+    expect(plain.schools[0]?.id).toBe(id);
+    for (const word of ['in', 'near', 'at', 'In']) {
+      const q = `${name} ${word} ${town}`;
+      expect(engine.search(q)).toEqual({ ...plain, query: q });
+    }
+  });
+
+  it('leaves a query that finds a place, or a name with the word, as it is', () => {
+    const lake = engine.search('lake in the hollow');
+    expect(lake.schools).toEqual([]);
+    expect(lake.cities.map((h) => h.id)).toEqual(['SYNL1']);
+    // Not the whole of a place's name: its place still comes first.
+    const typo = engine.search('lake in the holow');
+    expect(typo.cities.map((h) => h.id)).toEqual(['SYNL1']);
+    expect(typo.order[0]).toBe('cities');
+    expect(engine.search('school in the pines').schools.map((h) => h.id)).toEqual(['SYNJ3']);
+    expect(total(engine.search('nowhere in brooklyn'))).toBe(0);
+  });
+});
+
 describe('a name, the town after it and its state, or a ZIP code', () => {
   // SYNTHETIC: one parish school in a Kansas suburb, the two Kansas Citys (the
   // Missouri one heavier), a far namesake, and the suburb's ZIP code; two

@@ -349,8 +349,42 @@ export class SearchEngine {
    * TOWN_KM of the town whose names have the other words, the town listed first
    * among the places the query found. A school in a suburb is found by the city
    * people name it by, and a town typed in full ("old mystic") stays that town.
+   *
+   * One that still finds no school is read again with a word less (looser), and
+   * the schools that finds are added to the places the query found as typed.
    */
   search(raw: string, limit = DEFAULT_LIMIT, near?: NearView): SearchResults {
+    let first: SearchResults | null = null;
+    for (const text of [raw, ...this.looser(raw)]) {
+      const results = this.searchText(text, limit, near);
+      if (first === null) {
+        first = results;
+        if (results.schools.length > 0 || parseQuery(raw).numeric || this.namesPlace(raw)) break;
+      } else if (results.schools.length > 0) {
+        const placed = first.cities.length + first.zips.length > 0;
+        return { ...(placed ? { ...first, schools: results.schools } : results), query: raw };
+      }
+    }
+    return first ?? this.searchOnce(raw, limit, near);
+  }
+
+  /**
+   * The query without the last word that joins a name to its town: the
+   * town may be one the index has no place for ("midwood high school in
+   * brooklyn"), or not among the largest of its name, though the school has it.
+   */
+  private looser(raw: string): string[] {
+    const spans: number[][] = [];
+    const tokens = tokenize(raw, spans);
+    const at = tokens.findLastIndex(
+      (token, i) => i > 0 && i < tokens.length - 1 && TOWN_JOINERS.has(token),
+    );
+    const span = spans[at];
+    return span === undefined ? [] : [raw.slice(0, span[0]) + raw.slice(span.at(-1))];
+  }
+
+  /** One text's results, read as a name and the town it ends with when it finds nothing else. */
+  private searchText(raw: string, limit: number, near?: NearView): SearchResults {
     // One call site for every reading keeps the copy lint's walk of this file short.
     const readings: TownReading[] = [{ query: raw, view: near }];
     let first: SearchResults | null = null;
