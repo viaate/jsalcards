@@ -31,8 +31,13 @@ const STANDS_MS = 15_000;
 const ANSWER_WAIT_MS = 3000;
 /** And in all, for a page whose code does not come. */
 const ANSWER_LIMIT_MS = 12_000;
-/** How long everything else waits for the near map after the answer. */
+/** How long everything else waits for the near map after the answer and the map's code. */
 const NEAR_LIMIT_MS = 12_000;
+/**
+ * And how long after the answer for that code: on a very slow line it takes longer than the near
+ * map's own wait, and what would come beside it would keep it back for minutes.
+ */
+const CODE_LIMIT_MS = 30_000;
 
 /** Where the live files are, and where a visit notes that it reads them elsewhere (data/live-roots.ts). */
 const LIVE_ROOT = import.meta.env.VITE_SNOWLIGHT_LIVE_ROOT;
@@ -155,7 +160,8 @@ export function start(styles: readonly string[], districtStyles: readonly string
   };
 
   const answer = gate(ANSWER_LIMIT_MS);
-  const near = gate(ANSWER_LIMIT_MS + NEAR_LIMIT_MS);
+  const mapCode = gate(ANSWER_LIMIT_MS + CODE_LIMIT_MS);
+  const near = gate(ANSWER_LIMIT_MS + CODE_LIMIT_MS + NEAR_LIMIT_MS);
   const coded = gate(ANSWER_LIMIT_MS);
   let aimAt: Opening['aimAt'] = () => undefined;
   const aim = new Promise<Aim | null>((resolve) => {
@@ -164,7 +170,10 @@ export function start(styles: readonly string[], districtStyles: readonly string
   void answer.settled.then(() => {
     // The place not known by now: the map starts on the country, and goes there from it.
     aimAt(null);
-    setTimeout(near.open, NEAR_LIMIT_MS);
+    setTimeout(mapCode.open, CODE_LIMIT_MS);
+    void mapCode.settled.then(() => {
+      setTimeout(near.open, NEAR_LIMIT_MS);
+    });
   });
   const live = (path: string): string | null =>
     LIVE_ROOT === undefined || LIVE_ROOT === ''
@@ -228,7 +237,9 @@ export function start(styles: readonly string[], districtStyles: readonly string
     const came = (): void => {
       left -= 1;
       if (left <= 1) coded.open();
+      if (left <= 0) mapCode.open();
     };
+    if (left === 0) mapCode.open();
     for (const url of MAP_CODE) void fetchCode(url, { priority: 'low' }, came);
     ask(TILE_JSON, { priority: 'low' });
     setTimeout(answer.open, ANSWER_WAIT_MS);

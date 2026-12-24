@@ -9,6 +9,10 @@ const none = (): null => null;
 const TILE_JSON = 'https://tiles.openfreemap.org/planet';
 const STYLES = [['/assets/school.css'], ['/assets/district.css']] as const;
 
+vi.mock('virtual:snowlight/files/open-map', () => ({
+  default: ['/assets/map.js', '/assets/last.js'],
+}));
+
 describe('the link an address holds', () => {
   it('is its school, else its district, else the school pinned on the device', () => {
     const pinned = (): string => 'ZZ000001';
@@ -150,6 +154,37 @@ describe('the opening', () => {
     // And the map is made over the country where the place is not known by then.
     await expect(opening.aim).resolves.toBeNull();
     await vi.advanceTimersByTimeAsync(12_000);
+    expect(near.done).toBe(true);
+  });
+
+  it('counts the 12 s from the map’s code, so a very slow line brings that before the rest', async () => {
+    const waiting: (() => void)[] = [];
+    vi.stubGlobal('fetch', (url: string) =>
+      url.includes('/assets/school.css')
+        ? Promise.resolve(new Response(''))
+        : new Promise<Response>((resolve) => {
+            waiting.push(() => {
+              resolve(new Response(''));
+            });
+          }),
+    );
+    const opening = open('/?school=201164001574');
+    const near = settledOf(opening.near);
+    await vi.advanceTimersByTimeAsync(0);
+    opening.answer();
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(near.done).toBe(false);
+    for (const answer of waiting) answer();
+    await vi.advanceTimersByTimeAsync(11_900);
+    expect(near.done).toBe(false);
+    await vi.advanceTimersByTimeAsync(200);
+    expect(near.done).toBe(true);
+  });
+
+  it('brings the rest in the end where the map’s code never comes', async () => {
+    vi.stubGlobal('fetch', () => new Promise<Response>(() => undefined));
+    const near = settledOf(open('/?school=201164001574').near);
+    await vi.advanceTimersByTimeAsync(54_100);
     expect(near.done).toBe(true);
   });
 
