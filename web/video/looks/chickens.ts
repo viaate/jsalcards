@@ -179,10 +179,10 @@ export function chickens(set: Stand): Play {
     [62, 176, 192, 1.35, { look: 0.3 }],
   ];
   const posed = POSED.map(([right, down]) => from(hub, ...along(shown, right, down)));
-  const crowd = scatter(ALL - posed.length, from(hub, ...along(shown, 0, 60)), 330, 46, () => true, posed, 11);
+  const crowd = scatter(ALL - posed.length, from(hub, ...along(shown, 0, 60)), 330, 46, (at) => !set.within(at) || chance(Math.round(at[0] * 1e9) % 9973, 12) < 0.22, posed, 11);
   const cover: Bird[] = [...posed, ...crowd].map((at, i) => ({
     at,
-    size: GIANT * (POSED[i]?.[3] ?? between(i, 51, 0.86, 1.04)),
+    size: GIANT * (POSED[i]?.[3] ?? between(i, 51, 0.74, 0.94)),
     way: (POSED[i] === undefined ? between(i, 52, 0, 360) : POSED[i][2] + shown) * deg,
     up: onRoof(at) ? set.roof(at) : 0,
     pose: POSED[i]?.[4] ?? {},
@@ -827,7 +827,7 @@ export function chickens(set: Stand): Play {
           ];
         }
         // She turns into her way as she starts.
-        const facing = way + wrap(go.way - way) * smooth(go.gone / 9);
+        const facing = way + wrap(go.way - way) * smooth(go.gone / 22);
         const stride = go.gone / (size * 0.62) + chance(i, 57) * 6.3;
         return [
           {
@@ -838,15 +838,20 @@ export function chickens(set: Stand): Play {
             pose: {
               run: go.speed,
               step: stride * Math.PI,
-              hop: 0.05 * go.speed * Math.abs(Math.sin(stride * Math.PI)),
-              light: go.past > 0 ? 1 - smooth(go.past / 24) : 1,
+              hop: 0.085 * go.speed * Math.abs(Math.sin(stride * Math.PI)),
+              light: 1,
             },
           },
         ];
       });
       if (doorOn > 0) {
         drawDoor(frame, doorOn, () => {
-          flock(frame, birds.filter(({ past }) => past > 0));
+          // They run into the light, and are gone in it.
+          for (const bird of birds.filter(({ past }) => past > 0).sort((a, b) => b.past - a.past)) {
+            ink.globalAlpha = 1 - smooth(bird.past / 23);
+            flock(frame, [bird]);
+          }
+          ink.globalAlpha = 1;
         });
       }
       const lampSeen = near * room_ * (1 - smooth((t - more - 0.1) / 0.6));
@@ -869,11 +874,16 @@ export function chickens(set: Stand): Play {
           const lids = smooth(age / 0.12) * shut * dark;
           const pose: Hen = { x, y, size: LARGE * scale, turn: way - bearing, look: toUs(way, bearing) * 0.9 };
           for (const eye of eyesOf(room, pose)) {
-            const r = eye.r * 1.5;
+            const r = eye.r * 2.1;
             ink.fillStyle = `rgb(255 214 140 / ${(eye.open * Math.min(1, lids * 1.4)).toFixed(3)})`;
             ink.beginPath();
             ink.ellipse(eye.x, eye.y, r, r * Math.max(0.05, lids), 0, 0, 7);
             ink.fill();
+            const halo = ink.createRadialGradient(eye.x, eye.y, 0, eye.x, eye.y, r * 4);
+            halo.addColorStop(0, `rgb(255 170 80 / ${(0.45 * eye.open * lids).toFixed(3)})`);
+            halo.addColorStop(1, 'rgb(255 170 80 / 0)');
+            ink.fillStyle = halo;
+            ink.fillRect(eye.x - r * 4, eye.y - r * 4, r * 8, r * 8);
           }
         });
       }

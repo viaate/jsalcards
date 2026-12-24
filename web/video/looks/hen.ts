@@ -297,7 +297,7 @@ function hoops({ peck = 0, look = 0, tilt = 0, run = 0, step = 0, sit = 0, hop =
     const neck = smooth((s - 6.6) / 3.6);
     const head = smooth((s - 10.4) / 2.6);
     // Pecking the neck goes down and out, and the beak a little less; running it stretches out.
-    return peck * (1.62 * neck - 0.72 * head) + run * (0.42 * neck - 0.5 * head) - sit * 0.05 * neck;
+    return peck * (1.62 * neck - 0.72 * head) + run * (0.62 * neck - 0.7 * head) - sit * 0.05 * neck;
   };
   const round = (s: number): number => look * smooth((s - 7.6) / 4.4);
   const roll = (s: number): number => tilt * 0.55 * smooth((s - 10) / 3);
