@@ -74,6 +74,7 @@ def test_g9_breaker_limits() -> None:
         ("Closed Monday, 15th & 16th", "SYNTHETIC", False, "weekday_numbers"),
         ("Closed Monday 1/15", "SYNTHETIC", False, None),
         ("Closed - Winter Recess", "SYNTHETIC", False, "planned"),
+        ("Closed for the Recess", "SYNTHETIC", False, "planned"),
         ("Closed after recess", "SYNTHETIC", False, None),
     ],
 )

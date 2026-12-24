@@ -238,8 +238,10 @@ NON_WEATHER_WORDS: Final = re.compile(
     r"\b(?:in[\s-]?service|teacher\s+work\s*days?|professional\s+development|pd\s+days?|"
     r"staff\s+development|records?\s+days?|conferences?|planning|teacher\s+days?|"
     r"staff\s+days?|work\s*days?|grading\s+days?|breaks?|make[\s-]?up\s+days?|holidays?|"
-    r"vacation|(?:winter|spring|fall|thanksgiving|christmas|holiday|mid[\s-]?winter|february)"
-    r"\s+recess|recess\s+days?|semester(?!\s+exams?\b)|end\s+of\s+(?:the\s+)?(?:quarter|term)|"
+    r"vacation|(?:winter|spring|summer|fall|thanksgiving|christmas|holiday|mid[\s-]?winter|"
+    r"february|presidents?['\u2019]?s?['\u2019]?(?:\s+(?:day|week))?|(?<!after\s)school)\s+recess|"
+    r"(?:closed|no\s+school)(?:\s+for(?:\s+(?:the|a))?|\s*[-\u2013\u2014:(,])?\s*recess|"
+    r"recess\s+(?:days?|week)|semester(?!\s+exams?\b)|end\s+of\s+(?:the\s+)?(?:quarter|term)|"
     r"teachers?'?\s+institute|institute\s+days?|inaugurat\w*|fair\s+days?|minimum\s+days?|"
     r"early\s+release\s+(?:schedule|days?)|(?:previously\s+)?scheduled|"
     r"regular(?:ly)?\s+(?:scheduled|schedule|early|weekly)|"
@@ -252,11 +254,12 @@ NON_WEATHER_WORDS: Final = re.compile(
     r"^\W*test(?:ing)?\b)\b",
     re.IGNORECASE,
 )
-"""Words for a planned non-weather day off ("Winter recess"; "after recess" is a time of day) or
-a school's own schedule (an early release it holds every week, a day it scheduled, an exam day,
-a day off), or a list's test row ("TEST - Closed", "Testing status - Disregard"). Exams put off
-for the weather ("Final exams postponed") and a message that replaces an earlier one ("disregard
-previous message") are weather. A stop-gap until the reader names them as causes."""
+"""Words for a planned non-weather day off ("Winter recess", "Closed for the recess"; "after
+recess" is a time of day) or a school's own schedule (an early release it holds every week, a day
+it scheduled, an exam day, a day off), or a list's test row ("TEST - Closed", "Testing status -
+Disregard"). Exams put off for the weather ("Final exams postponed") and a message that replaces an
+earlier one ("disregard previous message") are weather. A stop-gap until the reader names them as
+causes."""
 LEARNING_WORDS: Final = re.compile(
     r"\b(?:e[\s-]?learning|elearning|nti|ami|virtual|remote|remotely|online|synchronous|"
     r"asynchronous|distance\s+learning|flexible\s+instruction|digital\s+learning|"

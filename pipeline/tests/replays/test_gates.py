@@ -238,6 +238,16 @@ def test_every_note_literal_is_allowed_or_dropped(note: str) -> None:
         "Closed - Mid-Winter Recess",
         "Closed - February Recess",
         "Closed - Recess Day",
+        "Closed - Presidents' Week Recess",
+        "Closed - Presidents\u2019 Week Recess",
+        "Closed - Presidents Recess",
+        "Closed - School Recess",
+        "Closed - Summer Recess",
+        "Closed for Recess",
+        "Closed for the Recess",
+        "Closed - Recess",
+        "Closed (recess)",
+        "No school - recess week",
         "Closed for the holiday",
         "Closed. Optional teacher workday",
         "Closed - grading day",
@@ -262,7 +272,15 @@ def test_non_weather_words(text: str) -> None:
 
 
 @pytest.mark.parametrize(
-    "text", ["Closed after recess", "Closed. No outdoor recess", "Closed before the first recess"]
+    "text",
+    [
+        "Closed after recess",
+        "Closed. No outdoor recess",
+        "Closed before the first recess",
+        "Closed. No recess",
+        "2 hour delay, no morning recess",
+        "Closed, after school recess club cancelled",
+    ],
 )
 def test_recess_as_a_time_of_the_school_day_is_no_planned_day(text: str) -> None:
     assert not NON_WEATHER_WORDS.search(text)
