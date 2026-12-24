@@ -1,7 +1,8 @@
 # Posts on the X account @SnowlightMap (docs/social.md): at most one post a run.
 #
 # Closings posts only, for now: QUEUE_POSTS and HAIKU_POSTS in social/facts.md say off, so a
-# push or scheduled run posts nothing and only a storm run can post. The one daily run left
+# push or scheduled run posts nothing and only a storm run can post (and a chance run, once
+# CHANCE_POSTS says on). The one daily run left
 # (17:37 UTC, outside every storm window) keeps the X token's chain alive. What follows on
 # the queue and Haiku is how they work once switched on again.
 #
@@ -43,7 +44,7 @@
 # secrets. Only the post step gets them, and nothing a fork or a pull request can start runs
 # this workflow: it has no pull_request or pull_request_target trigger, and its
 # workflow_dispatch (people with write access, and the storm watch in live-read.yml) posts a
-# storm report or one queued post, never a Haiku post.
+# storm report, a chance post or one queued post, never a Haiku post.
 # Both jobs check the branch before anything else. Every token the run derives is masked,
 # every line the post step prints is one plain line no outside text can make a workflow
 # command, nothing is written to a file, artifact, cache or summary, and the log-check job
@@ -58,12 +59,19 @@
 # web/index.html holds the site's lock the watch starts nothing, a --storm render tells no
 # story and a storm run posts nothing. STORM_POSTS in social/facts.md switches them alone.
 #
+# Chance posts (docs/social.md "Chance posts"): from 4 to 6:30 PM on a lower-48 clock the same
+# watch dispatches kind=chance when some district stands at a 50% chance or more of no school
+# tomorrow, only while CHANCE_POSTS in social/facts.md says on. Its render (--chance) takes up to
+# three areas' pictures and cards, or none; its post step posts the first one nothing holds
+# back, or nothing (at most 2 for one school day). A run started by hand while the switch is
+# off makes the cards and posts nothing (a dry run).
+#
 # To stop it: disable this workflow (Actions > social-post > Disable workflow), or delete it,
 # or remove the X secrets from the x-posting environment.
 name: social-post
 # A storm watch's own dispatches are named apart, so its on-time queue start (storm-start.sh)
-# counts only the runs that may post the queue.
-run-name: ${{ github.event_name == 'workflow_dispatch' && inputs.kind == 'storm' && 'social-post storm' || 'social-post' }}
+# counts only the runs that may post the queue, and a chance run never holds a storm run.
+run-name: ${{ github.event_name == 'workflow_dispatch' && (inputs.kind == 'storm' && 'social-post storm' || inputs.kind == 'chance' && 'social-post chance') || 'social-post' }}
 
 on:
   schedule:
@@ -77,10 +85,11 @@ on:
   workflow_dispatch:
     inputs:
       kind:
-        description: "storm: the day's storm report or nothing; queue: the oldest queued post or nothing"
+        description: "storm: the day's storm report or nothing; chance: the evening's chance post or nothing; queue: the oldest queued post or nothing"
         type: choice
         options:
           - storm
+          - chance
           - queue
         default: queue
         required: true
@@ -160,8 +169,8 @@ jobs:
         id: render
         if: steps.browser.outcome == 'success'
         continue-on-error: true
-        timeout-minutes: 15 # two tries of up to four map views (the files, up to two regions, the national map), then the cards (about 2 minutes)
-        run: uv run --no-sync snowlight social render --sandbox --out "$RUNNER_TEMP/picture" ${{ github.event_name == 'workflow_dispatch' && inputs.kind == 'storm' && '--storm' || '' }}
+        timeout-minutes: 15 # two tries of up to four map views (the files, then up to two regions and the national map, or a chance run's three areas), then the cards (about 2 minutes)
+        run: uv run --no-sync snowlight social render --sandbox --out "$RUNNER_TEMP/picture" ${{ github.event_name == 'workflow_dispatch' && (inputs.kind == 'storm' && '--storm' || inputs.kind == 'chance' && '--chance') || '' }}
 
       # The cards, as base64 lines of this job's log, and their digest as the job's output.
       - name: Hand the cards to the post job

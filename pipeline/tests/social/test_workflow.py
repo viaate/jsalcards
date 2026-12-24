@@ -31,11 +31,11 @@ def test_only_the_schedule_pushes_and_the_storm_dispatch_start_it(
 ) -> None:
     triggers = workflow[True]  # YAML 1.1 reads the key "on" as true
     assert set(triggers) == {"schedule", "push", "workflow_dispatch"}
-    # The storm watch's dispatch (live-read.yml): one input, a choice of storm or queue.
+    # The storm watch's dispatch (live-read.yml): one input, a choice of storm, chance or queue.
     inputs = triggers["workflow_dispatch"]["inputs"]
     assert set(inputs) == {"kind"}
     assert inputs["kind"]["type"] == "choice"
-    assert inputs["kind"]["options"] == ["storm", "queue"]
+    assert inputs["kind"]["options"] == ["storm", "chance", "queue"]
     assert inputs["kind"]["required"] is True
     # One run a day, outside every storm window: with the queue and Haiku off it posts nothing
     # and only keeps the X token's chain alive (docs/social.md, "Closings posts only").
@@ -134,13 +134,14 @@ def test_the_browser_runs_in_its_own_job_with_no_secret_and_no_environment(
     assert installs, browser["run"]
     assert all("--with-deps" not in line for line in installs), "no apt step: it stalled"
     render_step = steps[names.index("Render")]
-    # --storm only on a storm dispatch (a fixed word, never the input's text).
+    # --storm or --chance only on that kind's dispatch (a fixed word, never the input's text).
     assert render_step["run"] == (
         'uv run --no-sync snowlight social render --sandbox --out "$RUNNER_TEMP/picture"'
-        " ${{ github.event_name == 'workflow_dispatch' && inputs.kind == 'storm'"
-        " && '--storm' || '' }}"
+        " ${{ github.event_name == 'workflow_dispatch' && (inputs.kind == 'storm'"
+        " && '--storm' || inputs.kind == 'chance' && '--chance') || '' }}"
     )
-    assert yaml.safe_dump(workflow["jobs"]).count("--storm") == 1
+    for flag in ("--storm", "--chance"):
+        assert yaml.safe_dump(workflow["jobs"]).count(flag) == 1
     sandbox = steps[names.index("Let the picture's browser use its sandbox")]
     assert names.index("Let the picture's browser use its sandbox") < names.index("Render")
     assert sandbox["continue-on-error"] is True
@@ -173,13 +174,17 @@ def test_the_browser_runs_in_its_own_job_with_no_secret_and_no_environment(
     assert post["if"].startswith("${{ !cancelled()")
 
 
-def test_a_storm_dispatch_is_named_apart(workflow: dict[Any, Any]) -> None:
-    # storm-start.sh counts only the runs that may post the queue: any but "social-post storm"
+def test_a_storm_and_a_chance_dispatch_are_named_apart(workflow: dict[Any, Any]) -> None:
+    # storm-start.sh counts only the runs that may post the queue (any but "social-post storm"),
+    # and leaves a chance run out before it counts any other.
     assert workflow["run-name"] == (
-        "${{ github.event_name == 'workflow_dispatch' && inputs.kind == 'storm'"
-        " && 'social-post storm' || 'social-post' }}"
+        "${{ github.event_name == 'workflow_dispatch' && (inputs.kind == 'storm'"
+        " && 'social-post storm' || inputs.kind == 'chance' && 'social-post chance')"
+        " || 'social-post' }}"
     )
     script = (REPO / ".github" / "scripts" / "storm-start.sh").read_text()
+    assert 'map(select(.title == "social-post chance")) as $chances' in script
+    assert 'map(select(.title != "social-post chance"))' in script
     assert 'select(.title != "social-post storm" and .event != "schedule")' in script
 
 

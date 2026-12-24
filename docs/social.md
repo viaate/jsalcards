@@ -919,10 +919,25 @@ network at all:
    At most a tenth of the schools (the far ones the picture was not framed on) may be under
    it; under 40 schools none may be, nor may the stamp's or the logo's shade dim one.
 
+   A chance post's card (`snow-chance-1.png` to `-3.png`) is the same stamp over a picture framed
+   the same way (`picture.chance_picture`): the place, the chance big, "chance of a snow day",
+   "Tomorrow (Thu, Jan 7)" and "Our estimate at 5:10 PM ET". The map draws no chances, so the card
+   draws every school of the story as a soft light, brighter where its chance is higher
+   (`strength` in `cards/c/card.html`), with a row of two lights that says so; one district's
+   schools share one chance, so its card has no such row. Where lights meet the brighter one
+   shows, never their sum. A school that already announced is the closings card's own light with
+   its white center, over the soft ones. The town names a light would hide are written again over
+   it, in white, in the map's own letters. From zoom 9 in, where the site draws every school as a
+   white mark, the marks are off and the schools outside the story are small gray dots. There is no
+   picture, so no post, while a school in view is still lit for another day
+   (`picture.NoPictureError`: today's closings are never on tomorrow's card), nor for Alaska and
+   Hawaii, which the site opens no such view of.
+
 5. The last step prints the cards and `picture.json` as base64 lines of the render job's
    own log (`relay.py`), with their SHA-256 as the job's output. The post job reads that log
    with its `GITHUB_TOKEN` (`actions: read`), checks the lines' order, size and digest, and
-   writes only the five known files. Anything wrong: the post goes with the library card.
+   writes only the known files (`relay.FILES`). Anything wrong: the post goes with the library
+   card, and a storm report or a chance post does not go.
 
 A try that fails gets one more. When the map fails twice, or a card fails twice, that post
 goes with the library's newest card for its style: `social/images/<id>.png` and `.json`,

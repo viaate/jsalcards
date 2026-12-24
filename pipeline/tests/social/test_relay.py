@@ -130,3 +130,37 @@ def test_a_storm_renders_story_and_card_travel_and_are_size_checked(tmp_path: Pa
     lines = []
     digest = relay.send(folder, lines.append, None)
     assert "story.json" not in relay.receive("\n".join(lines), digest, tmp_path / "out2")
+
+
+def test_a_chance_renders_three_stories_and_cards_travel_without_a_picture_note(
+    tmp_path: Path,
+) -> None:
+    """A chance run leaves no picture.json: each story holds its own picture's note. Three
+    cards of 2 MB fit one bundle (a big city's is the largest, well under that)."""
+    folder = tmp_path / "render"
+    folder.mkdir()
+    (folder / "picture.png").write_bytes(PNG + b"MAP-ONLY")
+    names = []
+    for number in (1, 2, 3):
+        (folder / f"chance-{number}.json").write_text(json.dumps({"story": number}))
+        (folder / f"snow-chance-{number}.json").write_text(json.dumps({"post": "snow-chance"}))
+        (folder / f"snow-chance-{number}.png").write_bytes(PNG + bytes(2 * 1024 * 1024))
+        names += [
+            f"chance-{number}.json",
+            f"snow-chance-{number}.json",
+            f"snow-chance-{number}.png",
+        ]
+    (folder / "chance-4.json").write_text("never sent")
+    lines: list[str] = []
+    digest = relay.send(folder, lines.append, None)
+    out = tmp_path / "out"
+    assert sorted(relay.receive("\n".join(lines), digest, out)) == sorted(names)
+    for name in names:
+        assert (out / name).read_bytes() == (folder / name).read_bytes()
+    # The third story alone is enough; a card with no story is not.
+    for name in ("chance-1.json", "chance-2.json"):
+        (folder / name).unlink()
+    assert relay.send(folder, lines.append, None)
+    (folder / "chance-3.json").unlink()
+    with pytest.raises(RelayError, match="no chance story"):
+        relay.send(folder, lines.append, None)

@@ -36,9 +36,21 @@ FILES: Final[Mapping[str, int]] = {
     "story.json": 64 * 1024,
     "storm.json": 64 * 1024,
     "storm.png": 5 * 1024 * 1024,
+    "chance-1.json": 64 * 1024,
+    "chance-2.json": 64 * 1024,
+    "chance-3.json": 64 * 1024,
+    "snow-chance-1.json": 64 * 1024,
+    "snow-chance-2.json": 64 * 1024,
+    "snow-chance-3.json": 64 * 1024,
+    "snow-chance-1.png": 5 * 1024 * 1024,
+    "snow-chance-2.png": 5 * 1024 * 1024,
+    "snow-chance-3.png": 5 * 1024 * 1024,
 }
 """The files the post job takes, each with its largest size (a card is under X's 5 MB): a
-storm render's story and storm card beside its picture."""
+storm render's story and storm card beside its picture, or a chance render's up to three
+stories, each with its card and the picture's note inside it."""
+NEEDED: Final = ("picture.json", "chance-1.json", "chance-2.json", "chance-3.json")
+"""A bundle holds one of these at least: what a card was made over."""
 MAX_BUNDLE: Final = 14 * 1024 * 1024
 """The largest bundle, in base64 characters."""
 DIGEST: Final = re.compile(r"^[0-9a-f]{64}$")
@@ -67,8 +79,8 @@ def send(folder: Path, write: Callable[[str], None], output: Path | None) -> str
     Raises:
         RelayError: the folder holds no picture, or the bundle is too big.
     """
-    if not (folder / "picture.json").is_file():
-        raise RelayError("the render left no picture.json")
+    if not any((folder / name).is_file() for name in NEEDED):
+        raise RelayError("the render left no picture.json and no chance story")
     data = base64.b64encode(bundle(folder)).decode("ascii")
     if len(data) > MAX_BUNDLE:
         raise RelayError("the cards are too big to hand over")
