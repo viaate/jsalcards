@@ -293,6 +293,57 @@ describe('the live map at the turn of a school’s day', () => {
     map.stop();
   });
 
+  it('lights the held file by the clock at once on waking to a host that hangs, past 3:30 PM and past midnight', async () => {
+    for (const [woken, east] of [
+      ['2026-11-09T23:00:00Z', 2],
+      ['2026-11-11T13:00:00Z', undefined],
+    ] as const) {
+      vi.setSystemTime(new Date('2026-11-09T18:00:00Z'));
+      const map = run();
+      await vi.advanceTimersByTimeAsync(10);
+      expect(statusOf(map.lights.at(-1), 0), woken).toBe(0);
+      const reads = map.reads().closings;
+      const before = map.lights.length;
+      map.file = new Promise(() => undefined);
+      // The wall clock moves on and no timer runs, as in a sleep; then the page is seen again.
+      vi.setSystemTime(new Date(woken));
+      map.host.document.dispatchEvent(new Event('visibilitychange'));
+      await vi.advanceTimersByTimeAsync(10);
+      // The read is on its way and has not ended.
+      expect(map.reads().closings, woken).toBe(reads + 1);
+      expect(map.lights.length, woken).toBeGreaterThan(before);
+      expect(statusOf(map.lights.at(-1), 0), woken).toBe(east);
+      map.stop();
+    }
+  });
+
+  it('relights at a turn that falls due while a read hangs, and takes the file once it comes', async () => {
+    // 3:28:50 PM in New York: the next poll goes out ten seconds before the turn, and hangs.
+    vi.setSystemTime(new Date('2026-11-09T20:28:50Z'));
+    const map = run();
+    await vi.advanceTimersByTimeAsync(10);
+    const reads = map.reads().closings;
+    let answer: (file: unknown) => void = () => undefined;
+    map.file = new Promise((resolve) => {
+      answer = resolve;
+    });
+    await vi.advanceTimersByTimeAsync(LIVE_POLL_MS);
+    expect(map.reads().closings).toBe(reads + 1);
+    expect(statusOf(map.lights.at(-1), 0)).toBe(0);
+    await vi.advanceTimersByTimeAsync(11_000);
+    expect(map.reads().closings).toBe(reads + 1);
+    expect(statusOf(map.lights.at(-1), 0)).toBe(2);
+    answer(
+      testClosings('2026-11-09T20:29:30Z', META, [
+        ...FILE.days.slice(0, 1),
+        testDay('2026-11-10', [[0, 1]]),
+      ]),
+    );
+    await vi.advanceTimersByTimeAsync(10);
+    expect(statusOf(map.lights.at(-1), 0)).toBe(1);
+    map.stop();
+  });
+
   it('pulses a tomorrow row announced after the turn', async () => {
     vi.setSystemTime(new Date('2026-11-09T21:00:00Z'));
     const map = run();

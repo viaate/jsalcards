@@ -1057,6 +1057,37 @@ export function startLive(options: LiveOptions): Live {
 
   /** Whether the next run lights the held file again without reading (a turn of a school's day). */
   let heldOnly = false;
+  /** Tells the read on its way that a turn fell due (or zones came); null while none is awaited. */
+  let turned: (() => void) | null = null;
+
+  /**
+   * Waits for a read, lighting the held file again by the clock as it goes out and at each turn
+   * meanwhile, so a host that hangs never keeps the day before on the map.
+   */
+  const lightWhile = async (
+    reading: Promise<ClosingsFile | null>,
+  ): Promise<ClosingsFile | null> => {
+    let ended = false;
+    const end = reading.then(() => {
+      ended = true;
+    });
+    // A function, so each check reads the flags afresh after an await.
+    const waiting = (): boolean => !ended && !stopped;
+    try {
+      do {
+        const turn = new Promise<void>((resolve) => {
+          turned = resolve;
+        });
+        // Not a file whose directory came late: that would wait for the directory over again.
+        // A failure here never loses the read.
+        if (closings !== null && shownKey !== '') await relight(closings).catch(() => undefined);
+        await Promise.race([end, turn]);
+      } while (waiting());
+    } finally {
+      turned = null;
+    }
+    return reading;
+  };
 
   const read = async (): Promise<void> => {
     const forced = force;
@@ -1066,7 +1097,7 @@ export function startLive(options: LiveOptions): Live {
     // The newest file the page has taken, the map's own reads, a panel's, or this one.
     const file = held
       ? closings
-      : await reader.read({ force: forced, fetch: options.fetch, pollMs });
+      : await lightWhile(reader.read({ force: forced, fetch: options.fetch, pollMs }));
     if (stopped) return;
     closings = newerClosings(closings, file);
     if (closings !== null) await relight(closings);
@@ -1080,9 +1111,13 @@ export function startLive(options: LiveOptions): Live {
     if (stopped || !files.has(PUBLISHED_PATHS.closings)) return Promise.resolve();
     if (network) force = true;
     if (running !== null) {
-      // A turn while a run is on its way: lit again by the clock once it ends, with no read of
-      // its own unless a read is asked for meanwhile.
+      // A turn while a run is on its way: lit again by the clock at once while it waits for its
+      // read, else once it ends, with no read of its own unless a read is asked for meanwhile.
       if (held) {
+        if (turned !== null) {
+          turned();
+          return running;
+        }
         if (!again) heldOnly = true;
         again = true;
         return running;

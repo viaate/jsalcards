@@ -1338,7 +1338,31 @@
     }
   }
 
-  /* On a phone the strip has no room: the line sits over the key, at the foot. */
+  /* Beside the mode switch, in the room Schools' own update line keeps to, on two lines at most. */
+  @media (min-width: 1160px) {
+    .fl-updated {
+      max-width: calc(
+        100vw - var(--inset-left) - var(--inset-right) - 2 * var(--edge) - var(--brand-width) - 2 *
+          var(--brand-gap) - var(--field-width) - var(--menu-room) - var(--switch-room) -
+          var(--account-room, 0px)
+      );
+      line-height: 16px;
+      text-align: right;
+      text-wrap: balance;
+      white-space: normal;
+    }
+  }
+
+  /* Narrower, the strip has no room beside the switch: the line sits under it, as Schools' does. */
+  @media (max-width: 1159px) {
+    .fl-updated {
+      top: calc(var(--inset-top) + var(--edge) + var(--brand-stack) + var(--bar-height) + 6px);
+      right: calc(var(--inset-right) + var(--edge));
+      height: 20px;
+    }
+  }
+
+  /* On a phone the line sits over the key, at the foot. */
   @media (max-width: 719px) {
     .fl-updated {
       top: auto;

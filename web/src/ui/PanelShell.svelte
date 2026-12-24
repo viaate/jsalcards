@@ -206,6 +206,16 @@
     }
   }
 
+  /* While the day line is over the key (MapDay.svelte), the panel ends clear above it. */
+  @media (min-width: 720px) {
+    :global(:root:not([data-mode]) .stage:has(> .map-day)) .detail {
+      max-height: calc(
+        100dvh - var(--inset-top) - var(--inset-bottom) - 2 * var(--edge) - var(--bar-height) -
+          16px - var(--control-height) - 16px - 14px
+      );
+    }
+  }
+
   /* What the panel says, in one column; what does not fit scrolls inside it. */
   .body {
     display: flex;

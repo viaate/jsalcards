@@ -2229,14 +2229,12 @@ function nightPredictions(kind: 'evening' | 'raised' | 'late' | 'calm'): string 
             ...(kind === 'calm' ? {} : { night }),
             why: {
               base: {
-                kind: 'alert',
                 points: 48,
-                alert: 'winter_storm_warning',
+                borrowed: false,
+                live: false,
                 ...(kind === 'raised'
                   ? { kind: 'similar_days' }
                   : { kind: 'alert', alert: 'winter_storm_warning' }),
-                borrowed: false,
-                live: false,
               },
               reasons: [
                 {
@@ -2244,9 +2242,9 @@ function nightPredictions(kind: 'evening' | 'raised' | 'late' | 'calm'): string 
                   points: 16,
                   low: 6.0,
                   high: 8.0,
-                  ...(kind === 'raised' ? { against: 'none' } : {}),
                   overnight: false,
                   at: '2026-01-13T01:19:00Z',
+                  ...(kind === 'raised' ? { against: 'none' } : {}),
                 },
               ],
             },
@@ -3490,6 +3488,19 @@ test.describe('with data staged', () => {
         await expect(near, name).toHaveCount(1, { timeout: 30_000 });
         await expect(near.locator('.near-distance'), name).toHaveText(format.apart(2530));
         await expect(near.locator('.glyph'), name).toHaveCount(evening ? 0 : 1);
+        if (evening && name === 'desktop') {
+          // On a short window the panel fills its height, and ends clear above the day line.
+          await page.setViewportSize({ width: 1280, height: 560 });
+          const line = page.locator('.map-day');
+          await expect(line, name).toHaveText('Showing Tuesday', { timeout: 30_000 });
+          const panel = page.locator('aside.detail');
+          expect(
+            await panel.locator('.body').evaluate((body) => body.scrollHeight > body.clientHeight),
+            name,
+          ).toBe(true);
+          const [foot, top] = await Promise.all([panel.boundingBox(), line.boundingBox()]);
+          expect((foot?.y ?? 0) + (foot?.height ?? 0) + 4, name).toBeLessThanOrEqual(top?.y ?? 0);
+        }
         if (evening && name === 'phone') {
           // Opened by its link, the panel is on the page before the day line: its sheet covers
           // the line all the same, and no word of it is drawn over the panel's own.
@@ -7183,25 +7194,19 @@ test.describe('with data staged', () => {
       await expect(updated.locator('time')).toHaveAttribute('datetime', '2026-01-12T12:42:00Z');
       await expect(updated.locator('.dot')).toHaveCount(1);
 
-      // On the search field's line at the right edge; on a phone, across from the wordmark,
-      // just before the menu's button at the end of that line.
+      // On the search field's line at the right edge; on a phone, just under the field at its
+      // right end, clear of the mode switch and the menu's button.
       const line = await updated.boundingBox();
       const field = await page.locator('.search').boundingBox();
-      const name = await page.locator('h1.wordmark').boundingBox();
-      const button = await page.locator('button.menu-button').boundingBox();
-      if (line === null || field === null || name === null || button === null) {
-        throw new Error('no box');
-      }
+      if (line === null || field === null) throw new Error('no box');
       if (viewport.width >= 720) {
         expect(Math.abs(line.y + line.height / 2 - (field.y + field.height / 2))).toBeLessThan(1);
         expect(Math.abs(viewport.width - 20 - (line.x + line.width))).toBeLessThan(3);
         expect(line.x).toBeGreaterThan(field.x + field.width + 100);
       } else {
-        expect(Math.abs(line.y + line.height / 2 - (name.y + name.height / 2))).toBeLessThan(1);
-        expect(line.y + line.height).toBeLessThanOrEqual(field.y);
-        expect(line.x + line.width).toBeLessThanOrEqual(button.x - 8);
-        expect(button.x - (line.x + line.width)).toBeLessThan(12);
-        expect(line.x).toBeGreaterThan(name.x + name.width + 24);
+        expect(line.y).toBeGreaterThan(field.y + field.height);
+        expect(line.y).toBeLessThan(field.y + field.height + 12);
+        expect(Math.abs(viewport.width - 16 - (line.x + line.width))).toBeLessThan(3);
       }
 
       // Offline, it says so, and keeps the file's time.
@@ -7233,7 +7238,7 @@ test.describe('with data staged', () => {
     await later.close();
   });
 
-  test('the update time at its longest keeps beside the field, and the list opens under it', async ({
+  test('the update time at its longest keeps clear of the strip, and the list opens under it', async ({
     browser,
   }) => {
     const zone = 'America/Chicago';
@@ -7242,14 +7247,14 @@ test.describe('with data staged', () => {
     const nextDay = new Date('2026-01-13T15:00:00Z');
 
     /**
-     * The line's words right of the field and of the menu's button just after it, clear of both,
-     * inside the strip, ending at its edge.
+     * The line's words at the strip's right edge: inside it, right of the mode switch and clear
+     * of it, where it has the room, and on one line just under it where it has not.
      */
-    async function besideField(page: Page, width: number, where: string): Promise<void> {
+    async function clearOfStrip(page: Page, width: number, where: string): Promise<void> {
       const field = await page.locator('.search').boundingBox();
       const button = await page.locator('button.menu-button').boundingBox();
-      const name = await page.locator('h1.wordmark').boundingBox();
-      if (field === null || button === null || name === null) throw new Error('no field');
+      const modes = await page.locator('.mode-switch').boundingBox();
+      if (field === null || button === null || modes === null) throw new Error('no field');
       const words = await page.locator('.updated time').evaluate((time) => {
         const range = document.createRange();
         range.selectNodeContents(time);
@@ -7257,17 +7262,17 @@ test.describe('with data staged', () => {
         return { left, right, top, bottom, clipped: time.scrollWidth > time.clientWidth };
       });
       expect(words.clipped, where).toBe(false);
-      if (width < 720) {
-        // A phone: between the wordmark and the menu's button on their line, over the field.
-        expect(words.left, where).toBeGreaterThanOrEqual(name.x + name.width + 12);
-        expect(words.right, where).toBeLessThanOrEqual(button.x - 8);
-        expect(words.top, where).toBeGreaterThanOrEqual(0);
-        expect(words.bottom, where).toBeLessThanOrEqual(field.y);
+      if (width >= 720) {
+        expect(button.x, where).toBeGreaterThanOrEqual(field.x + field.width + 8);
+      }
+      expect(words.left, where).toBeGreaterThanOrEqual(0);
+      expect(Math.abs(width - (width < 720 ? 16 : 20) - words.right), where).toBeLessThan(4);
+      if (width < 1160) {
+        expect(words.top, where).toBeGreaterThanOrEqual(field.y + field.height + 4);
+        expect(words.bottom - words.top, where).toBeLessThan(20);
         return;
       }
-      expect(button.x, where).toBeGreaterThanOrEqual(field.x + field.width + 8);
-      expect(words.left, where).toBeGreaterThanOrEqual(button.x + button.width + 12);
-      expect(Math.abs(width - 20 - words.right), where).toBeLessThan(4);
+      expect(words.left, where).toBeGreaterThanOrEqual(modes.x + modes.width + 12);
       expect(words.top, where).toBeGreaterThanOrEqual(field.y);
       expect(words.bottom, where).toBeLessThanOrEqual(field.y + field.height);
     }
@@ -7278,6 +7283,7 @@ test.describe('with data staged', () => {
       { width: 720, height: 900 },
       { width: 800, height: 900 },
       { width: 1024, height: 768 },
+      { width: 1160, height: 800 },
       { width: 844, height: 390 },
     ]) {
       const where = `${String(viewport.width)}x${String(viewport.height)}`;
@@ -7299,17 +7305,20 @@ test.describe('with data staged', () => {
       expect(Math.abs(list.x - field.x), where).toBeLessThan(0.5);
       expect(Math.abs(list.width - field.width), where).toBeLessThan(0.5);
       expect(list.y, where).toBeGreaterThan(field.y + field.height);
-      await input.press('Escape');
-      await input.press('Escape');
 
       const updated = page.locator('.updated');
       await expect(updated).toHaveText(format.updatedAt(generated, zone, nextDay), {
         timeout: 30_000,
       });
-      await besideField(page, viewport.width, where);
+      // On a phone the list opens over the line, which hides whole: no sliver of it shows.
+      await expect(updated, where).toBeVisible({ visible: viewport.width >= 720 });
+      await input.press('Escape');
+      await input.press('Escape');
+      await expect(updated, where).toBeVisible();
+      await clearOfStrip(page, viewport.width, where);
       await context.setOffline(true);
       await expect(updated).toHaveText(format.offline(generated, zone, nextDay));
-      await besideField(page, viewport.width, `${where}, offline`);
+      await clearOfStrip(page, viewport.width, `${where}, offline`);
       await context.setOffline(false);
       expect(problems).toEqual([]);
       await context.close();
@@ -8409,15 +8418,6 @@ test.describe('with data staged', () => {
       };
       await shoot('made-up-9pm');
 
-      // 3 AM: three hours left, from the 2 AM forecast; no span to name.
-      kind = 'late';
-      await showSchool(page, null);
-      await expect(panel).toHaveCount(0);
-      clock = new Date('2026-01-13T09:05:00Z');
-      await fixDate(page, clock);
-      await page.reload();
-      await showSchool(page, SHAWNEE_MISSION_EAST);
-      await expect(section.locator('.number')).toHaveText('64%', { timeout: 60_000 });
       // The same night with no alert, the chance raised by the snow alone: the reason still shows.
       kind = 'raised';
       await page.reload();
@@ -8431,6 +8431,15 @@ test.describe('with data staged', () => {
       );
       await shoot('made-up-raised');
 
+      // 3 AM: three hours left, from the 2 AM forecast; no span to name.
+      kind = 'late';
+      await showSchool(page, null);
+      await expect(panel).toHaveCount(0);
+      clock = new Date('2026-01-13T09:05:00Z');
+      await fixDate(page, clock);
+      await page.reload();
+      await showSchool(page, SHAWNEE_MISSION_EAST);
+      await expect(section.locator('.number')).toHaveText('64%', { timeout: 60_000 });
       await expect(chart.locator('.col')).toHaveCount(4);
       await expect(chart.locator('.col.is-lit')).toHaveCount(0);
       await expect(chart.locator('.words.is-end')).toHaveText(`3 to 4${S}in by 7${S}AM`);

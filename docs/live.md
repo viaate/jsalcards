@@ -1990,7 +1990,9 @@ school's light, `closings.ts litStatus`), and the school panel's own today and t
   directory is not downloaded every few minutes all evening; a panel's own read still brings
   the zones to the map at once.
 - The page relights at the next 3:30 PM and midnight of every zone it shows, and at the
-  visitor's own midnight, without waiting for a read; an open school or area panel shows again
+  visitor's own midnight, without waiting for a read (one on its way included: on waking to a
+  host that hangs, the file held is lit again by the clock as the read goes out, and again at
+  each turn while it waits); an open school or area panel shows again
   at the same minutes for the schools it lists, so its glyphs, counts and heading turn with the
   lights. A light that appears only because a
   school's day turned is no news and does not pulse; a row new since the last file read

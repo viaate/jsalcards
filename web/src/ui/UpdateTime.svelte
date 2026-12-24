@@ -171,22 +171,19 @@
   }
 
   /*
-    Beside the search field and the menu's button after it, the line keeps to
-    the room right of them (the strip's width less the wordmark, the gaps, the
-    widest field and the button), and never less than the room the strip keeps
-    for it. Longer than that room (a narrow window, offline, a file from
-    another day), it wraps to two balanced lines, both inside the strip,
-    rather than run under the field or the button.
+    Beside the search field, the menu's button and the mode switch after it, the line keeps to
+    the room right of them. Longer than that room (offline, a file from another day), it wraps
+    to two balanced lines, both inside the strip, rather than run under the switch.
   */
-  @media (min-width: 720px) {
+  @media (min-width: 1160px) {
     .updated {
-      max-width: max(
-        var(--side-width),
+      max-width: calc(
         100vw - var(--inset-left) - var(--inset-right) - 2 * var(--edge) - var(--brand-width) - 2 *
-          var(--brand-gap) - var(--field-width) - var(--menu-room) - var(--account-room, 0px)
+          var(--brand-gap) - var(--field-width) - var(--menu-room) - var(--switch-room) -
+          var(--account-room, 0px)
       );
-      white-space: normal;
       text-align: right;
+      white-space: normal;
     }
 
     time {
@@ -195,30 +192,24 @@
   }
 
   /*
-    On a phone the line sits across from the wordmark, just before the menu's
-    button at the right end of that line, its words 12px clear of it. Longer
-    than the room between the two (offline, a file from another day), it wraps
-    to two balanced lines there rather than run into the wordmark.
+    Narrower, the switch and the account control take that room: the line sits under the strip
+    instead, at its right end, where the replay bar sits on a phone.
+  */
+  @media (max-width: 1159px) {
+    .updated {
+      top: calc(var(--inset-top) + var(--edge) + var(--brand-stack) + var(--bar-height) + 6px);
+      right: calc(var(--inset-right) + var(--edge));
+      height: 20px;
+    }
+  }
+
+  /*
+    On a phone what opens over the line starts a few pixels under its top: it hides whole, so no
+    sliver of its words shows above a panel's sheet at full height, the menu or the search list.
   */
   @media (max-width: 719px) {
-    .updated {
-      right: calc(
-        var(--inset-right) + var(--edge) + var(--menu-size) + 8px + var(--account-room, 0px)
-      );
-      max-width: calc(
-        100vw - var(--inset-left) - var(--inset-right) - 2 * var(--edge) - var(--menu-size) - 8px -
-          var(--account-room, 0px) - var(--phone-brand-room)
-      );
-      height: var(--brand-line);
-      padding: 0 4px 0 0;
-      white-space: normal;
-      text-align: right;
-      /* The wordmark as a phone sets it, and the gap kept after it. */
-      --phone-brand-room: 124px;
-    }
-
-    time {
-      text-wrap: balance;
+    :global(.stage:has(.grip[aria-expanded='true'], .menu, .results)) .updated {
+      visibility: hidden;
     }
   }
 

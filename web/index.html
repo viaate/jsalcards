@@ -139,6 +139,11 @@
         --menu-size: var(--bar-height);
         --menu-gap: 10px;
         --menu-room: calc(var(--menu-gap) + var(--menu-size) + 12px - var(--brand-gap));
+        /*
+          The Schools and Flights switch after the menu's button, with the gap before it: the
+          update line keeps right of it (src/modes/ModeSwitch.svelte sets the same width).
+        */
+        --switch-room: calc(var(--menu-gap) + 188px);
         --bar-font: 15px;
         --brand-font: 17px;
         --brand-line: 24px;
@@ -320,7 +325,8 @@
       /*
         The top strip, edge to edge: the wordmark at the left edge with the
         search field just after it (the owner's call), and the update time at
-        the right edge. The field narrows before the update time's room does.
+        the right edge, or just under the strip where it has no room. The field
+        narrows before the update time's room does.
       */
       .bar {
         position: absolute;

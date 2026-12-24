@@ -740,6 +740,89 @@ for (const width of [320, 390]) {
   });
 }
 
+for (const [name, query] of [
+  ['the live update line', `?school=${SCHOOLS[0][0]}`],
+  ['the day and its way back', `?school=${SCHOOLS[0][0]}&replay=${DAY}`],
+] as const) {
+  test(`on a phone no sliver of ${name} shows over what covers its place`, async ({ browser }) => {
+    const { page, context } = await visit(browser, at(query), {
+      ...devices['Pixel 7'],
+      viewport: { width: 390, height: 844 },
+    });
+    const line = page.locator('p.updated');
+    const grip = page.locator('aside.detail .grip');
+    await expect(grip).toHaveAttribute('aria-expanded', 'false', { timeout: 60_000 });
+    await expect(line).toBeVisible({ timeout: 60_000 });
+    // The school's sheet: half the screen leaves the line, all of it does not.
+    await grip.tap();
+    await expect(grip).toHaveAttribute('aria-expanded', 'true');
+    await expect(line).toBeHidden();
+    await grip.tap();
+    await expect(grip).toHaveAttribute('aria-expanded', 'false');
+    await expect(line).toBeVisible();
+    await page.locator('aside.detail .close').tap();
+    await expect(page.locator('aside.detail')).toHaveCount(0);
+    await expect(line).toBeVisible();
+    // The menu.
+    await page.locator('.menu-button').tap();
+    await expect(page.locator('aside.menu')).toBeVisible();
+    await expect(line).toBeHidden();
+    await page.locator('.menu-button').tap();
+    await expect(page.locator('aside.menu')).toHaveCount(0);
+    await expect(line).toBeVisible();
+    await context.close();
+  });
+}
+
+test('the day and its way back stay clear of the strip at every width, with room for the account control', async ({
+  browser,
+}) => {
+  const { page, context } = await visit(browser, at(`?replay=${DAY}`));
+  await waitForLit(page, REPLAY_ROWS.length);
+  await expect(page.locator('.mode-switch')).toBeVisible({ timeout: 60_000 });
+  // As a build with an accounts API marks the page (tools/accounts.ts): the control's room kept.
+  await page.evaluate(() => {
+    document.documentElement.dataset.accounts = '';
+  });
+  for (const width of [390, 720, 820, 1024, 1100, 1159, 1160, 1180, 1280, 1440]) {
+    await page.setViewportSize({ width, height: 800 });
+    const found = await page.evaluate((bar) => {
+      const strip = document.querySelector('header.bar')?.getBoundingClientRect();
+      const root = getComputedStyle(document.documentElement);
+      const account = Number.parseFloat(root.getPropertyValue('--account-width'));
+      const bad: string[] = [];
+      for (const word of document.querySelectorAll<HTMLElement>(`${bar} .day, ${bar} .exit`)) {
+        const box = word.getBoundingClientRect();
+        if (strip === undefined) return ['no strip'];
+        const beside = box.top < strip.bottom;
+        if (box.left < 0 || box.right > (beside ? strip.right - account : innerWidth)) {
+          bad.push(`${word.className} in the account control's room or off the screen`);
+        }
+        for (const other of document.querySelectorAll(
+          '.wordmark, .search, .menu-button, .mode-switch',
+        )) {
+          const at = other.getBoundingClientRect();
+          if (
+            box.left < at.right &&
+            box.right > at.left &&
+            box.top < at.bottom &&
+            box.bottom > at.top
+          )
+            bad.push(`${word.className} over ${other.className}`);
+        }
+      }
+      const exit = document.querySelector(`${bar} .exit`);
+      const box = exit?.getBoundingClientRect();
+      const top =
+        box && document.elementFromPoint((box.left + box.right) / 2, (box.top + box.bottom) / 2);
+      if (top !== exit) bad.push('a press on the way back does not reach it');
+      return bad;
+    }, BAR);
+    expect(found, `${String(width)} px`).toEqual([]);
+  }
+  await context.close();
+});
+
 test('a pressed day lights the map within a second on a throttled phone', async ({ browser }) => {
   const { page, context } = await visit(browser, at(), {
     ...devices['Pixel 7'],
