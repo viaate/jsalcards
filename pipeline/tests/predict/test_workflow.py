@@ -1,8 +1,16 @@
 """Contract tests for .github/workflows/predict.yml and the live root the preview names."""
 
+import json
+import os
+import shutil
+import subprocess
+import threading
+from collections.abc import Iterator
 from datetime import timedelta
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+import pytest
 import yaml  # type: ignore[import-untyped, unused-ignore]
 
 from snowlight.predict import cli, frozen
@@ -71,9 +79,10 @@ def test_without_the_token_nothing_runs_and_nothing_fails() -> None:
 def test_the_loop_runs_then_starts_its_successor_and_the_watchdog_checks() -> None:
     commands = [str(step.get("run", "")) for step in steps()]
     assert "uv run snowlight predict run --until +320m" in commands
-    successor = next(
-        step for step in steps() if "gh workflow run predict.yml" in str(step.get("run"))
-    )
+    successor = next(step for step in steps() if step.get("name") == "Start the successor")
+    assert "actions/workflows/predict.yml/dispatches" in str(successor["run"])
+    # It starts the next run also when the checkout failed, so there is no pipeline folder.
+    assert successor["working-directory"] == "."
     # A cancelled run starts no successor: cancelling stops the chain.
     assert str(successor["if"]).startswith("(success() || failure())")
     assert "always()" not in str(successor["if"])
@@ -82,6 +91,89 @@ def test_the_loop_runs_then_starts_its_successor_and_the_watchdog_checks() -> No
     assert isinstance(permissions, dict)
     assert permissions["actions"] == "write"
     assert permissions["contents"] == "read"
+
+
+class Dispatches:
+    """A loopback GitHub that answers each dispatch with the next of ``codes`` (SYNTHETIC)."""
+
+    def __init__(self) -> None:
+        self.codes: list[int] = []
+        self.seen: list[tuple[str, str | None, object]] = []
+        self.url = ""
+
+
+@pytest.fixture
+def github() -> Iterator[Dispatches]:
+    found = Dispatches()
+
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, format: str, *args: object) -> None:  # noqa: A002, ARG002
+            return
+
+        def do_POST(self) -> None:
+            body = self.rfile.read(int(self.headers["content-length"]))
+            found.seen.append((self.path, self.headers["authorization"], json.loads(body)))
+            self.send_response(found.codes.pop(0))
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
+    httpd = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    found.url = f"http://127.0.0.1:{httpd.server_address[1]}"
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    yield found
+    httpd.shutdown()
+    httpd.server_close()
+
+
+@pytest.mark.skipif(
+    not all(shutil.which(tool) for tool in ("bash", "curl", "jq")), reason="needs bash, curl, jq"
+)
+@pytest.mark.parametrize(
+    ("codes", "passes", "slept"),
+    [
+        ([204], "success", []),
+        ([502, 204], "failure", ["10"]),
+        ([502, 503, 502], "success", ["10", "20"]),
+        # The run failed before its passes (the checkout, the setup): the next one starts after
+        # a pause, so an outage makes no tight chain of runs.
+        ([204], "skipped", ["120"]),
+    ],
+)
+def test_one_failed_call_does_not_end_the_chain(
+    tmp_path: Path, github: Dispatches, codes: list[int], passes: str, slept: list[str]
+) -> None:
+    successor = next(step for step in steps() if step.get("name") == "Start the successor")
+    env = successor["env"]
+    assert env == {"GH_TOKEN": "${{ github.token }}", "PASSES": "${{ steps.run.outcome }}"}
+    pause = tmp_path / "sleep"
+    pause.write_text(f'#!/bin/sh\necho "$1" >> "{tmp_path}/slept"\n', encoding="utf-8")
+    pause.chmod(0o755)
+    github.codes = [*codes]
+    done = subprocess.run(  # noqa: S603 - the workflow's own step
+        ["bash", "-e", "-c", str(successor["run"])],  # noqa: S607 - bash from PATH, as there
+        cwd=tmp_path,
+        env={
+            "PATH": f"{tmp_path}:{os.environ['PATH']}",
+            "NO_PROXY": "*",
+            "GITHUB_API_URL": github.url,
+            "GITHUB_REPOSITORY": "viaate/synthetic",
+            "GITHUB_REF_NAME": "synthetic-main",
+            "GH_TOKEN": "synthetic-token",
+            "PASSES": passes,
+        },
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+    started = codes[-1] == 204
+    assert done.returncode == (0 if started else 1), done.stdout + done.stderr
+    assert ("::error::The successor could not be started (HTTP 502)" in done.stdout) != started
+    path = "/repos/viaate/synthetic/actions/workflows/predict.yml/dispatches"
+    call = (path, "Bearer synthetic-token", {"ref": "synthetic-main"})
+    assert github.seen == [call] * len(codes)
+    log = tmp_path / "slept"
+    assert (log.read_text(encoding="utf-8").split() if log.exists() else []) == slept
 
 
 def test_the_preview_defaults_the_live_root_to_the_owners_pages_host() -> None:

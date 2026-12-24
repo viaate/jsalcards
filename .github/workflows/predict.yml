@@ -22,8 +22,8 @@
 # The job's 349 minutes hold the worst case of every step: setup and the cache restores about
 # 4 (the frozen record's at most 1 more), learning 5, the read labels 2 and their save about 0.5, the passes 320 plus the last one
 # about 3, the evidence 2 and its check 1, the cache saves (the boundaries on a miss) about 2,
-# the frozen record's at most 1, the successor, watchdog and issue steps about 1.5: about 343,
-# so about 6 minutes to spare
+# the frozen record's at most 1, the successor, watchdog and issue steps about 2.5: about 344,
+# so about 5 minutes to spare
 # (a job that hits its limit is cancelled, so its successor would not start).
 #
 # Publishing needs the secret SNOWLIGHT_LIVE_TOKEN in the environment `live`: a fine-grained
@@ -268,11 +268,31 @@ jobs:
           key: predict-boundaries-v1
 
       # Not on cancel: cancelling a run (or disabling the workflow) stops the chain.
+      # Three tries, and from the root: one failed call, or a checkout that failed and left no
+      # pipeline folder, never ends the chain. A run that failed before its passes waits 2
+      # minutes first, so an outage makes no tight chain of runs.
       - if: (success() || failure()) && steps.token.outputs.ready == 'true'
         name: Start the successor
+        working-directory: .
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh workflow run predict.yml --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME"
+          PASSES: ${{ steps.run.outcome }}
+        run: |
+          if [ "$PASSES" = "skipped" ]; then sleep 120; fi
+          api="${GITHUB_API_URL:-https://api.github.com}/repos/$GITHUB_REPOSITORY/actions/workflows/predict.yml/dispatches"
+          body=$(jq -cn --arg ref "$GITHUB_REF_NAME" '{ref: $ref}')
+          for try in 1 2 3; do
+            code=$(curl -sS --max-time 20 -o /dev/null -w '%{http_code}' -X POST \
+              -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+              -d "$body" "$api" 2>/dev/null || true)
+            if [ "$code" = "204" ]; then
+              echo "successor dispatched"
+              exit 0
+            fi
+            if [ "$try" -lt 3 ]; then sleep $((try * 10)); fi
+          done
+          echo "::error::The successor could not be started (HTTP $code): see docs/predict.md, Staying on air."
+          exit 1
 
       # After every run, the passes' own failures included: a chain that stays dark is reported.
       - if: always() && steps.token.outputs.ready == 'true'

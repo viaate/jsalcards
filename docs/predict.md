@@ -4641,7 +4641,8 @@ predict run: ending early: 3 dark passes since the last good pass that newer cod
 ```
 
 The workflow's remaining steps run as after any run, and "Start the successor" starts the next
-run on the branch head. The same head, no answer, or a state that did not save change
+run on the branch head (three tries, 10 and 20 seconds apart; a run that failed before its
+passes waits 2 minutes first). The same head, no answer, or a state that did not save change
 nothing: the next counted dark pass asks again.
 
 - **How soon.** No sooner than the third counted dark pass: usually 20 minutes after the first
@@ -4695,7 +4696,7 @@ adds `still <verdict> at <time>` at most once an hour. Once a file 45 minutes ol
 served, it adds `recovered at <time>` and closes the issue, so each new dark stretch opens a
 new one. It never cancels, reruns or starts anything; the issue says what to do.
 
-**A run GitHub leaves in "queued".** A `predict` run starts its successor once and does not look
+**A run GitHub leaves in "queued".** A `predict` run starts one successor and does not look
 whether it begins. GitHub has twice left runs of other workflows here in "queued" for good (Nov 25
 and Dec 7, 2026). If that happens to a successor, no pass runs: the issue opens about 45 minutes
 after the last file, and the page shows no chances from 90 minutes on. The owner's timer starts
