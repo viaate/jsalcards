@@ -299,6 +299,9 @@ Close to the ground the map is OpenStreetMap's data, so `why` carries **OpenFree
 OpenMapTiles © OpenStreetMap contributors** in the picture for as long as the map is there. Do
 not crop it out. `ready` stays as far out as a storm video, where none is due.
 
+Its tiles are fetched once and kept in `web/video/out/cache/tiles` (`tiles.ts`), for every browser
+of a film and for the next film of the same place: an edition's tile never changes.
+
 **`why`** (`web/video/looks/why.ts`): the headline over the real school, lit, with its town. As the
 voice says where it is, the camera jumps out to the whole country and dives back. The school is
 dark then but for one point of light, until the turn of the story, when the light runs through it.
