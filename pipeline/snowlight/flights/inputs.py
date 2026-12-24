@@ -439,6 +439,16 @@ def _sized(words: str) -> bool:
     return _SIZE.search(words) is not None
 
 
+# A word on diversions beside the flights an exception lets in ("EXC SKED ACR NO DIV", "INCL DIV",
+# "DIV PPR"): it says nothing of those flights, which still go. Traffic that is the diversions
+# themselves ("EXC ACR DIV") is not one.
+_ON_DIVERSIONS = re.compile(
+    r"\b(?:NO|NOT|EXC|INCL(?:UDING|UDES?)?)\s+DIV(?:S|ERSIONS?|ERT(?:S|ED|ING)?)?\b|"
+    r"\bDIV(?:S|ERSIONS?|ERT(?:S|ED|ING)?)?\s+(?:NOT\s+\w+|(?:WITH\s+|ONLY\s+)?PPR)\b",
+    re.I,
+)
+
+
 def _lets_airlines_in(what: str) -> bool:
     """Whether an exception's words let airline flights in: one of its items names them, or is
     wholly a whole they belong to, and names no narrower kind ("SKED ACR", "AIR CARRIER", "SKED
@@ -449,7 +459,7 @@ def _lets_airlines_in(what: str) -> bool:
     # Whether the item before was one way of a whole, whose kind a way alone after it takes.
     whole_before = True
     for words in _ITEMS.split(re.sub(r"\s+", " ", what).strip()):
-        item = words.strip(" .:;,-")
+        item = _ON_DIVERSIONS.sub(" ", words).strip(" .:;,-")
         if _OPEN_RUNWAY.match(item):
             return True
         cut = _ITEM_TAIL.sub("", item).strip(" .:;,-")
