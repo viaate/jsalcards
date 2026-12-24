@@ -897,13 +897,13 @@ describe('a page’s past winters (src/pages/history.ts)', () => {
         '<section><h2>Past winters</h2>',
         '<h3>Winter advisories come more often here</h3>',
         '<p>About 6 a winter. It is 4 in a typical district.</p>',
-        '<p>About 2.1 inches of snow is usual here on days like this.</p>',
+        '<p>About 2.1 inches of snow is usual here on winter advisory days.</p>',
         '<h3>Shawnee Mission’s past winter advisory days</h3>',
         '<p class="key">Closed 6 · Remote 1 · School 2</p>',
         '<p><strong>No school on 7 of 9.</strong> It tends to close easily. Districts near it had no school on about 2 of those 9 days.</p>',
         '<h3>Storm warnings are common here</h3>',
         '<p>About 3 a winter. That is 2 times a typical district.</p>',
-        '<p>About 1.2 to 4.6 inches of snow is usual here on days like this.</p>',
+        '<p>About 1.2 to 4.6 inches of snow is usual here on storm warning days.</p>',
         '<h3>Shawnee Mission’s past storm warning days</h3>',
         '<p>Closed on 3 of 5 in past closing lists. Those lists show mostly days off.</p>',
         '<h3>Cold warnings are rare here</h3>',
@@ -927,9 +927,15 @@ describe('a page’s past winters (src/pages/history.ts)', () => {
       expect(habit?.end).toMatch(/%/u);
       expect(district).not.toContain(habit?.end ?? '');
     }
-    // The panel says these under its own line on the day's snow; here they say it themselves.
-    for (const said of [row.usual(2.1, null), row.usual(4.6, 1.2)]) {
-      expect(district).toContain(`<p>${said.replace('inches is', 'inches of snow is')}</p>`);
+    // The panel says these under its own line on the day's snow and warning; here they say both
+    // themselves, as no day is named above them.
+    for (const [said, days] of [
+      [row.usual(2.1, null), 'winter advisory days'],
+      [row.usual(4.6, 1.2), 'storm warning days'],
+    ] as const) {
+      expect(said).toContain('on days like this');
+      const here = said.replace('inches is', 'inches of snow is').replace('days like this', days);
+      expect(district).toContain(`<p>${here}</p>`);
     }
     expect(district).toContain(`<p>${words.placeCount(0, 0.3)}</p>`);
     // Nothing of a day: no chance, no forecast, no today or tomorrow.
@@ -946,6 +952,16 @@ describe('a page’s past winters (src/pages/history.ts)', () => {
     for (const [file, html] of HTML(files)) {
       expect(gzipSync(html).length, file).toBeLessThanOrEqual(16_000);
     }
+  });
+
+  it('says whose snow days it counts where the district has charter or online schools', () => {
+    const SAID = '<p>This leaves out the district’s charter and online schools.</p>';
+    const files = withStanding({ standing: standingFile({ flags: [2, 0] }) });
+    // True on the page of a school it leaves out, too: it names the district's, not "its" own.
+    for (const html of [districtOf(files, '2011640'), schoolOf(files, SHAWNEE_MISSION_EAST)]) {
+      expect(html).toContain(SAID);
+    }
+    expect(districtOf(withStanding(), '2011640')).not.toContain(SAID);
   });
 
   it('leaves it out without the standing file, and with one for another stamp or directory', () => {
@@ -1185,7 +1201,7 @@ describe('finding a school by its NCES id (src/pages/site-files.ts idLists)', ()
     );
     expect(files.get('llms.txt') ?? '').toContain('Each school page ends with "Page built"');
     expect(page).toContain(
-      '<p class="built-note">If this is more than 15 minutes old, load the page again with ?t= and the current time added to its address.</p>',
+      '<p class="built-note">More than 15 minutes old? Load the page again. A tool can add ?t= and the time to its address.</p>',
     );
   });
 
@@ -1210,6 +1226,11 @@ describe('the 404 page (src/pages/site-files.ts notFoundPage)', () => {
     expect(html).toContain('<title>Page not found | Snowlight</title>');
     expect(html).toContain('<meta name="robots" content="noindex">');
     expect(text).toContain('Page not found');
+    // What a person can do comes before what a tool can.
+    const at = (words: string): number => text.indexOf(words);
+    expect(at('Find your school on the live map')).toBeGreaterThan(0);
+    expect(at('Or pick your state:')).toBeGreaterThan(at('Find your school on the live map'));
+    expect(at('By name: ')).toBeGreaterThan(at('Or pick your state:'));
     expect(text).toContain(
       `By name: ${SITE}/schools/<state>/names/<first two letters of the name>.txt`,
     );

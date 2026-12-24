@@ -830,6 +830,40 @@ describe('a place’s status and chance together (src/pages/lines.ts)', () => {
   });
 });
 
+describe('a page of many schools', () => {
+  const files = build(TOWN, { posted: [{ id: '200001000001', status: 0, ago: 60 }] });
+  const MAP = '<p class="map"><a href="/">Open the live map</a></p>';
+
+  it('has the button to the map near its top', () => {
+    for (const address of [
+      '/schools/',
+      '/schools/ks/',
+      '/schools/ks/private/',
+      '/counties/ks/oak-county/',
+      '/towns/ks/millbrook/',
+    ]) {
+      const html = pageAt(files, address);
+      const body = html.slice(html.indexOf('</nav>'));
+      expect(body, address).toContain(MAP);
+      expect(body.indexOf(MAP), address).toBeLessThan(body.indexOf('<li><a '));
+    }
+  });
+
+  it('leads from the top of a state to its counties, towns and districts', () => {
+    const state = pageAt(files, '/schools/ks/');
+    for (const id of ['counties', 'towns', 'districts']) {
+      expect(state).toContain(`<a href="#${id}">`);
+      expect(state).toContain(`<section id="${id}">`);
+    }
+  });
+
+  it('says when the statuses in the list of states were read', () => {
+    const index = pageAt(files, '/schools/');
+    expect(index).toContain('Closed Tue, Dec 1: 1 of 7 schools');
+    expect(index).toMatch(/Updated <time datetime="2026-12-01T12:00:00Z">/u);
+  });
+});
+
 describe('what search engines are told', () => {
   it('keeps two schools of one name and address whose grades say they are two', () => {
     const two = { flags: PRIVATE, town: 'Millbrook', county: 'Oak County', street: '9 Hill Rd' };

@@ -30,6 +30,11 @@ export const pagesCopy = /* @__PURE__ */ deepFreeze({
   schools: 'Schools',
   schoolsByState: 'Schools by state',
   liveMap: 'Live map',
+  /** The button to the map on a page of many schools, which the map has no view of. */
+  openMap: 'Open the live map',
+  /** The button and the link a page for an address with none leads with. */
+  findOnMap: 'Find your school on the live map',
+  notFoundTools: 'For tools that read pages',
   privacy: 'Privacy',
   terms: 'Terms',
   privateSchools: 'Private schools',
@@ -38,6 +43,8 @@ export const pagesCopy = /* @__PURE__ */ deepFreeze({
   chance: 'Snow day chance',
   /** A page's section on its district's past winters, or a private school's own (history.ts). */
   pastWinters: 'Past winters',
+  /** Under the snow usual here, where it is counted at a district's main schools alone. */
+  mainOnly: 'This leaves out the district’s charter and online schools.',
   about: 'About the school',
   nearby: 'Schools nearby',
   address: 'Address',
@@ -71,8 +78,8 @@ export const pagesCopy = /* @__PURE__ */ deepFreeze({
   },
   /** The site's page for an address it has no page at (404.html). */
   notFound: 'Page not found',
-  notFoundIntro: 'There is no page at this address. To find a school’s page:',
-  notFoundAll: 'Every state, district and school:',
+  notFoundIntro: 'There is no page at this address.',
+  notFoundAll: 'Or pick your state:',
 });
 
 export type PagesCopy = typeof pagesCopy;
@@ -99,7 +106,7 @@ function moment(instant: Date, timeZone: string): string {
 
 /** Under a school page's build time, for a reader that may hold an old copy of the page. */
 function builtNote(): string {
-  return 'If this is more than 15 minutes old, load the page again with ?t= and the current time added to its address.';
+  return 'More than 15 minutes old? Load the page again. A tool can add ?t= and the time to its address.';
 }
 
 /** The words before a school page's build time: "Page built Mon, Nov 30, 11:55 AM CST". */
@@ -195,8 +202,19 @@ function chanceRange(
   return least === most ? `${lead}: ${least}` : `${lead}: from ${least} to ${most}, by ${by}`;
 }
 
-/** The snow usual on a kind of winter day here: "About 1.2 to 4.6 inches of snow is usual here on days like this." */
-function usualSnow(usual: number, alone: number | null): string {
+/** The kinds of winter day a page's past winters tell of (app/steps.ts CLASSES). */
+const WINTER_DAYS = {
+  advisory: 'winter advisory days',
+  warning: 'storm warning days',
+  cold: 'cold warning days',
+} as const;
+
+/** The snow usual on a kind of winter day here: "About 1.2 to 4.6 inches of snow is usual here on storm warning days." */
+function usualSnow(
+  usual: number,
+  alone: number | null,
+  days: 'advisory' | 'warning' | 'cold',
+): string {
   const tenths = (inches: number): string => {
     if (!Number.isFinite(inches) || inches < 0)
       throw new RangeError('copy: an amount is 0 or more');
@@ -205,7 +223,7 @@ function usualSnow(usual: number, alone: number | null): string {
   const most = tenths(usual);
   const least = alone === null ? most : tenths(alone);
   const said = least === most ? most : `${least} to ${most}`;
-  return `About ${said} ${said === '1' ? 'inch' : 'inches'} of snow is usual here on days like this.`;
+  return `About ${said} ${said === '1' ? 'inch' : 'inches'} of snow is usual here on ${WINTER_DAYS[days]}.`;
 }
 
 /** How many of a place's schools had any status this school year, by the season file's count. */

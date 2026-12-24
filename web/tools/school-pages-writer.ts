@@ -176,7 +176,7 @@ async function writePages(job: PagesJob): Promise<object> {
   const inputs = job.live === undefined ? read : { ...read, live: job.live };
   const write = pagesWriter(job.outDir);
   const summary = builder.buildPages(inputs, (file, text) => {
-    write(file, file.endsWith('.html') ? builder.compact(text) : text);
+    write(file, file.endsWith('/index.html') ? builder.compact(text) : text);
   });
   write(inputs.css.slice(1), builder.PAGE_CSS);
   return summary;

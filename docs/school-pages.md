@@ -89,6 +89,13 @@ schools have a status for the day, the line says the chance is "where nothing is
 days are decided is read from the closings file however old it is (`postedDays`), as on a school's
 page. A place in two time zones tells the time most of its schools are on.
 
+### How they look
+
+Every page has a button to the map near its top: a school's and a district's opens it there, the
+others say "Open the live map", as the map has no view of a state, a county or a town. A state's
+page leads to its counties, towns and districts from its top. The pages are always dark, as the
+map is by default, whatever theme a reader picked on the map, and print dark on white.
+
 ### Two pages of one school
 
 `build.ts` `samePages`. The federal list has some private schools twice (one name, street and
@@ -147,8 +154,9 @@ Updated time | snow day chance · Updated time | page`: the very blocks the scho
   (18,227 districts, 724 private keys), 41,426,295 B together; the largest 262,747 B
   (`0622710.txt`, Los Angeles Unified, 783 schools), the median district's 862 B, the largest
   private one 112,661 B. With them the site is 695,337,557 B in 166,537 files, under Pages' 1 GB.
-- **`/404.html`** (`site-files.ts` `notFoundPage`, 1,717 B), which GitHub Pages serves for every
-  address with no file. Its markup says how to find a school: by name through
+- **`/404.html`** (`site-files.ts` `notFoundPage`), which GitHub Pages serves for every
+  address with no file. Its markup leads with the map and the list of states, for a person, and then says
+  for tools how to find a school: by name through
   `/schools/<st>/names/<ab>.txt`, by NCES id through `/schools/ids/<key>.txt`, or from
   `/schools/`. Its one inline script, for a visitor or tool with JavaScript on at
   `/schools/<st>/<anything>-<id>/` (or `/schools/<st>/<id>/`), with a 12-digit public id or an

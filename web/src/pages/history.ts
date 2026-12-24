@@ -26,7 +26,7 @@
 import { CLASSES, habitView, unitOf, usualOf } from '../app/steps.ts';
 import type { StepsSource } from '../app/steps.ts';
 import { chanceFormat } from '../copy-chance.ts';
-import { pagesFormat } from '../copy-pages.ts';
+import { pagesCopy, pagesFormat } from '../copy-pages.ts';
 import type { StepClass } from '../copy-chance.ts';
 import { sameStamp } from '../data/school-day.ts';
 import type { StandingFile } from '../types/generated/index.ts';
@@ -126,9 +126,9 @@ function kindParts(source: StepsSource, klass: StepClass, name: string): PastPar
       lead: null,
       lines: [
         said.join(' '),
-        ...(usual === null ? [] : [pagesFormat.usualSnow(usual.u, usual.b)]),
+        ...(usual === null ? [] : [pagesFormat.usualSnow(usual.u, usual.b, klass)]),
         // The snow row's note that the usual is its main schools' (forecastRows, COPY-RULES 2).
-        ...(usual !== null && !unit.school && !unit.one && unit.mixed ? [row.mainOnly] : []),
+        ...(usual !== null && !unit.school && !unit.one && unit.mixed ? [pagesCopy.mainOnly] : []),
       ],
     });
   }
