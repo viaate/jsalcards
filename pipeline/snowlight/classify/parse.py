@@ -2801,6 +2801,12 @@ def _scope_of(
             # status is what it calls off, and one right after it ("buses") starts another
             # phrase, unlike "Cancelled: buses" or "Cancelled all practices".
             scope = None
+        elif scope in _SCHOOL_SCOPES and mention.needs_school_noun:
+            # "Practice cancelled for all schools": what is called off stands before it, and
+            # the schools after it are only whom that is for.
+            called_off = _window_scope_before(text[window_start : mention.start])[0]
+            if called_off is not None and called_off not in _SCHOOL_SCOPES:
+                scope = None
     if (
         scope is None
         and mention.scope_rule == "both"
@@ -3333,7 +3339,13 @@ def _settle(  # noqa: PLR0912, PLR0913, PLR0915, PLR0917 - the text's parts, one
         if scope is None and mention.dropped is None and mention.kind != "note":
             continue  # a status about the school, standing: nothing to note (see _apply_scope)
         note = _apply_scope(mention, scope)
-        if note is not None:
+        if note is not None and not (
+            # "School closed, activities cancelled for all students": the closure stands, and
+            # what is called off for the whole school as well leaves no doubt of it.
+            mention.needs_school_noun
+            and _scope_after(text, mention, clause.end) == "school"
+            and any(m.kind == "closed" and m.dropped is None for m in mentions[:position])
+        ):
             notes.add(note)
     if context.watched:
         _read_watched(context.watched, mentions, notes)
