@@ -385,6 +385,54 @@ body {
   color: var(--text-2);
 }
 
+/* ---- A chance post's card: the storm report's stamp, with a smaller percent sign on the
+   number's line and a row that explains the lights ---- */
+
+.stamp.is-chance .news-num,
+.stamp.is-chance .news-word {
+  white-space: nowrap;
+}
+
+.news-percent {
+  font-size: 0.6em;
+  line-height: 1;
+  letter-spacing: 0;
+  text-shadow: none; /* its halo would dim the number beside it */
+}
+
+.key {
+  display: flex;
+  align-items: center;
+  height: 44px;
+  margin: 18px 0 0;
+  font-size: 32px;
+  font-weight: 500;
+  line-height: 44px;
+  color: var(--text-2);
+  text-shadow: var(--halo);
+  white-space: nowrap;
+}
+
+.key i {
+  position: relative;
+  width: 28px;
+  height: 28px;
+  margin-right: 10px;
+}
+
+/* The light's soft edge reaches past its own space, over the shade only. */
+.key canvas {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  margin: -28.5px 0 0 -28.5px;
+}
+
+.key span + i,
+.key-words {
+  margin-left: 22px;
+}
+
 /* ---- The badge: the news, one number with its mark ---- */
 
 .badge {

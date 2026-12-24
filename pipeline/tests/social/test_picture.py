@@ -6,6 +6,7 @@ import math
 import os
 import re
 from collections.abc import Callable
+from dataclasses import replace
 from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
 from typing import Any
@@ -18,6 +19,7 @@ import pytest
 from snowlight.directory.points import NO_DISTRICT, Points
 from snowlight.social.cards import alt_text
 from snowlight.social.picture import (
+    CHANCE_CLOSE,
     CONTIGUOUS_ZONES,
     DISTRICT_X,
     FIT_BOX,
@@ -34,15 +36,19 @@ from snowlight.social.picture import (
     WIDTH,
     ZOOM,
     ZOOM_STEP,
+    ChancePicture,
     Counts,
     Directory,
+    NoPictureError,
     PictureError,
     Taken,
+    Zones,
     _held,
     _states,
     busiest_view,
     calm_regions,
     chance_day,
+    chance_picture,
     chance_text,
     choose,
     clock,
@@ -1853,3 +1859,112 @@ def test_a_storm_picture_marks_only_the_storys_schools_and_spots_every_lit_one()
         chances=False, closings_shown=True, predictions=None, directory=here, now=now,
         closings=closings(rows, "2026-12-10", "2026-12-10T12:05:00Z"),
     ).seen.marks, "every other picture stays as it was"  # fmt: skip
+
+
+# -- a chance post's picture (picture.chance_picture): SYNTHETIC places and chances ----------------
+
+EVENING = at("2027-01-06T22:14")
+"""5:14 PM Eastern (the map there shows Thursday), 2:14 PM Pacific (still Wednesday)."""
+CLOCKS = Zones({0: "America/New_York", 1: "America/Los_Angeles"}, {})
+
+
+def _town(
+    count: int = 10, spread: float = 0.1, west: tuple[float, float] | None = None
+) -> Directory:
+    """``count`` public schools round one town, one Eastern district, and with ``west`` one
+    more school there, of a district on the Pacific clock."""
+    lon, lat = _around(41.0, -84.0, spread, count)
+    ids = [f"3900001{n:05d}" for n in range(count)]
+    if west is not None:
+        lon, lat = np.append(lon, west[0]), np.append(lat, west[1])
+        ids.append("060000100001")
+    points = replace(
+        _points(lon, lat),
+        district=np.asarray([0] * count + [1] * (len(ids) - count), dtype=np.uint32),
+        district_count=2,
+    )
+    return Directory("2026-10-14", tuple(ids), ("3900001", "0600001"), points)
+
+
+def _chance(
+    here: Directory,
+    schools: int,
+    rows: list[tuple[int, int]] | None = None,
+    *,
+    day: str = "2027-01-07",
+) -> ChancePicture:
+    """The picture of a story over the first ``schools``, chances 50, 51 and on, with ``rows``
+    announced for ``day``."""
+    announced = closings(rows or [], day, "2027-01-06T22:09:00Z")
+    announced["directory"]["schools"] = len(here.school_ids)
+    return chance_picture(
+        np.arange(schools),
+        50 + np.arange(schools) % 40,
+        place="the <City> area",
+        outcome="a snow day",
+        day=date(2027, 1, 7),
+        lit=lit_schools(announced, here, EVENING, CLOCKS),
+        closings_at=at("2027-01-06T22:09"),
+        directory=here,
+        now=EVENING,
+    )
+
+
+def test_a_chance_picture_is_framed_as_a_storm_reports_and_gives_each_school_its_chance() -> None:
+    here = _town(60)
+    made = _chance(here, 40)
+    lon, lat = here.points.lon_e6[:40] / 1e6, here.points.lat_e6[:40] / 1e6
+    view = story_view(lon, lat, here.points)
+    (center_lon, center_lat), zoom = view
+    assert made.picture.query == f"?at={center_lat:.4f},{center_lon:.4f},{zoom:g}"
+    assert (made.picture.kind, made.picture.current, made.picture.lit) == ("chance", True, 0)
+    assert [chance for _, _, chance in made.lights] == [50 + n for n in range(40)]
+    for (px, py, _), x, y in zip(made.lights, *_seen_at(lon, lat, view), strict=True):
+        assert (abs(px - x) <= 1, abs(py - y) <= 1) == (True, True)
+    assert (made.picture.seen.marks, made.picture.seen.spots) == ((), ())
+    shows = made.picture.shows
+    assert "zoomed to the <City> area: 40 schools glow by the chance of a snow day" in shows
+    assert "on Thursday, January 7." in shows
+    assert "announced" not in shows
+
+
+def test_a_school_that_already_announced_is_marked_and_no_chance_is_drawn_there() -> None:
+    here = _town()
+    made = _chance(here, 10, [(2, 0), (5, 1), (7, 2)])
+    assert [chance for _, _, chance in made.lights] == [50, 51, 53, 54, 56, 58, 59]
+    assert [status for _, _, status in made.picture.seen.marks] == [0, 1, 2]
+    assert made.picture.lit == 3
+    assert {(x, y) for x, y, _ in made.lights}.isdisjoint(made.picture.seen.spots)
+    assert "3 schools in view already announced." in made.picture.shows
+    # Early dismissal is no closing: the card marks none.
+    assert _chance(here, 8, [(9, 3)]).picture.seen.marks == ()
+
+
+def test_close_up_the_schools_outside_the_story_come_with_the_picture() -> None:
+    """From the zoom the site draws every school as a white mark, the card draws them itself,
+    small and gray; one that announced is drawn as announced instead."""
+    made = _chance(_town(60), 40, [(59, 0)])
+    assert float(made.picture.query.rsplit(",", 1)[1]) >= CHANCE_CLOSE
+    assert len(made.others) == 19
+    assert set(made.others).isdisjoint((x, y) for x, y, _ in made.lights)
+    made = _chance(_town(500, 1.5), 400)
+    assert float(made.picture.query.rsplit(",", 1)[1]) < CHANCE_CLOSE
+    assert made.others == ()
+
+
+def test_no_chance_picture_while_the_map_still_shows_a_closing_of_another_day() -> None:
+    """Until 3:30 PM on a school's clock the map lights its today: today's closing is never
+    shown on tomorrow's card. One far out of view holds nothing back."""
+    beside, far = _town(west=(-83.99, 41.0)), _town(west=(-118.2, 34.0))
+    with pytest.raises(NoPictureError, match="still lights a school for another day"):
+        _chance(beside, 10, [(10, 0)], day="2027-01-06")
+    made = _chance(far, 10, [(10, 0)], day="2027-01-06")
+    assert (made.picture.lit, made.picture.seen.marks) == (1, ())
+    # A row of its next day does not light yet, so nothing is in the way.
+    assert _chance(beside, 10, [(10, 0)]).picture.lit == 0
+
+
+def test_no_chance_picture_where_the_site_opens_no_view() -> None:
+    here = _town(west=(-149.9, 61.2))
+    with pytest.raises(NoPictureError, match="the map opens no view of the <City> area"):
+        _chance(here, 11)

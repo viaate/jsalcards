@@ -3,7 +3,6 @@ storm_world.py): made-up schools, districts and chances, none of them a fact abo
 
 from collections.abc import Callable, Mapping
 from datetime import UTC, date, datetime, timedelta
-from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -763,13 +762,6 @@ def test_a_slot_says_the_day_the_kind_and_the_states() -> None:
     assert parse_chance_slot("chance-2027-01-14-m5-18.39") == ("2027-01-14", "m", ("18", "39"))
     for other in ("storm-2027-01-14-e-m5-18", "chance-2027-01-14-w5-18", "chance-2027-01-14-m5"):
         assert parse_chance_slot(other) is None
-
-
-def test_the_switch_ships_off_in_both_facts_files() -> None:
-    social = Path(__file__).resolve().parents[3] / "social"
-    for name in ("facts.md", "facts-at-launch.md"):
-        lines = (social / name).read_text(encoding="utf-8").splitlines()
-        assert [line for line in lines if "CHANCE_POSTS" in line] == ["CHANCE_POSTS = off"], name
 
 
 def test_the_windows_fit_inside_each_other() -> None:

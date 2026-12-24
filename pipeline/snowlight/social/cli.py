@@ -117,13 +117,14 @@ def _render(args: argparse.Namespace) -> int:
         output.say("social: chances are TESTING in social/facts.md: no picture gives a chance")
     if not closings_shown(facts):
         output.say("social: closings are not LIVE in social/facts.md: no picture shows closings")
-    storm = None
-    if getattr(args, "storm", False):
+    kind = next((name for name in ("storm", "chance") if getattr(args, name, False)), None)
+    inputs = None
+    if kind is not None:
         site = site_of(root)
-        storm = StormInputs(site, cities_of(root), state_shapes(root))
+        inputs = StormInputs(site, cities_of(root), state_shapes(root))
         output.say(
-            f"social: a storm render (the site is {site or 'not known'};"
-            f" {len(storm.cities)} city points, {len(storm.shapes)} state outlines)"
+            f"social: a {kind} render (the site is {site or 'not known'};"
+            f" {len(inputs.cities)} city points, {len(inputs.shapes)} state outlines)"
         )
     quiet: list[bool] = []
     taken = render(
@@ -135,15 +136,16 @@ def _render(args: argparse.Namespace) -> int:
         view=View(args.view, args.place) if args.view else None,
         fallback=args.fallback,
         sandbox=args.sandbox,
-        storm=storm,
+        storm=inputs if kind == "storm" else None,
+        chance=inputs if kind == "chance" else None,
         no_story=lambda: quiet.append(True),
     )
-    if taken is None and storm is not None and quiet:
-        output.say("social: no storm picture this run: the post job posts nothing")
+    if taken is None and kind is not None and quiet:
+        output.say(f"social: no {kind} picture this run: the post job posts nothing")
         return 0
-    if taken is None and storm is not None:
+    if taken is None and kind is not None:
         output.say(
-            "::warning::social: the storm render failed every try: the post job posts nothing"
+            f"::warning::social: the {kind} render failed every try: the post job posts nothing"
         )
         return 1
     if taken is None:
@@ -208,7 +210,8 @@ def register(commands: "argparse._SubParsersAction[argparse.ArgumentParser]") ->
     post.add_argument(
         "--kind",
         default="",
-        help="A dispatched run's kind: 'storm' (a storm report or nothing) or 'queue'.",
+        help="A dispatched run's kind: 'storm' (a storm report or nothing), 'chance' (a chance"
+        " post or nothing) or 'queue'.",
     )
     post.set_defaults(handler=_post)
     shot = sub.add_parser("render", help="Take the post's fresh picture of the live site.")
@@ -234,10 +237,17 @@ def register(commands: "argparse._SubParsersAction[argparse.ArgumentParser]") ->
         action="store_true",
         help="Run the browser in Chromium's sandbox (the workflow's render job; not as root).",
     )
-    shot.add_argument(
+    story = shot.add_mutually_exclusive_group()
+    story.add_argument(
         "--storm",
         action="store_true",
         help="A storm run's render: the day's biggest closings story, or no picture at all.",
+    )
+    story.add_argument(
+        "--chance",
+        action="store_true",
+        help="A chance run's render: up to three areas at a high chance of a snow day tomorrow,"
+        " each with its card, or no picture at all.",
     )
     shot.set_defaults(handler=_render)
     out = sub.add_parser("relay-out", help="Print the render job's cards for the post job.")

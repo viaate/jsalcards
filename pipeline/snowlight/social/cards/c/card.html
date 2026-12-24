@@ -13,8 +13,9 @@
       (picture.Taken) and its description; none of it is written here.
 
       Slots:
-        kind        'dev-log' | 'waitlist' | 'storm' | 'chance'
-        view        picture.Taken.kind: 'national' | 'closings' | 'district' | 'region'
+        kind        'dev-log' | 'waitlist' | 'storm' | 'snow-chance' | 'chance'
+        view        picture.Taken.kind: 'national' | 'closings' | 'district' | 'region' |
+                    'chance' (a snow-chance card's alone)
         current     picture.Taken.current (true or false, always given); false on a view
                     other than closings: the date only, no time
         label       optional short label over the place; dev-log and waitlist have a default
@@ -53,13 +54,23 @@
                     status}], when: [line, ...]}: the report's number, its district ("All of
                     the Southeast Polk district", or null), its other counts, its day and time
         marks       storm: [[x, y, status], ...]: the story's schools (picture.Seen.marks),
-                    drawn as brighter lights over the map's own
+                    drawn as brighter lights over the map's own; snow-chance: the schools that
+                    already announced, drawn the same way over the chance lights
+        odds        snow-chance: {chance, words: ["chance of", "a snow day"], when: [the day,
+                    whose number it is], key: whether the row that explains the lights shows}
+        lights      snow-chance: [[x, y, chance], ...]: the story's schools, each a soft light
+                    as bright as its chance is high
+        others      snow-chance, close up: [[x, y], ...]: the schools outside the story, drawn
+                    as small gray dots over the site's white marks
+        names       snow-chance: [{lines, x, y, size, spacing, leading}, ...]: the map's own
+                    town names; the ones the lights would hide are written again over them
         rings       closings view whose glow is a few pixels: [[x, y], ...] lit spots
                     (picture.Seen.spots), each drawn with a light ring around it
     -->
     <main class="card" id="card">
       <img class="map" id="map" alt="" />
 
+      <canvas class="marks" id="lights" width="1600" height="900" hidden></canvas>
       <canvas class="marks" id="marks" width="1600" height="900" hidden></canvas>
 
       <div class="rings" id="rings" hidden></div>
@@ -70,13 +81,14 @@
         <p class="label" id="label" hidden></p>
         <h1 class="place" id="place"></h1>
         <div class="news" id="news" hidden>
-          <span class="news-num" id="news-num"></span>
+          <span class="news-num"><span id="news-num"></span><span class="news-percent" id="news-percent" hidden>%</span></span>
           <span class="news-word" id="news-word"></span>
         </div>
         <p class="news-of" id="news-of" hidden></p>
         <ul class="news-others" id="news-others" hidden></ul>
         <p class="time" id="time"></p>
         <p class="time is-second" id="time-second" hidden></p>
+        <p class="key" id="key" hidden></p>
         <div class="badge" id="badge" hidden>
           <span class="mark" id="badge-mark"></span>
           <span class="num" id="badge-num"></span>
@@ -140,7 +152,7 @@
       };
       // picture.STATES names that do not read as a headline.
       const DISPLAY = { 'the District of Columbia': 'DC' };
-      const DEFAULT_LABEL = { 'dev-log': 'Dev log', waitlist: 'Join the waitlist', storm: null };
+      const DEFAULT_LABEL = { 'dev-log': 'Dev log', waitlist: 'Join the waitlist', storm: null, 'snow-chance': null };
       const MONTH = '(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)';
       const TIME_RE = /^(1[0-2]|[1-9]):[0-5]\d (AM|PM) [A-Z]{2,4}$/;
       const DATE_RE = new RegExp(`^${MONTH} ([1-9]|[12]\\d|3[01])(, 20\\d\\d)?$`);
@@ -341,11 +353,11 @@
 
       // A storm card's lights: each of the story's schools drawn over the map's own at a size
       // that still shows on a phone (a quarter of this width). Fewer schools, bigger lights.
-      function drawMarks(marks) {
+      function drawMarks(marks, size) {
         if (!Array.isArray(marks) || marks.length === 0) fail('marks: a storm card lights its schools');
         const canvas = $('marks');
         const g = canvas.getContext('2d');
-        const core = Math.min(11, Math.max(4.5, 17 - 2 * Math.log2(marks.length)));
+        const core = size ?? Math.min(11, Math.max(4.5, 17 - 2 * Math.log2(marks.length)));
         for (const mark of marks) {
           const [x, y, status] = Array.isArray(mark) ? mark : [];
           if (![x, y].every(Number.isInteger) || ![0, 1, 2].includes(status)) {
@@ -379,6 +391,216 @@
         canvas.hidden = false;
       }
 
+      // -- A chance card's lights: a chance is not a closing, so they are soft, with a thin rim
+      // and no white center, and they never add up: where two meet, the brighter one shows.
+      // So a city with two thousand schools stays blue, and a school that already announced
+      // (drawMarks, over them) outshines them all.
+
+      // How bright a light is out from its center (0 to 1), by the distance in its own radius.
+      const FADE = [
+        [0, 1], [0.27, 1], [0.44, 0.765], [0.67, 0.533], [0.89, 0.335], [1, 0.25], [1.11, 0.178],
+        [1.22, 0.13], [1.55, 0.082], [1.89, 0.046], [2.11, 0.027], [2.5, 0],
+      ];
+      const RIM = 0.5;
+      // How strong a school's light is at its center, by its chance in percent.
+      const strength = (chance) => Math.min(1, 0.1 + chance / 100);
+      // Fewer schools, bigger lights: 10 px for a district, 6.5 for a big city.
+      const lightRadius = (count) => {
+        const size = 12.5 - Math.log2(count) / 2;
+        return Math.round(Math.min(10, Math.max(6.5, size)) * 2) / 2;
+      };
+
+      function faded(d, radius) {
+        const t = d / radius;
+        let shine = 0;
+        for (let i = 1; i < FADE.length; i++) {
+          const [t0, v0] = FADE[i - 1];
+          const [t1, v1] = FADE[i];
+          if (t <= t1) {
+            shine = v0 + ((v1 - v0) * (t - t0)) / (t1 - t0);
+            break;
+          }
+        }
+        return Math.max(shine, RIM * Math.max(0, 1 - Math.abs(d - radius)));
+      }
+
+      // Puts `lights` ([x, y, chance]) on `canvas`, each pixel as bright as the brightest light
+      // that reaches it; the strength of each pixel, 0 to 1, for the names.
+      function putLights(canvas, lights, radius) {
+        const { width, height } = canvas;
+        const shine = new Float32Array(width * height);
+        const reach = Math.ceil(radius * FADE[FADE.length - 1][0]);
+        const side = 2 * reach + 1;
+        const stamp = new Float32Array(side * side);
+        for (let j = 0; j < side; j++) {
+          for (let i = 0; i < side; i++) {
+            stamp[j * side + i] = faded(Math.hypot(i - reach, j - reach), radius);
+          }
+        }
+        for (const [x, y, chance] of lights) {
+          const full = strength(chance);
+          for (let j = 0; j < side; j++) {
+            const row = y - reach + j;
+            if (row < 0 || row >= height) continue;
+            for (let i = 0; i < side; i++) {
+              const column = x - reach + i;
+              if (column < 0 || column >= width) continue;
+              const value = full * stamp[j * side + i];
+              if (value > shine[row * width + column]) shine[row * width + column] = value;
+            }
+          }
+        }
+        const layer = new OffscreenCanvas(width, height);
+        const image = new ImageData(width, height);
+        const [red, green, blue] = COLOR.closed;
+        for (let i = 0; i < shine.length; i++) {
+          image.data[4 * i] = red;
+          image.data[4 * i + 1] = green;
+          image.data[4 * i + 2] = blue;
+          image.data[4 * i + 3] = Math.round(255 * shine[i]);
+        }
+        layer.getContext('2d').putImageData(image, 0, 0);
+        canvas.getContext('2d').drawImage(layer, 0, 0);
+        return shine;
+      }
+
+      const inside = (x, y) =>
+        Number.isInteger(x) && Number.isInteger(y) && x >= 0 && x <= 1600 && y >= 0 && y <= 900;
+
+      function drawLights(lights, others, names, marks) {
+        if (!Array.isArray(lights) || lights.length === 0) fail('lights: a chance card lights its schools');
+        for (const [x, y, chance] of lights) {
+          if (!inside(x, y) || !Number.isInteger(chance) || chance < 0 || chance > 100) {
+            fail(`lights: [${x}, ${y}, ${chance}] is not a school with its chance`);
+          }
+        }
+        const canvas = $('lights');
+        const g = canvas.getContext('2d');
+        const disc = (x, y, radius, color) => {
+          g.fillStyle = color;
+          g.beginPath();
+          g.arc(x, y, radius, 0, 2 * Math.PI);
+          g.fill();
+        };
+        const close = others.length > 0;
+        // The site's own mark of a school, out from under its light: it would shine through as
+        // a white center, and a white center says "already announced".
+        for (const [x, y] of lights) disc(x, y, close ? 3.6 : 2.6, '#000');
+        for (const [x, y] of others) {
+          if (!inside(x, y)) fail(`others: [${x}, ${y}] is not in the picture`);
+          disc(x, y, 3.6, '#000');
+          disc(x, y, 1.5, 'rgb(165 165 165)');
+        }
+        const radius = lightRadius(lights.length + marks.length);
+        const shine = putLights(canvas, lights, radius);
+        writeNames(g, names, shine);
+        canvas.hidden = false;
+        if (marks.length > 0) drawMarks(marks, Math.max(4.5, (radius * 7) / 9));
+      }
+
+      // The town names a light touches, again, light over the lights, exactly over the map's own
+      // gray ones (the same letters, size and lines); every other name stays the map's.
+      const HIDES = 0.1;
+      function writeNames(g, names, shine) {
+        g.textAlign = 'left';
+        g.textBaseline = 'alphabetic';
+        g.lineJoin = 'round';
+        for (const { lines, x, y, size, spacing, leading } of names) {
+          if (!Array.isArray(lines) || lines.length === 0 || ![x, y, size].every(Number.isFinite)) {
+            fail('names: a town name has its lines, place and size');
+          }
+          const step = leading * size;
+          const top = y - (lines.length * step) / 2;
+          const letters = lines.flatMap((line, n) =>
+            spread(g, line, size, spacing).map(([letter, at]) => [letter, x + at, top + (n + 0.5) * step + BASE * size]),
+          );
+          const half = Math.max(...letters.map(([, at]) => Math.abs(at - x)));
+          let touched = false;
+          for (let j = Math.floor(top); j < top + lines.length * step && !touched; j++) {
+            for (let i = Math.floor(x - half); i < x + half; i++) {
+              if (i < 0 || i >= 1600 || j < 0 || j >= 900) continue;
+              if (shine[j * 1600 + i] > HIDES) {
+                touched = true;
+                break;
+              }
+            }
+          }
+          if (!touched) continue;
+          g.font = `500 ${size}px 'Geist Variable'`;
+          const layer = new OffscreenCanvas(1600, 900);
+          const edge = layer.getContext('2d');
+          edge.font = g.font;
+          edge.lineJoin = 'round';
+          edge.lineWidth = 7;
+          for (const letter of letters) edge.strokeText(...letter);
+          g.globalAlpha = 0.85;
+          g.drawImage(layer, 0, 0);
+          g.globalAlpha = 1;
+          g.fillStyle = '#e4e8ec';
+          for (const letter of letters) g.fillText(...letter);
+        }
+      }
+
+      // The map (MapLibre) sets a name letter by letter, each by its own width at 48 px with no
+      // kerning, on a line this far under the line's middle, in letter sizes. A line's letters,
+      // with their place from its middle.
+      const EM = 48;
+      const BASE = 10.5 / 24;
+      function spread(g, line, size, spacing) {
+        g.font = `500 ${EM}px 'Geist Variable'`;
+        let end = -spacing * EM;
+        const placed = [...line].map((letter) => {
+          const start = end + spacing * EM;
+          end = start + g.measureText(letter).width;
+          return [letter, start];
+        });
+        return placed.map(([letter, start]) => [letter, ((start - end / 2) * size) / EM]);
+      }
+
+      // The row under the words: two lights as the map draws them, and what they mean.
+      function chanceKey(percents, words) {
+        const key = $('key');
+        key.replaceChildren();
+        for (const percent of percents) {
+          const canvas = document.createElement('canvas');
+          canvas.width = 57;
+          canvas.height = 57;
+          putLights(canvas, [[28, 28, percent]], 10.5);
+          const light = document.createElement('i');
+          light.append(canvas);
+          const said = document.createElement('span');
+          said.textContent = `${percent}%`;
+          key.append(light, said);
+        }
+        const last = document.createElement('span');
+        last.className = 'key-words';
+        last.textContent = words;
+        key.append(last);
+        key.hidden = false;
+      }
+
+      // A chance post's own number, big, with a smaller percent sign on its line.
+      function chanceNews(odds) {
+        if (!odds || !Number.isInteger(odds.chance) || odds.chance < 1 || odds.chance > 99) {
+          fail('odds: a chance in whole percent');
+        }
+        if (!Array.isArray(odds.words) || odds.words.length !== 2) fail('odds: two words lines');
+        if (!Array.isArray(odds.when) || odds.when.length !== 2) fail('odds: the day and the time');
+        $('news-num').textContent = String(odds.chance);
+        $('news-percent').hidden = false;
+        $('news-word').replaceChildren(
+          ...odds.words.map((line) => {
+            const span = document.createElement('span');
+            span.textContent = line;
+            return span;
+          }),
+        );
+        $('news').hidden = false;
+        text('time', odds.when[0]);
+        text('time-second', odds.when[1]);
+        if (odds.key) chanceKey([30, 70], 'chance by school');
+      }
+
       // "Grand Rapids area," and "Michigan": when both do not fit one line, the state takes the
       // next, never "Grand Rapids" and "area, Michigan".
       function stormPlace(place) {
@@ -400,7 +622,7 @@
         if (!Array.isArray(news.words) || news.words.length !== 2) fail('news: two words lines');
         if (!Array.isArray(news.when) || ![1, 2].includes(news.when.length)) fail('news: when');
         $('news-num').textContent = number.format(news.count);
-        $('news-num').className = `news-num ${CLASS[news.status]}`;
+        $('news-num').parentElement.className = `news-num ${CLASS[news.status]}`;
         $('news-word').replaceChildren(
           ...news.words.map((line) => {
             const span = document.createElement('span');
@@ -431,19 +653,20 @@
       window.fill = async (slots, background) => {
         const kind = slots.kind;
         const view = slots.view;
-        if (!['dev-log', 'waitlist', 'storm', 'chance'].includes(kind)) fail(`kind: ${kind}`);
-        if (!['national', 'closings', 'district', 'region'].includes(view)) fail(`view: ${view}`);
+        // A card of a story: its own place, number and lights, and nothing the post does not say.
+        const told = kind === 'storm' || kind === 'snow-chance';
+        if (!['dev-log', 'waitlist', 'storm', 'snow-chance', 'chance'].includes(kind)) fail(`kind: ${kind}`);
+        if (!['national', 'closings', 'district', 'region', 'chance'].includes(view)) fail(`view: ${view}`);
+        if ((kind === 'snow-chance') !== (view === 'chance')) fail('a chance card has its own view');
         if (typeof slots.current !== 'boolean') fail('current: give picture.Taken.current');
         if (!DATE_RE.test(slots.date ?? '')) fail(`date: ${slots.date}`);
 
         // Where: the closings view says "mostly in" its top states, as the description does.
         let place;
-        if (kind === 'storm') {
-          // A storm report's card: the report's own place and number, nothing the post
-          // does not say.
-          if (view !== 'closings') fail('a storm card is a closings view');
-          if (!slots.place) fail('place: a storm card names the story\'s place');
-          if (slots.states?.length || slots.over) fail('a storm card takes its place, not states');
+        if (told) {
+          if (kind === 'storm' && view !== 'closings') fail('a storm card is a closings view');
+          if (!slots.place) fail(`place: a ${kind} card names the story's place`);
+          if (slots.states?.length || slots.over) fail(`a ${kind} card takes its place, not states`);
           place = slots.place;
         } else if (view === 'closings') {
           const states = slots.states;
@@ -481,15 +704,17 @@
         }
         $('label').classList.toggle('is-headline', headline !== null);
         $('stamp').classList.toggle('has-headline', headline !== null);
-        $('stamp').classList.toggle('is-storm', kind === 'storm');
-        text('label', kind === 'storm' ? null : headline !== null ? display(headline) : (slots.label ?? DEFAULT_LABEL[kind]));
+        $('stamp').classList.toggle('is-storm', told);
+        $('stamp').classList.toggle('is-chance', kind === 'snow-chance');
+        text('label', told ? null : headline !== null ? display(headline) : (slots.label ?? DEFAULT_LABEL[kind]));
         text('place', place);
-        if (kind === 'storm') stormPlace(place);
+        if (told) stormPlace(place);
 
         // When: a fallback shows only its own date; stale closings show when they were updated.
-        if (kind === 'storm') {
-          if (slots.isFallback || !slots.current) fail('a storm card is fresh');
-          stormNews(slots.news);
+        if (told) {
+          if (slots.isFallback || !slots.current) fail(`a ${kind} card is fresh`);
+          if (kind === 'storm') stormNews(slots.news);
+          else chanceNews(slots.odds);
         } else if (slots.isFallback) {
           if (slots.time) fail('a fallback card carries no clock');
           text('time', `From ${slots.date}`);
@@ -515,6 +740,10 @@
         if (kind === 'storm') {
           if (values || slots.total != null) fail('a storm card shows its news, not the view\'s counts');
           drawMarks(slots.marks);
+        } else if (kind === 'snow-chance') {
+          if (values || slots.total != null) fail('a chance card counts no closing');
+          await document.fonts.load("500 14px 'Geist Variable'");
+          drawLights(slots.lights, slots.others ?? [], slots.names ?? [], slots.marks ?? []);
         } else if (kind === 'chance') {
           chanceBadge(slots.chance, slots.chanceDay, slots.chanceScope, slots.chanceDistricts, slots.chanceLeftOut);
         } else if (kind === 'waitlist') {
@@ -573,6 +802,7 @@
           ['news of', '#news-of'],
           ['time', '#time'],
           ['time second', '#time-second'],
+          ['key', '#key'],
           ['badge number', '#badge-num'],
           ['wordmark', '.wordmark'],
           ['sample', '#sample'],

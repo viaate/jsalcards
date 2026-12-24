@@ -114,6 +114,10 @@ STORM_STAMPS: Final[tuple[tuple[float, float, float, float], ...]] = (
     (850.0, 0.0, 1600.0, 520.0),
 )
 """The corner the stamp takes with each of :data:`STORM_BOXES`."""
+CHANCE_CLOSE: Final = 9.0
+"""From this zoom in the site draws every school as a white mark (web/src/map/basemap/dots.ts),
+which would outshine the soft lights of a chance card: there the card draws the schools outside
+its story itself, small and gray (:attr:`ChancePicture.others`)."""
 MOSTLY: Final = 0.5
 """A description says "mostly" of states only when they hold more than this share."""
 SECOND_STATE: Final = 0.15
@@ -149,6 +153,8 @@ ZONE_SHORT: Final = "CT"
 MAX_CANDIDATES: Final = 2000
 STATUS_KEYS: Final = ("closed", "delayed", "remote", "early_dismissal")
 STATUS_WORDS: Final = ("closed", "delayed", "remote", "dismissing early")
+ANNOUNCED: Final = frozenset({0, 1, 2})
+"""The statuses a chance card draws as already announced: closed, delayed and remote."""
 
 STATES: Final[Mapping[str, str]] = {
     "01": "Alabama", "02": "Alaska", "04": "Arizona", "05": "Arkansas", "06": "California",
@@ -165,7 +171,7 @@ STATES: Final[Mapping[str, str]] = {
 }  # fmt: skip
 """State names by the FIPS code a public school's or district's NCES id starts with."""
 
-type Kind = Literal["closings", "district", "national", "region"]
+type Kind = Literal["closings", "district", "national", "region", "chance"]
 """``region`` is a calm view at a chosen place and zoom: a post's view when nothing is lit
 (:func:`calm_regions`), or one asked for by hand for the image library."""
 
@@ -311,7 +317,8 @@ class Seen(BaseModel):
     card's words are measured against every one of them (:func:`snowlight.social.cards.cover`)."""
     marks: tuple[tuple[int, int, int], ...] = ()
     """A storm report's view: where each school the story counts sits in the picture and its
-    status (x, y, 0 closed, 1 delayed, 2 remote): the card draws these brighter."""
+    status (x, y, 0 closed, 1 delayed, 2 remote): the card draws these brighter. A chance
+    post's: every school in view that already announced."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -657,6 +664,8 @@ class Lit:
     schools: npt.NDArray[np.int64]
     statuses: npt.NDArray[np.int64]
     generated_at: datetime
+    each: tuple[date, ...]
+    """The day of each school's row, in the order of :attr:`schools`."""
 
 
 def closings_read(closings: Mapping[str, object] | None, directory: Directory) -> bool:
@@ -716,6 +725,7 @@ def lit_schools(
         schools=np.asarray([school for school, _, _ in picked], dtype=np.int64),
         statuses=np.asarray([status for _, status, _ in picked], dtype=np.int64),
         generated_at=generated_at,
+        each=tuple(day for _, _, day in picked),
     )
 
 
@@ -1011,6 +1021,101 @@ def _closings_picture(
         marks=marks,
     )
     return Picture("closings", query, shows, now, current, total, seen)
+
+
+class NoPictureError(PictureError):
+    """A story no picture can tell truly now: a second try would say the same."""
+
+
+@dataclass(frozen=True, slots=True)
+class ChancePicture:
+    """A chance card's picture, and what the card draws over it (none of it is in the note)."""
+
+    picture: Picture
+    lights: tuple[tuple[int, int, int], ...]
+    """The story's schools in view: x, y and the chance in whole percent."""
+    others: tuple[tuple[int, int], ...]
+    """Close up (:data:`CHANCE_CLOSE`): every school in view that is not in the story and has
+    announced nothing."""
+
+
+def chance_picture(  # noqa: PLR0913 - the story's schools, its words, the live files and the time
+    schools: npt.NDArray[np.int64],
+    chances: npt.NDArray[np.int64],
+    *,
+    place: str,
+    outcome: str,
+    day: date,
+    lit: Lit | None,
+    closings_at: datetime,
+    directory: Directory,
+    now: datetime,
+) -> ChancePicture:
+    """A chance post's picture, framed on the story's schools as a storm report's is
+    (:func:`story_view`). The map itself lights only the schools that already announced
+    (``lit``); the card draws each of ``schools`` as a light by its chance (``chances``, whole
+    percent, in the same order).
+
+    Raises:
+        NoPictureError: a school of the story is outside the contiguous US (the site opens no
+            such view), or the map still lights a school in view for another day than ``day``:
+            today's closings are never shown on tomorrow's card.
+    """
+    now = now.astimezone(UTC)
+    points = directory.points
+    lon = points.lon_e6.astype(np.float64) / 1e6
+    lat = points.lat_e6.astype(np.float64) / 1e6
+    if not all(in_contiguous(float(lon[i]), float(lat[i])) for i in schools):
+        raise NoPictureError(f"the map opens no view of {place}")
+    (center_lon, center_lat), zoom = story_view(lon[schools], lat[schools], points)
+    x, y = project(lon, lat, zoom)
+    cx, cy = project(np.array([center_lon]), np.array([center_lat]), zoom)
+    x, y = x - cx[0] + WIDTH / 2, y - cy[0] + HEIGHT / 2
+    held = (x >= 0) & (x <= WIDTH) & (y >= 0) & (y <= HEIGHT)
+    marks: tuple[tuple[int, int, int], ...] = ()
+    counts: Counts | None = None
+    glows = np.zeros(len(lon), dtype=np.bool_)
+    if lit is not None:
+        shown = [i for i, school in enumerate(lit.schools) if held[school]]
+        if any(lit.each[i] != day for i in shown):
+            raise NoPictureError(f"the map of {place} still lights a school for another day")
+        glows[lit.schools] = True
+        counts = _counts(lit.statuses[shown]) if shown else None
+        marks = tuple(
+            (round(float(x[lit.schools[i]])), round(float(y[lit.schools[i]])), int(status))
+            for i in shown
+            if (status := lit.statuses[i]) in ANNOUNCED
+        )
+    lights = tuple(
+        (round(float(x[school])), round(float(y[school])), int(chance))
+        for school, chance in zip(schools, chances, strict=True)
+        if held[school] and not glows[school]
+    )
+    apart = held & ~glows
+    apart[schools] = False
+    others = (
+        tuple((round(float(x[i])), round(float(y[i]))) for i in np.flatnonzero(apart))
+        if zoom >= CHANCE_CLOSE
+        else ()
+    )
+    total = 0 if lit is None else len(lit.schools)
+    announced = f" {_schools(len(marks))} in view already announced." if marks else ""
+    shows = (
+        f"A picture of the Snowlight map taken at {_clock(now)} on {_day(now)}, zoomed to "
+        f"{place}: {_schools(len(lights))} {'glows' if len(lights) == 1 else 'glow'} by the "
+        f"chance of {outcome} on {day:%A}, {_day_of(day)}.{announced}"
+    )
+    seen = Seen(
+        in_view=counts,
+        lit=total,
+        closings_at=closings_at,
+        closings_read=True,
+        spots=tuple((px, py) for px, py, _ in marks),
+        marks=marks,
+    )
+    query = f"?at={center_lat:.4f},{center_lon:.4f},{zoom:g}"
+    current = -LEAD <= now - closings_at <= FRESH
+    return ChancePicture(Picture("chance", query, shows, now, current, total, seen), lights, others)
 
 
 def _day_of(day: date) -> str:

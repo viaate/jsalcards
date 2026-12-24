@@ -38,13 +38,16 @@ A failed attempt gets one more; a second failure exits 1 with no picture, and th
 then uses the library's newest card with its own day and description (:mod:`.post`). The
 result is ``picture.png`` (the map alone) and ``picture.json`` (:class:`Taken`) in the output
 folder, and the branded card for each kind of post over it, ``dev-log.png`` and
-``waitlist.png`` with their notes (:class:`snowlight.social.cards.Card`).
+``waitlist.png`` with their notes (:class:`snowlight.social.cards.Card`). A storm run's render
+(``--storm``) makes the storm card alone, and a chance run's (``--chance``) up to three chance
+cards, each over its own picture (:func:`_chances`).
 """
 
 import json
 import os
 import re
-from collections.abc import Callable, Collection, Mapping
+from collections.abc import Callable, Collection, Iterator, Mapping
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -62,24 +65,41 @@ from playwright.sync_api import (
     sync_playwright,
 )
 from playwright.sync_api import Error as PlaywrightError
+from pydantic import TypeAdapter, ValidationError
 from shapely.geometry.base import BaseGeometry
 
 from snowlight.directory.points import PointsFormatError, decode
 from snowlight.social import storm as storms
-from snowlight.social.cards import POSTS, CardError, Post, compose, storm_card
+from snowlight.social.cards import (
+    POSTS,
+    CardError,
+    ChanceNote,
+    Chances,
+    Name,
+    Post,
+    chance_card,
+    compose,
+    storm_card,
+)
+from snowlight.social.chance import STORIES, find_chance
+from snowlight.social.chance import Told as ToldChance
 from snowlight.social.content import Site
 from snowlight.social.picture import (
+    CHANCE_CLOSE,
     FILE,
     HEIGHT,
     NOTE,
     REGION_TRIES,
     SHOWN_ZONE,
     WIDTH,
+    ChancePicture,
     Directory,
+    NoPictureError,
     Picture,
     PictureError,
     Taken,
     calm_regions,
+    chance_picture,
     choose,
     lit_schools,
     project,
@@ -177,6 +197,72 @@ TWO_FRAMES: Final = """() => new Promise((done) =>
   requestAnimationFrame(() => requestAnimationFrame(() => done(true))))"""
 
 
+QUIET_SCHOOLS: Final = """() => {
+  const map = window.snowlightMap;
+  for (const layer of map.getStyle().layers) {
+    if (layer.source === 'schools') map.setLayoutProperty(layer.id, 'visibility', 'none');
+  }
+}"""
+"""Takes the site's white school marks off a close view (from zoom 9, web/src/map/basemap/
+schools.ts), in this page only: a chance card draws its own over them, small and gray."""
+NAMES: Final = r"""() => {
+  const map = window.snowlightMap;
+  const layers = map.getStyle().layers.filter((layer) => layer.type === 'symbol'
+    && layer.layout?.['text-transform'] !== 'uppercase'
+    && (layer.source === 'us-cities' || layer['source-layer'] === 'place'));
+  const pen = document.createElement('canvas').getContext('2d');
+  // The lines MapLibre breaks a name into (its shaping's own rule): the breaks that leave the
+  // lines most even around their mean width. It sets each letter by its own width, with no
+  // kerning, and a line's width leaves the spaces out.
+  const linesOf = (text, most, spacing) => {
+    const wide = (letters) =>
+      [...letters].reduce((sum, letter) => sum + pen.measureText(letter).width + spacing, 0);
+    const parts = text.split(/(?<=[ &)+\-/\u00b7\u2010\u2013\u2027])|(?=\()/u);
+    const width = (from, to) => wide(parts.slice(from, to).join('').replaceAll(' ', ''));
+    const target = wide(text) / Math.max(1, Math.ceil(wide(text) / most));
+    let best = [Infinity, [text]];
+    for (let cuts = 0; cuts < 2 ** Math.min(parts.length - 1, 10); cuts++) {
+      const lines = [];
+      let from = 0;
+      let bad = 0;
+      for (let to = 1; to <= parts.length; to++) {
+        const last = to === parts.length;
+        if (!last && !(cuts & (1 << (to - 1)))) continue;
+        const off = (width(from, to) - target) ** 2;
+        bad += !last ? off : width(from, to) < target ? off / 2 : off * 2;
+        lines.push(parts.slice(from, to).join('').trim());
+        from = to;
+      }
+      if (bad < best[0]) best = [bad, lines];
+    }
+    return best[1];
+  };
+  const names = new Map();
+  for (const place of map.queryRenderedFeatures({ layers: layers.map((layer) => layer.id) })) {
+    if (place.geometry.type !== 'Point') continue;
+    const style = place.layer.layout;
+    const size = style['text-size'];
+    const [right, down] = style['text-offset'] ?? [0, 0];
+    const text = String(style['text-field']).trim();
+    const at = map.project(place.geometry.coordinates);
+    if (!text || !(size > 0)) continue;
+    // MapLibre reads the weight from the font's name and draws every letter at 48 px.
+    const spacing = style['text-letter-spacing'] ?? 0;
+    const weight = /medium/i.test(style['text-font'][0]) ? 500 : 400;
+    pen.font = `${weight} 48px ${style['text-font'].map((font) => `"${font}"`).join(', ')}`;
+    const x = at.x + right * size;
+    const y = at.y + down * size;
+    names.set(`${text} ${Math.round(x)} ${Math.round(y)}`, {
+      lines: linesOf(text, (style['text-max-width'] ?? 10) * 48, spacing * 48), x, y, size,
+      spacing, leading: style['text-line-height'] ?? 1.2,
+    });
+  }
+  return [...names.values()];
+}"""
+"""The town names the map shows, as it shows them (:class:`snowlight.social.cards.Name`): a
+chance card writes the ones its lights would hide again, over them."""
+
+
 class RenderError(RuntimeError):
     """An attempt did not give a picture that matches its description (safe for the log)."""
 
@@ -199,9 +285,10 @@ STORY: Final = "story.json"
 
 @dataclass(frozen=True, slots=True)
 class StormInputs:
-    """What a ``--storm`` render reads beside the page's files: whether the checked-out site
-    is open (:func:`snowlight.social.content.site_of`), the map's city points and the state
-    outlines (:func:`snowlight.social.storm.cities_of`, :func:`~.storm.state_shapes`)."""
+    """What a ``--storm`` or ``--chance`` render reads beside the page's files: whether the
+    checked-out site is open (:func:`snowlight.social.content.site_of`), the map's city points
+    and the state outlines (:func:`snowlight.social.storm.cities_of`,
+    :func:`~.storm.state_shapes`)."""
 
     site: Site | None
     cities: tuple[storms.City, ...]
@@ -209,7 +296,8 @@ class StormInputs:
 
 
 class NoStoryError(RenderError):
-    """A storm render with no story to picture (a quiet map, a locked site): nothing to take."""
+    """A storm or chance render with no story to picture (a quiet map, a locked site): nothing
+    to take."""
 
 
 @dataclass(slots=True)
@@ -443,6 +531,9 @@ class Attempt:
         page.goto(self.site + picture.query, wait_until="load", timeout=TIMEOUT_MS)
         page.add_style_tag(content=MAP_ONLY)
         self.settle(page)
+        if picture.kind == "chance" and (_zoom(picture.query) or 0.0) >= CHANCE_CLOSE:
+            page.evaluate(f"({QUIET_SCHOOLS})()")
+            self.settle(page)
         self.relit(page, picture)
         checked = self.check(page, picture)
 
@@ -491,7 +582,8 @@ class Attempt:
             not isinstance(zoom, int | float) or abs(float(zoom) - asked) > ZOOM_SLACK
         ):
             raise RenderError(f"the map opened at zoom {zoom}, not the {asked} asked")
-        if picture.seen.marks and not _centered(picture.query, page.evaluate(f"({CENTER})()")):
+        framed = picture.seen.marks or picture.kind == "chance"
+        if framed and not _centered(picture.query, page.evaluate(f"({CENTER})()")):
             # The card marks the story's schools by where the view asked puts them.
             raise RenderError("the map did not open at the center asked")
         if picture.kind == "region" and not state.get("dustInView"):
@@ -521,19 +613,37 @@ def _centered(query: str, center: object) -> bool:
     return max(abs(float(x[0] - x[1])), abs(float(y[0] - y[1]))) <= CENTER_SLACK
 
 
-def _attempt(  # noqa: PLR0913 - the attempt's parts
+@dataclass(frozen=True, slots=True)
+class Opened:
+    """An attempt whose page read its files: what a picture is made from."""
+
+    attempt: Attempt
+    page: Page
+    directory: Directory
+    closings: Mapping[str, object] | None
+    """The closings file; ``None`` when the page got none, or closings are not LIVE."""
+    zones: Mapping[str, object] | None
+    """The predictions file (:meth:`Attempt.zones`)."""
+    told: Callable[[Exception], str]
+    """An error in one line for the log, never with the lock value."""
+
+
+@contextmanager
+def _open(
     browser: Browser,
     *,
     site: str,
-    out: Path,
-    now: Callable[[], datetime],
     say: Callable[[str], None],
     live: Path | None,
-    view: View | None,
-    chances: bool,
     closings: bool,
-    storm: StormInputs | None = None,
-) -> tuple[Taken, storms.Story | None]:
+) -> Iterator[Opened]:
+    """One attempt's browser context with the site open and its live files read. Every error of
+    the attempt comes out as a :class:`RenderError` without the lock value (a
+    :class:`NoStoryError` as it is).
+
+    Raises:
+        RenderError: the site did not open, or what was made from it failed.
+    """
     context = browser.new_context(
         viewport={"width": WIDTH, "height": HEIGHT},
         device_scale_factor=1,
@@ -552,6 +662,11 @@ def _attempt(  # noqa: PLR0913 - the attempt's parts
         if home.status != 200:  # noqa: PLR2004
             raise RenderError(f"the site answered HTTP {home.status}")
         value = lock_value(home.text())
+
+        def told(error: Exception) -> str:
+            message = _short(error)
+            return message if value is None else message.replace(value, "[lock]")
+
         if value is not None:
             # The value goes into this browser's storage only; it is never printed.
             context.add_init_script(
@@ -573,50 +688,64 @@ def _attempt(  # noqa: PLR0913 - the attempt's parts
             # is served the same bytes. Its chances go to the picture only while chances are
             # LIVE: while they are TESTING no picture is of a chance, and no words give one.
             zones = attempt.zones(page, root)
-            predictions = zones if chances else None
-            story: storms.Story | None = None
-            if storm is not None:
-                story, picture = _storm_view(
-                    storm, closings_file, zones, directory, now(), shown=closings, say=say
-                )
-                say(f"social: the picture is the storm view {picture.query} ({story.slot})")
-                attempt.take(page, picture, out)
-            else:
-                picture = _view(
-                    view, closings_file, predictions, zones, directory, now(), chances, closings
-                )
-            if storm is not None:
-                pass  # taken above
-            elif view is None and picture.kind == "national" and picture.seen.chance is None:
-                # Nothing lit: a region's city lights, never the bare national map (the site
-                # draws no school specks at that zoom), unless every region tried fails.
-                picture = _calm(
-                    attempt,
-                    page,
-                    picture,
-                    out,
-                    closings=closings_file,
-                    directory=directory,
-                    shown=closings,
-                    now=now,
-                    zones=zones,
-                )
-            else:
-                say(
-                    f"social: the picture is the {picture.kind} view"
-                    f" {picture.query or '(national)'}"
-                )
-                attempt.take(page, picture, out)
+            yield Opened(attempt, page, directory, closings_file, zones, told)
         except NoStoryError:
             raise
         except (RenderError, PictureError, PlaywrightError) as error:
             # No message that leaves this attempt carries the lock value.
-            message = _short(error)
-            if value is not None:
-                message = message.replace(value, "[lock]")
-            raise RenderError(message) from None
+            raise RenderError(told(error)) from None
     finally:
         context.close()
+
+
+def _attempt(  # noqa: PLR0913 - the attempt's parts
+    browser: Browser,
+    *,
+    site: str,
+    out: Path,
+    now: Callable[[], datetime],
+    say: Callable[[str], None],
+    live: Path | None,
+    view: View | None,
+    chances: bool,
+    closings: bool,
+    storm: StormInputs | None = None,
+) -> tuple[Taken, storms.Story | None]:
+    with _open(browser, site=site, say=say, live=live, closings=closings) as opened:
+        attempt, page, directory = opened.attempt, opened.page, opened.directory
+        closings_file, zones = opened.closings, opened.zones
+        predictions = zones if chances else None
+        if storm is not None:
+            story, picture = _storm_view(
+                storm, closings_file, zones, directory, now(), shown=closings, say=say
+            )
+            say(f"social: the picture is the storm view {picture.query} ({story.slot})")
+            attempt.take(page, picture, out)
+            return _taken(picture, story.slot), story
+        picture = _view(
+            view, closings_file, predictions, zones, directory, now(), chances, closings
+        )
+        if view is None and picture.kind == "national" and picture.seen.chance is None:
+            # Nothing lit: a region's city lights, never the bare national map (the site
+            # draws no school specks at that zoom), unless every region tried fails.
+            picture = _calm(
+                attempt,
+                page,
+                picture,
+                out,
+                closings=closings_file,
+                directory=directory,
+                shown=closings,
+                now=now,
+                zones=zones,
+            )
+        else:
+            say(f"social: the picture is the {picture.kind} view {picture.query or '(national)'}")
+            attempt.take(page, picture, out)
+    return _taken(picture, None), None
+
+
+def _taken(picture: Picture, slot: str | None) -> Taken:
     return Taken(
         kind=picture.kind,
         query=picture.query,
@@ -626,8 +755,132 @@ def _attempt(  # noqa: PLR0913 - the attempt's parts
         lit=picture.lit,
         seen=picture.seen,
         file=FILE,
-        slot=story.slot if story is not None else None,
-    ), story
+        slot=slot,
+    )
+
+
+def _chances(  # noqa: PLR0913 - the attempt's parts
+    browser: Browser,
+    *,
+    site: str,
+    out: Path,
+    now: Callable[[], datetime],
+    say: Callable[[str], None],
+    live: Path | None,
+    facts: Facts,
+    chance: StormInputs,
+) -> Taken | None:
+    """One attempt of a ``--chance`` render: the run's stories
+    (:func:`snowlight.social.chance.find_chance`, the best first), each with its own picture and
+    card. A story whose picture or card fails is left out, and the others go on. The first
+    card's picture; ``None`` when every story failed.
+
+    Raises:
+        NoStoryError: the site is not open, chances or closings are not LIVE, no area stands at
+            a high chance, or no picture can tell a story truly now.
+        RenderError: the site did not open, or a live file is malformed.
+    """
+    if chance.site != "live":
+        raise NoStoryError("the site is not open: no chance story")
+    if not chances_shown(facts) or not closings_shown(facts):
+        raise NoStoryError("chances or closings are not LIVE: no chance story")
+    first: Taken | None = None
+    with _open(browser, site=site, say=say, live=live, closings=True) as opened:
+        directory = opened.directory
+        stories = find_chance(
+            predictions=opened.zones,
+            closings=opened.closings,
+            directory=directory,
+            areas=storms.areas(directory, chance.cities, chance.shapes),
+            now=now(),
+            cities=storms.anchors(chance.cities, chance.shapes),
+        )
+        if not stories:
+            raise NoStoryError("no area stands at a high chance of a snow day now")
+        say("social: the chance stories are " + ", ".join(told.story.slot for told in stories))
+        unseen = 0
+        for number, told in enumerate(stories, start=1):
+            try:
+                drawn = _chance_view(told, opened, now())
+            except NoPictureError as error:
+                say(f"social: {told.story.slot}: {error}: no card")
+                unseen += 1
+                continue
+            try:
+                taken = _chance_card(
+                    browser, opened, told, drawn, number, out, facts=facts, say=say
+                )
+            except (RenderError, PlaywrightError) as error:
+                say(f"::warning::social: {told.story.slot} failed: {opened.told(error)}")
+                continue
+            first = first or taken
+    if unseen == len(stories):
+        raise NoStoryError("no chance story has a true picture now")
+    return first
+
+
+def _chance_view(told: ToldChance, opened: Opened, now: datetime) -> ChancePicture:
+    """A chance story's picture (:func:`snowlight.social.picture.chance_picture`)."""
+    story, directory = told.story, opened.directory
+    return chance_picture(
+        told.schools,
+        told.chances,
+        place=story.place,
+        outcome=story.outcome,
+        day=story.day,
+        lit=lit_schools(opened.closings, directory, now, school_zones(opened.zones, directory)),
+        closings_at=story.closings_at,
+        directory=directory,
+        now=now,
+    )
+
+
+def _chance_card(  # noqa: PLR0913, PLR0917 - the story, its picture and the card's parts
+    browser: Browser,
+    opened: Opened,
+    told: ToldChance,
+    drawn: ChancePicture,
+    number: int,
+    out: Path,
+    *,
+    facts: Facts,
+    say: Callable[[str], None],
+) -> Taken:
+    """A chance story's picture taken and its card made (tried twice), with
+    ``chance-<number>.json`` (:class:`snowlight.social.cards.ChanceNote`) beside it.
+
+    Raises:
+        RenderError: the map did not match, or no card could be made.
+    """
+    picture = drawn.picture
+    say(f"social: the picture is the chance view {picture.query} ({told.story.slot})")
+    opened.attempt.take(opened.page, picture, out)
+    say(f"social: the picture shows: {picture.shows}")
+    try:
+        names = TypeAdapter(tuple[Name, ...]).validate_python(opened.page.evaluate(f"({NAMES})()"))
+    except ValidationError:
+        raise RenderError("the map's town names could not be read") from None
+    taken = _taken(picture, told.story.slot)
+    chances = Chances(told.story, drawn, names)
+    for attempt in range(1, ATTEMPTS + 1):
+        try:
+            chance_card(browser, taken, chances, number, out / FILE, out, facts=facts, say=say)
+        except (CardError, PlaywrightError) as error:
+            say(f"::warning::social: chance card {number}, try {attempt}, failed: {_short(error)}")
+            for name in _chance_files(number):
+                (out / name).unlink(missing_ok=True)
+            continue
+        # The post job needs no school's place, and a state's thousands would fill the note.
+        seen = taken.seen.model_copy(update={"spots": (), "marks": ()})
+        note = ChanceNote(story=told.story, picture=taken.model_copy(update={"seen": seen}))
+        (out / f"chance-{number}.json").write_text(note.model_dump_json(indent=2) + "\n", "utf-8")
+        return taken
+    raise RenderError("its card could not be made")
+
+
+def _chance_files(number: int) -> tuple[str, ...]:
+    """The files a chance run leaves for its ``number``-th story."""
+    return (f"chance-{number}.json", f"snow-chance-{number}.json", f"snow-chance-{number}.png")
 
 
 def _view(  # noqa: PLR0913, PLR0917 - the view and the live files
@@ -804,6 +1057,7 @@ def render(  # noqa: PLR0913 - the render's parts
     fallback: bool = False,
     sandbox: bool = False,
     storm: StormInputs | None = None,
+    chance: StormInputs | None = None,
     no_story: Callable[[], None] | None = None,
 ) -> Taken | None:
     """The fresh picture in ``out`` and a card over it for each kind of post
@@ -818,7 +1072,10 @@ def render(  # noqa: PLR0913 - the render's parts
     storm.find`), framed on its counted schools, with ``story.json`` beside it and the storm
     card alone; with no story (the site locked, closings not LIVE, a quiet map) nothing is
     taken, no file is written and ``no_story`` is called (so the caller tells a quiet map
-    from a render that failed every try). ``facts`` holds
+    from a render that failed every try). With ``chance``, on a dispatched chance run, it makes
+    up to three chance stories' cards instead, each with its own picture (:func:`_chances`:
+    ``chance-1.json``, ``snow-chance-1.png`` and its note, and so on), or calls ``no_story``;
+    its second attempt comes only when the first made no card. ``facts`` holds
     the facts file's switches (:func:`snowlight.social.rules.chances_shown`,
     :func:`snowlight.social.rules.closings_shown`):
     without them no picture or card gives a chance or shows closings, and a card's line must be
@@ -832,6 +1089,7 @@ def render(  # noqa: PLR0913 - the render's parts
         FILE,
         NOTE,
         STORY,
+        *(name for number in range(1, STORIES + 1) for name in _chance_files(number)),
         *(f"{post}.{ext}" for post in posts for ext in ("png", "json")),
     ]
     for stale in stale_files:
@@ -841,6 +1099,21 @@ def render(  # noqa: PLR0913 - the render's parts
         try:
             for attempt in range(1, attempts + 1):
                 try:
+                    if chance is not None:
+                        told = _chances(
+                            browser,
+                            site=site,
+                            out=out,
+                            now=now,
+                            say=say,
+                            live=live,
+                            facts=facts,
+                            chance=chance,
+                        )
+                        if told is not None:
+                            return told
+                        say(f"::warning::social: chance try {attempt} made no card")
+                        continue
                     taken, story = _attempt(
                         browser,
                         site=site,

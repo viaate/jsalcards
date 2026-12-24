@@ -7,6 +7,8 @@ step took it, under Snowlight's own words, laid out by one of three templates th
   style tried for every picture, so the map fills the card.
   A storm report's card is this stamp too, with the report's own number: the place, the
   count and the status big, the day and time, and the story's schools drawn brighter.
+  So is a chance post's: the place, the chance big, whose number it is, and every school of
+  the story a soft light, brighter where its chance is higher.
 * **A, broadcast** (``cards/a``): a lower third, bottom left, with a short model line. Only
   where C does not fit.
 * **B, framed** (``cards/b``): the map whole in an inset frame, the words in a black column
@@ -49,12 +51,16 @@ from pydantic import BaseModel, ConfigDict, Field
 if TYPE_CHECKING:  # the browser is needed only to make a card, not to read one
     from playwright.sync_api import Browser, Page
 
+from snowlight.social.chance import ChanceStory
+from snowlight.social.outlook import alt_text as chance_words
+from snowlight.social.outlook import estimate, tomorrow
 from snowlight.social.picture import (
     HEIGHT,
     SHOWN_ZONE,
     STATUS_WORDS,
     STORM_WHOLE,
     WIDTH,
+    ChancePicture,
     Counts,
     Taken,
     clock,
@@ -116,6 +122,7 @@ CAPTION: Final[Mapping[str, str]] = {
     "dev-log": "Dev log",
     "waitlist": "Join the waitlist",
     "storm": "Snowlight map",
+    "snow-chance": "Snowlight map",
 }
 HEADLINES: Final[Mapping[tuple[str, str], tuple[str, ...]]] = {
     ("waitlist", "any"): ("The Snowlight waitlist is open",),
@@ -143,7 +150,7 @@ or "closing records" are."""
 HEADLINE_WORDS: Final = (2, 6)
 SPOKEN: Final = (("<1%", "under 1%"), (">99%", "over 99%"))
 
-type Post = Literal["dev-log", "waitlist", "storm"]
+type Post = Literal["dev-log", "waitlist", "storm", "snow-chance"]
 type Candidate = Literal["c-left", "c-right", "a", "b"]
 POSTS: Final[tuple[Post, ...]] = ("dev-log", "waitlist")
 
@@ -187,7 +194,8 @@ class Measure:
 
 
 class Card(BaseModel):
-    """``<post>.json`` beside ``<post>.png``: the card's style, why, and its alt text."""
+    """``<post>.json`` beside ``<post>.png``: the card's style, why, and its alt text. A chance
+    run makes one for each of its stories: ``snow-chance-1.json`` and so on."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -195,8 +203,46 @@ class Card(BaseModel):
     style: Literal["a", "b", "c"]
     why: str = Field(max_length=600)
     alt: str = Field(min_length=20, max_length=ALT_MAX)
-    file: str = Field(pattern=r"^(dev-log|waitlist|storm)\.png$")
+    file: str = Field(pattern=r"^(dev-log|waitlist|storm|snow-chance-[1-3])\.png$")
     fallback: bool
+
+
+class Name(BaseModel):
+    """A town's name as the site's map wrote it: its lines, the middle of them (pixels), its
+    size (pixels), and the space between its letters and its lines (in letter sizes)."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    lines: tuple[str, ...] = Field(min_length=1, max_length=6)
+    x: float
+    y: float
+    size: float = Field(gt=0, le=60)
+    spacing: float
+    leading: float = Field(gt=0, le=4)
+
+
+class ChanceNote(BaseModel):
+    """``chance-<n>.json``: a chance run's n-th story, the best first, and the picture its card
+    (``snow-chance-<n>.png``) was made over, without the places of the schools in it."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    story: ChanceStory
+    picture: Taken
+
+
+@dataclass(frozen=True, slots=True)
+class Chances:
+    """What a chance card is made from beside its map picture: the story, the lights to draw
+    (:class:`snowlight.social.picture.ChancePicture`) and the map's town names."""
+
+    story: ChanceStory
+    drawn: ChancePicture
+    names: tuple[Name, ...] = ()
+
+
+type Told = Story | Chances
+"""What a card of a story is of: a storm report, or a chance post."""
 
 
 def groups(taken: Taken) -> tuple[tuple[Candidate, ...], ...]:
@@ -209,7 +255,7 @@ def groups(taken: Taken) -> tuple[tuple[Candidate, ...], ...]:
         )
         return ((away,), ("a",), ("b",))
     if taken.slot is not None:
-        return (("c-left", "c-right"),)  # a storm card is the C stamp alone
+        return (("c-left", "c-right"),)  # a story's card is the C stamp alone
     if taken.kind == "closings":
         return (("c-left", "c-right"), ("a",), ("b",))
     return (("c-left",), ("a",), ("b",))
@@ -313,18 +359,24 @@ def storm_cover(
     bare_rgb: npt.NDArray[np.uint8],
     card_rgb: npt.NDArray[np.uint8],
     taken: Taken,
-    story: Story,
+    story: Told,
 ) -> Measure:
-    """:func:`cover` for a storm card against the same card without its stamp and logo
+    """:func:`cover` for a story's card against the same card without its stamp and logo
     (``bare_rgb``: the map and the story's lights): the story's own schools count, not the
     edges of other schools' halos, and :data:`STORM_COVERED` of them may be under the words
     (its picture was framed to keep the rest clear). In a small story none is, nor dimmed
     (:data:`STORM_CLEAR`)."""
-    marks = [(x, y) for x, y, _ in taken.seen.marks]
-    small = story.lit < STORM_WHOLE
+    lights = story.drawn.lights if isinstance(story, Chances) else taken.seen.marks
+    marks = [(x, y) for x, y, _ in lights]
+    small = counted(story) < STORM_WHOLE
     spare = 0 if small else int(STORM_COVERED * len(marks))
     keep = STORM_CLEAR if small else 0.5
     return replace(cover(bare_rgb, card_rgb, marks, keep), covered=0, spare=spare)
+
+
+def counted(story: Told) -> int:
+    """How many schools the story counts."""
+    return story.story.schools if isinstance(story, Chances) else story.lit
 
 
 def _month_day(moment: datetime) -> str:
@@ -538,6 +590,41 @@ def storm_alt(story: Story) -> str:
     return text
 
 
+def chance_slots(taken: Taken, told: Chances, anchor: str) -> dict[str, object]:
+    """Template C's slots for a chance card: the post's place, number, day and time, and the
+    lights to draw. A district's schools all have its one chance, so its card has no row that
+    explains brighter and dimmer lights."""
+    story = told.story
+    return {
+        "kind": "snow-chance",
+        "view": "chance",
+        "current": taken.current,
+        "anchor": anchor,
+        "date": _month_day(taken.taken_at),
+        "isFallback": False,
+        "place": story.place,
+        "odds": {
+            "chance": story.chance,
+            "words": ["chance of", story.outcome],
+            "when": [tomorrow(story), estimate(story)],
+            "key": story.kind != "d",
+        },
+        "states": [],
+        "lights": [list(light) for light in told.drawn.lights],
+        "others": [list(spot) for spot in told.drawn.others],
+        "marks": [list(mark) for mark in taken.seen.marks],
+        "names": [name.model_dump(mode="json") for name in told.names],
+    }
+
+
+def chance_alt(taken: Taken, story: ChanceStory) -> str:
+    """A chance card's alt text (:func:`snowlight.social.outlook.alt_text`), with its line on
+    schools that already announced only when the picture shows one."""
+    text = chance_words(story, announced=bool(taken.seen.marks))
+    check_words(text, current=True, fallback=False)
+    return text
+
+
 def c_slots(  # noqa: PLR0913 - the facts and the card's own choices
     taken: Taken,
     post: Post,
@@ -735,7 +822,7 @@ INK: Final = """() => {
 BARE: Final = """() => {
   for (const what of ['stamp', 'brand']) document.getElementById(what).hidden = true;
 }"""
-"""Hides a storm card's words and logo: what is left is the map and the story's lights."""
+"""Hides a story card's words and logo: what is left is the map and the story's lights."""
 
 FRAME: Final = """() => {
   const copy = document.getElementById('copy').getBoundingClientRect();
@@ -780,11 +867,11 @@ def lay(  # noqa: PLR0913 - one layout's parts
     say: Callable[[str], None],
     headline: str | None = None,
     ringed: Sequence[tuple[int, int]] = (),
-    story: Story | None = None,
+    story: Told | None = None,
 ) -> tuple[bytes, str]:
     """Lay out one candidate on ``page`` and screenshot it; its PNG and its words. ``say``
-    gets a warning for each time the shot is taken again (snowlight.social.shot). A storm
-    card (``post`` "storm", with its ``story``) is the C stamp alone.
+    gets a warning for each time the shot is taken again (snowlight.social.shot). A card of a
+    ``story`` (``post`` "storm" or "snow-chance") is the C stamp alone.
 
     Raises:
         CardError: the template refused the facts, or a word left the margin.
@@ -796,15 +883,17 @@ def lay(  # noqa: PLR0913 - one layout's parts
         if style == "c":
             anchor = candidate.removeprefix("c-")
             slots = (
-                storm_slots(taken, story, anchor)
-                if post == "storm" and story is not None
+                chance_slots(taken, story, anchor)
+                if isinstance(story, Chances)
+                else storm_slots(taken, story, anchor)
+                if story is not None
                 else c_slots(
                     taken, post, anchor, fallback=fallback, headline=headline, ringed=ringed
                 )
             )
             page.evaluate("([s, u]) => window.fill(s, u)", [slots, map_url])
-        elif post == "storm":
-            raise CardError("a storm card is the C stamp alone")
+        elif story is not None:
+            raise CardError("a story's card is the C stamp alone")
         elif style == "a":
             page.evaluate(
                 "([f, u]) => window.renderCard(f, u)",
@@ -852,10 +941,10 @@ def _measured(  # noqa: PLR0913, PLR0917 - the layout and what it is measured ag
     png: bytes,
     map_rgb: npt.NDArray[np.uint8],
     taken: Taken,
-    story: Story | None,
+    story: Told | None,
     say: Callable[[str], None],
 ) -> Measure:
-    """What the layout on ``page`` (its shot ``png``) hides of the map; a storm card is
+    """What the layout on ``page`` (its shot ``png``) hides of the map; a story's card is
     measured against itself without its words (:func:`storm_cover`).
 
     Raises:
@@ -883,11 +972,12 @@ def compose(  # noqa: PLR0913 - the card's parts
     fallback: bool = False,
     facts: Facts,
     say: Callable[[str], None],
-    story: Story | None = None,
+    story: Told | None = None,
+    name: str | None = None,
 ) -> Card:
     """The card for ``post`` over the map picture, written to ``out/<post>.png`` and
-    ``out/<post>.json``; the style chosen by :func:`pick` (a storm card, with its ``story``,
-    :func:`storm_card`). While ``facts`` marks chances not
+    ``out/<post>.json`` (or as ``name``); the style chosen by :func:`pick` (a card of a
+    ``story``: :func:`storm_card`, :func:`chance_card`). While ``facts`` marks chances not
     LIVE (:func:`snowlight.social.rules.chances_shown`) the card, its alt text and the
     picture's description give no chance (:func:`without_chances`), and while it marks
     closings not LIVE they say nothing of closings (:func:`without_closings`).
@@ -902,8 +992,10 @@ def compose(  # noqa: PLR0913 - the card's parts
         taken = without_chances(taken)
     if not closings:
         without_closings(taken)
-    if (post == "storm") != (story is not None) or (story is not None and fallback):
-        raise CardError("a storm card goes with its story, fresh, and only with it")
+    own = None if story is None else "snow-chance" if isinstance(story, Chances) else "storm"
+    if (post if post in {"storm", "snow-chance"} else None) != own or (own and fallback):
+        raise CardError("a story's card goes with its story, fresh, and only with it")
+    name = name or post
     context = browser.new_context(
         viewport={"width": WIDTH, "height": HEIGHT}, device_scale_factor=1, color_scheme="dark"
     )
@@ -952,7 +1044,9 @@ def compose(  # noqa: PLR0913 - the card's parts
         if len(png) > MAX_BYTES:
             raise CardError("the card is over 5 MB")
         alt = (
-            storm_alt(story)
+            chance_alt(taken, story.story)
+            if isinstance(story, Chances)
+            else storm_alt(story)
             if story is not None
             else alt_text(
                 taken,
@@ -968,17 +1062,17 @@ def compose(  # noqa: PLR0913 - the card's parts
     finally:
         context.close()
     out.mkdir(parents=True, exist_ok=True)
-    (out / f"{post}.png").write_bytes(png)
+    (out / f"{name}.png").write_bytes(png)
     card = Card(
         post=post,
         style=chosen[0],  # type: ignore[arg-type]
         why=why[:600],
         alt=alt,
-        file=f"{post}.png",
+        file=f"{name}.png",
         fallback=fallback,
     )
-    (out / f"{post}.json").write_text(card.model_dump_json(indent=2) + "\n", encoding="utf-8")
-    say(f"social: the {post} card is style {card.style}: {why}")
+    (out / f"{name}.json").write_text(card.model_dump_json(indent=2) + "\n", encoding="utf-8")
+    say(f"social: the {name} card is style {card.style}: {why}")
     return card
 
 
@@ -1063,3 +1157,37 @@ def storm_card(  # noqa: PLR0913 - the card's parts
             f"the picture shows {len(taken.seen.marks)} of the story's {story.lit} schools"
         )
     return compose(browser, taken, map_png, "storm", out, facts=facts, say=say, story=story)
+
+
+def chance_card(  # noqa: PLR0913, PLR0917 - the card's parts
+    browser: "Browser",
+    taken: Taken,
+    told: Chances,
+    number: int,
+    map_png: Path,
+    out: Path,
+    *,
+    facts: Facts,
+    say: Callable[[str], None],
+) -> Card:
+    """The card of a chance run's ``number``-th story over its picture (``snow-chance-1.png``,
+    ``snow-chance-1.json`` and so on): the C stamp with the post's place, number, day and time,
+    and the story's schools drawn as lights by their chance (:func:`chance_slots`); its alt text
+    :func:`chance_alt`.
+
+    Raises:
+        CardError: chances or closings are not LIVE, no corner of the stamp fits, or the picture
+            is not the story's, or it leaves a school of a small story out
+            (:data:`snowlight.social.picture.STORM_WHOLE`).
+    """
+    if not chances_shown(facts) or not closings_shown(facts):
+        raise CardError("a chance card needs chances and closings LIVE")
+    lights = len(told.drawn.lights)
+    if taken.slot != told.story.slot or taken.kind != "chance" or not lights:
+        raise CardError("the picture is not the story's")
+    if told.story.schools < STORM_WHOLE and lights != told.story.schools:
+        raise CardError(f"the picture shows {lights} of the story's {told.story.schools} schools")
+    name = f"snow-chance-{number}"
+    return compose(
+        browser, taken, map_png, "snow-chance", out, facts=facts, say=say, story=told, name=name
+    )

@@ -124,6 +124,14 @@ window.snowlightMap = {
     return { lat, lng: lng + __LNG_OFFSET__ };
   },
   getLayer(id) { return id === 'snowlight-glow' ? { implementation: { stats } } : undefined; },
+  // The basemap, as a chance render reads it (render.NAMES, render.QUIET_SCHOOLS).
+  hidden: [],
+  getStyle() { return { layers: __LAYERS__ }; },
+  setLayoutProperty(id, name, value) { this.hidden.push(`${id} ${name} ${value}`); },
+  queryRenderedFeatures({ layers }) {
+    return __NAMES__.filter((name) => layers.includes(name.layer.id));
+  },
+  project([x, y]) { return { x, y }; },  // the fixture's names sit at pixels
 };
 (async () => {
   await fetch('/data/schools/meta.0a1b2c.json');
@@ -185,6 +193,9 @@ class Site:
     no_dust: list[str] = field(default_factory=list)
     """``at`` values whose map draws no school specks in view."""
     requests: list[str] = field(default_factory=list)
+    layers: list[dict[str, Any]] = field(default_factory=list)
+    """The basemap's layers, and ``names`` the town names it shows (a chance render's)."""
+    names: list[dict[str, Any]] = field(default_factory=list)
     late_zones_ms: int = 0
     """When over 0, the page first lights with no zones and relights by them this long after."""
     meta: bytes = META
@@ -222,6 +233,8 @@ def _handler(site: Site) -> type[BaseHTTPRequestHandler]:
                     .replace("__STAMP__", json.dumps(site.stamp))
                     .replace("__DISTRICT__", json.dumps(site.district))
                     .replace("__LATE_ZONES__", str(site.late_zones_ms))
+                    .replace("__LAYERS__", json.dumps(site.layers))
+                    .replace("__NAMES__", json.dumps(site.names))
                 )
                 if not site.lock:
                     page = page.replace("localStorage.getItem('sl-lock') === ''", "true")
