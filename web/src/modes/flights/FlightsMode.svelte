@@ -4,6 +4,7 @@
 
   import { flightsCopy, flightName, routeName, sectionName, updated } from '../../copy-flights';
   import type { Basemap, MapView } from '../../map/basemap';
+  import { followKeyboard } from '../../ui/account/keyboard';
   import AirportPanel from './AirportPanel.svelte';
   import FlightPanel from './FlightPanel.svelte';
   import RecordPanel from './RecordPanel.svelte';
@@ -897,7 +898,7 @@
         </button>
       {/if}
       {#if listed}
-        <div class="fl-results mode-results">
+        <div class="fl-results mode-results" {@attach followKeyboard}>
           {#if options.length > 0}
             <div
               class="fl-results-list"
@@ -1145,9 +1146,13 @@
     right: 0;
     left: 0;
     z-index: 3;
-    max-height: calc(
-      100dvh - var(--inset-top, 0px) - var(--inset-bottom, 0px) - 2 * var(--edge, 20px) -
-        var(--brand-stack, 0px) - var(--bar-height, 44px) - 8px
+    /* As Schools' list (ui/SearchResults.svelte): above a phone's keyboard, one row at least. */
+    max-height: max(
+      60px,
+      calc(
+        var(--visible-height, 100dvh) - var(--inset-top, 0px) - var(--inset-bottom, 0px) - 2 *
+          var(--edge, 20px) - var(--brand-stack, 0px) - var(--bar-height, 44px) - 8px
+      )
     );
     overflow-y: auto;
     overscroll-behavior: contain;

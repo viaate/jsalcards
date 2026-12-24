@@ -1,5 +1,6 @@
 /**
- * Keeps the account sheet and its focused field above an on-screen keyboard.
+ * Keeps the account sheet and its focused field above an on-screen keyboard, and ends the search
+ * results, Schools' and Flights', where it starts.
  *
  * iPhone Safari (and Chrome on Android, whose default is the same
  * `interactive-widget=resizes-visual`, set in index.html) does not shrink the
@@ -64,7 +65,8 @@ export function scrollToShow(
  * view. Returns the function that stops following.
  */
 export function followKeyboard(sheet: HTMLElement, win: Window = window): () => void {
-  const viewport = win.visualViewport;
+  // None in a browser that has no visual viewport to follow.
+  const viewport = win.visualViewport ?? null;
   if (viewport === null) return () => undefined;
   let frame = 0;
 

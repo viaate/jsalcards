@@ -6846,6 +6846,57 @@ test.describe('with data staged', () => {
     });
   }
 
+  // An iPhone's keyboard covers the page's foot and shrinks only the visual viewport.
+  test('the search results end above a phone’s keyboard and scroll to the last one, in Schools and in Flights', async ({
+    browser,
+  }) => {
+    test.setTimeout(120_000);
+    const VISIBLE = 240;
+    const context = await browser.newContext({
+      viewport: { width: 390, height: 664 },
+      hasTouch: true,
+      isMobile: true,
+      serviceWorkers: 'block',
+    });
+    const page = await context.newPage();
+    await page.addInitScript(() => {
+      const view = window.visualViewport;
+      if (view === null) return;
+      let height: number | null = null;
+      Object.defineProperty(view, 'height', { get: () => height ?? window.innerHeight });
+      (window as unknown as { keyboard: (visible: number) => void }).keyboard = (visible) => {
+        height = visible;
+        view.dispatchEvent(new Event('resize'));
+      };
+    });
+    const reach = async (list: string, field: Locator, text: string): Promise<void> => {
+      await field.click();
+      await field.fill(text);
+      const options = page.locator(`${list} [role="option"]`);
+      await expect(options.nth(1)).toBeVisible({ timeout: 30_000 });
+      await page.evaluate((visible) => {
+        (window as unknown as { keyboard: (visible: number) => void }).keyboard(visible);
+      }, VISIBLE);
+      const bottom = (of: Locator): Promise<number> =>
+        of.evaluate((element) => element.getBoundingClientRect().bottom);
+      await expect.poll(() => bottom(page.locator(list))).toBeLessThanOrEqual(VISIBLE);
+      await page.locator(list).evaluate((element) => {
+        element.scrollTop = element.scrollHeight;
+      });
+      expect(await bottom(options.last())).toBeLessThanOrEqual(VISIBLE);
+    };
+    await page.goto(site);
+    await waitForMap(page);
+    await reach('.results', page.locator('input.search-input'), 'kansas');
+    await page.goto(`${site}?mode=flights`);
+    await reach(
+      '.fl-results',
+      page.getByRole('combobox', { name: 'Search an airport, flight or route' }),
+      'San',
+    );
+    await context.close();
+  });
+
   // The directory, or its points, never answered the first time: the read is given up once it
   // has had nothing for twenty seconds (data/files.ts READ_TIMEOUT_MS), both its requests with
   // it, and the panel that waits on it reads it again then (data/directory.ts loadDirectory),
