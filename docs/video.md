@@ -260,4 +260,6 @@ picked this one (7, 6, 7 and 8 of 10), and all four named the same weak spot, wh
 was told a second time over an empty map: so the jump to the country, and only the town under the
 headline. Two also asked for a bridge from the joke to the map: hence "Got snow instead?". For
 `ready` three of four picked this one (6, 7, 7, and 6.5 from the fourth), and those three asked for the same
-repair: no number may count through chances that are no one's. They are not real viewers.
+repair: no number may count through chances that are no one's. They are not real viewers. A
+fifth saw the four finished samples with no word of what they were (`why` 8, 8 and 7, `ready`
+7 of 10); what it found wrong in the picture was repaired after.

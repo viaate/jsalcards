@@ -184,9 +184,9 @@ export const look: Look<WhyJob> = async (job, { g, words }) => {
   const turning = of(2);
   const hitAt = turning[1]?.from ?? turning[0]?.from ?? darkAt;
   /** Seconds: out to the country, and back down. */
-  const RISE = 0.9;
-  const diveAt = smallAt + 0.95;
-  const dive = Math.min(2.3, Math.max(1.4, darkAt + 0.5 - diveAt));
+  const RISE = 0.75;
+  const diveAt = smallAt + 0.7;
+  const dive = Math.min(1.8, Math.max(1.3, darkAt - diveAt));
 
   const street = await openStreet({ ...school, zoom: 15.5, pitch: 0, bearing: 0 }, job.dots);
   const { map } = street;
@@ -268,6 +268,39 @@ export const look: Look<WhyJob> = async (job, { g, words }) => {
       }, 0) / 2,
     );
   const largest = Math.max(0, ...blocks.map(({ rings }) => area(rings[0] ?? [])));
+  /** The buildings by themselves, their walls in pieces of two meters: not a shed at the gate. */
+  const solids = blocks
+    .filter(({ rings }) => area(rings[0] ?? []) > largest * 0.05)
+    .map(({ rings, height }, own, all) => {
+      const within = (at: Point): boolean =>
+        all.some(
+          (one, k) =>
+            (k === own || one.height >= height) &&
+            one.rings.reduce((odd, ring) => odd !== inside(at, ring), false),
+        );
+      const pieces = rings.flatMap((ring) =>
+        ring.slice(0, -1).flatMap((a, i) => {
+          const b = ring[i + 1] ?? a;
+          const long = Math.hypot(b[0] - a[0], b[1] - a[1]);
+          const count = Math.max(1, Math.ceil(long / meter / 2));
+          // Half a meter to each side of the wall.
+          const side: Point = [
+            ((a[1] - b[1]) / (long || 1)) * meter * 0.5,
+            ((b[0] - a[0]) / (long || 1)) * meter * 0.5,
+          ];
+          return Array.from({ length: count }, (_, k) => {
+            const from: Point = [mix(a[0], b[0], k / count), mix(a[1], b[1], k / count)];
+            const to: Point = [mix(a[0], b[0], (k + 1) / count), mix(a[1], b[1], (k + 1) / count)];
+            return { from, to, mid: middle([from, to]) };
+          }).filter(
+            // The map cuts one building into parts: where two meet, no wall stands.
+            ({ mid: [x, y] }) =>
+              !(within([x + side[0], y + side[1]]) && within([x - side[0], y - side[1]])),
+          );
+        }),
+      );
+      return { rings, height, pieces, mid: middle(rings[0] ?? []) };
+    });
   const main = blocks
     .filter(({ rings }) => area(rings[0] ?? []) > largest * 0.2)
     .flatMap(({ rings }) => rings[0] ?? []);
@@ -365,6 +398,8 @@ export const look: Look<WhyJob> = async (job, { g, words }) => {
     const share = clamp((t - outAt + 0.1) / OUT);
     return Math.max(jump, mix(glide(share), smooth(share), 0.35));
   };
+  /** Where the buildings stand in the picture: lower under a headline of more rows. */
+  let homeY = HOME.y;
   const camera = (t: number): Lean & { x: number; y: number; on: Point; all: number } => {
     const close = pose(t);
     const way = outward(t);
@@ -373,19 +408,27 @@ export const look: Look<WhyJob> = async (job, { g, words }) => {
     const zoom = mix(close.zoom, far, way);
     const all = clamp((2 ** -close.zoom - 2 ** -home) / Math.max(1e-12, 2 ** -over - 2 ** -home));
     const [x, y] = middleOf(close.all > 0 ? all : 0);
-    // The ground goes by evenly: the middle moves with the scale, so neither end is ever lost.
-    const share = clamp((2 ** -zoom - 2 ** -close.zoom) / (2 ** -far - 2 ** -close.zoom));
-    const on: Point = [mix(x, country[0], share), mix(y, country[1], share)];
     const flat = smooth(way * 1.35);
+    const bearing = mix(close.bearing, 360 * Math.round(close.bearing / 360), flat);
+    // The place glides over the picture, from where it stands to where it is in the country, so
+    // it is never lost at an edge on the way.
+    const wide = 512 * 2 ** far;
+    const [dx, dy] = [(x - country[0]) * wide * way, (y - country[1]) * wide * way];
+    const turned = (bearing * Math.PI) / 180;
+    const world = 512 * 2 ** zoom;
+    const on: Point = [
+      x - (dx * Math.cos(turned) - dy * Math.sin(turned)) / world,
+      y - (dx * Math.sin(turned) + dy * Math.cos(turned)) / world,
+    ];
     return {
       ...degrees(on),
       on,
       all: close.all,
       zoom,
       pitch: close.pitch * (1 - flat),
-      bearing: mix(close.bearing, 360 * Math.round(close.bearing / 360), flat),
+      bearing,
       x: mix(HOME.x, COUNTRY.x, way),
-      y: mix(HOME.y, COUNTRY.y, way),
+      y: mix(homeY, COUNTRY.y, way),
     };
   };
 
@@ -482,6 +525,7 @@ export const look: Look<WhyJob> = async (job, { g, words }) => {
   head.append(where);
   // Under y 280 the apps' buttons leave it 220 of the picture's 360.
   where.style.fontSize = `${String(17 * Math.min(1, 220 / where.offsetWidth))}px`;
+  homeY += Math.max(0, headTop + head.offsetHeight - 248);
 
   const told = captions(
     words,
@@ -650,32 +694,13 @@ export const look: Look<WhyJob> = async (job, { g, words }) => {
 
       // Its buildings, far ones first: walls that shine, a roof that is dark but for its edge.
       g.globalAlpha = solid;
-      const standing = blocks
-        // Not a shed at the gate.
-        .filter(({ rings }) => area(rings[0] ?? []) > largest * 0.05)
-        .map((block) => ({ ...block, deep: flat(middle(block.rings[0] ?? []))[2] }))
+      const standing = solids
+        .map((block) => ({ ...block, deep: flat(block.mid)[2] }))
         .sort((a, b) => b.deep - a.deep);
-      for (const { rings, height } of standing) {
+      for (const { rings, height, pieces } of standing) {
         const up = height * smooth((at.zoom - 13.6) / 1.8);
-        const walls = rings
-          .flatMap((ring) =>
-            ring.slice(0, -1).flatMap((a, i) => {
-              const b = ring[i + 1] ?? a;
-              const pieces = Math.max(
-                1,
-                Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / meter / 2),
-              );
-              return Array.from({ length: pieces }, (_, k) => {
-                const from: Point = [mix(a[0], b[0], k / pieces), mix(a[1], b[1], k / pieces)];
-                const to: Point = [
-                  mix(a[0], b[0], (k + 1) / pieces),
-                  mix(a[1], b[1], (k + 1) / pieces),
-                ];
-                const mid = middle([from, to]);
-                return { from, to, mid, deep: flat(mid)[2] };
-              });
-            }),
-          )
+        const walls = pieces
+          .map((piece) => ({ ...piece, deep: flat(piece.mid)[2] }))
           .sort((a, b) => b.deep - a.deep);
         for (const { from, to, mid } of walls) {
           const [ax, ay] = flat(from);
@@ -713,6 +738,14 @@ export const look: Look<WhyJob> = async (job, { g, words }) => {
         edge.addColorStop(1, '#39464f');
         g.strokeStyle = edge;
         g.lineWidth = 2.5;
+        g.lineCap = 'round';
+        g.beginPath();
+        for (const { from, to } of pieces) {
+          const [ax, ay] = flat(from, up);
+          const [bx, by] = flat(to, up);
+          g.moveTo(ax, ay);
+          g.lineTo(bx, by);
+        }
         g.stroke();
       }
       g.globalAlpha = 1;

@@ -490,7 +490,7 @@ export const look: Look<ReadyJob> = async (job, { g, words }) => {
     {
       from: estimateFrom - 0.2,
       to: estimateFrom + 0.8,
-      aim: (t) => posed(wideAim, 0.42 + 0.03 * (t - estimateFrom), 50, -3 * (t - estimateFrom)),
+      aim: (t) => posed(wideAim, 0.2 + 0.03 * (t - estimateFrom), 50, -3 * (t - estimateFrom)),
     },
     {
       from: eachFrom - 0.1,
@@ -792,6 +792,9 @@ export const look: Look<ReadyJob> = async (job, { g, words }) => {
     }
     return best;
   })();
+  /** How far from its light a tag had to go to stay in the picture: far off, it is no one's. */
+  const strayed = ({ x, y, reach }: Spot, { x0, y0, x1, y1 }: Box): number =>
+    Math.hypot(Math.max(0, x0 - x, x - x1), Math.max(0, y0 - y, y - y1)) - reach;
   /** How far a tag is from those before it: with no room between two, the later one is not there. */
   const roomFor = (spots: readonly Spot[], i: number): number => {
     const boxes = spots.slice(0, i + 1).map((spot, k) => tagBox(spot, k, sides[k] ?? 0));
@@ -804,23 +807,38 @@ export const look: Look<ReadyJob> = async (job, { g, words }) => {
       9,
     );
   };
+  /** Whether each tag stands whole, clear of the others and by its own light: 0 to 1. */
+  const standing = (spots: readonly Spot[]): number[] =>
+    spots.map((spot, i) => {
+      const room = Math.min(
+        spot.x,
+        SCREEN.width - spot.x,
+        spot.y - 284,
+        600 - spot.y,
+        2 * roomFor(spots, i),
+        24 - strayed(spot, tagBox(spot, i, sides[i] ?? 0)),
+      );
+      return clamp(room / 10);
+    });
+  const wholeAll = standing(spotsAt(estimateFrom - 0.3)).every((one) => one === 1);
   const showTags = (t: number): void => {
     const spots = spotsAt(t);
+    const each = standing(spots);
+    // Once all of them stand there, they leave together.
+    const least = wholeAll && t > estimateFrom - 0.3 ? Math.min(...each) : 1;
     const gone = smooth((t - endFrom + 0.2) / 0.15);
     tags.forEach(({ root, number }, i) => {
       const spot = spots[i];
       if (spot === undefined) return;
       const side = sides[i] ?? 0;
       const { x0, y0 } = tagBox(spot, i, side);
-      // While its light is on the way in or out of the picture it is not there.
-      const inside =
-        Math.min(spot.x, 360 - spot.x, spot.y - 284, 600 - spot.y, 2 * roomFor(spots, i)) / 10;
-      const alpha = smooth((t - tagsFrom - i * 0.12) / 0.15) * (1 - gone) * clamp(inside);
+      const alpha =
+        smooth((t - tagsFrom - i * 0.12) / 0.15) * (1 - gone) * Math.min(least, each[i] ?? 0);
       root.style.visibility = alpha > 0.004 ? 'visible' : 'hidden';
       const hit = swell(t - estimateFrom - 0.05 - i * 0.18);
       root.style.opacity = alpha.toFixed(3);
       root.style.textAlign = (SIDES[side]?.[0] ?? 0) < 0 ? 'right' : 'left';
-      root.style.transform = `translate(${px(x0)}, ${px(y0)}) scale(${(1 + 0.22 * hit).toFixed(3)})`;
+      root.style.transform = `translate(${px(x0)}, ${px(y0)})`;
       number.style.color = glint(hit);
     });
   };
