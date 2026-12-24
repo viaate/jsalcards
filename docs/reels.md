@@ -220,6 +220,17 @@ of this is true:
   as long as the video that starts on a beat. `startMs` and `endMs` count from the start of the clip,
   which is often only 60 seconds, sometimes 15.
 
+The songs kept are in `social/zernio/songs.json`, each with the part of its clip that plays (`startMs`,
+`endMs`), and the `--bpm` and `--seconds` for `npm run video`: the lights then fall on the song's beat
+from its first bar, and the video is a whole number of bars long. A slow song has twice its count as
+`bpm`, because slow steps look dull. `lists` says where it stood and at which place. `"sure": false`
+means its beat is hard to pin down: listen to it with the video before it goes out. Tempo and bars were
+measured, not heard, so **a person listens to a new song's part, words too, before its first reel**.
+
+`nextSong(songs, log)` in `social/zernio/next-song.mjs` picks the next one: `log` is the clip ids that went
+out, oldest first, and no song comes twice before every other came once. Give a song that TikTok turned
+down `"refused": true` and it is passed over.
+
 Throw out last month's songs that are on no list any more: a song that left the library fails in the
 morning. Do not give two reels of one morning the same song.
 
