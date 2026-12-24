@@ -170,11 +170,22 @@ export function startModes(options: ModeHostOptions): void {
     if (current.load !== null) showSchoolLayers(map, false);
   };
   map.map.on('styledata', onStyle);
+  // The browser took the WebGL context: MapLibre puts the style back as it was then, which can be
+  // from before a switch to Schools. The mode shown is set on it again, and the later rings look.
+  const onLost = (): void => {
+    void map.map.once('style.load', () => {
+      if (signal.aborted) return;
+      showSchoolLayers(map, current.load === null);
+      window.dispatchEvent(new Event(MODE_EVENT));
+    });
+  };
+  map.map.on('webglcontextlost', onLost);
   signal.addEventListener(
     'abort',
     () => {
       running?.abort();
       map.map.off('styledata', onStyle);
+      map.map.off('webglcontextlost', onLost);
       if (switcher !== null) void unmount(switcher);
     },
     { once: true },

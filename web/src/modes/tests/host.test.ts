@@ -9,6 +9,7 @@ import type { Basemap } from '../../map/basemap';
 import { startModes } from '../host';
 import { MODES } from '../registry';
 import type { ModeEntry, ModeModule } from '../registry';
+import { MODE_EVENT } from '../schools-layers';
 
 /** A throwaway mode: one marker on the stage while it shows, and an address parameter of its own. */
 const boatsModule: ModeModule = {
@@ -227,6 +228,50 @@ describe('the switch with a mode this build does not have', () => {
     expect(names(document.querySelector('header.bar'))).toEqual(SCHOOLS_STRIP.slice(0, 3));
     expect(closeSchools).not.toHaveBeenCalled();
     localStorage.removeItem('snowlight:mode');
+  });
+
+  it('shows the school layers when Schools was picked while the browser held back the WebGL context', () => {
+    // MapLibre (made up): no layers while the context is lost, then the style as it was then.
+    const listeners = new Map<string, (() => void)[]>();
+    const layers = new Map<string, string>([['school-dots', 'visible']]);
+    let lost = false;
+    const map = {
+      on: (type: string, listener: () => void) => {
+        listeners.set(type, [...(listeners.get(type) ?? []), listener]);
+      },
+      once: (type: string, listener: () => void) => {
+        map.on(type, listener);
+      },
+      off: vi.fn(),
+      getLayersOrder: () => (lost ? [] : [...layers.keys()]),
+      getLayer: () => ({ source: 'schools' }),
+      getLayoutProperty: (id: string) => layers.get(id),
+      setLayoutProperty: (id: string, _name: string, value: string) => layers.set(id, value),
+    };
+    const send = (type: string): void => {
+      for (const listener of listeners.get(type) ?? []) listener();
+    };
+    const still = { ...boats, load: () => new Promise<never>(() => undefined) };
+    startModes({
+      map: { map, controlsChanged: vi.fn() } as unknown as Basemap,
+      signal: stop.signal,
+      closeSchools,
+      modes: [...MODES.filter((mode) => mode.key === 'schools'), still],
+    });
+    const told = vi.fn();
+    window.addEventListener(MODE_EVENT, told);
+    radio('boats').click();
+    expect(layers.get('school-dots')).toBe('none');
+    lost = true;
+    send('webglcontextlost');
+    radio('schools').click();
+    lost = false;
+    told.mockClear();
+    send('style.load');
+    expect(layers.get('school-dots')).toBe('visible');
+    // The later rings look again too.
+    expect(told).toHaveBeenCalledTimes(1);
+    window.removeEventListener(MODE_EVENT, told);
   });
 
   it('takes off a mode the page’s head marked that this build does not have', async () => {

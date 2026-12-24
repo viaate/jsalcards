@@ -753,6 +753,43 @@ test('the menu shows the dots, dust and names of public schools, private ones or
   await context.close();
 });
 
+/** Takes the map's WebGL context, or gives it back. */
+function contextLost(page: Page, lost: boolean): Promise<void> {
+  return page.evaluate(async (lost) => {
+    const kept = window as unknown as { loss_?: WEBGL_lose_context | null | undefined };
+    const canvas = window.snowlightMap?.getCanvas();
+    kept.loss_ ??= canvas?.getContext('webgl2')?.getExtension('WEBGL_lose_context');
+    const heard = new Promise((resolve) => {
+      window.snowlightMap?.once(lost ? 'webglcontextlost' : 'webglcontextrestored', resolve);
+    });
+    if (lost) kept.loss_?.loseContext();
+    else kept.loss_?.restoreContext();
+    await heard;
+  }, lost);
+}
+
+test('Schools has its dots and names when it was picked while the browser held back the WebGL context', async ({
+  browser,
+}) => {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const page = await context.newPage();
+  const { problems } = watch(page);
+  await page.goto(`${site}?mode=flights&at=${String(NASHUA.lat)},${String(NASHUA.lon)},13`);
+  await settle(page);
+  const schools = page.locator('[data-mode-key="schools"]');
+  await expect(schools).toBeVisible();
+  await contextLost(page, true);
+  await schools.click();
+  await contextLost(page, false);
+  for (const layer of ['school-dots', 'school-names']) {
+    await expect
+      .poll(async () => (await drawn(page, layer)).length, { timeout: 60_000 })
+      .toBeGreaterThan(0);
+  }
+  expect(problems).toEqual([]);
+  await context.close();
+});
+
 test('a school picked and a kind hidden while the browser holds back the WebGL context are on the map once it is back', async ({
   browser,
 }) => {
@@ -767,28 +804,14 @@ test('a school picked and a kind hidden while the browser holds back the WebGL c
       (ids) => ids.map((id) => window.snowlightMap?.getFilter(id) ?? null),
       ['school-dots', 'school-light', 'school-names', 'school-space'],
     );
-  /** Takes the map's WebGL context, or gives it back. */
-  const contextLost = (lost: boolean): Promise<void> =>
-    page.evaluate(async (lost) => {
-      const kept = window as unknown as { loss_?: WEBGL_lose_context | null | undefined };
-      const canvas = window.snowlightMap?.getCanvas();
-      kept.loss_ ??= canvas?.getContext('webgl2')?.getExtension('WEBGL_lose_context');
-      const heard = new Promise((resolve) => {
-        window.snowlightMap?.once(lost ? 'webglcontextlost' : 'webglcontextrestored', resolve);
-      });
-      if (lost) kept.loss_?.loseContext();
-      else kept.loss_?.restoreContext();
-      await heard;
-    }, lost);
-
-  await contextLost(true);
+  await contextLost(page, true);
   await page.getByRole('button', { name: copy.menu.label, exact: true }).click();
   await page.locator('aside.menu label.item', { hasText: copy.menu.private }).click();
   await page.keyboard.press('Escape');
   await page.getByRole('combobox').fill('nashua elementary');
   await page.getByRole('option').filter({ hasText: NASHUA_NAME }).first().click();
   await expect(page.locator('aside.detail')).toBeVisible();
-  await contextLost(false);
+  await contextLost(page, false);
 
   // The open school has its ring, and only public schools and it have a dot.
   await expect
