@@ -1216,7 +1216,9 @@ describe('the daily clean-up', () => {
   });
 
   it('drops ended sessions with their push subscriptions and ended holds, and keeps the rest', async () => {
-    const now = Date.now();
+    // A minute ahead of the clock: the live session ends a second past the clean-up's moment, as
+    // the cut-off asks for, and is still a minute from its end when its browser signs in below.
+    const now = Date.now() + 60_000;
     const { ended, edge, live } = await rows('daily', now);
     const token = await adminToken();
     const [{ users }] = await api.sql('SELECT COUNT(*) AS users FROM users');
