@@ -154,8 +154,11 @@ export function settle(
   for (const { minute, status, raw: said } of kept) {
     // Two changes in one minute: the later one is what the map showed.
     while (lights.at(-1)?.minute === minute) lights.pop();
-    if (status === (lights.at(-1)?.status ?? null)) continue;
+    const before = lights.at(-1);
     const turned = said === REMOTE || said === NO_WEATHER;
+    // Dark already, and only now the word that it went remote: that is news of the school too.
+    const news = turned && before !== undefined && before.turned !== true;
+    if (status === (before?.status ?? null) && !news) continue;
     lights.push({ minute, status, ...(turned ? { turned } : {}) });
   }
   return lights;
@@ -166,10 +169,12 @@ function onTheMap(lights: readonly Omit<Change, 'school'>[]): Omit<Change, 'scho
   const from = TURN - DAY_MINUTES;
   // What stood as the map turned to this day; dark by then, it never lit.
   const stood = lights.filter(({ minute }) => minute <= from).slice(-1);
-  return [
-    ...stood.filter(({ status }) => status !== null).map((light) => ({ ...light, minute: from })),
+  const shown = [
+    ...stood.map((light) => ({ ...light, minute: from })),
     ...lights.filter(({ minute }) => minute > from),
   ];
+  const first = shown.findIndex(({ status }) => status !== null);
+  return first < 0 ? [] : shown.slice(first);
 }
 
 /** Whether the map had this school dark at `minute` on its own clock, whatever a video shows. */

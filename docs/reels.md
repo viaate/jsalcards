@@ -291,7 +291,7 @@ weighed 215 in the South, and the next one, Dec 17, 78 in the whole country. Wha
 | --- | --- | --- |
 | Mon, Dec 14 | Missouri, Arkansas | MO 643 / 7, AR 160 / 0, NM 29 / 27 |
 | Tue, Dec 15 | Michigan, Indiana | MI 673 / 55, IN 46 / 368, MO 129 / 1 |
-| Wed, Dec 16 | Kentucky | KY 96 / 84, TN 53 / 62, WV 0 / 139 |
+| Wed, Dec 16 | Kentucky | KY 96 / 84, TN 53 / 62, WV 3 / 127 |
 | Fri, Dec 18 | The South | TN 66 / 6, VA 57 / 0, KY 39 / 37 |
 | Wed, Dec 23 | Minnesota | MN 197 / 0, WI 61 / 0, IA 37 / 0 |
 | the 25 others, Nov 12 to Dec 24 | none | at most CO 15 / 94 (Dec 3), IN 0 / 75 (Nov 16), NY 33 / 31 (Nov 13) |

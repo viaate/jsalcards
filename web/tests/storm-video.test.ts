@@ -197,6 +197,29 @@ describe('the day the video reads', () => {
     ]);
   });
 
+  it('keeps the word that a dark school went remote', () => {
+    // Late until 400, dark by itself, and only later remote.
+    const word = readDay(dayOf({ 1: [[300, 1], [400, null], [440, 2], [500, 2]] })); // prettier-ignore
+    expect(word.runs[0]?.changes).toEqual([
+      { minute: 300, status: LATE },
+      { minute: 400, status: null },
+      { minute: 440, status: null, turned: true },
+    ]);
+    // One the map never showed in this day's colors has no run for it.
+    expect(readDay(dayOf({ 1: [[-700, 1], [-600, null], [300, 2]] })).runs).toEqual([]); // prettier-ignore
+
+    // So three of twenty late starts that go dark first and then remote are no late starts.
+    const schools = Array.from({ length: 20 }, (_, school) => [
+      school,
+      school < 3 ? [[300, 1], [400, null], [440, 2]] : [[300, 1]], // prettier-ignore
+    ]);
+    const { runs } = readDay(dayOf(Object.fromEntries(schools) as Parameters<typeof dayOf>[0]));
+    const changes = runs
+      .flatMap(({ school, changes: own }) => own.map((one) => ({ school, ...one })))
+      .sort((a, b) => a.minute - b.minute);
+    expect(tell(changes, spot)).toMatchObject({ lead: LATE, closed: 0, late: 17 });
+  });
+
   it('lights a school only while the map can show its day', () => {
     const from = TURN - 1440;
     expect(TURN).toBe(MAP_DAY_TURN.hour * 60 + MAP_DAY_TURN.minute);
