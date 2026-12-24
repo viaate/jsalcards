@@ -7,16 +7,16 @@ import '@fontsource-variable/geist-mono';
 
 import { HEIGHT, WIDTH } from './camera.ts';
 import { element, frames } from './ground.ts';
-import type { Look, Paint } from './look.ts';
+import type { Paint } from './look.ts';
+import { look as ready } from './looks/ready.ts';
+import { look as why } from './looks/why.ts';
 import type { TalkJob } from './spoken-job.ts';
 import { FPS } from './story.ts';
-
-const looks = import.meta.glob<{ look: Look<never> }>('./looks/*.ts');
 
 let paint: Paint | null = null;
 
 const stage = {
-  async open(job: TalkJob & { look?: string }): Promise<number> {
+  async open(job: TalkJob): Promise<number> {
     await document.fonts.ready;
     await Promise.all(
       ['400 20px', '600 20px', '700 20px'].flatMap((font) =>
@@ -29,10 +29,8 @@ const stage = {
     const g = canvas.getContext('2d');
     if (g === null) throw new Error('no 2d canvas');
     g.imageSmoothingQuality = 'high';
-    const name = `./looks/${job.kind}-${job.look ?? 'base'}.ts`;
-    const found = await looks[name]?.();
-    if (found === undefined) throw new Error(`no look ${name}`);
-    paint = await found.look(job as never, { g, words: element('words') });
+    const canvases = { g, words: element('words') };
+    paint = job.kind === 'why' ? await why(job, canvases) : await ready(job, canvases);
     return Math.round(job.seconds * FPS);
   },
   async draw(frame: number): Promise<void> {

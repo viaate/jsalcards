@@ -13,10 +13,10 @@
       "lines": [
         "This school closed / because of 85 chickens.",
         "February 2008, Northeast High, / Philadelphia. / The building engineer / turned on a light.",
-        "Twelve chickens / were standing in a circle.",
+        "He saw twelve chickens / in a circle.",
         "There were 85 in all. / Workers herded them / into the bathrooms.",
-        "3,600 students had no class. / The hens went to a farm / and kept laying eggs.",
-        "When it's snow, / see who's closed / at {snowlightmap.com|snowlight map dot com}."
+        "Classes were canceled / for 3,600 students. / The hens went to a farm / and laid eggs.",
+        "Got snow instead? / See who's closed / at {snowlightmap.com|snowlight map dot com}."
       ],
       "facts": [
         {
@@ -86,15 +86,15 @@
       "town": "Scranton",
       "state": "PA",
       "date": "2021-06-01",
-      "how": "sent everyone home early",
+      "how": "sent students home early",
       "schools": ["422109002489"],
       "lines": [
         "This school sent everyone home / because of a bobcat.",
-        "June 2021, West Scranton High, / Pennsylvania. A camera saw it / in the cafeteria.",
-        "Animal control said bobcat. / The Game Commission said bobcat.",
+        "June 2021, West Scranton High, / Pennsylvania. / A camera saw it / in the cafeteria.",
+        "The principal wrote that / animal control said bobcat, / and so did the Game Commission.",
         "Then a shelter / found its microchip.",
         "It was a pet house cat, / missing for months. / It went home too.",
-        "For real snow days, / see the live map / at {snowlightmap.com|snowlight map dot com}."
+        "Got snow instead? / See who's closed / at {snowlightmap.com|snowlight map dot com}."
       ],
       "facts": [
         {
@@ -159,11 +159,11 @@
       "place": [-122.45254, 48.774575],
       "lines": [
         "This school closed / because the weather was too nice.",
-        "May 2013, Bellingham Christian, / Washington State. / There were no snow days that year.",
-        "So they called a sun day. / The website said:",
-        "School canceled / due to great weather. Wahooo.",
+        "May 2013, Bellingham Christian, / Washington State. / The school had no snow days / that year.",
+        "So it could take a sun day. / The website said:",
+        "School canceled / due to great weather. / Wahooo.",
         "The principal asked the students / for pictures of their day off.",
-        "For the other kind of weather, / see the live map / at {snowlightmap.com|snowlight map dot com}."
+        "Got the other kind of weather? / See who's closed / at {snowlightmap.com|snowlight map dot com}."
       ],
       "facts": [
         {
@@ -223,15 +223,15 @@
       "town": "Pescadero",
       "state": "CA",
       "date": "2022-06-01",
-      "how": "sent everyone home early",
+      "how": "sent students home early",
       "schools": ["062022002423"],
       "lines": [
-        "This school sent everyone home / because a mountain lion / walked into English class.",
-        "June 2022, Pescadero High, / California. It was the day before / the last day of school.",
-        "The superintendent honestly / thought it was a senior prank.",
-        "It was a cub, sitting calmly / under a teacher's desk.",
+        "This school sent everyone home / because a mountain lion walked / into an English classroom.",
+        "June 2022, Pescadero High, / California. / It was the day before / the last day of school.",
+        "At first, the superintendent / honestly thought / it was a senior prank.",
+        "It was a cub, and it was calm, / under a teacher's desk.",
         "They named it Sage. / It moved to a zoo.",
-        "For real snow days, / see the live map / at {snowlightmap.com|snowlight map dot com}."
+        "Got snow instead? / See who's closed / at {snowlightmap.com|snowlight map dot com}."
       ],
       "facts": [
         {
@@ -321,14 +321,14 @@
       "state": "MT",
       "date": "2026-05-20",
       "how": "closed",
-      "schools": ["300480000117", "300480000118"],
+      "schools": ["300480000117", "300480000118", "300480000936"],
       "lines": [
         "This town's school closed / because of three bears.",
         "May 2026, Bridger, Montana. / A mother bear and her two young / were up a tree at school.",
         "First, school was only / going to start late. / Then the whole day was off.",
-        "The local radio station / called it a bear day.",
-        "That night, the school wrote, / the bears decided to move on.",
-        "When it's snow, / see who's closed / at {snowlightmap.com|snowlight map dot com}."
+        "Public radio / called it a bear day.",
+        "The bears left that night. / The school wrote that they / had decided to move on.",
+        "Got snow instead? / See who's closed / at {snowlightmap.com|snowlight map dot com}."
       ],
       "facts": [
         {
@@ -390,16 +390,16 @@
       "school": "Lake Placid High School",
       "town": "Lake Placid",
       "state": "NY",
-      "date": "1980-01-25",
+      "date": "1980-01-28",
       "how": "closed",
       "schools": ["361650001460"],
       "lines": [
         "This school closed for five weeks / because of the Olympics.",
         "1980, Lake Placid High, New York. / It became the press center / for the Winter Games.",
         "The desks were trucked away. / Typewriters filled the gym / from hoop to hoop.",
-        "500 students out. / Over 3,000 reporters in.",
-        "To make up for it, / Christmas break was two days.",
-        "When it snows, / see who's closed, live, / at {snowlightmap.com|snowlight map dot com}."
+        "About 500 students out. / Over 3,000 reporters in.",
+        "The kids paid for it, though. / At Christmas, / they got just two days off.",
+        "Got snow instead? / See who's closed / at {snowlightmap.com|snowlight map dot com}."
       ],
       "facts": [
         {
@@ -484,12 +484,13 @@
         "210115002524"
       ],
       "lines": [
-        "These schools closed for two days / for two minutes of darkness.",
+        "These schools closed / because of an eclipse.",
         "August 2017, / Hopkinsville, Kentucky. / A total eclipse of the sun / was coming right over town.",
-        "About 30,000 people live there. / They expected 50,000 visitors.",
+        "About 30,000 people lived there. / They expected 50,000 visitors.",
         "The worry was the traffic.",
-        "The big moment lasted / 2 minutes and 40 seconds.",
-        "When it snows, / see who's closed, live, / at {snowlightmap.com|snowlight map dot com}."
+        "The sun was fully covered / for about 2 minutes / and 40 seconds.",
+        "School was closed / for two days.",
+        "Got snow instead? / See who's closed / at {snowlightmap.com|snowlight map dot com}."
       ],
       "facts": [
         {
@@ -599,12 +600,12 @@
         "271104012921"
       ],
       "lines": [
-        "Can cookies / get you a snow day?",
-        "March 2024, Duluth, Minnesota. / On a snow day, a sixth grader / sent the superintendent cookies.",
-        "The note said they were / a thank-you for today, / or a bribe for tomorrow.",
+        "A sixth grader sent cookies / to whoever calls snow days.",
+        "March 2024, Duluth, Minnesota. / It was already a snow day.",
+        "The note said / only the superintendent knew: / a thank-you for today, / or a bribe for tomorrow?",
         "The next day, / the schools were closed again.",
         "The district said the cookies / in no way influenced this, / but did not hurt it either.",
-        "For real snow days, / see the live map / at {snowlightmap.com|snowlight map dot com}."
+        "Got snow too? / See who's closed / at {snowlightmap.com|snowlight map dot com}."
       ],
       "facts": [
         {
@@ -660,15 +661,15 @@
       "town": "Brentwood",
       "state": "MO",
       "date": "2018-02-02",
-      "how": "sent everyone home early",
+      "how": "sent students home early",
       "schools": ["290588000131", "290588001113"],
       "lines": [
-        "This school sent everyone home / because its snake got out.",
-        "February 2018, / Brentwood, Missouri. / It was the school's own / boa constrictor. Her name is Boe.",
-        "About 400 students left early. / Then the search began.",
-        "They brought a heat camera. / They tore up part of the floor.",
+        "This school sent students home / because its snake got out.",
+        "February 2018, / Brentwood, Missouri. / It was the school's own / boa constrictor, named Boe.",
+        "About 400 middle and / high school students left early. / Nobody could find Boe.",
+        "Animal control / had a heat camera. / Part of the floor was torn up.",
         "And there was Boe, / under the floor, by a pipe.",
-        "For real snow days, / see the live map / at {snowlightmap.com|snowlight map dot com}."
+        "Got snow instead? / See who's closed / at {snowlightmap.com|snowlight map dot com}."
       ],
       "facts": [
         {
@@ -751,12 +752,12 @@
         "540057001478"
       ],
       "lines": [
-        "These schools were online, / and still closed for snow.",
-        "December 2020, / Jefferson County, West Virginia. / Everyone was learning from home.",
-        "Then came the first snow day. / The letter said: / closed for students,",
+        "These schools were online, / and still got a snow day.",
+        "December 2020, / Jefferson County, West Virginia. / Classes were only online.",
+        "Then came the first snow day. / The schools' letter said: / closed for students,",
         "closed for virtual, / closed for staff.",
-        "Growing up is serious business, / it said. But for tomorrow, / go build a snowman.",
-        "When it's snow, / see who's closed / at {snowlightmap.com|snowlight map dot com}."
+        "The serious business of growing up / could wait a day. / Go build a snowman, it said.",
+        "Got snow too? / See who's closed / at {snowlightmap.com|snowlight map dot com}."
       ],
       "facts": [
         {
@@ -809,11 +810,11 @@
       "schools": ["250489002775"],
       "lines": [
         "This school closed / because of a skunk.",
-        "September 2025, McKay Elementary, / Fitchburg, Massachusetts. / At night, it came in / through an open door.",
-        "A camera caught it. / Then it sprayed a classroom.",
-        "The mayor wrote: / sometimes life skunks us.",
-        "The kids got a Friday off. / And one more day in June.",
-        "When it's snow, / see who's closed / at {snowlightmap.com|snowlight map dot com}."
+        "September 2025, McKay Elementary, / Fitchburg, Massachusetts. / At night, the skunk came in / through an open door.",
+        "A camera saw it come in. / Then it sprayed a classroom.",
+        "The mayor wrote that / sometimes life skunks us.",
+        "The kids got a Friday off. / And one more school day in June.",
+        "Got snow instead? / See who's closed / at {snowlightmap.com|snowlight map dot com}."
       ],
       "facts": [
         {
@@ -893,9 +894,9 @@
         "These schools closed / for an earthquake / that never came.",
         "December 1990, / New Madrid, Missouri. / A man had predicted / a 50 percent chance of a big one.",
         "Many scientists / said it was nonsense. / The schools closed for two days.",
-        "No quake. / On Wednesday, the kids / went back to class.",
-        "People bought T-shirts. / One said: It's Our Fault.",
-        "When it's snow, / see who's closed / at {snowlightmap.com|snowlight map dot com}."
+        "The big one never came. / On Wednesday, the kids / went back to class.",
+        "People had even bought T-shirts. / One said: It's Our Fault.",
+        "Got snow instead? / See who's closed / at {snowlightmap.com|snowlight map dot com}."
       ],
       "facts": [
         {
@@ -953,7 +954,7 @@
     },
     {
       "key": "bats-st-marys-ga-2026",
-      "share": 8,
+      "share": 9,
       "reason": "bats",
       "school": "St. Marys Elementary School",
       "town": "St. Marys",
@@ -967,7 +968,7 @@
         "Bats are protected there, / so they had to be moved gently.",
         "The kids moved out too. / More than 600 of them / went to college.",
         "Really: their classes / moved to a college campus. / Lunch and recess too.",
-        "When it's snow, / see who's closed / at {snowlightmap.com|snowlight map dot com}."
+        "Got snow instead? / See who's closed / at {snowlightmap.com|snowlight map dot com}."
       ],
       "facts": [
         {
@@ -1045,11 +1046,11 @@
       "schools": ["411224001195"],
       "lines": [
         "This school canceled class / because of a bear.",
-        "June 2011, Tualatin Elementary, / Oregon. A 200-pound bear / was on the sports field.",
+        "June 2011, Tualatin Elementary, / Oregon. / A 200-pound bear / was on the sports field.",
         "Most kids were told to stay home. / Some were already inside.",
         "So they got a new subject. / Officials called it / a bear curriculum.",
         "The bear was let go the next day, / a little groggy, but fine.",
-        "When it's snow, / see who's closed / at {snowlightmap.com|snowlight map dot com}."
+        "Got snow instead? / See who's closed / at {snowlightmap.com|snowlight map dot com}."
       ],
       "facts": [
         {
@@ -1132,12 +1133,12 @@
         "551006003354"
       ],
       "lines": [
-        "One sink closed / every school in this district.",
+        "Every school in this district / closed because of one sink.",
         "May 2025, Mukwonago, Wisconsin. / In a science lab, / a sink overflowed.",
         "Nobody noticed / for almost an hour.",
         "And right under that lab / was the server room.",
         "Email, phones, even the heating / and cooling system went out. / The next day, no school.",
-        "When it's snow, / see who's closed / at {snowlightmap.com|snowlight map dot com}."
+        "Got snow instead? / See who's closed / at {snowlightmap.com|snowlight map dot com}."
       ],
       "facts": [
         {
@@ -1200,8 +1201,8 @@
         "August 2019, GreenWood Charter, / Harrisville, Utah. / A garbage truck's load / was on fire.",
         "So the driver dumped it / in the school parking lot.",
         "The school said its own / kitchen manager told the driver / that was okay.",
-        "The fire was put out. / But first, somebody had to / clean up the parking lot.",
-        "When it's snow, / see who's closed / at {snowlightmap.com|snowlight map dot com}."
+        "The fire was put out. / But nobody could use the lot / during the cleanup. / So, no school.",
+        "Got snow instead? / See who's closed / at {snowlightmap.com|snowlight map dot com}."
       ],
       "facts": [
         {
@@ -1254,11 +1255,11 @@
       "schools": ["482649002978"],
       "lines": [
         "This school closed for a week / because of a urinal.",
-        "February 2022, / Lake Worth High, Texas. / The band director found the water.",
-        "It got into the front offices, / the main entrance / and the classrooms.",
+        "February 2022, / Lake Worth High, Texas. / A band director found the water.",
+        "It got into the front offices, / the main entrance / and classrooms.",
         "The gym was fine.",
-        "Students got five days off. / Then they had to / make up four of them.",
-        "When it snows, / see who's closed, live, / at {snowlightmap.com|snowlight map dot com}."
+        "Students got five days off. / Then they got / four make-up days.",
+        "Got snow instead? / See who's closed / at {snowlightmap.com|snowlight map dot com}."
       ],
       "facts": [
         {
@@ -1322,11 +1323,11 @@
       "schools": ["272343001146"],
       "lines": [
         "This school closed / because of pigeons.",
-        "May 2017, New Prague High, / Minnesota. A dozen or more / were loose inside. / It was a prank.",
-        "They flew around the lockers / and gathered by the skylight.",
+        "May 2017, New Prague High, / Minnesota. / A dozen or more / were let loose inside. / It was a prank.",
+        "They flew around the building / and gathered by the skylight.",
         "It was supposed to be / the last normal class day / before finals.",
-        "The school gave the day a name: / a digital learning day.",
-        "When it's snow, / see who's closed / at {snowlightmap.com|snowlight map dot com}."
+        "Instead, it officially became / a digital learning day.",
+        "Got snow instead? / See who's closed / at {snowlightmap.com|snowlight map dot com}."
       ],
       "facts": [
         {
@@ -1375,15 +1376,15 @@
       "town": "Beaufort",
       "state": "SC",
       "date": "2026-11-20",
-      "how": "sent everyone home early",
+      "how": "sent students home early",
       "schools": ["450111000547"],
       "lines": [
-        "This school sent everyone home / because of a squirrel.",
-        "November 2026, Beaufort Middle, / South Carolina. / It chewed through a power line.",
+        "This school let out early / because of a squirrel.",
+        "November 2026, Beaufort Middle, / South Carolina. / The squirrel chewed / through a power line.",
         "The regular school phones / went out too.",
         "The power company said / the repairs would take hours.",
         "So at 12:15, on a Friday, / the students went home.",
-        "For real snow days, / see the live map / at {snowlightmap.com|snowlight map dot com}."
+        "Got snow instead? / See who's closed / at {snowlightmap.com|snowlight map dot com}."
       ],
       "facts": [
         {
@@ -1445,11 +1446,11 @@
       ],
       "lines": [
         "These schools closed / because the bus fuel / turned to gel.",
-        "February 2026, Trumbull, / Connecticut. It was so cold / that buses quit on the road.",
+        "February 2026, Trumbull, / Connecticut. / It was so cold / that buses quit on the road.",
         "The email came at 7:35. / The first bell at the high school / had already rung.",
         "Some students / were already there.",
         "One freshman heard the news / over the speaker, / and everybody cheering.",
-        "When it's snow, / see who's closed / at {snowlightmap.com|snowlight map dot com}."
+        "Cold where you are too? / See who's closed / at {snowlightmap.com|snowlight map dot com}."
       ],
       "facts": [
         {
@@ -1506,11 +1507,11 @@
       "schools": ["550522000561", "550522002245", "550522001456"],
       "lines": [
         "This school closed / so everyone could go / to a basketball game.",
-        "March 2022, Gibraltar schools, / Fish Creek, Wisconsin. / Its first trip to state, ever.",
+        "March 2022, Gibraltar schools, / Fish Creek, Wisconsin. / The boys had made it to state / for the first time ever.",
         "Tip-off was at 9:05 AM. / The fan buses were set / to leave at 4:30.",
         "The school asked / for 1,000 tickets.",
-        "They lost, 61 to 28. / More than 1,000 fans were there.",
-        "When it's snow, / see who's closed / at {snowlightmap.com|snowlight map dot com}."
+        "They lost, 61 to 28. / But more than 1,000 fans / were there to see it.",
+        "Got snow instead? / See who's closed / at {snowlightmap.com|snowlight map dot com}."
       ],
       "facts": [
         {
@@ -1568,21 +1569,21 @@
     },
     {
       "key": "skunk-mooresville-nc-2021",
-      "share": 7,
+      "share": 8,
       "reason": "a skunk",
       "school": "Lake Norman High School",
       "town": "Mooresville",
       "state": "NC",
       "date": "2021-09-24",
-      "how": "sent everyone home early",
+      "how": "sent students home early",
       "schools": ["370231002633"],
       "lines": [
         "This school sent everyone home / because of one skunk.",
-        "September 2021, Lake Norman High, / North Carolina. / It snuck in the back door.",
+        "September 2021, Lake Norman High, / North Carolina. / The skunk snuck in / the back door.",
         "It ran down the hallway. / It sprayed.",
-        "The school kept its message short. / There is a skunk in the building.",
         "More than 1,800 people left / after about three hours of class.",
-        "For real snow days, / see the live map / at {snowlightmap.com|snowlight map dot com}."
+        "The school's official statement / had this line in it. / There is a skunk in the building.",
+        "Got snow instead? / See who's closed / at {snowlightmap.com|snowlight map dot com}."
       ],
       "facts": [
         {
@@ -1643,21 +1644,21 @@
     },
     {
       "key": "flying-ants-hummelstown-pa-2023",
-      "share": 7,
+      "share": 8,
       "reason": "flying ants",
       "school": "Lower Dauphin High School",
       "town": "Hummelstown",
       "state": "PA",
       "date": "2023-05-12",
-      "how": "sent everyone home early",
+      "how": "sent students home early",
       "schools": ["421410001776"],
       "lines": [
-        "This school sent everyone home / because of flying ants.",
+        "This school sent students home / because of flying ants.",
         "May 2023, Lower Dauphin High, / Hummelstown, Pennsylvania. / The ants were in the cafeteria.",
         "So the school / could not serve lunch.",
-        "No lunch, no school. / At 10:30 on a Friday morning, / everyone went home.",
-        "The other schools there / were told to stay open.",
-        "For real snow days, / see the live map / at {snowlightmap.com|snowlight map dot com}."
+        "No lunch, no school. / At 10:30 on a Friday morning, / the students were sent home.",
+        "All the other schools / were to stay open as normal. / No ant day for them.",
+        "Got snow instead? / See who's closed / at {snowlightmap.com|snowlight map dot com}."
       ],
       "facts": [
         {
@@ -1707,10 +1708,10 @@
       "lines": [
         "This school closed / because its toilets backed up.",
         "August 2016, Westlake Elementary, / Daly City, California. / It was every bathroom.",
-        "The superintendent blamed / too many paper towels, / and some other things,",
-        "like flushable wipes. / Which, the superintendent said, / we are learning",
-        "are not really flushable. / The kids got a Tuesday off.",
-        "When it's snow, / see who's closed / at {snowlightmap.com|snowlight map dot com}."
+        "The superintendent blamed things / like too many paper towels / and flushable wipes.",
+        "Which, the superintendent said, / we are learning / are not really flushable.",
+        "The kids got a Tuesday off.",
+        "Got snow instead? / See who's closed / at {snowlightmap.com|snowlight map dot com}."
       ],
       "facts": [
         {
@@ -1770,11 +1771,11 @@
       "schools": ["090294000618"],
       "lines": [
         "This school closed because / its town ran out of salt.",
-        "February 2025, Norfolk, / Connecticut. There was ice / on every road in town.",
+        "February 2025, Norfolk, / Connecticut. / There was ice / on every road in town.",
         "The town had ordered more salt. / It did not come in time.",
         "So Botelle Elementary / closed for the day.",
         "And the nickname of this town? / The Icebox of Connecticut.",
-        "When it's snow, / see who's closed / at {snowlightmap.com|snowlight map dot com}."
+        "Icy where you are too? / See who's closed / at {snowlightmap.com|snowlight map dot com}."
       ],
       "facts": [
         {
@@ -1847,7 +1848,7 @@
         "The roads to the show / were also the school bus roads.",
         "So every school in the district / closed that Friday.",
         "The kids paid in December. / A half day became a full day, / and a day off became a half day.",
-        "When it's snow, / see who's closed / at {snowlightmap.com|snowlight map dot com}."
+        "Got snow instead? / See who's closed / at {snowlightmap.com|snowlight map dot com}."
       ],
       "facts": [
         {
@@ -1903,15 +1904,15 @@
       "town": "Olivia",
       "state": "MN",
       "date": "2026-09-15",
-      "how": "sent everyone home early",
-      "schools": ["270566000147"],
+      "how": "sent students home early",
+      "schools": ["270566000147", "270566005222"],
       "lines": [
-        "This school sent students home / because there was no lunch.",
+        "This school sent students home / before lunch, because / there was no lunch.",
         "September 2026, Olivia, Minnesota. / The school was being remodeled.",
-        "The kitchen / was in the parking lot, and / it was not cleared to open yet.",
+        "The kitchen was / in the parking lot. / It was not cleared to open yet.",
         "For grades 7 to 12, it was / the second day of school.",
-        "In December, / it happened again. This time, / the kitchen was too cold.",
-        "For real snow days, / see the live map / at {snowlightmap.com|snowlight map dot com}."
+        "In December, / it happened again. / This time, / the kitchen was too cold.",
+        "Got snow instead? / See who's closed / at {snowlightmap.com|snowlight map dot com}."
       ],
       "facts": [
         {
@@ -2259,10 +2260,10 @@
       "lines": [
         "These schools closed / because the Astros won it all.",
         "November 2017, Houston, Texas. / It was the team's first / World Series title ever.",
-        "Almost 1,000 school workers / asked for Friday afternoon off.",
-        "So over 200,000 students / got the whole day.",
+        "The victory parade / was on a Friday. / Almost 1,000 school workers / asked for that afternoon off.",
+        "Over 200,000 students / got the whole day.",
         "And they did not / have to make it up.",
-        "When it's snow, / see who's closed / at {snowlightmap.com|snowlight map dot com}."
+        "Got snow instead? / See who's closed / at {snowlightmap.com|snowlight map dot com}."
       ],
       "facts": [
         {
@@ -2314,12 +2315,12 @@
       "how": "closed",
       "schools": ["270046605297", "270046605301", "270046605302", "270046605507", "270046612936"],
       "lines": [
-        "These schools closed for 3 days / because their teams / were too good.",
+        "These schools closed for 3 days / because the local teams / were too good.",
         "March 2024, Rock Ridge schools, / in Virginia, Minnesota.",
         "Girls basketball made it to state. / So did two youth hockey teams. / Substitutes were hard to find.",
-        "The vote to close was unanimous. / The people there cheered.",
+        "The vote to close was unanimous. / People at the meeting cheered.",
         "And one student on the board said: / Oh, thank goodness.",
-        "When it's snow, / see who's closed / at {snowlightmap.com|snowlight map dot com}."
+        "Got snow instead? / See who's closed / at {snowlightmap.com|snowlight map dot com}."
       ],
       "facts": [
         {
@@ -2383,12 +2384,12 @@
         "172448006900"
       ],
       "lines": [
-        "This district expected / so many absences, it closed.",
-        "March 2026, Kaneland, / in Maple Park, Illinois. / Its boys basketball team was {35-0|35 and 0}.",
-        "The state semifinal / was at 10 AM on a Friday.",
-        "So nobody had school. / The team lost in overtime.",
-        "And the day off / had to be made up in May.",
-        "When it's snow, / see who's closed / at {snowlightmap.com|snowlight map dot com}."
+        "This school district closed / because of a basketball game.",
+        "March 2026, Kaneland schools, / Maple Park, Illinois. / The boys team was {35-0|35 and 0}.",
+        "Their state semifinal / was at 10 AM on a Friday.",
+        "The district expected / so many absences / that it called off school.",
+        "The team finished third in state. / And the day off / had to be made up in May.",
+        "Got snow instead? / See who's closed / at {snowlightmap.com|snowlight map dot com}."
       ],
       "facts": [
         {
@@ -2414,6 +2415,10 @@
         {
           "fact": "Kaneland lost the semifinal to Deerfield in overtime.",
           "sources": [3, 4]
+        },
+        {
+          "fact": "The team then finished third in the state tournament.",
+          "sources": [4]
         }
       ],
       "sources": [
@@ -2459,11 +2464,11 @@
       "schools": ["240048000843"],
       "lines": [
         "This school closed because / a hole opened out front.",
-        "March 2026, Germantown Elementary, / Maryland. The sinkhole showed up / just after 6:30 AM.",
+        "March 2026, Germantown Elementary, / Maryland. / The sinkhole showed up / just after 6:30 AM.",
         "A big sewer pipe / under it had collapsed. / It was 30 inches wide.",
         "That was a Thursday. / And Friday was already / a day without classes.",
         "One hole. / A four-day weekend.",
-        "When it's snow, / see who's closed / at {snowlightmap.com|snowlight map dot com}."
+        "Got snow instead? / See who's closed / at {snowlightmap.com|snowlight map dot com}."
       ],
       "facts": [
         {
@@ -2530,11 +2535,11 @@
       ],
       "lines": [
         "These schools closed / because of parking lots.",
-        "February 2022, Comstock, Michigan. / A company was hired to plow them. / It did not finish in time.",
+        "February 2022, Comstock, Michigan. / A company was hired to plow them. / They were not cleared in time.",
         "The district found out / at about 6:15 AM.",
         "When it told families, / school buses were already running.",
         "Other schools were open again. / Comstock got its third / snow day in a row.",
-        "When it snows, / see who's closed, live, / at {snowlightmap.com|snowlight map dot com}."
+        "Got snow too? / See who's closed / at {snowlightmap.com|snowlight map dot com}."
       ],
       "facts": [
         {
@@ -2590,12 +2595,12 @@
       "how": "closed",
       "schools": ["231482223192"],
       "lines": [
-        "This school had a day off / with no bad weather.",
+        "This school closed because / too few bus drivers could work.",
         "January 2019, / Nickerson Elementary, / in Swanville, Maine.",
-        "The morning was cold but clear. / But several bus drivers / could not work that day.",
+        "The weather was not the problem. / The morning was cold but clear.",
         "Parents heard at about 6 AM. / 86 kids went to that school.",
         "The superintendent said / it was very unlikely / to happen again.",
-        "When it's snow, / see who's closed / at {snowlightmap.com|snowlight map dot com}."
+        "Got snow instead? / See who's closed / at {snowlightmap.com|snowlight map dot com}."
       ],
       "facts": [
         {
@@ -2652,11 +2657,11 @@
       "schools": ["250768001200", "250768001202", "250768001277", "250768001279"],
       "lines": [
         "These schools closed for snow, / and the superintendent sang.",
-        "December 2020, Mendon, / Massachusetts. The video was made / at a fireplace, with hot cocoa.",
+        "December 2020, Mendon, / Massachusetts. / He made a video / by a fireplace, with hot cocoa.",
         "He said it was a real snow day. / None of this / remote learning stuff.",
-        "Everyone needed a break / from the screens.",
-        "Then he sipped his cocoa / and sang The Christmas Song.",
-        "When it snows, / see who's closed, live, / at {snowlightmap.com|snowlight map dot com}."
+        "He said everyone needed / a bit of a break / from the screens.",
+        "And after a sip of cocoa, / he sang The Christmas Song.",
+        "Got snow too? / See who's closed / at {snowlightmap.com|snowlight map dot com}."
       ],
       "facts": [
         {
@@ -2737,7 +2742,7 @@
         "The game was on Saturday. / The schools closed on Friday.",
         "The district did not want kids / on buses for hours.",
         "With Labor Day, students got / a four-day weekend. / Staff still had to work Friday.",
-        "When it's snow, / see who's closed / at {snowlightmap.com|snowlight map dot com}."
+        "Got snow instead? / See who's closed / at {snowlightmap.com|snowlight map dot com}."
       ],
       "facts": [
         {
@@ -2823,10 +2828,10 @@
       "lines": [
         "These schools closed / because of one long bus trip.",
         "November 2024, Waycross, Georgia. / The football team / had a playoff game / about five hours away.",
-        "The band and the cheerleaders / were going too. / That took 13 school buses.",
+        "The band and the cheerleaders / were going too. / The plan took 13 school buses.",
         "There were not enough drivers / to do that and take kids home.",
         "So all the schools closed. / The team lost, 35 to 6.",
-        "When it's snow, / see who's closed / at {snowlightmap.com|snowlight map dot com}."
+        "Got snow instead? / See who's closed / at {snowlightmap.com|snowlight map dot com}."
       ],
       "facts": [
         {
@@ -2901,10 +2906,10 @@
       "lines": [
         "This school closed / because of bees.",
         "September 2024, / Mifflinburg Elementary, / Pennsylvania.",
-        "Bees were in the building. / A pest company tried to fix it / during the school week.",
-        "It did not work / with kids in the building. / So about 450 of them stayed home.",
+        "Bees were in the building. / That week, a pest company tried / to fix it with the kids there.",
+        "It was not working. / So on Friday, about 450 kids / stayed home.",
         "The date? / Friday the 13th.",
-        "When it's snow, / see who's closed / at {snowlightmap.com|snowlight map dot com}."
+        "Got snow instead? / See who's closed / at {snowlightmap.com|snowlight map dot com}."
       ],
       "facts": [
         {
@@ -2954,7 +2959,7 @@
     },
     {
       "key": "pope-next-door-el-paso-tx-2016",
-      "share": 6,
+      "share": 7,
       "reason": "the Pope's visit next door",
       "school": "El Paso Independent School District",
       "town": "El Paso",
@@ -3045,8 +3050,8 @@
         "February 2016, El Paso, Texas. / Pope Francis / was in Juarez, Mexico, / right across the border.",
         "The school board voted / for the day off. / The vote was unanimous.",
         "Every school in the district / was closed that Wednesday.",
-        "To make up for it, students / had class on Presidents' Day.",
-        "When it snows, / see who's closed, live, / at {snowlightmap.com|snowlight map dot com}."
+        "But students paid for it early. / They had class on Monday, / which was Presidents' Day.",
+        "Got snow instead? / See who's closed / at {snowlightmap.com|snowlight map dot com}."
       ],
       "facts": [
         {
@@ -3132,12 +3137,12 @@
         "551599002921"
       ],
       "lines": [
-        "These schools closed / because the Brewers won it all.",
-        "October 2026, / Wauwatosa, Wisconsin. / Next door, Milwaukee had its first / World Series title ever.",
+        "These schools closed / because the Brewers / won the World Series.",
+        "October 2026, / Wauwatosa, Wisconsin, / right next to Milwaukee. / It was the Brewers' / first title ever.",
         "The parade was on a Friday. / Families got an email / the afternoon before.",
-        "The district used one of its / built-in calendar days.",
-        "No classes. / But sports after school / were still on.",
-        "When it snows, / see who's closed, live, / at {snowlightmap.com|snowlight map dot com}."
+        "The district spent one of its / built-in calendar days / on baseball.",
+        "No classes. / But sports after school / were still on the schedule.",
+        "Got snow instead? / See who's closed / at {snowlightmap.com|snowlight map dot com}."
       ],
       "facts": [
         {
@@ -3207,12 +3212,12 @@
         "483060014119"
       ],
       "lines": [
-        "This district closed because / too many people were away.",
+        "This district closed because / too many people would be away.",
         "November 2021, Midlothian, Texas. / 18 school programs / were traveling on the same day.",
         "Football, basketball, swimming, / golf, wrestling and theater.",
-        "There were not enough buses / or substitute teachers left.",
-        "So everyone got the day off. / And students did not / have to make it up.",
-        "When it's snow, / see who's closed / at {snowlightmap.com|snowlight map dot com}."
+        "That left too few buses / and too few substitute teachers.",
+        "So school was off / for students and staff. / And students did not / have to make it up.",
+        "Got snow instead? / See who's closed / at {snowlightmap.com|snowlight map dot com}."
       ],
       "facts": [
         {

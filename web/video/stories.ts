@@ -29,7 +29,7 @@ export interface Tale {
   readonly state: string;
   /** The first day it was closed: YYYY-MM-DD. */
   readonly date: string;
-  /** A school that let everyone go before noon did not close: it is never said to have. */
+  /** A school that let students go early did not close: it is never said to have. */
   readonly how: (typeof HOW)[number];
   /** The schools the picture lights: their ids in the school directory (NCES). */
   readonly schools: readonly string[];
@@ -44,7 +44,47 @@ export interface Tale {
   readonly share: number;
 }
 
-export const HOW = ['closed', 'sent everyone home early'] as const;
+export const HOW = ['closed', 'sent students home early'] as const;
+
+/** What a first line says of a school that let its students go early, and what a closed one may not. */
+const EARLY = / sent \w+ home | let out early /;
+const NOT_CLOSED = /\b(early|dismiss\w*|sent\b.*\bhome|let\b.*\bout)\b/i;
+
+/** The states' numbers in a school's id (its first two digits), in the order of STATES. */
+const NUMBERS = Array.from({ length: 56 }, (_, i) => i + 1).filter(
+  (n) => ![3, 7, 14, 43, 52].includes(n),
+);
+
+/** Whether a public school's id is of `state`; another kind of id does not say. */
+function isIn(id: string, state: string): boolean {
+  const at = STATES.findIndex(([code]) => code === state);
+  return !/^\d{12}$/.test(id) || Number(id.slice(0, 2)) === NUMBERS[at];
+}
+
+/** Whether `day` is one the calendar has. */
+function isDay(day: string): boolean {
+  const at = new Date(`${day}T00:00:00Z`);
+  return (
+    /^(19|20)\d\d-\d\d-\d\d$/.test(day) &&
+    !Number.isNaN(at.getTime()) &&
+    at.toISOString().startsWith(day)
+  );
+}
+
+/** Words that many schools' names share, so they do not say which school it is. */
+const COMMON =
+  /^(the|and|for|of|at|saint|elementary|middle|junior|senior|high|school|schools|public|district|county|city|area|community|unified|independent|central|north|south|east|west|new|isd|cusd|usd)$/;
+
+/**
+ * Whether the directory's names for a school (its own and its district's) are of the school a
+ * story tells of: they share a word that is not one every school has.
+ */
+export function isOf(tale: Pick<Tale, 'school' | 'town'>, names: readonly string[]): boolean {
+  const words = (text: string): string[] =>
+    (text.toLowerCase().match(/[a-z0-9]+/g) ?? []).filter((w) => w.length > 2 && !COMMON.test(w));
+  const told = new Set(words(`${tale.school} ${tale.town}`));
+  return names.flatMap(words).some((word) => told.has(word));
+}
 
 /** How long a script may be, in spoken words: 15 to 25 seconds. */
 export const WORDS = { least: 38, most: 76 };
@@ -56,11 +96,14 @@ export function wrongWith(tale: Tale): string[] {
     wrong.push(`${tale.key}: ${what}`);
   };
   if (!/^[a-z0-9-]+$/.test(tale.key)) bad('its key is no file name');
-  if (!/^(19|20)\d\d-\d\d-\d\d$/.test(tale.date)) bad('it has no whole date');
+  if (!isDay(tale.date)) bad('it has no whole date');
   if (!STATES.some(([code]) => code === tale.state)) bad('no such state');
   if ((tale.schools.length === 0) === (tale.place === undefined)) bad('it has no one place');
   if (!HOW.includes(tale.how)) bad('it does not say how the school closed');
-  if ((tale.how === 'closed') === / sent \w+ home /.test(tale.lines[0] ?? '')) {
+  if (tale.schools.some((id) => !isIn(id, tale.state))) bad('a school of it is in another state');
+  if (tale.facts.length === 0) bad('it has no facts');
+  const [headline = ''] = tale.lines;
+  if (tale.how === 'closed' ? NOT_CLOSED.test(headline) : !EARLY.test(headline)) {
     bad('its first line says it closed another way');
   }
   const publishers = new Set(tale.sources.map(({ publisher }) => publisher.toLowerCase()));
@@ -72,6 +115,8 @@ export function wrongWith(tale: Tale): string[] {
       bad(`no source says: ${fact}`);
     }
   }
+  if (tale.lines.length < 5)
+    bad('the picture needs five lines: what, where, two of story, the map');
   try {
     const { spoken } = readScript(tale.lines);
     if (spoken.length < WORDS.least || spoken.length > WORDS.most) {
@@ -104,16 +149,21 @@ export function longDate(day: string): string {
   return `${month} ${String(Number(day.slice(8, 10)))}, ${day.slice(0, 4)}`;
 }
 
+/** "FOX56 WOLF-TV, carried by CBS Austin" by its first name: whoever reported it. */
+export function shortName(publisher: string): string {
+  return publisher.split(/ \(|, | \/ | via | with | report | newsletter/)[0] ?? publisher;
+}
+
 /** The post's own words. */
 export function talePost(tale: Tale): string {
   return [
     tale.how === 'closed'
       ? `Closed because of ${tale.reason}:`
-      : `Everyone sent home early because of ${tale.reason}:`,
+      : `Students sent home early because of ${tale.reason}:`,
     `${tale.school}, ${tale.town}, ${stateName(tale.state)}, ${longDate(tale.date)}.`,
     '',
     'School closings on one live map: snowlightmap.com',
-    `Sources: ${[...new Set(tale.sources.map(({ publisher }) => publisher))].join(', ')}`,
+    `Sources: ${[...new Set(tale.sources.map(({ publisher }) => shortName(publisher)))].join(', ')}`,
     'The voice is computer made. Map data © OpenStreetMap contributors.',
   ].join('\n');
 }

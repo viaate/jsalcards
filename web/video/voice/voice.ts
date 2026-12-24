@@ -5,7 +5,7 @@
  * twice, and a kept file that was cut short or changed is never used.
  */
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import type { Timed } from '../script.ts';
@@ -19,13 +19,19 @@ export interface Answer {
   readonly note?: string;
 }
 
+/** Where a paid answer is written as it came, before anything reads it, so none is ever lost. */
+export interface Raw {
+  read(): string | null;
+  write(answer: string): void;
+}
+
 export interface Engine {
   readonly name: string;
   /** Everything but the text that changes how it sounds. */
   readonly settings: Readonly<Record<string, string | number | boolean>>;
   /** Whether people must be told the voice is not a person's (docs/video.md). */
   readonly synthetic: boolean;
-  speak(text: string): Promise<Answer>;
+  speak(text: string, raw: Raw): Promise<Answer>;
 }
 
 export interface Speech {
@@ -68,8 +74,16 @@ export async function speech(engine: Engine, text: string, folder: string): Prom
   const key = keyOf(engine, text);
   const before = kept(folder, key);
   if (before !== null) return before;
-  const { sound, type, words, note } = await engine.speak(text);
+  // Before the engine is asked: a folder that cannot be written costs nothing then.
   mkdirSync(folder, { recursive: true });
+  const raw = join(folder, `${key}.raw`);
+  const { sound, type, words, note } = await engine.speak(text, {
+    read: () => (existsSync(raw) ? readFileSync(raw, 'utf8') : null),
+    write: (answer) => {
+      writeFileSync(`${raw}.part`, answer);
+      renameSync(`${raw}.part`, raw);
+    },
+  });
   const name = `${key}.${type}`;
   writeFileSync(join(folder, name), sound);
   const said: Kept = {
@@ -84,6 +98,7 @@ export async function speech(engine: Engine, text: string, folder: string): Prom
   // The note last and whole: without it the sound is not taken for a finished one.
   writeFileSync(join(folder, `${key}.part`), `${JSON.stringify(said, null, 1)}\n`);
   renameSync(join(folder, `${key}.part`), join(folder, `${key}.json`));
+  rmSync(raw, { force: true });
   if (words.map((word) => word.text).join(' ') !== text) {
     throw new Error(`${engine.name} did not say the whole script (kept as ${key})`);
   }

@@ -10,7 +10,8 @@ It writes one JSON object (:class:`Ready`) and exits 0, or writes nothing, says 
 and exits :data:`NO_STORY` when there is nothing to tell: a calm evening, a day off, a file that
 is old or missing, or no area at the chance a post needs. ``--same ready.json`` reads the files
 again, later, and exits :data:`NO_STORY` unless every area of an earlier run still stands word
-for word: the video tool asks it once the film is made, and whoever posts asks it again.
+for word: the video tool asks it once the film is made, and whoever posts asks it again
+(``npm run video -- --kind ready --check NOTE.json``).
 
 ``--made-up`` tells an evening that never was, over the real directory: a made-up storm around
 three cities, for a sample to look at. Its file says so, and nothing marked so is ever posted.
@@ -313,12 +314,14 @@ def ready(  # noqa: PLR0913 - the live files, the place and the time
 def same(before: Ready, after: Ready | None) -> str | None:
     """Why a video of ``before`` may no longer be posted, now that the files say ``after``, or
     ``None``: every place of it must still be told, with every number and word said the same. The
-    glow of single schools may have moved."""
+    glow of single schools may have moved, and the range, unless it is said: it is when one area
+    is told alone (web/video/ready-words.ts)."""
     if after is None:
         return "no area is told any more"
     if after.day != before.day:
         return "it is for another day"
-    quiet = {"schools", "low", "high"}
+    alone = len(before.places) == 1 and before.places[0].kind != "d"
+    quiet = {"schools"} if alone else {"schools", "low", "high"}
     now = {place.slot: place.model_dump(exclude=quiet) for place in after.places}
     for place in before.places:
         if now.get(place.slot) != place.model_dump(exclude=quiet):

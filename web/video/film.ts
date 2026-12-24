@@ -90,6 +90,8 @@ export interface Film {
   /** The sound, as long as the video. */
   readonly sound: string | null;
   readonly mostBytes: number;
+  /** The most bits a second the picture may take: `10M`. */
+  readonly rate: string;
   /** What to say once the job is open, for this many frames. */
   readonly told: (frames: number) => string;
 }
@@ -173,7 +175,7 @@ export async function film(given: Film): Promise<void> {
         ...(given.sound === null ? ['-an'] : ['-i', given.sound, '-c:a', 'aac', '-b:a', '160k']),
         ...['-vf', 'scale=out_color_matrix=bt709:out_range=tv,format=yuv420p'],
         ...['-c:v', 'libx264', '-profile:v', 'high', '-preset', 'slow', '-crf', '17'],
-        ...['-maxrate', '10M', '-bufsize', '10M', '-g', String(FPS)],
+        ...['-maxrate', given.rate, '-bufsize', given.rate, '-g', String(FPS)],
         ...['-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709'],
         ...['-map_metadata', '-1', '-movflags', '+faststart', out],
       ]);

@@ -5,7 +5,7 @@
  * It asks for the key in the header xi-api-key. The key is added on the way out by the network
  * this runs in, so this code never holds, reads or prints one. A call costs money, by the
  * character, and one that failed late may have been charged: so it is made once, never again by
- * itself, and voice.ts keeps every answer.
+ * itself, and every answer is kept as it came (voice.ts) before it is read.
  */
 import { wordsOf } from './voice.ts';
 import type { Answer, Engine } from './voice.ts';
@@ -72,7 +72,9 @@ export function elevenLabs(choice: Choice, ask: typeof fetch = fetch): Engine {
     name: 'elevenlabs',
     settings,
     synthetic: true,
-    async speak(text) {
+    async speak(text, raw) {
+      const before = raw.read();
+      if (before !== null) return readAnswer(JSON.parse(before) as unknown, text);
       if (text.length > MOST_CHARACTERS) throw new Error('the script is too long to pay for');
       const response = await ask(
         `${HOST}/v1/text-to-speech/${settings.voice}/with-timestamps?output_format=${settings.format}`,
@@ -92,8 +94,10 @@ export function elevenLabs(choice: Choice, ask: typeof fetch = fetch): Engine {
         const why = (await response.text()).slice(0, 300);
         throw new Error(`ElevenLabs answered ${String(response.status)}: ${why}`);
       }
+      const answer = await response.text();
+      raw.write(answer);
       return readAnswer(
-        await response.json(),
+        JSON.parse(answer) as unknown,
         text,
         response.headers.get('request-id') ?? undefined,
       );

@@ -14,7 +14,7 @@ import { hoursText, inOrder, placeNames, readyPost, readyScript } from '../video
 import type { Ready, ReadyArea } from '../video/ready-words.ts';
 import { LONGEST, lineTimes, phrases, readScript } from '../video/script.ts';
 import { mixArgs } from '../video/sound.ts';
-import { longDate, readTales, talePost, wrongWith } from '../video/stories.ts';
+import { isOf, longDate, readTales, talePost, wrongWith } from '../video/stories.ts';
 import type { Tale } from '../video/stories.ts';
 import { MOST_CHARACTERS, elevenLabs, readAnswer } from '../video/voice/elevenlabs.ts';
 import { joinPieces, kokoro } from '../video/voice/kokoro.ts';
@@ -34,6 +34,9 @@ const LINES = [
   'Snow day tomorrow? / A {73%|73 percent} chance.',
   'Look at {testmap.example|test map}.',
 ];
+
+/** Nothing kept from before. */
+const FRESH = { read: () => null, write: () => undefined };
 
 describe('a script', () => {
   it('says one thing and shows another where it is told to', () => {
@@ -122,6 +125,16 @@ describe('the voice step', () => {
     expect(keyOf({ name: 'b', settings: { x: 1, y: 2 } }, 'Hi')).not.toBe(one);
   });
 
+  it('never buys an answer again that came but did not read', async () => {
+    const fetched = vi.fn(() =>
+      Promise.resolve(new Response(JSON.stringify({ audio_base64: 'c291bmQ=', alignment: null }))),
+    );
+    const paid = elevenLabs({ voice: 'madeUpVoice0' }, fetched);
+    await expect(speech(paid, 'One two.', folder)).rejects.toThrow('no times');
+    await expect(speech(paid, 'One two.', folder)).rejects.toThrow('no times');
+    expect(fetched).toHaveBeenCalledTimes(1);
+  });
+
   it('keeps a paid answer that skipped a word, and refuses it', async () => {
     const short = engine(() => answer('One'));
     await expect(speech(short, 'One two.', folder)).rejects.toThrow('whole script');
@@ -151,7 +164,7 @@ describe("ElevenLabs' voice, on a made-up answer", () => {
 
   it('asks once, with no key of its own, and reads the time of each word', async () => {
     const asked = ask(recorded);
-    const said = await elevenLabs({ voice: VOICE, speed: 1.1 }, asked).speak(TEXT);
+    const said = await elevenLabs({ voice: VOICE, speed: 1.1 }, asked).speak(TEXT, FRESH);
     expect(said.words.map(({ text }) => text)).toEqual(['A', '73', 'percent', 'chance.']);
     expect(said.words[1]).toEqual({ text: '73', start: 0.12, end: 0.6 });
     expect(said).toMatchObject({ type: 'mp3', note: 'made-up' });
@@ -171,7 +184,7 @@ describe("ElevenLabs' voice, on a made-up answer", () => {
 
   it('never asks twice after a refusal, and says what it was', async () => {
     const asked = ask('{"detail":{"status":"quota_exceeded"}}', 401);
-    await expect(elevenLabs({ voice: VOICE }, asked).speak(TEXT)).rejects.toThrow(
+    await expect(elevenLabs({ voice: VOICE }, asked).speak(TEXT, FRESH)).rejects.toThrow(
       /401.*quota_exceeded/,
     );
     expect(asked).toHaveBeenCalledTimes(1);
@@ -188,7 +201,7 @@ describe("ElevenLabs' voice, on a made-up answer", () => {
   it('sends no text longer than a script, and to no voice that is none', async () => {
     const asked = ask(recorded);
     await expect(
-      elevenLabs({ voice: VOICE }, asked).speak('a'.repeat(MOST_CHARACTERS + 1)),
+      elevenLabs({ voice: VOICE }, asked).speak('a'.repeat(MOST_CHARACTERS + 1), FRESH),
     ).rejects.toThrow('too long');
     expect(asked).not.toHaveBeenCalled();
     expect(() => elevenLabs({ voice: '../v1/history' }, asked)).toThrow('no voice');
@@ -221,7 +234,7 @@ describe('the free voices', () => {
   });
 
   it('gives a quick look a steady pace over silence that long', async () => {
-    const { sound, words } = await PACED.speak('One, two. Three.');
+    const { sound, words } = await PACED.speak('One, two. Three.', FRESH);
     expect(words.map(({ text }) => text)).toEqual(['One,', 'two.', 'Three.']);
     expect(words[1]?.start).toBeGreaterThan(words[0]?.end ?? 0);
     expect(PACED.synthetic).toBe(false);
@@ -291,7 +304,7 @@ describe('the words of a "get ready" video', () => {
       'Snow day tomorrow? / An 81% chance / around Sampleton, New York. / 73% / ' +
         'around Testville, Indiana. / Snow is in the forecast, / the heaviest from 2–6 AM. / ' +
         'The National Weather Service / has a winter storm warning out. / Our estimate. / ' +
-        'Each district decides. / Look tonight, / and at 5 or 6 AM, / at snowlightmap.com.',
+        'Each district decides. / For your town, / look tonight, / and at 5 or 6 AM, / at snowlightmap.com.',
     );
     const { areaLines, weatherLine, endLine, lines } = readyScript(ready);
     expect(areaLines).toEqual([0, 1]);
@@ -395,7 +408,7 @@ describe('the stories (stories.json)', () => {
 
   it('starts with what happened, and ranks the best first', () => {
     for (const { lines } of tales)
-      expect(lines[0]).toMatch(/clos|canceled class|day off|sent \w+ home|snow day/i);
+      expect(lines[0]).toMatch(/clos|canceled class|day off|sent \w+ home|let out early|snow day/i);
     const shares = tales.map(({ share }) => share);
     expect(shares).toEqual([...shares].sort((a, b) => b - a));
     for (const share of shares) expect(share >= 1 && share <= 10).toBe(true);
@@ -410,10 +423,27 @@ describe('the stories (stories.json)', () => {
     expect(wrong({ facts: [{ fact: 'It flew.', sources: [] }] })).toContain('no source says');
     expect(wrong({ facts: [{ fact: 'It flew.', sources: [99] }] })).toContain('no source says');
     expect(wrong({ date: '2025' })).toContain('no whole date');
+    expect(wrong({ date: '2023-02-29' })).toContain('no whole date');
+    expect(wrong({ facts: [] })).toContain('no facts');
+    expect(wrong({ state: 'TX', schools: ['250477000659'] })).toContain('another state');
+    for (const early of [
+      'This school dismissed early / because of a cat.',
+      'This school closed early / because of a cat.',
+      'This school let students out early / because of a cat.',
+      'This school sent all students home / because of a cat.',
+    ]) {
+      expect(wrong({ how: 'closed', lines: [early] })).toContain('another way');
+    }
     expect(wrong({ schools: [], place: undefined as never })).toContain('no one place');
-    expect(wrong({ how: 'sent everyone home early', lines: ['It closed.'] })).toContain('another');
+    expect(wrong({ how: 'sent students home early', lines: ['It closed.'] })).toContain('another');
     expect(wrong({ lines: good.lines.slice(0, -1) })).toContain('end at the map');
     expect(wrong({ state: 'ZZ' })).toContain('no such state');
+  });
+
+  it('knows a school by its own name or its town, not by the words every school has', () => {
+    const tale = { school: 'Northeast High School', town: 'Philadelphia' };
+    expect(isOf(tale, ['Northeast High School', 'Philadelphia City SD'])).toBe(true);
+    expect(isOf(tale, ['Austin High School', 'Houston ISD'])).toBe(false);
   });
 
   it('gives its post the place, the day, the sources, the map credit and the voice', () => {

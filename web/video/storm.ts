@@ -179,6 +179,7 @@ export async function storm(argv: readonly string[]): Promise<void> {
     hosts: [],
     sound: null,
     mostBytes: MOST_BYTES,
+    rate: '10M',
     told: (frames) =>
       `${made.place}, ${args.day ?? ''}: ${String(story.closed)} closed, ` +
       `${String(story.late)} late; ${String(frames)} frames`,

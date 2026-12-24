@@ -16,7 +16,7 @@ export interface WhyJob extends Spoken {
   /** "a goose": what the school closed because of. */
   readonly reason: string;
   /** What the school did: only the first may be written as closed. */
-  readonly how: 'closed' | 'sent everyone home early';
+  readonly how: 'closed' | 'sent students home early';
   /** "McKay Elementary School", or the district when all of it closed. */
   readonly school: string;
   /** "Fitchburg, Massachusetts". */

@@ -184,6 +184,12 @@ def test_a_video_no_longer_stands_once_a_number_or_a_word_of_it_moved(
     warned = dict.fromkeys(METRO, entry(60, alert="blizzard_warning"))
     assert same(before, told(s, {**metro(), **warned}, monkeypatch)) is not None
     assert same(before, None) == "no area is told any more"
+    # The range is said when one area is told alone, and only then.
+    wider = before.model_copy(update={"places": (before.places[0].model_copy(update={"low": 35}),)})
+    assert same(before, wider) == "Testville area, Indiana has changed"
+    other = before.places[0].model_copy(update={"slot": "another"})
+    two = before.model_copy(update={"places": (*before.places, other)})
+    assert same(two, two.model_copy(update={"places": (*wider.places, other)})) is None
     later = before.model_copy(update={"day": date(2027, 1, 15)})
     assert same(later, before) == "it is for another day"
 

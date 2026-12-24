@@ -142,7 +142,9 @@ export function readyScript(ready: Ready): ReadyScript {
         ? `${weather.coming} is in the forecast.`
         : `${weather.coming} is in the forecast, / the heaviest from {${hours.replace(' to ', '–')}|${hours}}.`,
     ) - 1;
-  if (weather.cold) lines.push('It may feel like zero or colder / around 7 AM.');
+  // With three areas told there is no time left for it.
+  if (weather.cold && areas.length < 3)
+    lines.push('It may feel like zero or colder / around 7 AM.');
   lines.push(
     weather.alert === null
       ? 'For alerts, check / the National Weather Service.'
@@ -150,8 +152,9 @@ export function readyScript(ready: Ready): ReadyScript {
   );
   lines.push('Our estimate. / Each district decides.');
   const endLine =
-    lines.push('Look tonight, / and at 5 or 6 AM, / at {snowlightmap.com|snowlight map dot com}.') -
-    1;
+    lines.push(
+      'For your town, / look tonight, / and at 5 or 6 AM, / at {snowlightmap.com|snowlight map dot com}.',
+    ) - 1;
   return { lines, areaLines, weatherLine, endLine };
 }
 

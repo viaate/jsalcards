@@ -6,7 +6,17 @@
  * docs/video.md has the options.
  */
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { availableParallelism, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import process from 'node:process';
@@ -20,7 +30,7 @@ import type { Phrase, Script } from './script.ts';
 import { readSchools, tonight } from './site.ts';
 import { mix } from './sound.ts';
 import type { TalkJob } from './spoken-job.ts';
-import { longDate, readTales, stateName, talePost, wrongWith } from './stories.ts';
+import { isOf, longDate, readTales, stateName, talePost, wrongWith } from './stories.ts';
 import { FPS } from './story.ts';
 import { ffmpeg, say } from './tools.ts';
 import { elevenLabs } from './voice/elevenlabs.ts';
@@ -37,13 +47,14 @@ const root = join(here, '../..');
 const LEAD = 0.1;
 const TAIL = 0.9;
 /** A spoken video is 15 to 25 seconds, a little more or less with the voice. */
-const LENGTH = { least: 13, most: 28 };
+const LENGTH = { least: 13, most: 30 };
 const MOST_BYTES = 12_000_000;
 /** Where the street map's tiles come from (src/map/basemap/openfreemap.ts). */
 const TILES = 'tiles.openfreemap.org';
 
 const USAGE = `npm run video -- --kind why --story KEY | --list
 npm run video -- --kind ready [--made-up]
+npm run video -- --kind ready --check NOTE.json
   [--voice elevenlabs|kokoro|none] [--voice-id ID] [--model ID] [--speed 1] [--voices FOLDER]
   [--python PATH (Kokoro's)] [--music FILE] [--out FILE.mp4] [--stills 0,90] [--browsers N]
   [--chromium PATH (or CHROMIUM)]`;
@@ -68,10 +79,12 @@ async function why(key: string): Promise<Plan> {
   if (tale === undefined) throw new Error(`no story "${key}": --list names them`);
   const wrong = wrongWith(tale);
   if (wrong.length > 0) throw new Error(wrong.join('\n'));
-  const { ids, lngLat } = await readSchools(cache);
+  const { ids, names, district, districtNames, lngLat } = await readSchools(cache);
   const places = tale.schools.map((id) => {
     const at = ids.indexOf(id);
     if (at < 0) throw new Error(`the school directory has no ${id}`);
+    const called = [names[at] ?? '', districtNames[district[at] ?? -1] ?? ''];
+    if (!isOf(tale, called)) throw new Error(`${id} is ${called.join(', ')}, not ${tale.school}`);
     return { lon: lngLat[at * 2] ?? 0, lat: lngLat[at * 2 + 1] ?? 0 };
   });
   if (tale.place !== undefined) places.push({ lon: tale.place[0], lat: tale.place[1] });
@@ -177,6 +190,40 @@ async function ready(folder: string, madeUp: boolean): Promise<Plan | string> {
   };
 }
 
+/**
+ * Whether the video of this note may still be posted: asked just before it is, of files read now.
+ * Says why not and sets exit code 3, or says that it stands.
+ */
+async function check(folder: string, note: string): Promise<void> {
+  const {
+    made_up,
+    until,
+    facts: told,
+  } = JSON.parse(readFileSync(note, 'utf8')) as {
+    made_up?: unknown;
+    until?: unknown;
+    facts?: unknown;
+  };
+  const late = typeof until !== 'string' || !(Date.now() < Date.parse(until));
+  let gone: string | null = null;
+  if (made_up !== false) gone = 'no video: this one is made up';
+  else if (late) gone = 'no video: its time is over';
+  else {
+    const before = join(folder, 'before.json');
+    writeFileSync(before, JSON.stringify(told));
+    const again = await facts(folder, false, before);
+    if (typeof again === 'string') gone = again;
+  }
+  say(gone ?? 'it still stands: post it now');
+  if (gone !== null) process.exitCode = 3;
+}
+
+/** Takes away a video and its note, so an older one is never mistaken for this run's. */
+function forget(out: string): void {
+  rmSync(out, { force: true });
+  rmSync(out.replace(/\.mp4$/, '.json'), { force: true });
+}
+
 interface VoiceArgs {
   readonly voice: string;
   readonly 'voice-id'?: string | undefined;
@@ -212,6 +259,7 @@ export async function spoken(kind: 'why' | 'ready', argv: readonly string[]): Pr
       kind: { type: 'string' },
       story: { type: 'string' },
       list: { type: 'boolean', default: false },
+      check: { type: 'string' },
       'made-up': { type: 'boolean', default: false },
       voice: { type: 'string', default: 'kokoro' },
       'voice-id': { type: 'string' },
@@ -220,7 +268,6 @@ export async function spoken(kind: 'why' | 'ready', argv: readonly string[]): Pr
       voices: { type: 'string', default: join(here, 'out/voices') },
       python: { type: 'string', default: process.env.KOKORO_PYTHON },
       music: { type: 'string' },
-      look: { type: 'string', default: 'base' },
       out: { type: 'string' },
       stills: { type: 'string' },
       browsers: { type: 'string' },
@@ -242,13 +289,27 @@ export async function spoken(kind: 'why' | 'ready', argv: readonly string[]): Pr
   if (!(args.out ?? '.mp4').endsWith('.mp4')) throw new Error('--out is a file that ends in .mp4');
   const browsers = Number(args.browsers ?? Math.max(1, Math.min(3, availableParallelism() - 1)));
   if (!Number.isInteger(browsers) || browsers < 1) throw new Error('--browsers is 1 or more');
-  const engine = engineOf(args);
+  const engine = args.check === undefined ? engineOf(args) : PACED;
   ffmpeg(['-version']);
   const folder = mkdtempSync(join(tmpdir(), 'snowlight-spoken-'));
   process.once('exit', () => {
     rmSync(folder, { recursive: true, force: true });
   });
 
+  if (args.check !== undefined) {
+    if (kind !== 'ready') throw new Error('--check is for --kind ready');
+    await check(folder, args.check);
+    return;
+  }
+  if (kind === 'ready' && args.stills === undefined && !args['made-up']) {
+    // First of all: whatever happens next, no video of an earlier run is left to be posted.
+    const own = join(here, 'out');
+    const old = existsSync(own) ? readdirSync(own) : [];
+    for (const file of old) {
+      if (/^ready-\d{4}-\d\d-\d\d\.mp4$/.test(file)) forget(join(own, file));
+    }
+    if (args.out !== undefined) forget(resolve(args.out));
+  }
   const plan = kind === 'why' ? await why(args.story ?? '') : await ready(folder, args['made-up']);
   if (typeof plan === 'string') {
     // A calm evening is no failure: there is nothing to say, so nothing is made.
@@ -270,6 +331,9 @@ export async function spoken(kind: 'why' | 'ready', argv: readonly string[]): Pr
   }
   const out = resolve(args.out ?? join(here, 'out', `${plan.name}.mp4`));
   if (args['made-up'] && !out.includes('MADE-UP')) throw new Error('--out must say MADE-UP');
+  // It has its own name only once it has passed every check, with its note beside it.
+  const part = out.replace(/\.mp4$/, '.part.mp4');
+  if (stills === undefined) forget(out);
   let sound: string | null = null;
   if (stills === undefined) {
     sound = join(folder, 'sound.wav');
@@ -277,25 +341,32 @@ export async function spoken(kind: 'why' | 'ready', argv: readonly string[]): Pr
   }
   await film({
     page: 'talk.html',
-    job: { ...plan.job(said, seconds), look: args.look },
-    out,
+    job: plan.job(said, seconds),
+    out: stills === undefined ? part : out,
     stills,
     browsers,
     chromium: args.chromium,
     hosts: plan.hosts,
     sound,
     mostBytes: MOST_BYTES,
+    // The sound takes 160,000 of the bits a second; a tenth is kept free.
+    rate: String(Math.floor((MOST_BYTES * 8 * 0.9) / seconds - 160_000)),
     told: (count) => `${plan.name}: ${seconds.toFixed(1)} s, ${String(count)} frames`,
   });
   if (stills !== undefined) return;
   const gone = await plan.stands();
   if (gone !== null) {
     // The evening moved on while it was drawn: a video of what is no longer so is not kept.
-    rmSync(out, { force: true });
+    rmSync(part, { force: true });
     say(gone);
     return;
   }
+  if (process.exitCode !== undefined && process.exitCode !== 0) {
+    say(`not finished: look at ${part}`);
+    return;
+  }
   mkdirSync(resolve(out, '..'), { recursive: true });
+  renameSync(part, out);
   writeFileSync(
     out.replace(/\.mp4$/, '.json'),
     `${JSON.stringify(
@@ -311,4 +382,5 @@ export async function spoken(kind: 'why' | 'ready', argv: readonly string[]): Pr
       1,
     )}\n`,
   );
+  say(out);
 }

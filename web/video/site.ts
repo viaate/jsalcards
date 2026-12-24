@@ -94,6 +94,7 @@ export interface Schools {
   readonly stamp: Stamp;
   readonly ids: readonly string[];
   readonly names: readonly string[];
+  readonly districtNames: readonly string[];
   /** Longitude and latitude of each school in turn. */
   readonly lngLat: Float64Array;
   readonly district: Int32Array;
@@ -114,7 +115,11 @@ export async function readSchools(cache: string): Promise<Schools> {
   };
   const paths = { meta: named('schools/meta.json'), points: named('schools/points.bin') };
   const [meta, points] = await Promise.all([kept(cache, paths.meta), kept(cache, paths.points)]);
-  const { ids, names } = JSON.parse(meta.toString('utf8')) as { ids: string[]; names: string[] };
+  const { ids, names, districts } = JSON.parse(meta.toString('utf8')) as {
+    ids: string[];
+    names: string[];
+    districts: { names: string[] };
+  };
   if (ids.length !== stamp.schools || names.length !== ids.length) {
     throw new Error('the directory does not read');
   }
@@ -122,7 +127,7 @@ export async function readSchools(cache: string): Promise<Schools> {
     meta: join(cache, basename(paths.meta)),
     points: join(cache, basename(paths.points)),
   };
-  return { stamp, ids, names, ...readPoints(points, stamp), files };
+  return { stamp, ids, names, districtNames: districts.names, ...readPoints(points, stamp), files };
 }
 
 /** Tonight's chances and closings, as the site publishes them, byte for byte. */

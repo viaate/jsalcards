@@ -9,6 +9,7 @@
 import type { Map as MapLibreMap } from 'maplibre-gl';
 
 import { loadBasemap } from '../src/map/basemap/load';
+import { failedTiles } from '../src/map/basemap/heal';
 import { mountGlow } from '../src/map/glow-mount';
 import { NOTHING_LIT } from '../src/data/closings';
 import { element } from './ground.ts';
@@ -67,6 +68,11 @@ export async function openStreet(first: Lean, dots: readonly number[]): Promise<
       while (!map.loaded() || !map.areTilesLoaded()) {
         if (performance.now() > until) throw new Error('the street map did not come in');
         await rest();
+      }
+      // The map takes a tile that failed for one that came.
+      const sources = Object.keys(map.getStyle().sources);
+      if (sources.some((source) => failedTiles(map, source).length > 0)) {
+        throw new Error('a part of the street map did not come in');
       }
       map.redraw();
       g.drawImage(map.getCanvas(), 0, 0, g.canvas.width, g.canvas.height);
