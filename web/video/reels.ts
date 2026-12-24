@@ -22,10 +22,10 @@ import { isDay } from './record.ts';
 import { readScene } from './script-day.ts';
 import { factsOf } from './script-facts.ts';
 import { countAt } from './script-scene.ts';
-import { holdScript, planOf } from './script-run.ts';
+import { holdScript, planOf, scriptIn } from './script-run.ts';
 import { outside } from './voice-net.ts';
 import { speak } from './voice.ts';
-import { lastTold } from './when.ts';
+import { dayToPlan } from './when.ts';
 import { numberText } from './words.ts';
 
 const here = import.meta.dirname;
@@ -83,10 +83,11 @@ const toolsOf = ({ used, now, chromium, drawing }: Options): Tools => ({
   async facts(day, area) {
     return factsOf((await readScene(day, area)).scene);
   },
+  read: scriptIn,
   async check(file) {
-    const { script, told, result } = await holdScript(file);
+    const { told, result } = await holdScript(file);
     const ends = countAt(told.scene, told.scene.end);
-    return { script, wrong: result.wrong, look: result.look, ends };
+    return { wrong: result.wrong, look: result.look, ends };
   },
   async speak(file) {
     const held = await holdScript(file);
@@ -127,7 +128,7 @@ async function main(): Promise<void> {
   });
   const now = args.now === undefined ? Date.now() : Date.parse(args.now);
   if (Number.isNaN(now)) throw new Error('--now is a time like 2026-12-16T03:00:00-05:00');
-  const { day = lastTold(now), folder: asked, browsers, chromium } = args;
+  const { day = args.help ? '' : dayToPlan(now), folder: asked, browsers, chromium } = args;
   if (args.help || !isDay(day)) {
     say(USAGE);
     process.exitCode = args.help ? 0 : 1;

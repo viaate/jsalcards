@@ -62,12 +62,15 @@ function toolsOf(more: Partial<Tools> = {}): { tools: Tools; asked: string[]; sa
     songs: (_, areas) =>
       Promise.resolve(Object.fromEntries(areas.map((area) => [area, songOf(next++)]))),
     facts: (_, area) => Promise.resolve([`facts of ${area}`]),
+    read: (file) => {
+      const script = JSON.parse(readFileSync(file, 'utf8')) as { day: string; place: string };
+      return { ...script, text: '', moments: [] };
+    },
     check: (file) => {
       const script = JSON.parse(readFileSync(file, 'utf8')) as { day: string; place: string };
       const reel = PLAN.reels.find(({ area }) => area === script.place);
       const ends = { closed: reel?.closed ?? 0, late: reel?.late ?? 0 };
-      const read = { ...script, text: '', moments: [] };
-      return Promise.resolve({ script: read, wrong: [], look: [], ends });
+      return Promise.resolve({ wrong: [], look: [], ends });
     },
     ready: () => Promise.resolve(),
     speak: () => Promise.resolve({ wrong: [], look: ['a pause'], lines: ['a line'], paid: 250 }),
@@ -165,9 +168,10 @@ describe('the evening', () => {
     ]);
     // It says how to go on, and does not do it.
     expect(said.at(-1)).toContain('npm run zernio -- schedule');
-    expect(readFileSync(join(folder, 'report.txt'), 'utf8')).toContain(
-      'ends on 240 closed, 50 late',
-    );
+    const report = readFileSync(join(folder, 'report.txt'), 'utf8');
+    expect(report).toContain('ends on 240 closed, 50 late');
+    // When each number is heard, for whoever cannot listen.
+    expect(report).toContain("michigan's voice\n  a line\n  Look at  a pause");
   });
 
   it('goes on after a crash with the same plan and the same songs', async () => {
@@ -234,6 +238,15 @@ describe('the evening', () => {
     expect(await run(tools)).toBe(false);
     expect(asked.some((line) => /^(speak|make)/.test(line))).toBe(false);
     expect(said).toContain('WRONG    missouri: it is the script of missouri on 2027-02-01');
+    // Nor is the site asked for a day it may not have, for it would be blamed.
+    write('missouri', { day: '2026-02-02' });
+    const { check } = toolsOf().tools;
+    const slip = toolsOf({
+      check: (file) =>
+        file.includes('missouri') ? Promise.reject(new Unread('no such day')) : check(file),
+    });
+    expect(await run(slip.tools, { tiktokOnly: true })).toBe(true);
+    expect(slip.said).toContain('WRONG    missouri: it is the script of missouri on 2026-02-02');
     // One that is no script at all is named with its area too.
     const broken = toolsOf({ check: () => Promise.reject(new Error('it does not read')) });
     expect(await run(broken.tools)).toBe(false);

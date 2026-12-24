@@ -292,6 +292,19 @@ describe('the script held to the record', () => {
   it('compares no places, and says "mostly" only of where most are', () => {
     expect(wrongs('Detroit has more than Flint.', '6:39 AM').join()).toContain('say the numbers');
     expect(wrongs('Detroit gets more than all the others.', '6:39 AM')[0]).toContain('numbers');
+    for (const words of [
+      'And then not a single one closes.',
+      'Then the rest of them close too.',
+      'Then they open on time after all.',
+      'By then they are open again.',
+      'Every last school is closed.',
+      'No kid in Michigan is in class.',
+      'No place has more of them than Detroit.',
+    ]) {
+      expect(wrongs(words, '6:39 AM').join(), words).toMatch(
+        /the facts do not|the record does not/,
+      );
+    }
     expect(wrongs('Detroit gets it the hardest.', '6:39 AM')[0]).toContain('numbers');
     expect(wrongs('It is mostly Flint.', '6:39 AM')[0]).toContain('8 of 108');
     expect(wrongs('It is mostly southern Michigan.', '6:39 AM')).toEqual([]);
@@ -980,6 +993,24 @@ describe('buying the voice', () => {
     const later: Outside = { ...fake.outside(), now: () => Date.now() + 3_600_000 };
     expect((await speak(WORDS, folder, later)).paid).toBe(0);
     expect(fake.posts).toBe(1);
+  });
+
+  it('does not take the letters of another voice for those of a slow one', async () => {
+    const OTHER = 'Nine more closed.';
+    let go = 0;
+    const fake = new Fake((paid) => {
+      if (go++ === 0) throw new DOMException('timeout', 'TimeoutError');
+      paid();
+      const text = go === 2 ? OTHER : WORDS;
+      return Response.json(answer(text), { headers: { 'character-cost': String(text.length) } });
+    });
+    await expect(speak(WORDS, folder, fake.outside())).rejects.toThrow('again in 3 minutes');
+    await speak(OTHER, folder, fake.outside());
+    // Still too young to be asked for again: the note kept its age.
+    const at = (ms: number): Outside => ({ ...fake.outside(), now: () => Date.now() + ms });
+    await expect(speak(WORDS, folder, at(0))).rejects.toThrow('another run is asking');
+    expect((await speak(WORDS, folder, at(3_600_000))).paid).toBe(21);
+    expect(fake.posts).toBe(3);
   });
 
   it('says in the network’s own words that a host is not let through', async () => {

@@ -161,7 +161,7 @@ const NEVER: readonly (readonly [RegExp, string])[] = [
     'the record does not say how many stayed open, so no "all", "most", "half" or "no school"',
   ],
   [
-    /\b(?:biggest|largest|worst|record|historic|ever|double[ds]?|doubling|triple[ds]?|twice|percent|in years|first time|fastest|highest|hardest|(?:more|fewer|less) than (?:all |any )?(?:the )?(?:others?|rest))\b/i,
+    /\b(?:biggest|largest|worst|record|historic|ever|double[ds]?|doubling|triple[ds]?|twice|percent|in years|first time|fastest|highest|hardest|(?:more|fewer|less) than (?:all |any )?(?:the )?(?:others?|rest)|no (?:place|town|city|county) has more|open(?:s|ed)? again|on time)\b/i,
     'the facts do not hold it: say the numbers instead',
   ],
 ];
@@ -176,7 +176,7 @@ const CAUSES =
  * whole night" say nothing of that.
  */
 const SWEEPING =
-  /\b(?:(?:no|any|every)(?:body|one|thing|where)|no one|none|all of(?! a sudden\b| (?:it|that)[.,!?])|(?:most|half) of(?! (?:it|that)[.,!?]| the (?:time|night|evening|morning|day)\b)|(?:they|schools) all|the (?:whole|entire)(?! (?:time|night|evening|morning|day)\b))\b/i;
+  /\b(?:(?:no|any|every)(?:body|one|thing|where)|no one|none|not a single|every last|the rest of (?:them|the schools)|no (?:kids?|child(?:ren)?|students?)|all of(?! a sudden\b| (?:it|that)[.,!?])|(?:most|half) of(?! (?:it|that)[.,!?]| the (?:time|night|evening|morning|day)\b)|(?:they|schools) all|the (?:whole|entire)(?! (?:time|night|evening|morning|day)\b))\b/i;
 const OF_SCHOOL =
   /\b(?:schools?|class(?:es)?|clos\w+|shuts?|cancel\w*|calls?(?: it)? off|called(?: it)? off|open(?:s|ed|ing)?|late|delay\w*)\b/i;
 

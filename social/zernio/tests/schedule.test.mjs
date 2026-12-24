@@ -222,6 +222,31 @@ test('a plan made anew with another area adds nothing to a full day', async () =
   assert.equal(await day('michigan', 'missouri'), false);
   assert.match(text(), /Missouri on tiktok: not sent: .*michigan and indiana.*2 reels at most/);
   assert.deepEqual(there(), ['michigan', 'indiana']);
+  // Another run sends its own while this one is at its upload.
+  api = fakeZernio();
+  let other = 0;
+  api.meddle = (call) => {
+    if (call.pathname.endsWith('/posts/validations') && other === 0) {
+      for (const area of ['kentucky', 'ohio']) {
+        api.posts.push({
+          ...{ id: `other-${++other}`, status: 'scheduled', platforms: [] },
+          externalId: `reel-2026-12-15-${area}-tiktok`,
+        });
+      }
+    }
+    return undefined;
+  };
+  assert.equal(await day('michigan', 'indiana'), false);
+  assert.deepEqual(there(), ['kentucky', 'ohio']);
+  // One that was made and is not right is there all the same.
+  api = fakeZernio();
+  assert.equal(await day('michigan'), true);
+  api.posts.push({
+    ...{ id: 'odd', status: 'draft', platforms: [], scheduledFor: '2026-12-16T12:15:00Z' },
+    externalId: 'reel-2026-12-15-kentucky-instagram',
+  });
+  assert.equal(await day('kentucky', 'texas'), false);
+  assert.ok(!there().includes('texas'));
   // One is there: another may come beside it, unless it shows the same schools.
   api = fakeZernio();
   assert.equal(await day('michigan'), true);

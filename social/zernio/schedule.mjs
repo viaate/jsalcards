@@ -120,7 +120,7 @@ async function taken(v2, post) {
   return null;
 }
 
-async function create(v2, post, account, { send, pause }) {
+async function create(v2, post, account, { send, pause, full }) {
   const url = await upload(v2, post.file, 'video/mp4', send);
   const body = bodyOf(post, { url, accountId: account.id });
   const verdict = await v2.posts.validatePost({ body });
@@ -132,6 +132,8 @@ async function create(v2, post, account, { send, pause }) {
   }
   const meanwhile = await taken(v2, post);
   if (meanwhile !== null) return meanwhile;
+  const no = await full(post);
+  if (no !== null) return no;
   let made;
   try {
     made = await v2.posts.createPost({ body, headers: { 'idempotency-key': keyOf(post) } });
@@ -252,14 +254,20 @@ export async function schedule(v2, posts, { yes, say, send = put, pause = wait }
   // Every account is checked before the first post goes, so a plan is never half sent for that.
   const targets = targetsOf(await ours(v2), posts);
   const planned = new Set(posts.map(({ area }) => area));
-  const live = await areasOn(v2, posts[0]?.day);
+  /** Read before the upload and again before the post: another run may be sending right now. */
+  const full = async (post) => {
+    const text = crowded(post, await areasOn(v2, post.day), planned);
+    return text === null ? null : { ok: false, text };
+  };
   /** Asks Zernio what is there before each try, so a second try never makes a second post. */
   const settle = async (post, account) => {
     for (let go = 0; ; go++) {
       try {
         const before = await taken(v2, post);
-        if (before !== null || !yes) return before;
-        return await create(v2, post, account, { send, pause });
+        if (before !== null) return before;
+        const no = await full(post);
+        if (no !== null || !yes) return no;
+        return await create(v2, post, account, { send, pause, full });
       } catch (error) {
         if (!passes(error) || PAUSES[go] === undefined) throw error;
         await pause(PAUSES[go]);
@@ -270,14 +278,12 @@ export async function schedule(v2, posts, { yes, say, send = put, pause = wait }
   for (const { post, account } of targets) {
     const label = `${post.place} on ${post.platform}`;
     try {
-      const full = crowded(post, live, planned);
-      const result = full === null ? await settle(post, account) : { ok: false, text: full };
+      const result = await settle(post, account);
       if (result === null) {
         say(`${show(post, account)}\n`);
         continue;
       }
-      if (result.ok) live.add(post.area);
-      else good = false;
+      if (!result.ok) good = false;
       say(`${label}: ${result.text}`);
     } catch (error) {
       good = false;

@@ -63,11 +63,13 @@ It takes the last day that is whole and names it first (`The day schools closed:
 
 - `no reel for ...`: done, send nothing. Most days are like that.
 - `STOPPED: ... has no script yet`: the normal first stop, also when it ends with an error code. Go on.
+- `too late for the reels of ..., and too early`: it is between noon and 6:30 PM Eastern. Come back then.
 - Anything else: "When something goes wrong", below.
 
 **2. Write the words**, one `<area>.script.json` for each area, from the facts it printed, in the folder it
 names (`web/video/out/reels-<day>`; the facts are in `<area>.facts.txt` too). "The script" says how. Trying
-one costs nothing; mend it until it says `good`:
+one costs nothing; mend it until it says `good`. That is about numbers, places and times: hold every
+other word to the facts yourself.
 
 ```sh
 node video/script-cli.ts check video/out/reels-2026-12-15/michigan.script.json
@@ -94,13 +96,14 @@ ffmpeg -i michigan-tiktok.mp4 -vf "fps=2,scale=270:-1,tile=8x5" -frames:v 1 look
 - The first and the last picture count what the caption says, closed and late.
 - After the short rewind at the start every school comes on by itself: the lights and the count grow bit by
   bit, never all at once.
-- No light where the facts name no school. Blue is closed, amber is late.
+- No bright light where the facts name no school (the dim ones are the neighbor states). Blue is closed, amber is late.
 - No flicker, no empty or torn picture, nothing that stands still.
 - Instagram: her voice is there from the first frame, there is no pause before her last word, no word is
   cut off, and each number is on the picture as she says it. Names of places sound right.
 - TikTok: the file is silent, and its song has no `Look at` line. Play the song in the app, words too.
 
-An agent cannot hear. It goes by the lines in `report.txt` (when the voice starts, each pause, each number)
+An agent cannot hear. It goes by the lines in `report.txt` (when the voice starts, each long pause, what is on
+the picture as she says each number, every `Look at`)
 and says in its report that nobody listened.
 
 Not happy with the words: change the script and run the command again. Not happy with the song: `npm run
@@ -163,7 +166,7 @@ No reel is better than a wrong one. When only one file is bad, take that platfor
 
 ## The script
 
-About 270 letters, 14 to 19 seconds, told the way a friend tells what happened last night. Each storm gets
+About 250 letters, 14 to 19 seconds, told the way a friend tells what happened last night. Each storm gets
 its own words. The voice is ElevenLabs' Jessica; every letter is paid for, so the text is held to the record
 first.
 
@@ -188,7 +191,9 @@ first.
   number, place and time she says needs one, and the clock only runs forward.
 - **Every number is true at its moment.** The check compares it with what the picture shows then, and with
   the day or hour named before it in its sentence: "Monday night, six hundred closed" says six hundred on
-  Monday night, also as two moments.
+  Monday night, also as two moments. A smaller place and its number go in one moment.
+- **The clock runs on while she talks**, so give a number that is passed on the way a `from` and an `at` one or
+  two minutes apart. Else the picture is past it before she has said it.
 - **"A few" is a few on the big number too**, which counts the whole place, until the words around it are
   over. The clock runs on while she talks, so give those words a `from` and an `at` close to each other.
   Changing only the times costs nothing: the voice stays as it is.
@@ -199,7 +204,8 @@ first.
 - **Nobody, everybody, everything, "all of", "most of", "half of", "the whole"** never stand in a sentence
   with schools in it: the record does not say how many stayed open. "Everybody goes to bed" is fine.
 - **Numbers and times in words** ("five thirty"), and only `. , ! ? ' -` as marks.
-- **No odd pauses**: never a last sentence of one or two words, no two dots, no loose dash.
+- **No odd pauses**: never a last sentence of one or two words, no two dots, no loose dash, and no hyphen in
+  the last word ("seventy-three."): put a word after it.
 - **People hear it the morning after.** "Last night" would be the wrong night: name the day.
 
 ## The plan file

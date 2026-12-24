@@ -13,9 +13,11 @@ import {
   existsSync,
   mkdirSync,
   readFileSync,
+  readdirSync,
   renameSync,
   rmSync,
   statSync,
+  utimesSync,
   writeFileSync,
 } from 'node:fs';
 import { join } from 'node:path';
@@ -96,6 +98,23 @@ export function filesOf(
 function write(file: string, bytes: string | Uint8Array): void {
   writeFileSync(`${file}.part`, bytes);
   renameSync(`${file}.part`, file);
+}
+
+/**
+ * Adds the letters just paid for to the note of every other voice still waited for in `folder`, so
+ * they are not taken for that one's (its note says how many were used when it was asked for).
+ */
+function countIn(folder: string, own: string, cost: number): void {
+  for (const name of readdirSync(folder)) {
+    const file = join(folder, name);
+    if (!name.endsWith('.asking.json') || file === own) continue;
+    const { used } = recordOf(parse(readFileSync(file, 'utf8')));
+    if (typeof used !== 'number') continue;
+    const { atime, mtime } = statSync(file);
+    write(file, `${JSON.stringify({ used: used + cost })}\n`);
+    // Its age says whether the run that asked is still at it.
+    utimesSync(file, atime, mtime);
+  }
 }
 
 const parse = (text: string): unknown => {
@@ -414,6 +433,7 @@ export async function speak(
       const { answer, cost } = await pay(id);
       // Written down before anything can go wrong with it.
       write(files.answer, answer);
+      countIn(folder, files.asking, cost);
       try {
         return { ...done(parse(answer)), paid: cost };
       } catch (error) {

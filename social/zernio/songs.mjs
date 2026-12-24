@@ -38,10 +38,7 @@ export function onLists(zernio, limit = HINT_MS) {
     if (silent) return null;
     const signal = AbortSignal.timeout(limit);
     const over = new Promise((_, no) => {
-      signal.addEventListener('abort', () => {
-        silent = true;
-        no(signal.reason);
-      });
+      signal.addEventListener('abort', () => no(signal.reason));
     });
     try {
       const tracks = await Promise.race([
@@ -50,6 +47,7 @@ export function onLists(zernio, limit = HINT_MS) {
       ]);
       return new Set(tracks.map((track) => track.clip?.id));
     } catch {
+      silent = signal.aborted;
       return null;
     }
   };

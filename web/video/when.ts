@@ -47,6 +47,16 @@ export function lastTold(now: number): string {
   return day;
 }
 
+/** The day to plan at `now` when none is named. Stops where one is over and the next not whole. */
+export function dayToPlan(now: number): string {
+  const day = lastTold(now);
+  if (outAt(day, 'America/New_York', now) !== null) return day;
+  throw new Error(
+    `It is ${eastern(now)}: too late for the reels of ${day}, and too early for those of the next ` +
+      'day. Run it from 6:30 PM ET on, or name a day with --day',
+  );
+}
+
 const EASTERN = new Intl.DateTimeFormat('en-US', {
   timeZone: 'America/New_York',
   weekday: 'short',

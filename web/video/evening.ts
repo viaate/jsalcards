@@ -49,13 +49,12 @@ export interface Tools {
   ) => Promise<Readonly<Record<string, Song>>>;
   /** What there is to write a script from. */
   readonly facts: (day: string, area: string) => Promise<readonly string[]>;
+  /** Reads a script. Throws when it is none. */
+  readonly read: (file: string) => Script;
   /**
-   * Reads a script and holds it to the day, whose video ends on `ends`. Throws when it is no script,
-   * and Unread when the day did not read.
+   * Holds a script to its day, whose video ends on `ends`. Throws Unread when the day did not read.
    */
-  readonly check: (
-    file: string,
-  ) => Promise<Found & { readonly script: Script; readonly ends: Count }>;
+  readonly check: (file: string) => Promise<Found & { readonly ends: Count }>;
   /** Throws when no video can be drawn on this machine. */
   readonly ready: () => Promise<void>;
   /** Has it said, or takes the voice that is there. Throws when there is none to be had. */
@@ -207,11 +206,13 @@ async function steps(asked: Asked, tools: Tools): Promise<boolean> {
     const all: string[] = [];
     let look: readonly string[] = [];
     try {
-      const held = await tools.check(scriptOf(area));
-      const { day: of, place } = held.script;
+      const { day: of, place } = tools.read(scriptOf(area));
+      // Before the site is asked: it may have no such day, and would be blamed for it.
       if (of !== day || placeOf(place).slug !== area) {
-        all.push(`it is the script of ${place} on ${of}`);
-      } else if (held.ends.closed !== closed || held.ends.late !== late) {
+        throw new Error(`it is the script of ${place} on ${of}`);
+      }
+      const held = await tools.check(scriptOf(area));
+      if (held.ends.closed !== closed || held.ends.late !== late) {
         // Told before what is wrong with the words: they may be right for the plan.
         throw new Unread(
           `the record of ${day} changed since it was planned: ${area} ends on ` +
@@ -261,6 +262,11 @@ async function steps(asked: Asked, tools: Tools): Promise<boolean> {
       say(`\n${area}: the voice is there, ${numberText(paid)} letters paid for now`);
       for (const line of lines) say(line);
       for (const line of look) say(`Look at  ${area}: ${line}`);
+      about.push(
+        `${area}'s voice`,
+        ...lines.map((line) => `  ${line}`),
+        ...look.map((line) => `  Look at  ${line}`),
+      );
       if (wrong.length === 0) spoken.add(area);
       else {
         leave(

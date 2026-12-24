@@ -125,6 +125,17 @@ test('a list that never answers is waited for once', async () => {
   assert.equal(api.calls.filter((c) => c.pathname.endsWith('commercial-music')).length, 1);
 });
 
+test('lists that answer are all read, however long they take together', async () => {
+  api.lists = { US: ['9'], CA: ['9'], GB: ['9'], DE: [three] };
+  api.meddle = (call) =>
+    call.pathname.endsWith('commercial-music')
+      ? new Promise((done) => setTimeout(done, 40))
+      : undefined;
+  const onList = onLists(api.zernio, 100);
+  const { michigan } = await songsFor(songs, [], { day, areas: ['michigan'], onList });
+  assert.deepEqual([michigan.name, michigan.look], ['Song 3', undefined]);
+});
+
 test('an account that lost its connection is named before the long work', async () => {
   api.accounts[1].status = 'disconnected';
   assert.match((await listed()).look.join(), /did not read \(@snowlightmap on tiktok is not conn/);

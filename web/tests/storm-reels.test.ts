@@ -28,7 +28,7 @@ import type { Shown } from '../video/record.ts';
 import { STATES } from '../src/search/states.ts';
 import { citiesOf, townsOf } from '../video/towns.ts';
 import type { City, Row } from '../video/towns.ts';
-import { isTold, lastTold, outAt, tooSoon } from '../video/when.ts';
+import { dayToPlan, isTold, lastTold, outAt, tooSoon } from '../video/when.ts';
 
 /** The house style, a plain Node module (src/copy.test.ts). */
 const checkCopy = pathToFileURL(resolve(import.meta.dirname, '../scripts/check-copy.mjs')).href;
@@ -263,6 +263,14 @@ describe('when a reel goes out', () => {
     expect(at('2026-12-16T00:00:00Z')).toBe('2026-12-15');
     expect(at('2026-12-16T05:30:00Z')).toBe('2026-12-15');
     expect(at('2027-01-01T12:00:00Z')).toBe('2026-12-31');
+  });
+
+  it('stops between noon and the evening, when no day is named', () => {
+    expect(dayToPlan(Date.parse('2026-12-15T23:30:00Z'))).toBe('2026-12-15');
+    expect(dayToPlan(Date.parse('2026-12-16T16:59:00Z'))).toBe('2026-12-15');
+    expect(() => dayToPlan(Date.parse('2026-12-16T23:20:00Z'))).toThrow(
+      'It is Wed, Dec 16, 6:20 PM ET: too late for the reels of 2026-12-15, and too early for',
+    );
   });
 
   it('says why a record is too young, and what to do', () => {
