@@ -988,6 +988,16 @@ describe('the admin', () => {
     assert.equal(list.body.users[0].schools, 0);
     const wild = await api.call('GET', '/v1/admin/users?q=%25', { token });
     assert.equal(wild.body.users.length, 0);
+    // A long search, past D1's limit of 50 bytes on a LIKE pattern.
+    const long = `a.very.long.name.for.a.test@${'long-'.repeat(8)}school.example.com`;
+    await signup(long, 'Long Email');
+    const whole = await api.call('GET', `/v1/admin/users?q=${long.toUpperCase()}`, { token });
+    assert.equal(whole.status, 200);
+    assert.equal(whole.body.total, 1);
+    assert.equal(whole.body.users[0].email, long);
+    const signs = await api.call('GET', `/v1/admin/users?q=${'%25'.repeat(30)}`, { token });
+    assert.equal(signs.status, 200);
+    assert.deepEqual([signs.body.total, signs.body.users], [0, []]);
   });
 
   it('disables, enables, resets and deletes a user, with an audit trail', async () => {
