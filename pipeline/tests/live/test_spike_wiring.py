@@ -19,12 +19,13 @@ from snowlight.directory.zones import EDITION_KEYS, ZONES_FILE
 from snowlight.listed import cli as listed_cli
 from snowlight.listed.located import Gazetteer
 from snowlight.listed.matching import MatcherSpec
-from snowlight.live import cli, resolve
+from snowlight.live import cli, publish, resolve
 from snowlight.live.edition import EditionWatch, own_edition
 from snowlight.live.ingest import Ingest, SourceRead
 from snowlight.live.ledger import Outcome, SeenRow
 from snowlight.live.merge import AdminStatus
-from snowlight.live.publish import Memory, PassReport
+from snowlight.live.publish import Exit, Memory, PassReport
+from snowlight.live.publishers import HostRefusal, HostRefusedError, PublishError
 from snowlight.replays.cli import DEFAULT_ALIASES, DEFAULT_REGISTRY
 from snowlight.schemas.directory import DirectoryEdition
 from snowlight.schemas.vocab import Status
@@ -273,6 +274,40 @@ def test_a_second_rise_beside_a_held_one_waits_for_its_own_next_read(run: Run) -
     assert run.lit == SIZES[BIG]
     assert run.next(d2000001=CLOSED, d2000003=CLOSED).refusals == ()
     assert run.lit == SIZES[BIG] + SIZES[OTHER]
+
+
+@pytest.mark.usefixtures("among_many")
+def test_a_failed_upload_does_not_start_the_hold_again(
+    run: Run, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert run.next(d2000001=CLOSED).refusals == ("spike_hold",)
+
+    def down(*_args: object, **_kwargs: object) -> None:
+        raise PublishError("put: HTTP 502")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(publish, "guarded_write", down)
+        assert run.next(d2000001=CLOSED).exit is Exit.ERROR
+    assert run.reads().refusals == ()  # no list is read: the look before counts
+    assert run.lit == SIZES[BIG]
+
+
+def test_a_host_refusal_of_the_admins_statuses_does_not_forget_the_hold(
+    run: Run, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    said = _admin(run)
+    said += _by_hand(run, FEW, 1)
+    until = run.now + timedelta(minutes=1)
+    refusal = HostRefusal(status=429, reason="secondary_rate_limit", until=until)
+
+    def limited(*_args: object, **_kwargs: object) -> None:
+        raise HostRefusedError("put", refusal)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(publish, "guarded_write", limited)
+        assert run.next(d2000001=CLOSED).refusals == ("host",)
+    assert run.next(d2000001=CLOSED).refusals == ()
+    assert run.lit == SIZES[BIG] + 1
 
 
 def test_the_hold_goes_on_in_the_next_run(run: Run) -> None:

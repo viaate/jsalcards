@@ -1199,6 +1199,8 @@ class LivePublisher:
         shows no "Posted" time (it cannot be dated after the file), and one for a day that is
         not yet tomorrow anywhere at that moment waits for the gate. Opens from the lists are
         left out (they never light a school). Every other check of the gate still runs."""
+        # A hold that began on this pass goes on, whatever becomes of this upload.
+        before = replace(before, spike=self.memory.spike, spike_at=self.memory.spike_at)
         generated_at = _whole(now) if last is None else last + timedelta(seconds=1)
         try:
             remote = self.read_back()
@@ -1685,6 +1687,10 @@ class LivePublisher:
                 memory.last_stamp, memory.lit = stamp, lit
                 memory.last_content = None
                 memory.save(self.memory_path)
+            elif (
+                before is not None
+            ):  # nothing went up: the rows this pass released still wait to be shown
+                memory.spike, memory.spike_at = before.spike, before.spike_at
             return PassReport(Exit.ERROR, generated_at, note=f"upload: {error}", counts=counts)
         self.changes.commit(changes)
         memory.last_published = generated_at
