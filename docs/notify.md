@@ -142,12 +142,14 @@ notifications, or moves them, without asking.
   it, so one that failed everywhere is sent again next time; the log is written
   as the run goes (every 16 rows), only for accounts that still exist, so an
   account deleted mid-run never fails the others' rows, and a database error
-  stops the run having lost at most 16 rows. A browser whose push service
-  answers 404 or 410 is deleted; one that refuses (another 4xx, as after a
-  VAPID key that no longer matches) 10 times in a row over more than a day is
-  deleted too. A run stops sending after 4 minutes and leaves the rest for the
-  next one. Errors name an HTTP status at
-  most, never a key, an address or a name.
+  stops the run having lost at most 16 rows. Nothing in one account's saved
+  names or addresses stops the others' pushes: a push that breaks counts as
+  failed, the line names the error's type, and the run goes on. A browser whose
+  push service answers 404 or 410, or whose address no request can be made for,
+  is deleted; one that refuses (another 4xx, as after a VAPID key that no longer
+  matches) 10 times in a row over more than a day is deleted too. A run stops
+  sending after 4 minutes and leaves the rest for the next one. Errors name an
+  HTTP status or an error's type at most, never a key, an address or a name.
 - **The page** (`web/src/account/notify.ts`, `web/src/ui/account/NotifySettings.svelte`,
   `NotifyOffer.svelte`): loads with the account controls, never in the first
   script. **The worker** (`web/src/pwa/push.ts`): bundled by

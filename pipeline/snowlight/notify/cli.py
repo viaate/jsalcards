@@ -263,7 +263,7 @@ def _status_pass(  # noqa: PLR0911, PLR0913, PLR0917 - one pass's parts and its 
     )
     report = deliver(ready.db, pushes, ready.accounts, ready.sender, now, world.deadline())
     store.prune_sent(ready.db, now.date() - timedelta(days=store.KEEP_DAYS))
-    _say(f"notify status: {report.line()}")
+    _say(f"{'::warning::' if report.errors else ''}notify status: {report.line()}")
     return 0
 
 
