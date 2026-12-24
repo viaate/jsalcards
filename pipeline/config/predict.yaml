@@ -160,8 +160,8 @@ serve:
   # live outcome-blind labels, the plausibility pull; all set by live_score below), never from an
   # archive closure share. Off: the served chain, as before.
   anchor: true
-  # Piece 3 (docs/predict.md, "The reasons"): off until the lead turns them on. Off, every chance
-  # is the base alone, byte for byte as before piece 3.
+  # Piece 3 (docs/predict.md, "The reasons"): closed for good on Dec 24, 2026, so off they stay. Off,
+  # every chance is the base alone, byte for byte as before piece 3.
   reasons: false              # the reasons' terms (forecast amounts, districts next door) move the chance
   announces: false            # a district's usual posting time is its forecasts' announces_at
   reasons_gate_override: ""   # names the lead who signed off on serving terms whose backtest v2 gate failed; empty: refused
@@ -178,9 +178,10 @@ serve:
   # newest run until its class snapshot (9 PM the evening before on the school's clock), the
   # snapshot's from then on, each counting its snow and ice from the snapshot.
   forecast_adjust: "on"       # off | on
-  # S7-F (docs/predict.md, "The night-before outlook"): with PREDICT_OUTLOOK on, a district whose zone
-  # has no forecast run under 3 hours old gets the issued-alerts-only chance (identity, the lead's
-  # decision of 2026-10-20), or the pass goes dark (dark). Off and shadow publish as before either way.
+  # S7-F (docs/predict.md, "The night-before outlook": closed for good on Dec 24, 2026, and off):
+  # with PREDICT_OUTLOOK on, a district whose zone has no forecast run under 3 hours old gets the
+  # issued-alerts-only chance (identity, the lead's decision of 2026-10-20), or the pass goes dark
+  # (dark). Off and shadow publish as before either way.
   forecast_stale: identity
   # The night chart (docs/predict.md, "The night chart"; option (iv), NBM 1-hour snowfall): on since
   # Nov 1, 2026, with the owner's OK. On, a gated pass reads the blend (at most chart_hold_seconds)
@@ -530,7 +531,7 @@ live_score:
     supply: {dates: 8, date_classes: 10, states: 3, rows: 300, max_date_share: 0.40}  # evidence (switching on only): moved dates, moved date-classes, states, rows, the largest date's share
     class_min: {rows: 100, date_classes: 3}  # a class binds once it holds these rows over these moved date-classes
   call_time:                      # predict-next CALL-TIME (Nov 3; docs/predict.md, "The usual call time"): each district's usual call time u and a decline past it, while every required list proves the district silent; the term off (CALL-TIME-1), nothing served changes
-    serve: "off"                  # off only: config refuses any other until LIVE-READS lands (CALL-TIME-2 plugs into the shared live switch at the end of predict read-labels with its own switch_call_time block, arms the names off and on and no frozen_key, and its code in live_switch.TERMS: groups fitted only on dates before D, its extra checks)
+    serve: "off"                  # off only: config refuses any other. The decline is closed for good since Dec 24, 2026 (docs/predict.md): CALL-TIME-2, the part that would switch it on, does not come; the view in the log stays
     classes: [advisory, warning, cold]  # a call is a map time on a day of these serving classes
     evening_from: "18:00"         # D-1 local: before it a call is ahead (no sample); from it to midnight, evening (kept apart, never in u)
     morning_until: "09:30"        # 00:00 to this local on D: a morning call (in u); later, late (never in u)

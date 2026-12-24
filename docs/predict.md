@@ -12,6 +12,37 @@ and the district's own record where it has one. Late October means 1% almost
 everywhere: 1% is the lowest number shown. Numbers rise when the weather service issues a
 winter storm warning or advisory for the area.
 
+## What is built, and what the rest waits for
+
+As of Dec 24, 2026. One row for each part that is built, or whose test is written, and that does not
+move a chance yet or can still be taken back. The counts come from the public files under
+`https://viaate.github.io/snowlight-live/v1/` that day (`competitor/trial/switch.json`,
+`competitor/trial/fits.json`, `competitor/scoreboard.json`, `predictions/switch.json`,
+`predictions/read-audit.json`, `predictions/learn.json`), for school days through Dec 23, 2026, and
+they go on changing there. The table only sums up: the section named in a row holds its whole rule.
+
+*On*: it serves. *Shadow*: it runs beside the passes and moves nothing. *Off*: it moves nothing.
+*Closed*: it is not coming, and the reason is at the head of its section.
+
+| Part | Now | What it needs, and where that stands | Who or what decides | Next date |
+|---|---|---|---|---|
+| The trial, C ("The trial on the passes"; docs/competitor.md, "The rule") | off, switches itself | 8 closing storms (4 so far), 2 of them in Missouri (1), 300 closed district-days (403, met), better than the chance without it on all 8 measures (3), and since Dec 22 a gain on 5 storms of the fair board (0). Then state by state: 3 alert days of its own (no state has more than 2) and a state key of +1.0 or less. Missouri (+3.3), Kentucky (+2.3), Michigan (+2.0), Arkansas (+1.7) and Illinois (+1.4) are over that and held, so a switch would change nothing there | its rule, in the competitor job; `serve` in `config/trial.yaml` can only stop it | none set: it is asked again after every finished school day |
+| The bus hour timing ("The live switch") | off, switches itself | 8 dates on which it moves a chance (0), over 10 date-classes (0), 3 states (0) and 300 rows (0), then 3 confident looks in a row (0) | the live switch, in `predict read-labels` | none set: the first storm morning with labels |
+| The class levels' own learning ("The storm-class levels", the ramp; "The read labels") | on, with no weight yet | Alert mornings whose lists were shown to be read whole. An advisory has its full weight at 300 rows (0), 8 storms (0) and 15 market-days (0), a warning and a cold day at 100 rows and 8 storms each (0). 4,935 advisory and 1,272 snow warning district-days went by, 470 and 102 of them on a list we cover, and none passed the reading rule. That rule stays as strict as it is | itself, at the start of every predict run | none set: the first storm morning read whole |
+| The check of the levels of Dec 22 ("The levels of Dec 22", "Going back") | on: the levels serve, and the check can send them back | School days from Jan 4, 2027: 3 storms, 30 closed and 100 open alert district-days (none yet, no such day has come) | the line `competitor: levels:` says stay or go back, and the lead makes that commit. Before Jan 4 the lead may rule that the fair rows decide | Mon Jan 11, 2027, then each Monday; the last time Apr 1, 2027, or the 30th date with a closing if that is sooner |
+| Each district's own part ("Each district's own part in shadow") | shadow | Districts labeled on alert mornings, from the same reading as the class levels (0 rows, so no district has a part), then its gates (each-school P7y, P7) | the lead, after the gates | none set |
+| The older learner ("The model learns on its own") | on, nothing swapped in yet | 100 storm district-days to hold out (32, all of Dec 14 to 17), on 3 storm days in 2 states and at most half the live days, then no worse there than the model served now | its own check, in every predict run | none set |
+| Wind alerts ("The G-W1 wind screen") | off, recorded only | 300 windy rows (27), on 30 dates (6), with 5 dates each in 3 regions (0); counted Nov 29, 2026 | the screen; a rule is written only if it passes | June 2027 |
+| Closings with no alert ("The no-alert read before 4 PM") | on: such a day has followed the forecast from its first file since Dec 21 | Nothing. The test of the hours before 4 PM no longer decides, it is worked out once as a report | nobody | Apr 1, 2027, or the 30th date with a closing if that is sooner |
+| Alerts that were called off ("The alert is over") | off: whether one still counts depends on when the passes ran, as before | A new rule. Two were tried on Dec 22 and neither passed; no other is registered | the lead, by a new registered test | none set |
+| The test named LATE | off, not scored | Its own words, which are not in these docs. They are put here word for word before West Virginia's or New Mexico's file is opened, or it is closed unscored | the lead | before Jan 11, 2027, when West Virginia's file is due |
+| A higher start on a watch day ("A watch is out") | off, not built | From Jan 4, 2027: 100 district-days with a watch named, on 5 storms, 3 of them closed (none yet) | its registered test, one look | the first Monday the floors are met, Apr 1, 2027 at the latest |
+| No alert, right after a storm, in other states ("No alert, right after a storm") | off: a test, nothing scored. It also asks about the day after's 32%, which does serve | The files of West Virginia (due Jan 11) and New Mexico (due Jan 19), and 100 district-days on 5 dates for each question | its registered test, scored once | when both files are in; from Jan 26, 2027 with those that are; closed after Mar 31, 2027 |
+| A storm over the days off, in Missouri ("A storm over the days off") | off: built, one line turns it on | A ruling, as no state's record has judged it. The site that knows its words has to be live first | the lead | none set; the first school day it could move is Mon Jan 11, 2027 |
+| The night-before outlook ("The night-before outlook") | closed | Nothing | the lead, Dec 24, 2026 | none |
+| The reasons' terms, the districts next door and the usual posting time ("The reasons (piece 3)") | closed | Nothing | the lead, Dec 24, 2026 | none |
+| The usual call time in the chance ("The usual call time") | closed; its view in the log stays | Nothing | the lead, Dec 24, 2026 | none |
+
 ## The model as fit (piece 1, round 2)
 
 - Labels (`predict labels`, internal): 5,134 district-days a station that carries the
@@ -3155,6 +3186,18 @@ panel opens, and tries a failed read once more a minute on.
 
 ## The usual call time (predict-next CALL-TIME: off)
 
+**Closed for good (Dec 24, 2026).** The chance will not fall because a district's usual call time has
+passed. What only looks stays: the counts line and the proof of which lists were read ("live reads
+(off)") run and log as below. Everything under this note stands as it was written; where it says that
+CALL-TIME-2 comes later, it does not. Why:
+
+- It can only lower a chance, and only in the morning.
+- It may do that only where every list of the district is proven read, and none has been proven yet.
+- The part that would switch it on was never built.
+
+If the idea comes back, it comes as a new part with a new rule, written before it is scored, on live
+labels.
+
 The owner asked (Nov 2) for "average call time, with the chance declining once it passes", and
 only while the district's lists were read healthily (audit piece 19). CALL-TIME-1 lands the
 samples, the estimator, the proof that the lists were read, the decline, its registered test and
@@ -4001,6 +4044,21 @@ alert only within the heights it names.
 
 ## The reasons (piece 3): built, switched off
 
+**Closed for good (Dec 24, 2026).** Neither `serve.reasons` (the terms on the forecast's amounts and on
+the districts next door) nor `serve.announces` (the usual posting time) will be turned on. Everything
+under this note stands as it was written. Why:
+
+- **The gate failed**, 6.3% worse on the archive. The later run that was 5.0% better rests on two
+  dates, and its gain is raised chances on alert days, which is no evidence.
+- **Snow, ice and cold have other parts now**, which serve (`serve.forecast_adjust`).
+- **The districts next door** could not be judged: the archive holds 8 usable snapshots of the lists
+  for it, and the term fits to 0. So a closing next door goes on changing no chance, as the page How
+  Snowlight guesses says.
+- **The usual posting time** needs 3 posted days of a district, and none has more than 2.
+
+If one of them comes back, it comes as a new part with a new rule, written before it is scored, on
+live labels.
+
 `serve.reasons` and `serve.announces` in `config/predict.yaml` are `false`: every chance is the
 base alone, byte for byte as before piece 3. The lead turns them on; nothing else changes then.
 The gate fails (below), so they stay off. So no district's closing moves the chance of the
@@ -4422,9 +4480,10 @@ first step with a notice, and nothing fails.
    is one, and the outlook's `predictions/outlook/`: its record, cases, learned T and internal
    report) sit beside `latest.json`, and the site serves them, as `read-audit.json` (on Dec 23, 2026
    `https://viaate.github.io/snowlight-live/v1/predictions/learn.json` answers 200, and so do the
-   outlook's). An earlier version of this page planned a step that would keep `learn*.json` and
-   `outlook/` off the site; the workflow has no such step. The repository is public in any case, so
-   one would hide nothing. Their contents are public-safe: model chances, LEAIDs, days, outcomes,
+   outlook's, though nothing has written or read those since it was closed on Dec 24, 2026). An
+   earlier version of this page planned a step that would keep `learn*.json` and `outlook/` off the
+   site; the workflow has no such step. The repository is public in any case, so one would hide
+   nothing. Their contents are public-safe: model chances, LEAIDs, days, outcomes,
    NOAA-derived states and counts, never list text or a list's name. The passes and the learning
    step read them through the GitHub contents API, not from Pages. `morning-reads.json` must stay on
    the site: the competitor job reads it there ("The districts read each morning" below), which is
@@ -7003,7 +7062,7 @@ from 22:01 to 22:06); a delay that became a closing at 10:26 is a closing.
   its read rows from the read labels) and the serving pass's day-after flag (they read 09:30
   already), and the bus timing's call times.
 - **What is served.** No served chance reads the two stores today: `predictions/learned.json` does
-  not exist, and only the outlook, in shadow, reads them for its report and its own check. **The
+  not exist, and the outlook, which read them for its report and its own check, is closed. **The
   read labels are different: the served class levels are fitted on them at the start of every
   predict run (`anchor_labels.serving_anchor`).** On Dec 22 they hold no labeled alert row, so no
   chance moves today. From the first alert day labeled after this change, a closing this rule keeps
@@ -8478,6 +8537,29 @@ again on the lane's final code at 17:22 UTC).
 
 ## The night-before outlook (S7-F, piece F2: model and backtest, nothing visible)
 
+**Closed for good (Dec 24, 2026).** It is not coming, and it no longer runs beside the passes either:
+`PREDICT_OUTLOOK` is `off`. Everything under this note, and in the next section, stands as it was
+written; where another section says that the outlook is in shadow, it was until this day. Why:
+
+- **Turned on, it takes the forecast away.** Every chance follows the forecast's snow and ice now. A
+  pass with the outlook does not add to that, it puts its own chance in that one's place. At 8 PM on
+  the evenings before Dec 21, 22 and 23, 2026, there were 1,256 district-days with snow or ice in the
+  forecast and no alert. The outlook would have lowered 1,230 of them, from about 5 or 6% to about 1%.
+- **It can stop every chance.** The day after a winter closing starts from a record of such days, and
+  the outlook counts its line from the class's rate. The two do not add up to the chance shown, so the
+  file is refused and the pass goes dark.
+- **One of its sentences was untrue.** "Most of {district}'s schools have no winter warning, advisory
+  or watch yet." would have been wrong 110 times in 16 of the season's real files, on days with a
+  winter alert out.
+- **The iPhone app gives no reasons at all** for a chance that holds its line.
+- **It failed its test on the archive** (below), and its live one is far off: 300 storm rows on 8 dates,
+  where this winter has 31 on 4 and the host keeps 10 school days of its record.
+
+What it alone had was the watch. That goes on without it: the page names the watch that is out for a
+day, and whether such a day should start higher has its own test ("A watch is out", above). If a
+night-before chance comes back, it comes as a new part with a new rule, written before it is scored,
+on live labels.
+
 Nothing on the site changes with this piece, and `predict.yml` serves exactly as before: no
 pass reads the outlook, the heads-ups or the 05:00 labels yet (piece F3 wires them in behind
 `PREDICT_OUTLOOK`, off by default). It builds what the night-before chance will serve and
@@ -8618,6 +8700,13 @@ chance from S7-F (lead decision `Dark.FORECAST`).
 The full report is internal (`report.md`, `metrics.json`).
 
 ## The night-before outlook on the passes (S7-F, piece F3: shadow, nothing visible)
+
+**Closed for good (Dec 24, 2026).** The reasons are at the head of the section above. The default in
+`.github/workflows/predict.yml` is `off` since this day, for the passes and for the learning step, so
+nothing of what follows runs and no log says the outlook's score any more. A repository or `live`
+environment variable named `PREDICT_OUTLOOK` wins over that default, so none may be set. The code and
+its tests stay, and `off` is still the same file byte for byte. What the shadow left stays unread: its
+parts of a pass state, and `predictions/outlook/` on the live host as last written.
 
 `PREDICT_OUTLOOK` (the predict workflow's environment, `vars.PREDICT_OUTLOOK`, default
 `shadow` there; unset is `off`) switches it. The owner chose to test it quietly first: it runs
