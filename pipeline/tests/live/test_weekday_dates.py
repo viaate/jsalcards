@@ -1009,8 +1009,9 @@ def test_a_key_re_sectioned_without_churn_keeps_the_sources_earliest_sighting(
     second = world.ledger.row(world.ledger.key(SOURCE, world.last[SOURCE][1]))
     assert second is not None
     entries.append(second)
-    for entry in entries:
-        assert (entry.start, entry.lo, entry.pred) == (Start.WARM, at("2026-11-05 02:00"), None)
+    before = [world.ledger.key(SOURCE, one) for one in _twins("Schools", *words)[:2]]
+    for entry, old in zip(entries, before, strict=True):  # each the row its words were before
+        assert (entry.start, entry.lo, entry.pred) == (Start.WARM, at("2026-11-05 02:00"), old)
         assert entry.earliest == at("2026-10-28 23:00")
 
 

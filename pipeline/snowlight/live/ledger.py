@@ -906,7 +906,7 @@ class Ledger:
         oldest_read = False
         for key in [*new, *reappeared]:
             pred: bytes | None = None
-            tied = False
+            tied = over = False  # over: linked over a new heading, by its words alone
             earlier = known.get(key) or gone_before.get(key)
             seen_before = [] if earlier is None else [earlier]
             if key in new:
@@ -914,7 +914,7 @@ class Ledger:
                 pred, tied = _predecessor(replaced)
                 if not replaced and (replaced := moved.get(plain.get(key, b""), [])):
                     # all in its own words, so any of them dates it: the one posted first
-                    pred = min(replaced, key=lambda entry: (entry.hi, entry.key)).key
+                    pred, over = min(replaced, key=lambda entry: (entry.hi, entry.key)).key, True
                 seen_before.extend(replaced)  # a successor may re-render the listing's words
             ambiguous += tied
             if pred is not None:
@@ -936,7 +936,7 @@ class Ledger:
             else:
                 start = Start.COLD
             moments = _sightings(seen_before)
-            unlinked = earlier is None and pred is None and not tied
+            unlinked = earlier is None and (pred is None or over) and not tied
             if moments is not None and last is not None and (unlinked or not warm):
                 # Unlinked (dated from the last read or not: part of a list moved to another
                 # section re-keys without churn), or first seen after a gap: it may re-key,
