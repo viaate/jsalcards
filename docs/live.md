@@ -1718,6 +1718,11 @@ public API (its `drills` section).
 A drill never turns its run red (the job continues on error): a refusal or a missed bar is an
 annotation in the drill's log, so the pusher gets no email.
 
+One test plays a made-up storm, the first after the winter break, from the lists to the phone
+(`pipeline/tests/live/test_first_storm.py`): the real code reads, merges, publishes and sends it
+on a clock of its own, with no network. It checks at each step what the map and a phone would
+show, through an outage, a list that clears and a handover.
+
 The 48-hour soak's report: `uv run snowlight live soak --since 2026-10-31T18:00Z --until
 2026-11-02T18:00Z` (local, read only, public records). It reads the reader's commits to the
 shadow file, every commit under `v1/live` (any naming a live-read run, or a `live v1 pass` or
