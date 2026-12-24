@@ -68,7 +68,11 @@ Rules (spec 7.2):
   too (:mod:`snowlight.live.resolve`); ``None`` never is;
 * a read that lost half its rows or more, or every row, is partial: it refreshes
   and deletes nothing, and does not hold the source, unless the next read holds
-  the same rows (the list really shrank or emptied);
+  the same rows (the list really shrank or emptied) or shows with it that the list moved on:
+  the first held a row never seen before, and the next still holds every listing of the first
+  and no old row the first lacked (:meth:`Ledger._new_list`). So a list started afresh that
+  grows at every read is believed at its second read, and two copies of the old list cut short
+  at different places are not. An empty list must be seen twice;
 * a ``not_modified`` read without its rows confirms the last good read: it refreshes
   the rows present and the hold, and changes no presence;
 * keys unseen for 14 days are pruned;
@@ -434,6 +438,11 @@ def _names_a_day(row: SeenRow) -> bool:
     return states_a_date(row.text, row.name) or bool(named_weekdays(row.text, row.name))
 
 
+def _short(digest: bytes) -> str:
+    """The start of a key or a listing's identity: enough to tell one list's rows apart."""
+    return digest[:4].hex()
+
+
 def _churn(before: set[bytes], now: set[bytes]) -> bool:
     """At least half of ``now`` new and at least half of ``before`` gone, from at least 5."""
     return (
@@ -720,17 +729,40 @@ class Ledger:
             or len(keys) > PARTIAL_SHARE * previous.rows_last
         ):
             return False
+        listings = {_short(key): _short(self.ident(source_id, row)) for key, row in keys.items()}
         digest = _keys_digest(keys)
-        pending = self._db.execute(
+        found = self._db.execute(
             "SELECT pending FROM sources WHERE source_id = ?", (source_id,)
         ).fetchone()
-        if pending is not None and pending[0] == digest:
-            return False  # the same smaller list twice in a row: the list really shrank
+        if found is not None and isinstance(found[0], str):
+            before, *held = found[0].split()  # code from before kept the digest alone
+            if before == digest:
+                return False  # the same smaller list twice in a row: the list really shrank
+            if self._new_list(source_id, dict(row.split("/") for row in held), listings):
+                return False
+        pending = [digest, *(f"{key}/{listing}" for key, listing in listings.items())]
         self._db.execute(
             "UPDATE sources SET last_outcome = ?, pending = ? WHERE source_id = ?",
-            (Outcome.PARTIAL.value, digest, source_id),
+            (Outcome.PARTIAL.value, " ".join(pending), source_id),
         )
         return True
+
+    def _new_list(self, source_id: str, first: Mapping[str, str], then: Mapping[str, str]) -> bool:
+        """Whether two smaller reads in a row, not the same, are a list that moved on and not
+        two copies of the old one, each cut short somewhere else (rows as :meth:`_partial`
+        keeps them: the start of each key, and of its listing).
+
+        The first held a row the ledger never saw, and the second still holds every listing of
+        the first, in new words or not, and no row of the old list that the first lacked: a copy
+        cut further on brings old rows back, one cut sooner drops some, and an empty read holds
+        nothing new."""
+        rows = self.rows(source_id)
+        old = {_short(row.key) for row in rows if row.absent_since is None}
+        return (
+            not first.keys() <= {_short(row.key) for row in rows}
+            and set(first.values()) <= set(then.values())
+            and then.keys() & old <= first.keys()
+        )
 
     def _good(  # noqa: PLR0912, PLR0915 - the module's rules, in order
         self,

@@ -326,6 +326,26 @@ def test_s3_an_emptied_list_is_unconfirmed_until_it_repeats() -> None:
     assert second.vanished == (ledger.rows("s")[0].key,)
 
 
+def test_a_list_started_afresh_that_changes_at_every_read_is_read_at_the_second() -> None:
+    # 40 schools closed Tuesday; at 6:00 the station starts Tuesday's list again: the school is
+    # open after all, and one more school comes up at every read
+    world = World(reader=f5_reader())
+    for when in ("2027-01-11 12:00", "2027-01-12 00:00", "2027-01-12 11:25"):
+        world.read(at(when), [])
+    old = [row(f"SYNTHETIC Listing {number}", "Closed Tuesday") for number in range(39)]
+    world.read(at("2027-01-12 11:30"), [row(ALPHA_SCHOOL, "Closed Tuesday"), *old])
+    shown = lit(world.publish(at("2027-01-12 11:31")))
+    assert shown == {(0, "2027-01-12"): "CLOSED"}
+    fresh = [row(ALPHA_SCHOOL, "Open Tuesday, on time"), row("SYNTHETIC Newcomer 0", "Closed")]
+    assert world.read(at("2027-01-12 12:00"), fresh) is Outcome.PARTIAL
+    fresh.append(row("SYNTHETIC Newcomer 1", "Closed"))
+    assert world.read(at("2027-01-12 12:05"), fresh) is Outcome.OK
+    assert lit(world.publish(at("2027-01-12 12:06"))) == {}
+    fresh.append(row("SYNTHETIC Pacific School", "Closed Tuesday"))
+    assert world.read(at("2027-01-12 12:10"), fresh) is Outcome.OK
+    assert lit(world.publish(at("2027-01-12 12:11"))) == {(7, "2027-01-12"): "CLOSED"}
+
+
 def test_s4_a_304_without_rows_changes_no_presence() -> None:
     ledger = Ledger(":memory:")
     ledger.observe("s", Outcome.OK, at("2026-11-16 10:00"), [])

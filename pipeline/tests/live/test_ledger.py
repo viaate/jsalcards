@@ -1,5 +1,10 @@
 """The row ledger: keys, first sightings, cold starts, churn, flaps and partial reads (T1)."""
 
+from collections.abc import Sequence
+from datetime import timedelta
+
+import pytest
+
 from live.world import ALPHA_DISTRICT, ALPHA_SCHOOL, World, at, lit, reasons, row
 from snowlight.live.ledger import Ledger, Outcome, SeenRow, Start, norm, row_key, seen_row
 from snowlight.sources.stations.model import RawRow
@@ -148,6 +153,117 @@ def test_t1f_a_partial_read_deletes_nothing_until_it_repeats() -> None:
     again = ledger.observe("s", Outcome.OK, at("2026-11-17 10:10"), _rows(4))
     assert again.outcome is Outcome.OK
     assert len([r for r in ledger.rows("s") if r.absent_since is not None]) == 6
+
+
+OLD = [row(f"SYNTHETIC Listing {number:02d}", "Closed Monday") for number in range(80)]
+"""Yesterday's long list, in the order the station lists it."""
+
+
+def _new(number: int, words: str = "2 Hour Delay Tuesday") -> SeenRow:
+    return row(f"SYNTHETIC Newcomer {number:02d}", words)
+
+
+def _outcomes(*reads: Sequence[SeenRow]) -> tuple[Ledger, list[str]]:
+    """A ledger that held :data:`OLD`, then read ``reads`` five minutes apart, and how each
+    went."""
+    ledger = Ledger(":memory:")
+    ledger.observe("s", Outcome.OK, at("2027-01-12 10:00"), OLD)
+    found = []
+    for number, rows in enumerate(reads, 1):
+        moment = at("2027-01-12 10:00") + timedelta(minutes=5 * number)
+        outcome = Outcome.OK if rows else Outcome.EMPTY
+        found.append(ledger.observe("s", outcome, moment, rows).outcome.value)
+    return ledger, found
+
+
+def test_a_long_list_replaced_by_a_new_one_that_grows_is_believed_at_its_second_read() -> None:
+    ledger, found = _outcomes(
+        [_new(0)], [_new(0), _new(1), _new(2)], [_new(number) for number in range(5)]
+    )
+    assert found == ["partial", "ok", "ok"]
+    present = [entry for entry in ledger.rows("s") if entry.absent_since is None]
+    assert len(present) == 5
+    # dated from the last read that was believed, which did not hold them
+    again = row(OLD[0].name, "2 Hour Delay Tuesday")
+    ledger, _ = _outcomes([_new(0)], [_new(0), again])
+    changed = ledger.row(ledger.key("s", again))
+    assert changed is not None
+    assert (changed.lo, changed.hi) == (at("2027-01-12 10:00"), at("2027-01-12 10:10"))
+
+
+@pytest.mark.parametrize(
+    "then",
+    [
+        [*OLD[:12], _new(0), _new(1)],  # a row added
+        [*OLD[:12], _new(0, "Closed Tuesday")],  # a row reworded
+        [*OLD[:11], row(OLD[11].name, "Closed Tuesday"), _new(0)],  # an old one reworded
+        [*OLD[:12], _new(0)],  # as it was
+    ],
+)
+def test_a_list_trimmed_to_a_few_rows_and_changed_at_every_read_is_believed(
+    then: list[SeenRow],
+) -> None:
+    _, found = _outcomes([*OLD[:12], _new(0)], then)
+    assert found == ["partial", "ok"]
+
+
+def _cut(*, first: int, second: int, news: int = 0, added: int = 0) -> list[list[SeenRow]]:
+    """The same long list cut short twice, after ``first`` and after ``second`` rows, with
+    ``news`` new rows among its first ones and ``added`` more at the second read."""
+    fresh = [_new(number) for number in range(news + added)]
+    return [[*fresh[:news], *OLD][:first], [*fresh, *OLD][:second]]
+
+
+@pytest.mark.parametrize("news", [0, 1, 3])
+@pytest.mark.parametrize("added", [0, 2])
+@pytest.mark.parametrize(("first", "second"), [(20, 38), (38, 20), (20, 25), (25, 20)])
+def test_a_list_cut_short_twice_at_two_places_deletes_nothing(
+    first: int, second: int, news: int, added: int
+) -> None:
+    ledger, found = _outcomes(*_cut(first=first, second=second, news=news, added=added))
+    assert found == ["partial", "partial"]
+    present = {entry.key for entry in ledger.rows("s") if entry.absent_since is None}
+    assert present == {ledger.key("s", held) for held in OLD}
+
+
+def test_an_old_row_that_comes_back_shows_the_first_smaller_read_was_cut_short() -> None:
+    first = [_new(0), *OLD[:12]]
+    _, found = _outcomes(first, [_new(0), _new(1), *OLD[:13]], [_new(0), _new(1), *OLD])
+    assert found == ["partial", "partial", "ok"]
+
+
+def test_an_empty_list_is_believed_only_when_seen_twice() -> None:
+    _, found = _outcomes([], [_new(0)], [], [_new(0)], [_new(0), _new(1)])
+    assert found == ["partial", "partial", "partial", "partial", "ok"]
+    _, found = _outcomes([], [])
+    assert found == ["partial", "empty"]
+    _, found = _outcomes([_new(0)], [], [])
+    assert found == ["partial", "partial", "empty"]
+
+
+def test_an_old_copy_with_nothing_new_is_not_believed_for_changing() -> None:
+    # rows the ledger knows from before the list it holds are no sign of a new list
+    ledger = Ledger(":memory:")
+    ledger.observe("s", Outcome.OK, at("2027-01-11 10:00"), [_new(number) for number in range(9)])
+    ledger.observe("s", Outcome.OK, at("2027-01-12 10:00"), OLD)
+    for minutes, count in ((5, 6), (10, 7), (15, 8)):
+        found = ledger.observe(
+            "s",
+            Outcome.OK,
+            at("2027-01-12 10:00") + timedelta(minutes=minutes),
+            [_new(number) for number in range(count)],
+        )
+        assert found.outcome is Outcome.PARTIAL
+
+
+def test_a_partial_read_kept_by_code_from_before_still_waits_for_the_same_rows() -> None:
+    # that code kept a digest of the rows alone
+    for then, outcome in (([_new(0)], Outcome.OK), ([_new(0), _new(1)], Outcome.PARTIAL)):
+        ledger, _ = _outcomes([_new(0)])
+        kept = ledger._db.execute("SELECT pending FROM sources").fetchone()[0]
+        ledger._db.execute("UPDATE sources SET pending = ?", (kept.split()[0],))
+        ledger._db.commit()
+        assert ledger.observe("s", Outcome.OK, at("2027-01-12 10:10"), then).outcome is outcome
 
 
 LEDGER = Ledger(":memory:")
