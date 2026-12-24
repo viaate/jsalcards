@@ -274,6 +274,24 @@ def test_the_old_list_put_back_row_for_row_is_held_at_any_age(days: int, text: s
     assert one.lit() == set()
 
 
+def test_the_old_list_put_back_keeps_the_earliest_its_rows_were_seen() -> None:
+    """N0 stood at the list's new address for nobody knows how long: that says nothing of when
+    the rows beside it went up."""
+    one, rows = OneList(address="old"), closed("D0", "D1", "D2")
+    one.empties("2026-12-18 06:00", "2026-12-21 12:00")
+    one.stands("2026-12-21 18:00", "2026-12-22 12:00", rows)
+    one.address = "new"
+    one.read("2026-12-22 13:00", {**rows, **closed("N0")})
+    one.stands("2026-12-22 14:00", "2026-12-22 18:00", rows)
+    assert one.entry("N0").earliest is None
+    before = one.entry("D0").earliest
+    assert before == local("2026-12-21 12:00")
+    one.empties("2026-12-22 19:00", "2027-01-04 04:30")
+    one.read("2027-01-04 04:35", rows)
+    assert one.lit() == set()
+    assert one.entry("D0").earliest == before
+
+
 @pytest.mark.parametrize(
     "rows",
     [
