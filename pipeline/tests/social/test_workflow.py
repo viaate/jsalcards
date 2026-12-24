@@ -38,7 +38,7 @@ def test_only_the_schedule_pushes_and_the_storm_dispatch_start_it(
     assert inputs["kind"]["options"] == ["storm", "chance", "queue"]
     assert inputs["kind"]["required"] is True
     # One run a day, outside every storm window: with the queue and Haiku off it posts nothing
-    # and only keeps the X token's chain alive (docs/social.md, "Closings posts only").
+    # and only keeps the X token's chain alive (docs/social.md, "Closings and chances only").
     assert triggers["schedule"] == [{"cron": "37 17 * * *"}]
     assert triggers["push"] == {
         "branches": [BRANCH],

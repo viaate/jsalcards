@@ -137,7 +137,7 @@ HAIKU_SWITCH: Final = re.compile(r"^HAIKU_POSTS[ \t]*=[ \t]*(\S+)[ \t]*$", re.MU
 line saying anything else, or two lines leave it off, and then no run calls Anthropic."""
 QUEUE_SWITCH: Final = re.compile(r"^QUEUE_POSTS[ \t]*=[ \t]*(\S+)[ \t]*$", re.MULTILINE)
 """The switch for the queued posts (``social/queue/``): a line of ``social/facts.md``
-(docs/social.md, "Closings posts only"). Only one such line, saying ``on``, switches them on;
+(docs/social.md, "Closings and chances only"). Only one such line, saying ``on``, switches them on;
 off, no push, scheduled or dispatched run posts from the queue, whatever waits in it."""
 STORM_SWITCH: Final = re.compile(r"^STORM_POSTS[ \t]*=[ \t]*(\S+)[ \t]*$", re.MULTILINE)
 """The switch for storm reports: a line of ``social/facts.md`` (docs/social.md, "Storm

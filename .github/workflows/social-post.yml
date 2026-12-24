@@ -1,10 +1,9 @@
 # Posts on the X account @SnowlightMap (docs/social.md): at most one post a run.
 #
-# Closings posts only, for now: QUEUE_POSTS and HAIKU_POSTS in social/facts.md say off, so a
-# push or scheduled run posts nothing and only a storm run can post (and a chance run, once
-# CHANCE_POSTS says on). The one daily run left
-# (17:37 UTC, outside every storm window) keeps the X token's chain alive. What follows on
-# the queue and Haiku is how they work once switched on again.
+# Closings and chances only, for now: QUEUE_POSTS and HAIKU_POSTS in social/facts.md say off, so
+# a push or scheduled run posts nothing and only a storm run or a chance run can post. The one
+# daily run left (17:37 UTC, outside every storm window) keeps the X token's chain alive. What
+# follows on the queue and Haiku is how they work once switched on again.
 #
 # A push to the default branch that changes social/queue/ (or this file) posts the oldest
 # queued post not posted yet. A scheduled run (three a day with the queue on, at

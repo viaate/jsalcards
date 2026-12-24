@@ -323,7 +323,7 @@ def test_the_haiku_writer_switch_decides_whether_any_run_calls_anthropic(
 def test_the_queue_switch_decides_whether_a_queued_post_goes(
     tmp_path: Path, world: World, line: str, on: bool, event: str
 ) -> None:
-    """Closings posts only: with the queue switched off a waiting post never goes, whatever
+    """Closings and chances only: with the queue off a waiting post never goes, whatever
     starts the run, and the run is green and claims nothing."""
     facts = fakes.FACTS.replace("QUEUE_POSTS = on", line).replace("HAIKU_POSTS = on", "")
     runner = Runner(
@@ -2414,7 +2414,7 @@ def test_the_real_repo_opened_by_the_unlock_loads_and_posts_the_launch_post(
     assert _facts_fit(content, "live", said.append)
     assert any("is a waitlist card and the facts have no waitlist" in line for line in said)
     taken = {item.slot for item in content.queue if item.when == "locked"}
-    # The real facts switch the queue off (closings posts only): nothing of it goes.
+    # The real facts switch the queue off: nothing of it goes.
     assert _queued(content, taken, {}, said.append, "live") == (None, False, False)
     assert "the queued posts are off" in said[-1]
     # Switched on again, the launch post is the next one.

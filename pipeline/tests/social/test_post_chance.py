@@ -9,7 +9,7 @@ from typing import Any
 import pytest
 
 from snowlight.social import outlook
-from snowlight.social.chance import STORIES, ChanceStory
+from snowlight.social.chance import STORIES, ChanceStory, school_day
 from snowlight.social.content import load
 from snowlight.social.outlook import alt_text, write
 from snowlight.social.post import chance_on, draft_mark
@@ -157,12 +157,16 @@ def test_nothing_posts_while_dormant(
     assert runner.rows("SELECT * FROM social_posts") == []
 
 
-def test_the_switch_ships_off() -> None:
+def test_the_switch_is_on_in_both_files_and_the_first_day_told_is_jan_6() -> None:
     for name in ("facts.md", "facts-at-launch.md"):
         facts = parse_facts((REPO / "social" / name).read_text(encoding="utf-8"))
-        assert "CHANCE_POSTS = off" in facts.text.splitlines()
-        assert not chance_on(facts)
-    assert not chance_on(load(REPO).facts)
+        said = [line for line in facts.text.splitlines() if line.startswith("CHANCE_POSTS")]
+        assert said == ["CHANCE_POSTS = on"]
+        assert chance_on(facts)
+    assert chance_on(load(REPO).facts)
+    first, last = date(2026, 12, 24), date(2027, 1, 6)
+    days = [first + timedelta(days=n) for n in range((last - first).days + 1)]
+    assert [day for day in days if school_day(day, ["18"])] == [last]
 
 
 def test_a_storm_run_never_takes_a_chance_story_nor_the_other_way(

@@ -1,10 +1,11 @@
 # Posts on X (@SnowlightMap): runbook
 
 `.github/workflows/social-post.yml` posts on the X account @SnowlightMap by itself. Right now
-it posts **closings only** (the storm reports): see "Closings posts only" below. Two other
-kinds are built and switched off: queued posts written ahead, and short posts Claude Haiku
-writes from the facts file. Every post carries a
-branded card made fresh from the real map at post time and passes the same checks first.
+it posts **closings** (the storm reports) and, on the afternoon before a likely snow day, the
+**chance** of one: see "Closings and chances only" below. Two other kinds are built and
+switched off: queued posts written ahead, and short posts Claude Haiku writes from the facts
+file. Every post carries a branded card made fresh from the real map at post time and passes
+the same checks first.
 Code: `pipeline/snowlight/social/`.
 
 **To stop it:** Actions > **social-post** > **...** > **Disable workflow** (it works from
@@ -17,19 +18,19 @@ X asks that an account posting by itself carries its **Automated** label: on X, 
 account's Settings > Your account > Account information > Automation, with the owner's
 own account as the managing one.
 
-## Closings posts only
+## Closings and chances only
 
-Since Dec 23, 2026 only the storm reports go out. The dev logs, polls and other posts written
-ahead got almost no views and the closings did, so the account now says one thing: where
-schools are closed. Four switches in `social/facts.md` (and the same lines of
-`social/facts-at-launch.md`) decide it:
+Since Dec 23, 2026 nothing written ahead goes out. The dev logs, polls and other such posts got
+almost no views and the closings did, so the account now says two things: where schools are
+closed, and where they likely will be tomorrow. Four switches in `social/facts.md` (and the same
+lines of `social/facts-at-launch.md`) decide it:
 
 - `STORM_POSTS = on`: the closings posts ("Storm reports" below).
 - `QUEUE_POSTS = off`: nothing in `social/queue/` goes out, whatever starts the run. Only one
   line saying `on` switches it on.
 - `HAIKU_POSTS = off`: Haiku writes nothing.
-- `CHANCE_POSTS = off`: the chance of a snow day tomorrow ("Chance posts" below), built and not
-  switched on yet.
+- `CHANCE_POSTS = on`: the chance of a snow day tomorrow ("Chance posts" below), switched on
+  Dec 24, 2026. Its days off hold it back until the evening of Jan 5, 2027.
 
 With the queue off, `social-post.yml` keeps one scheduled run a day (17:37 UTC, outside every
 storm window), which posts nothing and only keeps the X token's chain alive, and the storm
@@ -564,13 +565,14 @@ before the closings window opens. The same family as the closings posts, with it
     Map: snowlightmap.com
     #INwx #FortWayne #SnowDay
 
-**The switch** is `CHANCE_POSTS` in `social/facts.md` and `social/facts-at-launch.md`, **off** as
-shipped. One line saying `on` in each switches them on, and `off` stops them alone. The post job
+**The switch** is `CHANCE_POSTS` in `social/facts.md` and `social/facts-at-launch.md`, **on** since
+Dec 24, 2026. One line saying `on` in each keeps them on, and `off` stops them alone. The post job
 reads the switch of the commit its run started on: `off` stops every run started after it, and one
-already going must be cancelled ("To stop it", at the top). The watch reads it from its own checkout, so it starts runs
-up to 5.5 hours after it is switched on. When they go on, say in "Closings posts only" that the
-account now posts two things. A run started by hand (Actions, social-post, kind `chance`) while the
-switch is off makes the cards and posts nothing: use it as a dry run.
+already going must be cancelled ("To stop it", at the top). The watch reads it from its own
+checkout, so it starts runs up to 5.5 hours after it is switched on. The watch does not know the
+days off below: on one of them it may start a run that finds no story and posts nothing. A run
+started by hand (Actions, social-post, kind `chance`) while the switch is off makes the cards and
+posts nothing: use it as a dry run.
 
 **Whose chance** (`pipeline/snowlight/social/chance.py`), all from the files the page read:
 

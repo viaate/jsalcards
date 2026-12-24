@@ -9,8 +9,8 @@ it is (a test checks that too).
 QUEUE_POSTS = off
 
 The line above switches the queued posts (`social/queue/`: dev logs, polls and the other posts
-written ahead). While it says `off`, none of them goes out and only the storm reports post
-(docs/social.md, "Closings posts only").
+written ahead). While it says `off`, none of them goes out and only the storm reports and the
+chance posts do (docs/social.md, "Closings and chances only").
 
 HAIKU_POSTS = off
 
@@ -26,7 +26,7 @@ while the site is open, a run the closings reader starts posts the day's biggest
 story, its numbers from the live files. They stay dormant while the site is locked, whatever
 this line says. Set it to `off` to stop them alone.
 
-CHANCE_POSTS = off
+CHANCE_POSTS = on
 
 The line above switches the chance posts (docs/social.md, "Chance posts"): on the afternoon
 before a school day, the areas whose schools stand at a 50% chance or more of a snow day, every

@@ -332,7 +332,7 @@ def test_the_real_page_holds_the_marker_the_watch_reads() -> None:
 def test_with_no_slots_given_the_queue_never_starts(
     tmp_path: Path, api: Stub, monkeypatch: pytest.MonkeyPatch, minute: int
 ) -> None:
-    """Closings posts only (docs/social.md): the watch as live-read.yml starts it, with no
+    """Closings and chances only (docs/social.md): the watch as live-read.yml starts it, with no
     slots, dispatches a storm run in a window and never a queue run at the old times."""
     bare = _env(tmp_path, api, MORNING)
     del bare["STORM_START_SLOTS"]

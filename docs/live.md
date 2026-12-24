@@ -198,11 +198,11 @@ successor, so one run follows the other all day (about 5 a day), like `predict.y
   step waiting on a check (a step before live-ingest's start step; the watches' shared stop
   step after the loop step stops it and prints its lines): in a US morning or evening
   window it dispatches social-post with `kind=storm` when the live map holds closings (it
-  starts no queue run: docs/social.md, "Closings posts only"); while `web/index.html` holds the lock it starts nothing (docs/social.md, "Storm reports
+  starts no queue run: docs/social.md, "Closings and chances only"); while `web/index.html` holds the lock it starts nothing (docs/social.md, "Storm reports
   (after the unlock)"). It never fails a step.
   From 4 to 6:30 PM on a lower-48 clock it also dispatches `kind=chance` when a district stands at
-  a 50% chance or more for tomorrow, only while `CHANCE_POSTS` in `social/facts.md` says on (off as
-  shipped: then it makes no call for it; docs/social.md, "Chance posts").
+  a 50% chance or more for tomorrow, only while `CHANCE_POSTS` in `social/facts.md` says on
+  (else it makes no call for it; docs/social.md, "Chance posts").
 - **The two loops watch each other.** While the reader job's loop runs,
   `.github/scripts/cross-start.sh flights-live.yml` checks the Flights loop at once and then
   every 10 minutes (in the background, from a step before the loop step; a step right after
