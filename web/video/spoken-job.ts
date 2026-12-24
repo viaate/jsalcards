@@ -1,0 +1,60 @@
+/** What the page of a spoken video (talk.ts) is given: the captions, and the facts to draw. */
+import type { Phrase } from './script.ts';
+import type { School } from './story.ts';
+
+interface Spoken {
+  readonly seconds: number;
+  /** The captions, in order; seconds from the video's start. */
+  readonly phrases: readonly Phrase[];
+  /** Every school's place, longitude and latitude in turn: the plain dots. */
+  readonly dots: readonly number[];
+}
+
+/** A school that closed for an odd reason. */
+export interface WhyJob extends Spoken {
+  readonly kind: 'why';
+  /** "a goose": what the school closed because of. */
+  readonly reason: string;
+  /** What the school did: only the first may be written as closed. */
+  readonly how: 'closed' | 'sent everyone home early';
+  /** "McKay Elementary School", or the district when all of it closed. */
+  readonly school: string;
+  /** "Fitchburg, Massachusetts". */
+  readonly town: string;
+  /** "September 2025", or the day. */
+  readonly when: string;
+  /** Where the school is; every school of a district that closed whole. */
+  readonly places: readonly School[];
+}
+
+/** One area of a "get ready" video. */
+export interface ReadyPlace {
+  /** "Fort Wayne area" and "Indiana", as the picture writes them. */
+  readonly name: string;
+  readonly state: string;
+  readonly chance: number;
+  /** "a snow day" or "no school". */
+  readonly outcome: string;
+  /** Seconds: when the voice starts on it and when it says its number. */
+  readonly from: number;
+  readonly number: number;
+  /** Each school's place and chance. */
+  readonly schools: readonly (readonly [lon: number, lat: number, chance: number])[];
+}
+
+export interface ReadyJob extends Spoken {
+  readonly kind: 'ready';
+  /** "Thu, Jan 21". */
+  readonly day: string;
+  /** "Our estimate at 5:04 PM ET". */
+  readonly estimate: string;
+  /** "Snow", "Ice" or "Winter weather", and its heaviest hours ("2 to 6 AM") when they are known. */
+  readonly coming: string;
+  readonly heavy: string | null;
+  readonly places: readonly ReadyPlace[];
+  /** Seconds: when the voice starts on the weather, and when it sends people to the map. */
+  readonly weatherFrom: number;
+  readonly endFrom: number;
+}
+
+export type TalkJob = WhyJob | ReadyJob;

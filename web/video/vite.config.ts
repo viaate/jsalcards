@@ -8,7 +8,7 @@ import { schoolNames } from '../tools/school-names.ts';
 import { usMask } from '../tools/us-mask.ts';
 
 /**
- * Builds the page videos are drawn on (stage.ts) on its own, never into the site's dist/:
+ * Builds the pages videos are drawn on (stage.ts, talk.ts) on their own, never into the site's dist/:
  * make.ts gives each run a folder of its own. It ships no data: the schools and the day's record come from make.ts.
  */
 const here = import.meta.dirname;
@@ -29,7 +29,7 @@ export default defineConfig({
     target: 'es2022',
     chunkSizeWarningLimit: 4000,
     rollupOptions: {
-      input: resolve(here, 'index.html'),
+      input: [resolve(here, 'index.html'), resolve(here, 'talk.html')],
       output: {
         // The map's workers import the school tiles' code (school-tiles.ts), and with it what it
         // shares with the page: that goes in a chunk without the page's own code, which would

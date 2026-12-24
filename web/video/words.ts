@@ -38,3 +38,34 @@ export function dayWords(day: string, minute: number): string {
   const that = on.toISOString().slice(0, 10);
   return `${weekdayText(that).slice(0, 3)}, ${dateText(that)}`;
 }
+
+/** A clock's letters as people write them, the same all year: "ET". */
+const CLOCKS: Readonly<Record<string, string>> = {
+  Eastern: 'ET',
+  Central: 'CT',
+  Mountain: 'MT',
+  Pacific: 'PT',
+};
+
+/** The letters of `zone`'s clock on `day`: "ET", "CT", "MT", "PT". */
+export function zoneLetters(zone: string, day: string): string {
+  const name = new Intl.DateTimeFormat('en-US', { timeZone: zone, timeZoneName: 'longGeneric' })
+    .formatToParts(new Date(`${day}T12:00:00Z`))
+    .find(({ type }) => type === 'timeZoneName')?.value;
+  return CLOCKS[name?.split(' ')[0] ?? ''] ?? '';
+}
+
+/** "5:04 PM ET": the moment `at` on `zone`'s clock. */
+export function momentText(at: string, zone: string): string {
+  const time = new Intl.DateTimeFormat('en-US', {
+    timeZone: zone,
+    hour: 'numeric',
+    minute: '2-digit',
+  }).format(new Date(at));
+  return `${time.replace(/\s/gu, ' ')} ${zoneLetters(zone, at.slice(0, 10))}`.trim();
+}
+
+/** "Thu, Jan 21". */
+export function shortDay(day: string): string {
+  return `${weekdayText(day).slice(0, 3)}, ${dateText(day)}`;
+}

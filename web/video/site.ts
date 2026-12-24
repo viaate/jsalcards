@@ -89,8 +89,19 @@ interface Zoned {
   readonly schools: readonly { readonly school: number; readonly zone: number }[];
 }
 
-/** The directory and its schools' time zones. */
-export async function readSite(cache: string): Promise<Site> {
+/** The school directory alone: where every school is, by its id. */
+export interface Schools {
+  readonly stamp: Stamp;
+  readonly ids: readonly string[];
+  readonly names: readonly string[];
+  /** Longitude and latitude of each school in turn. */
+  readonly lngLat: Float64Array;
+  readonly district: Int32Array;
+  /** The files it was read from, kept on this machine. */
+  readonly files: { readonly meta: string; readonly points: string };
+}
+
+export async function readSchools(cache: string): Promise<Schools> {
   const list = (await readJson(`${SITE}data/files.json`)) as {
     directory: unknown;
     files: Record<string, string>;
@@ -101,14 +112,34 @@ export async function readSite(cache: string): Promise<Site> {
     if (path === undefined) throw new Error(`the site lists no ${plain}`);
     return path;
   };
-  const [meta, points, zoned] = await Promise.all([
-    kept(cache, named('schools/meta.json')),
-    kept(cache, named('schools/points.bin')),
+  const paths = { meta: named('schools/meta.json'), points: named('schools/points.bin') };
+  const [meta, points] = await Promise.all([kept(cache, paths.meta), kept(cache, paths.points)]);
+  const { ids, names } = JSON.parse(meta.toString('utf8')) as { ids: string[]; names: string[] };
+  if (ids.length !== stamp.schools || names.length !== ids.length) {
+    throw new Error('the directory does not read');
+  }
+  const files = {
+    meta: join(cache, basename(paths.meta)),
+    points: join(cache, basename(paths.points)),
+  };
+  return { stamp, ids, names, ...readPoints(points, stamp), files };
+}
+
+/** Tonight's chances and closings, as the site publishes them, byte for byte. */
+export async function tonight(): Promise<{ predictions: Buffer; closings: Buffer }> {
+  const [predictions, closings] = await Promise.all([
+    read(`${LIVE}predictions/latest.json`),
+    read(`${LIVE}live/closings.json`),
+  ]);
+  return { predictions, closings };
+}
+
+/** The directory and its schools' time zones. */
+export async function readSite(cache: string): Promise<Site> {
+  const [{ stamp, ids, lngLat, district }, zoned] = await Promise.all([
+    readSchools(cache),
     readJson(`${LIVE}predictions/latest.json`) as Promise<Zoned>,
   ]);
-  const { ids } = JSON.parse(meta.toString('utf8')) as { ids: string[] };
-  if (ids.length !== stamp.schools) throw new Error('the directory does not read');
-  const { lngLat, district } = readPoints(points, stamp);
   if (!sameStamp(readStamp(zoned.directory), stamp)) {
     throw new Error('the time zones are for another edition of the directory: try again later');
   }
