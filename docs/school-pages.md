@@ -212,6 +212,9 @@ live map. The other parts follow under it, or beside it as cards.
   script `/pages/theme.js`, in every page's head, puts on the theme the app keeps on the device
   before the first paint. With none kept, or no script, a page is Midnight.
 - **The fonts** are the map's own files in `/assets/`, so a page and the map share one download.
+- **The size.** Built from the public data of Dec 24, every page, list and sitemap together is about
+  696 MB in 170,491 files (744 MB before this look); a school's page is 4,452 B on average and a
+  district's 3,502 B.
 
 ## The live refresh
 
