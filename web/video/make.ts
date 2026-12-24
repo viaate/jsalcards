@@ -39,21 +39,19 @@ import { mayTurn } from './day.ts';
 import type { Told } from './day.ts';
 import type { Job } from './design.ts';
 import { ffmpeg } from './ffmpeg.ts';
-import { linesOf, measure, sheet, wrongIn } from './look.ts';
-import type { Shown } from './look.ts';
+import { MADE_WRONG, beside, linesOf, measure, sheet, wrongIn } from './look.ts';
+import type { Report, SheetFrame } from './look.ts';
 import { openDay } from './open.ts';
 import type { Opened } from './open.ts';
 import { placeOf } from './place.ts';
 import { isDay } from './record.ts';
-import { checkScript, readScript } from './script-check.ts';
 import type { Script } from './script-check.ts';
 import { toldScene } from './script-day.ts';
+import { holdTo, planOf, scriptIn } from './script-run.ts';
 import type { Drawn } from './stage.ts';
 import { FPS, builds, oneByOne } from './story.ts';
 import type { School } from './story.ts';
 import { layVoice } from './voice-mix.ts';
-import { voicePlan } from './voice-plan.ts';
-import { heardIn, loudness, readSound } from './voice-sound.ts';
 import type { Cut, Pair } from './voice-times.ts';
 import { keptVoice } from './voice.ts';
 import { isTold } from './when.ts';
@@ -157,25 +155,6 @@ interface Film {
   readonly out: string;
 }
 
-/** What stands beside a finished video, for `--keep`, the evening's run (reels.ts) and a person. */
-export interface Report {
-  /** What the video was made from. */
-  readonly made: string;
-  readonly bytes: number;
-  readonly place: string;
-  readonly day: string;
-  /** What the first and the last frame count. */
-  readonly first: Shown;
-  readonly last: Shown;
-  /** The frames of the sheet, in its order. */
-  readonly frames: readonly Shown[];
-  /** The measured file in words, and why it is not to go out. */
-  readonly lines: readonly string[];
-  readonly wrong: readonly string[];
-}
-
-const beside = (out: string, end: string): string => out.replace(/\.mp4$/, end);
-
 const madeFrom = ({ job, voice }: Film): string => {
   const hash = createHash('sha256').update(JSON.stringify(job));
   if (voice !== null) hash.update(JSON.stringify(voice.cut)).update(readFileSync(voice.sound));
@@ -201,7 +180,7 @@ function tell({ frames, lines, wrong }: Report): void {
   }
   for (const line of lines) say(line);
   for (const line of wrong) say(`WRONG: ${line}`);
-  if (wrong.length > 0) process.exitCode = 1;
+  if (wrong.length > 0) process.exitCode = MADE_WRONG;
 }
 
 /** How many frames of a video without a voice are on its sheet. */
@@ -211,7 +190,7 @@ const SHEET = 12;
 async function lookAt(film: Film, file: string, drawn: readonly Drawn[]): Promise<Report> {
   const { job, voice, out } = film;
   const end = drawn.length - 1;
-  const shown = (second: number, words?: string): Shown => {
+  const shown = (second: number, words?: string): SheetFrame => {
     const frame = Math.min(end, Math.max(0, Math.round(second * FPS)));
     const { closed = 0, late = 0 } = drawn[frame] ?? {};
     return { second: frame / FPS, closed, late, ...(words === undefined ? {} : { words }) };
@@ -398,14 +377,13 @@ function voicedBy(
   opened: Opened,
   told: Told,
 ): { voice: Voice; clock: readonly Pair[]; seconds: number } {
-  const { scene, names, parts } = toldScene(opened, told);
-  const result = checkScript(script, scene, names, parts);
-  const spoken = result.wrong.length > 0 ? null : keptVoice(script.text, folder);
-  if (spoken === null) {
-    const why = result.wrong.length > 0 ? result.wrong.join('\n') : 'nobody has said it yet';
-    throw new Error(`the script is not ready (video/script-cli.ts speak):\n${why}`);
-  }
-  const plan = voicePlan(result, scene, spoken.letters, heardIn(loudness(readSound(spoken.sound))));
+  const held = holdTo(script, toldScene(opened, told));
+  const { wrong } = held.result;
+  if (wrong.length > 0) throw new Error(`the script is not right:\n${wrong.join('\n')}`);
+  const spoken = keptVoice(script.text, folder);
+  if (spoken === null)
+    throw new Error('nobody has said this script yet: video/script-cli.ts speak');
+  const plan = planOf(held, spoken);
   if (plan.wrong.length > 0) throw new Error(plan.wrong.join('\n'));
   const { cut, pairs, said } = plan;
   return {
@@ -432,8 +410,7 @@ async function main(): Promise<void> {
       help: { type: 'boolean', default: false },
     },
   });
-  const script =
-    args.script === undefined ? null : readScript(JSON.parse(readFileSync(args.script, 'utf8')));
+  const script = args.script === undefined ? null : scriptIn(args.script);
   const name = script?.day ?? args.day;
   if (args.help || name === undefined || !isDay(name)) {
     say(USAGE);

@@ -24,13 +24,36 @@ const CLICK = -30;
 const LATEST = 1.5 / FPS;
 
 /** A frame's lights, as they were drawn. */
-export interface Shown {
+export interface SheetFrame {
   readonly second: number;
   readonly closed: number;
   readonly late: number;
   /** What the voice says there. */
   readonly words?: string;
 }
+
+/** What stands beside a finished video, for `--keep`, the evening's run (reels.ts) and a person. */
+export interface Report {
+  /** What the video was made from. */
+  readonly made: string;
+  readonly bytes: number;
+  readonly place: string;
+  readonly day: string;
+  /** What the first and the last frame count. */
+  readonly first: SheetFrame;
+  readonly last: SheetFrame;
+  /** The frames of the sheet, in its order. */
+  readonly frames: readonly SheetFrame[];
+  /** The measured file in words, and why it is not to go out. */
+  readonly lines: readonly string[];
+  readonly wrong: readonly string[];
+}
+
+/** The file `out` has beside it: ".json" the report, ".jpg" the sheet. */
+export const beside = (out: string, end: string): string => out.replace(/\.mp4$/, end);
+
+/** How the video command ends when the file is there and something in it is wrong; 1 is no file. */
+export const MADE_WRONG = 2;
 
 /** What is measured in a finished file. */
 export interface Measured {
@@ -68,7 +91,7 @@ export class Flicker {
   #jumps = 0;
 
   add(frame: Uint8Array): void {
-    const [before, middle] = this.#last;
+    const [before, middle] = [this.#last.at(-2), this.#last.at(-1)];
     const near = middle === undefined ? 0 : unlike(middle, frame);
     if (before !== undefined) {
       this.#seen++;

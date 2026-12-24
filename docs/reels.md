@@ -14,99 +14,114 @@ connection there (a post whose account is cut off is held, not sent). A reel tha
 deleted in the Instagram or TikTok app. Nothing here starts by itself: with no new `schedule`,
 nothing new goes out.
 
-## When to run it
+## The evening, in short
 
-On the evening of the day schools closed, or before 7 AM ET the next morning. The map turns to the
-next day at 3:30 PM Pacific (6:30 PM ET), and from then on the day's story is whole. Before that the
-plan stops, for its numbers could still change. The reel goes out at 7:15 AM on the area's own clock.
+```sh
+cd web
+npm run reels -- --day 2026-12-15        # plans, then stops for the words
+                                         # write one script for each area, below
+npm run reels -- --day 2026-12-15        # speaks them and makes the videos
+                                         # watch and listen to every file
+cd ../social/zernio
+npm run zernio -- check /path/it/printed/plan.json
+npm run zernio -- schedule /path/it/printed/plan.json          # shows what it would send
+npm run zernio -- schedule /path/it/printed/plan.json --yes    # sends it
+npm run zernio -- list
+```
 
-- Closed on Tuesday: run it Tuesday evening, the reel goes out Wednesday morning.
-- Closed on Friday: it goes out Saturday morning.
+**When:** from 6:30 PM Eastern on the closing day, best about 7 PM, so there is time to look before the
+morning. The map turns to the next day at 3:30 PM Pacific (6:30 PM Eastern), and from then on the day's
+story is whole. Before that the plan stops, for its numbers can still change. Two areas take about an
+hour, most of it drawing.
+
+- Closed on Tuesday: run it Tuesday evening, the reels go out Wednesday at 7:15 AM on the area's own
+  clock.
+- Closed on Friday: they go out Saturday morning.
 - Too late for the morning: skip the day. It is old news by noon, and the tool refuses it.
 
 ## Once on a new machine
 
 ```sh
 cd web && npm ci && cd ../social/zernio && npm ci
-```
-
-It needs Node 22.18 or newer and `ffmpeg` (with `ffprobe`). The key is `ZERNIO_API_KEY` in the
-`.env` file at the top of the repository, which git ignores. Never put it anywhere else, and never
-print that file. Then look at the accounts:
-
-```sh
-cd social/zernio
 npm run zernio -- accounts
 ```
 
-It must show one `instagram snowlightmap` and one `tiktok snowlightmap`, both `connected`. If one is
-not, `npm run zernio -- connect tiktok` prints an address; the owner opens it, signs in as
+It needs Node 22.18 or newer, `ffmpeg` (with `ffprobe`) and a Chromium: Playwright's own (`npx
+playwright install chromium` in `web`), or any other by `CHROMIUM=/path/to/chromium`.
+
+`accounts` must show one `instagram snowlightmap` and one `tiktok snowlightmap`, both `connected`. If one
+is not, `npm run zernio -- connect tiktok` prints an address; the owner opens it, signs in as
 @snowlightmap and approves.
 
-## The run
+**The keys.** Two services want one, and a network that adds a key by itself is enough for either:
 
-The commands below are for schools closed on Dec 15, 2026. Put the day's files in one folder outside
-the repository (here `/tmp/reels`).
+| Service | On this machine | Added by the network for |
+| --- | --- | --- |
+| Zernio, the posts | `ZERNIO_API_KEY` in the `.env` file at the top of the repository, which git ignores | `zernio.com` (the API's address), `api.zernio.com` |
+| ElevenLabs, the voice | `ELEVENLABS_API_KEY` in the environment | `api.elevenlabs.io` |
 
-**1. Plan.** Which areas get a reel, when, and the words under it:
+Never put a key anywhere else, and never print that file. "Zernio's key is missing in both places" means
+just that: neither the file nor the network has it.
+
+## The run, step by step
+
+**1. Plan the day.**
 
 ```sh
 cd web
-npm run reels -- --day 2026-12-15 --plan /tmp/reels/plan.json
+npm run reels -- --day 2026-12-15
 ```
 
-No reel for the day: stop here. That is most days.
+It says which areas get a reel and why, what is written under each, and picks a song for each TikTok: one
+that has not been used lately, read from the posts at Zernio, and never the same for two reels of a day.
+No reel for the day: stop here. That is most days. Look that the day really was weather.
 
-**2. Make the videos.** For each area in the plan two files, since the sound differs:
+Everything it makes is in `web/video/out/reels-<day>` (`--folder` takes another). **The same command goes
+on where it stopped**, after a crash too: what is planned, spoken and drawn already stays as it is.
 
-- **TikTok**: no sound in the file. TikTok plays the song itself. Pick a song from the list ("The
-  songs" below), a part of it as long as the video, and give the video its beat (`--bpm`): the
-  build starts on a beat and ends on one, and between them every school comes on by itself.
-- **Instagram**: the sound is in the file, a voice that tells the storm. Never a song from TikTok's
-  list: its licence is for TikTok only.
+**2. Write the words.** With no script for an area it stops and prints the facts to write one from (they
+are in `<area>.facts.txt` too). Write `<area>.script.json` in the same folder: "The script" below. To try
+one, which costs nothing:
 
 ```sh
-npm run video -- --day 2026-12-15 --place michigan --bpm 120 --out /tmp/reels/michigan-tiktok.mp4
+node video/script-cli.ts check video/out/reels-2026-12-15/michigan.script.json
 ```
 
-**3. Finish the plan.** Add the files and the song to each reel ("The plan file" below).
+**3. Run the same command again.** It checks the scripts, has them said, and makes two files for each
+area, for the sound differs:
 
-**4. Check.** Reads the files and the plan, and never the network:
+- `<area>-tiktok.mp4` has no sound. TikTok plays the song itself; the file has its tempo and length.
+- `<area>-instagram.mp4` has the voice in it, and the picture's clock follows what she says. Never a song
+  from TikTok's list: its licence is for TikTok only.
 
-```sh
-cd ../social/zernio
-npm run zernio -- check /tmp/reels/plan.json
-```
+**When there is no voice** (the month's letters are used up, ElevenLabs does not answer, or she speaks with
+a hole in it) it says `NO INSTAGRAM for ...` with the reason, leaves that reel out of the plan, and
+TikTok still goes. Nobody to write a script: `--tiktok-only`.
 
-Mend every `WRONG` line. Read every `Look at` line.
+**4. Look.** The run ends with what it measured (also in `report.txt`): the numbers on the last picture,
+length, size, loudness, pauses in the voice, flicker. A file with something wrong in it is not in the
+plan. Beside each video is a sheet of its frames, `<name>.jpg`; the Instagram one has a frame for each thing she
+says. No program sees or hears what a person does, so:
 
-**5. Look before the yes.** Without `--yes`, `schedule` sends nothing and prints
-exactly what it would send:
+- Watch each file from start to end. Is it the right day and the right area? Does the count in the caption
+  match the last picture?
+- Listen to the Instagram file: the names of places, the numbers, no odd pause, no last word cut off.
+- Play the song beside the TikTok file: do the first light and the full count land on a beat?
 
-```sh
-npm run zernio -- schedule /tmp/reels/plan.json
-```
+Not happy with the words: change the script and run the same command again. Not happy with the song:
+`--new-song michigan`.
 
-- Watch each file from start to end. Is it the right day and the right area? Does the count in the
-  caption match the last picture? With the song
-  playing beside it, do the first light and the full count land on a beat?
-- Listen to the Instagram file: the names of places, the numbers, no song from TikTok.
+**5. Check and send.** `check` reads the files and the plan, and never the network. Mend every `WRONG`
+line, read every `Look at` line. Without `--yes`, `schedule` sends nothing and prints exactly what it would send.
+
 - The account is @snowlightmap, the time is the morning after.
 - The hashtags name the area. Five at most: both apps stop there.
-- `AI label: on` for a voice made by a computer. The label cannot be added or taken off later.
-- The song's name and artist are the ones you picked.
+- `AI label: on` for the Instagram reel. The label cannot be added or taken off later.
 
-**6. Send it to Zernio.**
+With `--yes` it goes to Zernio, and `list` must show one line for each reel and platform, `scheduled`, with
+the right time. A line that says `HELD` will not go out until it is mended.
 
-```sh
-npm run zernio -- schedule /tmp/reels/plan.json --yes
-npm run zernio -- list
-```
-
-`list` must show one line for each reel and platform, `scheduled`, with the right time. A line that
-says `HELD` will not go out until it is mended.
-
-**7. In the morning**, some minutes after the time, ask how each did:
+**6. In the morning**, some minutes after the time, ask how each did:
 
 ```sh
 npm run zernio -- result 2026-12-15 michigan
@@ -114,12 +129,42 @@ npm run zernio -- result 2026-12-15 michigan
 
 It gives the link, or the platform's own reason. TikTok's link comes some minutes after the reel.
 **Open the TikTok and listen**: Zernio does not check that the song plays. If it is silent, or says
-the song is not available, delete the reel in the app and see below.
+the song is not available, delete the reel in the app and see "When something goes wrong".
+
+## The script
+
+About 270 letters, 14 to 19 seconds, told the way a friend tells what happened last night. Each storm gets
+its own words. The voice is ElevenLabs' Jessica; every letter is paid for, so the text is held to the record
+first.
+
+```json
+{
+  "day": "2026-12-15",
+  "place": "michigan",
+  "text": "Monday night, a few schools around Flint call it off. And Michigan sleeps for almost seven hours. Five A.M. hits. Two hundred closed. Three hundred! ...",
+  "moments": [
+    { "words": "Monday night", "at": "7:20 PM" },
+    { "words": "Michigan sleeps for almost seven hours", "from": "9:55 PM", "at": "4:41 AM" },
+    { "words": "Five A.M. hits", "at": "5:00 AM" }
+  ]
+}
+```
+
+- **Only the story.** No address, no "look it up", no "free", nothing that sells. The address is on the
+  screen.
+- **A moment** is some words of the text and the time the picture's clock shows as she starts them; with
+  `from`, the clock is there as they start and at `at` as they end. A PM time is the evening before. Every
+  number, place and time she says needs one, and the clock only runs forward.
+- **Every number is true at its moment.** The check compares it with what the picture shows then.
+- **Numbers and times in words** ("five thirty"), and only `. , ! ? ' -` as marks.
+- **No odd pauses**: never a last sentence of one or two words, no two dots, no loose dash.
+- **People hear it the morning after.** "Last night" would be the wrong night: name the day.
 
 ## The plan file
 
-`web/video/reels.ts` writes `day` and, for each reel, `area`, `at` and `caption`. You add
-`instagram` and `tiktok`; a platform left out gets no post. Paths start from the plan's own folder.
+`npm run reels` writes it, `plan.json` in the day's folder, and writes it anew each time (only `again`
+stays). `schedule` takes one written by hand just as well. A platform left out gets no post. Paths start
+from the plan's own folder.
 
 ```json
 {
@@ -129,7 +174,7 @@ the song is not available, delete the reel in the app and see below.
       "area": "michigan",
       "at": "2026-12-16T07:15:00-05:00",
       "caption": "...\n\nsnowlightmap.com\n\n#Michigan #SnowDay #SchoolClosings",
-      "instagram": { "file": "michigan-voice.mp4", "syntheticVoice": true },
+      "instagram": { "file": "michigan-instagram.mp4", "syntheticVoice": true },
       "tiktok": {
         "file": "michigan-tiktok.mp4",
         "song": {
@@ -182,7 +227,10 @@ The tool cannot see a reel posted by hand in the app, nor one made with `draft` 
 
 | What you see | What to do |
 | --- | --- |
-| TikTok refused the song, or the song is not available | Pick another song from the list. A new song has another beat, so make the TikTok video again with its `--bpm`. Put the new file and song in the plan with `"again": 1`, a new `at` if the time has passed, and run steps 4 to 7. Instagram's reel is `already there` and stays as it is. |
+| TikTok refused the song, or the song is not available | Mark the song `"refused": true` in `songs.json`, then `npm run reels -- --day ... --new-song michigan` makes the video again to another one. Put `"again": 1` beside its file in the plan, a new `at` if the time has passed, and go on from step 4. Instagram's reel is `already there` and stays as it is. |
+| `the songs that went out are not known` | Zernio did not answer, or its key is missing. Mend that and run the same command again. `--used <clip>,<clip>` names the clips that went out by hand, oldest first. |
+| `NO INSTAGRAM for ...` | The line says why. Once it is mended, the same command makes what is missing. |
+| `can still change` | It is before 6:30 PM Eastern on the closing day. Wait. |
 | No song will do | Leave the area's `tiktok` out. A silent reel is worse than none. |
 | `"at" passed ... minutes ago` | Up to 30 minutes late it goes out at once. Older: write a time a few minutes from now, before noon. |
 | `account ... is not connected any more`, or `HELD: the account lost its connection` | `connect` for that platform, and the owner approves. As far as Zernio's docs say, a held post then goes out by itself, even when its time has passed: cancel it first if it is no longer morning. |
@@ -226,7 +274,8 @@ weighed 215 in the South, and the next one, Dec 17, 78 in the whole country. Wha
 | Wed, Dec 23 | Minnesota | MN 197 / 0, WI 61 / 0, IA 37 / 0 |
 | the 25 others, Nov 12 to Dec 24 | none | at most CO 15 / 94 (Dec 3), IN 0 / 75 (Nov 16), NY 33 / 31 (Nov 13) |
 
-`--now 2026-12-16T03:00:00-05:00` plans a past day as if it were then.
+`--plan` only says which areas a day gives. `--now 2026-12-15T19:00:00-05:00` runs a past day as if it were
+then, to try the whole evening; with `--used <clip>` it does not ask Zernio.
 
 **The time** (`web/video/when.ts`) is 7:15 AM the next day on the clock most of the area's lit schools
 keep. Planned later than that, the reel goes out at once; from noon there on it is not planned.
@@ -292,15 +341,16 @@ sound too. `lists` says where it stood and at which place. `"sure": false` means
 down: listen to it with the video before it goes out. Tempo and bars were measured, not heard, so **a
 person listens to a new song's part, words too, before its first reel**.
 
-`nextSong(songs, log)` in `social/zernio/next-song.mjs` picks the next one: `log` is the clip ids that went
-out, oldest first, and no song comes twice before every other came once. Give a song that TikTok turned
+`npm run reels` picks the next one (`social/zernio/next-song.mjs`), and no song comes twice before every other
+came once. Which ones went out is read from the TikToks Zernio holds (`social/zernio/used.mjs`), so
+nothing is kept on this machine. `npm run zernio -- next-songs 2026-12-15 michigan` shows the choice. Give a song that TikTok turned
 down `"refused": true` and it is passed over.
 
 **Upbeat songs only**: fast, with drums on most beats, like What You Saying. The owner turned down Off The
 Ground as too calm; the calm ones are marked `refused` and stay out.
 
 Throw out last month's songs that are on no list any more: a song that left the library fails in the
-morning. Do not give two reels of one morning the same song.
+morning.
 
 ## What is sent
 
@@ -327,4 +377,5 @@ cd social/zernio && npm test
 ```
 
 They use the official SDK with a fake Zernio in memory, and never the network. No GitHub check runs
-them: run them after any change here.
+them: run them after any change here. The evening's run, the words and the pictures have theirs in
+`web/tests/storm-*.test.ts`, which every push runs.

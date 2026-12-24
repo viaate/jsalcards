@@ -11,8 +11,9 @@ npm run video -- --day 2026-12-15 --place michigan
 ```
 
 The file lands in `web/video/out/<day>-<place>.mp4` (git ignores the folder): 1080x1920, H.264,
-30 frames a second, no sound, under 20 MB. It takes a few minutes. The command reads the
-finished file and warns (and exits 1) if nothing moves for half a second or it is too large.
+30 frames a second, no sound, under 20 MB. It takes a few minutes. The command measures the
+finished file and says `WRONG` (and exits 2) if nothing moves for half a second, if it flickers or
+if it is too large. Beside it are a sheet of its frames (`.jpg`) and what was measured (`.json`).
 When all of a place's lights came on in the same minute (one big district, a small state) there
 is nothing to build up: the command stops and says to try a bigger place. It needs Node,
 `ffmpeg` and a Chromium: Playwright's own (`npx playwright install chromium`, once) or any other
@@ -27,6 +28,8 @@ machine but reads of the site's public files.
 | `--seconds`          | 8 to 15; 10 by default.                                                                                                                                                                                                                                                                                                                                                             |
 | `--bpm`              | 60 to 200: the beat setting, below.                                                                                                                                                                                                                                                                                                                                                 |
 | `--out`              | Another file to write.                                                                                                                                                                                                                                                                                                                                                              |
+| `--script FILE.json` | A script in place of `--day`, `--place`, `--seconds` and `--bpm`: "With a voice", below.                                                                                                                                                                                                                                                                                            |
+| `--keep`             | Leaves the file as it is when it was made from the same record, options and voice.                                                                                                                                                                                                                                                                                                  |
 | `--stills 0,90`      | Only those frames, as PNGs beside the video's name: a quick look before a full run.                                                                                                                                                                                                                                                                                                 |
 | `--browsers`         | How many browsers draw at once; up to 3 by default.                                                                                                                                                                                                                                                                                                                                 |
 
@@ -41,6 +44,21 @@ the last one is on by another. Only those two moments sit on the beat. Between t
 comes on by itself, in the storm's own time: lights held back to land on every beat come in
 blocks, and look worse. In the app, start the track on a beat. A length that is a whole number of
 beats keeps the loop on the beat too (10 s at 120).
+
+## With a voice
+
+`--script FILE.json` makes the video a voice tells ([reels.md](reels.md), "The script"). The voice has to be
+there already: `node video/script-cli.ts speak FILE.json` buys it, once.
+
+- **The clock follows her.** Each moment of the script is a time the clock shows as she says it
+  (`web/video/voice-times.ts`); between two of them it runs evenly, and it never runs back once the
+  storm starts. The lights still come one by one, each at its own minute.
+- **She starts on the first frame.** The full map stands for 0.2 s, runs back in 0.3 s, builds up as she
+  talks, and stands whole for the last 0.3 s. The video ends about 0.2 s after her last word.
+- **The address** is on the screen the whole time but for the run back, for she never says it.
+- **The sound** (`web/video/voice-mix.ts`) is AAC at -14 LUFS, its true peak under -1 dB, and fades in and out
+  within a few milliseconds, so neither end clicks. The command says `WRONG` when it is not so, or when
+  she is silent too long.
 
 ## Where the lights come from
 
@@ -105,7 +123,7 @@ another piece (Michigan's Upper Peninsula) is framed by the pieces it is on
 
 ## The ten seconds
 
-`web/video/count.ts` is the design:
+`web/video/count.ts` is the design, without a voice:
 
 - **0 to 0.6 s**: the finished map and the full number, the camera already moving in.
 - **to 1.4 s**: "Rewind": the clock runs back to the first light, and the camera pulls out (for

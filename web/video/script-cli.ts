@@ -15,18 +15,14 @@ import process from 'node:process';
 import { parseArgs } from 'node:util';
 
 import { isDay } from './record.ts';
-import { checkScript, readScript } from './script-check.ts';
-import type { Checked, Script } from './script-check.ts';
+import type { Checked } from './script-check.ts';
 import { readScene } from './script-day.ts';
-import type { ToldScene } from './script-day.ts';
 import { factsOf } from './script-facts.ts';
-import { outside, throughProxy } from './voice-net.ts';
-import { voicePlan } from './voice-plan.ts';
-import type { VoicePlan } from './voice-plan.ts';
-import { heardIn, loudness, readSound } from './voice-sound.ts';
+import { holdScript, planOf } from './script-run.ts';
+import { throughProxy } from './proxy.ts';
+import { outside } from './voice-net.ts';
 import { readLetters } from './voice-times.ts';
 import { keepVoice, speak } from './voice.ts';
-import type { Spoken } from './voice.ts';
 import { clockText, numberText } from './words.ts';
 
 /** What is said of a day whose record is not whole yet. */
@@ -42,20 +38,6 @@ function tellOf({ wrong, look }: Pick<Checked, 'wrong' | 'look'>): boolean {
   for (const line of look) say(`Look at  ${line}`);
   if (wrong.length > 0) process.exitCode = 1;
   return wrong.length === 0;
-}
-
-async function checked(
-  file: string,
-): Promise<{ script: Script; told: ToldScene; result: Checked }> {
-  const script = readScript(JSON.parse(readFileSync(file, 'utf8')));
-  const told = await readScene(script.day, script.place);
-  if (!told.whole) say(`${script.day} ${CHANGES}`);
-  return { script, told, result: checkScript(script, told.scene, told.names, told.parts) };
-}
-
-function planned(result: Checked, told: ToldScene, spoken: Spoken): VoicePlan {
-  const heard = heardIn(loudness(readSound(spoken.sound)));
-  return voicePlan(result, told.scene, spoken.letters, heard);
 }
 
 const USAGE = `node video/script-cli.ts facts --day YYYY-MM-DD --place michigan
@@ -91,7 +73,9 @@ async function main(): Promise<void> {
     process.exitCode = 1;
     return;
   }
-  const { script, told, result } = await checked(file);
+  const held = await holdScript(file);
+  const { script, told, result } = held;
+  if (!told.whole) say(`${script.day} ${CHANGES}`);
   if (!tellOf(result)) return;
   const folder = dirname(resolve(file));
   if (command === 'check') {
@@ -106,7 +90,7 @@ async function main(): Promise<void> {
   const spoken = await speak(script.text, folder, outside, {
     free: args.free || command === 'keep',
   });
-  const plan = planned(result, told, spoken);
+  const plan = planOf(held, spoken);
   for (const line of plan.lines) say(line);
   const { cut, pairs } = plan;
   say(`the clock: ${pairs.map(([s, m]) => `${s.toFixed(2)} s ${clockText(m)}`).join(', ')}`);

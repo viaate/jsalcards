@@ -1,7 +1,7 @@
 // Zernio's API v2 as far as the tool uses it, in memory: the official SDK talks to it through a
 // `fetch` that never leaves this file. It keeps idempotency keys the way the docs say: 24 hours,
 // the same key with another body refused.
-import Zernio from '@zernio/node';
+import { clientOf } from '../client.mjs';
 
 export const KEY = 'sk_test0000000000000000000000000000';
 const DAY = 86_400_000;
@@ -17,7 +17,10 @@ const account = (platform, more = {}) => ({
   ...more,
 });
 
-export function fakeZernio({ accounts = [account('instagram'), account('tiktok')] } = {}) {
+export function fakeZernio({
+  accounts = [account('instagram'), account('tiktok')],
+  env = { ZERNIO_API_KEY: KEY },
+} = {}) {
   const api = {
     accounts,
     posts: [],
@@ -98,8 +101,11 @@ export function fakeZernio({ accounts = [account('instagram'), account('tiktok')
       return json(200, { valid: true, issues: [], destinations: [] });
     if (method === 'GET' && pathname === '/v2/posts') {
       return page(
-        api.posts.filter((p) =>
-          ['externalId', 'status'].every((f) => !query.has(f) || p[f] === query.get(f)),
+        api.posts.filter(
+          (p) =>
+            ['externalId', 'status'].every((f) => !query.has(f) || p[f] === query.get(f)) &&
+            (!query.has('platform') ||
+              p.platforms.some((leg) => query.get('platform').split(',').includes(leg.platform))),
         ),
       );
     }
@@ -114,8 +120,7 @@ export function fakeZernio({ accounts = [account('instagram'), account('tiktok')
     throw new Error(`The fake has no ${method} ${pathname}`);
   }
 
-  const zernio = new Zernio({
-    apiKey: KEY,
+  const zernio = clientOf(env, {
     v2: { maxRetries: 0 },
     fetch: async (input, init) => {
       const url = new URL(input instanceof Request ? input.url : input);

@@ -1,5 +1,6 @@
 // Posts to Instagram and TikTok through Zernio (API v2). A tool to run by hand: the site never loads it.
-// The key comes from ZERNIO_API_KEY in the .env file at the top of the repository, which git ignores.
+// The key comes from ZERNIO_API_KEY in the .env file at the top of the repository, which git ignores, or
+// from a network that adds it by itself (client.mjs).
 // The runbook for the storm reels is docs/reels.md.
 //
 //   npm run zernio -- check <plan.json>
@@ -9,6 +10,7 @@
 //   npm run zernio -- result <postId>
 //   npm run zernio -- result <closing day> <area>
 //   npm run zernio -- songs <folder>
+//   npm run zernio -- next-songs <closing day> <area> [<area>] [--not <clip>] [--used <clip>,<clip>]
 //
 //   npm run zernio -- accounts
 //   npm run zernio -- connect instagram
@@ -19,16 +21,20 @@
 //
 // "schedule" sends only with --yes. A post made with "draft" goes out only with "publish" and its id.
 import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { extname, resolve } from 'node:path';
-import Zernio from '@zernio/node';
+import { parseArgs } from 'node:util';
 import { placeOf } from '../../web/video/place.ts';
+import { throughProxy } from '../../web/video/proxy.ts';
 import { accountFor, mustBeOurs, ours } from './accounts.mjs';
+import { clientOf, hasKey } from './client.mjs';
 import { inspect } from './file.mjs';
 import { morningAfter, PLATFORMS, readPlan } from './plan.mjs';
 import { slotOf } from './post.mjs';
 import { explain, redact } from './say.mjs';
 import { schedule, upload } from './schedule.mjs';
 import { songs } from './songs.mjs';
+import { songsFor, tiktoks } from './used.mjs';
 import { cancel, list, report, result, resultAt } from './watch.mjs';
 
 const BACK = 'https://snowlightmap.com/';
@@ -42,9 +48,7 @@ function fail(message) {
 
 let client;
 function zernio() {
-  if (!process.env.ZERNIO_API_KEY)
-    fail('ZERNIO_API_KEY is not set. Put it in the .env file at the top of the repository.');
-  client ??= new Zernio();
+  client ??= clientOf(process.env);
   return client;
 }
 
@@ -95,6 +99,31 @@ const commands = {
     return good;
   },
   songs: (folder) => songs(zernio(), path(folder, 'a folder for the lists'), { say }),
+  async 'next-songs'(...words) {
+    const { values, positionals } = parseArgs({
+      args: words,
+      allowPositionals: true,
+      options: {
+        // A song that is not to come now, whatever else.
+        not: { type: 'string' },
+        // The clips that went out, the oldest first, instead of asking Zernio.
+        used: { type: 'string' },
+      },
+    });
+    const [day, ...names] = positionals;
+    if (morningAfter(day) === null || names.length === 0)
+      fail('Give the closing day like 2026-12-15, then the areas.');
+    const areas = names.map((name) => placeOf(name).slug);
+    const held =
+      values.used === undefined
+        ? await tiktoks(zernio().v2)
+        : values.used.split(',').map((clip) => ({ slot: null, dead: false, clip }));
+    const list = JSON.parse(readFileSync(new URL('songs.json', import.meta.url), 'utf8'));
+    // The songs alone, for web/video/reels.ts reads them.
+    say(JSON.stringify(songsFor(list, held, { day, areas, not: values.not })));
+    const silent = held.filter(({ clip }) => clip === null).length;
+    if (silent > 0) console.error(`${silent} TikToks at Zernio name no song: look at them.`);
+  },
 
   async accounts() {
     const { data } = await zernio().v2.accounts.listAccounts();
@@ -153,6 +182,8 @@ const commands = {
   },
 };
 
+// Without a key of its own it goes where the network can add one.
+if (!hasKey(process.env)) throughProxy();
 const [command, ...rest] = process.argv.slice(2);
 try {
   if (!Object.hasOwn(commands, command ?? ''))
