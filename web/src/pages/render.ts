@@ -2,7 +2,7 @@
  * The school pages as HTML (tools/school-pages.ts): pure functions from what the build read to
  * each page's text. Every fact is in the markup, so a reader that runs no script reads the whole
  * page. Each page has its canonical address, a title and a description no other page shares, and
- * one block of schema.org JSON-LD that says only what the page shows.
+ * one block of schema.org JSON-LD (the page and its breadcrumb) that says only what it shows.
  *
  * There is no citation, credit, source or license wording on any page (the owner's ruling of
  * Nov 30): the request to credit the site is in /llms.txt alone (site-files.ts). The 404 page
@@ -252,8 +252,8 @@ function jsonLdScript(data: unknown): string {
 const PUBLISHER = { '@type': 'Organization', name: copy.appName, url: SITE_URL } as const;
 
 /**
- * The page's JSON-LD: a WebPage (a CollectionPage for a list) with its address, the newest as-of
- * time it shows (dateModified, the same as its sitemap lastmod; none when it shows none), its
+ * The page's JSON-LD: a WebPage (a CollectionPage for a list) with its address, when what it says
+ * last changed (dateModified, the same as its sitemap lastmod; none when it cannot tell), its
  * publisher, and what it is about (a school's page: the school). Nothing else: no status or
  * chance, and no license, citation or credit property.
  */
@@ -265,7 +265,6 @@ function pageLd(
   same?: string,
 ): Record<string, unknown> {
   return {
-    '@context': 'https://schema.org',
     '@type': type,
     url: `${SITE}${same ?? path}`,
     ...(modified === null ? {} : { dateModified: isoOf(modified) }),
@@ -280,7 +279,6 @@ function pageLd(
  */
 function crumbsLd(crumbs: readonly Crumb[], here: string): Record<string, unknown> {
   return {
-    '@context': 'https://schema.org',
     '@type': 'BreadcrumbList',
     itemListElement: [
       ...crumbs.map(({ name, path }) => ({ name, item: `${SITE}${path}` })),
@@ -315,8 +313,13 @@ function page(frame: Frame, css: string): string {
     frame.live === undefined
       ? ''
       : `<script src="${escapeHtml(frame.live.script)}" defer></script>`,
-    jsonLdScript(frame.jsonLd),
-    frame.crumbs.length === 0 ? '' : jsonLdScript(crumbsLd(frame.crumbs, frame.here)),
+    jsonLdScript({
+      '@context': 'https://schema.org',
+      '@graph': [
+        frame.jsonLd,
+        ...(frame.crumbs.length === 0 ? [] : [crumbsLd(frame.crumbs, frame.here)]),
+      ],
+    }),
     '</head><body>',
     `<header>${link('/', copy.appName)}</header>`,
     `<nav aria-label="${escapeHtml(pagesCopy.breadcrumb)}"><ol>${crumbs}</ol></nav>`,
@@ -518,8 +521,13 @@ export function schoolPage(school: SchoolEntry, paths: SchoolPaths): string {
     facts.push([pagesCopy.students, escapeHtml(format.number(school.enrollment))]);
   }
   if (school.district !== null) {
-    const { path, name, same } = school.district;
-    facts.push([pagesCopy.district, same === undefined ? link(path, name) : escapeHtml(name)]);
+    const { path, name, same, schools } = school.district;
+    facts.push([
+      pagesCopy.district,
+      same === undefined
+        ? `${link(path, name)}${escapeHtml(`${DOT}${format.schools(schools)}`)}`
+        : escapeHtml(name),
+    ]);
   }
   const body = [
     `<h1>${escapeHtml(school.name)}</h1>`,
@@ -556,9 +564,6 @@ export function schoolPage(school: SchoolEntry, paths: SchoolPaths): string {
       : `<section><h2>${escapeHtml(pagesCopy.nearby)}</h2><ul>${school.nearby
           .map((near) => listItem(near.path, near.name, [near.town, format.miles(near.metres)]))
           .join('')}</ul></section>`,
-    school.district === null || school.district.same !== undefined
-      ? ''
-      : `<p>${link(school.district.path, pagesFormat.allSchools(school.district.schools, school.district.name))}</p>`,
   ].join('');
   return page(
     {

@@ -44,6 +44,8 @@ export interface PagesInputs {
 
 export interface PagesBuilder {
   readonly PAGE_CSS: string;
+  /** A page's markup without what HTML lets it leave out (src/pages/compact.ts). */
+  compact(html: string): string;
   /** Hands each file to `write` as it is made; returns the counts for the build's log. */
   buildPages(inputs: PagesInputs, write: (file: string, text: string) => void): object;
 }
@@ -173,7 +175,9 @@ async function writePages(job: PagesJob): Promise<object> {
   );
   const inputs = job.live === undefined ? read : { ...read, live: job.live };
   const write = pagesWriter(job.outDir);
-  const summary = builder.buildPages(inputs, write);
+  const summary = builder.buildPages(inputs, (file, text) => {
+    write(file, file.endsWith('.html') ? builder.compact(text) : text);
+  });
   write(inputs.css.slice(1), builder.PAGE_CSS);
   return summary;
 }

@@ -17,7 +17,7 @@ import { lookupFormat, pagesFormat } from '../src/copy-pages';
 import { schoolOutlook } from '../src/data/school-day';
 import { parsePredictions } from '../src/data/map-day';
 import { standingOf } from '../src/data/standing';
-import { buildPages, ownName, PAGE_CSS } from '../src/pages/build';
+import { buildPages, compact, ownName, PAGE_CSS } from '../src/pages/build';
 import type { RawInputs } from '../src/pages/build';
 import { pastWinters } from '../src/pages/history';
 import { liveContext, standingFor } from '../src/pages/lines';
@@ -139,7 +139,11 @@ function updatedLines(html: string): string[] {
 function jsonLd(html: string): Record<string, unknown> {
   const match = /<script type="application\/ld\+json">(.*?)<\/script>/u.exec(html);
   if (match === null) throw new Error('no JSON-LD');
-  return JSON.parse(match[1] ?? '') as Record<string, unknown>;
+  const block = JSON.parse(match[1] ?? '') as Record<string, unknown>;
+  expect(block['@context']).toBe('https://schema.org');
+  const [first] = block['@graph'] as readonly Record<string, unknown>[];
+  if (first === undefined) throw new Error('nothing in the JSON-LD');
+  return first;
 }
 
 /** The address of fixture row `row`'s page, found by its id. */
@@ -1286,6 +1290,31 @@ describe('what no page says, and what llms.txt asks (the owner’s ruling of Nov
     ] as const) {
       expect(updatedLines(schoolOf(files, row)), ROWS[row]?.[0]).toEqual(lines);
     }
+  });
+});
+
+describe('the markup as written (src/pages/compact.ts)', () => {
+  it('reads as the same page, tag for tag, and is smaller', () => {
+    const read = (html: string): string =>
+      new DOMParser().parseFromString(html, 'text/html').documentElement.outerHTML;
+    for (const [file, html] of HTML(build())) {
+      const written = compact(html);
+      expect(read(written), file).toBe(read(html));
+      expect(written.length, file).toBeLessThan(html.length);
+    }
+  });
+
+  it('leaves text and scripts as they are', () => {
+    const text =
+      '<p class="kind">a class="b" &lt;/li&gt;</p><script>x = {"href":"/a/"}</script><p>c</p><div>d</div>';
+    expect(compact(text)).toBe(
+      '<p class=kind>a class="b" &lt;/li&gt;</p><script>x = {"href":"/a/"}</script><p>c</p><div>d</div>',
+    );
+    // A paragraph before a tag that does not end it keeps its end.
+    expect(compact('<p>a</p><p>b</p><span>c</span>')).toBe('<p>a<p>b</p><span>c</span>');
+    expect(compact('<a href="/?a=1" title="two words" rel="">x</a>')).toBe(
+      '<a href="/?a=1" title="two words" rel="">x</a>',
+    );
   });
 });
 

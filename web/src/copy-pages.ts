@@ -313,11 +313,6 @@ function privateIn(state: string): string {
   return `Private schools in ${state}`;
 }
 
-/** "All 783 schools in Los Angeles Unified". */
-function allSchools(n: number, district: string): string {
-  return `All ${format.schools(n)} in ${district}`;
-}
-
 /** A page's title: "Hollywood Senior High, Los Angeles, CA: closings and snow day chance | Snowlight". */
 function schoolTitle(name: string, place: string): string {
   return `${name}, ${place}: closings and snow day chance | ${copy.appName}`;
@@ -422,7 +417,6 @@ export const pagesFormat = /* @__PURE__ */ deepFreeze({
   schoolsIn,
   closingsIn,
   privateIn,
-  allSchools,
   schoolTitle,
   districtTitle,
   stateTitle,

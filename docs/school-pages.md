@@ -182,7 +182,7 @@ or the script's exit status. The log line is `ingest-start: preview: dispatched 
   does not apply if you build and publish your site with a custom GitHub Actions workflow"
   ([GitHub Pages limits](https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits),
   read Nov 30), and this site is published by one. The same page: a deployment times out after
-  10 minutes (ours are in progress 33 to 81 s), a published site may be at most 1 GB (642.6 MB, 147,583 files, Dec 1; the pages alone, with counties, towns and breadcrumbs, 709 MB in 170,490 files, Dec 24), and
+  10 minutes (ours are in progress 33 to 81 s), a published site may be at most 1 GB ("The size of the site", below), and
   the bandwidth soft limit is 100 GB a month (a deploy uploads but serves nothing). So the
   shortest interval is the one the trigger already has, about 5 minutes: none is faster without
   a second trigger, and runs could not follow faster than one run's 4.7 minutes anyway.
@@ -203,6 +203,16 @@ or the script's exit status. The log line is `ingest-start: preview: dispatched 
   progress to end (33 to 81 s of each, Nov 30); the live loop keeps its last verdict meanwhile, as
   before. docs/live.md, "When the deployed directory changes", says why none of this can darken
   the live map.
+
+## The size of the site
+
+GitHub Pages takes a site of at most 1 GB. The whole site was 642.6 MB in 147,583 files on Dec 1
+and 797 MB in 166,624 on Dec 24, before counties, towns and breadcrumbs; with them it is about
+821 MB in 171,300, of which the pages, lists and sitemaps are 691 MB. A national storm adds about
+65 MB (a status or two and a reason on every page). So a page is written without what HTML lets it
+leave out, the quotes of plain attribute values and the end tags the next tag implies
+(`src/pages/compact.ts`, 34 MB), its JSON-LD is one block, and it names its district's page once
+under About. The largest part that is not a page is the details shards (57.6 MB).
 
 ## The live refresh
 

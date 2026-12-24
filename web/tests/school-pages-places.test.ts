@@ -910,8 +910,8 @@ describe('what search engines are told', () => {
   it('gives every page but the list of states its breadcrumb, as the page shows it', () => {
     const files = build(TOWN);
     const scripts = (html: string): Record<string, unknown>[] =>
-      [...html.matchAll(/<script type="application\/ld\+json">(.*?)<\/script>/gu)].map(
-        (match) => JSON.parse(match[1] ?? '') as Record<string, unknown>,
+      [...html.matchAll(/<script type="application\/ld\+json">(.*?)<\/script>/gu)].flatMap(
+        (match) => (JSON.parse(match[1] ?? '') as Record<'@graph', []>)['@graph'],
       );
     const crumbs = (address: string): unknown =>
       scripts(pageAt(files, address)).find((data) => data['@type'] === 'BreadcrumbList')
