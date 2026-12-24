@@ -2440,9 +2440,9 @@ above a storm warning day), since the district above keeps 29% whatever the fore
 line where a kind of day has no usual snow (the why's `fc` 8 or 9) now says that there is no usual
 snow to compare with, where it said there were no past forecasts: with `fc` 9 there are some, but
 no amount of snow balances its days. That line shows on one district's advisory days now
-(Missouri's advisory days are on its record, whose why has lines of its own). The admin's trial and
-"Who's winning" sections say that A starts at the new levels since Dec 22, that C is still on the
-old ones, and that earlier days keep the chance shown then.
+(Missouri's advisory days are on its record, whose why has lines of its own). The admin view says
+that Snowlight (its name for A) starts at the new levels since Dec 22, that the test version (C) is
+still on the old ones, and that earlier days keep the chance shown then.
 
 **The A that C reads.** C was fitted on A at the levels before Dec 22, so it still reads that A, the
 whole chain of it on alert days: the start, the usual snow solved at it, the class order, Missouri's

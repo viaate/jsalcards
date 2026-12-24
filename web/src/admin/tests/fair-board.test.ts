@@ -14,6 +14,7 @@ import Competitor from '../Competitor.svelte';
 import { parseScoreboard } from '../competitor';
 import { FAIR_CHOICES, fairOf, fairVerdict, type Fair } from '../fair';
 import { adminLiveFetch } from '../live-read';
+import { oldNames, wordsIn } from './names';
 
 vi.mock('../live-read', () => ({ adminLiveFetch: vi.fn() }));
 
@@ -132,9 +133,9 @@ describe('the fair board on the Competitor tab', () => {
     ).toBe(accountFormat.fairStorms(scores?.closedStorms ?? -1, scores?.closingStorms ?? -1, 3, 8));
     const gaps = cells(section, 'competitor-fair-trial-gaps');
     expect(gaps.map((row) => row.slice(0, 2))).toEqual([
-      ['A · B', copy.few],
-      ['A · C', copy.few],
-      ['B · C', copy.few],
+      ['Snowlight · Competitor', copy.few],
+      ['Snowlight · Snowlight test', copy.few],
+      ['Competitor · Snowlight test', copy.few],
     ]);
     const choices = cells(section, 'competitor-fair-trial-choices');
     expect(choices.map((row) => row[0])).toEqual(FAIR_CHOICES.map((name) => copy.choices[name]));
@@ -145,7 +146,9 @@ describe('the fair board on the Competitor tab', () => {
     );
     const lines = cells(section, 'competitor-fair-winter-scores');
     expect(lines).toHaveLength(6);
-    expect(lines[0]).toHaveLength(3); // no C since launch
+    expect(lines[0]).toHaveLength(3); // the test version has no chances since launch
+    // The whole tab, its fair board and its boards, says the three names and no letter.
+    expect(oldNames(wordsIn(root))).toEqual([]);
     expect(
       section.querySelector('[data-testid="competitor-fair-trial-changed"]')?.textContent,
     ).toContain('None of the 4 days here is from after that');

@@ -542,6 +542,27 @@ only, never to the host, so the issue itself is still made at its moment.
 
 ## The admin view
 
+**The names on the page.** The admin view compares three chances. This page, the data and the code
+call them A, B and C; the admin view never does. There a person reads:
+
+| here and in the data | on the page | in a sentence there |
+|---|---|---|
+| A, `ours` | Snowlight | "the site's usual chance" |
+| B, `theirs` | Competitor | "the competitor" |
+| C, the trial | Snowlight test | "the test version" |
+
+A sentence says "the site's usual chance" for Snowlight, as C can be on the site too, in single
+states, so "the chance the site shows" could be either. The names are constants in
+`web/src/copy-account.ts` with one legend for every tab: "Snowlight: the site's usual chance.
+Competitor: the competitor's formula. Snowlight test: the test version of our chance." The lines the
+pass and the score job write with the letters or codes of their own (`serving_why`, a held state's
+verdict, a parity cause) are put in words by `web/src/admin/trial-words.ts`: "switch.json says A"
+reads "The switch was off", and a line it does not know "A reason this page has no words for", never
+the line itself. A test reads `predict/trial_serve.py` and fails when a line there has no words. The
+tests hold that no letter, trial number, "ours" or "theirs" is left as a name on the page, and that
+on a phone (390 px) no table, tile or button cuts or covers a name: a wide table scrolls sideways,
+and shows each of its names whole before it does.
+
 The Who's winning tab is the live leaderboard ("Who's winning (live)" below), and the How early tab
 how far ahead each chance rose before the live closings ("How early (live)" below). The Competitor
 tab reads `v1/competitor/scoreboard.json` beside the chances on the live root (the admin code loads
@@ -585,53 +606,58 @@ storms, "No clear winner" while the range holds 0), the scores, and the Brier sc
 picking the districts. An older scoreboard shows none. A line in the Who's winning tab, whose rows
 are picked as the boards' are, points to it.
 
-Below the boards, "The trial beside the chance without it" (`CompetitorTrial.svelte`) reads the
-scoreboard's `trial` key and says A, B and C only, under the legend "A: the chance without the test
-step. B: the competitor's formula. C: the trial." (DECISIONS2 3; the older sections keep "Ours" and
-"Competitor"): what the switch state says and since when, the day it is checked through, the kill
-switch, what the newest issue served (`serving`) and why, the job's note when the switch says C and
-the newest issue served A, the parity verdicts (newest first, their counts and causes: "Parity"
-below), the 8 measures for A and C on the rule's rows with the calls at 50%, 90% and 99% and each
-measure's verdict, the rows, closing storms and closed district-days, the Brier gain with its 90%
-ranges over storms and over days, Missouri and the newest 6 closing storms (Brier for A and C), A, B
-and C on the board's own rows, the rule's checklist (each condition met or not, now and what it
-needs) and the switches. A condition with nothing counted yet (a count of 0, or no score, gain or
-measure compared) says "Nothing counted yet", never "Not met". A gain's 90% range needs two storms
-(or two days): with rows scored in one storm alone it says "One storm counted: a range needs two"
-(on one day alone, "One day counted: a range needs two"), as one is counted, not none. The switch's
-A says "The switch’s default until the rule is met over the whole country" while the kill switch is
-not off, some line of the rule is not met (a rule met at its first look, waiting on its second, says
-"The switch says"), and the switch's newest entry is not a switch back to A (a fresh start for a new
-rule, model or winter makes A the default again); otherwise it says "The switch says". A run that
-held (a C file did not read) writes the checked-through day and no numbers: the section then says it
-held, and not "No finished storm day yet.", which it says only of a run that checked a day and
-scored no row. The rule is earned on the whole country's rows. Stage 3's "where" block, between that
-tile and the rule, states where the trial serves state by state and shows the rule's measures on the
-states that would serve, and neither decides the switch: so the label names the whole country, not
-"the rule below". Before its first scored row, the trial once read as losing, with every line "Not
-met" under a big A (Dec 11). When the switch state says C it adds "The rule was met at the switch.
-The switch goes back to the chance without the test step on a new checked-through day where the
-trial’s score over the newest 6 closing storms is worse than the score without the test step, on the
-rule’s rows or on the fair board’s. It also goes back when the rule, the trial or the winter
-changes." That is the revert and the fresh starts of "The rule" and "The fair key" below, and
-nothing else moves the switch back. It says "was met": after a switch the rule's lines are worked
-out again on every run, each row on what its file showed, so a line can read "Not met" while the
-switch says C (the job's own scoring over the rule's reference season, seed 1, served in one state:
-15 of its 65 runs serving C after the switch). Under the rule's checklist, "The second key: the fair
-board" shows its closing storms against the 5 it needs and the low end of the gain's range, or that
-it could not be scored ("The fair key" below); while it holds a switch back a line under the tiles
-says so and since which day. A scoreboard from before stage 2 (no `parity`, no `serving`) or from
-before that key (no `fair_key`) reads as it did, without those parts.
+Below the boards, "The test version beside the site's usual chance" (`CompetitorTrial.svelte`) reads
+the scoreboard's `trial` key, under the same legend: whether the test version is on the public site
+(below), when the switch last changed, the day it is checked through, the kill switch, why the
+newest issue showed the usual chance only, the parity verdicts (newest first, their counts and
+causes: "Parity" below), the 8 measures for A and C on the rule's rows with the calls at 50%, 90%
+and 99% and each measure's verdict, the rows, closing storms and closed district-days, the Brier
+gain with its 90% ranges over storms and over days, Missouri and the newest 6 closing storms (Brier
+for A and C), A, B and C on the board's own rows, the rule's checklist (each condition met or not,
+now and what it needs) and the switches. A condition with nothing counted yet (a count of 0, or no
+score, gain or measure compared) says "Nothing counted yet", never "Not met". A gain's 90% range
+needs two storms (or two days): with rows scored in one storm alone it says "One storm counted: a
+range needs two" (on one day alone, "One day counted: a range needs two"), as one is counted, not
+none. The first tile says whether C is on the public site ("On", "Off" or "Can’t tell"), and says on
+or off only where the switch file and the newest issue agree (`competitor.ts` `testOn`): on where
+`switch.json` says C and the newest issue served C (`serving`), off where it says A and that issue
+served A with its reason. Where they disagree, or one is missing (no switch file that reads, no pass
+record of the newest issue, an older scoreboard), it says "Can’t tell", and a line under the tiles
+says what each of them says ("The switch is on. The newest issue showed the site’s usual chance
+only."). On, its label ends "in the states that pass its checks". "Off" says "The test version on
+the public site, until the rule is met over the whole country" while the kill switch is not off,
+some line of the rule is not met (not so for a rule met at its first look, waiting on its second),
+and the switch's newest entry is not a switch back to A (a fresh start for a new rule, model or
+winter makes A the default again); otherwise the label ends at "site". A run that held (a C file did
+not read) writes the checked-through day and no numbers: the section then says it held, and not "No
+finished storm day yet.", which it says only of a run that checked a day and scored no row. The rule
+is earned on the whole country's rows. Stage 3's "where" block, between that tile and the rule,
+states where the trial serves state by state and shows the rule's measures on the states that would
+serve, and neither decides the switch: so the label names the whole country, not "the rule below".
+Before its first scored row, the trial once read as losing, with every line "Not met" under a big A
+(Dec 11). While `switch.json` says C it adds "The rule was met when the switch went on. The switch
+goes off on a new checked-through day where the test version’s score over the newest 6 closing
+storms is worse than the score of the site’s usual chance, on the rule’s rows or on the fair
+board’s. It also goes off when the rule, the test version or the winter changes." That is the revert
+and the fresh starts of "The rule" and "The fair key" below, and nothing else moves the switch back.
+It says "was met": after a switch the rule's lines are worked out again on every run, each row on
+what its file showed, so a line can read "Not met" while the switch says C (the job's own scoring
+over the rule's reference season, seed 1, served in one state: 15 of its 65 runs serving C after the
+switch). Under the rule's checklist, "The second key: the fair board" shows its closing storms
+against the 5 it needs and the low end of the gain's range, or that it could not be scored ("The
+fair key" below); while it holds a switch back a line under the tiles says so and since which day. A
+scoreboard from before stage 2 (no `parity`, no `serving`) or from before that key (no `fair_key`)
+reads as it did, without those parts.
 
 ## Who's winning (live)
 
-The owner's ask: an admin tab that says which is winning on the live data, never the training
-data, at all times, sortable by time period. It is the admin view's **Who's winning** tab
+The owner's ask: an admin tab that says which is winning on the live data, never the training data,
+at all times, sortable by time period. It is the admin view's **Who's winning** tab
 (`Leaderboard.svelte`, `LeaderboardView.svelte`, `leaderboard.ts`), read from
 `v1/competitor/leaderboard.json`, which `competitor score` writes
-(`pipeline/snowlight/competitor/leaderboard.py`). It says A, B and C only, under the legend "A: the
-chance without the test step. B: the competitor's formula. C: the trial." (A is read through the
-trial's step on every board), and one line says it is live only.
+(`pipeline/snowlight/competitor/leaderboard.py`). It says the page's three names only, under their
+legend ("The names on the page", above; A is read through the trial's step on every board), and one
+line says it is live only.
 
 **Live only.** Finished live school days, those of the live board (its first is Oct 28, 2026; the
 leaderboard takes the board's days as they are, with no date floor of its own), each scored by
@@ -732,7 +758,7 @@ early** tab (`LeadTime.svelte`, `LeadTimeView.svelte`, `leadtime.ts`), read from
 `v1/competitor/leadtime.json`, which `competitor score` writes
 (`pipeline/snowlight/competitor/leadtime.py`) in the same commit as the leaderboard, read through
 the publisher and kept for good (`pairs.KEPT_FOR_GOOD`) as the leaderboard is: aggregates only, on
-the live host, shown in the admin view only. It says A, B and C only, under the leaderboard's
+the live host, shown in the admin view only. It says the page's three names only, under the same
 legend, and it is live only. It counts each chance as it was published, whatever rule made it: it
 assumes no serving rule, so a change to one shows in the days after it.
 
@@ -878,10 +904,11 @@ it after).
 
 ## C, the trial: beside A on the live board
 
-The owner's decision: keep A public, run the trial C beside it this winter, and turn C on by
-itself only once its live record shows it is better on every measure. Labels everywhere: **A** the
-chance without the test step (the public chance while C is not served), **B** the competitor's
-formula, **C** the trial. It is built in two stages, each reviewed and pushed on its own:
+The owner's decision: keep A public, run the trial C beside it this winter, and turn C on by itself
+only once its live record shows it is better on every measure. Labels here, in the data and in the
+code: **A** the chance without the test step (the public chance while C is not served), **B** the
+competitor's formula, **C** the trial; the admin view has names for them ("The names on the page",
+above). It is built in two stages, each reviewed and pushed on its own:
 
 - **Stage 1, the shadow.** The competitor job makes C at every issue, keeps it for good, scores it
   against A (and B) on the same finished live rows, refits it once per finished day, evaluates
@@ -1088,29 +1115,31 @@ where the newest issue's pass would serve C (or serves it, once that issue serve
 at A (`at_a`), and each state's active rows, rows at A, rows at A inside a serving state, the pass's
 verdict, and the alert days, effective count and key of the file's own fit; `served_share`, the
 rule's 8 measures of A and C on the scored rows of the states that would serve with their share of
-the rows and of the schools, on every finished day (final for the rule; the rule itself counts
-only through its checked-through day, so a final day past an open one is in the share first); and
+the rows and of the schools, on every finished day (final for the rule; the rule itself counts only
+through its checked-through day, so a final day past an open one is in the share first); and
 `moved_last6`, the rows of the newest 6 closing storms (the revert's window) split by what each file
 was made under (the switch history at its `generated_at`, as scored above): `under_a`, files made
 with the switch off, scored on `c_job`, which no one saw, with the rows where it is not A
 (`differ`), and `under_c`, files made with it on, scored on what each showed, with the rows whose
-published chance carried the step (`moved`), each with its storms. The admin's trial section shows
-them under "Where the trial would serve", which says "serves" once the newest issue served C. Until
-then the words that change at that point say "would": the title, the count kept on the chance
-without the test step and its column, the column kept inside a state that would serve, a serving
-state's verdict, the measures' heading and the line saying no such state has a scored row yet. The
-measures' heading ends "on every finished day", so its rows and shares are not read as the rule's,
-which stop at the checked-through day (the section's intro says it is scored "up to the
-checked-through day"). The where block's intro states the rule itself ("serves only in a state
-with ..."), a held state's verdict is the pass's own reason either way, and the other headings, the
-share tiles and the revert window's lines say neither. It says "moved" only of the `under_c` rows.
-The switch proves C on the whole country and serves it on a part: with every state live at one key,
-the states that would serve hold 10.8% of the alert days of the districts that can take C at key 0
-and 36.8% at -0.5 (14.9% and 41.6% of A's expected closed days there; the truth critique's looser
-reading, which served more states, gave 18.2% and 44.0%), and Missouri, whose two closing storms the
-rule needs, serves up to a key of -0.15 and is held from -0.10 on (its advisory mean 1.02 over 1;
-scanned in steps of 0.05). The switch proves no single state. After a switch the revert scores what
-was published (above): on every held row C equals A, so the revert's margin comes from the served
+published chance carried the step (`moved`), each with its storms. The admin's section on the test
+version shows them under "Where the newest issue would have shown the test version", which says
+"Where the newest issue showed the test version" once that issue served C. Until then the words that
+change at that point say "would": the title, the count kept on the site's usual chance and its
+column, the column kept inside a state that would have shown it, a serving state's verdict, the
+measures' heading and the line saying no such state has a scored row yet. They are the newest
+record's, so they never say what the site shows now: the first tile does. The measures' heading ends
+"on every finished day", so its rows and shares are not read as the rule's, which stop at the
+checked-through day (the section's intro says it is scored "up to the checked-through day"). The
+where block's intro states the rule itself ("can be shown only in a state with ..."), a held state's
+verdict is the pass's own reason, in words, either way, and the other headings, the share tiles and
+the revert window's lines say neither. It says "moved" only of the `under_c` rows. The switch proves
+C on the whole country and serves it on a part: with every state live at one key, the states that
+would serve hold 10.8% of the alert days of the districts that can take C at key 0 and 36.8% at -0.5
+(14.9% and 41.6% of A's expected closed days there; the truth critique's looser reading, which
+served more states, gave 18.2% and 44.0%), and Missouri, whose two closing storms the rule needs,
+serves up to a key of -0.15 and is held from -0.10 on (its advisory mean 1.02 over 1; scanned in
+steps of 0.05). The switch proves no single state. After a switch the revert scores what was
+published (above): on every held row C equals A, so the revert's margin comes from the served
 states' rows alone, and storms from before the switch in its window still score the whole country's
 `c_job` (the board's `under_a`).
 
@@ -1224,7 +1253,7 @@ in its winter.
 - **When the rule decides and the fair board does not agree**, nothing switches. The rule's two
   looks are done and not asked again: the decision stands, and `switch.json` says since which day
   (`held_back`). It is carried out at the first evaluation where the fair board agrees and the rule
-  still holds. The run's log and the admin's trial section say "the rule is met, the fair board does
+  still holds. The run's log and the admin's section on it say "the rule is met, the fair board does
   not agree yet", with what it has and what it needs, or that the rule was met and is not now.
 - **A decision held back ends where C would have gone back.** If C's Brier rises above A's over the
   rule's newest 6 closing storms meanwhile, the locked rule alone would have reverted and not

@@ -30,6 +30,7 @@ import { mapLocale } from './map/basemap/locale';
 import { howCopy } from './copy-how';
 import { legalLinksCopy } from './copy-legal-links';
 import { waitlistCopy } from './copy-waitlist';
+import { oldNames } from './admin/tests/names';
 
 // The house-style rules and the lint live in scripts/check-copy.mjs, a plain
 // Node module; this is the slice of it the tests use.
@@ -3102,6 +3103,23 @@ describe('account copy (src/copy-account.ts)', () => {
     expect(allProblems(copyLeaves(adminCopy).map(([, text]) => text))).toEqual([]);
   });
 
+  it('says Snowlight, Competitor and the test version’s name in the admin view, never a letter', () => {
+    // The three have the same names in every tab, under one legend.
+    const { trial, fair } = adminCopy.competitor;
+    const { winning, early } = adminCopy;
+    const names = [winning.a, winning.b, winning.c];
+    expect([trial.a, trial.b, trial.c]).toEqual(names);
+    expect([adminCopy.competitor.ours, adminCopy.competitor.theirs]).toEqual(names.slice(0, 2));
+    expect(new Set([trial.legend, fair.legend, winning.legend, early.legend]).size).toBe(1);
+    // A test version can be on the site too: the legend never says Snowlight is what it shows.
+    for (const name of names) expect(trial.legend).toContain(`${name}: `);
+    expect(trial.legend).toContain(`${winning.a}: the site’s usual chance.`);
+    const { competitor } = adminCopy;
+    const texts = copyLeaves({ competitor, winning, early }).map(([, text]) => text);
+    expect(texts.length).toBeGreaterThan(250);
+    expect(oldNames(texts)).toEqual([]);
+  });
+
   it('words what it is given', () => {
     expect(accountCopy.control.signedOut).toBe('Sign up or log in');
     expect(accountFormat.firstName('  Sam   Rivera ')).toBe('Sam');
@@ -3128,12 +3146,24 @@ describe('account copy (src/copy-account.ts)', () => {
       accountFormat.confirmDelete('sam@example.com'),
       accountFormat.action('other'),
       // Who's winning: a chance's letter leads its own words.
-      accountFormat.ahead('B'),
-      accountFormat.lower('C'),
+      accountFormat.ahead(adminCopy.winning.b),
+      accountFormat.lower(adminCopy.winning.c),
+      accountFormat.relative(0.125),
+      accountFormat.relative(-0.03),
+      accountFormat.alertDays(1, 3),
+      accountFormat.effectiveDays(14.2, 20),
+      accountFormat.keyOver(1.24, 1),
+      accountFormat.tooMany('advisory_mean', 1.19, 1, 0.35),
+      accountFormat.tooMany('advisory_p99', 3.4, 3, 0.88),
+      accountFormat.tooMany('advisory_warning_mean', 2.41, 2, 1),
+      accountFormat.allOver(6),
+      accountFormat.switchStale('2026-12-17', 3),
+      accountFormat.parityFaults(1, 10, '2027-01-07'),
+      accountFormat.parityFew(3),
       accountFormat.winsOf8(5),
       // The fair board: what it rests on, and whose days it holds.
       accountFormat.rightOf(69, 107),
-      accountFormat.better('C'),
+      accountFormat.better(adminCopy.winning.c),
       accountFormat.fairStorms(1, 0, 3, 8),
       accountFormat.fairStorms(4, 2, 3, 8),
       accountFormat.fairLeftOut(1, 0),
@@ -3143,8 +3173,8 @@ describe('account copy (src/copy-account.ts)', () => {
       accountFormat.fairChanged('2026-12-22', 1_204, 2_000),
     ];
     expect(allProblems(shown)).toEqual([]);
-    expect(accountFormat.ahead('B')).toBe('B ahead');
-    expect(accountFormat.lower('C')).toBe('Brier score: C lower');
+    expect(accountFormat.ahead(adminCopy.winning.b)).toBe('Competitor ahead');
+    expect(accountFormat.lower(adminCopy.winning.a)).toBe('Brier score: Snowlight lower');
     expect(accountFormat.winsOf8(5)).toBe('Wins 5 of 8 measures');
     // A week and a month of the leaderboard, read from their own dates.
     expect(accountFormat.weekName('2026-12-28', '2027-01-03')).toBe('Dec 28, 2026 to Jan 3, 2027');

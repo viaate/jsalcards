@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { devices, expect, test, type Browser, type Page, type Route } from '@playwright/test';
 import { build, preview, type PreviewServer } from 'vite';
 
+import { oldNames } from '../src/admin/tests/names';
 import { adminCopy } from '../src/copy-account';
 import { format } from '../src/copy-format';
 import { legalCopy } from '../src/copy-legal';
@@ -1421,7 +1422,7 @@ test.describe('the admin view with a directory', () => {
     // Each day's lower score is marked: both days had closings and a gap past a tie.
     await expect(daily.locator('td.best')).toHaveCount(2);
     await expect(page.getByTestId('competitor-zips')).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'Our worst misses' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Snowlight’s worst misses' })).toBeVisible();
     await page.getByLabel('Counted by').selectOption('zip_day');
     await expect(headline.getByText('ZIP code days')).toBeVisible();
     await expect(page.getByTestId('competitor-calibration-title')).toHaveText(
@@ -1436,18 +1437,18 @@ test.describe('the admin view with a directory', () => {
     await page.getByRole('button', { name: copy.backtest, exact: true }).click();
     await expect(page.getByTestId('competitor-counts')).toHaveText(copy.counts.backtest);
     // As in the real archive, the units can disagree: the competitor ahead by ZIP code days,
-    // ours by school-days.
+    // Snowlight by school-days.
     await expect(lead.locator('.label')).toHaveText(
       'Ahead: the competitor scores lower, but the 95% range holds 0',
     );
     await page.getByLabel('Counted by').selectOption('school_day');
     await expect(lead.locator('.value')).toHaveText('Not clear');
     await expect(lead.locator('.label')).toHaveText(
-      'Ahead: ours scores lower, but the 95% range holds 0',
+      'Ahead: Snowlight scores lower, but the 95% range holds 0',
     );
     await expect(page.getByTestId('competitor-archive-rule')).toBeVisible();
     // The archive's board holds aggregate scores only: no ZIP code day of any district.
-    await expect(page.getByRole('heading', { name: 'Our worst misses' })).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: 'Snowlight’s worst misses' })).toHaveCount(0);
     // Each past winter beside what its fit was trained on; the thin one is flagged.
     await page.getByTestId('competitor-split').selectOption('season');
     await expect(page.getByTestId('competitor-folds')).toBeVisible();
@@ -1462,13 +1463,15 @@ test.describe('the admin view with a directory', () => {
   });
 
   /**
-   * The trial key of the admin's scoreboard in four states, as the score run writes them under
+   * The trial key of the admin's scoreboard in five states, as the score run writes them under
    * stage 3 (SYNTHETIC: made-up states, rows and scores, in the pipeline's shapes): `empty` the
    * day after the trial began, no row scored; `before` a month on, the rule not met yet, the
    * trial would serve in Missouri alone; `held` with the rule met and the fair board not agreeing
-   * yet; `after` the switch, serving there alone.
+   * yet; `after` the switch, serving there alone; `unsure` after it too, with a newest issue that
+   * did not serve the trial.
    */
-  function trialKey(when: 'empty' | 'before' | 'held' | 'after'): Record<string, unknown> {
+  type When = 'empty' | 'before' | 'held' | 'after' | 'unsure';
+  function trialKey(when: When): Record<string, unknown> {
     const full = (
       JSON.parse(
         readFileSync(path.join(WEB, 'src/admin/tests/fixtures/competitor-trial.json'), 'utf8'),
@@ -1517,6 +1520,15 @@ test.describe('the admin view with a directory', () => {
         rule: full.rule,
         fair_key: { storms: 3, need_storms: 5, gain: 0.0181, low: -0.0104, agrees: false },
         held_back: '2027-02-08',
+      };
+    }
+    if (when === 'unsure') {
+      const where = trialKey('before').where as Record<string, unknown>;
+      return {
+        ...trialKey('after'),
+        serving: 'A',
+        serving_why: 'parity: only 3 compared issues',
+        where: { ...where, day: '2027-03-19' },
       };
     }
     const mo = { active: 140, at_a: 3, inside: 3, why: 'serves', days: 5, neff: 44.3, key: -0.42 };
@@ -1709,18 +1721,22 @@ test.describe('the admin view with a directory', () => {
     };
   }
 
-  for (const when of ['empty', 'before', 'held', 'after'] as const) {
+  for (const when of ['empty', 'before', 'held', 'after', 'unsure'] as const) {
     const named = {
       empty: 'before a row is scored',
-      before: 'before a switch, where it would serve in one state',
+      before: 'before a switch, where it would be shown in one state',
       held: 'with a switch the fair board holds back',
-      after: 'after a switch, serving in one state',
+      after: 'after a switch, shown in one state',
+      unsure: 'after a switch the newest issue did not follow',
     }[when];
-    test(`the trial section ${named} says only what is true there`, async ({ browser }) => {
-      // A teammate read the trial's first days as C doing badly and A taking the lead: every rule
-      // line said "Not met" with nothing counted, under a big A. With stage 3 the section also
-      // says where the trial would serve, or serves, and the rule's measures on those states sit
-      // between the switch and the rule: the switch's A names the rule over the whole country.
+    test(`the test version’s section ${named} says only what is true there`, async ({
+      browser,
+    }) => {
+      // A teammate read the first days as the test version doing badly: every rule line said "Not
+      // met" with nothing counted, under a big A. With stage 3 the section also says where the
+      // newest issue showed the test version, or would have, and the rule's measures on those
+      // states sit between the switch and the rule: "Off" names the rule over the whole country.
+      // The page says on or off only where the switch and the newest issue agree.
       // With SNOWLIGHT_TRIAL_SHOTS set, the section as shown.
       test.skip(test.info().project.name !== 'desktop', 'one screen is enough for the admin view');
       const board = JSON.parse(
@@ -1740,12 +1756,25 @@ test.describe('the admin view with a directory', () => {
       await expect(section).toBeVisible({ timeout: 20_000 });
       // The section's first tile, as it was before it had a test id of its own.
       const tile = section.locator('.tiles .tile').first();
-      await expect(tile.locator('.value')).toHaveText(when === 'after' ? 'C' : 'A');
-      await expect(tile.locator('.label')).toHaveText(
-        when === 'after' || when === 'held'
-          ? 'The switch says'
-          : 'The switch’s default until the rule is met over the whole country',
-      );
+      const site = 'The test version on the public site';
+      const [value, label] = {
+        empty: ['Off', `${site}, until the rule is met over the whole country`],
+        before: ['Off', `${site}, until the rule is met over the whole country`],
+        held: ['Off', site],
+        after: ['On', `${site}, in the states that pass its checks`],
+        unsure: ['Can’t tell', site],
+      }[when];
+      await expect(tile.locator('.value')).toHaveText(value ?? '');
+      await expect(tile.locator('.label')).toHaveText(label ?? '');
+      const unsure = section.getByTestId('competitor-trial-unsure');
+      if (when === 'unsure') {
+        await expect(unsure).toHaveText(
+          'The switch is on. The newest issue showed the site’s usual chance only.',
+        );
+        await expect(section.getByTestId('competitor-trial-why')).toHaveText(
+          `${copy.servingWhy}: Only 3 compared issues`,
+        );
+      } else await expect(unsure).toHaveCount(0);
       const states = section.getByTestId('competitor-trial-rule').locator('tbody tr td:last-child');
       const title = section.getByTestId('competitor-trial-where-title');
       const where = section.getByTestId('competitor-trial-where');
@@ -1784,6 +1813,10 @@ test.describe('the admin view with a directory', () => {
         await expect(key.nth(0).locator('td')).toHaveText(['3', '5', copy.notMet]);
         await expect(key.nth(1).locator('td').last()).toHaveText(copy.notMet);
         await expect(section.getByTestId('competitor-trial-stage')).toHaveCount(0);
+      } else if (when === 'unsure') {
+        await expect(section.getByTestId('competitor-trial-stage')).toHaveText(copy.ruleMet);
+        await expect(title).toHaveText(copy.where.titleWould);
+        await expect(section).not.toContainText(copy.where.titleServes);
       } else {
         await expect(states).toHaveText(Array<string>(8).fill(copy.met));
         await expect(section.getByTestId('competitor-trial-stage')).toHaveText(copy.ruleMet);
@@ -1810,6 +1843,7 @@ test.describe('the admin view with a directory', () => {
           before: 'before-switch',
           held: 'held-back',
           after: 'after-switch',
+          unsure: 'cannot-tell',
         }[when];
         await section.screenshot({ path: path.join(shots, `admin-trial-${name}.png`) });
       }
@@ -1893,18 +1927,18 @@ test.describe('the admin view with a directory', () => {
     );
     const section = page.getByTestId('winning');
     await expect(page.getByTestId('winning-legend')).toHaveText(
-      'A: the chance without the test step. B: the competitor’s formula. C: the trial.',
+      'Snowlight: the site’s usual chance. Competitor: the competitor’s formula. Snowlight test: the test version of our chance.',
     );
     // In the section's own flow, not pinned where the map's legend goes.
     await expect(page.getByTestId('winning-legend')).toHaveCSS('position', 'static');
     await expect(section).toContainText('Live only');
-    // A, B and C only, in this section.
-    await expect(section).not.toContainText(/\bours\b|\btheirs\b|W2/iu);
     const ab = page.getByTestId('winning-ab');
-    await expect(ab.getByTestId('winning-verdict')).toHaveText('A ahead');
+    await expect(ab.getByTestId('winning-verdict')).toHaveText('Snowlight ahead');
     await expect(ab).toContainText(/Wins \d of 8 measures/u);
-    await expect(page.getByTestId('winning-ac')).toContainText('A · C');
-    await expect(page.getByTestId('winning-abc')).toContainText('A · B · C');
+    await expect(page.getByTestId('winning-ac')).toContainText('Snowlight · Snowlight test');
+    await expect(page.getByTestId('winning-abc')).toContainText(
+      'Snowlight · Competitor · Snowlight test',
+    );
     const breakdown = page.getByTestId('winning-breakdown');
     await expect(breakdown.locator('tbody tr')).toHaveCount(38);
     // Newest first, and every column sorts on a click.
@@ -1922,7 +1956,9 @@ test.describe('the admin view with a directory', () => {
     await page.getByRole('button', { name: 'By day', exact: true }).click();
     await expect(breakdown.locator('tbody tr')).toHaveCount(5);
     await page.getByRole('button', { name: 'Evening before', exact: true }).click();
-    await page.getByRole('button', { name: 'A · B · C', exact: true }).click();
+    await page
+      .getByRole('button', { name: 'Snowlight · Competitor · Snowlight test', exact: true })
+      .click();
     await expect(page.getByTestId('winning-measures').locator('thead th')).toHaveCount(4);
     await page.getByLabel('Counted by').selectOption('district_day');
     await expect(page.getByTestId('winning-measures')).toContainText('District days');
@@ -1974,27 +2010,27 @@ test.describe('the admin view with a directory', () => {
     );
     const section = page.getByTestId('early');
     await expect(page.getByTestId('early-legend')).toHaveText(
-      'A: the chance without the test step. B: the competitor’s formula. C: the trial.',
+      'Snowlight: the site’s usual chance. Competitor: the competitor’s formula. Snowlight test: the test version of our chance.',
     );
     await expect(page.getByTestId('early-legend')).toHaveCSS('position', 'static');
     await expect(section).toContainText('Live only');
     await expect(page.getByTestId('early-when')).toContainText('midnight PT the day before');
-    // A, B and C only, in this section.
-    await expect(section).not.toContainText(/\bours\b|\btheirs\b/iu);
     await expect(page.getByTestId('early-covered')).toContainText(
       '14 school days, Dec 1 to Dec 18, 2026',
     );
-    // A and B by default: B has no number 15 hours ahead or more.
+    // Snowlight and the competitor by default, which has no number 15 hours ahead or more.
     const closings = page.getByTestId('early-closings');
     await expect(page.getByTestId('early-closings-24')).toHaveText(/No number this far ahead/u);
     await expect(page.getByTestId('early-closings-1')).toHaveCount(2);
     await expect(page.getByTestId('early-brier').locator('tbody tr')).toHaveCount(5);
     await expect(page.getByTestId('early-first').locator('tbody tr')).toHaveCount(6);
-    // A alone: a number at every lead.
-    await page.getByRole('button', { name: 'A alone', exact: true }).click();
+    // Snowlight alone: a number at every lead.
+    await page.getByRole('button', { name: 'Snowlight alone', exact: true }).click();
     await expect(closings.locator('tbody tr')).toHaveCount(5);
     await expect(page.getByTestId('early-closings-24')).not.toContainText('No number');
-    await page.getByRole('button', { name: 'A · B · C', exact: true }).click();
+    await page
+      .getByRole('button', { name: 'Snowlight · Competitor · Snowlight test', exact: true })
+      .click();
     await expect(page.getByTestId('early-first').locator('tbody tr')).toHaveCount(9);
     // A stretch of days with no finished live day says so.
     await page.getByRole('button', { name: 'From and to', exact: true }).click();
@@ -2009,6 +2045,191 @@ test.describe('the admin view with a directory', () => {
   test('a lead-time file the live host does not hold reads as not readable', async ({ page }) => {
     await openEarly(page, (route) => route.fulfill({ status: 404, body: '' }));
     await expect(page.getByText('Not readable right now.')).toBeVisible();
+  });
+
+  /** On a phone's page, for each name shown in the admin view: what is wrong with how it fits. */
+  function misfits(names: readonly string[]): string[] {
+    const view = document.querySelector('.admin');
+    if (view === null) return ['no admin view'];
+    const found: string[] = [];
+    const nodes: { node: Text; rects: DOMRect[] }[] = [];
+    const walk = document.createTreeWalker(view, NodeFilter.SHOW_TEXT);
+    while (walk.nextNode() !== null) {
+      const node = walk.currentNode as Text;
+      if (node.data.trim() === '' || node.parentElement?.checkVisibility() !== true) continue;
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      nodes.push({ node, rects: [...range.getClientRects()] });
+    }
+    const inside = (rect: DOMRect, box: { left: number; right: number }): boolean =>
+      rect.left >= box.left - 1 && rect.right <= box.right + 1;
+    const layer = (node: Text): Element | null => node.parentElement?.closest('.body') ?? null;
+    const tables = new Map<HTMLTableElement, Map<string, boolean>>();
+    let seen = 0;
+    for (const { node } of nodes) {
+      for (const name of names) {
+        for (let at = node.data.indexOf(name); at !== -1; at = node.data.indexOf(name, at + 1)) {
+          // "Snowlight" inside "Snowlight test" is the longer name, looked at as itself.
+          if (
+            names.some((longer) => longer.length > name.length && node.data.startsWith(longer, at))
+          )
+            continue;
+          seen += 1;
+          const said = `“${node.data.trim().slice(0, 60)}”: ${name}`;
+          const own: DOMRect[] = [];
+          let from = at;
+          for (const word of name.split(' ')) {
+            const range = document.createRange();
+            range.setStart(node, from);
+            range.setEnd(node, from + word.length);
+            from += word.length + 1;
+            const rects = [...range.getClientRects()].filter((rect) => rect.width > 0);
+            if (rects.length !== 1) found.push(`${said} breaks inside a word`);
+            own.push(...rects);
+          }
+          // Whole in its cell, tile or button, and in every box round it: one that scrolls
+          // sideways must reach it.
+          const holder = node.parentElement
+            ?.closest('th, td, .tile, button')
+            ?.getBoundingClientRect();
+          if (holder !== undefined && !own.every((rect) => inside(rect, holder)))
+            found.push(`${said} leaves its box`);
+          let reached = false;
+          for (let up = node.parentElement; up !== null; up = up.parentElement) {
+            const overflow = getComputedStyle(up).overflowX;
+            if (overflow === 'visible' || reached) continue;
+            const box = up.getBoundingClientRect();
+            const scrolls = overflow === 'auto' || overflow === 'scroll';
+            const left = box.left + up.clientLeft - (scrolls ? up.scrollLeft : 0);
+            const right = left + (scrolls ? up.scrollWidth : up.clientWidth);
+            if (!own.every((rect) => inside(rect, { left, right }))) found.push(`${said} is cut`);
+            // Tables and the tabs scroll sideways by design; the page itself must not.
+            if (scrolls && up.matches('.scroll, [role="tablist"]')) reached = true;
+          }
+          if (!reached && !own.every((rect) => inside(rect, { left: 0, right: innerWidth })))
+            found.push(`${said} leaves the screen`);
+          const table = node.parentElement?.closest('table') ?? null;
+          if (table !== null) {
+            const box = (table.closest('.scroll') ?? table).getBoundingClientRect();
+            const read = tables.get(table) ?? new Map<string, boolean>();
+            read.set(name, read.get(name) === true || own.every((rect) => inside(rect, box)));
+            tables.set(table, read);
+          }
+          for (const other of nodes) {
+            // The page scrolls under its heading and tabs: only text on the same side can meet.
+            if (other.node === node || layer(other.node) !== layer(node)) continue;
+            for (const a of own)
+              for (const b of other.rects)
+                if (
+                  Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 &&
+                  Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 3
+                )
+                  found.push(`${said} meets “${other.node.data.trim().slice(0, 40)}”`);
+          }
+        }
+      }
+    }
+    // A table may scroll sideways, and holds each of its names whole before it does.
+    for (const [table, read] of tables)
+      for (const [name, whole] of read)
+        if (!whole) found.push(`${table.dataset.testid ?? 'a table'} shows no whole ${name}`);
+    if (seen < 10) found.push(`only ${String(seen)} names seen`);
+    return [...new Set(found)];
+  }
+
+  /** Every run of text, label and title in the admin view. */
+  function shownWords(): string[] {
+    const view = document.querySelector('.admin');
+    if (view === null) return [];
+    const texts: string[] = [];
+    const walk = document.createTreeWalker(view, NodeFilter.SHOW_TEXT);
+    while (walk.nextNode() !== null) texts.push((walk.currentNode as Text).data.trim());
+    for (const element of view.querySelectorAll('*'))
+      for (const name of ['aria-label', 'title', 'alt', 'placeholder'])
+        texts.push(element.getAttribute(name) ?? '');
+    return texts.filter((text) => text !== '');
+  }
+
+  test('the three names fit on a phone, whole and apart, and no letter stands for one', async ({
+    browser,
+  }) => {
+    test.skip(test.info().project.name !== 'desktop', 'the admin site is built once, for desktop');
+    test.setTimeout(180_000);
+    const read = (name: string): Record<string, unknown> =>
+      JSON.parse(readFileSync(path.join(WEB, name), 'utf8')) as Record<string, unknown>;
+    const json = (body: unknown) => (route: Route) =>
+      route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
+    const names = [adminCopy.winning.a, adminCopy.winning.b, adminCopy.winning.c];
+    const phone = async (): Promise<{ page: Page; close: () => Promise<void> }> => {
+      const context = await browser.newContext({
+        serviceWorkers: 'block',
+        viewport: { width: 390, height: 844 },
+        deviceScaleFactor: 3,
+        isMobile: true,
+        hasTouch: true,
+      });
+      return { page: await context.newPage(), close: () => context.close() };
+    };
+    const wrong: string[] = [];
+    const look = async (page: Page, where: string): Promise<void> => {
+      for (const found of await page.evaluate(misfits, names)) wrong.push(`${where}: ${found}`);
+      for (const found of oldNames(await page.evaluate(shownWords)))
+        wrong.push(`${where} says: ${found}`);
+    };
+
+    const board = read('e2e/fixtures/competitor-scoreboard.json');
+    const fair = read('src/admin/tests/fixtures/fair-golden.json');
+    for (const when of ['before', 'after', 'unsure'] as const) {
+      const { page, close } = await phone();
+      await openCompetitor(page, new StubApi(), json({ ...board, fair, trial: trialKey(when) }));
+      await expect(page.getByTestId('competitor-trial')).toBeVisible({ timeout: 20_000 });
+      await expect(page.getByTestId('competitor-fair')).toBeVisible();
+      await look(page, `Competitor, ${when}`);
+      if (when === 'before') {
+        const { live, backtest } = adminCopy.competitor;
+        const split = page.getByTestId('competitor-split');
+        for (const set of [live, backtest]) {
+          await page.getByRole('button', { name: set, exact: true }).click();
+          for (const by of await split.locator('option').all()) {
+            await split.selectOption((await by.getAttribute('value')) ?? '');
+            await look(page, `${set}, ${(await by.textContent()) ?? ''}`);
+          }
+        }
+      }
+      await close();
+    }
+
+    const winning = await phone();
+    await openWinning(
+      winning.page,
+      json(read('src/admin/tests/fixtures/leaderboard-golden.json').leaderboard),
+    );
+    await expect(winning.page.getByTestId('winning-ab')).toBeVisible();
+    for (const comparison of [
+      adminCopy.early.comparisons.ab,
+      adminCopy.early.comparisons.ac,
+      adminCopy.early.comparisons.abc,
+    ]) {
+      await winning.page.getByRole('button', { name: comparison, exact: true }).click();
+      for (const bucket of Object.values(adminCopy.winning.buckets)) {
+        await winning.page.getByRole('button', { name: bucket, exact: true }).click();
+        await look(winning.page, `Who’s winning, ${comparison}, ${bucket}`);
+      }
+    }
+    await winning.close();
+
+    const early = await phone();
+    await openEarly(
+      early.page,
+      json(read('src/admin/tests/fixtures/leadtime-golden.json').leadtime),
+    );
+    await expect(early.page.getByTestId('early-closings')).toBeVisible();
+    for (const comparison of Object.values(adminCopy.early.comparisons)) {
+      await early.page.getByRole('button', { name: comparison, exact: true }).click();
+      await look(early.page, `How early, ${comparison}`);
+    }
+    await early.close();
+    expect(wrong).toEqual([]);
   });
 
   test('a scoreboard the live host does not hold reads as not readable', async ({ page }) => {

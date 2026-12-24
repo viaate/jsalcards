@@ -165,7 +165,7 @@ describe('what the tab says each board and score counts', () => {
     expect(copy.counts.live_winter).toContain('winter alert or snow or ice');
     // The past winters score the archive's chance, not the chance served today, whose alert days
     // start from the class levels.
-    expect(copy.counts.backtest).toContain('not the chance we serve today');
+    expect(copy.counts.backtest).toContain('not the site’s usual chance');
     expect(copy.archiveRule).toContain('starts from its class level and then follows the forecast');
     // Whole days are left out (calendar.likely_break), with any closing on them.
     expect(copy.intro).toContain('December 18 to January 3');

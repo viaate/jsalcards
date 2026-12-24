@@ -1,4 +1,5 @@
-// The Competitor tab's trial section (CompetitorTrial.svelte): A, B and C on the trial's rows, the
+// The Competitor tab's section on the test version (CompetitorTrial.svelte): Snowlight, the
+// competitor and the test version on the trial's rows, whether it is on the public site, the
 // rule's checklist and the switch, read from a SYNTHETIC scoreboard made by the pipeline's own
 // trial scorer on made-up rows (no real district, day or outcome).
 import { readFileSync } from 'node:fs';
@@ -12,12 +13,15 @@ import CompetitorTrial from '../CompetitorTrial.svelte';
 import {
   TRIAL_MEASURES,
   better,
+  newestShowed,
   parseScoreboard,
   parityOf,
   stormOf,
+  testOn,
   trialOf,
   type Trial,
 } from '../competitor';
+import { oldNames, wordsIn } from './names';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const TRIAL: unknown = JSON.parse(
@@ -41,6 +45,13 @@ function show(trial: Trial): HTMLElement {
   component = mount(CompetitorTrial, { target, props: { trial } });
   flushSync();
   return target;
+}
+
+/** The section's first tile as read: "Off: The test version on the public site". */
+function tile(target: HTMLElement): string {
+  const found = target.querySelector('.tiles .tile');
+  expect(found?.getAttribute('data-testid')).toBe('competitor-trial-switch');
+  return [...(found?.querySelectorAll('span') ?? [])].map((span) => span.textContent).join(': ');
 }
 
 function trialOfFixture(): Trial {
@@ -92,7 +103,7 @@ describe('the trial on the scoreboard', () => {
     expect(older.querySelector('[data-testid="competitor-trial-held-back"]')).toBeNull();
     const raw = (TRIAL as { trial: Record<string, unknown> }).trial;
     const read = (extra: Record<string, unknown>): Trial => {
-      const found = trialOf({ ...raw, served: 'A', serving: 'A', note: null, ...extra });
+      const found = trialOf({ ...raw, served: 'A', serving: 'A', ...extra });
       if (found === null) throw new Error('unread');
       return found;
     };
@@ -142,9 +153,6 @@ describe('the trial on the scoreboard', () => {
     const trial = trialOfFixture();
     expect(trial.serving).toBe('A');
     expect(trial.servingWhy).toBe('parity: only 3 compared issues');
-    expect(trial.note).toBe(
-      'switch.json says C; the newest issue served A (parity: only 3 compared issues)',
-    );
     expect(trial.parity?.verdicts.map((line) => line.verdict)).toEqual([
       'compared',
       'compared',
@@ -185,12 +193,10 @@ describe('the trial on the scoreboard', () => {
     delete raw.trial.parity;
     delete raw.trial.serving;
     delete raw.trial.serving_why;
-    raw.trial.note = null;
     const trial = parseScoreboard(raw)?.trial;
     expect(trial?.parity).toBeNull();
     expect(trial?.serving).toBeNull();
     expect(trial?.servingWhy).toBeNull();
-    expect(trial?.note).toBeNull();
     expect(trial?.served).toBe('C');
     expect(trial?.rule).toHaveLength(8);
   });
@@ -234,18 +240,22 @@ describe('the trial on the scoreboard', () => {
 });
 
 describe('the trial section', () => {
-  it('labels A, B and C only, with the legend', () => {
+  it('says Snowlight, Competitor and the test version’s name only, with the legend', () => {
     const target = show(trialOfFixture());
     const text = target.textContent;
     const legend = target.querySelector('[data-testid="competitor-trial-legend"]');
     expect(legend?.textContent).toBe(
-      'A: the chance without the test step. B: the competitor’s formula. C: the trial.',
+      'Snowlight: the site’s usual chance. Competitor: the competitor’s formula. Snowlight test: the test version of our chance.',
     );
     // In the section's own flow: index.html pins anything of class "legend" to the map's corner.
     expect(legend?.classList.contains('legend')).toBe(false);
-    expect(text).not.toMatch(/\bOurs\b|\bCompetitor\b/u);
+    expect(oldNames(wordsIn(target))).toEqual([]);
     const heads = [...target.querySelectorAll('[data-testid="competitor-trial-board"] th')];
-    expect(heads.slice(1, 4).map((th) => th.textContent)).toEqual(['A', 'B', 'C']);
+    expect(heads.slice(1, 4).map((th) => th.textContent)).toEqual([
+      'Snowlight',
+      'Competitor',
+      'Snowlight test',
+    ]);
     const measures = target.querySelectorAll('[data-testid="competitor-trial-measures"] tbody tr');
     expect(measures).toHaveLength(8 + 3);
     expect(target.querySelector('[data-testid="competitor-trial-stage"]')?.textContent).toBe(
@@ -257,13 +267,14 @@ describe('the trial section', () => {
     expect(text).toContain(copy.killAuto);
   });
 
-  it('shows what the newest issue served, the job’s note and the parity table', () => {
+  it('can’t tell where the switch is on and the newest issue showed the usual chance, and why', () => {
     const target = show(trialOfFixture());
-    expect(target.querySelector('[data-testid="competitor-trial-serving"]')?.textContent).toBe(
-      `A${copy.serving}`,
+    expect(tile(target)).toBe('Can’t tell: The test version on the public site');
+    expect(target.querySelector('[data-testid="competitor-trial-unsure"]')?.textContent).toBe(
+      'The switch is on. The newest issue showed the site’s usual chance only.',
     );
-    expect(target.querySelector('[data-testid="competitor-trial-note"]')?.textContent).toBe(
-      'switch.json says C; the newest issue served A (parity: only 3 compared issues)',
+    expect(target.querySelector('[data-testid="competitor-trial-why"]')?.textContent.trim()).toBe(
+      'Why the newest issue showed the site’s usual chance only: Only 3 compared issues',
     );
     const rows = target.querySelectorAll('[data-testid="competitor-trial-parity"] tbody tr');
     expect(rows).toHaveLength(5);
@@ -271,6 +282,10 @@ describe('the trial section', () => {
     expect(
       target.querySelector('[data-testid="competitor-trial-parity-counts"]')?.textContent.trim(),
     ).toBe('Compared 3 · Explained 1 · No record 1');
+    // An issue's code and an explained issue's cause, in words.
+    expect(rows[0]?.children[1]?.textContent).toBe('Morning of');
+    expect(rows[1]?.children[1]?.textContent).toBe('Evening before');
+    expect(target.textContent).toContain(`${copy.parity.causes}: ${copy.parity.because.other} 1`);
     expect(target.textContent).toContain(copy.parity.intro);
     expect(target.textContent).not.toMatch(/until the pass path ships/u);
   });
@@ -280,7 +295,7 @@ describe('the trial section', () => {
     if (older === null) throw new Error('unread');
     const target = show(older);
     expect(target.querySelector('[data-testid="competitor-trial-parity"]')).toBeNull();
-    expect(target.querySelector('[data-testid="competitor-trial-serving"]')).toBeNull();
+    expect(tile(target)).toBe('Can’t tell: The test version on the public site');
     const empty = trialOf({ served: 'A', serving: 'A', parity: { verdicts: [] } });
     if (empty === null) throw new Error('unread');
     if (component !== undefined) void unmount(component);
@@ -336,7 +351,7 @@ describe('the trial section', () => {
       return show(found);
     };
     const target = alone(key);
-    expect(target.textContent).toContain('Held this run: a file of the trial did not read.');
+    expect(target.textContent).toContain('Held this run: a file of the test version did not read.');
     expect(target.textContent).not.toContain('No finished storm day yet.');
     expect(target.textContent).not.toContain(copy.notChecked);
     // Held before any day is checked: not checked yet, as it is.
@@ -348,15 +363,15 @@ describe('the trial section', () => {
 
 describe('the trial section after a switch', () => {
   /**
-   * The words under the switch's C. The job's own score_trial, run once a day over the rule's
+   * The words while the switch is on. The job's own score_trial, run once a day over the rule's
    * reference season (tests/competitor/trial_scenarios.py, seed 1, q 0.8, served in one state),
    * switched checked through Feb 3, 2027, then had a line at "Not met" on 15 of its 65 runs
-   * serving C, the first checked through Feb 22 (the trial not ahead on calls at 50% that closed):
+   * serving it, the first checked through Feb 22 (it was not ahead on calls at 50% that closed):
    * the lines are worked out again on every run, each row on what its file showed, and only the
-   * revert, on a new checked-through day, or a fresh start puts the switch back to A.
+   * revert, on a new checked-through day, or a fresh start turns the switch off.
    */
   const RULE_MET =
-    'The rule was met at the switch. The switch goes back to the chance without the test step on a new checked-through day where the trial’s score over the newest 6 closing storms is worse than the score without the test step, on the rule’s rows or on the fair board’s. It also goes back when the rule, the trial or the winter changes.';
+    'The rule was met when the switch went on. The switch goes off on a new checked-through day where the test version’s score over the newest 6 closing storms is worse than the score of the site’s usual chance, on the rule’s rows or on the fair board’s. It also goes off when the rule, the test version or the winter changes.';
   const base = (TRIAL as { trial: Record<string, unknown> }).trial;
   const read = (more: Record<string, unknown>): Trial => {
     const found = trialOf({ ...base, ...more });
@@ -371,9 +386,6 @@ describe('the trial section after a switch', () => {
         : line,
     );
     const target = show(read({ rule: lines, checked_through: '2027-02-22' }));
-    expect(target.querySelector('[data-testid="competitor-trial-switch"]')?.textContent).toBe(
-      `C${copy.switchSays}`,
-    );
     const states = [
       ...target.querySelectorAll('[data-testid="competitor-trial-rule"] tbody tr td:last-child'),
     ].map((cell) => cell.textContent.trim());
@@ -384,7 +396,7 @@ describe('the trial section after a switch', () => {
     expect(target.textContent).not.toMatch(/The rule is met/u);
   });
 
-  it('says the same with every line met, and nothing of it under A', () => {
+  it('says the same with every line met, and nothing of it once the switch is off', () => {
     expect(
       show(read({})).querySelector('[data-testid="competitor-trial-stage"]')?.textContent,
     ).toBe(RULE_MET);
@@ -416,15 +428,121 @@ describe('the trial section after a switch', () => {
     );
     const items = [...target.querySelectorAll('.history li')].map((li) => li.textContent);
     expect(items).toEqual([
-      `${accountFormat.when('2027-07-06T13:00:00Z')} · Started fresh: back to the chance without the test step`,
-      `${accountFormat.when('2027-03-03T13:00:00Z')} · Back to the chance without the test step · Checked through Tue, Mar 2, 2027`,
-      `${accountFormat.when('2027-02-04T13:00:00Z')} · Switched to the trial · Checked through Wed, Feb 3, 2027`,
+      `${accountFormat.when('2027-07-06T13:00:00Z')} · Started fresh, with the switch off`,
+      `${accountFormat.when('2027-03-03T13:00:00Z')} · The switch went off again · Checked through Tue, Mar 2, 2027`,
+      `${accountFormat.when('2027-02-04T13:00:00Z')} · The switch went on · Checked through Wed, Feb 3, 2027`,
     ]);
     for (const item of items) expect(item).not.toMatch(/\S·|·\S/u);
   });
 });
 
-describe('where the trial serves (stage 3)', () => {
+describe('whether the test version is on the public site', () => {
+  const read = (more: Record<string, unknown>): Trial => {
+    const found = trialOf({ history: [], kill_switch: 'auto', ...more });
+    if (found === null) throw new Error('unread');
+    return found;
+  };
+  const OFF = { serving: 'A', serving_why: 'switch.json says A' };
+  const ON = { serving: 'C', serving_why: null };
+  /** As the job writes it with no record of any issue (trial_board.py serving_of). */
+  const NO_RECORD = { serving: 'A', serving_why: null };
+
+  it('says on or off only where the switch file and the newest issue agree', () => {
+    for (const [served, issue, showed, site] of [
+      ['A', OFF, 'usual', 'off'],
+      ['C', ON, 'test', 'on'],
+      ['C', { serving: 'A', serving_why: 'kill switch off' }, 'usual', 'unknown'],
+      ['A', ON, 'test', 'unknown'],
+      // One of them missing: no record of the newest issue, an older scoreboard, no switch file.
+      ['A', NO_RECORD, null, 'unknown'],
+      ['C', NO_RECORD, null, 'unknown'],
+      ['A', {}, null, 'unknown'],
+      ['C', {}, null, 'unknown'],
+      [undefined, OFF, 'usual', 'unknown'],
+      [undefined, ON, 'test', 'unknown'],
+      [undefined, {}, null, 'unknown'],
+    ] as const) {
+      const trial = read({ served, ...issue });
+      const name = JSON.stringify([served, issue]);
+      expect(newestShowed(trial), name).toBe(showed);
+      expect(testOn(trial), name).toBe(site);
+      const target = show(trial);
+      expect(tile(target), name).toBe(
+        `${copy.site[site]}: ${site === 'on' ? copy.site.labelOn : copy.site.label}`,
+      );
+      expect(target.querySelector('[data-testid="competitor-trial-unsure"]') === null, name).toBe(
+        site !== 'unknown',
+      );
+      if (component !== undefined) void unmount(component);
+      component = undefined;
+      document.body.innerHTML = '';
+    }
+  });
+
+  it('reads no newest issue where its verdict is no record, whatever an older one showed', () => {
+    const verdicts = [
+      { day: '2027-03-19', issue: 'morning', verdict: 'none', faults: 0 },
+      { day: '2027-03-19', issue: 'evening', verdict: 'compared', faults: 0 },
+    ];
+    const trial = read({ served: 'C', ...ON, parity: { verdicts } });
+    expect(newestShowed(trial)).toBeNull();
+    expect(testOn(trial)).toBe('unknown');
+    expect(testOn(read({ served: 'C', ...ON, parity: { verdicts: verdicts.slice(1) } }))).toBe(
+      'on',
+    );
+  });
+
+  it('says what each of them says where it can’t tell', () => {
+    const said = (more: Record<string, unknown>): string => {
+      if (component !== undefined) void unmount(component);
+      component = undefined;
+      document.body.innerHTML = '';
+      const target = show(read(more));
+      return ['unsure', 'why']
+        .map(
+          (name) =>
+            target.querySelector(`[data-testid="competitor-trial-${name}"]`)?.textContent.trim() ??
+            '',
+        )
+        .join(' | ');
+    };
+    const why = 'Why the newest issue showed the site’s usual chance only: ';
+    expect(said({ served: 'C', serving: 'A', serving_why: 'no in-season fit' })).toBe(
+      `The switch is on. The newest issue showed the site’s usual chance only. | ${why}No fit from this winter yet`,
+    );
+    expect(said({ served: 'A', ...ON })).toBe(
+      'The switch is off. The newest issue showed the test version. | ',
+    );
+    expect(said({ served: 'A', ...NO_RECORD })).toBe(
+      'The switch is off. There is no record of what the newest issue showed. | ',
+    );
+    expect(said({ switch_error: 'switch.json does not read: left as it is' })).toBe(
+      'The switch file does not read right now. There is no record of what the newest issue showed. | ',
+    );
+    // They agree: nothing to explain but why the newest issue showed the usual chance.
+    expect(said({ served: 'A', ...OFF })).toBe(` | ${why}The switch was off`);
+    expect(said({ served: 'C', ...ON })).toBe(' | ');
+  });
+
+  it('says when the test began until the switch first changes', () => {
+    const since = '2026-12-10T03:00:00Z';
+    const label = (history: readonly unknown[]): string => {
+      if (component !== undefined) void unmount(component);
+      component = undefined;
+      document.body.innerHTML = '';
+      const target = show(read({ served: 'A', ...OFF, since, history }));
+      return target.querySelectorAll('.tiles .tile .label')[1]?.textContent ?? '';
+    };
+    const entry = (action: string): unknown => ({ at: since, action });
+    expect(label([])).toBe('The test began');
+    // A switch held back that ended changed nothing.
+    expect(label([entry('dropped')])).toBe('The test began');
+    expect(label([entry('switch'), entry('revert')])).toBe('The switch last changed');
+    expect(label([entry('new winter: served A')])).toBe('The switch last changed');
+  });
+});
+
+describe('where the test version is shown (stage 3)', () => {
   // SYNTHETIC: the scoreboard's stage-3 keys as the pipeline's board writes them, on made-up
   // states and numbers.
   const HELD = {
@@ -516,7 +634,7 @@ describe('where the trial serves (stage 3)', () => {
     expect(trialOfFixture().servedShare).toBeNull();
   });
 
-  it('shows where the trial would serve before a switch, and serves after one', () => {
+  it('shows where the newest issue would have shown it before a switch, and showed it after one', () => {
     const before = show(withWhere({ where: HELD, served_share: SHARE, moved_last6: BEFORE }));
     expect(
       before.querySelector('[data-testid="competitor-trial-where-title"]')?.textContent.trim(),
@@ -526,33 +644,39 @@ describe('where the trial serves (stage 3)', () => {
     expect(rows[0]?.textContent).toContain(copy.where.would);
     expect(rows[0]?.textContent).toContain('−0.50');
     expect(rows[0]?.textContent).toContain('44.3');
-    expect(rows[1]?.textContent).toContain('2 alert days of 3');
+    // A kept state's line in words, never as the pass writes it.
+    expect(rows[1]?.lastElementChild?.textContent).toBe('2 alert days so far, and it takes 3');
+    expect(rows[2]?.lastElementChild?.textContent).toBe(
+      'Too many closings a winter on advisory days: 1.19, where the most allowed is 1 and the site’s usual chance has 0.35',
+    );
+    expect(oldNames(wordsIn(before))).toEqual([]);
     expect(before.textContent).toContain(copy.where.share);
     // The share counts every finished day, past the rule's checked-through day too: it says so,
     // and the section's intro says the rule's rows stop there, so its rows are not read as the
     // rule's.
     expect(before.textContent).toContain(
-      'The rule’s measures on the states that would serve, on every finished day',
+      'The rule’s measures in the states that would have shown it, on every finished day',
     );
     expect(before.textContent).toContain(
-      'Scored on every finished school day with a winter alert since the trial began, up to the checked-through day, each chance on the same rows.',
+      'Scored on every finished school day with a winter alert since the test began, up to the checked-through day, each chance on the same rows.',
     );
     expect(copy.where.shareServes).toBe(
-      'The rule’s measures on the states that serve, on every finished day',
+      'The rule’s measures in the states that showed it, on every finished day',
     );
     const measures = before.querySelectorAll(
       '[data-testid="competitor-trial-where-measures"] tbody tr',
     );
     expect(measures).toHaveLength(8);
-    // "Held" is the board's own word for a run's evaluation hold: the trial keeps districts.
-    // Before a switch nothing serves: the block's words that change with it say would, and none
-    // says it moved.
+    // "Held" is the board's own word for a run's evaluation hold: the test version's districts are
+    // kept. Before a switch it is shown nowhere: the block's words that change with it say would,
+    // and none says it moved.
     const block = before.querySelector('[data-testid="competitor-trial-where-block"]');
     const words = block?.textContent ?? '';
     expect(words).toContain(copy.where.keptWould);
     expect(words).toContain(copy.where.insideWould);
     expect(words).not.toMatch(/\bmoved\b/i);
-    expect(words).not.toContain('serving state');
+    expect(words).not.toContain(copy.where.serves);
+    expect(words).not.toContain(copy.where.inside);
     expect(words).not.toContain(copy.where.kept);
     expect(before.querySelector('[data-testid="competitor-trial-moved"]')).toBeNull();
     expect(
@@ -567,6 +691,7 @@ describe('where the trial serves (stage 3)', () => {
     const first = after.querySelector('[data-testid="competitor-trial-where"] tbody tr');
     expect(first?.textContent).toContain(copy.where.serves);
     expect(first?.textContent).not.toContain(copy.where.would);
+    expect(oldNames(wordsIn(after))).toEqual([]);
     const head = [...after.querySelectorAll('[data-testid="competitor-trial-where"] thead th')];
     expect(head.map((th) => th.textContent)).toContain(copy.where.kept);
     expect(head.map((th) => th.textContent)).toContain(copy.where.inside);
@@ -591,15 +716,15 @@ describe('where the trial serves (stage 3)', () => {
     return target.querySelector('[data-testid="competitor-trial-no-share"]')?.textContent.trim();
   };
 
-  it('says no state that would serve has a scored row yet, before a switch', () => {
+  it('says no state that would have shown it has a scored row yet, before a switch', () => {
     for (const share of [NO_ROWS, NO_STATE]) {
       const line = noShare(withWhere({ where: HELD, served_share: share }));
       expect(line).toBe(copy.where.noShareWould);
-      expect(line).not.toMatch(/\bserves\b/);
+      expect(line).not.toMatch(/\bshowed\b/u);
     }
   });
 
-  it('says no state that serves has a scored row yet, after one', () => {
+  it('says no state that showed it has a scored row yet, after one', () => {
     for (const share of [NO_ROWS, NO_STATE]) {
       const line = noShare(withWhere({ where: { ...HELD, served: 'C' }, served_share: share }));
       expect(line).toBe(copy.where.noShareServes);

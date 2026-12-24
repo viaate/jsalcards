@@ -83,10 +83,10 @@
   }
 
   function names(comparison: Comparison): string {
-    return MODELS[comparison].map((name) => letter(name)).join(' · ');
+    return MODELS[comparison].map((name) => nameOf(name)).join(' · ');
   }
 
-  function letter(name: Model): string {
+  function nameOf(name: Model): string {
     return name === 'A' ? copy.a : name === 'B' ? copy.b : copy.c;
   }
 
@@ -107,14 +107,14 @@
 
   function briers(scored: Scored): string {
     return scored.models
-      .map((name) => `${letter(name)} ${accountFormat.score(scored.values[name]?.brier ?? 0)}`)
+      .map((name) => `${nameOf(name)} ${accountFormat.score(scored.values[name]?.brier ?? 0)}`)
       .join(' · ');
   }
 
   function leader(scored: Scored): string {
     if (scored.leader === 'none') return copy.noClosings;
     if (scored.leader === 'even') return copy.even;
-    return letter(scored.leader);
+    return nameOf(scored.leader);
   }
 
   function periodName(key: string): string {
@@ -153,7 +153,7 @@
 
 <section class="winning" data-testid="winning">
   <h4 class="title">{copy.title}</h4>
-  <p class="letters" data-testid="winning-legend">{copy.legend}</p>
+  <p class="naming" data-testid="winning-legend">{copy.legend}</p>
   <p class="muted intro">{copy.intro}</p>
   <p class="muted intro" data-testid="winning-fair">{copy.fair}</p>
 
@@ -222,9 +222,9 @@
           {:else}
             {@const name = scored.leader}
             <span class="value" data-testid="winning-verdict"
-              >{tooClose(head.range) ? copy.close : accountFormat.ahead(letter(name))}</span
+              >{tooClose(head.range) ? copy.close : accountFormat.ahead(nameOf(name))}</span
             >
-            <span class="label">{accountFormat.lower(letter(name))}</span>
+            <span class="label">{accountFormat.lower(nameOf(name))}</span>
             <span class="label">{accountFormat.winsOf8(leaderWins(scored) ?? 0)}</span>
             <span class="label">{copy.gap}: {accountFormat.score(scored.gap ?? 0)}</span>
             <span class="label" data-testid="winning-range"
@@ -242,7 +242,7 @@
     </div>
 
     <div class="controls">
-      <div class="segments" role="group" aria-label={copy.shown}>
+      <div class="segments wrap" role="group" aria-label={copy.shown}>
         {#each COMPARISONS as name (name)}
           <button
             type="button"
@@ -268,7 +268,7 @@
           <thead>
             <tr>
               <th>{copy.measure}</th>
-              {#each models as name (name)}<th>{letter(name)}</th>{/each}
+              {#each models as name (name)}<th>{nameOf(name)}</th>{/each}
             </tr>
           </thead>
           <tbody>
@@ -386,7 +386,7 @@
                     class="sort"
                     onclick={() => {
                       sortBy(BRIER_KEY[name]);
-                    }}>{letter(name)}</button
+                    }}>{nameOf(name)}</button
                   >
                 </th>
               {/each}
@@ -424,7 +424,7 @@
   }
 
   /* Not "legend": the map's own fixed legend (index.html) takes that class everywhere. */
-  .letters {
+  .naming {
     margin: 0 0 6px;
     font-size: 13px;
     font-weight: 600;
@@ -500,6 +500,11 @@
   .breakdown th,
   .breakdown td {
     white-space: nowrap;
+  }
+
+  /* Its heads may break, so each chance's name stands whole before the table is scrolled. */
+  .breakdown thead th {
+    white-space: normal;
   }
 
   .sort {

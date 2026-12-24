@@ -277,6 +277,18 @@
     overflow-x: auto;
   }
 
+  /* A phone holds the names of the chances side by side before a table is scrolled. */
+  @media (max-width: 480px) {
+    .admin :global(.scroll table) {
+      font-size: 12px;
+    }
+
+    .admin :global(.scroll th),
+    .admin :global(.scroll td) {
+      padding-right: 6px;
+    }
+  }
+
   .admin :global(.muted) {
     color: var(--text-2);
   }

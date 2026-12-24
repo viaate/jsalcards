@@ -1,9 +1,9 @@
-// The trial section before the trial has a scored row (CompetitorTrial.svelte). A teammate read
-// its first days as "C is doing badly and A is taking the lead": every rule line said "Not met"
-// though nothing was counted (a count of 0, or nothing measured), and a big "A" stood under "The
-// switch says". A line with nothing counted now says so, and the switch's A says it is the default
-// until the rule is met over the whole country (stage 3 serves the trial on a part of it, and shows
-// the rule's measures on that part between the tile and the rule). SYNTHETIC trial keys in the
+// The test version's section before it has a scored row (CompetitorTrial.svelte). A teammate read
+// its first days as the test version doing badly: every rule line said "Not met" though nothing
+// was counted (a count of 0, or nothing measured), and a big "A" stood under "The switch says". A
+// line with nothing counted says so, and "Off" says it is the default until the rule is met over
+// the whole country (stage 3 serves the test version on a part of it, and shows the rule's
+// measures on that part between the tile and the rule). SYNTHETIC trial keys in the
 // scoreboard's shape: no district, day or outcome.
 import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -17,6 +17,7 @@ import {
   type Trial,
   type TrialRuleLine,
 } from '../competitor';
+import { oldNames, wordsIn } from './names';
 
 const copy = adminCopy.competitor.trial;
 /** The words, as the section shows them. */
@@ -24,7 +25,10 @@ const NOTHING_YET = 'Nothing counted yet';
 /** A gain's range over storms or days, with the scored rows all of one: a range needs two. */
 const ONE_STORM = 'One storm counted: a range needs two';
 const ONE_DAY = 'One day counted: a range needs two';
-const DEFAULT_A = 'The switch’s default until the rule is met over the whole country';
+const DEFAULT_OFF =
+  'The test version on the public site, until the rule is met over the whole country';
+const SITE = 'The test version on the public site';
+const SITE_ON = 'The test version on the public site, in the states that pass its checks';
 
 /** The rule's 8 lines as the score run writes them with no scored row: counts of 0, nothing else. */
 const EMPTY_RULE = [
@@ -57,6 +61,7 @@ function emptyKey(extra: Record<string, unknown> = {}): Record<string, unknown> 
     rule: EMPTY_RULE,
     served: 'A',
     serving: 'A',
+    serving_why: 'switch.json says A',
     kill_switch: 'auto',
     history: [],
     note: null,
@@ -108,7 +113,7 @@ function switchTile(target: HTMLElement): [string, string] {
   ];
 }
 
-describe('the trial section before a row is scored', () => {
+describe('the test version’s section before a row is scored', () => {
   it('says nothing is counted yet on every rule line, never "Not met"', () => {
     const target = show(read(emptyKey()));
     expect(target.textContent).toContain(copy.none);
@@ -121,7 +126,7 @@ describe('the trial section before a row is scored', () => {
       [copy.rules.measures, '', '', NOTHING_YET],
       [copy.rules.gain_storms, '', '', NOTHING_YET],
       [copy.rules.gain_days, '', '', NOTHING_YET],
-      // No "A  · C ": no score yet on either side.
+      // No names with no scores beside them: nothing is scored yet on either side.
       [copy.rules.missouri, '', '', NOTHING_YET],
       [copy.rules.last6, '', '', NOTHING_YET],
     ]);
@@ -129,42 +134,39 @@ describe('the trial section before a row is scored', () => {
     expect(target.textContent).not.toContain(copy.noBlock);
   });
 
-  it('says the switch’s A is the default until the rule is met', () => {
+  it('says off is the default until the rule is met', () => {
     const target = show(read(emptyKey()));
-    expect(switchTile(target)).toEqual(['A', DEFAULT_A]);
-    // Labels A, B and C only, with the legend; the competitor is never named.
+    expect(switchTile(target)).toEqual(['Off', DEFAULT_OFF]);
+    // The three names, with the legend, and no letter of the data.
     expect(target.textContent).toContain(
-      'A: the chance without the test step. B: the competitor’s formula. C: the trial.',
+      'Snowlight: the site’s usual chance. Competitor: the competitor’s formula. Snowlight test: the test version of our chance.',
     );
-    expect(target.textContent).not.toMatch(/\bOurs\b|\bCompetitor\b/u);
+    expect(oldNames(wordsIn(target))).toEqual([]);
   });
 
-  it('says only what the switch says where A is not the default: kill switch off, a revert, C', () => {
-    // The kill switch off serves A whatever the rule says.
-    expect(switchTile(show(read(emptyKey({ kill_switch: 'off' }))))).toEqual([
-      'A',
-      copy.switchSays,
-    ]);
-    // Switched back this winter: A until the winter ends, whatever the rule says.
+  it('says only on or off where off is not the default: kill switch off, a revert, the switch on', () => {
+    // The kill switch keeps the test version off whatever the rule says.
+    expect(switchTile(show(read(emptyKey({ kill_switch: 'off' }))))).toEqual(['Off', SITE]);
+    // Switched back this winter: off until the winter ends, whatever the rule says.
     const reverted = emptyKey({
       history: [
         { at: '2027-02-01T12:00:00Z', action: 'switch', through: '2027-01-30' },
         { at: '2027-02-20T12:00:00Z', action: 'revert', through: '2027-02-19' },
       ],
     });
-    expect(switchTile(show(read(reverted)))).toEqual(['A', copy.switchSays]);
-    // After a fresh start, A is the default again.
+    expect(switchTile(show(read(reverted)))).toEqual(['Off', SITE]);
+    // After a fresh start, off is the default again.
     const fresh = emptyKey({
       history: [{ at: '2027-02-20T12:00:00Z', action: 'rule changed: served A', through: null }],
     });
-    expect(switchTile(show(read(fresh)))).toEqual(['A', DEFAULT_A]);
-    const served = emptyKey({ served: 'C' });
-    expect(switchTile(show(read(served)))).toEqual(['C', copy.switchSays]);
-    // The rule met at one look, the switch waiting on the second: A, but not "until it is met".
+    expect(switchTile(show(read(fresh)))).toEqual(['Off', DEFAULT_OFF]);
+    const served = emptyKey({ served: 'C', serving: 'C', serving_why: null });
+    expect(switchTile(show(read(served)))).toEqual(['On', SITE_ON]);
+    // The rule met at one look, the switch waiting on the second: off, but not "until it is met".
     const pending = emptyKey({
       rule: EMPTY_RULE.map((line) => ({ ...line, met: true })),
     });
-    expect(switchTile(show(read(pending)))).toEqual(['A', copy.switchSays]);
+    expect(switchTile(show(read(pending)))).toEqual(['Off', SITE]);
   });
 
   it('says "Not met" once a line counts something, and nothing counted on the rest', () => {
@@ -235,7 +237,7 @@ describe('a gain’s range with the scored rows all of one storm or one day', ()
   });
 });
 
-describe('the trial section on stage 3’s scoreboard', () => {
+describe('the test version’s section on stage 3’s scoreboard', () => {
   // The where block of the newest pass's dry plan the day after the trial began: no row is
   // labeled yet, so there is no in-season fit, and every state is kept with nothing to show of it.
   const WHERE_EMPTY = {
@@ -270,7 +272,7 @@ describe('the trial section on stage 3’s scoreboard', () => {
 
   it('names the rule over the whole country, as the measures below the tile are of a part', () => {
     const target = show(read(emptyKey({ where: WHERE_EMPTY, served_share: NO_SHARE })));
-    expect(switchTile(target)).toEqual(['A', DEFAULT_A]);
+    expect(switchTile(target)).toEqual(['Off', DEFAULT_OFF]);
     expect(switchTile(target)[1]).not.toMatch(/\bbelow\b/u);
     // Between the tile and the rule: the where block, with the rule's measures on the states
     // that would serve (display only), so "the rule below" could be read as those.
@@ -292,7 +294,7 @@ describe('the trial section on stage 3’s scoreboard', () => {
     expect(target.textContent).not.toContain(copy.where.serves);
   });
 
-  it('says only what the switch says once it serves the trial in one state', () => {
+  it('says on, in the states that pass, once the newest issue showed it in one state', () => {
     // A week after the switch: the rule met on every line, Missouri serving, two states kept.
     const one = {
       day: '2027-02-11',
@@ -338,6 +340,7 @@ describe('the trial section on stage 3’s scoreboard', () => {
         emptyKey({
           served: 'C',
           serving: 'C',
+          serving_why: null,
           since: '2027-02-04T13:00:00Z',
           checked_through: '2027-02-10',
           rows: 1200,
@@ -354,14 +357,15 @@ describe('the trial section on stage 3’s scoreboard', () => {
         }),
       ),
     );
-    expect(switchTile(target)).toEqual(['C', copy.switchSays]);
+    expect(switchTile(target)).toEqual(['On', SITE_ON]);
+    expect(oldNames(wordsIn(target))).toEqual([]);
     expect(
       target.querySelector('[data-testid="competitor-trial-where-title"]')?.textContent.trim(),
     ).toBe(copy.where.titleServes);
     const first = target.querySelector('[data-testid="competitor-trial-where"] tbody tr');
     expect(first?.querySelector('th')?.textContent).toBe('MO');
     expect(first?.textContent).toContain(copy.where.serves);
-    expect(target.textContent).not.toContain(DEFAULT_A);
+    expect(target.textContent).not.toContain(DEFAULT_OFF);
     expect(target.textContent).not.toContain(copy.where.would);
     expect(ruleRows(target).map((row) => row[3])).toEqual(Array<string>(8).fill(copy.met));
   });

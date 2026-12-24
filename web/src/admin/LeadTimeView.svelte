@@ -50,7 +50,7 @@
     preset = next;
   }
 
-  function letter(name: Model): string {
+  function nameOf(name: Model): string {
     return name === 'A' ? days.a : name === 'B' ? days.b : days.c;
   }
 
@@ -87,7 +87,7 @@
 
 <section class="early" data-testid="early">
   <h4 class="title">{copy.title}</h4>
-  <p class="letters" data-testid="early-legend">{copy.legend}</p>
+  <p class="naming" data-testid="early-legend">{copy.legend}</p>
   <p class="muted intro">{copy.intro}</p>
   <p class="muted intro" data-testid="early-when">{copy.whenA}</p>
   <p class="muted intro">{copy.whenBC}</p>
@@ -128,7 +128,7 @@
     </p>
 
     <div class="controls">
-      <div class="segments" role="group" aria-label={copy.rows}>
+      <div class="segments wrap" role="group" aria-label={copy.rows}>
         {#each COMPARISONS as name (name)}
           <button
             type="button"
@@ -174,7 +174,7 @@
                       >{copy.leads[at]}<span class="muted small">{spanOf(held)}</span></th
                     >
                   {/if}
-                  <td>{letter(name)}</td>
+                  <td>{nameOf(name)}</td>
                   <td>{share(n?.median)}</td>
                   {#each THRESHOLDS as t (t)}<td>{share(n?.closed_at[String(t)])}</td>{/each}
                   <td>{count(n?.closed)}</td>
@@ -214,7 +214,7 @@
                       >{copy.leads[at]}<span class="muted small">{spanOf(held)}</span></th
                     >
                   {/if}
-                  <td>{letter(name)}</td>
+                  <td>{nameOf(name)}</td>
                   {#each THRESHOLDS as t (t)}<td>{share(n?.open_at[String(t)])}</td>{/each}
                   <td>{count(n?.open)}</td>
                 </tr>
@@ -231,7 +231,7 @@
         <thead>
           <tr>
             <th>{copy.ahead}</th>
-            {#each models as name (name)}<th>{letter(name)}</th>{/each}
+            {#each models as name (name)}<th>{nameOf(name)}</th>{/each}
             <th>{copy.closings}</th>
             <th>{copy.openDays}</th>
             <th>{copy.days}</th>
@@ -282,7 +282,7 @@
                   {#if i === 0}
                     <th scope="row" rowspan={models.length}>{copy.atLeast[t]}</th>
                   {/if}
-                  <td>{letter(name)}</td>
+                  <td>{nameOf(name)}</td>
                   <td>{hoursOf(r?.median_hours)}</td>
                   <td>{count(r?.never)}</td>
                   <td>{count(summary.first.rows)}</td>
@@ -305,7 +305,7 @@
   }
 
   /* Not "legend": the map's own fixed legend (index.html) takes that class everywhere. */
-  .letters {
+  .naming {
     margin: 0 0 6px;
     font-size: 13px;
     font-weight: 600;
@@ -364,6 +364,11 @@
   td,
   .nowrap {
     white-space: nowrap;
+  }
+
+  /* Its heads may break, so each chance's name stands whole before a table is scrolled. */
+  thead th {
+    white-space: normal;
   }
 
   h4 {

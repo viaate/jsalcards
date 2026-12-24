@@ -126,8 +126,8 @@ describe('the competitor scoreboard', () => {
     expect(scores).toBeDefined();
     if (scores === undefined) return;
     expect(relativeGap(scores)).toBeLessThan(0);
-    expect(accountFormat.relative(relativeGap(scores))).toMatch(/^Ours \d+\.\d% higher$/u);
-    expect(accountFormat.relative(0.25)).toBe('Ours 25.0% lower');
+    expect(accountFormat.relative(relativeGap(scores))).toMatch(/^Snowlight \d+\.\d% higher$/u);
+    expect(accountFormat.relative(0.25)).toBe('Snowlight 25.0% lower');
     expect(accountFormat.relative(0.0001)).toBe('Even');
     expect(accountFormat.score(0.061234)).toBe('0.0612');
     expect(accountFormat.signedScore(-0.0123)).toBe('−0.0123');

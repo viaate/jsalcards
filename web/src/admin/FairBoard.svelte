@@ -29,22 +29,22 @@
     [copy.calls50, (side) => accountFormat.rightOf(side.right50, side.made50)],
   ];
 
-  const letters = adminCopy.competitor.trial;
+  const names = adminCopy.competitor.trial;
 
-  function letter(name: FairModel): string {
-    return name === 'A' ? letters.a : name === 'B' ? letters.b : letters.c;
+  function nameOf(name: FairModel): string {
+    return name === 'A' ? names.a : name === 'B' ? names.b : names.c;
   }
 
   function verdict(gap: FairGap, scores: FairScores): string {
     const found = fairVerdict(gap, scores, fair);
     if (found === 'few') return copy.few;
-    return found === 'unclear' ? copy.unclear : accountFormat.better(letter(found));
+    return found === 'unclear' ? copy.unclear : accountFormat.better(nameOf(found));
   }
 </script>
 
 <section class="fair" data-testid="competitor-fair">
   <h4>{copy.title}</h4>
-  <p class="letters">{copy.legend}</p>
+  <p class="naming">{copy.legend}</p>
   <p class="muted intro">{copy.trust}</p>
   <p class="muted intro">{copy.why}</p>
   {#each FAIR_SETS as set (set)}
@@ -74,7 +74,7 @@
             <tbody>
               {#each scores.gaps as gap (`${gap.of}${gap.less}`)}
                 <tr>
-                  <th scope="row">{letter(gap.of)} · {letter(gap.less)}</th>
+                  <th scope="row">{nameOf(gap.of)} · {nameOf(gap.less)}</th>
                   <td>{verdict(gap, scores)}</td>
                   <td>{accountFormat.signedScore(gap.brier)}</td>
                   <td
@@ -92,7 +92,7 @@
             <thead>
               <tr>
                 <th>{copy.measure}</th>
-                {#each FAIR_MODELS[set] as name (name)}<th>{letter(name)}</th>{/each}
+                {#each FAIR_MODELS[set] as name (name)}<th>{nameOf(name)}</th>{/each}
               </tr>
             </thead>
             <tbody>
@@ -115,7 +115,7 @@
                 <th>{copy.choice}</th>
                 <th>{scoreNames.rows}</th>
                 <th>{scoreNames.closedShare}</th>
-                {#each FAIR_MODELS[set] as name (name)}<th>{letter(name)}, {scoreNames.brier}</th
+                {#each FAIR_MODELS[set] as name (name)}<th>{nameOf(name)}, {scoreNames.brier}</th
                   >{/each}
               </tr>
             </thead>
@@ -157,7 +157,7 @@
     margin: 0 0 24px;
   }
 
-  .letters,
+  .naming,
   .note {
     margin: 0 0 6px;
     font-size: 13px;

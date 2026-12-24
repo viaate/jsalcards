@@ -37,6 +37,7 @@ import {
   type Unit,
   type Values,
 } from '../leaderboard';
+import { oldNames, wordsIn } from './names';
 import { fullWinter } from './winter';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -360,14 +361,20 @@ describe('the section', () => {
     expect(target.querySelector('[data-testid="winning-legend"]')?.textContent).toBe(copy.legend);
     expect(target.textContent).toContain(copy.intro);
     const head = target.querySelector('[data-testid="winning-ab"]');
-    expect(head?.textContent).toContain('A · B');
-    expect(head?.querySelector('[data-testid="winning-verdict"]')?.textContent).toBe('A ahead');
+    expect(head?.textContent).toContain('Snowlight · Competitor');
+    expect(head?.querySelector('[data-testid="winning-verdict"]')?.textContent).toBe(
+      'Snowlight ahead',
+    );
     expect(head?.textContent).toContain('Wins ');
     expect(head?.textContent).toContain(copy.rangeAbove);
-    expect(target.querySelector('[data-testid="winning-ac"]')?.textContent).toContain('A · C');
-    expect(target.querySelector('[data-testid="winning-abc"]')?.textContent).toContain('A · B · C');
-    // The section says A, B and C only.
-    expect(target.textContent).not.toMatch(/\b(?:ours|theirs|W2)\b/iu);
+    expect(target.querySelector('[data-testid="winning-ac"]')?.textContent).toContain(
+      'Snowlight · Snowlight test',
+    );
+    expect(target.querySelector('[data-testid="winning-abc"]')?.textContent).toContain(
+      'Snowlight · Competitor · Snowlight test',
+    );
+    // The section says the three names only, never the data's letters.
+    expect(oldNames(wordsIn(target))).toEqual([]);
   });
 
   it('marks the better value of each measure and counts the rows', () => {
@@ -375,11 +382,12 @@ describe('the section', () => {
     const table = target.querySelector('[data-testid="winning-measures"]');
     expect(table?.querySelectorAll('tbody tr').length).toBe(8 + 1 + 3 + 4);
     expect(table?.querySelectorAll('thead th').length).toBe(3);
-    // A's Brier score is the lower on every live row of A and B: its cell is marked.
+    // Snowlight's Brier score is the lower on every live row it shares with the competitor: its
+    // cell is marked.
     const brier = [...(table?.querySelectorAll('tbody tr') ?? [])][1];
     expect(brier?.children[1]?.classList.contains('best')).toBe(true);
     expect(brier?.querySelectorAll('td.best').length).toBe(1);
-    button(target, 'A · B · C').click();
+    button(target, 'Snowlight · Competitor · Snowlight test').click();
     flushSync();
     expect(table?.isConnected).toBe(true);
     expect(target.querySelectorAll('[data-testid="winning-measures"] thead th').length).toBe(4);
@@ -444,15 +452,16 @@ describe('the section', () => {
     button(target, copy.buckets.week).click();
     flushSync();
     expect(cells(target, 0)).toContain('Dec 14 to Dec 20, 2026');
-    // Sorted by C's Brier score, then back to A and B, which have no C: newest first again.
-    button(target, 'A · B · C').click();
+    // Sorted by the test version's Brier score, then back to the two without it: newest first
+    // again.
+    button(target, 'Snowlight · Competitor · Snowlight test').click();
     flushSync();
     button(target, copy.c).click();
     flushSync();
     expect(header(copy.c)?.getAttribute('aria-sort')).toBe('descending');
     const briers = cells(target, 3).map(Number);
     expect(briers).toEqual([...briers].sort((x, y) => y - x));
-    button(target, 'A · B').click();
+    button(target, 'Snowlight · Competitor').click();
     flushSync();
     expect(header(copy.bucketNames.week)?.getAttribute('aria-sort')).toBe('descending');
     expect(cells(target, 0)[0]).toBe('Dec 14 to Dec 20, 2026');

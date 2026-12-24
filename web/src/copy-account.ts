@@ -117,6 +117,18 @@ export const accountCopy = /* @__PURE__ */ deepFreeze({
   },
 });
 
+/**
+ * The three chances the admin view compares, by the only names a person reads there (their data
+ * keeps the keys A, B and C): Snowlight, our chance as the site serves it by default; the
+ * competitor; and the test version, our chance with the test step. The test version can be on the
+ * site too, in single states, so a sentence calls Snowlight “the site’s usual chance”, never “the
+ * chance the site shows”. In a sentence the other two are “the competitor” and “the test version”.
+ */
+const SNOWLIGHT = 'Snowlight';
+const COMPETITOR = 'Competitor';
+const TEST = 'Snowlight test';
+const NAMES = `${SNOWLIGHT}: the site’s usual chance. ${COMPETITOR}: the competitor’s formula. ${TEST}: the test version of our chance.`;
+
 export const adminCopy = /* @__PURE__ */ deepFreeze({
   title: 'Admin',
   back: 'Back to the map',
@@ -296,7 +308,7 @@ export const adminCopy = /* @__PURE__ */ deepFreeze({
   },
   competitor: {
     intro:
-      'Our chance beside our competitor’s formula, scored on the same school days against what the districts did. A lower score is better. Days many districts take off as planned are left out of both boards since launch, with any closing on them: December 18 to January 3, the Monday to Wednesday of the November holiday week, and six one-day holidays a year from October to April.',
+      'Snowlight, the site’s usual chance, beside the competitor’s formula, scored on the same school days against what the districts did. A lower score is better. Days many districts take off as planned are left out of both boards since launch, with any closing on them: December 18 to January 3, the Monday to Wednesday of the November holiday week, and six one-day holidays a year from October to April.',
     live: 'Since launch, every closing',
     live_winter: 'Since launch, winter weather',
     backtest: 'Past winters, the archive’s chance',
@@ -307,18 +319,18 @@ export const adminCopy = /* @__PURE__ */ deepFreeze({
         'Winter weather: a closing or delay counts only on a day with a winter alert or snow or ice in the forecast, beside every day that stayed open. This is what a weather forecast can call.',
       live: 'Every closing: a closing or delay counts on any school day the boards score, also with no winter weather in the forecast. A closing listed for another reason, such as a flood or a power cut, counts neither way, but most lists give no reason, so some closings here follow a flood, a storm or fog, which no weather forecast can see.',
       backtest:
-        'Past winters: the archive’s own chance, not the chance we serve today, on the storm mornings the archive read.',
+        'Past winters: the archive’s own chance, not the site’s usual chance, on the storm mornings the archive read.',
     },
     ahead: 'Ahead',
-    ours: 'Ours',
-    theirs: 'Competitor',
+    ours: SNOWLIGHT,
+    theirs: COMPETITOR,
     even: 'Even',
     unclear: 'Not clear',
-    unclearOurs: 'Ahead: ours scores lower, but the 95% range holds 0',
+    unclearOurs: 'Ahead: Snowlight scores lower, but the 95% range holds 0',
     unclearTheirs: 'Ahead: the competitor scores lower, but the 95% range holds 0',
-    gap: 'Brier gap, ours less theirs',
+    gap: 'Brier gap, Snowlight less the competitor',
     range: '95% range over days',
-    relative: 'Ours against theirs',
+    relative: 'Snowlight against the competitor',
     scores: 'Scores',
     unit: 'Counted by',
     units: {
@@ -380,10 +392,10 @@ export const adminCopy = /* @__PURE__ */ deepFreeze({
     noClosings: 'No closings',
     thin: 'Thin fit',
     folds:
-      'Each past winter is scored by a fit on the winters before it only. A thin fit had fewer than 1,000 labeled district days to learn from, so its scores say more about that than about our chances.',
+      'Each past winter is scored by a fit on the winters before it only. A thin fit had fewer than 1,000 labeled district days to learn from, so its scores say more about that than about Snowlight.',
     trained: 'Fit on',
     archiveRule:
-      'Far more closed on those mornings than in a usual winter. A closing that names no reason counts where either side saw winter weather that day, as on the winter board. Our side here is the walk-forward chain alone: on an alert day it gives the archive’s own closing rate for that kind of day, while the chance we serve starts from its class level and then follows the forecast. Only the boards since launch score the chance we serve.',
+      'Far more closed on those mornings than in a usual winter. A closing that names no reason counts where either side saw winter weather that day, as on the winter board. Snowlight here is the walk-forward chain alone: on an alert day it gives the archive’s own closing rate for that kind of day, while the site’s usual chance starts from its class level and then follows the forecast. Only the boards since launch score that chance.',
     chance: 'Chance',
     bands: 'The competitor’s bands',
     band: 'Number shown',
@@ -401,8 +413,8 @@ export const adminCopy = /* @__PURE__ */ deepFreeze({
     zips: 'ZIP codes',
     zipsAhead: 'ZIP codes where each side is ahead',
     theirsMost: 'Where the competitor gains most',
-    gains: 'Its biggest wins, ZIP code days',
-    worstOurs: 'Our worst misses',
+    gains: 'The competitor’s biggest wins, ZIP code days',
+    worstOurs: 'Snowlight’s worst misses',
     worstTheirs: 'The competitor’s worst misses',
     zip: 'ZIP code',
     state: 'State',
@@ -416,14 +428,14 @@ export const adminCopy = /* @__PURE__ */ deepFreeze({
     /** The fair board (FairBoard.svelte), above the boards it is read against. */
     fair: {
       title: 'Who is better: the fair board',
-      legend: 'A: the chance without the test step. B: the competitor’s formula. C: the trial.',
+      legend: NAMES,
       trust:
         'For who is better, trust this board. The boards below count right, and so does the live leaderboard, but the days they count were picked by how they ended.',
       why: 'The boards below take every closing and delay a list shows, but an open day only for a district the map has shown on two days or more. So nearly every closing is in, most quiet days are out, and a side that says higher chances looks better there. This board picks the districts before each day: those on a station’s list in past winters, or shown on the map on an earlier day in the six weeks or so before. From Jan 4, 2027, a list that carries the district must also have been read that morning. Then a closing, a delay and a quiet day all count alike.',
       sets: {
-        trial: 'Every chance on the same rows: the districts with a trial chance',
+        trial: 'All three on the same rows: the districts the test version has a chance for',
         winter:
-          'More days, without the trial: the districts with a winter alert or snow or ice in the forecast',
+          'More days, without the test version: the districts with a winter alert or snow or ice in the forecast',
       },
       compared: 'Compared',
       verdict: 'Better',
@@ -444,18 +456,17 @@ export const adminCopy = /* @__PURE__ */ deepFreeze({
       },
       limits:
         'A district picked here that no list showed counts as open. If some of them closed with no list saying so, every side looks too high here, and most of all the side with the highest chances.',
-      rule: 'This board moves no chance by itself. The trial’s rule was locked before it and still reads days picked the old way. So since Dec 23, 2026, a switch to the trial needs this board to agree too, and the trial goes back when this board shows it behind.',
+      rule: 'This board moves no chance by itself. The rule that turns the test version on was locked before it and still reads days picked the old way. So since Dec 23, 2026, the test version goes on only when this board agrees too, and it goes off again when this board shows it behind.',
     },
     trial: {
-      title: 'The trial beside the chance without it',
-      legend: 'A: the chance without the test step. B: the competitor’s formula. C: the trial.',
-      a: 'A',
-      b: 'B',
-      c: 'C',
+      title: 'The test version beside the site’s usual chance',
+      legend: NAMES,
+      a: SNOWLIGHT,
+      b: COMPETITOR,
+      c: TEST,
       // The rule and the board's rows stop at the checked-through day; the where block's measures
       // say they count every finished day, past it too (where.share).
-      intro:
-        'Scored on every finished school day with a winter alert since the trial began, up to the checked-through day, each chance on the same rows. This section moves no chance. The trial is served only when switch.json says so and every check on the pass holds. A: since Dec 22, 2026, a winter advisory day starts at 25%, from 10%, and a storm warning day at 57%, from 45%. C: still on the old starts, as it was fitted on them. Earlier days keep the chance we showed then.',
+      intro: `Scored on every finished school day with a winter alert since the test began, up to the checked-through day, each chance on the same rows. This section moves no chance. The test version goes on the public site only when its switch is on and every check holds, and only in the states that pass. ${SNOWLIGHT}: since Dec 22, 2026, a winter advisory day starts at 25%, from 10%, and a storm warning day at 57%, from 45%. ${TEST}: still on the old starts, as it was fitted on them. Earlier days keep the chance we showed then.`,
       ruleRows: 'Every active district with an outcome',
       boardRows: 'The board’s own rows',
       measure: 'Measure',
@@ -470,7 +481,7 @@ export const adminCopy = /* @__PURE__ */ deepFreeze({
         brier: 'Brier score',
         ece: 'Calibration error',
         prec50: 'Calls at 50% that closed',
-        fa_at_a_recall: 'False alarms at the recall without the test step',
+        fa_at_a_recall: 'False alarms when catching as many closings as Snowlight',
         prec90: 'Calls at 90% or more that closed',
         prec99: 'Calls at 99% or more that closed',
         log_loss: 'Log loss',
@@ -478,7 +489,7 @@ export const adminCopy = /* @__PURE__ */ deepFreeze({
       calls50: 'Calls at 50%, schools',
       calls90: 'Calls at 90% or more, schools',
       calls99: 'Calls at 99% or more, schools',
-      gain: 'Brier gain, the score without the test step less the trial’s',
+      gain: 'Brier gain, Snowlight’s score less the test version’s',
       stormRange: '90% range over storms',
       dayRange: '90% range over days',
       missouri: 'Missouri',
@@ -493,11 +504,11 @@ export const adminCopy = /* @__PURE__ */ deepFreeze({
         closing_storms: 'Closing storms',
         closed_district_days: 'Closed district days',
         mo_closing_storms: 'Missouri closing storms',
-        measures: 'The trial ahead on all 8 measures',
+        measures: 'The test version ahead on all 8 measures',
         gain_storms: 'Brier gain over storms: the 90% range above 0',
         gain_days: 'Brier gain over days: the 90% range above 0',
-        missouri: 'Missouri: the trial’s score no worse',
-        last6: 'The newest 6 closing storms: the trial’s score no worse',
+        missouri: 'Missouri: the test version’s score no worse',
+        last6: 'The newest 6 closing storms: the test version’s score no worse',
       },
       met: 'Met',
       notMet: 'Not met',
@@ -511,30 +522,51 @@ export const adminCopy = /* @__PURE__ */ deepFreeze({
       now: 'Now',
       blocks: 'Not ahead on',
       noBlock: 'None',
-      switchSays: 'The switch says',
       /**
-       * Under the switch's A while the rule decides, is not met and the switch's newest entry is
-       * not a switch back to A: A is where every trial starts, so it names no side as ahead. The
-       * rule is earned over the whole country's rows (stage 3 serves the trial on a part of it):
-       * the where block between this tile and the rule states where it serves state by state and
-       * shows the rule's measures on the states that would serve, and neither decides the switch,
-       * so the label names the rule's whole country, not a place below.
+       * Whether the test version is on the public site, said only where the switch file and the
+       * newest issue agree (competitor.ts testOn). It is on in the states that pass alone.
        */
-      switchDefault: 'The switch’s default until the rule is met over the whole country',
-      since: 'Since',
+      site: {
+        on: 'On',
+        off: 'Off',
+        unknown: 'Can’t tell',
+        label: 'The test version on the public site',
+        labelOn: 'The test version on the public site, in the states that pass its checks',
+        /**
+         * Under "Off" while the rule decides, is not met and the switch's newest entry is not a
+         * switch back: off is where every test starts, so it names no side as ahead. The rule is
+         * earned over the whole country's rows (stage 3 serves the test version on a part of it):
+         * the where block between this tile and the rule states where it goes state by state and
+         * shows the rule's measures on those states, and neither decides the switch, so the label
+         * names the rule's whole country, not a place below.
+         */
+        labelDefault:
+          'The test version on the public site, until the rule is met over the whole country',
+      },
+      /** Why the page can't tell: what the switch file says, then what the newest issue showed. */
+      unsure: {
+        switchOn: 'The switch is on.',
+        switchOff: 'The switch is off.',
+        switchUnread: 'The switch file does not read right now.',
+        showedTest: 'The newest issue showed the test version.',
+        showedUsual: 'The newest issue showed the site’s usual chance only.',
+        noRecord: 'There is no record of what the newest issue showed.',
+      },
+      /** What the switch's `since` is: its last change, or the test's start before any. */
+      since: { changed: 'The switch last changed', began: 'The test began' },
       /**
-       * Under the switch's C. The rule was met at the switch, and its lines are worked out again
-       * on every run (each row on what its file showed), so a line can read "Not met" while C
-       * stands. The switch goes back to A only by the job's revert, on a new checked-through day,
-       * or by a fresh start (trial_switch.advance).
+       * While the switch is on. The rule was met at the switch, and its lines are worked out again
+       * on every run (each row on what its file showed), so a line can read "Not met" while it is
+       * on. The switch goes off only by the job's revert, on a new checked-through day, or by a
+       * fresh start (trial_switch.advance).
        */
       ruleMet:
-        'The rule was met at the switch. The switch goes back to the chance without the test step on a new checked-through day where the trial’s score over the newest 6 closing storms is worse than the score without the test step, on the rule’s rows or on the fair board’s. It also goes back when the rule, the trial or the winter changes.',
+        'The rule was met when the switch went on. The switch goes off on a new checked-through day where the test version’s score over the newest 6 closing storms is worse than the score of the site’s usual chance, on the rule’s rows or on the fair board’s. It also goes off when the rule, the test version or the winter changes.',
       /** The second key: the fair board's word on a switch the rule decides (trial_switch.py). */
       key: {
         title: 'The second key: the fair board',
         intro:
-          'Since Dec 23, 2026, a switch to the trial also needs the fair board to show it ahead, on the days after Dec 22, when the chance without the test step last changed. It can only hold the trial back.',
+          'Since Dec 23, 2026, the switch goes on only when the fair board shows the test version ahead too, on the days after Dec 22, when the site’s usual chance last changed. This key can only hold the test version back.',
         storms: 'Closing storms on the fair board',
         gain: 'Brier gain over the fair board’s storms: the 90% range above 0',
         unscored: 'The fair board could not be scored this run, so it does not agree.',
@@ -543,13 +575,45 @@ export const adminCopy = /* @__PURE__ */ deepFreeze({
           'The rule was met and is not now, and the fair board had not agreed. Nothing switches.',
         since: 'Held back since',
       },
-      serving: 'The newest issue served',
-      servingWhy: 'Why not the trial',
-      noRecord: 'No record',
+      servingWhy: 'Why the newest issue showed the site’s usual chance only',
+      /** Why a pass, or one state in it, kept the usual chance (trial-words.ts reads the lines). */
+      reasons: {
+        switchOff: 'The switch was off',
+        noSwitch: 'There was no switch file',
+        otherRule: 'The switch file was of another rule',
+        otherVersion: 'The switch file was of another test version',
+        otherWinter: 'The switch file was of another winter',
+        neverChecked: 'The switch file named no checked day',
+        switchUnread: 'The switch file did not read',
+        killed: 'The kill switch kept the test version off',
+        notPublishing: 'Publishing was not on',
+        stepFailed: 'A step of the test version failed in that run',
+        notLoaded: 'The test version did not load',
+        fitsUnread: 'The file of this winter’s fits did not read',
+        noFit: 'No fit from this winter yet',
+        noStateDays: 'The fit counted no alert days by state',
+        late: 'The forecast the test version reads was not ready in time',
+        noForecast: 'The forecast the test version reads was missing',
+        otherDistricts: 'The list of districts had just changed',
+        checkFailed: 'The check of which states pass failed',
+        noState: 'No state had enough alert days and districts yet',
+        nonePass: 'No state with enough alert days passed its checks',
+        together: 'Taken together, the states that pass would have too many closings a winter',
+        tooBig: 'The file with the test version was too big',
+        notBuilt: 'The file with the test version was not built',
+        noCount: 'The fit counted no effective district days',
+        noDays: 'No district’s usual count of alert days is known',
+        notChecked: 'Not checked in that run',
+        notJudged: 'It could not be checked, as numbers were missing',
+        usualFails: 'It could not be checked, as the site’s usual chance failed its own check',
+        usualOff: 'It could not be checked, as the site’s usual chance was not at its usual levels',
+        noDistrict: 'No district here can take the test version',
+        other: 'A reason this page has no words for',
+      },
       parity: {
-        title: 'Parity: the pass’s trial chances against the job’s',
+        title: 'Parity: the test version made twice',
         intro:
-          'The job makes the trial’s chances again from each pass record’s own inputs, with no tolerance. The trial is served only while the newest 10 compared issues number at least 4, all in the last 10 school days, with no fault.',
+          'The score job makes the test version’s chances again from what each pass wrote down, and every one must be the same. The test version goes on the public site only while at least 4 issues of the last 10 school days are compared, and the newest 10 of those have no fault.',
         day: 'Day',
         issue: 'Issue',
         verdict: 'Verdict',
@@ -564,70 +628,81 @@ export const adminCopy = /* @__PURE__ */ deepFreeze({
           not_ready: 'Not ready',
           none: 'No record',
         },
+        /** What the score job says explains an issue it did not compare. */
+        because: {
+          version: 'Another test version',
+          otherFile: 'The record was of another file',
+          notMade: 'The pass made no test version for that file',
+          unread: 'The record did not read',
+          forecast: 'The forecast could not be read again',
+          other: 'Another reason',
+        },
       },
       history: 'Switches',
       noHistory: 'No switch yet.',
       actions: {
-        switch: 'Switched to the trial',
-        revert: 'Back to the chance without the test step',
-        dropped: 'A switch held back is off for this winter',
+        switch: 'The switch went on',
+        revert: 'The switch went off again',
+        dropped: 'A switch held back is dropped for this winter',
+        fresh: 'Started fresh, with the switch off',
+        other: 'Another change of the switch',
       },
-      fresh: 'Started fresh: back to the chance without the test step',
       checked: 'Checked through',
       notChecked: 'Not checked yet.',
-      held: 'Held this run: a file of the trial did not read.',
+      held: 'Held this run: a file of the test version did not read.',
       gaveUp: 'Days given up',
       killSwitch: 'Kill switch',
       killAuto: 'Auto: the rule decides',
-      killOff: 'Off: the chance without the test step only',
-      failed: 'The trial’s numbers do not read right now.',
+      killOff: 'Off: the site’s usual chance only',
+      failed: 'The test version’s numbers do not read right now.',
       none: 'No finished storm day yet.',
       where: {
-        titleWould: 'Where the trial would serve, by the newest issue',
-        titleServes: 'Where the trial serves, by the newest issue',
+        titleWould: 'Where the newest issue would have shown the test version',
+        titleServes: 'Where the newest issue showed the test version',
         intro:
-          'The trial serves only in a state with enough alert days and districts behind its key, a key no higher than the bound, and its own check passing. Every other district keeps the chance without the test step.',
+          'The test version can be shown only in a state with enough alert days and districts behind its key, a key no higher than the bound, and its own check passing. Every other district keeps the site’s usual chance.',
         state: 'State',
         active: 'Active districts',
-        kept: 'Kept on the chance without the test step',
-        keptWould: 'Would be kept on the chance without the test step',
-        inside: 'Kept inside a serving state',
-        insideWould: 'Kept inside a state that would serve',
+        kept: 'Kept on the site’s usual chance',
+        keptWould: 'Would be kept on the site’s usual chance',
+        inside: 'Kept there inside a state that showed the test version',
+        insideWould: 'Kept there inside a state that would have shown the test version',
         days: 'Alert days',
         neff: 'Effective district days',
         key: 'Key',
         why: 'Why',
-        would: 'Would serve',
-        serves: 'Serves',
+        would: 'Would have shown it',
+        serves: 'Showed it',
         // Every finished day, past the checked-through day where the intro's rule stops too.
-        share: 'The rule’s measures on the states that would serve, on every finished day',
-        shareServes: 'The rule’s measures on the states that serve, on every finished day',
+        share: 'The rule’s measures in the states that would have shown it, on every finished day',
+        shareServes: 'The rule’s measures in the states that showed it, on every finished day',
         rows: 'Their rows',
         rowShare: 'Their share of the rows',
         schoolShare: 'Their share of the schools',
-        noShareWould: 'No scored row yet in a state that would serve.',
-        noShareServes: 'No scored row yet in a state that serves.',
-        moved: 'Rows of the newest 6 closing storms made with the switch on that the trial moved',
+        noShareWould: 'No scored row yet in a state that would have shown the test version.',
+        noShareServes: 'No scored row yet in a state that showed the test version.',
+        moved:
+          'Rows of the newest 6 closing storms made with the switch on that the test version moved',
         movedStorms: 'Storms with a moved row',
         differ:
-          'Rows of the newest 6 closing storms made with the switch off where the trial’s chance is not the chance without the test step',
+          'Rows of the newest 6 closing storms made with the switch off where the test version is not the site’s usual chance',
         differStorms: 'Storms with such a row',
       },
     },
   },
   winning: {
     title: 'Who’s winning (live)',
-    legend: 'A: the chance without the test step. B: the competitor’s formula. C: the trial.',
+    legend: NAMES,
     intro:
-      'Live only: every finished school day since live scoring began, each chance scored on the same rows against what the districts did, by the board’s own truth. Never the past winters or any training rows. It updates on every score run. A: since Dec 22, 2026, a winter advisory day starts at 25%, from 10%, and a storm warning day at 57%, from 45%. Earlier days keep the chance we showed then.',
+      'Live only: every finished school day since live scoring began, each chance scored on the same rows against what the districts did, by the board’s own truth. Never the past winters or any training rows. It updates on every score run. Snowlight: since Dec 22, 2026, a winter advisory day starts at 25%, from 10%, and a storm warning day at 57%, from 45%. Earlier days keep the chance we showed then.',
     fair: 'These rows take nearly every closing and few of the quiet days, so a side that says higher chances looks better here. For who is better, read the fair board, at the top of the tab beside this one.',
-    a: 'A',
-    b: 'B',
-    c: 'C',
+    a: SNOWLIGHT,
+    b: COMPETITOR,
+    c: TEST,
     comparisons: {
       ab: 'On the live board’s rows',
-      ac: 'On the trial’s rows, since the trial began',
-      abc: 'On the live board’s rows that have a trial chance',
+      ac: 'On the test version’s rows, since the test began',
+      abc: 'On the live board’s rows the test version has a chance for',
     },
     period: 'Days',
     presets: {
@@ -697,27 +772,26 @@ export const adminCopy = /* @__PURE__ */ deepFreeze({
   /** How early (live): how far ahead each chance rose before a closing (docs/competitor.md). */
   early: {
     title: 'How early (live)',
-    legend: 'A: the chance without the test step. B: the competitor’s formula. C: the trial.',
+    legend: NAMES,
     intro:
       'Live only: every finished school day since live scoring began. Each district counts once a day: closed (no school) or open (open or delayed), by the board’s own truth. Each chance as it stood at set times before 7 AM on the district’s own clock.',
     whenA:
-      'A: every pass we published, since Oct 20, 2026. Our file takes on a day a few minutes after midnight PT the day before, about 28 hours ahead of 7 AM in ET and just under 31 in PT, so no district has a number 31 hours ahead, except in PT on the Monday after the clocks go back.',
-    whenBC:
-      'B · C: made twice a school day only, at 10 PM ET and 6 AM ET (11 PM ET and 7 AM ET on daylight time), so neither has a number 15 hours ahead or more. 10 hours ahead, only CT, MT and PT have one, and on daylight time only MT and PT. C: since the trial began.',
+      'Snowlight: every pass we published, since Oct 20, 2026. Our file takes on a day a few minutes after midnight PT the day before, about 28 hours ahead of 7 AM in ET and just under 31 in PT, so no district has a number 31 hours ahead, except in PT on the Monday after the clocks go back.',
+    whenBC: `${COMPETITOR} · ${TEST}: made twice a school day only, at 10 PM ET and 6 AM ET (11 PM ET and 7 AM ET on daylight time), so neither has a number 15 hours ahead or more. 10 hours ahead, only CT, MT and PT have one, and on daylight time only MT and PT. ${TEST}: since the test began.`,
     board:
       'Who’s winning can hold days this tab does not: it keeps days it counted under an earlier truth, which the board’s current truth gives no rows.',
     rows: 'Rows',
     comparisons: {
-      a: 'A alone',
-      ab: 'A · B',
-      ac: 'A · C',
-      abc: 'A · B · C',
+      a: `${SNOWLIGHT} alone`,
+      ab: `${SNOWLIGHT} · ${COMPETITOR}`,
+      ac: `${SNOWLIGHT} · ${TEST}`,
+      abc: `${SNOWLIGHT} · ${COMPETITOR} · ${TEST}`,
     },
     comparisonsWhy: {
-      a: 'A alone: every district-day it has a number for at that time.',
-      ab: 'A · B: the district-days both have a number for at that time.',
-      ac: 'A · C: the district-days both have a number for at that time.',
-      abc: 'A · B · C: the district-days all three have a number for at that time.',
+      a: `${SNOWLIGHT} alone: every district-day it has a number for at that time.`,
+      ab: `${SNOWLIGHT} · ${COMPETITOR}: the district-days both have a number for at that time.`,
+      ac: `${SNOWLIGHT} · ${TEST}: the district-days both have a number for at that time.`,
+      abc: `${SNOWLIGHT} · ${COMPETITOR} · ${TEST}: the district-days all three have a number for at that time.`,
     },
     leads: {
       '31': '31 h, 12 AM the day before',
@@ -728,12 +802,11 @@ export const adminCopy = /* @__PURE__ */ deepFreeze({
     },
     closingsTitle: 'Closings: each chance ahead of 7 AM',
     passes:
-      'A: a pass publishes a few minutes after its hour, so each row is the chance just before the pass of that hour. On the Monday after the clocks change, 31 h is 11 PM on Saturday in March and 1 AM on Sunday in November, except where clocks stay the same.',
+      'Snowlight: a pass publishes a few minutes after its hour, so each row is the chance just before the pass of that hour. On the Monday after the clocks change, 31 h is 11 PM on Saturday in March and 1 AM on Sunday in November, except where clocks stay the same.',
     openTitle: 'Open days: the share at or above',
     brierTitle: 'Brier score on the same rows: lower is better',
     firstTitle: 'First reached: hours ahead of 7 AM',
-    firstWhy:
-      'B · C: only their two times count, 9 to 12 hours ahead or 1 to 4, and on daylight time 8 to 11 or 0 to 3.',
+    firstWhy: `${COMPETITOR} · ${TEST}: only their two times count, 9 to 12 hours ahead or 1 to 4, and on daylight time 8 to 11 or 0 to 3.`,
     ahead: 'Ahead',
     chance: 'Chance',
     median: 'Median',
@@ -898,7 +971,7 @@ function scoreRange(low: number, high: number): string {
   return `${signedScore(low)} to ${signedScore(high)}`;
 }
 
-/** A state's key in the trial's fit, signed to two places: "+0.50", "−2.51". */
+/** A state's key in the test version's fit, signed to two places: "+0.50", "−2.51". */
 function signedKey(n: number): string {
   return `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n).toFixed(2)}`;
 }
@@ -913,18 +986,67 @@ function share(p: number): string {
   return `${(p * 100).toFixed(1)}%`;
 }
 
-/** "Ours 12.5% lower", "Ours 3.0% higher", "Even": our Brier score against theirs. */
+/** "Snowlight 12.5% lower", "Snowlight 3.0% higher", "Even": our Brier score against the competitor’s. */
 function relative(gap: number): string {
   if (Math.abs(gap) < 0.0005) return 'Even';
-  return `Ours ${(Math.abs(gap) * 100).toFixed(1)}% ${gap > 0 ? 'lower' : 'higher'}`;
+  return `${SNOWLIGHT} ${(Math.abs(gap) * 100).toFixed(1)}% ${gap > 0 ? 'lower' : 'higher'}`;
 }
 
-/** "B ahead": the chance with the lower Brier score, the range wholly above 0. */
+/** A state under the alert days it needs: "2 alert days so far, and it takes 3". */
+function alertDays(days: number, need: number): string {
+  return `${format.number(days)} alert ${days === 1 ? 'day' : 'days'} so far, and it takes ${format.number(need)}`;
+}
+
+/** A state under the effective district days it needs: "14.2 effective district days so far, …". */
+function effectiveDays(count: number, need: number): string {
+  return `${tenths(count)} effective district days so far, and it takes ${format.number(need)}`;
+}
+
+/** "Its key of +1.24 is over the bound of +1.00". */
+function keyOver(key: number, bound: number): string {
+  return `Its key of ${signedKey(key)} is over the bound of ${signedKey(bound)}`;
+}
+
+/** The days a state's check counts closings on, by the pipeline's name of the check. */
+const CHECKED_ON = {
+  advisory_mean: 'on advisory days',
+  advisory_p99: 'on advisory days in the districts that close most',
+  advisory_warning_mean: 'on advisory and warning days',
+} as const;
+
+export type CheckedOn = keyof typeof CHECKED_ON;
+
+/** A state's failed check: "Too many closings a winter on advisory days: 1.19, …". */
+function tooMany(on: CheckedOn, closings: number, most: number, usual: number): string {
+  return `Too many closings a winter ${CHECKED_ON[on]}: ${closings.toFixed(2)}, where the most allowed is ${format.number(most)} and the site’s usual chance has ${usual.toFixed(2)}`;
+}
+
+/** "Every district would be off more than 6 days a winter". */
+function allOver(days: number): string {
+  return `Every district would be off more than ${format.number(days)} days a winter`;
+}
+
+/** "The switch file was checked through Thu, Dec 17, 2026 only, more than 3 school days before". */
+function switchStale(through: string, days: number): string {
+  return `The switch file was checked through ${scoredDay(through)} only, more than ${format.number(days)} school days before`;
+}
+
+/** "2 faults in the newest 10 compared issues, the last on Thu, Jan 7, 2027". */
+function parityFaults(faults: number, issues: number, last: string): string {
+  return `${format.number(faults)} ${faults === 1 ? 'fault' : 'faults'} in the newest ${format.number(issues)} compared issues, the last on ${scoredDay(last)}`;
+}
+
+/** "Only 3 compared issues". */
+function parityFew(issues: number): string {
+  return `Only ${format.number(issues)} compared ${issues === 1 ? 'issue' : 'issues'}`;
+}
+
+/** "Competitor ahead": the chance with the lower Brier score, the range wholly above 0. */
 function ahead(name: string): string {
   return `${name} ahead`;
 }
 
-/** "Brier score: B lower": the chance with the lower Brier score. */
+/** "Brier score: Competitor lower": the chance with the lower Brier score. */
 function lower(name: string): string {
   return `Brier score: ${name} lower`;
 }
@@ -1016,7 +1138,7 @@ function rightOf(right: number, made: number): string {
   return `${format.number(right)} of ${format.number(made)}`;
 }
 
-/** "C is better": only where the fair board names one. */
+/** "Competitor is better": only where the fair board names one. */
 function better(name: string): string {
   return `${name} is better`;
 }
@@ -1034,10 +1156,10 @@ function fairLeftOut(dark: number, part: number): string {
   return `${format.number(rows)} more ${rows === 1 ? 'row is' : 'rows are'} left out, as what the district did is not known: its line was taken down before 9:30 (${format.number(dark)}) or covered only some of its schools (${format.number(part)}).`;
 }
 
-/** How many of the fair board's days score the chance we show now. */
+/** How many of the fair board's days score the usual chance as it is now. */
 function fairChanged(changed: string, after: number, days: number): string {
   const since = after === 0 ? 'None' : format.number(after);
-  return `The chance we show on alert days changed on ${scoredDay(changed)}. ${since} of the ${format.number(days)} days here ${after === 1 || after === 0 ? 'is' : 'are'} from after that, and the earlier ones score the chance we showed then.`;
+  return `The site’s usual chance on alert days changed on ${scoredDay(changed)}. ${since} of the ${format.number(days)} days here ${after === 1 || after === 0 ? 'is' : 'are'} from after that, and the earlier ones score the chance we showed then.`;
 }
 
 export const accountFormat = /* @__PURE__ */ deepFreeze({
@@ -1072,6 +1194,14 @@ export const accountFormat = /* @__PURE__ */ deepFreeze({
   tenths,
   share,
   relative,
+  alertDays,
+  effectiveDays,
+  keyOver,
+  tooMany,
+  allOver,
+  switchStale,
+  parityFaults,
+  parityFew,
   ahead,
   lower,
   winsOf8,

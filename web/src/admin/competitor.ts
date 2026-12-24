@@ -1,8 +1,10 @@
 /**
  * The admin's Competitor tab: the scoreboard the competitor job publishes on the live host
  * (v1/competitor/scoreboard.json, docs/competitor.md), read and checked. Our chance and our
- * competitor's formula are scored on the same rows, and with them C, the trial (A the chance
- * without the test step, B the competitor's formula); this view moves no chance.
+ * competitor's formula are scored on the same rows, and with them the test version; this view
+ * moves no chance. The data's keys and this code say A, B and C (A our chance without the test
+ * step, B the competitor's formula, C the trial, our chance with the step); the page says
+ * Snowlight, Competitor and the test version's name instead (copy-account.ts), never a letter.
  */
 
 import type { DataFiles } from '../data/files';
@@ -362,8 +364,6 @@ export interface Trial {
   readonly serving: 'A' | 'C' | null;
   /** Why it served A (the pass's own line), or null. */
   readonly servingWhy: string | null;
-  /** The job's note when switch.json says C and the newest issue served A. */
-  readonly note: string | null;
   /** The parity block, or null on an older scoreboard. */
   readonly parity: TrialParity | null;
   readonly since: string | null;
@@ -802,7 +802,6 @@ export function trialOf(raw: unknown): Trial | null {
     served,
     serving,
     servingWhy: text(raw.serving_why),
-    note: text(raw.note),
     parity: parityOf(raw.parity),
     since: text(raw.since),
     fairKey: fairKeyOf(raw.fair_key),
@@ -819,6 +818,28 @@ export function trialOf(raw: unknown): Trial | null {
     servedShare: servedShareOf(raw.served_share),
     movedLast6: movedOf(raw.moved_last6),
   };
+}
+
+/**
+ * What the newest issue showed, by its pass's own record: null with no record of it (the newest
+ * verdict is `none`, or the job wrote "A" with no why, as it does for no record at all) and on an
+ * older scoreboard.
+ */
+export function newestShowed(trial: Trial): 'test' | 'usual' | null {
+  if (trial.parity?.verdicts[0]?.verdict === 'none') return null;
+  if (trial.serving === 'C') return 'test';
+  return trial.serving === 'A' && trial.servingWhy !== null ? 'usual' : null;
+}
+
+/**
+ * Whether the test version is on the public site: said only where the switch file and the newest
+ * issue agree. Where they disagree, or one of them is missing, the page can't tell.
+ */
+export function testOn(trial: Trial): 'on' | 'off' | 'unknown' {
+  const showed = newestShowed(trial);
+  if (trial.served === 'C' && showed === 'test') return 'on';
+  if (trial.served === 'A' && showed === 'usual') return 'off';
+  return 'unknown';
 }
 
 /** The fair key as the scoreboard has it: the job writes null when the fair board failed. */

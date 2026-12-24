@@ -24,6 +24,7 @@ import {
   type LeadTime,
   type Summary,
 } from '../leadtime';
+import { oldNames, wordsIn } from './names';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
@@ -334,11 +335,11 @@ describe('the section', () => {
     expect(target.querySelector('[data-testid="early-covered"]')?.textContent).toContain(
       accountFormat.daysFrom(14, '2026-12-01', '2026-12-18'),
     );
-    // A, B and C only, in this section.
-    expect(target.textContent).not.toMatch(/\b(?:ours|theirs)\b/iu);
+    // The three names only, in this section, never the data's letters.
+    expect(oldNames(wordsIn(target))).toEqual([]);
   });
 
-  it('shows A and B at each lead on the same rows, and says where B has no number', () => {
+  it('shows Snowlight and the competitor at each lead on the same rows, and says where it has no number', () => {
     const target = show(golden());
     const want = GOLDEN.cases.find((c) => c.comparison === 'ab' && c.from === null);
     if (want === undefined) throw new Error('no case of A and B');
@@ -375,33 +376,33 @@ describe('the section', () => {
     }
   });
 
-  it('names each row’s chance A, B or C, in the comparison’s order, in every table', () => {
+  it('names each row’s chance, in the comparison’s order, in every table', () => {
     const target = show(golden());
-    const letters = (rows: Element[]): string[] =>
+    const names = (rows: Element[]): string[] =>
       rows.map((row) => row.querySelector('td')?.textContent.trim() ?? '');
-    const letterOf = { A: adminCopy.winning.a, B: adminCopy.winning.b, C: adminCopy.winning.c };
+    const nameOf = { A: adminCopy.winning.a, B: adminCopy.winning.b, C: adminCopy.winning.c };
     for (const name of ['ab', 'abc'] as const) {
       button(target, copy.comparisons[name]).click();
       flushSync();
-      const want = MODELS[name].map((m) => letterOf[m]);
+      const want = MODELS[name].map((m) => nameOf[m]);
       const shown = GOLDEN.cases.find((c) => c.comparison === name && c.from === null);
       if (shown === undefined) throw new Error(`no case of ${name}`);
       let checked = 0;
       for (const lead of LEADS) {
         if ((shown.leads[String(lead)]?.rows ?? 0) === 0) continue;
         const rows = [...target.querySelectorAll(`[data-testid="early-closings-${String(lead)}"]`)];
-        expect(letters(rows), `${name} ${String(lead)} h`).toEqual(want);
+        expect(names(rows), `${name} ${String(lead)} h`).toEqual(want);
         checked += 1;
       }
       expect(checked).toBeGreaterThan(0);
       const brierHead = [...target.querySelectorAll('[data-testid="early-brier"] thead th')];
       expect(brierHead.slice(1, 1 + want.length).map((th) => th.textContent.trim())).toEqual(want);
       const first = [...target.querySelectorAll('[data-testid="early-first"] tbody tr')];
-      expect(letters(first)).toEqual(THRESHOLDS.flatMap(() => want));
+      expect(names(first)).toEqual(THRESHOLDS.flatMap(() => want));
     }
   });
 
-  it('counts the closings and open days of each lead’s Brier scores, A alone and A · B', () => {
+  it('counts the closings and open days of each lead’s Brier scores, Snowlight alone and with the competitor', () => {
     const target = show(golden());
     for (const name of ['a', 'ab'] as const) {
       button(target, copy.comparisons[name]).click();
@@ -427,7 +428,7 @@ describe('the section', () => {
     }
   });
 
-  it('switches the rows between A alone and the comparisons with C', () => {
+  it('switches the rows between Snowlight alone and the comparisons with the test version', () => {
     const target = show(golden());
     const pick = (name: Comparison): void => {
       button(target, copy.comparisons[name]).click();

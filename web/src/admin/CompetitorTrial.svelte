@@ -4,7 +4,9 @@
     PARITY_VERDICTS,
     TRIAL_MEASURES,
     better,
+    newestShowed,
     ruleCounted,
+    testOn,
     type Trial,
     type TrialHistory,
     type TrialMeasure,
@@ -12,6 +14,7 @@
     type TrialSide,
     type TrialStorm,
   } from './competitor';
+  import { causeSaid, reasonSaid } from './trial-words';
 
   interface Props {
     trial: Trial;
@@ -40,6 +43,25 @@
     return groups[name] ?? name;
   }
 
+  /** "Evening before" or "Morning of": an issue's code in words. */
+  function issue(name: string): string {
+    return adminCopy.competitor.groups[name === 'evening' ? 'evening' : 'morning'];
+  }
+
+  /** The parity causes in words, two raw causes with the same words as one. */
+  const causes = $derived(
+    (trial.parity?.causes ?? [])
+      .map(([cause]) => causeSaid(cause))
+      .filter((text, i, all) => all.indexOf(text) === i),
+  );
+
+  /** How many issues a cause's words explain. */
+  function explained(text: string): number {
+    return (trial.parity?.causes ?? [])
+      .filter(([cause]) => causeSaid(cause) === text)
+      .reduce((sum, [, n]) => sum + n, 0);
+  }
+
   function storm(item: TrialStorm): string {
     return `${region(item.region)} · ${accountFormat.scoredDay(item.first)}`;
   }
@@ -48,7 +70,7 @@
     if (name === 'switch') return copy.actions.switch;
     if (name === 'revert') return copy.actions.revert;
     if (name === 'dropped') return copy.actions.dropped;
-    return name.endsWith('served A') ? copy.fresh : name;
+    return name.endsWith('served A') ? copy.actions.fresh : copy.actions.other;
   }
 
   /** A switch's line: when, what, and the day it was checked through, a dot between each. */
@@ -119,37 +141,59 @@
     ];
   });
 
+  /** On or off the public site, said only where the switch file and the newest issue agree. */
+  const site = $derived(testOn(trial));
+
   /**
-   * Under the switch's A, while the rule decides, some line of it is not met and its newest entry
-   * is not a switch back to A: A is where the trial starts, the default until the rule is met over
-   * the whole country (stage 3 serves C on a part, and the measures on that part decide nothing),
-   * never a side named ahead. A met rule waiting on its second look says only what the switch says.
+   * Under "Off", while the rule decides, some line of it is not met and the switch's newest entry
+   * is not a switch back: off is where the test starts, the default until the rule is met over the
+   * whole country (stage 3 serves the test version on a part, and the measures on that part decide
+   * nothing), never a side named ahead. A met rule waiting on its second look says only "Off".
    */
-  const switchLabel = $derived(
-    trial.served === 'A' &&
+  const siteLabel = $derived.by(() => {
+    if (site === 'on') return copy.site.labelOn;
+    return site === 'off' &&
       trial.killSwitch !== 'off' &&
       trial.history.at(-1)?.action !== 'revert' &&
       trial.rule.some((line) => !line.met)
-      ? copy.switchDefault
-      : copy.switchSays,
+      ? copy.site.labelDefault
+      : copy.site.label;
+  });
+
+  /** Why the page can't tell: what the switch file says, then what the newest issue showed. */
+  const unsure = $derived.by(() => {
+    if (site !== 'unknown') return [];
+    const { switchOn, switchOff, switchUnread, showedTest, showedUsual, noRecord } = copy.unsure;
+    const showed = newestShowed(trial);
+    return [
+      trial.served === 'C' ? switchOn : trial.served === 'A' ? switchOff : switchUnread,
+      showed === 'test' ? showedTest : showed === 'usual' ? showedUsual : noRecord,
+    ];
+  });
+
+  /** `since` is the switch's last change, or the test's start before any (trial_board.py _since). */
+  const sinceLabel = $derived(
+    trial.history.some((entry) => entry.action !== 'dropped')
+      ? copy.since.changed
+      : copy.since.began,
   );
 </script>
 
 <section class="trial" data-testid="competitor-trial">
   <h4>{copy.title}</h4>
-  <p class="letters" data-testid="competitor-trial-legend">{copy.legend}</p>
+  <p class="naming" data-testid="competitor-trial-legend">{copy.legend}</p>
   <p class="muted intro">{copy.intro}</p>
   {#if trial.failed}
     <p class="muted">{copy.failed}</p>
   {/if}
   <div class="tiles">
     <div class="tile" data-testid="competitor-trial-switch">
-      <span class="value">{trial.served ?? ''}</span><span class="label">{switchLabel}</span>
+      <span class="value">{copy.site[site]}</span><span class="label">{siteLabel}</span>
     </div>
     {#if trial.since !== null}
       <div class="tile">
         <span class="value small">{accountFormat.when(trial.since)}</span><span class="label"
-          >{copy.since}</span
+          >{sinceLabel}</span
         >
       </div>
     {/if}
@@ -162,12 +206,15 @@
       <span class="value small">{trial.killSwitch === 'off' ? copy.killOff : copy.killAuto}</span
       ><span class="label">{copy.killSwitch}</span>
     </div>
-    {#if trial.serving !== null}
-      <div class="tile" data-testid="competitor-trial-serving">
-        <span class="value">{trial.serving}</span><span class="label">{copy.serving}</span>
-      </div>
-    {/if}
   </div>
+  {#if unsure.length > 0}
+    <p class="note" data-testid="competitor-trial-unsure">{unsure.join(' ')}</p>
+  {/if}
+  {#if newestShowed(trial) === 'usual' && trial.servingWhy !== null}
+    <p class="muted intro" data-testid="competitor-trial-why">
+      {copy.servingWhy}: {reasonSaid(trial.servingWhy)}
+    </p>
+  {/if}
   {#if trial.served === 'C'}
     <p class="note" data-testid="competitor-trial-stage">{copy.ruleMet}</p>
   {/if}
@@ -176,11 +223,6 @@
       {trial.rule.every((line) => line.met) ? copy.key.heldBack : copy.key.notNow}
       {copy.key.since}: {accountFormat.scoredDay(trial.heldBack)}
     </p>
-  {/if}
-  {#if trial.note !== null}
-    <p class="note" data-testid="competitor-trial-note">{trial.note}</p>
-  {:else if trial.serving === 'A' && trial.servingWhy !== null}
-    <p class="muted">{copy.servingWhy}: {trial.servingWhy}</p>
   {/if}
   {#if trial.held}
     <p class="muted">{copy.held}</p>
@@ -201,7 +243,7 @@
       </h4>
       <p class="muted intro">{copy.where.intro}</p>
       <p class="muted">
-        {accountFormat.scoredDay(where.day)} · {where.issue} · {kept}: {accountFormat.number(
+        {accountFormat.scoredDay(where.day)} · {issue(where.issue)} · {kept}: {accountFormat.number(
           where.atA,
         )} / {accountFormat.number(where.rows)}
       </p>
@@ -229,12 +271,12 @@
                 <td>{line.days === null ? '' : accountFormat.number(line.days)}</td>
                 <td>{line.neff === null ? '' : accountFormat.tenths(line.neff)}</td>
                 <td>{line.key === null ? '' : accountFormat.signedKey(line.key)}</td>
-                <td class:best={line.why === 'serves'}
+                <td class="why" class:best={line.why === 'serves'}
                   >{line.why === 'serves'
                     ? serves
                       ? copy.where.serves
                       : copy.where.would
-                    : line.why}</td
+                    : reasonSaid(line.why)}</td
                 >
               </tr>
             {/each}
@@ -507,10 +549,10 @@
           .map((name) => `${copy.parity.verdicts[name]} ${String(parity.counts[name] ?? 0)}`)
           .join(' · ')}
       </p>
-      {#if parity.causes.length > 0}
+      {#if causes.length > 0}
         <p class="muted">
-          {copy.parity.causes}: {parity.causes
-            .map(([cause, n]) => `${cause} ${String(n)}`)
+          {copy.parity.causes}: {causes
+            .map((text) => `${text} ${String(explained(text))}`)
             .join(' · ')}
         </p>
       {/if}
@@ -526,7 +568,7 @@
             {#each parity.verdicts as line (`${line.day}|${line.issue}`)}
               <tr>
                 <th scope="row">{accountFormat.scoredDay(line.day)}</th>
-                <td>{line.issue}</td>
+                <td>{issue(line.issue)}</td>
                 <td class:best={line.verdict === 'compared'}
                   >{copy.parity.verdicts[line.verdict]}</td
                 >
@@ -557,7 +599,7 @@
   }
 
   /* Not "legend": the map's own fixed legend (index.html) takes that class everywhere. */
-  .letters {
+  .naming {
     margin: 0 0 6px;
     font-size: 13px;
     font-weight: 600;
@@ -575,8 +617,17 @@
     font-size: 13px;
   }
 
+  .tiles + p {
+    margin-top: 12px;
+  }
+
   .value.small {
     font-size: 15px;
+  }
+
+  /* On a phone the table scrolls sideways rather than break a reason into a word a line. */
+  .why {
+    min-width: 220px;
   }
 
   td.best {

@@ -96,7 +96,7 @@
       <FairBoard fair={board.fair} />
     {/if}
     <div class="controls">
-      <div class="segments" role="group" aria-label={copy.set}>
+      <div class="segments wrap" role="group" aria-label={copy.set}>
         {#each BOARDS as name (name)}
           <button
             type="button"
@@ -452,6 +452,10 @@
   .segments {
     display: flex;
     gap: 6px;
+  }
+
+  .segments.wrap {
+    flex-wrap: wrap;
   }
 
   .controls label,
