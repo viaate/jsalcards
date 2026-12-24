@@ -2,8 +2,7 @@
  * The sun, drawn in light: a disc that glows from its middle, a rim, a few strokes that follow
  * its roundness, and a crown of rays laid with a pen, which turns slowly.
  */
-import { pen, through } from './hen.ts';
-import { ink } from './stand.ts';
+import { ink, pen, through } from './stand.ts';
 import type { G, V2 } from './stand.ts';
 
 export interface Sun {

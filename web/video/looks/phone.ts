@@ -1,5 +1,5 @@
 /** A phone that stands on the map, drawn in light, and the page it shows. */
-import { ink, mix, onFace, shape } from './stand.ts';
+import { ink, onFace, shape } from './stand.ts';
 import type { G, RGB, Spot, V2 } from './stand.ts';
 
 /** Its sides, in its own widths. */
@@ -35,6 +35,12 @@ const OUTLINE: readonly V2[] = (
   }),
 );
 
+const sheet = ((): OffscreenCanvasRenderingContext2D => {
+  const g = new OffscreenCanvas(1000, 1000 * TALL).getContext('2d');
+  if (g === null) throw new Error('no 2d canvas');
+  return g;
+})();
+
 export function drawPhone(g: G, spot: Spot, { wide, lean, light = 1, on = 1, page }: Phone): void {
   if (light <= 0) return;
   const [c, s] = [Math.cos(lean), Math.sin(lean)];
@@ -67,11 +73,30 @@ export function drawPhone(g: G, spot: Spot, { wide, lean, light = 1, on = 1, pag
   );
   shape(g, inner);
   g.clip();
-  onFace(g, at(-0.5, TALL), at(-0.499, TALL), at(-0.5, TALL - 0.001));
-  g.fillStyle = ink([24, 16, 14]);
-  g.fillRect(0, 0, 1000, 1000 * TALL);
-  g.globalAlpha *= on;
-  page(g);
+  // The page on its own, then laid on the glass in small pieces, so it is right from every side.
+  sheet.globalAlpha = 1;
+  sheet.fillStyle = ink([24, 16, 14]);
+  sheet.fillRect(0, 0, 1000, 1000 * TALL);
+  sheet.save();
+  sheet.globalAlpha = on;
+  page(sheet);
+  sheet.restore();
+  const [ACROSS, DOWN] = [8, 16];
+  const [dx, dy] = [1000 / ACROSS, (1000 * TALL) / DOWN];
+  const on_ = (px: number, py: number): V2 => at(px / 1000 - 0.5, TALL - py / 1000);
+  g.imageSmoothingQuality = 'high';
+  for (let i = 0; i < ACROSS; i++) {
+    for (let j = 0; j < DOWN; j++) {
+      const [x, y] = [i * dx, j * dy];
+      const [o, right, below] = [on_(x, y), on_(x + dx, y), on_(x, y + dy)];
+      g.save();
+      onFace(g, o, right, below);
+      // Each a little larger than its place: no seam shows.
+      const [across, down] = [Math.min(dx + 3, 1000 - x), Math.min(dy + 3, 1000 * TALL - y)];
+      g.drawImage(sheet.canvas, x, y, across, down, 0, 0, across / dx, down / dy);
+      g.restore();
+    }
+  }
   g.restore();
   shape(g, face);
   g.strokeStyle = ink([255, 240, 212]);
@@ -92,18 +117,3 @@ export function drawPhone(g: G, spot: Spot, { wide, lean, light = 1, on = 1, pag
   g.fill();
   g.restore();
 }
-
-/** `text`'s letters one by one on a page, each with its own place, for `put` to draw. */
-export function letters(
-  g: G,
-  text: string,
-  x: number,
-  put: (letter: string, x: number, i: number) => void,
-): void {
-  for (let i = 0; i < text.length; i++) {
-    put(text[i] ?? '', x + g.measureText(text.slice(0, i)).width, i);
-  }
-}
-
-/** Between two sizes, for a line of type that comes. */
-export const grow = (from: number, to: number, t: number): number => mix(from, to, t);

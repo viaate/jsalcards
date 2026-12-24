@@ -9,8 +9,8 @@ import { CORAL, CREAM, GOLD, ROSE, deckChair, kite, parasol } from './beach.ts';
 import { drawDay } from './days.ts';
 import { drawFlake } from './flake.ts';
 import { clamp, smooth } from './look.ts';
-import { drawPerson, handOf } from './person.ts';
-import type { Person } from './person.ts';
+import { drawPerson, handOf } from './child.ts';
+import type { Person } from './child.ts';
 import { TALL, drawPhone } from './phone.ts';
 import type { Frame, Play, Point, Seat, Set as Stand } from './play.ts';
 import {
@@ -24,6 +24,7 @@ import {
   mix,
   onFace,
   spot,
+  shape,
   spring,
 } from './stand.ts';
 import type { G, RGB, Spot, V2 } from './stand.ts';
@@ -80,14 +81,14 @@ export function sunshine(set: Stand): Play {
     readonly in: number;
     readonly turn: number;
   }
-  const first: Seat = { on: place(SCHOOL), x: 184, y: 484, zoom: 16.62, pitch: 63.5, bearing: 50 };
+  const first: Seat = { on: place(SCHOOL), x: 184, y: 490, zoom: 16.58, pitch: 63.5, bearing: 50 };
   const keys: Key[] = [
-    { at: -0.2, long: 3.2, on: place(SCHOOL), x: 184, y: 482, zoom: 16.7, pitch: 63.5, bearing: 56, in: 0.03, turn: 2 },
-    { at: back + 0.2, long: 0.6, on: place([-14, 14]), x: 180, y: 380, zoom: 17.0, pitch: 58, bearing: 66, in: 0.04, turn: 2 },
-    { at: winter - 0.5, long: 1.5, on: place([-24, 18]), x: 180, y: 372, zoom: 17.42, pitch: 60, bearing: 78, in: 0.02, turn: 1.6 },
-    { at: soIt - 0.1, long: 1.5, on: place([-10, 14]), x: 184, y: 420, zoom: 17.08, pitch: 63, bearing: 76, in: 0.02, turn: 1 },
-    { at: website - 0.25, long: 1.2, on: place(SCHOOL), x: 262, y: 414, zoom: 16.98, pitch: 63, bearing: 72, in: 0.03, turn: 1.2 },
-    { at: wahoo - 0.35, long: 0.9, on: place(SCHOOL), x: 256, y: 410, zoom: 16.93, pitch: 62, bearing: 76, in: -0.05, turn: 2 },
+    { at: -0.2, long: 3.2, on: place(SCHOOL), x: 182, y: 490, zoom: 16.62, pitch: 63.5, bearing: 56, in: 0.012, turn: 2 },
+    { at: back + 0.2, long: 0.6, on: place([-30, 14]), x: 180, y: 380, zoom: 17.0, pitch: 58, bearing: 66, in: 0.04, turn: 2 },
+    { at: winter - 0.5, long: 1.5, on: place([-46, 21]), x: 172, y: 418, zoom: 17.62, pitch: 62, bearing: 80, in: 0.025, turn: 1.8 },
+    { at: soIt - 0.1, long: 1.5, on: place([-10, 14]), x: 184, y: 430, zoom: 17.08, pitch: 63, bearing: 77, in: 0.02, turn: 1 },
+    { at: website - 0.25, long: 1.2, on: place(SCHOOL), x: 258, y: 398, zoom: 16.98, pitch: 63, bearing: 71, in: 0.02, turn: 1 },
+    { at: wahoo - 0.35, long: 0.9, on: place(SCHOOL), x: 256, y: 398, zoom: 17.0, pitch: 62, bearing: 73.5, in: -0.05, turn: 1.5 },
   ]; // prettier-ignore
   const seat = (t: number): Seat =>
     keys.reduce<Seat>((was, key) => {
@@ -109,17 +110,17 @@ export function sunshine(set: Stand): Play {
   const sunAt = (t: number) => {
     const early = t < back + 1.5;
     const day = glide((t - riseAt) / 1.5);
-    const bearing = early ? DAWN + 0.5 * t : mix(DAWN + 4, 92, glide((t - riseAt) / 3.4));
+    const bearing = early ? DAWN + 0.5 * t : mix(DAWN + 4, 81, glide((t - riseAt) / 3.4));
     const far = early ? 118 : mix(118, 128, day);
-    const swell = early ? 0.13 * Math.exp(-(((t - tooNice - 0.42) / 0.3) ** 2)) : 0;
+    const swell = early ? 0.09 * Math.exp(-(((t - tooNice - 0.42) / 0.3) ** 2)) : 0;
     return {
       at: [
         SCHOOL[0] + far * Math.sin(bearing * DEG),
         SCHOOL[1] - far * Math.cos(bearing * DEG),
       ] as Meters,
-      up: early ? 17 + 1.6 * t : mix(-46, 66, day) + 2 * Math.max(0, t - riseAt - 1.5),
-      r: (early ? 37 : 31) * (1 + swell),
-      long: early ? 5.4 - 0.25 * t : mix(6.5, 1.5, glide((t - riseAt - 0.25) / 2)),
+      up: early ? 15 + 0.8 * t : mix(-40, 11, day) + 1.1 * Math.max(0, t - riseAt - 1.5),
+      r: (early ? 36 : 24.5) * (1 + swell),
+      long: early ? 5.4 - 0.25 * t : mix(6.5, 2.3, glide((t - riseAt - 0.25) / 2)),
       much: early ? 1 - smooth((t - back - 0.95) / 0.5) : smooth((t - riseAt - 0.1) / 0.8),
       low: early ? 0.42 : mix(0.8, 0.05, day),
     };
@@ -177,27 +178,29 @@ export function sunshine(set: Stand): Play {
     readonly size: number;
     readonly shirt: RGB;
     readonly hair: Person['hair'];
+    readonly kind: number;
     readonly then: 'jump' | 'kite' | 'lie';
   }
   const SHIRTS = [CORAL, GOLD, ROSE, CREAM] as const;
   const HAIR = ['tail', 'cap', 'short', 'long'] as const;
   /** Where each comes to rest: by hand, so none hides another. */
   const GOALS: readonly Meters[] = [
-    [-60, 30], [-44, 44], [-76, -2], [-40, 18], [-88, 26], [-66, 52], [-52, -2],
-    [-98, 4], [-34, 62], [-84, 48], [-30, 34], [-108, 34],
+    [-30, -3], [-54, 29], [-56, -2], [-43, 16], [-43, -10], [-30, 33],
+    [-56, 9], [-30, 22], [-43, 28], [-30, 9],
   ]; // prettier-ignore
-  const start = great - 0.22;
+  const start = great - 0.34;
   const door: Meters = [DOOR.sill[0][0], (DOOR.sill[0][1] + DOOR.sill[1][1]) / 2];
   const children: readonly Child[] = GOALS.map((goal, i) => {
     const far = Math.hypot(goal[0] - door[0], goal[1] - door[1]);
     return {
-      from: start + i * 0.1,
+      from: start + i * 0.095,
       path: [[door[0] + 5, door[1]], [door[0] - 12, door[1] + between(i, 3, -3, 4)], goal],
-      long: 0.36 + far / 88,
-      size: 14.5 * between(i, 4, 0.9, 1.08),
+      long: 0.34 + far / 92,
+      size: 18 * between(i, 4, 0.88, 1.08),
       shirt: SHIRTS[(i * 3 + 1) % 4] ?? CORAL,
       hair: HAIR[(i * 5 + 2) % 4] ?? 'short',
-      then: i === 2 ? 'kite' : i === 1 ? 'lie' : 'jump',
+      kind: (i * 7 + (i >> 1)) % 4,
+      then: i === 0 ? 'kite' : i === 1 ? 'lie' : 'jump',
     };
   });
   const childAt = (child: Child, i: number, t: number, bearing: number) => {
@@ -222,7 +225,7 @@ export function sunshine(set: Stand): Play {
       at: [bend(0), bend(1)] as Meters,
       pose: {
         size: child.size,
-        turn: child.then === 'lie' ? mix(turn, Math.PI * 0.82, rest) : turn,
+        turn: child.then === 'lie' ? mix(turn, Math.PI * 0.98, rest) : turn,
         run: 1 - rest,
         step: (t - child.from) * 15 + i,
         hop: 0.42 * Math.max(0, jump) + 0.05 * (1 - rest) * Math.abs(Math.sin((t - child.from) * 15 + i)),
@@ -232,6 +235,7 @@ export function sunshine(set: Stand): Play {
         lie,
         shirt: child.shirt,
         hair: child.hair,
+        kind: child.kind,
       } satisfies Omit<Person, 'x' | 'y'>,
     }; // prettier-ignore
   };
@@ -268,9 +272,9 @@ export function sunshine(set: Stand): Play {
     g.textBaseline = 'middle';
     g.fillStyle = ink(color, much);
     const high = 0.085;
-    const wide = 0.125;
-    [...STREET.name].forEach((letter, i) => {
-      const s = 20 + g.measureText(STREET.name.slice(0, i)).width * wide * 1.03;
+    const wide = 0.118;
+    Array.from(STREET.name).forEach((letter, i) => {
+      const s = 7 + g.measureText(STREET.name.slice(0, i)).width * wide * 1.03;
       const [e, n] = [fe + de * s, fs + ds * s];
       const [o, r, d] = [
         cast(e, n),
@@ -296,6 +300,9 @@ export function sunshine(set: Stand): Play {
     g.fillRect(0, 0, 1000, tall);
     g.fillStyle = ink([255, 236, 206], 0.1);
     g.fillRect(0, 0, 1000, 330);
+    // A small sun comes up on it, too.
+    const up = arrive((t - website - 0.25) / 1.8);
+    if (up > 0) drawSun(g, { x: 700, y: tall + 260 - 250 * up, r: 215, t, light: 0.9, low: 0.4 });
     g.fillStyle = ink([255, 240, 216]);
     g.textBaseline = 'alphabetic';
     g.textAlign = 'left';
@@ -307,10 +314,10 @@ export function sunshine(set: Stand): Play {
     const shown = share * typed.length;
     const jump = t - wahoo + 0.04;
     const out = smooth(jump / 0.16);
-    g.font = "800 146px 'Geist Variable'";
+    g.font = "800 136px 'Geist Variable'";
     let before = 0;
     NOTICE.forEach((row, k) => {
-      const y = 540 + k * 178 - out * 90;
+      const y = 520 + k * 172 - out * 90;
       for (let i = 0; i < row.length; i++) {
         const age = shown - before - i;
         if (age <= 0) break;
@@ -340,7 +347,7 @@ export function sunshine(set: Stand): Play {
           g.save();
           g.translate(
             500 + (g.measureText(row.slice(0, i)).width + g.measureText(row[i] ?? '').width / 2 - wide / 2) * size,
-            760 + k * 420 - leap,
+            745 + k * 400 - leap,
           );
           g.scale(size * come, size * come);
           g.rotate(0.05 * Math.sin(age * 9 + n));
@@ -354,7 +361,7 @@ export function sunshine(set: Stand): Play {
   }; // prettier-ignore
 
   const draw = (frame: Frame): void => {
-    const { t, g, room, scale, bearing } = frame;
+    const { t, g, scale } = frame;
     // The map's zoom, from what a meter is.
     const zoom = Math.log2(scale / meter / 512);
     const light = lightAt(t, zoom);
@@ -368,32 +375,32 @@ export function sunshine(set: Stand): Play {
       streetName(
         frame,
         light.there * (early ? 0.9 : 0.85),
-        blend([150, 162, 178], [62, 24, 8], gold),
+        blend([150, 162, 178], [255, 240, 206], gold),
       );
       const [, sunY] = inRoom(sun.at[0], sun.at[1]);
       const words = t < back ? [262, 330] : [206, 268];
-      map.standing(frame, light, -1e9, sunY - 40 * scale);
+      map.standing(frame, light, -1e9, sunY - 3 * scale);
       underWords(g, words[0] ?? 0, words[1] ?? 1, light.there);
 
       const [fx, fy] = cast(sun.at[0], sun.at[1]);
-      const [sx, sy, deep] = cast(sun.at[0], sun.at[1], sun.up);
-      const r = (sun.r * scale * 960 * 3) / Math.max(1, deep);
+      const { x: sx, y: sy, r, way } = sunIn(frame);
       if (sun.much > 0) {
-        const one = { x: sx, y: sy, r, t, light: sun.much * light.there, low: sun.low };
+        const shown = early ? sun.much * light.there : sun.much;
+        const one = { x: sx, y: sy, r, t, light: shown, low: mix(sun.low, 0.45, way) };
         sunAir(g, { ...one, light: one.light * (early ? 0.95 : 0.8) }, 6);
         layer.clear();
         // It comes up from behind the land, out of a line of light.
         pen_.save();
         pen_.beginPath();
-        pen_.rect(0, 0, W, fy + r * 0.1);
+        pen_.rect(0, 0, W, fy + r * (0.1 + 12 * way));
         pen_.clip();
         drawSun(pen_, one);
         pen_.restore();
         layer.shine(g, 0.9);
         if (sy + r > fy) {
           const land = g.createRadialGradient(fx, fy, 0, fx, fy, r * 2.4);
-          land.addColorStop(0, ink([255, 214, 130], 0.75 * one.light));
-          land.addColorStop(0.35, ink([255, 150, 60], 0.35 * one.light));
+          land.addColorStop(0, ink([255, 214, 130], 0.75 * one.light * (1 - way)));
+          land.addColorStop(0.35, ink([255, 150, 60], 0.35 * one.light * (1 - way)));
           land.addColorStop(1, 'rgb(255 120 40 / 0)');
           g.save();
           g.globalCompositeOperation = 'lighter';
@@ -405,25 +412,35 @@ export function sunshine(set: Stand): Play {
           g.restore();
         }
       }
-      map.standing(frame, light, sunY - 40 * scale, 1e9);
+      map.standing(frame, light, sunY - 3 * scale, 1e9);
 
       layer.clear();
-      if (early) cover(frame, light);
+      if (early) cover(frame);
       else {
-        week(frame, light);
-        if (t > website - 0.4) outside(frame, light);
+        week(frame);
+        if (t > website - 0.4) outside(frame);
       }
       layer.shine(g, 1, light.there);
       if (!early) label(frame, light);
     }
-    if (light.there < 1) country(frame, light.there);
-    void room;
-    void bearing;
+    if (light.there < 1 && t > back + 1.2 && t < leave) {
+      // On the way down to the winter the school is not closed: its blue is not shown yet.
+      const [px, py] = cast(6, 0);
+      const r = 95 * scale * 3;
+      const dark = g.createRadialGradient(px, py, 0, px, py, r);
+      const much = (1 - light.there) * smooth((zoom - 12.5) / 0.8);
+      dark.addColorStop(0, ink([5, 7, 10], much));
+      dark.addColorStop(0.5, ink([5, 7, 10], much));
+      dark.addColorStop(1, 'rgb(5 7 10 / 0)');
+      g.fillStyle = dark;
+      g.fillRect(px - r, py - r, r * 2, r * 2);
+    }
+    if (light.there < 1 || t > leave) country(frame, light.there);
   };
 
   /** The first picture: a day at the beach, on a school. */
-  const cover = (frame: Frame, _: Light): void => {
-    const { t, bearing } = frame;
+  const cover = (frame: Frame): void => {
+    const { t } = frame;
     const { inRoom } = lay(frame, heart, meter);
     const things: { y: number; draw: () => void }[] = SHADES.map((one) => ({
       y: inRoom(...one.at)[1],
@@ -448,12 +465,11 @@ export function sunshine(set: Stand): Play {
     things.push({
       y: inRoom(...chair)[1] + 0.01,
       draw: () => {
-        lounge(frame, chair, 11, 12, faces, ROSE, t);
+        lounge(frame, chair, 11, 12.5, faces, GOLD, t);
       },
     });
     things.sort((a, b) => a.y - b.y);
     for (const { draw: one } of things) one();
-    void bearing;
   };
 
   /** Someone in a deck chair: at ease, one foot keeping time. */
@@ -481,24 +497,33 @@ export function sunshine(set: Stand): Play {
       lie: 0.6,
       cheer: 0.0 + 0.95 * smooth((t - tooNice) / 0.25) * (1 - smooth((t - tooNice - 0.9) / 0.3)),
       wide: 1,
-      shirt: GOLD,
-      hair: 'cap',
+      shirt: CORAL,
+      hair: 'short',
+      kind: 1,
     });
   };
 
   /** The days of a week without snow, and the flake that finds none of them. */
-  const week = (frame: Frame, light: Light): void => {
-    const { t, scale } = frame;
+  const week = (frame: Frame): void => {
+    const { t } = frame;
     const gone = 1 - smooth((t - website + 0.35) / 0.4);
     if (gone <= 0) return;
-    const { cast, inRoom } = lay(frame, heart, meter);
+    const { cast } = lay(frame, heart, meter);
     // Its way: down over the days, a swing for each, and past the last.
-    const from = winter - 0.55;
-    const landed = none + 0.95;
+    const from = winter - 0.3;
+    const landed = none + 1.2;
     const u = clamp((t - from) / (landed - from));
-    const along = mix(-26, 74, u ** 0.92) + 5.5 * Math.sin(u * 15);
-    const high = 9 + 62 * (1 - u) ** 1.35 + 5 * Math.abs(Math.sin(u * 11)) * (1 - u);
-    const spotE = mix(-40, -58, smooth(u * 1.2));
+    // First down to Monday, then along the row, a small leap over each, and down before Friday.
+    const turnsAt = 0.32;
+    const along =
+      u < turnsAt
+        ? -13 + 62 * ((turnsAt - u) / turnsAt) ** 2
+        : -13 + 60 * ((u - turnsAt) / (1 - turnsAt)) ** 1.35;
+    const row = smooth((u - turnsAt) / 0.12) * (1 - smooth((u - 0.88) / 0.12));
+    const high =
+      mix(58, 20, smooth(u / (turnsAt + 0.06))) * (1 - smooth((u - 0.84) / 0.16)) +
+      3 * row * Math.cos(((along + 12) / 15.6) * Math.PI * 2);
+    const spotE = mix(-40, -62.5, smooth((u - 0.79) / 0.15));
     WEEK.forEach((name, i) => {
       const [e, s] = dayAt(i);
       const born = winter - 0.75 + i * 0.13;
@@ -517,7 +542,7 @@ export function sunshine(set: Stand): Play {
         raise: 0.42,
       });
     });
-    const melting = clamp((t - landed + 0.05) / 0.85);
+    const melting = clamp((t - landed + 0.05) / 0.95);
     const [x, y] = cast(spotE, along, Math.max(0.6, high * (1 - smooth(melting * 3))));
     const [gx, gy] = cast(spotE, along, 0);
     const [wx] = cast(spotE, along + 1, 0);
@@ -555,14 +580,38 @@ export function sunshine(set: Stand): Play {
         light: seen * (1 - smooth((melting - 0.86) / 0.14)),
       });
     }
-    void inRoom;
-    void light;
-    void scale;
+  };
+
+  /** A beach towel on the ground, rolled out along `s`. */
+  const towel = (frame: Frame, at: Meters, open: number, light: number): void => {
+    if (open <= 0) return;
+    const { cast } = lay(frame, heart, meter);
+    const [half, long] = [4.6, 24 * open];
+    const corner = (e: number, s: number): V2 => {
+      const [x, y] = cast(at[0] + e, at[1] + s);
+      return [x, y];
+    };
+    const STRIPES = 9;
+    pen_.save();
+    pen_.globalAlpha = light;
+    for (let i = 0; i < STRIPES; i++) {
+      const [a, b] = [-12 + (long * i) / STRIPES, -12 + (long * (i + 1)) / STRIPES];
+      shape(pen_, [corner(-half, a), corner(-half, b), corner(half, b), corner(half, a)]);
+      pen_.fillStyle = ink(i % 2 === 0 ? [222, 78, 58] : [255, 220, 164]);
+      pen_.fill();
+    }
+    const end = -12 + long;
+    shape(pen_, [corner(-half, -12), corner(-half, end), corner(half, end), corner(half, -12)]);
+    pen_.strokeStyle = ink([255, 232, 196]);
+    pen_.lineWidth = 3;
+    pen_.lineJoin = 'round';
+    pen_.stroke();
+    pen_.restore();
   };
 
   /** The phone, and everybody out. */
-  const phoneAt: Meters = aside(SCHOOL, 72, -57, 66);
-  const outside = (frame: Frame, light: Light): void => {
+  const phoneAt: Meters = aside(SCHOOL, 72, -55.5, 57);
+  const outside = (frame: Frame): void => {
     const { t, room, scale, bearing } = frame;
     const { inRoom } = lay(frame, heart, meter);
     const gone = 1 - smooth((t - leave - 0.05) / 0.6);
@@ -574,7 +623,7 @@ export function sunshine(set: Stand): Play {
         y: inRoom(...phoneAt)[1],
         draw: () => {
           drawPhone(pen_, put(frame, phoneAt, 1, Math.PI / 2 - 0.1), {
-            wide: 53,
+            wide: 45,
             lean: mix(1.5, 0.4, up),
             light: gone * smooth((t - website + 0.22) / 0.15),
             on: smooth((t - website - 0.1) / 0.35),
@@ -583,7 +632,7 @@ export function sunshine(set: Stand): Play {
         },
       });
     }
-    for (const [i, one] of [SHADES[0], SHADES[1], SHADES[3]].entries()) {
+    for (const [i, one] of [SHADES[0], SHADES[1]].entries()) {
       if (one === undefined) continue;
       const from = canceled + 0.3 + i * 0.42;
       if (t < from) continue;
@@ -624,41 +673,72 @@ export function sunshine(set: Stand): Play {
             kite(
               pen_,
               [
-                mix(hand[0], 905, flown) + 16 * Math.sin(t * 1.7),
-                mix(hand[1], 800, flown) + 12 * Math.sin(t * 2.6),
+                mix(hand[0], 640, flown) + 16 * Math.sin(t * 1.7),
+                mix(hand[1], 790, flown) + 12 * Math.sin(t * 2.6),
               ],
               mix(16, 62, flown),
               hand,
               t,
-              { light: gone, lean: 0.42, out: flown },
+              { light: gone, lean: -0.3, out: flown },
             );
           },
         });
       }
     });
+    const lying = children.find(({ then }) => then === 'lie');
+    if (lying) {
+      const [e, s] = lying.path[2];
+      towel(frame, [e, s], arrive((t - lying.from - lying.long + 0.35) / 0.35), gone);
+    }
     things.sort((a, b) => a.y - b.y);
     for (const { draw: one } of things) one();
-    void light;
   };
 
   /** Whose school it is, small, as a map would write it. */
   const label = (frame: Frame, light: Light): void => {
     const { t, g } = frame;
-    const much = smooth((t - winter + 0.7) / 0.4) * (1 - smooth((t - soIt) / 0.4)) * light.there;
+    const much = smooth((t - winter + 0.3) / 0.35) * (1 - smooth((t - soIt) / 0.4)) * light.there;
     if (much <= 0) return;
     const { cast } = lay(frame, heart, meter);
-    const [x, y] = cast(12, -6, 26);
+    // It lies on the roof, along its front edge.
+    const [o, r, d] = [cast(-8, 8.5, 11), cast(-8, 9.5, 11), cast(-9, 8.5, 11)];
     g.save();
     g.globalAlpha = much;
-    g.font = "600 37px 'Geist Variable'";
+    onFace(g, [o[0], o[1]], [r[0], r[1]], [d[0], d[1]]);
+    g.scale(0.1, 0.15);
+    g.font = "600 33px 'Geist Variable'";
     g.textAlign = 'center';
-    g.lineJoin = 'round';
-    g.strokeStyle = 'rgb(3 5 8 / 0.9)';
-    g.lineWidth = 9;
-    g.strokeText('Bellingham Christian School', x, y);
     g.fillStyle = '#e9f0f6';
-    g.fillText('Bellingham Christian School', x, y);
+    g.fillText('Bellingham', 0, -26);
+    g.fillText('Christian School', 0, 18);
     g.restore();
+  };
+
+  /** Where the sun is in the picture: over the town, and on its way to the edge of the country. */
+  const sunIn = (frame: Frame): { x: number; y: number; r: number; way: number } => {
+    const { t, scale } = frame;
+    const { cast } = lay(frame, heart, meter);
+    const { at, up, r } = sunAt(t);
+    const [x, y, deep] = cast(at[0], at[1], up);
+    const own = (r * scale * 960 * 3) / Math.max(1, deep);
+    const way = glide((t - leave - 0.02) / 1.2);
+    // The place over the north of the country where it goes down.
+    const [gx, gy] = north(frame, -112.8);
+    // Where that edge comes to rest, or a little lower if the country does.
+    const edge = way > 0.9 && Number.isFinite(gy) ? Math.min(960, Math.max(905, gy)) : 905;
+    const goal = way > 0.6 && Number.isFinite(gx) ? Math.min(W * 0.72, gx) : W * 0.72;
+    return {
+      x: mix(clamp(x / W) * W, goal, way),
+      y: mix(y, edge - 0.42 * BIG, way),
+      r: mix(own, BIG, way),
+      way,
+    };
+  };
+  const BIG = 124;
+  /** A place on the country's northern border, which is one straight line in the west. */
+  const north = ({ ground, room }: Frame, lon: number): readonly [number, number, number] => {
+    const [x, y] = ground([(lon + 180) / 360, (1 - Math.asinh(Math.tan(49 * DEG)) / Math.PI) / 2]);
+    return room.cast(x, y, 0);
   };
 
   /** Over the whole country: one gold point at first; at the end the sun goes down behind it. */
@@ -675,67 +755,93 @@ export function sunshine(set: Stand): Play {
       sunAir(g, { ...one, r: 26 }, 7);
       drawSun(pen_, one);
       layer.shine(g);
+    }
+    if (t < leave) {
+      // It goes cold, and leads the way down into the winter.
+      dot(
+        g,
+        px,
+        py,
+        34 * beat,
+        1 - smooth((t - back - 0.6) / 0.6),
+        far * smooth((t - back - 0.5) / 0.5),
+      );
       return;
     }
-    if (t < leave) return;
-    // The edge it goes down behind: the country's north, which is one straight line.
-    const north = (lon: number): V2 => {
-      const at: Point = [(lon + 180) / 360, (1 - Math.asinh(Math.tan(49 * DEG)) / Math.PI) / 2];
-      const [ex, ey] = ground(at);
-      const [sx, sy] = room.cast(ex, ey, 0);
-      return [sx, sy];
-    };
-    const [lx, ly] = north(-122.75);
-    const [rx] = north(-95.15);
+    // The edge it goes down behind comes down the picture, and holds it when it is there.
+    const [lx, ly, ld] = north(frame, -122.75);
+    const [rx, ry, rd] = north(frame, -95.15);
+    const seen = ld > 90 && rd > 90 && rx > lx;
+    const sun = sunIn(frame);
     const down = clamp((t - sunDays + 0.1) / 0.95);
     const sink = glide(down);
-    const cx = mix(lx, rx, 0.36);
-    const r = 124;
-    const cy = ly - r * 0.42 + sink * r * 1.55;
-    const much = far * (1 - smooth((down - 0.86) / 0.14));
-    const one = { x: cx, y: cy, r, t, light: much, low: 0.45 + 0.55 * sink };
-    if (much > 0) {
-      g.save();
-      g.beginPath();
-      g.rect(0, 0, W, ly);
-      g.clip();
-      sunAir(g, { ...one, light: much * (1 - 0.55 * sink) }, 4.6);
-      g.restore();
-      pen_.save();
-      pen_.beginPath();
-      pen_.rect(0, 0, W, ly - 1);
-      pen_.clip();
-      drawSun(pen_, one);
-      pen_.restore();
+    const [cx, cy, r] = [sun.x, sun.y + BIG * 1.55 * sink, sun.r];
+    const lineAt = (x: number): number => (seen ? mix(ly, ry, (x - lx) / (rx - lx)) : -H);
+    const held = smooth((lineAt(cx) - 790) / 105);
+    const beyond = (to: G, less: number, under: boolean): void => {
+      const end = under ? H + 10 : -10;
+      to.beginPath();
+      to.moveTo(0, end);
+      to.lineTo(W, end);
+      to.lineTo(W, lineAt(W) - less);
+      to.lineTo(0, lineAt(0) - less);
+      to.clip();
+    };
+    const much = 1 - smooth((down - 0.86) / 0.14);
+    const one = { x: cx, y: cy, r, t, light: much, low: mix(0.05, 0.45, sun.way) + 0.55 * sink };
+    if (much > 0 && near === 0) {
+      for (const under of [false, true]) {
+        const own = under ? 1 - held : 1;
+        if (own <= 0) continue;
+        g.save();
+        beyond(g, 0, under);
+        sunAir(g, { ...one, light: own * own * much * (1 - 0.55 * sink) }, 4.6);
+        g.restore();
+        pen_.save();
+        beyond(pen_, under ? 0 : 1, under);
+        drawSun(pen_, { ...one, light: much * own });
+        pen_.restore();
+      }
       layer.shine(g, 0.9);
-      // Its light lies over the land, and along the edge.
-      g.save();
-      g.globalCompositeOperation = 'lighter';
-      const land = g.createRadialGradient(cx, ly, 0, cx, ly, 520);
-      const strong = much * (1 - 0.75 * sink);
-      land.addColorStop(0, ink([255, 150, 60], 0.42 * strong));
-      land.addColorStop(0.4, ink([210, 90, 30], 0.14 * strong));
-      land.addColorStop(1, 'rgb(160 60 20 / 0)');
-      g.fillStyle = land;
-      g.fillRect(0, ly, W, 520);
-      const edge = g.createLinearGradient(lx, 0, rx, 0);
-      edge.addColorStop(0, 'rgb(255 190 100 / 0)');
-      edge.addColorStop(0.36, ink([255, 226, 150], strong));
-      edge.addColorStop(1, 'rgb(255 190 100 / 0)');
-      g.fillStyle = edge;
-      g.fillRect(lx, ly - 2.5, rx - lx, 5);
-      g.restore();
+      const strong = much * (1 - 0.75 * sink) * far * held ** 3;
+      if (seen && strong > 0) {
+        // Its light lies over the land, and along the edge.
+        const flat = lineAt(cx);
+        g.save();
+        g.globalCompositeOperation = 'lighter';
+        const land = g.createRadialGradient(cx, flat, 0, cx, flat, 520);
+        land.addColorStop(0, ink([255, 150, 60], 0.42 * strong));
+        land.addColorStop(0.4, ink([210, 90, 30], 0.14 * strong));
+        land.addColorStop(1, 'rgb(160 60 20 / 0)');
+        g.fillStyle = land;
+        g.fillRect(0, flat, W, 520);
+        const edge = g.createLinearGradient(cx - 420, 0, cx + 420, 0);
+        edge.addColorStop(0, 'rgb(255 190 100 / 0)');
+        edge.addColorStop(0.5, ink([255, 226, 150], strong));
+        edge.addColorStop(1, 'rgb(255 190 100 / 0)');
+        g.strokeStyle = edge;
+        g.lineWidth = 5;
+        g.beginPath();
+        g.moveTo(Math.max(lx, cx - 420), lineAt(Math.max(lx, cx - 420)));
+        g.lineTo(Math.min(rx, cx + 420), lineAt(Math.min(rx, cx + 420)));
+        g.stroke();
+        g.restore();
+      }
     }
     // Ours, gold while the sun is up.
     const gold = far * (1 - smooth((down - 0.7) / 0.3));
-    const halo = g.createRadialGradient(px, py, 0, px, py, 34 * beat);
-    const tone = blend([232, 240, 246], [255, 206, 110], gold);
-    halo.addColorStop(0, ink([255, 255, 250], far));
-    halo.addColorStop(0.24, ink(tone, 0.9 * far));
-    halo.addColorStop(0.5, ink(tone, 0.24 * far));
+    dot(g, px, py, 34 * beat, gold, far);
+  };
+  /** The school from far away: a point of light, gold or cold. */
+  const dot = (g: G, x: number, y: number, r: number, gold: number, much: number): void => {
+    const halo = g.createRadialGradient(x, y, 0, x, y, r);
+    const tone = blend([226, 232, 238], [255, 206, 110], gold);
+    halo.addColorStop(0, ink([255, 255, 250], much));
+    halo.addColorStop(0.24, ink(tone, 0.9 * much));
+    halo.addColorStop(0.5, ink(tone, 0.24 * much));
     halo.addColorStop(1, ink(tone, 0));
     g.fillStyle = halo;
-    g.fillRect(px - 40, py - 40, 80, 80);
+    g.fillRect(x - r, y - r, r * 2, r * 2);
   };
 
   return {

@@ -1,7 +1,6 @@
 /** What a sunny day needs, drawn in light: a parasol, a deck chair, a kite. Meters are their own. */
-import { pen, through } from './hen.ts';
 import { clamp } from './look.ts';
-import { blend, ink, mix, shape } from './stand.ts';
+import { blend, ink, mix, shape, pen, through } from './stand.ts';
 import type { G, RGB, Spot, V2 } from './stand.ts';
 
 export const CORAL: RGB = [255, 104, 74];
@@ -52,11 +51,11 @@ export function parasol(
     const low: V2 = [ex, ey + unit * 0.1 * open];
     const edge = through([left[6] ?? crown, low, right[6] ?? crown], false, 5);
     const cloth = [...left, ...edge, ...[...right].reverse()];
-    const base = i % 2 === 0 ? color : blend([255, 226, 176], color, 0.1);
+    const base = i % 2 === 0 ? color : blend([255, 222, 160], color, 0.06);
     const from = crown;
     const glow = g.createLinearGradient(from[0], from[1], ex, ey);
     glow.addColorStop(0, ink(blend(DARK, base, 0.98)));
-    glow.addColorStop(1, ink(blend(DARK, base, 0.5)));
+    glow.addColorStop(1, ink(blend(DARK, base, 0.72)));
     shape(g, cloth);
     g.fillStyle = ink(DARK);
     g.fill();
@@ -74,9 +73,6 @@ export function parasol(
   g.fill();
   g.restore();
 }
-
-/** Where someone in the chair has their hips, and how far they lean back. */
-export const SEAT = { front: 0.02, up: 0.34, lie: 0.62 };
 
 /** A deck chair, about a meter high: two crossed frames and a striped cloth hung between them. */
 export function deckChair(g: G, spot: Spot, color: RGB, light = 1): void {

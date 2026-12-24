@@ -1,7 +1,6 @@
 /** One snowflake drawn in light, as a flat star that turns in the air, and how it melts. */
-import { pen } from './hen.ts';
 import { clamp, smooth } from './look.ts';
-import { ink, mix, shape } from './stand.ts';
+import { ink, mix, shape, pen } from './stand.ts';
 import type { G, RGB, V2 } from './stand.ts';
 
 export const ICE: RGB = [222, 241, 255];

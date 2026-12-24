@@ -6,8 +6,7 @@
 import TOWN from './bellingham.json';
 import { clamp, smooth } from './look.ts';
 import type { Frame, Point } from './play.ts';
-import { pen } from './hen.ts';
-import { between, blend, chance, ink, inked, mix, shape, trace } from './stand.ts';
+import { between, blend, chance, ink, inked, mix, shape, trace, pen } from './stand.ts';
 import type { G, RGB, V2 } from './stand.ts';
 
 const W = 1080;
@@ -48,7 +47,7 @@ const mean = (ring: Ring): V2 => [
   ring.reduce((sum, [x]) => sum + x, 0) / ring.length,
   ring.reduce((sum, [, y]) => sum + y, 0) / ring.length,
 ];
-export function insideOf([x, y]: V2, ring: Ring): boolean {
+function insideOf([x, y]: V2, ring: Ring): boolean {
   let odd = false;
   ring.forEach(([ax, ay], i) => {
     const [bx, by] = ring[(i + 1) % ring.length] ?? [0, 0];
@@ -57,7 +56,7 @@ export function insideOf([x, y]: V2, ring: Ring): boolean {
   return odd;
 }
 
-const HOUSES: readonly House[] = (TOWN.blocks as (number | number[])[][]).map((block) => {
+const HOUSES: readonly House[] = TOWN.blocks.map((block) => {
   const [height, ...rings] = block;
   const drawn = rings.map((ring) => pairs(ring as number[]));
   const mid = mean(drawn[0] ?? []);
@@ -68,7 +67,7 @@ const HOUSES: readonly House[] = (TOWN.blocks as (number | number[])[][]).map((b
 const ROADS = (TOWN.roads as [number, number[]][]).map(([wide, flat]) => {
   const line = pairs(flat);
   // In pieces, so the light can run along them.
-  const step = wide > 5 ? 11 : 16;
+  const step = wide > 5 ? 7 : 12;
   const points: V2[] = [];
   line.forEach((b, i) => {
     const a = line[i - 1];
@@ -101,7 +100,7 @@ interface Tree {
 /** Firs, where the map has woods: near the wood's edge first, for the rest is behind them. */
 const TREES: readonly Tree[] = ((): Tree[] => {
   const found: Tree[] = [];
-  const woods = (TOWN.woods as number[][]).map(pairs);
+  const woods = TOWN.woods.map(pairs);
   for (let i = 0; i < 9000 && found.length < 420; i++) {
     const at: V2 = [between(i, 1, -260, 330), between(i, 2, -330, 260)];
     if (Math.hypot(at[0], at[1]) > 330) continue;
@@ -114,6 +113,7 @@ const TREES: readonly Tree[] = ((): Tree[] => {
   return found;
 })();
 
+const CLEAR = 'rgb(0 0 0 / 0)';
 const NIGHT: RGB = [5, 7, 10];
 const SUNLIT: RGB = [226, 138, 48];
 
@@ -190,32 +190,47 @@ export function town(heart: Point, meter: number): Town {
       to.restore();
     };
     if (gray > 0) {
-      pool(g, [0, 10], 260, [
-        [0, ink([58, 72, 92], 0.55 * gray)],
-        [0.45, ink([40, 52, 70], 0.4 * gray)],
-        [1, ink([20, 26, 38], 0)],
+      pool(g, [-40, 18], 190, [
+        [0, ink([62, 84, 112], 0.62 * gray)],
+        [0.35, ink([36, 50, 70], 0.42 * gray)],
+        [1, ink([14, 20, 30], 0)],
       ]);
     }
     // The streets, gray as the map has them.
-    const drawRoads = (to: G, color: (d: number, wide: number) => string | null): void => {
+    const drawRoads = (
+      to: G,
+      color: (d: number, wide: number) => string | null,
+      full = Infinity,
+    ): void => {
       for (const { wide, points, sides } of ROADS) {
         for (let i = 1; i < points.length; i++) {
           const [p, q] = [points[i - 1], points[i]];
           const [a, b] = [sides[i - 1], sides[i]];
           if (!p || !q || !a || !b) continue;
-          const d = Math.hypot((p[0] + q[0]) / 2, (p[1] + q[1]) / 2);
-          const tone = color(d, wide);
-          if (tone === null) continue;
+          const [near, far] = [
+            color(Math.hypot(p[0], p[1]), wide),
+            color(Math.hypot(q[0], q[1]), wide),
+          ];
+          if (near === null && far === null) continue;
           const face = polygon(cast, [a[0], b[0], b[1], a[1]]);
           if (face === null) continue;
+          // Its light changes along it with no steps: straight away from the cut between two pieces.
+          const [m, n] = [face[1] ?? [0, 0], face[2] ?? [0, 0]];
+          const [px, py] = cast(p[0], p[1]);
+          const [qx, qy] = cast(q[0], q[1]);
+          const cut = Math.hypot(n[0] - m[0], n[1] - m[1]) || 1;
+          const [ux, uy] = [(n[0] - m[0]) / cut, (n[1] - m[1]) / cut];
+          const slip = (qx - px) * ux + (qy - py) * uy;
+          const tone = to.createLinearGradient(px, py, qx - ux * slip, qy - uy * slip);
+          tone.addColorStop(0, near ?? CLEAR);
+          tone.addColorStop(1, far ?? CLEAR);
           to.fillStyle = tone;
           shape(to, face);
           to.fill();
-          // The seam between two pieces.
+          // The seam between two pieces, thinner where they are not all there yet: it would show.
           to.strokeStyle = tone;
-          to.lineWidth = 0.8;
+          to.lineWidth = Math.hypot(q[0], q[1]) < full ? 0.8 : 0.22;
           to.beginPath();
-          const [m, n] = [face[1] ?? [0, 0], face[2] ?? [0, 0]];
           to.moveTo(m[0], m[1]);
           to.lineTo(n[0], n[1]);
           to.stroke();
@@ -224,7 +239,11 @@ export function town(heart: Point, meter: number): Town {
     };
     drawRoads(g, (d, wide) => {
       const away = 1 - 0.86 * smooth((d - 60) / 420);
-      const much = (wide > 5 ? 1 : wide > 3 ? 0.62 : 0.45) * away * mix(0.8, 1.25, gray);
+      const much =
+        (wide > 5 ? 1 : wide > 3 ? 0.62 : 0.45) *
+        away *
+        mix(0.8, 0.9, gray) *
+        (1 - 0.7 * clamp(sun) * smooth((front * 1.5 + 12 - d) / 44));
       return ink(blend(NIGHT, [92, 100, 112], clamp(much)));
     });
 
@@ -234,12 +253,12 @@ export function town(heart: Point, meter: number): Town {
       lit.globalAlpha = 1;
       lit.fillStyle = '#000';
       lit.fillRect(0, 0, W, H);
-      pool(lit, at, 420, [
-        [0, ink([226, 132, 44], 0.95)],
-        [0.16, ink([196, 104, 34], 0.8)],
-        [0.4, ink([138, 66, 24], 0.62)],
-        [0.72, ink([70, 32, 16], 0.42)],
-        [1, ink([30, 14, 10], 0)],
+      pool(lit, at, 430, [
+        [0, ink([228, 132, 44], 0.95)],
+        [0.12, ink([190, 98, 32], 0.8)],
+        [0.3, ink([128, 58, 22], 0.6)],
+        [0.55, ink([66, 28, 14], 0.5)],
+        [1, ink([22, 10, 8], 0)],
       ]);
       // It has come this far.
       const [cx, cy] = cast(0, 0);
@@ -255,16 +274,30 @@ export function town(heart: Point, meter: number): Town {
       lit.fillRect(-cx - 10, (-cy - 10) / 0.55, W + 20, (H + 20) / 0.55);
       lit.restore();
       const ahead = front * 1.5 + 12;
-      drawRoads(lit, (d, wide) => {
-        const here = smooth((ahead - d) / 26);
-        if (here <= 0) return null;
-        const away = 1 - 0.8 * smooth((d - 90) / 330);
-        // Where it has just come it is brightest.
-        const fresh = hot * Math.exp(-Math.max(0, ahead - d) / 38);
-        const much = (wide > 5 ? 1 : wide > 3 ? 0.62 : 0.4) * away;
-        const tone = blend(SUNLIT, [255, 214, 130], fresh);
-        return ink([tone[0] * much, tone[1] * much, tone[2] * much], here);
-      });
+      drawRoads(
+        lit,
+        (d, wide) => {
+          if (d > ahead + 16) return null;
+          const here = smooth((ahead - d) / 44);
+          const away = 1 - 0.8 * smooth((d - 90) / 330);
+          // Where it has just come it is brightest.
+          const fresh = hot * Math.exp(-Math.max(0, ahead - d) / 38);
+          const much = (wide > 5 ? 1 : wide > 3 ? 0.62 : 0.4) * away;
+          const tone = blend(SUNLIT, [255, 214, 130], fresh);
+          return ink([tone[0] * much, tone[1] * much, tone[2] * much], here);
+        },
+        ahead - 44,
+      );
+
+      // It is strongest near the sun.
+      lit.globalCompositeOperation = 'multiply';
+      pool(lit, at, 420, [
+        [0, '#fff'],
+        [0.22, '#fff'],
+        [0.5, ink([200, 176, 160])],
+        [1, ink([120, 84, 66])],
+      ]);
+      lit.globalCompositeOperation = 'source-over';
 
       // What is in the shade.
       mask.globalCompositeOperation = 'source-over';
@@ -368,8 +401,8 @@ export function town(heart: Point, meter: number): Town {
             const face = facing(wall);
             const cross = 0.72 + 0.28 * Math.abs(Math.cos(Math.atan2(by - ay, bx - ax)));
             let [top, low]: [RGB, RGB] = [
-              blend(NIGHT, [74, 84, 98], (0.42 + 0.3 * gray) * cross * away),
-              blend(NIGHT, [44, 50, 60], (0.36 + 0.2 * gray) * cross * away),
+              blend(NIGHT, [74, 84, 98], (0.42 + (ours ? 0.4 : 0.05) * gray) * cross * away),
+              blend(NIGHT, [44, 50, 60], (0.36 + (ours ? 0.3 : 0) * gray) * cross * away),
             ];
             if (gold > 0) {
               const warm = Math.max(0, face);
@@ -391,14 +424,14 @@ export function town(heart: Point, meter: number): Town {
             g.lineWidth = 1;
             g.stroke();
           } // prettier-ignore
-          if (ours) openings(frame, light);
+          if (ours) openings(light);
           // The roof, and its edge: bright where it meets the sun.
           g.beginPath();
           for (const ring of rings) {
             const face = polygon(cast, ring, high);
             if (face !== null) trace(g, face);
           }
-          const flat = blend(NIGHT, [58, 66, 78], (0.5 + 0.35 * gray) * away);
+          const flat = blend(NIGHT, [50, 60, 74], (0.5 + (ours ? 0.35 : 0.06) * gray) * away);
           const tops = blend(flat, ours ? [206, 112, 40] : [150, 78, 32], gold * away * 0.9);
           if (gold > 0) {
             // The light lies on it from the sun's side.
@@ -420,7 +453,7 @@ export function town(heart: Point, meter: number): Town {
             const [ax, ay] = cast(a[0], a[1], high);
             const [bx, by] = cast(b[0], b[1], high);
             const warm = clamp(0.3 + 0.9 * facing(wall));
-            let tone = blend(flat, [138, 150, 166], (0.55 + 0.45 * gray) * away);
+            let tone = blend(flat, [142, 168, 192], (ours ? 0.6 + 0.4 * gray : 0.45) * away);
             tone = blend(tone, blend([190, 98, 44], [255, 226, 158], warm), gold * away);
             if (ours) tone = blend(tone, [190, 234, 255], closed * mix(1, 0.35, gold * warm));
             g.strokeStyle = ink(tone);
@@ -434,7 +467,7 @@ export function town(heart: Point, meter: number): Town {
       });
     }
     /** The school's windows and its door: on the side towards the street, and to the south. */
-    const openings = (_: Frame, l: Light): void => {
+    const openings = (l: Light): void => {
       const line = blend(blend([120, 134, 150], [255, 214, 140], clamp(l.sun)), [206, 240, 255], l.closed);
       const pane = blend(blend([34, 42, 54], [255, 170, 80], clamp(l.sun) * 0.5), [150, 220, 255], l.closed * 0.6);
       const face = (a: V2, b: V2, low: number, top: number): V2[] | null => {

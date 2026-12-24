@@ -4,9 +4,8 @@
  * from every side and in every pose.
  */
 import type { Room } from './hen.ts';
-import { pen, through } from './hen.ts';
 import { clamp, smooth } from './look.ts';
-import { blend, ink, mix, shape, spot } from './stand.ts';
+import { blend, ink, mix, shape, spot, pen, through } from './stand.ts';
 import type { G, RGB, V2 } from './stand.ts';
 
 export interface Person {
@@ -34,11 +33,15 @@ export interface Person {
   readonly hold?: number;
   readonly shirt: RGB;
   readonly hair: 'cap' | 'tail' | 'short' | 'long';
+  /** Which of the skins and the hairs. */
+  readonly kind?: number;
   readonly light?: number;
 }
 
 type V3 = readonly [number, number, number];
-const SKIN: RGB = [255, 206, 156];
+/** The people are not all the same: skin, and hair. */
+const SKINS: readonly RGB[] = [[244, 176, 124], [150, 86, 52], [214, 140, 92], [104, 60, 40]]; // prettier-ignore
+const HAIRS: readonly RGB[] = [[120, 58, 24], [44, 24, 20], [196, 116, 36], [30, 18, 18]]; // prettier-ignore
 const DARK: RGB = [22, 12, 8];
 
 /** The joints, in the person's own height: right, front, up. */
@@ -99,7 +102,7 @@ function joints(p: Person): Record<string, V3> {
 }
 
 export function drawPerson(g: G, room: Room, person: Person): void {
-  const { x, y, size, turn, hop = 0, light = 1, shirt, hair, lie = 0 } = person;
+  const { x, y, size, turn, hop = 0, light = 1, shirt, hair, lie = 0, kind = 0 } = person;
   if (light <= 0) return;
   const here = spot(room, x, y, size, turn, hop);
   const at = joints(person);
@@ -118,9 +121,9 @@ export function drawPerson(g: G, room: Room, person: Person): void {
   const { unit } = here;
   const w = Math.max(2, unit * 0.0145);
   const line = blend([255, 226, 180], shirt, 0.42);
-  const skin = blend(DARK, SKIN, 0.5);
-  const cloth = blend(DARK, shirt, 0.55);
-  const shorts = blend(DARK, blend(shirt, [255, 236, 210], 0.55), 0.3);
+  const skin = SKINS[kind % SKINS.length] ?? DARK;
+  const cloth = blend(DARK, shirt, 0.86);
+  const shorts = blend(DARK, blend(shirt, [120, 96, 110], 0.5), 0.5);
   g.save();
   g.globalAlpha *= light;
   g.lineCap = 'round';
@@ -206,7 +209,7 @@ export function drawPerson(g: G, room: Room, person: Person): void {
   g.translate(hx, hy);
   g.rotate(lean);
   // The hair or the cap: it covers the crown, and the more of the head the more we are behind it.
-  const tone = hair === 'cap' ? shirt : ([255, 176, 92] as const);
+  const tone: RGB = hair === 'cap' ? shirt : (HAIRS[kind % HAIRS.length] ?? DARK);
   const low = mix(-0.16, 0.62, smooth(0.5 - s * 0.62));
   const slope = 0.42 * c;
   const rim = (k: number): V2[] =>
@@ -238,16 +241,16 @@ export function drawPerson(g: G, room: Room, person: Person): void {
         false,
       );
     if (s < 0.75 || Math.abs(c) > 0.5) {
-      g.fillStyle = ink(tone);
+      g.fillStyle = ink(line);
       pen(g, strand(0.5), r * 0.62, { ends: 0.55 });
-      g.fillStyle = ink(blend(DARK, tone, 0.55));
+      g.fillStyle = ink(tone);
       pen(g, strand(0.5), r * 0.62 - w * 1.6, { ends: 0.55 });
     }
   }
   shape(g, [...over, ...fringe]);
-  g.fillStyle = ink(blend(DARK, tone, 0.62));
+  g.fillStyle = ink(hair === 'cap' ? blend(DARK, tone, 0.8) : tone);
   g.fill();
-  g.strokeStyle = ink(blend(tone, [255, 236, 200], 0.35));
+  g.strokeStyle = ink(line);
   g.lineWidth = w;
   g.stroke();
   if (hair === 'cap' && s > -0.5) {
