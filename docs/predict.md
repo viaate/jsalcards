@@ -2898,7 +2898,8 @@ chart, so the chart never pushes the why down. The words are web/src/copy-chance
   A day whose own alert is over though it still counts (`why.alert_over`, Dec 22, 2026, "The
   alert is over" below) never says "is out": "A winter storm warning was out for Thursday. It is
   over now, but it still sets this chance." Where the headline names another part, the start row
-  says it first: "This alert is over now. Every storm warning day starts here."
+  says it: "This alert is over now, but the chance still starts at 57%." in place of "The chance
+  starts at 57% on a storm warning day."
   Before, Dec 14's Tuesday read "No winter warning or advisory is out" on 551 Missouri panels
   while Monday's advisories and warning were in force until 6 PM. A Missouri day after a winter
   closing (its record, below) says what happened and how often: "School was closed or remote
