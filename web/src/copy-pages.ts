@@ -11,6 +11,7 @@
 import { copy } from './copy.ts';
 import { format } from './copy-format.ts';
 import type { StatusKey } from './copy.ts';
+import type { WaitInput } from './copy-chance.ts';
 
 /** Recursively freezes an object graph so no string can be changed at runtime. */
 function deepFreeze<T>(value: T): T {
@@ -46,7 +47,16 @@ export const pagesCopy = /* @__PURE__ */ deepFreeze({
   district: 'District',
   statusMissing: 'The latest status is on the live map.',
   chanceMissing: 'The chance of a snow day is on the live map.',
+  /** In the chance's place where every day ahead has a posted status. */
+  chanceDecided: 'A status is already posted, so there is no chance to show.',
+  /** In the chance's place where none is given yet and no day can be named (waiting). */
+  chanceWaits: 'The next chance shows up here the day before school.',
   districts: 'Districts',
+  counties: 'Counties',
+  towns: 'Towns',
+  town: 'Town',
+  schoolsHere: 'Schools',
+  privateHere: 'Private, charter and online schools',
   otherSchools: 'Other public schools',
   kind: {
     public: 'Public school',
@@ -66,6 +76,9 @@ export const pagesCopy = /* @__PURE__ */ deepFreeze({
 });
 
 export type PagesCopy = typeof pagesCopy;
+
+/** What kind of place a county or town page is for. */
+export type PlaceKind = 'county' | 'town';
 
 /** What kind of school a page is for. */
 export type SchoolKind = keyof PagesCopy['kind'];
@@ -122,6 +135,72 @@ function nothingPosted(day: string): string {
 /** "Chance of no school on Tue, Dec 1: 4% · Delayed start: 2%". */
 function chanceLine(day: string, noSchool: number, delay: number): string {
   return `Chance of no school on ${format.day(day)}: ${format.chance(noSchool)}${DOT}Delayed start: ${format.chance(delay)}`;
+}
+
+/**
+ * When the next chance shows, in the chance's place, in the school panel's words
+ * (copy-chance.ts waiting) with every day dated, as a page may be read later: "Most schools are on
+ * winter break. Snow day chances are back Sun, Jan 3." or "The chance for Mon, Jan 11 shows up here
+ * on Sun, Jan 10."
+ */
+function waiting({ schoolToday, day, shows, after }: WaitInput): string {
+  if (after === null) {
+    return `The chance for ${format.day(day)} shows up here on ${format.day(shows)}.`;
+  }
+  const chances = after === 'winter' ? 'Snow day chances are' : 'Chances of no school are';
+  const back = `${chances} back ${format.day(shows)}`;
+  if (schoolToday) return `${back}, after ${after} break.`;
+  return `Most schools are ${after === 'winter' ? 'on winter break' : 'out for the summer'}. ${back}.`;
+}
+
+/**
+ * A status on a day at some of a place's schools, with what they all say of it, if anything:
+ * "Closed Mon, Jan 11: 43 of 45 schools", "Delayed start Mon, Jan 11 · 2-hour delay: 9 of 9 schools".
+ */
+function statusAmong(
+  status: StatusKey,
+  detail: string | null,
+  day: string,
+  n: number,
+  of: number,
+): string {
+  if (n < 1 || n > of) throw new RangeError(`copy: ${String(n)} of ${String(of)} schools`);
+  const said = detail === null ? '' : `${DOT}${detail}`;
+  return `${statusOn(status, day)}${said}: ${format.number(n)} of ${format.schools(of)}`;
+}
+
+/** A district's chance in a list: "30% chance of no school Mon, Jan 11". */
+function chanceIn(day: string, noSchool: number): string {
+  return `${format.chance(noSchool)} chance of no school ${format.day(day)}`;
+}
+
+/** The chances of a place's districts: "Chance of no school on Mon, Jan 11: from 4% to 30%, by district". */
+function chanceRange(day: string, low: number, high: number): string {
+  const [least, most] = [format.chance(low), format.chance(high)];
+  const lead = `Chance of no school on ${format.day(day)}`;
+  return least === most ? `${lead}: ${least}` : `${lead}: from ${least} to ${most}, by district`;
+}
+
+/** The snow usual on a kind of winter day here: "About 1.2 to 4.6 inches of snow is usual here on days like this." */
+function usualSnow(usual: number, alone: number | null): string {
+  const tenths = (inches: number): string => {
+    if (!Number.isFinite(inches) || inches < 0)
+      throw new RangeError('copy: an amount is 0 or more');
+    return String(Math.round(inches * 10) / 10);
+  };
+  const most = tenths(usual);
+  const least = alone === null ? most : tenths(alone);
+  const said = least === most ? most : `${least} to ${most}`;
+  return `About ${said} ${said === '1' ? 'inch' : 'inches'} of snow is usual here on days like this.`;
+}
+
+/** How many of a place's schools had any status this school year, by the season file's count. */
+function seasonAmong(n: number, of: number, since: string | null): string {
+  const when =
+    since === null
+      ? 'This school year'
+      : `This school year, since ${format.dateTimeFormat('monthDay', 'UTC').format(format.parseLocalDate(since))}`;
+  return `${when}: a closing, delay, remote day or early dismissal at ${format.number(n)} of ${format.schools(of)}.`;
 }
 
 /**
@@ -190,9 +269,29 @@ function districtIn(state: string): string {
   return `School district in ${state}`;
 }
 
+/** "31 districts · 402 schools": what a county's or town's page covers. */
+function placeHolds(districts: number, schools: number): string {
+  return `${format.number(districts)} districts${DOT}${format.schools(schools)}`;
+}
+
+/** How many of a district's schools are in the place a page is for: "9 schools here". */
+function schoolsHere(n: number): string {
+  return `${format.schools(n)} here`;
+}
+
+/** A place with its state: "Johnson County, KS". */
+function placeIn(name: string, state: string): string {
+  return `${name}, ${state}`;
+}
+
 /** "Schools in California", "Schools in Los Angeles Unified". */
 function schoolsIn(place: string): string {
   return `Schools in ${place}`;
+}
+
+/** A state's, county's or town's heading: "School closings in Johnson County, KS". */
+function closingsIn(place: string): string {
+  return `School closings in ${place}`;
 }
 
 /** "Private schools in California". */
@@ -210,14 +309,33 @@ function schoolTitle(name: string, place: string): string {
   return `${name}, ${place}: closings and snow day chance | ${copy.appName}`;
 }
 
-/** "Los Angeles Unified, CA: school closings and snow day chance | Snowlight". */
+/** Names that say by themselves that they are a district's or a school's. */
+const SAYS_SCHOOL =
+  /school|academ|district|charter|college|institut|learning|education|unified|union|elementary|high\b|prep|center|\b(?:[A-Z]*[IU]?SD|RE?-?\d+|BOCES|[MR]?SU|RSU|SAU|ESD|AOS)\b/iu;
+
+/** A district as people name it: "Jefferson County schools", where its name says no such word. */
+function districtLabel(name: string): string {
+  return SAYS_SCHOOL.test(name) ? name : `${name} schools`;
+}
+
+/** "Los Angeles Unified, CA: closings, delays and snow day chance | Snowlight". */
 function districtTitle(name: string, state: string): string {
-  return `${name}, ${state}: school closings and snow day chance | ${copy.appName}`;
+  return `${districtLabel(name)}, ${state}: closings, delays and snow day chance | ${copy.appName}`;
+}
+
+/** "Johnson County, KS: school closings, delays and snow day chance | Snowlight". */
+function placeTitle(name: string, state: string): string {
+  return `${name}, ${state}: school closings, delays and snow day chance | ${copy.appName}`;
+}
+
+/** A county's or town's description: how many districts and schools, lasting facts only. */
+function placeDescription(name: string, state: string, districts: number, schools: number): string {
+  return `Is there school in ${name}, ${state}? Closings, delays and the chance of a snow day for its ${format.number(districts)} districts and ${format.schools(schools)}, updated through the day.`;
 }
 
 /** "California: school closings and snow day chances | Snowlight". */
 function stateTitle(state: string): string {
-  return `${state}: school closings and snow day chances | ${copy.appName}`;
+  return `${state}: school closings, delays and snow day chances | ${copy.appName}`;
 }
 
 /** "Private schools in California: closings and snow day chances | Snowlight". */
@@ -232,17 +350,18 @@ function indexTitle(): string {
 
 /** A school page's description: lasting facts only, never a status or a chance. */
 function schoolDescription(name: string, place: string): string {
-  return `Is ${name} closed or delayed? Live status and the chance of a snow day for ${name} in ${place}, on the ${copy.appName} map.`;
+  return `Is ${name} in ${place} closed or delayed? Its latest status, the chance of a snow day and its past winters, updated through the day.`;
 }
 
 /** A district page's description. */
 function districtDescription(name: string, state: string, schools: number): string {
-  return `School closings, delays and the chance of a snow day for the ${format.schools(schools)} of ${name} in ${state}, on the ${copy.appName} map.`;
+  const which = schools === 1 ? 'its school' : `all ${format.schools(schools)}`;
+  return `Is there school at ${districtLabel(name)} in ${state}? Closings, delays and the chance of a snow day for ${which}, updated through the day.`;
 }
 
 /** A state page's description. */
 function stateDescription(state: string): string {
-  return `School closings, delays and the chance of a snow day for every school district in ${state}, on the ${copy.appName} map.`;
+  return `School closings, delays and the chance of a snow day for every school district in ${state}, by county, town and school, updated through the day.`;
 }
 
 /** A state's private schools' description. */
@@ -265,13 +384,26 @@ export const pagesFormat = /* @__PURE__ */ deepFreeze({
   posted,
   nothingPosted,
   chanceLine,
+  waiting,
+  statusAmong,
+  chanceIn,
+  chanceRange,
+  seasonAmong,
   forecastFor,
   namesHeader,
   namesSplit,
   openOnMap,
+  usualSnow,
   kindIn,
   districtIn,
+  placeHolds,
+  schoolsHere,
+  placeIn,
+  placeTitle,
+  placeDescription,
+  districtLabel,
   schoolsIn,
+  closingsIn,
   privateIn,
   allSchools,
   schoolTitle,

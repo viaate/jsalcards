@@ -64,6 +64,16 @@ export function districtPath(state: string, name: string, id: string): string {
   return `/districts/${stateFolder(state)}/${slugOf(name, 'district')}-${id}/`;
 }
 
+/** "/counties/ks/johnson-county/". */
+export function countyPath(state: string, county: string): string {
+  return `/counties/${stateFolder(state)}/${slugOf(county, 'county')}/`;
+}
+
+/** "/towns/ks/overland-park/". */
+export function townPath(state: string, town: string): string {
+  return `/towns/${stateFolder(state)}/${slugOf(town, 'town')}/`;
+}
+
 /** How many of a name's first letters and digits name its list, before a long one is split. */
 export const NAME_KEY = 2;
 

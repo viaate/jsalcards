@@ -28,9 +28,9 @@ describe('renderHtmlCopy', () => {
   it('leaves index.html with no unfilled placeholders and no strings of its own', () => {
     const rendered = renderHtmlCopy(indexHtml, pageCopy(copy, waitlistCopy));
     expect(rendered).not.toMatch(/%copy\./);
-    expect(rendered).toContain(`<title>${copy.appName}</title>`);
+    expect(rendered).toContain(`<title>${copy.meta.title}</title>`);
     expect(rendered).toContain(`content="${copy.meta.description}"`);
-    expect(indexHtml).toMatch(/<title>%copy\.appName%<\/title>/);
+    expect(indexHtml).toMatch(/<title>%copy\.meta\.title%<\/title>/);
   });
 
   it('fills the waitlist and its privacy page from the waitlist words', () => {

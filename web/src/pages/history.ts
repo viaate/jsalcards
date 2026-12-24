@@ -5,7 +5,9 @@
  *
  * - how often it comes here, as the panel's place row says it (its title and its count, after
  *   whose county it counts for a private school or a district of charter and online schools
- *   alone), and the snow usual here on its days, as the panel's snow row says it;
+ *   alone), and the snow usual here on its days, but only from its own county's days: a usual
+ *   topped up from its whole region (POOLED) is a number for the panel's sum, not a fact about the
+ *   place, and would tell Orlando that over an inch of snow is usual there;
  * - the unit's past days of the kind, as the panel's habit box says them (its title, its key, its
  *   lead and its text).
  *
@@ -24,6 +26,7 @@
 import { CLASSES, habitView, unitOf, usualOf } from '../app/steps.ts';
 import type { StepsSource } from '../app/steps.ts';
 import { chanceFormat } from '../copy-chance.ts';
+import { pagesFormat } from '../copy-pages.ts';
 import type { StepClass } from '../copy-chance.ts';
 import { sameStamp } from '../data/school-day.ts';
 import type { StandingFile } from '../types/generated/index.ts';
@@ -31,6 +34,17 @@ import { stepsOf } from './lines.ts';
 import type { LiveContext } from './lines.ts';
 
 const { build, row } = chanceFormat.plain;
+
+/**
+ * The standing file's flags for a usual snow that leans on days from outside the district's own
+ * county (pipeline/snowlight/schemas/standing.py FLAG_POOL_REGION, and FLAG_POOL_NONE where not
+ * even its region has any). The panel's sum may use it; a page never says it is usual here.
+ */
+const POOLED: Readonly<Record<StepClass, number>> = {
+  advisory: 8 | 16,
+  warning: 32 | 64,
+  cold: 0,
+};
 
 /** One part of a page's past winters: the panel's title for it, then what it says under it. */
 export interface PastPart {
@@ -69,7 +83,14 @@ export function pastWinters(
   const parts: PastPart[] = [];
   for (const klass of CLASSES) {
     try {
-      parts.push(...kindParts(source, klass, name));
+      const more = kindParts(source, klass, name);
+      // The note on its charter and online schools holds for every kind: said once.
+      const noted = parts.some((part) => part.lines.includes(row.mainOnly));
+      parts.push(
+        ...more.map((part) =>
+          noted ? { ...part, lines: part.lines.filter((line) => line !== row.mainOnly) } : part,
+        ),
+      );
     } catch {
       // A value the panel's words refuse: this kind left out rather than said wrong.
     }
@@ -92,14 +113,20 @@ function kindParts(source: StepsSource, klass: StepClass, name: string): PastPar
     else if (unit.borrowed) said.push(row.placeCountyWhy(unit.name));
     said.push(build.placeCount(days, ref));
     // The snow row's usual (forecastRows), under the place row that names the kind of day.
-    const usual = source.unit.kind === 'district' ? usualOf(file, klass, source.unit.index) : null;
+    const usual =
+      source.unit.kind === 'district' &&
+      // Where such days almost never come, no snow is usual on them.
+      Math.round(days * 10) > 0 &&
+      ((file.flags[source.unit.index] ?? 0) & POOLED[klass]) === 0
+        ? usualOf(file, klass, source.unit.index)
+        : null;
     parts.push({
       title: build.placeTitle(klass, days > ref, days, ref),
       key: [],
       lead: null,
       lines: [
         said.join(' '),
-        ...(usual === null ? [] : [row.usual(usual.u, usual.b)]),
+        ...(usual === null ? [] : [pagesFormat.usualSnow(usual.u, usual.b)]),
         // The snow row's note that the usual is its main schools' (forecastRows, COPY-RULES 2).
         ...(usual !== null && !unit.school && !unit.one && unit.mixed ? [row.mainOnly] : []),
       ],

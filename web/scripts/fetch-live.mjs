@@ -2,7 +2,7 @@
 // @ts-check
 /**
  * Fetches the live files the school pages are built with (tools/school-pages.ts), just before
- * the site's build: live/closings.json and predictions/latest.json from the live root, and the
+ * the site's build: live/closings.json, predictions/latest.json and live/season.json from the live root, and the
  * standing file the predictions file names (predictions/standing/<stamp>.json, which the school
  * panel reads for its why), into a folder laid out as the live host serves them (default .live/,
  * which git ignores and the build never ships). Each must parse as JSON; one that cannot be had
@@ -18,7 +18,7 @@ import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 
 /** The files, as the live host and the pages name them. */
-export const LIVE_FILES = ['live/closings.json', 'predictions/latest.json'];
+export const LIVE_FILES = ['live/closings.json', 'predictions/latest.json', 'live/season.json'];
 /** How long one file may take. */
 const TIMEOUT_MS = 60_000;
 

@@ -10,6 +10,7 @@
  * - one per district, with its past winters, listing every school of it; one per state, listing
  *   every district (and the public schools outside one), with its private schools on a list of
  *   their own; /schools/, listing every state: so every school page is linked from another page;
+ * - one per county and town that more than one district runs schools in (places.ts), listing them;
  * - one plain-text list of names per state and the first two letters of a name
  *   (/schools/<st>/names/<ab>.txt, site-files.ts nameLists), so a tool finds a school's page by
  *   its name;
@@ -22,12 +23,16 @@
 
 import { shortDistrictName } from '../app/chance.ts';
 import type { DistrictNaming, Names } from '../app/chance.ts';
+import { pagesFormat } from '../copy-pages.ts';
 import type { SchoolKind } from '../copy-pages.ts';
+import { seasonFormat } from '../copy-season.ts';
 import { parseClosings } from '../data/closings.ts';
 import { parseShard, parseShardIndex, recordOf } from '../data/details.ts';
 import type { SchoolRecord } from '../data/details.ts';
 import { parseMeta } from '../data/directory.ts';
 import { parsePredictions, sameStamp } from '../data/school-day.ts';
+import { parseSeason, schoolSeason } from '../data/season-file.ts';
+import type { SchoolSeason } from '../data/season-file.ts';
 import { STATES } from '../search/states.ts';
 import { casedName, displayName } from '../text/names.ts';
 import { stateOfId } from '../text/school-names.ts';
@@ -35,7 +40,17 @@ import type { NameFixes } from '../text/school-names.ts';
 import type { DirectoryStamp } from '../types/generated/index.ts';
 import { pastWinters } from './history.ts';
 import type { PastPart } from './history.ts';
-import { chanceBlock, liveContext, reasonOf, standingFor, statusBlock } from './lines.ts';
+import {
+  chanceBlock,
+  liveContext,
+  placeChance,
+  placeStatus,
+  reasonOf,
+  standingFor,
+  statusBlock,
+} from './lines.ts';
+import { byName, placesOf } from './places.ts';
+import type { PlaceEntry, PlaceLink } from './places.ts';
 import type { ChanceUnit, LiveInputs } from './lines.ts';
 import {
   districtPage,
@@ -43,13 +58,22 @@ import {
   indexPage,
   newestOf,
   placeOf,
+  placePage,
   privatePage,
   schoolPage,
   statePage,
   tieBreaks,
 } from './render.ts';
 import type { DistrictEntry, NearbyEntry, SchoolEntry, StateEntry } from './render.ts';
-import { districtPath, INDEX_PATH, privatePath, schoolPath, statePath } from './slug.ts';
+import {
+  countyPath,
+  districtPath,
+  INDEX_PATH,
+  privatePath,
+  schoolPath,
+  statePath,
+  townPath,
+} from './slug.ts';
 import {
   idLists,
   llmsText,
@@ -78,6 +102,8 @@ export interface RawInputs {
   readonly predictions: unknown;
   /** The standing file predictions/latest.json names, or null when it could not be read. */
   readonly standing: unknown;
+  /** live/season.json, or null when it could not be read. */
+  readonly season?: unknown;
   /** When the build ran. */
   readonly builtAt: Date;
   /** The pages' style sheet's address ("/pages/page.<hash>.css"). */
@@ -92,11 +118,14 @@ export interface PagesSummary {
   readonly districts: number;
   readonly states: number;
   readonly privateLists: number;
+  readonly counties: number;
+  readonly towns: number;
   readonly sitemaps: number;
   readonly withStatus: number;
   readonly withChance: number;
   readonly withReason: number;
   readonly withPast: number;
+  readonly withSeason: number;
   /** The name lists, the most bytes one holds, and their bytes together. */
   readonly nameLists: number;
   readonly nameListMost: number;
@@ -203,13 +232,90 @@ function kindOf(record: SchoolRecord): SchoolKind {
   return record.charter ? 'charter' : 'public';
 }
 
-function byName(a: { readonly name: string }, b: { readonly name: string }): number {
-  return a.name.localeCompare(b.name, 'en') || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
-}
-
 /** A page's file under the out dir: "schools/ca/x-1/index.html" for "/schools/ca/x-1/". */
 function fileOf(page: string): string {
   return `${page.replace(/^\//u, '')}index.html`;
+}
+
+/** The value most of `values` hold, the first of them on a tie; null for none. */
+function mostOf(values: readonly (string | null)[]): string | null {
+  const counts = new Map<string, number>();
+  for (const value of values) if (value !== null) counts.set(value, (counts.get(value) ?? 0) + 1);
+  let most: string | null = null;
+  for (const [value, n] of counts) if (n > (counts.get(most ?? '') ?? 0)) most = value;
+  return most;
+}
+
+/**
+ * The page search engines are to show for each page of a school that has another: the federal
+ * list has some private schools twice (one name, street and town), and a district whose one
+ * school has its name says no more than that school's page does. Both pages stay and open; the
+ * canonical address names one, and only it is in the sitemap
+ * (https://developers.google.com/search/docs/crawling-indexing/consolidate-duplicate-urls).
+ */
+function samePages(schools: readonly Omit<SchoolEntry, 'extra'>[]): Map<string, string> {
+  const same = new Map<string, string>();
+  const first = new Map<string, string>();
+  for (const school of schools) {
+    if (school.kind === 'private' && school.street !== null && school.city !== null) {
+      const key = [school.name, school.street, school.city, school.state].join('\0').toLowerCase();
+      const known = first.get(key);
+      if (known === undefined) first.set(key, school.path);
+      else same.set(school.path, known);
+    }
+    const { district } = school;
+    if (district?.schools === 1 && district.name.toLowerCase() === school.name.toLowerCase()) {
+      same.set(district.path, school.path);
+    }
+  }
+  return same;
+}
+
+/** The most places a district's page links of each kind, those with most of its schools first. */
+const PLACE_LINKS = 12;
+
+/** The places a district's schools are in that have a page, most of its schools first. */
+function linksOf(
+  members: readonly SchoolEntry[],
+  find: (school: SchoolEntry) => PlaceLink | undefined,
+): PlaceLink[] {
+  const counts = new Map<string, { readonly link: PlaceLink; n: number }>();
+  for (const school of members) {
+    const link = find(school);
+    if (link === undefined) continue;
+    const known = counts.get(link.path);
+    if (known === undefined) counts.set(link.path, { link, n: 1 });
+    else known.n++;
+  }
+  return [...counts.values()]
+    .sort((a, b) => b.n - a.n)
+    .slice(0, PLACE_LINKS)
+    .map(({ link }) => link);
+}
+
+/** A state's counties and towns with pages, by name. */
+function placesIn(
+  places: ReadonlyMap<string, PlaceEntry>,
+  state: string,
+): { readonly counties: PlaceLink[]; readonly towns: PlaceLink[] } {
+  const links = (kind: PlaceEntry['kind']): PlaceLink[] =>
+    [...places.values()]
+      .filter((place) => place.kind === kind && place.state === state)
+      .map((place) => ({ name: place.name, path: place.path, schools: place.schools.length }))
+      .sort(byName);
+  return { counties: links('county'), towns: links('town') };
+}
+
+/** How many of a district's schools had a status this school year, or null for none. */
+function districtSeason(
+  members: readonly SchoolEntry[],
+  seasons: readonly (SchoolSeason | null)[],
+): string | null {
+  const counted = members.flatMap((school) => seasons[school.index] ?? []);
+  const first = counted[0];
+  return first === undefined
+    ? null
+    : pagesFormat.seasonAmong(counted.length, members.length, first.since);
 }
 
 /** Who a district's chance section names, as the panel does (app/school.ts ownDistrict). */
@@ -248,6 +354,12 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
     return pasts.get(index) ?? null;
   };
 
+  // Each school's days this school year, where the season file holds now (data/season-file.ts).
+  const seasonFile = parseSeason(raw.season ?? null);
+  const seasons = records.map((_, i) =>
+    seasonFile === null ? null : schoolSeason(seasonFile, i, stamp, raw.builtAt),
+  );
+
   // Names and places first, so a school's neighbors can be linked by them.
   const shown = records.map((record) =>
     displayName(record.name, { state: stateOfId(record.id) }, fixes.schools[record.id] ?? {}),
@@ -281,6 +393,7 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
   }
 
   const base: Omit<SchoolEntry, 'extra'>[] = records.map((record, i) => {
+    const season = seasons[i] ?? null;
     const ref = record.district === null ? undefined : refs.get(record.district.index);
     const nearby: NearbyEntry[] = [];
     for (const near of record.nearby) {
@@ -322,6 +435,7 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
       nearby,
       status: statusBlock(context, i, districtIndex),
       chance: chanceBlock(context, i, districtIndex, unit, reasonOf),
+      season: season === null ? null : seasonFormat.line(season.days, season.since),
       past:
         districtIndex >= 0
           ? districtPast(districtIndex, unit.name)
@@ -346,8 +460,14 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
     },
     (i) => parts[i] ?? [],
   );
+  const same = samePages(base);
+  const sameAs = (path: string): { readonly same?: string } => {
+    const other = same.get(path);
+    return other === undefined ? {} : { same: other };
+  };
   const schools: SchoolEntry[] = base.map((school, i) => ({
     ...school,
+    ...sameAs(school.path),
     extra: (parts[i] ?? []).slice(0, taken[i] ?? 0),
   }));
 
@@ -360,6 +480,12 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
     if (list === undefined) members.set(index, [school]);
     else list.push(school);
   }
+  const districtStatus = new Map(
+    [...refs.keys()].map((index) => [
+      index,
+      placeStatus((members.get(index) ?? []).map((school) => school.status)),
+    ]),
+  );
   const districtBase = [...refs.entries()].map(([index, ref]) => ({
     id: ref.id,
     name: ref.name,
@@ -369,18 +495,45 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
     state: ref.state,
     stateName: STATE_NAMES.get(ref.state) ?? ref.state,
     members: (members.get(index) ?? []).slice().sort(byName),
-    chance: chanceBlock(context, null, index),
+    status: districtStatus.get(index) ?? null,
+    season: districtSeason(members.get(index) ?? [], seasons),
+    chance: chanceBlock(context, null, index, null, null, districtStatus.get(index) ?? null),
     past: districtPast(index, districtUnit(ref, alike).name),
   }));
+  // Two districts of a state with one name are told apart by where most of their schools are.
+  const districtParts = districtBase.map((district) =>
+    [
+      mostOf(district.members.map((school) => school.city)),
+      mostOf(district.members.map((school) => school.county)),
+      `NCES ${district.id}`,
+    ].filter((part): part is string => part !== null),
+  );
   const districtTaken = tieBreaks(
     districtBase.length,
     (i) => `${districtBase[i]?.name ?? ''}\u0000${districtBase[i]?.state ?? ''}`,
-    (i) => [`NCES ${districtBase[i]?.id ?? ''}`],
+    (i) => districtParts[i] ?? [],
   );
   const districts: DistrictEntry[] = districtBase.map((district, i) => ({
     ...district,
-    extra: districtTaken[i] === 0 ? [] : [`NCES ${district.id}`],
+    ...sameAs(district.path),
+    extra: (districtParts[i] ?? []).slice(0, districtTaken[i] ?? 0),
   }));
+
+  // The counties and towns that more than one district runs schools in.
+  const districtAt = new Map(districts.map((district) => [district.index, district]));
+  const places = placesOf(schools, (school) =>
+    districtAt.get(records[school.index]?.district?.index ?? -1),
+  );
+  const placeLink = (path: string): PlaceLink | undefined => {
+    const place = places.get(path);
+    return place === undefined
+      ? undefined
+      : { name: place.name, path: place.path, schools: place.schools.length };
+  };
+  const countyOf = (school: SchoolEntry): PlaceLink | undefined =>
+    school.county === null ? undefined : placeLink(countyPath(school.state, school.county));
+  const townOf = (school: SchoolEntry): PlaceLink | undefined =>
+    school.city === null ? undefined : placeLink(townPath(school.state, school.city));
 
   const byState = new Map<string, { schools: SchoolEntry[]; districts: DistrictEntry[] }>();
   const stateOf = (code: string): { schools: SchoolEntry[]; districts: DistrictEntry[] } => {
@@ -401,6 +554,12 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
   }
   const states: StateEntry[] = [...byState.entries()]
     .map(([code, found]) => ({
+      ...placesIn(places, code),
+      status: placeStatus(found.schools.map((school) => school.status)),
+      chance: placeChance(found.districts.map((district) => district.chance)),
+      privateStatus: placeStatus(
+        found.schools.filter((school) => school.kind === 'private').map((school) => school.status),
+      ),
       code,
       name: STATE_NAMES.get(code) ?? code,
       path: statePath(code),
@@ -422,6 +581,8 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
         statePath: statePath(school.state),
         privatePath: privatePath(school.state),
         css,
+        town: townOf(school),
+        county: countyOf(school),
         builtAt: raw.builtAt,
         ...(raw.live === undefined
           ? {}
@@ -430,12 +591,41 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
             }),
       }),
     );
-    schoolPages.push({ path: school.path, modified: newestOf([school.status, school.chance]) });
+    if (school.same === undefined) {
+      schoolPages.push({ path: school.path, modified: newestOf([school.status, school.chance]) });
+    }
   }
   const districtPages: SitemapPage[] = [];
   for (const district of districts) {
-    write(fileOf(district.path), districtPage(district, statePath(district.state), css));
-    districtPages.push({ path: district.path, modified: newestOf([district.chance]) });
+    write(
+      fileOf(district.path),
+      districtPage(
+        district,
+        statePath(district.state),
+        css,
+        linksOf(district.members, countyOf),
+        linksOf(district.members, townOf),
+      ),
+    );
+    if (district.same === undefined) {
+      districtPages.push({
+        path: district.path,
+        modified: newestOf([district.status, district.chance]),
+      });
+    }
+  }
+  const placePages: SitemapPage[] = [];
+  const counts = { county: 0, town: 0 };
+  for (const place of places.values()) {
+    write(fileOf(place.path), placePage(place, statePath(place.state), css));
+    counts[place.kind]++;
+    placePages.push({
+      path: place.path,
+      modified: newestOf([
+        placeStatus(place.schools.map((school) => school.status)),
+        ...place.districts.map(({ district }) => district.chance),
+      ]),
+    });
   }
   const hubs: SitemapPage[] = [
     { path: '/', modified: null },
@@ -445,10 +635,10 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
   let privateLists = 0;
   for (const state of states) {
     write(fileOf(state.path), statePage(state, css));
-    hubs.push({ path: state.path, modified: null });
+    hubs.push({ path: state.path, modified: newestOf([state.status, state.chance]) });
     if (state.privates.length > 0) {
       write(fileOf(state.privatePath), privatePage(state, css));
-      hubs.push({ path: state.privatePath, modified: null });
+      hubs.push({ path: state.privatePath, modified: newestOf([state.privateStatus]) });
       privateLists++;
     }
   }
@@ -473,6 +663,7 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
   const sitemaps = [
     ...sitemapFiles('schools', schoolPages),
     ...sitemapFiles('districts', districtPages),
+    ...sitemapFiles('places', placePages),
     ...sitemapFiles('hubs', hubs),
   ];
   for (const sitemap of sitemaps) write(sitemap.path, sitemap.text);
@@ -486,11 +677,14 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
     districts: districts.length,
     states: states.length,
     privateLists,
+    counties: counts.county,
+    towns: counts.town,
     sitemaps: sitemaps.length,
     withStatus: schools.filter((school) => school.status !== null).length,
-    withChance: schools.filter((school) => school.chance !== null).length,
+    withChance: schools.filter((school) => school.chance?.forecast !== undefined).length,
     withReason: schools.filter((school) => (school.chance?.reason ?? null) !== null).length,
     withPast: schools.filter((school) => school.past !== null).length,
+    withSeason: schools.filter((school) => school.season !== null).length,
     nameLists: names.files,
     nameListMost: names.most,
     nameListBytes: names.bytes,

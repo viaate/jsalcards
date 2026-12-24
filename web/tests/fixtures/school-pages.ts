@@ -22,7 +22,7 @@ export const DISTRICTS: readonly (readonly [id: string, name: string])[] = [
   ['2916400', 'KANSAS CITY 33'],
 ];
 
-type Row = readonly [
+export type Row = readonly [
   string,
   string,
   number,
@@ -192,6 +192,73 @@ export function detailsIndex(): unknown {
 
 export function shard(): unknown {
   return { schema_version: 1, directory: STAMP, first: 0, rows: ROWS };
+}
+
+/** A school of a third district in a town of the first: Prairie Village then has a page. */
+export const SHARED_TOWN: Row = [
+  '201200000001',
+  'Town Hill Elementary',
+  0,
+  0,
+  '2012000',
+  'Blue Valley',
+  '1 Hill Rd',
+  'Prairie Village',
+  'KS',
+  '66208',
+  'Johnson County',
+  'KG',
+  '05',
+  300,
+  '9130000000',
+  [],
+];
+
+/** A directory of `rows`, in the files the stage writes, with the stamp its live files carry. */
+export function directoryOf(rows: readonly Row[]): {
+  readonly stamp: Stamp;
+  readonly meta: unknown;
+  readonly detailsIndex: unknown;
+  readonly shard: unknown;
+  /** Each school's position, by its NCES id. */
+  readonly at: ReadonlyMap<string, number>;
+} {
+  const sorted = [...rows].sort((a, b) => (a[0] < b[0] ? -1 : 1));
+  const districts = new Map<string, string>();
+  for (const row of sorted) if (row[4] !== '') districts.set(row[4], row[5]);
+  const ids = [...districts.keys()].sort();
+  const stamp = { generated_on: '2026-10-14', schools: sorted.length, districts: ids.length };
+  return {
+    stamp,
+    meta: {
+      schema_version: 1,
+      generated_on: stamp.generated_on,
+      count: sorted.length,
+      ids: sorted.map((row) => row[0]),
+      names: sorted.map((row) => row[1]),
+      districts: { ids, names: ids.map((id) => districts.get(id) ?? '') },
+      school_years: { public: '2024-2025', private: '2023-2024' },
+    },
+    detailsIndex: {
+      schema_version: 1,
+      directory: stamp,
+      shards: 1,
+      first_ids: [sorted[0]?.[0]],
+      files: ['0.json'],
+    },
+    shard: {
+      schema_version: 1,
+      directory: stamp,
+      first: 0,
+      rows: sorted.map((row) =>
+        // A row with no district id is a school of none, a private one.
+        row.map((value, i) =>
+          i < 3 || i > 5 ? value : row[4] === '' ? null : i === 3 ? ids.indexOf(row[4]) : value,
+        ),
+      ),
+    },
+    at: new Map(sorted.map((row, i) => [row[0], i])),
+  };
 }
 
 export const NO_FIXES: NameFixes = { schools: {}, districts: {} };

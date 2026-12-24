@@ -8,8 +8,8 @@
  * page is shown and then every 5 minutes while it is. Until both files are read, and while either
  * is for another directory than the page's, the page stays as it was built: each line on it is
  * dated. A section whose file is the one the page was built from, and still fresh, stays as built
- * too; one from a newer file says its lines and time, and the sentence under the chance (what the
- * forecast is for), but not the chance's plain reason: that needs the panel's whole why and the
+ * too; one from a newer file says its lines and time, and the sentence under a forecast (what it
+ * is for), but not the chance's plain reason: that needs the panel's whole why and the
  * standing file, which stay on the live map.
  */
 
@@ -39,8 +39,9 @@ export interface LiveFiles {
 /**
  * Puts `block` in the section headed `heading`, as render.ts blockSection writes it (its lines,
  * then "Updated" and its time; or the words pointing to the live map), made as elements whose
- * text comes from the copy modules. The heading and the sentence under the section stay; a
- * section built from the same file, which `block` still is, is left as is.
+ * text comes from the copy modules. The heading and the sentences under the section stay, but
+ * for the one on a forecast when there is none now (a page built with none gains it at the next
+ * build); a section built from the same file, which `block` still is, is left as is.
  */
 function replace(main: Element, heading: string, block: Block | null, missing: string): void {
   for (const section of main.querySelectorAll('section')) {
@@ -48,9 +49,11 @@ function replace(main: Element, heading: string, block: Block | null, missing: s
     const built = section.querySelector('time')?.getAttribute('datetime') ?? null;
     if (block !== null && built === isoOf(block.at)) return;
     const doc = section.ownerDocument;
+    // "This forecast is for…" goes with a forecast; the school year's count stays either way.
+    if (block?.forecast === undefined) section.querySelector('p.for:not(.season)')?.remove();
     const after = section.querySelector(':scope > p.for');
     for (const child of [...section.children]) {
-      if (child.tagName !== 'H2' && child !== after) child.remove();
+      if (child.tagName !== 'H2' && !child.classList.contains('for')) child.remove();
     }
     const parts: Element[] = [];
     if (block === null) {

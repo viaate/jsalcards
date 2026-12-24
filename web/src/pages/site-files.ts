@@ -5,9 +5,11 @@
  *
  * - /sitemap.xml, a sitemap index naming each sitemap with its lastmod;
  *   /sitemaps/schools-<n>.xml (SITEMAP_URLS a file), /sitemaps/districts-<n>.xml and
- *   /sitemaps/hubs-1.xml (the map, /schools/, each state and each state's private schools).
- *   A page's lastmod is the newest as-of time it shows (its JSON-LD dateModified); a page that
- *   shows none has none. A sitemap's lastmod is the newest of its pages'.
+ *   /sitemaps/hubs-1.xml (the map, /schools/, each state and each state's private schools), and
+ *   /sitemaps/places-<n>.xml (the county and town pages). A page's lastmod is when what it says
+ *   last changed (its JSON-LD dateModified; lines.ts Block.changed), not when it was last checked
+ *   (https://developers.google.com/search/docs/crawling-indexing/sitemaps/build-sitemap); a page
+ *   that cannot tell has none. A sitemap's lastmod is the newest of its pages'.
  * - robots.txt lets every crawler in, names the main AI crawlers in a group of their own so a
  *   later Disallow for "*" leaves them in, and names the sitemap.
  * - /llms.txt (llmstxt.org): what the site is, how its pages are laid out, and how to use and
@@ -84,7 +86,7 @@ export function openRobots(): string {
   ].join('\n');
 }
 
-/** A page in a sitemap: its path and the newest as-of time it shows, if any. */
+/** A page in a sitemap: its path and when what it says last changed, if it can tell. */
 export interface SitemapPage {
   readonly path: string;
   readonly modified: Date | null;
@@ -330,7 +332,7 @@ export const LLMS_NO_GUESS =
 /** How an AI tool keeps from answering with an old copy of a page (Dec 2). */
 export const LLMS_FRESH = [
   '- Some fetch tools keep pages for hours. Add a unique query string to each address you fetch, such as ?t=<the current Unix time>.',
-  '- Each school page starts with "Page built" and a time. If that is more than 15 minutes before the current time, fetch the page again with a new ?t= value before you answer. A fresh page can still show a chance made hours ago (chances are made a few times a day), so always give your user the Updated time of each line.',
+  '- Each school page ends with "Page built" and a time. If that is more than 15 minutes before the current time, fetch the page again with a new ?t= value before you answer. A fresh page can still show a chance made hours ago (chances are made a few times a day), so always give your user the Updated time of each line.',
 ].join('\n');
 
 /** The credit request (the owner's ruling of Nov 30): in /llms.txt alone. */
@@ -363,7 +365,7 @@ export function llmsText(schools: number, states: number): string {
     '',
     '## Pages',
     '',
-    `- [Schools by state](${SITE}/schools/): every state, district and school on the map`,
+    `- [Schools by state](${SITE}/schools/): every state, county, district and school on the map`,
     `- [Sitemap](${SITE}/sitemap.xml): every page`,
     `- [Live map](${SITE}/): the map, updated through the day`,
     `- [Find a school by name](${SITE}/schools/ca/names/ho.txt): fetch ${SITE}/schools/<state>/names/<first two letters of the name>.txt (lower case, letters and digits only, so Hollywood Senior High in California starts at /schools/ca/names/ho.txt; a name that starts with "The" is listed both with it and without it, so "The Lakeview School" is in th.txt and la.txt); each line is name | city | grades | Public or Private | the school's page, and a long list points to longer ones by the next letter`,
@@ -374,6 +376,7 @@ export function llmsText(schools: number, states: number): string {
     '',
     `- A school: ${SITE}/schools/<state>/<name>-<NCES school id>/`,
     `- A district: ${SITE}/districts/<state>/<name>-<NCES district id>/`,
+    `- A county or town with more than one school district: ${SITE}/counties/<state>/<name>/ and ${SITE}/towns/<state>/<name>/`,
     `- A state: ${SITE}/schools/<state>/`,
     `- A state's private schools: ${SITE}/schools/<state>/private/`,
     `- A state's schools by name: ${SITE}/schools/<state>/names/<first two letters of the name>.txt`,

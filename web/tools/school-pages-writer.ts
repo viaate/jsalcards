@@ -36,6 +36,7 @@ export interface PagesInputs {
   readonly closings: unknown;
   readonly predictions: unknown;
   readonly standing: unknown;
+  readonly season?: unknown;
   readonly builtAt: Date;
   readonly css: string;
   readonly live?: string;
@@ -106,6 +107,7 @@ export function pagesInputs(
     closings: liveJson(liveDir, 'live/closings.json'),
     predictions,
     standing: stamp === null ? null : liveJson(liveDir, `predictions/standing/${stamp}.json`),
+    season: liveJson(liveDir, 'live/season.json'),
     builtAt,
     css: cssPath(css),
   };

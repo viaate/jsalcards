@@ -70,6 +70,8 @@ export function siteOpen(input: SiteOpenInput): boolean {
 export const PAGE_PATHS: readonly string[] = [
   'schools',
   'districts',
+  'counties',
+  'towns',
   'sitemaps',
   'pages',
   'sitemap.xml',

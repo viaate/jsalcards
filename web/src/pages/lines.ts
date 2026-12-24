@@ -8,7 +8,8 @@
  * A block is left out (null), and the page points to the live map instead, when its file was
  * not read, is for another directory, is more than PREDICTIONS_FRESH_MS older than the build
  * (or stamped ahead of it), or the school has no time zone in the predictions file; the chance
- * also where the panel would show none (no entry, a day with no forecast, a day under way).
+ * also where the file has no entry or no forecast for the school. Where a fresh file gives none
+ * because of a posted status or a break, the block says that instead (noChance), as the panel does.
  *
  * A school's chance carries the one plain reason the panel shows under its chance (app/chance.ts
  * chanceView, its why's headline), worked out by the panel's own code from the same files (the
@@ -18,13 +19,13 @@
  * show, there is none.
  */
 
-import { chanceView, headlineDay } from '../app/chance.ts';
+import { chanceView, headlineDay, waitInput, waitsForNextDay } from '../app/chance.ts';
 import type { Names } from '../app/chance.ts';
 import type { StepsSource } from '../app/steps.ts';
 import { REASON_KEYS, STATUS_KEYS, copy } from '../copy.ts';
 import { chanceFormat } from '../copy-chance.ts';
 import { format } from '../copy-format.ts';
-import { pagesFormat } from '../copy-pages.ts';
+import { pagesCopy, pagesFormat } from '../copy-pages.ts';
 import type { StatusKey } from '../copy.ts';
 import { decodeDay } from '../data/closings.ts';
 import { mapDay, zoneOf, zonesOf } from '../data/map-day.ts';
@@ -70,6 +71,28 @@ export interface Block {
   readonly timeZone: string;
   /** A chance's one plain reason, as the panel says it under the chance, or null for none. */
   readonly reason?: string | null;
+  /** A status's rows by day, earliest first, and the day it is told for when it has no row. */
+  readonly rows?: readonly DayStatus[];
+  /** Those rows as a list says them after a name, without when they were posted. */
+  readonly posted?: readonly string[];
+  readonly shown?: LocalDate | null;
+  /** For a place, the days on which more than half its schools have a status: its days decided. */
+  readonly decided?: readonly LocalDate[];
+  /** A chance's day and its chance of no school; absent where the lines say why there is none. */
+  readonly forecast?: { readonly day: LocalDate; readonly noSchool: number };
+  /**
+   * When what the lines say last changed, as far as the files tell (changedAt, chanceChanged):
+   * the page's sitemap lastmod, which a file read again with the same news in it never moves.
+   */
+  readonly changed?: Date;
+}
+
+/** One day's status, without when it was posted. */
+export interface DayStatus {
+  readonly day: LocalDate;
+  readonly status: StatusKey;
+  /** "2-hour delay", "Starts at 10:00 AM", or null. */
+  readonly detail: string | null;
 }
 
 /** The live inputs with the zones read from the predictions file, for one directory. */
@@ -88,6 +111,8 @@ export interface LiveContext {
   readonly reasons: Map<string, string | null>;
   /** Each private school's place in the predictions file's schools, for its standing. */
   readonly privates: Map<number, number>;
+  /** When the map day of a clock began (dayBegan), by clock and instant. */
+  readonly began: Map<string, Date>;
 }
 
 /** The context for a directory: the zones of a predictions file written for it. */
@@ -108,7 +133,17 @@ export function liveContext(
   if (predictions !== null && sameStamp(predictions.directory, stamp)) {
     (predictions.schools ?? []).forEach((entry, i) => privates.set(entry.school, i));
   }
-  return { live, stamp, zones, listed, outlooks: new Map(), names, reasons: new Map(), privates };
+  return {
+    live,
+    stamp,
+    zones,
+    listed,
+    outlooks: new Map(),
+    names,
+    reasons: new Map(),
+    privates,
+    began: new Map(),
+  };
 }
 
 /**
@@ -231,15 +266,19 @@ function statusKey(status: Status): StatusKey {
   return STATUS_KEYS[status] ?? 'closed';
 }
 
+/** How long a delay is or when a day starts or ends: "2-hour delay", or null. */
+function rowDetail(row: StatusRow): string | null {
+  if (row.status === Status.delayed) return format.delay(row.shiftMinutes, row.clockMinute);
+  if (row.status === Status.early_dismissal) {
+    return format.dismissal(row.shiftMinutes, row.clockMinute);
+  }
+  return null;
+}
+
 /** One row's line: "Delayed start Mon, Nov 30 · 2-hour delay · Ice · Posted Mon, Nov 30, 5:12 AM CST". */
 function rowLine(row: StatusRow, day: LocalDate, timeZone: string): string {
   const parts = [pagesFormat.statusOn(statusKey(row.status), day)];
-  const detail =
-    row.status === Status.delayed
-      ? format.delay(row.shiftMinutes, row.clockMinute)
-      : row.status === Status.early_dismissal
-        ? format.dismissal(row.shiftMinutes, row.clockMinute)
-        : null;
+  const detail = rowDetail(row);
   if (detail !== null) parts.push(detail);
   if (row.manual) parts.push(copy.detail.confirmed);
   const reason = row.reason === null ? undefined : REASON_KEYS[row.reason];
@@ -288,33 +327,81 @@ export function statusBlock(context: LiveContext, school: number, district: numb
   if (timeZone === null || at === null) return null;
   try {
     const status = statusAt(context, school, timeZone, at);
-    const rows: { day: LocalDate; line: string }[] = [];
+    const rows: {
+      day: LocalDate;
+      line: string;
+      told?: DayStatus;
+      posted?: Date | null;
+    }[] = [];
     const today = format.localDay(at, timeZone);
     const tomorrow = nextDay(today);
-    if (status.today !== null && status.today !== 'open') {
-      rows.push({ day: today, line: rowLine(status.today, today, timeZone) });
-    }
-    if (status.tomorrow !== null) {
-      rows.push({ day: tomorrow, line: rowLine(status.tomorrow, tomorrow, timeZone) });
-    }
-    for (const { day, row } of status.later ?? [])
-      rows.push({ day, line: rowLine(row, day, timeZone) });
+    const add = (day: LocalDate, row: StatusRow): void => {
+      rows.push({
+        day,
+        line: rowLine(row, day, timeZone),
+        told: { day, status: statusKey(row.status), detail: rowDetail(row) },
+        posted: row.announcedAt,
+      });
+    };
+    if (status.today !== null && status.today !== 'open') add(today, status.today);
+    if (status.tomorrow !== null) add(tomorrow, status.tomorrow);
+    for (const { day, row } of status.later ?? []) add(day, row);
     const shown = mapDay(at, timeZone);
     if (shown !== null && !rows.some((row) => row.day === shown)) {
       rows.push({ day: shown, line: pagesFormat.nothingPosted(shown) });
     }
     if (rows.length === 0) return null;
     rows.sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
+    const told = rows.flatMap((row) => (row.told === undefined ? [] : [row.told]));
     return {
       lines: rows.map((row) => row.line),
       at,
       generatedAt: closings.generated_at,
       timeZone,
+      rows: told,
+      posted: told.map(({ day, status: key, detail }) =>
+        [pagesFormat.statusOn(key, day), detail].filter((part) => part !== null).join(DOT),
+      ),
+      shown,
+      changed: rows.reduce(
+        (newest, { posted }) =>
+          posted === null || posted === undefined || posted > at ? newest : later(newest, posted),
+        dayBegan(context, at, timeZone),
+      ),
     };
   } catch {
     // A zone or a value the formatters refuse: no status rather than a wrong one.
     return null;
   }
+}
+
+const HALF_HOUR_MS = 30 * 60_000;
+
+/**
+ * When the day the map shows at `at` began on a clock (3:30 PM the day before: map-day.ts), found
+ * by its half hours; `at` itself where the clock cannot be read.
+ */
+function dayBegan(context: LiveContext, at: Date, timeZone: string): Date {
+  const key = `${timeZone} ${String(at.getTime())}`;
+  const known = context.began.get(key);
+  if (known !== undefined) return known;
+  const shown = mapDay(at, timeZone);
+  let began = at;
+  if (shown !== null) {
+    let half = Math.floor(at.getTime() / HALF_HOUR_MS) * HALF_HOUR_MS;
+    // A map day is 24 hours, one more or less where the clocks change.
+    for (let n = 0; n < 52 && mapDay(new Date(half), timeZone) === shown; n++) {
+      began = new Date(half);
+      half -= HALF_HOUR_MS;
+    }
+  }
+  context.began.set(key, began);
+  return began;
+}
+
+/** The later of two instants. */
+function later(a: Date, b: Date): Date {
+  return a > b ? a : b;
 }
 
 /** The calendar day after `day`. */
@@ -328,7 +415,9 @@ function nextDay(day: LocalDate): LocalDate {
  * closings file. `school` is the school's position, or null for a district's page; `district`
  * its district's, or -1 for a private school; `unit`, who its chance section names, for a
  * school's reason, and `explain`, what finds it (reasonOf): the build gives it, the page's live
- * refresh (live.ts) does not, so its script carries none of the panel's why.
+ * refresh (live.ts) does not, so its script carries none of the panel's why. `place`, for a
+ * district's page, is its schools' statuses together (placeStatus): a day most of them have a
+ * status for is decided, so its page and lists give no chance for it.
  */
 export function chanceBlock(
   context: LiveContext,
@@ -336,6 +425,7 @@ export function chanceBlock(
   district: number,
   unit: ChanceUnit | null = null,
   explain: typeof reasonOf | null = null,
+  place: Block | null = null,
 ): Block | null {
   const { predictions, builtAt } = context.live;
   if (predictions === null || !sameStamp(predictions.directory, context.stamp)) return null;
@@ -360,12 +450,15 @@ export function chanceBlock(
     } else outlook = read();
     if (outlook === null) return null;
     const status = school === null ? NO_STATUS : statusAt(context, school, outlook.timeZone, at);
+    const today = format.localDay(at, outlook.timeZone);
     const decided = {
-      today: status.today !== null && status.today !== 'open',
-      tomorrow: status.tomorrow !== null,
+      today:
+        (status.today !== null && status.today !== 'open') ||
+        place?.decided?.includes(today) === true,
+      tomorrow: status.tomorrow !== null || place?.decided?.includes(nextDay(today)) === true,
     };
     const forecast = headlineDay(outlook, decided, at);
-    if (forecast === null) return null;
+    if (forecast === null) return noChance(context, outlook, decided, at);
     const reason =
       school === null || unit === null || explain === null
         ? null
@@ -384,8 +477,136 @@ export function chanceBlock(
       generatedAt: predictions.generated_at,
       timeZone: outlook.timeZone,
       reason,
+      forecast: { day: forecast.day, noSchool: forecast.noSchool },
+      changed: chanceChanged(forecast, at),
     };
   } catch {
     return null;
   }
+}
+
+/** When a chance last read otherwise: the run before's time, where it gave the same percent. */
+function chanceChanged(
+  forecast: {
+    readonly noSchool: number;
+    readonly detail?: { readonly previous: { noSchool: number; at: Date } | null };
+  },
+  at: Date,
+): Date {
+  const previous = forecast.detail?.previous ?? null;
+  if (previous === null || previous.at > at) return at;
+  return format.chance(previous.noSchool) === format.chance(forecast.noSchool) ? previous.at : at;
+}
+
+/**
+ * Why a fresh file gives no chance, as the panel tells it: every day ahead has a posted status, or
+ * no school day is near enough yet (app/chance.ts waitsForNextDay, whose words are said here with
+ * their days dated). Null for any other cause: the page then points to the live map.
+ */
+function noChance(
+  context: LiveContext,
+  outlook: NonNullable<Outlook>,
+  decided: { readonly today: boolean; readonly tomorrow: boolean },
+  at: Date,
+): Block | null {
+  let line: string;
+  if (decided.today || decided.tomorrow) line = pagesCopy.chanceDecided;
+  else if (waitsForNextDay(outlook, decided, at)) {
+    const wait = waitInput(outlook, at);
+    line = wait === null ? pagesCopy.chanceWaits : pagesFormat.waiting(wait);
+  } else return null;
+  return {
+    lines: [line],
+    at,
+    generatedAt: context.live.predictions?.generated_at ?? '',
+    timeZone: outlook.timeZone,
+    reason: null,
+    changed: dayBegan(context, at, outlook.timeZone),
+  };
+}
+
+/**
+ * The status of a place's schools together (a district's, a town's, a county's, a state's), from
+ * their own blocks: for each day with a status, one line for each status and how many schools have
+ * it ("Closed Mon, Jan 11: 43 of 45 schools"); and for the day the map shows, when none of them has
+ * a row for it, that nothing is posted. Null unless every school's status can be told.
+ */
+export function placeStatus(blocks: readonly (Block | null)[]): Block | null {
+  const told = blocks.filter((block): block is Block => block !== null);
+  const first = told[0];
+  if (first === undefined || told.length !== blocks.length) return null;
+  const counts = new Map<string, DayStatus & { schools: number }>();
+  const days = new Set<LocalDate>();
+  let shown: LocalDate | null = null;
+  let changed = new Date(0);
+  for (const block of told) {
+    if (block.changed !== undefined) changed = later(changed, block.changed);
+    // Two clocks can show two days (a state in two zones, near 3:30 PM): the later one is said.
+    const day = block.shown ?? null;
+    if (day !== null && (shown === null || day > shown)) shown = day;
+    for (const row of block.rows ?? []) {
+      days.add(row.day);
+      const key = `${row.day} ${row.status} ${row.detail ?? ''}`;
+      const found = counts.get(key);
+      if (found === undefined) counts.set(key, { ...row, schools: 1 });
+      else found.schools++;
+    }
+  }
+  const rows = [...counts.values()].sort((a, b) =>
+    a.day < b.day ? -1 : a.day > b.day ? 1 : b.schools - a.schools,
+  );
+  const lines = rows.map(({ day, status, detail, schools }) => ({
+    day,
+    line: pagesFormat.statusAmong(status, detail, day, schools, blocks.length),
+  }));
+  const posted = lines.map(({ line }) => line);
+  const decided = [...days].filter(
+    (day) =>
+      2 * rows.reduce((n, row) => n + (row.day === day ? row.schools : 0), 0) > blocks.length,
+  );
+  if (shown !== null && !days.has(shown)) {
+    lines.push({ day: shown, line: pagesFormat.nothingPosted(shown) });
+    lines.sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
+  }
+  return {
+    lines: lines.map(({ line }) => line),
+    at: first.at,
+    generatedAt: first.generatedAt,
+    timeZone: first.timeZone,
+    rows,
+    posted,
+    shown,
+    decided,
+    changed,
+  };
+}
+
+/**
+ * The chances of a place's districts together: from the lowest to the highest for the earliest day
+ * any of them gives one, or the one line they all say (the wait for the next school day). Null
+ * where they say neither.
+ */
+export function placeChance(blocks: readonly (Block | null)[]): Block | null {
+  const told = blocks.filter((block): block is Block => block !== null);
+  const given = told.filter((block) => block.forecast !== undefined);
+  const first = given[0] ?? told[0];
+  if (first === undefined) return null;
+  const changed = told.reduce(
+    (newest, block) => (block.changed === undefined ? newest : later(newest, block.changed)),
+    new Date(0),
+  );
+  const { at, generatedAt, timeZone } = first;
+  const day = given.map((block) => block.forecast?.day ?? '').sort()[0];
+  if (day !== undefined) {
+    const chances = given.flatMap(({ forecast }) =>
+      forecast?.day === day ? [forecast.noSchool] : [],
+    );
+    const line = pagesFormat.chanceRange(day, Math.min(...chances), Math.max(...chances));
+    return { lines: [line], at, generatedAt, timeZone, changed };
+  }
+  if (told.length !== blocks.length) return null;
+  const line = first.lines[0];
+  return line !== undefined && told.every((block) => block.lines[0] === line)
+    ? { lines: [line], at, generatedAt, timeZone, changed }
+    : null;
 }

@@ -595,7 +595,7 @@ async function expectOfflineShell(page: Page, site: Site, context: BrowserContex
   await site.stop();
   await context.setOffline(true);
   await page.reload();
-  await expect(page).toHaveTitle(copy.appName);
+  await expect(page).toHaveTitle(copy.meta.title);
   await expect(page.locator('main.stage')).toBeVisible();
   await expect(page.locator('h1.wordmark')).toHaveText(copy.appName);
   await expect(page.locator('input.search-input')).toBeVisible();
@@ -745,7 +745,7 @@ test('offline, a second visit gets the shell and the last data with its own time
 
     // A share link opens offline as well.
     await page.goto(site.url('?school=010000500870&at=33.52,-86.81,9'));
-    await expect(page).toHaveTitle(copy.appName);
+    await expect(page).toHaveTitle(copy.meta.title);
     await expect(page.locator('input.search-input')).toBeVisible();
     expect(pageErrors).toEqual([]);
   } finally {

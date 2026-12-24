@@ -303,7 +303,7 @@ jobs:
           # index.html) or served under a base path, and on the open site at the root one page for
           # each school of the staged directory.
           if [ -n "$WAITLIST_KIT_FORM" ] || [ -n "$BASE_PATH" ] || grep -q 'lock-form' index.html; then
-            for path in schools districts sitemaps pages sitemap.xml llms.txt 404.html; do
+            for path in schools districts counties towns sitemaps pages sitemap.xml llms.txt 404.html; do
               if [ -e "dist/$path" ]; then
                 echo "::error::the site is locked, but the build wrote dist/$path"
                 exit 1

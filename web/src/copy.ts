@@ -39,6 +39,7 @@ export const copy = deepFreeze({
 
   /** index.html: <title> and <meta name="description">. */
   meta: {
+    title: 'Snowlight: school closings map and snow day chances',
     description,
   },
 

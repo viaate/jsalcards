@@ -14,6 +14,9 @@ import { format } from '../copy-format.ts';
 import { pagesCopy, pagesFormat } from '../copy-pages.ts';
 import type { SchoolKind } from '../copy-pages.ts';
 import type { PastPart } from './history.ts';
+import { byName } from './places.ts';
+import type { PlaceEntry, PlaceLink } from './places.ts';
+import { placeChance, placeStatus } from './lines.ts';
 import type { Block } from './lines.ts';
 import { INDEX_PATH } from './slug.ts';
 
@@ -54,8 +57,12 @@ export interface SchoolEntry {
   readonly chance: Block | null;
   /** Its district's past winters, or a private school's own (history.ts), or null for none. */
   readonly past: readonly PastPart[] | null;
+  /** Its closed, delayed, remote and early-dismissal days this school year, or null for none. */
+  readonly season: string | null;
   /** What tells the school apart from others of its name and place, when any do (titleParts). */
   readonly extra: readonly string[];
+  /** The page of this same school that search engines are to show, when it is another. */
+  readonly same?: string;
 }
 
 /** A district, as a school's page links it. */
@@ -72,10 +79,16 @@ export interface DistrictEntry extends DistrictRef {
   readonly state: string;
   readonly stateName: string;
   readonly members: readonly SchoolEntry[];
+  /** Its schools' statuses together (lines.ts placeStatus). */
+  readonly status: Block | null;
+  /** How many of its schools had a status this school year, or null for none. */
+  readonly season: string | null;
   readonly chance: Block | null;
   /** Its own past winters (history.ts), or null for none. */
   readonly past: readonly PastPart[] | null;
   readonly extra: readonly string[];
+  /** The page of this same school that search engines are to show, when it is another. */
+  readonly same?: string;
 }
 
 export interface StateEntry {
@@ -89,6 +102,13 @@ export interface StateEntry {
   /** Its public schools outside a district, listed on the state's page. */
   readonly others: readonly SchoolEntry[];
   readonly schools: number;
+  /** All its schools' statuses, and its districts' chances, together. */
+  readonly status: Block | null;
+  readonly chance: Block | null;
+  readonly privateStatus: Block | null;
+  /** Its counties and towns with a page of their own (places.ts), by name. */
+  readonly counties: readonly PlaceLink[];
+  readonly towns: readonly PlaceLink[];
 }
 
 /** `&`, `<`, `>` and `"` as HTML writes them. */
@@ -105,11 +125,17 @@ export function isoOf(at: Date): string {
   return at.toISOString().replace(/\.000Z$/u, 'Z');
 }
 
-/** The newest as-of time a page shows, or null for a page that shows none. */
+/**
+ * When what a page says last changed, as far as its files tell (lines.ts Block.changed): the
+ * newest of its blocks', or null for a page that shows none. A file read again with the same news
+ * never moves it: "The date should reflect the date and time of the last significant update"
+ * (https://developers.google.com/search/docs/crawling-indexing/sitemaps/build-sitemap).
+ */
 export function newestOf(blocks: readonly (Block | null)[]): Date | null {
   let newest: Date | null = null;
   for (const block of blocks) {
-    if (block !== null && (newest === null || block.at > newest)) newest = block.at;
+    const changed = block?.changed ?? block?.at ?? null;
+    if (changed !== null && (newest === null || changed > newest)) newest = changed;
   }
   return newest;
 }
@@ -129,9 +155,7 @@ export function schoolTitle(school: SchoolEntry): string {
 }
 
 export function schoolDescription(school: SchoolEntry): string {
-  const place =
-    school.district === null ? placeOf(school) : `${placeOf(school)} (${school.district.name})`;
-  return pagesFormat.schoolDescription(labelOf(school.name, school.extra), place);
+  return pagesFormat.schoolDescription(labelOf(school.name, school.extra), placeOf(school));
 }
 
 export function districtTitle(district: DistrictEntry): string {
@@ -201,6 +225,8 @@ interface Crumb {
 
 interface Frame {
   readonly path: string;
+  /** The canonical page, when it is another one of the same school (build.ts samePages). */
+  readonly same?: string | undefined;
   readonly title: string;
   readonly description: string;
   readonly crumbs: readonly Crumb[];
@@ -211,11 +237,12 @@ interface Frame {
   /** The live refresh (live.ts): its script's address and what <main> tells it, when built. */
   readonly live?: { readonly script: string; readonly attributes: string };
   /**
-   * Where a person is sent in the Snowlight app itself (the map with this school or district
-   * open, or the map); a reader without JavaScript stays and reads the page.
+   * Where a person is sent in the Snowlight app itself: the map with this school or district open.
+   * A list (a state's, a county's, a town's, the states') has none: the map shows no such list, and
+   * its search visitors read the one search engines read.
    */
   readonly app?: string;
-  /** When the page was built, on the school's clock, shown first so a reader can tell its age. */
+  /** When the page was built, on the school's clock, for a tool that may hold an old copy. */
   readonly built?: { readonly at: Date; readonly timeZone: string };
 }
 
@@ -248,6 +275,21 @@ function pageLd(
   };
 }
 
+/**
+ * The breadcrumb the page shows, as Google reads one: a BreadcrumbList, its last item (this page)
+ * with no address (https://developers.google.com/search/docs/appearance/structured-data/breadcrumb).
+ */
+function crumbsLd(crumbs: readonly Crumb[], here: string): Record<string, unknown> {
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      ...crumbs.map(({ name, path }) => ({ name, item: `${SITE}${path}` })),
+      { name: here },
+    ].map((item, i) => ({ '@type': 'ListItem', position: i + 1, ...item })),
+  };
+}
+
 function link(path: string, text: string): string {
   return `<a href="${escapeHtml(path)}">${escapeHtml(text)}</a>`;
 }
@@ -258,7 +300,7 @@ export const CRAWLERS =
 
 /** A whole page. `css` is the shared style sheet's address. */
 function page(frame: Frame, css: string): string {
-  const url = escapeHtml(`${SITE}${frame.path}`);
+  const url = escapeHtml(`${SITE}${frame.same ?? frame.path}`);
   const title = escapeHtml(frame.title);
   const crumbs = [
     ...frame.crumbs.map((crumb) => `<li>${link(crumb.path, crumb.name)}</li>`),
@@ -268,7 +310,9 @@ function page(frame: Frame, css: string): string {
     '<!doctype html><html lang="en"><head><meta charset="utf-8">',
     // People go on into the map; search engines and AI tools, which name themselves, stay and read
     // the same school, status and chance here.
-    `<script>if(!${CRAWLERS}.test(navigator.userAgent))location.replace(${JSON.stringify(frame.app ?? '/').replace(/</gu, '\\u003c')})</script>`,
+    frame.app === undefined
+      ? ''
+      : `<script>if(!${CRAWLERS}.test(navigator.userAgent))location.replace(${JSON.stringify(frame.app).replace(/</gu, '\\u003c')})</script>`,
     '<meta name="viewport" content="width=device-width, initial-scale=1">',
     `<title>${title}</title>`,
     `<meta name="description" content="${escapeHtml(frame.description)}">`,
@@ -279,13 +323,14 @@ function page(frame: Frame, css: string): string {
       ? ''
       : `<script src="${escapeHtml(frame.live.script)}" defer></script>`,
     jsonLdScript(frame.jsonLd),
+    frame.crumbs.length === 0 ? '' : jsonLdScript(crumbsLd(frame.crumbs, frame.here)),
     '</head><body>',
     `<header>${link('/', copy.appName)}</header>`,
+    `<nav aria-label="${escapeHtml(pagesCopy.breadcrumb)}"><ol>${crumbs}</ol></nav>`,
+    `<main${frame.live?.attributes ?? ''}>${frame.body}</main>`,
     frame.built === undefined
       ? ''
       : `<p class="built">${escapeHtml(pagesFormat.builtLead())} <time datetime="${escapeHtml(isoOf(frame.built.at))}">${escapeHtml(pagesFormat.moment(frame.built.at, frame.built.timeZone))}</time></p><p class="built-note">${escapeHtml(pagesFormat.builtNote())}</p>`,
-    `<nav aria-label="${escapeHtml(pagesCopy.breadcrumb)}"><ol>${crumbs}</ol></nav>`,
-    `<main${frame.live?.attributes ?? ''}>${frame.body}</main>`,
     `<footer>${[
       link(INDEX_PATH, pagesCopy.schoolsByState),
       link('/', pagesCopy.liveMap),
@@ -311,6 +356,7 @@ function blockSection(
   block: Block | null,
   missing: string,
   after: string | null = null,
+  season: string | null = null,
 ): string {
   const reason = block?.reason ?? null;
   const inner =
@@ -319,7 +365,10 @@ function blockSection(
       : `<ul>${block.lines.map((line) => `<li>${escapeHtml(line)}</li>`).join('')}</ul>${
           reason === null ? '' : `<p class="reason">${escapeHtml(reason)}</p>`
         }${updatedLine(block)}`;
-  const tail = after === null ? '' : `<p class="for">${escapeHtml(after)}</p>`;
+  const tail = [
+    after === null ? '' : `<p class="for">${escapeHtml(after)}</p>`,
+    season === null ? '' : `<p class="for season">${escapeHtml(season)}</p>`,
+  ].join('');
   return `<section><h2>${escapeHtml(heading)}</h2>${inner}${tail}</section>`;
 }
 
@@ -339,6 +388,23 @@ function pastSection(past: readonly PastPart[] | null): string {
     return `<h3>${escapeHtml(part.title)}</h3>${key}${paragraphs.map((text) => `<p>${text}</p>`).join('')}`;
   });
   return `<section><h2>${escapeHtml(pagesCopy.pastWinters)}</h2>${parts.join('')}</section>`;
+}
+
+/** A district in a list: how many schools, what is posted, and its chance where it has one. */
+function districtItem(district: DistrictEntry, schools: string): string {
+  const forecast = district.chance?.forecast;
+  return listItem(district.path, district.name, [
+    schools,
+    ...(district.status?.posted ?? []),
+    forecast === undefined ? null : pagesFormat.chanceIn(forecast.day, forecast.noSchool),
+  ]);
+}
+
+/** Links to places, one after another, in a section of their own; nothing for none. */
+function placeLinks(heading: string, places: readonly PlaceLink[]): string {
+  if (places.length === 0) return '';
+  const links = places.map(({ path, name }) => link(path, name)).join(DOT);
+  return `<section><h2>${escapeHtml(heading)}</h2><p class="places">${links}</p></section>`;
 }
 
 function listItem(path: string, name: string, after: readonly (string | null)[]): string {
@@ -413,6 +479,9 @@ export interface SchoolPaths {
   readonly css: string;
   /** The live refresh's script (live.ts) and the school's district position (-1 for none). */
   readonly live?: { readonly script: string; readonly district: number };
+  /** The school's town and county, where they have a page (places.ts). */
+  readonly town?: PlaceLink | undefined;
+  readonly county?: PlaceLink | undefined;
   /** When the build ran, for the page's "Page built" line. */
   readonly builtAt?: Date;
 }
@@ -422,6 +491,7 @@ export function schoolPage(school: SchoolEntry, paths: SchoolPaths): string {
   const crumbs = schoolCrumbs(school, paths.privatePath, paths.statePath);
   const frame = {
     path: school.path,
+    same: school.same,
     title,
     description: schoolDescription(school),
     crumbs,
@@ -433,7 +503,16 @@ export function schoolPage(school: SchoolEntry, paths: SchoolPaths): string {
   const facts: [string, string][] = [];
   const address = addressLines(school);
   if (address.length > 0) facts.push([pagesCopy.address, address.map(escapeHtml).join('<br>')]);
-  if (school.county !== null) facts.push([pagesCopy.county, escapeHtml(school.county)]);
+  if (paths.town !== undefined) {
+    facts.push([pagesCopy.town, link(paths.town.path, paths.town.name)]);
+  }
+  if (school.county !== null) {
+    const county = paths.county;
+    facts.push([
+      pagesCopy.county,
+      county === undefined ? escapeHtml(school.county) : link(county.path, school.county),
+    ]);
+  }
   const grades = gradesOf(school.grades);
   if (grades !== null) facts.push([pagesCopy.grades, escapeHtml(grades)]);
   if (school.enrollment !== null && school.enrollment > 0) {
@@ -445,16 +524,25 @@ export function schoolPage(school: SchoolEntry, paths: SchoolPaths): string {
   const body = [
     `<h1>${escapeHtml(school.name)}</h1>`,
     `<p class="kind">${kind}</p>`,
-    blockSection(pagesCopy.latestStatus, school.status, pagesCopy.statusMissing),
+    blockSection(
+      pagesCopy.latestStatus,
+      school.status,
+      pagesCopy.statusMissing,
+      null,
+      school.season,
+    ),
     blockSection(
       pagesCopy.chance,
       school.chance,
       pagesCopy.chanceMissing,
-      pagesFormat.forecastFor(
-        school.name,
-        grades,
-        address.length === 0 ? null : address.join(', '),
-      ),
+      // Only beside a forecast: with none, "This forecast" would speak of nothing.
+      school.chance?.forecast === undefined
+        ? null
+        : pagesFormat.forecastFor(
+            school.name,
+            grades,
+            address.length === 0 ? null : address.join(', '),
+          ),
     ),
     `<p class="map">${link(`/?school=${school.id}`, pagesFormat.openOnMap(school.name))}</p>`,
     pastSection(school.past),
@@ -507,12 +595,23 @@ export function schoolPage(school: SchoolEntry, paths: SchoolPaths): string {
 // Districts, states and the list of states ---------------------------------------------------
 
 function memberItems(schools: readonly SchoolEntry[]): string {
-  return `<ul>${schools.map((school) => listItem(school.path, school.name, [school.city])).join('')}</ul>`;
+  return `<ul>${schools
+    .map((school) =>
+      listItem(school.path, school.name, [school.city, ...(school.status?.posted ?? [])]),
+    )
+    .join('')}</ul>`;
 }
 
-export function districtPage(district: DistrictEntry, statePath: string, css: string): string {
+export function districtPage(
+  district: DistrictEntry,
+  statePath: string,
+  css: string,
+  counties: readonly PlaceLink[] = [],
+  towns: readonly PlaceLink[] = [],
+): string {
   const frame = {
     path: district.path,
+    same: district.same,
     title: districtTitle(district),
     description: districtDescription(district),
     crumbs: [
@@ -523,17 +622,31 @@ export function districtPage(district: DistrictEntry, statePath: string, css: st
   };
   const body = [
     `<h1>${escapeHtml(district.name)}</h1>`,
-    `<p class="kind">${escapeHtml(pagesFormat.districtIn(district.stateName))}</p>`,
+    `<p class="kind">${escapeHtml([pagesFormat.districtIn(district.stateName), ...district.extra, format.schools(district.schools)].join(DOT))}</p>`,
+    blockSection(
+      pagesCopy.latestStatus,
+      district.status,
+      pagesCopy.statusMissing,
+      null,
+      district.season,
+    ),
     blockSection(pagesCopy.chance, district.chance, pagesCopy.chanceMissing),
     `<p class="map">${link(`/?district=${district.id}`, pagesFormat.openOnMap(district.name))}</p>`,
     pastSection(district.past),
     `<section><h2>${escapeHtml(pagesFormat.schoolsIn(district.name))}</h2>${memberItems(district.members)}</section>`,
+    placeLinks(pagesCopy.counties, counties),
+    placeLinks(pagesCopy.towns, towns),
   ].join('');
   return page(
     {
       ...frame,
       app: districtApp(district),
-      jsonLd: pageLd('CollectionPage', district.path, newestOf([district.chance]), null),
+      jsonLd: pageLd(
+        'CollectionPage',
+        district.path,
+        newestOf([district.status, district.chance]),
+        null,
+      ),
       body,
     },
     css,
@@ -557,20 +670,81 @@ export function statePage(state: StateEntry, css: string): string {
     here: state.name,
   };
   const districts = state.districts
-    .map((district) => listItem(district.path, district.name, [format.schools(district.schools)]))
+    .map((district) => districtItem(district, format.schools(district.schools)))
     .join('');
   const body = [
-    `<h1>${escapeHtml(pagesFormat.schoolsIn(state.name))}</h1>`,
+    `<h1>${escapeHtml(pagesFormat.closingsIn(state.name))}</h1>`,
+    blockSection(pagesCopy.latestStatus, state.status, pagesCopy.statusMissing),
+    blockSection(pagesCopy.chance, state.chance, pagesCopy.chanceMissing),
     state.privates.length === 0
       ? ''
       : `<p>${link(state.privatePath, pagesFormat.privateIn(state.name))}${escapeHtml(`${DOT}${format.schools(state.privates.length)}`)}</p>`,
+    placeLinks(pagesCopy.counties, state.counties),
+    placeLinks(pagesCopy.towns, state.towns),
     `<section><h2>${escapeHtml(pagesCopy.districts)}</h2><ul>${districts}</ul></section>`,
     state.others.length === 0
       ? ''
       : `<section><h2>${escapeHtml(pagesCopy.otherSchools)}</h2>${memberItems(state.others)}</section>`,
   ].join('');
-  return page({ ...frame, jsonLd: pageLd('CollectionPage', frame.path, null, null), body }, css);
+  const modified = newestOf([state.status, state.chance]);
+  return page(
+    { ...frame, jsonLd: pageLd('CollectionPage', frame.path, modified, null), body },
+    css,
+  );
 }
+
+/**
+ * A county's or a town's page (places.ts): its schools' statuses and its districts' chances
+ * together, then each district with schools there, with its own, and the schools in none.
+ */
+export function placePage(place: PlaceEntry, statePath: string, css: string): string {
+  const name = pagesFormat.placeIn(place.name, place.state);
+  const chances = place.districts.map(({ district }) => district.chance);
+  const status = placeStatus(place.schools.map((school) => school.status));
+  const chance = placeChance(chances);
+  const frame = {
+    path: place.path,
+    title: pagesFormat.placeTitle(place.name, place.state),
+    description: pagesFormat.placeDescription(
+      place.name,
+      place.state,
+      place.districts.length,
+      place.schools.length,
+    ),
+    crumbs: [
+      { name: pagesCopy.schools, path: INDEX_PATH },
+      { name: place.stateName, path: statePath },
+    ],
+    here: place.name,
+  };
+  const districts = place.districts
+    .map(({ district, here }) => districtItem(district, pagesFormat.schoolsHere(here.length)))
+    .join('');
+  // Every school of a small place; in a large one its districts' pages list them.
+  const inDistricts = place.districts.flatMap(({ here }) => here);
+  const listed = place.schools.length <= PLACE_SCHOOLS_LISTED;
+  const body = [
+    `<h1>${escapeHtml(pagesFormat.closingsIn(name))}</h1>`,
+    `<p class="kind">${escapeHtml(pagesFormat.placeHolds(place.districts.length, place.schools.length))}</p>`,
+    blockSection(pagesCopy.latestStatus, status, pagesCopy.statusMissing),
+    blockSection(pagesCopy.chance, chance, pagesCopy.chanceMissing),
+    `<section><h2>${escapeHtml(pagesCopy.districts)}</h2><ul>${districts}</ul></section>`,
+    listed
+      ? `<section><h2>${escapeHtml(pagesCopy.schoolsHere)}</h2>${memberItems([...inDistricts].sort(byName))}</section>`
+      : '',
+    place.others.length === 0
+      ? ''
+      : `<section><h2>${escapeHtml(pagesCopy.privateHere)}</h2>${memberItems(place.others)}</section>`,
+  ].join('');
+  const modified = newestOf([status, chance]);
+  return page(
+    { ...frame, jsonLd: pageLd('CollectionPage', frame.path, modified, null), body },
+    css,
+  );
+}
+
+/** The most schools a place's page lists one by one, besides those in no district. */
+export const PLACE_SCHOOLS_LISTED = 60;
 
 export function privatePage(state: StateEntry, css: string): string {
   const frame = {
@@ -585,9 +759,14 @@ export function privatePage(state: StateEntry, css: string): string {
   };
   const body = [
     `<h1>${escapeHtml(pagesFormat.privateIn(state.name))}</h1>`,
+    blockSection(pagesCopy.latestStatus, state.privateStatus, pagesCopy.statusMissing),
     memberItems(state.privates),
   ].join('');
-  return page({ ...frame, jsonLd: pageLd('CollectionPage', frame.path, null, null), body }, css);
+  const modified = newestOf([state.privateStatus]);
+  return page(
+    { ...frame, jsonLd: pageLd('CollectionPage', frame.path, modified, null), body },
+    css,
+  );
 }
 
 export function indexPage(states: readonly StateEntry[], schools: number, css: string): string {
@@ -600,7 +779,7 @@ export function indexPage(states: readonly StateEntry[], schools: number, css: s
   };
   const body = [
     `<h1>${escapeHtml(pagesCopy.schoolsByState)}</h1>`,
-    `<ul>${states.map((state) => listItem(state.path, state.name, [format.schools(state.schools)])).join('')}</ul>`,
+    `<ul>${states.map((state) => listItem(state.path, state.name, [format.schools(state.schools), ...(state.status?.posted ?? [])])).join('')}</ul>`,
   ].join('');
   return page({ ...frame, jsonLd: pageLd('CollectionPage', frame.path, null, null), body }, css);
 }
@@ -625,6 +804,9 @@ li{margin:4px 0}
 dl{display:grid;grid-template-columns:max-content 1fr;gap:4px 16px;margin:0}
 dt{color:#bbb}
 dd{margin:0}
-.map a{display:inline-block;padding:8px 0;font-weight:600}
+.map a{display:inline-block;padding:10px 18px;border:1px solid #2a2a2a;border-radius:999px;background:#111;font-weight:600;text-decoration:none}
+.places{line-height:2}
+.built,.built-note{margin:24px 0 0;font-size:14px;color:#bbb}
+.built-note{margin-top:4px}
 footer{margin-top:32px;padding-top:16px;border-top:1px solid #333;font-size:14px;color:#bbb}
 `;

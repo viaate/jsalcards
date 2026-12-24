@@ -10,8 +10,22 @@
     <meta name="theme-color" content="#000000" />
     <!-- get-redirect -->
     <!-- waitlist:off:start -->
-    <title>%copy.appName%</title>
+    <title>%copy.meta.title%</title>
     <meta name="description" content="%copy.meta.description%" />
+    <!--
+      The map's one address: /?school=, /?district= and the rest open the same page. And the
+      site's name, as Google reads it, on the home page alone
+      (https://developers.google.com/search/docs/appearance/site-names).
+    -->
+    <link rel="canonical" href="https://snowlightmap.com/" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebSite",
+        "name": "%copy.appName%",
+        "url": "https://snowlightmap.com/"
+      }
+    </script>
     <meta property="og:title" content="%copy.share.title%" />
     <meta property="og:description" content="%copy.share.description%" />
     <meta property="og:image" content="https://snowlightmap.com/share-card.v1.png" />

@@ -239,7 +239,7 @@ describe('the district panel’s view', () => {
     expect(found.loading).toBe(false);
     // What its page's title and description say, for the tab while the panel is open.
     expect(pagesFormat.districtTitle(found.name, found.state ?? '')).toBe(
-      'Kansas City 33, MO: school closings and snow day chance | Snowlight',
+      'Kansas City 33 schools, MO: closings, delays and snow day chance | Snowlight',
     );
   });
 

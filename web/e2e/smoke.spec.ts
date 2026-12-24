@@ -1,3 +1,4 @@
+import { copy } from '../src/copy';
 import { expect, test } from '@playwright/test';
 
 /** Chromium's own GPU driver chatter under software WebGL, not the page's. */
@@ -27,7 +28,7 @@ test('loads on a black, full-viewport ground with no console errors', async ({ p
 
   await page.goto('/', { waitUntil: 'networkidle' });
 
-  await expect(page).toHaveTitle('Snowlight');
+  await expect(page).toHaveTitle(copy.meta.title);
   await expect(page.locator('main')).toBeAttached();
 
   const colors = await page.evaluate(() => {

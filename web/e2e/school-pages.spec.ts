@@ -206,11 +206,13 @@ test.describe('the open site', () => {
     await expect(
       page.getByRole('link', { name: 'Open Shawnee Mission East High on the live map' }),
     ).toHaveAttribute('href', '/?school=201164001574');
-    // A school in a district with no storm in the forecast: the live map for its chance.
+    // A school in a district with no storm in the forecast: when its next chance comes, in words
+    // that depend on the day the build runs (a school week, a weekend, a break).
     await page.goto(`${site}${STAR}`);
     await expect(page.locator('main')).toContainText(
-      'The chance of a snow day is on the live map.',
+      /Snow day chance\s*(?:The next chance shows up here|The chance for \w{3}, \w{3} \d+ shows up here|Most schools are|(?:Snow day chances|Chances of no school) are back)/u,
     );
+    await expect(page.locator('main')).not.toContainText('is on the live map');
     await expect(page.locator('main')).toContainText(`No closing, delay or remote day posted for`);
     await context.close();
   });
@@ -299,10 +301,12 @@ test.describe('the open site', () => {
       timeout: 90_000,
     });
     await expect(page).toHaveTitle(
-      /^Shawnee Mission Public Schools, KS: school closings and snow day chance \| Snowlight$/u,
+      /^Shawnee Mission Public Schools, KS: closings, delays and snow day chance \| Snowlight$/u,
     );
-    await page.goto(`${site}/schools/ks/`);
-    await expect(page).toHaveURL(`${site}/`);
+    // The map has no view of a state's list: a visitor stays on it and reads it.
+    await page.goto(`${site}/schools/ks/`, { waitUntil: 'load' });
+    await expect(page.locator('h1')).toHaveText('School closings in Kansas');
+    await expect(page).toHaveURL(`${site}/schools/ks/`);
     await page.goto(`${site}${EAST}`);
     await expect(page).toHaveURL(`${site}/?school=201164001574`);
     // The map names the open school in the tab's title, as the school's own page does.
@@ -385,6 +389,8 @@ test('the locked site serves no school page, list, sitemap, llms.txt or 404 page
     '/schools/ks/names/sh.txt',
     '/schools/ids/2011640.txt',
     '/404.html',
+    '/counties/ks/johnson-county/',
+    '/towns/ks/prairie-village/',
   ]) {
     expect((await request.get(`${WAITLIST_URL}${address}`)).status(), address).toBe(404);
   }

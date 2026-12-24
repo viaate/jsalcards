@@ -1,22 +1,26 @@
 # School pages
 
 On the open site, every deploy also writes one plain HTML page for each school on the map, each
-district, each state and each state's private schools, with the sitemaps, `robots.txt` and
-`/llms.txt`, so search engines and AI tools can read and index each school on its own.
+district, each state and each state's private schools, and each county and town that has more
+than one school district, with the sitemaps, `robots.txt` and `/llms.txt`, so search engines and
+AI tools can read and index each on its own. What people search for, which page answers it, and
+the search engines' rules these pages follow: docs/search.md.
 
 ## What is built
 
 | Address | What it is |
 |---|---|
 | `/schools/` | every state |
-| `/schools/<st>/` | a state: its districts (and any public school outside one) |
+| `/schools/<st>/` | a state: its status and chance together, its counties, towns and districts (and any public school outside one), each district with what is posted and its chance |
 | `/schools/<st>/private/` | a state's private schools |
 | `/schools/<st>/<name>-<NCES id>/` | a school |
-| `/districts/<st>/<name>-<NCES id>/` | a district: every school of it |
+| `/districts/<st>/<name>-<NCES id>/` | a district: how many of its schools have which status, its chance, its past winters, every school of it, and the counties and towns they are in |
+| `/counties/<st>/<name>/` | a county with more than one school district (below) |
+| `/towns/<st>/<name>/` | a town with more than one school district (below) |
 | `/schools/<st>/names/<ab>.txt` | plain text for tools: a state's schools whose names start with `<ab>` (letters and digits only, lower case), one line each, `name \| city \| grades \| Public or Private \| page`; a list over 16,000 B points to longer ones by the next letter (in no sitemap) |
 | `/schools/ids/<key>.txt` | plain text for tools: the schools whose NCES ids start with `<key>`, one line each, `NCES id \| name \| city, state \| latest status · Updated time \| snow day chance · Updated time \| page` (below; in no sitemap) |
 | `/404.html` | what GitHub Pages serves for any address with no file: how to find a school (below) |
-| `/sitemap.xml`, `/sitemaps/*.xml` | every page, with its lastmod |
+| `/sitemap.xml`, `/sitemaps/*.xml` | every page but the second one of a school (below), with its lastmod |
 | `/robots.txt` | every crawler let in, the main AI crawlers by name, the sitemap |
 | `/llms.txt` | what the site is, how to tell a user when the data was last updated and where to check it, never to guess a page's address, the name lists and id files, and the credit request |
 
@@ -24,11 +28,17 @@ A school's page says its latest status and its chance of a snow day as Snowlight
 the site was built, each line dated and with its `Updated` time (the live file's `generated_at`,
 in the school's own time zone). Where the live files could not be read, are for another
 directory, are more than 90 minutes old, or the school has no time zone, the page says the status
-or the chance is on the live map instead. Under the chance is the one plain reason the school
+or the chance is on the live map instead. Where the file gives no chance, as over winter break, the
+page says when the next one comes, in the panel's own rule and nearly its words
+(`app/chance.ts` `waitInput`, `copy-pages.ts` `waiting`: "Most schools are on winter break. Snow
+day chances are back Sun, Jan 3."), or that a status is already posted. Under the chance is the one plain reason the school
 panel shows for it (`chanceView`'s why headline, from the same predictions file and the standing
 file it names, which `fetch-live.mjs` fetches too), and none where the panel shows none or its
-reason points at the panel's rows; then one sentence on what the forecast is for: the school as
-the federal directory lists it, one entry, with its grades and address. No page carries a credit,
+reason points at the panel's rows; then, only under a chance, one sentence on what the forecast is
+for: the school as the federal directory lists it, one entry, with its grades and address. Under
+the status is how many days this school year the school had one (`live/season.json`, the line the
+panel shows), where that file counts any. A school page ends with when it was built, and the note
+for tools that keep old copies. No page carries a credit,
 source or license line: the credit request is in `/llms.txt` alone (the owner's ruling of Nov 30).
 
 Under the map link, a school's page and its district's page have a section headed "Past winters"
@@ -40,9 +50,48 @@ habit box's title, key, lead and text). The parts that speak of a day's chance (
 last sentence, the habit box's ending) are left out, so the section reads the same from build to
 build until the predictions file names a new standing file. It gives pages that otherwise differ
 only in their names and addresses facts of their own (Search Console's "Crawled - currently not
-indexed", Dec 5). There is no section where the standing file could not be read, is for another
+indexed", Dec 5). The usual snow is left out where the file says it was topped up from the region or the country
+(`flags`: a Florida page once said 1.4 inches of snow was usual), and where such days almost never
+come. There is no section where the standing file could not be read, is for another
 directory than the predictions file's (or that file for another than the pages'), or says
 nothing of the district.
+
+### Counties and towns
+
+`places.ts`. A county or a town has a page only when two or more districts with a regular public
+school (not charter or online alone) have schools there: with one district its page would say again
+what the district's page says. A town whose schools are exactly its county's has none either. Each
+lists its districts, with how many of their schools are there, what is posted and each one's
+chance; its private, charter and online schools; and, up to 60 schools, every school. A town is the
+town of the school's address, its name the spelling most schools give; New York City is its five
+counties. On the directory of Oct 14: 2,153 counties and 2,978 towns.
+
+### Statuses and chances together
+
+`lines.ts` `placeStatus` and `placeChance`. A district, county, town or state says how many of its
+schools have each status ("Closed Mon, Jan 11: 43 of 45 schools"), or that nothing is posted, and
+only when every school's status can be told. Its chance is from the lowest to the highest of its
+districts' for the earliest day any gives one. A day that more than half a district's schools have a
+status for is decided: its page and the lists give no chance for that day.
+
+### Two pages of one school
+
+`build.ts` `samePages`. The federal list has some private schools twice (one name, street and
+town), and a district whose one school has its name says no more than the school's page. Both pages
+stay open; the canonical address names one, and the sitemaps list that one alone. On the directory
+of Oct 14: 250 private pages and 2,670 district pages.
+
+### Dates
+
+A page's `lastmod` and its JSON-LD `dateModified` are when what it says last changed (the posting's
+time, the last different chance, or the start of the day it speaks of; `lines.ts` `changed`), not
+when a file was last read: Google and Bing ignore dates that move with nothing new (docs/search.md).
+
+### Going on to the map
+
+A school's and a district's page send a visitor with a script on to the map, that school or
+district open; a reader that names itself as a crawler (`render.ts` `CRAWLERS`) stays. Lists (states,
+counties, towns, private schools) send nobody anywhere: the map has no view of them.
 
 The pages are written by `web/tools/school-pages.ts` (with `web/src/pages/`) at the end of
 `vite build`, from the directory `npm run stage` staged and the live files
@@ -113,7 +162,7 @@ or the script's exit status. The log line is `ingest-start: preview: dispatched 
   does not apply if you build and publish your site with a custom GitHub Actions workflow"
   ([GitHub Pages limits](https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits),
   read Nov 30), and this site is published by one. The same page: a deployment times out after
-  10 minutes (ours are in progress 33 to 81 s), a published site may be at most 1 GB (642.6 MB, 147,583 files, Dec 1), and
+  10 minutes (ours are in progress 33 to 81 s), a published site may be at most 1 GB (642.6 MB, 147,583 files, Dec 1; the pages alone, with counties, towns and breadcrumbs, 787.5 MB in 170,779 files, Dec 24), and
   the bandwidth soft limit is 100 GB a month (a deploy uploads but serves nothing). So the
   shortest interval is the one the trigger already has, about 5 minutes: none is faster without
   a second trigger, and runs could not follow faster than one run's 4.7 minutes anyway.
@@ -147,7 +196,7 @@ status and chance lines out again with the build's own rules (`web/src/pages/lin
 visitor's time, each with its `Updated` time. Until both files are read, and while either is for
 another directory than the page's, the page stays as built, and so does a section whose file is
 the one it was built from (its reason under the chance too). A section from a newer file says
-its lines, its time and the sentence of what the forecast is for, but not the chance's plain
+its lines, its time and the sentence of what the forecast is for (gone when there is no forecast now), but not the chance's plain
 reason: that needs the panel's whole why and the standing file, so the script leaves it to the
 live map (the build passes `reasonOf` to `chanceBlock`; the script does not, and carries none
 of it). A line that cannot be said then (a file more than 90 minutes old) gives way to the
@@ -170,5 +219,5 @@ school pages do not number the directory's schools.
 `curl -s https://snowlightmap.com/schools/ks/shawnee-mission-east-high-201164001574/` shows the
 name, district, town, the dated status and chance with their `Updated` times, and the link to the
 school on the live map, with no script run. `curl -s https://snowlightmap.com/schools/ids/2011640.txt`
-shows the same lines for each school of that district, by id. After the first deploy with pages, submit
-`https://snowlightmap.com/sitemap.xml` in Google Search Console (Sitemaps).
+shows the same lines for each school of that district, by id. The owner's free
+steps in the search engines' own tools are in docs/search.md.

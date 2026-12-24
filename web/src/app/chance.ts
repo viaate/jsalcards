@@ -30,7 +30,7 @@ import { STATUS_KEYS } from '../copy';
 import { format } from '../copy-format';
 import type { StatusKey } from '../copy';
 import { chanceCopy, chanceFormat, localHour } from '../copy-chance';
-import type { ReasonInput, RecordCount, Zones } from '../copy-chance';
+import type { ReasonInput, RecordCount, WaitInput, Zones } from '../copy-chance';
 import { decodeDay } from '../data/closings';
 import { NO_DETAIL } from '../data/forecast-detail';
 import { nightShows, nightUntil } from '../data/night';
@@ -626,6 +626,12 @@ export function waitsForNextDay(
  * east alone, "on Sunday" is true for them all and "later today" is not.
  */
 export function waitLine(outlooks: Outlook | readonly Outlook[], now: Date): string {
+  const wait = waitInput(outlooks, now);
+  return wait === null ? chanceCopy.waitLine : chanceFormat.waiting(wait);
+}
+
+/** What waitLine says the wait from, or null where no day can be named. */
+export function waitInput(outlooks: Outlook | readonly Outlook[], now: Date): WaitInput | null {
   let first: { readonly today: LocalDate; readonly outlook: NonNullable<Outlook> } | null = null;
   for (const outlook of [outlooks].flat() as readonly Outlook[]) {
     if (outlook === null) continue;
@@ -633,15 +639,15 @@ export function waitLine(outlooks: Outlook | readonly Outlook[], now: Date): str
     try {
       today = format.localDay(now, outlook.timeZone);
     } catch {
-      return chanceCopy.waitLine;
+      return null;
     }
     if (first === null || today < first.today) first = { today, outlook };
   }
-  if (first === null) return chanceCopy.waitLine;
+  if (first === null) return null;
   const { today, outlook } = first;
   const next = nextChance(today);
-  if (outlook.tomorrow?.state === 'no_threat' && next.shows === today) return chanceCopy.waitLine;
-  return chanceFormat.waiting({ today, schoolToday: isSchoolDay(today), ...next });
+  if (outlook.tomorrow?.state === 'no_threat' && next.shows === today) return null;
+  return { today, schoolToday: isSchoolDay(today), ...next };
 }
 
 /** Which way the chance moved since the run before, in whole percent, and in words. */
