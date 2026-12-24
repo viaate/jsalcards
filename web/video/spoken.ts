@@ -87,6 +87,7 @@ async function why(key: string): Promise<Plan> {
     script: readScript(tale.lines),
     job: (shown, seconds) => ({
       kind: 'why',
+      story: key,
       seconds,
       phrases: shown,
       dots: [...lngLat],

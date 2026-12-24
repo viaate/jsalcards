@@ -13,6 +13,8 @@ interface Spoken {
 /** A school that closed for an odd reason. */
 export interface WhyJob extends Spoken {
   readonly kind: 'why';
+  /** Its key in stories.json: a few stories have a play of their own (looks/plays.ts). */
+  readonly story: string;
   /** "a goose": what the school closed because of. */
   readonly reason: string;
   /** Which of `places` the camera goes to, or null for the one in their middle. */

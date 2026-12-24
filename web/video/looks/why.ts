@@ -8,6 +8,7 @@ import { mercator } from '../camera.ts';
 import { coreOf, drawLights } from '../lights.ts';
 import { SAFE, clamp, line, smooth } from './look.ts';
 import type { Look } from './look.ts';
+import { PLAYS } from './plays.ts';
 import type { Phrase } from '../phrases.ts';
 import type { WhyJob } from '../spoken-job.ts';
 import { CREDIT, openStreet } from '../street.ts';
@@ -172,6 +173,20 @@ export const look: Look<WhyJob> = async (job, { g, words }) => {
   const school = job.places[job.visit ?? -1] ?? central;
   const heart = mercator(school);
   const { phrases, seconds } = job;
+  const spokenWords = phrases.flatMap((phrase) => phrase.words);
+  /** When the voice starts to say this. */
+  const said = (what: string): number => {
+    const at = spokenWords.findIndex((_, i) =>
+      spokenWords
+        .slice(i, i + 4)
+        .map(({ text }) => text)
+        .join(' ')
+        .startsWith(what),
+    );
+    const word = spokenWords[at];
+    if (word === undefined) throw new Error(`the voice does not say "${what}"`);
+    return word.from;
+  };
 
   // The story's beats, from the voice.
   const lines = [...new Set(phrases.map((phrase) => phrase.line))];
@@ -425,13 +440,14 @@ export const look: Look<WhyJob> = async (job, { g, words }) => {
   /** Where the buildings stand in the picture: lower under a headline of more rows. */
   let homeY = HOME.y;
   const camera = (t: number): Lean & { x: number; y: number; on: Point; all: number } => {
-    const close = pose(t);
+    const seat = play?.seat(t);
+    const close = seat === undefined ? pose(t) : { ...pose(t), ...seat, all: 0 };
     const way = outward(t);
     // It drifts on once it is there.
     const far = COUNTRY.zoom + 0.035 * Math.max(0, t - outAt - OUT * 0.8);
     const zoom = mix(close.zoom, far, way);
     const all = clamp((2 ** -close.zoom - 2 ** -home) / Math.max(1e-12, 2 ** -over - 2 ** -home));
-    const [x, y] = middleOf(close.all > 0 ? all : 0);
+    const [x, y] = seat?.on ?? middleOf(close.all > 0 ? all : 0);
     const flat = smooth(way * 1.35);
     const bearing = mix(close.bearing, 360 * Math.round(close.bearing / 360), flat);
     // The place glides over the picture, from where it stands to where it is in the country, so
@@ -451,8 +467,8 @@ export const look: Look<WhyJob> = async (job, { g, words }) => {
       zoom,
       pitch: close.pitch * (1 - flat),
       bearing,
-      x: mix(HOME.x, COUNTRY.x, way),
-      y: mix(homeY, COUNTRY.y, way),
+      x: mix(seat?.x ?? HOME.x, COUNTRY.x, way),
+      y: mix(seat?.y ?? homeY, COUNTRY.y, way),
     };
   };
 
@@ -470,6 +486,37 @@ export const look: Look<WhyJob> = async (job, { g, words }) => {
   const reasonAt = opening[cutAt]?.from ?? 1;
   /** When the light beats: at the reason, the turn, the way out, and the story's last words. */
   const pulses = [reasonAt, hitAt, outAt, phrases.at(-1)?.from ?? siteAt];
+
+  // Every school, for the end: where each is on the world, and how far from ours.
+  const count = job.dots.length / 2;
+  const every = new Float64Array(count * 2);
+  const far = new Float32Array(count);
+  for (let i = 0; i < count; i++) {
+    const [x, y] = mercator({ lon: job.dots[i * 2] ?? 0, lat: job.dots[i * 2 + 1] ?? 0 });
+    every[i * 2] = x;
+    every[i * 2 + 1] = y;
+    far[i] = Math.hypot(x - heart[0], y - heart[1]);
+  }
+
+  /** What this story shows besides the school, if it is one that is acted out. */
+  const play = PLAYS[job.story]?.({
+    heart,
+    hub,
+    axis,
+    meter,
+    said,
+    seconds,
+    schools: every,
+    within: (at) =>
+      solids.some(({ rings }) => rings.reduce((odd, ring) => odd !== inside(at, ring), false)),
+    roof: (at) =>
+      Math.max(
+        0,
+        ...solids
+          .filter(({ rings }) => rings.reduce((odd, ring) => odd !== inside(at, ring), false))
+          .map(({ height }) => height),
+      ),
+  });
 
   // The words.
   const headTop = 96;
@@ -575,16 +622,6 @@ export const look: Look<WhyJob> = async (job, { g, words }) => {
   });
   credit.textContent = CREDIT;
 
-  // Every school, for the end: where each is on the world, and how far from ours.
-  const count = job.dots.length / 2;
-  const every = new Float64Array(count * 2);
-  const far = new Float32Array(count);
-  for (let i = 0; i < count; i++) {
-    const [x, y] = mercator({ lon: job.dots[i * 2] ?? 0, lat: job.dots[i * 2 + 1] ?? 0 });
-    every[i * 2] = x;
-    every[i * 2 + 1] = y;
-    far[i] = Math.hypot(x - heart[0], y - heart[1]);
-  }
   const dust = new OffscreenCanvas(W, H);
   const d = dust.getContext('2d');
   if (d === null) throw new Error('no 2d canvas');
@@ -653,7 +690,9 @@ export const look: Look<WhyJob> = async (job, { g, words }) => {
 
     // How far its light has gone through the building: whole, then one point, then whole again.
     const small = smooth((t - smallAt - 0.3) / 0.5);
-    const spread = clamp((t - hitAt) / 0.85) ** 1.2;
+    const spread = (play?.lit(t) ?? clamp((t - hitAt) / 0.85)) ** 1.2;
+    /** How far the roof is off: then only the lines of the walls stand. */
+    const open = play?.open(t) ?? 0;
     const lit = mix(reachMain * 1.5, 7, small) + spread * reachMain * 1.5;
     const level = (meters: number): number => 1 - smooth((meters - lit * 0.72) / (lit * 0.5 + 6));
     const solid = smooth((at.zoom - 12.2) / 2);
@@ -702,7 +741,46 @@ export const look: Look<WhyJob> = async (job, { g, words }) => {
         .map((block) => ({ ...block, deep: flat(block.mid)[2] }))
         .sort((a, b) => b.deep - a.deep);
       for (const { rings, height, pieces } of standing) {
-        const up = height * smooth((at.zoom - 13.6) / 1.8);
+        const up = height * smooth((at.zoom - 13.6) / 1.8) * mix(1, 0.7, open);
+        const whole = solid * (1 - open);
+        if (open > 0) {
+          g.globalAlpha = solid * open;
+          g.beginPath();
+          for (const ring of rings) path(ring, 0);
+          g.fillStyle = 'rgb(3 6 9 / 0.86)';
+          g.fill('evenodd');
+          for (const { from, to } of pieces) {
+            const corners = [flat(from), flat(to), flat(to, up), flat(from, up)];
+            const [[ax, ay], [bx, by], [cx, cy], [ex, ey]] = corners as [number, number, number][] as [
+              [number, number, number],
+              [number, number, number],
+              [number, number, number],
+              [number, number, number],
+            ];
+            g.beginPath();
+            g.moveTo(ax, ay);
+            g.lineTo(bx, by);
+            g.lineTo(cx, cy);
+            g.lineTo(ex, ey);
+            g.closePath();
+            g.fillStyle = 'rgb(70 140 184 / 0.1)';
+            g.fill();
+            g.beginPath();
+            g.moveTo(ax, ay);
+            g.lineTo(bx, by);
+            g.strokeStyle = 'rgb(127 212 255 / 0.2)';
+            g.lineWidth = 1.6;
+            g.stroke();
+            g.beginPath();
+            g.moveTo(cx, cy);
+            g.lineTo(ex, ey);
+            g.strokeStyle = 'rgb(140 216 255 / 0.62)';
+            g.lineWidth = 2.6;
+            g.stroke();
+          }
+        }
+        g.globalAlpha = whole;
+        if (whole <= 0.003) continue;
         const walls = pieces
           .map((piece) => ({ ...piece, deep: flat(piece.mid)[2] }))
           .sort((a, b) => b.deep - a.deep);
@@ -815,6 +893,25 @@ export const look: Look<WhyJob> = async (job, { g, words }) => {
       g.fillRect(0, 0, W, 760);
     }
 
+    play?.draw({
+      t,
+      g,
+      room: {
+        cast: (x, y, h) => {
+          const deep = LENS - y * leanSin - h * leanCos;
+          const k = (LENS / Math.max(1, deep)) * 3;
+          return [at.x * 3 + x * k, at.y * 3 + (y * leanCos - h * leanSin) * k, deep];
+        },
+        eye: [0, LENS * leanSin, LENS * leanCos],
+      },
+      ground: ([x, y]) => {
+        const [dx, dy] = [x - at.on[0], y - at.on[1]];
+        return [(dx * turnCos + dy * turnSin) * size, (-dx * turnSin + dy * turnCos) * size];
+      },
+      scale: meter * size,
+      bearing: (at.bearing * Math.PI) / 180,
+    });
+
     // The light itself, on the roof.
     const roof =
       (blocks.find(({ rings }) => inside(heart, rings[0] ?? []))?.height ?? 0) *
@@ -839,11 +936,14 @@ export const look: Look<WhyJob> = async (job, { g, words }) => {
         core,
       );
     }
-    drawLights(
-      g,
-      lights.filter(({ ours }) => ours),
-      mix(15, 19, smooth((9 - at.zoom) / 4)) * beat,
-    );
+    const point = play?.point(t) ?? 1;
+    if (point > 0.02) {
+      drawLights(
+        g,
+        lights.filter(({ ours }) => ours),
+        mix(15, 19, smooth((9 - at.zoom) / 4)) * beat * point,
+      );
+    }
 
     // The words.
     const first = smallAt - 1 / 60;
