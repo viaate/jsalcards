@@ -75,13 +75,14 @@ import { createSearchController, nearView, searchOptions } from './search';
 import type { SearchController, SearchOption } from './search';
 import type { MenuView } from './menu';
 import type { Menu } from '../ui/menu-host';
-import type { SchoolHint, SchoolView, WatchOptions } from './school';
+import type { EarlySchool, SchoolHint, SchoolView, WatchOptions } from './school';
 import type { AreaHint, AreaView, WatchAreaOptions } from './area';
 import type { AreaRecord } from '../data/areas';
-import type { WatchDistrictOptions } from './district';
+import type { EarlyDistrict, WatchDistrictOptions } from './district';
 import type { Active, Controller, ReplayBar } from './replay';
 import { startDiagnostics } from './diagnostics';
 import { startLegal } from './legal';
+import type { Opening } from './opening';
 import { startServiceWorker } from './service-worker';
 import { ZOOM, selectionForHit, startupSelection, viewForHit, zipHit } from './startup';
 import { THEME_RETRY, THEME_STORAGE_KEY } from '../theme/event';
@@ -112,6 +113,11 @@ export interface BootOptions {
    * they are in already.
    */
   readonly formats?: Promise<unknown>;
+  /**
+   * The school or district the page opened on, whose answer and map come before everything else
+   * (app/opening.ts). None by default, and nothing waits.
+   */
+  readonly opening?: Opening | undefined;
   /** The map once its first frame is up; undefined when it cannot start. */
   readonly map: Promise<Basemap | undefined>;
   /**
@@ -273,7 +279,9 @@ function kindsShown(filter: MapFilter): (flags: number) => boolean {
 type Frame = (view: MapView, selection: Selection | null) => MapView;
 
 export function boot(options: BootOptions): Services {
-  const { links, signal, screen, formats = Promise.resolve() } = options;
+  const { links, signal, screen, opening, formats = Promise.resolve() } = options;
+  /** What a link's answer and the map around it do not need waits for them. */
+  const later = opening?.near ?? Promise.resolve();
   const data = options.data ?? createAppData();
   /** Whether this build ships the schools around each ZIP code: a ZIP code opens a panel then. */
   const areas = data.files.has(AREAS_INDEX_PATH);
@@ -398,16 +406,51 @@ export function boot(options: BootOptions): Services {
     options.show({ view: flight, open: true });
   };
 
+  /**
+   * What the link's own small files say (data/open.ts), read once, for the first panel that opens
+   * on it; and where its place is, for the map to open there. Null for any other, and from then on.
+   */
+  let early = opening === undefined ? null : readOpening(opening, frame, fitDistrict);
+  const earlyFor = (id: string): typeof early => {
+    const found = early;
+    early = null;
+    return opening?.id === id && linkedDay === null ? found : null;
+  };
+  /** The panel shows the answer: the map may come, once the page has drawn it. */
+  const onAnswer = (): void => {
+    requestAnimationFrame(() => setTimeout(() => opening?.answer(), 0));
+  };
+  if (opening !== undefined) {
+    void options.map.then((map) => {
+      if (map === undefined) opening.arrive();
+    });
+    // Closed, or on to something else: nothing is waited for any more.
+    signal.addEventListener(
+      'abort',
+      links.subscribe(({ selection }, origin) => {
+        if (origin !== 'initial' && selection?.id !== opening.id) opening.arrive();
+      }),
+    );
+  }
+
   // A link opens as sent; a plain visit opens the pinned school, without a history entry.
   const open = (): void => {
-    const opening = startupSelection(links.state, pins.school);
-    if (opening !== null && links.state.selection === null) {
-      links.select(opening, { replace: true });
+    const first = startupSelection(links.state, pins.school);
+    if (first !== null && links.state.selection === null) {
+      links.select(first, { replace: true });
     }
     const selection = links.state.selection;
     if (selection === null || links.state.view !== null) return;
-    if (selection.kind === 'zip' && areas && fit !== undefined) void goToArea(selection.id);
-    else void goToSelection(data, selection, search, options, frame, fitDistrict);
+    const go = (): void => {
+      void goToSelection(data, selection, search, options, frame, fitDistrict);
+    };
+    // The map is made at the place already, where the link's own file said where that is in time.
+    if (opening?.id === selection.id) {
+      void options.map.then((map) => {
+        if (map?.national === true) go();
+      });
+    } else if (selection.kind === 'zip' && areas && fit !== undefined) void goToArea(selection.id);
+    else go();
   };
   if (options.addressOpens === undefined) open();
   else {
@@ -562,7 +605,7 @@ export function boot(options: BootOptions): Services {
     },
     { signal },
   );
-  void glow.then(async (layer) => {
+  void Promise.all([glow, later]).then(async ([layer]) => {
     if (layer === null || aborted()) return;
     // Every school as dust further out, read from the directory once the map shows it, of the
     // kinds the menu shows.
@@ -613,7 +656,7 @@ export function boot(options: BootOptions): Services {
   });
 
   // Once the map is on screen: installing the worker would otherwise run alongside its start.
-  void startServiceWorker(options.map);
+  void startServiceWorker(Promise.all([options.map, later]));
   // The screen check, where the address asks for it (?diag=1).
   startDiagnostics();
   // The privacy policy or the terms of use, where the address asks for one (?privacy, ?terms).
@@ -689,7 +732,7 @@ export function boot(options: BootOptions): Services {
       .then(async (map) => {
         if (map === undefined || aborted()) return;
         const kept = keepClicks(map.map);
-        const code = Promise.race([options.map, kept.heard]).then(
+        const code = Promise.race([options.map.then(() => later), kept.heard]).then(
           () => import('../map/school-taps'),
         );
         // Kept no longer once the code is in, or cannot be had.
@@ -830,6 +873,9 @@ export function boot(options: BootOptions): Services {
           },
           // The day shown as it opens, if any: it opens again as that changes.
           replay: replayOn,
+          early: earlyFor(id),
+          later,
+          onAnswer,
         });
       },
       () => undefined,
@@ -995,6 +1041,9 @@ export function boot(options: BootOptions): Services {
             directory: async (stamp) => (await (await data.directories())?.read(stamp)) ?? null,
             // The school's days this school year, from the season file.
             seasons: true,
+            early: earlyFor(id),
+            later,
+            onAnswer: () => void formats.then(schoolPanel).then(onAnswer, onAnswer),
           });
         },
         () => {
@@ -1092,6 +1141,7 @@ export function boot(options: BootOptions): Services {
   }, unmarkMode);
   void (options.mapCreated ?? options.map)
     .then(async (map) => {
+      await later;
       if (map === undefined || aborted()) return;
       const { startModes } = await import('../modes/host');
       if (aborted()) return;
@@ -1134,6 +1184,45 @@ function unmarkMode(): void {
  * district, where `fitDistrict` gives a view of its schools beside its panel, opens straight
  * there; else the map fits its schools as it goes.
  */
+/**
+ * Reads the linked school's or district's own files, which the page's head has asked for, and
+ * tells the map where to open: its place clear of its panel, or null where its file does not say.
+ */
+function readOpening(
+  opening: Pick<Opening, 'kind' | 'id' | 'file' | 'part' | 'aimAt' | 'take' | 'coded'>,
+  frame: Frame | undefined,
+  fitDistrict?: (box: readonly [number, number, number, number]) => MapView,
+): EarlySchool & EarlyDistrict {
+  const { kind, id, file, part } = opening;
+  const code = import('../data/open');
+  const tiles = import('./near-tiles');
+  tiles.catch(() => undefined);
+  const aimAt = (view: MapView | null): void => {
+    opening.aimAt(view);
+    // Its street tiles are asked for as the map's code comes; without them the map asks.
+    if (view !== null) tiles.then((m) => m.askNearTiles(view, opening)).catch(() => undefined);
+  };
+  /** Null where the code did not come, or the build names no such file. */
+  const read = <T>(
+    url: string | null,
+    how: (module: Awaited<typeof code>, url: string) => Promise<T | null>,
+  ): Promise<T | null> =>
+    url === null ? Promise.resolve(null) : code.then((m) => how(m, url)).catch(() => null);
+  const school = read(kind === 'school' ? file : null, (m, url) => m.readOpenSchool(url, id));
+  const district = read(kind === 'district' ? file : null, (m, url) => m.readOpenDistrict(url, id));
+  void Promise.all([school, district]).then(([one, all]) => {
+    if (one !== null) {
+      const view = { lat: one.lat, lon: one.lon, zoom: ZOOM.school };
+      aimAt(frame?.(view, { kind, id }) ?? view);
+    } else aimAt((all?.bounds && fitDistrict?.(all.bounds)) ?? null);
+  });
+  return {
+    record: school.then((found) => found?.record ?? null),
+    district,
+    part: read(part, (m, url) => m.readPart(url)),
+  };
+}
+
 async function goToSelection(
   data: AppData,
   selection: Selection,

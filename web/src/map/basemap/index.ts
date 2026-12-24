@@ -54,6 +54,7 @@ import {
   streetTileZoom,
 } from './flight';
 import type { HoldVerdict, LoadedTile } from './flight';
+import type { Opening } from '../../app/opening';
 import { failedTiles, healTiles, styleOf } from './heal';
 import { heldFrame } from './held-frame';
 import { maskFeed as createMaskFeed } from './mask/feed';
@@ -139,6 +140,16 @@ export interface BasemapOptions {
    * The map opens at the nearest view its limits allow.
    */
   view?: MapView | null;
+  /**
+   * A place the page opens on by itself, a link's school or district: the map is made there, and
+   * settles in as openAt does, with no view of the country before it. In place of `view`.
+   */
+  open?: MapView | null;
+  /**
+   * What waits for the map around that place (app/opening.ts): told once it is drawn and at rest,
+   * or someone has moved the map. Given for a link whose place was not known in time too.
+   */
+  opening?: Pick<Opening, 'arrive'> | undefined;
   /**
    * The page's controls over the map (the search field, the legend and the
    * like): the map's labels keep clear of them (clearance.ts), as of its
@@ -355,6 +366,11 @@ const NOT_CHECKED = { validate: false } as const;
  * slow tile never keeps the whole country standing in for a street for long.
  */
 export const LINK_REVEAL_MS = 4000;
+/**
+ * The same for a map made at a link's school (BasemapOptions open): as long as a map on screen
+ * waits before it cuts to one (FLIGHT_HOLD_MS).
+ */
+const OPEN_REVEAL_MS = FLIGHT_HOLD_MS;
 
 /**
  * How far a state's name as measured here may run past the box MapLibre
@@ -541,6 +557,8 @@ export async function createBasemap({
   container,
   frame,
   view = null,
+  open = null,
+  opening,
   near: nearAtStart = null,
   controls,
   onReveal,
@@ -592,7 +610,17 @@ export async function createBasemap({
         zoom: allowed.zoom,
       };
     };
-  const start = view === null ? null : constrainView(limits, view);
+  /** Whether MapLibre jumps instead of flying: the viewer prefers reduced motion. */
+  const reducedMotion = (): boolean =>
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const start =
+    open !== null
+      ? constrainView(limits, openFrom(constrainView(limits, open), reducedMotion()))
+      : view === null
+        ? null
+        : constrainView(limits, view);
+  /** The bundled lines, drawn only further out than the map opens at, come after the near map. */
+  let linesLater = open !== null && start !== null && start.zoom >= BUNDLED_LINES_UNTIL;
 
   // At the home view, the names the screen's edges would cut are left out (home-names.ts).
   const cities = cityNamesOf(usNames);
@@ -646,6 +674,7 @@ export async function createBasemap({
   const style = buildBasemapStyle({
     usLines: usNames,
     usLinesUrls,
+    linesLater,
     schools,
     hiddenCityNames: hiddenNames.cities,
     stateNames: drawnStates,
@@ -980,7 +1009,9 @@ export async function createBasemap({
     };
   }
   // The still shows the whole country: a map opening anywhere else is shown in time, as a link's.
-  const revealTimer = opensNational ? undefined : window.setTimeout(goLive, LINK_REVEAL_MS);
+  const revealTimer = opensNational
+    ? undefined
+    : window.setTimeout(goLive, open === null ? LINK_REVEAL_MS : OPEN_REVEAL_MS);
 
   /**
    * Leaves out these national city and state names, and brings back any other
@@ -1266,7 +1297,25 @@ export async function createBasemap({
     });
   }
 
+  /** Brings the bundled lines and names, if they were left for later. */
+  const bringLines = (): void => {
+    if (!linesLater) return;
+    linesLater = false;
+    whenStyled(() => {
+      const lines = map.getSource<GeoJSONSource>(BASEMAP_IDS.usSource);
+      const names = map.getSource<GeoJSONSource>(BASEMAP_IDS.usCitySource);
+      if (lines === undefined || names === undefined) throw new Error('the style is not in yet');
+      void lines.setData(usLinesUrls.lines);
+      void names.setData(usLinesUrls.names);
+    });
+  };
+  /** The map around the place it opened on is drawn, or need not be waited for: the rest may come. */
+  const arrive = (): void => {
+    bringLines();
+    opening?.arrive();
+  };
   const onUserMove = (): void => {
+    arrive();
     // Someone is moving the map before it has every layer: it takes them all on now.
     needAllLayers();
     held.release(false);
@@ -1286,6 +1335,7 @@ export async function createBasemap({
   function showHome(options: { animate?: boolean } = {}): void {
     // Where the map goes now says where they are going, not what their search shows first.
     firstShown.cancel();
+    bringLines();
     cancelFlight();
     national = true;
     hideNames(cutAtHome());
@@ -1353,6 +1403,7 @@ export async function createBasemap({
       showHome();
       return;
     }
+    bringLines();
     cancelFlight();
     national = false;
     hideNames(NONE_HIDDEN);
@@ -1448,9 +1499,6 @@ export async function createBasemap({
       map.on('idle', check);
       checkHold = check;
     });
-  /** Whether MapLibre jumps instead of flying: the viewer prefers reduced motion. */
-  const reducedMotion = (): boolean =>
-    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   /**
    * Whether the map draws the view it is at: the bundled lines and names
    * below the handover, street tiles from it.
@@ -1722,6 +1770,7 @@ export async function createBasemap({
   function flyTo(target: MapView, open = false): void {
     // Where the map goes now says where they are going, not what their search shows first.
     firstShown.cancel();
+    if (!open) bringLines();
     national = false;
     hideNames(NONE_HIDDEN);
     const allowed = constrainView(limits, target);
@@ -2089,6 +2138,17 @@ export async function createBasemap({
   await yieldToMain();
   styleSet = true;
   map.setStyle(staged.style);
+
+  if (opening !== undefined) {
+    // On screen, at the place, settled, with every tile in: the map around it is drawn.
+    const whenNear = (): void => {
+      if (!live || national || stopped) return;
+      map.off('idle', whenNear);
+      arrive();
+    };
+    map.on('idle', whenNear);
+  }
+  if (open !== null) flyTo(open, true);
 
   return {
     map,

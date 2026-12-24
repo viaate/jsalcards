@@ -1,0 +1,47 @@
+/** The line the build puts in the page's head for a link to a school or district (tools/opener.ts). */
+import { runInNewContext } from 'node:vm';
+
+import { describe, expect, it } from 'vitest';
+
+import { openerLine } from '../../../tools/opener';
+
+const LINE = openerLine('/assets/opener-1.js', { school: ['/assets/a.css'], district: [] });
+
+/** What the line asks for at `search` with `storage`: the addresses it imports. */
+function run(search: string, storage: () => unknown): string[] {
+  const asked: string[] = [];
+  const code = LINE.replace(/^<script>|<\/script>$/gu, '').replace('import(', 'bring(');
+  const page = {
+    location: { search },
+    get localStorage() {
+      return storage();
+    },
+    bring: (url: string): Promise<unknown> => {
+      asked.push(url);
+      return Promise.reject(new TypeError('off'));
+    },
+  };
+  // Run as the page's head runs it.
+  runInNewContext(code, page);
+  return asked;
+}
+
+describe('the opener’s line', () => {
+  it('asks for the opener for a school, a district, or a pinned school, and else for nothing', () => {
+    const none = (): unknown => ({});
+    expect(run('?school=201164001574', none)).toEqual(['/assets/opener-1.js']);
+    expect(run('?x=1&district=2011640', none)).toEqual(['/assets/opener-1.js']);
+    expect(run('', () => ({ 'snowlight:pin': '{}' }))).toEqual(['/assets/opener-1.js']);
+    for (const search of ['', '?zip=66206', '?at=39,-94,12', '?myschool=1']) {
+      expect(run(search, none)).toEqual([]);
+    }
+  });
+
+  it('leaves the page to open as it did where the browser keeps no storage', () => {
+    const refused = (): unknown => {
+      throw new DOMException('refused', 'SecurityError');
+    };
+    expect(run('', refused)).toEqual([]);
+    expect(run('?school=201164001574', refused)).toHaveLength(1);
+  });
+});

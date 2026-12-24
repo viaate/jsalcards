@@ -133,16 +133,18 @@ export function preloadsFor(fileName: string, deps: string[]): string[] {
  * them: the bundler names them only after the chunks are written (Vite's
  * preload helper adds them as the module is imported). The dev server, which
  * serves each source file apart, lists none. With `preloads` false, a dynamic
- * import of the chunk adds no module preloads (preloadsFor).
+ * import of the chunk adds no module preloads (preloadsFor). `source` may be a
+ * list: then the files of every one of them, each file once.
  */
 export function chunkFiles(
   name: string,
-  source: string,
+  source: string | readonly string[],
   after: readonly string[] = [],
   preloads = true,
 ): Plugin {
   const id = `${FILES_MODULE_PREFIX}${name}`;
   const resolvedId = `\0${id}`;
+  const sources = typeof source === 'string' ? [source] : source;
   /** Stands for the files, relative to the chunk that asks for them, until the chunks are written. */
   const marker = `__SNOWLIGHT_${name.toUpperCase().replace(/\W/gu, '_')}_FILES__`;
   let root = '';
@@ -168,10 +170,13 @@ export function chunkFiles(
     renderChunk(code, chunk, _options, meta) {
       if (!code.includes(marker)) return null;
       const chunks: readonly RenderedChunk[] = Object.values(meta.chunks);
-      const target = chunkOf(chunks, path.join(root, source));
-      if (target === undefined) {
-        throw new Error(`snowlight:${name}-files: no chunk is built from ${source}`);
-      }
+      const targets = sources.map((each) => {
+        const target = chunkOf(chunks, path.join(root, each));
+        if (target === undefined) {
+          throw new Error(`snowlight:${name}-files: no chunk is built from ${each}`);
+        }
+        return target;
+      });
       const named = new Map(chunks.map((each) => [each.fileName, each]));
       /** `start` and every chunk it imports, nearest first. */
       const reach = (start: string): string[] => {
@@ -193,7 +198,7 @@ export function chunkFiles(
         for (const fileName of reach(asked.fileName)) there.add(fileName);
       }
       // Relative to the chunk asking, as a URL takes them: no "./" before one beside it.
-      const files = reach(target.fileName)
+      const files = [...new Set(targets.flatMap((target) => reach(target.fileName)))]
         .filter((fileName) => !there.has(fileName))
         .map((fileName) => path.posix.relative(path.posix.dirname(chunk.fileName), fileName));
       return { code: code.split(marker).join(files.join(' ')), map: null };
@@ -201,8 +206,10 @@ export function chunkFiles(
     // Before Vite's own plugins write the preloads into the chunks: they ask preloadsFor.
     generateBundle(_options, bundle) {
       const chunks = Object.values(bundle).filter((output) => output.type === 'chunk');
-      const target = chunkOf(chunks, path.join(root, source));
-      if (target !== undefined && !preloads) unpreloaded.add(target.fileName);
+      for (const each of preloads ? [] : sources) {
+        const target = chunkOf(chunks, path.join(root, each));
+        if (target !== undefined) unpreloaded.add(target.fileName);
+      }
     },
   };
 }
@@ -222,6 +229,27 @@ export function copyFormatUrl(): Plugin {
   return chunkUrl(COPY_FORMAT_URL_MODULE, 'src/copy-format.ts');
 }
 
+/** What a link to a school needs the code of to show its answer (src/app/opener.ts), and a district's. */
+const OPEN_SCHOOL = [
+  'src/state/url-store.ts',
+  'src/app/boot.ts',
+  'src/copy-format.ts',
+  'src/app/school.ts',
+  'src/ui/DetailPanel.svelte',
+  'src/data/open.ts',
+  'src/app/near-tiles.ts',
+] as const;
+const OPEN_DISTRICT = [
+  'src/state/url-store.ts',
+  'src/app/boot.ts',
+  'src/copy-format.ts',
+  'src/app/school.ts',
+  'src/app/district.ts',
+  'src/ui/district-host.ts',
+  'src/data/open.ts',
+  'src/app/near-tiles.ts',
+] as const;
+
 /**
  * The modules the page loads when they are first needed whose files are
  * fetched before each is imported (app/late-code.ts), by the name their list
@@ -236,7 +264,7 @@ export const LATE_MODULES: Readonly<
     string,
     | string
     | {
-        readonly source: string;
+        readonly source: string | readonly string[];
         readonly after: readonly string[];
         readonly preloads?: boolean;
       }
@@ -269,6 +297,22 @@ export const LATE_MODULES: Readonly<
   'pwa-data': 'src/pwa/data.ts',
   live: 'src/data/live.ts',
   closings: 'src/data/closings.ts',
+  // What a link to one school, or one district, shows its answer with, and the map after it: asked
+  // for from the page's head, all at once (src/app/opener.ts).
+  'open-school': { source: OPEN_SCHOOL, after: [] },
+  'open-district': { source: OPEN_DISTRICT, after: [] },
+  'open-map': {
+    source: [
+      'src/map/basemap/maplibre-shared.ts',
+      'src/map/basemap/maplibre.ts',
+      'src/map/basemap/index.ts',
+      'src/map/basemap/maplibre-worker.ts',
+      'src/map/basemap/street-tiles.ts',
+      'src/map/basemap/school-tiles.ts',
+      'src/map/glow-mount.ts',
+    ],
+    after: OPEN_SCHOOL,
+  },
 };
 
 /** The files of each of LATE_MODULES, as `virtual:snowlight/files/<name>`. */

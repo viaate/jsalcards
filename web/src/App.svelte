@@ -25,6 +25,7 @@
   import { lateFiles, lateFormats } from './app/late-formats';
   import { grantedPlace, opensNearby } from './app/nearby';
   import { STATUS_KEYS, copy, shellFormat } from './copy';
+  import type { Opening } from './app/opening';
   import type { Basemap, MapView, Place } from './map/basemap';
   import { loadBasemap } from './map/basemap/load';
   import type { Glow } from './map/glow-mount';
@@ -228,10 +229,13 @@
     signal: AbortSignal,
     links: LateUrlStore,
     onCreated: (map: Basemap) => void,
+    opening: Opening | undefined,
   ): Promise<MapParts | undefined> {
     // A function, so each check reads the signal afresh after an await.
     const aborted = (): boolean => signal.aborted;
     await afterFirstPaint();
+    // A link's answer comes before any of the map's code (app/opening.ts).
+    await opening?.answered;
     if (aborted() || mapElement === undefined || frameElement === undefined) return;
     const container = mapElement;
     const frame = frameElement;
@@ -249,7 +253,10 @@
     /** Where the address went while the map was being created, if not the view it took. */
     let missed: MapView | null | undefined;
     try {
-      const loading = Promise.all([loadBasemap(), import('./map/glow-mount').catch(() => null)]);
+      const loading = Promise.all([
+        loadBasemap(!!opening),
+        import('./map/glow-mount').catch(() => null),
+      ]);
       // Held until it is awaited below: a download that fails at once is not left unhandled.
       loading.catch(() => undefined);
       // Reading the pin opens the site's storage, a wait of its own: once the downloads are going.
@@ -271,6 +278,8 @@
       await yieldToMain();
       if (aborted()) return;
       const view = links.state.view;
+      const aim = view === null ? await opening?.aim : null;
+      const open = aim && links.state.selection?.id === opening?.id ? aim : null;
       // Back, or a link read late, while the map is created with `view`: the map goes there next.
       const brought: UrlState[] = [];
       const stopBringing = links.subscribe((state, origin) => {
@@ -281,6 +290,8 @@
           container,
           frame,
           view,
+          open,
+          opening,
           near,
           controls: () => stage?.querySelectorAll(CONTROLS) ?? [],
           // Off the national view, the still goes as the map first shows, never over it.
@@ -843,7 +854,8 @@
     const mapCreated = new Promise<Basemap>((resolve) => {
       created = resolve;
     });
-    const started = startMap(controller.signal, links, created);
+    const opening = window.snowlightOpen;
+    const started = startMap(controller.signal, links, created, opening);
     const map = started.then((parts) => parts?.basemap);
     const glow = started.then((parts) => parts?.glow ?? null);
     // The app's code once its files have come, each fetched again after a failed download: a
@@ -867,6 +879,7 @@
           links,
           ...(links.read ? {} : { addressOpens: links.opens }),
           formats,
+          opening,
           map,
           mapCreated,
           glow,
@@ -901,6 +914,7 @@
       // The address as the page opened on, read with the account code: ?admin asks for the admin view.
       const search = location.search;
       void afterFirstPaint()
+        .then(() => opening?.near)
         .then(() => import('./account/boot'))
         .then(({ asksForAdmin, startAccounts }) => {
           adminWanted = asksForAdmin(search);

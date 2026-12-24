@@ -26,6 +26,8 @@ import { pageComments } from './tools/page-comments.ts';
 import { waitlist, waitlistPost, waitlistSettings } from './tools/waitlist.ts';
 import { legalPages } from './tools/legal-pages.ts';
 import { flightsSwitch } from './tools/flights-switch.ts';
+import { openFiles } from './tools/open-files.ts';
+import { opener } from './tools/opener.ts';
 import { schoolPages } from './tools/school-pages.ts';
 
 const isVitest = process.env.VITEST !== undefined;
@@ -97,6 +99,10 @@ export default defineConfig(({ mode }) => {
       legalPages(waitlistOn === null),
       // Lists the data files staged in public/data/, so the page asks only for files that exist.
       dataFiles(DATA_DIR, { ship: shipData }),
+      // The small files a link to one school or district opens from (tools/open-files.ts), and the
+      // line in the page's head that asks for them first (tools/opener.ts).
+      openFiles(DATA_DIR, { ship: shipData }),
+      opener(waitlistOn === null),
       // Names the staged directory says to show another way: cut off by NCES, or only generic words.
       schoolNames(DATA_DIR, { ship: shipData }),
       // On the open site, a page for each school, district and state, with the sitemaps,

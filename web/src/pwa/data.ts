@@ -18,12 +18,20 @@
  * a deploy leaves behind are dropped here (dropOldData).
  */
 
+import OPEN_VERSION from 'virtual:snowlight/open-files?kept';
+
 import { AREAS_INDEX_PATH } from '../data/areas-format';
 import { DETAILS_INDEX_PATH, SHARD_FILE } from '../data/details-format';
 import { REPLAY_INDEX, createDataFiles, replayIndexUrl } from '../data/files';
 import { plainPath } from '../data/paths';
 import { CACHE_NAMES, DATA_DIR, isCacheUpdatedMessage } from './config';
 import { keepsWritten } from './keep';
+
+/**
+ * Where every version's open files are, in the data folder (data/open-address.ts openFolder,
+ * whose code is the page's head's alone: one file, nothing shared).
+ */
+const OPEN_FILES = 'schools/open/';
 
 /** The parts of `window` these helpers use, so tests can hand them fakes. */
 export interface DataCacheHost {
@@ -117,13 +125,16 @@ async function shardsNamed(cache: Cache, indexUrl: string | null): Promise<strin
  * kept for it before it took the page over, or while none could (keep.ts).
  * A file with a plain name is replaced where it is, under that name, but for
  * the replay index of another build, which is read under a query of its
- * own (data/files.ts replayIndexUrl): it is dropped too. Resolves
+ * own (data/files.ts replayIndexUrl): it is dropped too. So is a school's or
+ * a district's open file (data/open-address.ts) of another directory's
+ * version, whose folder no page of this build reads. Resolves
  * to the number of copies dropped; never rejects.
  */
 export async function dropOldData(
   paths: readonly string[],
   base: string = import.meta.env.BASE_URL,
   host: DataCacheHost = defaultHost(),
+  openVersion: string = OPEN_VERSION,
 ): Promise<number> {
   const storage = host.caches;
   let dropped = 0;
@@ -152,6 +163,10 @@ export async function dropOldData(
           continue;
         }
         const path = url.slice(root.length);
+        if (url.startsWith(root + OPEN_FILES) && !path.startsWith(`${OPEN_FILES}${openVersion}/`)) {
+          if (await cache.delete(url)) dropped += 1;
+          continue;
+        }
         if (!url.startsWith(root) || plainPath(path) === path || current.has(url)) continue;
         if (await cache.delete(url)) dropped += 1;
       }

@@ -85,9 +85,10 @@ function isUsLines(data: unknown): data is UsLinesData {
 /**
  * Starts every download the map needs and resolves once all have arrived, the
  * modules have run and MapLibre's workers are starting. Rejects if any
- * download fails; the still then stays.
+ * download fails; the still then stays. For a map that opens on one place
+ * (`near`), the bundled lines, drawn only further out, are left for later.
  */
-export async function loadBasemap(): Promise<BasemapFactory> {
+export async function loadBasemap(near = false): Promise<BasemapFactory> {
   // MapLibre's two modules download together but run one after the other, each in a task of
   // its own: imported together, they arrive together and run in one long task. The page module
   // is preloaded (fetched and compiled, not run) and imported once the shared one has run.
@@ -104,7 +105,7 @@ export async function loadBasemap(): Promise<BasemapFactory> {
     import('./street-tiles'),
     import('./school-tiles'),
     fetchUsNames(),
-    fetchUsLines(),
+    near || fetchUsLines(),
   ]);
   // Held until they are awaited below: a download that fails at once is not left unhandled.
   rest.catch(() => undefined);
