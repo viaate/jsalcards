@@ -42,7 +42,6 @@
     unbroken,
     faaNotCounted,
   } from '../../copy-flights';
-  import { tripsCopy } from '../../copy-trips';
   import PanelShell from '../../ui/PanelShell.svelte';
   import type {
     FlightsAirportLive,
@@ -54,6 +53,7 @@
   import type { Fact } from '../../copy-flights';
   import RecordBox from './RecordBox.svelte';
   import BackupPlans from './BackupPlans.svelte';
+  import RemoveTrip from './RemoveTrip.svelte';
   import TripTools from './TripTools.svelte';
   import type { TripsHost } from './trips-host.svelte';
   import type { Trip } from './trips';
@@ -569,30 +569,9 @@
     </h2>
   {/snippet}
 
-  <!-- A saved trip's Remove where the panel has no card to put its tools under (TripTools). -->
-  {#snippet removeTrip()}
-    {#if host !== null && trip !== null}
-      <section class="fl-block">
-        <div class="fl-actions">
-          <button
-            class="fl-action"
-            type="button"
-            onclick={() => {
-              void host.remove(trip.id);
-            }}
-            data-testid="trip-remove">{tripsCopy.remove}</button
-          >
-        </div>
-        {#if host.note !== null}
-          <p class="fl-small" role="status">{host.note}</p>
-        {/if}
-      </section>
-    {/if}
-  {/snippet}
-
   {#if live === null}
     <p class="fl-note">{liveWait(failed)}</p>
-    {#if failed}{@render removeTrip()}{/if}
+    {#if failed && host !== null && trip !== null}<RemoveTrip {host} {trip} />{/if}
   {:else if routes === undefined}
     <p class="fl-note">{flightsCopy.live.loading}</p>
   {:else if routes === null && trip === null}
@@ -627,7 +606,7 @@
         : notFoundAt(flightName(carrier, number), from.code)}
     </p>
     <p class="fl-note">{notFoundRegional(flightName('OO', number), airlineName('OO'))}</p>
-    {@render removeTrip()}
+    {#if host !== null && trip !== null}<RemoveTrip {host} {trip} />{/if}
   {:else}
     <!--
       The day first, then the leg, as on the airport panel: the chips sit over everything they
@@ -655,7 +634,9 @@
             type="button"
             class="fl-chip"
             aria-pressed={option === dest}
-            onclick={() => (picked = option)}>{routeName(from.code, option)}</button
+            onclick={() => {
+              picked = option;
+            }}>{routeName(from.code, option)}</button
           >
         {/each}
       </div>
