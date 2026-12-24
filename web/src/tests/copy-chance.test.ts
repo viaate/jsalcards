@@ -35,6 +35,8 @@ const ALERTS = [
   'tropical',
 ] as const;
 const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'] as const;
+/** The watches a day can name. */
+const WATCHES = ['winter_storm_watch', 'extreme_cold_watch'] as const;
 /** The alerts a day can name as starting too late for it, in Kansas City on Tue, Jan 12, 2027. */
 const LATE_ALERTS = [
   'winter_storm_warning',
@@ -101,9 +103,22 @@ function forms(): string[] {
       }
     }
   }
+  // A watch out for the day: each, on every weekday, whatever a warning would do.
+  for (const alert of WATCHES) {
+    for (const w of WEEKDAYS) {
+      for (const rise of ['goes', 'can', null] as const) {
+        for (const snowy of [false, true]) {
+          const said = headline.watch(alert, w, rise, snowy);
+          out.push(said, `${headline.after(1)} ${said}`, `${headline.afterOut()} ${said}`);
+          out.push(`${headline.afterRecord('MO', 32, true)} ${said}`);
+        }
+      }
+    }
+  }
   for (const p of [12, 32, 33, 50, 75]) {
     out.push(headline.afterRecord('MO', p), `${row.ordRecord('MO')} ${row.ordShare(p, false)}`);
     out.push(`${row.ordRecord('MO', true)} ${row.ordShare(p, false)}`);
+    out.push(`${row.ordRecord('MO', false, true)} ${row.ordShare(p, false)}`);
     // Lent to a district of another state.
     out.push(
       headline.afterRecord('MO', p, true),
@@ -199,7 +214,7 @@ function forms(): string[] {
       }
     }
   }
-  out.push(build.startCalmOut);
+  out.push(build.startCalmOut, build.startWatch);
   for (const text of [row.offAll, row.unread, row.limit, row.noPast, row.coldDay, row.blizzard]) {
     out.push(text);
   }

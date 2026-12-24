@@ -18,7 +18,7 @@ import { copy } from './copy.ts';
 import { format } from './copy-format.ts';
 import type { StatusKey } from './copy.ts';
 import { STATES } from './search/states.ts';
-import type { CountedWeather as SchemaWeather } from './types/generated/index.ts';
+import type { CountedWeather as SchemaWeather, WatchKind } from './types/generated/index.ts';
 
 const { checkInstant, checkKey, clockText, dateTimeFormat, localDay, parseLocalDate, part } =
   format;
@@ -1589,6 +1589,12 @@ const STEP_ALERTS = {
 
 export type StepAlert = keyof typeof STEP_ALERTS;
 
+/** A watch, as the panel names it, and what the weather service watches for. */
+const WATCH_WORDS = {
+  winter_storm_watch: { name: 'winter storm watch', of: 'a big storm' },
+  extreme_cold_watch: { name: 'cold watch', of: 'very cold air' },
+} as const satisfies Record<WatchKind, Record<'name' | 'of', string>>;
+
 /** A class's words: one alert, many, one day, many days. */
 const CLASS_WORDS = {
   warning: {
@@ -1813,6 +1819,23 @@ const headline = {
       ...(snowy ? ['The snow or ice in the forecast does raise it.'] : []),
     ].join(' ');
   },
+  /** A day with no alert that counts, for which a watch is out: which one, for which day (always
+   * its weekday, never "today"), what it is about, and what the chance does if it turns into a
+   * warning. `rise`: it goes up in every district (`goes`), or in nearly every one (`can`); null:
+   * a warning would not raise the day, and then nothing is said of it.
+   * `snowy`: the forecast's snow or ice raised the day already. The words claim nothing they
+   * hedge: the house style has no "may". */
+  watch: (alert: WatchKind, day: string, rise: 'goes' | 'can' | null, snowy = false) => {
+    const { name, of } = WATCH_WORDS[checkKey(WATCH_WORDS, alert, 'watch')];
+    const up = rise === 'can' ? 'can go up' : 'goes up';
+    return [
+      `${anAlert(name)} is out for ${day}. The National Weather Service is watching for ${of}.`,
+      ...(snowy ? ['The forecast has snow or ice, so the chance goes up.'] : []),
+      ...(rise === null
+        ? []
+        : [`If the watch turns into a warning, ${snowy ? `it ${up} more` : `this chance ${up}`}.`]),
+    ].join(' ');
+  },
   /** The day after a winter closing, from a state's own school records (a ``state_record``
    * base): what happened the day before, and how often that state's districts stay closed
    * the next day ("more than 3 in 10" at 32%, true to the whole percent). `borrowed`: a
@@ -1966,12 +1989,14 @@ const row = {
   ordAfter: 'Those are days right after a day with no school for snow.',
   /** The day after a winter closing, from a state's own school records. `late`: a winter alert
    * starts on this day too late to count, and the panel names it, so the days are not said to have
-   * none at all. */
-  ordRecord: (state: RecordState, late = false) =>
+   * none at all. `watch`: the same where the panel names a watch, which those days may have had. */
+  ordRecord: (state: RecordState, late = false, watch = false) =>
     `This chance comes from ${RECORD_STATE_NAMES[checkKey(RECORD_STATE_NAMES, state, 'state')]}’s list of school days lost to weather. ${
       late
         ? 'Those are days right after a winter day with no school. They had no winter alert before school.'
-        : 'Those are days with no winter alert, right after a winter day with no school.'
+        : watch
+          ? 'Those are days right after a winter day with no school. They had no winter warning or advisory.'
+          : 'Those are days with no winter alert, right after a winter day with no school.'
     }`,
   /** A state's record of the day after, lent to a district of another state. */
   ordLent: (state: RecordState) => `We use ${recordName(state)}’s list in other states too.`,
@@ -2494,6 +2519,8 @@ const build = {
   startCalmOut: 'No winter alert for this day',
   /** The same, where the alert out starts on the day itself, too late to count for it. */
   startLate: 'No winter alert before school',
+  /** The same, where a watch is out for the day. */
+  startWatch: 'No warning or advisory for this day',
   startAfter: 'Right after a day with no school',
   /** The rule's "Every {one} day starts here." where it reads at grade 6 or under; "Every winter
    * advisory day starts here." reads 10.4, so the advisory's says "Each day with a". */

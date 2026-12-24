@@ -22,7 +22,14 @@ import { format } from '../copy-format';
 import { parseInstant } from '../state/instant';
 import { nightOf } from './night';
 import type { NightDetail } from './night';
-import type { AlertKind, CountedWeather, LateAlert, LocalDate, Status } from '../types/generated';
+import type {
+  AlertKind,
+  CountedWeather,
+  LateAlert,
+  LocalDate,
+  Status,
+  WatchKind,
+} from '../types/generated';
 
 const LOCAL_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const HOUR_MS = 3_600_000;
@@ -77,6 +84,12 @@ const LATE_ALERT_KEYS = {
   lake_snow: true,
 } as const satisfies Record<LateAlert, true>;
 export const LATE_ALERTS = Object.keys(LATE_ALERT_KEYS) as readonly LateAlert[];
+/** The watches a day names (`watch`): the whole enum. */
+const WATCH_KEYS = {
+  winter_storm_watch: true,
+  extreme_cold_watch: true,
+} as const satisfies Record<WatchKind, true>;
+export const WATCHES = Object.keys(WATCH_KEYS) as readonly WatchKind[];
 /** An alert counts for a school day when it starts before this hour on it, on the school's clock. */
 const ALERT_COUNTS_UNTIL_HOUR = 9;
 
@@ -381,6 +394,12 @@ export interface LateAlertDetail {
   readonly at: Date;
 }
 
+/** The watch out for a day with no alert of its own: which, and when it starts. */
+export interface WatchDetail {
+  readonly alert: WatchKind;
+  readonly at: Date;
+}
+
 export interface WhyDetail {
   readonly base: BaseDetail;
   readonly reasons: readonly ReasonDetail[];
@@ -394,6 +413,11 @@ export interface WhyDetail {
    * school's clock, so it does not count for it. Absent: none does, or the file does not say.
    */
   readonly alertFrom?: LateAlertDetail;
+  /**
+   * A winter storm watch or an extreme cold watch is out for this day, which has no alert that
+   * counts. It moves no chance. Absent: none is out, or the file does not say.
+   */
+  readonly watch?: WatchDetail;
   /**
    * The alert the base names for this day is over (it ran out or was called off), though it still
    * counts for the day: the day's words say it was out, never that it is. Absent: it is out.
@@ -887,9 +911,27 @@ function lateOf(value: unknown, { day, timeZone }: WhyContext): LateAlertDetail 
   const alert = LATE_ALERTS.find((item) => item === late?.alert);
   const at = parseInstant(late?.at);
   if (alert === undefined || at === null || dayIn(at, timeZone) !== day) return null;
-  const clock = format.dateTimeFormat('clock', timeZone).formatToParts(at);
-  const hour = Number(format.part(clock, 'hour')) % 24;
-  return hour >= ALERT_COUNTS_UNTIL_HOUR ? { alert, at } : null;
+  return hourIn(at, timeZone) >= ALERT_COUNTS_UNTIL_HOUR ? { alert, at } : null;
+}
+
+/**
+ * The watch out for the day (`watch`), or null. Like `lateOf` it changes the day's words alone, so
+ * one that is not what the schema says (another alert, a start once the day's hours are over) is
+ * left out and the rest of the why stands: the day then says what it says with no watch out.
+ */
+function watchOf(value: unknown, { day, timeZone }: WhyContext): WatchDetail | null {
+  const watch = fields(value);
+  const alert = WATCHES.find((item) => item === watch?.alert);
+  const at = parseInstant(watch?.at);
+  const on = at === null ? null : dayIn(at, timeZone);
+  if (alert === undefined || at === null || on === null || on > day) return null;
+  return on < day || hourIn(at, timeZone) < ALERT_COUNTS_UNTIL_HOUR ? { alert, at } : null;
+}
+
+/** The hour (0 to 23) an instant falls in on a time zone's clock. */
+function hourIn(instant: Date, timeZone: string): number {
+  const clock = format.dateTimeFormat('clock', timeZone).formatToParts(instant);
+  return Number(format.part(clock, 'hour')) % 24;
 }
 
 /** The sum's parts, all of them read, or null: a sum with a part left out would be false. */
@@ -925,6 +967,7 @@ function whyOf(value: unknown, context: WhyContext): WhyDetail | null {
   const over = why?.alert_over ?? false;
   if (typeof over !== 'boolean' || (over && (out || !namesAlert(base)))) return null;
   const late = out && !namesAlert(base) ? lateOf(why?.alert_from, context) : null;
+  const watch = base.kind === 'class' || namesAlert(base) ? null : watchOf(why?.watch, context);
   const read = readOf(why);
   return {
     base,
@@ -932,6 +975,7 @@ function whyOf(value: unknown, context: WhyContext): WhyDetail | null {
     ...(read === null ? {} : { read }),
     ...(out ? { alertOut: true as const } : {}),
     ...(late === null ? {} : { alertFrom: late }),
+    ...(watch === null ? {} : { watch }),
     ...(over ? { alertOver: true as const } : {}),
   };
 }

@@ -639,6 +639,20 @@ describe('what a chance is for, and why (the AI reader’s three gaps, Nov 30)',
       'Chance of no school on Tue, Dec 1: 1% · Delayed start: <1% A winter storm warning starts',
     );
     expect(visible(withWhy(late, 0.01))).not.toMatch(/\b(?:today|tomorrow)\b/iu);
+    // A watch is out for that day, which has no alert that counts: both name it, by its weekday.
+    const watched = {
+      ...CALM,
+      watch: { alert: 'winter_storm_watch', at: '2026-12-01T00:00:00Z' },
+    };
+    const said =
+      'A winter storm watch is out for Tuesday. The National Weather Service is watching for a big storm. If the watch turns into a warning, this chance goes up.';
+    expect(panelReason(watched, 0.01)).toBe(said);
+    expect(withWhy(watched, 0.01)).toContain(`<p class="reason">${said}</p>`);
+    expect(visible(withWhy(watched, 0.01))).not.toMatch(
+      /\b(?:today|tomorrow)\b|No winter warning or advisory is out/iu,
+    );
+    // Beside an alert that starts too late, that one's line stands alone.
+    expect(panelReason({ ...late, watch: watched.watch }, 0.01)).toBe(starts);
     // A why whose parts do not add up to the chance: the panel shows none, nor does the page.
     expect(panelReason(CALM, 0.3)).toBeNull();
     expect(withWhy(CALM, 0.3)).not.toContain('class="reason"');

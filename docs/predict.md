@@ -5203,7 +5203,51 @@ with two such alerts, for the page's test and the app's (`ios/tools/sync-fixture
 it is on its way. On a day with a watch and no alert that counts, the chance is that of a day with
 no alert, and it stays so. Before Dec 24 the page then said "No winter warning or advisory is out,
 so the chance is low" and no word of the watch the family had heard of. Now the file names it and
-the page can say it. No chance moves.
+the page says it. No chance moves.
+
+**The page's words.** The one line under the chance, on a day the file names a watch for:
+
+| When | The line |
+| --- | --- |
+| A winter storm watch | A winter storm watch is out for Tuesday. The National Weather Service is watching for a big storm. If the watch turns into a warning, this chance goes up. |
+| An extreme cold watch | A cold watch is out for Tuesday. The National Weather Service is watching for very cold air. If the watch turns into a warning, this chance goes up. |
+| The forecast's snow or ice raised the day, a storm watch | A winter storm watch is out for Tuesday. The National Weather Service is watching for a big storm. The forecast has snow or ice, so the chance goes up. If the watch turns into a warning, it can go up more. |
+| The same, a cold watch | The same for the cold watch, with no last sentence. |
+| The day after a day off | What the line said before, then the watch. |
+| Missouri's day after a winter closing | What happened and how often, as before, then the watch: "goes up". |
+| The same number lent to another state | The same, then a storm watch: "this chance can go up"; a cold watch: no last sentence. |
+| The district said that school is on | The watch, with no sentence about a warning: no alert moves that day. |
+
+- **"Goes up", "can go up" or nothing** is what the served chances say (`steps.ts` `riseOf`).
+  Checked on Dec 24 with the committed model on made-up days: every one of the 18,227 districts, each
+  kind of warning (winter storm, ice storm, blizzard, cold) against the no-alert day with
+  the same forecast, for 14 forecasts (none read; no snow; 0.5 to 20 inches; 0.01 to 0.6 inches of
+  ice; bitter cold), on a plain day, after a day off and after a winter closing:
+
+  | The day | Districts a storm warning does not raise | Districts a cold warning does not raise | The line |
+  | --- | --- | --- | --- |
+  | No snow or ice in the forecast, also after a day off | 0 | 0 | goes up |
+  | Snow or ice in the forecast raised it | 0 to 11, all in California | 72 at half an inch, 12,331 at 2 inches, 17,661 at 9 (0 to 17,650 for ice) | storm: can go up more; cold: nothing |
+  | Missouri's number for the day after a winter closing, lent | 0 to 46 of 17,661 | all 17,661 | storm: can go up; cold: nothing |
+  | The same, Missouri's own 566 | 3 at most | 0 | goes up |
+
+  A cold warning day starts near 11%, so on a snowy day it often reads lower than the no-alert day;
+  after a closing it starts no lower than the lent 32%, and so no higher. The 22,110 private schools
+  read higher under every kind of warning, with no forecast read. An advisory is not promised: the
+  line speaks of a warning.
+- **No "may".** The house's copy lint allows no word for a guess (`web/scripts/check-copy.mjs`), so
+  the line says what is so: what the weather service watches for, and what a warning does here.
+- **The weekday is the school's**, and the line never says "today": the school pages write it once
+  and are read later. It gives no hour ("`at`", below).
+- **The start row** under "Why 1%" is titled "No warning or advisory for this day" in place of "No
+  winter alert for this day"; its text and every number are as they were. The day after a day off
+  keeps "Right after a day with no school", and on a Missouri day after a winter closing the row
+  says that the list's days "had no winter warning or advisory", not that they had no alert.
+- **Where it is said**: the panels of a school, a private school and a district, and the reason on
+  a school page. The share card, the area panel and the posts do not repeat the headline.
+- **Beside a late alert** (above) that alert's line stands alone. **Beside an outlook**
+  (`PREDICT_OUTLOOK`, off on the site) the line is held back, as the late alert's is.
+- The words are `headline.watch` and `build.startWatch` in `web/src/copy-chance.ts`.
 
 **What changed: the file says which watch.** On a school day with no alert class,
 `why.watch: {alert, at}` (left out where there is none) names the watch out for the day's own hours,
@@ -5252,7 +5296,8 @@ are the same byte for byte once it is taken out, and so are the memory and the d
 pass; the hours, the zones, a watch over less than half the schools, one after 9 AM, one that was
 turned into a warning, two watches, a private school, the size steps and the table. The contract
 file `tests/predict/golden/watch_predictions.json` is a SYNTHETIC morning with a storm watch, a cold
-watch and a late alert beside one.
+watch and a late alert beside one, read through to the page's words by
+`web/src/data/tests/predictions.contract.test.ts`.
 
 **A higher start on such days: the test, written before any number (Dec 24, 2026).** The page may
 name the watch out for a day, but the day keeps the chance of a day with no alert. A watch often

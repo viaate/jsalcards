@@ -4,7 +4,14 @@ import { fileURLToPath } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
 
-import { forecastDetail, LATE_ALERTS, neighborsOf, NO_DETAIL, WEATHERS } from '../forecast-detail';
+import {
+  forecastDetail,
+  LATE_ALERTS,
+  neighborsOf,
+  NO_DETAIL,
+  WATCHES,
+  WEATHERS,
+} from '../forecast-detail';
 import { parsePredictions } from '../school-day';
 
 /** The pipeline's own synthetic predictions file (pipeline/tests/schemas/examples). */
@@ -1040,6 +1047,80 @@ describe('the day after a winter closing, from a state’s own school records', 
         const why = read(day(starts('2027-01-12T16:00:00Z'), { base: named, ...flag })).why;
         expect(why).not.toBeNull();
         expect(why).not.toHaveProperty('alertFrom');
+      }
+    });
+  });
+
+  describe('the watch out for the day', () => {
+    const calm = { kind: 'similar_days', points: 1 };
+    const day = (watch: unknown, rest: Json = { base: calm }): Json => ({
+      ...night(),
+      p_no_school: 0.01,
+      reasons: [],
+      why: { ...rest, watch },
+    });
+    const storm = (at: unknown): Json => ({ alert: 'winter_storm_watch', at });
+    // Tuesday Jan 12, 2027 in Kansas City: 9 AM is 15:00 UTC.
+    const EVENING = '2027-01-12T00:00:00Z';
+
+    it('reads which one, and when it starts, for every kind the file names, on every base', () => {
+      expect(WATCHES).toEqual(['winter_storm_watch', 'extreme_cold_watch']);
+      for (const alert of WATCHES) {
+        for (const base of [
+          calm,
+          { kind: 'day_after', points: 1 },
+          { kind: 'state_record', points: 1, state: 'MO' },
+          { kind: 'pooled', points: 1, scope: 'state', of: 'private_schools' },
+        ]) {
+          const why = read(day({ alert, at: EVENING }, { base })).why;
+          expect(why?.watch).toEqual({ alert, at: new Date(EVENING) });
+          expect(why).not.toHaveProperty('alertOut');
+        }
+      }
+      // Beside an alert out now, and one that starts too late: each reads.
+      const late = { alert: 'advisory', at: '2027-01-12T16:00:00Z' };
+      const both = read(day(storm(EVENING), { base: calm, alert_out: true, alert_from: late })).why;
+      expect(both).toMatchObject({
+        alertOut: true,
+        alertFrom: { alert: 'advisory' },
+        watch: { alert: 'winter_storm_watch' },
+      });
+    });
+
+    it('reads any start before 9 AM of the day on the school’s clock, and none from then on', () => {
+      for (const at of ['2027-01-09T12:00:00Z', EVENING, '2027-01-12T14:59:00Z']) {
+        expect(read(day(storm(at))).why?.watch?.at).toEqual(new Date(at));
+      }
+      for (const at of ['2027-01-12T15:00:00Z', '2027-01-12T20:00:00Z', '2027-01-13T06:00:00Z']) {
+        expect([at, read(day(storm(at))).why]).toEqual([at, read(day(null)).why]);
+      }
+    });
+
+    it('leaves out one that does not read, and keeps the rest of the why', () => {
+      const plain = read(day(null)).why;
+      expect(plain?.base.points).toBe(1);
+      expect(plain).not.toHaveProperty('watch');
+      expect(read({ ...day(null), why: { base: calm } }).why).toEqual(plain);
+      for (const wrong of [
+        { alert: 'hurricane_watch', at: EVENING },
+        { alert: 'advisory', at: EVENING },
+        { alert: 'winter_storm_watch' },
+        storm('Monday'),
+        storm(7),
+        'winter_storm_watch',
+        true,
+        [],
+      ]) {
+        expect(read(day(wrong)).why).toEqual(plain);
+      }
+      // Never on a day whose base names an alert or a weather.
+      for (const base of [
+        { kind: 'similar_days', points: 1, weather: 'advisory' },
+        { kind: 'class', points: 1, alert: 'winter_storm_warning' },
+      ]) {
+        const why = read(day(storm(EVENING), { base })).why;
+        expect(why).not.toBeNull();
+        expect(why).not.toHaveProperty('watch');
       }
     });
   });

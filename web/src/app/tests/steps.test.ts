@@ -718,6 +718,181 @@ describe('the why in plain words', () => {
     });
   });
 
+  describe('a watch out for the day', () => {
+    const EVE = new Date('2026-11-19T01:00:00Z');
+    const AT = new Date('2026-11-19T02:00:00Z');
+    const storm = { watch: { alert: 'winter_storm_watch', at: AT } } as const;
+    const cold = { watch: { alert: 'extreme_cold_watch', at: AT } } as const;
+    const base = (fields: object): object => ({ borrowed: false, live: false, ...fields });
+    const day = (of: object, reasons: readonly object[] = [], out: object = storm): WhyDetail =>
+      ({ base: of, reasons, ...out }) as unknown as WhyDetail;
+    const similar = base({ kind: 'similar_days', points: 1 });
+    const pool = base({ kind: 'pooled', points: 1, scope: 'region', alert: null, of: 'districts' });
+    const after = base({ kind: 'day_after', points: 1 });
+    const record = base({ kind: 'state_record', points: 32, state: 'MO' });
+    const raise = {
+      kind: 'snow_total',
+      points: 6,
+      low: 2,
+      high: 3,
+      overnight: false,
+      against: 'none',
+      at: null,
+    };
+    const LINE = 'The forecast has 2 to 3 inches of snow.';
+    const seen = (why: WhyDetail, extra: Partial<StepsInput> = {}): PlainWhyView => {
+      const points = why.base.points + why.reasons.reduce((sum, one) => sum + one.points, 0);
+      const view = stepsView({
+        ...input(why, points / 100),
+        lines: why.reasons.map(() => LINE),
+        now: EVE,
+        ...extra,
+      });
+      if (view === null) throw new Error('no why');
+      readsPlain(view);
+      return view;
+    };
+    const OUT =
+      'A winter storm watch is out for Thursday. The National Weather Service is watching for a big storm.';
+    const COLD =
+      'A cold watch is out for Thursday. The National Weather Service is watching for very cold air.';
+    const GOES = 'If the watch turns into a warning, this chance goes up.';
+    const CAN = 'If the watch turns into a warning, this chance can go up.';
+    const SNOW = 'The forecast has snow or ice, so the chance goes up.';
+    const TITLE = 'No warning or advisory for this day';
+    const AFTER = 'Right after a day with no school';
+    const OFF =
+      'School was off the day before. No winter warning or advisory is out now, so the chance is low.';
+    const CLOSED =
+      'School was closed or remote for winter weather the day before. In Missouri, more than 3 in 10 districts have no school the next day too.';
+
+    it('says which watch, what it is about and what a warning would do, on every kind of day', () => {
+      const cases: readonly (readonly [string, WhyDetail, string, string])[] = [
+        ['its own days', day(similar), `${OUT} ${GOES}`, TITLE],
+        ['a pool', day(pool), `${OUT} ${GOES}`, TITLE],
+        ['a cold watch', day(similar, [], cold), `${COLD} ${GOES}`, TITLE],
+        ['other days than its own', day({ ...similar, borrowed: true }), `${OUT} ${GOES}`, TITLE],
+        ['a pool of other days', day({ ...pool, borrowed: true }), `${OUT} ${GOES}`, TITLE],
+        [
+          'an alert out now that does not count for the day',
+          day(similar, [], { ...storm, alertOut: true }),
+          `${OUT} ${GOES}`,
+          TITLE,
+        ],
+        [
+          'a day the forecast raised',
+          day(similar, [raise]),
+          `${OUT} ${SNOW} If the watch turns into a warning, it can go up more.`,
+          TITLE,
+        ],
+        [
+          'a cold watch on a day the snow raised',
+          day(similar, [raise], cold),
+          `${COLD} ${SNOW}`,
+          TITLE,
+        ],
+        ['the day after a day off', day(after), `${OFF} ${OUT} ${GOES}`, AFTER],
+        [
+          'the day after a day off, raised',
+          day(after, [raise]),
+          `School was off the day before. No winter warning or advisory is out now. ${SNOW} ${OUT} ${CAN}`,
+          AFTER,
+        ],
+        [
+          'the day after a day off, an alert out now',
+          day(after, [], { ...storm, alertOut: true }),
+          `School was off the day before. ${OUT} ${GOES}`,
+          AFTER,
+        ],
+        ['Missouri’s day after a winter closing', day(record), `${CLOSED} ${OUT} ${GOES}`, AFTER],
+        ['the same, a cold watch', day(record, [], cold), `${CLOSED} ${COLD} ${GOES}`, AFTER],
+        [
+          'the same, raised',
+          day(record, [raise]),
+          `${CLOSED} ${OUT} ${SNOW} If the watch turns into a warning, it can go up more.`,
+          AFTER,
+        ],
+        [
+          'the same number, lent to another state',
+          day({ ...record, borrowed: true }),
+          `${CLOSED} We use Missouri’s number here. ${OUT} ${CAN}`,
+          AFTER,
+        ],
+        [
+          'the lent number, a cold watch',
+          day({ ...record, borrowed: true }, [], cold),
+          `${CLOSED} We use Missouri’s number here. ${COLD}`,
+          AFTER,
+        ],
+      ];
+      for (const [name, why, said, title] of cases) {
+        const view = seen(why);
+        expect([name, view.headline]).toEqual([name, said]);
+        expect([name, view.rows[0]?.title]).toEqual([name, title]);
+        // The start row never says that the day, or the days it counts, had no alert at all.
+        const start = `${view.rows[0]?.title ?? ''} ${view.rows[0]?.text ?? ''}`;
+        expect(start, name).not.toMatch(/no winter alert/iu);
+        // It never says the chance is nothing, or a word a page read later would have wrong.
+        expect(view.headline, name).not.toMatch(/no chance|\b(?:today|tomorrow)\b/iu);
+        // Every number, row and box is the same day's with no watch out.
+        const rest = day(why.base, why.reasons, why.alertOut === true ? { alertOut: true } : {});
+        const bare = stepsView({
+          ...input(rest, view.rows.reduce((sum, one) => sum + one.points, 0) / 100),
+          lines: why.reasons.map(() => LINE),
+          now: EVE,
+        });
+        const listed =
+          'Those are days right after a winter day with no school. They had no winter warning or advisory.';
+        const alone =
+          'Those are days with no winter alert, right after a winter day with no school.';
+        const same = (one: PlainWhyView | null) => ({
+          ...one,
+          headline: null,
+          rows: one?.rows.map((row, i) =>
+            i === 0 ? { ...row, title: '', text: row.text.replace(listed, alone) } : row,
+          ),
+        });
+        expect([name, same(view)]).toEqual([name, same(bare)]);
+        expect([name, bare?.headline]).not.toEqual([name, view.headline]);
+      }
+    });
+
+    it('says it of a private school', () => {
+      const school = day(
+        base({ kind: 'pooled', points: 1, scope: 'state', alert: null, of: 'private_schools' }),
+      );
+      const view = seen(school, {
+        ...input(school, 0.01, { unit: { kind: 'school', index: 0 } }),
+        district: 'Lake Tahoe School',
+        lines: [],
+        now: EVE,
+      });
+      expect(view.headline).toBe(`${OUT} ${GOES}`);
+      expect(view.rows[0]?.title).toBe(TITLE);
+    });
+
+    it('promises no raise where the district said that school is on', () => {
+      const open = { kind: 'said_open', points: -31, on: '2026-11-18' };
+      const view = seen(day(record, [open]), { lines: ['Lake Tahoe Unified said school is on.'] });
+      expect(view.headline).toBe(`${CLOSED} ${OUT}`);
+    });
+
+    it('lets a late alert’s line stand alone, and is held back beside an outlook', () => {
+      const late = {
+        ...storm,
+        alertOut: true,
+        alertFrom: { alert: 'winter_storm_warning', at: new Date('2026-11-19T18:00:00Z') },
+      } as const;
+      const alone = { alertOut: true, alertFrom: late.alertFrom } as const;
+      for (const of of [similar, after, record]) {
+        expect(seen(day(of, [], late))).toEqual(seen(day(of, [], alone)));
+        expect(seen(day(of, [], late)).headline).not.toContain('watch');
+      }
+      const outlook = { ...raise, kind: 'outlook' };
+      expect(seen(day(similar, [outlook]))).toEqual(seen(day(similar, [outlook], {})));
+    });
+  });
+
   it('says the alert was out and is over, never that it is out, where the file says so', () => {
     const base = (fields: object): object => ({ borrowed: false, live: false, ...fields });
     const record = (fields: object): object =>
