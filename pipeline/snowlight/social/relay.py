@@ -62,14 +62,29 @@ class RelayError(ValueError):
     """The bundle is missing, cut, too big or not the one the render job made."""
 
 
-def bundle(folder: Path) -> bytes:
-    """The folder's known files as one JSON bundle (a missing file is left out)."""
-    files = {
-        name: base64.b64encode(path.read_bytes()).decode("ascii")
-        for name, most in FILES.items()
-        if (path := folder / name).is_file() and path.stat().st_size <= most
-    }
-    return json.dumps({"files": files}, sort_keys=True).encode("ascii")
+def _within(folder: Path, write: Callable[[str], None]) -> dict[str, bytes]:
+    """The folder's known files (a missing one is left out). One over its size is left out
+    too, and said with ``write``: the post job would only see that it is not there."""
+    files: dict[str, bytes] = {}
+    for name, most in FILES.items():
+        path = folder / name
+        if not path.is_file():
+            continue
+        size = path.stat().st_size
+        if size > most:
+            write(
+                f"::warning::social: {name} is not handed over: {size:,} bytes, and the most"
+                f" is {most:,}"
+            )
+            continue
+        files[name] = path.read_bytes()
+    return files
+
+
+def bundle(files: Mapping[str, bytes]) -> bytes:
+    """``files`` as one JSON bundle."""
+    coded = {name: base64.b64encode(data).decode("ascii") for name, data in files.items()}
+    return json.dumps({"files": coded}, sort_keys=True).encode("ascii")
 
 
 def send(folder: Path, write: Callable[[str], None], output: Path | None) -> str:
@@ -77,11 +92,12 @@ def send(folder: Path, write: Callable[[str], None], output: Path | None) -> str
     file; the digest.
 
     Raises:
-        RelayError: the folder holds no picture, or the bundle is too big.
+        RelayError: the folder holds no picture within its size, or the bundle is too big.
     """
-    if not any((folder / name).is_file() for name in NEEDED):
-        raise RelayError("the render left no picture.json and no chance story")
-    data = base64.b64encode(bundle(folder)).decode("ascii")
+    files = _within(folder, write)
+    if not any(name in files for name in NEEDED):
+        raise RelayError("the render left no picture.json and no chance story to hand over")
+    data = base64.b64encode(bundle(files)).decode("ascii")
     if len(data) > MAX_BUNDLE:
         raise RelayError("the cards are too big to hand over")
     digest = hashlib.sha256(data.encode("ascii")).hexdigest()

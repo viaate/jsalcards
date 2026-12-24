@@ -3,25 +3,42 @@ read in this process, orphans darken only, the healthy share, and the read conve
 
 import json
 import logging
-from datetime import datetime, timedelta
+from collections.abc import Sequence
+from dataclasses import replace
+from datetime import date, datetime, timedelta
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import pytest
 
 from live.github_fake import GitHubFake
 from live.test_cli import Clock
 from live.test_edition import OWN, Source
-from live.world import ALPHA_SCHOOL, World, at, row, station
+from live.world import (
+    ALPHA,
+    ALPHA_SCHOOL,
+    CHICAGO,
+    LOS_ANGELES,
+    NEW_YORK,
+    SPLIT,
+    World,
+    at,
+    row,
+    station,
+)
 from snowlight.live.cadence import Blocks
 from snowlight.live.edition import EditionState, EditionWatch
-from snowlight.live.ingest import Ingest, SourceRead
+from snowlight.live.ingest import Ingest, SourceRead, by_tomorrow
 from snowlight.live.ledger import Outcome as ReadOutcome
+from snowlight.live.merge import AdminStatus, Merged, OpenSignal
 from snowlight.live.morning import MorningLog, slot_of
 from snowlight.live.publish import Exit, LivePublisher
 from snowlight.live.publishers import DirPublisher
 from snowlight.live.reads import source_read
+from snowlight.live.resolve import f5_reader
 from snowlight.schemas.directory import DirectoryEdition
 from snowlight.schemas.live import ClosingsFile
+from snowlight.schemas.vocab import Status
 from snowlight.sources.stations.fetch import RunResult
 from snowlight.sources.stations.model import HealthStatus, RawRow, SourceHealth
 
@@ -418,3 +435,187 @@ def test_other_content_still_reads_both_prefixes_and_blanks_under_a_public_stamp
     assert blank.blank
     shown = ClosingsFile.from_json_bytes(fake.tree()["v1-shadow/live/closings.json"])
     assert shown.days == ()
+
+
+# A closing of several days ------------------------------------------------------------------
+
+
+def _several_days(world: World, name: str) -> SourceRead:
+    """A list that says on Tuesday Jan 5 at 5:30 AM Central that ``name`` is closed for three
+    days, read again since."""
+    posted = at("2027-01-05 11:30")
+    _warm(world, A, posted)
+    rows = [row(name, "Closed Tuesday - Thursday")]
+    world.read(posted, rows)
+    return SourceRead(A, ReadOutcome.OK, posted, tuple(rows))
+
+
+def _days(tmp_path: Path) -> dict[int, list[date]]:
+    data = (tmp_path / "host" / "v1-shadow" / "live" / "closings.json").read_bytes()
+    found: dict[int, list[date]] = {}
+    for closing in ClosingsFile.from_json_bytes(data).closings():
+        found.setdefault(closing.school, []).append(closing.day)
+    return found
+
+
+@pytest.mark.parametrize(
+    ("name", "school", "zone"),
+    [
+        ("SYNTHETIC Eastern School", 10, NEW_YORK),
+        (ALPHA_SCHOOL, 0, CHICAGO),
+        ("SYNTHETIC Split School", 8, CHICAGO),  # Central and Mountain: the later day counts
+        ("SYNTHETIC Pacific School", 7, LOS_ANGELES),
+    ],
+)
+def test_a_closing_of_three_days_shows_its_schools_today_and_tomorrow_only(
+    name: str, school: int, zone: str, tmp_path: Path
+) -> None:
+    """From 04:00 UTC the day after tomorrow of a school whose own midnight is still to come
+    is tomorrow in the East: it waits for that midnight, and no pass is refused for it."""
+    world = World(reader=f5_reader())
+    read = _several_days(world, name)
+    ingest = _ingest(world, tmp_path)
+    closed = [date(2027, 1, 5), date(2027, 1, 6), date(2027, 1, 7)]
+    now = at("2027-01-06 03:50")
+    while now <= at("2027-01-06 08:20"):
+        report = ingest.run_pass([SourceRead(A, ReadOutcome.OK, now, read.rows)], now)
+        assert (report.exit, report.refusals) == (Exit.OK, ()), now
+        today = now.astimezone(ZoneInfo(zone)).date()
+        wanted = [day for day in closed if today <= day <= today + timedelta(days=1)]
+        assert _days(tmp_path) == {school: wanted}, now
+        health = json.loads((tmp_path / "run" / "health.json").read_text())
+        early = [day for day in closed if day > today + timedelta(days=1)]
+        assert health["withheld"].get("out_of_window", 0) == len(early), now
+        now += timedelta(minutes=10)
+
+
+def _by_hand(
+    school: int, nces_id: str, days: Sequence[date], set_at: datetime
+) -> list[AdminStatus]:
+    return [
+        AdminStatus(
+            school=school,
+            nces_id=nces_id,
+            day=day,
+            status=Status.CLOSED,
+            shift_minutes=None,
+            clock_minute=None,
+            set_at=set_at,
+            level="district",
+            key="synthetic",
+        )
+        for day in days
+    ]
+
+
+def test_a_manual_status_for_today_stands_beside_a_list_that_names_later_days(
+    tmp_path: Path,
+) -> None:
+    world = World(reader=f5_reader())
+    read = _several_days(world, "SYNTHETIC Pacific School")
+    ingest = _ingest(world, tmp_path)
+    today = date(2027, 1, 5)
+    ingest.overrides = lambda now: _by_hand(7, "060000000001", [today], now - timedelta(hours=1))
+    now = at("2027-01-06 05:00")  # 9 PM on Jan 5 in Los Angeles
+    report = ingest.run_pass([SourceRead(A, ReadOutcome.OK, now, read.rows)], now)
+    assert (report.exit, report.refusals) == (Exit.OK, ())
+    assert _days(tmp_path) == {7: [today, today + timedelta(days=1)]}
+
+
+@pytest.mark.parametrize(
+    ("name", "school", "nces_id", "by_hand", "shown"),
+    [
+        # the school's district is a zone east of it: its day began, the school's has an hour
+        (ALPHA_SCHOOL, 0, ALPHA[0], (6, 7), (6, 7)),
+        # the school's district is a zone west of it: its day has an hour, the school's began
+        ("SYNTHETIC Eastern School", 10, "360000000001", (5, 6), (5, 6)),
+        ("SYNTHETIC Eastern School", 10, "360000000001", (5,), (5, 6)),
+    ],
+)
+def test_a_manual_status_outranks_a_list_day_that_cannot_stand_beside_it(  # noqa: PLR0913, PLR0917
+    name: str,
+    school: int,
+    nces_id: str,
+    by_hand: tuple[int, ...],
+    shown: tuple[int, ...],
+    tmp_path: Path,
+) -> None:
+    """A manual status is for today and tomorrow in its district's time zone, a list's in the
+    school's own. Between the two midnights they can name three days: the file holds two."""
+    world = World(reader=f5_reader())
+    read = _several_days(world, name)
+    ingest = _ingest(world, tmp_path)
+    days = [date(2027, 1, day) for day in by_hand]
+    ingest.overrides = lambda now: _by_hand(school, nces_id, days, now - timedelta(hours=1))
+    now = at("2027-01-06 05:30")  # half past midnight Eastern, 11:30 PM Central
+    report = ingest.run_pass([SourceRead(A, ReadOutcome.OK, now, read.rows)], now)
+    assert (report.exit, report.refusals) == (Exit.OK, ())
+    assert _days(tmp_path) == {school: [date(2027, 1, day) for day in shown]}
+
+
+@pytest.mark.parametrize(
+    ("district", "own", "shown"),
+    [(Status.CLOSED, None, False), (Status.DELAYED, None, False), (None, Status.CLOSED, True)],
+)
+def test_a_district_and_one_of_its_schools_can_have_opposite_manual_statuses(
+    district: Status | None, own: Status | None, shown: bool, tmp_path: Path
+) -> None:
+    """The school's own beats its district's, and every pass goes on, uploads included."""
+    world = World(reader=f5_reader())
+    read = _several_days(world, "SYNTHETIC Pacific School")
+    ingest = _ingest(world, tmp_path)
+    now = at("2027-01-05 18:00")
+    [status] = _by_hand(0, ALPHA[0], [date(2027, 1, 5)], now - timedelta(hours=1))
+    minutes = 60 if district is Status.DELAYED else None
+    both = [
+        replace(status, status=district, shift_minutes=minutes),
+        replace(status, status=own, level="school", key="its own"),
+    ]
+    given = list(both)
+    ingest.overrides = lambda _now: given
+    for _ in range(2):  # either way round
+        report = ingest.run_pass([SourceRead(A, ReadOutcome.OK, now, read.rows)], now)
+        assert (report.exit, report.refusals) == (Exit.OK, ())
+        assert (0 in _days(tmp_path)) is shown
+        given.reverse()
+        now += timedelta(minutes=20)
+
+
+def test_a_district_status_its_school_overrides_takes_no_list_day_away(tmp_path: Path) -> None:
+    """Only the manual status that wins stands in the file, so only it can crowd out a day."""
+    world = World(reader=f5_reader())
+    read = _several_days(world, ALPHA_SCHOOL)
+    ingest = _ingest(world, tmp_path)
+    now = at("2027-01-06 05:30")  # 11:30 PM on Jan 5 at the school, Jan 6 in its district
+    [status] = _by_hand(0, ALPHA[0], [date(2027, 1, 7)], now - timedelta(hours=1))
+    ingest.overrides = lambda _now: [
+        status,
+        replace(status, status=None, level="school", key="its own"),
+    ]
+    report = ingest.run_pass([SourceRead(A, ReadOutcome.OK, now, read.rows)], now)
+    assert (report.exit, report.refusals) == (Exit.OK, ())
+    assert _days(tmp_path) == {0: [date(2027, 1, 5), date(2027, 1, 6)]}
+
+
+def test_an_open_statement_waits_for_its_schools_own_tomorrow_too() -> None:
+    world = World()
+    now = at("2027-01-06 05:30")
+    opens = tuple(
+        OpenSignal(
+            school=8,
+            nces_id=SPLIT,
+            day=date(2027, 1, day),
+            at=now - timedelta(hours=1),
+            source_id=A,
+            source_type=None,
+            confidence=0.9,
+        )
+        for day in (5, 6, 7)
+    )
+    merged = Merged(
+        closings=(), opens=opens, provenance=(), withheld={}, breakers=(), fast_vanishes=()
+    )
+    found = by_tomorrow(merged, world.dir, now)
+    assert [signal.day.day for signal in found.opens] == [5, 6]
+    assert found.withheld == {"out_of_window": 1}
+    assert by_tomorrow(found, world.dir, now) is found

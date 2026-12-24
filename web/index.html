@@ -2307,9 +2307,10 @@
         };
         // A module whose files had all come that the page still could not import: the app's code
         // (src/App.svelte) or a panel's (src/app/late-code.ts), or a chunk of theirs the map's
-        // code asked for first, whose request failed. The browser keeps a module that failed
-        // failed for as long as the page is open, so the page loads again to have it, as it
-        // opened; as it does when the page's first script fails, which leaves no app at all. Not
+        // code asked for first, whose request failed; or the map's own, once it has been asked
+        // for a few times (src/app/map-lost.ts). A browser may keep a module that failed failed
+        // for as long as the page is open, so the page loads again to have it, as it opened; as
+        // it does when the page's first script fails, which leaves no app at all. Not
         // twice in a row: a module lost within ten minutes of such a load keeps failing, and the
         // page stays as it is; one lost later (a tab kept open for days) loads it again. The
         // import's error goes on, as it would.

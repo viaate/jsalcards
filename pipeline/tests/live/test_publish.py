@@ -22,11 +22,12 @@ from live.world import (
 from snowlight.live import guards
 from snowlight.live.edition import EditionState, EditionVerdict
 from snowlight.live.history import ChangeLog, Event
-from snowlight.live.merge import Merged, OpenSignal
+from snowlight.live.merge import AdminStatus, Merged, OpenSignal, with_overrides
 from snowlight.live.publish import (
     CLOSINGS,
     DAYS,
     OPENS,
+    AdminPart,
     Exit,
     LivePublisher,
     Memory,
@@ -335,6 +336,59 @@ def test_t10e_a_spike_that_changes_holds_again(rig: Rig) -> None:
     other = _many(2001, day, first=2500)
     again = rig.publisher.publish(other, now=later, healthy_share=1.0, edition=equal(later, big))
     assert again.refusals == ("spike_hold",)
+
+
+@pytest.mark.parametrize(("gone", "shown"), [(1, True), (200, True), (201, False)])
+def test_t10e_a_spike_is_the_same_while_nine_in_ten_of_its_rows_are_still_there(
+    gone: int, shown: bool, rig: Rig
+) -> None:
+    """In a big storm some listing is taken back or reworded between any two passes: that
+    alone must not hold the storm again. A spike with other rows is another spike."""
+    big = DirectoryStamp(generated_on=date(2026, 10, 14), schools=5000, districts=6)
+    now = at("2026-11-17 11:05")
+    day = date(2026, 11, 17)
+    held = rig.publisher.publish(
+        _many(2001, day), now=now, healthy_share=1.0, edition=equal(now, big)
+    )
+    assert held.refusals == ("spike_hold",)
+    later = now + timedelta(minutes=5)
+    report = rig.publisher.publish(
+        _many(2100, day, first=gone), now=later, healthy_share=1.0, edition=equal(later, big)
+    )
+    assert (report.exit is Exit.OK) is shown
+    assert report.refusals == (() if shown else ("spike_hold",))
+
+
+def test_t10e_a_manual_status_during_the_hold_does_not_hold_the_spike_again(rig: Rig) -> None:
+    big = DirectoryStamp(generated_on=date(2026, 10, 14), schools=5000, districts=6)
+    now = at("2026-11-17 11:05")
+    day = date(2026, 11, 17)
+    admin = AdminPart(
+        (
+            AdminStatus(
+                school=0,
+                nces_id=ALPHA[0],
+                day=day,
+                status=Status.CLOSED,
+                shift_minutes=None,
+                clock_minute=None,
+                set_at=now - timedelta(minutes=2),
+                level="school",
+                key="synthetic",
+            ),
+        )
+    )
+    merged = with_overrides(_many(2100, day), admin.statuses, now)
+    held = rig.publisher.publish(
+        merged, now=now, healthy_share=1.0, edition=equal(now, big), admin=admin
+    )
+    assert held.refusals == ("spike_hold",)
+    assert held.uploaded  # the manual status, alone
+    later = now + timedelta(minutes=5)
+    shown = rig.publisher.publish(
+        merged, now=later, healthy_share=1.0, edition=equal(later, big), admin=admin
+    )
+    assert (shown.exit, shown.refusals) == (Exit.OK, ())
 
 
 def test_t10e_a_spike_under_alerts_publishes_at_once(rig: Rig) -> None:

@@ -548,7 +548,10 @@ _ALABAMA_PLACES = {
 
 
 class _NwsCodes:
-    """The NWS county codes: Nevada Pacific, Utah Mountain, Alabama Central, Georgia Eastern."""
+    """The NWS county codes: Nevada Pacific, Utah Mountain, Alabama Central, Georgia Eastern.
+
+    They give Connecticut's planning regions none.
+    """
 
     def zones_for(
         self, county_fips: str | None, lat: float | None, lon: float | None
@@ -558,6 +561,7 @@ class _NwsCodes:
         state = (county_fips or "")[:2]
         return {
             "01": (CENTRAL,),
+            "09": (),
             "13": (EASTERN,),
             "32": ("America/Los_Angeles",),
             "49": ("America/Denver",),
@@ -623,6 +627,17 @@ def test_alabamas_eastern_custom_towns_take_both_zones() -> None:
         "Lafayette High": [CENTRAL],
         "Columbus, Georgia": [EASTERN],
     }
+
+
+def test_the_school_no_nws_file_places_takes_its_states_zone() -> None:
+    """New Lebanon School stands off the simplified forecast zones, by the shore.
+
+    NWS gives its county, a Connecticut planning region, no code either. With no
+    zone of its own it kept every status of its whole district off the map.
+    """
+
+    places = {"New Lebanon School, Greenwich": ("09190", 41.000567, -73.655004)}
+    assert _zones_of(places) == {"New Lebanon School, Greenwich": [EASTERN]}
 
 
 def test_a_place_takes_in_the_edges_of_its_box() -> None:

@@ -24,14 +24,15 @@ interface SchoolsState {
 async function schoolsState(page: Page): Promise<SchoolsState> {
   return page.evaluate(() => {
     interface StateMap {
-      getStyle(): { layers: { id: string }[] };
+      /** Undefined until the map's style is in, for all its own types say. */
+      getStyle(): { layers: { id: string }[] } | undefined;
       getLayoutProperty(id: string, name: string): unknown;
     }
     const map = (window as unknown as { snowlightMap?: StateMap }).snowlightMap;
     const layers =
       map === undefined
         ? []
-        : map.getStyle().layers.map((layer) => {
+        : (map.getStyle()?.layers ?? []).map((layer) => {
             const visibility = map.getLayoutProperty(layer.id, 'visibility');
             return `${layer.id}:${typeof visibility === 'string' ? visibility : 'visible'}`;
           });
@@ -56,6 +57,28 @@ async function schoolsState(page: Page): Promise<SchoolsState> {
   });
 }
 
+/**
+ * The page shows the Schools the build before the switch did, once every part of it is in, and
+ * still does at rest: nothing comes in late over it, and nothing goes.
+ */
+async function expectSchoolsAsBefore(page: Page, project: string): Promise<void> {
+  const all = JSON.parse(readFileSync(FIXTURE, 'utf8')) as Record<string, SchoolsState>;
+  const before = all[project];
+  if (before === undefined) throw new Error(`no Schools kept for ${project}`);
+  expect(before.layers.length).toBeGreaterThan(0);
+  await expect.poll(() => schoolsState(page), { timeout: 60_000 }).toEqual(before);
+  await page.waitForFunction(
+    () => {
+      const map = window.snowlightMap;
+      return map !== undefined && map.loaded() && map.areTilesLoaded() && !map.isMoving();
+    },
+    null,
+    { timeout: 60_000 },
+  );
+  await page.waitForTimeout(4000);
+  expect(await schoolsState(page)).toEqual(before);
+}
+
 test('the bare address shows Schools as the build before the switch did: layers and controls', async ({
   page,
 }, info) => {
@@ -64,17 +87,15 @@ test('the bare address shows Schools as the build before the switch did: layers 
   await expect(page.locator('.stage > .legend')).toBeVisible({ timeout: 60_000 });
   if (base === undefined)
     await expect(page.locator('.mode-switch')).toBeVisible({ timeout: 60_000 });
-  // Every late part in: the map's frames, the key's fade and the services' controls.
-  await page.waitForTimeout(4000);
-  const state = await schoolsState(page);
-  const all = JSON.parse(readFileSync(FIXTURE, 'utf8')) as Record<string, SchoolsState>;
   if (process.env.SCHOOLS_BASE_WRITE !== undefined) {
-    all[info.project.name] = state;
+    // Every late part in: the map's frames, the key's fade and the services' controls.
+    await page.waitForTimeout(4000);
+    const all = JSON.parse(readFileSync(FIXTURE, 'utf8')) as Record<string, SchoolsState>;
+    all[info.project.name] = await schoolsState(page);
     writeFileSync(FIXTURE, `${JSON.stringify(all, null, 2)}\n`);
     return;
   }
-  expect(state.layers.length).toBeGreaterThan(0);
-  expect(state).toEqual(all[info.project.name]);
+  await expectSchoolsAsBefore(page, info.project.name);
 });
 
 /** A script the page loads whose name matches, or whose body holds `marker`, aborted. */
@@ -120,8 +141,6 @@ for (const [name, address, kept, chunk] of [
       .toBe(undefined);
     // A link's address stops naming the mode the page does not show: a reload opens Schools.
     if (!kept) await expect.poll(() => new URL(page.url()).searchParams.get('mode')).toBe(null);
-    await page.waitForTimeout(4000);
-    const all = JSON.parse(readFileSync(FIXTURE, 'utf8')) as Record<string, SchoolsState>;
-    expect(await schoolsState(page)).toEqual(all[info.project.name]);
+    await expectSchoolsAsBefore(page, info.project.name);
   });
 }

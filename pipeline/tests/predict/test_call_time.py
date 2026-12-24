@@ -661,8 +661,10 @@ def test_at_risk_named_at_06_10_closed_at_07_00() -> None:
 def test_only_read_cli_and_the_live_view_import_call_time() -> None:
     importers = []
     for path in sorted((PIPELINE_ROOT / "snowlight").rglob("*.py")):
-        tree = ast.parse(path.read_text(encoding="utf-8"))
-        for node in ast.walk(tree):
+        source = path.read_text(encoding="utf-8")
+        if "call_time" not in source:
+            continue  # an import of it names it: only a file that does is parsed
+        for node in ast.walk(ast.parse(source)):
             names: list[str] = []
             if isinstance(node, ast.ImportFrom) and node.module:
                 names = [node.module, *(f"{node.module}.{a.name}" for a in node.names)]

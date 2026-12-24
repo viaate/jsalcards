@@ -8,10 +8,14 @@ there. A browser whose push service answers 404 or 410 has dropped the subscript
 deleted. One that keeps refusing (another 4xx) is deleted after
 :data:`~snowlight.notify.store.STRIKES` refusals in a row over more than a day. A pass
 stops sending at its deadline; what it did not send is due again next time.
+
+One account's data never stops the others' pushes: whatever a push breaks on, it counts as
+failed (due again next time), the report names the error's type, and the pass goes on.
 """
 
 import json
 import time as clock
+from collections import Counter
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -38,12 +42,18 @@ class Report:
     held: int = 0
     """Pushes left for the next pass (the deadline came)."""
     records: int = 0
+    errors: Counter[str] = field(default_factory=Counter)
+    """The failed ones a fault of ours or an account's odd data broke, by the error's type."""
 
     def line(self) -> str:
+        ours = ""
+        if self.errors:
+            named = ", ".join(sorted(self.errors))
+            ours = f"; errors of ours: {self.errors.total()} ({named})"
         return (
             f"{self.due} due, {self.sent} sent to {self.browsers} browsers, "
             f"{self.failed} failed, {self.gone} subscriptions gone, {self.held} left for "
-            f"the next pass, {self.records} log rows"
+            f"the next pass, {self.records} log rows{ours}"
         )
 
 
@@ -84,7 +94,8 @@ class Clock:
 
 
 def message_of(push: Push) -> Message:
-    payload = json.dumps(push.payload, separators=(",", ":"), ensure_ascii=False).encode()
+    # ASCII, so a name that is no valid text (half of a surrogate pair) still goes out.
+    payload = json.dumps(push.payload, separators=(",", ":")).encode("ascii")
     return Message(payload=payload, ttl=push.ttl, urgency=push.urgency, topic=push.topic)
 
 
@@ -143,11 +154,14 @@ def deliver(  # noqa: PLR0913, PLR0917 - the pushes, who gets them and how
         if account is None:
             continue
         took = False
-        message = message_of(push)
         for subscription in account.subscriptions:
             if subscription.endpoint in gone:
                 continue
-            result = sender(subscription, message, unix)
+            try:
+                result = sender(subscription, message_of(push), unix)
+            except Exception as error:
+                result = Delivery.FAILED
+                report.errors[type(error).__name__] += 1
             took = took or result is Delivery.SENT
             _count(report, subscription, result, (took_once, gone, refused))
         if took:

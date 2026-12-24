@@ -40,7 +40,7 @@ export interface UrlStoreModule {
 
 /**
  * The store's code, at the first try, and under an address of its own at
- * each later one: a browser keeps a module that failed to download as failed.
+ * each later one: a browser may keep a module that failed to download as failed.
  */
 function loadStore(attempt: number): Promise<UrlStoreModule> {
   if (attempt === 0) return import('./url-store');

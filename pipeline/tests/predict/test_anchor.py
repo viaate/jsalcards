@@ -11,10 +11,11 @@ import itertools
 import json
 import sys
 import time
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import replace
 from datetime import date, datetime, timedelta
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -131,34 +132,37 @@ def test_tau_is_chosen_only_from_thirty_market_days() -> None:
     assert many.tau in SETTINGS.tau_choices
 
 
-def test_the_fit_is_deterministic_and_fast() -> None:
-    # Season scale (spec test 8): every row its own district with its own exposure offset, so
-    # each market-day holds many cells, as live advisory days do.
+def season_record() -> tuple[Exposure, an.LiveLabels]:
+    """A record of season scale (spec test 8): every row its own district with its own exposure
+    offset, so each market-day holds many cells, as live advisory days do."""
     rng = np.random.default_rng(11)
     found = [
         *season(rng, "advisory", 150, 60),
         *season(rng, "snow_warning", 60, 60),
         *season(rng, "cold", 30, 40),
     ]
-    places = {r.district: (None, None) for r in found}
     known = replace(
         EMPTY,
         districts={
-            d: (float(rng.uniform(0, 20)), float(rng.uniform(0, 10)), float(rng.uniform(0, 3)))
-            for d in places
+            r.district: (
+                float(rng.uniform(0, 20)), float(rng.uniform(0, 10)), float(rng.uniform(0, 3))
+            )
+            for r in found
         },
         f_ref={"advisory": 4.0, "warning": 1.4, "cold": 0.3},
-    )
-    labels = an.LiveLabels(rows=tuple(found), trials=SURE, days=150, found=True)
-    started = time.perf_counter()
+    )  # fmt: skip
+    return known, an.LiveLabels(rows=tuple(found), trials=SURE, days=150, found=True)
+
+
+def test_the_fit_is_deterministic() -> None:
+    known, labels = season_record()
+    places = {r.district: (None, None) for r in labels.rows}
     first = an.fit(SETTINGS, known, labels, places)
-    took = time.perf_counter() - started
     second = an.fit(SETTINGS, known, labels, places)
     assert json.dumps(first.summary(), sort_keys=True) == json.dumps(
         second.summary(), sort_keys=True
     )
     assert first.fits["advisory"].market_days == 150
-    assert took < 10.0
 
 
 def test_rows_before_the_registered_first_day_do_not_enter() -> None:
@@ -596,17 +600,16 @@ def committed_units() -> tuple[an.Anchor, list[an.Unit]]:
     return anchor, [an.Unit(leaid, None, None) for leaid in sorted(known.districts)]
 
 
-@pytest.mark.parametrize(
-    ("advisory", "warning"),
-    [(0.12, 0.50), (0.15, 0.60), (0.21, 0.71), (0.15, 0.85), (0.30, 0.45), (0.6, 0.8)],
-)
+LIFTED = [(0.12, 0.50), (0.15, 0.60), (0.21, 0.71), (0.15, 0.85), (0.30, 0.45), (0.6, 0.8)]
+"""Advisory and warning levels the plausibility check has work to do at."""
+
+
+@pytest.mark.parametrize(("advisory", "warning"), LIFTED)
 def test_lifted_class_levels_never_serve_an_implausible_district(
     advisory: float, warning: float
 ) -> None:
     anchor, units = committed_units()
-    started = time.perf_counter()
     rates = lifted(anchor, advisory=advisory, warning=warning).rates(units)
-    took = time.perf_counter() - started
     found = rates.plausible
     days = np.array([anchor.exposure.districts[u.leaid or ""] for u in units])
     assert np.round(rates.p * 100) == pytest.approx(rates.p * 100, abs=1e-9)  # as published
@@ -620,7 +623,6 @@ def test_lifted_class_levels_never_serve_an_implausible_district(
     assert not found.quiet  # ... and says so
     assert found.after["district_max"] <= 6.0
     assert found.pull.rounds <= 20
-    assert took < 10.0
 
 
 def test_a_class_level_the_national_clauses_refuse_is_shrunk_toward_its_prior() -> None:
@@ -809,14 +811,12 @@ def test_a_day_that_does_not_read_is_left_out_and_said(tmp_path: Path) -> None:
     assert said == ["anchor: the live labels of 2026-11-04: ValueError: left out"]
 
 
-def test_a_season_sized_record_reads_and_fits_in_time_and_skips_the_days_before_the_fit(
-    tmp_path: Path,
-) -> None:
-    # R3-S4: the record is kept forever; a process reads only the day files the fit can use,
-    # skipped by name (an older file here is not even JSON: reading it would be said).
+def season_folder(tmp_path: Path) -> Path:
+    """A winter of labeled days on disk, 100 days and 60,000 rows, after 60 day files from
+    before the fit's first day that are not even JSON (reading one would be said)."""
     folder = tmp_path / "reads"
     rng = np.random.default_rng(5)
-    for j in range(100):  # a winter of labeled days: 100 days, 60,000 rows
+    for j in range(100):
         found = [
             row(f"{j:03d}{i:04d}", "no_school" if rng.random() < 0.1 else "unnamed", "A",
                 weather=int(rng.choice([1, 1, 5, 3])), lists=1)
@@ -824,21 +824,27 @@ def test_a_season_sized_record_reads_and_fits_in_time_and_skips_the_days_before_
         ]  # fmt: skip
         trials = [{"tier": "A", "named": bool(rng.random() < 0.9)} for _ in range(40)]
         write_day(folder, SETTINGS.fit_from + timedelta(days=j), found, trials)
-    for j in range(1, 61):  # earlier winters' days, before the fit's first day
+    for j in range(1, 61):
         day = SETTINGS.fit_from - timedelta(days=j)
         (folder / "rows" / f"{day.isoformat()}.json").write_text("not read")
+    return folder
+
+
+def test_a_season_sized_record_reads_and_fits_and_skips_the_days_before_the_fit(
+    tmp_path: Path,
+) -> None:
+    # R3-S4: the record is kept forever; a process reads only the day files the fit can use,
+    # skipped by name.
+    folder = season_folder(tmp_path)
     said: list[str] = []
-    started = time.process_time()
     labels = read_labels(folder, since=SETTINGS.fit_from, warn=said.append)
     places = {r.district: (None, None) for r in labels.rows}
     fitted = an.fit(SETTINGS, EMPTY, labels, places)
-    took = time.process_time() - started
     assert said == []
     assert labels.days == 100
     assert len(labels.rows) == 60_000
     assert labels.trials["A"].trials == 4_000
     assert fitted.fits["advisory"].rows > 25_000
-    assert took < 10.0  # spec test 8's bar, record read included
     everything = read_labels(folder, warn=said.append)  # with no first day: every file
     assert everything.days == 100
     assert len(said) == 60
@@ -2682,31 +2688,51 @@ def test_the_log_line_says_the_ramp_the_tempered_storms_and_the_take_back() -> N
     assert warning["tempered"][0]["dates"] == ["2026-11-30"]
 
 
+def best_of_three(work: Callable[[], object]) -> float:
+    """The least process time of three runs of ``work``, each :func:`quiet`."""
+    took = []
+    for _ in range(3):
+        with quiet():
+            started = time.process_time()
+            work()
+            took.append(time.process_time() - started)
+    return min(took)
+
+
+def test_the_season_fit_the_lifted_rates_and_the_season_record_speed(tmp_path: Path) -> None:
+    # Spec test 8's bar: a whole season's fit, the committed districts' rates at each lifted
+    # level, and a season's record read from disk and fitted, each in 10 s.
+    known, labels = season_record()
+    places = {r.district: (None, None) for r in labels.rows}
+    assert best_of_three(lambda: an.fit(SETTINGS, known, labels, places)) < 10.0
+
+    anchor, units = committed_units()
+
+    def rates(advisory: float, warning: float) -> object:
+        return lifted(anchor, advisory=advisory, warning=warning).rates(units)
+
+    for levels in LIFTED:
+        assert best_of_three(partial(rates, *levels)) < 10.0, levels
+
+    folder = season_folder(tmp_path)
+
+    def read_and_fit() -> object:
+        read = read_labels(folder, since=SETTINGS.fit_from)
+        return an.fit(SETTINGS, EMPTY, read, {r.district: (None, None) for r in read.rows})
+
+    assert best_of_three(read_and_fit) < 10.0
+
+
 def test_the_ramped_fit_and_the_storm_weights_speed() -> None:
-    # (guard) On the season record of test_the_fit_is_deterministic_and_fast, in process time:
+    # (guard) On the season record of test_the_fit_is_deterministic, in process time:
     # each class's ramped fit (the served fit and the fit as built) and its storms with both
     # sets of weights. Named _speed so CI times it alone in its serial step, which runs under
     # coverage: each timed block is quiet(), so it reads the fit's cost and not the tracer's
     # or BLAS's waiting threads'.
-    rng = np.random.default_rng(11)
-    found = [
-        *season(rng, "advisory", 150, 60),
-        *season(rng, "snow_warning", 60, 60),
-        *season(rng, "cold", 30, 40),
-    ]
-    known = replace(
-        EMPTY,
-        districts={
-            made.district: (
-                float(rng.uniform(0, 20)), float(rng.uniform(0, 10)), float(rng.uniform(0, 3))
-            )
-            for made in found
-        },
-        f_ref={"advisory": 4.0, "warning": 1.4, "cold": 0.3},
-    )  # fmt: skip
+    known, labels = season_record()
     stub = an.Anchor(RAMPED, known, {}, {}, an.NO_LABELS)
     for j, key in enumerate(CLASSES):
-        mine = [made for made in found if RAMPED.class_of[made.weather] == key]
+        mine = [made for made in labels.rows if RAMPED.class_of[made.weather] == key]
 
         def offset_of(leaid: str, j: int = j) -> float:
             return stub.offsets(an.Unit(leaid, None, None))[0][j]

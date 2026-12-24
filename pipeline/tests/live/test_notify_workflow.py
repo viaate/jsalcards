@@ -1,7 +1,7 @@
 """Contract tests for live-ingest.yml's notify job (docs/notify.md): it runs after the publish
-job on every run whose check finished, holds no live host token, and its first step counts
-the browsers that get notifications, so that with none, no Cloudflare secrets or the tables
-not there yet the job says one line and sets nothing up.
+job on every run whose check finished (well or not), holds no live host token, and its first
+step counts the browsers that get notifications, so that with none, no Cloudflare secrets or
+the tables not there yet the job says one line and sets nothing up.
 
 The count step's script runs here against a SYNTHETIC stub of the Cloudflare API on a
 loopback port (it needs bash, curl and jq, as the runner has).
@@ -41,7 +41,11 @@ def notify_job() -> dict[str, object]:
 def test_runs_after_publish_without_the_live_host_token() -> None:
     job = notify_job()
     assert job["needs"] == ["check", "publish"]
-    assert job["if"] == "always() && needs.check.result == 'success'"
+    # a check that failed (the admin's statuses could not be read) holds no notification back:
+    # the reader goes on publishing the lists, and the sender refuses a file that is not current
+    assert job["if"] == (
+        "always() && (needs.check.result == 'success' || needs.check.result == 'failure')"
+    )
     assert job["continue-on-error"] is True, "a notification problem never fails the run"
     assert "environment" not in job
     assert job["permissions"] == {"contents": "read", "actions": "read", "deployments": "read"}

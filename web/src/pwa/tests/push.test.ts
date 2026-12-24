@@ -130,6 +130,18 @@ describe('the notification', () => {
     expect(shown.options.data.url).toBe('https://snowlightmap.com/?school=170000000001');
   });
 
+  it('rings again when a newer one replaces the last: a delay that became a closing', () => {
+    const delayed = show({ kind: 'status', status: 'delayed', shift: 120, clock: null });
+    const closed = show({ kind: 'status', status: 'closed', shift: null, clock: null });
+    // One tag, so the closing takes the delay's place in the tray; without renotify, silently.
+    expect(closed.options.tag).toBe(delayed.options.tag);
+    const rises = { kind: 'chance', percent: 82, rise: true };
+    const lifted = { kind: 'lifted', was: 'closed', open: true };
+    for (const shown of [closed, show(rises), show(lifted)]) {
+      expect(shown.options.renotify).toBe(true);
+    }
+  });
+
   it('gives a delay and an early dismissal their times', () => {
     expect(show({ kind: 'status', status: 'delayed', shift: 120, clock: 600 }).options.body).toBe(
       'Delayed start today (Tue, Jan 12). 2-hour delay. Starts at 10:00 AM',
