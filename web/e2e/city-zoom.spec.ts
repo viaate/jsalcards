@@ -78,39 +78,43 @@ function watch(page: Page): string[] {
  * came (heal.ts), as it does for someone looking at the map.
  *
  * It counts a tile asked for again while it was still loading as loaded too,
- * from its first answer on, with the second still at its worker. The page puts
+ * from its first answer on, with the rest still at its worker. The page puts
  * the street layers on a turn at a time (index.ts addPendingLayers), and a
  * frame drawn between two turns asks for the street tiles with the layers on
  * so far, the lines without the names; the turns after ask for them again.
  * So the map can be at rest, every tile loaded, the streets drawn, and their
  * names still on the way, for as long as a worker takes to lay a tile out
- * again. The wait goes on until no tile has an answer on its way either.
+ * again. The wait goes on until the workers have answered all they were asked:
+ * the tile itself forgets, at its first answer, that more are coming.
  */
-async function openView(page: Page, lat: number, lon: number, zoom: number): Promise<void> {
-  await page.goto(`/?at=${String(lat)},${String(lon)},${String(zoom)}`);
+async function openView(page: Page, view: readonly [number, number, number]): Promise<void> {
+  await page.goto(`/?at=${view.join(',')}`);
+  await atRest(page, view[2]);
+}
+
+/** The wait of openView, for a page already open on a view at `zoom`. */
+async function atRest(page: Page, zoom: number): Promise<void> {
   await page.waitForFunction(
     (linked) => {
       const map = window.snowlightMap;
       if (map === undefined) return false;
-      interface Tile {
-        state?: string;
-        /** Set for as long as a worker has a request for the tile: its load, or a reload. */
-        abortController?: unknown;
-        /** Set while a reload waits on the load before it. */
-        reloadPromise?: unknown;
-      }
       interface Tiles {
         getIds: () => string[];
-        getTileByID: (id: string) => Tile | undefined;
+        getTileByID: (id: string) => { state?: string } | undefined;
       }
+      interface Style {
+        tileManagers: Record<string, Tiles>;
+        /** One actor a worker, with every request it has yet to answer. */
+        dispatcher: { actors: { resolveRejects: Record<string, unknown> }[] };
+      }
+      const { style } = map as unknown as { style?: Style };
+      if (style === undefined) return false;
       // As heal.ts reads them: the style's tiles in view, by source.
-      const { style } = map as unknown as { style?: { tileManagers: Record<string, Tiles> } };
-      const tiles = Object.values(style?.tileManagers ?? {}).flatMap((source) =>
-        source.getIds().map((id) => source.getTileByID(id)),
+      const failed = Object.values(style.tileManagers).some((source) =>
+        source.getIds().some((id) => source.getTileByID(id)?.state === 'errored'),
       );
-      const failed = tiles.some((tile) => tile?.state === 'errored');
-      const onTheWay = tiles.some(
-        (tile) => tile?.abortController !== undefined || (tile?.reloadPromise ?? null) !== null,
+      const onTheWay = style.dispatcher.actors.some(
+        (actor) => Object.keys(actor.resolveRejects).length > 0,
       );
       return (
         // An address store read past its deadline opens the map on the country, then on the link.
@@ -167,12 +171,12 @@ async function drawn(page: Page): Promise<Drawn> {
   });
 }
 
-/** Load status of the label faces. */
+/** Load status of the label faces. A newer Chrome gives a face's family in quotes. */
 async function labelFaces(page: Page): Promise<string[]> {
   return page.evaluate(
     (family) =>
       [...document.fonts]
-        .filter((face) => new RegExp(family).test(face.family))
+        .filter((face) => new RegExp(family).test(face.family.replace(/^["']|["']$/g, '')))
         .map((face) => face.status),
     LABEL_FAMILY.source,
   );
@@ -189,7 +193,7 @@ test('below zoom 7 the map asks nothing of the network for streets or names', as
     if (request.url().startsWith(TILES)) tiles.push(request.url());
     if (request.resourceType() === 'font') fonts.push(request.url());
   });
-  await openView(page, 39.04, -94.59, 6.5);
+  await openView(page, [39.04, -94.59, 6.5]);
   await page.waitForTimeout(1_000);
   expect(tiles).toEqual([]);
   // The city names come from the bundled file, in the site's own Geist: no glyph server.
@@ -203,9 +207,17 @@ test('below zoom 7 the map asks nothing of the network for streets or names', as
   expect(problems).toEqual([]);
 });
 
+/** The Country Club Plaza. */
+const PLAZA = [39.045, -94.595, 13.2] as const;
+
 /** Opens the Country Club Plaza view and checks its roads, buildings, water and names. */
 async function plazaView(page: Page, problems: string[]): Promise<void> {
-  await openView(page, 39.045, -94.595, 13.2);
+  await openView(page, PLAZA);
+  await plazaDrawn(page, problems);
+}
+
+/** Checks the roads, buildings, water and names of the Plaza view the page is at rest on. */
+async function plazaDrawn(page: Page, problems: string[]): Promise<void> {
   const { counts, names } = await drawn(page);
   expect(counts[BASEMAP_IDS.ofmRoad] ?? 0).toBeGreaterThan(100);
   expect(counts[BASEMAP_IDS.ofmBuilding] ?? 0).toBeGreaterThan(0);
@@ -220,6 +232,7 @@ async function plazaView(page: Page, problems: string[]): Promise<void> {
   expect(places).toContain('Country Club Plaza');
   // Every label face loaded before the first name was drawn.
   const faces = await labelFaces(page);
+  expect(faces.length).toBeGreaterThan(0);
   expect(faces.every((status) => status === 'loaded')).toBe(true);
   expect(problems).toEqual([]);
 }
@@ -246,12 +259,89 @@ test('a street tile the network fails at first leaves no hole in the Plaza view'
   expect(Math.max(...tries.values())).toBeGreaterThan(TILE_TRIES);
 });
 
+test('a frame drawn between two turns of the layers going on is not lost', async ({ page }) => {
+  const problems = watch(page);
+  // The page puts the map's layers on a turn at a time (index.ts addPendingLayers). Here each
+  // layer takes a whole turn. With the roads on, something else changes the style, so the map
+  // asks for the street tiles before their names are on. The next turn waits until those tiles
+  // are drawn; from there a frame is drawn after each turn, as one is when another tile comes.
+  // A frame that throws is a page error.
+  await page.addInitScript((road) => {
+    /**
+     * The layers of names that went on with nothing else new in the style and with a tile of
+     * theirs already in, and that a whole frame was then drawn with.
+     */
+    const namesDrawn: string[] = [];
+    let map: MapLibreMap | undefined;
+    Object.defineProperty(window, 'snowlightMap', {
+      get: () => map,
+      set: (made: MapLibreMap) => {
+        map = made;
+        made.once('style.load', () => {
+          const { style } = made;
+          const add = style.addLayer.bind(style);
+          const timer = window.setTimeout.bind(window);
+          let inTurn = false;
+          let more = false;
+          window.setTimeout = ((run: () => void, ms?: number) => {
+            if (!inTurn) return timer(run, ms);
+            // The next turn, asked for by this one.
+            more = true;
+            const turn = (): void => {
+              if (made.areTilesLoaded() && !made._styleDirty) run();
+              else timer(turn, 10);
+            };
+            return timer(turn, 10);
+          }) as typeof window.setTimeout;
+          style.addLayer = (...given) => {
+            const [layer] = given;
+            const upToDate = !made._styleDirty;
+            const added = add(...given);
+            inTurn = true;
+            more = false;
+            // Longer than a turn may run, so the turn ends with this layer.
+            const over = performance.now() + 10;
+            while (performance.now() < over);
+            queueMicrotask(() => {
+              if (!inTurn) return;
+              inTurn = false;
+              if (layer.id === road) made._update(true);
+              const tiles =
+                'source' in layer && typeof layer.source === 'string'
+                  ? (style.tileManagers[layer.source]?.getRenderableIds() ?? [])
+                  : [];
+              if (!more) Object.assign(window, { layersOn: true });
+              made.redraw();
+              if (layer.type === 'symbol' && upToDate && tiles.length > 0) {
+                namesDrawn.push(layer.id);
+              }
+            });
+            return added;
+          };
+        });
+      },
+    });
+    Object.assign(window, { namesDrawn });
+  }, BASEMAP_IDS.ofmRoad);
+  await page.goto(`/?at=${PLAZA.join(',')}`);
+  await page.waitForFunction(() => (window as unknown as { layersOn?: true }).layersOn, null, {
+    timeout: 60_000,
+  });
+  await atRest(page, PLAZA[2]);
+  await plazaDrawn(page, problems);
+  const namesDrawn = await page.evaluate(
+    () => (window as unknown as { namesDrawn: string[] }).namesDrawn,
+  );
+  expect(namesDrawn).toContain(BASEMAP_IDS.ofmStreetLabel);
+  expect(namesDrawn).toContain(BASEMAP_IDS.ofmVillageLabel);
+});
+
 test('a view at a whole zoom level names its streets, and no highway by its number', async ({
   page,
 }) => {
   const problems = watch(page);
   // Downtown Kansas City at zoom 13, the zoom street names come in at.
-  await openView(page, 39.0997, -94.5786, 13);
+  await openView(page, [39.0997, -94.5786, 13]);
   const { names } = await drawn(page);
   // A Pixel 7 holds three to five side-street names here, one at its edge, so main roads count too.
   const sideStreets = names[BASEMAP_IDS.ofmStreetLabel]?.length ?? 0;
@@ -277,7 +367,7 @@ test('a view at a whole zoom level names its streets, and no highway by its numb
 test('at a downtown school the streets are named and the buildings drawn', async ({ page }) => {
   const problems = watch(page);
   // Crossroads - Central Street, a public charter school in downtown Kansas City, at street zoom.
-  await openView(page, 39.10209, -94.586664, 15.2);
+  await openView(page, [39.10209, -94.586664, 15.2]);
   const { counts, names } = await drawn(page);
   expect(counts[BASEMAP_IDS.ofmBuilding] ?? 0).toBeGreaterThan(5);
   const streets = [

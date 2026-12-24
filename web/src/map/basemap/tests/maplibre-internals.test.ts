@@ -2,10 +2,12 @@
 /**
  * The parts of MapLibre's insides the map leans on, none of them in its
  * public API: the healer drops a failed tile from its source's tile manager
- * and asks the map for a frame (heal.ts), and a flight holds a source's
- * tile requests while a glide moves (index.ts). An upgrade that renames or
- * drops any of them would silently stop failed tiles coming back, or leave a
- * source held, so this fails first. The tile managers are not exported: their
+ * and asks the map for a frame (heal.ts), a flight holds a source's tile
+ * requests while a glide moves, and the layers that go on a few at a time mark
+ * the style changed without asking for a frame (index.ts). An upgrade that
+ * renames or drops any of them would silently stop failed tiles coming back,
+ * leave a source held, or lose the frames drawn while the layers go on, so
+ * this fails first. The tile managers are not exported: their
  * methods are looked for in the page module the app ships (maplibre.ts).
  */
 import { readFileSync } from 'node:fs';
@@ -25,6 +27,15 @@ describe('MapLibre, inside', () => {
     expect(typeof Map.prototype._update).toBe('function');
     expect(Map.prototype._update.length).toBeLessThanOrEqual(1);
     expect(typeof Map.prototype.isSourceLoaded).toBe('function');
+  });
+
+  it('brings a style marked changed up to date in the next frame, whoever asks for it (Map#_styleDirty)', () => {
+    // The mark _update leaves, with the frame it asks for besides.
+    expect(
+      count(/this\._styleDirty\|\|=[\w$]+,this\._sourcesDirty=!0,this\.triggerRepaint\(\)/),
+    ).toBe(1);
+    // Every frame reads it, and brings the style up to date before it draws a layer.
+    expect(count(/if\(this\.style&&this\._styleDirty\)\{this\._styleDirty=!1;/)).toBe(1);
   });
 
   it("keeps each source's tile manager on the style, by source id (Style#tileManagers)", () => {

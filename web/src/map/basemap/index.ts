@@ -726,8 +726,9 @@ export async function createBasemap({
    * MapLibre's own addLayer checks the layer against the whole style, which
    * it writes out again for each one, and draws a frame for each; here the
    * layers go on as built (style.test.ts checks the full style), and the map
-   * takes them in with its next frame: the ones its view draws once they are
-   * all on, and the rest once they are.
+   * is asked for two frames: one once the layers its view draws are all on,
+   * and one once the rest are. A frame drawn in between for something else
+   * takes in the ones on so far.
    */
   function addPendingLayers(budgetMs = Infinity): boolean {
     const started = performance.now();
@@ -740,7 +741,12 @@ export async function createBasemap({
       pendingLayers.shift();
       if (nowLeft > 0) nowLeft -= 1;
       const viewLayersOn = nowLeft === 0 && pendingLayers.length === staged.later.length;
+      // A new layer has no layout to read until a frame brings the style up to date, which it
+      // does only for a style marked changed. With no mark, a frame drawn between two turns (a
+      // tile came, and asked for one) would throw at the first new layer of dots or names, and be
+      // lost. The mark alone asks for no frame.
       if (viewLayersOn || pendingLayers.length === 0) map._update(true);
+      else map._styleDirty = true;
       if (performance.now() - started >= budgetMs) break;
     }
     return pendingLayers.length > 0;
