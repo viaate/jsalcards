@@ -167,7 +167,8 @@ notifications, or moves them, without asking.
   push: a database that takes no writes sends nothing, so nobody gets the same
   push at every run. Nothing in one account's saved names or addresses stops the
   others' pushes: a push that breaks counts as failed, the line names the error's
-  type, and the run goes on. A push service has 5 seconds to answer; one that lets 3
+  type, and the run goes on. A push service has 5 seconds to take the connection and
+  15 to answer; one that lets 3
   browsers in a row wait for nothing is closed, so it holds back only its own
   browsers. What they missed, and what a browser that failed missed, is tried again
   in the same run: at the end, and every 30 seconds while a service is closed. One

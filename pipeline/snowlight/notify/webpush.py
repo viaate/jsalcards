@@ -39,9 +39,12 @@ SUBJECT: Final = "https://snowlightmap.com"
 JWT_HOURS: Final = 12
 MAX_PAYLOAD: Final = 3800
 """Under the 4096-byte record less the encryption's overhead, with room to spare."""
-TIMEOUT: Final = httpx.Timeout(5.0)
+TIMEOUT: Final = httpx.Timeout(15.0, connect=5.0)
+"""An answer given up on may be to a push that was taken, and the next try rings again, so it
+gets long; a push service that takes no connection took nothing."""
+TRY_AGAIN: Final = frozenset({408, 425, 429})
+"""The 4xx that say later, not never."""
 GONE: Final = frozenset({404, 410})
-TOO_MANY: Final = 429
 
 type Urgency = Literal["very-low", "low", "normal", "high"]
 
@@ -145,7 +148,7 @@ class Delivery(StrEnum):
     the next pass, and deleted once refused :data:`~snowlight.notify.store.STRIKES` times in
     a row over more than a day."""
     FAILED = "failed"
-    """No connection, 429 or a 5xx: try again at the next pass."""
+    """No connection, 408, 425, 429 or a 5xx: try again at the next pass."""
     NO_ANSWER = "no answer"
     """Nothing within :data:`TIMEOUT`: as :attr:`FAILED`; a push service that does it again and
     again is left out for the rest of the pass (:mod:`snowlight.notify.deliver`)."""
@@ -213,7 +216,7 @@ def answer(status: int) -> Delivery:
         return Delivery.GONE
     if 200 <= status < 300:  # noqa: PLR2004 - HTTP success
         return Delivery.SENT
-    if 400 <= status < 500 and status != TOO_MANY:  # noqa: PLR2004 - HTTP client errors
+    if 400 <= status < 500 and status not in TRY_AGAIN:  # noqa: PLR2004 - HTTP client errors
         return Delivery.REFUSED
     return Delivery.FAILED
 

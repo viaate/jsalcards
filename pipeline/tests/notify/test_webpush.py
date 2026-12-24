@@ -124,6 +124,8 @@ def _client(status: int | None, seen: list[httpx.Request]) -> httpx.Client:
         (200, Delivery.SENT),
         (404, Delivery.GONE),
         (410, Delivery.GONE),
+        (408, Delivery.FAILED),
+        (425, Delivery.FAILED),
         (429, Delivery.FAILED),
         (500, Delivery.FAILED),
         (413, Delivery.REFUSED),
@@ -152,6 +154,17 @@ def test_reads_the_push_service_answer(status: int | None, delivery: Delivery) -
         request.content, private_key=browser.private, auth_secret=browser.auth, version="aes128gcm"
     )
     assert clear == MESSAGE.payload
+
+
+def test_a_slow_answer_is_waited_for_and_a_dead_line_is_not() -> None:
+    """A push whose answer is given up on may have been taken: it is sent again and rings
+    again. One that never got a connection was not."""
+    _private, _public, vapid = vapid_rows()
+    browser = Browser.make("https://fcm.googleapis.com/fcm/send/abc")
+    seen: list[httpx.Request] = []
+    send(_client(201, seen), vapid, browser.endpoint, browser.p256dh, browser.auth_b64, MESSAGE, 1)
+    waits = seen[0].extensions["timeout"]
+    assert (waits["connect"], waits["read"]) == (5.0, 15.0)
 
 
 def test_never_posts_to_an_unknown_host_or_with_broken_keys() -> None:
