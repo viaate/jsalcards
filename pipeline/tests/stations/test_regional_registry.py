@@ -176,6 +176,62 @@ def test_region_and_media_id_queries_keep_lists_apart() -> None:
     assert archive.url_key(wt1) == "wt1.weatherthreat.com/wt_list/viewClosings.php?media_id=ntv"
 
 
+ROSS_FLOW = "https://sbgcg.com/TickCore/Ross-Flow"
+MOVED_2026_12_24 = {
+    "sinclair-wcyb": (
+        "https://wcyb.com/resources/ftptransfer/wcyb/closings/Schools.html",
+        "https://wcyb.com/resources/ftptransfer/wcyb/closings/cham-closings.json",
+    ),
+    "sinclair-wlos": (
+        "https://wlos.com/resources/ftptransfer/wlos/closings/schoolclosing.html",
+        "https://wlos.com/resources/ftptransfer/wlos/closings/cham-closings.json",
+    ),
+    "sinclair-wtov": (
+        "https://wtov9.com/resources/ftptransfer/wtov/closings/closings.html",
+        "https://wtov9.com/resources/ftptransfer/wtov/closings/cham-closings.json",
+    ),
+    "sinclair-wstm": (
+        "https://cnycentral.com/resources/ftptransfer/wstm/closings/closings.htm",
+        f"{ROSS_FLOW}/closings-output.php?station=WSTM&file=closings.html",
+    ),
+}
+"""Sinclair lists whose pages showed a new address on 2026-12-24: the old one and the new."""
+
+
+@pytest.mark.parametrize(("station_id", "urls"), MOVED_2026_12_24.items())
+def test_a_moved_sinclair_list_is_read_where_its_page_shows_it(
+    station_id: str, urls: tuple[str, str]
+) -> None:
+    old, new = urls
+    station = REGISTRY.stations[station_id]
+    assert station.status is StationStatus.ACTIVE
+    assert station.data_url == new
+    (former,) = station.former_urls
+    assert former.url == old
+    assert "framed it" in former.evidence
+    assert {old, new} <= set(station.archive_urls)
+    assert "Moved 2026-12-24 (piece SINCLAIR-MOVED): " in station.evidence
+    check = station.page_check
+    assert check is not None
+    assert (check.page, str(check.checked_at.date())) == (station.page_url, "2026-12-24")
+    assert new in check.loads
+    assert old not in check.loads
+    assert {str(robots.checked_at.date()) for robots in station.robots} == {"2026-12-24"}
+
+
+def test_krcg_has_both_its_lists() -> None:
+    kept, shown = (REGISTRY.stations[name] for name in ("sinclair-krcg", "sinclair-krcg-ross"))
+    assert kept.data_url == "https://krcgtv.com/resources/ftptransfer/krcg/closings/WebClose.htm"
+    assert shown.data_url == f"{ROSS_FLOW}/closings-output.php?station=KRCG&file=closings.html"
+    assert {kept.status, shown.status} == {StationStatus.ACTIVE}
+    assert (kept.call_sign, kept.dma, kept.counties) == (shown.call_sign, shown.dma, shown.counties)
+    # One script writes WSTM's and KRCG's lists: only the station its query names tells them apart.
+    index = archive.station_index(REGISTRY)
+    assert index[archive.url_key(shown.data_url)].id == "sinclair-krcg-ross"
+    wstm = REGISTRY.stations["sinclair-wstm"]
+    assert index[archive.url_key(wstm.data_url or "")].id == "sinclair-wstm"
+
+
 def test_list_files_are_archive_urls_and_the_poller_reads_the_file() -> None:
     for station in ACTIVE:
         for item in station.list_files:
@@ -185,3 +241,5 @@ def test_list_files_are_archive_urls_and_the_poller_reads_the_file() -> None:
     )
     # The Chameleon key the display page carries is never written into the registry.
     assert all("api_key" not in url for s in MINE for url in s.archive_urls)
+    text = (DEFAULT_REGISTRY_DIR / "sinclair.yaml").read_text(encoding="utf-8")
+    assert text.count("api_key=") == text.count("api_key=(key)")

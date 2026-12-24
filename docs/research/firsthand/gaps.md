@@ -95,6 +95,15 @@ written 2025-01-24), and a Gray site's GSync content API answers with a time sta
 not a write time; that is why the entries count the content API as no live list of its own, which they state
 without these reasons.
 
+On 2026-12-24 one more was retired (piece SINCLAIR-MOVED): WKEF's (Dayton, Ohio and Indiana, 12 counties). Its
+page, read once with the pipeline's own client at 19:30:59 UTC, still frames
+`https://dayton247now.com/resources/ftptransfer/wrgt/closings/closings.html`, and that file, read at 19:31:11 UTC
+(556 bytes, no rows), was last written 2026-07-21T13:15:27Z. The other Sinclair files are rewritten through the
+day, closings or not, and 16 districts of WKEF's counties were lit from the market's other two lists on
+2026-12-10, 2026-12-15 and 2026-12-16 while this one stood unwritten. The page names no other list, so there is
+no address to move to. `cox-whio` and `nexstar-wdtn` are registered with the same 12 counties, so no county loses
+its cover. It joins the queue.
+
 **The re-check of 2026-12-07** (piece RETIRED-RECHECK; it was due by 2026-12-01). Each page but WTVQ's was opened
 once in Chromium 141 with the project's User-Agent (06:55 to 06:57 UTC; robots.txt allowed each of those
 fourteen), each Gray export was asked once more with a HEAD (06:59 UTC), and the pipeline's own adapters read
@@ -153,18 +162,19 @@ lists, read or not, changes which counties a source covers; and none held a row 
 | 1 | `gray-kgns` | 2027-01-08 | dead by one closure event, a warning; the one event it missed (2025-01-21) came in January |
 | 2 | `abc-owned-kgo` | 2027-01-08 | dead by one closure event, a warning (2023-02-24, in February), and the update time it shares with KABC and KFSN |
 | 3 | `gray-kmvt` | 2026-12-11 | a snow market (Twin Falls) whose closure weather has come: the station's own story of school closures on 2026-12-04 came after its list's last write (2025-08-23); its site left Gray's platform and has no closings page yet |
-| 4 | `gray-kjct` | 2027-01-08 | a snow market (Grand Junction-Montrose; 20 events missed, the last in February); its site left Gray's platform and has no closings page yet |
-| 5 | `gray-wafb` | 2027-01-08 | 2 events missed, the last a winter storm warning in January (2025-01-21) |
-| 6 | `gray-wflx` | 2027-01-08 | 2 events missed, both tropical (2024-09-25, 2024-10-09); looked at with the rest for a site move |
-| 7 | `gray-wvue` | 2027-01-08 | 2 events missed, the last a winter storm warning in January (2025-01-21) |
-| 8 | `gray-wjhg` | 2027-01-08 | 3 events missed, the first and the last tropical (2024-09-25, 2026-10-08); looked at with the rest for a site move |
-| 9 | `gray-kplc` | 2027-01-08 | 5 events missed, the last blizzard and winter storm warnings in January (2025-01-21) |
-| 10 | `gray-wect` | 2027-01-08 | 5 events missed, the last a winter storm warning in January (2025-01-22) |
-| 11 | `gray-wcjb` | 2027-01-08 | 6 events missed, the last a winter storm warning in January (2025-01-22) |
-| 12 | `gray-wcsc` | 2027-01-08 | 6 events missed, the last a winter storm warning in January (2025-01-22) |
-| 13 | `abc-owned-kabc` | 2027-01-08 | 27 events missed, the last a winter storm warning in February (2026-02-16) |
-| 14 | `abc-owned-kfsn` | 2027-01-08 | 46 events missed, the first and the last winter storm warnings (2019-05-16, 2026-04-21) |
-| 15 | `scripps-wtvq` | 2027-01-08 | a temporary (302) redirect to a malformed LEX18 address; LEX18 covers its counties meanwhile |
+| 4 | `sinclair-wkef` | 2027-01-08 | a snow market (Dayton) whose closures its list missed three times this month (2026-12-10, 2026-12-15, 2026-12-16); its page still frames the file nobody writes |
+| 5 | `gray-kjct` | 2027-01-08 | a snow market (Grand Junction-Montrose; 20 events missed, the last in February); its site left Gray's platform and has no closings page yet |
+| 6 | `gray-wafb` | 2027-01-08 | 2 events missed, the last a winter storm warning in January (2025-01-21) |
+| 7 | `gray-wflx` | 2027-01-08 | 2 events missed, both tropical (2024-09-25, 2024-10-09); looked at with the rest for a site move |
+| 8 | `gray-wvue` | 2027-01-08 | 2 events missed, the last a winter storm warning in January (2025-01-21) |
+| 9 | `gray-wjhg` | 2027-01-08 | 3 events missed, the first and the last tropical (2024-09-25, 2026-10-08); looked at with the rest for a site move |
+| 10 | `gray-kplc` | 2027-01-08 | 5 events missed, the last blizzard and winter storm warnings in January (2025-01-21) |
+| 11 | `gray-wect` | 2027-01-08 | 5 events missed, the last a winter storm warning in January (2025-01-22) |
+| 12 | `gray-wcjb` | 2027-01-08 | 6 events missed, the last a winter storm warning in January (2025-01-22) |
+| 13 | `gray-wcsc` | 2027-01-08 | 6 events missed, the last a winter storm warning in January (2025-01-22) |
+| 14 | `abc-owned-kabc` | 2027-01-08 | 27 events missed, the last a winter storm warning in February (2026-02-16) |
+| 15 | `abc-owned-kfsn` | 2027-01-08 | 46 events missed, the first and the last winter storm warnings (2019-05-16, 2026-04-21) |
+| 16 | `scripps-wtvq` | 2027-01-08 | a temporary (302) redirect to a malformed LEX18 address; LEX18 covers its counties meanwhile |
 
 The "events missed" are those the closure-season record (`closure-days.json` of 2026-10-13) found after each
 list's last write, as each entry's retirement note gives them: their number, the first and the last; the
