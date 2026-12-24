@@ -21,6 +21,7 @@ import {
   sweep,
   tokenHash,
   type SavedSchool,
+  type Session,
   type UserRow,
 } from './auth';
 import { HttpError, clientIp, clientOf, json, networkOf, readBody, type Env } from './http';
@@ -386,6 +387,27 @@ export async function me(env: Env, request: Request, now: number): Promise<Respo
 }
 
 /**
+ * The current password (its email key), held to log in's limit so that an open
+ * session cannot be used to guess it. The count is the session's own: one kept
+ * per account would let the holder of a copied session use it up and so stop
+ * the owner from changing the password, which is what ends that session.
+ */
+async function checkPassword(
+  env: Env,
+  session: Session,
+  sent: unknown,
+  now: number,
+): Promise<void> {
+  const key = v.key(sent);
+  if (key === null) throw new HttpError(403, 'wrong_password');
+  const tries = await bucket('password', session.tokenHash);
+  const [count] = await hits(env, [hit(env, tries, LOGIN_WINDOW, now)]);
+  if (count! > LOGIN_LIMIT) throw new HttpError(429, 'too_many');
+  if (!(await keyMatches(session.user, key))) throw new HttpError(403, 'wrong_password');
+  await refund(env, [tries]);
+}
+
+/**
  * Name, email and password changes. A new email or password needs the current
  * key (the email key) and comes with fresh keys from the browser: the email key
  * with its client salt and the username key with its own (keyColumns). A
@@ -410,9 +432,7 @@ export async function updateMe(env: Env, request: Request, now: number): Promise
   const wantsKey = body.new_key !== undefined;
   if (wantsEmail || wantsKey) {
     if (user.role === 'admin') throw new HttpError(400, 'admin_managed');
-    const current = v.key(body.current_key);
-    if (current === null || !(await keyMatches(user, current)))
-      throw new HttpError(403, 'wrong_password');
+    await checkPassword(env, session, body.current_key, now);
     // A new email always comes with a new key (an email key is salted by the email).
     const email = wantsEmail ? v.email(body.email) : user.email;
     if (email === null || email === adminLogin(env)) throw new HttpError(400, 'bad_email');
@@ -506,11 +526,11 @@ export async function eraseAccount(env: Env, user: UserRow, now: number): Promis
 }
 
 export async function deleteMe(env: Env, request: Request, now: number): Promise<Response> {
-  const { user } = await requireSession(env, request, now);
+  const session = await requireSession(env, request, now);
+  const { user } = session;
   const body = await readBody(request);
   if (user.role === 'admin') throw new HttpError(400, 'admin_managed');
-  const key = v.key(body.key);
-  if (key === null || !(await keyMatches(user, key))) throw new HttpError(403, 'wrong_password');
+  await checkPassword(env, session, body.key, now);
   await eraseAccount(env, user, now);
   return json(200, { ok: true });
 }

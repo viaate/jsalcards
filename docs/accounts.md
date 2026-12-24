@@ -252,6 +252,9 @@ before the password is checked, so tries sent all at once cannot get past the
 limit. The live username check and the login salt lookup are limited per
 address too (120 and 30 per 15 minutes). For logins and these two lookups, all
 the IPv6 addresses that share their first four groups count as one address.
+Changing the password or email and deleting the account ask for the current
+password, with 10 wrong tries per 15 minutes in one sign-in (each has its own
+count, so someone else's sign-in cannot lock you out of changing it).
 An account can try to change its email 5 times a day, since the answer says
 whether the new email already has an account. Accounts are for people 13 and
 older; the sign up form asks.

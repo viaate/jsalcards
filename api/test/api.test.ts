@@ -410,6 +410,44 @@ describe('rate limits', () => {
     );
   });
 
+  it('stops wrong current passwords after 10 in one session, and only there', async () => {
+    const key = fakeKey('holder');
+    const { body } = await signup('holder@example.com', 'Holder', key);
+    const other = await api.call('POST', '/v1/login', {
+      body: { login: 'holder@example.com', key },
+      ip: ip(),
+    });
+    const change = (token: string, current_key: string) =>
+      api.call('PATCH', '/v1/me', { token, body: { current_key, new_key: key } });
+    const remove = (token: string, guess: string) =>
+      api.call('DELETE', '/v1/me', { token, body: { key: guess } });
+    // Changing the password and deleting the account share one count, from any address.
+    const tries = [];
+    for (let i = 0; i < 12; i++) {
+      const send = i % 2 === 0 ? change : remove;
+      tries.push((await send(body.token, fakeKey(`guess${i}`))).status);
+    }
+    assert.deepEqual(tries, [...Array<number>(10).fill(403), 429, 429]);
+    assert.equal((await change(body.token, key)).status, 429);
+    assert.equal((await remove(body.token, key)).status, 429);
+    // The owner's own session still changes the password, which ends the first one.
+    assert.equal((await change(other.body.token, key)).status, 200);
+    assert.equal((await api.call('GET', '/v1/me', { token: body.token })).status, 401);
+  });
+
+  it('does not count right current passwords', async () => {
+    const key = fakeKey('right-one');
+    const { body } = await signup('right.one@example.com', 'Right', key);
+    // A right password with a change that is then refused keeps the session as it is.
+    for (let i = 0; i < 12; i++) {
+      const r = await api.call('PATCH', '/v1/me', {
+        token: body.token,
+        body: { current_key: key, new_key: 'short' },
+      });
+      assert.equal(r.status, 400);
+    }
+  });
+
   it('answers 5 email changes a day for one account, taken or not, and still renames', async () => {
     const key = fakeKey('asker');
     await signup('asked@example.com');
