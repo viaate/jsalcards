@@ -641,7 +641,11 @@
     {:else if !flies}
       <Hero number={null} meaning={flightsCopy.flight.notThatDay} testid="flights-answer" />
     {:else if gone}
-      <Hero number={null} meaning={flightsCopy.flight.left} testid="flights-answer" />
+      <Hero
+        number={null}
+        meaning={day < 0 ? flightsCopy.flight.dayPassed : flightsCopy.flight.left}
+        testid="flights-answer"
+      />
     {:else if chance === null || chance.answer === 'none' || chance.cancel === null}
       <!-- No number for the day, but a live FAA program is now's all the same (LR-F9). -->
       <Hero
@@ -708,7 +712,7 @@
     <div class="fl-cards">
       {#each [{ airport: from, entry: fromLive }, { airport: to, entry: toLive }] as end (end.airport.code)}
         {@const faa = faaLines(end.entry, end.airport.tz)}
-        {@const dayNote = day > 0 ? faaDayNote(faa.read, 'flight') : null}
+        {@const dayNote = day !== 0 ? faaDayNote(faa.read, 'flight') : null}
         <div class="fl-card" data-testid="flights-end">
           <p class="fl-card-title fl-pair">
             <span>{end.airport.code}</span><span

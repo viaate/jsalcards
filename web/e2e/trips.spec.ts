@@ -6,6 +6,7 @@
  */
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
+import { flightsCopy } from '../src/copy-flights';
 import { connectedAs, tripsCopy } from '../src/copy-trips';
 import { ACCOUNTS_URL } from './accounts-server';
 import { TRIPS_NOW, TripsApi, serveTripFlights, type StubTrip } from './trips-stub';
@@ -193,6 +194,25 @@ test('a saved flight that has left today can still be removed', async ({ page })
   await expect(panel.getByTestId('flights-answer')).toContainText('has passed', {
     timeout: 60_000,
   });
+  await press(page, panel.getByTestId('trip-remove'));
+  await expect.poll(() => api.trips).toEqual([]);
+});
+
+test('a past trip says its day has passed, and that the FAA status is not about that day', async ({
+  page,
+}) => {
+  const api = new TripsApi();
+  api.trips = [saved({ day: '2026-01-02' })];
+  await open(page, api, '?mode=flights&page=trips');
+  const panel = page.locator('.mode-ui .detail');
+  await press(page, panel.getByRole('button', { name: tripsCopy.past }));
+  await press(page, panel.getByTestId('trips-past').getByRole('button').first());
+  const answer = panel.getByTestId('flights-answer');
+  await expect(answer).toHaveText(flightsCopy.flight.dayPassed);
+  await expect(answer).not.toContainText(/today|tomorrow/iu);
+  await expect(panel.getByTestId('flights-end')).toHaveCount(2);
+  for (const end of await panel.getByTestId('flights-end').all())
+    await expect(end).toContainText(flightsCopy.faa.notThatDay);
   await press(page, panel.getByTestId('trip-remove'));
   await expect.poll(() => api.trips).toEqual([]);
 });
