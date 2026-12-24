@@ -360,11 +360,11 @@ row that names its district may be: their 109 schools, written as the list write
 ## Second lists for snowy markets (2026-12-24)
 
 A market with one list goes dark when that list does (on 2026-12-24 KRCG's page was found to show another file than the
-one we read). Each list below is another station's of the same market, in a form an adapter already reads. For each,
-the station's own closings page was read first and is seen to load the file, or to hold the list itself; the list was
-then read once by `read_station` with the pipeline's own client. No school was closed that day: the lists stood empty,
-but for WCSH's nine churches. How a filled one reads is tested from its bytes to the map with made-up rows
-(`tests/live/test_second_lists.py`).
+one we read). Each list below is another station's of the same market, in a form an adapter already reads. For each, the
+station's own closings page was read first and is seen to load the file, or to hold the list itself; the list was then
+read once by `read_station` with the pipeline's own client. No school was closed that day: the lists stood empty, but
+for churches (nine on WCSH's, one on WBOC's). How a filled one reads is tested from its bytes to the map with made-up
+rows (`tests/live/test_second_lists.py`).
 
 | List | Market | Stands beside | Read (UTC) | Answer |
 |---|---|---|---|---|
@@ -372,6 +372,7 @@ but for WCSH's nine churches. How a filled one reads is tested from its bytes to
 | `tegna-wcsh`, widened | Bangor, ME (6 counties, beside Portland's 11) | `gray-wabi` | 2026-12-24 21:00:21 | 200, 137,287 bytes, `tegna-closings-module`, 9 rows |
 | `blox-wisc` | Madison, WI (11 counties) | `allen-wkow`, `gray-wmtv` | 2026-12-24 21:02:28 | 200, 88 bytes, `blox-sc-xml`, 0 rows |
 | `blox-wkbt` | La Crosse - Eau Claire, WI (13 counties) | `allen-wxow`, `allen-wqow`, `gray-weau`, `nexstar-wlax` | 2026-12-24 21:08:56 | 200, 83 bytes, `blox-sc-xml`, 0 rows |
+| `blox-wboc` | Salisbury, MD (4 counties, and 6 around them) | `blox-wrde` | 2026-12-24 21:12:11 | 200, 199,170 bytes, `blox-closings-cards`, 1 row |
 
 **Bangor.** WCSH's page is WLBZ's too, and says so ("in WCSH 6 Portland and WLBZ 2 Bangor"), but it was registered for
 Portland's counties only, so few of Bangor's names on it matched. The widened entry was held to the page archived
@@ -380,6 +381,12 @@ and none came to match another school or two at once. Of the 308 names of the 6 
 2024-25), written as NCES writes them, 302 find their own school now, against 6 before; the other 6 are names that more
 than one school has, and match none. Every name of Portland's counties finds what it found before.
 
+**Salisbury.** Coast TV's was the only list for Somerset, Wicomico and Worcester. WBOC's page is of the same make and
+owner: empty at 13:25 UTC, it held one closing at 21:12, a church's, in the form of Coast TV's cards. Its site's Local
+News menu names ten counties, more than the market's four, so the entry holds the ten (`basis: observed`). Matched on
+the names of their 256 schools and 30 districts (NCES 2024-25), none finds another's, nor does any name of the four
+counties next to them. The six more counties bring 127 schools and all 16 districts found by name; 5 school names of
+the market's four, shared with a school of the six, now match none.
 
 ## Critics' second round (s4, 2026-10-13 evening)
 

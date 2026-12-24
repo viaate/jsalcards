@@ -62,7 +62,7 @@ def test_station_counts() -> None:
     active = {p: sum(s.status is StationStatus.ACTIVE for s in by_platform[p]) for p in PLATFORMS}
     assert active == {
         "allen": 7,
-        "blox": 10,
+        "blox": 11,
         "cox": 6,
         "delaware": 1,
         "eventdelay": 1,
@@ -114,8 +114,13 @@ def test_active_stations_have_counties_and_robots_verdicts(station: object) -> N
     assert isinstance(station, Station)
     assert station.poll_url is not None
     assert station.counties is not None
-    assert station.counties.basis in {CountyBasis.DMA, CountyBasis.STATE, CountyBasis.DISTRICT}
-    if station.counties.basis is CountyBasis.DMA:
+    if station.id == "blox-wboc":
+        # The counties its site's own menu names, more than its market's.
+        assert station.counties.basis is CountyBasis.OBSERVED
+        assert station.dma is not None
+        assert station.dma in station.counties.source
+        assert "Local News menu" in station.counties.source
+    elif station.counties.basis is CountyBasis.DMA:
         assert station.dma is not None
         assert station.dma in station.counties.source
     elif station.counties.basis is CountyBasis.DISTRICT:
@@ -124,6 +129,7 @@ def test_active_stations_have_counties_and_robots_verdicts(station: object) -> N
         assert station.leaids
         assert "NCES CCD 2024-25 school directory" in station.counties.source
     else:
+        assert station.counties.basis is CountyBasis.STATE
         assert station.dma is None
         assert len(station.states) == 1
         assert len({fips[:2] for fips in station.counties.fips}) == 1
@@ -272,6 +278,32 @@ def test_a_second_list_covers_the_first_ones_counties(
     origin = page.split("/", 3)[2]
     terms = {item.url: item.read_at for item in REGISTRY.platforms["blox"].terms.evidence}
     assert str(terms[f"https://{origin}/site/terms.html"].date()) == "2026-12-24"
+
+
+def test_wbocs_page_covers_its_markets_counties_and_six_around_them() -> None:
+    station, coast = REGISTRY.stations["blox-wboc"], REGISTRY.stations["blox-wrde"]
+    assert (station.status, station.dma) == (StationStatus.ACTIVE, coast.dma)
+    assert station.states == ("DE", "MD", "VA")
+    assert station.counties is not None
+    assert coast.counties is not None
+    assert set(station.counties.fips) - set(coast.counties.fips) == {
+        "10001",
+        "24011",
+        "24019",
+        "24035",
+        "24041",
+        "51001",
+    }
+    assert set(coast.counties.fips) < set(station.counties.fips)
+    # The page holds the list itself.
+    page = "https://www.wboc.com/closings/"
+    assert (station.poll_url, station.data_url, station.archive_urls) == (page, None, (page,))
+    assert station.list_files == ()
+    assert f"Live read of {page} 2026-12-24T" in station.evidence
+    terms = {item.url: item.excerpt for item in REGISTRY.platforms["blox"].terms.evidence}
+    assert any(
+        "automated scripts" in text for text in terms["https://www.wboc.com/site/terms.html"]
+    )
 
 
 def test_list_files_are_archive_urls_and_the_poller_reads_the_file() -> None:

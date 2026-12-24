@@ -62,6 +62,23 @@ def closings_xml(rows: Rows) -> bytes:
     ).encode("latin-1")
 
 
+def closings_page(rows: Rows) -> bytes:
+    """A BLOX closings page: its closings block, one article card for each closing."""
+    cards = "".join(
+        f'<article id="card-summary-1-{number}" class="tnt-asset-type-article clearfix card '
+        'summary inherit tnt-section-closings"><div class="card-body"><div class="card-headline">'
+        f'<h3 class="tnt-headline "><a href="/closings/synthetic/article_{number}.html" '
+        f'class="tnt-asset-link">{name}</a></h3></div><div class="card-lead">'
+        f'<p class="tnt-summary">{status} </p></div></div></article>'
+        for number, (name, status) in enumerate(rows, start=1)
+    )
+    section = f'<section id="block-1" class="block">{cards}</section>' if rows else ""
+    return (
+        "<!DOCTYPE html><html><body><h1>Closings</h1>"
+        f'<div id="tncms-block-1" class="tncms-block closings">{section}</div></body></html>'
+    ).encode()
+
+
 @dataclass(frozen=True, slots=True)
 class Second:
     """One list: its registry id, the place it is for and how its generator writes rows."""
@@ -75,6 +92,7 @@ SECOND = (
     Second("blox-komu", Where("MO", "29", "29019", "America/Chicago"), newsticker_xml),
     Second("blox-wisc", Where("WI", "55", "55025", "America/Chicago"), closings_xml),
     Second("blox-wkbt", Where("WI", "55", "55063", "America/Chicago"), closings_xml),
+    Second("blox-wboc", Where("MD", "24", "24045", "America/New_York"), closings_page),
 )
 
 
