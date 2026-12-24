@@ -776,6 +776,49 @@ describe('the test step (stage 2)', () => {
   });
 });
 
+describe('the first day back after a storm on days off, from a state’s own school records', () => {
+  const back = (base: Json): Json => ({
+    state: 'forecast',
+    p_no_school: 0.42,
+    p_delay: 0,
+    reasons: [],
+    why: { base: { kind: 'days_off', points: 42, state: 'MO', storm: 'advisory', ...base } },
+  });
+
+  it('reads the state, and what was out over the days off', () => {
+    for (const storm of [
+      'advisory',
+      'winter_storm_warning',
+      'ice_storm_warning',
+      'blizzard_warning',
+    ]) {
+      expect(read(back({ storm })).why?.base).toEqual({
+        kind: 'days_off',
+        points: 42,
+        state: 'MO',
+        storm,
+        borrowed: false,
+        live: false,
+      });
+    }
+  });
+
+  it('reads no base of another state, a storm it does not count, or a number lent or read live', () => {
+    for (const base of [
+      { state: 'KS' },
+      { state: undefined },
+      { storm: undefined },
+      { storm: 'extreme_cold_warning' },
+      { storm: 'winter_weather_advisory' },
+      { borrowed: true },
+      { live: true },
+      { live: 'yes' },
+    ]) {
+      expect(read(back(base)).why).toBeNull();
+    }
+  });
+});
+
 describe('the day after a winter closing, from a state’s own school records', () => {
   const record = (base: Json, why: Json = {}): Json => ({
     state: 'forecast',
@@ -998,6 +1041,7 @@ describe('the day after a winter closing, from a state’s own school records', 
       for (const base of [
         { kind: 'day_after', points: 1 },
         { kind: 'state_record', points: 1, state: 'MO' },
+        { kind: 'days_off', points: 1, state: 'MO', storm: 'advisory' },
         { kind: 'pooled', points: 1, scope: 'state', of: 'private_schools' },
       ]) {
         const why = read(day(starts('2027-01-12T16:30:00Z'), { base, alert_out: true })).why;
@@ -1070,6 +1114,7 @@ describe('the day after a winter closing, from a state’s own school records', 
           calm,
           { kind: 'day_after', points: 1 },
           { kind: 'state_record', points: 1, state: 'MO' },
+          { kind: 'days_off', points: 1, state: 'MO', storm: 'advisory' },
           { kind: 'pooled', points: 1, scope: 'state', of: 'private_schools' },
         ]) {
           const why = read(day({ alert, at: EVENING }, { base })).why;

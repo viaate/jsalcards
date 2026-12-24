@@ -219,6 +219,9 @@ export type RecordWeather = 'advisory' | 'cold';
 /** The alerts whose days start no lower than a state record's advisory days (the class order). */
 export type FloorAlert = 'ice_storm_warning' | 'blizzard_warning';
 
+/** What was out over the days off before a first school day back (a `days_off` base). */
+export type DaysOffStorm = 'advisory' | 'winter_storm_warning' | FloorAlert;
+
 function recordName(state: RecordState): string {
   return RECORD_STATE_NAMES[checkKey(RECORD_STATE_NAMES, state, 'state')];
 }
@@ -317,6 +320,18 @@ export type BaseInput =
       readonly weather?: CountedWeather;
       readonly floor: 'day_after';
       readonly borrowed: boolean;
+      readonly live: false;
+    }
+  | {
+      /**
+       * Counted over this state's own school records: the first school day after days off that a
+       * winter storm was out over (`storm`), with no alert class of its own.
+       */
+      readonly kind: 'days_off';
+      readonly points: number;
+      readonly state: RecordState;
+      readonly storm: DaysOffStorm;
+      readonly borrowed: false;
       readonly live: false;
     }
   | {
@@ -987,6 +1002,8 @@ function baseReason(input: BaseInput, district: string): string {
         ? floorRecord(input.state, input.after === true, percent)
         : alertRecord(input.state, input.after === true, percent);
     }
+    case 'days_off':
+      return daysOffRecord(input.state, input.storm, percent);
     case 'pooled': {
       const pools = input.of === 'private_schools' ? PRIVATE_POOLS : POOLS;
       const who = pools[checkKey(pools, input.scope, 'pool')](district);
@@ -1007,6 +1024,15 @@ function afterRecord(state: RecordState, percent: number, borrowed: boolean): st
   const name = RECORD_STATE_NAMES[checkKey(RECORD_STATE_NAMES, state, 'state')];
   const said = `In ${name}, ${levelShare(percent)} districts had no school the next day.`;
   return borrowed ? `${said} ${row.ordLent(state)}` : said;
+}
+
+/**
+ * The first school day after days off that a winter storm was out over, from a state's own school
+ * records: "A winter storm warning was out over the days off. In Missouri, more than 2 in 5
+ * districts had no school the first day back." True to the whole percent (:func:`levelShare`).
+ */
+function daysOffRecord(state: RecordState, storm: DaysOffStorm, percent: number): string {
+  return `${stormOver(storm)} In ${recordName(state)}, ${levelShare(percent)} districts had no school the first day back.`;
 }
 
 /**
@@ -1729,6 +1755,12 @@ function alertSaid(alert: string, day: string | null, was: string | null): strin
     : `${named} was out for ${was}. It is over now.`;
 }
 
+/** What was out over the days off before a first school day back: "A winter advisory was out over
+ * the days off." */
+function stormOver(storm: DaysOffStorm): string {
+  return `${anAlert(alertOf(storm))} was out over the days off.`;
+}
+
 /** From this hour on the school's clock most schools are out: an alert that starts then is too late
  * for the day whenever they decide. */
 const SCHOOL_OUT_HOUR = 16;
@@ -1844,6 +1876,11 @@ const headline = {
     borrowed
       ? `School was closed or remote for winter weather the day before. In ${recordName(state)}, ${levelShare(p)} districts have no school the next day too. We use ${recordName(state)}’s number here.`
       : `School was closed or remote for winter weather the day before. In ${RECORD_STATE_NAMES[checkKey(RECORD_STATE_NAMES, state, 'state')]}, ${levelShare(p)} districts have no school the next day too.`,
+  /** The first school day after days off that a winter storm was out over, from a state's own
+   * school records (a ``days_off`` base): what was out, and how often that state's districts have
+   * no school on such a day ("more than 2 in 5" at 42%, true to the whole percent). */
+  daysOff: (state: RecordState, storm: DaysOffStorm, p: number) =>
+    `${stormOver(storm)} In ${recordName(state)}, ${levelShare(p)} districts have no school the first day back.`,
   /** An alert day from a state's own school records (a ``state_record`` base with an alert or
    * a weather): the alert, and how often that state's districts have no school on such days
    * ("more than 1 in 3" at 39%, true to the whole percent). */
@@ -2000,6 +2037,22 @@ const row = {
     }`,
   /** A state's record of the day after, lent to a district of another state. */
   ordLent: (state: RecordState) => `We use ${recordName(state)}’s list in other states too.`,
+  /** The first school day after days off that a winter storm was out over, from a state's own
+   * school records: where the chance comes from, and which days. The record counts the days after
+   * any of the three storm warnings as one. `late` and `watch`: as :func:`ordRecord`'s. */
+  ordDaysOff: (state: RecordState, storm: DaysOffStorm, late = false, watch = false) => {
+    const was =
+      storm === 'advisory'
+        ? withArticle(alertOf(storm))
+        : 'a winter storm, ice storm or blizzard warning';
+    return `This chance comes from ${recordName(state)}’s list of school days lost to weather. Those are first days back after ${was}. ${
+      late
+        ? 'They had no winter alert before school.'
+        : watch
+          ? 'They had no winter warning or advisory.'
+          : 'They had no winter alert.'
+    }`;
+  },
   /** An alert day from a state's own school records: where the chance comes from, and which
    * days ("Those are winter advisory days, right after a day with no school."). */
   ordRecordAlert: (state: RecordState, named: RecordAlert | RecordWeather, after: boolean) =>
@@ -2522,6 +2575,8 @@ const build = {
   /** The same, where a watch is out for the day. */
   startWatch: 'No warning or advisory for this day',
   startAfter: 'Right after a day with no school',
+  /** The first school day after days off that a winter storm was out over. */
+  startDaysOff: 'First day back after a storm',
   /** The rule's "Every {one} day starts here." where it reads at grade 6 or under; "Every winter
    * advisory day starts here." reads 10.4, so the advisory's says "Each day with a". */
   startLine: (k: StepClass) =>

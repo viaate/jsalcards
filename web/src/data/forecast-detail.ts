@@ -55,6 +55,14 @@ const FLOOR_ALERTS = ['ice_storm_warning', 'blizzard_warning'] as const;
 /** The alerts an alert class day names where it starts no lower than a state's record of the
  * day after (its `floor` of `day_after`): a class of one alert kind (else it names its weather). */
 const DAY_AFTER_ALERTS = ['winter_storm_warning', 'ice_storm_warning', 'blizzard_warning'] as const;
+/** What was out over the days off just before a first school day back (a `days_off` base's
+ * `storm`): the strongest of them, never an alert of the day itself. */
+const DAYS_OFF_STORMS = [
+  'advisory',
+  'winter_storm_warning',
+  'ice_storm_warning',
+  'blizzard_warning',
+] as const;
 const ALERTS: readonly AlertKind[] = [
   'winter_storm_warning',
   'winter_weather_advisory',
@@ -118,6 +126,9 @@ export type PoolOf = (typeof POOLED_OF)[number];
 
 /** A state whose own school records count the day after a winter closing. */
 export type RecordState = (typeof RECORD_STATES)[number];
+
+/** What was out over the days off before a first school day back. */
+export type DaysOffStorm = (typeof DAYS_OFF_STORMS)[number];
 
 /** A district's standing in a storm class: it gets more of its alerts than most, fewer, or not. */
 export type ClassStanding = (typeof STANDINGS)[number];
@@ -192,6 +203,21 @@ export type BaseDetail =
       readonly weather?: CountedWeather;
       readonly floor: 'day_after';
       readonly borrowed: boolean;
+      readonly live: false;
+    }
+  | {
+      /**
+       * The first school day after days off that a winter storm was out over, with no alert class
+       * of its own: the days counted are such days in this state's own school records. `storm` is
+       * what was out over the days off. Served only where the state's switch is on (pipeline
+       * `model.days_off`).
+       */
+      readonly kind: 'days_off';
+      readonly points: number;
+      readonly state: RecordState;
+      readonly storm: DaysOffStorm;
+      /** Never lent to another state, and never a count of days read live. */
+      readonly borrowed: false;
       readonly live: false;
     }
   | {
@@ -698,6 +724,12 @@ function baseOf(value: unknown): BaseDetail | null {
         borrowed: lent,
         live: false,
       };
+    }
+    case 'days_off': {
+      const state = RECORD_STATES.find((item) => item === base.state);
+      const storm = DAYS_OFF_STORMS.find((item) => item === base.storm);
+      if (state === undefined || storm === undefined || lent || live) return null;
+      return { kind: 'days_off', points, state, storm, borrowed: false, live: false };
     }
     case 'class': {
       // One name for the day, its alert or its weather, and a standing only a district has.

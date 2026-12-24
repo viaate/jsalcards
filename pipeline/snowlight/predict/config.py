@@ -117,6 +117,23 @@ class AlertLevels(_Settings):
         return {name: record for name, record in found.items() if record is not None}
 
 
+class DaysOffRecord(_Settings):
+    """A state's own school record of the first school day after days off that a winter alert was
+    out over (``model.days_off``), behind a switch of its own (``serve``): of ``days`` such days
+    with no alert class themselves, ``closed`` had no school, after a winter advisory and after a
+    winter storm, ice storm or blizzard warning apart. ``predict state-test-levels`` counts both
+    from the committed record and the two histories whose SHA-256 are kept here (its groups
+    ``off_advisory`` and ``off_warning``)."""
+
+    serve: Literal["off", "on"]
+    advisory: RecordCount
+    warning: RecordCount
+    weather_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    """The class history's (``weather.parquet``)."""
+    weather_off_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    """The same for the days off (``weather-off.parquet``)."""
+
+
 class ModelSettings(_Settings):
     """The pooled rates (spec c.1)."""
 
@@ -147,9 +164,18 @@ class ModelSettings(_Settings):
     warning day never under the record's advisory level for the same day), and so does every
     other state."""
 
+    days_off: dict[str, DaysOffRecord] = Field(default_factory=dict)
+    """By state (``mo``): the record a district of that state takes, with its switch on, on a
+    school day with no alert class whose days off just before it had a winter advisory or warning
+    (:mod:`snowlight.predict.days_off`). No other state takes it, and no private school."""
+
     @model_validator(mode="after")
     def _check_day_after(self) -> "ModelSettings":
-        for name, block in (("day_after", self.day_after), ("alert_levels", self.alert_levels)):
+        for name, block in (
+            ("day_after", self.day_after),
+            ("alert_levels", self.alert_levels),
+            ("days_off", self.days_off),
+        ):
             unknown = sorted(set(block) - {"mo"})
             if unknown:
                 raise ValueError(

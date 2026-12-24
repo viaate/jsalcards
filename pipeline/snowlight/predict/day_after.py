@@ -120,6 +120,15 @@ def closed_day(day: date) -> date | None:
     return found
 
 
+def days_off_before(day: date) -> tuple[date, ...]:
+    """The days off between the school day before ``day`` and ``day`` (:func:`closed_day`); none
+    where the two are next to each other, or where no day before it is counted."""
+    school = closed_day(day)
+    if school is None:
+        return ()
+    return tuple(school + timedelta(days=n) for n in range(1, (day - school).days))
+
+
 @dataclass(frozen=True, slots=True)
 class Pair:
     """A no-school day under an alert class, and whether the next school day (no alert class)

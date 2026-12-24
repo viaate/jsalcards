@@ -69,6 +69,7 @@
           "alert": "#/$defs/AlertBase",
           "class": "#/$defs/ClassBase",
           "day_after": "#/$defs/DayAfterBase",
+          "days_off": "#/$defs/DaysOffBase",
           "pooled": "#/$defs/PooledBase",
           "similar_days": "#/$defs/SimilarDaysBase",
           "state_record": "#/$defs/StateRecordBase"
@@ -93,6 +94,9 @@
         },
         {
           "$ref": "#/$defs/StateRecordBase"
+        },
+        {
+          "$ref": "#/$defs/DaysOffBase"
         }
       ]
     },
@@ -272,6 +276,44 @@
       ],
       "title": "DayWatch",
       "type": "object"
+    },
+    "DaysOffBase": {
+      "additionalProperties": false,
+      "description": "A district's first school day after days off that a winter storm was out over, with no\nalert class of its own, whose chance starts from ``state``'s own school records: districts\nstayed closed or went remote on about ``points`` in 100 of such days\n(``config/predict.yaml`` ``model.days_off``, off until its switch is on). ``storm`` names what\nwas out over the days off, never an alert of the day itself: the day has none.\nA kind of its own, so a reader that does not know it shows the chance with no words for\nit.",
+      "properties": {
+        "kind": {
+          "const": "days_off",
+          "type": "string"
+        },
+        "points": {
+          "$ref": "#/$defs/Percent"
+        },
+        "state": {
+          "$ref": "#/$defs/RecordState",
+          "description": "The state whose own school records the days are (MO: Missouri's)."
+        },
+        "storm": {
+          "$ref": "#/$defs/DaysOffStorm",
+          "description": "The strongest winter alert out over the days off just before the day: an advisory, or a winter storm, ice storm or blizzard warning."
+        }
+      },
+      "required": [
+        "kind",
+        "points",
+        "state",
+        "storm"
+      ],
+      "title": "DaysOffBase",
+      "type": "object"
+    },
+    "DaysOffStorm": {
+      "enum": [
+        "advisory",
+        "winter_storm_warning",
+        "ice_storm_warning",
+        "blizzard_warning"
+      ],
+      "type": "string"
     },
     "DirectoryStamp": {
       "additionalProperties": false,

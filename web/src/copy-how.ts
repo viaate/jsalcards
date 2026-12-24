@@ -32,6 +32,18 @@ const section = (heading: string, paragraphs: readonly string[]) => ({
   blocks: paragraphs.map((p) => ({ p })),
 });
 
+/**
+ * Whether the forecast uses a storm over the days off, from its own switch (a build says it as
+ * __DAYS_OFF__, tools/days-off-switch.ts). A test, which has no build, reads the page without it.
+ */
+declare const __DAYS_OFF__: boolean | undefined;
+const DAYS_OFF_ON: boolean = typeof __DAYS_OFF__ === 'boolean' && __DAYS_OFF__;
+
+/** The page's one line on a storm over the days off, there only while the forecast uses the rule. */
+export const daysOffCopy = /* @__PURE__ */ deepFreeze({
+  line: 'In Missouri, a storm over the days off counts too. The state’s list tells us how often districts have no school the first day back. When a winter advisory was out over the days off, that day starts at this number. A winter storm, ice storm or blizzard warning has its own, higher number. We use it only after 4 days off or fewer, when the first day back has no alert. If school was off for a storm on the last school day before them, the next day rule above stands.',
+});
+
 export const howCopy: LegalDocument = /* @__PURE__ */ deepFreeze({
   title: 'How Snowlight guesses',
   blocks: [
@@ -108,6 +120,7 @@ export const howCopy: LegalDocument = /* @__PURE__ */ deepFreeze({
       'The National Weather Service forecast can raise the chance. It takes half an inch of snow or more, or any ice. Snow counts in steps that start at half an inch, 2, 4, 6 and 9 inches. Each bigger step raises it more. With a tenth of an inch of ice or more, we count the ice in place of the snow. More ice raises it more. Before the test step, a forecast raise never goes above a winter advisory day’s chance with the same forecast. That chance is as it would be without a state’s own list. It also uses the starts from before we raised them this winter.',
       'On these days, we count a past closing only when the list says it was for snow, ice or cold. Few lists say why, so the chance stays low.',
       'The next day after school was off for a storm is different. Missouri sent us its list of school days lost to weather in five past school years. From that list, we know how often schools stayed closed the next day. It starts lower than a day with a winter advisory there. We use that number in every state. We use it when school was off under a winter alert. If the next day has no alert, it starts at that number. If it has an alert, it starts no lower.',
+      ...(DAYS_OFF_ON ? [daysOffCopy.line] : []),
       'We use the district’s own past days when it has enough of them. If not, we use districts near it. Next come its county, its state, its part of the country and the whole country.',
     ]),
     section('What we do not count', [

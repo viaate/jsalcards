@@ -26,6 +26,7 @@ import { pageComments } from './tools/page-comments.ts';
 import { waitlist, waitlistPost, waitlistSettings } from './tools/waitlist.ts';
 import { legalPages } from './tools/legal-pages.ts';
 import { flightsSwitch } from './tools/flights-switch.ts';
+import { daysOffServed } from './tools/days-off-switch.ts';
 import { schoolPages } from './tools/school-pages.ts';
 
 const isVitest = process.env.VITEST !== undefined;
@@ -76,6 +77,9 @@ export default defineConfig(({ mode }) => {
           __FLIGHTS__: JSON.stringify(
             flightsSwitch(loadEnv(mode, import.meta.dirname, 'VITE_FLIGHTS')) === 'on',
           ),
+          // Whether the forecast uses a storm over the days off, for the page How Snowlight guesses
+          // (tools/days-off-switch.ts; src/copy-how.ts).
+          __DAYS_OFF__: JSON.stringify(daysOffServed()),
         },
     // One static page and no client-side routes: unknown paths 404, as on GitHub Pages.
     appType: 'mpa',

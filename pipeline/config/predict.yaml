@@ -104,6 +104,22 @@ model:
         first: {closed: 439, days: 567}
         later: {closed: 191, days: 198}
       weather_sha256: 7550449a8e8a78a984c3c2edc4f502ce3b1aa2bb42461df991ba504441075c11
+  # A storm over the days off, in Missouri (docs/predict.md, "A storm over the days off"). With
+  # serve "on", a Missouri district's first school day back, with no alert class of its own, starts
+  # at the record's share, closed of days, when the days off just before it (at most 4 days back)
+  # had a winter advisory (advisory) or a winter storm, ice storm or blizzard warning (warning),
+  # unless it had no school the school day before: then the day after's own rule stands. Off: every
+  # chance is what it was. It rests on few storms (22 dates and 7) and Missouri's rows were seen
+  # before the rule was written, so turning it on is the lead's ruling, not a passed test. Not typed
+  # in: `uv run snowlight predict state-test-levels --check` counts them (data/predict/state-test.json,
+  # off_advisory and off_warning), and a test holds the two alike.
+  days_off:
+    mo:
+      serve: "off"            # off | on. Keep the quotes: a bare off is YAML's false and is refused
+      advisory: {closed: 699, days: 3346}
+      warning: {closed: 253, days: 596}
+      weather_sha256: 43dd6732a73c7649a44c98622913e127564e7de8260cc9986463f6a317fb77d0
+      weather_off_sha256: 7428c95563f93fb9ee5c98e1779f4509bd3eac0cfdc7a79249dbf027e7218b04
 
 # The backtest (spec c.3).
 backtest:

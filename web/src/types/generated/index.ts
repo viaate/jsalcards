@@ -1592,7 +1592,13 @@ export type AlertKind =
 
 /** Where the chance starts, before any reason. */
 export type Base =
-  AlertBase | DayAfterBase | SimilarDaysBase | PooledBase | ClassBase | StateRecordBase;
+  | AlertBase
+  | DayAfterBase
+  | SimilarDaysBase
+  | PooledBase
+  | ClassBase
+  | StateRecordBase
+  | DaysOffBase;
 
 /**
  * A chance of no school, from 0.01 to 0.99 in hundredths: never a certainty, so how it adds up
@@ -1683,6 +1689,30 @@ export interface DayWatch {
   /** When it starts: before 9:00 on the day, in the unit's time zone. */
   readonly at: UtcInstant;
 }
+
+/**
+ * A district's first school day after days off that a winter storm was out over, with no
+ * alert class of its own, whose chance starts from ``state``'s own school records: districts
+ * stayed closed or went remote on about ``points`` in 100 of such days
+ * (``config/predict.yaml`` ``model.days_off``, off until its switch is on). ``storm`` names what
+ * was out over the days off, never an alert of the day itself: the day has none.
+ * A kind of its own, so a reader that does not know it shows the chance with no words for
+ * it.
+ */
+export interface DaysOffBase {
+  readonly kind: 'days_off';
+  readonly points: Percent;
+  /** The state whose own school records the days are (MO: Missouri's). */
+  readonly state: RecordState;
+  /**
+   * The strongest winter alert out over the days off just before the day: an advisory, or a winter
+   * storm, ice storm or blizzard warning.
+   */
+  readonly storm: DaysOffStorm;
+}
+
+export type DaysOffStorm =
+  'advisory' | 'winter_storm_warning' | 'ice_storm_warning' | 'blizzard_warning';
 
 /** One district's outlook for each day in the file's days. */
 export interface DistrictForecast {

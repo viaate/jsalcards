@@ -12,7 +12,7 @@ import pytest
 from predict import world
 from predict.test_publish import MemoryHost, feed, make_pass
 from predict.test_serve import model
-from snowlight.predict import cli, days_off, learn
+from snowlight.predict import cli, day_after, days_off, learn
 from snowlight.predict.publish import State
 from snowlight.predict.serve import closed_before, forecast_file
 from snowlight.predict.situations import WeatherClass, Window
@@ -83,12 +83,18 @@ def test_a_day_off_is_a_weekend_or_a_day_the_record_has_off() -> None:
 
 
 def test_the_days_off_before_a_school_day_are_at_most_a_weekend_and_one_day() -> None:
-    assert days_off.before(MONDAY) == (SATURDAY, SUNDAY)
-    assert days_off.before(date(2027, 1, 12)) == ()  # a Tuesday right after a school day
-    assert days_off.before(date(2027, 1, 19)) == (date(2027, 1, 16), date(2027, 1, 17), KING)
-    assert days_off.before(KING) == ()  # a day off itself
-    assert days_off.before(date(2027, 1, 4)) == ()  # the first day back from the winter break
-    assert days_off.before(date(2026, 11, 30)) == ()  # and from Thanksgiving week
+    assert day_after.days_off_before(MONDAY) == (SATURDAY, SUNDAY)
+    assert day_after.days_off_before(date(2027, 1, 12)) == ()  # a Tuesday right after a school day
+    assert day_after.days_off_before(date(2027, 1, 19)) == (
+        date(2027, 1, 16),
+        date(2027, 1, 17),
+        KING,
+    )
+    assert day_after.days_off_before(KING) == ()  # a day off itself
+    assert (
+        day_after.days_off_before(date(2027, 1, 4)) == ()
+    )  # the first day back from the winter break
+    assert day_after.days_off_before(date(2026, 11, 30)) == ()  # and from Thanksgiving week
 
 
 def test_the_days_off_are_taken_as_a_school_day_s_class_is_and_apart_from_the_snapshots() -> None:

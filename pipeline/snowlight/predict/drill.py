@@ -19,6 +19,9 @@ of them upgraded to a winter storm warning at 8 PM Eastern, and nine passes thro
 each pass's compute time, its file's sizes against the budget, and whether the file is whole;
 then the frozen day's size.
 
+**A storm over days off** (``--day``): a storm on the days off just before a school day and none
+after, run on its own (:mod:`snowlight.predict.drill_days_off`).
+
 **The real-sized frozen day** (``--frozen-day``, predict-next FORECAST-ERROR G-SIZE r4). The
 non-repeating every-district day (:func:`frozen_day_world`) through the real recorder, each
 frozen kind's xz against its budget (:func:`budget_xz`): exit 4 when one is over.
@@ -264,10 +267,10 @@ def _hm(hour: int, minute: int = 0) -> dtime:
 
 
 def inches_of(story: Story, k: int) -> float:
-    """The snow at every school of pick ``k`` of ``story``."""
+    """The snow at every school of pick ``k`` of ``story`` (none where :data:`SNOW` names none)."""
     if story.key == "watch":
         return 3.0 if k % 2 == 0 else 20.0
-    return SNOW[story.key]
+    return SNOW.get(story.key, 0.0)
 
 
 # --- The world --------------------------------------------------------------------------------
@@ -346,8 +349,16 @@ class World:
         return [i for i, story in enumerate(self.stories) if story.key == key]
 
 
-def build_world(committed: ModelArtifact, exposure: Exposure) -> World:
-    """The story's world (What 3): the picks on made-up points, one zone a story."""
+def build_world(
+    committed: ModelArtifact,
+    exposure: Exposure,
+    stories_of: Sequence[Story] | None = None,
+    chosen_of: Mapping[str, tuple[str, ...]] | None = None,
+    script: "Callable[[Mapping[str, str], Mapping[str, str]], tuple[Product, ...]] | None" = None,
+) -> World:
+    """The story's world (What 3): the picks on made-up points, one zone a story. The nine
+    stories, their picks (:func:`pick`) and their products, or another story's own
+    (:mod:`snowlight.predict.drill_days_off`)."""
     leaids: list[str] = []
     stories: list[Story] = []
     picks: list[int] = []
@@ -357,8 +368,8 @@ def build_world(committed: ModelArtifact, exposure: Exposure) -> World:
     areas: dict[str, shapely.Geometry] = {}
     zone_of: dict[str, str] = {}
     tz_of: dict[str, str] = {}
-    for s, story in enumerate(STORIES):
-        chosen = pick(committed, exposure, story)
+    for s, story in enumerate(STORIES if stories_of is None else stories_of):
+        chosen = pick(committed, exposure, story) if chosen_of is None else chosen_of[story.key]
         x0 = -120.0 + 5.0 * s
         code = f"{story.state}Z9{s:02d}"
         areas[code] = shapely.box(x0 - 1, 30.0, x0 + 1.5, 45.0)
@@ -398,7 +409,7 @@ def build_world(committed: ModelArtifact, exposure: Exposure) -> World:
         areas=areas,
         zone_of=zone_of,
         tz_of=tz_of,
-        products=story_products(zone_of, tz_of),
+        products=(script or story_products)(zone_of, tz_of),
     )
 
 
@@ -1116,6 +1127,7 @@ BASE_LETTERS: Final = {
     "day_after": "D",
     "similar_days": "S",
     "state_record": "R",
+    "days_off": "O",
 }
 NO_NUMBER: Final = "--"
 NOT_IN_FILE: Final = "n/a"
@@ -2754,8 +2766,16 @@ def register(actions: "argparse._SubParsersAction[argparse.ArgumentParser]") -> 
             "The storm drill: one scripted storm through the real loop and pass on a faked "
             "clock, publishing to a host in memory; --size adds the storm-size night; "
             "--frozen-day builds the real-sized frozen day and judges each kind's budget (alone, "
-            "without the story)."
+            "without the story); --day runs another storm alone, over the days off just before a "
+            "school day, with Missouri's record of them (model.days_off) off and on."
         ),
+    )
+    parser.add_argument(
+        "--day",
+        type=date.fromisoformat,
+        default=None,
+        metavar="YYYY-MM-DD",
+        help="alone: a storm over the days off just before this school day, none after",
     )
     parser.add_argument("--size", action="store_true", help="add the 37%% worst-case world")
     parser.add_argument(
@@ -2783,7 +2803,11 @@ def register(actions: "argparse._SubParsersAction[argparse.ArgumentParser]") -> 
 def run_drill(args: argparse.Namespace) -> int:
     """Run ``predict drill``: 0 when the story ran and every frozen kind fits, 3 when the gate's
     world failed (with ``--size``), 4 when a frozen day is over its kind's budget (with
-    ``--frozen-day``; also when the gate's world failed too, both said), 1 on an error."""
+    ``--frozen-day``; also when the gate's world failed too, both said), 1 on an error. With
+    ``--day``: 0, or 3 when a pass went dark."""
+    if args.day is not None and (args.size or args.frozen_day or args.json or args.against):
+        _out("predict drill: --day runs alone")
+        return 1
     if args.full and not args.size:
         _out("predict drill: --full needs --size")
         return 1
@@ -2794,7 +2818,7 @@ def run_drill(args: argparse.Namespace) -> int:
         _out("predict drill: --against needs the story (--frozen-day alone runs none)")
         return 1
     try:
-        return _run(args)
+        return _run(args) if args.day is None else run_days_off(args)
     except Exception as error:  # the command's own exit code for any failure
         _out(f"predict drill: error: {type(error).__name__}: {error}")
         return 1
@@ -2955,6 +2979,19 @@ def run_frozen_day(  # noqa: PLR0913 - the config, the model, the folders and th
     for line in frozen_day_lines(day):
         _out(line)
     return day, frozen_code(day.kinds)
+
+
+def run_days_off(args: argparse.Namespace) -> int:
+    """``--day``: the storm over the days off, alone (:mod:`snowlight.predict.drill_days_off`)."""
+    from snowlight.predict import artifact, drill_days_off, exposure  # noqa: PLC0415 - as _run
+
+    config = PredictConfig.load(args.config)
+    with tempfile.TemporaryDirectory(prefix="snowlight-drill-") as name:
+        labels = args.labels or Path(name)
+        story = drill_days_off.run(config, artifact.load(), exposure.load(), labels, args.day)
+    for line in [*(story.out if args.verbose else ()), *story.lines()]:
+        _out(line)
+    return SIZE_EXIT if story.dark else 0
 
 
 def _run(args: argparse.Namespace) -> int:

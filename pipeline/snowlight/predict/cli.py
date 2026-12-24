@@ -224,6 +224,7 @@ from snowlight.predict.serve import (
     Noted,
     ServeError,
     ServeModel,
+    StormsOff,
     TableError,
     TrialLast,
     TrialReads,
@@ -251,8 +252,8 @@ from snowlight.predict.standing import full_records_read as standing_full_record
 from snowlight.predict.standing import guard as standing_guard
 from snowlight.predict.standing import path_of as standing_path
 from snowlight.schemas.live import DayTimeline
-from snowlight.schemas.predictions import Forecast as ServedForecast
 from snowlight.schemas.predictions import (
+    DaysOffBase,
     PredictionsFile,
     StateRecordBase,
     Why,
@@ -261,6 +262,7 @@ from snowlight.schemas.predictions import (
     without_alert_over,
     without_watch,
 )
+from snowlight.schemas.predictions import Forecast as ServedForecast
 from snowlight.sources.nws.alerts import NwsAlert
 
 if TYPE_CHECKING:
@@ -2916,6 +2918,7 @@ def _pass_file(  # noqa: PLR0913, PLR0915, PLR0917 - the pass, its model, days a
     forecasts: Forecasts = NO_FORECASTS
     posted: Neighbors = UNREAD
     after = {day: closed_before(closed_on, day) for day in days}
+    storms_off = _storms_off(run, model)
     chances: Chances | None = None
     forecast_at: datetime | None = None
     noted: dict[tuple[int, date], Noted] = {}
@@ -2996,6 +2999,7 @@ def _pass_file(  # noqa: PLR0913, PLR0915, PLR0917 - the pass, its model, days a
                 trial_a=kept,
                 trial_reads=read_a,
                 closed_alerted=closed_alerted,
+                storms_off=storms_off,
                 alert_out=alert_now,
                 alert_over=over,
                 alert_from=late,
@@ -3931,8 +3935,9 @@ def _day_after_note(
     :func:`snowlight.predict.serve.closed_before`), how many of them by a closing that names a
     weather reason, for how many districts that day's class was known (0: no snapshot record holds
     the day, so only a closing that names a reason counts), and the district-days served from a
-    state's record of the day after, and of an alert class (and how many of those are later days).
-    No line where no unit had the days before off (no day timeline) and no day is served from a
+    state's record of the day after, and of an alert class (and how many of those are later days),
+    and, where there are any, from its record of a storm over the days off. No
+    line where no unit had the days before off (no day timeline) and no day is served from a
     record."""
     share = run.config.weather.covered_share
     morning = morning_minute(run.config.labels)
@@ -3971,14 +3976,37 @@ def _day_after_note(
         floored = sum(1 for base in bases if base.floor == "day_after")
         alert_days = len(bases) - record - floored
         later = sum(1 for base in bases if base.after)
-        said = said or len(bases) > 0
+        off = sum(
+            1
+            for entry in made.districts
+            if isinstance(item := entry.days[d], ServedForecast)
+            and isinstance(item.why.base, DaysOffBase)
+        )
+        said = said or len(bases) > 0 or off > 0
         parts.append(
             f"{day}: {counted}, {record:,} from a state's record; {alert_days:,} alert days from"
             f" a state's record ({later:,} after a day with no school); {floored:,} alert days at"
             " the day after's floor"
+            + (f"; {off:,} from a state's record of a storm over the days off" if off else "")
         )
     if said:
         _out("predict: day after: " + "; ".join(parts))
+
+
+def _storms_off(run: Pass, model: ServeModel) -> StormsOff | None:
+    """Each district's strongest winter class over the days off just before a school day, from the
+    days off the state holds (:func:`snowlight.predict.days_off.strongest_before`); ``None`` where
+    no state's record of them is switched on: nothing then reads the days off."""
+    if not model.days_off_record:
+        return None
+    return lambda day: days_off.strongest_before(
+        run.state.days_off,
+        day,
+        content=learn.content_key(model.directory),
+        zones=model.time_zone,
+        window=_window(run),
+        slack=timedelta(minutes=run.config.learn.snapshot_slack_minutes),
+    )
 
 
 def _days_off_note(run: Pass, model: ServeModel) -> None:

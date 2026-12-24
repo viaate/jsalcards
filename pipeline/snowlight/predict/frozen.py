@@ -63,9 +63,10 @@ from snowlight.predict.serve import (
     exposure_offsets,
 )
 from snowlight.predict.situations import SITUATIONS, Situation, WeatherClass, Window, counts
-from snowlight.predict.why import ALERT_KIND
+from snowlight.predict.why import ALERT_KIND, DAYS_OFF_STORM
 from snowlight.schemas.predictions import (
     ClassBase,
+    DaysOffBase,
     Forecast,
     PredictionsFile,
     StateRecordBase,
@@ -630,8 +631,8 @@ def _unrounded(  # noqa: PLR0913, PLR0917 - the model, the cell, what was served
 ) -> tuple[float | None, float | None]:
     """The chance of no school and of a delay before publishing rounded them, where the pass's
     model says (``None``: the file's lines come from elsewhere, so it is not known here). A day
-    served from a state's record (of the day after, or of an alert class) has the record's share
-    and late start."""
+    served from a state's record (of the day after, of an alert class, or of a storm over the days
+    off) has the record's share and late start."""
     base = item.why.base
     record: AfterRecord | AlertLevel | None = None
     floor = isinstance(base, StateRecordBase) and base.floor is not None
@@ -645,6 +646,9 @@ def _unrounded(  # noqa: PLR0913, PLR0917 - the model, the cell, what was served
             if (base.alert is None and base.weather is None) or base.floor == "day_after"
             else model.alert_record.get(i, {}).get((int(weather), base.after))
         )
+    elif isinstance(base, DaysOffBase):
+        by_storm = model.days_off_record.get(i, {})
+        record = next((r for w, r in by_storm.items() if DAYS_OFF_STORM[w] == base.storm), None)
     q_rate = (
         record.q_rate
         if record is not None and not floor

@@ -15,7 +15,8 @@ King Jr. Day is one here though the site gives it a chance. June to September ho
 closing is counted then.
 
 **The days off before a school day** are those between it and the school day before it, at most
-:data:`snowlight.predict.day_after.MAX_GAP_DAYS` days apart (:func:`before`). A longer break has
+:data:`snowlight.predict.day_after.MAX_GAP_DAYS` days apart
+(:func:`snowlight.predict.day_after.days_off_before`). A longer break has
 none: no record counts the first day back from one.
 
 A class that is not known stays not known: a state that was lost, one kept for another directory,
@@ -35,7 +36,6 @@ from snowlight.predict.situations import WeatherClass, Window
 
 KEEP_DAYS: Final = 10
 """How many days back a day off is kept."""
-_ONE_DAY: Final = timedelta(days=1)
 
 
 def is_day_off(day: date) -> bool:
@@ -43,16 +43,6 @@ def is_day_off(day: date) -> bool:
     if day.month in day_after.OUT_OF_SEASON:
         return False
     return day.weekday() >= 5 or day_after.day_off(day)  # noqa: PLR2004 - Saturday
-
-
-def before(day: date) -> tuple[date, ...]:
-    """The days off between the school day before ``day`` and ``day``; none where the two are
-    next to each other, or where the record counts no day before it
-    (:func:`snowlight.predict.day_after.closed_day`)."""
-    school = day_after.closed_day(day)
-    if school is None:
-        return ()
-    return tuple(school + _ONE_DAY * n for n in range(1, (day - school).days))
 
 
 def record_days_off(  # noqa: PLR0913 - the part kept, the pass's classes and when
@@ -110,8 +100,9 @@ def strongest_before(  # noqa: PLR0913 - the part, the day, the districts and th
     slack: timedelta,
 ) -> list[WeatherClass | None]:
     """Each deployed district's strongest class over the days off just before the school day
-    ``day`` (:func:`before`), or ``None``: no such days, or one of them not known."""
-    off = before(day)
+    ``day`` (:func:`snowlight.predict.day_after.days_off_before`), or ``None``: no such days, or
+    one of them not known."""
+    off = day_after.days_off_before(day)
     if not off:
         return [None] * len(zones)
     by_day = [

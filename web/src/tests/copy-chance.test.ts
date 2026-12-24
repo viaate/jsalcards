@@ -1,12 +1,14 @@
 // @vitest-environment node
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { bannedIn, measure, unnamedDenials, unscopedOrders } from '../app/tests/plain-reading';
 import { chanceCopy, chanceFormat, trialSaid } from '../copy-chance';
 import type { OutlookInput, ReasonInput, StepClass } from '../copy-chance';
-import { howCopy } from '../copy-how';
+import { PREDICT_CONFIG } from '../../tools/days-off-switch';
+import { daysOffCopy, howCopy } from '../copy-how';
 
 // The house style lives in scripts/check-copy.mjs, a plain Node module (see src/copy.test.ts).
 const checkCopy = path.resolve(
@@ -163,6 +165,26 @@ function forms(): string[] {
     ] as const) {
       out.push(headline.afterFloor('MO', alert, p, true), row.ordAfterFloor(alert));
       out.push(headline.afterFloor('MO', alert, p, true, 'Wednesday'));
+    }
+  }
+  // The first day back after days off a storm was out over, from Missouri's own record.
+  for (const p of [1, 21, 42, 57]) {
+    for (const storm of [
+      'advisory',
+      'winter_storm_warning',
+      'ice_storm_warning',
+      'blizzard_warning',
+    ] as const) {
+      out.push(
+        headline.daysOff('MO', storm, p),
+        `${row.ordDaysOff('MO', storm)} ${row.ordShare(p, false)}`,
+        `${row.ordDaysOff('MO', storm, true)} ${row.ordShare(p, false)}`,
+        `${row.ordDaysOff('MO', storm, false, true)} ${row.ordShare(p, false)}`,
+        chanceFormat.baseReason(
+          { kind: 'days_off', points: p, state: 'MO', storm, borrowed: false, live: false },
+          'Riverside',
+        ),
+      );
     }
   }
   // Missouri's alert days from its own record: every class it serves, first and later days.
@@ -1083,6 +1105,68 @@ describe('the plain why reads at grade 6', () => {
     expect(plain.shareStart(50)).toBe('Half');
     expect(plain.shareStart(62)).toBe('More than 3 in 5');
     expect(row.ordShare(25, true)).toBe('1 in 4 of them had no school.');
+  });
+});
+
+describe('a storm over the days off', () => {
+  // The counts the forecast starts at, from its own settings: the words are true to them.
+  const config = readFileSync(PREDICT_CONFIG, 'utf8');
+  const block = config.slice(config.indexOf('\n  days_off:\n'));
+  const share = (kind: string): number => {
+    const found = new RegExp(`\\n {6}${kind}: \\{closed: (\\d+), days: (\\d+)\\}`, 'u').exec(block);
+    return Math.round((100 * Number(found?.[1])) / Number(found?.[2]));
+  };
+
+  it('says what was out, never as out now, and how often Missouri had no school after it', () => {
+    expect([share('advisory'), share('warning')]).toEqual([21, 42]);
+    expect(headline.daysOff('MO', 'advisory', share('advisory'))).toBe(
+      'A winter advisory was out over the days off. In Missouri, more than 1 in 5 districts have no school the first day back.',
+    );
+    expect(headline.daysOff('MO', 'winter_storm_warning', share('warning'))).toBe(
+      'A winter storm warning was out over the days off. In Missouri, more than 2 in 5 districts have no school the first day back.',
+    );
+    expect(headline.daysOff('MO', 'ice_storm_warning', share('warning'))).toBe(
+      'An ice storm warning was out over the days off. In Missouri, more than 2 in 5 districts have no school the first day back.',
+    );
+  });
+
+  it('says whose days they are in the start row, any of the three storm warnings as one', () => {
+    expect(`${row.ordDaysOff('MO', 'advisory')} ${row.ordShare(21, false)}`).toBe(
+      'This chance comes from Missouri’s list of school days lost to weather. Those are first days back after a winter advisory. They had no winter alert. More than 1 in 5 of those days had no school.',
+    );
+    expect(row.ordDaysOff('MO', 'blizzard_warning')).toBe(
+      row.ordDaysOff('MO', 'ice_storm_warning'),
+    );
+    expect(row.ordDaysOff('MO', 'blizzard_warning')).toContain(
+      'first days back after a winter storm, ice storm or blizzard warning.',
+    );
+  });
+
+  it('is told of on the page How Snowlight guesses only while the forecast uses it', async () => {
+    // The tests read the page as it is with the switch off; a build says where the switch is.
+    expect(JSON.stringify(howCopy)).not.toContain('over the days off');
+    vi.stubGlobal('__DAYS_OFF__', true);
+    vi.resetModules();
+    const { howCopy: told } = await import('../copy-how');
+    vi.unstubAllGlobals();
+    const quiet = (page: typeof howCopy): readonly string[] =>
+      page.sections
+        .filter((section) => section.heading === 'Days with no storm alert')
+        .flatMap((section) => section.blocks)
+        .flatMap((block) => ('p' in block ? [block.p] : []));
+    const plain = quiet(howCopy);
+    const after =
+      plain.findIndex((text) => text.startsWith('The next day after school was off')) + 1;
+    expect(quiet(told)).toEqual([
+      ...plain.slice(0, after),
+      daysOffCopy.line,
+      ...plain.slice(after),
+    ]);
+    const { grade, longest } = measure(daysOffCopy.line, []);
+    expect([grade === null || grade <= 8.5, longest <= 20]).toEqual([true, true]);
+    expect(problems(daysOffCopy.line, 'src/copy-how.ts')).toEqual([]);
+    expect(unnamedDenials(daysOffCopy.line)).toEqual([]);
+    expect(unscopedOrders(daysOffCopy.line)).toEqual([]);
   });
 });
 

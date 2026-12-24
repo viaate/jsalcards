@@ -632,6 +632,35 @@ _RECORD_WEATHERS: Final = frozenset({"advisory", "cold"})
 after's floor names the day's own weather, any of :data:`CountedWeather`."""
 
 
+type DaysOffStorm = Literal[
+    "advisory", "winter_storm_warning", "ice_storm_warning", "blizzard_warning"
+]
+"""What was out over the days off (:class:`DaysOffBase` ``storm``): the strongest winter class of
+the days, a winter advisory or one of the storm warnings."""
+
+
+class DaysOffBase(CompactModel):
+    """A district's first school day after days off that a winter storm was out over, with no
+    alert class of its own, whose chance starts from ``state``'s own school records: districts
+    stayed closed or went remote on about ``points`` in 100 of such days
+    (``config/predict.yaml`` ``model.days_off``, off until its switch is on). ``storm`` names what
+    was out over the days off, never an alert of the day itself: the day has none.
+    A kind of its own, so a reader that does not know it shows the chance with no words for
+    it."""
+
+    kind: Literal["days_off"]
+    points: Percent
+    state: RecordState = Field(
+        description="The state whose own school records the days are (MO: Missouri's)."
+    )
+    storm: DaysOffStorm = Field(
+        description=(
+            "The strongest winter alert out over the days off just before the day: an advisory,"
+            " or a winter storm, ice storm or blizzard warning."
+        )
+    )
+
+
 class ClassBase(CompactModel):
     """A storm-class day (advisory-sane L3): districts like this one close or go remote on
     about ``points`` in 100 of the class's days, our level for the class (from priors corrected
@@ -699,7 +728,13 @@ class ClassBase(CompactModel):
 
 
 type Base = Annotated[
-    AlertBase | DayAfterBase | SimilarDaysBase | PooledBase | ClassBase | StateRecordBase,
+    AlertBase
+    | DayAfterBase
+    | SimilarDaysBase
+    | PooledBase
+    | ClassBase
+    | StateRecordBase
+    | DaysOffBase,
     Field(discriminator="kind", description="Where the chance starts, before any reason."),
 ]
 

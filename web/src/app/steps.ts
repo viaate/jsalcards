@@ -1142,12 +1142,16 @@ function ordinaryView(input: StepsInput): PlainWhyView | null {
   const calm = (): string | null =>
     late ?? watched(snowy) ?? (out ? headline.calmOut(snowy) : headline.calm(p, snowy));
   // A pool's or a state's record is not the district's own days: they did not make the chance.
+  // A first day back after a storm on days off names that storm, so its ending never says that the
+  // chance has nothing to do with storm warning days.
   const ending: 'storm' | 'ordinary' | 'alert' =
-    named === null
-      ? 'ordinary'
-      : base.kind === 'pooled' || base.kind === 'state_record'
-        ? 'storm'
-        : 'alert';
+    base.kind === 'days_off'
+      ? 'storm'
+      : named === null
+        ? 'ordinary'
+        : base.kind === 'pooled' || base.kind === 'state_record'
+          ? 'storm'
+          : 'alert';
   // The start's title names the alert or the calm day, so its line does not say it again.
   switch (base.kind) {
     case 'alert':
@@ -1214,19 +1218,26 @@ function ordinaryView(input: StepsInput): PlainWhyView | null {
           : headline.alertRecord(base.state, day, after, p, was);
       break;
     }
+    case 'days_off':
+      // The state's own school records too: first days back after days off a storm was out over.
+      text = `${row.ordDaysOff(base.state, base.storm, late !== null, watch !== undefined)} ${row.ordShare(p, false)}`;
+      reason = joined(headline.daysOff(base.state, base.storm, p), late ?? watched(snowy));
+      break;
   }
   const title =
     named !== null
       ? build.startTitle(named)
       : base.kind === 'day_after' || base.kind === 'state_record'
         ? build.startAfter
-        : late !== null
-          ? build.startLate
-          : watch !== undefined
-            ? build.startWatch
-            : out
-              ? build.startCalmOut
-              : build.startCalm;
+        : base.kind === 'days_off'
+          ? build.startDaysOff
+          : late !== null
+            ? build.startLate
+            : watch !== undefined
+              ? build.startWatch
+              : out
+                ? build.startCalmOut
+                : build.startCalm;
   const rows: WhyRowView[] = [
     { key: 'start', number: plain.startLabel(p), points: p, title, text, parts: null },
     ...why.reasons.map((line, k) => lineRow(input, line, k, d)),

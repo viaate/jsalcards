@@ -4479,7 +4479,7 @@ cause 6 below, or a write whose answer was lost after the commit), 1 an error.
 | `uv run snowlight predict read-labels` | Labels the live school mornings not yet labeled by the outcome-blind read rule into the private record `out/internal/predict/reads/` and publishes `predictions/read-audit.json` (counts only) when a day is added (see "The read labels"). Exit 0, or 1 on an error (nothing more is labeled). The workflow runs it right after `predict learn` (it continues on error, 2-minute limit); it labels nothing while a coverage file is absent. |
 | `uv run snowlight predict read-sources` | Builds `data/predict/read-sources.json.gz` (county FIPS to the lists proven for it, every list's populated archive captures, and the row counts of its closing-size days, one value a day) and `data/predict/audiences.json.gz` (each list's districts listed in the current or previous season as of `--as-of`, default today, no dates; it logs the pairs dropped) from `out/internal/stations/coverage.json`, a match of the whole archive and the archive's weather classes (`out/internal/predict/weather.parquet`; heavy lock). Codes and counts only. |
 | `uv run snowlight predict evidence` | Keeps every finished weather-class snapshot of the pass state, the district table of the directory predict learn read and the labels it published (`learn.json`, every version) for good in the evidence databases (docs/live.md, "The evidence"); it reads the table and labels learn left in `out/internal/predict/evidence/`, and the deployed directory only when learn left none (and the pass state keeps no table). Exit 0 when both kept them, 1 otherwise. Then it asks both databases which snapshots and tables they hold and notes it in the pass state (`evidence`). The workflow runs it after the passes and before the state's save, never before the first pass (it continues on error: 30 seconds of writes, 45 seconds for the push's requests, 15 for the question, a 2-minute limit). With `--check` it reads only the pass state: one line, and exit 1 with an `::error::` line when a finished snapshot or its district table has waited 2 days for a copy in both databases (the workflow's issue). |
-| `uv run snowlight predict drill [--size [--full]] [--json FILE] [--against FILE]` | The storm drill: one scripted storm through the real loop and pass on a faked clock, publishing to a host in its own memory (serves nothing, reads no secret, writes only its temporary folder and `--json`), and its table of what the panel would show at six moments, its ten risk-row verdicts and its run line. `--size` adds the storm-size night's 37% worst-case world (the CI gate), `--full` the calibration world and every share in both mixes; `--against FILE` lists every cell and verdict that moved (see "The storm drill"). Exit 0 when the story ran, whatever its verdicts say, 3 when a pass of the 37% worst-case world went dark or is not whole, 1 an error. |
+| `uv run snowlight predict drill [--size [--full]] [--json FILE] [--against FILE] [--day DATE]` | The storm drill: one scripted storm through the real loop and pass on a faked clock, publishing to a host in its own memory (serves nothing, reads no secret, writes only its temporary folder and `--json`), and its table of what the panel would show at six moments, its ten risk-row verdicts and its run line. `--size` adds the storm-size night's 37% worst-case world (the CI gate), `--full` the calibration world and every share in both mixes; `--against FILE` lists every cell and verdict that moved (see "The storm drill"). `--day DATE` runs alone: a storm over the days off before that school day, with `model.days_off` off and then on. Exit 0 when the story ran, whatever its verdicts say, 3 when a pass of the 37% worst-case world went dark or is not whole, 1 an error. |
 
 Environment: `PREDICT_PUBLISH` (`on` writes `v1/`, `shadow` writes `v1-shadow/`, `off`
 writes nothing and is the default; the workflow sets `on`), `LIVE_HOST_TOKEN` (the
@@ -5403,10 +5403,10 @@ the panel heads, the first of the district's today and the file's next day that 
 and not under way (from 7:30 AM, or once its buses ran where the file says when); the percent
 rounded as the panel rounds it (a half up); then `^41` (up from 41%), `v41` (down from) or `=41`
 (same as) when the panel would show its move line, then the base's letter (`C` class, `P`
-pooled, `A` alert, `D` day after, `S` similar days), `b` when the base is borrowed, `f` when a
-forecast line shows and `a` when the district closed for weather the day before (the drill's own
-reading of the day timeline the host held). `--` is no number (no file yet, or one over 90
-minutes old, as the panel shows nothing then); `n/a` is a day not in the file; `off` is a moment
+pooled, `A` alert, `D` day after, `S` similar days, `O` a storm over the days off), `b` when the
+base is borrowed, `f` when a forecast line shows and `a` when the district closed for weather the
+day before (the drill's own reading of the day timeline the host held). `--` is no number (no
+file yet, or one over 90 minutes old, as the panel shows nothing then); `n/a` is a day not in the file; `off` is a moment
 at which the panel heads another day (today no file says when buses run, so no cell is `off`).
 The drill's tests read each of these rules' numbers in the web source (`school-day.ts`,
 `chance.ts`, `forecast-detail.ts`, `copy-chance.ts`) and fail when one changes there. The
@@ -5470,6 +5470,12 @@ drill --json after.json --against before.json`, which prints every cell and verd
 list. A cell that moves outside the piece's own rows is explained there or is a blocking finding.
 The piece flips its own row in `test_drill.py`'s pinned rows in the same commit. A piece that
 adds bytes to the file also runs `--size --full` before and after.
+
+**A storm over the days off** (`--day DATE`, alone). A second, shorter story through the same loop: an
+advisory or a storm warning over the days off just before DATE, over by the evening before it, for two
+Missouri zones and a Kansas one, served with `model.days_off` off and then on. It prints the
+chance for DATE at 8 PM the evening before, 5 AM and 6:30 AM. DATE has to be a school day with a day off
+just before it.
 
 **The storm-size night** (`--size`). Every district of the committed model and every private
 school it holds, on a 6-mile lattice of made-up points; a winter weather advisory over a share of
@@ -7611,7 +7617,7 @@ was refused. No closing of either state was read. `tests/predict/test_after_stor
 made-up states: one question that passes, one that fails, one with too few rows, one with rows an
 alert left, each limit alone, a changed rule file, a broken file, and the second count by other code.
 
-### A storm over the days off (Dec 24, 2026: the pass keeps the days off; no chance moves)
+### A storm over the days off (Dec 24, 2026: the pass keeps them; a Missouri chance from them is built, switched off)
 
 A storm on a Saturday closes nobody, so nothing the pass kept told the Monday after from any other
 calm Monday. With a warning on every district of four states for Sunday Jan 3, 2027, over by evening,
@@ -7641,6 +7647,76 @@ record's situation, the log line). So on Monday Jan 4 the pass still counted the
 day before's. Now one function tells it everywhere (`serve.closed_before`, over `day_after.closed_day`):
 the weekday before that is not a day off, at most 4 days back, and none on a day most Missouri districts
 have off. The Tuesday after a holiday Monday so reads the Friday; it read the Monday.
+
+**Proved on whole files.** The real model over 1,708 districts and 1,842 private schools, half of them
+closed the day before, was asked for 65 school days from the code before and the code after: with no
+class, an advisory, a storm warning and a cold warning out, each with and without 6 inches of snow. Of
+the 520 files 478 are byte for byte the same. In the other 42, days with no alert next to a break or a
+holiday, no chance, no late start and no base number moves: the flags `borrowed` and `thin` do, where a
+base no longer says that the day followed a closing.
+
+#### A chance that starts from it, in Missouri (built Dec 24, 2026; switched off)
+
+**The rule.** A school day of a Missouri public district starts at Missouri's own share of such days,
+`off_advisory` or `off_warning` of "The numbers" above, when all of these hold:
+
+- the weekend, the holiday or both just before it are at most 4 days, by the one calendar;
+- the strongest class over those days off was an advisory (21%), or a winter storm, ice storm or blizzard
+  warning (42%). A cold, lake effect snow or tropical warning as the strongest gives nothing, and one day
+  off whose class is not known gives nothing for the whole gap;
+- the day has no class of its own. A storm still on at 9 AM gives it one, and that class's own rule serves;
+- the district did not close on the school day before the days off, nor on one of the days off. Where it
+  did, the day after's own rule stands.
+
+The forecast's snow or ice raises the day from there, up to what the day after may reach, and the rounding
+is the day after's. A Missouri charter district takes it as it takes the day after's number. No private
+school and no other state takes it: the share is not lent. The base is `days_off`, with the state and what
+was out (`storm`). It names no alert, so every reader that asks whether a day had one is told no. It is
+`snowlight/predict/serve.py` `_days_off_cell`.
+
+**The switch is one line of one file:** `serve` under `model.days_off.mo` in
+`pipeline/config/predict.yaml`, `"off"` today. `"on"` turns the rule on from the next pass, and the page
+How Snowlight guesses tells of it from the next build of the site, which reads the same line
+(`web/tools/days-off-switch.ts`). `"off"` takes both away again. The quotes stay: a bare `off` is false in
+YAML and is refused. While it is off nothing reads the days off for a chance, and every file is what it
+was. A chance that moves because the line was turned gets no "Up from" words. The counts beside the line are
+held to `state-test.json` by a test.
+
+**What it rests on.** Few storms: 3,346 district-days on 22 dates for the advisory's 21%, and 596 on 7
+dates for the warning's 42%, one of which holds 252 of them. They swing: 11%, 38%, 9%, 30% and 62% by
+winter after an advisory; after a warning 0 of 129, 54% of 369, 0 of 4 and 59% of 94. Each number beats 1%
+over all its years, not in each. Missouri's rows were seen before the rule was written, so they prove
+nothing about it, and no other state's record has judged it: the state test above asks the same two
+questions of West Virginia and New Mexico. **So turning it on is the lead's ruling, not a passed test.**
+What there is to weigh is 1% against those shares.
+
+**What it does not do.**
+
+- The first day back from a longer break is not served: Monday Jan 4, 2027 stays at 1% with the switch on.
+  By the calendar 16 days off come before it, Dec 19 to Jan 3, and the record counts only gaps of at most
+  4 days, so it has no share for such a day.
+- A day most Missouri districts have off is not served, such as Martin Luther King Jr. Day. The Tuesday
+  after it is.
+- A pass that did not read the district's alerts at 9 PM before each day off says 1%, as with the switch
+  off, never a guess.
+
+**Before it is turned on:** the site that knows the base has to be live. A page from before it, and the
+iPhone app until it learns the base, shows the chance with no words of why. The words: "A winter storm
+warning was out over the days off. In Missouri, more than 2 in 5 districts have no school the first day
+back." The day's log line then ends `; N from a state's record of a storm over the days off`.
+
+**The proof on made-up alerts** (`predict drill --day DATE`, "The storm drill"). A storm over the days off
+before DATE, and none after, through the real loop with the switch off and then on:
+
+| DATE | The storm | Missouri, off | Missouri, on (advisory, warning) | Kansas, off and on |
+|---|---|---|---|---|
+| Mon Jan 11, 2027 | Sat and Sun | 1% | 21%, 42% | 1% |
+| Tue Jan 19, 2027 | Sat to the holiday Monday | 1% | 21%, 42% | 1% |
+| Mon Jan 18, 2027 (the holiday) | Sat and Sun | 1% | 1% | 1% |
+| Mon Jan 4, 2027 | Fri Jan 1 to Sun | 1% | 1% | 1% |
+
+`tests/predict/test_days_off_serve.py` and `test_drill_days_off.py` hold these, with a lost state, a class
+not known, a storm still on Monday morning, a closing on the Friday, charters and private schools.
 
 ## The forecast history (S7-F, piece F1: data only)
 
