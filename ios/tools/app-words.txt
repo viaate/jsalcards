@@ -41,7 +41,10 @@ approved	drawing, the owner-approved draft 3 (premium/d3t/callit-light.html, R36
 approved	lead R36, no drawing has these words (R36 lane CALLIT)	Picks close at
 approved	drawing, the owner-approved draft 3 (premium/d3t/callit-light.html, R36 lane CALLIT)	.
 approved	lead R36, no drawing has these words (R36 lane CALLIT)	Settled by what your school posts.
-approved	lead R36, no drawing has these words (R36 lane CALLIT)	Your next pick shows up here the day before.
+approved	lead, Dec 24 2026, the site's wait line said of the pick (R36 lane CALLIT)	Your next pick shows up here
+approved	lead, Dec 24 2026, the site's wait line said of the pick (R36 lane CALLIT)	on
+approved	lead, Dec 24 2026, the site's wait line said of the pick (R36 lane CALLIT)	later today
+approved	lead, Dec 24 2026, the site's wait line said of the pick (R36 lane CALLIT)	the day before school
 approved	lead R36, no drawing has these words (R36 lane CALLIT)	Your picks
 approved	lead R36, no drawing has these words (R36 lane CALLIT)	Won
 approved	lead R36, no drawing has these words (R36 lane CALLIT)	Lost
