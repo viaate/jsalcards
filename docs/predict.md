@@ -4468,6 +4468,7 @@ cause 6 below, or a write whose answer was lost after the commit), 1 an error.
 | `uv run snowlight predict check --max-age 45m` | The watchdog: exit 3 when the public file is missing, invalid, blank, ahead of the clock or older than the limit. The workflow runs it after every run, a failed pass included, and opens one issue, "Snow-day chances are stale", unless one is already open. The watch every 5 minutes (`chances-watch.yml`) shares that issue and closes it when a fresh file is served (see "Staying on air"). |
 | `uv run snowlight predict alert-levels --weather out/internal/predict/weather.parquet [--check]` | Counts Missouri's record of its alert days (`model.alert_levels`: advisory, snow warning and cold, first and later days) from the committed `mo-days-ed1.csv.gz` and the labels run's class history, prints the held-out check by class and school year (ice storm and blizzard warning days too, never served) and the config's lines; exits 1 when first and later days apart are not better held out, and with `--check` when the config differs (see "Missouri's alert days from its own record"). Counts by class and school year only. |
 | `uv run snowlight predict day-after-level --weather out/internal/predict/weather.parquet [--check]` | Counts Missouri's record of the day after a winter closing (`model.day_after`) from the committed `mo-days-ed1.csv.gz` and the labels run's class history, prints the held-out check by school year and the config's lines; `--check` exits 1 when the config differs (see "The day after a winter closing in Missouri"). Counts by school year only. |
+| `uv run snowlight predict state-history --state MO --out DIR [--site-data DIR] [--weights-cache DIR]` | Makes one state's alert-class history again from public data: the deployed school directory (or `meta.json` and `points.bin` in `--site-data`), the alert archive's rows of the state's own weather offices, the zone outlines and the rules of `predict labels`. Writes `weather.parquet`, `weather-charter.parquet` and `history.json` (the counts behind them) into DIR, which must be outside the repository or under `out/internal/`: none is ever committed. `day-after-level` and `alert-levels` read the first without `--check` (see "One state's alert history, rebuilt from public data"). Prints counts by class and school year only. |
 | `uv run snowlight predict exposure --work out/internal/predict` | Builds `data/predict/exposure.json.gz` (each district's storm-class days a winter, county medians, national references, the archive's region tallies) from the labels folder (see "The storm-class levels"). Codes and counts only. |
 | `uv run snowlight predict learn` | Labels the live-read days not yet labeled and swaps in a refit only when the held-out live days find it no worse (see "The model learns on its own"). Exit 0 swapped, reset (a served file counted an excluded day) or nothing to change, 4 kept the model served because the refit was worse, 1 an error: before or in its write (nothing written that the step knows of), or after it, when a file written did not read back as written or its read failed (the file went up; see "Swap or keep"). The workflow runs it before the passes. |
 | `uv run snowlight predict read-labels` | Labels the live school mornings not yet labeled by the outcome-blind read rule into the private record `out/internal/predict/reads/` and publishes `predictions/read-audit.json` (counts only) when a day is added (see "The read labels"). Exit 0, or 1 on an error (nothing more is labeled). The workflow runs it right after `predict learn` (it continues on error, 2-minute limit); it labels nothing while a coverage file is absent. |
@@ -7050,12 +7051,15 @@ the districts' and is served to charters too. One pooled level for every winter 
 ruling). Each pass logs how many days it served from the record ("The model as fit").
 
 **The pinned history.** The pin is the class history (`weather.parquet`) of the labels run of
-Dec 8, 2026. It is not committed, and it is not under `out/internal/predict/` on every machine:
-no durable private copy is kept yet (the lead's to place). `predict labels` over the same archive
-and weather files should rebuild it, but no rebuild has been checked byte for byte;
-`day-after-level` prints the digest of the file it read and `--check` fails on any other, so a
-rebuilt file that differs shows at once. A history with more
-days (a later run) has another digest and may give another count: re-pinning it is a reviewed
+Dec 8, 2026, every state's districts in one file. It was never committed, and no copy of it is
+known: it went with the machine it lay on. Missouri's part of it is made again by `predict
+state-history --state MO`, and gives every count of this section and of "Missouri's alert days
+from its own record" exactly ("One state's alert history, rebuilt from public data" below, with
+its SHA-256). `day-after-level` prints the digest of the file it read and `--check` fails on any
+other than the pinned one, so it fails on the rebuilt file too, one state's rows never having the
+digest of every state's: read that file without `--check` and compare the counts. The history is
+never committed; a durable private copy of the rebuilt file is the lead's to place. A history with
+more days (a later run) has another digest and may give another count: re-pinning it is a reviewed
 change of the level, with its held-out table.
 
 **Old web clients.** The web that reads `state_record` and `why.alert_out` must be live, and old
@@ -7408,6 +7412,49 @@ snapshot, a changed school directory) and a real fault is fixed; when it is stil
 section says so and nothing served is counted from such a file. The served counts and the pinned
 SHA-256 stay as they are whatever comes out. The pinned file held every state's districts, so a
 file of one state cannot have its SHA-256, however equal its rows are.
+
+**The result** (Dec 24, 2026, after the limits were committed; the first run, and no rule was
+changed after it): all six hold, each count the pinned one exactly.
+
+| Step | Count | Pinned file | Rebuilt file |
+|---|---|---|---|
+| `day-after-level` | pairs | 4,882 | 4,882 |
+| `day-after-level` | share closed | 32.49% (1,586) | 32.49% (1,586) |
+| `alert-levels` | advisory days, first and later | 8,516 | 8,516 |
+| `alert-levels` | their share closed | 43.1% (3,667) | 43.1% (3,667) |
+| `alert-levels` | snow warning days, first and later | 1,332 | 1,332 |
+| `alert-levels` | their share closed | 80.9% (1,077) | 80.9% (1,077) |
+
+- The 14 counts of `model.day_after` and `model.alert_levels` in `config/predict.yaml` come out
+  the same, cold and each class's first and later days among them, and so do the days and closings
+  of every class and school year in the two held-out tables above.
+- `mo-record-ed1.csv` (its SHA-256 pinned in `config/state-records.yaml`), which was made from the
+  labels run's districts' and charter LEAs' histories, comes out byte for byte from the rebuilt
+  pair, each district's county taken from its schools' points. It reads the five complete school
+  years. The other six (2015-16 and 2019-20 to 2023-24) have no such check.
+- The file: 29,046 district-days with an alert class (2015-16 to 2025-26, 527 districts),
+  `weather.parquet` SHA-256
+  `43dd6732a73c7649a44c98622913e127564e7de8260cc9986463f6a317fb77d0`; 2,182 days of the 39 charter
+  LEAs, `weather-charter.parquet` SHA-256
+  `b16b3ab58e34f9c001118742b93a27523636534b3a97d668dc22daf17d655032`. A second run, with the
+  directory read from the live site, gave the same bytes.
+- From 22,037 alert rows of six offices (DVN, EAX, LSX, MEG, PAH, SGF). Of the 293 zone versions
+  they were issued for, 273 have the outline of the release of March 18, 2025 and 20 one from the
+  archive (8 requests); none needed today's outline.
+
+**How it differs from the labels run.** The rules are the same functions. It is given less: the
+schools of the state's districts alone; the alert rows of the weather offices that have a zone of
+the state in any zone-county release (a school near the state line whose nearest outline is of
+another office's zone could differ; none did in Missouri, as far as the checks above reach); and
+no county for a school, so each takes the county its point is in. For twelve states of the East
+Coast, Florida to Massachusetts, the hurricane center's rows are asked for too: the archive holds
+their tropical warnings of 2015-16 and 2016-17 under it. A zone version with no outline of its own
+time takes today's from api.weather.gov and is named in `history.json`; the labels run stops
+instead. An alert above some height counts its whole zone, as in every history here: the archive's
+rows do not carry the words ("Heights in alerts"). A school year's file is asked for once and kept
+in the weights cache, at most one request a second; Missouri takes about a minute and 500 MB of
+memory. Only Missouri has been checked: another state's file has nothing of its own to be held
+against.
 
 ## The forecast history (S7-F, piece F1: data only)
 

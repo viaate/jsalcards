@@ -129,10 +129,18 @@ def request_window(year: int) -> tuple[date, date]:
     return date(year, *REQUEST_START), date(year + 1, *REQUEST_END)
 
 
-def year_url(year: int, states: Iterable[str] = CONUS_STATES) -> str:
-    """Return the ``watchwarn.py`` CSV request for one school year of closure-type rows."""
+def year_url(year: int, states: Iterable[str] = CONUS_STATES, offices: Iterable[str] = ()) -> str:
+    """Return the ``watchwarn.py`` CSV request for one school year of closure-type rows: those of
+    ``states``, or, when ``offices`` names any, those the weather offices issued (whatever state
+    their zones are in)."""
     first, end = request_window(year)
     pairs = code_pairs()
+    wanted = sorted(set(offices))
+    where = (
+        {"location_group": "wfo", "wfo": ",".join(wanted)}
+        if wanted
+        else {"location_group": "states", "states": ",".join(sorted(set(states)))}
+    )
     query = {
         "accept": "csv",
         "sts": f"{first.isoformat()}T00:00Z",
@@ -140,15 +148,17 @@ def year_url(year: int, states: Iterable[str] = CONUS_STATES) -> str:
         "limitps": "1",
         "phenomena": ",".join(phenomena for phenomena, _ in pairs),
         "significance": ",".join(significance for _, significance in pairs),
-        "location_group": "states",
-        "states": ",".join(sorted(set(states))),
+        **where,
     }
     return f"{WATCHWARN_URL}?{urlencode(query, safe=',:')}"
 
 
-def year_path(root: Path, year: int) -> Path:
-    """Return where the school year's file is cached."""
-    return root / _HOST / "watchwarn-csv" / f"{year}-{year + 1}.csv"
+def year_path(root: Path, year: int, offices: Iterable[str] = ()) -> Path:
+    """Return where the school year's file is cached (the offices' files apart from the
+    nation's)."""
+    wanted = sorted(set(offices))
+    folder = Path("watchwarn-offices-csv", "-".join(wanted)) if wanted else Path("watchwarn-csv")
+    return root / _HOST / folder / f"{year}-{year + 1}.csv"
 
 
 @dataclass(frozen=True, slots=True)
@@ -365,8 +375,9 @@ def _is_final(year: int, file: CachedFile) -> bool:
     return parse_iso_utc(file.provenance.checked_at) >= end + FINAL_AFTER
 
 
-def load_year(cache: WeightsCache, year: int) -> SchoolYearFile:
-    """Return one school year's rows, fetching the file when it is missing or provisional.
+def load_year(cache: WeightsCache, year: int, offices: Iterable[str] = ()) -> SchoolYearFile:
+    """Return one school year's rows, fetching the file when it is missing or provisional:
+    the nation's, or the rows of ``offices`` alone (:func:`year_url`).
 
     Raises:
         ValueError: the school year's window has not started yet.
@@ -375,7 +386,8 @@ def load_year(cache: WeightsCache, year: int) -> SchoolYearFile:
     start = datetime.combine(request_window(year)[0], time(0), tzinfo=UTC)
     if start > cache.cache.now():
         raise ValueError(f"school year {school_year_label(year)} has not started")
-    url, dest = year_url(year), year_path(cache.root, year)
+    offices = tuple(offices)
+    url, dest = year_url(year, offices=offices), year_path(cache.root, year, offices)
     cached = cache.cache.cached(url, dest)
     final_copy = cached is not None and _is_final(year, cached)
     file = cache.fetch(url, dest, max_age=None if final_copy else PROVISIONAL_MAX_AGE)

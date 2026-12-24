@@ -15,7 +15,7 @@ from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, S
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
-from typing import Final
+from typing import TYPE_CHECKING, Final
 from zoneinfo import ZoneInfo
 
 import numpy as np
@@ -65,6 +65,12 @@ from snowlight.predict.labels import (
     storm_absences,
 )
 from snowlight.predict.situations import WeatherClass, Window
+
+if TYPE_CHECKING:
+    from snowlight.weights.archive import EventRow, SchoolYearFile
+    from snowlight.weights.cache import WeightsCache
+    from snowlight.weights.zonepolys import VersionBook
+    from snowlight.weights.zones import CountyList
 
 INTERNAL: Final = PIPELINE_ROOT / "out" / "internal"
 DEFAULT_OUT: Final = INTERNAL / "predict"
@@ -227,8 +233,7 @@ def history_places(
     class reach from a placement without the wind files and only the wind rows' reach from
     one with them (``weather.parquet`` byte-equal with and without them)."""
     from snowlight.sources.nws.http import HttpCache, make_client  # noqa: PLC0415
-    from snowlight.weights import archive, schoolzones, zonepolys, zones  # noqa: PLC0415
-    from snowlight.weights import schools as weight_schools  # noqa: PLC0415
+    from snowlight.weights import archive, zones  # noqa: PLC0415
     from snowlight.weights.cache import WeightsCache  # noqa: PLC0415
 
     with HttpCache(make_client()) as http:
@@ -265,20 +270,47 @@ def history_places(
                 else file
                 for file in files
             ]
-        frame = schools.select(weight_schools.SCHOOL_COLUMNS)
-        placement = weight_schools.place_schools(frame, counties)
-        sets = zonepolys.load_zone_sets(cache)
-        book = zonepolys.build_book(cache, [row for file in files for row in file.rows], sets)
-        zoned = schoolzones.place_in_zones(frame, placement, book.reference, counties)
-        members = schoolzones.memberships(book.polygons, frame, placement, zoned)
-        versions = schoolzones.year_versions(files, book)
-        by_year = schoolzones.place_by_year(
-            book.polygons,
-            versions,
-            zoned,
-            members,
-            coordinates=schoolzones.school_coordinates(frame, placement),
-        )
+        places = places_from_files(cache, counties, files, schools)
+    places.headsup_files = dict(headsup or {})
+    places.wind_files = dict(wind or {})
+    return places
+
+
+def places_from_files(
+    cache: "WeightsCache",
+    counties: "CountyList",
+    files: Sequence["SchoolYearFile"],
+    schools: pl.DataFrame,
+    settle: Callable[["VersionBook", Sequence["EventRow"]], None] | None = None,
+) -> HistoryPlaces:
+    """Place ``schools`` in the zone versions the rows of ``files`` were issued for
+    (:func:`history_places` once its files are read; ``predict state-history`` gives one
+    state's). ``settle`` may give the versions the book leaves with no outline one, before
+    the schools are placed; without it such a version stops the build.
+
+    Raises:
+        snowlight.weights.zonepolys.ZonePolygonError: a zone version has no outline.
+    """
+    from snowlight.weights import schools as weight_schools  # noqa: PLC0415
+    from snowlight.weights import schoolzones, zonepolys  # noqa: PLC0415
+
+    frame = schools.select(weight_schools.SCHOOL_COLUMNS)
+    placement = weight_schools.place_schools(frame, counties)
+    sets = zonepolys.load_zone_sets(cache)
+    rows = [row for file in files for row in file.rows]
+    book = zonepolys.build_book(cache, rows, sets)
+    if settle is not None:
+        settle(book, rows)
+    zoned = schoolzones.place_in_zones(frame, placement, book.reference, counties)
+    members = schoolzones.memberships(book.polygons, frame, placement, zoned)
+    versions = schoolzones.year_versions(files, book)
+    by_year = schoolzones.place_by_year(
+        book.polygons,
+        versions,
+        zoned,
+        members,
+        coordinates=schoolzones.school_coordinates(frame, placement),
+    )
     index_of = np.array([school.index for school in placement.schools], dtype=np.int64)
     reach = Reach(
         members={key: index_of[positions] for key, positions in members.items()},
@@ -300,9 +332,7 @@ def history_places(
         reach,
         zone_of_school,
         {file.year: file.file.path for file in files},
-        dict(headsup or {}),
-        dict(wind or {}),
-        len(book.requests),
+        outline_requests=len(book.requests),
     )
 
 

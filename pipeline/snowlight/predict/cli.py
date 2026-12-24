@@ -91,6 +91,7 @@ from snowlight.predict import (
     pool,
     read_cli,
     record,
+    state_history,
     terms_cli,
     terms_file,
     train,
@@ -410,6 +411,7 @@ def register(subparsers: "argparse._SubParsersAction[argparse.ArgumentParser]") 
                 forecast_adjust_cli,
                 day_after,
                 alert_levels,
+                state_history,
             )
         ),
     ):
