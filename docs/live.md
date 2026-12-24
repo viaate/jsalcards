@@ -1655,6 +1655,13 @@ stays held:
 
 - **A list of known listings alone**, however long the spell (up to the 14 days the ledger keeps
   a key): it may be an old copy.
+- **The last list before the spell, row for row, however long ago.** After 14 days without its keys
+  the ledger knows no listing, so an old copy read as a new storm. It keeps a digest of the last
+  list of 3 rows or more (`sources.shown`, 16 bytes of its keys, which are made under the ledger's
+  secret), and the read that ends a spell is held when it is exactly that list. One row more, one
+  less or in other words, and it is a new storm; so is a list of one or two rows. A small list
+  whose same few districts close again, all put up between two reads and in the same words, stays
+  dark too, as it does within the 14 days.
 - **Rows back after less than 36 hours**, new district or not: one night, or the next day's storm,
   reads as it always did.
 - **The whole old list with a few new rows on it.** When the read that ends the spell is the last
@@ -1668,9 +1675,11 @@ stays held:
   before this rule read the list and saw rows. A failed read neither counts nor ends a spell.
 
 The ledger keeps the first empty read (`sources.quiet_since`) and the last one of a spell that
-ended with known listings alone (`sources.woke_from`), both nullable columns a ledger written
-before gets on open: a list's first spell counts from its first empty read under this code, so the
-code has to run for 36 hours before a storm for the rule to help. The log says how many held rows
+ended with known listings alone (`sources.woke_from`). Like `shown` they are nullable columns a
+ledger written before gets on open: a list's first spell counts from its first empty read under
+this code, so the code has to run for 36 hours before a storm for the rule to help, and that read
+takes the digest of the last list the ledger still holds. The new columns add about 40 KB to the
+packed state for 900 lists. The log says how many held rows
 a read dated (`ledger: ... live after a quiet spell, 2 held rows dated`).
 
 A self-dated row gives no announced time, and merge takes it as posted at an unknown time: when

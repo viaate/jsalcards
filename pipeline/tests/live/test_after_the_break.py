@@ -25,6 +25,13 @@ def _clock(moment: datetime) -> str:
     return f"{moment:{CLOCK}}"
 
 
+def _from_before(path: Path) -> None:
+    """Leave a ledger file as code from before the spell's columns wrote it."""
+    with closing(sqlite3.connect(path)) as db, db:
+        for column in ("quiet_since", "woke_from", "shown"):
+            db.execute(f"ALTER TABLE sources DROP COLUMN {column}")
+
+
 def _each(
     *names: str, day: date = MONDAY, kind: str = "closed"
 ) -> dict[str, list[tuple[date, str]]]:
@@ -250,6 +257,46 @@ def test_half_a_list_moved_to_another_section_that_morning_shows_no_new_listing(
     assert one.lit() == {"D0", "D1", "D2", "N0"}  # when the moved rows went up stays unknown
 
 
+@pytest.mark.parametrize("days", [13, 15, 17, 60])
+@pytest.mark.parametrize("text", ["Closed", "Closed Wednesday", "2 Hour Delay", "Closed Today"])
+def test_the_old_list_put_back_row_for_row_is_held_at_any_age(days: int, text: str) -> None:
+    one = OneList()
+    cleared = datetime.fromisoformat(BACK) - timedelta(days=days)
+    old = closed("D0", "D1", "D2", text=text)
+    one.empties(_clock(cleared - timedelta(days=4)), _clock(cleared - timedelta(hours=25)))
+    one.stands(_clock(cleared - timedelta(hours=24)), _clock(cleared - timedelta(hours=1)), old)
+    one.empties(_clock(cleared), "2027-01-06 04:55")
+    one.read(BACK, old)
+    assert one.lit() == set()
+    one.read("2027-01-06 05:05", {**old, **closed("N0")})
+    assert one.lit() == {"N0"}
+    one.stands("2027-01-06 11:00", "2027-01-08 05:00", old)
+    assert one.lit() == set()
+
+
+@pytest.mark.parametrize(
+    "rows",
+    [
+        closed("D0", "D1", "D2"),
+        {**STORM, **closed("N0")},
+        {**STORM, **closed("D0", text="2 Hour Delay")},
+    ],
+)
+def test_any_other_list_after_15_days_is_a_new_storm(rows: dict[str, str]) -> None:
+    one = _after(timedelta(days=15))
+    one.read(BACK, rows)
+    assert one.lit() == set(rows)
+
+
+def test_a_smaller_list_since_does_not_make_the_old_one_new() -> None:
+    """A church's row between the storm and its old copy: the last list of 3 rows is still it."""
+    one = _after(timedelta(days=5), "2026-12-27 05:00")
+    one.stands("2026-12-27 05:00", "2026-12-27 12:00", closed("N11"))
+    one.empties("2026-12-27 13:00", "2027-01-06 04:55")
+    one.read(BACK, STORM)
+    assert one.lit() == set()
+
+
 # --- what a quiet spell is ---------------------------------------------------------------------
 
 
@@ -340,9 +387,7 @@ def test_a_ledger_from_before_the_spell_columns_counts_from_its_first_empty_read
         one = _after(timedelta(days=5), "2026-12-27 12:00", ledger=Ledger(path))
         one.empties("2026-12-27 12:00", landed)
         one.ledger.close()
-        with closing(sqlite3.connect(path)) as db, db:
-            for column in ("quiet_since", "woke_from"):
-                db.execute(f"ALTER TABLE sources DROP COLUMN {column}")
+        _from_before(path)
         one = OneList(Ledger(path))  # the new code's first run
         after = _clock(datetime.fromisoformat(landed) + timedelta(minutes=5))
         one.empties(after, "2027-01-04 04:30")
@@ -351,6 +396,27 @@ def test_a_ledger_from_before_the_spell_columns_counts_from_its_first_empty_read
         one.ledger.close()
         with closing(sqlite3.connect(path)) as db:
             assert db.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION
+
+
+@pytest.mark.parametrize(
+    ("landed", "lit"), [("2026-12-30 12:00", False), ("2027-01-05 12:00", True)]
+)
+def test_a_ledger_from_before_the_columns_knows_the_last_list_it_still_holds(
+    tmp_path: Path, landed: str, lit: bool
+) -> None:
+    """The storm's list was cleared on Dec 21 at 5 AM: the ledger holds it for 14 days."""
+    path = tmp_path / "ledger.sqlite"
+    one = _after(timedelta(days=5), "2026-12-26 05:00", ledger=Ledger(path))
+    one.empties("2026-12-26 05:00", landed)
+    one.ledger.close()
+    _from_before(path)
+    one = OneList(Ledger(path))
+    after = _clock(datetime.fromisoformat(landed) + timedelta(minutes=5))
+    one.empties(after, "2027-01-07 04:55")
+    one.ledger.close()  # a hand-over to the next run
+    one = OneList(Ledger(path))
+    one.read("2027-01-07 05:00", STORM)
+    assert one.lit() == (set(STORM) if lit else set())
 
 
 @pytest.mark.parametrize(
