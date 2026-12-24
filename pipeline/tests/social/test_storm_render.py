@@ -36,8 +36,9 @@ PLACES = {"39": (-83.0, 40.0), "42": (-77.0, 41.0), "54": (-80.5, 38.5), "51": (
 """Where each state's district stands (Ohio, Pennsylvania, West Virginia, Virginia)."""
 
 
-def world(site: Site, closed: dict[str, int], *, step: float = 0.012) -> None:
-    """One district of so many public schools in each state of ``closed``, every one closed."""
+def world(site: Site, closed: dict[str, int], *, step: float = 0.012, split: int = 1) -> None:
+    """So many public schools in each state of ``closed``, every one closed, in ``split`` districts
+    of the same size."""
     ids: list[str] = []
     lon: list[int] = []
     lat: list[int] = []
@@ -45,11 +46,12 @@ def world(site: Site, closed: dict[str, int], *, step: float = 0.012) -> None:
     for number, (fips, count) in enumerate(closed.items()):
         x, y = PLACES[fips]
         for n in range(count):
-            ids.append(f"{fips}00001{n:05d}")
+            one = n * split // count
+            ids.append(f"{fips}{one + 1:05d}{n:05d}")
             lon.append(round((x + step * (n % 40)) * 1e6))
             lat.append(round((y + step * (n // 40)) * 1e6))
-            owner.append(number)
-    districts = [f"{fips}00001" for fips in closed]
+            owner.append(number * split + one)
+    districts = [f"{fips}{one + 1:05d}" for fips in closed for one in range(split)]
     site.now = NOW
     site.stamp = {"generated_on": "2026-10-14", "schools": len(ids), "districts": len(districts)}
     names = [f"<District {n}> Schools" for n in range(len(districts))]
@@ -158,9 +160,10 @@ def test_a_whole_states_story_reaches_the_post_job(
     served: tuple[Site, str], tmp_path: Path
 ) -> None:
     """Its card lights over a thousand schools; no place of any travels, so the note is small
-    enough for the relay."""
+    enough for the relay. They are of four districts: one that holds them all is told by its own
+    name."""
     site, base = served
-    world(site, {"39": 1200}, step=0.03)
+    world(site, {"39": 1200}, step=0.03, split=4)
     folder = tmp_path / "render"
     taken, said, _ = take(base, folder)
     assert taken is not None, said
