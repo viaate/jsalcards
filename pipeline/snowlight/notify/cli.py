@@ -69,6 +69,10 @@ FULL_AT_LEAST: Final = timedelta(hours=1)
 """And never less often than this: whoever saved a school, turned notifications on or changed
 a setting since is found then, if nothing else led to them sooner."""
 
+CHANCE_AT_LEAST: Final = timedelta(minutes=25)
+"""The chance loop's own: under its half hour between passes, so whoever signs up or saves a
+school in the last hour before their quiet hours still hears of tomorrow that evening."""
+
 
 def full_pause(rows: int) -> timedelta:
     """How long after a read of every account that cost ``rows`` the next one is due."""
@@ -413,7 +417,8 @@ class ChanceNotifier:
             before = db.rows_read
             everyone = {account.user_id: account for account in store.read_accounts(db, now_ms)}
             log = store.read_sent(db, since)
-            kept = Kept(everyone, log, now + full_pause(db.rows_read - before))
+            pause = min(CHANCE_AT_LEAST, full_pause(db.rows_read - before))
+            kept = Kept(everyone, log, now + pause)
         pushes = due(kept.accounts.values(), kept.sent)
         if pushes and not full:
             users = {push.user_id for push in pushes}

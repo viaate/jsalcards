@@ -684,3 +684,36 @@ def test_a_status_told_between_two_full_reads_holds_the_chance_back_until_it_is_
     assert got == []
     told("none#2")
     assert "1 due, 1 sent" in notifier(file, directory(), before_five + timedelta(minutes=22))
+
+
+def test_someone_who_signs_up_just_before_quiet_hours_is_told_that_evening() -> None:
+    """The loop passes every half hour; with thousands of accounts it keeps them in between."""
+    from pathlib import Path  # noqa: PLC0415
+
+    fake, got = database(), []  # type: tuple[FakeD1, list[str]]
+    add_vapid(fake)
+    fake.rows_read = lambda sql, returned: 50_000 if sql == store.ACCOUNTS_SQL else returned
+
+    def push(request: httpx.Request) -> httpx.Response:
+        got.append(str(request.url).rsplit("/", 1)[1])
+        return httpx.Response(201)
+
+    def sign_up(name: str) -> None:
+        settings = {"chance": 0, "night_before": 1, "night_time": "17:00"}
+        browser = Browser.make(f"{GOOGLE}/{name}")
+        add_user(fake, name, [(IDS[0], "Lincoln High")], [browser], settings=settings)
+
+    examples = Path(__file__).resolve().parents[1] / "schemas" / "examples"
+    file = PredictionsFile.from_json_bytes((examples / "synthetic-predictions.json").read_bytes())
+    notifier = cli.ChanceNotifier(
+        secrets=Secrets(token="tok", account="acct", api=API),  # noqa: S106 - a test token
+        client=routed(fake, push),
+        closings=lambda: None,
+        pause=0,
+    )
+    evening = datetime(2027, 1, 11, 23, 7, tzinfo=UTC)
+    sign_up("u1")
+    notifier(file, directory(), evening)
+    sign_up("new")
+    notifier(file, directory(), evening + timedelta(minutes=30))
+    assert got == ["u1", "new"]

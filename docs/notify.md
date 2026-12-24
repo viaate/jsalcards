@@ -147,7 +147,7 @@ notifications, or moves them, without asking.
   shows (published, or unchanged from it), on the live root only. Passes run at
   :07 and :37 at least, so an 8 PM evening check goes out at 8:07 PM. The
   loop keeps the accounts in its memory (never in a file or a cache: they hold
-  push keys) for up to an hour, works out who is due from them, and reads those
+  push keys) for up to 25 minutes, less than the time between two passes, works out who is due from them, and reads those
   accounts again before it sends, so a browser that logged out gets nothing. A
   notification problem only warns; it never darkens a pass. Only the step that
   runs the loop gets the Cloudflare secrets, not the job's other steps.
@@ -224,13 +224,15 @@ status run every 5 minutes, chances every half hour), counted by a local D1:
 | Accounts | Browsers | Rows read | Rows written |
 |---|---|---|---|
 | 1,000 | 1,391 | 1.2 million | 11,000 |
-| 5,000 | 7,162 | 3.3 million | 49,000 |
+| 5,000 | 7,162 | 3.9 million | 49,000 |
 
 A status run with something new reads one row for each account (its saved
 schools), the log of the schools with something new, and the rows of the accounts
 that hear of it; one with nothing new reads about 10 rows. The checks of every
 account come round as often as `FULL_ROWS_A_DAY` (`notify/cli.py`) allows, and at
-least once an hour. Each line in the Actions log ends with the rows its run read.
-So the free plan holds about 6,000 accounts with notifications on such a day, with
+least once an hour (the chance loop: every pass, which adds the 0.6 million by
+our own sums to the 3.3 million counted at 5,000 accounts). Each line in the Actions log ends with the rows its
+run read.
+So the free plan holds about 5,000 accounts with notifications on such a day, with
 a million rows left for sign-ins and saved schools; past that, the sender needs a
 table of who saved which school, so that it need not walk every account.
