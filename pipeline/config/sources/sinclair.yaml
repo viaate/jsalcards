@@ -1152,7 +1152,10 @@ stations:
     loads https://ticker.news.sinclairinc.cloud/chameleon/blade/query/114/CLOSINGS/?format=json&h=23&pretty=true&...&api_key=(key).
     Live read of that query 2026-12-24T19:31:30Z: HTTP 200, 28 bytes; chameleon-json, empty. The list
     has not been seen with rows yet. The file the page framed before is still written and is read as sinclair-krcg;
-    page_url here is the display page, since the station''s page is that source''s.'
+    page_url here is the display page, since the station''s page is that source''s. The station''s page,
+    opened in Chromium 141 (Playwright 1.56.1, headless) with the project''s User-Agent by pagecheck.cjs
+    at 2026-12-24T20:15:01Z, loaded the display page, the page below it and the query, each HTTP 200,
+    and showed "NO CLOSINGS AT THIS TIME."'
   list_files:
   - url: https://sbgcg.com/TickCore/Ross-Flow/Stations/KRCG/closings.html
     loaded_by: frame
@@ -2165,7 +2168,9 @@ stations:
     cham-closings.json beside it. Live read of https://wcyb.com/resources/ftptransfer/wcyb/closings/cham-closings.json
     2026-12-24T19:31:06Z: HTTP 200, 76 bytes, Last-Modified Thu, 24 Dec 2026 19:29:19 GMT; chameleon-json,
     empty. The old file was last written Thu, 19 Nov 2026 15:42:48 GMT, so it read as an empty list while
-    nobody wrote it. The new file has not been seen with rows yet.'
+    nobody wrote it. The new file has not been seen with rows yet. Opened in Chromium 2026-12-24T20:15:01Z,
+    the page loaded both files and showed "NO CLOSINGS AT THIS TIME."; the list was rewritten at 20:10:17,
+    20:14:24 and 20:20:33 UTC, empty each time.'
   list_files:
   - url: https://wcyb.com/resources/ftptransfer/wcyb/closings/cham-closings.html
     loaded_by: frame
@@ -2180,16 +2185,16 @@ stations:
     seen: The station's Next.js closings page framed it (NewsCustomPage htmlEmbed iframe), per the first-hand
       check of 2026-09-26 and the live read of 2026-09-27; it no longer does (live read 2026-12-24T19:30:34Z).
   page_check:
-    checked_at: '2026-12-24T19:30:34Z'
+    checked_at: '2026-12-24T20:15:01Z'
     page: https://wcyb.com/weather/closings
     loads:
     - https://wcyb.com/resources/ftptransfer/wcyb/closings/cham-closings.html
     - https://wcyb.com/resources/ftptransfer/wcyb/closings/cham-closings.json
-    shows: The page's frame holds the "Closings Display" page; its list is empty, for which that page's
-      script writes "NO CLOSINGS AT THIS TIME."
-    method: 'The page, the display page it frames and the list that page''s script loads, each read once
-      with the pipeline''s own client and the project''s User-Agent, not opened in a browser. loads: the
-      closings list files so named, without the cache-busting query the scripts add.'
+    shows: CLOSINGS Click here to report your closing/delay. [frame cham-closings.html] NO CLOSINGS AT
+      THIS TIME.
+    method: 'Opened in Chromium 141 (Playwright 1.56.1, headless) with the project''s User-Agent by pagecheck.cjs;
+      images, media and fonts not loaded; every request and response recorded. loads: the closings list
+      files the page requested that answered 200, without the cache-busting query the page adds.'
   robots:
   - url: https://wcyb.com/weather/closings
     checked_at: '2026-12-24T19:34:48Z'
