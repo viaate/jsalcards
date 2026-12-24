@@ -98,9 +98,11 @@ The steps, all over the normalized text (:func:`snowlight.classify.text.normaliz
    status's only when those words belong to a list or to the first day ("Closed
    Monday for snow and also Tuesday"): in "Closed Mon. See you Tues." and "Closed
    Monday and in-person Tuesday" the second day is the other word's, and gets no
-   status (see :func:`_own_days`). A day right after "not" is not the status's
-   ("Closed today and not tomorrow" is closed today; see
-   :func:`_without_denied_days`). "Only" beside a status's day ("Closed today
+   status (see :func:`_own_days`). In a table, whose days all stand before their
+   entries or all after them ("1/4 - Closed / 1/5 - Open", "Open (1/4), Closed
+   (1/5)"), each day is its own entry's alone (see :func:`_own_slots`). A day right
+   after "not" is not the status's ("Closed today and not tomorrow" is closed today;
+   see :func:`_without_denied_days`). "Only" beside a status's day ("Closed today
    only", "only closed today", "closing just for today") is the one day it is
    for: an update that says
    so replaces the statuses of its kind before it, and with no update another
@@ -4535,6 +4537,141 @@ def _across_scope(  # noqa: PLR0913, PLR0917 - the clause, and the assignment it
 _SCOPE_BARS = _QUALIFIERS | _DATE_HEDGE | _QUALIFYING | _PART_WORD | _MODIFIER
 
 
+def _own_slots(
+    text: str, groups: tuple[DateGroup, ...], mentions: list[Mention], assignment: _Assignment
+) -> _Assignment:
+    """Give each day of a table its own entry's statuses, and no other's.
+
+    A text whose days all stand before the same mark, or all after it, says of each day what
+    its entry says, whatever joins the entries: "Monday, Closed; Tuesday, Open", "1/4 -
+    Closed / 1/5 - Open", "Monday - Closed and Tuesday - In-person", "Open (1/4), Closed
+    (1/5)". A day whose entry holds nothing read as a status ("Tuesday - In-person", "TBD -
+    1/4") is no status's, and one whose entry holds a hedge ("Possibly Tuesday - closed") is
+    given to none. Any other text is left as it is (see :func:`_slots`).
+    """
+    days_first = True
+    slots = _slots(text, groups, mentions, days_first=True)
+    if slots is None:
+        days_first = False
+        slots = _slots(text, groups, mentions, days_first=False)
+        if slots is None:
+            return assignment
+    assigned, hedged_only = assignment
+    hedged = set(hedged_only)
+    start = 0
+    for number, (group, members) in enumerate(zip(groups, slots, strict=True)):
+        end = group[GROUP_START]
+        if days_first:
+            end = groups[number + 1][GROUP_START] if number + 1 < len(groups) else len(text)
+        doubted = (
+            not _DATE_HEDGES.isdisjoint(said := words(text.replace("-", " "), start, end))
+            or not _DAY_HEDGE_WORDS.isdisjoint(said)
+            or _HEDGE_AFTER_DAY.match(text, group[GROUP_END]) is not None
+        )
+        start = mentions[members[-1]].end if days_first and members else group[GROUP_END]
+        if doubted:
+            for index in members:
+                if assigned.get(index) != [group] or _HEDGE_BEFORE_STATUS(
+                    text, 0, mentions[index].start
+                ):
+                    assigned[index] = []
+                    hedged.add(index)
+            continue
+        for index in members:
+            if assigned.get(index):
+                assigned[index] = [group]
+        # "Closed, virtual learning - Monday / Closed - Tuesday": both words are Monday's, and
+        # so is a closure whose side note took the day ("Closed; no activities - Monday").
+        standing = [index for index in members if mentions[index].dropped is None]
+        statuses = [index for index in standing if mentions[index].kind in _STATUS_KINDS]
+        if not any(map(assigned.get, statuses or members)):
+            for index in statuses or standing[:1]:
+                assigned[index] = [group]
+                hedged.discard(index)
+    return (assigned, frozenset(hedged))
+
+
+def _slots(
+    text: str, groups: tuple[DateGroup, ...], mentions: list[Mention], *, days_first: bool
+) -> list[list[int]] | None:
+    """The mentions of each day's entry in a table of days, each day before its entry or after
+    it, or ``None`` if the text is no such table (see :func:`_own_slots`).
+
+    Nor is it one when an entry with nothing read as a status says why, or adds its day to
+    the entry before ("Monday - Closed; Tuesday - too"), or when such an entry leaves open
+    whether a day belongs to the words before it or after it ("Pine Hill, Monday, closed,
+    Tuesday"); nor when a mention stands outside every entry, or a day ends a run or is led
+    by a word ("closed until Tuesday - offices").
+    """
+    marks: set[str] = set()
+    for group in groups:
+        found = (
+            _MARK_AFTER_DAY(text, group[GROUP_END])
+            if days_first
+            else _MARK_BEFORE_DAY(text, 0, group[GROUP_START])
+        )
+        if found is None:
+            return None
+        marks.add(found.group(1))
+    if len(marks) != 1:
+        return None
+    if any(
+        group[GROUP_OPEN_START] is not None
+        or (days_first and _LED_DAY(text, 0, group[GROUP_START]) is not None)
+        for group in groups[1:]
+    ):
+        return None
+    starts = [group[GROUP_END] for group in groups]
+    ends = [group[GROUP_START] for group in groups]
+    if days_first:
+        ends = [*ends[1:], len(text)]
+    else:
+        starts = [0, *starts[:-1]]
+    if mentions[0].start < starts[0] or mentions[-1].start >= ends[-1]:
+        return None
+    slots: list[list[int]] = []
+    for start, end in zip(starts, ends, strict=True):
+        members = [index for index, mention in enumerate(mentions) if start <= mention.start < end]
+        if not members:
+            said = words(text, start, end)
+            if (
+                not said
+                or said[0] in _CAUSE_OPENERS_WORDS
+                or not _SAME_AGAIN.isdisjoint(said)
+                or (not days_first and _marked_twice(text, starts[1:], marks))
+            ):
+                return None
+        slots.append(members)
+    return slots
+
+
+def _marked_twice(text: str, ends: list[int], marks: set[str]) -> bool:
+    """Whether a day that ends at one of ``ends`` has its mark on both sides, with no other
+    joint after it: "Pine Hill, Monday, closed", but not "In-person, Monday / closed"."""
+    return any(
+        (found := _MARK_AFTER_DAY(text, end)) is not None
+        and found.group(1) in marks
+        and _JOINT(text, found.end()) is None
+        for end in ends
+    )
+
+
+# The mark right after a day that heads an entry, and right before one that ends it; and a
+# day that a word before it leads, so that it is no head ("closed until Tuesday - offices").
+_MARK_AFTER_DAY = re.compile(r"\)? ?([-,(:])", re.ASCII).match
+_MARK_BEFORE_DAY = re.compile(r"([-,(:]) ?\Z", re.ASCII).search
+_JOINT = re.compile(r" ?(?:[;/|.&]|and\b|then\b)", re.ASCII).match
+_LED_DAY = re.compile(
+    r"[a-z0-9] (?:on|for|to|from|by|of|until|till|through|thru|this|next|the|since|before|after"
+    r"|starting|beginning) \Z",
+    re.ASCII,
+).search
+_HEDGE_BEFORE_STATUS = re.compile(
+    r"\b(?:possibly|maybe|perhaps|likely|potentially|probably) \Z", re.ASCII
+).search
+_SAME_AGAIN = frozenset({"also", "too", "well", "again", "same", "ditto"})
+
+
 def _slot_mention(
     text: str,
     number: int,
@@ -4920,6 +5057,8 @@ def _analyse_normalized(  # noqa: PLR0912, PLR0915 - one pass
             lone_groups: dict[int, list[DateGroup]] = {}
             _assign_in_clause(normalized, home, (0,), mentions, groups, lone_groups, stops)
             assignment = (lone_groups, _NO_INDEXES)
+            if len(groups) > 1:
+                assignment = _own_slots(normalized, groups, mentions, assignment)
     else:
         if clauses is None:
             clauses = _split(normalized, groups, mentions, separators)
@@ -4946,8 +5085,10 @@ def _analyse_normalized(  # noqa: PLR0912, PLR0915 - one pass
         assignment = _assign_dates(
             normalized, clauses, mentions, homes, groups, bool(flags & _DATE_HEDGE), stops, held
         )
-        if (
-            len(groups) == 1
+        if len(groups) > 1:
+            assignment = _own_slots(normalized, groups, mentions, assignment)
+        elif (
+            groups
             and len(assignment[0]) == 1
             and ("no " in normalized or "-" in normalized or "not " in normalized)
         ):
@@ -5988,7 +6129,7 @@ _TRAILING_CAUSE = re.compile(
     r"(?:due\s+to|because\s+of|owing\s+to)\s+([^,;:.!?|()\[\]]*)", re.ASCII
 )
 _CAUSE_RESTART = re.compile(
-    r"\band\s+(?:will|we|there|all|school|schools|classes|students)\b", re.ASCII
+    r"\band\s+(?:will|we|there|all|school|schools|classes|students)\b| / ", re.ASCII
 )
 
 
@@ -6282,7 +6423,7 @@ def _caused_statuses(text: str, mentions: list[Mention]) -> None:
     "Closed Tuesday due to a training day that will now be virtual"). A cause about
     something besides the school ("due to bus delays", "due to road closures") is left to
     the scopes (see _settle), and so is a clause that starts again inside it ("due to
-    weather and will have a 2 hour delay tomorrow")."""
+    weather and will have a 2 hour delay tomorrow", "due to snow / 1/5 - closed")."""
     last = mentions[-1].start  # (the mentions are in text order)
     for word in _CAUSE_OPENING_WORDS:
         if 0 <= text.find(word) < last:

@@ -119,7 +119,6 @@ def test_a_list_of_two_days_keeps_them_both(text: str, kind: str) -> None:
 
 
 def test_two_names_of_a_day_that_disagree_still_leave_the_day_in_doubt() -> None:
-    assert said("1/13: In-person 1/14: Late Start") == {}
     parsed = parse_status("Closed tomorrow finals Thursday", posted_at=SUNDAY, tz=TZ)
     assert parsed.notes == ("date_mismatch",)
     assert parsed.dates == ()
@@ -217,4 +216,96 @@ def test_an_hour_after_the_end_day_opens_no_day_before_it(text: str) -> None:
     ],
 )
 def test_an_hour_before_the_day_or_none_reads_as_it_says(text: str, days: dict[int, str]) -> None:
+    assert said(text) == days
+
+
+# A table: each day beside its own entry --------------------------------------------------
+
+JOINTS = ["; ", " / ", "/", ", ", " and ", " & ", " | ", "\n", ". ", " "]
+PAIRS = [("Monday", "Tuesday"), ("1/4", "1/5"), ("Monday, Jan. 4", "Tuesday, Jan. 5")]
+ENTRIES = {
+    "Closed": "closed",
+    "Open": None,
+    "Virtual": "remote",
+    "2 Hour Delay": "delayed",
+    "In-person": None,
+    "On Time": None,
+}
+
+
+@pytest.mark.parametrize("joint", JOINTS)
+@pytest.mark.parametrize("days", PAIRS)
+@pytest.mark.parametrize("mark", [" - ", ", ", ": "])
+@pytest.mark.parametrize("second", ["Open", "Virtual", "2 Hour Delay", "In-person", "On Time"])
+def test_a_day_before_its_entry_is_that_entry_s(
+    second: str, mark: str, days: tuple[str, str], joint: str
+) -> None:
+    text = f"{days[0]}{mark}Closed{joint}{days[1]}{mark}{second}"
+    lit = said(text)
+    assert lit.get(4) in {"closed", None}
+    assert lit.get(5) in {ENTRIES[second], None}
+    assert 4 in lit, text
+
+
+@pytest.mark.parametrize("joint", [joint for joint in JOINTS if joint != ", "])
+@pytest.mark.parametrize("days", PAIRS)
+@pytest.mark.parametrize("mark", [" - ", ": "])
+@pytest.mark.parametrize("first", ["Open", "In-person", "Exams"])
+def test_a_day_after_its_entry_is_that_entry_s(
+    first: str, mark: str, days: tuple[str, str], joint: str
+) -> None:
+    lit = said(f"{first}{mark}{days[0]}{joint}Closed{mark}{days[1]}")
+    assert 4 not in lit
+    assert lit.get(5) in {"closed", None}
+
+
+@pytest.mark.parametrize(
+    ("text", "days"),
+    [
+        ("Monday, Closed; Tuesday, Open", {4: "closed"}),
+        ("1/4 - Closed / 1/5 - Open", {4: "closed"}),
+        ("1/4 - Closed 1/5 - Open", {4: "closed"}),
+        ("Monday - Closed; Tuesday - Will reopen", {4: "closed"}),
+        ("Monday (Closed), Tuesday (Open)", {4: "closed"}),
+        ("Monday - Open / Tuesday - Closed", {5: "closed"}),
+        ("Open - 1/4; Closed - 1/5", {5: "closed"}),
+        ("Open (1/4), Closed (1/5)", {5: "closed"}),
+        ("On Time - 1/4 | Closed - 1/5", {5: "closed"}),
+        ("Open - Monday / 2 Hour Delay - Tuesday", {5: "delayed"}),
+        ("Mon - Closed / Tue - Virtual / Wed - 2 Hour Delay",
+         {4: "closed", 5: "remote", 6: "delayed"}),
+        ("Monday, all schools closed; Tuesday, all schools open", {4: "closed"}),
+        ("Monday - Closed; no activities / Tuesday - Open", {4: "closed"}),
+        ("1/13: In-person 1/14: Late Start", {14: "delayed"}),
+    ],
+)  # fmt: skip
+def test_each_day_of_a_table_is_lit_by_its_own_entry(text: str, days: dict[int, str]) -> None:
+    assert said(text) == days
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "1/4 - Closed due to snow / 1/5 - Closed",
+        "Monday - Closed / Tuesday - Closed",
+        "Monday - Closed; Tuesday - same",
+        "Closed (1/4), Closed (1/5)",
+        "Closed - Monday / No School - Tuesday",
+    ],
+)
+def test_a_table_with_two_closings_closes_both_days(text: str) -> None:
+    assert said(text) == {4: "closed", 5: "closed"}
+
+
+@pytest.mark.parametrize(
+    ("text", "days"),
+    [
+        ("Monday - Closed / Tuesday - Possibly closed", {4: "closed"}),
+        ("Monday, Jan. 4-Closed / Tuesday, Jan. 5-Possibly closed", {4: "closed"}),
+        ("Monday - Possibly closed / Tuesday - Virtual", {}),
+        ("Possibly Monday - Closed / Tuesday - Closed", {5: "closed"}),
+        ("Closed - Tuesday possibly / Virtual - Wednesday", {}),
+    ],
+)
+def test_a_hedged_entry_of_a_table_lights_nothing(text: str, days: dict[int, str]) -> None:
     assert said(text) == days
