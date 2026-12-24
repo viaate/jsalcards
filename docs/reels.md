@@ -73,7 +73,7 @@ one costs nothing; mend it until it says `good`:
 node video/script-cli.ts check video/out/reels-2026-12-15/michigan.script.json
 ```
 
-**3. Make the videos.** The same command, 4 to 7 minutes for each of up to four files. Where a command may
+**3. Make the videos.** The same command, 2 to 7 minutes for each of up to four files. Where a command may
 not take that long, run it in the background and look at the end of the log every few minutes:
 
 ```sh
@@ -92,7 +92,8 @@ ffmpeg -i michigan-tiktok.mp4 -vf "fps=2,scale=270:-1,tile=8x5" -frames:v 1 look
 
 - The right area and the right date, and the day really was weather.
 - The first and the last picture count what the caption says, closed and late.
-- Every school comes on by itself: the lights and the count grow bit by bit, never all at once.
+- After the short rewind at the start every school comes on by itself: the lights and the count grow bit by
+  bit, never all at once.
 - No light where the facts name no school. Blue is closed, amber is late.
 - No flicker, no empty or torn picture, nothing that stands still.
 - Instagram: her voice is there from the first frame, there is no pause before her last word, no word is

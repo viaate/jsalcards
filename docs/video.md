@@ -16,9 +16,9 @@ finished file and says `WRONG` (and exits 2) if nothing moves for half a second,
 if it is too large. Beside it are a sheet of its frames (`.jpg`) and what was measured (`.json`).
 When all of a place's lights came on in the same minute (one big district, a small state) there
 is nothing to build up: the command stops and says to try a bigger place. It needs Node,
-`ffmpeg` and a Chromium: Playwright's own (`npx playwright install chromium`, once) any other
-through `--chromium PATH` (or `CHROMIUM=PATH`), or the one in `$PLAYWRIGHT_BROWSERS_PATH`. Nothing is posted, and nothing leaves the
-machine but reads of the site's public files.
+`ffmpeg` and a Chromium: any through `--chromium PATH` (or `CHROMIUM=PATH`), else Playwright's own
+(`npx playwright install chromium`, once), else the one in `$PLAYWRIGHT_BROWSERS_PATH`. Nothing is
+posted, and nothing leaves the machine but reads of the site's public files.
 
 | Option               | What it does                                                                                                                                                                                                                                                                                                                                                                        |
 | -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
