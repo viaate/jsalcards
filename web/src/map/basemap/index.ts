@@ -783,6 +783,16 @@ export async function createBasemap({
       if (staged.order.includes(id)) setFilter(id, filter);
     }
   }
+  // The browser took the WebGL context: MapLibre puts the style back as it was then, once it has
+  // the context again, without what a pick or the menu set meanwhile.
+  map.on('webglcontextlost', () => {
+    map.once('style.load', () => {
+      if (staged.order.includes(BASEMAP_IDS.schoolSelected)) {
+        setFilter(BASEMAP_IDS.schoolSelected, selectedSchoolFilter(selectedSchool));
+      }
+      filterSchoolKinds();
+    });
+  });
   /** Sets one of a layer's layout properties, on the map or on the layer still to go on. */
   function setLayoutProperty(
     id: string,

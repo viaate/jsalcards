@@ -199,6 +199,8 @@ export interface LitDots {
   ready(): boolean;
   /** Marks the lit ones once the style is in, where it was not before. */
   update(): void;
+  /** Holds none marked: every mark went with the style it was on. */
+  forget(): void;
 }
 
 /** The lit and covered schools' dots on `map`'s school tiles (exported for the bench). */
@@ -241,6 +243,9 @@ export function markLitDots(map: MapLibreMap): LitDots {
     },
     ready,
     update,
+    forget() {
+      marked = new Set();
+    },
   };
 }
 
@@ -379,6 +384,8 @@ export function mountGlow(map: MapLibreMap, options: GlowOptions = {}): Glow {
   };
   const add = (): void => {
     dots.update();
+    // Covered on a style before this one (onLost); their dust, the layer's own, still is.
+    for (const school of covers.covered) dots.cover(school, true);
     covers.resume();
     if (map.getLayer(GLOW_LAYER_ID) !== undefined) return;
     // Right over its slot, whichever layers the map has on so far (index.ts adds them in turn).
@@ -386,6 +393,16 @@ export function mountGlow(map: MapLibreMap, options: GlowOptions = {}): Glow {
   };
   if (map.isStyleLoaded() === true) add();
   else map.once('style.load', add);
+  /**
+   * The browser took the WebGL context: MapLibre drops its style, and puts it on anew once it has
+   * the context back, with none of the marks. Taking a mark off a school that has none makes it
+   * throw at every frame from then on.
+   */
+  const onLost = (): void => {
+    dots.forget();
+    map.once('style.load', add);
+  };
+  map.on('webglcontextlost', onLost);
   let shown: LitSchools | null = null;
   return {
     light(lit) {
@@ -433,6 +450,7 @@ export function mountGlow(map: MapLibreMap, options: GlowOptions = {}): Glow {
       covers.close();
       page?.removeEventListener(THEME_EVENT, takeLook);
       map.off('style.load', add);
+      map.off('webglcontextlost', onLost);
       map.off('zoom', watchZoom);
       try {
         if (map.getLayer(GLOW_LAYER_ID) !== undefined) map.removeLayer(GLOW_LAYER_ID);
