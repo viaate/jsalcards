@@ -208,7 +208,7 @@ Each rule is held by a script, a test or the compiler, named beside it.
    the device's zone by mistake gives right answers. Each `swift test` step sets `TZ` and
    `SNOWLIGHT_EXPECT_ZONE` to the same odd zone (`workflow.zone`); no test may be skipped
    or kept from a platform (`tests.skip`); the count of tests in the source is the number
-   in `tools/test-count.txt` (`tests.count`, 622 today: 621 of XCTest's and one of Swift
+   in `tools/test-count.txt` (`tests.count`, 628 today: 627 of XCTest's and one of Swift
    Testing's, which `swift test` runs after them and which is written `@Test func test...()`,
    with no trait, so that it is counted and never left out; the UI tests have a count of their
    own, `tools/ui-test-count.txt`, 35 today, since they run on the `ui` job only). A test asks
@@ -427,8 +427,8 @@ for a generic iPhone (`generic/platform=iOS`, `CODE_SIGNING_ALLOWED=NO`, no team
 code only a real phone runs (`ThisPhone`'s `hw.machine`) is compiled; on the macos-26 job,
 the phone script's dry run under the Mac's own `/bin/bash` and the proof of the settings
 file's path (M6); every tour screen says
-it is ready; the words of 88 iPhone pictures equal
-`tools/tour-words/`, 64 on the app jobs (65 pictures with the probe, whose file is printed only) and 24
+it is ready; the words of 91 iPhone pictures equal
+`tools/tour-words/`, 67 on the app jobs (68 pictures with the probe, whose file is printed only) and 24
 on the `map` job, which takes every picture that came with version 4; the pixel
 lines; and, on the `ui` job, the UI tests. The tour also prints, and never judges, the
 measure of route step 3 (`measure-parse`, "The live files and the phone's clocks" below). The words file of a picture is **the words its
@@ -1689,8 +1689,8 @@ A pick for a day can be made on the day before it alone, so:
 | tomorrow, or a day after it, is one many schools take off | the day before the first school day that is not |
 | no chance file that speaks for the school (none, one over 90 minutes old, one of another edition), a closings file of another edition, or a chance file and a calendar that differ on tomorrow | none is sure: "Your next pick shows up here the day before school." |
 
-With no closings file at all the tab says that the data cannot be reached, and until the first reads
-end it says nothing. The day is found on the school's clock, as picks are, but "today" is the
+With no closings file at all the line says that the data cannot be reached, and until the first reads
+end there is none. The day is found on the school's clock, as picks are, but "today" is the
 reader's: one west of the school who is still on the day before reads the weekday until their own
 midnight, and one ahead of it reads "later today" from theirs, while it is still the evening before at
 the school (My School's line, as the site's, goes by the school's day alone). For a reader so far ahead
@@ -1749,6 +1749,24 @@ at that school, and for 7 days after its day at most; the weekday tells the day 
 ("Tue, Jan 12"), on the reader's clock. So no mark of having been seen is kept. Its row is in the list all the
 while.
 
+**How it works** (`CallItModel.HowItWorks`, `CallItLines.works`). A person who installs the app in a break meets the
+tab weeks before a pick can be made, and nothing else on it says what a pick or the two numbers are. So until their
+first pick has settled, a title in the style of "Your picks" and four lines stand in the empty list's place:
+
+> The evening before a school day, call Closed or Open.
+>
+> A pick costs 100 flakes. A right one wins them back and more, up to 1,000.
+>
+> Closed or remote on the map means Closed wins. A late start or an early dismissal means Open wins.
+>
+> The flame is your streak of right picks in a row. Skip a day and it stays.
+
+They show in a break, on a Friday, under the first question, while the first pick waits (under its row, once its day has
+passed untold), while the first reads are on their way and where the data cannot be reached. They go for good once
+one pick has settled, right, wrong or given back, at any school: the book has a settled pick then, so no mark of having
+been read is kept. No icons and nothing to close. The tests hold each line to the game: the 100 and the 1,000, the
+side each status of the map is, and the streak over a week without a pick and over the winter break.
+
 **Schools.** A pick belongs to the school it was made for: it keeps that school's place, its
 directory and its clock, so it settles while another school is shown, and a new directory moves
 it when its own school is. The rows are the shown school's; the flakes and the streak are the
@@ -1766,18 +1784,20 @@ says what was posted or not found, and the fine print that it is settled by the 
 **At the largest text sizes** the chips go under the title, the result's mark over its words, the bar's two
 shares and the tiles over each other, and what a past pick brought under its day (My School's own rows do the same).
 
-**How it differs from the drawing** (draft 3's `callit-light.html`): no Friends, no other players
-on the map or in the fine print ("not other players" is cut), the school's last five picks in the
-Friends rows' place; the result's card under the title while there is one (a tile's fill and corners, the
-mark of the side picked); no crest; the map's window, marker and callout are My School's own, and the
-panel rests where the chance's page does (288, drawn at 302); no shadow under the picked tile. The
-tiles are read, not tapped, once picks close. The nine words the drawing has none for are the
-lead's (`tools/app-words.txt`, "R36 lane CALLIT"); those marked "lane callit2" wait for the lead there: "forecast,
-up to", "Settled by the closings we find.", and the result's and its button's.
+**How it differs from the drawing** (draft 3's `callit-light.html`): no Friends, no other players on the map or in the
+fine print ("not other players" is cut), the school's last five picks in the Friends rows' place, and How it works there
+before the first of them; the result's card under the title while there is one (a tile's fill and corners, the mark of
+the side picked); no crest; the map's window, marker and callout are My School's own, and the panel rests where the
+chance's page does (288, drawn at 302); no shadow under the picked tile. The tiles are read, not tapped, once picks
+close. The nine words the drawing has none for are the lead's (`tools/app-words.txt`, "R36 lane CALLIT"); those marked
+"lane callit2" wait for the lead there: "forecast, up to", "Settled by the closings we find.", the result's and its
+button's, and How it works.
 
-**Pictures.** `-tour.callit picked`, `waits` and `told` (`Tour/TourCallIt.swift`) show it on made-up
-books: `light-` and `dark-callit-picked`, `light-callit-waits`, and `light-callit-told`, Monday's wrong Closed with
-its button. Without the key the tab of a
+**Pictures.** `-tour.callit picked`, `waits`, `told` and `first` (`Tour/TourCallIt.swift`) show it on made-up
+books: `light-` and `dark-callit-picked`, `light-callit-waits`, `light-callit-told`, Monday's wrong Closed with
+its button, and `light-callit-first`, a new player's first evening with How it works under the question.
+`light-callit-first-ax5` is the same at the largest text size, the tab's longest page: its map and dot are judged by
+their points, the rest by eye (nothing cut, nothing overlapping, the page scrolls). Without the key the tab of a
 tour launch is the plain one, as it is with no school chosen. The root view tells the game what
 the live school's reads bring (`CallItReads`), whichever tab is shown, and the tab looks at the
 clock again each time it is shown, so tiles that 9 PM has closed are never drawn as open. One UI

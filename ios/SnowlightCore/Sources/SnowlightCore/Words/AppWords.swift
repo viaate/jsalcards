@@ -114,6 +114,17 @@ enum AppWords {
     static let callItNoCount = ShownText("doesn’t count. Your 100 flakes are back.")
     /// Pending: lane callit2, the button under a wrong Closed: the last word on their own school is the person's.
     static let callItWasClosed = ShownText("My school was closed")
+    /// Pending: lane callit2, over the four lines a person reads until their first pick has settled, where
+    /// "Your picks" goes after it.
+    static let callItWorks = ShownText("How it works")
+    /// Pending: lane callit2, the first of them: when a pick is made, and of what.
+    static let callItWorksPick = ShownText("The evening before a school day, call Closed or Open.")
+    /// Pending: lane callit2, the second: what a pick costs and brings (`CallIt.stake`, `CallIt.paysMost`).
+    static let callItWorksFlakes = ShownText("A pick costs 100 flakes. A right one wins them back and more, up to 1,000.")
+    /// Pending: lane callit2, the third: which side a posting on the map is.
+    static let callItWorksSides = ShownText("Closed or remote on the map means Closed wins. A late start or an early dismissal means Open wins.")
+    /// Pending: lane callit2, the fourth: the flame's number, "Streak 4" to VoiceOver.
+    static let callItWorksStreak = ShownText("The flame is your streak of right picks in a row. Skip a day and it stays.")
 
     // My School: the pieces of its day line, district line and season card (M1 4.2a). Each
     // is in the owner-approved draft-3 picture, or is the punctuation between its words, and

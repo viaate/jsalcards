@@ -107,9 +107,9 @@
 //     draws in its own color, each card's `fill` and the big word's color.
 //   - Pick your school (<look>-pick, lane PICK): its own points (pickPoints below), and no
 //     page or tab bar point, since it lies over the whole window;
-//   - Call it with the game (<look>-callit-picked, light-callit-waits, light-callit-told, R36): the
-//     map's ground, the school's dot, the grabber, and the two tiles, the result's card or the panel's
-//     ground and the tab bar (callItPoints below).
+//   - Call it with the game (<look>-callit-picked, light-callit-waits, -told, -first and -first-ax5,
+//     R36): the map's ground, the school's dot, the grabber, and the two tiles, the result's card or the
+//     panel's ground and the tab bar (callItPoints below).
 //   - the iPhone Duo's closed pictures (duo-closed-<look>-<screen>[-<variant>]): their own
 //     points, measured on the Duo, with the Outside screen row and the two layouts, and My
 //     School drawn from a tour fixture in both layouts (see duoPoints below).
@@ -672,10 +672,10 @@ func whyPagePoints(look dark: Bool, alert: Bool) -> [NamedPoint] {
     return points
 }
 
-/// The points of the Call it pictures on the iPhone (R36: <look>-callit-picked, -waits and -told), in
-/// its look; empty for another variant. The panel rests where the chance's does (288, the dot at
-/// 175, 147), so the map's ground, the dot and the grabber are read at mySchoolChancePoints' own
-/// places: the chance's dot on -picked and -told, the closed marker's on -waits. Then:
+/// The points of the Call it pictures on the iPhone (R36: <look>-callit-picked, -waits, -told, -first and
+/// -first-ax5), in its look; empty for another variant. The panel rests where the chance's does (288, the
+/// dot at 175, 147), so the map's ground, the dot and the grabber are read at mySchoolChancePoints' own
+/// places: the closed marker's dot on -waits, the chance's on the others. Then:
 ///   - on -picked, the two tiles, 477 to 541 pt by the draft's lengths, 20 to 196 and 206 to 382
 ///     across: at 6%, 58% (24.1, 506.9 pt, left of the mark) the picked one's `solid`, and at
 ///     93%, 58% (373.9 pt) the other's `fill`, each within 8; the rows run on under the tab bar,
@@ -684,13 +684,19 @@ func whyPagePoints(look dark: Bool, alert: Bool) -> [NamedPoint] {
 ///     over where the tiles would start) and which is some 90 high or more: at 93%, 45% (373.9,
 ///     393.3 pt), in the card's side beside its words, its `fill`, within 8; the tab bar's points are
 ///     printed only, as on -picked;
+///   - on -first, the two tiles in the same places as on -picked, neither picked: each one's `fill`,
+///     within 8; How it works runs on under the tab bar, so its points are printed only;
+///   - on -first-ax5, the largest text size, the map's ground and the dot alone, as on
+///     light-myschool-closed-ax5: they stand where they do at the standard size, and the grown text leaves
+///     no place for the others. The grabber and the tab bar are printed only;
 ///   - on -waits, whose rows end above the bar, the panel's ground at 50%, 86% and the tab bar's
 ///     points, held to `sheet`.
 func callItPoints(look dark: Bool, variant: String) -> [NamedPoint] {
-    guard variant == "picked" || variant == "waits" || variant == "told" else {
+    guard ["picked", "waits", "told", "first", "first-ax5"].contains(variant) else {
         return []
     }
     let picked = variant == "picked"
+    let largest = variant == "first-ax5"
     let waits = variant == "waits"
     let pick = { (light: Shade, darkShade: Shade) -> Shade in dark ? darkShade : light }
     let sheet = pick(Wanted.sheetLight, Wanted.sheetDark)
@@ -702,14 +708,17 @@ func callItPoints(look dark: Bool, variant: String) -> [NamedPoint] {
     var points = [
         NamedPoint(x: 5, y: 23, expect: .near(mapBg, 8), what: "the map's ground, mapBg " + mapBg.hex, judged: placesMeasuredHere),
         NamedPoint(x: 43, y: 17, expect: .near(dot, 12), what: "the school's dot " + dot.hex, judged: placesMeasuredHere),
-        NamedPoint(x: 50, y: 34, expect: .near(grab, 16), what: "the grabber, grab " + grab.hex, judged: placesMeasuredHere),
+        NamedPoint(x: 50, y: 34, expect: .near(grab, 16), what: "the grabber, grab " + grab.hex, judged: placesMeasuredHere && !largest),
     ]
     if picked {
         points.append(NamedPoint(x: 6, y: 58, expect: .near(solid, 8), what: "the picked tile, solid " + solid.hex, judged: placesMeasuredHere))
         points.append(NamedPoint(x: 93, y: 58, expect: .near(fill, 8), what: "the other tile, fill " + fill.hex, judged: placesMeasuredHere))
-    } else if !waits {
+    } else if variant == "first" {
+        points.append(NamedPoint(x: 6, y: 58, expect: .near(fill, 8), what: "the Closed tile, fill " + fill.hex, judged: placesMeasuredHere))
+        points.append(NamedPoint(x: 93, y: 58, expect: .near(fill, 8), what: "the Open tile, fill " + fill.hex, judged: placesMeasuredHere))
+    } else if variant == "told" {
         points.append(NamedPoint(x: 93, y: 45, expect: .near(fill, 8), what: "the result's card, fill " + fill.hex, judged: placesMeasuredHere))
-    } else {
+    } else if waits {
         points.append(NamedPoint(x: 50, y: 86, expect: .near(sheet, 8), what: "the panel's ground, sheet " + sheet.hex, judged: placesMeasuredHere))
     }
     for tab in tabs {

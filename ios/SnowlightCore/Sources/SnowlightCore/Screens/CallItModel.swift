@@ -3,7 +3,7 @@
 // the map. Top to bottom: the map's callout as My School has it, the title with the flakes and
 // the streak, the result of the school's last pick while it is news, the question for the day picks
 // are open for with its chance and its two tiles, and the school's last picks in the place of the
-// Friends rows.
+// Friends rows; until the person's first pick has settled, how it works there too.
 //
 // The result is ours, the drawing has none: a pick settles while nobody looks, so the first thing
 // said is how it went, until the next pick is made and for a week at most (`CallItBook.told`). It
@@ -18,6 +18,11 @@
 //
 // The rows are this school's picks alone: a pick belongs to the school it was made for. The
 // flakes and the streak are the person's, whatever the school.
+//
+// How it works is ours too: a title and four lines for a person who has never played, who may meet
+// the tab in a break, weeks before a pick can be made. It stands in the empty list's place, under
+// the first pick's row if that has one, whatever else the screen shows, and goes for good once one
+// pick has settled, at any school: the book's settled picks say so, so nothing more is kept.
 //
 // A screen model arranges words; it cannot type one. This file holds no text in quotes.
 
@@ -44,6 +49,8 @@ public struct CallItModel: Equatable, Sendable {
     /// Over the rows; nil with none.
     public let listTitle: ShownText?
     public let rows: [Row]
+    /// Under them; nil once a pick of the person's has settled.
+    public let howItWorks: HowItWorks?
     /// How long from the moment told until the screen may change by the clock alone (picks open or
     /// close, the line in the question's place names another day, the result its own by its date, or the
     /// site's own turns), in milliseconds; nil for never.
@@ -105,6 +112,12 @@ public struct CallItModel: Equatable, Sendable {
         public let isWon: Bool
     }
 
+    /// What the game is, for a person who has not played yet: "How it works" and its lines.
+    public struct HowItWorks: Equatable, Sendable {
+        public let title: ShownText
+        public let lines: [ShownText]
+    }
+
     /// The most rows shown.
     static let rowsMost = 5
 }
@@ -157,6 +170,11 @@ private func result(_ told: CallItTold) -> CallItModel.Result? {
     return CallItModel.Result(side: told.pick.side, words: words, saysClosed: told.canSayClosed ? AppWords.callItWasClosed : nil)
 }
 
+/// How it works, until the person's first pick has settled.
+private func howItWorks(_ book: CallItBook) -> CallItModel.HowItWorks? {
+    return book.past.isEmpty ? CallItModel.HowItWorks(title: AppWords.callItWorks, lines: CallItLines.works) : nil
+}
+
 private func count(_ number: Int, _ spoken: (Int) throws -> ShownText) -> CallItModel.Count? {
     return try? CallItModel.Count(number: CallItLines.number(number), spoken: spoken(number))
 }
@@ -205,8 +223,9 @@ public struct CallItReads: Equatable, Sendable {
     }
 }
 
-/// The Call it model before the school's record is read: the flakes and the streak, and, once
-/// the first reads have ended without it, that the data cannot be reached.
+/// The Call it model before the school's record is read: the flakes and the streak, how it works for a
+/// person who has not played yet, and, once the first reads have ended without the record, that the data
+/// cannot be reached.
 public func callItModel(_ book: CallItBook, _ reads: CallItReads) -> CallItModel {
     return CallItModel(
         tabs: waitingModel(nil, settled: reads.settled).tabs,
@@ -220,6 +239,7 @@ public func callItModel(_ book: CallItBook, _ reads: CallItReads) -> CallItModel
         line: reads.settled ? AppWords.cantReach : nil,
         listTitle: nil,
         rows: [],
+        howItWorks: howItWorks(book),
         nextLook: nil
     )
 }
@@ -284,6 +304,7 @@ public func callItModel(_ book: CallItBook, _ input: MySchoolInput) -> CallItMod
         line: line,
         listTitle: rows.isEmpty ? nil : AppWords.callItList,
         rows: rows,
+        howItWorks: howItWorks(book),
         nextLook: turnWait(
             earlier(earlier(offer?.closesAt ?? callItOpens(input), earlier(next?.turnsAt, told?.turnsAt)), mySchool.nextChange),
             now: input.now

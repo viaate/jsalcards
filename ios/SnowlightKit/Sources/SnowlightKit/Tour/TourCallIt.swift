@@ -6,6 +6,8 @@
 //                           (the fixture tour-closed)
 //     -tour.callit told     the same Monday evening before a pick is made: Monday's Closed was
 //                           called wrong, so its result is told over the question
+//     -tour.callit first    the same Monday evening for a person who has never picked: a new book,
+//                           so How it works stands under the question
 //
 // Each starts from a made-up book below, kept in a settings store of the tour's own and read
 // from there, as the app reads its own; the app's own game is never touched. The game stands at
@@ -26,7 +28,7 @@ enum TourCallIt {
               let state = UserDefaults.standard.string(forKey: "tour.callit") else {
             return nil
         }
-        let books = ["picked": TourCallIt.book, "waits": TourCallIt.oldBook, "told": TourCallIt.lostBook]
+        let books = ["picked": TourCallIt.book, "waits": TourCallIt.oldBook, "told": TourCallIt.lostBook, "first": TourCallIt.newBook]
         guard let kept = books[state] else {
             Tour.note("there is no tour Call it state named " + state)
             return nil
@@ -56,6 +58,11 @@ enum TourCallIt {
     {"school":"000000000002","day":"2027-01-07","closed":true,"percent":71,"right":true},
     {"school":"000000000002","day":"2027-01-06","closed":true,"percent":55},
     {"school":"000000000002","day":"2027-01-05","closed":true,"percent":40,"right":false}]}
+    """
+
+    /// A person's first: 1,000 flakes and nothing else.
+    private static let newBook = """
+    {"version":1,"flakes":1000,"streak":0,"open":[],"past":[]}
     """
 
     /// The same picks before the winter break: tour-closed stands on January 12, and a result shows for a week,

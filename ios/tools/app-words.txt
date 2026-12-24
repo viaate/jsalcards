@@ -57,6 +57,11 @@ pending	lane callit2, Dec 24 2026, waits for the lead	We found no closing for
 pending	lane callit2, Dec 24 2026, waits for the lead	, so Open wins.
 pending	lane callit2, Dec 24 2026, waits for the lead	doesn’t count. Your 100 flakes are back.
 pending	lane callit2, Dec 24 2026, waits for the lead	My school was closed
+pending	lane callit2, Dec 24 2026, waits for the lead	How it works
+pending	lane callit2, Dec 24 2026, waits for the lead	The evening before a school day, call Closed or Open.
+pending	lane callit2, Dec 24 2026, waits for the lead	A pick costs 100 flakes. A right one wins them back and more, up to 1,000.
+pending	lane callit2, Dec 24 2026, waits for the lead	Closed or remote on the map means Closed wins. A late start or an early dismissal means Open wins.
+pending	lane callit2, Dec 24 2026, waits for the lead	The flame is your streak of right picks in a row. Skip a day and it stays.
 approved	lead rulings of Nov 14 on SPEC r3 and r4, RD-7 (a), the owner-approved draft-3 picture: AppWords.months[0]	January
 approved	lead rulings of Nov 14 on SPEC r3 and r4, RD-7 (a), the owner-approved draft-3 picture: AppWords.months[1]	February
 approved	lead rulings of Nov 14 on SPEC r3 and r4, RD-7 (a), the owner-approved draft-3 picture: AppWords.months[2]	March

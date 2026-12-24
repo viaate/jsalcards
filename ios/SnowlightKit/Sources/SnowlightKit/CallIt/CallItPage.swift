@@ -2,8 +2,9 @@
 // (design/app/premium/d3t/callit-light.html, "C" below) for one person: the panel over the map
 // with the title, the flakes and the streak, the question with its chance and its two tiles,
 // and the school's last picks where the draft has Friends. The other players on the map and
-// the crest are left out. Ours is the card under the title that says how the last pick went, while it
-// is news; without it the page is as drawn.
+// the crest are left out. Ours are the card under the title that says how the last pick went, while it
+// is news, and How it works, four lines in the list's place until a person's first pick has settled;
+// without them the page is as drawn.
 //
 // The panel, the map's window and the school's marker and callout are My School's own
 // (Panel/PanelStage.swift, MySchool/MapWindow.swift), placed as under the chance (PanelPlace; the
@@ -131,17 +132,33 @@ struct CallItScreen: View {
                     .padding(.top, CallItLength.askGap)
             }
             if let title = model.listTitle {
-                ShownLabel(title)
-                    .typeStyle(.titleSection)
-                    .foregroundStyle(Color.token(.ink))
-                    .accessibilityAddTraits(.isHeader)
-                    .padding(.top, CallItLength.listGap)
+                heading(title)
                 ForEach(model.rows.indices, id: \.self) { index in
                     CallItRow(row: model.rows[index], ruled: index > 0)
                 }
             }
+            if let works = model.howItWorks {
+                heading(works.title)
+                ForEach(works.lines.indices, id: \.self) { index in
+                    ShownLabel(works.lines[index])
+                        .typeStyle(.panelLine)
+                        .foregroundStyle(Color.token(.ink2))
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.top, CallItLength.worksGap)
+                }
+            }
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
+    }
+
+    /// The title over the picks, and over How it works.
+    private func heading(_ title: ShownText) -> some View {
+        ShownLabel(title)
+            .typeStyle(.titleSection)
+            .foregroundStyle(Color.token(.ink))
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityAddTraits(.isHeader)
+            .padding(.top, CallItLength.listGap)
     }
 }
 
@@ -193,6 +210,8 @@ enum CallItLength {
     static let fineGap: CGFloat = 9
     /// C:52 .fh { margin-top: 18px }
     static let listGap: CGFloat = 18
+    /// Over each line of How it works (ours).
+    static let worksGap: CGFloat = 8
     /// C:53-54 .fr { height: 58px; gap: 12px }, its avatar 36, the rule from the words' edge.
     static let row: CGFloat = 58
     static let rowGap: CGFloat = 12

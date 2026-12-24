@@ -102,6 +102,10 @@ enum CallItLines {
         }
     }
 
+    /// The four lines under "How it works": when a pick is made, what it costs and brings, which side a
+    /// posting on the map is, and what the flame counts. CallItTests holds each to the game.
+    static let works = [AppWords.callItWorksPick, AppWords.callItWorksFlakes, AppWords.callItWorksSides, AppWords.callItWorksStreak]
+
     /// "Picked ", before the side's word.
     static func picked() -> ShownText {
         return joined([AppWords.callItPicked, AppWords.space])

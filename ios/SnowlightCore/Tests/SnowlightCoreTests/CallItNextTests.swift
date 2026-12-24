@@ -295,6 +295,20 @@ final class CallItNextTests: XCTestCase {
         ])
     }
 
+    /// Every word of the tab for a person who has never picked, where no pick can be made: in the winter break, on
+    /// its last day and on a Friday, down to how it works, which stands there as on a first evening.
+    func testAFreshScreenWithNoPickToMake() throws {
+        for (now, callout, line) in [
+            (try moment("2026-12-24", 10), ["Synthetic Middle School B"], "Your next pick shows up here Sunday, Jan\u{00A0}3."),
+            (try moment("2027-01-03", 9), ["Synthetic Middle School B", "30%"], "Your next pick shows up here later today."),
+            (try moment("2027-01-08", 19), ["Synthetic Middle School B"], "Your next pick shows up here on Sunday."),
+        ] {
+            XCTAssertEqual(shownTexts(in: try model(Place(), now: now)).map { $0.drawnString }, [
+                "My School", "Map", "Call it", "Settings",
+            ] + callout + ["Call it", "1,000", "1,000 flakes", "0", "Streak 0", "Synthetic Middle School B", line] + CallItTests.howItWorks)
+        }
+    }
+
     func testTheSummer() throws {
         XCTAssertEqual(try changes(Place(), "2027-06-14", "2027-06-20"), [
             "Mon, Jun 14, 12:00 AM: later today.", "Mon, Jun 14, 3:30 PM: Closed or open Tuesday?", "Mon, Jun 14, 9:00 PM: Sunday, Aug 15.",
