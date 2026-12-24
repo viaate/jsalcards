@@ -122,6 +122,58 @@ test('asks which leg when the number makes more than one stop that day', async (
     .toEqual({ ticket_asked: true });
 });
 
+test('a flight picked on a route opens and saves at the time of the row picked, when its number leaves at two', async ({
+  page,
+}) => {
+  const api = new TripsApi();
+  await open(page, api, '?mode=flights');
+  await page.route('**/data/flights/routes/mci.json', (route) =>
+    route.fulfill({
+      json: {
+        schema_version: 1,
+        code: 'MCI',
+        months: [
+          {
+            month: '2025-09',
+            // One number twice on every day, as its schedule changed in the month.
+            flights: [
+              [900, 1020],
+              [1000, 1120],
+            ].map(([leaves, lands]) => ({
+              carrier: 'UA',
+              number: 420,
+              to_airport: 'LAX',
+              leaves,
+              lands,
+              weekdays: 127,
+              days: 15,
+              cancelled: 0,
+              late: 1,
+            })),
+          },
+        ],
+      },
+    }),
+  );
+  await page.goto('/?mode=flights&route=MCI-LAX');
+  const panel = page.locator('.mode-ui .detail');
+  const grid = panel.getByTestId('flights-grid');
+  await press(page, grid.getByRole('button', { name: /Tomorrow, Afternoon/ }));
+  await press(page, panel.locator('.fl-row-button', { hasText: '4:40 pm' }));
+  const card = panel.getByTestId('flights-card');
+  await expect(card).toContainText('4:40 pm');
+  await expect(card).toContainText('6:40 pm');
+  // The day after keeps the time, and so does the page loaded again.
+  await press(page, panel.getByRole('button', { name: 'Wednesday', exact: true }));
+  await expect(page).toHaveURL(/day=2/);
+  await page.reload();
+  await expect(card).toContainText('4:40 pm', { timeout: 60_000 });
+  await press(page, panel.getByTestId('trip-save'));
+  await expect
+    .poll(() => api.sent.find((s) => s.method === 'POST')?.body)
+    .toMatchObject({ day: '2026-01-07', to: 'LAX', leaves: 1000, lands: 1120 });
+});
+
 test('My trips shows the next trip big, later ones below, past ones folded, and opens one', async ({
   page,
 }) => {

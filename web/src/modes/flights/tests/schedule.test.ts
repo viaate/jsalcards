@@ -1000,6 +1000,11 @@ describe('a flight’s legs', () => {
     expect(rowForDay(rows, 'LAX', '2026-01-05')?.leaves).toBe(390);
     // Sunday Jan 11: the 7:40 am row.
     expect(rowForDay(rows, 'LAX', '2026-01-11')?.leaves).toBe(460);
+    // Two times on the same days: the one picked, where it flies that day, else as with none.
+    const twice = [...rows, usual(2509, 520, 640, 1 << 0)];
+    expect(rowForDay(twice, 'LAX', '2026-01-05', 520)?.leaves).toBe(520);
+    expect(rowForDay(twice, 'LAX', '2026-01-05')?.leaves).toBe(390);
+    expect(rowForDay(twice, 'LAX', '2026-01-06', 520)?.leaves).toBe(420);
     expect(flightLegs([...rows, usual(2510, 700, 800, ALL_DAYS, 'PHX')])).toEqual(['LAX', 'PHX']);
   });
 });

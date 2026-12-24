@@ -62,7 +62,13 @@
     /** Coming back from a flight opened from a row: its cell picked, and the row focused. */
     back?: RouteBack | null;
     onclose: () => void;
-    onflight: (carrier: string, number: number, day: number, back: RouteBack) => void;
+    onflight: (
+      carrier: string,
+      number: number,
+      day: number,
+      leaves: number,
+      back: RouteBack,
+    ) => void;
     onsettle: () => void;
   }
 
@@ -563,6 +569,7 @@
                   rated.flight.carrier,
                   rated.flight.number,
                   shown.day + (rated.day === grid[shown.day]?.date ? 0 : 1),
+                  rated.flight.leaves,
                   { day: shown.day, block: shown.block, row: i },
                 );
               }}

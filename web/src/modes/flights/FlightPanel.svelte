@@ -95,6 +95,8 @@
     host?: TripsHost | null;
     /** Opened from a route: where it lands. */
     toward?: string | null;
+    /** The minute the row picked there leaves: the number can leave at two times on one day. */
+    leaving?: number | null;
     /** Opened from My trips: the flight as it was saved, whatever the usual flights say now. */
     trip?: Trip | null;
   }
@@ -117,6 +119,7 @@
     onsettle,
     host = null,
     toward = null,
+    leaving = null,
     trip = null,
   }: Props = $props();
 
@@ -181,6 +184,9 @@
   const date = $derived(today === null ? null : addDays(today, day));
   // From the clock, so a file that cannot be read again turns gray as it ages (data.ts isStale).
   const stale = $derived(isStale(live, now));
+  /** The row to `code` on the day shown: the one picked on the route, where it flies that day. */
+  const rowOf = (rows: readonly FlightsUsualFlight[], code: string): FlightsUsualFlight | null =>
+    rowForDay(rows, code, date, code === toward ? leaving : null);
   /**
    * The row for the day shown: the one whose weekdays hold it, else the one that flies most. A
    * saved trip keeps the airport and times it was saved with (as backup.ts tripPlan), since its
@@ -199,7 +205,7 @@
         cancelled: 0,
         late: 0,
       };
-    return found === null || dest === null ? null : rowForDay(found.rows, dest, date);
+    return found === null || dest === null ? null : rowOf(found.rows, dest);
   });
   const to = $derived(flight === null ? null : (byCode.get(flight.to_airport) ?? null));
   const fromLive = $derived<FlightsAirportLive | null>(
@@ -525,7 +531,7 @@
     found === null
       ? []
       : legs.flatMap((code) => {
-          const row = rowForDay(found.rows, code, date);
+          const row = rowOf(found.rows, code);
           return row === null ? [] : [{ to: code, leaves: row.leaves, lands: row.lands }];
         }),
   );

@@ -337,16 +337,22 @@ export function flightLegs(rows: readonly FlightsUsualFlight[]): string[] {
   return [...new Set(rows.map((row) => row.to_airport))];
 }
 
-/** The row of leg `to` for `date`: the one whose weekdays hold it, else the one that flies most. */
+/**
+ * The row of leg `to` for `date`: the one whose weekdays hold it, else the one that flies most. A
+ * month can list two times for one weekday (the schedule changed in it): `leaves` picks between
+ * them, where it flies that day.
+ */
 export function rowForDay(
   rows: readonly FlightsUsualFlight[],
   to: string,
   date: LocalDate | null,
+  leaves: number | null = null,
 ): FlightsUsualFlight | null {
   const leg = rows.filter((row) => row.to_airport === to);
   const weekday = date === null ? -1 : weekdayIndex(date);
-  const onDay = leg.find((row) => weekday >= 0 && (row.weekdays & (1 << weekday)) !== 0);
-  return onDay ?? [...leg].sort((a, b) => b.days - a.days)[0] ?? null;
+  const onDay = leg.filter((row) => weekday >= 0 && (row.weekdays & (1 << weekday)) !== 0);
+  const picked = onDay.find((row) => row.leaves === leaves) ?? onDay[0];
+  return picked ?? [...leg].sort((a, b) => b.days - a.days)[0] ?? null;
 }
 
 /**

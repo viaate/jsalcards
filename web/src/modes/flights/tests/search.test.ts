@@ -73,6 +73,7 @@ describe('addresses', () => {
     { kind: 'route', from: 'MCI', to: 'LAX', day: 1 },
     { kind: 'flight', carrier: 'WN', number: 1234, from: 'MCI', day: 2 },
     { kind: 'flight', carrier: 'WN', number: 1234, from: 'MCI', to: 'LAX', day: 2 },
+    { kind: 'flight', carrier: 'WN', number: 1234, from: 'MCI', to: 'LAX', leaves: 0, day: 1 },
     { kind: 'storm', id: 'MCI-2025-01-05' },
     { kind: 'storms' },
     { kind: 'record' },
@@ -89,6 +90,15 @@ describe('addresses', () => {
     expect(viewOfSearch('?airport=KANSAS')).toEqual({ kind: 'home' });
     expect(viewOfSearch('?route=MCI-MCI')).toEqual({ kind: 'home' });
     expect(viewOfSearch('?flight=WN-MCI')).toEqual({ kind: 'home' });
+    // A time that is none: the flight still opens.
+    expect(viewOfSearch('?flight=WN12-MCI-LAX-1440')).toEqual({
+      kind: 'flight',
+      carrier: 'WN',
+      number: 12,
+      from: 'MCI',
+      to: 'LAX',
+      day: 0,
+    });
     expect(viewOfSearch('?route=mci-lax&day=9')).toEqual({
       kind: 'route',
       from: 'MCI',

@@ -250,9 +250,16 @@
 
   /**
    * A usual flight picked in Best time to fly: its own panel, on the day picked, with the focus in
-   * it as after a search pick (TRAV-R12-S1). `back`: the route's cell and row it was picked from.
+   * it as after a search pick (TRAV-R12-S1). `leaves`: the minute the row picked leaves. `back`:
+   * the route's cell and row it was picked from.
    */
-  function openFlight(carrier: string, number: number, day: number, back?: RouteBack): void {
+  function openFlight(
+    carrier: string,
+    number: number,
+    day: number,
+    leaves?: number,
+    back?: RouteBack,
+  ): void {
     if (view.kind !== 'route' && view.kind !== 'flight') return;
     const route = view.kind === 'route' ? view : null;
     const kept = route !== null && back !== undefined ? back : null;
@@ -270,6 +277,7 @@
         number,
         from: view.from,
         ...(route === null ? {} : { to: route.to }),
+        ...(route === null || leaves === undefined ? {} : { leaves }),
         day,
       },
       true,
@@ -1091,6 +1099,7 @@
       number={view.number}
       from={byCode.get(view.from) ?? null}
       toward={view.to ?? null}
+      leaving={view.leaves ?? null}
       day={view.day}
       {byCode}
       {live}
@@ -1127,6 +1136,7 @@
           number: openTrip.number,
           from: openTrip.from,
           to: openTrip.to,
+          leaves: openTrip.leaves,
           day,
         });
       }}
