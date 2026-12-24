@@ -202,6 +202,10 @@ class State:
     """The alerts the last pass that published (or found nothing to change) was made from; a
     pass that went dark leaves it, so the loop tries again."""
     memory: list[dict[str, object]] = field(default_factory=list)
+    alert_starts: dict[str, object] = field(default_factory=dict)
+    """When each alert of the memory starts or started, zone by zone
+    (:data:`snowlight.predict.alerts_live.Starts`), which only the words read
+    (``why.alert_from``); empty where the memory holds none."""
     memory_since: datetime | None = None
     """Since when the memory holds every alert of the feed (it was read at least every
     ``memory_gap_minutes`` since then, or rebuilt from the NWS alert history, or, when a rebuild
@@ -283,8 +287,8 @@ class State:
 
     def _outlook_json(self, when: Callable[[datetime | None], str | None]) -> dict[str, object]:
         """The outlook's keys, only when it keeps any (so a pass with the outlook off keeps
-        the state it kept before S7-F F3, byte for byte), and those of the evidence record and
-        of who carries whom, only when they hold any."""
+        the state it kept before S7-F F3, byte for byte), and those of the evidence record, of
+        who carries whom and of when the remembered alerts start, only when they hold any."""
         found: dict[str, object] = {}
         if self.products or self.products_since is not None:
             found["products"] = self.products
@@ -306,6 +310,8 @@ class State:
             found["chart_shadow"] = self.chart_shadow
         if self.boundaries_held_since is not None:
             found["boundaries_held_since"] = when(self.boundaries_held_since)
+        if self.alert_starts:
+            found["alert_starts"] = self.alert_starts
         if self.memory_taken is not None:
             found["memory_taken"] = self.memory_taken
         if self.checked_at is not None:
@@ -337,6 +343,7 @@ class State:
         chart = value.get("chart_health")
         shadow = value.get("chart_shadow")
         taken = value.get("memory_taken")
+        starts = value.get("alert_starts")
         held_since: datetime | None = None
         try:
             text = value.get("boundaries_held_since")
@@ -358,6 +365,7 @@ class State:
             held_count=held if isinstance(held, int) else None,
             alerts_digest=alerts if isinstance(alerts, str) else None,
             memory=list(memory) if isinstance(memory, list) else [],
+            alert_starts=dict(starts) if isinstance(starts, dict) else {},
             memory_since=datetime.fromisoformat(since) if isinstance(since, str) else None,
             observed_at=datetime.fromisoformat(observed) if isinstance(observed, str) else None,
             memory_taken=taken if isinstance(taken, str) and taken else None,

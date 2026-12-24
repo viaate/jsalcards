@@ -32,6 +32,25 @@
       "title": "AlertBase",
       "type": "object"
     },
+    "AlertFrom": {
+      "additionalProperties": false,
+      "description": "The winter alert that starts on the day too late to count for its chance: which one, and\nwhen it starts (or started). An alert counts for a day only when it starts before 9:00 that\nmorning, on the school's own clock.",
+      "properties": {
+        "alert": {
+          "$ref": "#/$defs/LateAlert"
+        },
+        "at": {
+          "$ref": "#/$defs/UtcInstant",
+          "description": "When it starts: on the day, at 9:00 or later, in the unit's time zone."
+        }
+      },
+      "required": [
+        "alert",
+        "at"
+      ],
+      "title": "AlertFrom",
+      "type": "object"
+    },
     "AlertKind": {
       "description": "The weather alert a district's base chance is counted over.",
       "enum": [
@@ -586,6 +605,18 @@
       "maximum": 120.0,
       "minimum": 0.0,
       "type": "number"
+    },
+    "LateAlert": {
+      "description": "A winter alert, as a base names its class: by its kind, or, for a class whose alerts have no one kind, by its weather (advisory, cold, lake_snow).",
+      "enum": [
+        "winter_storm_warning",
+        "ice_storm_warning",
+        "blizzard_warning",
+        "advisory",
+        "cold",
+        "lake_snow"
+      ],
+      "type": "string"
     },
     "LocalDate": {
       "description": "A calendar day in the school's own time zone: YYYY-MM-DD.",
@@ -1573,6 +1604,17 @@
       "additionalProperties": false,
       "description": "How the chance adds up: the base, then each reason's points, biggest first.\n\nOn an advisory or warning class day of a district (WHY-TRANSPARENT), what the forecast\nstep read: ``fc`` where the forecast is not in the chance, else (read) ``snow``, with\n``feels``, ``ice`` and ``held`` where they apply.",
       "properties": {
+        "alert_from": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AlertFrom"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "On a day with alert_out, where the alert out starts on this very day too late to count for it: the strongest class that reaches half a district's schools (or the private school itself), and its earliest start that does. Absent where no alert starts late on the day, where its start is not known, or where the file has no room for it. It moves no chance. Always with alert_out, so never with alert_over."
+        },
         "alert_out": {
           "description": "A district's or private school's day with no alert class while a winter alert is out for it now (sent and not over, covering half a district's schools as a class does, or the school itself): the alert ends before the day's hours or starts after them, so it does not count, but the day is never said to have no winter alert out. Only with a base that names no alert or weather.",
           "type": "boolean"

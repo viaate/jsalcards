@@ -3,7 +3,11 @@ pass from the SYNTHETIC world and a SYNTHETIC winter storm warning, and read bac
 web/src/data/tests/predictions.contract.test.ts with ``parsePredictions`` and
 ``forecastDetail``.
 
-Set SNOWLIGHT_WRITE_GOLDEN=1 to write it again after a deliberate change.
+A second one, ``golden/late_alert_predictions.json``, is a SYNTHETIC morning with alerts that start
+too late to count (``why.alert_from``). It is a file of its own because the app's fixtures copy
+the first byte for byte (ios/tools/sync-fixtures.mjs).
+
+Set SNOWLIGHT_WRITE_GOLDEN=1 to write them again after a deliberate change.
 """
 
 import json
@@ -18,17 +22,21 @@ from snowlight.predict.opens import SaidOpen
 from snowlight.predict.serve import (
     ServeModel,
     TrialPlan,
+    alerts_from,
+    alerts_out,
     build_model,
     forecast_file,
     pass_days,
     unit_classes,
 )
 from snowlight.predict.situations import Window
-from snowlight.schemas.predictions import Forecast, NoThreat, PredictionsFile
+from snowlight.schemas.predictions import AlertFrom, Forecast, NoThreat, PredictionsFile
 from snowlight.sources.nws.alerts import parse_active
 
 GOLDEN = Path(__file__).parent / "golden" / "synthetic_predictions.json"
+LATE = Path(__file__).parent / "golden" / "late_alert_predictions.json"
 NOW = world.utc("2026-01-07T02:00:00")  # 8 PM in Chicago on a Tuesday
+LATE_NOW = world.utc("2026-01-07T13:00:00")  # 7 AM there on Wednesday
 
 
 def golden_file(
@@ -132,3 +140,76 @@ def test_a_reader_from_before_the_compact_file_still_takes_it() -> None:
     assert all(isinstance(day.get("reasons"), list) for day in forecasts)
     assert any(day["reasons"] == [] for day in forecasts)
     assert all(isinstance(entry.get("time_zone"), str) for entry in raw["districts"])
+
+
+def late_alert_file() -> PredictionsFile:
+    """Wednesday morning: a winter advisory for the Kansas City zone from 10 AM to 4 PM Wednesday,
+    and a winter storm warning for the Utah zone from noon Thursday on, both too late for the
+    day they start on; Kansas has no alert."""
+    model = build_model(world.directory(), world.model(), world.CONFIG, lambda _lon, _lat: None)
+    lon, lat = world.lon_lat()
+    index = UgcIndex.build(lon, lat, world.ugc_areas())
+    window = Window(time(18), time(9), 21)
+    days = pass_days(LATE_NOW, world.CONFIG)
+    sent = "2026-01-06T21:00:00+00:00"
+    features = [
+        world.feature(
+            "/O.NEW.KEAX.WW.Y.0005.260107T1600Z-260107T2200Z/",
+            ("MOZ028",),
+            sent=sent,
+            onset="2026-01-07T16:00:00+00:00",
+            ends="2026-01-07T22:00:00+00:00",
+        ),
+        world.feature(
+            "/O.NEW.KSLC.WS.W.0006.260108T1900Z-260109T1200Z/",
+            ("UTZ105",),
+            sent=sent,
+            onset="2026-01-08T19:00:00+00:00",
+            ends="2026-01-09T12:00:00+00:00",
+        ),
+    ]
+    events = live_events(parse_active(world.feed_bytes(features, "2026-01-07T12:58:00+00:00")))
+    classes, private = unit_classes(model, events, index, days, LATE_NOW, window, 0.5)
+    return forecast_file(
+        model,
+        classes,
+        days,
+        LATE_NOW,
+        closed_on=lambda _day: None,
+        last=None,
+        private_classes=private,
+        alert_out=alerts_out(model, events, index, LATE_NOW, 0.5),
+        alert_from=alerts_from(model, events, index, days, LATE_NOW, window, 0.5),
+    )
+
+
+def test_the_late_alerts_golden_file_is_what_the_pass_writes() -> None:
+    data = late_alert_file().to_json_bytes()
+    if os.environ.get("SNOWLIGHT_WRITE_GOLDEN") == "1":
+        LATE.write_bytes(data)
+    assert LATE.read_bytes() == data
+
+
+def test_the_late_alerts_golden_file_names_each_alert_on_the_day_it_starts() -> None:
+    found = PredictionsFile.from_json_bytes(LATE.read_bytes())
+
+    def named(days: tuple[Forecast | NoThreat, ...]) -> list[AlertFrom | None]:
+        return [day.why.alert_from if isinstance(day, Forecast) else None for day in days]
+
+    advisory = AlertFrom(alert="advisory", at=world.utc("2026-01-07T16:00:00"))
+    warning = AlertFrom(alert="winter_storm_warning", at=world.utc("2026-01-08T19:00:00"))
+    assert {world.DISTRICTS[entry.district]: named(entry.days) for entry in found.districts} == {
+        "2000004": [None, None],
+        "2900001": [advisory, None],
+        "2900002": [advisory, None],
+        "2900003": [advisory, None],
+        "4900005": [None, warning],
+    }
+    assert [named(found.outlook_of(school)) for school in found.schools] == [
+        [advisory, None],
+        [advisory, None],
+        [None, warning],
+    ]
+    # Each is out for both of its days, though it starts on one: the day it does not start on
+    # names nothing.
+    assert world.says_alert_out(LATE.read_bytes())

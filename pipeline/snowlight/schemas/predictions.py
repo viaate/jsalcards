@@ -48,6 +48,7 @@ district with a school within :data:`NEIGHBOR_MILES` miles of one of this distri
 schools, nearest first, at most :data:`MAX_NEIGHBORS`.
 """
 
+from collections.abc import Callable, Mapping
 from datetime import UTC, date, datetime, time, timedelta
 from enum import StrEnum
 from itertools import pairwise
@@ -90,6 +91,9 @@ MAX_HOURS = 36
 MAX_RECORD_DAYS = 8
 _HOUR = timedelta(hours=1)
 _WHOLE = 100
+# A winter alert counts for a day when it starts before 9:00 on it, on the school's own clock
+# (config/predict.yaml weather.window_until; tests/predict/test_alert_from.py holds the two equal).
+ALERT_COUNTS_UNTIL = time(9)
 # An IANA zone name, as the site's Intl reads it: "America/Chicago".
 TIME_ZONE_PATTERN = r"^[A-Z][A-Za-z_]+(/[A-Z][A-Za-z0-9_+-]+)+$"
 
@@ -1091,6 +1095,35 @@ over its upper bound (high), the class order's cap under the same forecast's war
 or the snow alone's floor (floor)."""
 
 
+type LateAlert = Annotated[
+    Literal[
+        "winter_storm_warning",
+        "ice_storm_warning",
+        "blizzard_warning",
+        "advisory",
+        "cold",
+        "lake_snow",
+    ],
+    Field(
+        description=(
+            "A winter alert, as a base names its class: by its kind, or, for a class whose "
+            "alerts have no one kind, by its weather (advisory, cold, lake_snow)."
+        ),
+    ),
+]
+
+
+class AlertFrom(CompactModel):
+    """The winter alert that starts on the day too late to count for its chance: which one, and
+    when it starts (or started). An alert counts for a day only when it starts before 9:00 that
+    morning, on the school's own clock."""
+
+    alert: LateAlert
+    at: UtcInstant = Field(
+        description="When it starts: on the day, at 9:00 or later, in the unit's time zone."
+    )
+
+
 class Why(CompactModel):
     """How the chance adds up: the base, then each reason's points, biggest first.
 
@@ -1141,6 +1174,16 @@ class Why(CompactModel):
             "with a base that names an alert or weather, never with alert_out."
         ),
     )
+    alert_from: AlertFrom | None = Field(
+        default=None,
+        description=(
+            "On a day with alert_out, where the alert out starts on this very day too late to "
+            "count for it: the strongest class that reaches half a district's schools (or the "
+            "private school itself), and its earliest start that does. Absent where no alert "
+            "starts late on the day, where its start is not known, or where the file has no room "
+            "for it. It moves no chance. Always with alert_out, so never with alert_over."
+        ),
+    )
 
     @model_validator(mode="after")
     def _check(self) -> Self:
@@ -1167,6 +1210,8 @@ class Why(CompactModel):
             and getattr(self.base, "weather", None) is None
         ):
             raise ValueError("why: only a day whose base names its alert has an alert over")
+        if self.alert_from is not None and not self.alert_out:
+            raise ValueError("why: an alert that starts too late for the day is out: alert_out")
         if self.snow is None and any(v is not None for v in read):
             raise ValueError("why: a forecast read says its snow")
         lines = [reason for reason in self.reasons if reason.kind != TRIAL_KIND]
@@ -1646,13 +1691,21 @@ class PredictionsFile(CompactModel):
 
     @staticmethod
     def _check_local_times(where: str, day: date, forecast: Forecast, zone: ZoneInfo) -> None:
-        """The buses run on the day forecast; the district announces that day or the day before."""
+        """The buses run on the day forecast; the district announces that day or the day before; an
+        alert that starts too late for the day starts on it, once the hours that count are over."""
         if forecast.buses_at is not None and forecast.buses_at.astimezone(zone).date() != day:
             raise ValueError(f"{where}: the buses run on another day than the day forecast")
         if forecast.announces_at is not None:
             local = forecast.announces_at.astimezone(zone).date()
             if local not in (day, day - timedelta(days=1)):
                 raise ValueError(f"{where}: the district announces on another day")
+        late = forecast.why.alert_from
+        if late is not None:
+            starts = late.at.astimezone(zone)
+            if starts.date() != day:
+                raise ValueError(f"{where}: its late alert starts on another day")
+            if starts.time() < ALERT_COUNTS_UNTIL:
+                raise ValueError(f"{where}: an alert that starts by then counts for the day")
 
     def _check_times(self, where: str, day: date, forecast: Forecast) -> None:
         if forecast.previous is not None and forecast.previous.at >= self.generated_at:
@@ -1666,18 +1719,32 @@ class PredictionsFile(CompactModel):
 
 
 def without_alert_over(made: PredictionsFile) -> PredictionsFile:
-    """The file with no day said to have its alert over (``why.alert_over``): every other field
-    as it is, the private schools' shared outlooks named once each, in the order the schools
-    first name them, as a file made without the flag has them. The file itself where no day
-    says it."""
+    """The file with no day said to have its alert over (``why.alert_over``), and nothing else
+    moved (:func:`_without`). The file itself where no day says it."""
+    return _without(made, lambda why: why.alert_over, {"alert_over": False})
+
+
+def without_alert_from(made: PredictionsFile) -> PredictionsFile:
+    """The file with no day naming an alert that starts too late for it (``why.alert_from``), and
+    nothing else moved (:func:`_without`). The file itself where no day names one."""
+    return _without(made, lambda why: why.alert_from is not None, {"alert_from": None})
+
+
+def _without(
+    made: PredictionsFile, has: Callable[[Why], bool], none: Mapping[str, Literal[False] | None]
+) -> PredictionsFile:
+    """The file with ``none`` in every day's why that ``has`` the part it takes out: every other
+    field as it is, the private schools' shared outlooks named once each, in the order the schools
+    first name them, as a file made without that part has them. The file itself where no day has
+    it."""
 
     def bare(day: Forecast | NoThreat) -> Forecast | NoThreat:
-        if not isinstance(day, Forecast) or not day.why.alert_over:
+        if not isinstance(day, Forecast) or not has(day.why):
             return day
-        return day.model_copy(update={"why": day.why.model_copy(update={"alert_over": False})})
+        return day.model_copy(update={"why": day.why.model_copy(update=none)})
 
     def says(day: Forecast | NoThreat) -> bool:
-        return isinstance(day, Forecast) and day.why.alert_over
+        return isinstance(day, Forecast) and has(day.why)
 
     if not any(says(day) for entry in made.districts for day in entry.days) and not any(
         says(day) for day in made.outlooks

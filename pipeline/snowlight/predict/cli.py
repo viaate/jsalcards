@@ -111,6 +111,8 @@ from snowlight.predict.alerts_live import (
     live_heads_ups,
     memory_digest,
     running_out,
+    starts_from_json,
+    starts_json,
     withdrawn,
 )
 from snowlight.predict.anchor import Anchor, Grid
@@ -208,6 +210,7 @@ from snowlight.predict.publish import (
     upload,
 )
 from snowlight.predict.serve import (
+    NO_ALERTS_FROM,
     NO_ALERTS_OUT,
     NO_ALERTS_OVER,
     DeployedDirectory,
@@ -220,6 +223,7 @@ from snowlight.predict.serve import (
     TrialLast,
     TrialReads,
     _adjust_check,
+    alerts_from,
     alerts_out,
     alerts_over,
     build_model,
@@ -244,7 +248,9 @@ from snowlight.schemas.predictions import Forecast as ServedForecast
 from snowlight.schemas.predictions import (
     PredictionsFile,
     StateRecordBase,
+    Why,
     trial_line,
+    without_alert_from,
     without_alert_over,
 )
 from snowlight.sources.nws.alerts import NwsAlert
@@ -1721,7 +1727,7 @@ def remember(
     """
     config = run.config
     state = run.state
-    memory = Memory.from_json(config.weather.memory_hours, state.memory)
+    memory = Memory.from_json(config.weather.memory_hours, state.memory, state.alert_starts)
     if memory.unread_heights:
         _warn(
             f"predict: {memory.unread_heights} remembered alerts' heights do not read: they "
@@ -1767,6 +1773,7 @@ def remember(
     taken = withdrawn(feed.alerts)
     counted = memory.update(events, now, taken)
     state.memory = memory.as_json()
+    state.alert_starts = starts_json(memory.starts)
     state.observed_at = now
     if config.serve.memory_checks and (rebuilt or armed):
         state.memory_taken = memory_digest(events, taken)
@@ -2374,9 +2381,11 @@ def _trial_published(run: Pass, built: _Made) -> None:
 
     def keep() -> None:
         trial_run.last = TrialLast(built.made.generated_at, regime)
-        # Less the flag that an alert is over, which gives way first (_sized): it never costs C.
+        # Less the words of the alerts that are over or start late, which give way first
+        # (_sized): they never cost C.
         over = len(ALERT_OVER) * built.data.count(ALERT_OVER)
-        trial_run.sizes = (len(built.data) - over, built.packed)
+        late = sum(map(len, ALERT_FROM.findall(built.data)))
+        trial_run.sizes = (len(built.data) - over - late, built.packed)
 
     trial_run.guarded("the regime", keep, None)
 
@@ -2809,9 +2818,11 @@ def _pass_file(  # noqa: PLR0913, PLR0915, PLR0917 - the pass, its model, days a
     time from the day-after sets (the outlook on: the file carries its lines, and the reasons'
     terms are not used). ``events``: the alerts the pass remembers (a private school's class
     the day before, :func:`_closed_on`, and the districts and private schools a winter alert
-    is out for now, :func:`snowlight.predict.serve.alerts_out`, and the days whose alert is over,
-    :func:`snowlight.predict.serve.alerts_over`); ``feed``: the feed the pass read, for the alerts
-    about to run out, which the last of those alone reads."""
+    is out for now, :func:`snowlight.predict.serve.alerts_out`, the days whose alert is over,
+    :func:`snowlight.predict.serve.alerts_over`, and the alert that starts on a day too late to
+    count, :func:`snowlight.predict.serve.alerts_from`, whose start ``run.state.alert_starts``
+    holds); ``feed``: the feed the pass read, for the alerts about to run out, which only the days
+    whose alert is over read."""
     last = _last_file(run)
     timelines: dict[date, DayTimeline | None] = {}
     closed_on = _closed_on(run, model, timelines)
@@ -2847,6 +2858,22 @@ def _pass_file(  # noqa: PLR0913, PLR0915, PLR0917 - the pass, its model, days a
         )
         if events
         else NO_ALERTS_OVER
+    )
+    late = (
+        alerts_from(
+            model,
+            events,
+            run.ugc_index(model.directory),
+            days,
+            now,
+            _window(run),
+            run.config.weather.covered_share,
+            run.school_heights(model.directory),
+            run.config.serve.elevation_margin_feet,
+            starts_from_json(run.state.alert_starts),
+        )
+        if events
+        else NO_ALERTS_FROM
     )
     said = _said_open(run, model, now)
     serve = run.config.serve
@@ -2940,6 +2967,7 @@ def _pass_file(  # noqa: PLR0913, PLR0915, PLR0917 - the pass, its model, days a
                 closed_alerted=closed_alerted,
                 alert_out=alert_now,
                 alert_over=over,
+                alert_from=late,
             )
 
         try:
@@ -2963,9 +2991,12 @@ def _pass_file(  # noqa: PLR0913, PLR0915, PLR0917 - the pass, its model, days a
         return found
 
     def lighter(made: PredictionsFile) -> PredictionsFile | None:
-        """The file with no alert said to be over (``None``: it says none), for a budget only
-        that file fits (:func:`_sized`); what this pass notes of the one is true of the other."""
-        found = without_alert_over(made)
+        """The file's next lighter copy, for a budget only that one fits (:func:`_sized`): with no
+        late alert named, then with no alert said to be over either (``None``: it says neither).
+        What this pass notes of the one is true of the other."""
+        found = without_alert_from(made)
+        if found is made:
+            found = without_alert_over(made)
         if found is made:
             return None
         fits[id(found)], outs[id(found)] = fits[id(made)], outs[id(made)]
@@ -3026,6 +3057,7 @@ def _pass_file(  # noqa: PLR0913, PLR0915, PLR0917 - the pass, its model, days a
         _adjust_note(made, adjust and not reasons, model, kept_a(made))
         _follow_note(made, adjust and not reasons, model, forecasts)
         _over_note(made)
+        _late_note(made)
         _day_after_note(run, model, made, after, timelines)
         _keep_reads(run, made, forecasts if adjust and not reasons else NO_FORECASTS)
         built_ms = round((time.monotonic() - started) * 1000)
@@ -3039,6 +3071,7 @@ def _pass_file(  # noqa: PLR0913, PLR0915, PLR0917 - the pass, its model, days a
     _adjust_note(made, adjust and not reasons, model, kept_a(made))
     _follow_note(made, adjust and not reasons, model, forecasts)
     _over_note(made)
+    _late_note(made)
     _day_after_note(run, model, made, after, timelines)
     _keep_reads(run, made, forecasts if adjust and not reasons else NO_FORECASTS)
     shadow = None
@@ -3116,9 +3149,12 @@ def _trial_cells(last: PredictionsFile | None, plan: trial_serve.Plan) -> int:
 
 ALERT_OVER: Final = b'"alert_over":true,'
 """``why.alert_over`` in a file's bytes (its keys are sorted, so the base always follows it)."""
+ALERT_FROM: Final = re.compile(rb'"alert_from":\{[^{}]*\},')
+"""``why.alert_from`` in a file's bytes (``alert_out`` always follows it)."""
 
 type Lighter = Callable[[PredictionsFile], PredictionsFile | None]
-"""A made file's own copy with no alert said to be over (``None``: it says none)."""
+"""A made file's own next lighter copy: no late alert named, then no alert said to be over
+(``None``: it says neither)."""
 
 
 def _ladder(  # noqa: PLR0913, PLR0917 - the pass, its plan, the maker, the settings and nights
@@ -3522,8 +3558,8 @@ def fitted(
     ``night_max_raw_bytes`` takes the next fit. A :class:`TableError` (the private schools'
     outlooks, which nights never touch) skips :attr:`Fit.NO_NIGHTS`. ``shadow``: the file is
     built in memory and never published, and its lines say so. ``lighter``: a fit's file with
-    no alert said to be over, tried before the next fit (:func:`_sized`), so those words never
-    cost the file anything else.
+    no late alert named, then with no alert said to be over, tried before the next fit
+    (:func:`_sized`), so those words never cost the file anything else.
 
     Raises:
         DarkError: over the budget even with the least it may hold (``size``).
@@ -3587,13 +3623,14 @@ def _sized(  # noqa: PLR0913 - the file, the settings, its nights and its lighte
 ) -> tuple[PredictionsFile, bytes, int] | None:
     """The file within the size budget (``nights``: it carries them, so it must be under their
     raw cap first), its bytes and its gzip size; ``None`` where it is over the night cap. A file
-    over either is tried once more with no alert said to be over (``why.alert_over``, 18 bytes a
-    day), so that flag never costs the file a step of the ladder: not a chance, a record day, a
-    previous chance or a night. Its words then say an alert that is over is out, as before the
-    flag, and the pass warns (``quiet``: not for a file never published).
+    over either is tried again with no late alert named (``why.alert_from``, at most 80 bytes a
+    day), then with no alert said to be over either (``why.alert_over``, 18), so those words never
+    cost the file a step of the ladder: not a chance, a record day, a previous chance or a night.
+    The page then says only that the late alert is out, and last that an alert that is over is, as
+    before each, and the pass warns (``quiet``: not for a file never published).
 
     Raises:
-        DarkError: over the budget, with the flag and without.
+        DarkError: over the budget, with those words and without.
     """
 
     def packed_size(found: bytes) -> int | None:
@@ -3608,21 +3645,37 @@ def _sized(  # noqa: PLR0913 - the file, the settings, its nights and its lighte
         over, packed = error, None
     if packed is not None:
         return made, data, packed
-    bare = lighter(made) if lighter is not None else None
-    if bare is not None:
+    bare: PredictionsFile | None = made
+    while lighter is not None and (was := bare) is not None:
+        bare = lighter(was)
+        if bare is None or bare is was:
+            break
         thin = bare.to_json_bytes()
         with contextlib.suppress(DarkError):
             packed = packed_size(thin)
         if packed is not None:
             if not quiet:
-                _err(
-                    f"predict: warning: the file is over a size limit ({len(data):,} bytes raw) "
-                    "with the alerts that are over said so; published it with none said to be over"
-                )
+                _err(_left_unsaid(data, thin))
             return bare, thin, packed
     if over is not None:
         raise over
     return None
+
+
+def _left_unsaid(whole: bytes, thin: bytes) -> str:
+    """The warning for a file published as a lighter copy of itself: the words it leaves out."""
+    said: list[str] = []
+    unsaid: list[str] = []
+    if ALERT_FROM.search(whole) and not ALERT_FROM.search(thin):
+        said.append("the late alerts named")
+        unsaid.append("none named")
+    if ALERT_OVER in whole and ALERT_OVER not in thin:
+        said.append("the alerts that are over said so")
+        unsaid.append("none said to be over")
+    return (
+        f"predict: warning: the file is over a size limit ({len(whole):,} bytes raw) with "
+        f"{' and '.join(said)}; published it with {' and '.join(unsaid)}"
+    )
 
 
 def _fit_steps(nights: Nights, *, keep_records: bool) -> Iterator[tuple[Fit, Nights]]:
@@ -3777,21 +3830,38 @@ def _district_classes_on(run: Pass, model: ServeModel, day: date) -> list[Weathe
     )
 
 
+def _saying(made: PredictionsFile, says: Callable[[Why], bool]) -> tuple[int, int]:
+    """How many district-days and private school days of the file have a why that ``says`` it."""
+
+    def day_says(day: object) -> bool:
+        return isinstance(day, ServedForecast) and says(day.why)
+
+    districts = sum(day_says(day) for entry in made.districts for day in entry.days)
+    named = {k for k, day in enumerate(made.outlooks) if day_says(day)}
+    schools = sum(k in named for school in made.schools for k in school.days) if named else 0
+    return districts, schools
+
+
 def _over_note(made: PredictionsFile) -> None:
     """The pass's line on the days its file says have their alert over (``why.alert_over``), as
     the file has them: no day that is not a school day, and none the flag was left off to fit. No
     such day, no line."""
-
-    def says(day: object) -> bool:
-        return isinstance(day, ServedForecast) and day.why.alert_over
-
-    districts = sum(says(day) for entry in made.districts for day in entry.days)
-    named = {k for k, day in enumerate(made.outlooks) if says(day)}
-    schools = sum(k in named for school in made.schools for k in school.days) if named else 0
+    districts, schools = _saying(made, lambda why: why.alert_over)
     if districts or schools:
         _out(
             f"predict: alert over: {districts:,} district-days and {schools:,} private school "
             "days keep the class of an alert that is over"
+        )
+
+
+def _late_note(made: PredictionsFile) -> None:
+    """The pass's line on the days its file names a late alert for (``why.alert_from``), as the
+    file has them. No such day, no line."""
+    districts, schools = _saying(made, lambda why: why.alert_from is not None)
+    if districts or schools:
+        _out(
+            f"predict: late alert: {districts:,} district-days and {schools:,} private school "
+            "days name an alert that starts too late to count for them"
         )
 
 

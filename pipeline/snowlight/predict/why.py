@@ -47,6 +47,7 @@ from snowlight.schemas.predictions import (
     ClassBase,
     CountedWeather,
     DayAfterBase,
+    LateAlert,
     PastDay,
     PastRecord,
     PooledBase,
@@ -78,6 +79,17 @@ WEATHER_NAME: Final[dict[WeatherClass, CountedWeather]] = {
 """The weather a base counted over days of a class with an alert but no one alert kind names
 ("recorded winter advisory days"), where that is true of the days it counts (:func:`base_for`):
 else, and for ``none`` (no winter alert), it says "days like this"."""
+
+LATE_ALERT: Final[dict[WeatherClass, LateAlert]] = {
+    WeatherClass.ADVISORY: "advisory",
+    WeatherClass.COLD: "cold",
+    WeatherClass.LAKE_SNOW: "lake_snow",
+    WeatherClass.SNOW_WARNING: "winter_storm_warning",
+    WeatherClass.ICE: "ice_storm_warning",
+    WeatherClass.BLIZZARD: "blizzard_warning",
+}
+"""How ``why.alert_from`` names an alert that starts too late for a day: as a base names its class
+(:data:`ALERT_KIND`, else :data:`WEATHER_NAME`). A tropical alert is not a winter one."""
 
 RECORD_WEATHERS: Final[frozenset[str]] = frozenset({"advisory", "cold"})
 """The weathers a state's record names its alert days by (:data:`WEATHER_NAME`'s of the classes

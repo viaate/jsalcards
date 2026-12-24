@@ -2890,7 +2890,8 @@ chart, so the chart never pushes the why down. The words are web/src/copy-chance
   hurricane or tropical storm warning is not a winter alert here) has no headline, its start
   row is titled "No winter alert for this day", and a raise by the forecast says only "The
   forecast has snow or ice, so the chance goes up." (the day after a day off: "School was off
-  the day before.").
+  the day before."). Where that alert starts on the day itself, too late to count for it, the file
+  names it and its start (`why.alert_from`, Dec 24, 2026, "An alert that starts too late" below).
   A day whose own alert is over though it still counts (`why.alert_over`, Dec 22, 2026, "The
   alert is over" below) never says "is out": "A winter storm warning was out for Thursday. It is
   over now, but it still sets this chance." Where the headline names another part, the start row
@@ -4895,9 +4896,10 @@ schools): lower than the class the day is served, the flag is set. So:
 
 What it can still get wrong, both rare and in none of the passes read so far: an update after 9 AM
 that names the same zones takes the place of the earlier form in the memory, so its first start is
-lost, and where another alert of the class ended that day the day reads as over while this one is
-in force (the memory would have to keep more, and it may not change without a test); and an alert
-moved whole to a later day, with other zones, is still said to be out for the day it left.
+lost to this flag, and where another alert of the class ended that day the day reads as over while
+this one is in force (the starts the memory keeps beside its events, below, are not read here:
+that would move this flag, a change of its own); and an alert moved whole to a later day, with
+other zones, is still said to be out for the day it left.
 
 Nothing else reads it: no chance, late start, class, memory, record, push or pass time moves,
 and the file differs from one made without it in the flag alone (and in the private schools'
@@ -4931,8 +4933,9 @@ words must be read again for an alert that ran out and for one that was called o
 **The size.** The flag is 18 bytes a day (`"alert_over":true,`), which the least worst case has no
 room for on every district-day ("Size", 16,326,296 bytes against 16,500,000). So it never costs
 the file anything: a file over a limit (the budget, or the night charts' own cap) is tried again
-with no alert said to be over before the next step of `serve.Fit` (`cli._sized`,
-`predictions.without_alert_over`), and the pass warns `published it with none said to be over`.
+with no late alert named (`why.alert_from`, below), then with no alert said to be over, before the
+next step of `serve.Fit` (`cli._sized`, `predictions.without_alert_over`), and the pass warns
+`published it with none said to be over`.
 Where the flag alone overflows the private schools' table, the table is made again without it: the
 districts keep it, no warning is printed, and the pass's line counts no private school day. A day
 with the flag left off says "is out", as before.
@@ -4943,8 +4946,102 @@ on saying "is out" until they update. The page and the app refuse a flag that is
 false, or on a day whose base names no alert (the panel then shows the chance with no words). The
 pipeline's own reader forbids keys it does not know: a run from before this change that reads a
 newer file as its last file takes it as none for that pass, as it did for `alert_out`. The
-goldens written with older code are read with both flags cleared (`predict/world.py`
-`before_alert_out`).
+goldens written with older code are read with both flags, and `why.alert_from`, cleared
+(`predict/world.py` `before_alert_out`).
+
+### An alert that starts too late (`why.alert_from`, Dec 24, 2026)
+
+**What runs.** A winter alert counts for a school day when it starts before 9 AM on it. One that
+starts at 10 AM, or in the afternoon, does not: most districts have decided by then. The day
+keeps its chance with no alert, and since Dec 14 the file says that an alert is out for it all
+the same (`why.alert_out`). The page could not say which one, or why it does not count.
+
+**What changed: the file says which alert, and when it starts.** On a day with `why.alert_out`,
+`why.alert_from: {alert, at}` (left out where there is none) names the winter alert out that starts
+on this very day, at 9 AM or later on the school's own clock and before midnight. `alert` is the
+name a base gives its class (`winter_storm_warning`, `ice_storm_warning`, `blizzard_warning`,
+`advisory`, `cold`, `lake_snow`); `at` is its start. `serve.alerts_from` works it out from the
+alerts the pass counts:
+
+- **Which one, of several.** The strongest class, then the earliest start, by the rule a day's class
+  has: the strongest class that, with the stronger ones, reaches half the district's schools, and
+  that class's own start by the time half is reached, so `at` is always a time an alert of the class
+  named does start in the district. A private school goes by its own alerts. An alert that names
+  heights reaches the schools within them.
+- **Only one that is out.** Sent, and not over or called off. In its last half hour, once a message
+  says it is about to run out, the day says neither this nor `alert_out`. A watch, and a hurricane
+  or tropical storm warning, are not winter alerts here, as for `alert_out`.
+- **Only on the day it starts.** The file's other day says `alert_out` alone. An alert on before
+  9 AM gives the day its class; one from 6 PM on counts for the next school day too.
+- **Never with `why.alert_over`** (a day with a class), and always with `why.alert_out`; the schema
+  refuses it otherwise, and refuses a start on another day or before 9 AM there.
+
+**When an alert started.** Every update of an alert that is under way gives its own time as the
+start (all 812 `CON` and `EXT` messages sent under way from Dec 17 to 24, 2026, did) and takes the
+place of the message that gave the true one. Read as it stands, a warning on since the evening and
+updated at 10 AM starts at 10 AM: the day has lost its class by then, so the page would have said
+so. The memory now keeps, beside its events, when each one starts or started in each of its zones
+(`alerts_live.Memory.starts`, in the state's `alert_starts`):
+
+- a message sent before the start gives it, and the newest such message is right (an older one
+  the feed still holds is passed over): an alert moved from 10 AM to 2 PM starts at 2 PM, one
+  moved to 7 AM counts, and one moved to the next day is named there;
+- a message sent once the alert is on never makes the start later; it may make it earlier (an alert
+  put in force ahead of time);
+- a new alert in force at once, or one that takes in a zone (also one it had left), starts there
+  when it is sent;
+- where no message told the start (the memory began after it), the day names no alert, rather than
+  a wrong hour.
+
+Read beside the alerts' own codes in 2,197 messages, a pass every ten minutes from Dec 17 to 24:
+the same start in every zone of every alert whose start a message had told (234,745 readings; in
+69,511 of them the newest message alone gives a later hour).
+
+A state from before Dec 24 has no `alert_starts`: the kept events tell what they can. Nothing but
+`alerts_from` reads the starts: the events, their spans, the classes, `why.alert_over`, the memory's
+digest and what makes a pass run are as they were.
+
+**What moves.** The field, and nothing else: no chance, late start, class, record, push or pass
+time. (A pass whose only news is an alert's new start now uploads a file, as its words changed.)
+The pass prints `predict: late alert: 460 district-days and 229 private school days name an alert
+that starts too late to count for them`, counted in the file it made; none, no line.
+
+**Checked on the week's own alerts** (Dec 24, 2026): fifteen passes at set times from Dec 17 to 23,
+three of them ten minutes apart, made again from the 2,197 messages by this code and by the code
+before it, over the deployed schools, the real zones and heights and the committed model, with no
+hourly forecast read (this machine has none of those days).
+
+- The new files with the field taken out (`predictions.without_alert_from`) are the old files byte
+  for byte, 15 of 15; the kept state differs in `alert_starts` and the digest of the file; the log
+  in the one new line.
+- A second reading (the alerts' codes as text, each zone's shape and each school's point, none of
+  the pass's alert code) finds the same alert and start on all 4,730 days that name one (3,051 of
+  districts, 1,679 of private schools), and none on the other 16,583 days with an alert out.
+- The memory, a pass every ten minutes from Dec 17 to 24: the same events, entries and digests in
+  all 1,001.
+- The page as it was before the field, on seven of the files: the same words from the new file as
+  from the old one at every unit.
+- The edges (the hours, the zones, the days the clock changes, an alert called off, moved or
+  regrouped, a day after a closing, a raise by the forecast, a day posted open, the test version)
+  are in `tests/predict/test_alert_from.py`, on made-up alerts.
+
+**The size.** At most 80 bytes a day; in those files at most 34 KB raw and 2 KB gzip. Like the flag
+above it never costs the file anything: over a limit, the file is tried again with no late alert
+named, first of all, and the pass warns `published it with none named`. The day then says only that
+an alert is out. The trial's size projection leaves its bytes out, as it does the flag's. Where it
+alone overflows the private schools' table (a start can be any minute, so
+`serve.possible_outlooks` does not count it), the table is made again without it, then without
+`why.alert_over` too; the districts keep both.
+
+**Old readers.** The page and the app look up the fields they know and pass over the rest: on a
+file with the field they say what they said before it. A page that knows it reads a file from
+before it as a day with none. So the pipeline and the page may go out in either order, or
+together. The pipeline's own reader forbids keys it does not know: a run from before this change
+that reads a newer file as its last file takes it as none for that pass, as it did for the two
+flags, and drops `alert_starts` from the state (the next pass of this code starts again from what
+the kept events tell). The contract file `tests/predict/golden/late_alert_predictions.json` is a SYNTHETIC morning
+with two such alerts, for the page's test; the app's fixtures copy two other files, which hold no
+such day and did not change.
 
 ## The storm drill (predict-next STORM-DRILL)
 
@@ -8881,9 +8978,9 @@ chance and lines, so stage 3 never falls back to it where a step may be:
 
 While switch.json says A no day has a step: nothing is kept, no day is stepped, and every
 fallback is the day as it is, so the stage-1 bytes are published and frozen (the goldens hold it;
-since Dec 14, 2026 the published files are read with `why.alert_out` cleared, and since Dec 22,
-2026 with `why.alert_over` too, the two fields A has added since they were written, and must
-otherwise match byte for byte).
+since Dec 14, 2026 the published files are read with `why.alert_out` cleared, since Dec 22, 2026
+with `why.alert_over` too, and since Dec 24, 2026 with `why.alert_from` too, the three fields A has
+added since they were written, and must otherwise match byte for byte).
 On every served cell the day less its step has A's chance, late start and lines (what the job
 takes, `a = p - points`); its `previous` can differ across a regime change, and no reader of A
 takes it.

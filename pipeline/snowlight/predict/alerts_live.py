@@ -30,6 +30,11 @@ this; no change here goes without one (docs/predict.md, "The alert is over").
 When the memory has a gap (a lost or stale state), the pass rebuilds it from the NWS alert
 history (``api.weather.gov/alerts?start=...``): every product issued since, in order, as the
 live feed would have shown them (:meth:`Memory.rebuild`).
+
+Beside the events the memory keeps when each one starts or started, zone by zone
+(:data:`Starts`): every update of an alert that is under way gives its own time as the start, and
+takes the place of the form that gave the true one. Only the words read it (``why.alert_from``,
+:func:`snowlight.predict.serve.alerts_from`): no class, digest or remembered event does.
 """
 
 import hashlib
@@ -38,7 +43,7 @@ from collections import defaultdict
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
-from typing import Final
+from typing import Final, NamedTuple
 
 import numpy as np
 import numpy.typing as npt
@@ -172,6 +177,92 @@ def memory_digest(events: Iterable[LiveEvent], taken: Iterable[tuple[str, frozen
     return hashlib.sha256("\n".join([*keys, "", *gone]).encode()).hexdigest()
 
 
+class Start(NamedTuple):
+    """When an alert starts or started in one zone, and when the message that last spoke of it
+    there was sent."""
+
+    at: datetime
+    told: datetime
+
+
+type Starts = dict[str, dict[str, Start]]
+"""When each event starts or started in each of its zones, as far as is known: event key, then
+UGC code."""
+
+BEGINS_WHEN_SENT: Final = frozenset({"NEW", "EXA", "EXB"})
+"""The actions whose message, sent with no later start, is itself the start in the zones it lists:
+a new alert, or one that now reaches more zones. Any other (``CON``, ``EXT``) says one goes on."""
+
+JOINS_ZONES: Final = frozenset({"EXA", "EXB"})
+"""Those of them that say the alert was not on in the zones they list, whatever was known: one
+called off there may come back (once from Dec 17 to 24, 2026: off at 3 PM, back at 3 AM)."""
+
+
+def take_starts(starts: Starts, events: Iterable[LiveEvent]) -> None:
+    """Take ``events`` into ``starts``, in the order they were issued. A form older than the one
+    that last spoke for a zone is passed over: the feed may still hold it.
+
+    A form sent before its start says when the alert starts, and the newest such form is right: the
+    office may move a start that is still to come. A form sent once the alert is under way gives its
+    own time as the start (all 812 ``CON`` and ``EXT`` messages sent under way from Dec 17 to 24,
+    2026, did), so the start known before stays, but for the zones an alert takes in then
+    (:data:`JOINS_ZONES`). Where none is known, a new alert (:data:`BEGINS_WHEN_SENT`) starts when
+    it is sent; of any other form the start is not known, and the zone has no entry."""
+    for item in sorted(events, key=lambda item: item.event.issued):
+        start, told = item.event.start, item.event.issued
+        zones = starts.setdefault(item.key, {})
+        for ugc in item.ugcs:
+            known = zones.get(ugc)
+            if known is not None and told < known.told:
+                continue
+            if start > told or item.action in JOINS_ZONES:
+                zones[ugc] = Start(start, told)
+            elif known is not None:
+                zones[ugc] = Start(min(known.at, start), told)
+            elif item.action in BEGINS_WHEN_SENT:
+                zones[ugc] = Start(start, told)
+        if not zones:
+            del starts[item.key]
+
+
+def first_starts(events: Iterable[LiveEvent]) -> Starts:
+    """The starts that ``events`` alone tell (:func:`take_starts`)."""
+    starts: Starts = {}
+    take_starts(starts, events)
+    return starts
+
+
+def starts_json(starts: Starts) -> dict[str, object]:
+    """``starts`` for the state store: event key, then ``[at, told, zones]`` for each start."""
+    found: dict[str, object] = {}
+    for key, zones in sorted(starts.items()):
+        rows: dict[Start, list[str]] = defaultdict(list)
+        for ugc, start in sorted(zones.items()):
+            rows[start].append(ugc)
+        found[key] = [
+            [start.at.isoformat(), start.told.isoformat(), ugcs]
+            for start, ugcs in sorted(rows.items())
+        ]
+    return found
+
+
+def starts_from_json(value: Mapping[str, object]) -> Starts:
+    """The starts the state store kept. What does not read is left out: the words then say
+    nothing of that alert's start, and no pass fails for it."""
+    found: Starts = {}
+    for key, rows in value.items():
+        for row in rows if isinstance(rows, list) else ():
+            try:
+                at, told, ugcs = row
+                start = Start(datetime.fromisoformat(at), datetime.fromisoformat(told))
+            except (TypeError, ValueError):
+                continue
+            if None in {start.at.tzinfo, start.told.tzinfo} or not isinstance(ugcs, list):
+                continue
+            found.setdefault(str(key), {}).update(dict.fromkeys(map(str, ugcs), start))
+    return found
+
+
 @dataclass(frozen=True, slots=True)
 class Remembered:
     """An event as last seen."""
@@ -189,11 +280,16 @@ class Memory:
     unread_heights: int = 0
     """Entries of the kept state whose heights did not read: each is kept as reaching its
     whole zones (as before heights were read), and the pass says how many."""
+    starts: Starts = field(default_factory=dict)
+    """When each remembered event starts or started, by zone, for the words alone
+    (:func:`take_starts`); no event of the memory is ever changed by it."""
 
     def withdraw(self, taken: Iterable[tuple[str, frozenset[str]]]) -> None:
         """Drop the zones a cancel or upgrade took back from every remembered entry of its
         event (an entry left with no zone is dropped)."""
         for key, zones in taken:
+            for ugc in zones & self.starts.get(key, {}).keys():
+                del self.starts[key][ugc]
             for entry in [item for item in self.seen if item[0] == key]:
                 remembered = self.seen.pop(entry)
                 left = entry[1] - zones
@@ -207,7 +303,9 @@ class Memory:
         upgraded. An event already remembered keeps its own entry."""
         for alert in sorted(alerts, key=lambda item: item.sent):
             self.withdraw(withdrawn([alert]))
-            for event in _events(alert):
+            products = _events(alert)
+            take_starts(self.starts, products)
+            for event in products:
                 entry = (event.key, event.ugcs)
                 kept = self.seen.get(entry)
                 if kept is None or kept.event.event.issued <= event.event.issued:
@@ -223,11 +321,14 @@ class Memory:
         return every event to count: those in the feed, and those remembered (ended when last
         seen, if before their stated end)."""
         self.withdraw(taken)
+        take_starts(self.starts, events)
         current = {(event.key, event.ugcs): event for event in events}
         for key, event in current.items():
             self.seen[key] = Remembered(event, now)
         horizon = now - timedelta(hours=self.hours)
         self.seen = {key: item for key, item in self.seen.items() if item.last_seen >= horizon}
+        kept_keys = {key for key, _ugcs in self.seen}
+        self.starts = {k: zones for k, zones in self.starts.items() if zones and k in kept_keys}
         found = list(current.values())
         for key, item in sorted(
             self.seen.items(), key=lambda pair: (pair[0][0], sorted(pair[0][1]))
@@ -263,9 +364,16 @@ class Memory:
         ]
 
     @classmethod
-    def from_json(cls, hours: int, items: Iterable[Mapping[str, object]]) -> "Memory":
+    def from_json(
+        cls,
+        hours: int,
+        items: Iterable[Mapping[str, object]],
+        starts: Mapping[str, object] | None = None,
+    ) -> "Memory":
         """The memory the state store kept. An entry whose heights do not read is kept with
-        none, so it reaches its whole zones (counted in :attr:`unread_heights`).
+        none, so it reaches its whole zones (counted in :attr:`unread_heights`). ``starts``: when
+        its events start (:func:`starts_json`); of an event it does not name, what the kept
+        entries themselves tell (a state from before the starts were kept).
 
         Raises:
             ValueError: an entry's times are not ISO 8601.
@@ -293,6 +401,8 @@ class Memory:
             memory.seen[(event.key, event.ugcs)] = Remembered(
                 event, datetime.fromisoformat(str(item["last_seen"]))
             )
+        told = first_starts(kept.event for kept in memory.seen.values())
+        memory.starts = told | starts_from_json(starts or {})
         return memory
 
 

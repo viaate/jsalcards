@@ -1571,6 +1571,17 @@ export interface AlertBase {
   readonly live?: boolean;
 }
 
+/**
+ * The winter alert that starts on the day too late to count for its chance: which one, and
+ * when it starts (or started). An alert counts for a day only when it starts before 9:00 that
+ * morning, on the school's own clock.
+ */
+export interface AlertFrom {
+  readonly alert: LateAlert;
+  /** When it starts: on the day, at 9:00 or later, in the unit's time zone. */
+  readonly at: UtcInstant;
+}
+
 /** The weather alert a district's base chance is counted over. */
 export type AlertKind =
   | 'winter_storm_warning'
@@ -1797,6 +1808,18 @@ export interface IcyRoadsReason {
  * @maximum 120
  */
 export type Inches = number;
+
+/**
+ * A winter alert, as a base names its class: by its kind, or, for a class whose alerts have no one
+ * kind, by its weather (advisory, cold, lake_snow).
+ */
+export type LateAlert =
+  | 'winter_storm_warning'
+  | 'ice_storm_warning'
+  | 'blizzard_warning'
+  | 'advisory'
+  | 'cold'
+  | 'lake_snow';
 
 /**
  * Districts next door (the entry's ``neighbors``) that already posted ``status``.
@@ -2226,6 +2249,14 @@ export type WeatherEvent = SnowStarted | SnowStopped;
  */
 export interface Why {
   readonly base: Base;
+  /**
+   * On a day with alert_out, where the alert out starts on this very day too late to count for it:
+   * the strongest class that reaches half a district's schools (or the private school itself), and
+   * its earliest start that does. Absent where no alert starts late on the day, where its start is
+   * not known, or where the file has no room for it. It moves no chance. Always with alert_out, so
+   * never with alert_over.
+   */
+  readonly alert_from?: AlertFrom | null;
   /**
    * A district's or private school's day with no alert class while a winter alert is out for it now
    * (sent and not over, covering half a district's schools as a class does, or the school itself):
