@@ -243,10 +243,18 @@
     }
   }
 
-  /* In from the field's end on a phone: whole behind the results' and the menu's round corners. */
+  /*
+    On a phone it is in from the field's end, and not drawn while a sheet at full height, the
+    results or the menu covers its place: their tops start under the field a little lower than the
+    line does, so a strip of it would show over them. Its words stay for a screen reader.
+  */
   @media (max-width: 719px) {
     .updated.has-switch {
       right: calc(var(--inset-right) + var(--edge) + 8px);
+    }
+
+    :global(body:has(aside.detail[data-detent='full'], .results, aside.menu)) .updated.has-switch {
+      opacity: 0;
     }
   }
 

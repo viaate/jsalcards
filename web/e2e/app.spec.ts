@@ -7314,6 +7314,37 @@ test.describe('with data staged', () => {
     await later.close();
   });
 
+  test('on a phone the update time is not drawn while a full sheet, the results or the menu covers its place', async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const page = await context.newPage();
+    await page.clock.setFixedTime(SYNTHETIC_NOW);
+    await page.goto(site);
+    await waitForMap(page);
+    const updated = page.locator('.updated');
+    await expect(updated).toBeVisible({ timeout: 30_000 });
+    await expect(updated).toHaveCSS('opacity', '1');
+    await page.locator('button.menu-button').click();
+    await expect(page.locator('aside.menu')).toBeVisible();
+    await expect(updated).toHaveCSS('opacity', '0');
+    await page.keyboard.press('Escape');
+    await expect(updated).toHaveCSS('opacity', '1');
+    await page.locator('input.search-input').fill('wrenwood');
+    const first = page.locator('.results').getByRole('option').first();
+    await expect(first).toBeVisible();
+    await expect(updated).toHaveCSS('opacity', '0');
+    await first.click();
+    // The sheet at its first height leaves the line alone.
+    const sheet = page.locator('aside.detail');
+    await expect(sheet).toHaveAttribute('data-detent', 'open');
+    await expect(updated).toHaveCSS('opacity', '1');
+    await sheet.locator('.grip').click();
+    await expect(sheet).toHaveAttribute('data-detent', 'full');
+    await expect(updated).toHaveCSS('opacity', '0');
+    await context.close();
+  });
+
   test('the update time at its longest keeps clear of the field, the menu’s button and the mode switch, and the list opens under the field', async ({
     browser,
   }) => {
