@@ -224,15 +224,24 @@ export class TripsHost {
     );
   }
 
+  // An answer that comes once the account has left the page changes nothing the page shows. A
+  // refusal can be what signed it out: that is still said, but never to another account.
+  #another(user: string | null): boolean {
+    return this.#user !== null && this.#user !== user;
+  }
+
   async save(trip: NewTrip): Promise<Trip | null> {
     const client = this.#client;
+    const user = this.#user;
     if (client === null) return null;
     try {
       const saved = await client.add(trip);
+      if (user !== this.#user) return null;
       this.trips = withTrip(this.trips, saved);
       this.note = tripsCopy.added;
       return saved;
     } catch (error) {
+      if (this.#another(user)) return null;
       this.note =
         error instanceof ApiError && error.code === 'too_many_trips'
           ? tripsCopy.full
@@ -243,23 +252,29 @@ export class TripsHost {
 
   async change(id: string, change: TripChange): Promise<void> {
     const client = this.#client;
+    const user = this.#user;
     if (client === null) return;
     try {
       const saved = await client.change(id, change);
+      if (user !== this.#user) return;
       this.trips = replaceTrip(this.trips, saved);
     } catch {
+      if (this.#another(user)) return;
       this.note = tripsCopy.saveFailed;
     }
   }
 
   async remove(id: string): Promise<void> {
     const client = this.#client;
+    const user = this.#user;
     if (client === null) return;
     try {
       await client.remove(id);
+      if (user !== this.#user) return;
       this.trips = withoutTrip(this.trips, id);
       this.note = tripsCopy.removed;
     } catch {
+      if (this.#another(user)) return;
       this.note = tripsCopy.saveFailed;
     }
   }
