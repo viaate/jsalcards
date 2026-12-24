@@ -73,8 +73,8 @@ counties. On the directory of Oct 14: 2,101 counties and 2,741 towns.
 ### Statuses and chances together
 
 `lines.ts` `placeStatus` and `placeChance`. A district, county, town or state says how many of its
-schools have each status ("Closed Mon, Jan 11: 43 of 45 schools"), or that nothing is posted, and
-only when every school's status can be told. Its chance is from the lowest to the highest of its
+schools have each status ("Closed Mon, Jan 11: 43 of 45 schools"), with a delay's length only where
+all of them share it, or that nothing is posted, and only when every school's status can be told. Its chance is from the lowest to the highest of its
 districts' for one day: the first that most of them still have ahead (so the few on a later clock do
 not speak for a state at 7:40 AM) and that most of its schools have no status for. A day that more
 than half a place's schools have a status for is decided: a district's page gives no chance for it,

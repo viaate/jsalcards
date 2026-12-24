@@ -605,7 +605,7 @@ function noChance(
 /**
  * The status of a place's schools together (a district's, a town's, a county's, a state's), from
  * their own blocks: for each day with a status, one line for each status and how many schools have
- * it ("Closed Mon, Jan 11: 43 of 45 schools"); and for the day the map shows, when none of them has
+ * it ("Closed Mon, Jan 11: 43 of 45 schools"), all of them whatever each delay's length; and for the day the map shows, when none of them has
  * a row for it, that nothing is posted. Null unless every school's status can be told.
  */
 export function placeStatus(blocks: readonly (Block | null)[]): Block | null {
@@ -631,10 +631,18 @@ export function placeStatus(blocks: readonly (Block | null)[]): Block | null {
     for (const row of block.rows ?? []) {
       if (row.day < today) continue;
       days.add(row.day);
-      const key = `${row.day} ${row.status} ${row.detail ?? ''}`;
+      const key = `${row.day} ${row.status}`;
       const found = counts.get(key);
       if (found === undefined) counts.set(key, { ...row, schools: 1 });
-      else found.schools++;
+      else {
+        // How long a delay is, said only where it is the same at every one of them: each line's
+        // count is then all the schools with that status, never a part that reads as all.
+        counts.set(key, {
+          ...found,
+          detail: found.detail === row.detail ? row.detail : null,
+          schools: found.schools + 1,
+        });
+      }
     }
   }
   const rows = [...counts.values()].sort((a, b) =>

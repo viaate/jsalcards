@@ -427,6 +427,24 @@ describe('a place’s status and chance together (src/pages/lines.ts)', () => {
     );
   });
 
+  it('counts all the delayed schools in one line, with a length only where they share it', () => {
+    const late = (...shifts: (number | null)[]): Post[] =>
+      ['200001000001', '200001000002', '200002000003'].map((id, i) => ({
+        id,
+        status: 1,
+        shift: shifts[i] ?? null,
+        ago: 30,
+      }));
+    const statusOf = (posted: Post[]): string =>
+      says(pageAt(build(TOWN, { posted }), '/counties/ks/oak-county/'), 'Latest status');
+    for (const mixed of [late(120, 60, null), late(null, 120, 120), late(120, null, 120)]) {
+      expect(statusOf(mixed)).toMatch(/^Delayed start Tue, Dec 1: 3 of 5 schools Updated/u);
+    }
+    expect(statusOf(late(120, 120, 120))).toMatch(
+      /^Delayed start Tue, Dec 1 · 2-hour delay: 3 of 5 schools Updated/u,
+    );
+  });
+
   it('dates a page by its news: a new file with the same chance does not move it', () => {
     const chances = { '2000010': 0.3 };
     const early = listed(build(TOWN, { chances, at: '2026-12-01T12:00:00Z' }));
