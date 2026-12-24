@@ -1,5 +1,7 @@
 """Behaviour of Matcher.match beyond the labelled cases: aliases, scope, ties, results."""
 
+import string
+
 import pytest
 
 from match import handmade
@@ -820,6 +822,40 @@ def test_south_carolina_county_districts_imply_county() -> None:
     assert matcher.match("Tolland County Schools", states=["SC"]).reason is Reason.AMBIGUOUS
     # Only South Carolina names its county districts this way.
     assert matcher.match("Harwell County Schools", states=["GA"]).target is None
+
+
+def test_a_county_is_not_the_district_whose_school_says_it() -> None:
+    """A county's own school in a city's district does not make the county the district."""
+    others = [f"FILL{a}{b}BY" for a in "BCDFGHKLMN" for b in string.ascii_uppercase]
+    matcher = _one_state(
+        _record("SYN-D1", "FOXMERE ISD", state="TX", city="FOXMERE"),
+        _record("SYN-S1", "FOXMERE H S", district="SYN-D1", state="TX", city="FOXMERE", kind="s"),
+        _record(
+            "SYN-S2",
+            "FOXMERE CO J J A E P",
+            district="SYN-D1",
+            state="TX",
+            city="FOXMERE",
+            kind="s",
+        ),
+        _record("SYN-D2", "ELMBY COUNTY ISD", state="TX", city="ELMBY"),
+        _record("SYN-S3", "ELMBY CO H S", district="SYN-D2", state="TX", city="ELMBY", kind="s"),
+        # Enough other names that a town's name weighs what it does in a state.
+        *(_record(f"SYN-X{i}", f"{word} ISD", state="TX") for i, word in enumerate(others)),
+    )
+    for listing in ("Foxmere County", "Foxmere Co.", "FOXMERE COUNTY - Closed"):
+        result = matcher.match(listing, states=["TX"])
+        assert result.target is None, (listing, result.detail)
+    for listing, expected in (
+        ("Foxmere", "SYN-D1"),
+        ("Foxmere ISD", "SYN-D1"),
+        ("Foxmere Co. J J A E P", "SYN-S2"),
+        ("Elmby County", "SYN-D2"),
+        ("Elmby Co.", "SYN-D2"),
+    ):
+        result = matcher.match(listing, states=["TX"])
+        assert result.target is not None, (listing, result.detail)
+        assert result.target.id == expected, listing
 
 
 def test_florida_and_nevada_county_districts_imply_county() -> None:

@@ -1405,6 +1405,10 @@ class Matcher:
         High School"`` in West Peoria does not speak for the regional office in
         Peoria, one of that town's many districts.
 
+        No school speaks for a district that is not the county's the listing says:
+        ``"Foxmere County"`` is the county's offices, never ``"FOXMERE ISD"``, though
+        that district runs the county's ``"FOXMERE CO J J A E P"``.
+
         Every other school ranks at :data:`PLACE_SCHOOL` of its score and
         plausibility, save two kinds that stay as close rivals as their names
         make them, though never accepted: a public school in a town of that name
@@ -1491,7 +1495,7 @@ class Matcher:
             # District", in Hampton, as much as Union's own district.
             plausibility = min(1.0, plausibility / COUNTY_LEFT_OUT)
         school = standing.get(district.index)
-        if school is not None:
+        if school is not None and self.index.holds_county(forms.district, district.index):
             score = max(score, school.score)
             plausibility = max(plausibility, school.plausibility)
         one_school = place.town and self._one_school(district.index)

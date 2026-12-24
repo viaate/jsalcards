@@ -2808,6 +2808,15 @@ class NameIndex:
             return other.implied
         return other.implied | {county[1]}
 
+    def holds_county(self, form: NameForm, index: int) -> bool:
+        """True unless listing ``form`` says ``County`` or ``Parish`` and no name of record
+        ``index`` says or implies it (``"Foxmere County"`` for ``"FOXMERE ISD"``)."""
+        county = form.qualifiers & lexicon.COUNTY_LEVEL_QUALIFIERS
+        return any(
+            county <= name.qualifiers | self._implied_by(form, index, name)
+            for name in self.forms_of(index)
+        )
+
     def _identity_factor(
         self, query: _Query, index: int, other: NameForm, *, covered: bool, placed: bool = False
     ) -> float:
