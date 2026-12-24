@@ -2198,12 +2198,12 @@ function shapedPredictions(shape: NightShape): string {
  * (`late`: at 3 AM, from the 2 AM one, three hours left). `calm`: no night at all. Every amount is
  * made up, and none is the approved picture's (critic r1 B2) or any real night's of REAL_NIGHTS
  * (critic r2 S1): 7 to 8 inches, heaviest 12 to 4 AM; 3 to 4 inches at 3 AM. Its screenshots are
- * named "made-up-...".
+ * named "made-up-...". `raised`: the evening's, on a day with no alert that the snow raised.
  */
-function nightPredictions(kind: 'evening' | 'late' | 'calm'): string {
+function nightPredictions(kind: 'evening' | 'raised' | 'late' | 'calm'): string {
   const generated = kind === 'late' ? '2026-01-13T09:00:00Z' : '2026-01-13T03:00:00Z';
   const night =
-    kind === 'evening'
+    kind === 'evening' || kind === 'raised'
       ? { least: [0.3, 0.8, 1.6, 2.7, 3.9, 5.0, 6.0, 6.8, 7.3], low: 7.0, high: 8.0, heavy: [2, 6] }
       : { least: [1.0, 2.0, 3.1], low: 3.0, high: 4.0 };
   return JSON.stringify({
@@ -2232,6 +2232,9 @@ function nightPredictions(kind: 'evening' | 'late' | 'calm'): string {
                 kind: 'alert',
                 points: 48,
                 alert: 'winter_storm_warning',
+                ...(kind === 'raised'
+                  ? { kind: 'similar_days' }
+                  : { kind: 'alert', alert: 'winter_storm_warning' }),
                 borrowed: false,
                 live: false,
               },
@@ -2241,6 +2244,7 @@ function nightPredictions(kind: 'evening' | 'late' | 'calm'): string {
                   points: 16,
                   low: 6.0,
                   high: 8.0,
+                  ...(kind === 'raised' ? { against: 'none' } : {}),
                   overnight: false,
                   at: '2026-01-13T01:19:00Z',
                 },
@@ -8346,7 +8350,7 @@ test.describe('with data staged', () => {
         serviceWorkers: 'block',
       });
       const page = await context.newPage();
-      let kind: 'evening' | 'late' | 'calm' = 'evening';
+      let kind: 'evening' | 'raised' | 'late' | 'calm' = 'evening';
       let clock = new Date('2026-01-13T03:05:00Z');
       await fixDate(page, clock);
       const { problems } = watch(page);
@@ -8414,6 +8418,19 @@ test.describe('with data staged', () => {
       await page.reload();
       await showSchool(page, SHAWNEE_MISSION_EAST);
       await expect(section.locator('.number')).toHaveText('64%', { timeout: 60_000 });
+      // The same night with no alert, the chance raised by the snow alone: the reason still shows.
+      kind = 'raised';
+      await page.reload();
+      await expect(section.locator('.number')).toHaveText('64%', { timeout: 60_000 });
+      await expect(chart.locator('.col')).toHaveCount(10);
+      await expect(section.locator('.reason')).toHaveText(
+        'No winter warning or advisory is out. The forecast has snow or ice, so the chance goes up.',
+      );
+      await expect(section.locator('.sum > li').nth(1).locator('p').first()).toHaveText(
+        'The forecast has snow by noon. So the chance goes up.',
+      );
+      await shoot('made-up-raised');
+
       await expect(chart.locator('.col')).toHaveCount(4);
       await expect(chart.locator('.col.is-lit')).toHaveCount(0);
       await expect(chart.locator('.words.is-end')).toHaveText(`3 to 4${S}in by 7${S}AM`);

@@ -2870,7 +2870,9 @@ chart, so the chart never pushes the why down. The words are web/src/copy-chance
 
 * **The headline** is the published part that moved the chance most, up or down (largest
   absolute amount; ties in this order): the standing part, the region part, the held parts
-  together, snow, ice, cold, said open. Its sentence follows that part's own sign; "more (or
+  together, snow, ice, cold. Where the district or private school said school is on, the chance
+  is 1% and the headline is always that, on every kind of day: "Riverside said school is on, so
+  the chance is low." Its sentence follows that part's own sign; "more (or
   fewer) than a typical district" follows the district's days a winter against `ref`. Every part
   0: "A winter storm warning is out for Thursday. That sets this chance." An alert day served
   from the chain says how often schools close on days like this, by the published base. A day
@@ -4924,7 +4926,8 @@ so they were wrong together on 95 district-days and 31 private school days, at t
 tenth of a second to a pass.
 
 **The words** (`copy-chance.ts` `alertSaid`, the app's `ChanceWords.alertSaid`, held to each other
-by the golden family `chance-details`): "A winter storm warning was out for Tuesday. It is over
+by the golden family `chance-details`, but for the two changes of Dec 24, 2026 that the app does not
+have yet: "The app is behind", below): "A winter storm warning was out for Tuesday. It is over
 now, but it still sets this chance.", or "... It is over now. The parts below add up to this
 chance."; on a day counted from a record, "A winter advisory was out for Tuesday. It is over
 now. In Missouri, ...". Where the page's headline names another part, its start row says "This
@@ -4973,6 +4976,7 @@ and the page says it.
 | It starts at 4 PM or later | A winter advisory starts at 9 PM on Tuesday. Most schools are out by then, so it does not raise this chance. |
 | The forecast's snow or ice raised the day | The same, then: The snow or ice in the forecast does raise it. |
 | The day after a day off | School was off the day before. Then the same. |
+| The district or private school said school is on | Riverside said school is on, so the chance is low. |
 | A Missouri day after a winter closing (its number, here or lent) | What happened and how often, as before, then the same. |
 
 - **The day and the hour are the school's.** The weekday goes at the school's midnight and
@@ -5002,8 +5006,15 @@ and the page says it.
   left out and the rest of the chance's reasons stand: the day says what it said before.
 - The words are `headline.late` and `build.startLate` in `web/src/copy-chance.ts`. The page's tests
   read this file's own golden day by day through to the words
-  (`web/src/data/tests/predictions.contract.test.ts`). The app's are the same, held to the page's
-  code by its golden family `late-alert` (`ios/tools/gen-golden.mjs`).
+  (`web/src/data/tests/predictions.contract.test.ts`). The app's are held to the page's code by
+  its golden family `late-alert` (`ios/tools/gen-golden.mjs`), but for the next point.
+- **The app is behind** in two places the site changed on Dec 24, 2026. Where the district or
+  private school said school is on, the site's line always says so; the app can still name the
+  alert, the day before or another part. Where a night chart shows and the snow reason has no
+  comparison, the site says "The forecast has snow by 1 PM. So the chance goes up."; the app gives
+  no reasons. The app changes in its own release, with new golden files. Until then
+  `gen-golden.mjs --check` fails (five answers of `chance-details`, one of `late-alert`), and so
+  does the app's own check on the next push that touches it.
 
 **What changed: the file says which alert, and when it starts.** On a day with `why.alert_out`,
 `why.alert_from: {alert, at}` (left out where there is none) names the winter alert out that starts
@@ -8266,7 +8277,11 @@ school whose night is exactly 127 mm reads 5.0 in ("5 in", a 5.0 bar), never 4.9
 whole-millimetre totals sit on a tenth step or at least 7.9e-4 in from one (critic r1 B1). The reasons quote the forecaster's grid
 (NDFD), which disagrees often on the same hours; so while a night chart shows, the snow reason
 states no amount (owner decision O6): "The forecast has more snow by 1 PM than most storms."
-One amount for the night's snow is ever on screen.
+Where the reason has no comparison (`against: none`, as on every day with no alert that the
+forecast's snow raised), it says "The forecast has snow by 1 PM. So the chance goes up.", or, where
+it lowers the chance, "We count how much snow the forecast has by 1 PM. So the chance goes down.";
+until Dec 24, 2026 such a day showed no reasons at all beside the chart. One amount for the
+night's snow is ever on screen.
 
 **When a district-day carries a night.** Its night is open at the pass (from 7 AM the day before
 to before 6 AM on the day, `schemas/predictions.py` `night_day` / `night_open`, one definition

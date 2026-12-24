@@ -558,6 +558,54 @@ describe('the why in plain words', () => {
     }
   });
 
+  it('says school is on where the district said so, whatever else the day would say', () => {
+    const mine = { borrowed: false, live: false };
+    const snowLine = { kind: 'snow_total', points: 8, low: 2, high: 3, against: 'none', at: null };
+    const late = { alert: 'winter_storm_warning', at: new Date('2026-11-19T18:00:00Z') };
+    const mo = { kind: 'state_record', state: 'MO', ...mine };
+    const cases: readonly (readonly [object, readonly object[], object])[] = [
+      [{ ...mo, points: 32 }, [], {}],
+      [{ ...mo, points: 32, borrowed: true }, [], {}],
+      [{ ...mo, points: 98, alert: 'winter_storm_warning', floor: null }, [], {}],
+      [{ ...mo, points: 40, alert: 'ice_storm_warning', floor: 'advisory' }, [], {}],
+      [{ ...mo, points: 32, alert: 'advisory', floor: 'day_after' }, [], {}],
+      [{ kind: 'day_after', points: 2, live: false }, [], {}],
+      [{ kind: 'alert', points: 90, alert: 'winter_storm_warning', ...mine }, [], {}],
+      [{ kind: 'similar_days', points: 2, ...mine }, [snowLine], {}],
+      [{ kind: 'similar_days', points: 2, ...mine }, [], { alertOut: true, alertFrom: late }],
+    ];
+    for (const [base, before, more] of cases) {
+      const sum = [base, ...before].reduce<number>(
+        (total, one) => total + (one as { points: number }).points,
+        0,
+      );
+      const reasons = [...before, { kind: 'said_open', points: 1 - sum }];
+      const why = { base, reasons, ...more } as unknown as WhyDetail;
+      const view = stepsView({
+        ...input(why, 0.01),
+        lines: reasons.map(() => 'The forecast has 2 to 3 inches of snow.'),
+      });
+      expect([base, view?.headline]).toEqual([
+        base,
+        'Tahoe-Truckee said school is on, so the chance is low.',
+      ]);
+      expect(view?.rows.at(-1)?.title).toBe('Tahoe-Truckee said school is on');
+      if (view !== null) readsPlain(view);
+    }
+  });
+
+  it('never keeps the part that raised a storm day most once the district said school is on', () => {
+    // District 0's advisory day: the snow up 45 and the cold down 40 leave the word -34.
+    const read = { fc: null, snow: 4.7, feels: 12, ice: null, held: null } as const;
+    const said = { kind: 'said_open', points: -34 } as const;
+    const why = classDay(30, [snow(45), cold(-40, 12), said], read);
+    for (const source of [{}, null]) {
+      const at = input(why, 0.01);
+      const view = stepsView(source === null ? { ...at, source: null } : at);
+      expect(view?.headline).toBe('Tahoe-Truckee said school is on, so the chance is low.');
+    }
+  });
+
   describe('a winter alert that starts on the day, too late to count for it', () => {
     /** Thursday Nov 19 at 10 AM on the school's clock (Pacific). */
     const TEN = new Date('2026-11-19T18:00:00Z');

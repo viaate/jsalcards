@@ -373,6 +373,11 @@ export type ReasonInput =
       /** The chart already says how much: the sentence names the reason alone. */
       readonly said?: boolean;
       /**
+       * A night chart gives the night's amount, from another forecast: a line with no amount and
+       * no comparison (`none`) then says only that there is snow.
+       */
+      readonly charted?: boolean;
+      /**
        * The days the snow is weighed against: recorded storms (the default), recorded winter
        * advisory days, the snow usual on the district's own days of its alert's class ("more
        * than usual here"), or nothing (`none`: the deciding schools' snow lies on both sides
@@ -2286,9 +2291,17 @@ function lineSaid(input: ReasonInput, district: string, now: Date, zones: Zones)
       if (low === null || high === null || (input.said === true && most !== null)) {
         // The chart gives the amount (`said`), or the forecast leaves the range: the comparison.
         if (low === null && input.overnight) throw new RangeError('copy: overnight with no amount');
-        if (most === null) throw new RangeError('copy: no amount and no comparison');
-        const by = input.said === true ? '' : when;
-        said.push(`The forecast has ${than} snow${by} than ${most.replace(/ bring$/, '')}.`);
+        if (most === null) {
+          if (input.charted !== true) throw new RangeError('copy: no amount and no comparison');
+          said.push(
+            input.points < 0
+              ? `We count how much snow the forecast has${when}.`
+              : `The forecast has snow${when}.`,
+          );
+        } else {
+          const by = input.said === true ? '' : when;
+          said.push(`The forecast has ${than} snow${by} than ${most.replace(/ bring$/, '')}.`);
+        }
       } else {
         if (high === 0 && most === null) throw new RangeError('copy: no snow with no comparison');
         said.push(

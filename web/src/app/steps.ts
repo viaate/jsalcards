@@ -589,8 +589,10 @@ interface ForecastParts {
 const PICKS = ['standing', 'region', 'held', 'snow', 'ice', 'cold', 'saidOpen'] as const;
 type Pick = (typeof PICKS)[number];
 
-/** The published part that moved the chance most, up or down; null where every one is 0. */
+/** The published part that moved the chance most, up or down; null where every one is 0. The
+ * word that school is on always leaves 1%, so it is the reason whatever else moved more. */
 export function pickOf(parts: Readonly<Record<Pick, number>>): Pick | null {
+  if (parts.saidOpen !== 0) return 'saidOpen';
   let pick: Pick | null = null;
   for (const key of PICKS) {
     if (parts[key] !== 0 && (pick === null || Math.abs(parts[key]) > Math.abs(parts[pick]))) {
@@ -1182,6 +1184,8 @@ function ordinaryView(input: StepsInput): PlainWhyView | null {
       break;
     }
   }
+  // The district's own word leaves 1%: no other reason may argue for more under it.
+  if (why.reasons.some((line) => line.kind === 'said_open')) reason = headline.saidOpen(d);
   const title =
     named !== null
       ? build.startTitle(named)
