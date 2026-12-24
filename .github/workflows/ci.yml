@@ -257,8 +257,10 @@ jobs:
       # The timing tests that -k leaves out here are the modules classify/test_classify_speed.py,
       # competitor/test_trial_perf.py, match/test_match_perf.py and predict/test_trial_dry_perf.py,
       # and any test whose own name ends in _speed or _perf. The rest is spread over every runner
-      # CPU. No part can hold fail_under on its own: the last job holds the total to it.
-      - run: uv run pytest -n auto -k "not _perf and not _speed" --cov-fail-under=0 ${{ matrix.tests }}
+      # CPU, and a worker with none left takes some from the one with the most: the long tests sit
+      # side by side, and without this one worker went on with its share for 9 minutes alone.
+      # No part can hold fail_under on its own: the last job holds the total to it.
+      - run: uv run pytest -n auto --dist worksteal -k "not _perf and not _speed" --cov-fail-under=0 ${{ matrix.tests }}
       - uses: actions/upload-artifact@v7
         with:
           name: pipeline-coverage-${{ matrix.part }}

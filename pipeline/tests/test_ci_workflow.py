@@ -207,7 +207,7 @@ def test_pipeline_jobs_run_every_required_check(jobs: dict[str, Mapping]) -> Non
     # runs in exactly one of them.
     assert _commands(jobs["pipeline-tests"], "pipeline-tests") == [
         "uv sync --locked",
-        'uv run pytest -n auto -k "not _perf and not _speed" --cov-fail-under=0 '
+        'uv run pytest -n auto --dist worksteal -k "not _perf and not _speed" --cov-fail-under=0 '
         "${{ matrix.tests }}",
     ]
     assert _commands(jobs["pipeline-timing"], "pipeline-timing") == [
