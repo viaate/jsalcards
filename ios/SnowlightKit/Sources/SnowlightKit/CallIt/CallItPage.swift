@@ -31,7 +31,7 @@ struct CallItPage: View {
             .onAppear {
                 game.look()
             }
-            // Shown again when the clock alone may change it: picks close at 9 PM.
+            // Shown again when the clock alone may change it: picks open at 3:30 PM and close at 9 PM.
             .task(id: model.nextLook) {
                 while let wait = game.model?.nextLook {
                     do {

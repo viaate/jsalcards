@@ -35,6 +35,7 @@ approved	drawing, the owner-approved draft 3 (premium/d3t/callit-light.html, R36
 approved	drawing, the owner-approved draft 3 (premium/d3t/callit-light.html, R36 lane CALLIT)	Each pick is 100 flakes.
 approved	drawing, the owner-approved draft 3 (premium/d3t/callit-light.html, R36 lane CALLIT)	Payouts follow the
 approved	drawing, the owner-approved draft 3 (premium/d3t/callit-light.html, R36 lane CALLIT)	forecast.
+pending	lane callit2, Dec 24 2026, waits for the lead	forecast, up to
 approved	drawing, the owner-approved draft 3 (premium/d3t/callit-light.html, R36 lane CALLIT)	Flakes have no cash value.
 approved	drawing, the owner-approved draft 3 (premium/d3t/callit-light.html, R36 lane CALLIT)	Picked
 approved	drawing, the owner-approved draft 3 (premium/d3t/callit-light.html, R36 lane CALLIT)	Streak

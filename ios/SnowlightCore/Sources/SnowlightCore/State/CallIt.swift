@@ -6,10 +6,15 @@ import Foundation
 // One pick a school a day: Closed or Open, for the school's next school day. That day is the
 // day of the site's own chance (`headlineDay`) where it is the school's tomorrow, so where the
 // site gives no chance (a Friday, a break, a file too old, a day already posted) there is no
-// pick, and the screen says when the next one shows (`callItNext`). Picks close at 9 PM on the
-// school's clock the evening before, or once any row is posted for the day. A pick costs 100
-// flakes; a right one brings back 100 over the chance shown when it was made (at 64%, Closed
-// brings 156 and Open 278).
+// pick, nor for a day many schools take off (`isOffForMany`, State/CallItDays.swift), and the
+// screen says when the next one shows (`callItNext`). Picks open at 3:30 PM on the school's clock
+// the day before, the minute that day settles at, and close there at 9 PM, or once any row is
+// posted for the day. Not sooner than 3:30: a pick can change sides for nothing until it closes,
+// so one of Closed at 1% in the morning, before a storm's chance is out, would be a free ticket.
+//
+// A pick costs 100 flakes; a right one brings back 100 over the chance shown when it was made (at
+// 64%, Closed brings 156 and Open 278), and 1,000 at most, what a side of 10% brings. At 1% the
+// chance alone would bring 10,000, ten times what a person starts with.
 //
 // A pick is settled from what was posted, never from a guess and never by the phone's clock:
 //   1. a closings file made on the day or after it, with the school closed or remote on that
@@ -43,6 +48,11 @@ enum CallIt {
     static let stake = 100
     /// The flakes a person starts with.
     static let start = 1_000
+    /// The most a right pick brings, its 100 included: what a side of 10% does.
+    static let paysMost = 1_000
+    /// When picks open, on the school's clock the day before: 3:30 PM, as minutes, when that day's
+    /// own pick can settle.
+    static let opensAtMinute = Int64(mapDayTurnMinute)
     /// When picks close, on the school's clock the evening before: 9 PM, as minutes.
     static let closesAtMinute: Int64 = 21 * 60
     /// How long after its day began a pick still untold gives its flakes back.
@@ -57,6 +67,16 @@ enum CallIt {
 
     /// What a right pick brings, its 100 included, at a chance of no school in whole percent.
     static func pays(_ side: CallSide, percent: Int) -> Int {
+        return min(byTheChance(side, percent: percent), paysMost)
+    }
+
+    /// Whether a side brings less than its chance alone would, held to the most a pick brings.
+    static func isCapped(_ side: CallSide, percent: Int) -> Bool {
+        return byTheChance(side, percent: percent) > paysMost
+    }
+
+    /// 100 over the side's chance, to the nearest whole flake.
+    private static func byTheChance(_ side: CallSide, percent: Int) -> Int {
         let held = min(99, max(1, percent))
         let share = side == CallSide.closed ? held : 100 - held
         return (2 * stake * 100 + share) / (2 * share)
@@ -280,19 +300,30 @@ func callItChance(_ input: MySchoolInput) -> (headline: ChanceHeadline, zone: St
 }
 
 /// The pick that can be made at the input's moment, or nil: the site gives a chance for the school's
-/// tomorrow, the closings file is had and has no row for it, and 9 PM has not struck by the
-/// phone's clock nor by either file's own stamp.
+/// tomorrow, which is no day many schools take off, the closings file is had and has no row for it,
+/// 3:30 PM has struck by the phone's clock, and 9 PM has not by it nor by either file's own stamp.
 func callItOffer(_ input: MySchoolInput) -> CallItOffer? {
     guard let closings = input.closings, sameStamp(closings.directory, input.record.directory),
           let predictions = input.predictions, let shown = callItChance(input),
           let today = localDay(input.now, shown.zone), siteNextDay(today) == shown.headline.day,
-          rowOn(closings, day: shown.headline.day, school: input.school) == nil,
+          !isOffForMany(shown.headline.day), rowOn(closings, day: shown.headline.day, school: input.school) == nil,
+          let opensAt = atWall(today, CallIt.opensAtMinute, shown.zone), input.now >= opensAt,
           let closesAt = atWall(today, CallIt.closesAtMinute, shown.zone),
           max(input.now, closings.generatedAtMs, predictions.generatedAtMs) < closesAt else {
         return nil
     }
     let chance = shown.headline.noSchool
     return CallItOffer(day: shown.headline.day, chance: chance, percent: CallIt.percent(of: chance), closesAt: closesAt, zone: shown.zone)
+}
+
+/// When today's picks open on the school's clock, while that is ahead: the screen changes then by the
+/// clock alone. Nil with no chance file that speaks for the school, as none opens then without a new one.
+func callItOpens(_ input: MySchoolInput) -> Int64? {
+    guard let zone = callItOutlook(input)?.timeZone, let today = localDay(input.now, zone),
+          let opensAt = atWall(today, CallIt.opensAtMinute, zone), input.now < opensAt else {
+        return nil
+    }
+    return opensAt
 }
 
 /// When the next pick shows, where none can be made now.
@@ -302,22 +333,22 @@ struct CallItNext: Equatable {
     let shows: String
     /// Whether that day is today for the reader.
     let isToday: Bool
-    /// Whether a long break lies before it, or is not over yet, so that its weekday alone would not
-    /// tell it. With none it is less than a week off at the school: the closings file holds no row
-    /// past the day after tomorrow.
-    let isAfterBreak: Bool
-    /// When this may read another way by the clock alone.
+    /// Whether its date is told with its weekday, which alone would not tell the day: a long break lies
+    /// before it or is not over yet, or it is a week or more ahead of the reader's own day (Thanksgiving
+    /// week has no pick at all).
+    let isDated: Bool
+    /// When this may read another way by the clock alone, besides the hour picks open (`callItOpens`).
     let turnsAt: Int64?
 }
 
 /// When the next pick shows, for an input that offers none (`callItOffer`): its day comes from the
 /// calendar the chances are made by (`nextChance`), on the school's clock, as picks do. A pick is
-/// for one school day and can be made on the day before it alone, from when that day's own chance
-/// is over (7:30 AM, or its midnight on a day off or one posted) to 9 PM. So with picks for tomorrow
-/// closed the next is for the school day after it, and a day with any row posted has none.
+/// for one school day and can be made on the day before it alone, from 3:30 to 9 PM. So with picks
+/// for tomorrow closed the next is for the school day after it, and a day with any row posted, or one
+/// many schools take off, has none.
 ///
 /// What is today is the reader's: one west of the school may still be on the day before, and one
-/// ahead of it be on the day itself, after the school's 9 PM.
+/// ahead of it be on the day itself, after the school's 9 PM or even its 3:30.
 ///
 /// Nil where no day can be named: with no chance file that speaks for the school now (none, one
 /// too old, one of another edition), whether a pick shows today is not known; with no closings
@@ -345,23 +376,26 @@ func callItNext(_ input: MySchoolInput) -> CallItNext? {
         return nil
     }
     var isAfterBreak = next.after != nil
-    while (isClosed && next.day == tomorrow) || rowOn(closings, day: next.day, school: input.school) != nil,
+    while (isClosed && next.day == tomorrow) || isOffForMany(next.day) || rowOn(closings, day: next.day, school: input.school) != nil,
           let following = nextChance(next.day) {
         next = following
         isAfterBreak = isAfterBreak || next.after != nil
     }
     let zone = input.viewerZone ?? outlook.timeZone
-    let isLed = isSchoolDay(next.shows) && rowOn(closings, day: next.shows, school: input.school) == nil
-    guard let opensAt = atWall(next.shows, isLed ? underWayAtMinute : 0, outlook.timeZone),
+    guard let opensAt = atWall(next.shows, CallIt.opensAtMinute, outlook.timeZone),
           let opens = localDay(opensAt, zone), let reader = localDay(input.now, zone) else {
         return nil
     }
-    // Never a day before the school's own: the file with the pick comes some time after its midnight.
+    // Never a day before the school's own: where 3:30 PM there is still the day before for a reader (one in
+    // the states, of a school in Guam), the chance file holds that pick only from Los Angeles' midnight.
     let shows = max(next.shows, opens)
+    guard let from = siteDayStart(reader), let to = siteDayStart(shows) else {
+        return nil
+    }
     return CallItNext(
         shows: shows,
         isToday: shows == reader,
-        isAfterBreak: isAfterBreak,
+        isDated: isAfterBreak || to - from >= 7 * dayMs,
         turnsAt: earlier(atWall(tomorrow, 0, outlook.timeZone), siteNextDay(reader).flatMap { atWall($0, 0, zone) })
     )
 }

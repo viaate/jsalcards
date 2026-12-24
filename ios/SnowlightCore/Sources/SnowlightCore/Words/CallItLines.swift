@@ -52,12 +52,12 @@ enum CallItLines {
 
     /// "Each pick is 100 flakes. Payouts follow the 64% forecast. Flakes have no cash value.
     /// Settled by what your school posts.", then, while picks are open, "Picks close at 9:00 PM.",
-    /// on the reader's clock.
-    static func fine(_ percent: Int, closes: Int64?, zone: String?) throws -> ShownText {
-        var pieces = [
-            AppWords.callItEach, AppWords.space, AppWords.callItPayouts, AppWords.space, try whole(percent), AppWords.space, AppWords.callItForecast,
-            AppWords.space, AppWords.callItNoCash, AppWords.space, AppWords.callItSettles,
-        ]
+    /// on the reader's clock. With a tile held to the most a pick brings (`isCapped`), "Payouts follow
+    /// the 1% forecast, up to 1,000."
+    static func fine(_ percent: Int, isCapped: Bool, closes: Int64?, zone: String?) throws -> ShownText {
+        var pieces = [AppWords.callItEach, AppWords.space, AppWords.callItPayouts, AppWords.space, try whole(percent), AppWords.space]
+        pieces += isCapped ? [AppWords.callItUpTo, AppWords.space, try number(CallIt.paysMost), AppWords.callItStop] : [AppWords.callItForecast]
+        pieces += [AppWords.space, AppWords.callItNoCash, AppWords.space, AppWords.callItSettles]
         if let at = closes, let viewer = zone, let time = try? SiteFormat.time(at, zone: viewer) {
             pieces += [AppWords.space, AppWords.callItCloses, AppWords.space, time, AppWords.callItStop]
         }
@@ -65,8 +65,8 @@ enum CallItLines {
     }
 
     /// In the question's place, when the next pick shows: "Your next pick shows up here on
-    /// Sunday.", "… later today." or, with a long break before it, "… Sunday, Jan 3."; where no
-    /// day can be named, "… the day before school."
+    /// Sunday.", "… later today." or, with a long break before it or a week or more ahead, "… Sunday,
+    /// Jan 3."; where no day can be named, "… the day before school."
     static func waits(_ next: CallItNext?) -> ShownText {
         let when = next.flatMap { try? day($0) } ?? AppWords.callItBeforeSchool
         return joined([AppWords.callItNext, AppWords.space, when, AppWords.callItStop])
@@ -76,7 +76,7 @@ enum CallItLines {
         if next.isToday {
             return AppWords.callItLater
         }
-        if next.isAfterBreak {
+        if next.isDated {
             return try SiteFormat.weekdayAndDay(next.shows)
         }
         return joined([AppWords.callItOn, AppWords.space, try SiteFormat.weekday(next.shows)])

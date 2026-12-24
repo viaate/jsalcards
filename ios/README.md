@@ -208,7 +208,7 @@ Each rule is held by a script, a test or the compiler, named beside it.
    the device's zone by mistake gives right answers. Each `swift test` step sets `TZ` and
    `SNOWLIGHT_EXPECT_ZONE` to the same odd zone (`workflow.zone`); no test may be skipped
    or kept from a platform (`tests.skip`); the count of tests in the source is the number
-   in `tools/test-count.txt` (`tests.count`, 607 today: 606 of XCTest's and one of Swift
+   in `tools/test-count.txt` (`tests.count`, 615 today: 614 of XCTest's and one of Swift
    Testing's, which `swift test` runs after them and which is written `@Test func test...()`,
    with no trait, so that it is counted and never left out; the UI tests have a count of their
    own, `tools/ui-test-count.txt`, 35 today, since they run on the `ui` job only). A test asks
@@ -1641,30 +1641,52 @@ school's next school day the evening before, for flakes that are worth nothing. 
 no friends, nothing sent. `SnowlightCore/State/CallIt.swift` holds its rules and what it keeps,
 `Screens/CallItModel.swift` the screen, `Words/CallItLines.swift` its lines; the kit draws it in
 `CallIt/`, and `CallItStore` (`Shell/WindowStyle.swift`, the one view file with the settings
-store) keeps it. `CallItTests` holds all of it on a fake clock, and `CallItNextTests` the line on
-when the next pick shows.
+store) keeps it. `CallItTests` holds all of it on a fake clock, `CallItNextTests` the hours picks
+open and close and the line on when the next shows, and `CallItDaysTests` the days without one.
 
 **A pick.** One a school a day, for the day of the site's own chance (`headlineDay`) where that
 is the school's tomorrow. Where the site gives no such chance (a Friday, a break, no file or an
-old one, today not under way yet, tomorrow posted) there is no pick, and one line says when the
-next shows (below). Picks close at 9 PM on the school's clock the evening before, by the phone's clock
-and by the files' own stamps, or once any row is posted for the day. A pick costs 100 flakes and
-a right one brings back 100 over the chance shown (64%: Closed 156, Open 278). Until picks close
-the side can change, at the chance shown then, for nothing more. A person starts with 1,000, and
-with under 100 left and no pick waiting is put back to 100, so there is always one to make.
+old one, tomorrow posted) there is no pick, nor for a day many schools take off (below), and one
+line says when the next shows. Picks open at 3:30 PM on the school's clock the day before, by the
+phone's clock: the minute the day before settles at. They close there at 9 PM, by the phone's clock
+and by the files' own stamps, or once any row is posted for the day. A pick costs 100 flakes and a
+right one brings back 100 over the chance shown (64%: Closed 156, Open 278), 1,000 at most. Until
+picks close the side can change, at the chance shown then, for nothing more. A person starts with
+1,000, and with under 100 left and no pick waiting is put back to 100, so there is always one to make.
+
+- *Why not before 3:30 PM.* Changing sides is free, so a pick of Closed at 1% in the morning, before
+  a storm's alert is out, was a free ticket: kept if the chance rose, changed to Open if not. A pick
+  waiting for today is the question, its tiles closed, until then or until it settles.
+- *Why 1,000 at most* (`CallIt.paysMost`): it is what a side of 10% brings. At 1% the chance alone
+  would bring 10,000, ten times what a person starts with, for one evening. From 10% to 90% both sides
+  are worth the 100 they cost, to within half a flake (a payout is whole flakes). On an evening when a
+  tile is held to it (a chance under 10% or over 90%, or a pick made at one) the fine print reads
+  "Payouts follow the 1% forecast, up to 1,000."; on every other it is the drawing's.
+
+**No pick for a day many schools take off** (`isOffForMany`, `State/CallItDays.swift`). The calendar the
+chances are made by knows Thanksgiving, December 24 to January 1 and the summer. On other days off a
+school that was never going to open posts nothing, so Closed would read "Lost", or posts its planned day
+off, so it would read as a snow day. The pipeline keeps such days out of what the chances learn from, and
+the game leaves out the same ones: the Monday to Wednesday of Thanksgiving week, December 18 to January 3,
+the third Mondays of January and February, Election Day, Veterans Day as observed, Columbus Day and Good
+Friday; thirteen school days in 2026-27. It is a port of `likely_break`
+(`pipeline/snowlight/predict/calendar.py`), held to ten school years of the pipeline's own. A pick already
+waiting for one settles as any other.
 
 **When the next pick shows** (`callItNext`, `CallItLines.waits`). In the question's place the line
 names a day, from the calendar My School's own line reads (`nextChance`; "When the next chance
 shows" above) and in its shape: "Your next pick shows up here on Sunday.", "… later today." on that
-day itself, and with a long break before it the date too: "… Sunday, Jan 3."
+day itself, and with a long break before it, or when it is a week or more ahead, the date too: "…
+Sunday, Jan 3." (From the Thursday before Thanksgiving week the next is ten days off: "… Sunday, Nov 29.")
 A pick for a day can be made on the day before it alone, so:
 
 | Why there is no question | The day the line names |
 |---|---|
-| today's own chance still leads (a school day before 7:30 AM), or the file does not hold tomorrow yet (after the school's midnight and before Los Angeles') | today, for tomorrow's pick: "later today"; the day before the next school day, where tomorrow is none |
+| it is not 3:30 PM yet | today, for tomorrow's pick: "later today"; the day before the next day with a pick, where tomorrow has none |
 | picks for tomorrow have closed: 9 PM on the school's clock, by the phone's clock or a file's own stamp | the day before the school day after tomorrow, so never "later today" at the school |
 | a row is posted for tomorrow, or for the days after it | the day before the first school day with no row |
 | no school tomorrow: a Friday, a weekend, Thanksgiving, a break | the day before the next school day |
+| tomorrow, or a day after it, is one many schools take off | the day before the first school day that is not |
 | no chance file that speaks for the school (none, one over 90 minutes old, one of another edition), a closings file of another edition, or a chance file and a calendar that differ on tomorrow | none is sure: "Your next pick shows up here the day before school." |
 
 With no closings file at all the tab says that the data cannot be reached, and until the first reads
@@ -1672,11 +1694,16 @@ end it says nothing. The day is found on the school's clock, as picks are, but "
 reader's: one west of the school who is still on the day before reads the weekday until their own
 midnight, and one ahead of it reads "later today" from theirs, while it is still the evening before at
 the school (My School's line, as the site's, goes by the school's day alone). For a reader so far ahead
-that 7:30 AM at the school falls on their next day (a school in Los Angeles read in Japan), that next
-day is the one named. It turns with the tab left open (`CallItModel.nextLook`: the school's midnight and
-the reader's) and wraps to as many lines as it takes, in a page that scrolls. `CallItNextTests` reads it
-through whole weeks on five clocks, for readers on those and others, and holds it to the pick that then
-shows.
+that 3:30 PM at the school falls on their next day (a school in Los Angeles read in Paris or Japan), that
+next day is the one named. It turns with the tab left open (`CallItModel.nextLook`: the school's midnight
+and the reader's, and 3:30 PM at the school, when the question comes) and wraps to as many lines as it
+takes, in a page that scrolls. `CallItNextTests` reads it through whole weeks on six clocks, for readers
+on those and others, and holds it to the pick that then shows.
+
+My School's line names the day the site's next chance shows, and the site gives a chance to the days many
+schools take off too. So before one (Friday to Sunday before the third Monday of January, say) My School
+names the Sunday and Call it the Monday, whose pick is for Tuesday. On every other day, with nothing
+posted, the two name the same one.
 
 **Settling.** By what was posted, never by the phone's clock:
 
@@ -1717,7 +1744,7 @@ on the map or in the fine print ("not other players" is cut), the school's last 
 Friends rows' place; no crest; the map's window, marker and callout are My School's own, and the
 panel rests where the chance's page does (288, drawn at 302); no shadow under the picked tile. The
 tiles are read, not tapped, once picks close. The ten words the drawing has none for are the
-lead's (`tools/app-words.txt`, "R36 lane CALLIT").
+lead's (`tools/app-words.txt`, "R36 lane CALLIT"); "forecast, up to" waits for the lead there.
 
 **Pictures.** `-tour.callit picked` and `waits` (`Tour/TourCallIt.swift`) show it on a made-up
 book: `light-` and `dark-callit-picked`, `light-callit-waits`. Without the key the tab of a

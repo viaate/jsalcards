@@ -68,6 +68,9 @@ enum AppWords {
     static let callItPayouts = ShownText("Payouts follow the")
     /// Approved: the drawing, after the percent.
     static let callItForecast = ShownText("forecast.")
+    /// Pending: lane callit2, in its place where a tile is held to the most a pick brings, before that
+    /// number ("Payouts follow the 1% forecast, up to 1,000.").
+    static let callItUpTo = ShownText("forecast, up to")
     /// Approved: the drawing.
     static let callItNoCash = ShownText("Flakes have no cash value.")
     /// Approved: the drawing ("Picked Closed").
