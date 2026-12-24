@@ -56,7 +56,9 @@ either source, is :class:`EditionMismatchError`. It lasts as long as that deploy
 is the newest: no source ever lets it through, so it can never date a build.
 
 A newest deployment that never settled (it stays queued or in progress, or has
-no status at all) is read as ended once its workflow run has ended. When it
+no status at all) is read as ended once its workflow run has ended. Its status is
+asked for again first, since the run may have ended between the two answers, and a
+run that succeeded less than :data:`RUN_SETTLE` ago is a deploy in progress. When it
 names no run, or its run is gone, it is read as ended :data:`STUCK_AFTER` after
 its last change, and as in progress before that. A deploy in progress is an
 error at once by default (the live ingest keeps its last verdict meanwhile);
@@ -139,6 +141,9 @@ SETTLE = timedelta(seconds=120)
 # How long after its last change an unsettled deployment with no workflow run to
 # ask is taken to have ended: far past the deploy job's 10-minute timeout.
 STUCK_AFTER = timedelta(hours=1)
+# How long after its run succeeded a deployment may still say it is in progress: its last status
+# is written as the run ends, and can be read some seconds later than the run's end.
+RUN_SETTLE = timedelta(seconds=60)
 # How long to wait for the CDN to fetch a copy younger than the newest deployment.
 MAX_WAIT = timedelta(minutes=15)
 POLL = timedelta(seconds=30)
@@ -373,13 +378,16 @@ class Reader:
                     )
                 self.sleep(DEPLOY_POLL.total_seconds())
 
-    def ended(self, live: LiveDeployment) -> LiveDeployment:
+    def ended(self, live: LiveDeployment) -> LiveDeployment | None:
         """``live``, unsettled, as read once it can change no more; an error before that.
 
         A run cancelled while it deployed can leave its deployment's last status
         unsettled for good, whether or not the deploy went live. Once the run has
         ended, the deployment can change no more: it is then read as ended when
-        the run ended, and the site through the CDN. With no run to ask (none is
+        the run ended, and the site through the CDN. The deployment is read once more
+        first: it may have settled between its status and its run being read, and
+        then it is read as settled. A run that succeeded less than :data:`RUN_SETTLE`
+        ago has yet to say so on its deployment. With no run to ask (none is
         named, or it was deleted), it is read as ended :data:`STUCK_AFTER` after
         its last change.
         """
@@ -396,9 +404,22 @@ class Reader:
                 raise DeployInProgressError(
                     f"a deploy is in progress (its state is {live.state!r}); run again after it"
                 )
-            ended_at = max(live.changed_at, _api_time(run["updated_at"]))
+            run_ended = _api_time(run["updated_at"])
         except _SHAPE_ERRORS as error:
             _wrong_shape(f"workflow run {live.run_id}", error)
+        again = self.newest_deployment()
+        if again is None or again.state in SETTLED_STATES:
+            return again
+        if again.run_id != live.run_id:
+            raise DeployInProgressError(
+                f"a newer deploy is in progress (its state is {again.state!r}); run again after it"
+            )
+        if conclusion == "success" and self.now() < run_ended + RUN_SETTLE:
+            raise DeployInProgressError(
+                f"a deploy is in progress (its state is {again.state!r}, but its run has just "
+                "succeeded); run again in a minute"
+            )
+        live, ended_at = again, max(again.changed_at, run_ended)
         self.notes.append(
             f"the newest deploy stayed {live.state!r}, but its run ended {conclusion!r}"
         )

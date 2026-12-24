@@ -22,9 +22,11 @@ date (the stamp's date is an identifier, never compared with today).
   deployment still in progress, while the one before it is still the one served):
   keep the last good verdict for up to :data:`GRACE` (30 min) after it was made, then
   refuse and alert. A routine redeploy is in progress for tens of seconds: nothing
-  goes dark for it.
-  A **new deployment that has settled and whose edition cannot be read** keeps
-  nothing: its content may have changed under the same stamp, so the verdict is
+  goes dark for it. Nor for a redeploy **of the commit already read** that failed or
+  cannot be read: the site is redeployed from one commit about every 5 minutes, and only
+  an entry going stale on its date changes the directory then, which moves its stamp.
+  A **new deployment of another commit that has settled and whose edition cannot be
+  read** keeps nothing: its content may have changed, so the verdict is
   ``unreadable``, the caller alerts, and every public file is blanked under its own
   stamp (:class:`UnverifiedDeployError`, :attr:`EditionVerdict.blank_every`).
 
@@ -121,7 +123,12 @@ class DeployedSource(Protocol):
 
 class UnverifiedDeployError(DeployedEditionError):
     """A deployment newer than the one the last verdict was read from has settled and cannot
-    be read: what it serves is unknown, so no earlier verdict may stand for it."""
+    be read: what it serves is unknown, so no earlier verdict may stand for it, unless it is
+    a redeploy of the commit that verdict was read from (``same_commit``)."""
+
+    def __init__(self, message: str, *, same_commit: bool = False):
+        super().__init__(message)
+        self.same_commit = same_commit
 
 
 @dataclass(slots=True)
@@ -146,10 +153,22 @@ class PagesDeployed:
             raise
         except DeployedEditionError as error:
             if self._edition is not None and newest != self._seen:
-                raise UnverifiedDeployError(f"a new deployment: {error}") from error
+                raise UnverifiedDeployError(
+                    f"a new deployment: {error}", same_commit=self._same_commit(newest)
+                ) from error
             raise
         self._seen, self._edition = newest, edition
         return edition
+
+    def _same_commit(self, newest: LiveDeployment | None) -> bool:
+        """Whether ``newest`` is known to be built from the commit of the edition last read."""
+        seen = self._seen
+        return (
+            newest is not None
+            and seen is not None
+            and newest.sha is not None
+            and newest.sha == seen.sha
+        )
 
 
 def deployed_edition(source: DeployedSource) -> DirectoryEdition | None:
@@ -225,6 +244,11 @@ class EditionWatch:
         try:
             deployed = deployed_edition(self.source)
         except UnverifiedDeployError as error:
+            last = self.last
+            if error.same_commit and last is not None:
+                if last.state is EditionState.DIFFERENT:
+                    return replace(last, note=_first_line(error))  # refused, and its blank due
+                return self._unreadable(now, _first_line(error))
             self.last = None  # nothing read before a new deployment stands for it
             self.log("edition: unreadable (a new deployment)")
             return EditionVerdict(

@@ -7,7 +7,9 @@ same directory every 5 minutes, each deploy in progress for 80 s (33 to 81 s on 
 every 60 s as the reader checks it: no blank, no edition alert, no "code ahead of the deploy",
 and the stamp never moves. The serving pass's read of the deployed directory
 (:func:`snowlight.predict.inputs.read_deployed_meta`) waits for a deploy in progress instead of
-going dark. Test data only: a synthetic directory.
+going dark. One deploy that fails or cannot be read hurts nothing either while it is of the
+commit already read; one of a new commit, or whose directory did change, still goes dark. Test
+data only: a synthetic directory.
 """
 
 import hashlib
@@ -24,7 +26,7 @@ import pytest
 from snowlight.directory import points
 from snowlight.directory.deployed import DEPLOY_POLL, DIRECTORY_ARTIFACT, PAGES_ARTIFACT, Reader
 from snowlight.live.alerts import AlertBook, Open, ReaderAlerts
-from snowlight.live.edition import EditionState, EditionWatch, PagesDeployed
+from snowlight.live.edition import EditionState, EditionVerdict, EditionWatch, PagesDeployed
 from snowlight.output import dumps_json
 from snowlight.predict import inputs as inputs_module
 from snowlight.schemas.directory import DirectoryEdition, written_edition
@@ -33,6 +35,7 @@ REPO = "viaate/synthetic"
 SITE = "https://snowlight.example"
 START = datetime(2026, 12, 1, 12, 0, 30, tzinfo=UTC)
 EVERY = timedelta(minutes=5)
+SHA = "5e" * 20  # the commit every deploy is built from
 IN_PROGRESS = timedelta(seconds=80)  # 33 to 81 s on Nov 30 (deployments 8180690771, 8177930453)
 # A synthetic directory (test data only): four schools, two districts.
 NEW_META = dumps_json(
@@ -150,7 +153,7 @@ class Redeploys:
         base = f"/repos/{REPO}"
         answers: dict[str, Any] = {
             f"{base}/deployments": [
-                {"id": 1000 + n, "sha": "5e" * 20, "created_at": _iso(self.created(n))}
+                {"id": 1000 + n, "sha": SHA, "created_at": _iso(self.created(n))}
                 | {"updated_at": _iso(self.created(n))}
                 for n in self.deploys()
             ][:1]
@@ -165,9 +168,12 @@ class Redeploys:
             answers[f"{base}/deployments/{1000 + n}/statuses"] = [
                 status | {"log_url": run} for status in statuses
             ]
-            answers[f"{base}/actions/runs/{100 + n}"] = {
-                "status": "completed" if self.settled(n) else "in_progress"
-            }
+            answers[f"{base}/actions/runs/{100 + n}"] = (
+                {"status": "completed", "conclusion": "success"}
+                | {"updated_at": _iso(made + IN_PROGRESS)}
+                if self.settled(n)
+                else {"status": "in_progress"}
+            )
             answers[f"{base}/actions/runs/{100 + n}/artifacts"] = {
                 "artifacts": [
                     {
@@ -257,6 +263,155 @@ def test_a_redeploy_every_5_minutes_of_the_same_directory_hurts_nothing(
     assert 23 <= len(downloads) <= 25
     assert len(downloads) == len(set(downloads))
     assert not [call for call in github.calls if call.startswith("cdn")]
+
+
+BAD = 6
+"""The deploy a fault meets."""
+
+
+@dataclass
+class Faulty(Redeploys):
+    """Redeploys with one fault at deploy :data:`BAD`, on a CDN that keeps a copy for 10
+    minutes, as the one in front of Pages does (so no copy is ever fresh within the live
+    reader's 2-minute wait)."""
+
+    fault: str = ""
+    pushed: bool = False
+    """The deploys from BAD on are of a new commit."""
+    unseen: int = 2
+    """Reads of BAD's status (the check's, then the reader's) that miss its success."""
+
+    def api(self, request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        made = self.created(BAD)
+        if (
+            self.fault == "artifacts 5xx"
+            and path.endswith(f"/runs/{100 + BAD}/artifacts")
+            and self.clock.at < made + timedelta(seconds=260)
+        ):
+            return httpx.Response(503)
+        response = super().api(request)
+        if path.endswith("/deployments") and self.pushed and response.json()[0]["id"] >= 1000 + BAD:
+            return httpx.Response(200, json=[response.json()[0] | {"sha": "9c" * 20}])
+        if path.endswith(f"/deployments/{1000 + BAD}/statuses"):
+            statuses = response.json()
+            if self.fault == "deploy failed":
+                for status in statuses:
+                    status["state"] = status["state"].replace("success", "failure")
+            between = self.fault == "run ends between the two reads" and self.settled(BAD)
+            if (between and self.unseen) or (
+                self.fault == "status 15 s after the run"
+                and self.clock.at < made + IN_PROGRESS + timedelta(seconds=15)
+            ):
+                self.unseen -= between
+                statuses = [status for status in statuses if status["state"] == "in_progress"]
+            return httpx.Response(200, json=statuses)
+        return response
+
+    def cdn(self, request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/data/schools/edition.json":
+            response = httpx.Response(200, content=OWN.to_json_bytes())
+        else:
+            response = super().cdn(request)
+        response.headers["date"] = self.clock.at.strftime("%a, %d %b %Y %H:%M:%S GMT")
+        response.headers["age"] = str(int((self.clock.at - START).total_seconds()) % 600)
+        return response
+
+
+def _checks(github: Redeploys, own: DirectoryEdition, phase: int) -> list[EditionVerdict]:
+    """The live loop's 60-s checks for an hour, the first ``phase`` seconds into its minute,
+    with the live reader's wait for a CDN copy (LiveConfig.edition_max_wait_seconds)."""
+    reader = github.reader(max_wait=timedelta(seconds=120))
+    watch = EditionWatch(own=own, source=PagesDeployed(reader))
+    github.clock.at = START + timedelta(seconds=90 + phase)
+    verdicts = []
+    while github.clock.at < START + timedelta(hours=1):
+        now = github.clock.at
+        verdicts.append(watch.check(now, published=(OWN.stamp(),)))
+        github.clock.at = max(github.clock.at, now + timedelta(seconds=60))
+    return verdicts
+
+
+FAULTS = [
+    "artifacts 5xx",
+    "deploy failed",
+    "run ends between the two reads",
+    "status 15 s after the run",
+]
+
+
+@pytest.mark.parametrize("fault", FAULTS)
+@pytest.mark.parametrize("phase", range(0, 60, 10))
+def test_one_bad_redeploy_of_the_same_commit_blanks_nothing(fault: str, phase: int) -> None:
+    """The site is redeployed from one commit about every 5 minutes. One of those deploys that
+    fails, or whose artifact GitHub cannot give for some minutes, or whose run ends just before
+    its deployment says so, took every closing off the map until a later deploy was read."""
+    verdicts = _checks(Faulty(Clock(), fault=fault), OWN, phase)
+    assert all(verdict.ok and verdict.stamp == OWN.stamp() for verdict in verdicts)
+    assert not [verdict for verdict in verdicts if verdict.wants_blank or verdict.alert]
+    assert verdicts[-1].state is EditionState.EQUAL or verdicts[-2].state is EditionState.EQUAL
+
+
+@pytest.mark.parametrize("fault", FAULTS[2:])
+def test_a_push_whose_run_ends_just_before_its_deployment_says_so_blanks_nothing(
+    fault: str,
+) -> None:
+    for phase in range(0, 60, 10):
+        verdicts = _checks(Faulty(Clock(), fault=fault, pushed=True), OWN, phase)
+        assert all(verdict.ok for verdict in verdicts)
+
+
+@pytest.mark.parametrize("fault", FAULTS[:2])
+def test_a_push_that_cannot_be_read_still_blanks_every_file(fault: str) -> None:
+    """A new commit can change the directory: nothing read before it stands for it."""
+    verdicts = _checks(Faulty(Clock(), fault=fault, pushed=True), OWN, 0)
+    dark = next(verdict for verdict in verdicts if not verdict.ok)
+    assert (dark.state, dark.blank_every, dark.alert) == (EditionState.UNREADABLE, True, True)
+    assert any(verdict.ok for verdict in verdicts[verdicts.index(dark) :])
+
+
+def test_a_changed_directory_of_the_same_commit_still_goes_dark_once_it_is_read(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A dated entry that goes stale changes the directory with no push. When that deploy
+    cannot be read at first the last verdict stands, and the first read of it refuses."""
+    changed = NEW_META.replace(b"Synthetic School D", b"Synthetic School E")
+    assert changed != NEW_META
+    own_site = _site_files
+
+    def site(n: int) -> dict[str, bytes]:
+        if n < BAD:
+            return own_site(n)
+        made = written_edition(changed, example_points())
+        assert made.stamp() == OWN.stamp()
+        files = {name: data for name, data in own_site(n).items() if data != NEW_META}
+        return files | {
+            f"./{_hashed('data/schools/meta.json', changed)}": changed,
+            "./data/schools/edition.json": made.to_json_bytes(),
+        }
+
+    monkeypatch.setitem(globals(), "_site_files", site)
+    verdicts = _checks(Faulty(Clock(), fault="artifacts 5xx"), OWN, 0)
+    refused = next(verdict for verdict in verdicts if not verdict.ok)
+    assert refused.state is EditionState.DIFFERENT
+    assert refused.blank == OWN.stamp()
+    assert refused.alert
+    # read as soon as GitHub gives the artifact again, minutes after the deploy settled
+    assert refused.checked_at < START + BAD * EVERY + timedelta(minutes=8)
+    assert not [v for v in verdicts[verdicts.index(refused) :] if v.ok]
+
+
+def test_a_bad_redeploy_takes_no_refusal_back() -> None:
+    """Other content was read and refused: a redeploy of its commit that cannot be read is
+    refused the same way, with the same blank (tried again while the live host fails)."""
+    other = OWN.model_copy(update={"content_sha256": "b" * 64})
+    verdicts = _checks(Faulty(Clock(), fault="deploy failed"), other, 0)
+    assert not [verdict for verdict in verdicts if verdict.ok or verdict.blank_every]
+    unread = [verdict for verdict in verdicts if "a new deployment" in verdict.note]
+    assert unread
+    for verdict in unread:
+        assert (verdict.state, verdict.blank) == (EditionState.DIFFERENT, OWN.stamp())
+        assert verdict.alert
 
 
 def test_the_alert_is_raised_only_for_a_real_change(github: Redeploys) -> None:

@@ -34,7 +34,10 @@ deployment. So a failure that does not clear itself repeats on every push until 
    CDN keeps for ten minutes or more.
 
 A deployment that never settled (queued, in progress, or with no status) is read as ended once
-its workflow run has ended. With no run to ask (none named, or deleted) it is read as ended one
+its workflow run has ended. The deployment is asked for once more first, because the run may have
+ended between the two answers: when it has settled since, it is read as settled (a success from its
+artifact). A run that succeeded less than a minute ago (`RUN_SETTLE`) counts as a deploy in progress:
+its deployment has yet to say so. With no run to ask (none named, or deleted) it is read as ended one
 hour (`STUCK_AFTER`) after its last change.
 
 ## Failures and how to clear them
@@ -47,6 +50,7 @@ repository setting.
 | The reader says | What it means | What to do |
 |---|---|---|
 | `a deploy is in progress (its state is 'X'); run again after it` | A deploy is running. The command waits up to 4 minutes for it to end first (`--deploy-wait`, asking every 15 s; a deploy is in progress 33 to 81 s), so it is one that ran longer. | Re-run the preview after that run ends. |
+| `a deploy is in progress (its state is 'X', but its run has just succeeded); run again in a minute`, or `a newer deploy is in progress (its state is 'X'); run again after it` | A deploy ended a moment ago and its deployment has yet to say so, or the next one has begun. | Re-run the preview a minute later, or after that run ends. |
 | `a deploy is in progress (its state is 'X' and it names no workflow run)` or `... its run N is gone); run again after <time>` | A deployment that never settled, with no run to ask. | It clears itself at the time given. To clear it sooner, mark it inactive: `gh api -X POST /repos/OWNER/REPO/deployments/ID/statuses -f state=inactive`, then re-run the preview. |
 | `the CDN's copy of ... is from <time>, before the last deploy settled ..., and no newer copy came within 0:15:00` | The CDN still holds a copy from before the newest deploy. | Re-run the preview a few minutes later. Pages sends `max-age=600`. |
 | `... edition.json is a 404, but the newest deploy (commit X) is not provably from before editions` | The site serves no edition, though the newest deployment's build stages one. Either the 404 is a passing one, or the newest deploy failed and the live site is still a deploy from before editions. | Re-run the preview 10 to 30 minutes later. If it repeats and the newest deploy failed: within a day, re-run that run's failed deploy job (Re-run failed jobs), which deploys the same artifact; after a day, mark that deployment inactive and delete it (`gh api -X DELETE /repos/OWNER/REPO/deployments/ID`), so the newest deployment is the live one again. |

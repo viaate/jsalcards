@@ -27,6 +27,7 @@ from snowlight.directory.deployed import (
     DIRECTORY_ARTIFACT,
     EDITIONS_MARKER,
     MAX_WAIT,
+    RUN_SETTLE,
     SETTLE,
     SITE_MARKER,
     STUCK_AFTER,
@@ -770,6 +771,58 @@ def test_a_deploy_whose_run_ended_unsettled_is_read_through_the_cdn(pages: Pages
     found = pages.reader().read()
     assert found.data == NEW.to_json_bytes()
     assert any("its run ended 'cancelled'" in note for note in found.notes)
+
+
+def _ends_unseen(pages: Pages) -> None:
+    """The deploy ends with success after its status was read and before its run is."""
+    if pages.calls[-1].endswith("/actions/runs/7"):
+        pages.deploy()
+        ended = _iso(DEPLOYED_AT)
+        pages.run = {"status": "completed", "conclusion": "success", "updated_at": ended}
+
+
+def test_a_deploy_that_ends_while_it_is_asked_about_is_read_from_its_artifact(
+    pages: Pages,
+) -> None:
+    """Its status was read as in progress, and its run, asked next, had ended: it is asked
+    again, not taken for a deploy that never settled."""
+    pages.deploy(state="in_progress")
+    edition = _edition_of_site()
+    _with_artifact(pages, _site(edition=edition))
+    pages.before_api = _ends_unseen
+    found = pages.reader().read()
+    assert found.data == edition
+    assert found.source == "the artifact of run 7, the live deploy"
+    assert pages.cdn_reads() == 0
+
+
+def test_a_run_that_just_succeeded_gives_its_deployment_a_minute_to_say_so(
+    pages: Pages,
+) -> None:
+    pages.deploy(state="in_progress")
+    ended = DEPLOYED_AT + timedelta(minutes=1)
+    pages.run = {"status": "completed", "conclusion": "success", "updated_at": _iso(ended)}
+    pages.cdn_answers = lambda clock: (200, NEW.to_json_bytes(), clock.at)
+    pages.clock.at = ended + RUN_SETTLE - timedelta(seconds=1)
+    with pytest.raises(DeployInProgressError, match="its run has just succeeded"):
+        pages.reader().read()
+    # after that it is a deployment that never settled: through the CDN, as any other
+    pages.clock.at = ended + RUN_SETTLE
+    assert pages.reader().read().source.startswith("the CDN")
+
+
+def test_a_newer_deploy_begun_while_the_run_was_asked_about_is_in_progress(pages: Pages) -> None:
+    pages.deploy(state="in_progress")
+    ended = _iso(DEPLOYED_AT)
+    pages.run = {"status": "completed", "conclusion": "cancelled", "updated_at": ended}
+
+    def newer(pages: Pages) -> None:
+        if pages.calls[-1].endswith("/actions/runs/7"):
+            pages.deploy(state="queued", at=pages.clock.at, run=8)
+
+    pages.before_api = newer
+    with pytest.raises(DeployInProgressError, match="a newer deploy is in progress"):
+        pages.reader().read()
 
 
 @pytest.mark.parametrize("stuck", ["no status", "run deleted", "no run named"])
