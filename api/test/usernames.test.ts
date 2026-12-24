@@ -629,7 +629,7 @@ function coldRun(names: readonly string[]): { startup: number; page: number; cou
       const extra = { substring: terms('zq'), token: terms('tk'), allow: terms('al'), raw };
       // As the scan endpoint does: the names its work budget takes, after compiling the terms.
       count = scanPage(names, extra);
-      for (let i = 0; i < count; i++) checkUsername(names[i], { adminName: 'olivia', extra });
+      for (let i = 0; i < count; i++) checkUsername(names[i], { adminName: 'avery', extra });
     });
     console.log(JSON.stringify({ startup, page, count }));`;
   const out = execFileSync(
@@ -664,7 +664,7 @@ describe('speed', () => {
     for (let pass = 0; pass < 3; pass++) {
       const times = names.map((name) => {
         const t0 = performance.now();
-        checkUsername(name, { adminName: 'Olivia', extra });
+        checkUsername(name, { adminName: 'Avery', extra });
         return performance.now() - t0;
       });
       times.sort((a, b) => a - b);
@@ -676,7 +676,7 @@ describe('speed', () => {
     let slowMean = Infinity;
     for (let round = 0; round < 5; round++) {
       const t0 = performance.now();
-      for (const n of slow) checkUsername(n, { adminName: 'Olivia', extra });
+      for (const n of slow) checkUsername(n, { adminName: 'Avery', extra });
       slowMean = Math.min(slowMean, (performance.now() - t0) / slow.length);
     }
     console.log(
