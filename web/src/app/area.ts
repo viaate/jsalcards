@@ -849,6 +849,9 @@ export function watchArea(options: WatchAreaOptions): () => void {
       ? () => undefined
       : pollWhileVisible(
           () => {
+            // The view at once by the clock as it reads now (a phone just woken), then again with
+            // what the reads bring.
+            if (settled) show();
             void Promise.all([readLive(), settled ? readArea() : null]).then(show);
           },
           pollMs,
