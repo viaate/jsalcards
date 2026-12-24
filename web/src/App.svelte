@@ -381,12 +381,9 @@
       if (app?.searchable !== true) return;
       app.warmSearch();
       if (Results === null) {
-        import('./ui/SearchResults.svelte').then(
-          (module) => {
-            Results = module.default;
-          },
-          () => undefined,
-        );
+        void app.searchResults().then((list) => {
+          Results = list;
+        });
       }
       if (query.trim() !== '' && options === null) runSearch(query);
     });
@@ -751,12 +748,11 @@
   function openSheet(view: SheetView): void {
     sheetView = view;
     if (Sheet !== null) return;
-    import('./ui/account/AccountSheet.svelte').then(
-      (module) => {
-        Sheet = module.default;
-      },
-      () => undefined,
-    );
+    void services
+      .then((app) => app?.accountSheet())
+      .then((sheet) => {
+        if (sheet !== undefined) Sheet = sheet;
+      });
   }
 
   // An account with no username (a v1 one), or one the admin renamed, picks one before anything else.
@@ -891,6 +887,7 @@
             replay = next;
           },
           onSchool: openTapped,
+          sheetOpen: () => sheetView !== null,
         });
       })
       .catch(() => null);

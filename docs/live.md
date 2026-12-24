@@ -2032,6 +2032,11 @@ school's light, `closings.ts litStatus`), and the school panel's own today and t
   though the browser may keep a link's request going for a while after the link is taken out
   (`web/src/app/late-code.ts`, `web/tools/chunk-url.ts`, `web/src/pwa/config.ts`). A panel's code
   is tried for only while a panel that needs it is open; the next to open starts the tries again.
+  Search's code, its results list and the account sheet load the same way, tried for while the
+  person is at the search field or has asked for the sheet. The search index is asked for again
+  after a failed request, a server's error or 20 s with nothing of it: 1 s later, each wait
+  doubling up to 30 s, while there is text to search, and at the next focus of the field; the
+  text typed by then is searched once it comes (`web/src/app/search.ts`).
   Its import keeps Vite's module preloads, so once its files have come the browser asks for all
   its chunks at once, from its cache, rather than one level of imports at a time, each level
   waiting on a turn of a main thread that a map in flight gives up a frame at a time (a ZIP code's

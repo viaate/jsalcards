@@ -4,14 +4,23 @@
  *
  * The index loads on the first focus of the search field, never before. A
  * build that ships no index has no search: the field takes text and shows
- * nothing, and says nothing about why. When the index cannot load, the same.
- * Only the newest text ever shows results.
+ * nothing, and says nothing about why. When the index cannot load, the same,
+ * until it does: it is asked for again a while later while there is text to
+ * search (RETRY_TIMES), and at the next focus of the field, and the text typed
+ * meanwhile is then searched. Only the newest text ever shows results.
  */
 
 import { DISTRICT_NAME_FIXES, SCHOOL_NAME_FIXES } from 'virtual:snowlight/school-names';
 
 import { readsPastWorker } from '../data/files';
-import type { NearView, RecordKind, SearchClient, SearchHit, SearchResults } from '../search';
+import type {
+  NearView,
+  RecordKind,
+  SearchClient,
+  SearchHit,
+  SearchResults,
+  createSearchClient,
+} from '../search';
 import { casedName, nameLayout, shownRanges } from '../text/names';
 import type { NameFix } from '../text/names';
 import { stateOfId } from '../text/school-names';
@@ -19,12 +28,24 @@ import { stateOfId } from '../text/school-names';
 /** Makes a search client for an index URL (the client code loads with it). */
 export type ClientFactory = (indexUrl: string) => Promise<SearchClient>;
 
+/** Loads the client's code. */
+export type ClientCode = () => Promise<{ readonly createSearchClient: typeof createSearchClient }>;
+
+/** The wait before the index is asked for again; each later one doubles, up to `longest`. */
+export const RETRY_TIMES = { wait: 1_000, longest: 30_000 } as const;
+
 export interface SearchControllerOptions {
   /** The index this build ships, or null when it ships none. */
   readonly indexUrl: string | null;
   /** Called with the newest text's results, or null to show nothing. */
   readonly onResults: (results: SearchResults | null) => void;
   readonly createClient?: ClientFactory;
+  /**
+   * The function that loads the client's code, by default the build's own import. `asked` says
+   * whether a lookup waits on it. It is called again at each ask while the code is on its way
+   * (late-code.ts, whose tries go on only while someone waits on them).
+   */
+  readonly code?: (asked: () => boolean) => ClientCode;
   /** Results per group. Default SEARCH_LIMIT. */
   readonly limit?: number;
 }
@@ -37,34 +58,61 @@ export interface SearchController {
    * person is looking: good matches there come first.
    */
   query(text: string, near?: NearView): void;
+  /** The text searched last is no longer in the field: no results for it are shown any more. */
+  forget(): void;
   /** Resolves to the results for `text` once the index is loaded, or null. For links to a ZIP code. */
   lookup(text: string, near?: NearView): Promise<SearchResults | null>;
   destroy(): void;
 }
 
-/**
- * A search worker for the index. Before a service worker controls the page, the search worker
- * keeps the index in that worker's cache as it downloads, as the page does its own reads
- * (data/files.ts fetchFile), so it is downloaded once.
- */
-const defaultClient: ClientFactory = async (indexUrl) => {
-  const { createSearchClient } = await import('../search');
-  return createSearchClient(indexUrl, { keep: readsPastWorker() });
-};
-
 export function createSearchController(options: SearchControllerOptions): SearchController {
   const { indexUrl } = options;
-  const createClient = options.createClient ?? defaultClient;
   const limit = options.limit ?? SEARCH_LIMIT;
+  /** Lookups waiting for their results. */
+  let lookups = 0;
+  const loadCode = options.code?.(() => lookups > 0) ?? (() => import('../search'));
+  /**
+   * A search worker for the index. Before a service worker controls the page, the search worker
+   * keeps the index in that worker's cache as it downloads, as the page does its own reads
+   * (data/files.ts fetchFile), so it is downloaded once.
+   */
+  const createClient: ClientFactory =
+    options.createClient ??
+    (async (url) => {
+      const { createSearchClient } = await loadCode();
+      return createSearchClient(url, { keep: readsPastWorker() });
+    });
+  /** The client, or null when it could not be made; null itself while none is asked for. */
   let starting: Promise<SearchClient | null> | null = null;
   let client: SearchClient | null = null;
-  let unavailable = indexUrl === null;
   let destroyed = false;
   let latest = '';
+  let latestNear: NearView | undefined;
+  /** The next try for the text in the field, while it waits to start, and the wait after it. */
+  let retry: ReturnType<typeof setTimeout> | undefined;
+  let wait: number = RETRY_TIMES.wait;
+
+  /** The index, or the client's code, did not load: the next ask starts anew. */
+  const failed = (): void => {
+    starting = null;
+    client?.destroy();
+    client = null;
+    if (destroyed || latest.trim() === '') return;
+    options.onResults(null);
+    clearTimeout(retry);
+    retry = setTimeout(() => {
+      ask();
+    }, wait);
+    wait = Math.min(wait * 2, RETRY_TIMES.longest);
+  };
 
   const start = (): Promise<SearchClient | null> => {
-    if (starting !== null) return starting;
     if (indexUrl === null || destroyed) return Promise.resolve(null);
+    if (starting !== null) {
+      // Its code may have stopped being tried for, with no one waiting on it: they are now.
+      if (client === null && options.code !== undefined) loadCode().catch(() => undefined);
+      return starting;
+    }
     starting = createClient(indexUrl).then(
       (made) => {
         if (destroyed) {
@@ -72,22 +120,21 @@ export function createSearchController(options: SearchControllerOptions): Search
           return null;
         }
         client = made;
-        made.ready.catch(() => {
-          unavailable = true;
-          if (!destroyed && latest.trim() !== '') options.onResults(null);
-        });
+        made.ready.then(() => {
+          wait = RETRY_TIMES.wait;
+        }, failed);
         return made;
       },
       () => {
-        unavailable = true;
+        failed();
         return null;
       },
     );
     return starting;
   };
 
-  const lookup = async (text: string, near?: NearView): Promise<SearchResults | null> => {
-    if (unavailable || text.trim() === '') return null;
+  const search = async (text: string, near?: NearView): Promise<SearchResults | null> => {
+    if (text.trim() === '') return null;
     const made = await start();
     if (made === null || destroyed) return null;
     try {
@@ -98,24 +145,49 @@ export function createSearchController(options: SearchControllerOptions): Search
     }
   };
 
+  /** Searches the newest text now. */
+  const ask = (): void => {
+    clearTimeout(retry);
+    retry = undefined;
+    const text = latest;
+    void search(text, latestNear).then((results) => {
+      if (destroyed || latest !== text || results === null) return;
+      options.onResults(results);
+    });
+  };
+
+  const forget = (): void => {
+    latest = '';
+    clearTimeout(retry);
+    retry = undefined;
+  };
+
   return {
     warm() {
-      if (!unavailable) void start();
+      if (retry !== undefined) ask();
+      else void start();
     },
     query(text, near) {
       latest = text;
-      if (text.trim() === '' || unavailable) {
+      latestNear = near;
+      if (text.trim() === '' || indexUrl === null) {
+        forget();
         options.onResults(null);
         return;
       }
-      void lookup(text, near).then((results) => {
-        if (destroyed || latest !== text || results === null) return;
-        options.onResults(results);
+      // While the index waits to be asked for again, a key pressed does not ask at once.
+      if (retry === undefined || starting !== null) ask();
+    },
+    forget,
+    lookup(text, near) {
+      lookups++;
+      return search(text, near).finally(() => {
+        lookups--;
       });
     },
-    lookup,
     destroy() {
       destroyed = true;
+      forget();
       client?.destroy();
       client = null;
     },

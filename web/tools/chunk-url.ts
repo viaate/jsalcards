@@ -225,7 +225,7 @@ export function copyFormatUrl(): Plugin {
 /**
  * The modules the page loads when they are first needed whose files are
  * fetched before each is imported (app/late-code.ts), by the name their list
- * goes under: the app's own (app/boot.ts), each panel's code and view, and the
+ * goes under: the app's own (app/boot.ts), each panel's code and view, search's, and the
  * data code the map's glow reads with, whose chunks the panels' code imports.
  * Each is its source, or its source and the modules the page imports before it
  * (chunkFiles' `after`), and whether its import adds module preloads (chunkFiles'
@@ -263,6 +263,10 @@ export const LATE_MODULES: Readonly<
   'district-host': 'src/ui/district-host.ts',
   'detail-panel': 'src/ui/DetailPanel.svelte',
   'area-panel': 'src/ui/AreaPanel.svelte',
+  // Search's client and its results list, and the account sheet (app/boot.ts).
+  search: 'src/search/index.ts',
+  'search-results': 'src/ui/SearchResults.svelte',
+  'account-sheet': 'src/ui/account/AccountSheet.svelte',
   // The data code the map's glow and the directory read with (app/data.ts): the school panel's
   // code imports the same chunks.
   directory: 'src/data/directory.ts',

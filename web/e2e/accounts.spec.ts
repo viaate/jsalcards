@@ -421,6 +421,28 @@ test.describe('accounts', () => {
     await expect(page.locator('.account')).toHaveCount(0);
   });
 
+  // A phone on a poor connection loses one request as the sheet first opens: it opens all the same,
+  // drawn as it should be, a while later (src/app/late-code.ts).
+  for (const kind of ['js', 'css']) {
+    test(`the sheet opens when its ${kind} file is refused once`, async ({ page }) => {
+      const refused: string[] = [];
+      await page.route(
+        new RegExp(`/assets/AccountSheet-[\\w-]{7}\\.${kind}(?:\\?|$)`, 'u'),
+        (route) => {
+          if (refused.length > 0) return route.fallback();
+          refused.push(route.request().url());
+          return route.abort('failed');
+        },
+      );
+      await openPage(page, new StubApi());
+      await page.getByRole('button', { name: 'Sign up or log in' }).click();
+      const sheet = page.getByRole('dialog');
+      await expect(sheet).toBeVisible({ timeout: 15_000 });
+      expect(refused).toHaveLength(1);
+      expect(await sheet.evaluate((element) => getComputedStyle(element).position)).toBe('fixed');
+    });
+  }
+
   test('sign up, see the name, open the menu and log out', async ({ page }) => {
     const api = new StubApi();
     await openPage(page, api);

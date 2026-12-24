@@ -6809,6 +6809,43 @@ test.describe('with data staged', () => {
     });
   }
 
+  // What search needs at the first tap on its field, each failed once: the text typed is found all
+  // the same, its list drawn as it should be, with nothing typed again (src/app/search.ts).
+  for (const [what, matching, how] of [
+    ['its results list’s code', /\/assets\/SearchResults-[\w-]{7}\.js(?:\?|$)/u, 'refused'],
+    ['its results list’s style sheet', /\/assets\/SearchResults-[\w-]{7}\.css(?:\?|$)/u, 'refused'],
+    ['its client’s code', 'src/search/client.ts', 'refused'],
+    ['its worker’s code', /\/assets\/worker-[\w-]+\.js(?:\?|$)/u, 'refused'],
+    ['its index', /\/data\/search-index\.bin(?:\?|$)/u, 'refused'],
+    ['its index', /\/data\/search-index\.bin(?:\?|$)/u, 'server error'],
+  ] as const) {
+    test(`search finds the school typed when ${failing(what, how)}`, async ({ browser }) => {
+      const context = await browser.newContext({ serviceWorkers: 'block' });
+      const page = await context.newPage();
+      const { problems } = watch(page);
+      const failures = await failOnce(
+        page,
+        typeof matching === 'string' ? chunkHolding(path.join(root, 'site'), matching) : matching,
+        how,
+      );
+      await page.goto(site);
+      await waitForMap(page);
+      const input = page.locator('input.search-input');
+      await input.click();
+      await input.pressSequentially('wrenwood');
+      const results = page.locator('.results');
+      await expect(results.getByRole('option').first()).toContainText('Wrenwood', {
+        timeout: 15_000,
+      });
+      expect(failures).toHaveLength(1);
+      expect(await results.evaluate((element) => getComputedStyle(element).position)).toBe(
+        'absolute',
+      );
+      expect(problems.filter((problem) => problem.startsWith('pageerror'))).toEqual([]);
+      await context.close();
+    });
+  }
+
   // The directory, or its points, never answered the first time: the read is given up once it
   // has had nothing for twenty seconds (data/files.ts READ_TIMEOUT_MS), both its requests with
   // it, and the panel that waits on it reads it again then (data/directory.ts loadDirectory),
