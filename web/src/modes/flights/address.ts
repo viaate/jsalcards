@@ -15,7 +15,7 @@ export type FlightsView =
       readonly carrier: string;
       readonly number: number;
       readonly from: string;
-      /** Where it lands, when it was picked on a route: its number can fly elsewhere too. */
+      /** Where it lands, when picked on a route or by its chip: its number can fly elsewhere too. */
       readonly to?: string;
       /** The minute it leaves (local, 0 to 1439), with `to`: its number can leave at two times. */
       readonly leaves?: number;

@@ -2555,6 +2555,43 @@ test('reads again within seconds when the read as a phone wakes fails', async ({
   expect(reads).toBe(2);
 });
 
+test('keeps the city picked for a flight that lands at two in its address, over a reload', async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(NOW);
+  const leg = (to_airport: string, lands: number) => ({
+    carrier: 'WN',
+    number: 42,
+    to_airport,
+    leaves: 900,
+    lands,
+    weekdays: 127,
+    days: 30,
+    cancelled: 0,
+    late: 1,
+  });
+  await serveFlights(page, { generatedAt: new Date(NOW.getTime() - 5 * 60_000) });
+  await page.route('**/data/flights/routes/mci.json', (route) =>
+    route.fulfill({
+      json: {
+        schema_version: 1,
+        generated_at: NOW.toISOString(),
+        code: 'MCI',
+        months: [{ month: '2026-09', flights: [leg('DEN', 960), leg('LAX', 1010)] }],
+      },
+    }),
+  );
+  await page.goto('/?mode=flights&flight=WN42-MCI');
+  const chip = page.locator('.mode-ui .detail').getByRole('button', { name: 'MCI to LAX' });
+  await expect(chip).toHaveAttribute('aria-pressed', 'false', { timeout: 60_000 });
+  await chip.press('Enter');
+  await expect(page).toHaveURL(/flight=WN42-MCI-LAX(&|$)/);
+  await expect(chip).toHaveAttribute('aria-pressed', 'true');
+  await expect(chip).toBeFocused();
+  await page.reload();
+  await expect(chip).toHaveAttribute('aria-pressed', 'true', { timeout: 60_000 });
+});
+
 test('grays an old storm file on Best time to fly: no level, no safest time, gray rows', async ({
   page,
 }) => {

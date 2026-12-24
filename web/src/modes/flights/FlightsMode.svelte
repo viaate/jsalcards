@@ -291,6 +291,13 @@
     if (view.kind === 'flight') go({ ...view, day }, false);
   }
 
+  function setLeg(to: string): void {
+    if (view.kind !== 'flight') return;
+    // Not the minute it leaves: that was the other leg's.
+    const { kind, carrier, number, from, day } = view;
+    go({ kind, carrier, number, from, to, day }, false);
+  }
+
   /** Where the open flight lands, once its panel has found it: its arc and both ends in view. */
   let landing = $state<{ readonly flight: string; readonly to: string } | null>(null);
   const flightKey = (open: FlightsView): string | null =>
@@ -1116,6 +1123,7 @@
       {now}
       onday={setDay}
       onroute={showRoute}
+      onleg={setLeg}
       onflight={openFlight}
       onclose={close}
       onsettle={() => {

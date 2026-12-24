@@ -89,6 +89,8 @@
     now: number;
     onday: (day: number) => void;
     onroute: (to: string) => void;
+    /** Another of the places it lands picked: the address keeps it. */
+    onleg?: (to: string) => void;
     /** Opens another flight from the same airport (a regional flight with this number). */
     onflight: (carrier: string, number: number, day: number) => void;
     onclose: () => void;
@@ -116,6 +118,7 @@
     now,
     onday,
     onroute,
+    onleg,
     onflight,
     onclose,
     onsettle,
@@ -640,6 +643,7 @@
             aria-pressed={option === dest}
             onclick={() => {
               picked = option;
+              onleg?.(option);
             }}>{routeName(from.code, option)}</button
           >
         {/each}
