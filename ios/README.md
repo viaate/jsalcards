@@ -1532,14 +1532,25 @@ file out of form is refused whole and asked for again.
     a city.
 
   The marked letters in a name are still the ones the typed words match there.
+- **A school near the person goes first.** Hundreds of schools share a name, and the engine lists the
+  largest in the country. With a place to look around, the schools within 40 km of it whose names have
+  the words go before all others (the engine's own `near`); one there goes before every other of its
+  name also where only the app's further questions, or a typo, found it; and a town's name means the
+  one there, with its own largest schools first. A place with nothing near it that matches changes
+  nothing. On Pick the place is where the phone is, once "Use my location" was answered and until the
+  screen closes; in Search it is the home school's, found in the list by its id
+  (`SchoolFinder.place(of:)`). Over 31,000 texts made from the site's index, with a place 3 km from
+  the school meant, a short name has it among the first five rows 99 times in 100, and 78 without one.
 - The count beside "Results" stands only over a whole list: every school that was found, and none
   that is there only for being near. Over a list that was cut, or filled with the nearest schools,
   there is no count, since it would read as if that were all.
 - The engine is let go when neither screen is open; the file as it came stays in memory for the
   run and is never written to the phone.
-- Where the list does not come, the line says so once something is typed (spaces alone ask
-  nothing), and the list is asked for again after 1, 2, 4, 8 and then every 16 seconds, by one task
-  a screen: typing with no connection never asks for it more often. A try after a failed one reads
+- Where the list does not come, the line says so from the first try that failed, with nothing typed
+  too, until the list is there. It is asked for again after 1, 2, 4, 8 and then every 16 seconds, by
+  one task a screen, and at once when the phone is online again or the app is back in front, after
+  which the waits begin anew (`State/ListTries.swift`); a try on its way is left to end. So typing with
+  no connection never asks for it more often. A try after a failed one reads
   the site's list of its files anew. The index may take three minutes, not the usual one: on a phone
   its plan has slowed to 128 kbit/s it takes two and a half, and would never come whole otherwise.
 - **A saved school that leaves the directory is passed over and never forgotten** (R37,
@@ -1578,13 +1589,15 @@ file out of form is refused whole and asked for again.
   bar, beside the page that asked for it, so a page that had it closed and not open could leave it
   standing after a fold, beside the panel's. A fold keeps what is typed and how far the schools
   found are scrolled.
-- While the list is on its way and nothing is typed, no
+- While the first try for the list is on its way and nothing is typed, no
   line is drawn, and VoiceOver reads "Loading schools" where the line would be, which takes no room
   (lead ruling R36d).
 - "Use my location" takes what a name found off the screen at once, with the school tapped in it.
 - **Location** is asked for in one file, `Pick/PhoneLocation.swift`, once, after a tap on "Use my
-  location": one permission (while the app is in use), one reading to about a kilometre, handed to
-  the ranking on the phone and gone. No request ever carries it. `map.location` holds the file to
+  location": one permission (while the app is in use), one reading to about a kilometre a tap. It is
+  handed to the ranking on the phone and kept in memory while Pick is open (`Pick/SchoolSearch.swift`),
+  so that a name typed after it finds the schools near the person first; the next tap or the closing
+  screen drops it. It is never written down, and no request ever carries it. `map.location` holds the file to
   those forms, refuses CoreLocation's asking types everywhere else, and holds the one sentence iOS
   asks with in `project.yml`. Where the app may not have it (the person said no, now or before, or
   location is off for the whole phone or not theirs to turn on), a tap says "Location is off for
@@ -2964,6 +2977,7 @@ Slices B and C, the days and the words, are in `Days/`, `Words/` and `State/`:
 | `State/RecordRun.swift`, `FilesFromBefore.swift`, `Screens/SavedDays.swift`, `SchoolPage.swift` (R39) | the app's own, over `mySchoolModel`; the waits between tries are `TRY_TIMES` (`app/tries.ts`) | `RecordRunTests`, `SavedDaysTests` |
 | `Screens/PickModel.swift`, `Words/PickLines.swift` (R36) | the rows' names as the site's list draws them (`app/search.ts`), and the app's own: which answer is shown, and when its count is said | `PickModelTests`, `SearchTests` |
 | `Screens/SchoolFinder.swift`, `Words/PlainWords.swift` | the app's own: which of the engine's answers are rows, in what order, and what else is asked where people write a name another way | `SchoolFinderTests`, `PickModelTests` |
+| `State/ListTries.swift` | the app's own: when the list of schools is asked for again while it does not come | `ListTriesTests` |
 
 A zone is asked one thing only, its offset at an instant, and only a name the app's zone check
 accepts is asked; any other name has no clock (no day, no time, a refused line), never a

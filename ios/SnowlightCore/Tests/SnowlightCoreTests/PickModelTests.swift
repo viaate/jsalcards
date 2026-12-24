@@ -169,10 +169,31 @@ final class PickModelTests: XCTestCase {
         // The list on its way with nothing typed: no line is drawn, and VoiceOver reads one.
         state.opened()
         XCTAssertEqual(PickResults(state), .unseen(ShownText("Loading schools")))
+        // A try that failed is said before anything is typed, through every later one.
+        let cannot = PickResults.line(ShownText("Couldn’t load schools. Trying again."))
         state.failedToLoad()
-        XCTAssertEqual(PickResults(state), .unseen(ShownText("Loading schools")))
+        XCTAssertEqual(PickResults(state), cannot)
+        state.failedToLoad()
+        XCTAssertEqual(PickResults(state), cannot)
+        // Emptying the field says nothing else.
+        _ = state.ask()
+        XCTAssertEqual(PickResults(state), cannot)
+        state.withdraw()
+        XCTAssertEqual(PickResults(state), cannot)
+        // The phone's own no is said in its place, until it is taken back.
+        _ = state.refuse()
+        XCTAssertEqual(PickResults(state), .refused(ShownText("Location is off for Snowlight."), open: ShownText("Open Settings")))
+        state.allowed()
+        XCTAssertEqual(PickResults(state), cannot)
+        // The list is there: gone, with nothing in its place.
         state.loaded()
         XCTAssertEqual(PickResults(state), .nothing)
+        // Closed while it had failed, and opened again: its first try is on its way.
+        state.failedToLoad()
+        state.withdraw()
+        state.opened()
+        XCTAssertEqual(PickResults(state), .unseen(ShownText("Loading schools")))
+        state.loaded()
         state.opened()
         let first = state.ask()
         XCTAssertEqual(PickResults(state), .line(ShownText("Finding your school…")))
@@ -257,8 +278,11 @@ final class PickModelTests: XCTestCase {
     /// first two of the same name typed): its words are those of ios/tools/tour-words/
     /// light-settings-saved.txt, and the UI tests tap these rows (ios/UITests/SchoolsTapTests.swift).
     func testTheToursSavedSchools() throws {
-        let rows = SchoolFinder(try SearchTests.engine()).schools(for: query("brackenfell")).rows
+        let finder = SchoolFinder(try SearchTests.engine())
+        let rows = finder.schools(for: query("brackenfell")).rows
         XCTAssertEqual(names(rows), ["Brackenfell Middle", "Brackenfell Elementary", "Brackenfell East Elementary", "Brackenfell Elementary"])
+        // Search looks around the home school first: here it lists the same.
+        XCTAssertEqual(finder.schools(for: query("brackenfell"), near: finder.place(of: rows[0].school)).rows, rows)
         var schools = ChosenSchools()
         for row in rows.prefix(2) {
             schools.add(row.school)

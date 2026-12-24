@@ -10,10 +10,19 @@ final class SchoolFinderTests: XCTestCase {
         return SchoolFinder(try SearchTests.engine(), most: most)
     }
 
-    private func found(_ text: String, by finder: SchoolFinder) -> PickList {
+    private func found(_ text: String, by finder: SchoolFinder, near place: PhonePlace? = nil) -> PickList {
         var query = SearchQuery()
         query.typed = text
-        return finder.schools(for: query)
+        return finder.schools(for: query, near: place)
+    }
+
+    private func place(_ latitude: Double, _ longitude: Double) throws -> PhonePlace {
+        return try XCTUnwrap(PhonePlace(latitude: latitude, longitude: longitude))
+    }
+
+    /// The first rows' places.
+    private func places(_ list: PickList, _ first: Int) -> [String?] {
+        return list.rows.prefix(first).map { $0.place?.drawnString }
     }
 
     private func names(_ list: PickList) -> [String] {
@@ -54,6 +63,114 @@ final class SchoolFinderTests: XCTestCase {
 
     private func twoTowns() throws -> SchoolFinder {
         return try XCTUnwrap(SchoolFinder(index: SchoolFinderTests.twoTowns), "the app does not read the test's own index.")
+    }
+
+    // Near the phone, or the home school -----------------------------------------------
+
+    /// Sixty large schools of one name, "Ellisfen Elementary School", all over the country, and the
+    /// two smallest: one of the very name and one the directory writes without its "School".
+    private static let oneName: Data = {
+        var index = MadeUpIndex()
+        for number in 1...60 {
+            index.school("Ellisfen Elementary School", in: "Wrackby \(number), TX", at: (30.0 + Double(number) / 10, -97.0), pupils: 2000 + 40 * number)
+        }
+        index.school("Ellisfen Elementary School", in: "Hollinmere, MN", at: (45.9, -95.0), pupils: 30)
+        index.school("Ellisfen Elementary", in: "Oxfell, ME", at: (45.0, -69.0), pupils: 20)
+        for number in 1...9 {
+            index.school("Tarrowby Middle School", in: "Wrackby \(number), TX", at: (30.0 + Double(number) / 10, -97.1), pupils: 900)
+        }
+        index.school("Tarrowby Middle School", in: "Oxfell, ME", at: (45.1, -69.1), pupils: 40)
+        return index.bytes
+    }()
+
+    /// Many schools share a name, and the largest are listed: the small one near the person goes first,
+    /// and without a place it is not even among the fifty the engine gives.
+    func testASchoolNearGoesBeforeALargerOneOfItsName() throws {
+        let finder = try XCTUnwrap(SchoolFinder(index: SchoolFinderTests.oneName), "the app does not read the test's own index.")
+        for text in ["ellisfen", "ellisf", "ellisfen elementary", "Ellisfen Elementary School", "my school ellisfen elementary"] {
+            let anywhere = found(text, by: finder)
+            XCTAssertEqual(places(anywhere, 1), ["Wrackby 60, TX"], text)
+            XCTAssertFalse(anywhere.rows.contains { $0.place?.drawnString == "Hollinmere, MN" }, text)
+            // 30 km away, and then the others as they were.
+            let near = found(text, by: finder, near: try place(45.63, -95.0))
+            XCTAssertEqual(places(near, 3), ["Hollinmere, MN", "Wrackby 60, TX", "Wrackby 59, TX"], text)
+            XCTAssertNil(count(near), "the engine found more than it gives")
+        }
+        // Also where only the app's own second question finds it, its name having no "School".
+        XCTAssertEqual(places(found("ellisfen elementary school", by: finder, near: try place(45.0, -69.02)), 2), ["Oxfell, ME", "Wrackby 60, TX"])
+        // And with a typo, for which the engine knows no near.
+        for text in ["tarowby middle school", "tarrowby midle"] {
+            XCTAssertEqual(places(found(text, by: finder), 1), ["Wrackby 1, TX"], text)
+            XCTAssertEqual(places(found(text, by: finder, near: try place(45.0, -69.02)), 2), ["Oxfell, ME", "Wrackby 1, TX"], text)
+        }
+        // More than 40 km away is not near.
+        XCTAssertEqual(places(found("ellisfen", by: finder, near: try place(45.5, -95.0)), 1), ["Wrackby 60, TX"])
+        // Each school is one row still.
+        let rows = found("tarrowby", by: finder, near: try place(45.0, -69.02)).rows
+        XCTAssertEqual(rows.count, 10)
+        XCTAssertEqual(Set(rows.map { $0.school }).count, 10)
+    }
+
+    /// A town's name means the one near the person, though another has more pupils.
+    func testATownsNameMeansTheOneNear() throws {
+        let finder = try twoTowns()
+        XCTAssertEqual(Set(places(found("quenby", by: finder, near: try place(40.1, -82.1)), 2)), ["Quenby, OH"])
+        XCTAssertEqual(Set(places(found("quenby", by: finder, near: try place(42.1, -77.1)), 50)), ["Quenby, NY"])
+        // With another's state after it, it is that one from anywhere.
+        XCTAssertEqual(Set(places(found("quenby ny", by: finder, near: try place(40.1, -82.1)), 30)), ["Quenby, NY"])
+        XCTAssertEqual(Set(places(found("quenby ohio", by: finder, near: try place(42.1, -77.1)), 2)), ["Quenby, OH"])
+        let towns = SchoolTowns(try SearchTests.engine().index)
+        let kansas = try XCTUnwrap(towns.town(SearchText.words("tarnby kansas")))
+        let near = NearView(latitude: kansas.latitude, longitude: kansas.longitude, kilometres: 1)
+        XCTAssertEqual(towns.town(SearchText.words("tarnby"), near: near), kansas)
+        XCTAssertEqual(towns.town(SearchText.words("tarnby"), near: NearView(latitude: 0, longitude: 0, kilometres: 40))?.state, "MO")
+    }
+
+    /// In the person's own town its schools and the nearest others come before the schools that have the
+    /// town's name elsewhere; those are still listed.
+    func testThePersonsOwnTownGoesBeforeItsNamesakes() throws {
+        let anywhere = found("wrenwood", by: try finder())
+        let own = found("wrenwood", by: try finder(), near: try place(40.5, -76.5))
+        XCTAssertEqual(places(anywhere, 5), ["Wrenwood, PA", "Wrenwood, PA", "Wrenwood, PA", "Wrenwood, OH", "Wrenwood Falls, MN"])
+        XCTAssertEqual(places(own, 4), ["Wrenwood, PA", "Wrenwood, PA", "Wrenwood, PA", "Penn Tarn, PA"])
+        XCTAssertEqual(own.rows.prefix(3), anywhere.rows.prefix(3))
+        XCTAssertTrue(own.rows.contains { $0.place?.drawnString == "Wrenwood, OH" })
+        XCTAssertEqual(Set(own.rows.map { $0.school }), Set(anywhere.rows.map { $0.school }))
+    }
+
+    /// A place with nothing near it that matches changes no row, no mark and no count.
+    func testAPlaceFarFromEveryMatchChangesNothing() throws {
+        let sea = try place(10, -150)
+        let texts = [
+            "wrenwood", "wrenwood sd", "tarnby school district 12", "00001", "hollin", "s", "foxmere", "tarnby central high school",
+            "brackenfell", "brackenfell junior high", "brackenfell zzzz", "quillmarsh hollin", "ps121", "the school", "zzzz", "", "tarnby kansas",
+        ]
+        for text in texts {
+            XCTAssertEqual(found(text, by: try finder(), near: sea), found(text, by: try finder()), text)
+        }
+        for text in ["quenby", "yarrowfen", "corvane high school", "dellmarsh high school", "wrackby"] {
+            XCTAssertEqual(found(text, by: try twoTowns(), near: sea), found(text, by: try twoTowns()), text)
+        }
+    }
+
+    /// The home school's place is the list's own, found by its id.
+    func testTheHomeSchoolsPlaceIsFoundInTheList() throws {
+        let finder = try finder()
+        for row in found("brackenfell", by: finder).rows + found("hollin", by: finder).rows {
+            let spot = try XCTUnwrap(row.spot)
+            XCTAssertEqual(finder.place(of: row.school), PhonePlace(latitude: spot.lat, longitude: spot.lon), row.whole.drawnString)
+        }
+        // A school the list does not have, before, among and after its own, and a district's number.
+        for id in ["000000000001", "290000000499", "999999999999", "Z9999999"] {
+            XCTAssertNil(finder.place(of: HomeSchool(id: id)), id)
+        }
+        let district = try XCTUnwrap(try SearchTests.engine().search("wrenwood sd", limit: 5).schools.first { $0.record.kind == .district })
+        XCTAssertNil(finder.place(of: HomeSchool(id: district.record.id)))
+        // Around the home school, the smaller of two of one name goes first.
+        let two = found("wrenwood high", by: finder).rows
+        XCTAssertEqual(two.prefix(2).map { $0.place?.drawnString }, ["Wrenwood, PA", "Wrenwood, OH"])
+        let near = found("wrenwood high", by: finder, near: finder.place(of: two[1].school)).rows
+        XCTAssertEqual(near.prefix(2), [two[1], two[0]])
     }
 
     // A place --------------------------------------------------------------------------

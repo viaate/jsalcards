@@ -114,12 +114,13 @@ actor SchoolList {
         return SchoolFinder(index: bytes as Data)
     }
 
-    /// The schools for what is typed; nil where the question was given up or the list let go.
-    func schools(for query: SearchQuery) -> PickList? {
-        if Task.isCancelled {
+    /// The schools for what is typed, those around the phone's place first, or with none around the
+    /// home school's, as the list has it; nil where the question was given up or the list let go.
+    func schools(for query: SearchQuery, near place: PhonePlace?, home: HomeSchool?) -> PickList? {
+        guard !Task.isCancelled, let finder = self.finder else {
             return nil
         }
-        return finder?.schools(for: query)
+        return finder.schools(for: query, near: place ?? home.flatMap { school in finder.place(of: school) })
     }
 
     /// The schools nearest the phone, ranked here, on the phone.

@@ -4,9 +4,15 @@
 // never takes a newer one's place. The search itself runs in Pick/SchoolList.swift, off the main
 // thread: a key pressed does no more here than start a task.
 //
-// Where the list cannot be read, the list is asked for again after 1, 2, 4, 8 and then every 16
-// seconds, while the screen is open. One task does it, started when the screen opens, and every
-// question waits for that one, so typing with no connection never asks for the list more often.
+// Where the list cannot be read, it is asked for again after 1, 2, 4, 8 and then every 16 seconds,
+// while the screen is open, and at once when the phone is online again or the app in front again
+// (SnowlightCore's ListTries). One task does it, started when the screen opens, and every question
+// waits for that one, so typing with no connection never asks for the list more often.
+//
+// A name typed finds the schools around a place first: where the phone is, once "Use my location" was
+// answered and for as long as the screen is open, or around the home school (`home`). The phone's
+// place is held here in memory, handed to the search on the phone and to nothing else, and gone when
+// the screen closes.
 
 import Combine
 import Foundation
@@ -22,8 +28,18 @@ import SnowlightCore
     /// The one read of the list, tried until it comes: true once the list is there, false where
     /// the screen closed first.
     private var loading: Task<Bool, Never>?
+    /// When the list is asked for again, and the wait until then.
+    private var tries = ListTries()
+    private var waiting: Task<Void, Never>?
+    /// Hears that the phone is online again, from the first try that failed until the list is there.
+    private var watching: Task<Void, Never>?
     /// The newest question is where the phone is, so an empty field asks nothing of its own.
     private var asksPlace = false
+    /// Where the phone is, as the last tap on "Use my location" was answered.
+    private var here: PhonePlace?
+    /// The home school, around which a name is looked for first where `here` is not known; nil for the
+    /// Pick screen, which opens with none.
+    var home: HomeSchool?
 
     init(list: SchoolList) {
         self.list = list
@@ -44,6 +60,7 @@ import SnowlightCore
             return
         }
         state.opened()
+        tries.opened()
         loading = Task<Bool, Never> { [weak self] in
             await list.opened()
             return await self?.loaded(list) == true
@@ -57,9 +74,11 @@ import SnowlightCore
         }
         loading?.cancel()
         loading = nil
+        stopTrying()
         asking?.cancel()
         asking = nil
         asksPlace = false
+        here = nil
         state.withdraw()
         Task {
             await list.closed()
@@ -84,8 +103,11 @@ import SnowlightCore
         asking?.cancel()
         let number = state.ask()
         let ready = loading
+        let place = here
+        let school = home
         asking = Task { [weak self] in
-            guard await ready?.value == true, let found = await list.schools(for: query), !Task.isCancelled else {
+            guard await ready?.value == true, let found = await list.schools(for: query, near: place, home: school),
+                  !Task.isCancelled else {
                 return
             }
             self?.state.answer(found, to: number)
@@ -100,6 +122,7 @@ import SnowlightCore
             return
         }
         asksPlace = true
+        here = nil
         asking?.cancel()
         // What was found for a name says nothing of the phone's place, which can take the system
         // some seconds: it goes at once, with the school tapped among it.
@@ -116,6 +139,7 @@ import SnowlightCore
             switch reading {
             case .place(let place):
                 here = place
+                self?.here = place
             case .refused:
                 self?.asksPlace = false
                 if let line = self?.state.refuse() {
@@ -167,19 +191,67 @@ import SnowlightCore
     /// Waits until the list is there, asking for it again while it does not come; false only
     /// where the task that waits is given up.
     private func loaded(_ list: SchoolList) async -> Bool {
-        var wait = 1.0
         while !Task.isCancelled {
-            if await list.load() {
-                state.loaded()
-                return true
-            }
+            let isThere: Bool = await list.load()
             if Task.isCancelled {
                 return false
             }
+            if isThere {
+                stopTrying()
+                state.loaded()
+                return true
+            }
             state.failedToLoad()
-            try? await Task.sleep(for: .seconds(wait))
-            wait = min(wait * 2, 16)
+            watchNetwork()
+            await wait(tries.failed())
         }
         return false
+    }
+
+    /// Waits so many seconds, or less where `tryNow` or `stopTrying` cuts it short.
+    private func wait(_ seconds: Double) async {
+        let pause = Task<Void, Never> {
+            try? await Task.sleep(for: .seconds(seconds))
+        }
+        waiting = pause
+        await pause.value
+    }
+
+    /// The next try is made now, where one is waited for; one on its way is left to end.
+    private func tryNow() {
+        waiting?.cancel()
+    }
+
+    /// No try is made any more: the list is there, or the screen closed.
+    private func stopTrying() {
+        waiting?.cancel()
+        waiting = nil
+        watching?.cancel()
+        watching = nil
+    }
+
+    private func watchNetwork() {
+        guard watching == nil else {
+            return
+        }
+        watching = Task { [weak self] in
+            for await online in PhoneOnline.changes() {
+                self?.heard(online: online)
+            }
+        }
+    }
+
+    private func heard(online: Bool) {
+        if tries.online(online) {
+            tryNow()
+        }
+    }
+
+    /// Whether the app is in front, as the root view hears it: back in front, a list that did not come
+    /// is asked for at once.
+    func front(_ isInFront: Bool) {
+        if tries.front(isInFront) {
+            tryNow()
+        }
     }
 }

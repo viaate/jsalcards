@@ -36,8 +36,9 @@ public struct PickRow: Equatable, Sendable {
     }
 }
 
-/// Where the phone is, for one ranking on the phone. It is never kept and never sent: nothing
-/// but `SchoolFinder.schools(near:)` reads it.
+/// A place to look for schools around: where the phone is, or where the home school is. It orders
+/// what is found, on the phone (`SchoolFinder`), and nothing else reads it: where the phone is, is
+/// never written down and never sent.
 public struct PhonePlace: Equatable, Sendable {
     let latitude: Double
     let longitude: Double
@@ -127,9 +128,11 @@ public struct PickState: Equatable, Sendable {
         failed = true
     }
 
-    /// The screen opened: the list of schools is asked for.
+    /// The screen opened: the list of schools is asked for, and how the tries ended when it was open
+    /// before says nothing of this one.
     public mutating func opened() {
         reading = true
+        failed = false
     }
 
     /// The list of schools is there.
@@ -156,6 +159,11 @@ public struct PickState: Equatable, Sendable {
         if refused {
             return .refused
         }
+        // Nothing is asked. A first try still on its way says nothing on the screen; one that failed
+        // does, before a name is typed for nothing.
+        if failed {
+            return .failed
+        }
         return reading ? .reading : .nothing
     }
 }
@@ -164,9 +172,10 @@ public struct PickState: Equatable, Sendable {
 enum PickFound: Equatable {
     /// Nothing is asked.
     case nothing
-    /// Nothing is asked, and the list of schools is still being read.
+    /// Nothing is asked, and the first try for the list of schools is still on its way.
     case reading
     case looking
+    /// The list of schools did not come, whether anything is asked or not.
     case failed
     /// The phone does not let the app know where it is.
     case refused
@@ -186,8 +195,8 @@ enum PickFound: Equatable {
 /// What the screens draw under the field: nothing, one line, or the schools found.
 public enum PickResults: Equatable, Sendable {
     case nothing
-    /// Nothing is drawn, and VoiceOver reads the line: the list of schools is on its way and
-    /// nothing is typed yet, so nothing on the screen says it (lead ruling R36d).
+    /// Nothing is drawn, and VoiceOver reads the line: the list of schools is on its way for the
+    /// first time and nothing is typed yet, so nothing on the screen says it (lead ruling R36d).
     case unseen(ShownText)
     case line(ShownText)
     /// The phone does not let the app know where it is: the line that says so, and the button that

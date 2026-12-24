@@ -18,7 +18,12 @@ import Foundation
 //     is the plain words: it goes first, where the text found none of that name;
 //   - where nothing at all is found, the text is asked with one word left out at a time, and the
 //     reading that finds the fewest schools goes first;
-//   - with "Use my location", the schools nearest the phone, ranked on the phone.
+//   - with "Use my location", the schools nearest the phone, ranked on the phone;
+//   - with a place to search around, where the phone is or the home school's, the schools within 40 km
+//     of it whose names have the words go first (the engine's `near`), one there goes before every other
+//     of its name however it was found, and a town's name means the one there. Hundreds of schools
+//     share a name, and the one that is meant is most often near. A place with none of the text's
+//     schools or towns near it changes nothing.
 //
 // The letters marked in a name are the ones that what was typed matches in it, however the school
 // was found. One finder answers one question at a time, as its engine does.
@@ -50,6 +55,8 @@ public final class SchoolFinder {
     private static let namedRows = 5
     /// Fewer rows than this, and the text is asked again without the level of the school.
     private static let fewRows = 20
+    /// How far around a place its schools go first: as far as the engine reads around a town.
+    private static let aroundKilometres = SearchEngine.townKilometres
 
     /// The finder over an index's bytes, already inflated (`gzipBody`); nil for bytes that are not
     /// an index this app reads.
@@ -68,15 +75,20 @@ public final class SchoolFinder {
 
     // The question ---------------------------------------------------------------------
 
-    /// The schools for what is typed, best first; none for a text with no word.
-    public func schools(for query: SearchQuery) -> PickList {
+    /// The schools for what is typed, best first, those around `place` before others as good; none for a
+    /// text with no word.
+    public func schools(for query: SearchQuery, near place: PhonePlace? = nil) -> PickList {
+        let near = place.map { NearView(latitude: $0.latitude, longitude: $0.longitude, kilometres: SchoolFinder.aroundKilometres) }
         let words = SearchText.tokenize(ParsedQuery.withoutPlusFour(Array(query.typed.utf16.prefix(ParsedQuery.mostUnits))))
         let typed = words.prefix(ParsedQuery.mostWords).map { PhraseWord(text: $0, budget: 0) }
-        var found = asTyped(query.typed, words, typed)
+        var found = asTyped(query.typed, words, typed, near)
         let plain = PlainWords.of(words)
-        addPlain(plain, words, typed, to: &found)
+        addPlain(plain, words, typed, near, to: &found)
         if found.schools.isEmpty {
-            found = withOneWordLess(plain, typed)
+            found = withOneWordLess(plain, typed, near)
+        }
+        if let around = near {
+            found.schools = SchoolFinder.nearFirst(found.schools, around)
         }
         return list(found)
     }
@@ -84,6 +96,29 @@ public final class SchoolFinder {
     /// The schools nearest the phone, nearest first.
     public func schools(near place: PhonePlace) -> PickList {
         return list(Found(schools: nearest(place.latitude, place.longitude, []), isWhole: false))
+    }
+
+    /// Where a school of the list is; nil where the list has no such school. The builder writes the
+    /// schools and districts first and by their ids (web/src/search/encode.ts), so it is found by
+    /// halving, in a moment.
+    public func place(of school: HomeSchool) -> PhonePlace? {
+        var from = 0
+        var to = engine.index.groups[SearchGroupName.schools.rawValue].size
+        while from < to {
+            let middle = (from + to) / 2
+            guard let record = engine.index.record(middle) else {
+                return nil
+            }
+            if record.id == school.id {
+                return record.kind == .school ? PhonePlace(latitude: record.latitude, longitude: record.longitude) : nil
+            }
+            if record.id < school.id {
+                from = middle + 1
+            } else {
+                to = middle
+            }
+        }
+        return nil
     }
 
     // Finding --------------------------------------------------------------------------
@@ -112,8 +147,8 @@ public final class SchoolFinder {
     }
 
     /// What the text itself finds.
-    private func asTyped(_ text: String, _ words: [SearchWord], _ typed: [PhraseWord]) -> Found {
-        let results = engine.search(text, limit: SearchEngine.mostLimit)
+    private func asTyped(_ text: String, _ words: [SearchWord], _ typed: [PhraseWord], _ around: NearView?) -> Found {
+        let results = engine.search(text, limit: SearchEngine.mostLimit, near: around)
         let named = SchoolFinder.schools(of: results)
         let places = results.order.first == .zips ? results.zips : results.cities
         guard results.order.first != .schools, let place = places.first?.record else {
@@ -123,7 +158,7 @@ public final class SchoolFinder {
             return named
         }
         let isZip = place.kind == .zip
-        let town = isZip ? nil : towns.town(words)
+        let town = isZip ? nil : towns.town(words, near: around)
         let latitude = town?.latitude ?? place.latitude
         let longitude = town?.longitude ?? place.longitude
         let near = NearView(latitude: latitude, longitude: longitude, kilometres: SearchEngine.townKilometres)
@@ -136,21 +171,24 @@ public final class SchoolFinder {
         if isZip {
             schools += nearby.prefix(most)
         } else {
+            // The town is the person's own: its largest schools, and not those of its namesakes.
+            let isOwn = around?.holds(latitude, longitude) ?? false
+            let first = !isOwn ? named.schools : named.schools.filter { near.holds($0.hit.record.latitude, $0.hit.record.longitude) }
             // Room is left under the nearest for the other schools of the name.
-            schools += named.schools.prefix(SchoolFinder.namedRows) + nearby.prefix(most / 2)
+            schools += first.prefix(SchoolFinder.namedRows) + nearby.prefix(most / 2)
         }
         return Found(schools: schools + named.schools + nearby, isWhole: false)
     }
 
     /// Adds what the text's plain words find, and, while there are few, what they find without the
     /// level of the school.
-    private func addPlain(_ plain: [[SearchWord]], _ words: [SearchWord], _ typed: [PhraseWord], to found: inout Found) {
+    private func addPlain(_ plain: [[SearchWord]], _ words: [SearchWord], _ typed: [PhraseWord], _ near: NearView?, to found: inout Found) {
         let name = Array(plain.joined())
         guard !name.isEmpty else {
             return
         }
         if name != words {
-            let more = schools(name, typed)
+            let more = schools(name, typed, near)
             let same = more.schools.filter { SchoolFinder.isNamed($0.hit, name) }
             if !same.isEmpty, !found.schools.contains(where: { SchoolFinder.isNamed($0.hit, name) }) {
                 found.schools.insert(contentsOf: same, at: 0)
@@ -159,19 +197,43 @@ public final class SchoolFinder {
         }
         let bare = plain.filter { !PlainWords.isLevel($0) }
         if !bare.isEmpty, bare.count < plain.count, Set(found.schools.map { $0.hit.record.id }).count < SchoolFinder.fewRows {
-            found.add(schools(Array(bare.joined()), typed))
+            found.add(schools(Array(bare.joined()), typed, near))
         }
     }
 
     /// Whether a school's name, as written or as shown, is these plain words.
     private static func isNamed(_ hit: SearchHit, _ name: [SearchWord]) -> Bool {
-        return Array(PlainWords.of(SearchText.tokenize(hit.record.name)).joined()) == name
-            || Array(PlainWords.of(SearchText.tokenize(PickLines.whole(PickLines.name(hit)).drawnString)).joined()) == name
+        return Array(PlainWords.of(SearchText.tokenize(hit.record.name)).joined()) == name || shownName(hit) == name
+    }
+
+    /// The plain words of a school's name as it is shown.
+    private static func shownName(_ hit: SearchHit) -> [SearchWord] {
+        return Array(PlainWords.of(SearchText.tokenize(PickLines.whole(PickLines.name(hit)).drawnString)).joined())
+    }
+
+    /// The schools in their order, but that of those of one name the ones near go first: the places in
+    /// the list that the name had stay the name's.
+    private static func nearFirst(_ schools: [School], _ near: NearView) -> [School] {
+        let isNear = schools.map { near.holds($0.hit.record.latitude, $0.hit.record.longitude) }
+        guard isNear.contains(true), isNear.contains(false) else {
+            return schools
+        }
+        var named: [[SearchWord]: [Int]] = [:]
+        for (at, school) in schools.enumerated() {
+            named[shownName(school.hit), default: []].append(at)
+        }
+        var ordered = schools
+        for places in named.values {
+            for (at, from) in zip(places, places.filter { isNear[$0] } + places.filter { !isNear[$0] }) {
+                ordered[at] = schools[from]
+            }
+        }
+        return ordered
     }
 
     /// What the plain words find with one of them left out, each in turn but the level of the
     /// school; the reading that finds the fewest first, since it says the most.
-    private func withOneWordLess(_ plain: [[SearchWord]], _ typed: [PhraseWord]) -> Found {
+    private func withOneWordLess(_ plain: [[SearchWord]], _ typed: [PhraseWord], _ near: NearView?) -> Found {
         let read = Array(plain.prefix(ParsedQuery.mostWords))
         var readings: [Found] = []
         for left in read.indices where !PlainWords.isLevel(read[left]) {
@@ -180,7 +242,7 @@ public final class SchoolFinder {
             guard rest.contains(where: { !PlainWords.isLevel($0) }) else {
                 continue
             }
-            let one = schools(Array(rest.joined()), typed)
+            let one = schools(Array(rest.joined()), typed, near)
             if !one.schools.isEmpty {
                 readings.append(one)
             }
@@ -195,8 +257,8 @@ public final class SchoolFinder {
     }
 
     /// The schools that other words than the ones typed find, marked by both.
-    private func schools(_ words: [SearchWord], _ typed: [PhraseWord]) -> Found {
-        let results = engine.search(String(decoding: ParsedQuery.joined(words), as: UTF16.self), limit: SearchEngine.mostLimit)
+    private func schools(_ words: [SearchWord], _ typed: [PhraseWord], _ near: NearView?) -> Found {
+        let results = engine.search(String(decoding: ParsedQuery.joined(words), as: UTF16.self), limit: SearchEngine.mostLimit, near: near)
         let read = words.prefix(ParsedQuery.mostWords).map { PhraseWord(text: $0, budget: SearchText.typoBudget($0)) }
         return SchoolFinder.schools(of: results, markedBy: typed + read)
     }
@@ -314,10 +376,11 @@ struct SchoolTowns {
     }
 
     /// The town whose name the words are, with or without its state after it: the one with the most
-    /// pupils. Nil where the text says anything else.
-    func town(_ words: [SearchWord]) -> Town? {
+    /// pupils, of those `near` a place where any is. Nil where the text says anything else.
+    func town(_ words: [SearchWord], near: NearView? = nil) -> Town? {
         if let named = byName[ParsedQuery.joined(words)] {
-            return SchoolTowns.largest(named)
+            let close = named.filter { town in near.map { $0.holds(town.latitude, town.longitude) } ?? false }
+            return SchoolTowns.largest(close.isEmpty ? named : close)
         }
         for length in stride(from: min(ParsedQuery.mostStateWords, words.count - 1), through: 1, by: -1) {
             if let state = SchoolTowns.states[ParsedQuery.joined(Array(words.suffix(length)))],
