@@ -544,6 +544,7 @@ describe('a joining word before the town', () => {
     school('SYNJ2', 'Merrivale School', 'Acton, MA', 42.48, -71.45),
     school('SYNJ3', 'School in the Pines', 'Brooklyn, NY', 40.63, -73.97),
     school('SYNJ4', 'Lake Primary', 'Hollow, IL', 41.2, -89.2),
+    school('SYNJ5', 'Alder Point High School', 'Wells, ME', 43.32, -70.58),
     city('SYNA1', 'Acton', 'CA', 7000, 34.48, -118.18),
     city('SYNA2', 'Acton', 'IN', 6000, 39.65, -85.97),
     city('SYNA3', 'Acton', 'ME', 5000, 43.53, -70.91),
@@ -563,6 +564,18 @@ describe('a joining word before the town', () => {
     for (const word of ['in', 'near', 'at', 'In']) {
       const q = `${name} ${word} ${town}`;
       expect(engine.search(q)).toEqual({ ...plain, query: q });
+    }
+  });
+
+  it('never reads "near me" as near Maine', () => {
+    for (const q of ['schools near me', 'High School Near Me', 'wrenwood high school near me']) {
+      expect(total(engine.search(q)), q).toBe(0);
+    }
+    for (const q of ['alder point school in me', 'alder point school near maine']) {
+      expect(
+        engine.search(q).schools.map((h) => h.id),
+        q,
+      ).toEqual(['SYNJ5']);
     }
   });
 

@@ -375,10 +375,11 @@ export class SearchEngine {
    * town may be one the index has no place for ("midwood high school in
    * brooklyn"), or not among the largest of its name, though the school has it.
    * Then without the last "school" after a name as well: the directory writes
-   * many without it ("LOWELL HIGH").
+   * many without it ("LOWELL HIGH"). None for "near me", whose "me" is never Maine.
    */
   private looser(raw: string): string[] {
     const out: string[] = [];
+    if (tokenize(raw).slice(-2).join(' ') === 'near me') return out;
     for (const drop of [TOWN_JOINERS, SCHOOL_WORDS]) {
       const text = out.at(-1) ?? raw;
       const spans: number[][] = [];
