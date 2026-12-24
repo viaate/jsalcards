@@ -483,7 +483,9 @@ successor, so one run follows the other all day (about 5 a day), like `predict.y
   with its own days and expiry. One the admin deletes while the API cannot be read stays on the
   map until the next good read or its expiry; once a good read has shown it gone it never comes
   back. The next run goes on from `overrides.json` only when it is at most 30 minutes old and
-  nothing was published after it. The `gate` alert stays open meanwhile. A pass refused only
+  nothing was published after it, nor after the last file the same state knows of. A `live blank`
+  and then a `live release` in such an outage lights a deleted status again: keep the hold until
+  the `gate` alert closes, or let the status expire. The `gate` alert stays open meanwhile. A pass refused only
   for health (G12b) or the spike hold (G12e), when the admin's statuses changed since the last
   upload, publishes the last published list rows unchanged with the new statuses under
   `generated_at` = the last published + 1 s, so the file's age stays the list's age (a status

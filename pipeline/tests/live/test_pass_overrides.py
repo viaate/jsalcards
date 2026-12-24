@@ -14,6 +14,7 @@
   :func:`~snowlight.live.overrides.fetch_live` asks a 404, a 5xx or no answer again once.
 """
 
+import shutil
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
@@ -338,6 +339,37 @@ def test_the_next_run_goes_on_with_the_answer_the_run_before_kept(tmp_path: Path
     for minutes in (56, 60, 65, 70):
         report = fourth.run_pass(_reads(rig, _at(minutes)), _at(minutes))
         assert report.refusals == ("overrides",)
+
+
+@pytest.mark.parametrize("change", ["deleted", "set open"])
+def test_a_change_published_alone_and_then_lost_is_not_undone_by_the_next_run(
+    change: str, tmp_path: Path
+) -> None:
+    """The admin's statuses published while the lists are refused stand a second after the last
+    file: a run after it whose state missed them must not take that second for no change."""
+    rig, host = make_rig(), Host(tmp_path / "host")
+    api = Api([_wire(ALPHA[1])] if change == "deleted" else [])
+    ingest, _ = _run(rig, host, tmp_path, api)
+    assert ingest.run_pass(rig.reads, MORNING).exit is Exit.OK
+    report = ingest.run_pass(_reads(rig, _at(20), Outcome.ERROR), _at(20))
+    assert report.refusals == ("health",)
+    saved = tmp_path / "saved"  # the state's last push
+    shutil.copytree(tmp_path / "state-on", saved / "state-on")
+    shutil.copy(tmp_path / "overrides.json", saved / "overrides.json")
+    api.active = [] if change == "deleted" else [_wire(ALPHA[0], "open")]
+    report = ingest.run_pass(_reads(rig, _at(25), Outcome.ERROR), _at(25))
+    assert (report.refusals, bool(report.uploaded)) == (("health",), True)
+    shown = _shown(host)
+    # the run ends here, and the API with it: the next starts on that push
+    shutil.rmtree(tmp_path / "state-on")
+    shutil.copytree(saved / "state-on", tmp_path / "state-on")
+    shutil.copy(saved / "overrides.json", tmp_path / "overrides.json")
+    api.status = 429
+    later, overrides = _run(rig, host, tmp_path, api)
+    for minutes in (30, 35, 40, 45):
+        assert later.run_pass(_reads(rig, _at(minutes)), _at(minutes)).refusals == ("overrides",)
+        assert not overrides.reused
+        assert _shown(host) == shown
 
 
 @pytest.mark.parametrize("kept", [None, b"", b"{}", b'{"known_at": "2026-11-17T11:05:00"}', b"[1]"])

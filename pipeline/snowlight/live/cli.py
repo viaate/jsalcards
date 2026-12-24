@@ -703,8 +703,9 @@ class ReaderOverrides:
     **A status the admin deleted never comes back.** Every good answer replaces the last one, so
     this process only ever goes back to the newest it read. The run after it takes over the one
     in the state (:data:`OVERRIDES_KEPT`) only while the live host's closings file is no later
-    than the last pass that knew no newer answer (:meth:`taken_over`): a state that missed a
-    push, behind a pass that showed a newer answer, gives none."""
+    than the last pass that knew no newer answer and than the last file that same state knows
+    of (:meth:`taken_over`): a state that missed a push, behind a pass that showed a newer
+    answer, gives none."""
 
     finder: ApiRoot
     client: httpx.Client
@@ -717,6 +718,11 @@ class ReaderOverrides:
     """Passes in a row that could not read the API."""
     reused: bool = False
     """Whether the last pass took the last answer for an API that could not be read."""
+    published: datetime | None = field(default=None, init=False)
+    """The last file the run before published, as the state this run started on has it."""
+
+    def __post_init__(self) -> None:
+        self.published = self.publisher.memory.last_published
 
     def __call__(self, now: datetime) -> Sequence[AdminStatus]:
         self.reused = False
@@ -751,6 +757,10 @@ class ReaderOverrides:
     def taken_over(self, now: datetime) -> LastAnswer | None:
         """The answer the run before kept, when it is still the newest any reader published.
 
+        The file's own time is held against the kept answer's and the state's last file: the
+        admin's statuses published alone, while the lists are refused, are dated a second after
+        the file before them, so often before the passes refused since.
+
         Raises:
             PublishError: the live host could not be read (nothing is taken on a guess).
         """
@@ -758,7 +768,9 @@ class ReaderOverrides:
         if last is None or not -CLOCK_SLACK <= now - last.known_at <= OVERRIDES_KEPT_FOR:
             return None
         shown = self.publisher.read_back()
-        return last if shown is not None and shown.generated_at <= last.known_at else None
+        if shown is None or self.published is None:
+            return None
+        return last if shown.generated_at <= min(last.known_at, self.published) else None
 
 
 def reader_overrides(
