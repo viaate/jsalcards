@@ -111,8 +111,8 @@
 //     -first-ax5, R36): the map's ground, the school's dot, the grabber, and the two tiles, the result's card or the
 //     panel's ground and the tab bar (callItPoints below).
 //   - the iPhone Duo's closed pictures (duo-closed-<look>-<screen>[-<variant>]): their own
-//     points, measured on the Duo, with the Outside screen row and the two layouts, and My
-//     School drawn from a tour fixture in both layouts (see duoPoints below).
+//     points, measured on the Duo, with the Outside screen row and the two layouts, My
+//     School drawn from a tour fixture in both layouts, and Call it with the game (see duoPoints below).
 //
 // A run is a line of points down one column, printed as one line with the shade that
 // tells (the farthest from the color it is held to).
@@ -691,8 +691,9 @@ func whyPagePoints(look dark: Bool, alert: Bool) -> [NamedPoint] {
 ///   - on -first-ax5, the largest text size, the map's ground and the dot alone, as on
 ///     light-myschool-closed-ax5: they stand where they do at the standard size, and the grown text leaves
 ///     no place for the others. The grabber and the tab bar are printed only;
-///   - on -waits, whose rows end above the bar, the panel's ground at 50%, 86% and the tab bar's
-///     points, held to `sheet`.
+///   - on -waits, whose rows end above the bar (some 18 pt, by the lengths, since the record's two lines
+///     stand over them), the panel's ground at 50%, 86% (201, 751.6 pt: the last row's own ground, between
+///     its words and what the pick brought) and the tab bar's points, held to `sheet`.
 func callItPoints(look dark: Bool, variant: String) -> [NamedPoint] {
     guard ["picked", "closed", "waits", "told", "first", "first-ax5"].contains(variant) else {
         return []
@@ -1150,6 +1151,30 @@ func duoPagePoints() -> [NamedPoint] {
     ]
 }
 
+/// Call it with the game on the closed Duo, Beside the map (duo-closed-light-callit-picked): the points of the
+/// chance's picture there, whose panel, dot and grabber are its own, and the two tiles, which stand under the
+/// panel's top as on the iPhone (189 to 253: 329 to 393 pt), 16 to 186 and 196 to 366 across by the draft's
+/// lengths: at 5%, 53% (23.3, 359.3 pt, left of the mark) the picked one's `solid` and at 77%, 53% (358.8 pt) the
+/// other's `fill`, each within 8. The rows run on to the window's foot, so the panel's ground is read in its
+/// margin alone.
+func duoCallItPoints() -> [NamedPoint] {
+    let sheet = Wanted.sheetLight
+    let mapBg = Wanted.mapBgLight
+    let dot = Wanted.chanceCoreLight
+    let grab = Wanted.grabLight
+    let solid = Wanted.solidLight
+    let fill = Wanted.fillLight
+    return [
+        NamedPoint(x: 2, y: 75, expect: .near(sheet, 8), what: "the panel's ground, sheet " + sheet.hex + ", in its margin", judged: true),
+        NamedPoint(x: 90, y: 40, expect: .near(mapBg, 16), what: "Beside the map: the map's ground, mapBg " + mapBg.hex + ", runs on under the side column", judged: true),
+        NamedPoint(x: 90, y: 66, expect: .awayFrom(sheet, 3), what: "the side tab platter's glass, at least 3 from the sheet", judged: false),
+        NamedPoint(x: 38, y: 13, expect: .near(dot, 12), what: "the chance marker's dot " + dot.hex, judged: true),
+        NamedPoint(x: 41, y: 22, expect: .near(grab, 16), what: "the grabber, grab " + grab.hex, judged: true),
+        NamedPoint(x: 5, y: 53, expect: .near(solid, 8), what: "the picked tile, solid " + solid.hex, judged: true),
+        NamedPoint(x: 77, y: 53, expect: .near(fill, 8), what: "the other tile, fill " + fill.hex, judged: true),
+    ]
+}
+
 func duoPoints(for rest: String) -> [NamedPoint] {
     guard let page = pageShade(for: rest) else {
         return []
@@ -1171,6 +1196,9 @@ func duoPoints(for rest: String) -> [NamedPoint] {
     }
     if screen == "settings" && variant == "page" {
         return duoPagePoints()
+    }
+    if screen == "callit" && variant == "picked" {
+        return drawn + duoCallItPoints()
     }
     if screen == "myschool" {
         let points = duoMySchoolPoints(look: page.shade.hex == Wanted.pageDark.hex, variant: variant, page: page.shade)

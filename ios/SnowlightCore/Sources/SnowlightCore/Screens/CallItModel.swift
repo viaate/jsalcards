@@ -19,7 +19,10 @@
 // picked keeps the payout it was picked at; the other shows the chance's now.
 //
 // The rows are this school's picks alone: a pick belongs to the school it was made for. The
-// flakes and the streak are the person's, whatever the school.
+// flakes and the streak are the person's, whatever the school, and so is the record over the rows
+// (ours, the drawing has none): this school year's picks right, the person's and the forecast's, and the
+// best streak, which one storm does not set back to nothing. It stands under the list's title at a school
+// with no pick yet too.
 //
 // How it works is ours too: a title and four lines for a person who has never played, who may meet
 // the tab in a break, weeks before a pick can be made. It stands in the empty list's place, under
@@ -48,14 +51,17 @@ public struct CallItModel: Equatable, Sendable {
     /// In the question's place: when the next pick shows, or that the data cannot be reached.
     /// Nil while the first reads are on their way.
     public let line: ShownText?
-    /// Over the rows; nil with none.
+    /// Over the record and the rows; nil with neither.
     public let listTitle: ShownText?
+    /// "This school year: you 12 of 15, the forecast 13 of 15." and "Best streak 6", each where there is one.
+    public let record: [ShownText]
     public let rows: [Row]
     /// Under them; nil once a pick of the person's has settled.
     public let howItWorks: HowItWorks?
     /// How long from the moment told until the screen may change by the clock alone (picks open or
     /// close, the day of a waiting pick could be told or is over, the line in the question's place names
-    /// another day, the result its own by its date, or the site's own turns), in milliseconds; nil for never.
+    /// another day, the result its own by its date, a new school year begins, or the site's own turns), in
+    /// milliseconds; nil for never.
     public let nextLook: Int64?
 
     /// A number in a chip, and what VoiceOver reads for it.
@@ -240,6 +246,7 @@ public func callItModel(_ book: CallItBook, _ reads: CallItReads) -> CallItModel
         question: nil,
         line: reads.settled ? AppWords.cantReach : nil,
         listTitle: nil,
+        record: [],
         rows: [],
         howItWorks: howItWorks(book),
         nextLook: nil
@@ -299,6 +306,8 @@ public func callItModel(_ book: CallItBook, _ input: MySchoolInput) -> CallItMod
     let waiting = book.open.reversed().filter { $0.school == id && $0.day != asked }.compactMap { row($0.side, day: $0.day, end: nil) }
     let settled = book.past.filter { $0.school == id }.compactMap { row($0.side, day: $0.day, end: $0) }
     let rows = Array((waiting + settled).prefix(CallItModel.rowsMost))
+    let record = book.record(input)
+    let lines = CallItLines.record(record)
 
     return CallItModel(
         tabs: mySchool.tabs,
@@ -310,11 +319,12 @@ public func callItModel(_ book: CallItBook, _ input: MySchoolInput) -> CallItMod
         school: CallItLines.school(name, day: question == nil ? nil : asked),
         question: question,
         line: line,
-        listTitle: rows.isEmpty ? nil : AppWords.callItList,
+        listTitle: rows.isEmpty && lines.isEmpty ? nil : AppWords.callItList,
+        record: lines,
         rows: rows,
         howItWorks: howItWorks(book),
         nextLook: turnWait(
-            [offer?.closesAt ?? callItOpens(input), wait?.turnsAt, next?.turnsAt, told?.turnsAt, mySchool.nextChange].compactMap { $0 }.min(),
+            [offer?.closesAt ?? callItOpens(input), wait?.turnsAt, next?.turnsAt, told?.turnsAt, record.turnsAt, mySchool.nextChange].compactMap { $0 }.min(),
             now: input.now
         )
     )

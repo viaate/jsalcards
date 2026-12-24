@@ -110,6 +110,13 @@ enum AppWords {
     static let callItBeforeSchool = ShownText("the day before school")
     /// Approved: lead R36, over the last picks, where the drawing has "Friends".
     static let callItList = ShownText("Your picks")
+    /// Pending: lane callit2, under it, before how many the person had right ("This school year: you 12 of 15,
+    /// the forecast 13 of 15.").
+    static let callItYear = ShownText("This school year: you")
+    /// Pending: lane callit2, right after those, before how many the forecast had right.
+    static let callItForecasts = ShownText(", the forecast")
+    /// Pending: lane callit2, under that line, before the most right picks in a row there have been.
+    static let callItBest = ShownText("Best streak")
     /// Approved: lead R36, before the flakes a right pick brought.
     static let callItWon = ShownText("Won")
     /// Approved: lead R36, before the flakes a wrong pick cost.

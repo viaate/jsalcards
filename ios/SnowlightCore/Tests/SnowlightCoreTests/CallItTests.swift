@@ -913,12 +913,14 @@ final class CallItTests: XCTestCase {
             XCTAssertEqual(callItModel(picked.seen(next), next).question?.asks.drawnString, "Closed or open Wednesday?")
             XCTAssertEqual(foot(picked.seen(next), next), ["Your picks", "Tue, Jan 12", "Picked ", word, "Waiting"] + CallItTests.howItWorks)
 
-            // Right, wrong or given back: its row alone, then and, read back from the phone, two weeks on.
+            // Right, wrong or given back: its row and the record alone, then and, read back from the phone, two weeks on.
             let gone = try input("2027-01-15T18:00:00Z", closings("2027-01-15T17:55:00Z"), nil, season("2027-01-14", closed: 4))
             let calm = try tuesday()
-            for (told, end) in [(calm, side == CallSide.closed ? "Lost 100" : "Won 278"), (gone, "100 back")] {
+            let right = ["This school year: you 1 of 1, the forecast 0 of 1.", "Best streak 1"]
+            let wrong = ["This school year: you 0 of 1, the forecast 0 of 1."]
+            for (told, end, record) in [(calm, side == CallSide.closed ? "Lost 100" : "Won 278", side == CallSide.closed ? wrong : right), (gone, "100 back", [])] {
                 let settled = picked.seen(told)
-                let row = ["Your picks", "Tue, Jan 12", "Picked ", word, end]
+                let row = ["Your picks"] + record + ["Tue, Jan 12", "Picked ", word, end]
                 XCTAssertEqual(foot(settled, told), row)
                 let kept = try XCTUnwrap(CallItBook.decode(XCTUnwrap(settled.stored())))
                 let end = try input("2027-01-29T18:00:00Z", closings("2027-01-29T17:55:00Z"), nil, season("2027-01-28", closed: 4))
@@ -928,18 +930,19 @@ final class CallItTests: XCTestCase {
     }
 
     /// The four lines are the person's, not a school's: with another school shown they stand while the first pick
-    /// waits, and are gone there too once it has settled.
+    /// waits, and are gone there too once it has settled. The record is the person's as well, so it stands there.
     func testHowItWorksGoesForEverySchool() throws {
         let picked = CallItBook().picking(.closed, in: try monday())
         let other = try monday(school: 3)
         XCTAssertEqual(foot(picked, other), CallItTests.howItWorks)
         let settled = picked.seen(try tuesday())
         XCTAssertEqual(settled.past.count, 1)
-        XCTAssertEqual(foot(settled, try tuesday(school: 3)), [])
+        let record = ["Your picks", "This school year: you 0 of 1, the forecast 0 of 1."]
+        XCTAssertEqual(foot(settled, try tuesday(school: 3)), record)
         XCTAssertEqual(words(callItModel(settled, CallItReads(closings: nil, predictions: nil, season: nil, record: nil, settled: false, chanceIsOver: false))), [
             "My School", "Map", "Call it", "Settings", "Call it", "900", "900 flakes", "0", "Streak 0",
         ])
-        // The other school's own first pick: its row, and no lines again.
+        // The other school's own first pick is its question, and brings no lines again.
         let evening = try input(
             "2027-01-13T01:20:00Z",
             closings("2027-01-13T01:15:00Z"),
@@ -948,7 +951,7 @@ final class CallItTests: XCTestCase {
         )
         let second = settled.picking(.open, in: evening)
         XCTAssertEqual(second.open.first?.school, "000000000004")
-        XCTAssertEqual(foot(second, evening), [])
+        XCTAssertEqual(foot(second, evening), record)
     }
 
     /// The lines are held to the game: what a pick costs and what a right one brings at each chance, and which side
@@ -1124,6 +1127,8 @@ final class CallItTests: XCTestCase {
             "Fri, Jan 8", "Picked ", "Open", "Won 114", "Thu, Jan 7", "Picked ", "Closed", "Won 141", "Wed, Jan 6", "Picked ", "Closed",
             "100 back", "Tue, Jan 5", "Picked ", "Closed", "Lost 100",
         ]
+        // The forecast called all three told right: Open at 12% and 40%, Closed at 71%.
+        let list = ["Your picks", "This school year: you 2 of 3, the forecast 3 of 3.", "Best streak 2"]
         let question = [
             "Synthetic Middle School B · Tuesday", "Closed or open Tuesday?", "64% chance of no school", "36% open", "Closed", "Win 156 flakes", "Open",
             "Win 278 flakes",
@@ -1135,7 +1140,7 @@ final class CallItTests: XCTestCase {
         let tapped = picked.seen(evening).picking(.closed, in: evening)
         XCTAssertEqual(
             words(callItModel(tapped, evening)),
-            own + question.dropLast() + [try XCTUnwrap(question.last) + " You’ll know by Tuesday afternoon."] + ["Your picks"] + rows
+            own + question.dropLast() + [try XCTUnwrap(question.last) + " You’ll know by Tuesday afternoon."] + list + rows
         )
 
         // The same game at 9:05 PM at the school, on that moment's files.
@@ -1145,7 +1150,7 @@ final class CallItTests: XCTestCase {
         XCTAssertEqual(closed.question?.canPick, false)
         XCTAssertEqual(
             words(closed),
-            own + question.dropLast() + ["Picks for Tuesday are closed. You’ll know by Tuesday afternoon. Flakes have no cash value.", "Your picks"] + rows
+            own + question.dropLast() + ["Picks for Tuesday are closed. You’ll know by Tuesday afternoon. Flakes have no cash value."] + list + rows
         )
 
         let fresh = try book(#"{"version":1,"flakes":1000,"streak":0,"open":[],"past":["#, "]}")
@@ -1159,7 +1164,9 @@ final class CallItTests: XCTestCase {
         XCTAssertEqual(words(callItModel(told.seen(evening), evening)), [
             "My School", "Map", "Call it", "Settings", "Synthetic Middle School B", "64%", "Call it", "1,240", "1,240 flakes", "0", "Streak 0",
             "We found no closing for Monday, so Open wins.", "My school was closed",
-        ] + question + ["Your picks", "Mon, Jan 11", "Picked ", "Closed", "Lost 100"] + rows)
+        ] + question + [
+            "Your picks", "This school year: you 2 of 4, the forecast 3 of 4.", "Best streak 2", "Mon, Jan 11", "Picked ", "Closed", "Lost 100",
+        ] + rows)
 
         // The fixture stands on January 12, so the last pick of this book is one from before the winter break: a
         // result shows for a week.
@@ -1173,7 +1180,8 @@ final class CallItTests: XCTestCase {
         XCTAssertEqual(words(callItModel(before.seen(waits), waits)), [
             "My School", "Map", "Call it", "Settings", "Synthetic Middle School B", "Closed", "Call it", "1,340", "1,340 flakes", "2", "Streak 2",
             "Synthetic Middle School B", "Your next pick shows up here the day before school.",
-            "Your picks", "Thu, Dec 17", "Picked ", "Open", "Won 114", "Wed, Dec 16", "Picked ", "Closed", "Won 141", "Tue, Dec 15", "Picked ", "Closed",
+        ] + list + [
+            "Thu, Dec 17", "Picked ", "Open", "Won 114", "Wed, Dec 16", "Picked ", "Closed", "Won 141", "Tue, Dec 15", "Picked ", "Closed",
             "100 back", "Mon, Dec 14", "Picked ", "Closed", "Lost 100",
         ])
     }

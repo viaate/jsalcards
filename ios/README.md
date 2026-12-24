@@ -208,7 +208,7 @@ Each rule is held by a script, a test or the compiler, named beside it.
    the device's zone by mistake gives right answers. Each `swift test` step sets `TZ` and
    `SNOWLIGHT_EXPECT_ZONE` to the same odd zone (`workflow.zone`); no test may be skipped
    or kept from a platform (`tests.skip`); the count of tests in the source is the number
-   in `tools/test-count.txt` (`tests.count`, 635 today: 634 of XCTest's and one of Swift
+   in `tools/test-count.txt` (`tests.count`, 647 today: 646 of XCTest's and one of Swift
    Testing's, which `swift test` runs after them and which is written `@Test func test...()`,
    with no trait, so that it is counted and never left out; the UI tests have a count of their
    own, `tools/ui-test-count.txt`, 35 today, since they run on the `ui` job only). A test asks
@@ -380,7 +380,8 @@ can't reach (`duo-closed-light-myschool-loading`, `-cant-reach`), and after them
 with a school picked, light only (`duo-closed-light-myschool-pick`), for Continue among the side
 controls (no tab bar may stand there); and what version 4 added, light only: the saved schools' sheet on the
 Map tab, the first picture of the map engine on this simulator (`duo-closed-light-map-saved`), and any school's
-page over Settings (`duo-closed-light-settings-page`): 28 pictures. **Four step 8
+page over Settings (`duo-closed-light-settings-page`); and last, light only, Call it with the game, Beside the
+map (`duo-closed-light-callit-picked`): 29 pictures. **Four step 8
 pictures wait for route step 2** (LEAD-RULINGS R35): D5 in dark
 (`duo-closed-dark-myschool-loading`, `-cant-reach`) and D6 in light and dark
 (`duo-closed-<look>-myschool-live`), because the 1000 s this job had could not hold them: a picture
@@ -391,7 +392,9 @@ have put the last one's start past it (about 900 to 909 s), so it would not have
 the job, which may fail, would have ended red. The two add 26 to 29 s at that pace, so the last picture starts about 850 s; at the
 faster run's pace (8.5 s a picture) those 25 end about 775 s. (Pick's one picture adds one more: at the
 slowest pace the last then starts about 865 s, inside the 900. Version 4's two add some 30 s, and the map up
-to 20 more, so the tour has 1100 s of the job's 30 minutes since; run 51257986225 took its 26 in 663.) Their launches (`closed()`'s
+to 20 more, so the tour has 1100 s of the job's 30 minutes since; run 51257986225 took its 26 in 663. Call it's
+one is the last: runs 51273603149, 51586208724 and 51608261965 had the 28 before it by 831, 828 and 609 s, and
+it may start until 1000.) Their launches (`closed()`'s
 `loading`, `cant-reach` and `live`), their pixel lines and their words files
 (`tools/tour-words/duo/dark-myschool-{loading,cant-reach,live}.txt`,
 `light-myschool-live.txt`) are kept for step 2's split of the Duo's pictures; until then no
@@ -402,7 +405,7 @@ the app's own geometry line must show the system's tab bar standing upright on t
 the four tab screens, and none on Pick. A screen that never comes up or cannot be pictured, a changed word,
 the app not knowing it is on a Duo or a tab bar elsewhere fails the job; so do, once the
 image has the Duo's device type and a runtime that makes it, a Duo that does not boot, an
-app that cannot be installed, and fewer than 28 pictures (out of time included). After each
+app that cannot be installed, and fewer than 29 pictures (out of time included). After each
 picture the tour counts the black pixels where the Dynamic Island is (above the time): run
 43204344211 caught a black disc there, drawn by the system in three light pictures in a
 row and gone 4 s later; such a picture is kept aside (`ios/out/duo/<name>-island.png`) and
@@ -493,7 +496,8 @@ left and the top:
 | `duo-closed-<look>-myschool-{loading,cant-reach}` (route step 8; taken in light only until route step 2, R35) | M1's Duo My School points but the season card's and the marker's; 38%, 13%; on `-loading` 15%, 26%, 40%, 32% and 32%, 26% | as on `-closed`; `mapBg` within 8 where the marker would be; the bones' `fill` within 8, and `sheet` right of the district line's |
 | `duo-closed-<look>-myschool-live` (route step 8; not taken until route step 2, R35) | `-closed`'s points; across y 67%, x 30% to 52% | as on `-closed`; some point at least 60 from `sheet`: the update line drawn |
 | every `duo-closed-*` | x 90%, some point from 58% to 96% | at least 60 from the ground: the system's side controls drawn (tab icons, search glyph) |
-| every `duo-closed-*` but search and My School | across y 4%, some point from x 4% to 40% | at least 60 from the ground: the page title drawn |
+| `duo-closed-light-callit-picked` (R36) | 2%, 75%; 90%, 40%; 38%, 13%; 41%, 22%; 5%, 53%; 77%, 53% | as on `duo-closed-light-myschool-chance`: `sheet`, `mapBg` under the side column, the chance marker's dot and the grabber; the picked tile's `solid` and the other's `fill`, each within 8 |
+| every `duo-closed-*` but search, My School and Call it's `-picked` | across y 4%, some point from x 4% to 40% | at least 60 from the ground: the page title drawn |
 | `duo-closed-*-settings*` | across y 42%: x 2% to 4%, and x 41% to 42% | the chosen tile's ring (at least 60 from the page) at the first place with Beside the map, at the second with Under the controls (`-under`, `-chose-under`, `-kept`); the other place the page (within 12) |
 
 The tab and tile places were measured on the small iPhone 17 Pro pictures of iOS app run
@@ -1055,7 +1059,7 @@ the chance ("The chance (route step 6)" below), and from step 8 6 more on the iP
 first read and the update line, and 2 more on the Duo, of the first read in light, the other
 four waiting for route step 2 ("The first read, can't reach and the update line (route step
 8)" below), from step 9 8 more on the iPhone, from step 12 8 more and from steps 13 and 14 2 more each ("My School's
-other states" below): 37 of My School on the iPhone and 28 Duo pictures in all (one of them Pick's, one the saved schools' sheet). Each picture's words file
+other states" below): 37 of My School on the iPhone and 29 Duo pictures in all (one of them Pick's, one the saved schools' sheet, one Call it's). Each picture's words file
 (`tools/tour-words/<picture>.txt`, `tools/tour-words/duo/`) holds the model's words; a line
 may end in a space the draft draws, which `tools/.editorconfig` keeps editors from trimming.
 Under the chance the model hands no season card (it is held), so no view can draw one there
@@ -1643,7 +1647,7 @@ no friends, nothing sent. `SnowlightCore/State/CallIt.swift` holds its rules and
 `CallIt/`, and `CallItStore` (`Shell/WindowStyle.swift`, the one view file with the settings
 store) keeps it. `CallItTests` holds all of it on a fake clock, `CallItNextTests` the hours picks
 open and close and the line on when the next shows, `CallItWaitTests` what is said from the tap to
-the answer, and `CallItDaysTests` the days without one.
+the answer, `CallItDaysTests` the days without one, and `CallItRecordTests` the record.
 
 **A pick.** One a school a day, for the day of the site's own chance (`headlineDay`) where that
 is the school's tomorrow. Where the site gives no such chance (a Friday, a break, no file or an
@@ -1739,7 +1743,7 @@ VoiceOver reads the fine print right after the two tiles, so a tile that can't b
    stop) has no row either, so the season file, emptied with it, must not be empty;
 3. for a day gone by with neither read, `live/season.json`: the school's days closed or remote
    since the newest count from before the day. No new one, or as many as there were weekdays,
-   tells the day (less the day before, where its row was seen); anything between does not. The
+   tells the day (less the day before, where that one is known); anything between does not. The
    file counts whole days over everywhere, so the morning after it may not tell yet: the pick
    waits. No weekend day has had a school in the live files (Nov 9 to Dec 21, 2026).
 
@@ -1773,6 +1777,24 @@ at that school, and for 7 days after its day at most; the weekday tells the day 
 ("Tue, Jan 12"), on the reader's clock. So no mark of having been seen is kept. Its row is in the list all the
 while.
 
+**The record** (`State/CallItRecord.swift`, `CallItLines.record`). In most places nearly every evening stands at 1%,
+so a pick brings one flake, and one wrong pick ends the streak. So under "Your picks", over the rows, stand one or two
+grey lines that no storm sets back to nothing: "This school year: you 12 of 15, the forecast 13 of 15." and "Best
+streak 6".
+
+- The forecast is the other player: at the chance the pick is paid by it calls Closed from 50% up and Open below
+  (`CallIt.forecastCallsClosedFrom`). A pick settled counts for both, each right or wrong by the same closings; a day
+  given back counts for neither.
+- "My school was closed" takes its day out of both counts, and the streak it brings back can be the best one.
+- A school year is July 1 to June 30, by the pick's day. The first pick told of a new one starts the counts again, and
+  one of the year before, told after it, changes nothing. From the reader's July 1 until then the first line is left
+  out, as it is with no pick told. The best streak stays for good; with none there is no second line.
+- It is the person's, over all their schools, so it stands at a school with no pick yet too: the title and the record,
+  with no row under them.
+- The counts are kept as such, not made from the rows, which are the last 40. A game kept before there was a record is
+  filled from those rows once: the counts of the newest one's school year, and as the best streak the longest run in
+  them, the one the last wrong pick ended or the streak there is.
+
 **How it works** (`CallItModel.HowItWorks`, `CallItLines.works`). A person who installs the app in a break meets the
 tab weeks before a pick can be made, and nothing else on it says what a pick or the two numbers are. So until their
 first pick has settled, a title in the style of "Your picks" and four lines stand in the empty list's place:
@@ -1793,13 +1815,14 @@ side each status of the map is, and the streak over a week without a pick and ov
 
 **Schools.** A pick belongs to the school it was made for: it keeps that school's place, its
 directory and its clock, so it settles while another school is shown, and a new directory moves
-it when its own school is. The rows are the shown school's; the flakes and the streak are the
-person's.
+it when its own school is. The rows are the shown school's; the flakes, the streak and the
+record are the person's.
 
-**What is kept** (`CallItBook`, one key of the settings store, JSON): the flakes, the streak, the
-waiting picks and the last 40 settled, by school id and day. No name and no live file ("What the phone keeps" below has those).
+**What is kept** (`CallItBook`, one key of the settings store, JSON): the flakes, the streak, the best one, one school
+year's counts, the waiting picks and the last 40 settled, by school id and day. No name and no live file ("What the phone keeps" below has those).
 Its version is 1 since the first build: what came later is optional, and a text kept before reads as it did. A pick or a
-row that does not read is left out alone; flakes or a streak out of range start the game again.
+row that does not read is left out alone, and a part of the record that does not, or is out of range, is made from the
+rows again; flakes or a streak out of range start the game again.
 
 **What it says.** The chance and its bar are the site's, for its day, and go when it gives none.
 A pick says what the person called and what it brought, never what a school will do or did; its result
@@ -1810,18 +1833,20 @@ closings found. Payouts are spoken of while a pick can be made, by the chance th
 shares and the tiles over each other, and what a past pick brought under its day (My School's own rows do the same).
 
 **How it differs from the drawing** (draft 3's `callit-light.html`): no Friends, no other players on the map or in the
-fine print ("not other players" is cut), the school's last five picks in the Friends rows' place, and How it works there
-before the first of them; the result's card under the title while there is one (a tile's fill and corners, the mark of
+fine print ("not other players" is cut), the school's last five picks in the Friends rows' place with the record over
+them, and How it works there before the first of them; the result's card under the title while there is one (a tile's fill and corners, the mark of
 the side picked); no crest; the map's window, marker and callout are My School's own, and the panel rests where the
 chance's page does (288, drawn at 302); no shadow under the picked tile. The tiles are read, not tapped, once picks
 close. The nine words the drawing has none for are the lead's (`tools/app-words.txt`, "R36 lane CALLIT"); those marked
 "lane callit2" wait for the lead there: "forecast, up to", "Settled by the closings we find.", the result's and its
-button's, How it works, and those from the tap to the answer (the table above, and "Waiting").
+button's, How it works, the record's, and those from the tap to the answer (the table above, and "Waiting").
 
 **Pictures.** `-tour.callit picked`, `closed`, `waits`, `told` and `first` (`Tour/TourCallIt.swift`) show it on made-up
 books: `light-` and `dark-callit-picked`, `light-callit-closed`, the same pick at 9:05 PM at the school (the fixture
 `tour-callit-night`), `light-callit-waits`, `light-callit-told`, Monday's wrong Closed with its button, and
-`light-callit-first`, a new player's first evening with How it works under the question.
+`light-callit-first`, a new player's first evening with How it works under the question. All but `first` have the
+record, filled from their books' rows; `-waits` shows it whole, over four rows that end above the tab bar. The closed
+Duo's tour takes the first one too (`duo-closed-light-callit-picked`).
 `light-callit-first-ax5` is the same at the largest text size, the tab's longest page: its map and dot are judged by
 their points, the rest by eye (nothing cut, nothing overlapping, the page scrolls). Without the key the tab of a
 tour launch is the plain one, as it is with no school chosen. The root view tells the game what

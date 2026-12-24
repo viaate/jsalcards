@@ -150,6 +150,24 @@ enum CallItLines {
     /// posting on the map is, and what the flame counts. CallItTests holds each to the game.
     static let works = [AppWords.callItWorksPick, AppWords.callItWorksFlakes, AppWords.callItWorksSides, AppWords.callItWorksStreak]
 
+    /// The record under "Your picks": "This school year: you 12 of 15, the forecast 13 of 15." and "Best streak
+    /// 6", each where there is one.
+    static func record(_ record: CallItRecord) -> [ShownText] {
+        let year = record.year.flatMap { counts in try? thisYear(counts) }
+        let best = record.best.flatMap { streak in try? joined([AppWords.callItBest, AppWords.space, number(streak)]) }
+        return [year, best].compactMap { $0 }
+    }
+
+    private static func thisYear(_ counts: CallItYear) throws -> ShownText {
+        let yours = [AppWords.callItYear, AppWords.space, try share(counts.yours, of: counts.told)]
+        return joined(yours + [AppWords.callItForecasts, AppWords.space, try share(counts.forecasts, of: counts.told), AppWords.callItStop])
+    }
+
+    /// "12 of 15"
+    private static func share(_ right: Int, of told: Int) throws -> ShownText {
+        return joined([try number(right), AppWords.space, AppWords.of, AppWords.space, try number(told)])
+    }
+
     /// "Picked ", before the side's word.
     static func picked() -> ShownText {
         return joined([AppWords.callItPicked, AppWords.space])

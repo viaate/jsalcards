@@ -37,8 +37,9 @@ import Foundation
 // their school was closed (`CallItBook.sayingClosed`): the flakes and the streak come back, and
 // nothing is won, as nothing here can check it.
 //
-// What is kept: the flakes, the streak, the picks waiting and the last ones settled, by school
-// id and day. A pick belongs to the school it was made for: it keeps that school's place in the
+// What is kept: the flakes, the streak and the best one, this school year's counts of picks right, the
+// person's and the forecast's (State/CallItRecord.swift), the picks waiting and the last ones settled, by
+// school id and day. A pick belongs to the school it was made for: it keeps that school's place in the
 // directory and its zone, so it is settled while another school is shown. No name and no live
 // file is kept here (what the phone keeps of those is State/KeptRules.swift's).
 //
@@ -495,6 +496,10 @@ public struct CallItBook: Equatable, Sendable {
     private(set) var flakes: Int
     /// The right picks in a row.
     private(set) var streak: Int
+    /// The most of them there have been, never less than the streak.
+    private(set) var best: Int
+    /// Who had the picks of a school year right: the year of the newest pick told; nil before the first.
+    private(set) var year: CallItYear?
     /// The picks waiting, earliest day first.
     private(set) var open: [CallItPick]
     /// The picks settled, latest day first.
@@ -504,6 +509,8 @@ public struct CallItBook: Equatable, Sendable {
     init() {
         flakes = CallIt.start
         streak = 0
+        best = 0
+        year = nil
         open = []
         past = []
     }
@@ -526,9 +533,8 @@ public struct CallItBook: Equatable, Sendable {
               !open.contains(where: { $0.school == pick.school && $0.day > pick.day }) else {
             return nil
         }
-        let zone = [input.viewerZone, input.schoolZone].compactMap { $0 }.first { localDay(input.now, $0) != nil }
-        guard let today = zone.flatMap({ localDay(input.now, $0) }) ?? isoDay(input.now),
-              let from = siteDayStart(pick.day), let to = siteDayStart(today), to - from <= CallIt.toldMost else {
+        let (day, zone) = readersDay(input)
+        guard let today = day, let from = siteDayStart(pick.day), let to = siteDayStart(today), to - from <= CallIt.toldMost else {
             return nil
         }
         return CallItTold(
@@ -539,11 +545,28 @@ public struct CallItBook: Equatable, Sendable {
         )
     }
 
+    /// The record to show at an input's moment: the best streak, and the counts of the school year it is for the
+    /// reader, whichever school is shown.
+    func record(_ input: MySchoolInput) -> CallItRecord {
+        let (day, zone) = readersDay(input)
+        let counts = year.flatMap { $0.told > 0 && $0.from == day.flatMap(schoolYear) ? $0 : nil }
+        let july = counts.flatMap { siteDateUTC(Int64($0.from) + 1, 6, 1) }.flatMap(isoDay)
+        return CallItRecord(year: counts, best: best > 0 ? best : nil, turnsAt: july.flatMap { first in zone.flatMap { atWall(first, 0, $0) } })
+    }
+
+    /// The reader's day at an input's moment and the clock it is told on: their own, else the school's, else none
+    /// and the day in UTC.
+    private func readersDay(_ input: MySchoolInput) -> (day: String?, zone: String?) {
+        let zone = [input.viewerZone, input.schoolZone].compactMap { $0 }.first { localDay(input.now, $0) != nil }
+        return (zone.flatMap { localDay(input.now, $0) } ?? isoDay(input.now), zone)
+    }
+
     /// The book once the person has said that the school of a screen's input was closed on the day whose
     /// result it shows, a Closed called wrong: the last word on their own school is theirs, since a closing
     /// can be on no list that is read, or gone from it. The pick's 100 flakes are given back and the streak
-    /// it ended goes on; it never pays, as this cannot be checked. Only for the newest settled pick of the
-    /// whole book: the same book for any other, and when said again.
+    /// it ended goes on; it never pays, as this cannot be checked, and its day leaves the year's counts, the
+    /// person's and the forecast's. Only for the newest settled pick of the whole book: the same book for any
+    /// other, and when said again.
     public func sayingClosed(in input: MySchoolInput) -> CallItBook {
         guard let shown = told(input), shown.canSayClosed else {
             return self
@@ -553,6 +576,8 @@ public struct CallItBook: Equatable, Sendable {
         book.past[0] = CallItPast(school: pick.school, day: pick.day, side: pick.side, percent: pick.percent, end: CallItEnd.returned, ended: nil)
         book.flakes += CallIt.stake
         book.streak += pick.ended ?? 0
+        book.best = max(book.best, book.streak)
+        book.year = year?.without(pick)
         return book
     }
 
@@ -600,9 +625,12 @@ public struct CallItBook: Equatable, Sendable {
                 ended = streak
             }
             streak = right ? streak + 1 : 0
+            best = max(best, streak)
             flakes += right ? pick.pays : 0
         }
-        past.insert(CallItPast(school: pick.school, day: pick.day, side: pick.side, percent: pick.percent, end: end, ended: ended), at: 0)
+        let settled = CallItPast(school: pick.school, day: pick.day, side: pick.side, percent: pick.percent, end: end, ended: ended)
+        year = CallItYear.counting(settled, in: year)
+        past.insert(settled, at: 0)
         // Latest day first; of one day, the last settled first.
         past = past.enumerated().sorted { $0.element.day == $1.element.day ? $0.offset < $1.offset : $0.element.day > $1.element.day }.map { $0.element }
         past = Array(past.prefix(CallIt.pastMost))
@@ -649,17 +677,21 @@ public struct CallItBook: Equatable, Sendable {
 // What is kept in the settings store --------------------------------------------------------
 
 /// The book as it is kept: JSON, under one key. Not public, like every stored form. What was added since
-/// the first form is optional (a pick's `posted`, a past one's `ended`), so the version is still 1: a text
-/// kept before reads as it did.
+/// the first form is optional (a pick's `posted`, a past one's `ended`, the record's `best` and `year`), so the
+/// version is still 1: a text kept before reads as it did.
 private struct KeptBook: Codable {
     let version: Int
     let flakes: Int
     let streak: Int
+    /// The record; what is missing or does not read is made from the rows.
+    let best: Kept<Int>?
+    let year: Kept<KeptYear>?
     let open: [Kept<KeptPick>]
     let past: [Kept<KeptPast>]
 }
 
-/// One of a kept list, or nil for one this build does not read, which then does not stop the others.
+/// One of a kept list or a part of the record, or nil for one this build does not read, which then does not
+/// stop the others.
 private struct Kept<Item: Codable>: Codable {
     let item: Item?
 
@@ -674,6 +706,14 @@ private struct Kept<Item: Codable>: Codable {
     func encode(to encoder: Encoder) throws {
         try item?.encode(to: encoder)
     }
+}
+
+private struct KeptYear: Codable {
+    /// The calendar year it begins in.
+    let from: Int
+    let told: Int
+    let yours: Int
+    let forecasts: Int
 }
 
 private struct KeptPick: Codable {
@@ -761,12 +801,16 @@ extension CallItBook {
                 ended: pick.ended
             ))
         }
-        return try? JSONEncoder().encode(KeptBook(version: CallItBook.version, flakes: flakes, streak: streak, open: picks, past: settled))
+        let counts = year.map { Kept(KeptYear(from: $0.from, told: $0.told, yours: $0.yours, forecasts: $0.forecasts)) }
+        return try? JSONEncoder().encode(
+            KeptBook(version: CallItBook.version, flakes: flakes, streak: streak, best: Kept(best), year: counts, open: picks, past: settled)
+        )
     }
 
     /// The game in its stored form; nil for bytes that are not one, or whose flakes or streak are out of
     /// range. A pick that does not read, waiting or settled, is left out alone: the rest is still the
-    /// person's.
+    /// person's. So is a part of the record, which is then made from the settled picks, as it is for a game kept
+    /// before there was one.
     public static func decode(_ data: Data) -> CallItBook? {
         guard let kept = try? JSONDecoder().decode(KeptBook.self, from: data), kept.version == CallItBook.version,
               kept.flakes >= 0, kept.flakes <= CallItBook.flakesMost, kept.streak >= 0, kept.streak <= CallItBook.flakesMost else {
@@ -811,6 +855,19 @@ extension CallItBook {
                 )
             )
         }
+        let best = kept.best?.item.flatMap { $0 >= 0 && $0 <= CallItBook.flakesMost ? $0 : nil }
+        book.best = max(best ?? longestRun(book.past), book.streak)
+        book.year = kept.year?.item.flatMap { CallItBook.year($0, past: book.past) } ?? book.past.reversed().reduce(nil) { CallItYear.counting($1, in: $0) }
         return book
+    }
+
+    /// A school year's counts as they were kept, or nil for ones that are not ours: more right than were told,
+    /// or of a year after the newest settled pick's.
+    private static func year(_ kept: KeptYear, past: [CallItPast]) -> CallItYear? {
+        guard kept.told >= 0, kept.told <= CallItBook.flakesMost, kept.yours >= 0, kept.yours <= kept.told, kept.forecasts >= 0, kept.forecasts <= kept.told,
+              kept.from > 0, kept.from <= past.first.flatMap({ schoolYear(of: $0.day) }) ?? kept.from else {
+            return nil
+        }
+        return CallItYear(from: kept.from, told: kept.told, yours: kept.yours, forecasts: kept.forecasts)
     }
 }
