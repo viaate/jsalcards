@@ -265,7 +265,9 @@ describe('the refresh (src/pages/live.ts)', () => {
       '2026-12-01T11:40:00Z',
     ]);
     expect(doc.querySelector('main')?.textContent).toBe(
-      words.replace('5:50 AM', '6:00 AM').replace('5:30 AM', '5:40 AM'),
+      words
+        .replace('Updated Tue, Dec 1, 5:50', 'Updated Tue, Dec 1, 6:00')
+        .replace('Updated Tue, Dec 1, 5:30', 'Updated Tue, Dec 1, 5:40'),
     );
   });
 
@@ -273,7 +275,7 @@ describe('the refresh (src/pages/live.ts)', () => {
     // A hole in a page looks unfinished: the sheet sets no height on an answer, nor does the script.
     const answers = [...PAGE_CSS.matchAll(/([^{}]+)\{([^{}]*)\}/gu)].filter(
       ([, where, what]) =>
-        /min-height/u.test(what ?? '') && !/^\s*(?:body|header|\.m a)$/u.test(where ?? ''),
+        (what ?? '').includes('min-height') && !/^\s*(?:body|header|\.m a)$/u.test(where ?? ''),
     );
     expect(answers.map(([rule]) => rule)).toEqual([]);
     const doc = eastPage();

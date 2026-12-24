@@ -838,7 +838,7 @@ export function schoolPage(school: SchoolEntry, paths: SchoolPaths): string {
     facts.push([
       pagesCopy.district,
       same === undefined
-        ? `${link(path, name)}${escapeHtml(`${DOT}${format.schools(schools)}`)}`
+        ? `${link(path, name)}${escapeHtml(held(`${DOT}${format.schools(schools)}`))}`
         : escapeHtml(name),
     ]);
   }

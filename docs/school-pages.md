@@ -233,12 +233,16 @@ chance. The other parts follow under it, or beside it as cards. Text follows the
 and a page prints dark on white.
 
 - **What leads.** A status posted for the day being asked about comes first; with none for it, the
-  chance does (`render.ts` `statusSecond`). The button is right under the answer that leads.
+  chance does (`render.ts` `statusSecond`). The button is right under the answer that leads, and
+  the other answer under the button. In the page's text the status always comes first.
+- **No empty space** is kept for a line that may come later. The build writes each line that is
+  true then, and the live refresh changes the words in place (below).
 - **The button** to the map is white, or black on a light theme. A school's and a district's opens it
   there; the others say "Open the live map", as the map has no view of a state, a county or a town.
 - **Lists.** What is posted stands in a school's or a district's row with its status's shape. A day
   with several statuses is one line, each count with its own shape ("Mon, Jan 11, of 12 schools: 5
-  closed, 3 delayed"). A state's page leads to its counties, towns and districts from its top.
+  closed, 3 delayed"). A county's and a town's lists have the closed first, then the other
+  statuses, then the rest. A state's page leads to its counties, towns and districts from its top.
 - **One style sheet**, `/pages/page.<hash>.css` (`web/src/pages/style.ts`), named by its own text's
   hash and shared by every page. The markup leaves out the tags and quotes HTML lets a page leave
   out, and its classes are of one letter, each listed at the top of `style.ts`: all of it is
@@ -258,18 +262,18 @@ and `predictions/latest.json` from the live root the map reads (its second root 
 cannot be reached), when the page is shown and then every 5 minutes while it is, and works the
 status and chance lines out again with the build's own rules (`web/src/pages/lines.ts`) at the
 visitor's time, each with its `Updated` time. Until both files are read, and while either is for
-another directory than the page's, the page stays as built, and so does a section whose file is
-the one it was built from (its reason under the chance too). A section from a newer file says
+another directory than the page's, the page stays as built, and so does a section with the same
+news (its reason under the chance too). A section with other news says
 its lines, its time and the sentence of what the forecast is for (gone when there is no forecast now), but not the chance's plain
 reason: that needs the panel's whole why and the standing file, so the script leaves it to the
 live map (the build passes `reasonOf` to `chanceBlock`; the script does not, and carries none
 of it). A line that cannot be said then (a file more than 90 minutes old) gives way to the
 words pointing to the live map, as at the build. The `<main>` of a school page carries
 `data-school`, the school's and its district's positions in the directory ("10,4", -1 for no
-district), for it. A section that says something new is replaced whole, in the build's own
-markup, and the two may change places. The answer over the button and the card keep the height
-they had, so the button stays where it is, until the window changes between the phone's and the
-wide layout. The other pages carry no live refresh; the one script file each of them names is the
+district), for it. A section
+with the same news keeps every word, and only its time is new, so nothing on the page moves; one
+that says something new is replaced whole, in the build's own markup, and the two may change
+places. The other pages carry no live refresh; the one script file each of them names is the
 theme's (`/pages/theme.js`). Each refresh asks for both files with `cache: no-cache`, so an
 unchanged file is a 304; a changed chances file is about 673 kB gzipped, as the map's own read of
 it.

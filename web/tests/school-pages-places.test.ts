@@ -913,6 +913,28 @@ describe('a page of many schools', () => {
     }
   });
 
+  it('names what is closed first in a county and a town, then the other statuses, then the rest', () => {
+    const storm = build(TOWN, {
+      posted: [
+        { id: '200002000003', status: 0, ago: 30 },
+        { id: '200004000006', status: 1, ago: 30, shift: 120 },
+      ],
+    });
+    const order = (html: string, words: readonly string[]): string[] =>
+      [...words].sort((a, b) => html.indexOf(`>${a}</a>`) - html.indexOf(`>${b}</a>`));
+    for (const address of ['/counties/ks/oak-county/', '/towns/ks/millbrook/']) {
+      const html = pageAt(storm, address);
+      expect(order(html, ['Northside', 'Southside']), address).toEqual(['Southside', 'Northside']);
+      expect(order(html, ['Alpha', 'Gamma']), address).toEqual(['Gamma', 'Alpha']);
+      expect(says(html, 'Private, charter and online schools'), address).toMatch(
+        /^Bright Star Academy .*Delayed start.* Saint Anne/u,
+      );
+    }
+    // With nothing posted, by name as ever.
+    const calm = pageAt(build(TOWN), '/counties/ks/oak-county/');
+    expect(order(calm, ['Southside', 'Northside'])).toEqual(['Northside', 'Southside']);
+  });
+
   it('leads from the top of a state to its counties, towns and districts', () => {
     const state = pageAt(files, '/schools/ks/');
     for (const id of ['counties', 'towns', 'districts']) {

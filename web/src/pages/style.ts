@@ -189,6 +189,7 @@ li>u[class]{padding-left:1rem}
 li>u[class]::before{top:.3125rem;left:0}
 u>b[class]{position:relative;display:inline-block;padding-left:.875rem}
 u>b[class]::before{top:.3125rem;left:0}
+u>b+b{margin-left:.25rem}
 li:has(>a~b):not(:has(>b>i)){grid-template-columns:4rem minmax(0,1fr)}
 li:has(>a~b):not(:has(>b>i))>:is(a,i){grid-column:2}
 li>a~b:not([class],:has(i)){grid-column:1;text-align:left;font-weight:400;color:var(--text-2)}
@@ -212,7 +213,8 @@ ${ROW}:hover,.l a:hover{background:var(--surface-2)}
 .j a:hover{border-color:var(--text-3)}
 .m a:hover{color:var(--bg);background:color-mix(in srgb,var(--text-1) 88%,var(--bg))}}
 
-@media(max-width:22em){${ROW},${COUNT}{grid-template-columns:minmax(0,1fr)}
+@media(max-width:22em){u>b+b{margin:0}
+${ROW},${COUNT}{grid-template-columns:minmax(0,1fr)}
 ${COUNT} i{grid-area:auto}
 li>a~b:is([class],:has(i)){grid-area:auto;text-align:left}
 li>a~b[class]{padding:0 0 0 1rem}
@@ -222,7 +224,7 @@ li>b>i{display:inline}}
 .x>li>a~i{grid-area:auto;padding:0}}
 
 @media(min-width:45em){
-:root{--title:1.25rem;--line:1.3;--card:368px}
+:root{--title:1.25rem;--line:1.3;--card:320px}
 body{display:block}
 body::after,main::before{content:none}
 header{display:flex;align-items:center;gap:26px;min-height:80px;padding:22px 20px 18px}
@@ -248,6 +250,7 @@ footer::before{content:none}
 }
 @media(min-width:45em) and (min-height:40em){main:not(.o)>div:first-child{position:sticky;top:20px;max-height:calc(100vh - 40px);overflow:auto}
 main>div:first-child>*,section>*{flex-shrink:0}}
+@media(min-width:56em){:root{--card:368px}}
 @media(min-width:64em){:root{--card:420px}}
 @media(min-width:68em){main>div:has(>h3){columns:2;column-gap:32px}
 dl{grid-template-columns:repeat(2,minmax(4rem,max-content) minmax(0,1fr))}
