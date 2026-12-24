@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { ApiError, type Api } from '../api';
+import { ApiError, createApi, type Api } from '../api';
 import { loginSalt } from '../key';
-import { TOKEN_KEY, createAccountStore, type User } from '../session';
+import { SCHOOLS_LIMIT_MS, TOKEN_KEY, createAccountStore, type User } from '../session';
 import { adminCall } from '../../admin/call';
 import { createTripsClient } from '../../modes/flights/trips';
 
@@ -529,5 +529,43 @@ describe('one saved school at a time', () => {
     void store.logout();
     await expect(late).rejects.toMatchObject({ code: 'signed_out' });
     expect(row.schools).toEqual([oak]);
+  });
+
+  it('gives up a change that gets no answer, calls it off and sends the next one', async () => {
+    vi.useFakeTimers();
+    try {
+      let calledOff = 0;
+      let puts = 0;
+      const answer = (body: unknown): Response =>
+        new Response(JSON.stringify(body), { status: 200 });
+      const api = createApi('https://api.test', (input, init) => {
+        const path = new URL(input as string).pathname;
+        if (path === '/v1/login/salt') return Promise.resolve(answer({ salt: 'srv' }));
+        if (path === '/v1/login')
+          return Promise.resolve(answer({ token: TOKEN, user: user({ schools: [pine] }) }));
+        puts += 1;
+        if (puts > 1) return Promise.resolve(answer({ user: user({ schools: [] }) }));
+        return new Promise((_, reject) => {
+          init?.signal?.addEventListener('abort', () => {
+            calledOff += 1;
+            reject(new DOMException('gone', 'AbortError'));
+          });
+        });
+      });
+      const store = createAccountStore(api, opts());
+      await store.login('sam_r', 'pw');
+      const failed = expect(store.addSchool(oak)).rejects.toMatchObject({ code: 'network' });
+      const removed = store.removeSchool(pine.id);
+      await vi.advanceTimersByTimeAsync(SCHOOLS_LIMIT_MS - 1);
+      expect(puts).toBe(1);
+      await vi.advanceTimersByTimeAsync(1);
+      await failed;
+      await removed;
+      expect(calledOff).toBe(1);
+      expect(store.state.user?.schools).toEqual([]);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

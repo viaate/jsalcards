@@ -20,6 +20,12 @@ export const MAX_SCHOOLS = 5;
 /** Waits before the account is read again after a failed read as the page opens, ms. */
 const START_RETRIES_MS = [1_000, 3_000, 8_000] as const;
 
+/**
+ * How long a request that changes the saved schools may take, ms: past it the request is called
+ * off and fails, so one that never gets an answer does not hold the changes after it.
+ */
+export const SCHOOLS_LIMIT_MS = 20_000;
+
 export interface SavedSchool {
   readonly id: string;
   readonly name: string;
@@ -213,11 +219,16 @@ export function createAccountStore(api: Api, options: AccountOptions = {}): Acco
    * A call with the session; a 401 signs the page out. An answer that comes once the page has
    * logged out, or has another session, is dropped: it never shows the account it was for.
    */
-  const authed = async <T>(method: string, path: string, body?: unknown): Promise<T> => {
+  const authed = async <T>(
+    method: string,
+    path: string,
+    body?: unknown,
+    signal?: AbortSignal,
+  ): Promise<T> => {
     const sent = token;
     let answer: T;
     try {
-      answer = await api.call<T>(method, path, body, sent);
+      answer = await api.call<T>(method, path, body, sent, signal);
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) ended(sent);
       throw error;
@@ -273,6 +284,19 @@ export function createAccountStore(api: Api, options: AccountOptions = {}): Acco
     set({ user: result.user });
   };
 
+  /** A call with the session that is called off, and fails, after SCHOOLS_LIMIT_MS. */
+  const limited = async <T>(method: string, path: string, body?: unknown): Promise<T> => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      controller.abort();
+    }, SCHOOLS_LIMIT_MS);
+    try {
+      return await authed<T>(method, path, body, controller.signal);
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+
   /** The page's changes to the saved schools go one after another. */
   let lastChange: Promise<unknown> = Promise.resolve();
 
@@ -290,12 +314,12 @@ export function createAccountStore(api: Api, options: AccountOptions = {}): Acco
       const path = '/v1/me/schools';
       let answer: { user: User };
       try {
-        answer = await authed('PUT', path, change);
+        answer = await limited('PUT', path, change);
       } catch (error) {
         if (!(error instanceof ApiError && error.code === 'bad_schools')) throw error;
-        answer = await authed('GET', '/v1/me');
+        answer = await limited('GET', '/v1/me');
         const schools = apply(answer.user.schools);
-        if (schools !== null) answer = await authed('PUT', path, { schools });
+        if (schools !== null) answer = await limited('PUT', path, { schools });
       }
       set({ user: answer.user });
     };
