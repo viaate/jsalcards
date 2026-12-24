@@ -434,9 +434,9 @@ class PrivateServe:
 @dataclass(frozen=True, slots=True)
 class AfterRecord:
     """A deployed district's day after a winter closing from its state's own school records
-    (``model.day_after``), or from Missouri's where its state has none of its own: the chance
-    and late start it publishes, and the record's days it is said over (``closed`` of
-    ``days``)."""
+    (``model.day_after``), or from Missouri's where its state has none of its own and the config
+    lends it (``model.day_after_lent``): the chance and late start it publishes, and the record's
+    days it is said over (``closed`` of ``days``)."""
 
     state: RecordState
     """The state whose record it is."""
@@ -449,7 +449,7 @@ class AfterRecord:
     days: int
     borrowed: bool = False
     """The district is in another state, which has no record of its own: ``state``'s is lent
-    to it (the lead's ruling of Dec 15, 2026; its base says so)."""
+    to it (``model.day_after_lent``; its base says so)."""
 
 
 RECORD_CLASSES: Final = frozenset(
@@ -609,10 +609,10 @@ class ServeModel:
     why); ``None``: it was, or there is no class anchor."""
     after_record: Mapping[int, AfterRecord] = field(default_factory=dict)
     """By deployed district index: its state's own record of the day after a winter closing
-    (``model.day_after``), or Missouri's where its state has none, which a day with no alert
-    class right after a day it had no school under a winter alert class publishes
-    (:func:`forecast_file`); with no record configured, none is here and every district keeps
-    the chain's ``none_after``."""
+    (``model.day_after``), or Missouri's where its state has none and the config lends it
+    (``model.day_after_lent``), which a day with no alert class right after a day it had no
+    school under a winter alert class publishes (:func:`forecast_file`). A district not here
+    keeps the chain's ``none_after``, and no floor under its alert days."""
     days_off_record: Mapping[int, Mapping[WeatherClass, AfterRecord]] = field(default_factory=dict)
     """By deployed district index, only where its own state's record has its switch on
     (``model.days_off``, ``serve: "on"``): that record of the first school day after days off a
@@ -671,11 +671,13 @@ def after_records(
 ) -> dict[int, AfterRecord]:
     """Each deployed district's state record of the day after a winter closing
     (``model.day_after``), its chance published as the chain's are (:func:`publish_rates`,
-    with the district's ``none_after`` late-start rate in ``q_rate``, one per district). A
-    district whose state has no record of its own takes Missouri's, the same counts, marked
-    ``borrowed`` (the lead's ruling of Dec 15, 2026: every state, by Missouri's rule, until it
-    has a record of its own); so does one whose LEAID names no state (a Bureau of Indian
-    Education LEA, ``59...``), whose state can have no record.
+    with the district's ``none_after`` late-start rate in ``q_rate``, one per district).
+
+    Only while ``model.day_after_lent`` is ``"on"`` (the lead's ruling of Dec 15, 2026; off since
+    Dec 24, 2026: docs/predict.md, "The day after a winter closing in every state"), a district
+    whose state has no record of its own takes Missouri's, the same counts, marked ``borrowed``;
+    so does one whose LEAID names no state (a Bureau of Indian Education LEA, ``59...``), whose
+    state can have no record. Off, neither has a record here.
 
     Raises:
         ServeError: a record's share as the website says it is not true of its days.
@@ -684,7 +686,8 @@ def after_records(
     levels = config.model.day_after
     if not levels:
         return found
-    lender, lent_by = levels.get(day_after.STATE), day_after.STATE.upper()
+    lent = config.model.day_after_lent == "on"
+    lender, lent_by = levels.get(day_after.STATE) if lent else None, day_after.STATE.upper()
     for index, leaid in enumerate(deployed):
         state = state_of_leaid(leaid)
         own = levels.get(state.lower()) if state is not None else None
@@ -2841,9 +2844,9 @@ def forecast_file(  # noqa: PLR0912, PLR0913, PLR0915 - the model, the classes, 
 
     ``closed_alerted``: the districts that had no school under a winter alert class on a day
     (:func:`closed_districts`, ``alerted``). A district with its state's record of the day
-    after (``model.after_record``: Missouri's, lent to every state with none of its own)
-    publishes that record on a day with no alert class right after such a day, by the record's
-    own calendar
+    after (``model.after_record``: Missouri's own, lent to every state with none of its own only
+    while ``model.day_after_lent`` is on) publishes that record on a day with no alert class
+    right after such a day, by the record's own calendar
     (:func:`snowlight.predict.day_after.closed_day`: never on a day the record counts as most
     districts' day off, and over a weekend and one day off at most), with a base of its own
     kind (``state_record``), the forecast's snow still able to raise it as on any no-alert day.
@@ -2852,7 +2855,8 @@ def forecast_file(  # noqa: PLR0912, PLR0913, PLR0915 - the model, the classes, 
     not a change in the weather. A day with an alert class of its own right after such a day
     (the same calendar) starts no lower than the district's record (own or borrowed), whatever
     the class (:func:`_after_floor`, the lead's ruling of Dec 19, 2026); a day that moves onto
-    that floor or off it since ``last`` makes no new previous chance either.
+    that floor or off it since ``last`` makes no new previous chance either. A district with no
+    such record has neither: its day after is the chain's, its alert days its classes'.
 
     ``storms_off``: each deployed district's strongest winter class over the days off just before a
     school day (:func:`snowlight.predict.days_off.strongest_before`). Read only where the model
@@ -3023,7 +3027,8 @@ def forecast_file(  # noqa: PLR0912, PLR0913, PLR0915 - the model, the classes, 
         # The day after a winter closing (the lead's ruling of Dec 19, 2026): an alert class
         # day right after a day the district had no school under a winter alert class, by
         # the record's own calendar, starts no lower than its record of the day after, own
-        # or borrowed, as an ice storm or blizzard warning day starts no lower than above.
+        # or borrowed (none where the loan is off: model.day_after_lent), as an ice storm or
+        # blizzard warning day starts no lower than above.
         after_floor = (
             _after_floor(serving, index, k, alert_level, moved_by)
             if weather is not WeatherClass.NONE and index in alerted_sets[day] and line is None
@@ -4168,7 +4173,8 @@ def _after_floor(
     2026): the district's record of the day after (``model.after_record``, its own state's or
     Missouri's lent), with the day's own late-start share, where it is over the chance the
     day's class (or its state's record of the class, ``level``) and the forecast give it
-    (whole percent); else ``None``. Missouri's alert days on its record are all over it."""
+    (whole percent); else ``None``, as where the district has no such record. Missouri's alert
+    days on its record are all over it."""
     record = model.after_record.get(index)
     if record is None:
         return None

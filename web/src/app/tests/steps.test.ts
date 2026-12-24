@@ -483,6 +483,49 @@ describe('the why in plain words', () => {
     if (view !== null) readsPlain(view);
   });
 
+  it('says the same where that day’s chance is counted over other days, as it is outside Missouri', () => {
+    // What the pass writes there right after a closing (Missouri's number lent to no other state):
+    // too few such days are on record, so the base is a place's days with no alert, `borrowed`.
+    const pool = {
+      kind: 'pooled',
+      points: 1,
+      scope: 'region',
+      alert: null,
+      borrowed: true,
+      live: false,
+      of: 'districts',
+    };
+    const raise = {
+      kind: 'snow_total',
+      points: 6,
+      low: 2,
+      high: 3,
+      overnight: false,
+      against: 'none',
+      at: null,
+    };
+    const seen = (why: object, chance = 0.01, more: Partial<StepsInput> = {}): PlainWhyView => {
+      const view = stepsView({ ...input(why as unknown as WhyDetail, chance), ...more });
+      if (view === null) throw new Error('no why');
+      readsPlain(view);
+      return view;
+    };
+    const OFF = 'School was off the day before.';
+    for (const base of [pool, { kind: 'similar_days', points: 1, borrowed: true, live: false }]) {
+      expect(seen({ base, reasons: [] }).headline).toBe(
+        `${OFF} No winter warning or advisory is out now, so the chance is low.`,
+      );
+      const lines = ['The forecast has 2 to 3 inches of snow.'];
+      expect(seen({ base, reasons: [raise] }, 0.07, { lines }).headline).toBe(
+        `${OFF} No winter warning or advisory is out now. The forecast has snow or ice, so the chance goes up.`,
+      );
+      expect(seen({ base, reasons: [], alertOut: true }).headline).toBe(OFF);
+    }
+    // Counted over days that name an alert it is no such day, and nothing of the day is claimed.
+    const named = { ...pool, points: 90, alert: 'winter_storm_warning' };
+    expect(seen({ base: named, reasons: [] }, 0.9).headline).toBeNull();
+  });
+
   it('never says no winter alert is out while one is out now, though none counts for the day', () => {
     const calm = {
       base: { kind: 'similar_days', points: 1, borrowed: false, live: false },
@@ -598,15 +641,15 @@ describe('the why in plain words', () => {
         ['its own days', day(similar), LATE, 'No winter alert before school'],
         ['a pool', day(pool), LATE, 'No winter alert before school'],
         [
-          'other days than its own',
+          'the day after a day off, counted over days with no alert',
           day({ ...similar, borrowed: true }),
-          LATE,
+          `School was off the day before. ${LATE}`,
           'No winter alert before school',
         ],
         [
-          'a pool of other days',
+          'the same, over a pool of them',
           day({ ...pool, borrowed: true }),
-          LATE,
+          `School was off the day before. ${LATE}`,
           'No winter alert before school',
         ],
         [
@@ -793,8 +836,18 @@ describe('the why in plain words', () => {
         ['its own days', day(similar), `${OUT} ${GOES}`, TITLE],
         ['a pool', day(pool), `${OUT} ${GOES}`, TITLE],
         ['a cold watch', day(similar, [], cold), `${COLD} ${GOES}`, TITLE],
-        ['other days than its own', day({ ...similar, borrowed: true }), `${OUT} ${GOES}`, TITLE],
-        ['a pool of other days', day({ ...pool, borrowed: true }), `${OUT} ${GOES}`, TITLE],
+        [
+          'the day after a day off, counted over days with no alert',
+          day({ ...similar, borrowed: true }),
+          `${OFF} ${OUT} ${GOES}`,
+          TITLE,
+        ],
+        [
+          'the same, over a pool of them',
+          day({ ...pool, borrowed: true }),
+          `${OFF} ${OUT} ${GOES}`,
+          TITLE,
+        ],
         [
           'an alert out now that does not count for the day',
           day(similar, [], { ...storm, alertOut: true }),

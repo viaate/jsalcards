@@ -37,7 +37,8 @@ they go on changing there. The table only sums up: the section named in a row ho
 | Alerts that were called off ("The alert is over") | off: whether one still counts depends on when the passes ran, as before | A new rule. Two were tried on Dec 22 and neither passed; no other is registered | the lead, by a new registered test | none set |
 | The test named LATE | off, not scored | Its own words, which are not in these docs. They are put here word for word before West Virginia's or New Mexico's file is opened, or it is closed unscored | the lead | before Jan 11, 2027, when West Virginia's file is due |
 | A higher start on a watch day ("A watch is out") | off, not built | From Jan 4, 2027: 100 district-days with a watch named, on 5 storms, 3 of them closed (none yet) | its registered test, one look | the first Monday the floors are met, Apr 1, 2027 at the latest |
-| No alert, right after a storm, in other states ("No alert, right after a storm") | off: a test, nothing scored. It also asks about the day after's 32%, which does serve | The files of West Virginia (due Jan 11) and New Mexico (due Jan 19), and 100 district-days on 5 dates for each question | its registered test, scored once | when both files are in; from Jan 26, 2027 with those that are; closed after Mar 31, 2027 |
+| No alert, right after a storm, in other states ("No alert, right after a storm") | off: a test, nothing scored | The files of West Virginia (due Jan 11) and New Mexico (due Jan 19), and 100 district-days on 5 dates for each question | its registered test, scored once | when both files are in; from Jan 26, 2027 with those that are; closed after Mar 31, 2027 |
+| Missouri's number for the day after a closing, in other states ("The day after a winter closing in every state") | off since Dec 24, 2026: 2 of 257 such days closed there. One line lends it again | A yes to `next_day`, the first question of the test in the row above, or for one state its own record | the lead | when that test is scored |
 | A storm over the days off, in Missouri ("A storm over the days off") | off: built, one line turns it on | A ruling, as no state's record has judged it. The site that knows its words has to be live first | the lead | none set; the first school day it could move is Mon Jan 11, 2027 |
 | The night-before outlook ("The night-before outlook") | closed | Nothing | the lead, Dec 24, 2026 | none |
 | The reasons' terms, the districts next door and the usual posting time ("The reasons (piece 3)") | closed | Nothing | the lead, Dec 24, 2026 | none |
@@ -215,9 +216,10 @@ they go on changing there. The table only sums up: the section named in a row ho
   from a longer break): K of 0 means the
   snapshot record did not hold the day before (missing, taken too early or for another
   directory), so only closings that name a reason counted. The first pass after a deploy should
-  show about as many closed as the day's list, R the day-after cells from Missouri's record, in
-  every state ("The day after a winter closing in Missouri", "The day after a winter closing in
-  every state"), A the Missouri alert days served from its record, L of them later days
+  show about as many closed as the day's list, R the day-after cells from Missouri's record, all in
+  Missouri unless the record is lent ("The day after a winter closing in Missouri", "The day after
+  a winter closing in every state"), A the Missouri alert days served from its record, L of them later
+  days
   ("Missouri's alert days from its own record"), and F the alert days right after a winter
   closing that start at the record of the day after ("The day after a winter closing in every
   state", the floor).
@@ -230,8 +232,10 @@ archive closure share (`config/predict.yaml` `serve.anchor: true`,
 and big pages (it read 0.28% of plain mornings, 7.4% of advisory mornings and 20.6% of warning
 mornings), so its shares (74% to 93% on an advisory day) say how the lists were picked, not how
 often districts close. The days with no alert (`none`, `none_after`) stay on the chain above,
-but for a day after a winter closing, which takes Missouri's own record in every state ("The day
-after a winter closing in Missouri", "The day after a winter closing in every state"). A Missouri district's advisory, snow warning and cold days take
+but for a Missouri day after a winter closing, which takes the state's own record ("The day after a
+winter closing in Missouri"); a ruling of Dec 15, 2026 lent it to every other state, until Dec 24
+("The day after a winter closing in every state"). A Missouri district's advisory, snow warning and
+cold days take
 Missouri's own record in place of the class's level, with no standing and no region delta
 ("Missouri's alert days from its own record").
 
@@ -2609,6 +2613,11 @@ now on") says what the scoreboard's `levels` key holds.
 5. **After going back**, one model serves everything. The line then says `the levels before Dec 22
    are served again; no longer checked`, and the key keeps its last block.
 
+**Added Dec 24, 2026: neither side holds the lent floor.** Since that day no state but Missouri takes
+Missouri's number for the day after a closing ("The day after a winter closing in every state"), nor
+the floor it put under an alert day there. Both models are built from the one setting, so `a` and
+`a_read` drop it together, before the first day this check counts (Jan 4, 2027).
+
 **Proof.** The code as committed, run by its own pass (`cli._pass_file`, nothing patched) on the
 stored inputs of four issues, two evenings and two mornings (Dec 11, 14, 15 and 17, 2026), beside
 the code before it on the same inputs:
@@ -3005,7 +3014,10 @@ chart, so the chart never pushes the why down. The words are web/src/copy-chance
   with no winter alert (and the day after a day off) says what the chance leaves out instead,
   never how often schools close: "No winter warning or advisory is out, so the chance is low.
   Floods, thunderstorms, wind and fog do not change it." ("so the chance is low" only at 5% or
-  under). The record counts a closing that names no reason on such a day as unknown, so its 1%
+  under). The day after a day off says "School was off the day before. No winter warning or advisory
+  is out now, so the chance is low.", also where its chance is counted over other days than its own
+  (`borrowed`), which said nothing until Dec 24, 2026. The record counts a closing that names no
+  reason on such a day as unknown, so its 1%
   is the floor, not a measured rate (modelfix, Dec 8, 2026). Where the forecast's snow or
   ice raised it (snow follow, above), it says so instead: "No winter warning or advisory is out.
   The forecast has snow or ice, so the chance goes up." It no longer says the chance is never
@@ -5132,7 +5144,7 @@ and the page says it.
 | It starts at 4 PM or later | A winter advisory starts at 9 PM on Tuesday. Most schools are out by then, so it does not raise this chance. |
 | The forecast's snow or ice raised the day | The same, then: The snow or ice in the forecast does raise it. |
 | The day after a day off | School was off the day before. Then the same. |
-| A Missouri day after a winter closing (its number, here or lent) | What happened and how often, as before, then the same. |
+| A Missouri day after a winter closing (and another state's, while Missouri's number is lent) | What happened and how often, as before, then the same. |
 
 - **The day and the hour are the school's.** The weekday goes at the school's midnight and
   "starts" turns to "started" at the alert's own minute, with no new file. A reader whose clock
@@ -5280,7 +5292,7 @@ the page says it. No chance moves.
 | The same, a cold watch | The same for the cold watch, with no last sentence. |
 | The day after a day off | What the line said before, then the watch. |
 | Missouri's day after a winter closing | What happened and how often, as before, then the watch: "goes up". |
-| The same number lent to another state | The same, then a storm watch: "this chance can go up"; a cold watch: no last sentence. |
+| The same number lent to another state (not since Dec 24, 2026) | The same, then a storm watch: "this chance can go up"; a cold watch: no last sentence. |
 | The district said that school is on | The watch, with no sentence about a warning: no alert moves that day. |
 
 - **"Goes up", "can go up" or nothing** is what the served chances say (`steps.ts` `riseOf`).
@@ -5294,11 +5306,11 @@ the page says it. No chance moves.
   | --- | --- | --- | --- |
   | No snow or ice in the forecast, also after a day off | 0 | 0 | goes up |
   | Snow or ice in the forecast raised it | 0 to 11, all in California | 72 at half an inch, 12,331 at 2 inches, 17,661 at 9 (0 to 17,650 for ice) | storm: can go up more; cold: nothing |
-  | Missouri's number for the day after a winter closing, lent | 0 to 46 of 17,661 | all 17,661 | storm: can go up; cold: nothing |
+  | Missouri's number for the day after a winter closing, lent (that day it still was) | 0 to 46 of 17,661 | all 17,661 | storm: can go up; cold: nothing |
   | The same, Missouri's own 566 | 0 | 0 | goes up |
 
   A cold warning day starts near 11%, so on a snowy day it often reads lower than the no-alert day;
-  after a closing it starts no lower than the lent 32%, and so no higher. The 22,110 private schools
+  after a closing it started no lower than the lent 32%, and so no higher. The 22,110 private schools
   read higher under every kind of warning, with no forecast read. An advisory is not promised: the
   line speaks of a warning.
 - **No "may".** The house's copy lint allows no word for a guess (`web/scripts/check-copy.mjs`), so
@@ -6999,8 +7011,8 @@ raises it as on any no-alert day (snow follow, from the record's share; a raise 
 same forecast's advisory chance at the class's level, the model before Missouri's record of its
 alert days, `ServeModel.class_model`, so a record day over that chance is not raised). A day after a
 closing with no alert class that day and a day after a private school's closing keep the
-`none_after` fallback. Until Dec 15 every other state kept it too; since then every state takes
-Missouri's record on the same rule ("The day after a winter closing in every state"). A day with
+`none_after` fallback, and so does every other state (a ruling of Dec 15, 2026 lent them Missouri's
+record on the same rule, until Dec 24: "The day after a winter closing in every state"). A day with
 an alert class of its own takes its class's chance: since Dec 15, for an advisory, snow warning or cold day,
 Missouri's record of that class's later days ("Missouri's alert days from its own record": an
 advisory day right after a day with no school 66%, a snow warning day 98%, a cold day 96%); an
@@ -7139,15 +7151,82 @@ chance with no words; it ignores `alert_out`, so it still says "No winter warnin
 out" on such a day until it updates. A pass started before the deploy keeps its code for up to
 320 minutes: the record serves only from its successor on.
 
-### The day after a winter closing in every state (Dec 15, 2026: served, the lead's ruling)
+### The day after a winter closing in every state (Dec 15, 2026: served, the lead's ruling; since Dec 24, 2026 in Missouri only)
 
-On Tuesday Dec 15, 2026, schools across the middle of the country closed the day after
-Monday's storm (196 districts under a winter alert class by the 13:32Z pass's day timeline, all
+**Since Dec 24, 2026 Missouri's number is not lent.** `model.day_after_lent` in
+`config/predict.yaml` is `"off"`. Outside Missouri a school day with no alert right after a winter
+closing is the chain's again (`none_after`, 1%), and a day with an alert keeps its class's level: the
+floor below reads the same lent number, so an advisory day there starts where advisory days start,
+about 25%, and a cold day at about 10%, neither at 32%. Missouri's own days are what they were. What
+the rest of this section says of the loan holds while the line is `"on"`.
+
+*Why.* The loan was a ruling made on the day of a storm, never a tested result, and this winter's days
+went the other way. These are the school days up to Dec 23, 2026, outside Missouri, with no alert of
+their own, right after a day the district had no school under a winter alert:
+
+| The day | District-days, by state | No school |
+|---|---|---|
+| Nov 16 | New York 16 | 0 |
+| Dec 4 | Colorado 4 | 0 |
+| Dec 14 | North Carolina 1, Tennessee 1 | 0 |
+| Dec 15 | Arkansas 23, Illinois 9 | 0 |
+| Dec 16 | Michigan 130, Indiana 32, Illinois 6, Ohio 6 | 0 |
+| Dec 17 | Kentucky 27, West Virginia 2 | 2, both in Kentucky |
+| All | 257 in 11 states | 2 (0.8%) |
+
+Said at 32%, these days score a Brier of 0.105; at 1%, which the files of those days still said, 0.008.
+Without Michigan, which is half of them, it is 2 of 127. Missouri's own days after a closing went much
+as its record says: 37 of 146 had no school on Dec 15 (25%), where 32% scores 0.194 and 1% scores
+0.248. So Missouri keeps it.
+
+*The weak point.* Before Jan 4, 2027 the public files do not say which lists were read each morning,
+so a second closing in a row could have been missed and counted as school held. The reader was healthy
+at the time (0.93 to 0.95, by the lead's count), and leaving Michigan out changes nothing. And this is
+**a ruling on days already seen, not a test passed**: the days that made the case cannot also prove it.
+
+*What the page says.* The panel of such a day says "School was off the day before. No winter warning
+or advisory is out now, so the chance is low.", or that the forecast's snow raises it. Too few such
+days are on record, so the chance is mostly counted over a wider place's days with no alert
+(`borrowed`: 203 of the 257 above in the evening's file, 233 in the morning's), where the panel used to
+show the chance with no headline. It now says there what it says on a district's own days (`steps.ts`,
+`other`). The page How Snowlight guesses says the number is used only in Missouri and that other states
+start low. It holds both sets of words and takes the one the line says when the site is built
+(`web/tools/day-after-switch.ts`). A file made while the loan was on, with its `borrowed` record or its
+floor, is read as before.
+
+*What brings a number back.* A pass of the question `next_day` in the test on other states' files ("No
+alert, right after a storm", `state-test`), and then a ruling, or a state's own record, counted and
+checked as Missouri's was, for that state alone. **To lend Missouri's again is one line:**
+`day_after_lent: "on"`. The next predict run serves it, and the page follows at the next build of the
+site.
+
+*Proof.* A made-up storm closed 4,196 districts of twelve states and the Bureau of Indian Education on
+one Monday, 3,619 of them under an alert (324 in Missouri), and the real model said the two days after
+it, on six files: with no alert, with an advisory everywhere and with every class mixed, with no
+forecast and with 3 inches of snow.
+
+- With the line `"on"`, each file is byte for byte the one the code before made. The same holds for 108
+  files on the tests' small world, over every class and six amounts of snow.
+- With it `"off"`, 14,974 of the 218,724 district-days move. Every one is outside Missouri, on the day
+  right after a closing under an alert. No Missouri day, no other day, no private school and no other
+  field of the file moves.
+- With no alert and no snow, 32% is 1% on all 3,295 such days. With 3 inches in the forecast it is 5%
+  to 24% (32% to 50% before), so the snow still raises it. An advisory day goes from 32% to its own
+  chance, 25% in the middle (12% to 31%), and a cold day to 10% (5% to 12%). A storm warning's day was
+  over 32% already and does not move, but for one lake effect snow day (27%).
+
+*Tests.* Both settings are held: `test_serve.py` (the record, its calendar, the words that say a chance
+moved), `test_alert_record.py` (the floor), `test_private.py` (private schools never take it) and
+`test_why_steps.py` (the page's words are what the model does), and in the site
+`day-after-switch.test.ts`, `copy-chance.test.ts` and `steps.test.ts`.
+
+**The ruling of Dec 15.** On Tuesday Dec 15, 2026, schools across the middle of the country closed the
+day after Monday's storm (196 districts under a winter alert class by the 13:32Z pass's day timeline, all
 outside Missouri), and every pass outside Missouri said 1% for the next school day of each
 district that closed under a winter alert: only Missouri's day after took a record. The lead's
 ruling of that day: every state gets the day-after chance on Missouri's rule. Missouri keeps its
 own record; every other state takes Missouri's record, the same counts (1,586 of 4,882, served
-as 32%), until it has a record of its own.
+as 32%), until it has a record of its own. (Off since Dec 24, above.)
 
 **The rule** (`serve.after_records`). A district whose state has no `model.day_after` record of
 its own, and one whose LEAID names no state (a Bureau of Indian Education LEA, `59...`), takes
@@ -7198,7 +7277,7 @@ an alert day). Its panel's headline says "School was closed or remote for winter
 day before. A winter advisory is out. The chance starts no lower than with no alert. In Missouri,
 more than 3 in 10 districts have no school the next day. We use Missouri's number here.", its
 start row is titled by the alert and adds "With a winter advisory, this day starts no lower."
-after the record's own sentences. The How page says every state uses the number,
+after the record's own sentences. The How page then says every state uses the number,
 that in Missouri it starts lower than an advisory day, that a next day with no alert starts at
 it, and that a next day with an alert starts no lower. The deployed first script
 is unchanged in size but for the chunk names it holds, whose hashes move its gzip a few bytes
@@ -7225,8 +7304,8 @@ arm 0 Missouri cells and 0 private-school cells move.
 **Limits.** Missouri's record is Missouri's: how often a district stays closed the next day turns
 on refreezing roads and on how each state's districts decide, which no other state's record
 shows yet, and the live board's 6 alert-then-calm days outside Missouri earlier this winter all
-stayed open. A state's own record, counted and checked held out as Missouri's was, replaces the
-lent one.
+stayed open. (By Dec 23 it was 255 of 257, and the loan was turned off: the head of this section.) A
+state's own record, counted and checked held out as Missouri's was, replaces the lent one.
 
 **Old web clients.** A client from before this reads a `borrowed` state record as no base, so its
 panel shows the chance with no words until it updates (it never says a Kansas district's number
@@ -7675,6 +7754,13 @@ its own. West Virginia alone was refused, the two together were scored in 6 seco
 was refused. No closing of either state was read. `tests/predict/test_after_storm.py` holds the rest on
 made-up states: one question that passes, one that fails, one with too few rows, one with rows an
 alert left, each limit alone, a changed rule file, a broken file, and the second count by other code.
+
+**Added Dec 24, 2026: other states no longer take the 32%** ("The day after a winter closing in every
+state"). The rule, its limits, its numbers and its frozen file stand as they are, and `next_day` is
+still asked as written: 34% against 1%. Only what an answer changes is different. A pass no longer
+keeps a number that serves, it lets one come back, by the lead's ruling, which then says whether that
+is the test's 34% or the 32% of the record the line `day_after_lent` lends. A fail, or no answer,
+leaves other states at 1%.
 
 ### A storm over the days off (Dec 24, 2026: the pass keeps them; a Missouri chance from them is built, switched off)
 
@@ -9243,9 +9329,9 @@ and archive figures in view (the disclosure, below).
 
 - **No-alert days** (`none`, `none_after`) come from the pooled chain: the floor of 1%, delay 0.
   No forecast term and no term for the districts next door acts on them. (Since Dec 14, 2026 a
-  Missouri day after a winter closing takes Missouri's record instead, and since Dec 15 every
-  state's does: "The day after a winter closing in Missouri", "The day after a winter closing in
-  every state".)
+  Missouri day after a winter closing takes Missouri's record instead, and by a ruling of Dec 15 every
+  state's did until Dec 24: "The day after a winter closing in Missouri", "The day after a winter
+  closing in every state".)
 - **Advisory and warning days** start from the class level (then priors 10% and 45%, 0 live rows;
   25% and 57% since Dec 22, 2026),
   moved by the forecast adjustment with the snow amount term from 9 PM local the evening

@@ -6,7 +6,7 @@ real list or a real storm.
 
 import json
 from datetime import UTC, date, datetime
-from typing import Any, Final
+from typing import Any, Final, Literal
 
 import numpy as np
 import shapely
@@ -39,6 +39,15 @@ def alert_levels_off(config: PredictConfig) -> PredictConfig:
     (test_alert_record.py), the trial on its days (test_trial_pass.py) and the story and split
     story (test_drill.py)."""
     return config.model_copy(update={"model": config.model.model_copy(update={"alert_levels": {}})})
+
+
+def day_after_lent(config: PredictConfig, to: Literal["off", "on"]) -> PredictConfig:
+    """``config`` with Missouri's record of the day after lent to the states with none of their own
+    (``"on"``: the ruling of Dec 15, 2026) or not (``"off"``: since Dec 24, 2026). The tests of
+    either say which they mean, so turning the committed line breaks none of them."""
+    return config.model_copy(
+        update={"model": config.model.model_copy(update={"day_after_lent": to})}
+    )
 
 
 def before_dec_22(config: PredictConfig) -> PredictConfig:

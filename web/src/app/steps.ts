@@ -1141,6 +1141,14 @@ function ordinaryView(input: StepsInput): PlainWhyView | null {
         );
   const calm = (): string | null =>
     late ?? watched(snowy) ?? (out ? headline.calmOut(snowy) : headline.calm(p, snowy));
+  // The day after a day off, with no alert of its own.
+  const afterOff = (): string | null =>
+    late !== null
+      ? `${headline.afterOut()} ${late}`
+      : joined(out ? headline.afterOut(snowy) : headline.after(p, snowy), watched(false));
+  // A chance counted over other days than the day's own that name no alert is such a day: the
+  // pipeline borrows days with no alert for no other (why.py, sayable).
+  const other = (): string | null => (named === null ? afterOff() : (late ?? watched(snowy)));
   // A pool's or a state's record is not the district's own days: they did not make the chance.
   // A first day back after a storm on days off names that storm, so its ending never says that the
   // chance has nothing to do with storm warning days.
@@ -1161,15 +1169,12 @@ function ordinaryView(input: StepsInput): PlainWhyView | null {
       break;
     case 'day_after':
       text = `${row.ordOwn(d)} ${row.ordAfter} ${row.ordShare(p, true)}`;
-      reason =
-        late !== null
-          ? `${headline.afterOut()} ${late}`
-          : joined(out ? headline.afterOut(snowy) : headline.after(p, snowy), watched(false));
+      reason = afterOff();
       break;
     case 'similar_days': {
       text = `${row.ordOwn(d)} ${row.ordShare(p, true)}`;
       reason = base.borrowed
-        ? (late ?? watched(snowy))
+        ? other()
         : weather === null
           ? calm()
           : headline.alertDays(weather, p, was);
@@ -1178,7 +1183,7 @@ function ordinaryView(input: StepsInput): PlainWhyView | null {
     case 'pooled': {
       text = `${row.ordFrom(plain.ordinaryWhoOf(base.scope, d, school))} ${row.ordShare(p, false)}`;
       reason = base.borrowed
-        ? (late ?? watched(snowy))
+        ? other()
         : named === null
           ? calm()
           : headline.alertDays(named, p, was);

@@ -152,9 +152,13 @@ class ModelSettings(_Settings):
     day_after: dict[str, DayAfterRecord] = Field(default_factory=dict)
     """By state (``mo``): the record a district of that state takes on a day with no alert
     class right after a day it had no school under a winter alert class (the lead's ruling of
-    2026-12-14; :mod:`snowlight.predict.day_after`). A district of a state with no record of its
-    own takes Missouri's on such a day (the lead's ruling of 2026-12-15). Every other day after
-    keeps the ``none_after`` fallback."""
+    2026-12-14; :mod:`snowlight.predict.day_after`). Every other day after keeps the
+    ``none_after`` fallback, and so does every other state while ``day_after_lent`` is off."""
+
+    day_after_lent: Literal["off", "on"]
+    """Whether a district of a state with no record in ``day_after`` takes Missouri's on such a day
+    (``"on"``: the lead's ruling of 2026-12-15) or none, its chain's ``none_after`` standing
+    (``"off"``, since 2026-12-24). No default: a file that does not say it is refused."""
 
     alert_levels: dict[str, AlertLevels] = Field(default_factory=dict)
     """By state (``mo``): the record a district of that state takes on a day of a served alert

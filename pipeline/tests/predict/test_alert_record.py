@@ -31,6 +31,11 @@ from snowlight.predict.why import base_for
 from snowlight.schemas.predictions import ClassBase, Forecast, PredictionsFile, StateRecordBase
 
 ON = PredictConfig.load()
+LENT = world.day_after_lent(ON, "on")
+"""The committed config with Missouri's record of the day after lent to every other state, so its
+floor under their alert days too."""
+UNLENT = world.day_after_lent(ON, "off")
+"""... and lent to none."""
 OFF = world.CONFIG
 MISSOURI = (1, 2, 3)
 ADVISORY = SITUATION_POSITION["advisory"]
@@ -471,8 +476,9 @@ def test_an_alert_day_right_after_a_winter_closing_starts_no_lower_than_the_day_
     # The lead's ruling of Dec 19, 2026: a school day right after a winter closing (by the
     # record's own calendar, day_after.closed_day) never starts below the district's record of
     # the day after, own or borrowed, whatever alert class it has. Kansas (0) and Utah (4) borrow
-    # Missouri's (32%); their advisory and cold days start at 10%, their warnings at 45%.
-    on = anchored(ON)
+    # Missouri's (32%) while it is lent; their advisory days start at 25%, their cold days at 10%,
+    # their warnings at 57%.
+    on = anchored(LENT)
     record = ON.model.day_after["mo"]
     points = round(record.level * 100)
     assert points == 32
@@ -542,11 +548,15 @@ def test_an_alert_day_right_after_a_winter_closing_starts_no_lower_than_the_day_
         base_for(Situation(WeatherClass.NONE), 0.32, False, "state", after="MO", after_floor=True)
 
 
-def test_an_alert_day_not_right_after_a_winter_closing_keeps_its_class_chance() -> None:
+@pytest.mark.parametrize("lending", [True, False], ids=["lent", "not lent"])
+def test_an_alert_day_not_right_after_a_winter_closing_keeps_its_class_chance(
+    lending: bool,
+) -> None:
     # Open the school day before, or closed with no winter alert class then: an advisory or
-    # cold day in a borrowing state keeps its class's chance (25% or 10%), never the record; right
-    # after a winter closing, the same day starts at the record (32%).
-    on = anchored(ON)
+    # cold day in a state with no record of its own keeps its class's chance (25% or 10%), never
+    # the record; right after a winter closing, the same day starts at the record (32%) while it is
+    # lent, and at its class's chance as on any such day where it is not.
+    on = anchored(LENT if lending else UNLENT)
     for weather, level in ((WeatherClass.ADVISORY, 0.25), (WeatherClass.COLD, 0.1)):
         classes = _classes(weather, weather)
         for closed, alerted in (
@@ -562,7 +572,7 @@ def test_an_alert_day_not_right_after_a_winter_closing_keeps_its_class_chance() 
             for i in (0, 4):
                 for d, item in enumerate(made.districts[i].days):
                     assert isinstance(item, Forecast)
-                    if d == 0 and i in alerted:
+                    if lending and d == 0 and i in alerted:
                         assert isinstance(item.why.base, StateRecordBase)
                         assert item.p_no_school == 0.32
                     else:
@@ -578,12 +588,16 @@ def test_missouri_s_alert_days_after_a_winter_closing_are_unchanged_by_the_day_a
     # ice storm and blizzard warnings no lower than 66% (6 inches take an ice storm warning's class
     # chance over that, so its base is the class's own): all over its record of the day after
     # (32%), so the floor moves no Missouri day, whatever the class and the forecast's snow, while
-    # Kansas and Utah, closed the same day, take it on their advisory and cold days.
+    # Kansas and Utah, closed the same day, take it on their advisory and cold days where the record
+    # is lent, and move on none where it is not.
     def closed(day: date) -> frozenset[int]:
         before = SNOW_DAYS[0] - timedelta(days=1)
         return frozenset({0, *MISSOURI, 4}) if day == before else frozenset()
 
-    for model in (anchored(ON), adjusting(ON)):
+    for model, lending in (
+        (anchored(LENT), True), (adjusting(LENT), True),
+        (anchored(UNLENT), False), (adjusting(UNLENT), False),
+    ):  # fmt: skip
         for weather in (
             WeatherClass.ADVISORY, WeatherClass.SNOW_WARNING, WeatherClass.COLD,
             WeatherClass.ICE, WeatherClass.BLIZZARD,
@@ -615,7 +629,9 @@ def test_missouri_s_alert_days_after_a_winter_closing_are_unchanged_by_the_day_a
                         assert isinstance(item.why.base, StateRecordBase)
                         assert item.why.base.floor != "day_after"
                         assert item.p_no_school >= 0.32
-                if snow == 0.0 and weather in (WeatherClass.ADVISORY, WeatherClass.COLD):
+                if not lending:
+                    assert made == plain
+                elif snow == 0.0 and weather in (WeatherClass.ADVISORY, WeatherClass.COLD):
                     for i in (0, 4):
                         lent = made.districts[i].days[0]
                         assert isinstance(lent, Forecast)
@@ -627,8 +643,10 @@ def test_an_advisory_day_after_a_winter_closing_keeps_a_forecast_over_the_floor(
     # The floor compares the chance the class and the forecast give the day: a forecast that
     # raises Kansas's advisory day over 32% keeps its lines; one under it starts at the record,
     # its lines gone, as an ice storm day at Missouri's advisory floor. A day onto the floor
-    # from its class's level, or off it, makes no new previous chance.
-    on = adjusting(ON)
+    # from its class's level, or off it, makes no new previous chance. Where the record is not lent
+    # there is no floor: each file is as with no closing told, and the first one made after a file
+    # that held the floor shows the class's chance with no "Down from".
+    on, alone = adjusting(LENT), adjusting(UNLENT)
 
     def closed(day: date) -> frozenset[int]:
         return frozenset({0}) if day == SNOW_DAYS[0] - timedelta(days=1) else frozenset()
@@ -645,9 +663,10 @@ def test_an_advisory_day_after_a_winter_closing_keeps_a_forecast_over_the_floor(
             last: PredictionsFile | None = None,
             at: datetime = SNOW_AT,
             forecasts: Forecasts = forecasts,
+            of: ServeModel = on,
         ) -> PredictionsFile:
             return forecast_file(
-                on, classes, SNOW_DAYS, at, closed_on=closed, last=last, closed_alerted=alerted,
+                of, classes, SNOW_DAYS, at, closed_on=closed, last=last, closed_alerted=alerted,
                 forecasts=forecasts, adjust=True,
             )  # fmt: skip
 
@@ -666,8 +685,13 @@ def test_an_advisory_day_after_a_winter_closing_keeps_a_forecast_over_the_floor(
             assert item == before
         later = make(closed, plain, SNOW_AT + timedelta(minutes=30))
         back = make(None, later, SNOW_AT + timedelta(minutes=60))
-        for file in (later, back):
+        assert make(closed, of=alone) == plain
+        off = make(closed, made, SNOW_AT + timedelta(minutes=30), of=alone)
+        for file in (later, back, off):
             moved = file.districts[0].days[0]
             assert isinstance(moved, Forecast)
             assert moved.previous is None
+        shown = off.districts[0].days[0]
+        assert isinstance(shown, Forecast)
+        assert (shown.p_no_school, shown.why) == (before.p_no_school, before.why)
     assert seen == {True, False}

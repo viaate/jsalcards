@@ -27,9 +27,10 @@ learns the share on all school years but one and scores it on that one, for each
 score and log loss, the chance clipped to [0.001, 0.999] for the log), against the 1% floor the
 pass served before. One pooled level: splitting it by D's class did worse held out.
 
-Every other state's district takes the same level on the same days until its state has a
-record of its own (the lead's ruling of 2026-12-15; ``serve.after_records``, its base
-``borrowed``).
+Every other state's district keeps the chain's day after (``none_after``). While the config's
+``model.day_after_lent`` is ``"on"`` it takes the same level on the same days, until its state has a
+record of its own (the lead's ruling of 2026-12-15, off since 2026-12-24;
+``serve.after_records``, its base ``borrowed``).
 
 Codes, dates and counts only: no district name. Its lines hold counts by school year only.
 """

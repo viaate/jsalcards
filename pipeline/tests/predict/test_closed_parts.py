@@ -31,6 +31,7 @@ ROWS: Final = {
     "The test named LATE": "off",
     "A higher start on a watch day": "off",
     "No alert, right after a storm, in other states": "off",
+    "Missouri's number for the day after a closing, in other states": "off",
     "A storm over the days off, in Missouri": "off",
     "The night-before outlook": "closed",
     "The reasons' terms, the districts next door and the usual posting time": "closed",

@@ -26,6 +26,7 @@ import { pageComments } from './tools/page-comments.ts';
 import { waitlist, waitlistPost, waitlistSettings } from './tools/waitlist.ts';
 import { legalPages } from './tools/legal-pages.ts';
 import { flightsSwitch } from './tools/flights-switch.ts';
+import { dayAfterLent } from './tools/day-after-switch.ts';
 import { daysOffServed } from './tools/days-off-switch.ts';
 import { schoolPages } from './tools/school-pages.ts';
 
@@ -80,6 +81,9 @@ export default defineConfig(({ mode }) => {
           // Whether the forecast uses a storm over the days off, for the page How Snowlight guesses
           // (tools/days-off-switch.ts; src/copy-how.ts).
           __DAYS_OFF__: JSON.stringify(daysOffServed()),
+          // Whether it lends Missouri's number for the day after a closing to every state, for the
+          // same page (tools/day-after-switch.ts; src/copy-how.ts).
+          __DAY_AFTER_LENT__: JSON.stringify(dayAfterLent()),
         },
     // One static page and no client-side routes: unknown paths 404, as on GitHub Pages.
     appType: 'mpa',

@@ -27,7 +27,7 @@ import { postCopy } from './copy-post';
 import { laterCopy, laterFormat } from './copy-later';
 import { legalCopy } from './copy-legal';
 import { mapLocale } from './map/basemap/locale';
-import { daysOffCopy, howCopy } from './copy-how';
+import { daysOffCopy, howCopy, nextDayCopy } from './copy-how';
 import { legalLinksCopy } from './copy-legal-links';
 import { waitlistCopy } from './copy-waitlist';
 import { oldNames } from './admin/tests/names';
@@ -4631,6 +4631,7 @@ ${aliases}
         copyLeaves(legalLinksCopy).length +
         copyLeaves(howCopy).length +
         copyLeaves(daysOffCopy).length +
+        copyLeaves(nextDayCopy).length +
         copyLeaves(modesCopy).length +
         copyLeaves(flightsCopy).length +
         copyLeaves(tripsCopy).length +

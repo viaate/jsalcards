@@ -8,7 +8,7 @@ import { bannedIn, measure, unnamedDenials, unscopedOrders } from '../app/tests/
 import { chanceCopy, chanceFormat, trialSaid } from '../copy-chance';
 import type { OutlookInput, ReasonInput, StepClass } from '../copy-chance';
 import { PREDICT_CONFIG } from '../../tools/days-off-switch';
-import { daysOffCopy, howCopy } from '../copy-how';
+import { daysOffCopy, howCopy, nextDayCopy } from '../copy-how';
 
 // The house style lives in scripts/check-copy.mjs, a plain Node module (see src/copy.test.ts).
 const checkCopy = path.resolve(
@@ -1285,8 +1285,41 @@ describe('the page How Snowlight guesses', () => {
     const page = paragraphs.join(' ');
     expect(page).not.toContain('can start higher than an advisory day');
     expect(page).toContain(
-      'We use that number in every state. We use it when school was off under a winter alert. If the next day has no alert, it starts at that number. If it has an alert, it starts no lower.',
+      'We use it when school was off under a winter alert. If the next day has no alert, it starts at that number. If it has an alert, it starts no lower.',
     );
+  });
+
+  it('says where Missouri’s number for the next day is used, as the forecast’s switch is', async () => {
+    // The tests read the page with the number used in Missouri only; a build says where the switch is.
+    const page = paragraphs.join(' ');
+    expect(page).toContain(
+      `It starts lower than a day with a winter advisory there. ${nextDayCopy.own}`,
+    );
+    expect(nextDayCopy.own).toContain('We use that number only in Missouri.');
+    expect(nextDayCopy.own).toContain(
+      'In other states, the next day with no alert starts low, like other days with no alert.',
+    );
+    expect(page).not.toContain('in every state');
+    vi.stubGlobal('__DAY_AFTER_LENT__', true);
+    vi.resetModules();
+    const { howCopy: told } = await import('../copy-how');
+    vi.unstubAllGlobals();
+    // Lent, one paragraph differs, and it is the page as it was before the switch.
+    expect(JSON.stringify(told)).toBe(
+      JSON.stringify(howCopy).replace(nextDayCopy.own, nextDayCopy.lent),
+    );
+    const lent = told.sections
+      .flatMap((section) => section.blocks)
+      .flatMap((block) => ('p' in block ? [block.p] : []))
+      .filter((text) => text.includes(nextDayCopy.lent));
+    expect(lent).toEqual([
+      'The next day after school was off for a storm is different. Missouri sent us its list of school days lost to weather in five past school years. From that list, we know how often schools stayed closed the next day. It starts lower than a day with a winter advisory there. We use that number in every state. We use it when school was off under a winter alert. If the next day has no alert, it starts at that number. If it has an alert, it starts no lower.',
+    ]);
+    for (const text of lent) {
+      const { grade, longest } = measure(text, []);
+      expect([grade === null || grade <= 8.5, longest <= 20]).toEqual([true, true]);
+      expect(problems(text, 'src/copy-how.ts')).toEqual([]);
+    }
   });
 });
 
