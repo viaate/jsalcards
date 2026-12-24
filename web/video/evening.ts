@@ -80,6 +80,9 @@ const writeJson = (file: string, value: unknown): void => {
 };
 const readJson = (file: string): unknown => JSON.parse(readFileSync(file, 'utf8')) as unknown;
 
+const messageOf = (error: unknown): string =>
+  error instanceof Error ? error.message : String(error);
+
 /** The part of a post a person may have written into the plan: which try it is (docs/reels.md). */
 interface Try {
   readonly again?: number;
@@ -170,10 +173,18 @@ export async function evening(asked: Asked, tools: Tools): Promise<boolean> {
   const voiced = reels.filter(({ area }) => existsSync(scriptOf(area)));
   let mend = 0;
   for (const { area } of voiced) {
-    const { wrong, look, script } = await tools.check(scriptOf(area));
-    const all = [...wrong];
-    if (script.day !== day || placeOf(script.place).slug !== area) {
-      all.push(`it is the script of ${script.place} on ${script.day}`);
+    const all: string[] = [];
+    let look: readonly string[] = [];
+    try {
+      const held = await tools.check(scriptOf(area));
+      ({ look } = held);
+      all.push(...held.wrong);
+      const { day: of, place } = held.script;
+      if (of !== day || placeOf(place).slug !== area) {
+        all.push(`it is the script of ${place} on ${of}`);
+      }
+    } catch (error) {
+      all.push(messageOf(error));
     }
     for (const line of all) say(`WRONG    ${area}: ${line}`);
     for (const line of look) say(`Look at  ${area}: ${line}`);
@@ -205,7 +216,7 @@ export async function evening(asked: Asked, tools: Tools): Promise<boolean> {
         );
       }
     } catch (error) {
-      leave(`NO INSTAGRAM for ${area}: ${error instanceof Error ? error.message : 'no voice'}`);
+      leave(`NO INSTAGRAM for ${area}: ${messageOf(error)}`);
     }
   }
 

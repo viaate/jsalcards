@@ -226,6 +226,10 @@ describe('the evening', () => {
     expect(await run(tools)).toBe(false);
     expect(asked.some((line) => /^(speak|make)/.test(line))).toBe(false);
     expect(said).toContain('WRONG    missouri: it is the script of missouri on 2027-02-01');
+    // One that is no script at all is named with its area too.
+    const broken = toolsOf({ check: () => Promise.reject(new Error('it does not read')) });
+    expect(await run(broken.tools)).toBe(false);
+    expect(broken.said).toContain('WRONG    michigan: it does not read');
   });
 
   it('puts no file into the plan that is wrong, or counts another number than its caption', async () => {
