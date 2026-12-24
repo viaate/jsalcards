@@ -11,6 +11,8 @@ import type { Frame, Play, Point, Seat, Set as Stand } from './play.ts';
 const W = 1080;
 const H = 1920;
 const ALL = 85;
+/** Into how many lights an egg goes. */
+const SPARKS = 6;
 const RING = 12;
 /** Fox Chase Farm, on the world. */
 const FARM: Point = [
@@ -371,10 +373,22 @@ export function chickens(set: Stand): Play {
     .sort((a, b) => a.rank - b.rank)
     .map(({ at }, i, all) => ({ at, i, when: eggs - 0.2 + (i / all.length) * 1.15 }));
   /** The schools the eggs become: far apart, over the whole country. */
-  const homes = laid.map(({ i }) => {
+  const homes = Array.from({ length: laid.length * SPARKS }, (_, i) => {
     const n = Math.floor(chance(i, 95) * (set.schools.length / 2));
     return [set.schools[n * 2] ?? 0, set.schools[n * 2 + 1] ?? 0] as const;
   });
+  /** About where each school stands once the whole country is in the picture. */
+  const edges = [0, 1].map((k) => {
+    const all = homes.map((home) => home[k as 0 | 1]);
+    return [Math.min(...all), Math.max(...all)] as const;
+  });
+  const places = homes.map((home) =>
+    home.map((v, k) => {
+      const [low, high] = edges[k] ?? [0, 1];
+      const part = (v - low) / Math.max(1e-9, high - low);
+      return k === 0 ? mix(70, W - 70, part) : mix(960, 1530, part);
+    }),
+  );
 
   // ---- The canvases the light is drawn on.
   const canvas = (w: number, h: number): OffscreenCanvasRenderingContext2D => {
@@ -583,13 +597,8 @@ export function chickens(set: Stand): Play {
   };
 
   /** The tube takes one breath, then it is on. */
-  const lampOn = (t: number): number => {
-    const a = t - light;
-    if (a < 0) return 0;
-    if (a < 0.05) return 0.75;
-    if (a < 0.11) return 0.22;
-    return mix(0.8, 1, smooth((a - 0.11) / 0.2));
-  };
+  /** The lamp comes on once and stays: fast, and never a flicker. */
+  const lampOn = (t: number): number => smooth((t - light) / 0.17);
 
   /** A lit surface standing up at the door's place: right and up, in meters, to the picture. */
   const doorway =
@@ -1114,24 +1123,35 @@ export function chickens(set: Stand): Play {
         const [x, y] = ground(at);
         const [px, py] = room.cast(x, y, 2.1 * scale);
         const go = clamp((t - leave - 0.1 - chance(i, 96) * 0.3) / 1.6);
-        const [hx, hy] = ground(homes[i] ?? heart);
-        const [sx, sy] = room.cast(hx, hy, 0);
-        const far = glide(go);
-        // Until the country is in the picture, its school is far outside of it.
-        const near = (v: number, wide: number): number => Math.max(-300, Math.min(wide + 300, v));
+        // Every egg goes up and out as a few lights, each to a school of its own.
+        const goal = (n: number): [number, number] => {
+          const [hx, hy] = ground(homes[n] ?? heart);
+          const [sx, sy] = room.cast(hx, hy, 0);
+          const [ax = 0, ay = 0] = places[n] ?? [];
+          // Until the country is in the picture, only about the place where its school will be.
+          const sure = smooth((go - 0.6) / 0.35);
+          const held = (v: number, about: number): number =>
+            about + Math.max(-400, Math.min(400, v - about)) * sure;
+          return [held(sx, ax), held(sy, ay)];
+        };
         const r = Math.max(2.1 * scale * 3 * pop, mix(0, 9, smooth(go * 4)));
         return [
           {
             y,
             draw: (): void => {
-              egg(
-                ink,
-                mix(near(px, W), near(sx, W), far),
-                mix(near(py, H), near(sy, H), far),
-                mix(r, 3.5, smooth((go - 0.3) / 0.7)),
-                1 - smooth((go - 0.88) / 0.12),
-                1 - smooth(go * 2),
-              );
+              for (let k = SPARKS - 1; k >= 0; k -= 1) {
+                if (k > 0 && go <= 0) continue;
+                const [sx, sy] = goal(i * SPARKS + k);
+                const far = glide(clamp(go * (1 + 0.12 * chance(i * SPARKS + k, 97))));
+                egg(
+                  ink,
+                  mix(px, sx, far),
+                  mix(py, sy, far),
+                  mix(k === 0 ? r : Math.min(r, 7), 3.5, smooth((go - 0.2) / 0.7)),
+                  (1 - smooth((go - 0.88) / 0.12)) * (k === 0 ? 1 : smooth(go * 5)),
+                  k === 0 ? 1 - smooth(go * 2) : 0,
+                );
+              }
             },
           },
         ];

@@ -721,8 +721,10 @@ export const look: Look<WhyJob> = async (job, { g, words }) => {
     const flat = ([x, y]: Point, up = 0): [number, number, number] =>
       see(x - at.on[0], y - at.on[1], up);
 
-    const near = smooth((at.zoom - 11) / 3.5);
     const [hx, hy] = flat(heart);
+    // Far from the school there is nothing of its night left.
+    const gone = smooth((Math.hypot(hx - W / 2, hy - H * 0.65) - 1300) / 2600);
+    const near = smooth((at.zoom - 11) / 3.5) * (1 - gone);
 
     // Night falls off with the distance from the school: its streets are lit, the rest is dark.
     // The site's lines are faint for a map this dark: twice as bright, they read on a phone.
@@ -738,7 +740,8 @@ export const look: Look<WhyJob> = async (job, { g, words }) => {
       g.save();
       g.globalCompositeOperation = 'multiply';
       g.translate(hx, hy);
-      g.scale(1, mix(1, 0.62, at.pitch / 60));
+      const press = mix(1, 0.62, at.pitch / 60);
+      g.scale(1, press);
       const pool = g.createRadialGradient(0, 0, 0, 0, 0, 1150);
       const dark = Math.round(mix(255, 84, near));
       pool.addColorStop(0, '#fff');
@@ -748,7 +751,7 @@ export const look: Look<WhyJob> = async (job, { g, words }) => {
       );
       pool.addColorStop(1, `rgb(${String(dark)} ${String(dark + 3)} ${String(dark + 6)})`);
       g.fillStyle = pool;
-      g.fillRect(-W * 2, -H * 2, W * 4, H * 4);
+      g.fillRect(-hx, -hy / press, W, H / press);
       g.restore();
     }
 
@@ -1097,10 +1100,11 @@ export const look: Look<WhyJob> = async (job, { g, words }) => {
     const large = smooth((t - siteAt) / 0.3);
     site.style.display = t < first ? 'none' : 'block';
     // The name comes in under her last words, and the address makes room for it.
-    const named = smooth((t - brandAt) / 0.35);
+    // The address makes room first, then the name comes in its place.
+    const named = smooth((t - brandAt + 0.28) / 0.32);
     site.style.transform = `translateY(${(55 * named).toFixed(2)}px) scale(${mix(mix(0.46, 1, large), 0.66, named).toFixed(4)})`;
     for (const [element, from, rise] of [
-      [brand, brandAt + 0.06, 14],
+      [brand, brandAt + 0.05, 14],
       [about, brandAt + 0.24, 8],
     ] as const) {
       const here = 1 - (1 - clamp((t - from) / 0.35)) ** 3;
