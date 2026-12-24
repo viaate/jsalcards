@@ -958,6 +958,20 @@ def test_watch_window_in_both_seasons() -> None:
 def test_slots_parse_and_a_metro_lists_its_states() -> None:
     assert storm.parse_slot("storm-2026-12-02-m-m5-18.26") == ("2026-12-02", "m", "m", ("18", "26"))
     assert storm.parse_slot("storm-2026-12-02-x-m5-18") is None
+    # The second report of a place whose status got worse: its slot with the new status.
+    worse = storm.worse_slot("storm-2026-12-02-m-m5-18.26", 0)
+    assert worse == "storm-2026-12-02-m-m5-18.26-closed"
+    assert storm.parse_slot(worse) == ("2026-12-02", "m", "m", ("18", "26"))
+    assert storm.worse_slot("storm-2026-12-02-e-s18-18", 2) == "storm-2026-12-02-e-s18-18-remote"
+    for other in ("storm-2026-12-02-m-m5-18-delayed", f"{worse}-closed", "storm-2026-12-02-m-m5"):
+        assert storm.parse_slot(other) is None
+        assert storm.place_of(other) is None
+    # One place, whatever its status and whether its state was told statewide or not.
+    assert storm.place_of(worse) == storm.place_of("storm-2026-12-02-m-m5-18.26")
+    state = storm.place_of("storm-2026-12-02-e-s18-18")
+    assert state == storm.place_of("storm-2026-12-02-e-w18-18-closed")
+    assert state != storm.place_of("storm-2026-12-02-m-s18-18")
+    assert state != storm.place_of("storm-2026-12-02-e-m18-18")
     world = World()
     one = world.district("<One> Schools")
     two = world.district("<Two> Schools", state="26")

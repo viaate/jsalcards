@@ -89,11 +89,20 @@ from snowlight.social.store import (
     Chain,
     ChainBusyError,
     CloudflareSecrets,
+    Gave,
     MissingDatabaseError,
     Store,
     StoreError,
 )
-from snowlight.social.storm import KIND_RANK, Story, parse_slot, window_at
+from snowlight.social.storm import (
+    KIND_RANK,
+    MILDEST_FIRST,
+    Story,
+    parse_slot,
+    place_of,
+    window_at,
+    worse_slot,
+)
 from snowlight.social.storm import STORIES as STORMS
 from snowlight.social.writer import (
     ATTEMPTS,
@@ -262,23 +271,44 @@ def chance_on(facts: Facts) -> bool:
     return [value.lower() for value in CHANCE_SWITCH.findall(facts.text)] == ["on"]
 
 
-def part_rule(story: Story, posted: Mapping[str, int | None]) -> str | None:
-    """Why the part's storm reports (``posted``, their slots and the count each gave, ``None``
-    when it was not kept) hold ``story`` back, or ``None``: at most
-    :data:`snowlight.social.store.MAX_STORM_PER_PART` a part, and a second one shares no state
-    with the part's reports, or is about a bigger place (district < metro < state < statewide)
-    than every one it shares a state with, and gives at least twice its count: "Massachusetts"
-    after "Boston area" with much the same closings tells nobody anything new."""
-    found = [(parsed, count) for slot, count in posted.items() if (parsed := parse_slot(slot))]
-    if len(found) >= MAX_STORM_PER_PART:
+def got_worse(story: Story, posted: Mapping[str, Gave | None]) -> bool:
+    """Whether ``story`` says that the status of a place the part has told got worse: exactly one
+    of the part's reports (``posted``, their slots and what each gave, ``None`` when it was not
+    kept) is about its place, that one gave a milder lead status
+    (:data:`snowlight.social.storm.MILDEST_FIRST`), and the story's lead count is at least half of
+    that report's (a few schools that changed make no post)."""
+    mine = [gave for slot, gave in posted.items() if place_of(slot) == place_of(story.slot)]
+    if len(mine) != 1 or mine[0] is None:
+        return False
+    return _worse(story.lead, mine[0].lead) and 2 * story.lead_count >= mine[0].schools
+
+
+def _worse(lead: int, than: int) -> bool:
+    return MILDEST_FIRST.index(lead) > MILDEST_FIRST.index(than)
+
+
+def part_rule(story: Story, posted: Mapping[str, Gave | None]) -> str | None:
+    """Why the part's storm reports (``posted``, as :func:`got_worse` takes them) hold ``story``
+    back, or ``None``: at most :data:`snowlight.social.store.MAX_STORM_PER_PART` a part, and a
+    second one says that its place's status got worse (:func:`got_worse`), or shares no state with
+    the part's reports, or is about a bigger place (district < metro < state < statewide) than
+    every one it shares a state with, and gives at least twice its count: "Massachusetts" after
+    "Boston area" with much the same closings tells nobody anything new. No place is told a milder
+    status than the part already told it."""
+    if sum(place_of(slot) is not None for slot in posted) >= MAX_STORM_PER_PART:
         return f"the part already has {MAX_STORM_PER_PART} storm reports"
-    for (_, _, kind, fips), count in found:
-        if not set(fips) & set(story.fips):
+    if got_worse(story, posted):
+        return None
+    for slot, gave in posted.items():
+        found = parse_slot(slot)
+        if found is None or not set(found[3]) & set(story.fips):
             continue
-        if KIND_RANK[story.kind] <= KIND_RANK[kind]:
+        if KIND_RANK[story.kind] <= KIND_RANK[found[2]]:
             return "a report of the part shares a state and is not outranked"
-        if count is None or story.lead_count < 2 * count:
+        if gave is None or story.lead_count < 2 * gave.schools:
             return "a report of the part shares a state and the count is not twice as big"
+        if place_of(slot) == place_of(story.slot) and _worse(gave.lead, story.lead):
+            return "the part told this place with a worse status"
     return None
 
 
@@ -734,31 +764,43 @@ class Run:
             self.say("social: closings are not LIVE in the facts: no storm report")
             return None
         # A state the part has not told goes before a bigger place around one it has.
-        for story, image in sorted(told, key=lambda one: self.state_told(one[0])):
+        for story, image in sorted(told, key=lambda one: self.waits(one[0])):
             pick = self.storm_pick(story, image)
             if pick is not None:
                 return pick
         return None
 
-    def state_told(self, story: Story) -> bool:
-        """Whether a storm report of the story's part is about a state of the story's."""
-        told = self.store.storm_told(story.day.isoformat(), story.part)
+    def part_told(self, story: Story) -> dict[str, Gave | None]:
+        """The storm reports of the story's part, with what each gave."""
+        return self.store.storm_told(story.day.isoformat(), story.part)
+
+    def waits(self, story: Story) -> bool:
+        """Whether the run's other stories go before this one: the part has a report about a state
+        of the story's, and the story does not say that a told place's status got worse (that one
+        keeps its place in the run's order)."""
+        told = self.part_told(story)
         states = {code for slot in told if (parsed := parse_slot(slot)) for code in parsed[3]}
-        return bool(states & set(story.fips))
+        return bool(states & set(story.fips)) and not got_worse(story, told)
 
     def storm_pick(self, story: Story, image: Image) -> Pick | None:
         """The report of one closings story with its own card, or ``None`` (the reason said):
         the area's clock still in its window and the closings it counts still current
         (:func:`past`), the part rules, the caps and the gap (:meth:`storm_blocked`), a count
         that grew since the evening's report of the place, and a text whose mark no earlier post
-        has. A text the check refuses (a bug) sends nothing, keeps the slot ``skipped``, which
-        ends that UTC day's storm reports, and ends the run red."""
+        has. A story that says a told place's status got worse (:func:`got_worse`) is the second
+        report of that place: it has its own slot, and last night's count does not hold it back.
+        A text the check refuses (a bug) sends nothing, keeps the slot ``skipped``, which ends
+        that UTC day's storm reports, and ends the run red."""
+        worse = got_worse(story, self.part_told(story))
+        if worse:
+            story = story.model_copy(update={"slot": worse_slot(story.slot, story.lead)})
         why = past(story, self.now) or self.storm_blocked(story)
         if why is not None:
             self.say(f"social: {story.slot}: {why}: not posted")
             return None
         prev = self.storm_prev(story)
-        if prev is not None and prev.lead == story.lead and story.lead_count <= prev.count:
+        same = prev is not None and prev.lead == story.lead
+        if prev is not None and same and story.lead_count <= prev.count and not worse:
             self.say(
                 f"social: {story.slot}: the evening's report of this place said"
                 f" {prev.count} {story.lead_word}, and the count has not grown: not posted"
@@ -869,17 +911,15 @@ class Run:
         return None
 
     def storm_prev(self, story: Story) -> Prev | None:
-        """Our report of the same place the evening before (a morning story only; a state's
-        whether it was statewide then or is now), or ``None``; one the store cannot give back
-        whole is ``None`` too."""
+        """Our newest report of the same place the evening before (a morning story only; a
+        state's whether it was statewide then or is now), or ``None``; one the store cannot give
+        back whole is ``None`` too."""
         if story.part != "m":
             return None
-        day = f"storm-{story.day.isoformat()}"
-        evenings = [
-            story.slot.replace(f"{day}-m-{story.kind}", f"{day}-e-{kind}", 1)
-            for kind in (("w", "s") if story.kind in {"w", "s"} else (story.kind,))
-        ]
-        row = next((row for slot in evenings if (row := self.store.storm_kept(slot))), None)
+        day = story.day.isoformat()
+        place = place_of(story.slot.replace(f"storm-{day}-m-", f"storm-{day}-e-", 1))
+        evenings = [slot for slot in self.store.storm_part(day, "e") if place_of(slot) == place]
+        row = self.store.storm_kept(evenings[-1]) if evenings else None
         if row is None:
             return None
         try:
@@ -980,7 +1020,7 @@ class Run:
         """Why the part rules, the caps or the gap hold the story back, or ``None``."""
         if story.slot in self.store.taken_slots():
             return "its slot is taken"
-        why = part_rule(story, self.store.storm_told(story.day.isoformat(), story.part))
+        why = part_rule(story, self.part_told(story))
         if why is not None:
             return why
         if story.slot in self.refused_storms or self.store.storm_refused_on(

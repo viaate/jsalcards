@@ -13,10 +13,10 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from snowlight.social.post import STORM_GAP, part_rule
+from snowlight.social.post import STORM_GAP, got_worse, part_rule
 from snowlight.social.render import directory_of
 from snowlight.social.report import Prev, check, write
-from snowlight.social.store import MAX_STORM_PER_DAY
+from snowlight.social.store import MAX_STORM_PER_DAY, Gave
 from snowlight.social.storm import (
     Story,
     areas,
@@ -26,8 +26,10 @@ from snowlight.social.storm import (
     find,
     framed,
     parse_slot,
+    place_of,
     state_shapes,
     watch_window,
+    worse_slot,
 )
 from social.storm_world import ZONE, Storm, closings, ring, storm_world
 
@@ -44,36 +46,44 @@ class Posted:
     kept: dict[str, Prev] = field(default_factory=dict)
 
     def prev_of(self, story: Story) -> Prev | None:
-        """The evening's report of the story's place (post.Run.storm_prev)."""
-        day = f"storm-{story.day.isoformat()}"
+        """The evening's newest report of the story's place (post.Run.storm_prev)."""
         if story.part != "m":
             return None
-        for kind in ("w", "s") if story.kind in {"w", "s"} else (story.kind,):
-            slot = story.slot.replace(f"{day}-m-{story.kind}", f"{day}-e-{kind}", 1)
-            if slot in self.kept:
-                return self.kept[slot]
-        return None
+        place = place_of(story.slot.replace(f"{story.day}-m-", f"{story.day}-e-", 1))
+        return next(
+            (self.kept[slot] for slot in reversed(self.slots) if place_of(slot) == place), None
+        )
 
-    def part(self, story: Story) -> dict[str, int | None]:
-        """The part's reports, each with its count (Store.storm_told)."""
+    def part(self, story: Story) -> dict[str, Gave | None]:
+        """The part's reports, with what each gave (Store.storm_told)."""
         name = f"storm-{story.day}-{story.part}-"
-        return {slot: self.kept[slot].count for slot in self.slots if slot.startswith(name)}
+        return {
+            slot: Gave(self.kept[slot].lead, self.kept[slot].count)
+            for slot in self.slots
+            if slot.startswith(name)
+        }
 
-    def state_told(self, story: Story) -> bool:
-        """Whether the part holds a report about a state of the story's (post.Run.state_told)."""
-        return any(
+    def waits(self, story: Story) -> bool:
+        """Whether the run's other stories go before this one (post.Run.waits)."""
+        return not got_worse(story, self.part(story)) and any(
             set(found[3]) & set(story.fips)
             for slot in self.part(story)
             if (found := parse_slot(slot)) is not None
         )
 
     def post(self, story: Story, now: datetime) -> bool:
-        """The post job's rules on a story: its slot once, the part rules, the gap, the cap,
-        and a morning report of the evening's place only when its count grew."""
+        """The post job's rules on a story: its slot once (its own one when it says that its
+        place's status got worse), the part rules, the gap, the cap, and a morning report of the
+        evening's place only when its count grew."""
+        worse = got_worse(story, self.part(story))
+        if worse:
+            slot = worse_slot(story.slot, story.lead)
+            story = story.model_copy(update={"slot": slot})
         if story.slot in self.slots:
             return False
         before = self.prev_of(story)
-        if before is not None and before.lead == story.lead and story.lead_count <= before.count:
+        same = before is not None and before.lead == story.lead
+        if before is not None and same and story.lead_count <= before.count and not worse:
             return False
         if part_rule(story, self.part(story)) is not None:
             return False
@@ -131,7 +141,7 @@ def _replay(s: Storm, rows_at: Any, start: datetime, end: datetime) -> Posted:
                 areas=found,
                 now=now,
             )
-            stories = sorted((one.story for one in told), key=posted.state_told)
+            stories = sorted((one.story for one in told), key=posted.waits)
             story = next((one for one in stories if posted.post(one, now)), None)
             if story is not None:
                 before = posted.prev_of(story)
@@ -209,6 +219,85 @@ def test_two_states_each_get_their_report(storm_day: date) -> None:
         (_local(storm_day, 5, 30), "m", "Indiana"),
         (_local(storm_day, 6, 10), "d", "Ohio"),
     ]
+
+
+def _told(posted: Posted) -> list[tuple[str, str]]:
+    """Each post's part and place, with the status it led with."""
+    return [
+        (f"{story.part} {story.state} {story.kind}", story.lead_word) for _, story in posted.stories
+    ]
+
+
+@pytest.mark.parametrize(
+    ("turned", "status", "told"),
+    [
+        (60, 0, ["delayed", "closed"]),
+        (60, 2, ["delayed", "remote"]),
+        (6, 0, ["delayed"]),
+    ],
+)
+def test_a_morning_of_delays_that_turn(turned: int, status: int, told: list[str]) -> None:
+    """The metro's 60 delays stand from 5 AM and turn one by one from 6:45: one more report by
+    8:10 when they all did, none when a tenth of them did, and never a third."""
+    s = storm_world()
+    day = date(2026, 12, 2)
+    late = s.metro[1:61]
+
+    def rows_at(now: datetime) -> dict[date, dict[int, int]]:
+        if now < _local(day, 5):
+            return {}
+        gone = min(turned, max(0, (now - _local(day, 6, 45)) // timedelta(minutes=1)))
+        return {day: dict.fromkeys(late[:gone], status) | dict.fromkeys(late[gone:], 1)}
+
+    posted = _replay(s, rows_at, _local(day, 4), _local(day, 10))
+    assert _told(posted) == [("m Indiana m", word) for word in told]
+    if len(told) > 1:
+        assert _local(day, 7, 15) <= posted.stories[1][0] <= _local(day, 8, 10)
+
+
+def test_a_morning_of_closings_that_turn_to_delays_is_told_once() -> None:
+    s = storm_world()
+    day = date(2026, 12, 2)
+
+    def rows_at(now: datetime) -> dict[date, dict[int, int]]:
+        if now < _local(day, 5):
+            return {}
+        return {day: dict.fromkeys(s.metro[1:61], int(now >= _local(day, 7)))}
+
+    posted = _replay(s, rows_at, _local(day, 4), _local(day, 10))
+    assert _told(posted) == [("m Indiana m", "closed")]
+
+
+def test_a_place_that_turns_after_another_state_was_told_is_no_third_report() -> None:
+    """Two reports a part: Indiana's delays, then Ohio's closings; Indiana's turn is no third."""
+    s = storm_world()
+    day = date(2026, 12, 2)
+    ohio = s.world.district("<District O> Schools", state="39")
+    other = s.world.schools(ring(40.0, -83.0, 20, 3.0), ohio, state="39")
+
+    def rows_at(now: datetime) -> dict[date, dict[int, int]]:
+        if now < _local(day, 5):
+            return {}
+        turned = 0 if now >= _local(day, 7) else 1
+        return {day: dict.fromkeys(s.metro[1:61], turned) | dict.fromkeys(other, 0)}
+
+    posted = _replay(s, rows_at, _local(day, 4), _local(day, 10))
+    assert _told(posted) == [("m Indiana m", "delayed"), ("m Ohio d", "closed")]
+
+
+def test_delays_the_evening_before_then_closings_in_the_morning() -> None:
+    """The evening tells the delays, the morning the closings, as a first report of its part."""
+    s = storm_world()
+    day = date(2026, 12, 2)
+
+    def rows_at(now: datetime) -> dict[date, dict[int, int]]:
+        if now < _local(day, 0) - timedelta(hours=5):
+            return {}
+        return {day: dict.fromkeys(s.metro[1:61], int(now < _local(day, 5)))}
+
+    posted = _replay(s, rows_at, _local(day, 0) - timedelta(hours=6), _local(day, 10))
+    assert _told(posted) == [("e Indiana m", "delayed"), ("m Indiana m", "closed")]
+    assert list(posted.slots) == ["storm-2026-12-02-e-m5-18", "storm-2026-12-02-m-m5-18"]
 
 
 @pytest.mark.parametrize(("away", "stories"), [(59, ["m"]), (60, ["m", "w"])])

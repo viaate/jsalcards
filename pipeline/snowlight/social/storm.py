@@ -115,7 +115,7 @@ WATCH_ZONES: Final = (
 """The clocks the storm watch (.github/scripts/storm-start.sh) reads its windows on."""
 KIND_RANK: Final[Mapping[str, int]] = {"d": 1, "m": 2, "s": 3, "w": 4}
 """A second post in a part that shares a state with an earlier one must outrank it and give at
-least twice its count (:func:`post.part_rule`)."""
+least twice its count, or say that the same place's status got worse (:func:`post.part_rule`)."""
 SNOW_ALERTS: Final = frozenset({"winter_storm_warning", "blizzard_warning"})
 SNOW_WEATHER: Final = frozenset({"lake_snow"})
 """Only sources that say snow: an ice storm warning, a winter weather advisory and the
@@ -130,7 +130,13 @@ COLD_REASONS: Final = frozenset({2})
 BAD_NAME: Final = re.compile("[@#|+\uff20\uff03]")
 STATUS_WORDS: Final = ("closed", "delayed", "remote")
 """The one status order everywhere: closed, delayed, remote."""
-SLOT: Final = re.compile(r"^storm-(\d{4}-\d{2}-\d{2})-([em])-([dmsw])(\d+)-(\d{2}(?:\.\d{2})*)$")
+MILDEST_FIRST: Final = (1, 2, 0)
+"""The statuses by how much of the school day they take: delayed, remote, closed."""
+SLOT: Final = re.compile(
+    r"^storm-(\d{4}-\d{2}-\d{2})-([em])-([dmsw])(\d+)-(\d{2}(?:\.\d{2})*)(?:-(?:remote|closed))?$"
+)
+"""A report's slot. The one that says a told place's status got worse ends in the new status
+(:func:`worse_slot`)."""
 
 type Kind = Literal["d", "m", "s", "w"]
 type Part = Literal["e", "m"]
@@ -1215,6 +1221,22 @@ def parse_slot(slot: str) -> tuple[str, Part, Kind, tuple[str, ...]] | None:
     part: Part = "e" if found.group(2) == "e" else "m"
     kind: Kind = found.group(3)  # type: ignore[assignment]
     return found.group(1), part, kind, tuple(found.group(5).split("."))
+
+
+def worse_slot(slot: str, lead: int) -> str:
+    """The slot of the one report that says the status of ``slot``'s place got worse: its own,
+    with the new ``lead`` status at the end ("storm-2027-01-07-m-m51-18.21-closed")."""
+    return f"{slot}-{STATUS_WORDS[lead]}"
+
+
+def place_of(slot: str) -> tuple[str, ...] | None:
+    """The day, the part and the place a storm slot is about, whatever its status, or ``None``: a
+    state is the same place whether its slot said statewide or not."""
+    found = SLOT.match(slot)
+    if found is None:
+        return None
+    day, part, kind, code, fips = found.groups()
+    return day, part, "s" if kind == "w" else kind, code, fips
 
 
 @dataclass(slots=True)

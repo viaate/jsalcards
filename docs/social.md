@@ -508,7 +508,8 @@ is left out and the next still gets its own. Once a card is made, no further sto
 later than 4 minutes after the stories were found (`render.MORE_FOR`), so a slow map never makes
 the first card's closings too old to post. The render holds no secret and cannot see what was
 posted, so the post job walks the stories, those of a state the part has not told first, then in
-their order, and posts the first one that nothing holds back, at most one a run: when the best
+their order (a told place whose status got worse keeps its place in the run's order: "Parts and
+caps"), and posts the first one that nothing holds back, at most one a run: when the best
 story is already out, the next state's goes. With no
 story the render exits 0; when every try failed it exits 1 with a warning, so a broken storm render
 shows on the run.
@@ -551,7 +552,11 @@ already in for tomorrow) from 19:00 to 21:30. A state gives one story a run, its
 
 The follow-up: a morning report of the place our report named the evening before, with the
 same lead status, posts only when the count grew, and then says so ("212 schools closed, up
-from 150 last night"). A state is the same place whether its slot said statewide or not. The
+from 150 last night"). A state is the same place whether its slot said statewide or not. When the
+evening told the place twice (delays, then closings), the newest of the two is the one compared
+with. With another status it is a plain first report. When this morning's own report of the place
+said a milder status than now, the evening's count holds nothing back ("Parts and caps"), and "up
+from" is said only when the count is over the evening's. The
 store keeps each claimed report's lead status, count, total and closings time for this
 (`social_storms`); a slot claimed again keeps the new claim's numbers, and a released claim
 (nothing was sent) drops its numbers, so a follow-up only ever compares with a report the slot's
@@ -580,6 +585,20 @@ a state with (district, metro, state, statewide) and gives at least twice that r
 (`social_storms` keeps it; a count that was not kept holds the story back). So a metro can be
 followed by its state when the closings spread, never by much the same closings under a bigger
 name, and a state never by one of its metros. 30 minutes between two, 4 a UTC day.
+
+A told place whose status got worse: delays often turn to closings within the hour, and the
+account's last word on a place must not stay "school delays today". So a place the part told as
+delayed is told once more when its lead status is now remote or closed, and so is one told as remote
+that is now closed (`post.got_worse`). The words are the same report's, with the new status, count
+and time ("Louisville area, Kentucky: school closings today"), never "now" or a correction, and the
+first post stays up as it is. Never the other way (a place told as closed is not told as delayed or
+remote in the same part), never for a count that only grew, and only when the new status has at least
+half as many schools as the report gave, so a few changed schools make no post. A count that was not
+kept makes none either. This second report has the place's slot with the new status at the end
+(`storm-2027-01-07-m-m51-18.21-closed`), at most one for a place and a part. It counts in the caps
+above like any other: when the part's 2 are out, it does not go. It is about that very place: when the
+closings spread so far that the run tells the state around a told metro instead, the rule above
+holds, twice the metro's count.
 
 Duplicates: before the claim the report's mark is checked against every earlier post's
 mark (queued, Haiku or storm, any age) and every queued post; on a match nothing posts and
