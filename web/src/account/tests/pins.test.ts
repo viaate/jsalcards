@@ -2,9 +2,10 @@ import { beforeEach, describe, expect, it } from 'vitest';
 
 import type { PinStore } from '../../state/pin-store';
 import type { SchoolId } from '../../types/generated';
-import { syncPins, withSchool } from '../pins';
+import { syncPins } from '../pins';
 import {
   TOKEN_KEY,
+  withSchool,
   type AccountState,
   type AccountStore,
   type SavedSchool,
@@ -42,7 +43,7 @@ function fakeAccount(): AccountStore & {
   login(schools: SavedSchool[], id?: string): void;
   leave(): void;
   failing: boolean;
-  saved: SavedSchool[][];
+  saved: SavedSchool[];
 } {
   let state: AccountState = { available: true, ready: true, user: null };
   const listeners = new Set<(s: AccountState) => void>();
@@ -50,7 +51,7 @@ function fakeAccount(): AccountStore & {
     state = { ...state, user };
     for (const l of listeners) l(state);
   };
-  const saved: SavedSchool[][] = [];
+  const saved: SavedSchool[] = [];
   const store = {
     get state() {
       return state;
@@ -81,10 +82,10 @@ function fakeAccount(): AccountStore & {
         needs_rekey: false,
       });
     },
-    setSchools(schools: readonly SavedSchool[]) {
+    addSchool(school: SavedSchool) {
       if (store.failing) return Promise.reject(new Error('network'));
-      saved.push([...schools]);
-      if (state.user !== null) set({ ...state.user, schools: [...schools] });
+      saved.push(school);
+      if (state.user !== null) set({ ...state.user, schools: [school, ...state.user.schools] });
       return Promise.resolve();
     },
   };
@@ -92,7 +93,7 @@ function fakeAccount(): AccountStore & {
     login(s: SavedSchool[], id?: string): void;
     leave(): void;
     failing: boolean;
-    saved: SavedSchool[][];
+    saved: SavedSchool[];
   };
 }
 
@@ -110,7 +111,8 @@ describe('pin sync', () => {
     syncPins({ account, pins, nameOf });
     account.login([{ id: 'A1234567', name: 'Other' }]);
     await settle();
-    expect(account.saved.at(-1)?.map((s) => s.id)).toEqual(['390437801234', 'A1234567']);
+    expect(account.saved.map((s) => s.id)).toEqual(['390437801234']);
+    expect(account.state.user?.schools.map((s) => s.id)).toEqual(['390437801234', 'A1234567']);
   });
 
   it('pins the first saved school on a device with no pin', async () => {
@@ -173,7 +175,7 @@ describe('pin sync', () => {
     account.login([]);
     pins.pin('390437801234');
     await settle();
-    expect(account.saved.at(-1)).toEqual([{ id: '390437801234', name: 'School 390437801234' }]);
+    expect(account.saved).toEqual([{ id: '390437801234', name: 'School 390437801234' }]);
   });
 
   it('keeps at most five and never drops one to make room', () => {

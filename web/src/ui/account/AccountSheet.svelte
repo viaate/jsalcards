@@ -3,7 +3,6 @@
 
   import { ApiError } from '../../account/api';
   import { normalizeLogin } from '../../account/key';
-  import { withoutSchool } from '../../account/pins';
   import type { AccountState, AccountStore, SheetView } from '../../account/session';
   import { accountCopy, accountFormat, type AccountErrorCode } from '../../copy-account';
   import LegalLinks from '../LegalLinks.svelte';
@@ -155,9 +154,7 @@
   }
 
   function remove(id: string): void {
-    const current = account.user;
-    if (current === null) return;
-    void run(() => store.setSchools(withoutSchool(current.schools, id)));
+    void run(() => store.removeSchool(id));
   }
 
   /** Opens or leaves the privacy text, and puts focus where the person goes next. */

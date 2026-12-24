@@ -571,6 +571,62 @@ describe('saved schools', () => {
       ['390437801234', 'A1234567'],
     );
   });
+
+  it('adds and removes one school and leaves the others alone, all at once', async () => {
+    const { body } = await signup('oneschool@example.com');
+    const change = (sent: unknown) =>
+      api.call('PUT', '/v1/me/schools', { token: body.token, body: sent });
+    const ids = async (): Promise<string[]> =>
+      (await api.call('GET', '/v1/me', { token: body.token })).body.user.schools.map(
+        (s: { id: string }) => s.id,
+      );
+    const school = (n: number) => ({ id: `39043780123${n}`, name: `Made Up ${n}` });
+
+    const first = await change({ add: school(0) });
+    assert.equal(first.status, 200);
+    assert.deepEqual(first.body.user.schools, [school(0)]);
+
+    // Every page sends its change at the same time: none undoes another's.
+    const answers = await Promise.all([
+      ...[1, 2, 3, 4].map((n) => change({ add: school(n) })),
+      change({ remove: school(0).id }),
+    ]);
+    assert.deepEqual(
+      answers.map((r) => r.status),
+      [200, 200, 200, 200, 200],
+    );
+    assert.deepEqual(
+      (await ids()).sort(),
+      [1, 2, 3, 4].map((n) => school(n).id),
+    );
+
+    // The newest is first; one already saved, or already gone, changes nothing.
+    const fifth = await change({ add: school(5) });
+    assert.equal(fifth.body.user.schools[0].id, school(5).id);
+    assert.equal((await change({ add: school(1) })).body.user.schools.length, 5);
+    assert.equal((await change({ remove: school(0).id })).body.user.schools.length, 5);
+
+    const sixth = await change({ add: school(6) });
+    assert.equal(sixth.status, 409);
+    assert.equal(sixth.body.error, 'schools_full');
+    assert.equal((await ids()).length, 5);
+  });
+
+  it('refuses a change that is not a school', async () => {
+    const { body } = await signup('badschool@example.com');
+    for (const sent of [
+      { add: { id: '../etc', name: 'x' } },
+      { add: { id: '390437801234', name: '<b>' } },
+      { add: null },
+      { remove: '../etc' },
+      { remove: ['390437801234'] },
+      {},
+    ]) {
+      const r = await api.call('PUT', '/v1/me/schools', { token: body.token, body: sent });
+      assert.equal(r.status, 400);
+      assert.equal(r.body.error, 'bad_schools');
+    }
+  });
 });
 
 describe('the admin', () => {

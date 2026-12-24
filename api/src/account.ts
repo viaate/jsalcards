@@ -17,8 +17,10 @@ import {
   refund,
   requireSession,
   revokeSessions,
+  schoolsOf,
   sweep,
   tokenHash,
+  type SavedSchool,
   type UserRow,
 } from './auth';
 import { HttpError, clientIp, json, networkOf, readBody, type Env } from './http';
@@ -505,23 +507,72 @@ export async function deleteMe(env: Env, request: Request, now: number): Promise
   return json(200, { ok: true });
 }
 
+function schoolOf(item: unknown): SavedSchool {
+  const id = v.isRecord(item) ? v.schoolId(item.id) : null;
+  const name = v.isRecord(item) ? v.plain(item.name, 1, 120) : null;
+  if (id === null || name === null) throw new HttpError(400, 'bad_schools');
+  return { id, name };
+}
+
+/**
+ * Saves schools. The page sends one change, { add: { id, name } } or { remove: id }, so that a
+ * page opened earlier never undoes what another saved since. { schools } replaces the whole
+ * list: pages from before single changes send it.
+ */
 export async function putSchools(env: Env, request: Request, now: number): Promise<Response> {
   const { user } = await requireSession(env, request, now);
   const body = await readBody(request);
+  if (body.add !== undefined || body.remove !== undefined) return changeSchools(env, user, body);
   if (!Array.isArray(body.schools) || body.schools.length > v.MAX_SCHOOLS)
     throw new HttpError(400, 'bad_schools');
-  const schools: { id: string; name: string }[] = [];
+  const schools: SavedSchool[] = [];
   for (const item of body.schools as unknown[]) {
-    if (!v.isRecord(item)) throw new HttpError(400, 'bad_schools');
-    const id = v.schoolId(item.id);
-    const name = v.plain(item.name, 1, 120);
-    if (id === null || name === null) throw new HttpError(400, 'bad_schools');
-    if (!schools.some((s) => s.id === id)) schools.push({ id, name });
+    const school = schoolOf(item);
+    if (!schools.some((s) => s.id === school.id)) schools.push(school);
   }
   await env.DB.prepare('UPDATE users SET schools = ?2 WHERE id = ?1')
     .bind(user.id, JSON.stringify(schools))
     .run();
   return json(200, { user: publicUser({ ...user, schools: JSON.stringify(schools) }) });
+}
+
+/** Times a change is tried again when another one was written first. */
+const SCHOOLS_TRIES = 8;
+
+/** Applies one change to the list as it is now: it is written only over the list it was made from. */
+async function changeSchools(
+  env: Env,
+  user: UserRow,
+  body: Record<string, unknown>,
+): Promise<Response> {
+  const add = body.add === undefined ? null : schoolOf(body.add);
+  const remove = add === null ? v.schoolId(body.remove) : null;
+  if (add === null && remove === null) throw new HttpError(400, 'bad_schools');
+  let held = user.schools;
+  for (let tries = 0; tries < SCHOOLS_TRIES; tries++) {
+    const before = schoolsOf({ schools: held });
+    let after = before.filter((s) => s.id !== remove);
+    if (add !== null && !before.some((s) => s.id === add.id)) {
+      if (before.length >= v.MAX_SCHOOLS) throw new HttpError(409, 'schools_full');
+      after = [add, ...before];
+    }
+    if (after.length === before.length)
+      return json(200, { user: publicUser({ ...user, schools: held }) });
+    const next = JSON.stringify(after);
+    const written = await env.DB.prepare(
+      'UPDATE users SET schools = ?3 WHERE id = ?1 AND schools = ?2',
+    )
+      .bind(user.id, held, next)
+      .run();
+    if ((written.meta.changes ?? 0) > 0)
+      return json(200, { user: publicUser({ ...user, schools: next }) });
+    const row = await env.DB.prepare('SELECT schools FROM users WHERE id = ?1')
+      .bind(user.id)
+      .first<Pick<UserRow, 'schools'>>();
+    if (row === null) throw new HttpError(401, 'signed_out');
+    held = row.schools;
+  }
+  throw new HttpError(503, 'server');
 }
 
 export { DAY_MS };

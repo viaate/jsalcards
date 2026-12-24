@@ -245,7 +245,9 @@ class StubApi {
       return reply(200, { user: this.publicUser(me) });
     }
     if (path === '/v1/me/schools') {
-      me.schools = body.schools as StubUser['schools'];
+      const { add, remove } = body as { add?: StubUser['schools'][number]; remove?: string };
+      me.schools = me.schools.filter((school) => school.id !== remove);
+      if (add !== undefined) me.schools = [add, ...me.schools];
       return reply(200, { user: this.publicUser(me) });
     }
     if (me.role !== 'admin') return reply(403, { error: 'forbidden' });

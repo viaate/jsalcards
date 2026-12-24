@@ -9,7 +9,7 @@
 
 import type { PinStore } from '../state/pin-store';
 import type { SchoolId } from '../types/generated';
-import { MAX_SCHOOLS, TOKEN_KEY, type AccountStore, type SavedSchool, type User } from './session';
+import { TOKEN_KEY, withSchool, type AccountStore, type User } from './session';
 
 /**
  * What this browser last settled between its pin and the account: the account's id, a space, and
@@ -44,20 +44,6 @@ function forgetSettled(): void {
   }
 }
 
-/** The saved schools with `school` added first, or null when it is there already or there is no room. */
-export function withSchool(
-  schools: readonly SavedSchool[],
-  school: SavedSchool,
-): SavedSchool[] | null {
-  if (schools.some((s) => s.id === school.id)) return null;
-  if (schools.length >= MAX_SCHOOLS) return null;
-  return [school, ...schools];
-}
-
-export function withoutSchool(schools: readonly SavedSchool[], id: string): SavedSchool[] {
-  return schools.filter((s) => s.id !== id);
-}
-
 export interface PinSyncOptions {
   readonly account: AccountStore;
   readonly pins: PinStore;
@@ -87,9 +73,8 @@ export function syncPins({ account, pins, nameOf }: PinSyncOptions): () => void 
     const name = await nameOf(id);
     const current = account.state.user;
     if (stopped || typeof name !== 'string' || current?.id !== user.id) return;
-    const next = withSchool(current.schools, { id, name });
-    if (next === null) return;
-    await account.setSchools(next).catch(() => undefined);
+    if (withSchool(current.schools, { id, name }) === null) return;
+    await account.addSchool({ id, name }).catch(() => undefined);
     settled(id);
   };
 

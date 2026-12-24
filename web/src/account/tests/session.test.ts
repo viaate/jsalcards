@@ -230,7 +230,7 @@ describe('the account store', () => {
     });
     const store = createAccountStore(api, opts());
     await store.login('sam@example.com', 'pw');
-    await expect(store.setSchools([])).rejects.toBeInstanceOf(ApiError);
+    await expect(store.removeSchool('170000000001')).rejects.toBeInstanceOf(ApiError);
     expect(store.state.user).toBeNull();
   });
 });
@@ -296,7 +296,7 @@ describe('two tabs in one browser', () => {
 
   it('signs out only the tab whose session was refused, never the newer one', async () => {
     const store = await staleTab();
-    await expect(store.setSchools([])).rejects.toMatchObject({ status: 401 });
+    await expect(store.removeSchool('170000000001')).rejects.toMatchObject({ status: 401 });
     expect(store.state.user).toBeNull();
     expect(store.token()).toBeNull();
     expect(localStorage.getItem(TOKEN_KEY)).toBe(NEW_TOKEN);
@@ -341,7 +341,10 @@ describe('an answer that comes after the person logged out', () => {
     });
     const store = createAccountStore(api, opts());
     await store.login('sam_r', 'pw');
-    const save = store.setSchools([{ id: '170000000001', name: 'Lincoln High' }]);
+    const save = store.addSchool({ id: '170000000001', name: 'Lincoln High' });
+    await vi.waitFor(() => {
+      expect(api.calls.at(-1)?.path).toBe('/v1/me/schools');
+    });
     return { store, save, answer, refuse };
   };
 
@@ -414,7 +417,11 @@ describe('notifications around the session (account/notify.ts)', () => {
     const api = fakeApi((c) => {
       if (c.path === '/v1/login') return { token: TOKEN, user: user({ schools: saved }) };
       if (c.path === '/v1/me/schools') {
-        saved = (c.body as { schools: typeof saved }).schools;
+        const change = c.body as { add?: (typeof saved)[number]; remove?: string };
+        saved = [
+          ...(change.add ? [change.add] : []),
+          ...saved.filter((s) => s.id !== change.remove),
+        ];
         return { user: user({ schools: saved }) };
       }
       return {};
@@ -423,10 +430,104 @@ describe('notifications around the session (account/notify.ts)', () => {
     const heard: string[] = [];
     const stop = store.onSchoolAdded((school) => heard.push(school.name));
     await store.login('sam@example.com', 'pw');
-    await store.setSchools([pine, lincoln]);
-    await store.setSchools([pine]);
+    await store.addSchool(pine);
+    await store.removeSchool(lincoln.id);
     stop();
-    await store.setSchools([pine, lincoln]);
+    await store.addSchool(lincoln);
     expect(heard).toEqual(['Pine']);
+  });
+});
+
+describe('one saved school at a time', () => {
+  const pine = { id: '170000000001', name: 'Pine' };
+  const oak = { id: '170000000002', name: 'Oak' };
+  const elm = { id: '170000000003', name: 'Elm' };
+
+  /** The account's row as a Worker keeps it. `single`: whether it knows single changes. */
+  const worker = (single: boolean, schools: (typeof pine)[]) => {
+    const row = { schools, writes: 0 };
+    const api = fakeApi((c) => {
+      if (c.path === '/v1/login') return { token: TOKEN, user: user({ schools: row.schools }) };
+      if (c.path === '/v1/me') return { user: user({ schools: row.schools }) };
+      const body = c.body as { add?: typeof pine; remove?: string; schools?: (typeof pine)[] };
+      if (body.schools !== undefined) row.schools = body.schools;
+      else if (!single) throw new ApiError('bad_schools', 400);
+      else if (body.add !== undefined) row.schools = [body.add, ...row.schools];
+      else row.schools = row.schools.filter((s) => s.id !== body.remove);
+      return { user: user({ schools: row.schools }) };
+    });
+    return { row, api };
+  };
+
+  it('sends only the change', async () => {
+    const { api } = worker(true, [pine]);
+    const store = createAccountStore(api, opts());
+    await store.login('sam@example.com', 'pw');
+    await store.addSchool(oak);
+    await store.removeSchool(pine.id);
+    expect(api.calls.slice(-2).map((c) => [c.method, c.path, c.body])).toEqual([
+      ['PUT', '/v1/me/schools', { add: oak }],
+      ['PUT', '/v1/me/schools', { remove: pine.id }],
+    ]);
+  });
+
+  for (const single of [true, false]) {
+    const which = single ? 'the Worker that knows single changes' : 'an older Worker';
+
+    it(`keeps what another device saved since the page opened, with ${which}`, async () => {
+      const { row, api } = worker(single, [pine]);
+      const store = createAccountStore(api, opts());
+      const heard: string[] = [];
+      store.onSchoolAdded((school) => heard.push(school.name));
+      await store.login('sam@example.com', 'pw');
+      row.schools = [elm, pine];
+      await store.addSchool(oak);
+      expect(row.schools).toEqual([oak, elm, pine]);
+      row.schools = [elm, oak];
+      await store.removeSchool(oak.id);
+      expect(row.schools).toEqual([elm]);
+      expect(store.state.user?.schools).toEqual([elm]);
+      expect(heard).toEqual(['Oak']);
+    });
+
+    it(`keeps both of two quick saves, with ${which}`, async () => {
+      const { row, api } = worker(single, []);
+      const store = createAccountStore(api, opts());
+      await store.login('sam@example.com', 'pw');
+      await Promise.all([store.addSchool(pine), store.addSchool(oak)]);
+      expect(row.schools).toEqual([oak, pine]);
+      expect(store.state.user?.schools).toEqual([oak, pine]);
+    });
+  }
+
+  it('never drops a school to make room when an older Worker’s list has filled up', async () => {
+    const { row, api } = worker(false, [pine]);
+    const store = createAccountStore(api, opts());
+    await store.login('sam@example.com', 'pw');
+    const five = [1, 2, 3, 4, 5].map((n) => ({ id: `39000000000${String(n)}`, name: 'Full' }));
+    row.schools = five;
+    await store.addSchool(oak);
+    expect(row.schools).toEqual(five);
+    expect(store.state.user?.schools).toEqual(five);
+  });
+
+  it('goes on after a save that failed, and never saves to the next person signed in', async () => {
+    let down = true;
+    const { row, api } = worker(true, []);
+    const call = api.call.bind(api);
+    api.call = (method, path, body, token) =>
+      path === '/v1/me/schools' && down
+        ? Promise.reject(new ApiError('network', 0))
+        : call(method, path, body, token);
+    const store = createAccountStore(api, opts());
+    await store.login('sam@example.com', 'pw');
+    await expect(store.addSchool(pine)).rejects.toMatchObject({ code: 'network' });
+    down = false;
+    await store.addSchool(oak);
+    expect(row.schools).toEqual([oak]);
+    const late = store.addSchool(elm);
+    void store.logout();
+    await expect(late).rejects.toMatchObject({ code: 'signed_out' });
+    expect(row.schools).toEqual([oak]);
   });
 });

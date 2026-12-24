@@ -25,6 +25,16 @@ export interface SavedSchool {
   readonly name: string;
 }
 
+/** The saved schools with `school` added first, or null when it is there already or there is no room. */
+export function withSchool(
+  schools: readonly SavedSchool[],
+  school: SavedSchool,
+): SavedSchool[] | null {
+  if (schools.some((s) => s.id === school.id)) return null;
+  if (schools.length >= MAX_SCHOOLS) return null;
+  return [school, ...schools];
+}
+
 export interface User {
   readonly id: string;
   readonly name: string;
@@ -93,7 +103,10 @@ export interface AccountStore {
   logout(): Promise<void>;
   update(change: ProfileChange): Promise<void>;
   deleteAccount(password: string): Promise<void>;
-  setSchools(schools: readonly SavedSchool[]): Promise<void>;
+  /** Saves one school beside the others, whatever another device saved since this page opened. */
+  addSchool(school: SavedSchool): Promise<void>;
+  /** Removes one saved school and leaves the others. */
+  removeSchool(id: string): Promise<void>;
   /** Hears each school the account saves (not ones it had), after it is saved. */
   onSchoolAdded(listener: (school: SavedSchool) => void): () => void;
   /** A call sent with this session came back signed out: it is gone. */
@@ -260,6 +273,37 @@ export function createAccountStore(api: Api, options: AccountOptions = {}): Acco
     set({ user: result.user });
   };
 
+  /** The page's changes to the saved schools go one after another. */
+  let lastChange: Promise<unknown> = Promise.resolve();
+
+  /**
+   * Sends one change to the saved schools. A Worker from before single changes refuses it: then
+   * the list is read fresh and sent back whole with the change made (`apply`; null for no change).
+   */
+  const changeSchools = (
+    change: { readonly add: SavedSchool } | { readonly remove: string },
+    apply: (schools: readonly SavedSchool[]) => SavedSchool[] | null,
+  ): Promise<void> => {
+    const id = state.user?.id;
+    const send = async (): Promise<void> => {
+      if (id === undefined || state.user?.id !== id) throw new ApiError('signed_out', 401);
+      const path = '/v1/me/schools';
+      let answer: { user: User };
+      try {
+        answer = await authed('PUT', path, change);
+      } catch (error) {
+        if (!(error instanceof ApiError && error.code === 'bad_schools')) throw error;
+        answer = await authed('GET', '/v1/me');
+        const schools = apply(answer.user.schools);
+        if (schools !== null) answer = await authed('PUT', path, { schools });
+      }
+      set({ user: answer.user });
+    };
+    const sent = lastChange.then(send);
+    lastChange = sent.catch(() => undefined);
+    return sent;
+  };
+
   const store: AccountStore = {
     get state() {
       return state;
@@ -408,15 +452,14 @@ export function createAccountStore(api: Api, options: AccountOptions = {}): Acco
       clear();
       await options.onDeleted?.().catch(() => undefined);
     },
-    async setSchools(schools) {
-      if (state.user === null) return;
-      const before = new Set(state.user.schools.map((school) => school.id));
-      const { user } = await authed<{ user: User }>('PUT', '/v1/me/schools', {
-        schools: schools.slice(0, MAX_SCHOOLS),
-      });
-      set({ user });
-      for (const school of user.schools)
-        if (!before.has(school.id)) for (const listener of [...added]) listener(school);
+    async addSchool(school) {
+      const had = state.user?.schools.some((s) => s.id === school.id) === true;
+      await changeSchools({ add: school }, (schools) => withSchool(schools, school));
+      const saved = state.user?.schools.find((s) => s.id === school.id);
+      if (!had && saved !== undefined) for (const listener of [...added]) listener(saved);
+    },
+    removeSchool(id) {
+      return changeSchools({ remove: id }, (schools) => schools.filter((s) => s.id !== id));
     },
     onSchoolAdded(listener) {
       added.add(listener);
