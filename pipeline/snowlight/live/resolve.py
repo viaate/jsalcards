@@ -219,6 +219,7 @@ from snowlight.live.details import CODES as DETAIL_CODES
 from snowlight.live.details import row_details
 from snowlight.live.guards import (
     GUARDS_VERSION,
+    TEST_SECTION,
     Rules,
     Withheld,
     names_a_status,
@@ -1641,8 +1642,10 @@ class Resolver:
             or (seen.one_school and level == "district")
         ):
             return Withheld.REJECTED_MATCH
-        if (record.public and PRIVATE_SECTION.search(section)) or (
-            not record.public and PUBLIC_SECTION.search(section)
+        if (
+            (record.public and PRIVATE_SECTION.search(section))
+            or (not record.public and PUBLIC_SECTION.search(section))
+            or TEST_SECTION.fullmatch(section)
         ):
             return Withheld.SECTION
         if level == "district":

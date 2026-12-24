@@ -73,6 +73,23 @@ def test_g9_breaker_limits() -> None:
         ("Closed Saturday", "SYNTHETIC", False, None),
         ("Closed Monday, 15th & 16th", "SYNTHETIC", False, "weekday_numbers"),
         ("Closed Monday 1/15", "SYNTHETIC", False, None),
+        # a station trying out its list
+        ("Closed Tuesday **TEST**", "SYNTHETIC", False, "planned"),
+        ("Closed Tuesday (for testing)", "SYNTHETIC", False, "planned"),
+        ("Closed [this is only a test]", "SYNTHETIC", False, "planned"),
+        ("CLOSED test test", "SYNTHETIC", False, "planned"),
+        ("Closed Tuesday test", "SYNTHETIC", False, "planned"),
+        ("Closed for testing purposes", "SYNTHETIC", False, "planned"),
+        ("Closed Tuesday - system test", "SYNTHETIC", False, "planned"),
+        ("Closed. System check.", "SYNTHETIC", False, "planned"),
+        ("Demo - Closed", "SYNTHETIC", False, "planned"),
+        # the same words about something else
+        ("Closed Tuesday. Testing postponed", "SYNTHETIC", False, None),
+        ("Closed Tuesday. ACT test moved to Friday", "SYNTHETIC", False, None),
+        ("Closed Tuesday, no ACT test", "SYNTHETIC", False, None),
+        ("Closed - COVID testing site closed too", "SYNTHETIC", False, None),
+        ("Closed, heating system check at noon", "SYNTHETIC", False, None),
+        ("Closed. Democracy night canceled", "SYNTHETIC", False, None),
     ],
 )
 def test_wording(text: str, name: str, remote: bool, found: str | None) -> None:
