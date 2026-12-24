@@ -898,6 +898,8 @@ test('a ZIP code picked opens its area beside the map, where the school panel op
   await back.click();
   await expect.poll(() => new URL(page.url()).searchParams.get('zip')).toBe('64130');
   await expect(panel.locator('h2')).toHaveText('64130');
+  // The area takes the focus back, as its panel did when it was picked.
+  await expect(panel).toBeFocused();
   expect(await page.evaluate(() => history.length)).toBe(entries + 1);
   await expectFramed(page, '64130');
   // Escape closes it.

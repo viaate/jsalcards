@@ -468,6 +468,13 @@
     document.querySelector<HTMLElement>('.mode-ui .detail')?.focus({ preventScroll: true });
   }
 
+  /** Opens what a menu item names, as a pick does. */
+  function fromMenu(next: FlightsView): void {
+    menuOpen = false;
+    go(next);
+    void focusPanel();
+  }
+
   function pick(option: FlightsOption): void {
     const hit = option.hit;
     if (hit.kind === 'flight' && hit.from === null) {
@@ -996,24 +1003,21 @@
       <button
         type="button"
         onclick={() => {
-          menuOpen = false;
-          go({ kind: 'storms' });
+          fromMenu({ kind: 'storms' });
         }}>{flightsCopy.menu.storms}</button
       >
       {#if trackShown}
         <button
           type="button"
           onclick={() => {
-            menuOpen = false;
-            go({ kind: 'record' });
+            fromMenu({ kind: 'record' });
           }}>{flightsCopy.menu.record}</button
         >
       {/if}
       <button
         type="button"
         onclick={() => {
-          menuOpen = false;
-          go({ kind: 'trips', trip: null });
+          fromMenu({ kind: 'trips', trip: null });
         }}>{tripsCopy.menu}</button
       >
     </nav>

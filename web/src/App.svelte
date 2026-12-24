@@ -506,24 +506,21 @@
     const from = cameFrom;
     cameFrom = null;
     if (from === null) return;
+    // Its panel takes the focus again, as when it was picked.
+    focusPanel = true;
     if (from.pushed && urls?.read === true) history.back();
     else urls?.select({ kind: 'zip', id: from.zip });
   }
 
-  /** Opens a school from the nearby list (or the map), as a pick of it would. */
-  function openNearby(school: Pick<NearbyView, 'id' | 'name' | 'lat' | 'lon'>): void {
-    go({ ...school, kind: 'school' }, school.name, '');
-  }
-
   /**
-   * Opens a school clicked or tapped on the map, its dot, its name or its
-   * light, as a pick of it would: the same step, the same camera, the same
-   * panel, and the focus on it (any click on the map takes it from the search
-   * field).
+   * Opens a school pressed on the map (its dot, its name or its light) or in a
+   * panel's list, as a pick of it would: the same step, the same camera, the
+   * same panel, and the focus on it (any click on the map takes it from the
+   * search field, and a row goes with the panel it was in).
    */
   function openTapped(school: SchoolHit): void {
     focusOpened(school.id);
-    openNearby(school);
+    go({ ...school, kind: 'school' }, school.name, '');
   }
 
   // The panel comes or goes over the map: its labels keep clear of it.
@@ -1084,7 +1081,7 @@
       onclose={closePanel}
       onpin={togglePin}
       link={shareable ? schoolLink : undefined}
-      onnearby={openNearby}
+      onnearby={openTapped}
       back={cameFrom?.id === schoolView.id ? { label: cameFrom.label, onback: backToArea } : null}
       onsettle={() => basemap?.controlsChanged()}
       bind:element={detailElement}

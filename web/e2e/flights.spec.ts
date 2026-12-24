@@ -3190,6 +3190,14 @@ test('gives a keyboard its focus back when a panel closes, never to the page its
   await expect(page.locator('.fl-menu')).toBeVisible();
   await field.focus();
   await expect(page.locator('.fl-menu')).toHaveCount(0);
+  // Each of its items opens a panel that takes the focus, as a pick in the search does.
+  for (const item of ['Past storms', 'My trips']) {
+    await menuButton.focus();
+    await page.keyboard.press('Enter');
+    await page.locator('.fl-menu').getByRole('button', { name: item }).focus();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.mode-ui .detail')).toBeFocused(REDRAW);
+  }
 });
 
 test('titles an FAA read past its limit without "now", at the airport and the flight', async ({

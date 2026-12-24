@@ -4195,6 +4195,8 @@ test.describe('with data staged', () => {
     await panel.locator('.near').first().click();
     await expect(panel.locator('h2')).toHaveText('The Wrenwood Hill SchoolFoxmere Campus');
     await expect.poll(() => new URL(page.url()).searchParams.get('school')).toBe(WRENWOOD_HILL);
+    // The new panel takes the focus, as after a pick in search.
+    await expect(panel).toBeFocused();
     await expectMapNear(page, 39.033929, -94.580311, 15);
     await panel.locator('.close').click();
     await expect(panel).toHaveCount(0);
