@@ -210,8 +210,10 @@ _ATOM_BRANCHES: tuple[tuple[frozenset[str], str], ...] = (
     ),
     (
         _WEEKDAY_FIRST | _DIGITS,
+        # (A mark or a word may follow a date with hyphens: "Closed until 1-5-27. No buses".)
         rf"""(?P<mdy>(?:\b(?P<mdy_wd>{_WD_ANY})\s*,?\s*)?(?<![\d/.-])(?P<mdy_m>\d{{1,2}})(?P<mdy_sep>[-.])
-        (?P<mdy_d>\d{{1,2}})(?P=mdy_sep)(?P<mdy_y>20\d\d|\d\d)(?![\d./-]))""",
+        (?P<mdy_d>\d{{1,2}})(?P=mdy_sep)(?P<mdy_y>20\d\d|\d\d)
+        (?![\d/]|[-.]\d)(?!(?:(?<=\.\d\d)|(?<=\.20\d\d))[.-]))""",
     ),
     (frozenset("2"), r"(?P<iso>\b(?P<iso_y>20\d\d)-(?P<iso_m>\d\d)-(?P<iso_d>\d\d)\b)"),
     (
@@ -1136,8 +1138,8 @@ _UNREADABLE = re.compile(
     (?P<ord>(?<![\d/.-])\b\d{{1,2}}{_ORDINAL}\b)
     |(?P<ordword>\bthe\s+(?:{_ORDINAL_WORDS})\b
         |\b(?:twenty|thirty)[- ]?(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth)\b)
-    |(?P<md>(?<![\d/.:-])\b(?:0?[1-9]|1[0-2])[-.](?:0?[1-9]|[12]\d|3[01])(?![\d/]|[-.]\d)
-        (?!\s*-?\s*{_UNITS}\b))
+    |(?P<md>(?<![\d/.:-])\b(?:0?[1-9]|1[0-2])[-.](?:0?[1-9]|[12]\d|3[01])(?:-(?:20)?[23]\d(?!\d)
+        |(?![\d/]|[-.]\d))(?!\s*-?\s*{_UNITS}\b))
     |(?P<ymd>\b20\d\d/\d{{1,2}}/\d{{1,2}}\b)
     |(?P<period>\b(?:next|following|coming|upcoming|previous|last)\s+(?:school\s+)?
         (?:week|weekend|days?|few\s+days|several\s+days|couple\s+(?:of\s+)?days
