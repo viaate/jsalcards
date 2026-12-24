@@ -24,14 +24,15 @@ interface SchoolsState {
 async function schoolsState(page: Page): Promise<SchoolsState> {
   return page.evaluate(() => {
     interface StateMap {
-      getStyle(): { layers: { id: string }[] };
+      /** Undefined until the map's style is in, for all its own types say. */
+      getStyle(): { layers: { id: string }[] } | undefined;
       getLayoutProperty(id: string, name: string): unknown;
     }
     const map = (window as unknown as { snowlightMap?: StateMap }).snowlightMap;
     const layers =
       map === undefined
         ? []
-        : map.getStyle().layers.map((layer) => {
+        : (map.getStyle()?.layers ?? []).map((layer) => {
             const visibility = map.getLayoutProperty(layer.id, 'visibility');
             return `${layer.id}:${typeof visibility === 'string' ? visibility : 'visible'}`;
           });
