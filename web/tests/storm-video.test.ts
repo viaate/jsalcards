@@ -66,7 +66,6 @@ import {
 /** The story of a day that has one. */
 function tell(...given: Parameters<typeof storyOf>): Story {
   const story = storyOf(...given);
-  if (story === null) throw new Error('there is no story');
   return story;
 }
 
@@ -1027,6 +1026,58 @@ describe('the words on the screen', () => {
     expect(voiced).toEqual([1, 1, 0, 1, 1, 1]);
     expect(frames.map((frame) => Number(shown(job, frame)))).toEqual([1, 1, 1, 0, 0, 1]);
   });
+
+  it.each([
+    ['silent', null],
+    ['voiced', 1],
+  ])(
+    'never stand on each other in a %s video, where the second count is there only on the way',
+    (_, voiced) => {
+      // Late starts that all turn into closings: none is left at the end.
+      const changes = [
+        ...Array.from({ length: 20 }, (_, i) => change(i, 0, i < 10 ? CLOSED : LATE)),
+        ...Array.from({ length: 10 }, (_, i) => change(10 + i, 200 + i * 10, CLOSED)),
+      ];
+      const story = tell(changes, spot);
+      const clock =
+        voiced === null
+          ? null
+          : ([
+              [0.5, story.start],
+              [9.5, story.end],
+            ] as const);
+      const job: Job = { ...jobOf(20, CLOSED), story, clock };
+      expect(job.story).toMatchObject({ closed: 20, late: 0 });
+      let both = 0;
+      for (let frame = 0; frame < 300; frame += 3) {
+        const shown = linesOf(job, frame).filter(
+          ({ textContent, style }) => textContent !== '' && Number(style.opacity || 1) > 0,
+        );
+        const second = shown.find(({ textContent }) => textContent.endsWith('late'));
+        if (second === undefined) continue;
+        const foot = Number.parseFloat(second.style.top) + Number.parseFloat(second.style.fontSize);
+        for (const { textContent, style } of shown) {
+          if (textContent !== REWIND && textContent !== ADDRESS) continue;
+          both++;
+          expect(
+            Number.parseFloat(style.top),
+            `${textContent} on ${String(frame)}`,
+          ).toBeGreaterThan(foot);
+        }
+      }
+      expect(both).toBeGreaterThan(0);
+      // Silent, it ends as a day without late starts does: the address close under the label. Under a
+      // voice the address never leaves, so it keeps the place that is free all the way.
+      const top = (given: Job, frame: number): string | undefined =>
+        linesOf(given, frame).find(({ textContent }) => textContent === ADDRESS)?.style.top;
+      const plain = tell(
+        changes.map((one) => ({ ...one, status: CLOSED })),
+        spot,
+      );
+      if (voiced === null) expect(top(job, 299)).toBe(top({ ...job, story: plain }, 299));
+      else expect(top(job, 299)).toBe(top(jobOf(20, CLOSED), 299));
+    },
+  );
 
   it('are held to the site’s own word rules', () => {
     // Node's own reading of the script, whose first line Vite's does not take.

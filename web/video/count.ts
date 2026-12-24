@@ -70,12 +70,12 @@ function back(view: View, out: number): View {
 
 export function count(job: Job): Design {
   const { story } = job;
-  const { seconds, bpm, clock } = job;
+  const { bpm, clock } = job;
   const ends =
     clock === null
       ? { open: OPEN, back: BACK, hold: HOLD }
       : { open: voice.OPEN, back: voice.BACK, hold: 0 };
-  const { beats, from } = timing(story, { seconds, ...ends, bpm, clock });
+  const { beats, from } = timing(story, { seconds: job.seconds, ...ends, bpm, clock });
   const total = beats.length;
   const turn = Math.round(ends.open * FPS);
   const near = closest(job.aim, story.schools);
@@ -99,14 +99,21 @@ export function count(job: Job): Design {
   const lateLeads = story.lead === LATE;
   const both = story.closed > 0 && story.late > 0;
 
-  /** The lead's count on each frame, for the kick the number gets as a burst lands. */
-  const leads = beats.map((_, frame) => {
-    let lead = 0;
-    for (const { status } of litOn({ beats }, story.changes, frame).values()) {
-      if ((status === CLOSED) !== lateLeads) lead++;
-    }
-    return lead;
+  /** Both counts on each frame, the lead's first. */
+  const counts = beats.map((_, frame) => {
+    const lit = [...litOn({ beats }, story.changes, frame).values()];
+    const lead = lit.filter(({ status }) => (status === CLOSED) !== lateLeads).length;
+    return [lead, lit.length - lead] as const;
   });
+  /** The lead's, for the kick the number gets as a burst lands. */
+  const leads = counts.map(([lead]) => lead);
+  // The second count can be there on the way and gone at the end: late starts that all closed.
+  // "Rewind" then stands below it, and the address waits until its place is free. Under a voice
+  // the address is up all the way, so there it stands below too.
+  const seconds = counts.map(([, second]) => second);
+  const under = both || seconds.slice(turn, from).some((second) => second > 0);
+  const low = both || (clock !== null && seconds.some((second) => second > 0));
+  const free = low ? 0 : seconds.findLastIndex((second) => second > 0) + 1;
   const whole = Math.max(1, leads[0] ?? 1);
   const kick = (frame: number): number => {
     let sum = 0;
@@ -202,11 +209,11 @@ export function count(job: Job): Design {
         }),
       );
       parts.address.push(
-        line(root, { top: `${String(TOP + (both ? 175 : 154))}px`, fontSize: '19px' }),
+        line(root, { top: `${String(TOP + (low ? 175 : 154))}px`, fontSize: '19px' }),
       );
       write('address', ADDRESS);
       parts.rewind.push(
-        line(root, { top: `${String(TOP + (both ? 176 : 155))}px`, fontSize: '19px' }),
+        line(root, { top: `${String(TOP + (under ? 176 : 155))}px`, fontSize: '19px' }),
       );
       for (const rewind of parts.rewind) {
         const mark =
@@ -235,7 +242,7 @@ export function count(job: Job): Design {
       }
       // The address comes as the count is whole, stays over the loop and leaves as time runs back.
       // Under a voice, which never says it, it stands all through the build.
-      const comes = clock === null ? total - (HOLD + 0.3) * FPS : from;
+      const comes = clock === null ? Math.max(free, total - (HOLD + 0.3) * FPS) : from;
       const signs = Math.max(clamp((frame - comes) / 9), frame < turn ? 1 : 0);
       for (const address of parts.address) address.style.opacity = signs.toFixed(3);
       const rewinds = frame >= turn && frame < from ? '1' : '0';
