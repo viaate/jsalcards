@@ -1164,7 +1164,8 @@ describe('the daily clean-up', () => {
       api.sql('UPDATE sessions SET expires_at = ?2 WHERE user_id = ?1', id, at);
     await set(ended.body.user.id, now - DAY);
     await set(edge.body.user.id, now);
-    await set(live.body.user.id, now + 1000);
+    // A minute, not a second: the Worker's own clock runs on, and a slow machine still signs in.
+    await set(live.body.user.id, now + 60_000);
     for (const [name, r] of [
       ['ended', ended],
       ['edge', edge],
@@ -1186,7 +1187,7 @@ describe('the daily clean-up', () => {
       `${prefix}-hold-good`,
       now - DAY,
       now,
-      now + 1000,
+      now + 60_000,
     );
     return { ended, edge, live };
   }
