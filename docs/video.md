@@ -49,15 +49,16 @@ It reads the day's record and says which places are worth a video, best first:
 3  indiana       46   368  highest at 8:36 AM ET
 4  missouri     129     1  highest at 6:26 AM CT
 5  ohio          64    89  highest at 8:56 AM ET
-not midwest: nearly the same schools as us
-not great-lakes: nearly the same schools as us
+left out, nearly the same schools: midwest (us), great-lakes (us)
 ```
 
 Each row has the numbers its video would end on. While the day is not over, the first line says
 how old the record is, and a place still growing says how many more schools its count has than
-an hour before (`+79 in the last hour`). `--make` draws the best ones one after another, from
-the record the table was made of, each to its usual file; one that fails leaves the rest to be
-made. The other options go with it, but not `--day`, `--place` or `--out`.
+an hour before (`+79 in the last hour`). Past ten places it only names the rest.
+
+`--make` draws the best ones one after another, from the record the table was made of, each to
+its usual file; one that fails leaves the rest to be made. The other options go with it, but not
+`--day`, `--place` or `--out`.
 
 How it chooses (`web/video/storms.ts`):
 

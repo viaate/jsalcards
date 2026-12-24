@@ -15,6 +15,8 @@ export const LEAST = 100;
 export const SAME = 0.6;
 /** A state with this many comes before a region it is a part of. */
 export const HUNDREDS = 200;
+/** The table's most rows; the places after them are named under it. */
+export const ROWS = 10;
 
 export interface Pick {
   readonly place: Place;
@@ -129,13 +131,15 @@ export function tableOf(
   }
   const rows = [
     ['', 'place', 'closed', 'late', 'how it grew'],
-    ...best.map(({ place, told }, i) => [
-      String(i + 1),
-      place.slug,
-      numberText(told.story.closed),
-      numberText(told.story.late),
-      growth(told, day.final),
-    ]),
+    ...best
+      .slice(0, ROWS)
+      .map(({ place, told }, i) => [
+        String(i + 1),
+        place.slug,
+        numberText(told.story.closed),
+        numberText(told.story.late),
+        growth(told, day.final),
+      ]),
   ];
   const wide = [0, 1, 2, 3].map((column) =>
     Math.max(...rows.map((row) => row[column]?.length ?? 0)),
@@ -146,12 +150,18 @@ export function tableOf(
       `${n.padStart(w0)}  ${name.padEnd(w1)}  ${c.padStart(w2)}  ${l.padStart(w3)}  ${grew}`,
     );
   }
-  const waits = best.filter(({ told }) => mayTurn(told, day.final)).map(({ place }) => place.slug);
-  if (waits.length > 0) lines.push(`mostly late starts (${waits.join(', ')}): ${WAIT}`);
-  for (const { place, like } of left) {
-    lines.push(
-      `not ${place.slug}: nearly the same schools as ${like.map((p) => p.slug).join(', ')}`,
-    );
+  const slugs = (picks: readonly Pick[]): string => picks.map(({ place }) => place.slug).join(', ');
+  if (best.length > ROWS) {
+    lines.push(`and ${String(best.length - ROWS)} more: ${slugs(best.slice(ROWS))}`);
+  }
+  const waits = best.filter(({ told }) => mayTurn(told, day.final));
+  if (waits.length > 0) lines.push(`mostly late starts (${slugs(waits)}): ${WAIT}`);
+  if (left.length > 0) {
+    const same = left.map(({ place, like: [first, ...more] }) => {
+      const those = first === undefined || more.length > 0 ? 'its states' : first.slug;
+      return `${place.slug} (${those})`;
+    });
+    lines.push(`left out, nearly the same schools: ${same.join(', ')}`);
   }
   return lines;
 }

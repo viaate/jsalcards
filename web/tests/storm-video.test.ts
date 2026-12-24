@@ -1018,12 +1018,22 @@ describe('the places worth a video', () => {
       '1  missouri   1,640     0  +820 in the last hour',
       '2  ohio           0   120  +60 in the last hour',
       expect.stringMatching(/^mostly late starts \(ohio\): .* 9 AM/),
-      'not us: nearly the same schools as missouri',
+      'left out, nearly the same schools: us (missouri)',
     ]);
     const quiet = { ...day, final: true };
     expect(tableOf(quiet, null, { best: [], left: [] })).toEqual([
       '2026-12-15: no school was closed or late',
     ]);
+    const states = PLACES.filter(({ states: { size } }) => size === 1).slice(0, 12);
+    const many = states.map(({ slug }, i) => pick(slug, range(i * 1000, 300 - i)));
+    const rows = tableOf(quiet, pick('us', range(0, 40)).told, {
+      best: many,
+      left: [{ place: placeOf('plains'), like: states.slice(0, 2) }],
+    });
+    expect(rows).toHaveLength(14);
+    expect(rows[11]).toMatch(/^10 /);
+    expect(rows[12]).toBe(`and 2 more: ${states[10]?.slug ?? ''}, ${states[11]?.slug ?? ''}`);
+    expect(rows[13]).toBe('left out, nearly the same schools: plains (its states)');
     const few = pick('us', range(0, 40));
     expect(tableOf(quiet, few.told, picksOf([few])).at(-1)).toMatch(/no place is worth a video/);
   });
