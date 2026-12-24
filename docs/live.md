@@ -1213,7 +1213,7 @@ rows withheld because their posting time cannot be bounded (`Withheld.UNKNOWN_ST
 row with no row stamp near its first sighting whose `lo` is unknown from a cold start
 (`Start.COLD`). A row starts cold four ways: its list had no good read in the 36 hours before
 the read that first held it (a first read, or a reader gap); it came back after 3 hours or more
-on a later day; it is a successor whose predecessor ties with another; or it was on the first
+on a later day, on a list that shows no sign of a new storm (below); it is a successor whose predecessor ties with another; or it was on the first
 good read of its list at a new address (the ledger's rules, `live/ledger.py`). The count is of rows, not of districts, and a row stays withheld as long as it
 stands, so the same rows are counted pass after pass. From Oct 27 to Nov 2 the `cold` alert's
 `unknown_start` field read 116, then 115 on 5 mornings, then 117, of a `candidates` field of 115
@@ -1224,8 +1224,8 @@ raising, no ids). It counts the standing rows the resolver withholds as `unknown
 reaches them: present, `lo` unknown from a cold start, and no row stamp in the 36 hours up to
 their first sighting (a row with one is dated by it, never withheld). It splits them into those
 first seen with no good read of their list in the 36 hours before, those with one (back after 3
-hours, a tied successor, or a list first read at a new address) and those older than the 14 days of good reads the ledger keeps, with
-the rows by UTC first-seen day and how many lists hold them. The ledger keeps only the first good
+hours, a tied successor, or a list first read at a new address) and those older than the 14 days
+of good reads the ledger keeps, with the rows by UTC first-seen day and how many lists hold them. The ledger keeps only the first good
 read of each UTC hour, so a row first seen within an hour of the 36-hour edge can count as having
 no good read when a later read in that hour was good. Beside it the export prints `read causes:`
 (predict-next LIVE-READS, `live/causes.py`; read only, never raising, no ids): per tier (`A`: a
@@ -1641,6 +1641,37 @@ open; none kept means the address is taken as unchanged and written down, so a l
 address changes in the same push as this rule is not covered by it. The log names such a list by
 its id (`ledger: ... first read at its new address`). A closing put up between the two reads
 stays dark, so an address changes on a day without closings.
+
+A list back after a quiet spell. A district that closed on Dec 22 and closes again on Jan 4 is on
+its list with the same words, and so is an old copy of the list. What tells them apart is a
+listing the list never had: an old copy holds only listings the ledger knows. After at least 36
+hours of good reads that were all empty (`QUIET`), the first read to show a listing the ledger
+has no key of, gone ones included, says the list is live. Every row that read adds, back or in new
+words, is then dated as new from the last good read, with no predecessor. Rows the list had shown
+since the spell ended, held until then, are dated from the last empty read, if that was no more
+than 6 hours before (`SAME_STORM`) and they still stand. So "Closed" put up again at 4:35 AM is
+held, and lights at 4:45 with the first district the list did not have before the break. What
+stays held:
+
+- **A list of known listings alone**, however long the spell (up to the 14 days the ledger keeps
+  a key): it may be an old copy.
+- **Rows back after less than 36 hours**, new district or not: one night, or the next day's storm,
+  reads as it always did.
+- **The whole old list with a few new rows on it.** When the read that ends the spell is the last
+  list before it, row for row (3 or more, `OLD_LIST`), with fewer new listings than that beside
+  it, the list was hidden and put back, or its feed was down. Its rows stay held for good, and
+  the new ones light. The same districts among as many new ones, or with another known district
+  back, are a new storm.
+- **Rows on a page that was never clean.** An empty read judged from old rows still on the page
+  (`SourceRead.stale`) is no part of a spell, since one new row there makes all of them read as
+  current again. Nor is a time with no good read for more than 36 hours, or one in which code from
+  before this rule read the list and saw rows. A failed read neither counts nor ends a spell.
+
+The ledger keeps the first empty read (`sources.quiet_since`) and the last one of a spell that
+ended with known listings alone (`sources.woke_from`), both nullable columns a ledger written
+before gets on open: a list's first spell counts from its first empty read under this code, so the
+code has to run for 36 hours before a storm for the rule to help. The log says how many held rows
+a read dated (`ledger: ... live after a quiet spell, 2 held rows dated`).
 
 A self-dated row gives no announced time, and merge takes it as posted at an unknown time: when
 it is the newest word for a school and day, every other row for that school and day counts as

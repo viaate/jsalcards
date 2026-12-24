@@ -36,6 +36,7 @@ PASS_READS = timedelta(seconds=43)
 class Taken:
     outcome: Outcome
     moved: bool = False
+    redated: tuple[bytes, ...] = ()
 
 
 class Ledger:

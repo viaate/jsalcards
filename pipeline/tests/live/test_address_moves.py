@@ -4,92 +4,25 @@ is read at; one with none kept is taken as unmoved. Every name and status is SYN
 
 import logging
 import sqlite3
-from collections.abc import Sequence
 from contextlib import closing
 from datetime import date, datetime, timedelta
 from pathlib import Path
-from zoneinfo import ZoneInfo
 
 import pytest
 
 from live.lists import F5
+from live.onelist import CLOCK, SOURCE, OneList, local
 from live.test_ingest import A, _ingest, _published, _warm, _world
-from live.world import World, _school, accepted, at, directory, reasons, row, station
+from live.world import World, at, reasons, row, station
 from snowlight.live.ingest import SourceRead, list_address
-from snowlight.live.ledger import SCHEMA_VERSION, Ledger, LedgerRow, Outcome, SeenRow, Start
+from snowlight.live.ledger import SCHEMA_VERSION, Ledger, Outcome, SeenRow, Start
 from snowlight.live.publish import Exit
 from snowlight.sources.stations.registry import Station
 
-SOURCE = "gray-synthetic"
 OLD, NEW = "https://example.invalid/old.json?key=synthetic", "https://example.invalid/new.json"
-EASTERN = ZoneInfo("America/New_York")
 MONDAY = date(2027, 1, 4)
 LEFT = ("Closed", "Closed Monday", "2 Hour Delay", "Closed Today", "Closed 1/4", "Closed Mon-Tue")
 """Words a list keeps showing after a storm: each read as news on Jan 3 or 4 names Monday."""
-
-
-def local(text: str) -> datetime:
-    """An instant from an Eastern clock time."""
-    return datetime.fromisoformat(text).replace(tzinfo=EASTERN).astimezone(at(text).tzinfo)
-
-
-class Board:
-    """One list of SYNTHETIC districts (one school each), read by the real status reader."""
-
-    def __init__(self, ledger: Ledger | None = None, *, names: Sequence[str] = ()) -> None:
-        listed = names or [f"SYNTHETIC D{n}" for n in range(12)]
-        schools = [
-            _school(
-                f"3600{n:03d}00001",
-                n + 100,
-                zones=("America/New_York",),
-                state="NY",
-                district=f"3600{n:03d}",
-            )
-            for n in range(len(listed))
-        ]
-        self.world = World(reader=F5, dir=directory(schools), ledger=ledger or Ledger(":memory:"))
-        self.world.stations = {SOURCE: station(states=("NY",))}
-        for name, school in zip(listed, schools, strict=True):
-            self.world.matcher.table[name] = accepted(via=(school.record.id,))
-
-    def read(self, when: str, rows: dict[str, str], *, address: str | None = OLD) -> Outcome:
-        found = [row(f"SYNTHETIC {name}", text) for name, text in rows.items()]
-        outcome = Outcome.OK if rows else Outcome.EMPTY
-        return self.world.read(local(when), found, outcome=outcome, address=address)
-
-    def stands(
-        self, first: str, last: str, rows: dict[str, str], *, address: str | None = OLD
-    ) -> None:
-        """``rows`` read every 6 hours from ``first`` to ``last``."""
-        moment, end = datetime.fromisoformat(first), datetime.fromisoformat(last)
-        while moment <= end:
-            self.read(f"{moment:%Y-%m-%d %H:%M}", rows, address=address)
-            moment += timedelta(hours=6)
-
-    def empties(self, first: str, last: str, *, address: str | None = OLD) -> None:
-        self.stands(first, last, {}, address=address)
-
-    def shown(self) -> dict[str, list[tuple[date, str]]]:
-        """What each row now on the list lights: its days and statuses."""
-        (resolved,) = self.world.resolve()
-        by_key = {found.row.key: found.derived for found in resolved.rows}
-        return {
-            seen.name.removeprefix("SYNTHETIC "): [
-                (claim.day, claim.kind)
-                for claim in by_key[self.world.ledger.key(SOURCE, seen)].claims
-            ]
-            for seen in self.world.last[SOURCE]
-        }
-
-    def lit(self) -> set[str]:
-        """The rows on the list that light a day."""
-        return {name for name, days in self.shown().items() if days}
-
-    def entry(self, name: str, text: str) -> LedgerRow:
-        found = self.world.ledger.row(self.world.ledger.key(SOURCE, row(f"SYNTHETIC {name}", text)))
-        assert found is not None
-        return found
 
 
 def _leftovers() -> dict[str, str]:
@@ -103,21 +36,21 @@ def _leftovers() -> dict[str, str]:
 def test_what_a_new_address_already_held_lights_nothing(moves: str) -> None:
     lit: dict[str, set[str]] = {}
     for address in (OLD, NEW):
-        board = Board()
+        one = OneList(address=OLD)
         first = datetime.fromisoformat(moves)
-        board.empties("2026-12-18 06:00", f"{first - timedelta(hours=1)}")
-        board.read(f"{first - timedelta(minutes=30):%Y-%m-%d %H:%M}", {})
-        board.read(moves, _leftovers(), address=address)
-        seen = set(board.lit())
+        one.empties("2026-12-18 06:00", f"{first - timedelta(hours=1)}")
+        one.read(f"{first - timedelta(minutes=30):{CLOCK}}", {})
+        one.read(moves, _leftovers(), address=address)
+        seen = set(one.lit())
         moment = first
         while moment < datetime(2027, 1, 5, 9):  # and at no read after it
             moment += timedelta(hours=2)
-            board.read(f"{moment:%Y-%m-%d %H:%M}", _leftovers(), address=address)
-            seen |= board.lit()
+            one.read(f"{moment:{CLOCK}}", _leftovers(), address=address)
+            seen |= one.lit()
         lit[address] = seen
         if address == NEW:
             for name, text in _leftovers().items():
-                entry = board.entry(name, text)
+                entry = one.entry(name, text)
                 assert (entry.hi, entry.lo, entry.start) == (local(moves), None, Start.COLD)
                 assert entry.earliest is None  # its words may be weeks old
     assert lit[NEW] == set()
@@ -125,12 +58,12 @@ def test_what_a_new_address_already_held_lights_nothing(moves: str) -> None:
 
 
 def test_a_closing_put_up_at_the_new_address_lights() -> None:
-    board = Board()
-    board.empties("2026-12-18 06:00", "2026-12-29 06:00")
-    board.stands("2026-12-29 12:00", "2027-01-04 04:00", _leftovers(), address=NEW)
+    one = OneList(address=OLD)
+    one.empties("2026-12-18 06:00", "2026-12-29 06:00")
+    one.stands("2026-12-29 12:00", "2027-01-04 04:00", _leftovers(), address=NEW)
     storm = {"D7": "Closed", "D8": "2 Hour Delay", "D9": "Closed Monday"}
-    board.read("2027-01-04 05:00", {**_leftovers(), **storm}, address=NEW)
-    assert board.shown() == {
+    one.read("2027-01-04 05:00", {**_leftovers(), **storm}, address=NEW)
+    assert one.shown() == {
         **{name: [] for name in _leftovers()},
         "D7": [(MONDAY, "closed")],
         "D8": [(MONDAY, "delayed")],
@@ -139,24 +72,24 @@ def test_a_closing_put_up_at_the_new_address_lights() -> None:
 
 
 def test_a_new_address_that_is_empty_at_first_lights_the_storm_after_it() -> None:
-    board = Board()
-    board.empties("2026-12-18 06:00", "2026-12-29 06:00")
-    board.empties("2026-12-29 12:00", "2027-01-04 04:00", address=NEW)
-    board.read("2027-01-04 04:30", {}, address=NEW)
-    board.read("2027-01-04 05:00", {"D0": "Closed"}, address=NEW)
-    assert board.shown() == {"D0": [(MONDAY, "closed")]}
+    one = OneList(address=OLD)
+    one.empties("2026-12-18 06:00", "2026-12-29 06:00")
+    one.empties("2026-12-29 12:00", "2027-01-04 04:00", address=NEW)
+    one.read("2027-01-04 04:30", {}, address=NEW)
+    one.read("2027-01-04 05:00", {"D0": "Closed"}, address=NEW)
+    assert one.shown() == {"D0": [(MONDAY, "closed")]}
 
 
 def test_a_row_the_old_address_was_showing_keeps_its_date_at_the_new_one() -> None:
-    board = Board()
-    board.empties("2026-12-18 06:00", "2027-01-04 04:00")
-    board.read("2027-01-04 04:30", {})
-    board.read("2027-01-04 05:00", {"D0": "Closed", "D1": "Closed"})
-    board.read("2027-01-04 05:30", {"D0": "Closed", "D1": "Closed", "D2": "Closed"}, address=NEW)
-    assert board.lit() == {"D0", "D1"}  # D2 may have stood there for weeks
-    assert board.entry("D0", "Closed").lo == local("2027-01-04 04:30")
-    board.read("2027-01-04 06:00", {f"D{n}": "Closed" for n in range(4)}, address=NEW)
-    assert board.lit() == {"D0", "D1", "D3"}
+    one = OneList(address=OLD)
+    one.empties("2026-12-18 06:00", "2027-01-04 04:00")
+    one.read("2027-01-04 04:30", {})
+    one.read("2027-01-04 05:00", {"D0": "Closed", "D1": "Closed"})
+    one.read("2027-01-04 05:30", {"D0": "Closed", "D1": "Closed", "D2": "Closed"}, address=NEW)
+    assert one.lit() == {"D0", "D1"}  # D2 may have stood there for weeks
+    assert one.entry("D0", "Closed").lo == local("2027-01-04 04:30")
+    one.read("2027-01-04 06:00", {f"D{n}": "Closed" for n in range(4)}, address=NEW)
+    assert one.lit() == {"D0", "D1", "D3"}
 
 
 def test_a_row_taken_down_at_the_old_address_is_not_back_at_the_new_one() -> None:
@@ -165,26 +98,26 @@ def test_a_row_taken_down_at_the_old_address_is_not_back_at_the_new_one() -> Non
     others = {"D5": "Closed", "D6": "Closed", "D7": "Closed"}
     for gone in ("2027-01-04 05:10", "2027-01-04 08:40"):
         for address in (OLD, NEW):
-            board = Board()
-            board.empties("2026-12-18 06:00", "2027-01-04 04:00")
-            board.read("2027-01-04 04:30", {})
-            board.read("2027-01-04 04:35", {"D0": "Closed", **others})
-            board.read("2027-01-04 05:05", {**others, "D8": "Closed"})  # D0 is open after all
-            board.read(gone, {"D0": "Closed", **others, "D8": "Closed"}, address=address)
+            one = OneList(address=OLD)
+            one.empties("2026-12-18 06:00", "2027-01-04 04:00")
+            one.read("2027-01-04 04:30", {})
+            one.read("2027-01-04 04:35", {"D0": "Closed", **others})
+            one.read("2027-01-04 05:05", {**others, "D8": "Closed"})  # D0 is open after all
+            one.read(gone, {"D0": "Closed", **others, "D8": "Closed"}, address=address)
             expected = {*others, "D8"} | ({"D0"} if address == OLD else set())
-            assert board.lit() == expected, (gone, address)
+            assert one.lit() == expected, (gone, address)
 
 
 def test_new_words_at_the_new_address_are_no_later_word_of_the_old_list() -> None:
-    board = Board()
-    board.empties("2026-12-18 06:00", "2027-01-04 04:00")
-    board.read("2027-01-04 04:30", {})
-    board.read("2027-01-04 05:00", {"D0": "2 Hour Delay", "D1": "Closed"})
-    assert board.lit() == {"D0", "D1"}
-    board.read("2027-01-04 05:30", {"D0": "Closed", "D1": "Closed"}, address=NEW)
-    entry = board.entry("D0", "Closed")
+    one = OneList(address=OLD)
+    one.empties("2026-12-18 06:00", "2027-01-04 04:00")
+    one.read("2027-01-04 04:30", {})
+    one.read("2027-01-04 05:00", {"D0": "2 Hour Delay", "D1": "Closed"})
+    assert one.lit() == {"D0", "D1"}
+    one.read("2027-01-04 05:30", {"D0": "Closed", "D1": "Closed"}, address=NEW)
+    entry = one.entry("D0", "Closed")
     assert (entry.lo, entry.pred, entry.start) == (None, None, Start.COLD)
-    assert board.lit() == {"D1"}
+    assert one.lit() == {"D1"}
 
 
 def test_a_date_of_its_own_still_dates_a_row_at_the_new_address() -> None:
@@ -202,15 +135,15 @@ def test_a_date_of_its_own_still_dates_a_row_at_the_new_address() -> None:
 
 def test_a_list_that_did_not_say_its_address_is_not_moved() -> None:
     """Every ledger in use when the digest came in has none: it is written down, not a move."""
-    board = Board()
-    board.empties("2026-12-18 06:00", "2027-01-04 04:00", address=None)
-    board.read("2027-01-04 04:30", {}, address=None)
-    board.read("2027-01-04 05:00", {"D0": "Closed"}, address=NEW)
-    assert board.lit() == {"D0"}
-    board.read("2027-01-04 05:30", {"D0": "Closed", "D1": "Closed"}, address=None)
-    assert board.lit() == {"D0", "D1"}  # nor does a read that does not say move it back
-    board.read("2027-01-04 06:00", {f"D{n}": "Closed" for n in range(3)}, address=OLD)
-    assert board.lit() == {"D0", "D1"}
+    one = OneList()
+    one.empties("2026-12-18 06:00", "2027-01-04 04:00")
+    one.read("2027-01-04 04:30", {})
+    one.read("2027-01-04 05:00", {"D0": "Closed"}, address=NEW)
+    assert one.lit() == {"D0"}
+    one.read("2027-01-04 05:30", {"D0": "Closed", "D1": "Closed"})
+    assert one.lit() == {"D0", "D1"}  # nor does a read that does not say move it back
+    one.read("2027-01-04 06:00", {f"D{n}": "Closed" for n in range(3)}, address=OLD)
+    assert one.lit() == {"D0", "D1"}
 
 
 def test_only_a_good_read_takes_the_new_address() -> None:
@@ -251,25 +184,25 @@ def test_a_ledger_from_before_the_digest_is_not_cold_and_sees_the_next_move(
     tmp_path: Path, moves: str
 ) -> None:
     path = tmp_path / "ledger.sqlite"
-    board = Board(Ledger(path))
-    board.empties("2026-12-18 06:00", "2026-12-28 06:00", address=None)
-    board.world.ledger.close()
+    one = OneList(Ledger(path))
+    one.empties("2026-12-18 06:00", "2026-12-28 06:00")
+    one.ledger.close()
     with closing(sqlite3.connect(path)) as db, db:
         db.execute("ALTER TABLE sources DROP COLUMN address")  # as written before it
-    board = Board(Ledger(path))
-    board.read("2026-12-28 12:00", {"D9": "Closed Tuesday"})  # the first read with the digest
-    assert board.lit() == {"D9"}
-    board.empties("2026-12-28 18:00", moves)
-    board.world.ledger.close()  # a hand-over to the next run
-    board = Board(Ledger(path))
+    one = OneList(Ledger(path), address=OLD)
+    one.read("2026-12-28 12:00", {"D9": "Closed Tuesday"})  # the first read with the digest
+    assert one.lit() == {"D9"}
+    one.empties("2026-12-28 18:00", moves)
+    one.ledger.close()  # a hand-over to the next run
+    one = OneList(Ledger(path), address=OLD)
     after = datetime.fromisoformat(moves) + timedelta(minutes=30)
-    board.read(f"{after:%Y-%m-%d %H:%M}", _leftovers(), address=NEW)
-    assert board.lit() == set()
-    board.world.ledger.close()
-    board = Board(Ledger(path))
-    board.stands(f"{after + timedelta(hours=3)}", "2027-01-04 04:30", _leftovers(), address=NEW)
-    board.read("2027-01-04 05:00", {**_leftovers(), "D7": "Closed"}, address=NEW)
-    assert board.lit() == {"D7"}
+    one.read(f"{after:{CLOCK}}", _leftovers(), address=NEW)
+    assert one.lit() == set()
+    one.ledger.close()
+    one = OneList(Ledger(path), address=OLD)
+    one.stands(f"{after + timedelta(hours=3)}", "2027-01-04 04:30", _leftovers(), address=NEW)
+    one.read("2027-01-04 05:00", {**_leftovers(), "D7": "Closed"}, address=NEW)
+    assert one.lit() == {"D7"}
 
 
 def test_code_from_before_the_digest_reads_and_writes_the_ledger(tmp_path: Path) -> None:
@@ -319,7 +252,7 @@ def test_the_address_is_what_the_registry_reads() -> None:
         _station(page_check={**checked, "loads": [second]}),
         _station(export_url=first, archive_urls=[first]),
     ]
-    assert len({list_address(one) for one in moved}) == len(moved)
+    assert len({list_address(entry) for entry in moved}) == len(moved)
     # the page beside a data file, and the order of what a page loads, are not where it is read
     assert list_address(_station(data_url=first, page_url=second)) == list_address(moved[2])
     assert list_address(_station(page_check={**checked, "loads": [second, first]})) == list_address(

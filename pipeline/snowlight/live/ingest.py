@@ -348,6 +348,7 @@ class Ingest:
                     read.fetched_at,
                     read.rows,
                     address=None if station is None else list_address(station),
+                    stale=read.stale,
                 )
             except Exception as error:
                 LOG.error("observe %s: %s", read.source_id, type(error).__name__)
@@ -365,6 +366,12 @@ class Ingest:
             outcomes[observed.outcome.value] += 1
             if observed.moved:
                 LOG.info("ledger: %s first read at its new address", read.source_id)
+            if observed.redated:
+                LOG.info(
+                    "ledger: %s live after a quiet spell, %d held rows dated",
+                    read.source_id,
+                    len(observed.redated),
+                )
             if observed.outcome in GOOD:
                 self.taken.add(read.source_id)
                 self.carried.pop(read.source_id, None)

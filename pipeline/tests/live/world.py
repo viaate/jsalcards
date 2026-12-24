@@ -362,7 +362,7 @@ class World:
     last: dict[str, list[SeenRow]] = field(default_factory=dict)
     pollable: dict[str, bool] = field(default_factory=lambda: dict.fromkeys(PLATFORM_TYPES, True))
 
-    def read(
+    def read(  # noqa: PLR0913 - what a read is
         self,
         when: datetime,
         rows: Sequence[SeenRow],
@@ -370,8 +370,9 @@ class World:
         source: str = "gray-synthetic",
         outcome: ReadOutcome = ReadOutcome.OK,
         address: str | None = None,
+        stale: bool = False,
     ) -> ReadOutcome:
-        observed = self.ledger.observe(source, outcome, when, rows, address=address)
+        observed = self.ledger.observe(source, outcome, when, rows, address=address, stale=stale)
         confirmed = outcome is ReadOutcome.NOT_MODIFIED and not rows
         if not confirmed and observed.outcome in {
             ReadOutcome.OK,
