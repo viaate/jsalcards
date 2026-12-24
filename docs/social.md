@@ -520,7 +520,9 @@ floors.
 
 The follow-up: a morning report of the place our report named the evening before, with the
 same lead status, posts only when the count grew, and then says so ("212 schools closed, up
-from 150 last night"). The store keeps each claimed report's lead status,
+from 150 last night"). A state is one place on both sides of the 20% line (`w` and `s` in the
+slot); when it was reported twice that evening, the later report with the same lead status
+counts. The store keeps each claimed report's lead status,
 count, total and closings time for this (`social_storms`); a slot claimed again keeps the
 new claim's numbers, and a released claim (nothing was sent) drops its numbers, so a
 follow-up only ever compares with a report the slot's claim sent.
@@ -939,7 +941,8 @@ network at all:
    "Tomorrow (Thu, Dec 24)" and "As of 8:05 PM ET, Wed, Dec 23"). The site draws a lit school
    a few pixels wide, too small on a phone's timeline, so the card draws a brighter light in
    the same color over each school the story counts (`picture.Seen.marks`); schools it does
-   not count keep the map's own small glow. The stamp takes the corner that covers fewer of
+   not count keep the map's own small glow. The alt text names only the statuses that glow
+   in the picture (far schools may lie outside it). The stamp takes the corner that covers fewer of
    the story's schools, on a shade dark enough that no town's name shows through its words.
    At most a tenth of the schools (the far ones the picture was not framed on) may be under
    it; under 40 schools none may be, nor may the stamp's or the logo's shade dim one.
@@ -964,7 +967,9 @@ network at all:
 5. The last step prints the cards and `picture.json` as base64 lines of the render job's
    own log (`relay.py`), with their SHA-256 as the job's output. The post job reads that log
    with its `GITHUB_TOKEN` (`actions: read`), checks the lines' order, size and digest, and
-   writes only the known files (`relay.FILES`). Anything wrong: the post goes with the library
+   writes only the known files (`relay.FILES`). `picture.json` leaves out where each lit school
+   sits (only the card needs it), so it stays small in any storm. A file over its size is left
+   out with an error line in the render job's log. Anything wrong: the post goes with the library
    card, and a storm report or a chance post does not go.
 
 A try that fails gets one more. When the map fails twice, or a card fails twice, that post

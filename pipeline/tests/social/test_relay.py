@@ -130,6 +130,26 @@ def test_a_storm_renders_story_and_card_travel_and_are_size_checked(tmp_path: Pa
     lines = []
     digest = relay.send(folder, lines.append, None)
     assert "story.json" not in relay.receive("\n".join(lines), digest, tmp_path / "out2")
+    assert lines[0] == (
+        "::error::social: story.json is 65,537 bytes and the hand-over takes 65,536: it is left out"
+    )
+
+
+def test_a_picture_note_over_its_size_is_said_and_fails_the_hand_over(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Without the note no card posts, so a storm's report must not go missing in silence."""
+    from snowlight.cli import main  # noqa: PLC0415
+
+    folder = tmp_path / "render"
+    folder.mkdir()
+    (folder / "storm.png").write_bytes(PNG)
+    (folder / "picture.json").write_text("x" * 70_000)
+    assert main(["social", "relay-out", "--dir", str(folder)]) == 1
+    log = capsys.readouterr().out
+    assert "::error::social: picture.json is 70,000 bytes" in log
+    assert "::warning::social: the cards were not handed over" in log
+    assert "social-relay" not in log
 
 
 def test_a_chance_renders_three_stories_and_cards_travel_without_a_picture_note(

@@ -43,6 +43,7 @@ calls, each at most
 into the step, so the refresh and its store always finish before the step's timeout.
 """
 
+import contextlib
 import hashlib
 import re
 from collections.abc import Callable, Mapping, Sequence
@@ -819,26 +820,31 @@ class Run:
 
     def storm_prev(self, story: Story) -> Prev | None:
         """Our report of the same place the evening before (a morning story only), or
-        ``None``; one the store cannot give back whole is ``None`` too."""
+        ``None``; one the store cannot give back whole is ``None`` too. A state's report is
+        ``w`` or ``s`` by its share alone, so both are looked up; of two, the one with the
+        story's lead status counts, then the later and the bigger."""
         if story.part != "m":
             return None
-        evening = story.slot.replace(
-            f"storm-{story.day.isoformat()}-m-", f"storm-{story.day.isoformat()}-e-", 1
-        )
-        row = self.store.storm_kept(evening)
-        if row is None:
-            return None
-        try:
-            return Prev.model_validate(
-                {
-                    "lead": row.get("lead"),
-                    "count": row.get("count"),
-                    "total": row.get("total"),
-                    "at": row.get("closings_at"),
-                }
-            )
-        except ValidationError:
-            return None
+        day = story.day.isoformat()
+        place = story.slot.removeprefix(f"storm-{day}-m-{story.kind}")
+        kinds = ("s", "w") if story.kind in {"s", "w"} else (story.kind,)
+        found: list[Prev] = []
+        for kind in kinds:
+            row = self.store.storm_kept(f"storm-{day}-e-{kind}{place}")
+            if row is None:
+                continue
+            with contextlib.suppress(ValidationError):
+                found.append(
+                    Prev.model_validate(
+                        {
+                            "lead": row.get("lead"),
+                            "count": row.get("count"),
+                            "total": row.get("total"),
+                            "at": row.get("closings_at"),
+                        }
+                    )
+                )
+        return max(found, key=lambda one: (one.lead == story.lead, one.at, one.count), default=None)
 
     def keep_told(self, pick: Pick) -> None:
         """Keep the claimed storm report's numbers for the next part (a failure is a

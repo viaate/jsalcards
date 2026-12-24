@@ -354,6 +354,61 @@ def test_the_morning_after_the_evening_report_posts_only_a_grown_count(
     assert world3.x.posts[0]["text"] == write(story())
 
 
+@pytest.mark.parametrize(
+    ("evening", "morning", "said"),
+    [
+        # A state is "w" from 20% of its schools closed and "s" under it: one place all the same.
+        ([("s", 0, 300)], ("w", 900), "900 public schools closed, up from 300 last night"),
+        ([("w", 0, 450)], ("s", 380), None),
+        ([("w", 0, 500)], ("w", 900), "900 public schools closed, up from 500 last night"),
+        # Reported twice that evening: the later report is the one that counts.
+        ([("s", 0, 300), ("w", 0, 500)], ("s", 380), None),
+        ([("s", 0, 300), ("w", 0, 500)], ("w", 900), "closed, up from 500 last night"),
+        # The later one told of delays: the closed schools' own report is the one to compare.
+        ([("s", 0, 300), ("w", 1, 500)], ("s", 380), "closed, up from 300 last night"),
+        ([("s", 1, 300)], ("w", 900), "900 public schools closed (45% of the state's)"),
+    ],
+)
+def test_a_state_over_20_percent_on_one_side_of_the_night_is_the_same_place(
+    tmp_path: Path,
+    world: World,
+    evening: list[tuple[str, int, int]],
+    morning: tuple[str, int],
+    said: str | None,
+) -> None:
+    kind, count = morning
+    one = story(kind=kind, code="18", counts=(count, 0, 0), total=2000)
+    runner = go(tmp_path, world, one)
+    for number, (was, lead, before) in enumerate(evening):
+        at = datetime(2026, 12, 2, 0, 5, tzinfo=UTC) + timedelta(minutes=40 * number)
+        runner.seed(f"storm-2026-12-02-e-{was}18-18", claimed=at)
+        runner.keep(f"storm-2026-12-02-e-{was}18-18", lead, before, 2000, at)
+    assert runner() == 0
+    if said is None:
+        assert world.x.posts == []
+        assert f"said {evening[-1][2]} closed, and the count has not grown" in runner.log
+    else:
+        assert said in world.x.posts[0]["text"]
+
+
+def test_a_refused_evening_report_is_not_what_the_morning_compares_with(
+    tmp_path: Path, world: World
+) -> None:
+    one = story(kind="s", code="18", counts=(380, 0, 0), total=2000)
+    runner = go(tmp_path, world, one)
+    at = datetime(2026, 12, 2, 0, 5, tzinfo=UTC)
+    for was, before in (("s", 300), ("w", 500)):
+        runner.seed(f"storm-2026-12-02-e-{was}18-18", claimed=at)
+        runner.keep(f"storm-2026-12-02-e-{was}18-18", 0, before, 2000, at)
+    runner.world.d1.db.execute(
+        "UPDATE social_posts SET state = 'skipped' WHERE slot = 'storm-2026-12-02-e-w18-18'"
+    )
+    # The refusal was claimed the evening before by the area's clock, but on this UTC day.
+    runner.world.d1.db.execute("UPDATE social_posts SET day = '2026-12-01'")
+    assert runner() == 0
+    assert "closed, up from 300 last night" in world.x.posts[0]["text"]
+
+
 def test_a_storm_403_skips_its_slot_and_never_holds_the_queue(tmp_path: Path, world: World) -> None:
     runner = go(tmp_path, world)
     world.x.post_status = 403

@@ -37,7 +37,7 @@ never a clock, "now" or "live". The alt text is built here from the same facts
 import base64
 import json
 import re
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import date, datetime
 from pathlib import Path
@@ -582,10 +582,15 @@ def storm_slots(taken: Taken, story: Story, anchor: str) -> dict[str, object]:
     }
 
 
-def storm_alt(story: Story) -> str:
+def storm_alt(story: Story, shown: Collection[int] | None = None) -> str:
     """A storm card's alt text: the report's place, number and day, and which schools glow
-    (only the statuses with a count)."""
-    lit = [STORM_STATUSES[status] for status, count in enumerate(story.counts) if count]
+    (only the statuses with a count, and of them only those ``shown`` in the picture, which may
+    leave far schools out; ``None``: all of them)."""
+    lit = [
+        STORM_STATUSES[status]
+        for status, count in enumerate(story.counts)
+        if count and (shown is None or status in shown)
+    ]
     public = "" if story.kind in {"m", "d"} else "public "
     schools = f"{public}{'school' if story.lead_count == 1 else 'schools'}"
     of = f"{story.named[0].label}, " if story.kind == "d" and story.city is not None else ""
@@ -1056,7 +1061,7 @@ def compose(  # noqa: PLR0913 - the card's parts
         alt = (
             chance_alt(taken, story.story)
             if isinstance(story, Chances)
-            else storm_alt(story)
+            else storm_alt(story, {status for _, _, status in taken.seen.marks})
             if story is not None
             else alt_text(
                 taken,
