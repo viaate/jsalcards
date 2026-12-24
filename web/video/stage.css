@@ -1,0 +1,59 @@
+/*
+  The stage: a phone's screen, 360 by 640, drawn three times as fine. The map's colors are the
+  site's own on a phone (index.html and src/styles/global.css).
+*/
+:root {
+  color-scheme: dark;
+  --bg: #000;
+  --surface-1: #0a0a0a;
+  --surface-2: #111;
+  --border-1: #1f1f1f;
+  --border-2: #2a2a2a;
+  --text-1: #f5f5f5;
+  --text-2: #a3a3a3;
+  --text-3: #6b6b6b;
+  --status-closed: #7fd4ff;
+  --status-delayed: #ffc46b;
+  --land: #000;
+  --line-outline: #8f8f8f;
+  --line-state: #4d4d4d;
+  --hairline: 0.6px;
+  --map-names: phone;
+  --font-sans: 'Geist Variable', system-ui, sans-serif;
+  --font-mono: 'Geist Mono Variable', ui-monospace, monospace;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  width: 360px;
+  height: 640px;
+  overflow: hidden;
+  background: #000;
+  color: var(--text-1);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+#picture,
+#words {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 360px;
+  height: 640px;
+}
+
+/* Drawn on, never seen: their pictures go on the canvas. */
+#ground,
+#glow {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 360px;
+  height: 640px;
+}
