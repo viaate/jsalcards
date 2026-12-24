@@ -103,6 +103,49 @@ describe('pin sync', () => {
     expect(account.saved).toEqual([]);
   });
 
+  it('never pins a saved school the directory no longer has, and keeps it saved', async () => {
+    const gone = { id: '290000099999', name: 'Made Up School' };
+    const known = (id: SchoolId) => Promise.resolve(id === gone.id ? null : `School ${id}`);
+    const account = fakeAccount();
+    const pins = fakePins(null);
+    syncPins({ account, pins, nameOf: known });
+    account.login([gone, { id: 'A1234567', name: 'Other' }]);
+    await settle();
+    expect(pins.school).toBe('A1234567');
+    expect(account.saved).toEqual([]);
+
+    const alone = fakeAccount();
+    const none = fakePins(null);
+    syncPins({ account: alone, pins: none, nameOf: known });
+    alone.login([gone]);
+    await settle();
+    expect(none.school).toBeNull();
+    expect(alone.saved).toEqual([]);
+  });
+
+  it('leaves the pin alone when a saved school’s name does not come in time', async () => {
+    const account = fakeAccount();
+    const pins = fakePins(null);
+    const slow = (id: SchoolId) => Promise.resolve(id === 'A1234567' ? undefined : 'Next');
+    syncPins({ account, pins, nameOf: slow });
+    account.login([
+      { id: 'A1234567', name: 'Other' },
+      { id: '390437801234', name: 'Next' },
+    ]);
+    await settle();
+    expect(pins.school).toBeNull();
+  });
+
+  it('never replaces a school the person pinned while the saved one was looked up', async () => {
+    const account = fakeAccount();
+    const pins = fakePins(null);
+    syncPins({ account, pins, nameOf });
+    account.login([{ id: 'A1234567', name: 'Other' }]);
+    pins.pin('390437801234');
+    await settle();
+    expect(pins.school).toBe('390437801234');
+  });
+
   it('saves a school pinned while logged in', async () => {
     const account = fakeAccount();
     const pins = fakePins(null);
