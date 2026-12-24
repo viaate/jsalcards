@@ -254,7 +254,7 @@ export async function signup(env: Env, request: Request, now: number): Promise<R
     const again = await env.DB.prepare('SELECT 1 FROM users WHERE login = ?1').bind(email).first();
     throw new HttpError(409, again !== null ? 'email_taken' : 'username_taken');
   }
-  const token = await createSession(env, id, now);
+  const token = await createSession(env, id, keys.key_hash, now);
   const row = await env.DB.prepare('SELECT * FROM users WHERE id = ?1').bind(id).first<UserRow>();
   return json(201, { token, user: publicUser(row!) });
 }
@@ -369,7 +369,7 @@ export async function login(env: Env, request: Request, now: number): Promise<Re
     .bind(user.id, now)
     .run();
   const join_number = await giveJoinNumber(env, user);
-  const token = await createSession(env, user.id, now);
+  const token = await createSession(env, user.id, user.key_hash, now);
   if (user.role === 'admin') await audit(env, now, user, 'admin_login', null);
   if (Math.random() < 0.05) await sweep(env, now);
   return json(200, { token, user: publicUser({ ...user, last_login_at: now, join_number }) });
@@ -430,6 +430,8 @@ export async function updateMe(env: Env, request: Request, now: number): Promise
   }
   const wantsEmail = body.email !== undefined;
   const wantsKey = body.new_key !== undefined;
+  /** The new email key's hash, when the keys change. */
+  let keyHash: string | null = null;
   if (wantsEmail || wantsKey) {
     if (user.role === 'admin') throw new HttpError(400, 'admin_managed');
     await checkPassword(env, session, body.current_key, now);
@@ -437,6 +439,7 @@ export async function updateMe(env: Env, request: Request, now: number): Promise
     const email = wantsEmail ? v.email(body.email) : user.email;
     if (email === null || email === adminLogin(env)) throw new HttpError(400, 'bad_email');
     const keys = await keyColumns(body, 'new_key', email);
+    keyHash = keys.key_hash;
     if (wantsEmail) {
       if (email !== user.email) {
         const [asked] = await hits(env, [
@@ -465,14 +468,19 @@ export async function updateMe(env: Env, request: Request, now: number): Promise
   }
   if (sets.length === 0) throw new HttpError(400, 'nothing_to_change');
   const assignments = sets.map((column, i) => `${column} = ?${i + 2}`).join(', ');
-  await env.DB.prepare(`UPDATE users SET ${assignments} WHERE id = ?1`)
-    .bind(user.id, ...values)
+  // New keys are written only over the key just checked: of two changes sent at once with the
+  // same password one goes through, and the other's password is no longer right.
+  const written = await env.DB.prepare(
+    `UPDATE users SET ${assignments} WHERE id = ?1${keyHash === null ? '' : ` AND key_hash = ?${sets.length + 2}`}`,
+  )
+    .bind(user.id, ...values, ...(keyHash === null ? [] : [user.key_hash]))
     .run();
   let token: string | undefined;
-  if (wantsEmail || wantsKey) {
+  if (keyHash !== null) {
+    if (written.meta.changes === 0) throw new HttpError(403, 'wrong_password');
     // Every other sign-in ends, and with it every other browser's notifications; this
     // browser's carry over to the new token.
-    token = await createSession(env, user.id, now);
+    token = await createSession(env, user.id, keyHash, now);
     const fresh = await tokenHash(token);
     await env.DB.prepare('UPDATE push_subscriptions SET session_hash = ?2 WHERE session_hash = ?1')
       .bind(session.tokenHash, fresh)

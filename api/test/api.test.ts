@@ -573,6 +573,129 @@ describe('sessions', () => {
     assert.equal(relog.status, 200);
   });
 
+  /** Runs `sql` in the database at each `when`, as another request's write in between would. */
+  async function between(when: string, sql: string, run: () => Promise<void>): Promise<void> {
+    await api.sql(`CREATE TRIGGER meanwhile ${when} BEGIN ${sql}; END`);
+    try {
+      await run();
+    } finally {
+      await api.sql('DROP TRIGGER meanwhile');
+    }
+  }
+
+  it('gives no session to a login whose password was changed, or account disabled, while it ran', async () => {
+    const key = fakeKey('mid-old');
+    const { body } = await signup('mid@example.com', 'Mid', key);
+    const { id } = body.user;
+    const sessions = () => api.sql('SELECT * FROM sessions WHERE user_id = ?1', id);
+    const login = () =>
+      api.call('POST', '/v1/login', { body: { login: 'mid@example.com', key }, ip: ip() });
+    // A login compares the key, then writes last_login_at, then opens its session.
+    for (const set of ["key_hash = 'AAAA'", 'disabled = 1']) {
+      const [held] = await api.sql('SELECT key_hash FROM users WHERE id = ?1', id);
+      await between(
+        `AFTER UPDATE OF last_login_at ON users WHEN NEW.id = '${id}'`,
+        `UPDATE users SET ${set} WHERE id = '${id}'; DELETE FROM sessions WHERE user_id = '${id}'`,
+        async () => {
+          const r = await login();
+          assert.equal(r.status, 401, set);
+          assert.equal(r.body.error, 'bad_login');
+        },
+      );
+      assert.deepEqual(await sessions(), [], set);
+      await api.sql(
+        'UPDATE users SET key_hash = ?2, disabled = 0 WHERE id = ?1',
+        id,
+        held.key_hash,
+      );
+    }
+    assert.equal((await login()).status, 200);
+  });
+
+  it('changes nothing when the password was changed elsewhere while it ran', async () => {
+    const key = fakeKey('both-old');
+    const { body } = await signup('both@example.com', 'Both', key);
+    const { id } = body.user;
+    const change = () =>
+      api.call('PATCH', '/v1/me', {
+        token: body.token,
+        body: { current_key: key, new_key: fakeKey('both-new') },
+      });
+    const [held] = await api.sql('SELECT * FROM users WHERE id = ?1', id);
+    // The right password's count is given back after the compare and before the change.
+    await between(
+      "AFTER UPDATE ON rate_limits WHEN NEW.bucket LIKE 'password:%'",
+      `UPDATE users SET key_hash = 'AAAA' WHERE id = '${id}'`,
+      async () => {
+        const r = await change();
+        assert.equal(r.status, 403);
+        assert.equal(r.body.error, 'wrong_password');
+      },
+    );
+    const [kept] = await api.sql('SELECT * FROM users WHERE id = ?1', id);
+    assert.deepEqual(kept, { ...held, key_hash: 'AAAA' });
+    // A reset just after the change is written, before its new session: no session is left.
+    await api.sql('UPDATE users SET key_hash = ?2 WHERE id = ?1', id, held.key_hash);
+    await between(
+      `AFTER UPDATE OF key_hash ON users WHEN NEW.id = '${id}'`,
+      `UPDATE users SET key_hash = 'AAAA' WHERE id = '${id}'; DELETE FROM sessions WHERE user_id = '${id}'`,
+      async () => assert.equal((await change()).status, 401),
+    );
+    assert.deepEqual(await api.sql('SELECT * FROM sessions WHERE user_id = ?1', id), []);
+  });
+
+  it('lets one of two password changes sent at once through, and its password is the one that works', async () => {
+    const key = fakeKey('pair-old');
+    for (let round = 0; round < 15; round++) {
+      const email = `pair${round}@example.com`;
+      const { body } = await signup(email, 'Pair', key);
+      const login = (with_key: string) =>
+        api.call('POST', '/v1/login', { body: { login: email, key: with_key }, ip: ip() });
+      const second = await login(key);
+      const news = [fakeKey(`pair-a${round}`), fakeKey(`pair-b${round}`)];
+      const changes = await Promise.all(
+        [body.token, second.body.token].map((token, i) =>
+          api.call('PATCH', '/v1/me', { token, body: { current_key: key, new_key: news[i] } }),
+        ),
+      );
+      const works = await Promise.all(news.map(async (k) => (await login(k)).status === 200));
+      assert.deepEqual(
+        changes.map((r) => r.status === 200),
+        works,
+      );
+      assert.equal(works.filter(Boolean).length, 1);
+    }
+  });
+
+  it('leaves no session of the old password after a change or a reset, whatever logs in meanwhile', async () => {
+    const admin = await adminToken();
+    for (let round = 0; round < 16; round++) {
+      const key = fakeKey(`race-old${round}`);
+      const { body } = await signup(`race${round}@example.com`, 'Race', key);
+      const logins = Array.from({ length: 5 }, () =>
+        api.call('POST', '/v1/login', {
+          body: { login: `race${round}@example.com`, key },
+          ip: ip(),
+        }),
+      );
+      const changed =
+        round % 2 === 0
+          ? api.call('PATCH', '/v1/me', {
+              token: body.token,
+              body: { current_key: key, new_key: fakeKey(`race-new${round}`) },
+            })
+          : api.call('POST', `/v1/admin/users/${body.user.id}/reset-password`, {
+              token: admin,
+              body: { key: fakeKey(`race-new${round}`) },
+            });
+      assert.equal((await changed).status, 200);
+      for (const r of await Promise.all(logins)) {
+        if (r.status !== 200) continue;
+        assert.equal((await api.call('GET', '/v1/me', { token: r.body.token })).status, 401);
+      }
+    }
+  });
+
   it('changes email only with the password, and moves the login', async () => {
     const key = fakeKey('mail-old');
     const { body } = await signup('mail@example.com', 'Mail', key);
