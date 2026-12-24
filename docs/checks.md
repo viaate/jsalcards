@@ -43,6 +43,19 @@ Two workflows start on a push to the default branch, side by side:
 - **Preview** (`preview.yml`) builds the site and puts it live. It does not wait for the checks.
 - **CI** (`ci.yml`) runs every check in 14 jobs at once.
 
+| Job | Time |
+| --- | --- |
+| Preview: a push is live | 6 to 7 min, up to 12 when a deploy is under way |
+| CI: all of it | about 14 min (25 before December 24, 2026, when one browser job took 18) |
+| `e2e`, each of the five jobs | 6 to 14 min |
+| `pipeline tests`, each of the three | 8 to 12 min |
+| `web`, `perf` | 7 to 9 min |
+| `storm-drill`, `pipeline timing` | 4 to 6 min |
+| `pipeline checks`, `api`, `pipeline` | about 1 min each |
+
+GitHub's machines differ: the same job can take half as long again on a slow one. A red CI run does
+not take the site down or hold it back: push the fix.
+
 ## Keeping it fast
 
 - The browser tests are split into five jobs by the time their files take, in `ci.yml` under `e2e`.
