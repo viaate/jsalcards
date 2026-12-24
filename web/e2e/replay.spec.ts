@@ -740,30 +740,6 @@ for (const width of [320, 390]) {
   });
 }
 
-/**
- * How long the reference work below takes on the throttled phone on a quiet machine, in
- * milliseconds. With it, the second a tap may take is a second there, on any machine.
- */
-const REFERENCE_MS = 95;
-
-/**
- * A fixed piece of work, done in the page and timed: a made-up day's worth of numbers written as
- * JSON, read back and added up, as the page reads a day. It never changes, so its time says how
- * fast the page runs at that moment: on a slower runner, or one busy with the tests beside this
- * one, it takes longer by as much as a tap's work does.
- */
-function referenceWork(): number {
-  const started = performance.now();
-  let sum = 0;
-  for (let round = 0; round < 6; round++) {
-    const rows = Array.from({ length: 20_000 }, (_, i) => [i, (i * 7_919) % 10_007, i % 4]);
-    const read = JSON.parse(JSON.stringify(rows)) as number[][];
-    for (const row of read) for (const value of row) sum += value;
-  }
-  if (sum <= 0) throw new Error('no work done');
-  return performance.now() - started;
-}
-
 test('a pressed day lights the map within a second on a throttled phone', async ({ browser }) => {
   const { page, context } = await visit(browser, at(), {
     ...devices['Pixel 7'],
@@ -778,11 +754,7 @@ test('a pressed day lights the map within a second on a throttled phone', async 
     downloadThroughput: (1.6 * 1024 * 1024) / 8,
     uploadThroughput: (750 * 1024) / 8,
   });
-  const median = (numbers: number[]): number =>
-    [...numbers].sort((a, b) => a - b)[Math.floor(numbers.length / 2)] ?? Infinity;
-  // Each tap's time is read as on a quiet machine: scaled by how the reference work fared right
-  // after it, on the same page under the same throttle.
-  const taps: { took: number; reference: number }[] = [];
+  const times: number[] = [];
   for (let run = 0; run < 5; run++) {
     await openReplayPage(page);
     const row = page.locator('aside.menu .day', { hasText: DAY_TEXT });
@@ -818,19 +790,15 @@ test('a pressed day lights the map within a second on a throttled phone', async 
         }),
       { id: GLOW_LAYER, count: REPLAY_ROWS.length },
     );
+    times.push(took);
     await waitForLit(page, REPLAY_ROWS.length);
-    const references: number[] = [];
-    for (let sample = 0; sample < 3; sample++) references.push(await page.evaluate(referenceWork));
-    taps.push({ took, reference: median(references) });
     await page.locator(`${BAR} button`).click();
     await waitForLit(page, LIVE_ROWS.length);
   }
-  const onQuiet = median(taps.map(({ took, reference }) => (took * REFERENCE_MS) / reference));
-  test.info().annotations.push({ type: 'tap to lit (ms)', description: JSON.stringify(taps) });
-  console.warn(
-    `tap to lit on a quiet machine: ${onQuiet.toFixed(0)} ms; as timed, in turn: ${taps.map(({ took, reference }) => `${took.toFixed(0)} (reference ${reference.toFixed(0)})`).join(', ')}`,
-  );
-  expect(onQuiet).toBeLessThan(1_000);
+  times.sort((a, b) => a - b);
+  test.info().annotations.push({ type: 'tap to lit (ms)', description: times.join(', ') });
+  console.warn(`tap to lit, ms, sorted: ${times.map((ms) => ms.toFixed(0)).join(', ')}`);
+  expect(times[2]).toBeLessThan(1_000);
   await context.close();
 });
 

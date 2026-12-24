@@ -973,14 +973,47 @@ test.describe('first paint, before any script', () => {
         return document.fonts.check(`${fontWeight} ${fontSize} ${face}`, element.textContent);
       });
     expect(await inFace()).toBe(false);
-    // Nor would it have waited a moment first: every face the page has lets the fallback show at once.
+    // Every face of its family lets the fallback show at once (the map's own faces come later).
     expect(
-      await page.evaluate(() => [...new Set([...document.fonts].map((face) => face.display))]),
+      await wordmark.evaluate((element) => {
+        const [family = ''] = getComputedStyle(element).fontFamily.split(',');
+        const plain = (name: string): string => name.replaceAll(/["']/g, '').trim();
+        const faces = [...document.fonts].filter((face) => plain(face.family) === plain(family));
+        return [...new Set(faces.map((face) => face.display))];
+      }),
     ).toEqual(['swap']);
     // Let go, it takes the fallback's place.
     font.release();
     await expect.poll(inFace).toBe(true);
     await context.close();
+
+    // Nor does it wait a moment for the font first. A wait of the page's own would be in every
+    // load, a busy machine's stalls would not: the quickest of a few loads tells the one from the
+    // other, timed from when the page's own markup was in.
+    const paints: number[] = [];
+    for (let load = 0; load < 5; load++) {
+      const again = await newContext(browser, DESKTOP);
+      const held = await again.newPage();
+      await hold(held, /\.woff2$/);
+      await held.goto('/', { waitUntil: 'commit' });
+      await held.waitForFunction(
+        () =>
+          performance.getEntriesByName('first-contentful-paint').length > 0 &&
+          document.readyState !== 'loading',
+        null,
+        { timeout: 60_000 },
+      );
+      paints.push(
+        await held.evaluate(() => {
+          const paint = performance.getEntriesByName('first-contentful-paint')[0]?.startTime;
+          const [page] = performance.getEntriesByType('navigation');
+          const markupIn = (page as PerformanceNavigationTiming | undefined)?.responseEnd;
+          return (paint ?? Infinity) - (markupIn ?? 0);
+        }),
+      );
+      await again.close();
+    }
+    expect(Math.min(...paints), `ms to first paint: ${paints.join(', ')}`).toBeLessThan(1000);
   });
 });
 

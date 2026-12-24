@@ -202,24 +202,29 @@ async function waitForMap(page: Page): Promise<void> {
 
 /**
  * What `button` says from here on, each change of its words in turn, kept in the page: words that
- * show for a moment are seen however late the test looks. `late` is whether `word` stayed longer
- * than `ms`, by a timer of the page's own begun as it came: a page held by a frame holds that
- * timer and the button's alike, so a slow machine does not make the word late.
+ * show for a moment are seen however late the test looks. `stayed` is how long `word` was there, in
+ * milliseconds, once it has gone (null before), and `late` whether it stayed longer than `ms`, by a
+ * timer of the page's own begun as it came: a page held by a frame holds that timer and the
+ * button's alike, so a slow machine lengthens `stayed` but does not make the word late.
  */
 async function sayings(
   button: Locator,
   word: string,
   ms: number,
-): Promise<() => Promise<{ said: string[]; late: boolean }>> {
+): Promise<() => Promise<{ said: string[]; stayed: number | null; late: boolean }>> {
   const record = await button.evaluateHandle(
     (element, { brief, most }) => {
       const words = (): string => element.textContent.replace(/\s+/g, ' ').trim();
-      const kept = { said: [words()], late: false };
+      const kept = { said: [words()], stayed: null as number | null, late: false };
+      let came: number | null = null;
       new MutationObserver(() => {
         const now = words();
         if (now === kept.said.at(-1)) return;
         kept.said.push(now);
+        if (came !== null) kept.stayed = performance.now() - came;
+        came = null;
         if (now !== brief) return;
+        came = performance.now();
         setTimeout(() => {
           if (words() === brief) kept.late = true;
         }, most);
@@ -228,8 +233,14 @@ async function sayings(
     },
     { brief: word, most: ms },
   );
-  return () => record.evaluate(({ said, late }) => ({ said, late }));
+  return () => record.evaluate(({ said, stayed, late }) => ({ said, stayed, late }));
 }
+
+/**
+ * The least a button's word for what it did stays, in milliseconds: long enough to read, and
+ * COPIED_MS but for what a busy page takes from setting its timer to showing the word.
+ */
+const READABLE_MS = COPIED_MS - 500;
 
 interface GlowStats {
   count: number;
@@ -770,6 +781,12 @@ test.describe('with no data shipped', () => {
  * that waited for the page to be idle, or on a timer, takes far more.
  */
 const ASK_FRAMES = 30;
+
+/**
+ * How long the same-place worker may take to answer once it runs and has all it was asked, in
+ * milliseconds, by its own clock: a frame that holds the page does not count against it.
+ */
+const SAME_PLACE_MS = 2_000;
 
 /** How many times the phone test makes its cards, each on a phone new to the site. */
 const CARD_MAKES = 5;
@@ -4220,8 +4237,11 @@ test.describe('with data staged', () => {
     await copyLink.click();
     // Copy link, Copied, and Copy link again once the button's own time is up.
     await expect
-      .poll(copied)
-      .toEqual({ said: [shareCopy.copyLink, copy.share.copied, shareCopy.copyLink], late: false });
+      .poll(async () => (await copied()).said)
+      .toEqual([shareCopy.copyLink, copy.share.copied, shareCopy.copyLink]);
+    const shown = await copied();
+    expect(shown.late).toBe(false);
+    expect(shown.stayed).toBeGreaterThan(READABLE_MS);
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
       `${site}?school=${WRENWOOD_HILL}`,
     );
@@ -4303,6 +4323,11 @@ test.describe('with data staged', () => {
       expect({ width: png.readUInt32BE(16), height: png.readUInt32BE(20) }).toEqual(size);
       // The school is closed today: the Closed poster, in the real face, inside its measure.
       await expectPoster(png, card, 'closed');
+      // The words stay long enough to read, then go.
+      await expect.poll(async () => (await saved()).stayed).not.toBeNull();
+      const shown = await saved();
+      expect(shown.late).toBe(false);
+      expect(shown.stayed).toBeGreaterThan(READABLE_MS);
     }
 
     // The cards' code is its own small file, and none of it is in the page's first script.
@@ -7827,22 +7852,41 @@ test.describe('with data staged', () => {
     const { problems, requests } = watch(page);
     // The same-place workers the page makes, by the frames the page had begun when each step came.
     await page.addInitScript(() => {
-      const seen = { frame: 0, lit: -1, made: [] as number[], asked: -1, ended: false };
+      const seen = {
+        frame: 0,
+        lit: -1,
+        made: [] as number[],
+        asked: -1,
+        askedAt: 0,
+        tookMs: -1,
+        ended: false,
+      };
       Object.assign(window, { samePlaceWorker: seen });
+      interface Answer {
+        startedAt: number;
+        answeredAt: number;
+      }
       const own = (worker: object): boolean => worker instanceof Watched && worker.index;
       class Watched extends Worker {
         readonly index: boolean;
         constructor(url: string | URL, options?: WorkerOptions) {
           super(url, options);
           this.index = /\/assets\/same-places-worker-[\w-]+\.js$/.test(String(url));
-          if (this.index) seen.made.push(seen.frame);
+          if (!this.index) return;
+          seen.made.push(seen.frame);
+          this.addEventListener('message', ({ data }: MessageEvent<Partial<Answer>>) => {
+            if (data.answeredAt === undefined || data.startedAt === undefined) return;
+            seen.tookMs = data.answeredAt - Math.max(seen.askedAt, data.startedAt);
+          });
         }
 
         override postMessage(message: unknown, options?: unknown): void {
           super.postMessage(message, options as Transferable[]);
           // The lit schools go last: the page has then asked all it asks.
-          if (own(this) && typeof message === 'object' && message !== null && 'lit' in message)
+          if (own(this) && typeof message === 'object' && message !== null && 'lit' in message) {
             seen.asked = seen.frame;
+            seen.askedAt = Date.now();
+          }
         }
 
         override terminate(): void {
@@ -7860,6 +7904,15 @@ test.describe('with data staged', () => {
       };
       requestAnimationFrame(next);
     });
+    // The worker's last answer, its index, says when the worker started and when it was sent.
+    await page.route(/\/assets\/same-places-worker-[\w-]+\.js$/, async (route) => {
+      const response = await route.fetch();
+      const timed = `const startedAt = Date.now();
+        const send = globalThis.postMessage.bind(globalThis);
+        globalThis.postMessage = (message, transfer) =>
+          send('start' in message ? { ...message, startedAt, answeredAt: Date.now() } : message, transfer);`;
+      await route.fulfill({ response, body: `{${timed}}\n${await response.text()}` });
+    });
     // SYNTHETIC: one of the two closed today, the other with no word.
     await page.route('**/data/live/closings.json*', (route) =>
       route.fulfill({ contentType: 'application/json', body: syntheticClosedAt(lit) }),
@@ -7870,11 +7923,13 @@ test.describe('with data staged', () => {
     await expect.poll(async () => (await glowStats(page)).glowCount, { timeout: 30_000 }).toBe(1);
     // The directory's same-place index comes from its own worker, off the page's thread, a
     // moment after the light, not seconds on: made with the light, asked within a few frames of
-    // it (its steps wait on no idle time and no timer), and let go once it has answered.
+    // it (its steps wait on no idle time and no timer), answered within SAME_PLACE_MS, and let go
+    // then.
     const sameplace = (): Promise<{
       lit: number;
       made: number[];
       asked: number;
+      tookMs: number;
       ended: boolean;
     }> =>
       page.evaluate(
@@ -7885,10 +7940,12 @@ test.describe('with data staged', () => {
     await expect
       .poll(async () => (await sameplace()).ended, { timeout: FIRST_FLIGHT_MS })
       .toBe(true);
-    const { lit: litAt, made, asked } = await sameplace();
+    const { lit: litAt, made, asked, tookMs } = await sameplace();
     expect(made).toHaveLength(1);
     expect(made[0], 'the worker is made with the light').toBeLessThanOrEqual(litAt);
     expect(asked - (made[0] ?? Number.NaN), 'frames to the ask').toBeLessThan(ASK_FRAMES);
+    expect(tookMs, 'the worker answered with its index').toBeGreaterThanOrEqual(0);
+    expect(tookMs, 'the worker answers within 2 s').toBeLessThan(SAME_PLACE_MS);
     expect(
       requests.filter((url) => /\/assets\/same-places-worker-[\w-]+\.js$/.test(url)),
     ).toHaveLength(1);
@@ -8791,12 +8848,10 @@ test.describe('with data staged', () => {
         }
         await expect(chart, label).not.toContainText('Now');
         await expect(chart, label).not.toContainText('uses');
-        // The header follows the scene's reading; under SwiftShader on a loaded machine it can
-        // take longer than the default 5 s (critic S6: one red run, green alone).
+        // The header follows the scene's reading.
         await expect(page.locator('p.updated:not(.replay) time'), label).toHaveAttribute(
           'datetime',
           new Date(now.getTime() - 5 * 60_000).toISOString().replace('.000Z', 'Z'),
-          { timeout: 30_000 },
         );
         await expectChartFits(page, label);
         const sideways = await panel.evaluate((node) => node.scrollWidth - node.clientWidth);

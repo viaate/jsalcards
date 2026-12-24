@@ -109,8 +109,8 @@ function airport(code: string, zone: string, cancel: number, made: Date, program
 /**
  * How long a check may take once a page or a panel opens or a panel closes: the map's next frame is
  * drawn in software here (SwiftShader), and Chrome's read of it (GLES2::ReadPixels) has held a
- * phone's page for 6 s and more at its 2.6x screen, so the page could not answer a check within the
- * default 5 s while the focus was already where it belongs (CI run 48073987638), and one question
+ * phone's page for 6 s and more at its 2.6x screen, so the page could not answer a check within
+ * 5 s while the focus was already where it belongs (CI run 48073987638), and one question
  * for a flight's rows, asked 2 s after the page opened, had no answer 5 s later (51273603069).
  */
 const REDRAW = { timeout: 30_000 };

@@ -397,6 +397,8 @@ interface LiveHost {
   readonly asked: string[];
   /** When the closings were first asked for since this was last cleared (NaN). */
   closingsAt: number;
+  /** When the page had its own script since this was last cleared (NaN): its work leads to that ask. */
+  scriptAt: number;
 }
 
 /**
@@ -404,7 +406,7 @@ interface LiveHost {
  * A filter closes the connection, or never answers; the host itself serves `closings`.
  */
 async function interceptLiveHost(context: BrowserContext, mode: Host): Promise<LiveHost> {
-  const host: LiveHost = { mode, asked: [], closingsAt: Number.NaN };
+  const host: LiveHost = { mode, asked: [], closingsAt: Number.NaN, scriptAt: Number.NaN };
   const origin = new URL(theSite().url).origin;
   await context.route('https://viaate.github.io/**', async (route: Route) => {
     host.asked.push(route.request().url());
@@ -475,6 +477,10 @@ async function visit(browser: Browser, mode: Host, worker = false, query = ''): 
     if (request.failure()?.errorText !== 'net::ERR_ABORTED') {
       problems.push(`requestfailed: ${request.url()}`);
     }
+  });
+  page.on('requestfinished', (request) => {
+    if (Number.isNaN(host.scriptAt) && /\/assets\/index-[\w-]+\.js$/.test(request.url()))
+      host.scriptAt = Date.now();
   });
   await page.clock.install({ time: NOW });
   await page.goto(`${theSite().url}${query}`);
@@ -681,16 +687,28 @@ async function keptAtHome(browser: Browser, file = FIRST): Promise<Visit> {
 }
 
 /**
+ * How long the page may take from having its script to its first ask for the closings, in seconds:
+ * it asks with its first work, and waits on nothing before it.
+ */
+const FIRST_ASK_S = 5;
+
+/**
  * The seconds from the first ask for the closings, of `root`, until the page says it is live as of
- * `at`: not from the reload, whose start times the machine.
+ * `at`: not from the reload, whose start times the machine. That the page asked at once is held
+ * beside it, so no wait of its own goes uncounted.
  */
 async function secondsUntilLiveAt(
   page: Page,
   at: Date,
+  host: LiveHost,
   root: { readonly closingsAt: number },
 ): Promise<number> {
   await expect(page.locator('.updated')).toHaveText(format.liveAt(at, ZONE), SETTLE);
-  return (Date.now() - root.closingsAt) / 1000;
+  const now = Date.now();
+  expect((root.closingsAt - host.scriptAt) / 1000, 'seconds to the first ask').toBeLessThan(
+    FIRST_ASK_S,
+  );
+  return (now - root.closingsAt) / 1000;
 }
 
 test('a worker that kept a copy, a live host that is blocked or silent and a second root that never answers: a reload shows the kept copy with its own time within the waits, and the second is left alone after', async ({
@@ -708,9 +726,10 @@ test('a worker that kept a copy, a live host that is blocked or silent and a sec
     });
     second.asked.length = 0;
     host.closingsAt = Number.NaN;
+    host.scriptAt = Number.NaN;
     await page.reload();
     // The worker's wait (silent), then the second root's: 8 s at most past the first ask.
-    expect(await secondsUntilLiveAt(page, AT_42, host)).toBeLessThan(15);
+    expect(await secondsUntilLiveAt(page, AT_42, host, host)).toBeLessThan(15);
     expect(await lit(page)).toBe(2);
     expect(closingsAsked(second.asked)).toBe(1);
     // The second failed: the next polls read the live host alone, and still show the kept copy.
@@ -755,9 +774,10 @@ test('a remembered second root that stops answering, with a worker copy of the l
   );
   second.asked.length = 0;
   second.closingsAt = Number.NaN;
+  host.scriptAt = Number.NaN;
   await page.reload();
   // The second root's 4 s, then the worker's copy of the live host's file at once.
-  expect(await secondsUntilLiveAt(page, AT_42, second)).toBeLessThan(10);
+  expect(await secondsUntilLiveAt(page, AT_42, host, second)).toBeLessThan(10);
   expect(await lit(page)).toBe(2);
   expect(closingsAsked(second.asked)).toBe(1);
   expect(await remembered()).toEqual([false, true]);
