@@ -1,4 +1,4 @@
-"""The second lists of snowy markets that rested on one, each read whole: from the bytes its
+"""The further lists of snowy markets added on 2026-12-24, each read whole: from the bytes its
 address answers with to the map. The registry's own entry is read by its real adapter. An empty
 list lights nothing; a filled one, in the form its generator writes and with SYNTHETIC names,
 lights its districts, and no other school."""
@@ -48,6 +48,20 @@ def newsticker_xml(rows: Rows) -> bytes:
     ).encode()
 
 
+def closings_xml(rows: Rows) -> bytes:
+    """The closings application's XML, with the fields its sites' pages show."""
+    records = "".join(
+        f"<Closing>\n  <Name1>{name}</Name1>\n  <Status>{status}</Status>\n"
+        "  <Status2></Status2>\n  <EntityType>School</EntityType>\n  <County>DANE</County>\n"
+        "  <UpdateTime>01/11/2027 04:50am</UpdateTime>\n</Closing>\n"
+        for name, status in rows
+    )
+    return (
+        '<?xml version="1.0" encoding="ISO-8859-1"?>\n'
+        f'<File Time="01/11/2027 04:55am">\n{records}</File>\n'
+    ).encode("latin-1")
+
+
 @dataclass(frozen=True, slots=True)
 class Second:
     """One list: its registry id, the place it is for and how its generator writes rows."""
@@ -57,7 +71,10 @@ class Second:
     writes: Callable[[Rows], bytes]
 
 
-SECOND = (Second("blox-komu", Where("MO", "29", "29019", "America/Chicago"), newsticker_xml),)
+SECOND = (
+    Second("blox-komu", Where("MO", "29", "29019", "America/Chicago"), newsticker_xml),
+    Second("blox-wisc", Where("WI", "55", "55025", "America/Chicago"), closings_xml),
+)
 
 
 @pytest.fixture(params=SECOND, ids=lambda one: one.source)

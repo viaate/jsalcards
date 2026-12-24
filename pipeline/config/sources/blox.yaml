@@ -4,8 +4,8 @@
 platform:
   id: blox
   name: TownNews BLOX sites' closings (station pages and the closings application's files)
-  operator: 'Several owners on TownNews BLOX: Morgan Murphy Media (KOAM, KXLY), WRCB, Draper Media (Coast
-    TV), Rincon (WRSP, WICS, KHQA; Sinclair partner stations), the University of Missouri (KOMU)'
+  operator: 'Several owners on TownNews BLOX: Morgan Murphy Media (KOAM, KXLY, WISC), WRCB, Draper Media
+    (Coast TV), Rincon (WRSP, WICS, KHQA; Sinclair partner stations), the University of Missouri (KOMU)'
   adapter: blox
   poll_minutes: 10
   terms:
@@ -18,9 +18,12 @@ platform:
       answered HTTP 429 (TownNews throttling) and KXLY''s and WRCB''s were not found. KOMU''s terms (https://www.komu.com/site/terms.html,
       dated December 5, 2005; read 2026-12-24) say nothing of software: the material may be downloaded
       for personal use only, and no one may ''modify, publish, transmit, ... create derivative works,
-      or in any way exploit'' it. The project owner decided on 2026-09-25 to read the closings lists anyway
-      for this non-commercial project (owner_decision below); the terms stay recorded here. TownNews answers
-      bursts with HTTP 429; the poller paces each host and backs off, and never retries around a refusal.'
+      or in any way exploit'' it. WISC''s terms (https://www.channel3000.com/site/terms.html, read 2026-12-24)
+      are for ''the personal noncommercial use of Members and users only'' and count as prohibited ''Any
+      automated use of the system, such as using scripts to add friends''. The project owner decided on
+      2026-09-25 to read the closings lists anyway for this non-commercial project (owner_decision below);
+      the terms stay recorded here. TownNews answers bursts with HTTP 429; the poller paces each host
+      and backs off, and never retries around a refusal.'
     evidence:
     - url: https://www.coasttv.com/site/terms.html
       read_at: '2026-09-27T06:25:41Z'
@@ -52,6 +55,13 @@ platform:
       - User may not modify, publish, transmit, participate in the transfer or sale, create derivative
         works, or in any way exploit, any of the content, in whole or in part. User may download copyrighted
         material for User's personal use only.
+    - url: https://www.channel3000.com/site/terms.html
+      read_at: '2026-12-24T20:55:37Z'
+      sha256: dd80504379f2e541fdd405a0b6988469841063631def8098a673a9328aeb5382
+      excerpt:
+      - The Website (except for the “Classifieds” sections) is for the personal noncommercial use of Members
+        and users only,
+      - Any automated use of the system, such as using scripts to add friends;
     permission: null
     owner_decision:
       decided_by: the project owner (Snowlight)
@@ -73,11 +83,10 @@ platform:
         conditional requests and backoff on 429 and 5xx answers, and a station that blocks the project
         (a 403, or a bot challenge) is not worked around.'
   notes: 'Stations on TownNews BLOX sites whose closings the first-hand check of 2026-09-26 found, and
-    those added on 2026-12-24 as second lists of markets that rested on one: KOAM, KXLY and KOMU load
-    a closings XML file by script, WRCB frames the closings application''s HTML export, Coast TV writes
-    each closing as an article card, and the Rincon/Sinclair partner stations WRSP, WICS and KHQA write
-    rows into hidden weather-closings tables. The live poller reads the list file where the page names
-    one, else the page.'
+    those added on 2026-12-24 as further lists of snowy markets: KOAM, KXLY, KOMU and WISC load a closings
+    XML file by script, WRCB frames the closings application''s HTML export, Coast TV writes each closing
+    as an article card, and the Rincon/Sinclair partner stations WRSP, WICS and KHQA write rows into hidden
+    weather-closings tables. The live poller reads the list file where the page names one, else the page.'
   shared_paths: []
 stations:
 - id: blox-koam
@@ -765,3 +774,114 @@ stations:
     - webzio-extended
     - youbot
     sha256: db2a4109bc22144a137699f52807c0c460f0c7a09750776cdb5f4fa0d9fbd41d
+- id: blox-wisc
+  platform: blox
+  call_sign: WISC
+  name: Channel 3000 (channel3000.com)
+  market: Madison, WI
+  dma: Madison, WI DMA
+  states: [WI]
+  counties:
+    basis: dma
+    source: 'DMA county list: alex-patton/US-TVDMA-BY-COUNTY usa-tvdma-county.csv at commit 7f254b8c1843c62ec976a71c40d366d45f6f29cd
+      (sha256 2e2cd00265a8d704...), names resolved to FIPS with the Census 2025 county Gazetteer; Connecticut
+      via the Census county-to-town crosswalk (snowlight.sources.stations.dma); market ''Madison, WI DMA'''
+    fips: ['55021', '55025', '55043', '55045', '55049', '55057', '55065', '55077', '55103', '55105', '55111']
+  page_url: https://www.channel3000.com/weather/school-closings/
+  data_url: https://www.channel3000.com/app/school-closings/closings.xml
+  export_url: null
+  archive_urls:
+  - https://www.channel3000.com/weather/school-closings/
+  - https://www.channel3000.com/app/school-closings/closings.xml
+  poll_minutes: null
+  status: active
+  evidence: 'First-hand reads of 2026-12-24, for a further list of the market beside WKOW''s and WMTV''s.
+    Live read of https://www.channel3000.com/weather/school-closings/ 2026-12-24T13:26:38Z: HTTP 200,
+    298658 bytes, Last-Modified Thu, 24 Dec 2026 13:24:37 GMT; the script of its closings block requests
+    /app/school-closings/closings.xml and writes each Closing''s Name1, EntityType, Status, Status2 and
+    UpdateTime into the page. Live read of https://www.channel3000.com/app/school-closings/closings.xml
+    2026-12-24T21:02:28Z: HTTP 200, 88 bytes, Last-Modified Thu, 24 Dec 2026 21:01:39 GMT, blox-sc-xml,
+    empty (0 rows).'
+  list_files:
+  - url: https://www.channel3000.com/app/school-closings/closings.xml
+    loaded_by: script
+    seen: The station's closings page's list script requests it and writes each Closing's Name1, EntityType,
+      Status, Status2 and UpdateTime into the table (live read 2026-12-24).
+  page_check: null
+  robots:
+  - url: https://www.channel3000.com/weather/school-closings/
+    checked_at: '2026-12-24T20:54:36Z'
+    state: parsed
+    allowed: true
+    rule: no rule matches
+    crawl_delay: null
+    disallowed_agents:
+    - ai2bot
+    - ai2bot-dolma
+    - anthropic-ai
+    - applebot-extended
+    - bytespider
+    - ccbot
+    - chatgpt-user
+    - claude-web
+    - claudebot
+    - cohere-ai
+    - diffbot
+    - facebookbot
+    - friendlycrawler
+    - google-extended
+    - gptbot
+    - iaskspider/2.0
+    - icc-crawler
+    - imagesiftbot
+    - img2dataset
+    - meta-externalagent
+    - oai-searchbot
+    - omgili
+    - omgilibot
+    - perplexitybot
+    - petalbot
+    - scrapy
+    - timpibot
+    - velenpublicwebcrawler
+    - webzio-extended
+    - youbot
+    sha256: 6f19a4336aee04c9b94a76f5eac119d15041c8c86733851aba7c690d85a45c8e
+  - url: https://www.channel3000.com/app/school-closings/closings.xml
+    checked_at: '2026-12-24T20:54:36Z'
+    state: parsed
+    allowed: true
+    rule: no rule matches
+    crawl_delay: null
+    disallowed_agents:
+    - ai2bot
+    - ai2bot-dolma
+    - anthropic-ai
+    - applebot-extended
+    - bytespider
+    - ccbot
+    - chatgpt-user
+    - claude-web
+    - claudebot
+    - cohere-ai
+    - diffbot
+    - facebookbot
+    - friendlycrawler
+    - google-extended
+    - gptbot
+    - iaskspider/2.0
+    - icc-crawler
+    - imagesiftbot
+    - img2dataset
+    - meta-externalagent
+    - oai-searchbot
+    - omgili
+    - omgilibot
+    - perplexitybot
+    - petalbot
+    - scrapy
+    - timpibot
+    - velenpublicwebcrawler
+    - webzio-extended
+    - youbot
+    sha256: 6f19a4336aee04c9b94a76f5eac119d15041c8c86733851aba7c690d85a45c8e

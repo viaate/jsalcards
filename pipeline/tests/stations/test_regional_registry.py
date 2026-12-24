@@ -62,7 +62,7 @@ def test_station_counts() -> None:
     active = {p: sum(s.status is StationStatus.ACTIVE for s in by_platform[p]) for p in PLATFORMS}
     assert active == {
         "allen": 7,
-        "blox": 8,
+        "blox": 9,
         "cox": 6,
         "delaware": 1,
         "eventdelay": 1,
@@ -238,8 +238,13 @@ SECOND_LISTS_2026_12_24 = {
         "https://www.komu.com/weather/closings/",
         "https://www.komu.com/app/closings.xml",
     ),
+    "blox-wisc": (
+        "allen-wkow",
+        "https://www.channel3000.com/weather/school-closings/",
+        "https://www.channel3000.com/app/school-closings/closings.xml",
+    ),
 }
-"""Lists added for markets that rested on one: the list each stands beside, its page, its file."""
+"""Further lists of snowy markets: the list each stands beside, its page, its file."""
 
 
 @pytest.mark.parametrize(("station_id", "beside"), SECOND_LISTS_2026_12_24.items())

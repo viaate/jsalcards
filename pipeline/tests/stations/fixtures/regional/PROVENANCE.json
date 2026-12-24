@@ -1197,6 +1197,28 @@
     "note": "WICS's only capture of the weather closings tables in winter 2026: both tables empty."
   },
   {
+    "file": "blox/wisc-live-20261224.xml",
+    "source_id": "blox-wisc",
+    "adapter": "blox",
+    "mode": "live",
+    "url": "https://www.channel3000.com/app/school-closings/closings.xml",
+    "captured_at": "2026-12-24T21:02:28Z",
+    "archive_url": null,
+    "retrieved_at": "2026-12-24T21:02:28Z",
+    "original_sha256": "7037fdb0d4c67e354be911181bb2feab7eda1a91d8a74708567433e9954bbed0",
+    "original_bytes": 88,
+    "slice": "blox-v1",
+    "sha256": "7037fdb0d4c67e354be911181bb2feab7eda1a91d8a74708567433e9954bbed0",
+    "bytes": 88,
+    "expected": {
+      "variant": "blox-sc-xml",
+      "state": "empty",
+      "rows": 0,
+      "names": []
+    },
+    "note": "WISC's closings application file with no closing."
+  },
+  {
     "file": "blox/wrcb-live-20260927.html",
     "source_id": "blox-wrcb",
     "adapter": "blox",
