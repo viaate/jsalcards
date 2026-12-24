@@ -1,9 +1,15 @@
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 
 import type { PinStore } from '../../state/pin-store';
 import type { SchoolId } from '../../types/generated';
 import { syncPins, withSchool } from '../pins';
-import type { AccountState, AccountStore, SavedSchool, User } from '../session';
+import {
+  TOKEN_KEY,
+  type AccountState,
+  type AccountStore,
+  type SavedSchool,
+  type User,
+} from '../session';
 
 function fakePins(initial: SchoolId | null): PinStore {
   let school = initial;
@@ -33,7 +39,9 @@ function fakePins(initial: SchoolId | null): PinStore {
 }
 
 function fakeAccount(): AccountStore & {
-  login(schools: SavedSchool[]): void;
+  login(schools: SavedSchool[], id?: string): void;
+  leave(): void;
+  failing: boolean;
   saved: SavedSchool[][];
 } {
   let state: AccountState = { available: true, ready: true, user: null };
@@ -53,9 +61,14 @@ function fakeAccount(): AccountStore & {
       listener(state);
       return () => listeners.delete(listener);
     },
-    login(schools: SavedSchool[]) {
+    /** While true, a save is refused, as with no connection. */
+    failing: false,
+    leave() {
+      set(null);
+    },
+    login(schools: SavedSchool[], id = 'u') {
       set({
-        id: 'u',
+        id,
         name: 'N',
         email: 'n@e.co',
         role: 'user',
@@ -69,19 +82,26 @@ function fakeAccount(): AccountStore & {
       });
     },
     setSchools(schools: readonly SavedSchool[]) {
+      if (store.failing) return Promise.reject(new Error('network'));
       saved.push([...schools]);
       if (state.user !== null) set({ ...state.user, schools: [...schools] });
       return Promise.resolve();
     },
   };
   return store as unknown as AccountStore & {
-    login(s: SavedSchool[]): void;
+    login(s: SavedSchool[], id?: string): void;
+    leave(): void;
+    failing: boolean;
     saved: SavedSchool[][];
   };
 }
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 const nameOf = (id: SchoolId) => Promise.resolve(`School ${id}`);
+
+beforeEach(() => {
+  localStorage.clear();
+});
 
 describe('pin sync', () => {
   it('adds this device’s pin to the account on login', async () => {
@@ -163,5 +183,80 @@ describe('pin sync', () => {
     }));
     expect(withSchool(five, { id: '999999999999', name: 'New' })).toBeNull();
     expect(withSchool(five.slice(0, 2), { id: '000000000000', name: 'S0' })).toBeNull();
+  });
+});
+
+describe('the next visit, already logged in', () => {
+  const pine = { id: '390437801234', name: 'Pine' };
+  const oak = { id: 'A1234567', name: 'Oak' };
+
+  /** One page load: the account opens with these saved schools and this device's pin. */
+  const visit = async (schools: SavedSchool[], pin: SchoolId | null, failing = false) => {
+    const account = fakeAccount();
+    account.failing = failing;
+    account.login(schools);
+    const pins = fakePins(pin);
+    const stop = syncPins({ account, pins, nameOf });
+    await settle();
+    return { account, pins, stop };
+  };
+
+  it('never saves the pinned school again after the person removed it', async () => {
+    (await visit([], pine.id)).stop();
+    const later = await visit([], pine.id);
+    expect(later.account.saved).toEqual([]);
+    expect(later.pins.school).toBe(pine.id);
+  });
+
+  it('knows a pinned school that was already saved, and leaves it removed too', async () => {
+    (await visit([pine], pine.id)).stop();
+    expect((await visit([], pine.id)).account.saved).toEqual([]);
+  });
+
+  it('saves the pinned school when its first save failed', async () => {
+    (await visit([], pine.id, true)).stop();
+    expect((await visit([], pine.id)).account.saved).toHaveLength(1);
+  });
+
+  it('saves a school pinned since', async () => {
+    (await visit([oak], oak.id)).stop();
+    expect((await visit([oak], pine.id)).account.saved).toHaveLength(1);
+  });
+
+  it('never pins a school again after the person unpinned it', async () => {
+    const first = await visit([pine], pine.id);
+    first.pins.unpin();
+    first.stop();
+    expect((await visit([pine], null)).pins.school).toBeNull();
+  });
+
+  it('starts over after a log out: the pin joins, and no pin takes a saved school', async () => {
+    const first = await visit([pine], pine.id);
+    first.account.leave();
+    first.account.login([]);
+    await settle();
+    expect(first.account.saved).toHaveLength(1);
+    first.pins.unpin();
+    first.account.leave();
+    first.account.login([oak]);
+    await settle();
+    expect(first.pins.school).toBe(oak.id);
+  });
+
+  it('keeps what it knows when an old tab ends beside a newer sign-in', async () => {
+    const old = await visit([pine], pine.id);
+    localStorage.setItem(TOKEN_KEY, 'b'.repeat(43));
+    old.account.leave();
+    old.stop();
+    expect((await visit([], pine.id)).account.saved).toEqual([]);
+  });
+
+  it('joins the pin to another account that logs in', async () => {
+    (await visit([], pine.id)).stop();
+    const account = fakeAccount();
+    account.login([], 'someone-else');
+    syncPins({ account, pins: fakePins(pine.id), nameOf });
+    await settle();
+    expect(account.saved).toHaveLength(1);
   });
 });
