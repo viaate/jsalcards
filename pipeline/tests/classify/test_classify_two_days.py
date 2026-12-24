@@ -342,3 +342,122 @@ def test_a_delay_for_the_return_is_not_for_a_day_before_it(text: str) -> None:
 )
 def test_a_return_that_only_follows_a_status_leaves_it_today_s(text: str, kind: str) -> None:
     assert said(text, MONDAY) == {4: kind}
+
+
+# Tables with a heading, a note or another school word around them ------------------------
+
+CLOSED, DELAYED, REMOTE, EARLY = "closed", "delayed", "remote", "early_dismissal"
+FRIDAY = datetime(2027, 1, 8, 5, 30, tzinfo=ZONE)
+MONDAY_NIGHT = datetime(2027, 1, 4, 18, 0, tzinfo=ZONE)
+
+
+@pytest.mark.parametrize(
+    "heading",
+    ["All schools", "Update", "Snow", "Extreme cold", "All campuses", "Pine Hill Schools"],
+)
+@pytest.mark.parametrize("joint", [", ", " - ", " / ", "; ", ". ", " | "])
+@pytest.mark.parametrize("days", PAIRS[:2])
+@pytest.mark.parametrize("other", ["in-person", "finals", "TBD", "classes resume", "reopen"])
+def test_a_heading_moves_no_closing_to_the_next_day(
+    heading: str, joint: str, days: tuple[str, str], other: str
+) -> None:
+    text = f"{heading}{joint}{days[0]} closed{joint}{days[1]} {other}"
+    assert said(text) in ({4: CLOSED}, {}), text
+    assert 5 not in said(text, MONDAY), text
+
+
+@pytest.mark.parametrize(
+    "note",
+    ["all schools", "stay safe", "snow", "extreme cold", "updates to follow", "due to snow"],
+)
+@pytest.mark.parametrize("joint", [", ", " - ", " / ", "; ", ". ", " | "])
+@pytest.mark.parametrize("day", ["{}", "- {}", "({})"])
+@pytest.mark.parametrize("other", ["In-person", "Finals", "MLK", "See you", "TBD"])
+def test_a_note_after_the_last_day_moves_no_closing_to_the_day_before(
+    note: str, joint: str, day: str, other: str
+) -> None:
+    monday, tuesday = day.format("Monday"), day.format("Tuesday")
+    text = f"{other} {monday}{joint}closed {tuesday}{joint}{note}"
+    assert 4 not in said(text), text
+
+
+@pytest.mark.parametrize(
+    ("text", "posted", "days"),
+    [
+        ("All schools, Monday closed, Tuesday in-person", SUNDAY, {4: CLOSED}),
+        ("All campuses - 1/4 2 hour delay - 1/5 in person", SUNDAY, {4: DELAYED}),
+        ("All schools, Monday closed, Tuesday closed, Wednesday in-person", SUNDAY,
+         {4: CLOSED, 5: CLOSED}),
+        ("Pine Hill Schools: 1/4 No School - 1/5 see you", SUNDAY, {4: CLOSED}),
+        ("In-person Monday, closed Tuesday, extreme cold", SUNDAY, {5: CLOSED}),
+        ("In-person 1/4, closed 1/5, stay safe", SUNDAY, {5: CLOSED}),
+        ("In-person Friday, closed Monday, 2 hour delay Tuesday, all schools", FRIDAY,
+         {11: CLOSED, 12: DELAYED}),
+        # The day after "updated" is the line's own.
+        ("Updated today, closed Monday, all schools", FRIDAY, {11: CLOSED}),
+        ("Updated 1/4, closed 1/5, all schools", MONDAY_NIGHT, {5: CLOSED}),
+        ("Exams 1/4 and Closed 1/5", SUNDAY, {5: CLOSED}),
+        # A slash or a cause inside an entry.
+        ("Monday: closed due to snow / Tuesday 2 hour delay / Wednesday in-person", SUNDAY,
+         {4: CLOSED, 5: DELAYED}),
+        ("Finals Monday / closed due to snow Tuesday / 2 hour delay Wednesday", SUNDAY,
+         {5: CLOSED, 6: DELAYED}),
+        ("Monday, closed due to snow / Tuesday will be early dismissal", SUNDAY,
+         {4: CLOSED, 5: EARLY}),
+        ("Finals Monday / closed Tuesday / 2 hour delay Wednesday", SUNDAY,
+         {5: CLOSED, 6: DELAYED}),
+        ("Extreme cold, Mon - virtual; Tue - in-person", SUNDAY, {4: REMOTE}),
+    ],
+)  # fmt: skip
+def test_a_table_is_read_past_its_heading_its_note_and_its_causes(
+    text: str, posted: datetime, days: dict[int, str]
+) -> None:
+    assert said(text, posted) == days
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Finals (Mon), closed (Tue), see you",  # either day can be the closed one
+        "Closed due to snow - in-person - Monday / virtual - Tuesday",
+        "2 hour delay due to ice / 1/5 closed",
+        "Monday - 2 hour delay / Tuesday - closed gym",
+        "Monday - 2 hour delay; Tuesday - finals; Wednesday - delay cancelled all schools",
+    ],
+)
+def test_a_table_that_can_be_read_two_ways_lights_nothing(text: str) -> None:
+    parsed = parse_status(text, posted_at=SUNDAY, tz=TZ)
+    assert parsed.confidence < SURE or set(parsed.notes) & {"hedged", "conflict", "ambiguous"}
+
+
+@pytest.mark.parametrize("joint", [" / ", " and ", " & ", "; ", "/"])
+@pytest.mark.parametrize("days", PAIRS[:2])
+@pytest.mark.parametrize(
+    "words",
+    ["in-person", "classes resume", "see you", "school as usual", "everyone back", "on schedule",
+     "finals", "school", "open", "A day"],
+)  # fmt: skip
+def test_a_day_before_its_status_leaves_the_next_day_its_own_words(
+    joint: str, days: tuple[str, str], words: str
+) -> None:
+    text = f"{days[0]} closed{joint}{days[1]} {words}"
+    assert said(text) == {4: CLOSED}, text
+
+
+@pytest.mark.parametrize("words", ["", " too", " also", " due to snow", " for all students"])
+def test_a_second_day_with_no_words_of_its_own_shares_the_status(words: str) -> None:
+    assert said(f"Monday closed and Tuesday{words}") == {4: CLOSED, 5: CLOSED}
+
+
+@pytest.mark.parametrize("joint", [" / ", " and ", "; "])
+@pytest.mark.parametrize("first", [" ", " - ", ": "])
+@pytest.mark.parametrize("second", [" ", " - ", ": "])
+def test_the_marks_after_the_days_need_not_be_the_same(joint: str, first: str, second: str) -> None:
+    for word, kind in (("Open", None), ("In-person", None), ("2 Hour Delay", DELAYED)):
+        text = f"Monday{first}Closed{joint}Tuesday{second}{word}"
+        assert said(text) == {4: CLOSED} | ({} if kind is None else {5: kind}), text
+
+
+@pytest.mark.parametrize("words", ["under review for delay", "decision on closing by 5"])
+def test_an_entry_under_review_lights_nothing(words: str) -> None:
+    assert 5 not in said(f"Monday - closed / Tuesday - {words}")
