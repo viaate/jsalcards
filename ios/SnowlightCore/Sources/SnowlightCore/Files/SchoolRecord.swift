@@ -89,8 +89,9 @@ public struct SchoolRecord: Equatable, Sendable {
     let districtShown: String?
     /// The school's places in at most two other directories, where the app had its record of them this launch: a file
     /// still of one of them tells the school's clock and its day by that place (Days/PanelTurns.swift,
-    /// State/KeptPages.swift).
-    private var otherPlaces: [SchoolPlace] = []
+    /// State/KeptPages.swift). Of this file, not of the type alone: Swift before 6.4 makes the initializer it writes as
+    /// closed as the most closed property, and `recordOf` below calls it.
+    fileprivate var otherPlaces: [SchoolPlace] = []
 
     /// Its place in the directory it is of.
     private var place: SchoolPlace {
