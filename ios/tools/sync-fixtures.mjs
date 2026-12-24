@@ -20,6 +20,12 @@
 // "tour-closed" and the rest); any other file keeps its whole path, such as
 // "tiles/tour-map-schools.pmtiles". That file is written here and never edited by hand.
 //
+// Some of the tour's word files (ios/tools/tour-words/, TOUR_WORDS below) are copied under
+// Fixtures/tour-words/, byte for byte and by the same names: a core test may read nothing of the
+// machine but its own bundle, and TourWordsTests.swift holds each to the model's own words, so
+// that a wrong word file fails on Linux and not first on a Mac. The source is
+// ios/tools/tour-words/; the copies are never edited by hand.
+//
 // Exit codes:
 //   0  every copy matches (or, when copying, every file was copied and the tour's written)
 //   1  a copy differs from its source, is missing, or a file there is not one of the copies;
@@ -52,6 +58,20 @@ const FILES = [
   'predict/golden/synthetic_predictions.json',
 ];
 
+/** The tour's word files, and where the ones the core tests hold are copied. */
+const WORDS_SOURCE = join(REPO, 'ios', 'tools', 'tour-words');
+const WORDS_TARGET = join(REPO, 'ios', 'SnowlightCore', 'Tests', 'SnowlightCoreTests', 'Fixtures', 'tour-words');
+/** Those word files, named from ios/tools/tour-words/. TourWordsTests.swift names each. */
+const TOUR_WORDS = [
+  'dark-myschool-late.txt',
+  'dark-pick-first.txt',
+  'duo/light-myschool-pick-first.txt',
+  'duo/light-myschool-why.txt',
+  'light-myschool-late.txt',
+  'light-myschool-why-late.txt',
+  'light-pick-first.txt',
+];
+
 function say(line) {
   process.stdout.write(`${line}\n`);
 }
@@ -77,18 +97,6 @@ function wanted() {
   return names.sort();
 }
 
-/** Every file now under the copies' folder, as paths under it with forward slashes. */
-function present(folder = TARGET) {
-  if (!existsSync(folder)) return [];
-  const names = [];
-  for (const name of readdirSync(folder).sort()) {
-    const path = join(folder, name);
-    if (statSync(path).isDirectory()) names.push(...present(path));
-    else names.push(relative(TARGET, path).split(sep).join('/'));
-  }
-  return names;
-}
-
 /** Every file under a folder, at any depth, as paths under it with forward slashes, sorted. */
 function filesUnder(folder, base = folder) {
   const names = [];
@@ -98,6 +106,22 @@ function filesUnder(folder, base = folder) {
     else names.push(relative(base, path).split(sep).join('/'));
   }
   return names.sort();
+}
+
+/** The two folders of copies: where each comes from, the names, and what they are called here. */
+function copies() {
+  for (const name of TOUR_WORDS) {
+    if (!existsSync(join(WORDS_SOURCE, ...name.split('/')))) throw new Error(`ios/tools/tour-words/${name} is missing`);
+  }
+  return [
+    { source: SOURCE, from: 'pipeline/tests', target: TARGET, to: 'site', names: wanted() },
+    { source: WORDS_SOURCE, from: 'ios/tools/tour-words', target: WORDS_TARGET, to: 'tour-words', names: TOUR_WORDS },
+  ];
+}
+
+/** The files now in a folder of copies that are none of its copies. */
+function extras({ target, names }) {
+  return existsSync(target) ? filesUnder(target).filter((name) => !names.includes(name)) : [];
 }
 
 /**
@@ -164,12 +188,12 @@ function main(argv) {
     return 3;
   }
   const checking = argv[0] === '--check';
-  let names;
+  let folders;
   let tour;
   let tourCount = 0;
   let tourNames = [];
   try {
-    names = wanted();
+    folders = copies();
     const fixtures = tourFixtures();
     tourCount = fixtures.length;
     tourNames = fixtures.map((fixture) => fixture.name);
@@ -179,23 +203,25 @@ function main(argv) {
     return 3;
   }
 
-  const extra = present().filter((name) => !names.includes(name));
+  const [site, words] = folders;
   if (checking) {
-    let same = true;
-    for (const name of names) {
-      const source = readFileSync(join(SOURCE, ...name.split('/')));
-      const copy = join(TARGET, ...name.split('/'));
-      if (!existsSync(copy)) {
-        say(`differs: site/${name} is missing (pipeline/tests/${name})`);
-        same = false;
-      } else if (!source.equals(readFileSync(copy))) {
-        say(`differs: site/${name} is not a copy of pipeline/tests/${name}`);
-        same = false;
+    const differing = new Set();
+    for (const folder of folders) {
+      const { source, from, target, to, names } = folder;
+      for (const name of names) {
+        const copy = join(target, ...name.split('/'));
+        if (!existsSync(copy)) {
+          say(`differs: ${to}/${name} is missing (${from}/${name})`);
+          differing.add(folder);
+        } else if (!readFileSync(join(source, ...name.split('/'))).equals(readFileSync(copy))) {
+          say(`differs: ${to}/${name} is not a copy of ${from}/${name}`);
+          differing.add(folder);
+        }
       }
-    }
-    for (const name of extra) {
-      say(`differs: site/${name} is not one of the copies`);
-      same = false;
+      for (const name of extras(folder)) {
+        say(`differs: ${to}/${name} is not one of the copies`);
+        differing.add(folder);
+      }
     }
     const tourPath = join(REPO, ...TOUR_FILE.split('/'));
     let tourSame = true;
@@ -206,25 +232,35 @@ function main(argv) {
       say(`differs: ${TOUR_FILE} is not what Fixtures/tour/ makes`);
       tourSame = false;
     }
-    if (!same) {
+    if (differing.has(site)) {
       say('A shared fixture changed. Copy them again (node ios/tools/sync-fixtures.mjs), make the golden files again (node ios/tools/gen-golden.mjs) and update the Swift port.');
+    }
+    if (differing.has(words)) {
+      say('A word file of the tour and its copy differ. Copy it again (node ios/tools/sync-fixtures.mjs); the source is ios/tools/tour-words/, and TourWordsTests.swift holds it to the model.');
     }
     if (!tourSame) {
       say(`The tour's fixtures and ${TOUR_FILE} differ. Write it again (node ios/tools/sync-fixtures.mjs); it is never edited by hand.`);
     }
-    if (!same || !tourSame) return 1;
-    say(`fixtures: ${names.length} copies match the pipeline's files; ${TOUR_FILE} matches Fixtures/tour/ (${tourCount} files: ${tourNames.join(', ')})`);
+    if (differing.size > 0 || !tourSame) return 1;
+    say(`fixtures: ${site.names.length} copies match the pipeline's files, ${words.names.length} the tour's word files; ${TOUR_FILE} matches Fixtures/tour/ (${tourCount} files: ${tourNames.join(', ')})`);
     return 0;
   }
 
-  for (const name of extra) rmSync(join(TARGET, ...name.split('/')));
-  for (const name of names) {
-    const copy = join(TARGET, ...name.split('/'));
-    mkdirSync(dirname(copy), { recursive: true });
-    writeFileSync(copy, readFileSync(join(SOURCE, ...name.split('/'))));
+  let removed = 0;
+  for (const folder of folders) {
+    const { source, target, names } = folder;
+    for (const name of extras(folder)) {
+      rmSync(join(target, ...name.split('/')));
+      removed += 1;
+    }
+    for (const name of names) {
+      const copy = join(target, ...name.split('/'));
+      mkdirSync(dirname(copy), { recursive: true });
+      writeFileSync(copy, readFileSync(join(source, ...name.split('/'))));
+    }
   }
   writeFileSync(join(REPO, ...TOUR_FILE.split('/')), tour);
-  say(`fixtures: copied ${names.length} files${extra.length > 0 ? `, removed ${extra.length}` : ''}; wrote ${TOUR_FILE} (${tourCount} files: ${tourNames.join(', ')})`);
+  say(`fixtures: copied ${site.names.length + words.names.length} files${removed > 0 ? `, removed ${removed}` : ''}; wrote ${TOUR_FILE} (${tourCount} files: ${tourNames.join(', ')})`);
   return 0;
 }
 

@@ -208,7 +208,7 @@ Each rule is held by a script, a test or the compiler, named beside it.
    the device's zone by mistake gives right answers. Each `swift test` step sets `TZ` and
    `SNOWLIGHT_EXPECT_ZONE` to the same odd zone (`workflow.zone`); no test may be skipped
    or kept from a platform (`tests.skip`); the count of tests in the source is the number
-   in `tools/test-count.txt` (`tests.count`, 636 today: 635 of XCTest's and one of Swift
+   in `tools/test-count.txt` (`tests.count`, 640 today: 639 of XCTest's and one of Swift
    Testing's, which `swift test` runs after them and which is written `@Test func test...()`,
    with no trait, so that it is counted and never left out; the UI tests have a count of their
    own, `tools/ui-test-count.txt`, 35 today, since they run on the `ui` job only). A test asks
@@ -923,7 +923,10 @@ its chance of 62% for Tuesday leads, with a 21% chance of a late start: D1b's pi
 step 6). A fifth, `tour-chance-no-delay.json` (step 6), is `tour-chance` with that district's
 chance of a delay on Tuesday set to 0, so the site gives no late start: D1's pictures; it
 reads in no golden family (its answers are `tour-chance`'s but the late start,
-`MySchoolChanceTests`). `tools/sync-fixtures.mjs` writes them into
+`MySchoolChanceTests`). `tour-late.json` is `tour-chance` at 6:55 AM of its Tuesday, with that district's two
+days taken from the pipeline's late-alert file (`late_alert_predictions.json`): a chance of 1% that leads,
+and an advisory from 10 AM; its sentence is one the `late-alert` golden family has
+(`TourWordsTests`). `tools/sync-fixtures.mjs` writes them into
 `Tour/TourFixtures.swift`, each as one base64 string inside `#if DEBUG`, and `--check` fails
 on any difference; `tools/build.sh` fails when the Release app holds any fixture's whole
 base64 text or its name. `-tour.fixture <name>` (and `-tour.zone <IANA name>`, the viewer's
@@ -2711,7 +2714,11 @@ no clock, a day not said.
 The files the closings, predictions and season cases read are copies of the pipeline's
 synthetic test files, in `SnowlightCore/Tests/SnowlightCoreTests/Fixtures/site/` under their
 names in `pipeline/tests/` (`tools/sync-fixtures.mjs`, byte for byte; `--check` fails on any
-difference). Copy them first, then make the golden files. After a change to the site's words
+difference). The same tool copies the words files of seven tour pictures (`TOUR_WORDS`) from
+`tools/tour-words/` into `Fixtures/tour-words/`, where `TourWordsTests` holds each whole file to the
+model's own words, so a wrong one fails here and not on the Mac: a core test reads nothing but its
+own bundle. Change the file in `tools/tour-words/`, then copy. Make the copies first, then the golden files.
+After a change to the site's words
 or rules, or to a shared fixture:
 
 ```

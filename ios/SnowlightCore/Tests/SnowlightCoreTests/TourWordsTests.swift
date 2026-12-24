@@ -1,0 +1,68 @@
+import XCTest
+@testable import SnowlightCore
+
+/// The word files of the tour's pictures of the first screen, of a day with a late winter alert and of
+/// the Why page on the closed Duo. On the Mac the tour holds what the app wrote to these files, letter
+/// for letter; here each is held to the same model on the same fixture, so that a wrong file fails
+/// before a Mac runs. What is read is Fixtures/tour-words/, the copies ios/tools/sync-fixtures.mjs makes
+/// of ios/tools/tour-words/ and its `--check` holds to them.
+final class TourWordsTests: XCTestCase {
+    private static let first = ["light-pick-first.txt", "dark-pick-first.txt", "duo/light-myschool-pick-first.txt"]
+    private static let late = ["light-myschool-late.txt", "dark-myschool-late.txt", "light-myschool-why-late.txt"]
+    private static let why = ["duo/light-myschool-why.txt"]
+
+    /// Each file is the model's words, one to a line, and nothing else.
+    private func hold(_ files: [String], to model: Any, line: UInt = #line) throws {
+        let words = shownTexts(in: model).map { $0.drawnString + "\n" }.joined()
+        XCTAssertFalse(words.isEmpty, line: line)
+        for file in files {
+            XCTAssertEqual(String(decoding: try FixtureFile.data("tour-words/" + file), as: UTF8.self), words, file, line: line)
+        }
+    }
+
+    /// My School on a tour fixture as `-tour.read live` shows it: its files just read, the phone online.
+    private func live(_ name: String) throws -> MySchoolModel {
+        let input = try XCTUnwrap(MySchoolInput.decode(try FixtureFile.data("tour/\(name).json"), viewerZone: nil), name)
+        return mySchoolModel(input.reading(LiveReads(settled: true, online: true, closingsHeldMs: 0)))
+    }
+
+    /// `-tour.pick first`: Pick as a new user meets it, with nothing typed.
+    func testTheFirstScreen() throws {
+        try hold(Self.first, to: PickModel(PickState()))
+    }
+
+    /// tour-late: 6:55 on a school morning, with a winter advisory from 10 AM on the school's clock. The
+    /// chance leads and has a why for `-tour.why open`; the sentence is one the site itself gives in
+    /// late-alert.json; and the page says nothing of an alert that counts.
+    func testTheDayWithALateAlert() throws {
+        let model = try live("tour-late")
+        XCTAssertEqual(model.lead, MySchoolModel.Lead.chance)
+        XCTAssertEqual(model.chance?.number.drawnString, "1")
+        let details = try XCTUnwrap(model.chance?.details)
+        XCTAssertEqual(details.rows.map { $0.title.drawnString }, ["No winter alert before school"])
+        XCTAssertNil(details.badge)
+        let page = try XCTUnwrap(details.why)
+        XCTAssertNil(page.alert)
+        XCTAssertEqual(page.parts.map { $0.title.drawnString }, ["No winter alert before school"])
+        let sentence = try XCTUnwrap(page.sentence?.drawnString)
+        XCTAssertEqual(sentence, "A winter advisory starts at 10\u{00A0}AM. Most schools decide before then, so it does not raise this chance.")
+        let said = try GoldenFile.family("late-alert").cases.compactMap { kindOf($0) }.filter { $0.kind == "said" }
+        XCTAssertTrue(said.contains { $0.entries.last?.text == sentence }, "the site never says it")
+        try hold(Self.late, to: model)
+    }
+
+    /// The Why page on tour-chance: the words the model offers, with the alert's card over the panel.
+    func testTheClosedDuosWhyPage() throws {
+        let model = try live("tour-chance")
+        XCTAssertEqual(model.lead, MySchoolModel.Lead.chance)
+        XCTAssertEqual(model.chance?.details?.why?.alert?.title.drawnString, "Winter storm warning")
+        try hold(Self.why, to: model)
+    }
+
+    /// Every copy is held by a test above, so a file added to the copies needs one too.
+    func testEveryCopyIsHeld() throws {
+        let folder = try XCTUnwrap(GoldenFile.folder()).deletingLastPathComponent().appendingPathComponent("tour-words", isDirectory: true)
+        let found = try XCTUnwrap(FileManager.default.enumerator(atPath: folder.path)).compactMap { $0 as? String }
+        XCTAssertEqual(found.filter { $0.hasSuffix(".txt") }.sorted(), (Self.first + Self.late + Self.why).sorted())
+    }
+}
