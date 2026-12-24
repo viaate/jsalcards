@@ -142,14 +142,12 @@ export function readyScript(ready: Ready): ReadyScript {
         ? `${weather.coming} is in the forecast.`
         : `${weather.coming} is in the forecast, / the heaviest from {${hours.replace(' to ', '–')}|${hours}}.`,
     ) - 1;
-  // With three areas told there is no time left for it.
-  if (weather.cold && areas.length < 3)
+  // One of these and no more: there is no time for two of them.
+  if (weather.alert !== null) {
+    lines.push(`There's ${/^[aeiou]/.test(weather.alert) ? 'an' : 'a'} / ${weather.alert} out.`);
+  } else if (weather.cold && areas.length < 3) {
     lines.push('It may feel like zero or colder / around 7 AM.');
-  lines.push(
-    weather.alert === null
-      ? 'For alerts, check / the National Weather Service.'
-      : `The National Weather Service / has ${/^[aeiou]/.test(weather.alert) ? 'an' : 'a'} ${weather.alert} out.`,
-  );
+  } else lines.push('For alerts, check / the National Weather Service.');
   const endLine = lines.push('Each district decides, / so keep your fingers crossed.') - 1;
   return { lines, areaLines, weatherLine, endLine };
 }

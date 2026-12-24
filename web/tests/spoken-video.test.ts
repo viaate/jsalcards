@@ -154,7 +154,7 @@ describe('the words of a "get ready" video', () => {
     expect(shown(ready)).toBe(
       'Snow day tomorrow? / An 81% chance / around Sampleton, New York. / 73% / ' +
         'around Testville, Indiana. / Snow is in the forecast, / the heaviest from 2–6 AM. / ' +
-        'The National Weather Service / has a winter storm warning out. / ' +
+        "There's a / winter storm warning out. / " +
         'Each district decides, / so keep your fingers crossed.',
     );
     const { areaLines, weatherLine, endLine, lines } = readyScript(ready);
@@ -204,6 +204,20 @@ describe('the words of a "get ready" video', () => {
     expect(hoursText([2, 6])).toBe('2 to 6 AM');
     expect(hoursText([22, 3])).toBe('10 PM to 3 AM');
     expect(hoursText([0, 12])).toBe('12 AM to 12 PM');
+  });
+
+  it('is no longer than a video may be, however much there is to tell', () => {
+    const third = area({ slot: 'm-3', place: 'Mockville area, Michigan', state: 'Michigan' });
+    const evenings = [
+      evening(area(), second, third),
+      evening(area({ cold: true }), { ...second, cold: true }),
+      evening(area({ cold: true })),
+      evening(area({ cold: true, alert: null })),
+      evening(area({ kind: 'd', place: 'Test schools, Indiana', heavy: null, alert: null })),
+    ];
+    for (const one of evenings) {
+      expect(rehearsal(readScript(readyScript(one).lines).text).wrong).toEqual([]);
+    }
   });
 
   it('never promises, warns, or tells anyone what to do about the weather', () => {
