@@ -58,8 +58,8 @@ flow="$api/actions/workflows/social-post.yml"
 branch="${GITHUB_REF_NAME:-}"
 live="${STORM_LIVE_ROOT:-https://viaate.github.io/snowlight-live/v1/}"
 zones="America/New_York America/Chicago America/Denver America/Phoenix America/Los_Angeles America/Anchorage Pacific/Honolulu"
-# The queue slots, in minutes of the UTC day; none while only closings posts go out
-# (QUEUE_POSTS = off in social/facts.md). 13:07, 17:37 and 00:41 UTC are "787 1057 41".
+# The queue slots, in minutes of the UTC day; none while the queue is off (QUEUE_POSTS = off in
+# social/facts.md; storm and chance runs need none). 13:07, 17:37 and 00:41 UTC are "787 1057 41".
 slots="${STORM_START_SLOTS:-}"
 stamp="$temp/storm-start.dispatched"
 again=2400    # no second storm dispatch sooner than 40 minutes

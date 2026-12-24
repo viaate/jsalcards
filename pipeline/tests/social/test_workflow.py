@@ -174,6 +174,27 @@ def test_the_browser_runs_in_its_own_job_with_no_secret_and_no_environment(
     assert post["if"].startswith("${{ !cancelled()")
 
 
+def test_a_run_reads_the_switches_of_its_own_commit_and_the_runbook_says_so(
+    workflow: dict[Any, Any],
+) -> None:
+    """No checkout names a ref, so a run already going never sees a switch turned off after it
+    started: the runbook's "To stop it" says to cancel that run too."""
+    for name in ("render", "post"):
+        (checkout,) = [
+            step
+            for step in workflow["jobs"][name]["steps"]
+            if step.get("uses", "").startswith("actions/checkout@")
+        ]
+        assert "ref" not in checkout.get("with", {}), name
+    runbook = (REPO / "docs" / "social.md").read_text()
+    stop = runbook.split("**To stop it:**")[1].split("\n\n")[0]
+    switch = runbook.split("**The switch** is `CHANCE_POSTS`")[1].split("\n\n")[0]
+    for part in (stop, switch):
+        assert "already\ngoing" in part or "already going" in part
+        assert "ancel" in part
+        assert "at once" not in part
+
+
 def test_a_storm_and_a_chance_dispatch_are_named_apart(workflow: dict[Any, Any]) -> None:
     # storm-start.sh counts only the runs that may post the queue (any but "social-post storm"),
     # and leaves a chance run out before it counts any other.

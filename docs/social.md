@@ -9,7 +9,9 @@ Code: `pipeline/snowlight/social/`.
 
 **To stop it:** Actions > **social-post** > **...** > **Disable workflow** (it works from
 GitHub mobile). Deleting the workflow file or removing the X secrets from the `x-posting`
-environment stops it too. Nothing else posts on the account.
+environment stops it too. Each of these, and any switch in `social/facts.md`, stops the runs
+started after it. A run already going can still post: open it in Actions and press **Cancel
+workflow** too. Nothing else posts on the account.
 
 X asks that an account posting by itself carries its **Automated** label: on X, the
 account's Settings > Your account > Account information > Automation, with the owner's
@@ -31,7 +33,8 @@ schools are closed. Four switches in `social/facts.md` (and the same lines of
 
 With the queue off, `social-post.yml` keeps one scheduled run a day (17:37 UTC, outside every
 storm window), which posts nothing and only keeps the X token's chain alive, and the storm
-watch (`.github/scripts/storm-start.sh`) starts storm runs and no queue runs. To bring the
+watch (`.github/scripts/storm-start.sh`) starts storm runs, chance runs while `CHANCE_POSTS` says
+on, and no queue runs. To bring the
 queue back, set `QUEUE_POSTS = on` in both files, put the three crons back and give the watch
 its slots (`STORM_START_SLOTS: "787 1057 41"` on its step in live-read.yml). What the next
 sections say about queued and Haiku posts is how they work once switched on.
@@ -472,7 +475,8 @@ file, and with 10 rows or more closed, delayed or remote it dispatches social-po
 `kind=storm`, at most every 40 minutes, never while a social-post run is active and only
 while the workflow reads as active. At 13:07, 17:37 and 00:41 UTC it also dispatches
 `kind=queue` when no push or dispatched run that may post the queue was created in the hour
-before (a storm dispatch's run is named "social-post storm" and does not count) and no
+before (a storm or chance dispatch's run is named "social-post storm" or "social-post chance"
+and does not count) and no
 scheduled run since the slot itself (a scheduled run created before the slot is another
 slot's late run and holds nothing). That queue run keeps its claim as the watch's for the
 slot (`social_watch_slots`) only when its actor is `github-actions[bot]` (a person's
@@ -562,7 +566,8 @@ before the closings window opens. The same family as the closings posts, with it
 
 **The switch** is `CHANCE_POSTS` in `social/facts.md` and `social/facts-at-launch.md`, **off** as
 shipped. One line saying `on` in each switches them on, and `off` stops them alone. The post job
-reads it fresh, so off is off at once. The watch reads it from its own checkout, so it starts runs
+reads the switch of the commit its run started on: `off` stops every run started after it, and one
+already going must be cancelled ("To stop it", at the top). The watch reads it from its own checkout, so it starts runs
 up to 5.5 hours after it is switched on. When they go on, say in "Closings posts only" that the
 account now posts two things. A run started by hand (Actions, social-post, kind `chance`) while the
 switch is off makes the cards and posts nothing: use it as a dry run.
@@ -1105,8 +1110,8 @@ the environment or anywhere else, points it at another host.
 
 Nothing a fork or a pull request can start runs the workflow: it has no `pull_request` or
 `pull_request_target` trigger, and its `workflow_dispatch` (people with write access, and
-the storm watch in live-read.yml) posts a storm report or one queued post, never a Haiku
-post. It checks the branch again in its first step, gives the secrets to the
+the storm watch in live-read.yml) posts a storm report, a chance post or one queued post, never a
+Haiku post. It checks the branch again in its first step, gives the secrets to the
 post step alone, masks every token it derives, prints every line as one plain line that
 no outside text (Haiku's answers, an error) can turn into a workflow command, writes nothing
 to files, artifacts, caches or the step summary, pins its two actions by full commit SHA
