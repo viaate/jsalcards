@@ -5481,6 +5481,9 @@ def _analyse_normalized(  # noqa: PLR0912, PLR0915 - one pass
         if not status_groups or status_groups[0][GROUP_ATOMS][0][ATOM_KIND] == "further_notice":
             window = _widen(window, status[_KIND], status_groups)  # (else it names its days)
         named += len(status_groups)
+    if window is not None and len(groups) > named:
+        # "2 hour delay when students return Wednesday": see _return_days.
+        side_days = (*side_days, *_return_days(normalized, groups, statuses))
     if window is not None and clauses is not None and len(clauses) > 1 and len(groups) > named:
         # "Wednesday Afternoon: UPDATE; Closed": a heading of days that no status takes still
         # names a day, which a status that names none may be for (see _orphan_days).
@@ -10137,6 +10140,37 @@ def _orphan_days(
     return tuple(found)
 
 
+def _return_days(
+    text: str, groups: tuple[DateGroup, ...], statuses: list[_Status]
+) -> tuple[DateGroup, ...]:
+    """The days a delay or an early dismissal that names none is for by its own words: "2 hour
+    delay when students return Wednesday", "2 hour delay for first day back Tuesday", "Delayed
+    return Tuesday".
+
+    They count as a side note's day does: the status is for the posting time's day only when
+    that is the day school is back (see :func:`_frame`). A return in other words of its own
+    ("2 hour delay; students return Tuesday", "Early dismissal, back Tuesday") is no rival, nor
+    is one beside a closure, which is for the days before it (see :func:`_orphan_days`).
+    """
+    return tuple(
+        group
+        for status in statuses
+        if status[_KIND] in {"delayed", "early_dismissal"} and not status[_GROUPS]
+        for group in groups
+        if _FOR_THE_RETURN(text, status[_POSITION], group[GROUP_START]) is not None
+    )
+
+
+# From a delay's words to the day school is back, with no mark between: a word that joins the
+# return to the delay, or the return itself.
+_FOR_THE_RETURN = re.compile(
+    r"(?:(?! - )[^.;:!?|,()\[\]])*?\b"
+    r"(?:(?:when|as|once|for|upon|on|with)\b(?:(?! - )[^.;:!?|,()\[\]])*?"
+    r"\b(?:return|returns|returning|resume|resumes|reopen|reopens|reopening|back)"
+    r"|(?:delay|delayed|start|late|dismissal) (?:return|reopening))"
+    r"\b(?:(?! - )[^.;:!?|,()\[\]])*",
+    re.ASCII,
+).fullmatch
 # What makes a day a heading, after it: a colon, after a part of the day ("Wednesday Afternoon:").
 _HEADING_AFTER = re.compile(r" ?(?:(?:morning|afternoon|evening|night|am|pm) ?)?:", re.ASCII).match
 # The words before a day that make it no day of a status (see _orphan_days), in its sentence.

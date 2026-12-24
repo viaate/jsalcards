@@ -309,3 +309,36 @@ def test_a_table_with_two_closings_closes_both_days(text: str) -> None:
 )
 def test_a_hedged_entry_of_a_table_lights_nothing(text: str, days: dict[int, str]) -> None:
     assert said(text) == days
+
+
+# A delay for the day school is back ------------------------------------------------------
+
+BACK = [
+    "2 hour delay when students return {}",
+    "2 hour delay for first day back {}",
+    "2 hour delay as school resumes {}",
+    "2 Hour Delay Reopening {}",
+    "Delayed return {}",
+    "Early dismissal when students return {}",
+]
+
+
+@pytest.mark.parametrize("text", BACK)
+def test_a_delay_for_the_return_is_not_for_a_day_before_it(text: str) -> None:
+    for day in ("Wednesday, Jan. 6", "Wednesday", "1/6"):
+        assert said(text.format(day)) == said(text.format(day), MONDAY) == {}
+        assert list(said(text.format(day), datetime(2027, 1, 6, 5, 30, tzinfo=ZONE))) == [6]
+
+
+@pytest.mark.parametrize(
+    ("text", "kind"),
+    [
+        ("2 hour delay; back to normal Tuesday", "delayed"),
+        ("2 hour delay. Students return Tuesday", "delayed"),
+        ("Early dismissal - students return Tuesday", "early_dismissal"),
+        ("Closed. Students return Tuesday", "closed"),
+        ("Virtual. Students return Tuesday", "remote"),
+    ],
+)
+def test_a_return_that_only_follows_a_status_leaves_it_today_s(text: str, kind: str) -> None:
+    assert said(text, MONDAY) == {4: kind}
