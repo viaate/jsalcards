@@ -764,16 +764,23 @@
       if (stopped()) return;
       waivers = read;
     };
-    const firstRead = poll();
-    // A first read that brought nothing is made again a few times soon after, not a whole poll on.
     let stopReadingAgain = (): void => undefined;
-    void firstRead.then(() => {
-      if (stopped() || live !== null) return;
+    // A read that brought nothing, with none or only an old one to show (the first read, or the one
+    // as a phone wakes), is made again a few times soon after, not a whole poll on.
+    const pollSoon = async (): Promise<void> => {
+      stopReadingAgain();
+      const before = live;
+      await poll();
+      const old = (): boolean => isStale(live, Date.now());
+      if (stopped() || live !== before || !old()) return;
+      stopReadingAgain();
       stopReadingAgain = readAgain(async () => {
-        if (live === null) await poll();
-        return live !== null;
+        const had = live;
+        await poll();
+        return stopped() || live !== had || !old();
       });
-    });
+    };
+    const firstRead = pollSoon();
     // The airports' list, asked for again until it is in: without it there is no airport on the
     // map and no panel, however well the live file is read.
     const listTries = tries(async () => {
@@ -846,7 +853,7 @@
     // Seen again after a sleep, the page's words follow the clock at once, before the read is in.
     const stopPolling = pollWhileVisible(() => {
       now = Date.now();
-      void poll();
+      void pollSoon();
     }, POLL_MS);
     const clock = window.setInterval(() => (now = Date.now()), 30_000);
     // A flight's entry come back to by a reload: Close still goes back to its route's entry.

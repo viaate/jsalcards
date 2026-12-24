@@ -2532,6 +2532,29 @@ test('reads again at once when a phone wakes the next day, never yesterday’s c
   expect(reads).toBe(2);
 });
 
+test('reads again within seconds when the read as a phone wakes fails', async ({ page }) => {
+  await page.clock.setFixedTime(NOW);
+  await serveFlights(page, { generatedAt: new Date(NOW.getTime() - 5 * 60_000), mciCancel: 300 });
+  await page.goto('/?mode=flights&airport=MCI');
+  const number = page.getByTestId('flights-answer').locator('.fl-hero-number');
+  await expect(number).toHaveText('30%', { timeout: 60_000 });
+  const nextDay = new Date(NOW.getTime() + 24 * 60 * 60_000);
+  await serveFlights(page, {
+    generatedAt: new Date(nextDay.getTime() - 5 * 60_000),
+    mciCancel: 20,
+  });
+  let reads = 0;
+  await page.route('**/data/flights/latest.json', async (route) => {
+    reads += 1;
+    if (reads === 1) await route.fulfill({ status: 503, body: '' });
+    else await route.fallback();
+  });
+  await page.clock.setFixedTime(nextDay);
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await expect(number).toHaveText('2%', { timeout: 15_000 });
+  expect(reads).toBe(2);
+});
+
 test('grays an old storm file on Best time to fly: no level, no safest time, gray rows', async ({
   page,
 }) => {
