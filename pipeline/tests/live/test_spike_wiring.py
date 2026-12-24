@@ -164,8 +164,20 @@ CLOSED = "Closed Tuesday"
 
 def test_a_big_rise_under_alerts_publishes_at_once(run: Run) -> None:
     run.alert("20091")  # set after the parts were built, as each pass's read of the feed does
-    assert run.next(d2000001=CLOSED).refusals == ()
+    said = {"d2000001": CLOSED}
+    assert run.reads(**{run.source: said, run.second: said}).refusals == ()
     assert run.lit == SIZES[BIG]
+
+
+def test_a_big_rise_only_one_list_says_is_held_one_pass_under_alerts_too(run: Run) -> None:
+    """A storm being there does not make one list right: it is read a second time first."""
+    run.alert("20091", "20173")
+    assert run.next(d2000001=CLOSED).refusals == ("spike_hold",)
+    assert run.next(d2000001="Open Tuesday").refusals == ()
+    assert run.lit == 0
+    assert run.next(d2000001="Open Tuesday", d2000003=CLOSED).refusals == ("spike_hold",)
+    assert run.next(d2000001="Open Tuesday", d2000003=CLOSED).refusals == ()
+    assert run.lit == SIZES[OTHER]
 
 
 @pytest.mark.parametrize(

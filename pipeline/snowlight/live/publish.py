@@ -15,7 +15,8 @@ for the prediction model, owner decision Q8), and runs the publish gate (G12,
 * **d** the file validates and round-trips through its schema, and is at most
   400 KB gzipped;
 * **e** the spike hold: a rise of more than 2,000 lit school-days, with fewer than
-  half of the newly lit schools under an alert, holds one pass and publishes on
+  half of the newly lit schools under an alert (or more than half of them said by one
+  list alone), holds one pass and publishes on
   the next only if nearly all of those rows (:data:`SPIKE_SAME`) are still there,
   each once a read made after the hold began shows it again
   (:meth:`LivePublisher._spike`).
@@ -81,6 +82,7 @@ import gzip
 import hashlib
 import json
 import logging
+from collections import Counter
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
@@ -699,9 +701,13 @@ def _sighted(
     line: Mapping[str, JSONValue], seen: Callable[[str], datetime | None], since: datetime
 ) -> bool:
     """Whether a list showed one of the rows behind a status (its provenance) after ``since``."""
+    return any((at := seen(str(key))) is not None and at > since for _, _, key in _behind(line))
+
+
+def _behind(line: Mapping[str, JSONValue]) -> list[list[JSONValue]]:
+    """The rows behind a status, as its provenance names them (source, type, key)."""
     rows = line.get("contributing")
-    keys = [row[2] for row in rows if isinstance(row, list)] if isinstance(rows, list) else []
-    return any((at := seen(str(key))) is not None and at > since for key in keys)
+    return [row for row in rows if isinstance(row, list)] if isinstance(rows, list) else []
 
 
 def _text(value: object) -> str | None:
@@ -1114,15 +1120,21 @@ class LivePublisher:
         then it alone stays off the map, and the rest is published: the ledger keeps a row
         through a partial read, a failed one, a pass that does not read its list and, once it
         is off the list, its day, and none of these is a second look. New rows beside the
-        held ones are a spike of their own when they are one. Without ``seen`` (no ledger
+        held ones are a spike of their own when they are one. An alert spares a spike the
+        hold only when no single list says more than half of it alone: an alert says that a
+        storm is there, not that one list is right. Without ``seen`` (no ledger
         behind the merge) the rows of the next pass are the second look."""
         memory = self.memory
         held, since = memory.spike, memory.spike_at
         listed: dict[tuple[int, str], bool] = {}  # each new row a list lights: seen again?
+        only: dict[tuple[int, str], str] = {}  # the list that alone says a row
         for closing, line in zip(merged.closings, merged.provenance, strict=True):
             row = (closing.school, closing.day.isoformat())
             if closing.manual or row in memory.lit:
                 continue
+            sources = {str(source) for source, _, _ in _behind(line)}
+            if len(sources) == 1:
+                only[row] = sources.pop()
             listed[row] = (
                 held is None
                 or row not in held
@@ -1137,6 +1149,9 @@ class LivePublisher:
             rows: frozenset[tuple[int, str]], lit_before: int, pending: SpikeState | None
         ) -> bool:
             share = sum(alerted(school) for school, _ in rows) / len(rows) if rows else 1.0
+            alone = Counter(source for row in rows if (source := only.get(row)) is not None)
+            if alone and max(alone.values()) > len(rows) / 2:
+                share = 0.0
             return spike_hold(
                 lit_before=lit_before,
                 lit_now=len(lit_now - unseen),
