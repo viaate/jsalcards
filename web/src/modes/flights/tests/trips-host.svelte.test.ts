@@ -381,6 +381,51 @@ describe('reading the trips', () => {
   });
 });
 
+describe('flights found in a calendar', () => {
+  const EVENT = {
+    summary: 'WN 1234 to Los Angeles',
+    location: '',
+    description: '',
+    start: null,
+    start_day: '2026-01-06',
+    zone: null,
+    end: null,
+  };
+  it.each(['shown', 'still on their way'])(
+    'are never the next person’s: %s as someone else logs in',
+    async (when) => {
+      const { lists, become } = stub();
+      const answer = deferred<(typeof EVENT)[]>();
+      Object.assign(client ?? {}, {
+        google: () => Promise.resolve({ ...OLD, calendar: true }),
+        calendar: () => answer.promise,
+      });
+      const { panel, close } = open(start());
+      const theirs = (): boolean => panel.textContent.includes('1234');
+      lists[0]?.resolve([]);
+      await settle();
+      const button = [...panel.querySelectorAll('button')].find(
+        (each) => each.textContent.trim() === tripsCopy.google.calendar,
+      );
+      expect(button).toBeDefined();
+      button?.click();
+      if (when === 'shown') {
+        answer.resolve([EVENT]);
+        await settle();
+        expect(theirs()).toBe(true);
+      }
+      become(null);
+      become('another-made-up-user');
+      lists[1]?.resolve([]);
+      answer.resolve([EVENT]);
+      await settle();
+      expect(panel.querySelector('[data-testid="trips-none"]')).not.toBeNull();
+      expect(theirs()).toBe(false);
+      close();
+    },
+  );
+});
+
 describe('the Google state on a return from Google', () => {
   it.each([
     ['the panel holds before both ask', ['hold', 'load', 'load']],

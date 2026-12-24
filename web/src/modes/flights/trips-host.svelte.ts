@@ -36,6 +36,8 @@ export class TripsHost {
   googleState = $state<GoogleState | null>(null);
   /** A short line after a change ("Added to your trips"), or a failure's words. */
   note = $state<string | null>(null);
+  /** Whose trips these are: the account's id, or null. */
+  person = $state<string | null>(null);
   #account: SharedAccount | null = null;
   #client: TripsClient | null = null;
   #user: string | null = null;
@@ -79,6 +81,7 @@ export class TripsHost {
     if (account === null) {
       this.#client = null;
       this.#user = null;
+      this.person = null;
       this.#reading = null;
       this.status = 'none';
       this.trips = [];
@@ -90,6 +93,7 @@ export class TripsHost {
       if (!state.ready) return;
       if (user === this.#user && this.status !== 'none') return;
       this.#user = user;
+      this.person = user;
       this.#reading = null;
       this.trips = [];
       this.googleState = null;
