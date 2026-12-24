@@ -196,7 +196,9 @@ export const look: Look<WhyJob> = async (job, { g, words }) => {
   const diveAt = smallAt + 0.7;
   const dive = Math.min(1.8, Math.max(1.3, darkAt - diveAt));
 
-  const street = await openStreet({ ...school, zoom: 15.5, pitch: 0, bearing: 0 }, job.dots);
+  // The map's own dots end at one zoom, all at once, and the camera crosses it at speed: this
+  // picture draws every school itself, below, and they come and go with the distance.
+  const street = await openStreet({ ...school, zoom: 15.5, pitch: 0, bearing: 0 }, []);
   const { map } = street;
   const pad = ({ x, y }: { x: number; y: number }): void => {
     map.setPadding({
