@@ -7381,6 +7381,34 @@ nothing here: their frame (Oct 28 to Dec 4, fixed once, "Ours against our compet
 board") holds no Missouri row, and extending it needs a new backfill of the board and a replay of
 each of its days, so the Dec 14 replay above is the check.
 
+### One state's alert history, rebuilt from public data (Dec 24, 2026: a tool, no chance moves)
+
+**Why.** Missouri's served counts (the day after, and the alert days above) rest on the class
+history of Dec 8, 2026, which was never committed and went with the machine it lay on ("The pinned
+history" above). `snowlight predict state-history --state MO --out DIR` makes one state's part of
+such a history again: from the deployed school directory, the public alert archive (IEM) for the
+state's own weather offices, the zone outlines the repo's zone code uses, and the rules of
+`predict labels` unchanged (the zones as they stood, the 9 PM snapshot, half of a district's
+schools). It counts nothing served, scores nothing and reads no closing.
+
+**When the rebuilt Missouri file is good** (written and committed before the command was first run
+on real data; these limits are never moved). Both steps read the file as they read the pinned one:
+
+| Step | Count | Pinned file | Good when the rebuilt file gives |
+|---|---|---|---|
+| `day-after-level` | pairs | 4,882 | within 1%: 4,834 to 4,930 |
+| `day-after-level` | share closed | 32.49% | within 0.5 points: 31.99% to 32.99% |
+| `alert-levels` | advisory days, first and later | 8,516 | within 2%: 8,346 to 8,686 |
+| `alert-levels` | their share closed | 43.1% | within 1 point: 42.1% to 44.1% |
+| `alert-levels` | snow warning days, first and later | 1,332 | within 5%: 1,266 to 1,398 |
+| `alert-levels` | their share closed | 80.9% | within 2 points: 78.9% to 82.9% |
+
+All six must hold. When one is missed, the reason is looked for (zone versions, heights, the
+snapshot, a changed school directory) and a real fault is fixed; when it is still missed, this
+section says so and nothing served is counted from such a file. The served counts and the pinned
+SHA-256 stay as they are whatever comes out. The pinned file held every state's districts, so a
+file of one state cannot have its SHA-256, however equal its rows are.
+
 ## The forecast history (S7-F, piece F1: data only)
 
 Nothing on the site changes with this piece, and `predict.yml` serves exactly as before. It
