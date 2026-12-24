@@ -21,8 +21,8 @@ Settings: `pipeline/config/live.yaml`. Three workflows run it:
   snow-day chances (docs/predict.md, "Staying on air"): the loop's watch that dispatched it
   dispatches the chances watch right after, since GitHub does not fire `workflow_run` for the
   runs the watches dispatch with a job's token ([live-ingest without the timer](#the-reader));
-  a run the owner's token started starts it through `workflow_run`. A dispatch that fails
-  skips that one watch run.
+  a run the owner's token started starts it, and the site's build (`preview.yml`), through
+  `workflow_run`. A dispatch that fails skips that one watch run.
 - `.github/workflows/live-blank.yml`: the owner's stop. `live-drill.yml` holds the drills.
 
 ## The reader
@@ -360,9 +360,11 @@ successor, so one run follows the other all day (about 5 a day), like `predict.y
     5 s for about 80 s: some 20), so about 25-30 a run, 300-360 an hour. And the live reader's
     60-s checks read the new deployment once each: 3 more calls (the run's artifacts, the
     directory artifact and its redirect) about 12 times an hour.
-  - If the timer comes back (the stranded run gone), it and the watches may both start a
-    run: the concurrency group keeps at most one running and one pending (a newer pending
-    run replaces the older one, which ends cancelled). The one exception is the stranded run
+  - If the timer comes back, it and the watches may both start a run. (It is held by two
+    stranded runs: the one of Nov 25 and run 47900209897, queued since Dec 7 19:21Z. GitHub's
+    35-day limit ends the later one about Jan 11, 2027, so not before that, if nobody deletes
+    them.) Then the concurrency group keeps at most one running and one pending (a newer pending
+    run replaces the older one, which ends cancelled). The one exception is the Nov 25 run
     itself: it is in the old group `live-ingest`, so if GitHub ever starts it, it runs the
     Nov 25 code (4c31094) once beside a run in `live-ingest-2`, and two `notify` jobs could
     overlap (`notify_sent` is written after the send) and two `reader` jobs act at once. It
@@ -375,7 +377,12 @@ successor, so one run follows the other all day (about 5 a day), like `predict.y
     hours at a time (the timer's runs start the chances watch through `workflow_run`, the
     watches' runs through the watch's dispatch: one chances watch run for each live-ingest
     run either way, and its own group, `cancel-in-progress`, keeps one). The group still keeps
-    one running, so each `notify` and `reader` job is still one at a time.
+    one running, so each `notify` and `reader` job is still one at a time. While its check falls
+    under 4 minutes after a tick, the watch finds the timer's run each time and dispatches
+    nothing, for hours at a time (whole reader runs, in a trial of the real script on a made-up
+    clock): so `preview.yml` too is started by each of the timer's runs through `workflow_run`,
+    or the school pages would keep last night's status all morning. Where both start runs, its
+    group keeps one build going and one waiting.
   - The `timer` alert now means no live-ingest run created in 15 minutes, by the watches
     or the timer. Since the reader's own watch creates those runs, it no longer tells that
     the timer itself died (its token expired, below): predict.yml then loses its 5-minute
