@@ -7660,7 +7660,8 @@ base no longer says that the day followed a closing.
 **The rule.** A school day of a Missouri public district starts at Missouri's own share of such days,
 `off_advisory` or `off_warning` of "The numbers" above, when all of these hold:
 
-- the weekend, the holiday or both just before it are at most 4 days, by the one calendar;
+- the days off just before it are a weekend, or a weekend and one more day off: the school day before is at
+  most 4 days back, by the one calendar;
 - the strongest class over those days off was an advisory (21%), or a winter storm, ice storm or blizzard
   warning (42%). A cold, lake effect snow or tropical warning as the strongest gives nothing, and one day
   off whose class is not known gives nothing for the whole gap;
@@ -7693,8 +7694,8 @@ What there is to weigh is 1% against those shares.
 **What it does not do.**
 
 - The first day back from a longer break is not served: Monday Jan 4, 2027 stays at 1% with the switch on.
-  By the calendar 16 days off come before it, Dec 19 to Jan 3, and the record counts only gaps of at most
-  4 days, so it has no share for such a day.
+  By the calendar 16 days off come before it, Dec 19 to Jan 3, and the record counts a weekend and one day
+  off at most, so it has no share for such a day.
 - A day most Missouri districts have off is not served, such as Martin Luther King Jr. Day. The Tuesday
   after it is.
 - A pass that did not read the district's alerts at 9 PM before each day off says 1%, as with the switch

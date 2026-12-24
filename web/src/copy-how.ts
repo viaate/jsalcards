@@ -41,7 +41,7 @@ const DAYS_OFF_ON: boolean = typeof __DAYS_OFF__ === 'boolean' && __DAYS_OFF__;
 
 /** The page's one line on a storm over the days off, there only while the forecast uses the rule. */
 export const daysOffCopy = /* @__PURE__ */ deepFreeze({
-  line: 'In Missouri, a storm over the days off counts too. The state’s list tells us how often districts have no school the first day back. When a winter advisory was out over the days off, that day starts at this number. A winter storm, ice storm or blizzard warning has its own, higher number. We use it only after 4 days off or fewer, when the first day back has no alert. If school was off for a storm on the last school day before them, the next day rule above stands.',
+  line: 'In Missouri, a storm over the days off counts too. The state’s list tells us how often districts have no school the first day back. When a winter advisory was out over the days off, that day starts at this number. A winter storm, ice storm or blizzard warning has its own, higher number. We use it only after a weekend, or a weekend and one more day off. The first day back must have no alert of its own. If school was off for a storm on the last school day before that, the next day rule stands.',
 });
 
 export const howCopy: LegalDocument = /* @__PURE__ */ deepFreeze({
