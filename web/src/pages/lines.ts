@@ -19,7 +19,14 @@
  * show, there is none.
  */
 
-import { chanceView, headlineDay, waitInput, waitsForNextDay } from '../app/chance.ts';
+import {
+  atLocalTime,
+  chanceView,
+  headlineDay,
+  waitInput,
+  waitsForNextDay,
+  wayBegan,
+} from '../app/chance.ts';
 import type { Names } from '../app/chance.ts';
 import type { StepsSource } from '../app/steps.ts';
 import { REASON_KEYS, STATUS_KEYS, copy } from '../copy.ts';
@@ -526,7 +533,14 @@ export function chanceBlock(
       reason,
       forecast: { day: forecast.day, noSchool: forecast.noSchool },
       ...ahead,
-      changed: chanceChanged(forecast, at, dayBegan(context, at, outlook.timeZone)),
+      changed: chanceChanged(
+        forecast,
+        at,
+        later(
+          dayBegan(context, at, outlook.timeZone),
+          forecast.day === today ? new Date(0) : tomorrowBegan(outlook, decided.today, today, at),
+        ),
+      ),
     };
   } catch {
     return null;
@@ -557,9 +571,28 @@ function daysAhead(
 }
 
 /**
+ * When tomorrow's chance took the place of what was there: as the school day today got under way,
+ * or, where today gives no chance (a day off, or a posted status), as today began, when the file
+ * first holds tomorrow (chance.ts waitsForNextDay).
+ */
+function tomorrowBegan(
+  outlook: NonNullable<Outlook>,
+  decided: boolean,
+  today: LocalDate,
+  at: Date,
+): Date {
+  const { today: day, timeZone } = outlook;
+  const began =
+    day.state === 'forecast' && !decided
+      ? wayBegan(today, timeZone, day.detail?.busesAt ?? null)
+      : atLocalTime(today, 0, 0, timeZone);
+  return began > at ? at : began;
+}
+
+/**
  * When a chance last read otherwise: the predictions file carries the last other percent and its
- * time for as long as the chance holds. With none, when the day it is shown on began: never the
- * file's own time, which moves with every file.
+ * time for as long as the chance holds. With none, when the page began to speak of its day: never
+ * the file's own time, which moves with every file.
  */
 function chanceChanged(
   forecast: {
@@ -605,7 +638,8 @@ function noChance(
 /**
  * The status of a place's schools together (a district's, a town's, a county's, a state's), from
  * their own blocks: for each day with a status, one line for each status and how many schools have
- * it ("Closed Mon, Jan 11: 43 of 45 schools"), all of them whatever each delay's length; and for the day the map shows, when none of them has
+ * it ("Closed Mon, Jan 11: 43 of 45 schools"), all of them whatever each delay's length; and for
+ * the day the map shows, when none of them has
  * a row for it, that nothing is posted. Null unless every school's status can be told.
  */
 export function placeStatus(blocks: readonly (Block | null)[]): Block | null {

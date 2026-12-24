@@ -107,10 +107,11 @@ pages.
 ### Dates
 
 A page's `lastmod` and its JSON-LD `dateModified` are when what it says last changed (the posting's
-time, the time of the last different chance, or the start of the day it speaks of; `lines.ts`
-`changed`), not when a file was last read: Google and Bing ignore dates that move with nothing new
-(docs/search.md). What the live files do not say is missed: a status taken back, or one posted with
-no time, leaves the date as it was.
+time, the time of the last different chance, or when the page began to speak of its day: 3:30 PM for
+a status, 7:30 AM, or midnight after a day off, for the next day's chance; `lines.ts` `changed`),
+not when a file was last read: Google and Bing ignore dates that move with nothing new
+(docs/search.md). What the live files do not say is missed: a status taken back puts the date back
+to when the day began, and one posted with no time does not move it.
 
 ### Going on to the map
 

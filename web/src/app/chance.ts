@@ -401,6 +401,15 @@ export function atLocalTime(day: LocalDate, hour: number, minute: number, timeZo
 }
 
 /**
+ * When a school day gets under way on the school's clock (underWay): 7:30 AM, or its buses where
+ * they run before that.
+ */
+export function wayBegan(day: LocalDate, timeZone: string, buses: Date | null): Date {
+  const morning = atLocalTime(day, UNDER_WAY_AT.hour, UNDER_WAY_AT.minute, timeZone);
+  return buses !== null && buses < morning ? buses : morning;
+}
+
+/**
  * Whether a school day is under way at `now`: from 7:30 AM on the school's clock
  * (UNDER_WAY_AT), or once its buses have run where they run before that. The one rule for every
  * chance the site names for a day (the school panel, the area's chance).

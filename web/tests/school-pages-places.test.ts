@@ -864,6 +864,34 @@ describe('a page of many schools', () => {
   });
 });
 
+describe('the date a page gives for its last change', () => {
+  const lastmod = (live: Live, address = '/counties/ks/oak-county/'): string | null | undefined =>
+    listed(build(TOWN, live)).get(`https://snowlightmap.com${address}`);
+  const both = { chances: { '2000010': 0.6 }, next: { chances: { '2000010': 0.3 } } };
+
+  it('is the start of the map’s day while the chance is for today', () => {
+    // 6:00 AM Central: Dec 1 has been on the map since 3:30 PM the day before.
+    expect(lastmod(both)).toBe('2026-11-30T21:30:00Z');
+  });
+
+  it('is 7:30 AM once the chance is for tomorrow, until the map’s next day at 3:30 PM', () => {
+    expect(lastmod({ ...both, at: '2026-12-01T15:00:00Z' })).toBe('2026-12-01T13:30:00Z');
+    expect(lastmod({ ...both, at: '2026-12-01T22:00:00Z' })).toBe('2026-12-01T21:30:00Z');
+  });
+
+  it('is midnight for tomorrow’s chance on a day off', () => {
+    expect(lastmod({ next: both.next })).toBe('2026-12-01T06:00:00Z');
+  });
+
+  it('is the latest posting of a place’s schools', () => {
+    const posted: Post[] = [
+      { id: '200001000001', status: 0, ago: 60 },
+      { id: '200001000002', status: 0, ago: 20 },
+    ];
+    expect(lastmod({ posted })).toBe('2026-12-01T11:40:00Z');
+  });
+});
+
 describe('what search engines are told', () => {
   it('keeps two schools of one name and address whose grades say they are two', () => {
     const two = { flags: PRIVATE, town: 'Millbrook', county: 'Oak County', street: '9 Hill Rd' };
