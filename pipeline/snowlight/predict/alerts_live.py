@@ -57,6 +57,10 @@ ENDING_ACTIONS: Final = frozenset({"CAN", "UPG", "EXP"})
 WITHDRAWN_ACTIONS: Final = frozenset({"CAN", "UPG"})
 """Actions that take an event back for the zones they list (expiry is a natural end)."""
 
+type Withdrawal = tuple[str, frozenset[str], datetime]
+"""An event's key, the zones a ``CAN`` or ``UPG`` message takes it back for, and when it was
+sent."""
+
 
 @dataclass(frozen=True, slots=True)
 class LiveEvent:
@@ -132,16 +136,17 @@ def _events(alert: NwsAlert, codes: Mapping[str, object] = CLASS_BY_CODE) -> lis
 
 def withdrawn(
     alerts: Iterable[NwsAlert], codes: Mapping[str, object] = CLASS_BY_CODE
-) -> list[tuple[str, frozenset[str]]]:
-    """The (event key, zones) that ``CAN`` and ``UPG`` products of ``codes`` take back."""
-    found: list[tuple[str, frozenset[str]]] = []
+) -> list[Withdrawal]:
+    """What the ``CAN`` and ``UPG`` products of ``codes`` take back."""
+    found: list[Withdrawal] = []
     for alert in alerts:
         if alert.status != "Actual" or not alert.ugc:
             continue
         for vtec in alert.vtec:
             code = f"{vtec.phenomena}.{vtec.significance}"
             if code in codes and vtec.action in WITHDRAWN_ACTIONS:
-                found.append((f"{vtec.office}.{code}.{vtec.etn:04d}", frozenset(alert.ugc)))
+                key = f"{vtec.office}.{code}.{vtec.etn:04d}"
+                found.append((key, frozenset(alert.ugc), alert.sent))
     return found
 
 
@@ -170,59 +175,75 @@ def alerts_digest(events: Iterable[LiveEvent]) -> str:
     return hashlib.sha256("\n".join(keys).encode()).hexdigest()
 
 
-def memory_digest(events: Iterable[LiveEvent], taken: Iterable[tuple[str, frozenset[str]]]) -> str:
+def memory_digest(events: Iterable[LiveEvent], taken: Iterable[Withdrawal]) -> str:
     """What the memory takes from a feed: the events' change keys and what CAN/UPG take back."""
     keys = sorted({event.change_key for event in events})
-    gone = sorted({f"{key}|{','.join(sorted(zones))}" for key, zones in taken})
+    gone = sorted({f"{key}|{','.join(sorted(zones))}" for key, zones, _sent in taken})
     return hashlib.sha256("\n".join([*keys, "", *gone]).encode()).hexdigest()
 
 
 class Start(NamedTuple):
-    """When an alert starts or started in one zone, and when the message that last spoke of it
-    there was sent."""
+    """When an alert starts or started in one zone (``None``: no message seen told it), when the
+    message that last spoke of it there was sent, and when it is over there."""
 
-    at: datetime
+    at: datetime | None
     told: datetime
+    until: datetime | None
+    """The end that message states (``None``: it states none) or, once it has left the feed with no
+    newer one in its place, when it was sent: the alert was called off there at some time since."""
 
 
 type Starts = dict[str, dict[str, Start]]
-"""When each event starts or started in each of its zones, as far as is known: event key, then
-UGC code."""
+"""When each event starts or started in each of its zones: event key, then UGC code."""
 
 BEGINS_WHEN_SENT: Final = frozenset({"NEW", "EXA", "EXB"})
-"""The actions whose message, sent with no later start, is itself the start in the zones it lists:
-a new alert, or one that now reaches more zones. Any other (``CON``, ``EXT``) says one goes on."""
+"""The actions whose message, sent with no later start, is itself the start in the zones it lists
+where the alert was not on: a new alert, or one that takes in more zones, also ones it had left
+(once from Dec 17 to 24, 2026: off at 3 PM, back at 3 AM). Any other (``CON``, ``EXT``) says one
+goes on. Where the alert is on, these say no more than that: one may list zones it has already
+(one that week did, all six of its own)."""
 
-JOINS_ZONES: Final = frozenset({"EXA", "EXB"})
-"""Those of them that say the alert was not on in the zones they list, whatever was known: one
-called off there may come back (once from Dec 17 to 24, 2026: off at 3 PM, back at 3 AM)."""
 
-
-def take_starts(starts: Starts, events: Iterable[LiveEvent]) -> None:
-    """Take ``events`` into ``starts``, in the order they were issued. A form older than the one
-    that last spoke for a zone is passed over: the feed may still hold it.
+def take_starts(
+    starts: Starts, events: Iterable[LiveEvent], taken: Iterable[Withdrawal] = ()
+) -> None:
+    """Take ``events`` and what calls one off (``taken``) into ``starts``, in the order they were
+    sent. A message older than the one that last spoke for a zone is passed over: the feed may hold
+    it for a day more, one that called the alert off there too.
 
     A form sent before its start says when the alert starts, and the newest such form is right: the
     office may move a start that is still to come. A form sent once the alert is under way gives its
-    own time as the start (all 812 ``CON`` and ``EXT`` messages sent under way from Dec 17 to 24,
-    2026, did), so the start known before stays, but for the zones an alert takes in then
-    (:data:`JOINS_ZONES`). Where none is known, a new alert (:data:`BEGINS_WHEN_SENT`) starts when
-    it is sent; of any other form the start is not known, and the zone has no entry."""
-    for item in sorted(events, key=lambda item: item.event.issued):
-        start, told = item.event.start, item.event.issued
-        zones = starts.setdefault(item.key, {})
-        for ugc in item.ugcs:
+    own time as the start (all 859 ``CON`` and ``EXT`` messages sent under way from Dec 17 to 24,
+    2026, did), so the start known before stays. Where the alert was not on, as far as is known, it
+    starts when a form of :data:`BEGINS_WHEN_SENT` is sent; of any other form the start is not
+    known, and stays so while the alert is on."""
+    messages: list[tuple[datetime, str, frozenset[str], LiveEvent | None]] = [
+        *((sent, key, zones, None) for key, zones, sent in taken),
+        *((item.event.issued, item.key, item.ugcs, item) for item in events),
+    ]
+    for told, key, ugcs, item in sorted(messages, key=lambda message: message[0]):
+        zones = starts.setdefault(key, {})
+        for ugc in ugcs:
             known = zones.get(ugc)
             if known is not None and told < known.told:
                 continue
-            if start > told or item.action in JOINS_ZONES:
-                zones[ugc] = Start(start, told)
-            elif known is not None:
-                zones[ugc] = Start(min(known.at, start), told)
-            elif item.action in BEGINS_WHEN_SENT:
-                zones[ugc] = Start(start, told)
+            if item is None:
+                zones.pop(ugc, None)
+                continue
+            start = item.event.start
+            off = known is None or (
+                known.told < told and known.until is not None and known.until <= told
+            )
+            at: datetime | None
+            if start > told or (off and item.action in BEGINS_WHEN_SENT):
+                at = start
+            elif off or known is None or known.at is None:
+                at = None
+            else:
+                at = min(known.at, start)
+            zones[ugc] = Start(at, told, item.event.end)
         if not zones:
-            del starts[item.key]
+            del starts[key]
 
 
 def first_starts(events: Iterable[LiveEvent]) -> Starts:
@@ -233,15 +254,16 @@ def first_starts(events: Iterable[LiveEvent]) -> Starts:
 
 
 def starts_json(starts: Starts) -> dict[str, object]:
-    """``starts`` for the state store: event key, then ``[at, told, zones]`` for each start."""
+    """``starts`` for the state store: event key, then ``[at, told, until, zones]`` for each
+    start, in the order of the first zone of each."""
     found: dict[str, object] = {}
     for key, zones in sorted(starts.items()):
         rows: dict[Start, list[str]] = defaultdict(list)
         for ugc, start in sorted(zones.items()):
             rows[start].append(ugc)
         found[key] = [
-            [start.at.isoformat(), start.told.isoformat(), ugcs]
-            for start, ugcs in sorted(rows.items())
+            [*(None if when is None else when.isoformat() for when in start), ugcs]
+            for start, ugcs in rows.items()
         ]
     return found
 
@@ -253,11 +275,17 @@ def starts_from_json(value: Mapping[str, object]) -> Starts:
     for key, rows in value.items():
         for row in rows if isinstance(rows, list) else ():
             try:
-                at, told, ugcs = row
-                start = Start(datetime.fromisoformat(at), datetime.fromisoformat(told))
+                at, told, until, ugcs = row
+                start = Start(
+                    None if at is None else datetime.fromisoformat(at),
+                    datetime.fromisoformat(told),
+                    None if until is None else datetime.fromisoformat(until),
+                )
             except (TypeError, ValueError):
                 continue
-            if None in {start.at.tzinfo, start.told.tzinfo} or not isinstance(ugcs, list):
+            if any(when is not None and when.tzinfo is None for when in start):
+                continue
+            if not isinstance(ugcs, list):
                 continue
             found.setdefault(str(key), {}).update(dict.fromkeys(map(str, ugcs), start))
     return found
@@ -284,12 +312,10 @@ class Memory:
     """When each remembered event starts or started, by zone, for the words alone
     (:func:`take_starts`); no event of the memory is ever changed by it."""
 
-    def withdraw(self, taken: Iterable[tuple[str, frozenset[str]]]) -> None:
+    def withdraw(self, taken: Iterable[Withdrawal]) -> None:
         """Drop the zones a cancel or upgrade took back from every remembered entry of its
         event (an entry left with no zone is dropped)."""
-        for key, zones in taken:
-            for ugc in zones & self.starts.get(key, {}).keys():
-                del self.starts[key][ugc]
+        for key, zones, _sent in taken:
             for entry in [item for item in self.seen if item[0] == key]:
                 remembered = self.seen.pop(entry)
                 left = entry[1] - zones
@@ -302,9 +328,10 @@ class Memory:
         was issued: each event as its latest product gave it, less what was later cancelled or
         upgraded. An event already remembered keeps its own entry."""
         for alert in sorted(alerts, key=lambda item: item.sent):
-            self.withdraw(withdrawn([alert]))
+            taken = withdrawn([alert])
+            self.withdraw(taken)
             products = _events(alert)
-            take_starts(self.starts, products)
+            take_starts(self.starts, products, taken)
             for event in products:
                 entry = (event.key, event.ugcs)
                 kept = self.seen.get(entry)
@@ -315,16 +342,17 @@ class Memory:
         self,
         events: Sequence[LiveEvent],
         now: datetime,
-        taken: Iterable[tuple[str, frozenset[str]]] = (),
+        taken: Sequence[Withdrawal] = (),
     ) -> list[LiveEvent]:
         """Record ``events`` as seen at ``now`` (after dropping what ``taken`` withdrew) and
         return every event to count: those in the feed, and those remembered (ended when last
         seen, if before their stated end)."""
         self.withdraw(taken)
-        take_starts(self.starts, events)
+        take_starts(self.starts, events, taken)
         current = {(event.key, event.ugcs): event for event in events}
         for key, event in current.items():
             self.seen[key] = Remembered(event, now)
+        self._end_starts(events)
         horizon = now - timedelta(hours=self.hours)
         self.seen = {key: item for key, item in self.seen.items() if item.last_seen >= horizon}
         kept_keys = {key for key, _ugcs in self.seen}
@@ -339,6 +367,19 @@ class Memory:
             end = item.last_seen if kept.end is None else min(kept.end, item.last_seen)
             found.append(replace(item.event, event=replace(kept, end=end)))
         return found
+
+    def _end_starts(self, events: Iterable[LiveEvent]) -> None:
+        """Note the zones whose last word on an alert is no longer in the feed
+        (:attr:`Start.until`). An older message there says nothing: one may outlive a newer."""
+        newest: dict[tuple[str, str], datetime] = {}
+        for item in events:
+            for ugc in item.ugcs:
+                told = item.event.issued
+                newest[item.key, ugc] = max(told, newest.get((item.key, ugc), told))
+        for key, zones in self.starts.items():
+            for ugc, known in zones.items():
+                if newest.get((key, ugc)) != known.told:
+                    zones[ugc] = known._replace(until=known.told)
 
     def as_json(self) -> list[dict[str, object]]:
         """The memory, for the state store."""

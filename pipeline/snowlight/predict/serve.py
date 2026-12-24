@@ -2165,7 +2165,7 @@ def alerts_from(  # noqa: PLR0913, PLR0917 - as alerts_out, and the days, their 
         by_start: dict[datetime, set[str]] = defaultdict(set)
         for ugc in item.ugcs:
             kept = known.get(item.key, {}).get(ugc)
-            if kept is not None:
+            if kept is not None and kept.at is not None:
                 by_start[kept.at].add(ugc)
         for start, zones in by_start.items():
             late = [

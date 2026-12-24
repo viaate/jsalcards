@@ -5002,6 +5002,10 @@ alerts the pass counts:
   that class's own start by the time half is reached, so `at` is always a time an alert of the class
   named does start in the district. A private school goes by its own alerts. An alert that names
   heights reaches the schools within them.
+- **A district split between two alerts** has one why for all its schools. Where fewer than half
+  have an alert on before 9 AM and the rest a late one, the panel of each names the late one, also
+  at a school whose own alert is on by then. It is rare: 1 of 460 district-days in one of the
+  week's passes, 3 of 276 in another.
 - **Only one that is out.** Sent, and not over or called off. In its last half hour, once a message
   says it is about to run out, the day says neither this nor `alert_out`. A watch, and a hurricane
   or tropical storm warning, are not winter alerts here, as for `alert_out`.
@@ -5011,7 +5015,7 @@ alerts the pass counts:
   refuses it otherwise, and refuses a start on another day or before 9 AM there.
 
 **When an alert started.** Every update of an alert that is under way gives its own time as the
-start (all 812 `CON` and `EXT` messages sent under way from Dec 17 to 24, 2026, did) and takes the
+start (all 859 `CON` and `EXT` messages sent under way from Dec 17 to 24, 2026, did) and takes the
 place of the message that gave the true one. Read as it stands, a warning on since the evening and
 updated at 10 AM starts at 10 AM: the day has lost its class by then, so the page would have said
 so. The memory now keeps, beside its events, when each one starts or started in each of its zones
@@ -5022,14 +5026,20 @@ so. The memory now keeps, beside its events, when each one starts or started in 
   moved to 7 AM counts, and one moved to the next day is named there;
 - a message sent once the alert is on never makes the start later; it may make it earlier (an alert
   put in force ahead of time);
-- a new alert in force at once, or one that takes in a zone (also one it had left), starts there
-  when it is sent;
-- where no message told the start (the memory began after it), the day names no alert, rather than
-  a wrong hour.
+- a new alert in force at once, or one that takes in a zone (`EXA`, `EXB`; also one it had left),
+  starts there when it is sent, but only where it was not on: such a message may list zones the
+  alert has already (one of Dec 22 listed all six of its own), and there it is an update like any
+  other;
+- the alert is off in a zone once a message calls it off, once its stated end has passed, or once
+  the newest message on the zone has left the feed with no newer one in its place (most messages
+  that call one off are never in the feed). A message older than the newest one on a zone says
+  nothing, be it one that calls the alert off: the feed may hold it a day after the alert is back;
+- where no message told the start (the memory began after it, or an update says that an alert goes
+  on where it was off), the day names no alert, rather than a wrong hour.
 
-Read beside the alerts' own codes in 2,197 messages, a pass every ten minutes from Dec 17 to 24:
-the same start in every zone of every alert whose start a message had told (234,745 readings; in
-69,511 of them the newest message alone gives a later hour).
+Read beside the alerts' own codes in 2,274 messages, a pass every ten minutes from Dec 17 to 24:
+the same start in every zone of every alert whose start a message had told (241,455 readings; in
+73,102 of them the newest message alone gives a later hour), and no start in the other 1,786.
 
 A state from before Dec 24 has no `alert_starts`: the kept events tell what they can. Nothing but
 `alerts_from` reads the starts: the events, their spans, the classes, `why.alert_over`, the memory's
@@ -5041,7 +5051,7 @@ The pass prints `predict: late alert: 460 district-days and 229 private school d
 that starts too late to count for them`, counted in the file it made; none, no line.
 
 **Checked on the week's own alerts** (Dec 24, 2026): fifteen passes at set times from Dec 17 to 23,
-three of them ten minutes apart, made again from the 2,197 messages by this code and by the code
+three of them ten minutes apart, made again from the 2,274 messages by this code and by the code
 before it, over the deployed schools, the real zones and heights and the committed model, with no
 hourly forecast read (this machine has none of those days).
 
@@ -5049,10 +5059,12 @@ hourly forecast read (this machine has none of those days).
   for byte, 15 of 15; the kept state differs in `alert_starts` and the digest of the file; the log
   in the one new line.
 - A second reading (the alerts' codes as text, each zone's shape and each school's point, none of
-  the pass's alert code) finds the same alert and start on all 4,730 days that name one (3,051 of
-  districts, 1,679 of private schools), and none on the other 16,583 days with an alert out.
+  the pass's alert code) finds the same alert and start on all 4,719 days that name one (3,041 of
+  districts, 1,678 of private schools), and none on the other 16,567 days with an alert out. The
+  first pass names none: the messages begin only five hours before it, and no start they tell is
+  too late for a day of that file.
 - The memory, a pass every ten minutes from Dec 17 to 24: the same events, entries and digests in
-  all 1,001.
+  all 1,003.
 - The page as it was before the field, on seven of the files: the same words from the new file as
   from the old one at every unit.
 - The edges (the hours, the zones, the days the clock changes, an alert called off, moved or

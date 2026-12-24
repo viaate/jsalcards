@@ -431,8 +431,8 @@ def named_after(
     return dict(late_of(built, counted, now, starts=memory.starts).districts)
 
 
-def ats(starts: Starts) -> dict[str, dict[str, datetime]]:
-    """When each alert starts, by zone, without when that was told."""
+def ats(starts: Starts) -> dict[str, dict[str, datetime | None]]:
+    """When each alert starts, by zone, without when that was told and when it is over."""
     return {key: {ugc: start.at for ugc, start in zones.items()} for key, zones in starts.items()}
 
 
@@ -535,6 +535,15 @@ def test_a_start_nobody_saw_is_not_guessed(model: ServeModel) -> None:
         assert named_after(model, ("2026-01-07T16:15:00", [at_once])) == {
             (i, 0): AlertFrom(alert="advisory", at=at) for i in HIT
         }
+    # Known to be on from an update, though not since when: a message that takes in Kansas and
+    # lists its zone again is no start there.
+    wider = under_way("2026-01-07T17:30", "EXB", ugcs=("MOZ028", "KSZ104"))
+    since = AlertFrom(alert="advisory", at=world.utc("2026-01-07T17:30:00"))
+    steps = [
+        ("2026-01-07T16:05:00", [under_way("2026-01-07T16:00")]),
+        ("2026-01-07T17:35:00", [wider]),
+    ]
+    assert named_after(model, *steps) == {(0, 0): since}
 
 
 def test_a_zone_called_off_and_named_again_starts_anew(model: ServeModel) -> None:
@@ -557,6 +566,97 @@ def test_a_zone_called_off_and_named_again_starts_anew(model: ServeModel) -> Non
         assert named_after(model, *steps) == {
             (i, 0): AlertFrom(alert="advisory", at=at) for i in HIT
         }
+
+
+@pytest.mark.parametrize("action", ["EXA", "EXB"])
+def test_a_zone_listed_again_while_the_alert_is_on_there_keeps_its_start(
+    model: ServeModel, action: str
+) -> None:
+    """The office takes in Kansas at noon with a message that lists Missouri's zone again, where the
+    alert is on (as one did on Dec 22, 2026, for all six zones of a warning): it starts at noon in
+    Kansas alone, however often the message is read."""
+    wider = under_way("2026-01-07T18:00", action, ugcs=("MOZ028", "KSZ104"))
+    noon = AlertFrom(alert="advisory", at=world.utc("2026-01-07T18:00:00"))
+    steps = [
+        ("2026-01-07T11:00:00", [alert()]),
+        ("2026-01-07T18:05:00", [wider]),
+        ("2026-01-07T18:15:00", [wider]),
+        # Gone from one reading of the feed, and back with the same message; then updated.
+        ("2026-01-07T18:25:00", []),
+        ("2026-01-07T18:35:00", [wider]),
+        ("2026-01-07T19:05:00", [under_way("2026-01-07T19:00", ugcs=("MOZ028", "KSZ104"))]),
+    ]
+    for passes in (2, 3, 5, 6):
+        assert named_after(model, *steps[:passes]) == {(0, 0): noon} | {(i, 0): AT_TEN for i in HIT}
+    # The history read again tells the same.
+    history = feed_of([wider, alert()], world.utc("2026-01-07T18:05:00"))
+    memory = Memory(30)
+    memory.rebuild(list(history.alerts), world.utc("2026-01-07T18:30:00"))
+    assert ats(memory.starts) == {
+        "KEAX.WW.Y.0004": {"MOZ028": TEN, "KSZ104": world.utc("2026-01-07T18:00:00")}
+    }
+
+
+def test_a_zone_taken_in_again_once_the_alert_had_ended_there_starts_anew(
+    model: ServeModel,
+) -> None:
+    """The advisory ends at noon, and a pass saw it to the end. At 12:20 PM the office puts it back
+    in force: it starts then."""
+    first = alert(ends="2026-01-07T18:00")
+    again = under_way("2026-01-07T18:20", "EXA")
+    at = AlertFrom(alert="advisory", at=world.utc("2026-01-07T18:20:00"))
+    steps = [("2026-01-07T17:59:00", [first]), ("2026-01-07T18:25:00", [again])]
+    assert named_after(model, *steps) == {(i, 0): at for i in HIT}
+    history = feed_of([first, again], world.utc("2026-01-07T18:25:00"))
+    memory = Memory(30)
+    memory.rebuild(list(history.alerts), world.utc("2026-01-07T18:30:00"))
+    assert ats(memory.starts) == {"KEAX.WW.Y.0004": {"MOZ028": at.at}}
+
+
+@pytest.mark.parametrize("action", ["CAN", "UPG"])
+def test_a_message_that_calls_a_zone_off_says_nothing_of_a_later_one(
+    model: ServeModel, action: str
+) -> None:
+    """The feed may hold the message that called the alert off for a day or more (one of Dec 23,
+    2026, did), while the office has put it back in force: every pass reads both."""
+    off = alert(action=action, sent="2026-01-07T12:00")
+    steps = [
+        ("2026-01-07T11:00:00", [alert()]),
+        ("2026-01-07T12:05:00", [off]),
+        ("2026-01-07T17:05:00", [off, under_way("2026-01-07T17:00", "EXA")]),
+        ("2026-01-07T18:05:00", [off, under_way("2026-01-07T18:00")]),
+        ("2026-01-07T19:05:00", [under_way("2026-01-07T19:00"), off]),
+    ]
+    assert named_after(model, *steps[:2]) == {}
+    at = AlertFrom(alert="advisory", at=world.utc("2026-01-07T17:00:00"))
+    for passes in (3, 4, 5):
+        assert named_after(model, *steps[:passes]) == {(i, 0): at for i in HIT}
+    # One newer than all of them calls it off again.
+    last = ("2026-01-07T20:05:00", [alert(action=action, sent="2026-01-07T20:00")])
+    assert named_after(model, *steps, last) == {}
+
+
+@pytest.mark.parametrize("off", ["CAN", "UPG", None])
+def test_an_older_message_that_outlives_the_one_that_called_it_off(
+    model: ServeModel, off: str | None
+) -> None:
+    """The feed may go on holding a message from before the alert was called off (as for one Iowa
+    zone from Dec 22 to 24, 2026), also where the one that did is not in it (``None``: its type is
+    ``Cancel``): it is no sign that the alert was on until the office put it back."""
+    old = alert(sent="2026-01-07T03:00")
+    kept = [] if off is None else [alert(action=off, sent="2026-01-07T12:00")]
+    steps = [
+        ("2026-01-07T11:00:00", [old, alert(action="CON", sent="2026-01-07T10:00")]),
+        ("2026-01-07T12:05:00", [old, *kept]),
+        ("2026-01-07T19:05:00", [old, *kept, under_way("2026-01-07T19:00", "EXA")]),
+        ("2026-01-07T20:05:00", [old, *kept, under_way("2026-01-07T20:00")]),
+    ]
+    again = AlertFrom(alert="advisory", at=world.utc("2026-01-07T19:00:00"))
+    for passes in (3, 4):
+        assert named_after(model, *steps[:passes]) == {(i, 0): again for i in HIT}
+    # Put back with an update that says it goes on (as for another zone there): since when is not
+    # known, and it is not the start from before.
+    assert named_after(model, *steps[:2], steps[3]) == {}
 
 
 def test_an_alert_about_to_run_out_is_no_longer_named(model: ServeModel) -> None:
@@ -609,8 +709,19 @@ def test_the_starts_go_when_their_alert_does_and_read_back_as_kept() -> None:
     memory, _counted, _now = told(("2026-01-07T11:00:00", [alert(ugcs=("MOZ028", "KSZ104"))]))
     kept = starts_json(memory.starts)
     at, told_at = "2026-01-07T16:00:00+00:00", "2026-01-07T09:00:00+00:00"
-    assert kept == {"KEAX.WW.Y.0004": [[at, told_at, ["KSZ104", "MOZ028"]]]}
+    ends = "2026-01-07T22:00:00+00:00"
+    assert kept == {"KEAX.WW.Y.0004": [[at, told_at, ends, ["KSZ104", "MOZ028"]]]}
     assert starts_from_json(kept) == memory.starts
+    # One with no end, one whose start nobody saw, and messages of one moment whose ends differ.
+    apart = events_of(
+        alert(ends=None),
+        alert(ugcs=("KSZ104",)),
+        alert(ugcs=("UTZ105",), ends="2026-01-07T21:00"),
+        under_way("2026-01-07T09:00", ugcs=("UTZ106",)),
+    )
+    told_apart = json.loads(json.dumps(starts_json(first_starts(apart))))
+    assert len(told_apart["KEAX.WW.Y.0004"]) == 4
+    assert starts_from_json(told_apart) == first_starts(apart)
     memory.update([], world.utc("2026-01-08T16:59:00"))
     assert memory.starts
     memory.update([], world.utc("2026-01-08T17:01:00"))  # 30 hours after it was last seen
@@ -619,18 +730,27 @@ def test_the_starts_go_when_their_alert_does_and_read_back_as_kept() -> None:
     spoiled = {
         "A": "text",
         "B": [
-            ["no time", at, ["MOZ028"]],
-            [at[:19], at, ["MOZ028"]],
+            ["no time", at, at, ["MOZ028"]],
+            [at[:19], at, at, ["MOZ028"]],
+            [at, at, at[:19], ["MOZ028"]],
+            [at, at, "no time", ["MOZ028"]],
+            [at, at, ["MOZ028"]],
             [at, at],
             at,
             None,
-            [1, 2, 3],
+            [1, 2, 3, 4],
         ],
-        "C": [[at, at, "MOZ028"]],
+        "C": [[at, at, at, "MOZ028"]],
         "D": {at: ["MOZ028"]},
-        "E": [[at, at, ["MOZ028"]]],
+        "E": [[at, at, None, ["MOZ028"]]],
+        "F": [[at, at, at, ["MOZ028"]]],
+        "G": [[None, at, at, ["MOZ028"]]],
     }
-    assert starts_from_json(spoiled) == {"E": {"MOZ028": Start(TEN, TEN)}}
+    assert starts_from_json(spoiled) == {
+        "E": {"MOZ028": Start(TEN, TEN, None)},
+        "F": {"MOZ028": Start(TEN, TEN, TEN)},
+        "G": {"MOZ028": Start(None, TEN, TEN)},
+    }
 
 
 def test_a_state_from_before_the_starts_were_kept_reads_and_says_what_it_can() -> None:
@@ -642,7 +762,7 @@ def test_a_state_from_before_the_starts_were_kept_reads_and_says_what_it_can() -
         "KEAX.WW.Y.0004": {"MOZ028": TEN}
     }
     late, _counted, _now = told(("2026-01-07T18:05:00", [under_way("2026-01-07T18:00")]))
-    assert Memory.from_json(30, late.as_json()).starts == {}
+    assert ats(Memory.from_json(30, late.as_json()).starts) == {"KEAX.WW.Y.0004": {"MOZ028": None}}
     assert State.from_json({"alert_starts": ["not", "a", "table"]}).alert_starts == {}
 
 
@@ -662,7 +782,7 @@ def test_the_starts_touch_neither_the_events_nor_the_digests() -> None:
         events, taken = live_events(feed), withdrawn(feed.alerts)
         before = (alerts_digest(events), memory_digest(events, taken))
         bare.starts = {
-            "KEAX.WW.Y.0004": {"MOZ028": Start(MORNING, MORNING)}
+            "KEAX.WW.Y.0004": {"MOZ028": Start(MORNING, MORNING, MORNING)}
         }  # nonsense: it must not matter
         assert with_starts.update(events, now, taken) == bare.update(events, now, taken)
         assert with_starts.as_json() == bare.as_json()
@@ -905,7 +1025,8 @@ def test_passes_name_the_alert_from_its_first_message_to_its_end(capsys: Any) ->
     line = "predict: late alert: 3 district-days and 2 private school days name an alert"
     assert line in capsys.readouterr().out
     sent = "2026-01-07T09:00:00+00:00"
-    kept = {"KEAX.WW.Y.0004": [["2026-01-07T16:00:00+00:00", sent, ["MOZ028"]]]}
+    ends = "2026-01-07T22:00:00+00:00"
+    kept = {"KEAX.WW.Y.0004": [["2026-01-07T16:00:00+00:00", sent, ends, ["MOZ028"]]]}
     assert run.state.alert_starts == kept
     run.state = State.from_json(json.loads(json.dumps(run.state.as_json())))
     clock.features = [under_way("2026-01-07T18:00")]
@@ -922,6 +1043,34 @@ def test_passes_name_the_alert_from_its_first_message_to_its_end(capsys: Any) ->
     assert cli.one_pass(run) == 0
     assert words(host)[1] == {}
     assert "late alert:" not in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("action", ["EXT", "EXA", "EXB"])
+def test_passes_never_say_that_a_warning_on_since_the_night_starts_late(action: str) -> None:
+    """A warning from 2 AM to 6 PM, updated at 9:30 AM; at 11:30 AM one message puts it longer, over
+    the zone it is on in and one more. Missouri's day says an alert is out and names none."""
+    zones = ("MOZ028", "KSZ104")
+    night = alert(
+        "WS.W", sent="2026-01-06T20:00", onset="2026-01-07T08:00", ends="2026-01-08T00:00"
+    )
+    update = under_way("2026-01-07T15:30", code="WS.W", ends="2026-01-08T00:00")
+    wider = under_way("2026-01-07T17:30", action, code="WS.W", ugcs=zones, ends="2026-01-08T00:00")
+    clock = Clock([night], world.utc("2026-01-07T11:00:00"))
+    run, host = running(clock)
+    assert cli.one_pass(run) == 0
+    late = {("2000004", 0): {"alert": "winter_storm_warning", "at": "2026-01-07T17:30:00Z"}}
+    for now, feature, named in (
+        ("2026-01-07T15:35:00", update, {}),
+        ("2026-01-07T17:35:00", wider, {} if action == "EXT" else late),
+        ("2026-01-07T19:35:00", wider, {} if action == "EXT" else late),
+    ):
+        clock.features, clock.now = [feature], world.utc(now)
+        assert cli.one_pass(run) == 0
+        found, said = words(host)
+        assert said == named
+        missouri = [e for e in found["districts"] if world.DISTRICTS[e["district"]][:2] == "29"]
+        assert missouri
+        assert all(entry["days"][0]["why"].get("alert_out") is True for entry in missouri)
 
 
 def test_the_words_change_neither_the_memory_nor_when_a_pass_runs() -> None:
