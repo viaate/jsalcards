@@ -173,7 +173,7 @@ export function drawLetter(
   g.lineCap = 'round';
   g.lineWidth = 26;
   [0.94, 0.86, 0.97, 0.9, 0.55].forEach((long, i) => {
-    const to = arrive((written - 0.2 - i * 0.2) / 0.34);
+    const to = arrive((written - 0.18 - i * 0.29) / 0.42);
     if (to <= 0) return;
     const y = 300 + i * 82;
     g.strokeStyle = rgb(PLAIN, 0.42 * light);

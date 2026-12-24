@@ -200,7 +200,7 @@ export function bobcat(set: Stand): Play {
         0.16 * during(t, 0.9, 1.05, 0.1, 0.16),
       eyes: blink(t, [2.35]),
       pupils: mix(0.4, 0.75, lifts),
-      light: gone,
+      light: 1,
     });
     // Out of the doors, past its paws, one after another.
     const way: readonly V2[] = [
@@ -240,7 +240,8 @@ export function bobcat(set: Stand): Play {
       );
     }
     main.underWords(256, 226);
-    main.shine(g);
+    // It fades as one thing: its dark goes with its light.
+    main.shine(g, 1, gone);
   };
 
   // ---- What the camera saw: only its shadow, as large as the wall.
@@ -390,7 +391,7 @@ export function bobcat(set: Stand): Play {
       ),
       eyes: mix(0.62, 1, wakes) * blink(t, [truth + 1.05]),
       pupils: mix(0.75, 0.4, rises),
-      light: here,
+      light: 1,
       glow: mix(0.75, 1.35, rises),
     };
     const lamp: V3 = [mix(5.5, 17, rises), mix(23, 50, rises), mix(17, 40, rises)];
@@ -495,7 +496,7 @@ export function bobcat(set: Stand): Play {
       ink.restore();
     }
     main.underWords(226, 200);
-    main.shine(g);
+    main.shine(g, 1, here);
 
     over.clear();
     // The chip in its neck: a grain of light, and its number runs out of it.
@@ -646,7 +647,7 @@ export function bobcat(set: Stand): Play {
 
   // ---- The end: along the top of the country, and onto the name.
   /** Where it lands: on the last letters of the name, in picture pixels. */
-  const LEDGE = { x: 912, y: 449 } as const;
+  const LEDGE = { x: 920, y: 449 } as const;
   const last = (frame: Frame): void => {
     const { t, g, ground, room } = frame;
     const starts = leave + 1.0;
@@ -661,7 +662,7 @@ export function bobcat(set: Stand): Play {
     const springs = only - 0.42;
     const lands = only + 0.2;
     const seenHere = smooth((t - starts) / 0.4);
-    const SIZE = 84;
+    const SIZE = 78;
     if (t < springs + 0.001) {
       const crouch = smooth((t - springs + 0.22) / 0.2);
       const f = clamp((t - starts) / (springs - 0.1 - starts));
