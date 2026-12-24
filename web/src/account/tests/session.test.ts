@@ -2,7 +2,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiError, createApi, type Api } from '../api';
 import { loginSalt } from '../key';
-import { SCHOOLS_LIMIT_MS, TOKEN_KEY, createAccountStore, type User } from '../session';
+import {
+  SCHOOLS_LIMIT_MS,
+  TOKEN_KEY,
+  createAccountStore,
+  type AccountStore,
+  type User,
+} from '../session';
 import { adminCall } from '../../admin/call';
 import { createTripsClient } from '../../modes/flights/trips';
 
@@ -379,6 +385,55 @@ describe('an answer that comes after the person logged out', () => {
     expect(store.state.user?.name).toBe('Pat Lee');
     expect(store.token()).toBe(NEW_TOKEN);
   });
+});
+
+describe('a slow log in or sign up, with another person signed in meanwhile', () => {
+  const late = { token: TOKEN, user: user({ id: 'u1' }) };
+  const next = { token: NEW_TOKEN, user: user({ id: 'u2', name: 'Alex Kim' }) };
+  /** The first new session's answer waits for `answer`; the second one's comes at once. */
+  const slowFirst = () => {
+    let answer: () => void = () => undefined;
+    let asked = 0;
+    const api = fakeApi((c) => {
+      if (c.path !== '/v1/login' && c.path !== '/v1/signup') return { ok: true };
+      asked += 1;
+      if (asked > 1) return next;
+      return new Promise((resolve) => {
+        answer = () => {
+          resolve(late);
+        };
+      });
+    });
+    const store = createAccountStore(api, opts());
+    return {
+      api,
+      store,
+      answer: () => {
+        answer();
+      },
+    };
+  };
+  const ways = {
+    'log in': (store: AccountStore) => store.login('sam_r', 'snow day on tuesday'),
+    'sign up': (store: AccountStore) =>
+      store.signup('Sam', 'sam@example.com', 'sam_r', 'snow day on tuesday', true),
+  };
+
+  for (const [way, start] of Object.entries(ways))
+    it(`never takes the page over from them (${way}), and ends the session it opened`, async () => {
+      const { api, store, answer } = slowFirst();
+      const first = start(store);
+      const refused = expect(first).rejects.toMatchObject({ code: 'signed_out' });
+      await vi.waitFor(() => {
+        expect(api.calls.some((c) => /login$|signup$/.test(c.path))).toBe(true);
+      });
+      await store.login('alex_k', 'snow day on friday');
+      answer();
+      await refused;
+      expect(store.state.user?.id).toBe('u2');
+      expect(localStorage.getItem(TOKEN_KEY)).toBe(NEW_TOKEN);
+      expect(api.calls.at(-1)).toMatchObject({ path: '/v1/logout', token: TOKEN });
+    });
 });
 
 describe('notifications around the session (account/notify.ts)', () => {

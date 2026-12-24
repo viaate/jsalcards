@@ -197,6 +197,21 @@ export function createAccountStore(api: Api, options: AccountOptions = {}): Acco
     set({ user: next.user });
   };
 
+  /**
+   * Asks for a new session (`ask`), started while the page held `held`. An answer that comes once
+   * the page has another session is dropped, and its session ended: a slow log in never takes the
+   * page over from the next person.
+   */
+  const opened = async <T extends { token: string }>(
+    held: string | null,
+    ask: () => Promise<T>,
+  ): Promise<T> => {
+    const result = await ask();
+    if (token === held) return result;
+    void api.call('POST', '/v1/logout', undefined, result.token).catch(() => undefined);
+    throw new ApiError('signed_out', 401);
+  };
+
   const clear = (): void => {
     token = null;
     writeToken(null);
@@ -376,25 +391,31 @@ export function createAccountStore(api: Api, options: AccountOptions = {}): Acco
       const problem = passwordProblem(password);
       if (problem !== null) throw new ApiError(problem, 400);
       if (!over13) throw new ApiError('over13_required', 400);
+      const held = token;
       const keys = await freshKeys(password, email);
       signIn(
-        await api.call('POST', '/v1/signup', {
-          name: name.trim(),
-          email: normalizeLogin(email),
-          username: normalizeLogin(username),
-          ...keys,
-          over13: true,
-        }),
+        await opened(held, () =>
+          api.call<{ token: string; user: User }>('POST', '/v1/signup', {
+            name: name.trim(),
+            email: normalizeLogin(email),
+            username: normalizeLogin(username),
+            ...keys,
+            over13: true,
+          }),
+        ),
       );
     },
     async login(login, password) {
       if (password.length === 0 || characters(password) > 128) throw new ApiError('bad_login', 401);
+      const held = token;
       const salt = await saltFor(login);
       const key = await derive(salt, password);
-      const result = await api.call<{ token: string; user: User }>('POST', '/v1/login', {
-        login: normalizeLogin(login),
-        key,
-      });
+      const result = await opened(held, () =>
+        api.call<{ token: string; user: User }>('POST', '/v1/login', {
+          login: normalizeLogin(login),
+          key,
+        }),
+      );
       // A v1 account gets its fresh keys now, while the password is at hand, before the page
       // shows it signed in. If this fails, the username view asks for the password again.
       if (result.user.needs_rekey && result.user.role === 'user') {
@@ -404,7 +425,8 @@ export function createAccountStore(api: Api, options: AccountOptions = {}): Acco
           await rekey(key, password, result.user.email ?? '');
           return;
         } catch {
-          // Signed in either way.
+          // Signed in either way, unless the page has another session by now, or none.
+          if (token !== result.token) throw new ApiError('signed_out', 401);
         }
       }
       signIn(result);
