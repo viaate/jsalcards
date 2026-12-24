@@ -321,6 +321,10 @@ describe('the county and town pages (src/pages/places.ts)', () => {
       'Western State Hospital',
       'Oak RESA',
       'Schools for the Severely Disabled',
+      'Judicial Centers',
+      'Oak Rehabilitation Center',
+      'Oak County Jail Education Program',
+      'Oak/Elm/Ash/Fir/Yew',
     ]) {
       expect(second(name), name).toEqual([]);
     }
@@ -342,6 +346,7 @@ describe('the county and town pages (src/pages/places.ts)', () => {
       'Blind Brook-Rye',
       'Oak Cooperative School District',
       'Oak Regional School District',
+      'Oak/Elm/Ash',
     ]) {
       expect(second(name), name).toEqual(['/towns/ks/millbrook/']);
     }

@@ -48,7 +48,7 @@ const AGENCY = new RegExp(
     // Prisons, courts, health and family services, and their schools.
     'corrections?|juvenile|jdc|detention|human (?:services|resources)|mental health|hospital',
     'youth (?:emergency )?services?|department of|dept\\.? of|treatment (?:unit|cent(?:er|re))',
-    '(?:training|state) cent(?:er|re)|behavioral institute|administration office',
+    'judicial cent(?:er|re)s?|jail|(?:training|state|rehabilitation) cent(?:er|re)|behavioral institute|administration office',
     // A state's schools for the deaf and the blind.
     'deaf|blind(?! brook)|severely disabled',
     // What several districts, a county or a region run together.
@@ -60,7 +60,8 @@ const AGENCY = new RegExp(
     'regional esd',
   ]
     .map((words) => `\\b(?:${words})(?![a-z])`)
-    .concat('\\b(?:cooperative|co-?op)\\.?$')
+    // Illinois names a regional office by its counties: "Clk/Cls/Cmbn/Dglas/Edgr/Mltr/Shlb".
+    .concat('\\b(?:cooperative|co-?op)\\.?$', '(?:/[^/]+){4}')
     .join('|'),
   'iu',
 );

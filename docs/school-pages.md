@@ -73,8 +73,8 @@ without schools whose ZIP code is far from the rest and whose county none of the
 eight that people name, not the planning regions the directory gives (`connecticut.ts`). A school whose
 address and position name two places (a chain's school in Fort Smith listed at its Little Rock
 office: `misplaced`) is in no town, and in the county it stands in only with another school of its
-district. A school the federal list has twice counts once. On the directory of Oct 14: 2,081
-counties and 2,575 towns.
+district. A school the federal list has twice counts once. On the directory of Oct 14: 2,079
+counties and 2,569 towns.
 
 ### Statuses and chances together
 
