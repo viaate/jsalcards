@@ -71,6 +71,7 @@ from snowlight.social.storm import (
     DC,
     DC_SHOWN,
     DISTRICT_NAME_WORDS,
+    NYC,
     SNOW_ALERTS,
     SNOW_WEATHER,
     Anchor,
@@ -81,10 +82,13 @@ from snowlight.social.storm import (
     district_name,
     district_state,
     district_tag,
+    mostly_inside,
     nameable,
     near_city,
+    new_york_city,
     parse_slot,
     place_words,
+    raw_name,
     school_worded,
     short_names,
     state_name_tag,
@@ -144,20 +148,6 @@ LATE_WINTER_BREAK: Final = frozenset({"23", "33", "50"})
 """Maine, New Hampshire and Vermont: many take the week after Presidents' week."""
 ILLINOIS: Final = "17"
 SLOT: Final = re.compile(r"^chance-(\d{4}-\d{2}-\d{2})-([smd])(\d+)-(\d{2}(?:\.\d{2})*)$")
-NO_TOWN: Final = re.compile(
-    r"\b(corrections?|juvenile|youth|intermediate|special (?:schools|education|services)|spec ed"
-    r"|virtual|online|career|technology|technical|vocational|tech system|education center"
-    r"|department|dept|boces|roe|service unit|office of education|superintendent of schools"
-    r"|educational services?|education(?:al)? (?:consortium|co-?op\w*|council|services?)"
-    r"|human services|mental health|state (?:schools|academies)|disabled|deaf|for the blind)\b",
-    re.IGNORECASE,
-)
-"""A district that is no town's (a state's prisons or its schools for the deaf, an agency of many
-districts, a career center): never named."""
-NYC_FIPS: Final = "36"
-NYC: Final = "New York City"
-NYC_PART: Final = re.compile(r"^new york city geographic district #", re.IGNORECASE)
-"""New York City's 32 districts: a reader knows them as one city."""
 
 type Kind = Literal["s", "m", "d"]
 type Weather = Literal["snow", "mix"]
@@ -240,7 +230,7 @@ def watch_window(now: datetime) -> bool:
 
 class District(BaseModel):
     """A public school district a story names, with its own chance (New York City's districts
-    are one: :data:`NYC`)."""
+    are one: :data:`snowlight.social.storm.NYC`)."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -685,7 +675,7 @@ def _district_found(
 ) -> _Found | None:
     """One big district's story, or ``None``: every school of it stands at its one chance."""
     code = district_state(files.directory, owner)
-    name = district_name(files.directory.district_names[owner], code)
+    name = district_name(raw_name(files.directory, owner), code)
     if len(schools) < DISTRICT_MIN or words(name) > DISTRICT_NAME_WORDS:
         return None
     place = files.tomorrow(schools)
@@ -707,20 +697,6 @@ def _district_found(
     )  # fmt: skip
 
 
-def _towns(directory: Directory) -> frozenset[int]:
-    """The districts a story may name: a storm report's (:func:`~.storm.nameable`) but the ones
-    of no state (the Bureau of Indian Education's) or no town (:data:`NO_TOWN`) and New York
-    City's own (named as one)."""
-    names = directory.district_names
-    return frozenset(
-        index
-        for index in nameable(directory)
-        if district_state(directory, index)
-        and not NO_TOWN.search(names[index])
-        and not NYC_PART.search(names[index])
-    )
-
-
 def _named(
     found: _Found,
     files: _Files,
@@ -728,36 +704,29 @@ def _named(
     towns: frozenset[int],
     cities: Sequence[Anchor],
 ) -> tuple[District, ...]:
-    """The biggest districts of an area's story, each with its own chance, whatever it is: every
-    school of it inside the area, none announced, at most :data:`NAMED`. New York City's are one,
-    by the lower middle value over its schools."""
+    """The biggest districts of an area's story, each with its own chance, whatever it is: nearly
+    every school of it inside the area (:func:`snowlight.social.storm.mostly_inside`), none of them
+    announced, inside or not, at most :data:`NAMED`. New York City's are one, by the lower middle
+    value over its schools."""
     numbers = files.on(found.day)
     assert numbers is not None  # noqa: S101 - the story was found in it
     inside = np.zeros(len(files.owner), dtype=np.bool_)
     inside[found.area] = True
 
-    def whole(owner: int) -> bool:
-        schools = schools_of[owner]
-        return bool(inside[schools].all()) and not bool(numbers.announced[schools].any())
+    def told(schools: _Ints) -> bool:
+        return mostly_inside(schools, inside) and not bool(numbers.announced[schools].any())
 
-    names = files.directory.district_names
     owners = {int(owner) for owner in set(files.owner[found.schools].tolist())}
     picked = [
         (len(schools_of[owner]), owner, int(numbers.chance[owner]))
         for owner in owners & towns
-        if whole(owner)
+        if told(schools_of[owner])
     ]
-    parts = [
-        index
-        for index, name in enumerate(names)
-        if NYC_PART.search(name)
-        and district_state(files.directory, index) == NYC_FIPS
-        and index in schools_of
-    ]
-    if parts and set(parts) <= owners and all(whole(part) for part in parts):
-        held_here = np.concatenate([schools_of[part] for part in parts])
-        middle = lower_middle(numbers.chance[files.owner[held_here]])
-        picked.append((len(held_here), -1, middle))
+    city = new_york_city(files.directory, schools_of)
+    if city is not None and told(city):
+        chances = numbers.chance[files.owner[city]]
+        if bool((chances >= 0).all()):
+            picked.append((len(city), -1, lower_middle(chances)))
     picked = sorted(picked, key=lambda item: (-item[0], item[1]))[:NAMED]
     shorts = short_names(
         files.directory,
@@ -813,7 +782,7 @@ def find_chance(  # noqa: PLR0913 - the live files, the places and the time
     full = np.zeros(len(directory.school_ids), dtype=np.bool_)
     found = [place for area in areas if (place := _area_found(area, files, full)) is not None]
     schools_of = _by_district(directory)
-    towns = _towns(directory)
+    towns = nameable(directory)
     if not found:
         found = [
             place

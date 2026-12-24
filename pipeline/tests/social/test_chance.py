@@ -12,7 +12,7 @@ from pydantic import ValidationError
 from shapely.geometry import box
 
 from snowlight.predict.calendar import is_school_day
-from snowlight.social import chance
+from snowlight.social import chance, storm
 from snowlight.social.chance import (
     MIN_CHANCE,
     ChanceStory,
@@ -518,7 +518,7 @@ def test_new_york_citys_districts_are_named_as_one_city() -> None:
     ],
 )
 def test_an_agency_or_a_state_school_is_no_towns_district(name: str, left_out: bool) -> None:
-    assert (chance.NO_TOWN.search(name) is not None) is left_out
+    assert (storm.NO_TOWN.search(name) is not None) is left_out
 
 
 # -- the clock, the files and the days -----------------------------------------------------

@@ -595,11 +595,13 @@ def storm_slots(taken: Taken, story: Story, anchor: str) -> dict[str, object]:
 
 def storm_alt(story: Story) -> str:
     """A storm card's alt text: the report's place, number and day, and which schools glow
-    (only the statuses with a count)."""
+    (only the statuses with a count). A district's leads with its name, unless that is the name of
+    the city in its place already ("Elko area, Nevada", never "Elko, Elko area, Nevada")."""
     lit = [STORM_STATUSES[status] for status, count in enumerate(story.counts) if count]
     public = "" if story.kind in {"m", "d"} else "public "
     schools = f"{public}{'school' if story.lead_count == 1 else 'schools'}"
-    of = f"{story.named[0].label}, " if story.kind == "d" and story.city is not None else ""
+    own = story.named[0].label if story.kind == "d" and story.city is not None else ""
+    of = f"{own}, " if own and own.lower() != str(story.city).lower() else ""
     text = (
         f"Snowlight map of {of}{story.place}: {story.lead_count:,} {schools} {LEADS[story.lead]}"
         f" {story.day_word}, {day_words(story.day)}. The {_and(lit)} schools glow."

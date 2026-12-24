@@ -430,12 +430,16 @@ There is one wording for each kind of story, filled by code from fixed templates
   follow the same rule (`storm.near_city`).
 - **Facts**: the count and its share, always the ones that met the story's floor. A metro's
   share is "of area schools" (private ones counted), a state's "of the state's" public schools.
-  Then the other statuses, then the public school districts whose every school in the area has
-  the first status, the biggest first, at most 4: "Includes ...", or, under another status's
-  count, "Closed include ...", so nobody reads them as the delayed ones. A district's report
-  has one fact: "Southeast Polk: all 11 schools closed", or "Kern High schools: all 25 closed"
-  ("All 21 schools in the district closed" when the first line is the district). A follow-up
-  (below) says "212 schools closed, up from 150 last night" and gives the share on its own line.
+  Then the other statuses, then the public school districts that have the first status, the
+  biggest first, at most 4: "Includes ...", or, under another status's count, "Closed
+  include ...", so nobody reads them as the delayed ones. A district is named when 90% or more of
+  its schools are in the area (`storm.NAMED_SHARE`: one school past a metro's 25 miles hides no
+  big district) and every school of it, in the area or not, has that one status. The count stays
+  the area's own, and no post says "all" of a district that is only partly in it. A district's
+  report has one fact: "Southeast Polk: all 11 schools closed", or "Kern High schools: all 25
+  closed" ("All 21 schools in the district closed" when the first line is the district). A
+  follow-up (below) says "212 schools closed, up from 150 last night" and gives the share on its
+  own line.
 - **District names** are short (`storm.short_name`): the words that only say it is a district
   go ("Southeast Polk Community School District" is "Southeast Polk"), a number with its letters
   too ("Limon School District No. Re 4J" is "Limon"), and "Area" where the rest is clear
@@ -452,8 +456,20 @@ There is one wording for each kind of story, filled by code from fixed templates
   schools"). Its tag stays short (`#KernHigh`). A district that has the name of one school or one
   institute ("School of the Osage") is never named, so a list takes the next biggest
   (`storm.ONE_SCHOOL`). A name that may be cut (58 characters or more), that
-  lists places with a "/", or that is mostly abbreviations is never named. No private school
-  and no single school is ever named.
+  lists places with a "/", or that is mostly abbreviations is never named, with one exception: a
+  cut that falls in the legal tail loses no word, so what stands before it is the name ("Cherry
+  Creek School District No. 5 in the county of Arapah" is "Cherry Creek"; `storm.LEGAL_TAIL`). Four
+  districts whose directory name says no place, or buries it in legal words, have the name
+  everybody there calls them, by their id: Denver, Widefield, West Ada and Essex Westford
+  (`storm.KNOWN_AS`). A number nobody says goes ("Sioux Falls School District 49-5" is "Sioux
+  Falls"); one that tells two districts of a place apart stays, without the "#" that would make it
+  a hashtag ("Laramie County School District 1").
+  **New York City** is one name: its 32 numbered districts are never named, and the city is when
+  every school of all 32 has the one status (`storm.new_york_city`).
+  **Only a town's or a county's own district** is named or has a report (`storm.of_a_town`): never a
+  state's prisons or its schools for the deaf, a career center, or an agency of many districts
+  (`storm.NO_TOWN`; in Michigan, Oregon and Washington a name that ends in "ISD" or "ESD" too), nor
+  the Bureau of Indian Education's schools. No private school and no single school is ever named.
 - **When**: the time the closings were read, on the area's clock with its zone, and the date.
 - **Tags**, 3 to 5 on the last line: the state's weather tag (`#INwx`; two when the area lies
   in two states), the city (`#FortWayne`; a state's report has `#Missouri`), in a report about
@@ -678,10 +694,11 @@ inside an area stays unknown, which is why the post says "Each district decides.
 
 **The words** (`outlook.py`) are one layout filled by code. The range holds at least 80% of the
 schools; when they all stand at one number it says "Same chance for most schools". The names are up
-to three of the biggest districts, each with its own chance, whatever it is; New York City's 32
-districts are named as the one city, by the lower middle value of their schools. A district that is
-no town's (a state's prisons, an agency of many districts, a career center: `chance.NO_TOWN`) is
-never named or told.
+to three of the biggest districts, each with its own chance, whatever it is, by the closings
+reports' rules ("Facts" and "District names", above): 90% or more of the district's schools in the
+area, none of them, in the area or not, with a closing, a delay or remote learning announced. New
+York City's 32 districts are named as the one city, by the lower middle value of their schools. An
+agency or a state's own schools (`storm.NO_TOWN`) are never named or told.
 The post says **whose number it is**, "Our estimate at 5:10 PM ET", in the text, on the card and in
 the alt text, so nobody takes it for the district's or the weather service's. A post about one
 district says "Same chance for all 42 schools" and "The district decides.", and has its own tag

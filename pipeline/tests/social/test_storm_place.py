@@ -133,7 +133,8 @@ def test_a_big_district_that_is_not_whole_or_cannot_be_named_keeps_its_areas_rep
     for name, short, kind in (
         (whole, 0, "d"),
         (whole, 1, "m"),  # one of its schools is open
-        ("<Big> County School District in the county of <Big> and the State", 0, "m"),  # cut
+        ("<Big>-<Little>-<Upper>-<Lower>-<Western> Community School Di", 0, "m"),  # cut
+        ("<Big> County School District in the county of <Big> and the State", 0, "d"),  # its tail
         ("<Big> <A> <B> <C> County Schools", 0, "m"),  # six words
     ):
         world = World()

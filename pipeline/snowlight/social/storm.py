@@ -87,9 +87,12 @@ STORIES: Final = 3
 told already, or its picture may fail."""
 NAME_MIN_SCHOOLS: Final = 3
 NAME_CUT: Final = 58
-"""A directory name this long or longer may be cut short (the directory keeps 60 characters):
-it is never named."""
+"""A directory name this long or longer may be cut short (the directory keeps 60 characters): it
+is never named, unless only its legal tail is cut (:data:`LEGAL_TAIL`)."""
 NAMED_MAX: Final = 6
+NAMED_SHARE: Final = 90
+"""An area's post may name a district when at least this share of its schools is inside the area
+(:func:`mostly_inside`). Every school of it, inside or not, must have the one status."""
 DISTRICT_NAME_WORDS: Final = 5
 """A district story is told only of a name of this many words or fewer."""
 NEAR_MILES: Final = 40.0
@@ -246,14 +249,32 @@ NUMBER_TAIL: Final = re.compile(r"^(?P<place>[A-Za-z][A-Za-z .'-]*?) 0(?P<n>[1-9
 ZERO_TAIL: Final = re.compile(r"(?<= )0(?P<n>[1-9])$")
 BARE_NUMBER: Final = re.compile(r"^(?P<place>.*[A-Za-z]) (?P<n>\d+[A-Za-z]?)$")
 """A name that ends in its district's number and never says what it is ("Independence 30")."""
-OF_THE_CITY: Final = re.compile(
-    r"(?<=\w)(?: of the city of| in the (?:city and )?county of\b.*| of +the county of\b.*)$",
+LEGAL_TAIL: Final = re.compile(
+    r"(?<=[\w.])(?: of the city of| +(?:in|of) +the +(?:city and )?count(?:y|ies) of\b.*"
+    r"| +(?:in|of) +the +(?:co|coun?|count(?:y|ie?|ies)?))$",
     re.IGNORECASE,
 )
 """The end of a legal name that the directory cut or that only repeats the place ("Flint School
-District of the City of", "Littleton School District No. 6 in the county of Arapahoe")."""
+District of the City of", "Littleton School District No. 6 in the county of Arapahoe", "Aurora
+Joint District No. 28 of the counties of Adams and A", "... in the co")."""
+KNOWN_AS: Final[Mapping[str, str]] = {
+    "0803360": "Denver",
+    "0806480": "Widefield",
+    "1602100": "West Ada",
+    "5000395": "Essex Westford",
+}
+"""The districts whose name in the directory holds no place at all ("School District No. 1 in the
+county of Denver and State of C", "JOINT SCHOOL DISTRICT NO. 2") or buries it in legal words
+("Essex Westford Educational Community Unified Union SD #51"), by the directory's district id, and
+the name everybody there calls them."""
+NUMBER_SIGN: Final = re.compile(r"\s*#\s*(?=\d)")
+"""The "#" of a district's number: a post would make a hashtag of it."""
 SC_FIPS: Final = "45"
 MI_FIPS: Final = "26"
+SD_FIPS: Final = "46"
+COUNTY_NUMBER: Final = re.compile(r" \d{1,2}-\d$")
+"""South Dakota's legal number at the end of every district's name, its county's and its own
+("Sioux Falls School District 49-5"): nobody says it."""
 NUMBERED: Final = re.compile(r"\b(District|Unit|RSU|SAU|MSAD|ESU|Region)\b", re.IGNORECASE)
 """The words that already say a number is a district's ("RSU 05", "Educational Service
 Unit 07"): a name holding one keeps its number as the directory writes it."""
@@ -262,9 +283,10 @@ KEPT_POSTAL: Final = frozenset(
     {
         "AK", "AZ", "AR", "CA", "CT", "FL", "IA", "IL", "KS", "KY", "MD", "MI", "MN", "MS",
         "MT", "NC", "ND", "NE", "NH", "NJ", "NM", "NV", "NY", "RI", "SC", "TN", "TX", "UT",
-        "VA", "VT", "WA", "WI", "WV", "WY",
+        "VA", "VT", "WA", "WI", "WV", "WY", "NYC",
     }
 )  # fmt: skip
+"""The places' own letters that stay capitals: the states' and New York City's."""
 ACRONYMS: Final = frozenset(
     {
         "ISD", "CISD", "SD", "USD", "CUSD", "CCSD", "UFSD", "CSD", "RSU", "MSAD", "SAU",
@@ -284,6 +306,9 @@ MINOR: Final = frozenset({"of", "the", "and", "in", "at", "for", "on"})
 UPPER_RUN: Final = re.compile(r"[A-Z]{2,}")
 LETTER_RUN: Final = re.compile(r"[A-Za-z]+")
 SPELLED: Final[tuple[tuple[re.Pattern[str], str], ...]] = (
+    (re.compile(r"^Il(?= )", re.IGNORECASE), "Illinois"),
+    (re.compile(r"^Mo(?= )", re.IGNORECASE), "Missouri"),
+    (re.compile(r"(?<=[a-z])(?=School District\b)"), " "),
     (re.compile(r"\bComm?\b(?= Sch\b| School\b)", re.IGNORECASE), "Community"),
     (re.compile(r"\bSch\b\.?", re.IGNORECASE), "School"),
     (re.compile(r"\bCorp\b", re.IGNORECASE), "Corporation"),
@@ -300,7 +325,8 @@ SPELLED: Final[tuple[tuple[re.Pattern[str], str], ...]] = (
 )
 """The directory's short forms a reader would not type, spelled out (whole words only, in
 any case: a name that is not all caps keeps its short capital runs, so "DIST" is spelled
-out too; a bare "CO" may be Colorado's code and stays)."""
+out too; a bare "CO" may be Colorado's code and stays), and the space one name lost
+("GreeleySchool District")."""
 
 
 def _recased_run(run: str, *, alone: bool, first: bool, after: str, kept: bool = False) -> str:
@@ -351,9 +377,11 @@ def recased(name: str) -> str:
 
 
 def district_name(raw: str, fips: str = "") -> str:
-    """A district's name as a report writes it, from the directory's own words: a legal tail
-    dropped (:data:`OF_THE_CITY`), a trailing state id dropped ("Cave Creek Unified District
-    (4244)" is "Cave Creek Unified District"), every all-caps word recased (:func:`recased`), the
+    """A district's name as a report writes it, from the directory's own words (:func:`raw_name`):
+    a legal tail dropped (:data:`LEGAL_TAIL`), a trailing state id dropped ("Cave Creek Unified
+    District (4244)" is "Cave Creek Unified District"), a number's "#" dropped ("Laramie County
+    School District #1" is "Laramie County School District 1"), in South Dakota (``fips`` 46) the
+    whole legal number (:data:`COUNTY_NUMBER`), every all-caps word recased (:func:`recased`), the
     short forms of :data:`SPELLED` spelled out ("Garrett-Keyser-Butler Com Sch Corp" is
     "Garrett-Keyser-Butler Community School Corporation"), a trailing number with no word that says
     what it is read as the district's ("Independence 30" is "Independence District 30", never
@@ -361,7 +389,10 @@ def district_name(raw: str, fips: str = "") -> str:
     word of :data:`NUMBERED` and no capital acronym says what it is ("Spartanburg 02" is
     "Spartanburg District 2"); anywhere else the number stays, its leading zero dropped ("RSU 05"
     is "RSU 5")."""
-    plain = OF_THE_CITY.sub("", " ".join(ID_TAIL.sub("", raw).split()))
+    plain = " ".join(NUMBER_SIGN.sub(" ", ID_TAIL.sub("", raw)).split())
+    plain = LEGAL_TAIL.sub("", plain)
+    if fips == SD_FIPS:
+        plain = COUNTY_NUMBER.sub("", plain)
     runs = LETTER_RUN.findall(plain)
     shouted = "".join(runs).isupper()
     acronym = any(
@@ -432,7 +463,7 @@ DISTRICT_OF: Final = re.compile(
     r" of (?!the )(?P<place>.+)$",
     re.IGNORECASE,
 )
-NUMBER_WORD: Final = re.compile(r"^#?\d+[a-z]?$")
+NUMBER_WORD: Final = re.compile(r"^#?\d+(?:-\d+)?[a-z]?$")
 DESIGNATION_TAIL: Final = re.compile(r"^[a-z]{1,2}-?\d+[a-z]?$|^[a-z]{1,2}-[ivx]+$")
 SPACED_TAIL: Final = re.compile(r" (?:re|o r) \d+[a-z]?$", re.IGNORECASE)
 """A designation written with spaces ("No. Re 1" in Colorado, "O R 1" in Nebraska): it goes
@@ -508,8 +539,8 @@ def short_name(name: str, fips: str = "") -> str:
     if KEEPS_WHOLE.search(name) or (fips == MI_FIPS and name.endswith(" ISD")):
         return name
     found = DISTRICT_OF.match(name)
-    left = (found.group("place") if found is not None else name).replace("- ", "-")
-    left = SPACED_TAIL.sub("", left).split()
+    place = re.sub(r" ?- ", "-", found.group("place") if found is not None else name)
+    left = SPACED_TAIL.sub("", place).split()
     if left[0].upper() == "MSD":  # "MSD Lawrence Township": Indiana's metropolitan districts
         del left[0]
     if [word.lower() for word in left[-3:]] == ["c", "s", "c"]:
@@ -583,16 +614,17 @@ def short_names(
     """The short names (:func:`short_name`, without "Area" where that stays clear) of the
     districts at ``indexes``; one that another district of its state would share, or two of
     ``indexes`` would, or that is a city of ``cities`` in another state only (Iowa's "Denver"),
-    stays whole. One with the name of the story's own city (``home``: the city, its state) in
-    another state says which it is: "Kansas City (Kansas)" under Kansas City, Missouri."""
+    stays whole. One of :data:`KNOWN_AS` is that name, whatever else has it. One with the name of
+    the story's own city (``home``: the city, its state) in another state says which it is:
+    "Kansas City (Kansas)" under Kansas City, Missouri."""
     known = _homes(cities)
     states = {index: district_state(directory, index) for index in indexes}
     used: dict[str, Counter[str]] = {code: Counter() for code in states.values()}
     less: dict[str, Counter[str]] = {code: Counter() for code in states.values()}
-    for index, raw in enumerate(directory.district_names):
+    for index in range(len(directory.district_names)):
         code = district_state(directory, index)
         if code in used:
-            short = short_name(district_name(raw, code), code)
+            short = short_name(district_name(raw_name(directory, index), code), code)
             used[code][short.lower()] += 1
             if (rest := _less_area(short)) is not None:
                 less[code][rest.lower()] += 1
@@ -603,7 +635,10 @@ def short_names(
 
     out: dict[int, str] = {}
     for index, code in states.items():
-        name = district_name(directory.district_names[index], code)
+        if (known_as := _known_as(directory, index)) is not None:
+            out[index] = known_as
+            continue
+        name = district_name(raw_name(directory, index), code)
         short = short_name(name, code)
         rest = _less_area(short)
         if rest is not None and not used[code][rest.lower()] and less[code][rest.lower()] == 1:
@@ -617,7 +652,7 @@ def short_names(
     return {
         index: short
         if shown[short.lower()] == 1
-        else district_name(directory.district_names[index], states[index])
+        else district_name(raw_name(directory, index), states[index])
         for index, short in out.items()
     }
 
@@ -644,10 +679,10 @@ def district_tag(
         return ""
     homes = _homes(cities).get(short.lower(), set())
     elsewhere = bool(homes - {STATES[code]})
-    for at, raw in enumerate(directory.district_names):
+    for at in range(len(directory.district_names)):
         state = district_state(directory, at)
         if state not in {"", code}:
-            other = short_name(district_name(raw, state), state)
+            other = short_name(district_name(raw_name(directory, at), state), state)
             elsewhere |= short.lower() in {other.lower(), (_less_area(other) or "").lower()}
     twins = {twin.lower() for twin in TWIN_CITIES}
     placed = (
@@ -669,17 +704,30 @@ VOWELLESS: Final = re.compile(r"\b[B-DF-HJ-NP-TV-Zb-df-hj-np-tv-z]{2,}\b")
 UNNAMEABLE_ABBREVIATIONS: Final = 3
 
 
+def _whole(raw: str, name: str) -> bool:
+    """Whether the directory holds all of a district's own words, which it writes as ``name``
+    (:func:`district_name`): a name shorter than :data:`NAME_CUT`, or one of any length that ends
+    in a legal tail (:data:`LEGAL_TAIL`) and says a place before it ("School District No. 3 in the
+    county of El Paso and State of" says none)."""
+    if LEGAL_TAIL.search(raw) is None:
+        return len(raw) < NAME_CUT
+    return any(
+        len(word) > 2 and word.isalpha() and word.lower() not in GENERIC  # noqa: PLR2004 - "No."
+        for word in re.split(r"[ .-]", name)
+    )
+
+
 def name_ok(raw: str) -> bool:
-    """Whether a directory name may be named at all: shorter than :data:`NAME_CUT`, none of
-    ``@ # | + /`` (a "/" joins an agency's list of places: the Illinois ROE entries) and
-    fewer than :data:`UNNAMEABLE_ABBREVIATIONS` abbreviations without a vowel, nothing X
-    would take for a link, and no short name of one school (:data:`ONE_SCHOOL`)."""
+    """Whether a directory name may be named at all: with all its own words (:func:`_whole`), none
+    of ``@ # | + /`` but the "#" of a number (a "/" joins an agency's list of places: the Illinois
+    ROE entries) and fewer than :data:`UNNAMEABLE_ABBREVIATIONS` abbreviations without a vowel,
+    nothing X would take for a link, and no short name of one school (:data:`ONE_SCHOOL`)."""
     name = district_name(raw)
     return (
         bool(name)
         and not ONE_SCHOOL.search(short_name(name))
-        and len(raw) < NAME_CUT
-        and not BAD_NAME.search(raw)
+        and _whole(raw, name)
+        and not BAD_NAME.search(name)
         and "/" not in raw
         and len(VOWELLESS.findall(raw)) < UNNAMEABLE_ABBREVIATIONS
         and not URL.search(raw)
@@ -691,6 +739,43 @@ def district_state(directory: "Directory", index: int) -> str:
     ids = directory.district_ids
     code = ids[index][:2] if index < len(ids) else ""
     return code if code in STATES else ""
+
+
+def _known_as(directory: "Directory", index: int) -> str | None:
+    """A district's name of :data:`KNOWN_AS`, or ``None``."""
+    ids = directory.district_ids
+    return KNOWN_AS.get(ids[index]) if index < len(ids) else None
+
+
+def raw_name(directory: "Directory", index: int) -> str:
+    """A district's name as the directory writes it, or, for the few no reader would know by it,
+    the one everybody calls it (:data:`KNOWN_AS`)."""
+    return _known_as(directory, index) or directory.district_names[index]
+
+
+NO_TOWN: Final = re.compile(
+    r"\b(corrections?|juvenile|judicial|youth|intermediate|special (?:schools|education|services)"
+    r"|spec ed|virtual|online|career|technology|technical|vocational|tech system|[jc]ted|resa"
+    r"|education center|(?<!union )education district|jointure commission|institutional schools"
+    r"|department|dept|boces|roe|service unit|office of education|superintendent of schools"
+    r"|educational services?|education(?:al)? (?:consortium|co-?op\w*|council|services?)"
+    r"|human services|mental health|state (?:schools|academies)|disabled|deaf|for the blind)\b"
+    r"|^special school district$",
+    re.IGNORECASE,
+)
+"""A district that is no town's (a state's prisons or its schools for the deaf, an agency of many
+districts, a career center): never named."""
+SERVICE_STATES: Final = frozenset({MI_FIPS, "41", "53"})
+SERVICE_END: Final = re.compile(r" (?:ISD|ESD)$")
+"""In Michigan, Oregon and Washington a name with these letters at its end is an agency's of many
+districts ("Kent ISD", "Multnomah ESD"). In Texas an "ISD" and in Illinois an "ESD" is a town's."""
+
+
+def of_a_town(raw: str, fips: str) -> bool:
+    """Whether a district of the state ``fips`` is a town's or a county's own, by its directory
+    name: a parent there knows it (:data:`NO_TOWN`, :data:`SERVICE_END`)."""
+    agency = fips in SERVICE_STATES and SERVICE_END.search(raw) is not None
+    return bool(fips) and not agency and NO_TOWN.search(raw) is None
 
 
 def zone_short(moment: datetime, zone: str) -> str:
@@ -831,12 +916,12 @@ def _has_namesake(directory: Directory, index: int) -> bool:
     """Whether another district of its state has the very same whole name: New Jersey has three
     called "Washington Township School District"."""
     code = district_state(directory, index)
-    name = district_name(directory.district_names[index], code).lower()
+    name = district_name(raw_name(directory, index), code).lower()
     return any(
         at != index
         and district_state(directory, at) == code
-        and district_name(raw, code).lower() == name
-        for at, raw in enumerate(directory.district_names)
+        and district_name(raw_name(directory, at), code).lower() == name
+        for at in range(len(directory.district_names))
     )
 
 
@@ -959,11 +1044,11 @@ def _in_dc(city: City) -> bool:
 
 def nameable(directory: Directory) -> frozenset[int]:
     """The districts a report may name: at least :data:`NAME_MIN_SCHOOLS` schools, not all
-    charter and not all virtual, and a name shorter than :data:`NAME_CUT` (never one the
-    directory may have cut) with none of ``@ # | +``, nothing X would take for a link, and that is
-    no one school's (:func:`name_ok`)."""
+    charter and not all virtual, a town's or a county's own (:func:`of_a_town`: no agency, no
+    prison system, none of the Bureau of Indian Education's, which are of no state), and a name
+    that may be said (:func:`name_ok`: never one the directory may have cut, or one school's). New
+    York City's numbered districts are none: a post says the city (:func:`new_york_city`)."""
     points = directory.points
-    names = directory.district_names
     district = points.district.astype(np.int64)
     public = district != NO_DISTRICT
     size = np.bincount(district[public], minlength=points.district_count)
@@ -975,12 +1060,42 @@ def nameable(directory: Directory) -> frozenset[int]:
     )
     return frozenset(
         index
-        for index in range(min(points.district_count, len(names)))
+        for index in range(min(points.district_count, len(directory.district_names)))
         if size[index] >= NAME_MIN_SCHOOLS
         and charter[index] < size[index]
         and virtual[index] < size[index]
-        and name_ok(names[index])
+        and of_a_town(raw := raw_name(directory, index), district_state(directory, index))
+        and not NYC_PART.search(raw)
+        and name_ok(raw)
     )
+
+
+NYC_FIPS: Final = "36"
+NYC: Final = "New York City"
+NYC_PART: Final = re.compile(r"^new york city geographic district #", re.IGNORECASE)
+"""New York City's 32 numbered districts: a reader knows them as one city."""
+
+
+def new_york_city(
+    directory: Directory, schools_of: Mapping[int, npt.NDArray[np.int64]]
+) -> npt.NDArray[np.int64] | None:
+    """The public schools of New York City's numbered districts together (``schools_of`` holds each
+    district's), or ``None`` when the directory has none: a post names the one city
+    (:data:`NYC`)."""
+    parts = [
+        schools_of[index]
+        for index, raw in enumerate(directory.district_names)
+        if NYC_PART.search(raw)
+        and district_state(directory, index) == NYC_FIPS
+        and index in schools_of
+    ]
+    return np.concatenate(parts) if parts else None
+
+
+def mostly_inside(schools: npt.NDArray[np.int64], inside: npt.NDArray[np.bool_]) -> bool:
+    """Whether an area's post may name the district of ``schools``: :data:`NAMED_SHARE` of them or
+    more are ``inside`` it. One school past a metro's circle hides no big district."""
+    return 100 * int(inside[schools].sum()) >= NAMED_SHARE * len(schools)
 
 
 @dataclass(frozen=True, slots=True)
@@ -1102,8 +1217,9 @@ def watch_window(now: datetime) -> Window | None:
 
 
 class Named(BaseModel):
-    """A public school district a report names: every school of it inside the area, counted,
-    all with one status."""
+    """A public school district a report names (New York City's numbered ones are one:
+    :data:`NYC`): nearly every school of it inside the area (:func:`mostly_inside`), and every one,
+    inside or not, counted with the one status."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -1398,18 +1514,20 @@ def _named(  # noqa: PLR0913, PLR0917 - the story and the directory's parts
     inside: npt.NDArray[np.bool_],
     cities: Sequence[Anchor],
 ) -> tuple[Named, ...]:
-    """The districts a metro or state story names: every school of the district inside the
-    area and counted on the story day, all with one status, nameable; the lead status's first,
-    then by status, most schools and index; at most :data:`NAMED_MAX`."""
+    """The districts a metro or state story names: nameable, nearly every school of the district
+    inside the area (:func:`mostly_inside`) and every one, inside or not, counted on the story day
+    with one status; the lead status's first, then by status, most schools and index; at most
+    :data:`NAMED_MAX`. New York City is one of them (:func:`new_york_city`)."""
     district = directory.points.district
-    owners = {int(district[school]) for school in found.counted.tolist()} - {NO_DISTRICT}
+    owners = {int(district[school]) for school in found.counted.tolist()} & names_ok
+    known = {owner: schools_of[owner] for owner in owners if owner in schools_of}
+    city = new_york_city(directory, schools_of)
+    if city is not None:
+        known[-1] = city  # no district's index
     day = found.day.toordinal()
     picked: list[tuple[bool, int, int, int]] = []
-    for owner in owners:
-        if owner not in names_ok:
-            continue
-        schools = schools_of.get(owner)
-        if schools is None or not bool(inside[schools].all()):
+    for owner, schools in known.items():
+        if not mostly_inside(schools, inside):
             continue
         statuses = lit.status[schools]
         if bool((lit.day[schools] != day).any()) or len(set(statuses.tolist())) != 1:
@@ -1421,15 +1539,20 @@ def _named(  # noqa: PLR0913, PLR0917 - the story and the directory's parts
     picked.sort()
     picked = picked[:NAMED_MAX]
     shorts = short_names(
-        directory, [owner for *_, owner in picked], cities, (found.city, found.state)
+        directory,
+        [owner for *_, owner in picked if owner >= 0],
+        cities,
+        (found.city, found.state),
     )
     return tuple(
         Named(
-            index=owner,
-            name=district_name(directory.district_names[owner], district_state(directory, owner)),
+            index=int(district[known[owner][0]]),
+            name=NYC
+            if owner < 0
+            else district_name(raw_name(directory, owner), district_state(directory, owner)),
             status=status,  # type: ignore[arg-type]
             schools=-size,
-            short=clear_name(shorts[owner]),
+            short=NYC if owner < 0 else clear_name(shorts[owner]),
         )
         for _, status, size, owner in picked
     )
@@ -1521,7 +1644,7 @@ def _district_found(  # noqa: PLR0913, PLR0917, PLR0911 - one reason a return
         return None
     if int(statuses[0]) != 0 and len(schools) < DISTRICT_MIN_UNCLOSED:
         return None
-    name = district_name(directory.district_names[owner], district_state(directory, owner))
+    name = district_name(raw_name(directory, owner), district_state(directory, owner))
     if words(name) > DISTRICT_NAME_WORDS:
         return None
     code = directory.school_ids[int(schools[0])][:2]
