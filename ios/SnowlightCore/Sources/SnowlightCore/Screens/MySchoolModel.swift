@@ -34,8 +34,8 @@
 //
 // Nothing posted (route step 9, sheet D's D3, approved in R28): where the file has no row for
 // the school's today and tomorrow and no chance leads, the owner's line "No closing or delay on
-// file" (owner question 2c), never "open", with the day the map is about under it, and, exactly
-// where the site gives it, the site's own line on when the next chance shows (`waitLine`,
+// file" (owner question 2c), never "open", with the day the map is about under it, and, where
+// the site gives it, the site's own line on when the next chance shows (`waitLine`,
 // app/school.ts schoolView: no chance, no row for any day and `waitsForNextDay`). Over the map
 // stands the marker of a school nothing lights, with its name and no chip. Where the school's day
 // cannot be told at all (`Lead.held`: its zone is not known in the hours when that matters), the
@@ -313,8 +313,10 @@ public struct MySchoolModel: Equatable, Sendable {
         public let day: ShownText
         /// "Monday’s chance of no school shows up here on Sunday." or, in a long break, "Most
         /// schools are on winter break. Snow day chances are back Sunday, Jan 3." (the site's
-        /// `waitLine`), exactly where the site gives it; nil elsewhere. It names a day by the
-        /// school's own, so it may be another one after the school's midnight (`nextChange`).
+        /// `waitLine`), where the site gives it; nil elsewhere. The site gives it too with no
+        /// closings file, or with one of another edition of the directory: what leads then is
+        /// `cantReach` or `held`, and the line is not said. It names a day by the school's own, so
+        /// it may be another one after the school's midnight (`nextChange`).
         public let wait: ShownText?
     }
 

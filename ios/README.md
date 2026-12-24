@@ -208,7 +208,7 @@ Each rule is held by a script, a test or the compiler, named beside it.
    the device's zone by mistake gives right answers. Each `swift test` step sets `TZ` and
    `SNOWLIGHT_EXPECT_ZONE` to the same odd zone (`workflow.zone`); no test may be skipped
    or kept from a platform (`tests.skip`); the count of tests in the source is the number
-   in `tools/test-count.txt` (`tests.count`, 594 today: 593 of XCTest's and one of Swift
+   in `tools/test-count.txt` (`tests.count`, 595 today: 594 of XCTest's and one of Swift
    Testing's, which `swift test` runs after them and which is written `@Test func test...()`,
    with no trait, so that it is counted and never left out; the UI tests have a count of their
    own, `tools/ui-test-count.txt`, 35 today, since they run on the `ui` job only). A test asks
@@ -1418,21 +1418,24 @@ the name, the season card, the update line) is that page's.
 - **When the next chance shows**: from 7:30 AM on a Friday, and through a break, the predictions
   file holds no school day ahead, and the site says in the chance's place when the next one shows
   (`waitLine`, where `waitsForNextDay` holds and nothing is posted for any day;
-  `Words/ChanceLines.swift`, `Days/ChanceDay.swift`). The app says the same exactly where the site
-  does, under D3's day in the draft's grey line (`.details`): "Monday’s chance of no school shows
-  up here on Sunday."; in a long break the reason first, "Most schools are on winter break. Snow
-  day chances are back Sunday, Jan 3." or "Most schools are out for the summer. Chances of no
-  school are back Sunday, Aug 15."; on the last school day before one, when no school is off yet,
-  "Snow day chances are back Sunday, Jan 3, after winter break."; and from the midnight before it
-  shows, "later today". The day comes from the calendar the chances are made by, ported from the
-  site's (`Days/SchoolCalendar.swift`). Where the file has tomorrow off and that calendar does not,
-  no day is named: "The next chance shows up here the day before school." (`chanceCopy.waitLine`).
-  The line is told by the school's own day, so it turns at the school's midnight, which is one of
-  the panel's turns (`MySchoolModel.nextChange`; `NextChanceTests`). It wraps to as many lines as
-  it takes, and the panel is not measured by it: the panel stands at its drawn rest and its content
-  scrolls where it is taller than the room, so a longer line is never cut (`MySchool/NothingBlock.swift`,
-  `Panel/PanelStage.swift`). Sheet D was drawn before the site had it, so it is the one thing on
-  these pages no drawing carries; it is in the drawing's own parts.
+  `Words/ChanceLines.swift`, `Days/ChanceDay.swift`). Where the closings file is had and is for the
+  school's own edition of the directory, the app says it exactly where the site does. In two states
+  the site says it and the app does not: with no closings file the app says that it cannot reach its
+  data (`Lead.cantReach`), and with another edition's it says nothing of the day
+  (`HeldLead.unsaid`). The line stands under D3's day in the draft's grey line (`.details`):
+  "Monday’s chance of no school shows up here on Sunday."; in a long break the reason first, "Most
+  schools are on winter break. Snow day chances are back Sunday, Jan 3." or "Most schools are out
+  for the summer. Chances of no school are back Sunday, Aug 15."; on the last school day before one,
+  when no school is off yet, "Snow day chances are back Sunday, Jan 3, after winter break."; and
+  from the midnight before it shows, "later today". The day comes from the calendar the chances are
+  made by, ported from the site's (`Days/SchoolCalendar.swift`). Where the file has tomorrow off and
+  that calendar does not, no day is named: "The next chance shows up here the day before school."
+  (`chanceCopy.waitLine`). The line is told by the school's own day, so it turns at the school's
+  midnight, which is one of the panel's turns (`MySchoolModel.nextChange`; `NextChanceTests`). It
+  wraps to as many lines as it takes, and the panel is not measured by it: the panel stands at its
+  drawn rest and its content scrolls where it is taller than the room, so a longer line is never cut
+  (`MySchool/NothingBlock.swift`, `Panel/PanelStage.swift`). Sheet D was drawn before the site had
+  it, so it is the one thing on these pages no drawing carries; it is in the drawing's own parts.
 - **D4, the other posted days** (route step 12; `MySchool/DayCards.swift`,
   `MySchool/OtherDayBlock.swift`): every line the site has for a day that does not lead is drawn,
   whole and in its order. Under what leads, a card a day (`d4a`, `d4b`; `MySchoolModel.DayCard`):

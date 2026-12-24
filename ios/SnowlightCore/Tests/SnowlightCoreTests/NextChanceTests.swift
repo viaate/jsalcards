@@ -162,6 +162,25 @@ final class NextChanceTests: XCTestCase {
         return shown.wait?.drawnString.replacingOccurrences(of: SiteFormat.noBreakSpace, with: " ")
     }
 
+    /// The line stands under "No closing or delay on file" alone, so it takes a closings file of the
+    /// school's own directory. With none, My School says that it cannot reach its data; with another
+    /// directory's, it says nothing of the day. The site's panel says the line in both.
+    func testTheLineTakesTheSchoolsOwnClosingsFile() throws {
+        let input = try XCTUnwrap(MySchoolInput.decode(try FixtureFile.data("tour/tour-nothing.json"), viewerZone: nil))
+        let own = try XCTUnwrap(input.closings)
+        func shown(_ closings: ClosingsFile?) -> MySchoolModel {
+            return model(MySchoolInput(
+                closings: closings, predictions: input.predictions, season: input.season, school: input.school, record: input.record,
+                schoolZone: input.schoolZone, viewerZone: input.viewerZone, now: input.now
+            ), now: input.now)
+        }
+        XCTAssertEqual(wait(shown(own)), "Monday’s chance of no school shows up here on Sunday.")
+        XCTAssertEqual(shown(nil).lead, .cantReach(AppWords.cantReach))
+        let stamp = DirectoryStamp(generatedOn: own.directory.generatedOn, schools: own.directory.schools + 1, districts: own.directory.districts)
+        let other = ClosingsFile(generatedAt: own.generatedAt, generatedAtMs: own.generatedAtMs, directory: stamp, days: own.days)
+        XCTAssertEqual(shown(other).lead, .held(.unsaid))
+    }
+
     /// The night before each day, on each clock: the line stays as it is to the last millisecond, the
     /// model says it changes at that very midnight, and from then it says the new day's.
     func testTheLineTurnsAtTheSchoolsOwnMidnight() throws {
