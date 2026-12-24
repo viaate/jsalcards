@@ -23,6 +23,8 @@ export interface Lean extends View {
 }
 
 const WAIT_MS = 45_000;
+/** No layer has come for this long: the map has them all. It takes them on in steps, in its own time. */
+const LAYERS_MS = 1_500;
 
 export interface Street {
   readonly map: MapLibreMap;
@@ -38,10 +40,29 @@ export async function openStreet(first: Lean, dots: readonly number[]): Promise<
   map.setMinZoom(0);
   map.setMaxZoom(18);
   map.setMaxPitch(65);
-  for (const layer of map.getStyle().layers) {
-    if (layer.type === 'symbol') map.setLayoutProperty(layer.id, 'visibility', 'none');
-  }
   const rest = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 15));
+  /** Hides every name there is; answers whether one had been showing. */
+  const hideNames = (): boolean => {
+    const showing = map
+      .getLayersOrder()
+      .filter(
+        (id) =>
+          map.getLayer(id)?.type === 'symbol' && map.getLayoutProperty(id, 'visibility') !== 'none',
+      );
+    for (const id of showing) map.setLayoutProperty(id, 'visibility', 'none');
+    return showing.length > 0;
+  };
+  // Every layer first. With one still to come, two browsers would draw one view differently.
+  const opened = performance.now();
+  let count = -1;
+  let since = opened;
+  while (performance.now() - since < LAYERS_MS) {
+    if (performance.now() - opened > WAIT_MS) throw new Error('the layers did not come to an end');
+    const now = map.getLayersOrder().length;
+    if (now !== count) [count, since] = [now, performance.now()];
+    await rest();
+  }
+  hideNames();
   return {
     map,
     async draw(g, { lon, lat, zoom, pitch, bearing }) {
@@ -49,7 +70,7 @@ export async function openStreet(first: Lean, dots: readonly number[]): Promise<
       const until = performance.now() + WAIT_MS;
       // One frame first: only then does the map know which tiles the view lacks.
       map.redraw();
-      while (!map.loaded() || !map.areTilesLoaded() || !dotted(zoom)) {
+      while (hideNames() || !map.loaded() || !map.areTilesLoaded() || !dotted(zoom)) {
         if (performance.now() > until) throw new Error('the street map did not come in');
         await rest();
       }
