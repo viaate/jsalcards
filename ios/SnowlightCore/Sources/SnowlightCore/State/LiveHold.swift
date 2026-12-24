@@ -71,6 +71,11 @@ struct LiveHold: Equatable {
     private(set) var closings: ClosingsFile?
     /// The newest predictions file taken, or none.
     private(set) var predictions: PredictionsFile?
+    /// While the directory changes: the last closings file held of each of the last two directories before the newest
+    /// file's, the later one first, for the schools whose records are still of one of them (`KeptRules`, rule 12).
+    private var closingsBefore: [ClosingsFile] = []
+    /// The clocks of the same directories' last predictions files, with no chance in them.
+    private(set) var clocksBefore: [PredictionsFile] = []
     /// The last season file read, or none.
     private(set) var season: SeasonFile?
     /// When each file held was first taken, on both clocks (freshness.ts `heldSince`).
@@ -115,9 +120,37 @@ struct LiveHold: Equatable {
         guard kept == file, kept != closings else {
             return false
         }
+        closingsBefore = LiveHold.before(file.directory, closings, closingsBefore) { $0.directory }
         closings = file
         since[.closings] = now
         return true
+    }
+
+    /// The files of other directories than the one of the file now taken: the last one held, and those before it.
+    private static func before<File>(_ directory: DirectoryStamp, _ last: File?, _ all: [File], _ of: (File) -> DirectoryStamp) -> [File] {
+        return Array(([last].compactMap { $0 } + all).filter { !sameStamp(of($0), directory) }.prefix(2))
+    }
+
+    /// Whether the directory changes or has changed: the files held are of two, or one of another was held before.
+    var isBetweenTwo: Bool {
+        guard closingsBefore.isEmpty, clocksBefore.isEmpty else {
+            return true
+        }
+        return closings.flatMap { one in predictions.map { !sameStamp($0.directory, one.directory) } } ?? false
+    }
+
+    /// While the newest closings file (the phone's `copy`, where none was read) is of another directory than a school's
+    /// record, the last one that can tell its day all the same, with the school as that file has it: the last file of
+    /// the record's own directory, or, where the record is ahead of the files, one of a directory the school's place in
+    /// is known. Nil for none.
+    func lastClosings(for record: SchoolRecord, copy: ClosingsFile?) -> (file: ClosingsFile, school: SchoolRecord)? {
+        guard let newest = closings ?? copy, !sameStamp(newest.directory, record.directory) else {
+            return nil
+        }
+        if let own = closingsBefore.first(where: { sameStamp($0.directory, record.directory) }) {
+            return (file: own, school: record)
+        }
+        return record.standing(in: newest.directory).map { (file: newest, school: $0) }
     }
 
     /// The phone's own copies, which the network's answer has shown to be the newest so far (State/
@@ -151,6 +184,7 @@ struct LiveHold: Equatable {
         guard kept == file, kept != predictions else {
             return false
         }
+        clocksBefore = LiveHold.before(file.directory, predictions.flatMap { sameStamp($0.directory, file.directory) ? nil : $0.clocksAlone }, clocksBefore) { $0.directory }
         predictions = file
         since[.predictions] = now
         return true
@@ -266,25 +300,22 @@ struct LiveHold: Equatable {
     /// directory than the record's says nothing of the school, not even that nothing is posted
     /// for it, so it is had as none (an edition change, State/LiveRun.swift).
     /// The files named after it are the phone's own copies, told where this launch's reads have brought none
-    /// (State/KeptHold.swift). `zones` is one that may tell no chance: the school's clock is
-    /// the same in every file of its directory. No chance of a file is told that is over
-    /// (`chanceIsOver`).
+    /// (State/KeptHold.swift), and `closings` also the last file of the record's own directory (`lastClosings`).
+    /// `zones` are predictions files that may tell no chance: the school's clock is
+    /// the same in every file of its directory, and in one of the directory before. No chance of a file is told that
+    /// is over (`chanceIsOver`).
     mutating func input(
         school: Int, record: SchoolRecord, viewerZone: String?, at now: LiveMoment, closings kept: ClosingsFile? = nil, season keptSeason: SeasonFile? = nil,
-        predictions keptPredictions: PredictionsFile? = nil, zones: PredictionsFile? = nil
+        predictions keptPredictions: PredictionsFile? = nil, zones: [PredictionsFile] = []
     ) -> MySchoolInput {
         let isOver = chanceIsOver(at: now)
-        var told = predictions
-        if let clocks = zones, told.map({ !sameStamp($0.directory, record.directory) }) ?? true {
-            told = clocks
-        }
         var input = MySchoolInput(
-            closings: (closings ?? kept).flatMap { sameStamp($0.directory, record.directory) ? $0 : nil },
+            closings: [closings, kept].compactMap { $0 }.first { sameStamp($0.directory, record.directory) },
             predictions: isOver ? nil : predictions ?? keptPredictions,
             season: season ?? keptSeason,
             school: school,
             record: record,
-            schoolZone: toldSchoolZone(told, record: record),
+            schoolZone: toldSchoolZone([predictions].compactMap { $0 } + zones + clocksBefore, record: record),
             viewerZone: viewerZone,
             now: now.wall
         )

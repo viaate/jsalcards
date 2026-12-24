@@ -372,7 +372,7 @@ final class MySchoolModelTests: XCTestCase {
                 district = name
                 let grades = kind.components(separatedBy: SiteFormat.dot)
                 if grades.count == 2 {
-                    district = name + " · Grades " + grades[1]
+                    district = name + " · Grades\u{00A0}" + grades[1]
                 }
             }
             if model.header?.districtLine.drawnString != district {
@@ -414,7 +414,7 @@ final class MySchoolModelTests: XCTestCase {
 
     /// Each tour fixture's words, in `shownTexts(in:)`'s order, as M1 5.4 writes them.
     func testTheTourFixturesWords() throws {
-        let start = ["My School", "Map", "Call it", "Settings", "Synthetic Middle School B", "Closed", "Synthetic District One · Grades 6–8", "Synthetic Middle School B", "Closed"]
+        let start = ["My School", "Map", "Call it", "Settings", "Synthetic Middle School B", "Closed", "Synthetic District One · Grades\u{00A0}6–8", "Synthetic Middle School B", "Closed"]
         let season = ["This school year", "2 closed · 1 delayed ", "since Oct 27"]
         let closed = try tour("tour-closed")
         XCTAssertEqual(shownTexts(in: closed).map { $0.drawnString }, start + ["Tuesday, January 12", "Posted 5:42\u{00A0}AM", "Closed today"] + season)
@@ -460,7 +460,7 @@ final class MySchoolModelTests: XCTestCase {
         XCTAssertNil(noName.header?.name)
         XCTAssertNil(noName.callout)
         XCTAssertEqual(noName.held, [.name])
-        XCTAssertEqual(noName.header?.districtLine.drawnString, "Synthetic District One · Grades 6–8")
+        XCTAssertEqual(noName.header?.districtLine.drawnString, "Synthetic District One · Grades\u{00A0}6–8")
     }
 
     /// A campus is cut off the name and stands under it (D8); with no closings file the site reads and no

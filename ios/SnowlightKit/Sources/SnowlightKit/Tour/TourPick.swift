@@ -34,12 +34,11 @@ extension Tour {
 
     /// The search's state in the picture: its answer there, and the first school picked.
     static let pickState: PickState = {
-        guard Tour.picksFound else {
+        guard Tour.picksFound, let found = Tour.found() else {
             return PickState()
         }
-        let rows = Tour.found()
-        var state = Tour.answered(rows)
-        if let first = rows.first {
+        var state = Tour.answered(found)
+        if let first = found.rows.first {
             state.choose(first)
         }
         return state
@@ -61,7 +60,12 @@ extension Tour {
     static let findQuery: SearchQuery = Tour.typed(Tour.showsFind)
 
     /// The Search tab's state in its picture: the schools found.
-    static let findState: PickState = Tour.showsFind ? Tour.answered(Tour.found()) : PickState()
+    static let findState: PickState = {
+        guard Tour.showsFind, let found = Tour.found() else {
+            return PickState()
+        }
+        return Tour.answered(found)
+    }()
 
     private static func typed(_ asked: Bool) -> SearchQuery {
         var query = SearchQuery()
@@ -71,18 +75,18 @@ extension Tour {
         return query
     }
 
-    private static func found() -> [PickRow] {
-        guard let bytes = TourFixtures.bytes(named: "tour-search.bin"), let engine = SearchEngine(index: bytes) else {
+    private static func found() -> PickList? {
+        guard let bytes = TourFixtures.bytes(named: "tour-search.bin"), let finder = SchoolFinder(index: bytes) else {
             Tour.note("the tour's list of schools does not read")
-            return []
+            return nil
         }
-        return engine.schools(for: Tour.typed(true))
+        return finder.schools(for: Tour.typed(true))
     }
 
-    private static func answered(_ rows: [PickRow]) -> PickState {
+    private static func answered(_ found: PickList) -> PickState {
         var state = PickState()
         let number = state.ask()
-        state.answer(rows, to: number)
+        state.answer(found, to: number)
         return state
     }
 }

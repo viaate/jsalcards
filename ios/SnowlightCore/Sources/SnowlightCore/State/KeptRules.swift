@@ -40,6 +40,18 @@ import Foundation
 //      status just read is never made to look old for it (`mayLead`). The page's age is the closings
 //      file's, as on every page, and not "Live" even where that file was just read (rule 4).
 //  11. A copy's tag goes only to the root that gave it (`tagGoes`), and to it alone.
+//  12. While the site's school directory changes, the newest closings file can be of the new directory and a school's
+//      record still of the old one, for minutes, or for as long as the site cannot be reached. That file then says
+//      nothing of the school, since its place in it is not known. The last file of the record's own directory goes on
+//      telling what it has posted for the school, as a copy does: with its age and never "Live" (rule 4), of its own day
+//      (rule 6), and only where it has something posted (`tellsPosted`); a school with nothing in it has its page as
+//      if there were no such file. No chance leads for a day it has posted. Once the record of the new
+//      directory is had, that directory's file alone counts, so a closing taken back meanwhile may stay until then.
+//      Where the record is the first to be of the new directory, the closings file tells the same by the place the
+//      school had in the old one, until a newer file comes (`LiveHold.lastClosings`).
+//  13. For the same time the phone's copy of a live file that goes with the record stays (`staysOnPhone`), so that a
+//      launch in between has two that go together. The file held is written once the record of its directory is had: it
+//      is read once more then, and with no tag, since the word that nothing changed would bring nothing to write.
 //
 // All of it holds for every school the app tells a day of, the home school or another (State/KeptPages.swift;
 // lead ruling R40).
@@ -86,6 +98,28 @@ enum KeptRules {
         case .nothing, .held, .loading, .cantReach:
             return false
         }
+    }
+
+    /// Whether a page has something posted for the school (rule 12): a status that leads, or beside the chance of
+    /// another day.
+    static func tellsPosted(_ page: MySchoolModel) -> Bool {
+        switch page.lead {
+        case .posted, .other:
+            return true
+        case .chance:
+            return !page.bands.isEmpty
+        case .nothing, .held, .loading, .cantReach:
+            return false
+        }
+    }
+
+    /// Whether the phone's copy of a live file stays as a newer file is read (rule 13): the copy is of the directory of
+    /// the record had, and the newer file is not.
+    static func staysOnPhone(_ copy: DirectoryStamp?, record: DirectoryStamp?, newer: DirectoryStamp) -> Bool {
+        guard let kept = copy, let had = record else {
+            return false
+        }
+        return sameStamp(kept, had) && !sameStamp(newer, had)
     }
 
     /// Whether a copy is from later than now (rule 7).

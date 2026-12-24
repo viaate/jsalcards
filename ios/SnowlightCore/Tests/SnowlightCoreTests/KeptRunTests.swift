@@ -106,26 +106,38 @@ final class KeptRunTests: XCTestCase {
     }
 
     /// A live file of another directory has the record read again, as one read this launch is; the copy is
-    /// then the new one. Until it comes the name stands over the shapes.
+    /// then the new one. Until it comes the phone's own closings file, which goes with the record, tells the closing, with
+    /// its age; and with none there the name stands over the shapes.
     func testANewDirectoryReplacesTheRecordKept() throws {
-        let phone = try usedPhone()
-        let before = phone.files[.record(try school())]
-        let world = try launch(phone, later: 60_000)
-        var closings = try fixtures.tour("tour-closed", "closings")
-        closings["generated_at"] = "2027-01-12T11:55:30Z"
-        closings["directory"] = LiveRunTests.nextEdition
-        world.replies["closings"] = Reply(says: .file(fixtures.bytes(closings)))
-        world.replies["predictions"] = Reply(says: .nothing)
-        world.replies["list"] = Reply(says: .file(fixtures.list(LiveRunTests.nextEdition)))
-        world.replies["index"] = Reply(says: .file(fixtures.index(LiveRunTests.nextEdition)))
-        world.replies["shard 000000000002"] = Reply(after: 2_000, says: .file(fixtures.shard(LiveRunTests.nextEdition)))
-        world.run(until: 1_000)
-        XCTAssertEqual(world.step.model?.lead, .loading)
-        XCTAssertEqual(name(world), "Synthetic Middle School B")
-        world.run(until: 4_000)
-        XCTAssertEqual(world.step.model?.posted?.status, .closed)
-        XCTAssertNotEqual(phone.files[.record(try school())], before)
-        XCTAssertEqual(world.run.record?.directory.generatedOn, "2026-12-01")
+        for hasClosings in [true, false] {
+            let phone = try usedPhone()
+            if !hasClosings {
+                phone.files[.live(.closings)] = nil
+            }
+            let before = phone.files[.record(try school())]
+            let world = try launch(phone, later: 60_000)
+            var closings = try fixtures.tour("tour-closed", "closings")
+            closings["generated_at"] = "2027-01-12T11:55:30Z"
+            closings["directory"] = LiveRunTests.nextEdition
+            world.replies["closings"] = Reply(says: .file(fixtures.bytes(closings)))
+            world.replies["predictions"] = Reply(says: .nothing)
+            world.replies["list"] = Reply(says: .file(fixtures.list(LiveRunTests.nextEdition)))
+            world.replies["index"] = Reply(says: .file(fixtures.index(LiveRunTests.nextEdition)))
+            world.replies["shard 000000000002"] = Reply(after: 2_000, says: .file(fixtures.shard(LiveRunTests.nextEdition)))
+            world.run(until: 1_000)
+            if hasClosings {
+                XCTAssertEqual(world.step.model?.posted?.status, .closed)
+                XCTAssertEqual(world.step.model?.age, "Updated 6:50 AM")
+            } else {
+                XCTAssertEqual(world.step.model?.lead, .loading)
+            }
+            XCTAssertEqual(name(world), "Synthetic Middle School B")
+            world.run(until: 4_000)
+            XCTAssertEqual(world.step.model?.posted?.status, .closed)
+            XCTAssertEqual(world.step.model?.age, "Live \u{b7} 6:55 AM")
+            XCTAssertNotEqual(phone.files[.record(try school())], before)
+            XCTAssertEqual(world.run.record?.directory.generatedOn, "2026-12-01")
+        }
     }
 
     /// A record had for a week is shown, and read again; the site's own edition being the same, it is the

@@ -501,6 +501,13 @@ done
 for mode in light dark; do
   shoot "$mode" "$mode-myschool-chance-delay" myschool diff -tour.fixture tour-chance -tour.read live
 done
+# A school day whose winter alert starts too late to count (tour-late: 6:55 in the school's own zone, an
+# advisory from 10 AM), light and dark, and its Why page, which says so, light. No picture showed the late
+# alert's words before these.
+for mode in light dark; do
+  shoot "$mode" "$mode-myschool-late" myschool diff -tour.fixture tour-late -tour.read live
+done
+shoot light light-myschool-why-late myschool diff -tour.fixture tour-late -tour.read live -tour.why open
 # The chance's details (R36, lane CHANCE), at the drafts' 8:14: a storm night (tour-night: the
 # badge, the cold, the countdown, the night's bars and the rows) and its Why page (-tour.why
 # open), light and dark; and a calm day (tour-calm: a small chance, no alert, no snow) and its
@@ -577,10 +584,14 @@ for mode in light dark; do
   shoot "$mode" "$mode-myschool-season" myschool diff -tour.fixture tour-season
 done
 # Pick your school (lane PICK, R36), light and dark: a name typed, the made-up schools found for
-# it and the first one picked, over the tabs (-tour.pick found), at the draft's 8:02.
+# it and the first one picked, over the tabs (-tour.pick found), at the draft's 8:02; and the same screen
+# as a new user meets it, with nothing typed and Continue waiting (-tour.pick first).
 status_bar_at "8:02"
 for mode in light dark; do
   shoot "$mode" "$mode-pick" myschool diff -tour.pick found
+done
+for mode in light dark; do
+  shoot "$mode" "$mode-pick-first" myschool diff -tour.pick first
 done
 # Call it (R36): the game on a made-up book (Tour/TourCallIt.swift), with the status bar at the
 # draft's 8:20: Closed picked for Tuesday at 64%, light and dark; and a school closed today

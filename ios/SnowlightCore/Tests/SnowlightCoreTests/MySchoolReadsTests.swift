@@ -389,7 +389,7 @@ final class MySchoolReadsTests: XCTestCase {
         XCTAssertEqual(unsaid.lead, .held(.unsaid))
         XCTAssertEqual(unsaid.callout, MySchoolModel.Callout(name: ShownText("Synthetic Middle School B"), chip: nil, form: .unlit))
         XCTAssertEqual(words(unsaid), tabs + [
-            "Synthetic Middle School B", "Synthetic District One · Grades 6–8", "Synthetic Middle School B",
+            "Synthetic Middle School B", "Synthetic District One · Grades\u{00A0}6–8", "Synthetic Middle School B",
             "This school year", "2 closed · 1 delayed ", "since Oct 27", "Live · 6:50\u{00A0}AM",
         ], "the school's page, with nothing said of its day")
         // The closings file of another edition of the directory than the record's: the same.
@@ -404,7 +404,7 @@ final class MySchoolReadsTests: XCTestCase {
         XCTAssertEqual(words(mySchoolModel(own.reading(LiveReads(settled: false, online: true, closingsHeldMs: 0)))), tabs)
         XCTAssertEqual(words(mySchoolModel(own.withNoLiveFile().reading(LiveReads(settled: true, online: true, closingsHeldMs: 0)))), tabs + ["Snowlight can’t reach its data right now."])
         let live = mySchoolModel(own.reading(LiveReads(settled: true, online: true, closingsHeldMs: 0)))
-        XCTAssertEqual(words(live), ["My School", "Map", "Call it", "Settings", "Synthetic Middle School B", "Closed", "Synthetic District One · Grades 6–8", "Synthetic Middle School B", "Closed", "Tuesday, January 12", "Posted 5:42\u{00A0}AM", "Closed today", "This school year", "2 closed · 1 delayed ", "since Oct 27", "Live · 6:50\u{00A0}AM"])
+        XCTAssertEqual(words(live), ["My School", "Map", "Call it", "Settings", "Synthetic Middle School B", "Closed", "Synthetic District One · Grades\u{00A0}6–8", "Synthetic Middle School B", "Closed", "Tuesday, January 12", "Posted 5:42\u{00A0}AM", "Closed today", "This school year", "2 closed · 1 delayed ", "since Oct 27", "Live · 6:50\u{00A0}AM"])
         XCTAssertEqual(live.held, [])
         XCTAssertEqual(live.rest, .statusOnly)
     }

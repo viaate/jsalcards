@@ -37,7 +37,12 @@ import Foundation
 //     says nothing of the school (its place is of one directory only), so the list and the record
 //     are read again at once, then, while the site still serves the record's own directory,
 //     a minute later and twice as long each time, at most ten minutes. The record held stays
-//     until another takes its place, and a closings file of another directory is not shown;
+//     until another takes its place, and a closings file of another directory is not shown: until then the last one
+//     of the record's own directory goes on telling what it has posted for the school, with its age, and no chance
+//     leads for that day (State/KeptRules.swift, rule 12). The school's clock goes on being told from the
+//     predictions file held, though the new record comes before one of its directory. A record read again for its age
+//     alone is not taken from another directory before a live file is of that one: the files held would then say
+//     nothing of the school;
 //   - an answer that comes late (the read was given up, or the school changed since) changes
 //     nothing it is not about: a live file is taken whenever it is newer, whichever read brought
 //     it; a record is taken only for the school now shown;
@@ -65,7 +70,8 @@ import Foundation
 // Nothing here is kept past the app's life but what State/KeptRules.swift lets the phone keep (lead ruling
 // R39): the kit reads those copies as a school is shown (`opens`, `opened`), and keeps what the reads
 // bring (`copy(of:)`). What they say of any school is State/KeptPages.swift's. The record of the school shown is one: with it the name is there at once and the
-// closings file alone can say "Closed".
+// closings file alone can say "Closed". While the directory changes, a copy that goes with the record stays until
+// the new record is had, and the file held is then read once more, whole, to be kept (`comesWhole`; rule 13).
 
 /// Where a read goes.
 public enum LiveSource: Equatable, Sendable {
@@ -213,6 +219,10 @@ public struct LiveRun {
     private var copyTurn: Int64?
     /// The read that last brought each file held.
     private var stood: [LiveFile: Int] = [:]
+    /// The directory the phone's copy of each live file is of, as far as this launch knows.
+    private var onPhone: [LiveFile: DirectoryStamp] = [:]
+    /// The files held that the phone has no copy of, since the one it has stays for now (`KeptRules`, rule 13).
+    private var heldBack: Set<LiveFile> = []
     private var schedule = LiveSchedule()
     private var inFront = false
     /// The app has come to the front since the last step.
@@ -304,8 +314,8 @@ public struct LiveRun {
     /// the game goes by, which is that school's. False with no school.
     public private(set) var settled: Bool = false
 
-    /// What the phone's copies may say of any school, as at the last step (State/KeptPages.swift); nil once the
-    /// network has answered for them, or where there are none, and with no school.
+    /// What the phone's copies may say of any school, and the last files of the directory before, as at the last step
+    /// (State/KeptPages.swift); nil once the network has answered for them, or where there are none, and with no school.
     public private(set) var keptPages: KeptPages?
 
     /// Whether the chances of the predictions file held are over, as at the last step (`LiveHold.chanceIsOver`):
@@ -430,6 +440,7 @@ public struct LiveRun {
                 return false
             }
             copies.take(found, at: now)
+            onPhone[file] = found.directory
             return true
         default:
             return false
@@ -464,12 +475,46 @@ public struct LiveRun {
             }
             return KeptCopy(item: KeptItem.record(HomeSchool(id: id)), held: now.wall, made: nil, tag: nil, body: body)
         case .live(let file):
-            guard stood[file] == ask.ticket, let since = hold.since[file] else {
+            guard stood[file] == ask.ticket, !heldBack.contains(file), let since = hold.since[file] else {
                 return nil
             }
             return KeptCopy(item: KeptItem.live(file), held: since.wall, made: made(file), tag: tag, body: body)
         case .list, .index, .missing:
             return nil
+        }
+    }
+
+    /// Whether the phone keeps the file just taken, or goes on with the copy it has (`KeptRules`, rule 13).
+    private mutating func keep(_ file: LiveFile) {
+        guard let directory = directory(of: file) else {
+            return
+        }
+        if KeptRules.staysOnPhone(onPhone[file], record: recordHeld?.directory, newer: directory) {
+            heldBack.insert(file)
+        } else {
+            heldBack.remove(file)
+            onPhone[file] = directory
+        }
+    }
+
+    /// Whether the next read of a file is to bring it whole, with no tag sent: the phone has no copy of the one held,
+    /// and the reason it was held back for is gone.
+    func comesWhole(_ file: LiveFile) -> Bool {
+        guard heldBack.contains(file), let directory = directory(of: file) else {
+            return false
+        }
+        return !KeptRules.staysOnPhone(onPhone[file], record: recordHeld?.directory, newer: directory)
+    }
+
+    /// The directory of the file held.
+    private func directory(of file: LiveFile) -> DirectoryStamp? {
+        switch file {
+        case .closings:
+            return hold.closings?.directory
+        case .predictions:
+            return hold.predictions?.directory
+        case .season:
+            return hold.season?.directory
         }
     }
 
@@ -651,6 +696,7 @@ public struct LiveRun {
         }
         if stands || how == ReadEnd.newer {
             stood[file] = ask.ticket
+            keep(file)
         }
         if asked, how == ReadEnd.failed, isWanted(file), onWay[file]?.wasAway == true {
             startsOver(file)
@@ -752,6 +798,12 @@ public struct LiveRun {
                 recordFailed(at: now)
                 return
             }
+            if let held = recordHeld, !stale, !sameStamp(files.directory, held.directory) {
+                // The site is of a new directory, and no live file is yet: the record held is the one that goes
+                // with what is had of the day, and is read again once they are.
+                recordFailed(at: now)
+                return
+            }
             if let held = recordHeld, !recordRenews, sameStamp(files.directory, held.directory) {
                 // The site still serves the record's own edition: look again later.
                 recordFailed(at: now)
@@ -780,10 +832,13 @@ public struct LiveRun {
             if recordHeld == nil {
                 recordFailures = 0
             }
-            recordHeld = record
+            recordHeld = record.following(recordHeld)
             recordIsKept = false
             recordRenews = false
             recordTicket = ask.ticket
+            for file in heldBack where comesWhole(file) && onWay[file] == nil && (schedule.refused[file] ?? 0) == 0 {
+                schedule.owe(file)
+            }
             gone = false
             recordTried = true
             listAnew = true
@@ -1064,7 +1119,7 @@ public struct LiveRun {
 
     /// The page this launch's own reads give, the phone's copies aside.
     private mutating func ownPage(_ record: SchoolRecord, viewerZone viewer: String?, at now: LiveMoment) -> MySchoolModel {
-        let input = hold.input(school: record.index, record: record, viewerZone: viewer, at: now, zones: copies.predictions?.file)
+        let input = hold.input(school: record.index, record: record, viewerZone: viewer, at: now, zones: [copies.predictions?.file].compactMap { $0 })
         let model = mySchoolModel(input)
         switch model.lead {
         case .loading:

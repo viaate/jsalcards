@@ -198,7 +198,7 @@ final class MySchoolStatesTests: XCTestCase {
 
     private let tabs = ["My School", "Map", "Call it", "Settings"]
     private let school = "Synthetic Middle School B"
-    private let district = "Synthetic District One · Grades 6–8"
+    private let district = "Synthetic District One · Grades\u{00A0}6–8"
     private let season = ["This school year", "2 closed · 1 delayed ", "since Oct 27"]
 
     /// Step 9's fixtures (sheet D's D2 and D3), word for word.

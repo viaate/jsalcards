@@ -218,7 +218,7 @@ final class CountryPlaceTests: XCTestCase {
     private func state(_ rows: [PickRow], picked: PickRow? = nil) -> PickState {
         var state = PickState()
         let number = state.ask()
-        state.answer(rows, to: number)
+        state.answer(PickList(rows: rows, isWhole: true), to: number)
         if let row = picked {
             state.choose(row)
         }
@@ -268,10 +268,9 @@ final class CountryPlaceTests: XCTestCase {
 
     /// The search's rows hold the index's own place, for these pins alone.
     func testTheRowsHoldTheirPlaces() throws {
-        let engine = try SearchTests.engine()
         var query = SearchQuery()
         query.typed = "brackenfell"
-        let rows = engine.schools(for: query)
+        let rows = SchoolFinder(try SearchTests.engine()).schools(for: query).rows
         XCTAssertEqual(rows.count, 4)
         for one in rows {
             let spot = try XCTUnwrap(one.spot)

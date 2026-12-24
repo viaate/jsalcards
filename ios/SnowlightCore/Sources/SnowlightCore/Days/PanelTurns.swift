@@ -27,15 +27,29 @@ func toldZones(_ predictions: PredictionsFile?, _ directory: DirectoryStamp) -> 
 /// zone from the file (nil where the file gives it none), else, while none can be had, the
 /// unread mark of its state (`unreadZoneOf`: `unreadZone` in the contiguous US,
 /// `unknownZone` outside it).
+///
+/// The app's rule beside the site's: a school's clock does not change with the directory. A file still
+/// of the one before tells it by the place the school had there, where the app had its record of that one
+/// (`SchoolRecord.place(in:)`), until a file of the new directory is read.
 func toldSchoolZone(_ predictions: PredictionsFile?, record: SchoolRecord) -> String? {
     switch toldZones(predictions, record.directory) {
     case .noFile:
         return nil
     case .unread:
+        if let file = predictions, let before = record.place(in: file.directory) {
+            return zoneOf(zonesOf(file), school: before.school, district: before.district?.index ?? -1)
+        }
         return unreadZoneOf(record.state)
     case .zones(let zones):
         return zoneOf(zones, school: record.index, district: record.district?.index ?? -1)
     }
+}
+
+/// The clock of a school from the first of these files that can tell it: one of the record's own directory, else one
+/// of a directory the school had another place in.
+func toldSchoolZone(_ files: [PredictionsFile], record: SchoolRecord) -> String? {
+    let own = files.first { sameStamp($0.directory, record.directory) }
+    return toldSchoolZone(own ?? files.first { record.place(in: $0.directory) != nil }, record: record)
 }
 
 /// The states that keep Eastern time alone (chance.ts `EASTERN_STATES`).
