@@ -1154,6 +1154,15 @@ function hintOf(id: SchoolId, record: SchoolRecord): SchoolHint {
   return { id, name: shownName(id, record.name), sub: townOf(record) ?? '' };
 }
 
+/**
+ * A private school's place in the whole chances file's own list, which the standing file goes by,
+ * or null where the file or part has none: a part says where each of its few schools is there.
+ */
+export function privateRow(file: PredictionsFile | PredictionsPart, school: number): number | null {
+  const n = (file.schools ?? []).findIndex((item) => item.school === school);
+  return n < 0 ? null : ((file as Partial<PredictionsPart>).school_rows?.[n] ?? n);
+}
+
 /** Whether a part still says more than the whole file read: it is newer, or none is read yet. */
 export function partInUse(part: PredictionsPart, whole: PredictionsFile | null): boolean {
   return whole === null || Date.parse(part.generated_at) > Date.parse(whole.generated_at);
@@ -1361,10 +1370,8 @@ export function watchSchool(options: WatchOptions): () => void {
     if (found.district !== null) {
       return { file, unit: { kind: 'district', index: found.district.index }, forecastCheck };
     }
-    const n = (predictions.schools ?? []).findIndex((item) => item.school === found.index);
-    if (n < 0) return null;
-    // A part says where in the whole file's list each of its schools is.
-    const index = (predictions as Partial<PredictionsPart>).school_rows?.[n] ?? n;
+    const index = privateRow(predictions, found.index);
+    if (index === null) return null;
     return { file, unit: { kind: 'school', index }, forecastCheck };
   };
 

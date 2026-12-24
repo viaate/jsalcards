@@ -20,7 +20,7 @@ import {
 import type { PredictionsFile } from '../../types/generated';
 import { watchDistrict } from '../district';
 import type { DistrictView } from '../district';
-import { EARLY_WAIT_MS, partInUse, partStands, watchSchool } from '../school';
+import { EARLY_WAIT_MS, partInUse, partStands, privateRow, watchSchool } from '../school';
 import type { EarlySchool, SchoolView } from '../school';
 
 const LIVE = 'https://live.test/v1/';
@@ -141,6 +141,7 @@ function open(
   const stop = watchSchool({
     files: files(),
     details: { get },
+    directory: () => Promise.resolve(WHOLE),
     id: record(n).id,
     hint: null,
     onView: (view) => views.push(view),
@@ -357,7 +358,9 @@ describe('a linked school’s panel', () => {
     // 4 PM in Kansas City, 2 PM in Los Angeles: tomorrow for one, not yet for all. The school of
     // its own district keeps its clock; the other district's is not known yet.
     vi.setSystemTime(new Date('2026-01-12T22:00:00Z'));
+    live.whole = () => Promise.resolve(new Response('', { status: 404 }));
     live.closings = testClosings('2026-01-12T21:55:00Z', META, [
+      testDay('2026-01-12', [[2, 0]]),
       testDay('2026-01-13', [
         [1, 0],
         [2, 0],
@@ -368,6 +371,10 @@ describe('a linked school’s panel', () => {
       part: part(0.4, '2026-01-12T21:50:00Z'),
     });
     await settle();
+    expect(early.views.at(-1)?.nearby.map(({ tone }) => tone)).toEqual(['closed', null]);
+    // Nor once the directory is read, while no file says that district's clock.
+    early.arrive();
+    await settle(60_000);
     expect(early.views.at(-1)?.nearby.map(({ tone }) => tone)).toEqual(['closed', null]);
   });
 
@@ -451,6 +458,30 @@ describe('a linked district’s panel', () => {
     expect(words(whole.views.at(-1))).toEqual(words(first));
   });
 
+  it('names the district next door only once the whole directory says its name', async () => {
+    // Its own file holds this district alone: the other's name there is nobody's.
+    const day = forecast(0.4);
+    const entry = { district: 0, time_zone: 'America/Chicago', neighbors: [1], days: [day, day] };
+    live.closings = testClosings('2026-01-12T11:55:00Z', META, [
+      { ...testDay('2026-01-12', [[2, 0]]), announced: [30] },
+    ]);
+    const early = openDistrict(own, {
+      ...part(0.4),
+      districts: [entry],
+    } as unknown as PredictionsPart);
+    live.whole = {
+      ...predictions(0.4),
+      districts: [entry],
+    };
+    const said = (): string => JSON.stringify(early.views.at(-1));
+    await settle();
+    expect(early.views.at(-1)?.chance).not.toBeNull();
+    expect(said()).not.toContain('District 2900002');
+    early.arrive();
+    await settle();
+    expect(said()).toContain('District 2900002');
+  });
+
   it('gives no chance while the closings got no answer', async () => {
     live.closings = () => Promise.resolve(brokenResponse());
     for (const early of [openDistrict(own), openDistrict(null, null)]) {
@@ -479,6 +510,15 @@ describe('a linked district’s panel', () => {
 });
 
 describe('a part of the chances', () => {
+  it('says where each of its private schools stands in the whole file’s list', () => {
+    const schools = [{ school: 7 }, { school: 9 }] as unknown as NonNullable<
+      PredictionsFile['schools']
+    >;
+    const few = { ...part(0.4), schools, school_rows: [5, 12] };
+    expect([7, 9, 8].map((school) => privateRow(few, school))).toEqual([5, 12, null]);
+    expect(privateRow({ ...predictions(0.4), schools }, 9)).toBe(1);
+  });
+
   it('stands only for a school its id finds it by', () => {
     expect(partStands(part(0.4), record(0), NOW)).toBe(true);
     // A school whose district is not the one its id starts with is in another district's part.
