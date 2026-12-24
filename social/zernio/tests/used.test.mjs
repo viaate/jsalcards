@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
-import { STAND_IN } from '../client.mjs';
 import { bodyOf } from '../post.mjs';
 import { explain } from '../say.mjs';
 import { onLists } from '../songs.mjs';
@@ -128,22 +127,18 @@ test('with every song refused it says so', async () => {
   await assert.rejects(songsFor(none, [], { day, areas: ['michigan'] }), /Every song/);
 });
 
-test('the key is sent when there is one, else a stand-in the network can replace', async () => {
-  await tiktoks(api.v2);
-  assert.equal(api.calls[0].headers.get('authorization'), `Bearer ${KEY}`);
-  const bare = fakeZernio({ env: {} });
-  await tiktoks(bare.v2);
-  assert.equal(bare.calls[0].headers.get('authorization'), `Bearer ${STAND_IN}`);
-});
-
-test('without a key anywhere it says that in one sentence', async () => {
-  const bare = fakeZernio({ env: {} });
+test('a key the network adds wrongly is told from an account that lost its connection', async () => {
+  const env = { ZERNIO_KEY_FROM_PROXY: '1', HTTPS_PROXY: 'http://127.0.0.1:1' };
+  const bare = fakeZernio({ env });
   bare.meddle = () => bare.refuse(401, 'invalid_credentials', 'Invalid API key.');
   const error = await tiktoks(bare.v2).catch((thrown) => thrown);
-  assert.match(explain(error, {}), /^Zernio's key is missing in both places: [^\n]+\.$/);
+  assert.match(
+    explain(error, env),
+    /^The network adds no key for api\.zernio\.com and zernio\.com[^\n]+\.$/,
+  );
   // With a key of its own, and for an account that lost its connection, Zernio's words stand.
   assert.match(explain(error, { ZERNIO_API_KEY: KEY }), /^Invalid API key\. \(401 invalid_cred/);
   bare.meddle = () => bare.refuse(401, 'reconnect_required', 'Reconnect it.');
   const lost = await tiktoks(bare.v2).catch((thrown) => thrown);
-  assert.match(explain(lost, {}), /^Reconnect it\./);
+  assert.match(explain(lost, env), /^Reconnect it\./);
 });

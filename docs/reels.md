@@ -53,15 +53,16 @@ playwright install chromium` in `web`), or any other by `CHROMIUM=/path/to/chrom
 is not, `npm run zernio -- connect tiktok` prints an address; the owner opens it, signs in as
 @snowlightmap and approves.
 
-**The keys.** Two services want one, and a network that adds a key by itself is enough for either:
+**The keys.** Two services want one:
 
-| Service | On this machine | Added by the network for |
+| Service | On your own machine | Where the network adds the key by itself (a cloud session) |
 | --- | --- | --- |
-| Zernio, the posts | `ZERNIO_API_KEY` in the `.env` file at the top of the repository, which git ignores | `zernio.com` (the API's address), `api.zernio.com` |
-| ElevenLabs, the voice | `ELEVENLABS_API_KEY` in the environment | `api.elevenlabs.io` |
+| Zernio, the posts | `ZERNIO_API_KEY` in the `.env` file at the top of the repository, which git ignores | `export ZERNIO_KEY_FROM_PROXY=1`, and a network that adds it for `api.zernio.com` and `zernio.com` |
+| ElevenLabs, the voice | `ELEVENLABS_API_KEY` in the environment | nothing to set; the network adds it for `api.elevenlabs.io` |
 
-Never put a key anywhere else, and never print that file. "Zernio's key is missing in both places" means
-just that: neither the file nor the network has it.
+With the switch the tool sends a placeholder, and never sees the key. The videos go up to a third
+host, which Zernio names each time: the network has to let it through too, and no key goes there (`The
+upload to ... was refused` names it). Never put a key anywhere else, and never print that file.
 
 ## The run, step by step
 

@@ -128,22 +128,28 @@ export function fakeZernio({
     throw new Error(`The fake has no ${method} ${pathname}`);
   }
 
+  /** The answer to one request, `path` as in "/v2/posts?limit=100". */
+  const answer = async (path, { method = 'GET', headers, body } = {}) => {
+    const url = new URL(path, 'https://zernio.test');
+    const call = {
+      method,
+      pathname: url.pathname,
+      query: url.searchParams,
+      headers: new Headers(headers),
+      body: typeof body === 'string' && body !== '' ? JSON.parse(body) : undefined,
+    };
+    api.calls.push(call);
+    return (await api.meddle(call)) ?? route(call);
+  };
+
   const zernio = clientOf(env, {
     v2: { maxRetries: 0 },
-    fetch: async (input, init) => {
+    fetch: (input, init) => {
       const url = new URL(input instanceof Request ? input.url : input);
-      const call = {
-        method: init?.method ?? 'GET',
-        pathname: url.pathname,
-        query: url.searchParams,
-        headers: new Headers(init?.headers),
-        body: typeof init?.body === 'string' ? JSON.parse(init.body) : undefined,
-      };
-      api.calls.push(call);
-      return (await api.meddle(call)) ?? route(call);
+      return answer(`${url.pathname}${url.search}`, init);
     },
   });
   const count = (method, pathname) =>
     api.calls.filter((c) => c.method === method && c.pathname === pathname).length;
-  return Object.assign(api, { v2: zernio.v2, zernio, json, refuse, count });
+  return Object.assign(api, { v2: zernio.v2, zernio, json, refuse, count, answer });
 }

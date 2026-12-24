@@ -21,7 +21,7 @@ const ended = (post) =>
     ? 'was deleted on the platform'
     : `failed: ${post.platforms.map((leg) => leg.error?.message).find(Boolean) ?? 'no reason given'}`;
 
-/** Puts bytes at Zernio's upload address. */
+/** Puts bytes at Zernio's upload address: signed as it is, so no key ever goes with them. */
 export async function put(url, bytes, contentType) {
   for (let attempt = 1; ; attempt++) {
     let said;
@@ -36,10 +36,12 @@ export async function put(url, bytes, contentType) {
       said = `${answer.status}`;
       if (answer.status < 500) attempt = TRIES;
     } catch (error) {
-      said = error.message;
+      said = error.cause?.message ?? error.message;
     }
     if (attempt >= TRIES)
-      throw new Error(`The upload was refused: ${said}. Nothing was posted for it.`);
+      throw new Error(
+        `The upload to ${new URL(url).host} was refused: ${said}. Nothing was posted for it.`,
+      );
   }
 }
 
