@@ -125,6 +125,31 @@ describe('Settings > Notifications', () => {
     expect(device(target)?.checked).toBe(false);
   });
 
+  it('shows this device off when it stopped getting them, though the API did not answer', async () => {
+    let on = true;
+    const turnOff = () => {
+      on = false;
+      return Promise.reject(new Error('offline'));
+    };
+    const { client } = fakeClient({ turnOff, isOn: () => Promise.resolve(on) }, 1, true);
+    const target = await show(client, 'supported');
+    expect(device(target)?.checked).toBe(true);
+    device(target)?.click();
+    await settle();
+    expect(device(target)?.checked).toBe(false);
+    expect(target.querySelector('[role="status"]')?.textContent.trim()).toBe('');
+  });
+
+  it('leaves this device on and says “Try again” when turning off did nothing', async () => {
+    const turnOff = () => Promise.reject(new Error('offline'));
+    const { client } = fakeClient({ turnOff }, 1, true);
+    const target = await show(client, 'supported');
+    device(target)?.click();
+    await settle();
+    expect(device(target)?.checked).toBe(true);
+    expect(target.querySelector('[role="status"]')?.textContent.trim()).toBe('Try again');
+  });
+
   it('shows the switch as it was when turning on does not work', async () => {
     const { client } = fakeClient({ turnOn: vi.fn(() => Promise.resolve('failed' as const)) });
     const target = await show(client, 'supported');

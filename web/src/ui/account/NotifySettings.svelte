@@ -180,7 +180,9 @@
       deviceOn = false;
       current = await client.read().catch(() => current);
     } catch {
-      failed = 'failed';
+      // The browser stops getting them even when the API does not answer: show what is so.
+      deviceOn = await client.isOn().catch(() => deviceOn);
+      if (deviceOn) failed = 'failed';
     } finally {
       busy = false;
     }
