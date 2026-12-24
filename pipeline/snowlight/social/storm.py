@@ -78,8 +78,9 @@ NAMED_MAX: Final = 6
 DISTRICT_NAME_WORDS: Final = 5
 """A district story is told only of a name of this many words or fewer."""
 NEAR_MILES: Final = 40.0
-"""A district story leads with the nearest city of its own state within this many miles of the
-middle of its schools ("Des Moines area, Iowa"); with none, with its own name and state."""
+"""A story about one district says it is in the area of the nearest city of its own state, within
+this many miles of the middle of its schools and with no bigger city of another state nearer
+(:func:`near_city`); with none, its own name and state are its place."""
 MORNING: Final = (time(5, 30), time(9, 30))
 EVENING: Final = (time(19, 0), time(21, 30))
 """The windows on the area's clock, half-open: a "today" story from 05:30 up to 09:30, a
@@ -773,14 +774,12 @@ def near_city(
     schools: npt.NDArray[np.int64],
     state: str,
     found: Sequence[Anchor],
-    *,
-    alone: bool = False,
 ) -> str | None:
-    """The city of ``state`` nearest the middle of ``schools``, within :data:`NEAR_MILES`, or
-    ``None``. A city across a state line is never taken: "Portland area, Oregon" would be false
-    of a district in Washington. With ``alone`` there is none either when a bigger city of
-    another state is nearer still: a county beside Washington, D.C. is not in the Baltimore
-    area."""
+    """The city whose area the district of ``schools`` is in, as a closings report and a chance
+    post both say it: the city of ``state`` nearest the middle of its schools, within
+    :data:`NEAR_MILES`, unless a bigger city of another state is nearer still (a county beside
+    Washington, D.C. is not in the Baltimore area). A city across a state line is never taken:
+    "Portland area, Oregon" would be false of a district in Washington."""
     points = directory.points
     lat = float(np.median(points.lat_e6[schools])) / 1e6
     lon = float(np.median(points.lon_e6[schools])) / 1e6
@@ -797,7 +796,7 @@ def near_city(
     if mine is None or mine[0] > NEAR_MILES:
         return None
     city = mine[1].city
-    if alone and any(
+    if any(
         off < mine[0] and anchor.state != state and anchor.city.rank < city.rank
         for off, anchor in near
     ):

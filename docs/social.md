@@ -421,8 +421,10 @@ There is one wording for each kind of story, filled by code from fixed templates
   takes the wrong day. A metro is "<City> area, <State>" ("New York City area", "Washington,
   D.C. area"), a state its name, on the card and in the alt text too: "New York State" and
   "Washington State", since the bare name reads as the city (`storm.STATES_SHOWN`). A
-  district's report leads with the nearest city of its own state within 40 miles
-  (`storm.near_city`); with none, with its own short name and state ("Minot, North Dakota").
+  district's report leads with the nearest city of its own state, when it is within 40 miles and
+  no bigger city of another state is nearer: a county beside Washington, D.C. is not in the
+  Baltimore area. With none, it leads with its own short name and state ("Minot, North Dakota").
+  The chance posts below follow the same rule (`storm.near_city`).
 - **Facts**: the count and its share, always the ones that met the story's floor. A metro's
   share is "of area schools" (private ones counted), a state's "of the state's" public schools.
   Then the other statuses, then the public school districts whose every school in the area has

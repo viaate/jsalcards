@@ -532,10 +532,12 @@ def test_the_state_and_statewide_ties(
 
 def test_a_district_story_leads_with_the_nearest_city_of_its_own_state() -> None:
     """The city within 40 miles of the middle of the district's schools, never one across a
-    state line (its state would be false) nor one a bigger city's circle holds."""
+    state line (its state would be false) nor one a bigger city's circle holds, and none at all
+    where a bigger city across the line is nearer still: the chance posts' own rule."""
     shapes = (("Indiana", box(-88.1, 37.8, -84.8, 41.8)), ("Ohio", box(-84.8, 38.4, -80.5, 41.9)))
     at_lat, at_lon = 41.0, -84.9  # by the state line
-    over = City(1, "Overline", at_lat, at_lon + 0.2)  # Ohio, 10 miles east
+    over = City(1, "Overline", at_lat, at_lon + 0.2)  # Ohio, 10 miles east, the biggest
+    small = City(30, "Overlittle", at_lat, at_lon + 0.2)  # Ohio, 10 miles east, the smallest
     near = City(3, "Nearby", at_lat, at_lon - 0.6)  # Indiana, about 31 miles west
     close = City(9, "Suburb", at_lat, at_lon - 0.5)  # within 25 miles of Nearby, smaller
     far = City(2, "Faraway", at_lat, at_lon - 1.5)
@@ -557,9 +559,36 @@ def test_a_district_story_leads_with_the_nearest_city_of_its_own_state() -> None
         assert (found.kind, found.named[0].short) == ("d", "<District>")
         return found.city, found.state, found.place
 
-    assert of(over, near, close, far) == ("Nearby", "Indiana", "Nearby area, Indiana")
+    assert of(near, close, far) == ("Nearby", "Indiana", "Nearby area, Indiana")
+    assert of(small, near, close, far) == ("Nearby", "Indiana", "Nearby area, Indiana")
+    assert of(over, near, close, far) == (None, "Indiana", "<District>, Indiana")
     assert of(over, far) == (None, "Indiana", "<District>, Indiana")
     assert of() == (None, "Indiana", "<District>, Indiana")
+
+
+def test_a_county_beside_the_capital_is_not_in_baltimore() -> None:
+    """The real city points: a district's place by the middle of its schools (made up), in a
+    closings report and a chance post alike (both ask :func:`~.storm.near_city`)."""
+    cities = storm.anchors(cities_of(ROOT), state_shapes(ROOT))
+
+    def city(lat: float, lon: float, state: str) -> str | None:
+        world = World()
+        made = world.schools(ring(lat, lon, 12, 2.0), world.district("<District> Schools"))
+        return storm.near_city(world.directory(), np.array(made), state, cities)
+
+    for lat, lon, state, shown in (
+        (38.92, -76.85, "Maryland", None),  # 8 miles from the capital, 30 from Baltimore
+        (39.10, -77.15, "Maryland", None),  # its other side, where Frederick is the state's
+        (39.24, -76.80, "Maryland", "Baltimore"),
+        (39.50, -77.40, "Maryland", "Frederick"),
+        (39.93, -75.10, "New Jersey", None),  # over the river from Philadelphia
+        (39.48, -75.02, "New Jersey", "Vineland"),
+        (32.47, -85.02, "Alabama", None),  # over the river from Columbus, Georgia
+        (39.11, -94.63, "Kansas", None),  # Kansas City's own neighbor of the name
+        (39.11, -94.55, "Missouri", "Kansas City"),
+        (42.36, -87.85, "Illinois", "Chicago"),  # Kenosha is nearer and smaller
+    ):
+        assert city(lat, lon, state) == shown, (lat, lon, state)
 
 
 def test_a_short_name_another_district_of_the_state_or_a_far_city_has_stays_whole() -> None:

@@ -701,7 +701,7 @@ def _district_found(
     if weather is None:
         return None
     state = STATES[code]
-    city = near_city(files.directory, schools, state, cities, alone=True)
+    city = near_city(files.directory, schools, state, cities)
     return _Found(
         "d", str(owner), (code,), (tag(code),), city, state, zone, day,
         schools, numbers.chance[files.owner[schools]], schools[:0], weather, schools,
