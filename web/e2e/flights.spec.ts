@@ -1866,6 +1866,25 @@ test('says a failed live read inside the open panel, never that it is still read
   }
 });
 
+test('draws the airports soon after one failed read of their list, with no reload', async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(NOW);
+  await serveFlights(page, { generatedAt: new Date(NOW.getTime() - 5 * 60_000) });
+  let asked = 0;
+  await page.route('**/flights/airports.json', async (route) => {
+    asked += 1;
+    if (asked === 1) await route.abort();
+    else await route.continue();
+  });
+  await page.goto('/?mode=flights&airport=MCI');
+  // The live file is in, and the list is not: the page asks for the list again by itself.
+  await expect(page.locator('.fl-updated')).toHaveText('Updated 5 min ago', { timeout: 60_000 });
+  await expect(page.locator('canvas.flights-airport-tags')).toHaveCount(1, { timeout: 10_000 });
+  await expect(page.getByTestId('flights-answer').locator('.fl-hero-number')).toHaveText('20%');
+  expect(asked).toBe(2);
+});
+
 test('fits a phone’s width with nothing running off the side', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 780 });
   await serveFlights(page, { generatedAt: new Date(Date.now() - 5 * 60_000) });

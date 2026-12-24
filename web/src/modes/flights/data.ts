@@ -6,7 +6,7 @@
  * older than its freshness limit is ever handed on as current.
  */
 import { liveRootOf } from '../../pwa/config';
-import { dataRootFor } from '../../data/files';
+import { READ_TIMEOUT_MS, dataRootFor } from '../../data/files';
 import { liveFetch } from '../../data/live-roots';
 import { clock, clockAt, faaEndedFact, faaFact } from '../../copy-flights';
 import type { Fact } from '../../copy-flights';
@@ -63,16 +63,37 @@ export function shippedAirportsUrl(): string {
   return new URL(`${import.meta.env.BASE_URL}flights/airports.json`, location.href).href;
 }
 
+/**
+ * The JSON at `url`, or null when the read fails, or has not brought it all within READ_TIMEOUT_MS:
+ * a read that never ends would hold whatever waits on it. The wait is raced, not only the request
+ * given up: a body already on its way can outlast that (data/live-roots.ts).
+ */
 async function readJson(fetcher: Fetcher, url: string, fresh = false): Promise<unknown> {
-  try {
-    const response = await fetcher(url, fresh ? { cache: 'no-cache' } : {});
+  const controller = new AbortController();
+  const { signal } = controller;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const read = async (): Promise<unknown> => {
+    const response = await fetcher(url, fresh ? { cache: 'no-cache', signal } : { signal });
     if (!response.ok) {
       await response.body?.cancel().catch(() => undefined);
       return null;
     }
     return (await response.json()) as unknown;
+  };
+  try {
+    return await Promise.race([
+      read(),
+      new Promise<null>((resolve) => {
+        timer = setTimeout(() => {
+          resolve(null);
+          controller.abort();
+        }, READ_TIMEOUT_MS);
+      }),
+    ]);
   } catch {
     return null;
+  } finally {
+    clearTimeout(timer);
   }
 }
 

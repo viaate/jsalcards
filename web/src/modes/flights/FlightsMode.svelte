@@ -3,6 +3,7 @@
   import type { Attachment } from 'svelte/attachments';
 
   import { flightsCopy, flightName, routeName, sectionName, updated } from '../../copy-flights';
+  import { tries } from '../../app/tries';
   import { pollWhileVisible } from '../../data/live';
   import type { Basemap, MapView } from '../../map/basemap';
   import { followKeyboard } from '../../ui/account/keyboard';
@@ -742,8 +743,15 @@
       waivers = read;
     };
     const firstRead = poll();
-    void files.airports().then((rows) => {
-      if (stopped() || rows === null) return;
+    // The airports' list, asked for again until it is in: without it there is no airport on the
+    // map and no panel, however well the live file is read.
+    const listTries = tries(async () => {
+      const rows = await files.airports();
+      if (rows === null) throw new Error('The airports could not be read.');
+      return rows;
+    });
+    void listTries.won.then((rows) => {
+      if (stopped()) return;
       airports = rows;
       // The mode starting off the whole country (where Schools left the map, or a view link's
       // place), an airport of theirs on screen puts their land on before its code is drawn, never
@@ -827,6 +835,7 @@
     window.addEventListener('popstate', onPop);
     return () => {
       alive.abort();
+      listTries.stop();
       stopPolling();
       window.clearInterval(clock);
       window.removeEventListener('popstate', onPop);
