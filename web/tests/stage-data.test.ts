@@ -19,12 +19,16 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { gunzipSync } from 'node:zlib';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { detailsShardPath } from '../src/data/details-format';
+import { cityPoints } from '../scripts/city-points.mjs';
+import { detailsShardPath, metresBetween } from '../src/data/details-format';
 import type { DetailRow, ShownNames } from '../src/data/details-format';
 import { plainPath } from '../src/data/paths';
+import { loadIndex } from '../src/search/decode';
+import { SearchEngine } from '../src/search/engine';
 import { stagedNameFixes } from '../tools/school-names';
 
 const STAGE = path.join(import.meta.dirname, '..', 'scripts', 'stage-data.mjs');
@@ -43,17 +47,18 @@ const META = {
 const META_BYTES = Buffer.from(JSON.stringify(META));
 
 /** points.bin (pipeline/snowlight/directory/points.py): a 16-byte header, 13 bytes a school. */
-function pointsBytes(): Buffer {
-  const bytes = Buffer.alloc(16 + 2 * 13);
+type Point = [lon: number, lat: number, district: number];
+const POINTS: readonly Point[] = [
+  [-86_100_000, 34_100_000, 0],
+  [-86_110_000, 34_110_000, 0xffffffff],
+];
+function pointsBytes(schools = POINTS): Buffer {
+  const bytes = Buffer.alloc(16 + schools.length * 13);
   bytes.write('SLPT', 0, 'latin1');
   bytes.writeUInt16LE(1, 4);
   bytes.writeUInt16LE(13, 6);
-  bytes.writeUInt32LE(2, 8);
+  bytes.writeUInt32LE(schools.length, 8);
   bytes.writeUInt32LE(1, 12);
-  const schools: [number, number, number][] = [
-    [-86_100_000, 34_100_000, 0],
-    [-86_110_000, 34_110_000, 0xffffffff],
-  ];
   schools.forEach(([lon, lat, district], i) => {
     const at = 16 + 13 * i;
     bytes.writeInt32LE(lon, at);
@@ -102,10 +107,11 @@ function makeTree(
   edition: Buffer | null,
   manifestOutputs?: Record<string, unknown>,
   meta: typeof META = META,
+  points: Buffer = POINTS_BYTES,
 ): void {
   const site = path.join(root, 'site');
   write(path.join(site, 'schools/meta.json'), JSON.stringify(meta));
-  write(path.join(site, 'schools/points.bin'), POINTS_BYTES);
+  write(path.join(site, 'schools/points.bin'), points);
   const tiles = Buffer.alloc(127);
   tiles.write('PMTiles', 0, 'latin1');
   tiles[7] = 3;
@@ -141,7 +147,7 @@ function makeTree(
   write(path.join(internal, 'districts.parquet'), '');
   const school = (index: number) => ({
     index,
-    id: META.ids[index],
+    id: meta.ids[index],
     city: 'Synthville',
     state: 'AL',
     enrollment: 100,
@@ -152,7 +158,7 @@ function makeTree(
     grade_high: null,
     phone: null,
   });
-  write(path.join(internal, 'schools.jsonl'), jsonLines([school(0), school(1)]));
+  write(path.join(internal, 'schools.jsonl'), jsonLines(meta.ids.map((_, i) => school(i))));
   write(
     path.join(internal, 'districts.jsonl'),
     jsonLines([
@@ -259,6 +265,56 @@ describe('stage-data with an edition', () => {
     },
     TIMEOUT,
   );
+});
+
+describe('the search index’s cities', () => {
+  it(
+    'are where their schools are, when the Census point is out at sea',
+    () => {
+      // Five schools about 47 km east of Synthville's point, and none nearer.
+      const ids = Array.from({ length: 5 }, (_, i) => `01000050087${String(i)}`);
+      const points = [-60, -20, 0, 10, 90].map((d): Point => [
+        -85_590_000 + d * 1000,
+        34_100_000 + d * 100,
+        0,
+      ]);
+      const meta = { ...META, count: 5, ids, names: ids.map((_, i) => `Made Up ${String(i)}`) };
+      makeTree(null, undefined, meta, pointsBytes(points));
+      const run = stage();
+      expect(run.stderr).toBe('');
+      expect(run.status).toBe(0);
+      const file = readdirSync(run.to).find((name) => name.startsWith('search-index.')) ?? '';
+      const index = new SearchEngine(
+        loadIndex(new Uint8Array(gunzipSync(readFileSync(path.join(run.to, file))))),
+      );
+      expect(index.search('synthville').cities[0]).toMatchObject({ lat: 34.1, lon: -85.59 });
+      expect(run.stdout).toContain('far from any: Synthville, AL\n');
+    },
+    TIMEOUT,
+  );
+
+  const city = { name: 'Synthville', state: 'AL', lat: 34.1, lon: -86.1 };
+  /** Five schools of a town, by it. */
+  const schools = (sub: string, lat: number, lon: number) =>
+    Array.from({ length: 5 }, (_, i) => ({ sub, lat, lon: lon + i / 1000 }));
+  const far = schools('SYNTHVILLE, AL', 34.1, -85.59);
+
+  it('keep their point where a school is near it, any town’s, or too few say where', () => {
+    const near = schools('Synthville, AL', 34.1, -86);
+    const others = schools('Otherville, AL', 34.1, -86);
+    for (const list of [near, [...far, ...near], [...far, ...others], far.slice(1), []]) {
+      expect(cityPoints([city], list, metresBetween)).toEqual({ cities: [city], moved: [] });
+    }
+    expect(cityPoints([city], far, metresBetween).moved).toEqual(['Synthville, AL']);
+  });
+
+  it('keep their point when the state has two places of the name', () => {
+    const cities = [city, { ...city, lat: 31 }];
+    expect(cityPoints(cities, far, metresBetween)).toEqual({ cities, moved: [] });
+    // One in another state is no namesake.
+    const apart = [city, { ...city, state: 'GA' }];
+    expect(cityPoints(apart, far, metresBetween).moved).toEqual(['Synthville, AL']);
+  });
 });
 
 describe('the shown names staged beside the school details', () => {
