@@ -492,7 +492,8 @@ struct PickField: View {
                 .font(.system(size: 16, weight: .medium))
                 .foregroundStyle(Color.token(.ink2))
                 .accessibilityHidden(true)
-            TextField(text: $query.typed, prompt: prompt.text) {
+            // The system's own grey for an empty field's words is nearly invisible on this ground.
+            TextField(text: $query.typed, prompt: prompt.text.foregroundStyle(Color.token(.ink2))) {
                 ShownLabel(prompt)
             }
             .typeStyle(.text)

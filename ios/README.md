@@ -1616,7 +1616,9 @@ where the map is the whole country ("The country behind Pick and Search" above),
 app icon beside the wordmark, no grades beside the town (the index holds none), no count beside
 "Results" where the list is not whole, and Settings' Alerts are not there. The drawing shows no keyboard: while one is
 up the sheet rises to the top and Continue steps aside. Continue waits, paler, until a school is
-tapped. On the closed Duo the sheet follows the Outside screen setting, as My School's panel does. On
+tapped. The words of the empty field, there and in Search on the Duo, are in `ink2`, about 6 to 1 on the
+field in either look: the system's own grey for them, 1.8 to 1 by day and 2.6 at night, was barely
+seen. On the closed Duo the sheet follows the Outside screen setting, as My School's panel does. On
 the Duo, Continue is the phone's own round button among the side controls, as drawn
 ("Approved Duo rulings" above), and open, the sheet is the panel over the live map. The
 glass, lock, arrow, plus and grip are the system's symbols. A name keeps to one line, as drawn,
