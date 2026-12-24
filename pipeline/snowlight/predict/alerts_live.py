@@ -25,7 +25,8 @@ once: a message whose type is ``Cancel`` is not in the active feed, so most are 
 the memory is rebuilt (below). Until then the event is kept as one that left the feed, and a day
 it still counts for says it is over (``why.alert_over``,
 :func:`snowlight.predict.serve.alerts_over`). A registered test of Dec 22, 2026 changed none of
-this; no change here goes without one (docs/predict.md, "The alert is over").
+this; no change here goes without one (docs/predict.md, "The alert is over"). That is about alerts
+that end. One moved to a later start before it began is below.
 
 When the memory has a gap (a lost or stale state), the pass rebuilds it from the NWS alert
 history (``api.weather.gov/alerts?start=...``): every product issued since, in order, as the
@@ -33,8 +34,10 @@ live feed would have shown them (:meth:`Memory.rebuild`).
 
 Beside the events the memory keeps when each one starts or started, zone by zone
 (:data:`Starts`): every update of an alert that is under way gives its own time as the start, and
-takes the place of the form that gave the true one. Only the words read it (``why.alert_from``,
-:func:`snowlight.predict.serve.alerts_from`): no class, digest or remembered event does.
+takes the place of the form that gave the true one. The words read it (``why.alert_from``,
+:func:`snowlight.predict.serve.alerts_from`), and so does what a pass counts, for one thing: an
+alert the office moved to a later start before it began no longer counts from its old one
+(:func:`moved_off`). No digest or remembered event does.
 """
 
 import hashlib
@@ -191,6 +194,11 @@ class Start(NamedTuple):
     until: datetime | None
     """The end that message states (``None``: it states none) or, once it has left the feed with no
     newer one in its place, when it was sent: the alert was called off there at some time since."""
+    since: datetime | None = None
+    """When the first message of this stretch of the alert was sent, with every move of a start
+    still to come in the one stretch (``None``: ``told``). A start later than this and earlier
+    than ``at`` is one the office took back before it came (:func:`moved_off`); an earlier one is
+    of a stretch that had begun."""
 
 
 type Starts = dict[str, dict[str, Start]]
@@ -216,7 +224,10 @@ def take_starts(
     own time as the start (all 859 ``CON`` and ``EXT`` messages sent under way from Dec 17 to 24,
     2026, did), so the start known before stays. Where the alert was not on, as far as is known, it
     starts when a form of :data:`BEGINS_WHEN_SENT` is sent; of any other form the start is not
-    known, and stays so while the alert is on."""
+    known, and stays so while the alert is on.
+
+    A stretch of the alert (:attr:`Start.since`) goes on while its start is still to come, wherever
+    it is moved. A start still to come given once the alert is on, or was, begins another."""
     messages: list[tuple[datetime, str, frozenset[str], LiveEvent | None]] = [
         *((sent, key, zones, None) for key, zones, sent in taken),
         *((item.event.issued, item.key, item.ugcs, item) for item in events),
@@ -241,7 +252,11 @@ def take_starts(
                 at = None
             else:
                 at = min(known.at, start)
-            zones[ugc] = Start(at, told, item.event.end)
+            ahead = known is not None and known.at is not None and known.at > told
+            first = told
+            if known is not None and (ahead or not (off or start > told)):
+                first = known.since or known.told
+            zones[ugc] = Start(at, told, item.event.end, None if first == told else first)
         if not zones:
             del starts[key]
 
@@ -253,16 +268,39 @@ def first_starts(events: Iterable[LiveEvent]) -> Starts:
     return starts
 
 
+def moved_off(item: LiveEvent, starts: Starts) -> frozenset[str]:
+    """The zones of ``item`` whose start the office moved later, in a newer message, before the
+    start ``item`` gives had come: the alert was never on there from then. (Where the newer message
+    has the same zones as ``item``, it takes its place in the memory, and there is no such zone.)
+
+    A start that had come when the newer message was sent stays, whatever that one gives: the alert
+    was on (an update of one under way gives its own time; one put back in force gives its next)."""
+    zones = starts.get(item.key, {})
+    start = item.event.start
+    return frozenset(
+        ugc
+        for ugc in item.ugcs
+        if (known := zones.get(ugc)) is not None
+        and known.at is not None
+        and item.event.issued < known.told
+        and (known.since or known.told) < start < known.at
+    )
+
+
 def starts_json(starts: Starts) -> dict[str, object]:
     """``starts`` for the state store: event key, then ``[at, told, until, zones]`` for each
-    start, in the order of the first zone of each."""
+    start, and its ``since`` where it has one, in the order of the first zone of each."""
     found: dict[str, object] = {}
     for key, zones in sorted(starts.items()):
         rows: dict[Start, list[str]] = defaultdict(list)
         for ugc, start in sorted(zones.items()):
             rows[start].append(ugc)
         found[key] = [
-            [*(None if when is None else when.isoformat() for when in start), ugcs]
+            [
+                *(None if when is None else when.isoformat() for when in start[:3]),
+                ugcs,
+                *(() if start.since is None else (start.since.isoformat(),)),
+            ]
             for start, ugcs in rows.items()
         ]
     return found
@@ -270,16 +308,18 @@ def starts_json(starts: Starts) -> dict[str, object]:
 
 def starts_from_json(value: Mapping[str, object]) -> Starts:
     """The starts the state store kept. What does not read is left out: the words then say
-    nothing of that alert's start, and no pass fails for it."""
+    nothing of that alert's start, no zone is taken from its forms, and no pass fails for it."""
     found: Starts = {}
     for key, rows in value.items():
         for row in rows if isinstance(rows, list) else ():
             try:
-                at, told, until, ugcs = row
+                at, told, until, ugcs, *more = row
+                since = more[0] if more else None
                 start = Start(
                     None if at is None else datetime.fromisoformat(at),
                     datetime.fromisoformat(told),
                     None if until is None else datetime.fromisoformat(until),
+                    None if since is None else datetime.fromisoformat(since),
                 )
             except (TypeError, ValueError):
                 continue
@@ -309,8 +349,8 @@ class Memory:
     """Entries of the kept state whose heights did not read: each is kept as reaching its
     whole zones (as before heights were read), and the pass says how many."""
     starts: Starts = field(default_factory=dict)
-    """When each remembered event starts or started, by zone, for the words alone
-    (:func:`take_starts`); no event of the memory is ever changed by it."""
+    """When each remembered event starts or started, by zone (:func:`take_starts`), for the words
+    and for :func:`moved_off`; no event of the memory is ever changed by it."""
 
     def withdraw(self, taken: Iterable[Withdrawal]) -> None:
         """Drop the zones a cancel or upgrade took back from every remembered entry of its
@@ -346,7 +386,8 @@ class Memory:
     ) -> list[LiveEvent]:
         """Record ``events`` as seen at ``now`` (after dropping what ``taken`` withdrew) and
         return every event to count: those in the feed, and those remembered (ended when last
-        seen, if before their stated end)."""
+        seen, if before their stated end), without the zones whose start was moved off theirs
+        before it came (:func:`moved_off`). The memory itself keeps such an event whole."""
         self.withdraw(taken)
         take_starts(self.starts, events, taken)
         current = {(event.key, event.ugcs): event for event in events}
@@ -365,7 +406,9 @@ class Memory:
                 continue
             kept = item.event.event
             end = item.last_seen if kept.end is None else min(kept.end, item.last_seen)
-            found.append(replace(item.event, event=replace(kept, end=end)))
+            left = item.event.ugcs - moved_off(item.event, self.starts)
+            if left:
+                found.append(replace(item.event, ugcs=left, event=replace(kept, end=end)))
         return found
 
     def _end_starts(self, events: Iterable[LiveEvent]) -> None:
