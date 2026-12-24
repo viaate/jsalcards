@@ -299,6 +299,8 @@ const TOWN_WORDS = 3;
 const TOWN_CHOICES = 3;
 /** Words that join a name to the town after it. */
 const TOWN_JOINERS = new Set(['in', 'near', 'at']);
+/** Words a name may be typed with that its record leaves out. */
+const SCHOOL_WORDS = new Set(['school', 'schools']);
 const TOWN_ORDER: readonly GroupName[] = ['schools', 'cities', 'zips'];
 const ZIP_ORDER: readonly GroupName[] = ['schools', 'zips', 'cities'];
 const CITY_GROUP = GROUP_NAMES.indexOf('cities');
@@ -350,8 +352,8 @@ export class SearchEngine {
    * among the places the query found. A school in a suburb is found by the city
    * people name it by, and a town typed in full ("old mystic") stays that town.
    *
-   * One that still finds no school is read again with a word less (looser), and
-   * the schools that finds are added to the places the query found as typed.
+   * One that still finds no school is read again with a word or two less
+   * (looser), and the schools that finds are added to the places the query found as typed.
    */
   search(raw: string, limit = DEFAULT_LIMIT, near?: NearView): SearchResults {
     let first: SearchResults | null = null;
@@ -372,15 +374,22 @@ export class SearchEngine {
    * The query without the last word that joins a name to its town: the
    * town may be one the index has no place for ("midwood high school in
    * brooklyn"), or not among the largest of its name, though the school has it.
+   * Then without the last "school" after a name as well: the directory writes
+   * many without it ("LOWELL HIGH").
    */
   private looser(raw: string): string[] {
-    const spans: number[][] = [];
-    const tokens = tokenize(raw, spans);
-    const at = tokens.findLastIndex(
-      (token, i) => i > 0 && i < tokens.length - 1 && TOWN_JOINERS.has(token),
-    );
-    const span = spans[at];
-    return span === undefined ? [] : [raw.slice(0, span[0]) + raw.slice(span.at(-1))];
+    const out: string[] = [];
+    for (const drop of [TOWN_JOINERS, SCHOOL_WORDS]) {
+      const text = out.at(-1) ?? raw;
+      const spans: number[][] = [];
+      const tokens = tokenize(text, spans);
+      // A joining word stands between a name and a town; "school" may end the query.
+      const end = drop === TOWN_JOINERS ? tokens.length - 1 : tokens.length;
+      const at = tokens.findLastIndex((token, i) => i > 0 && i < end && drop.has(token));
+      const span = spans[at];
+      if (span) out.push(text.slice(0, span[0]) + text.slice(span.at(-1)));
+    }
+    return out;
   }
 
   /** One text's results, read as a name and the town it ends with when it finds nothing else. */

@@ -579,6 +579,82 @@ describe('a joining word before the town', () => {
   });
 });
 
+describe('the word school after a name written without it', () => {
+  // SYNTHETIC: schools and a district the directory writes without the word.
+  const place = { state: 'CA', weight: 0 } as const;
+  const records: SearchRecord[] = [
+    {
+      kind: 'school',
+      id: 'SYNW1',
+      name: 'Wrenwood High',
+      sub: 'Baytown, CA',
+      lat: 37.7,
+      lon: -122,
+      ...place,
+    },
+    {
+      kind: 'school',
+      id: 'SYNW2',
+      name: 'Copperfield El',
+      shown: 'Copperfield Elementary',
+      sub: 'Corona del Sol, CA',
+      lat: 33,
+      lon: -117,
+      ...place,
+    },
+    {
+      kind: 'school',
+      id: 'SYNW3',
+      name: 'Merrivale School',
+      sub: 'Baytown, CA',
+      lat: 37.7,
+      lon: -122.1,
+      ...place,
+    },
+    {
+      kind: 'district',
+      id: 'SYNW4',
+      name: 'Merrivale Unified',
+      sub: 'Baytown, CA',
+      lat: 37.7,
+      lon: -122.1,
+      ...place,
+    },
+    {
+      kind: 'city',
+      id: 'SYNB1',
+      name: 'Baytown',
+      sub: 'California',
+      lat: 37.75,
+      lon: -122.05,
+      ...place,
+    },
+  ];
+  const engine = new SearchEngine(loadIndex(encodeIndex(records).bytes));
+  const ids = (q: string): string[] => engine.search(q).schools.map((h) => h.id);
+
+  it.each([
+    ['wrenwood high school baytown', 'SYNW1'],
+    ['Wrenwood High School, Baytown, CA', 'SYNW1'],
+    ['wrenwood high school in baytown', 'SYNW1'],
+    ['wrenwood high school', 'SYNW1'],
+    ['copperfield elementary school corona del sol', 'SYNW2'],
+    ['merrivale unified schools', 'SYNW4'],
+  ])('%j finds it', (q, id) => {
+    const r = engine.search(q);
+    expect(r.query).toBe(q);
+    expect(r.schools.map((h) => h.id)).toEqual([id]);
+  });
+
+  it('is still a word of the name where a school has it', () => {
+    expect(ids('merrivale school')).toEqual(['SYNW3']);
+    expect(ids('merrivale school baytown')).toEqual(['SYNW3']);
+    expect(ids('nowhere school baytown')).toEqual([]);
+    // Alone or first, it is no word after a name.
+    expect(ids('school wrenwood')).toEqual([]);
+  });
+});
+
 describe('a name, the town after it and its state, or a ZIP code', () => {
   // SYNTHETIC: one parish school in a Kansas suburb, the two Kansas Citys (the
   // Missouri one heavier), a far namesake, and the suburb's ZIP code; two
