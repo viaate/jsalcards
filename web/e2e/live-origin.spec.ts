@@ -71,7 +71,9 @@ test.beforeEach(() => {
   );
 });
 
-test.describe.configure({ timeout: 240_000, mode: 'default' });
+// The build and its live host are made once in each worker that runs these tests, the host set back
+// before each: a worker runs one test at a time, so the tests are dealt out to every worker.
+test.describe.configure({ timeout: 240_000, mode: 'parallel' });
 
 const DESKTOP: BrowserContextOptions = { viewport: { width: 1440, height: 900 } };
 const PHONE: BrowserContextOptions = devices['Pixel 7'];
