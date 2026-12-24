@@ -3,8 +3,9 @@ and ``flights/latest.json`` (:mod:`snowlight.schemas.flights`).
 
 A pass reads the two newest 00Z forecast bulletins it can, the FAA status, the NWS alerts and
 the weather reports, each on its own: one that fails is published as not read (its time
-``None``), never as "nothing in effect" (D7). A block whose end has passed, or that no run
-covers, has no value.
+``None``), never as "nothing in effect" (D7). When the observed reports are the one that fails,
+the last file's chances of the same day, run and model stand (:attr:`Pass.earlier`). A block
+whose end has passed, or that no run covers, has no value.
 
 Only rows of the kind the held-out test scored are ever used: 00Z runs, blocks the run covers
 whole, of lead class 1 to 3 (:func:`snowlight.flights.features.block_features`, the same rule as
@@ -91,6 +92,21 @@ def next_slot(latest_bytes: bytes | None, now: datetime) -> str:
     return slot_of(now)
 
 
+def last_file(
+    latest_bytes: bytes | None, read_host: Callable[[str], bytes | None]
+) -> FlightsLive | None:
+    """The live file the host's ``latest.json`` names (``read_host``: a path under ``flights/``
+    to its bytes); ``None`` when there is none, or the slot holds another pass's file."""
+    if latest_bytes is None:
+        return None
+    named = FlightsLatest.from_json_bytes(latest_bytes)
+    data = read_host(f"flights/live/{named.slot}.json")
+    if data is None:
+        return None
+    document = FlightsLive.from_json_bytes(data)
+    return document if document.stamp == named.stamp else None
+
+
 def rows_of(runs: Sequence[StationRun]) -> pl.DataFrame:
     """NBS rows (as the history keeps them) of parsed station runs."""
     from snowlight.flights.nbs import ELEMENTS  # noqa: PLC0415
@@ -125,8 +141,9 @@ class Inputs:
     weather_at: datetime | None = None
     observed: pl.DataFrame | None = None
     """The hourly report flags of the hours before the runs read (the observed-before inputs,
-    :func:`snowlight.flights.obs.before_runs`); ``None`` when not read, and then every chance
-    is the usual rate, marked so: a chance never misses a storm that already came."""
+    :func:`snowlight.flights.obs.before_runs`); ``None`` when not read, and then a chance is
+    one the last file gave with them (:attr:`Pass.earlier`) or the usual rate, marked so: a
+    chance never misses a storm that already came."""
 
 
 def _block_span(day: date, block: Block, zone: ZoneInfo) -> tuple[datetime, datetime]:
@@ -211,6 +228,15 @@ class Pass:
     read: Inputs
     slot: str | None = None
     """The slot this pass writes (:func:`next_slot`); by the clock when not given."""
+    earlier: FlightsLive | None = None
+    """The last pass's file (:func:`last_file`), used only when this pass could not read the
+    observed reports. Those a run needs are of finished hours before it, so a day's chances the
+    last file made with them still stand while the day's run and the model are the same."""
+    kept: dict[tuple[str, date], tuple[FlightsAirportLive, int]] = field(
+        default_factory=dict, init=False
+    )
+    """The airport days whose chances come from :attr:`earlier`: its entry and the day's place
+    in it (:meth:`_kept_days`)."""
     fresh: frozenset[str] = field(default=frozenset(), init=False)
     """The report stations whose observed reports reach the newest run
     (:func:`snowlight.flights.inputs.fresh_stations`): any other airport shows the usual rate."""
@@ -263,6 +289,9 @@ class Pass:
                 day_run[(row["apt"], row["day"])] = row["run"]
             for row in day_features(chosen).iter_rows(named=True):
                 by_day[(row["apt"], row["day"])] = row
+        self.kept = self._kept_days(day_run)
+        if self.kept and self.earlier is not None:
+            newest_hour = self.earlier.observed_at
         faa = self.read.faa
         alerts = self.read.alerts
         programs: dict[str, list[inputs.Program]] | None = None
@@ -324,6 +353,26 @@ class Pass:
             )
             return self.usual_only()
         return document
+
+    def _kept_days(
+        self, day_run: Mapping[tuple[str, date], datetime]
+    ) -> dict[tuple[str, date], tuple[FlightsAirportLive, int]]:
+        """The airport days of :attr:`earlier` whose chances still stand in a pass that could
+        not read the observed reports: found by their own date, never by their place in the
+        file, and only where the file is of this model, its reports were read, and the day's
+        run is the one this pass takes (``day_run``)."""
+        old = self.earlier
+        if old is None or self.read.observed is not None or old.observed_at is None:
+            return {}
+        if self.fit is None or old.fit != self.fit:
+            return {}
+        kept: dict[tuple[str, date], tuple[FlightsAirportLive, int]] = {}
+        for entry in old.airports:
+            for place, run in enumerate(entry.runs):
+                key = (entry.code, entry.today + timedelta(days=place))
+                if run is not None and day_run.get(key) == run:
+                    kept[key] = (entry, place)
+        return kept
 
     def _not_after(self, moment: datetime) -> datetime:
         """A source's time as published: never after the pass (a source clock a few minutes
@@ -523,6 +572,7 @@ class Pass:
         for offset in range(DAYS):
             day = today + timedelta(days=offset)
             runs.append(day_run.get((airport.code, day)))
+            old = self.kept.get((airport.code, day))
             month = day.month
             masks = dict.fromkeys(BLOCK_TARGETS, 0)
             for target in BLOCK_TARGETS:
@@ -536,7 +586,9 @@ class Pass:
                         continue
                     table, kind = target.split("_")
                     base = self.artifact.usual(table, kind, airport.code, int(block), month)
-                    value, is_usual = self._chance(airport, target, row, base)
+                    value, is_usual = _kept_block(old, target, block) or self._chance(
+                        airport, target, row, base
+                    )
                     values[target][-1].append(value)
                     if is_usual:
                         masks[target] |= 1 << int(block)
@@ -547,11 +599,14 @@ class Pass:
                 rough.append(None)
             else:
                 base = self.artifact.usual_rough(airport.code, month)
-                value, is_usual = self._chance(airport, "rough", whole, base)
+                value, is_usual = _kept_rough(old) or self._chance(airport, "rough", whole, base)
                 rough.append(value)
                 if is_usual:
                     rough_usual |= 1 << offset
-            whys.append(why_of(whole) if whole is not None else ())
+            if whole is None:
+                whys.append(())
+            else:  # the kept day's reasons know the snow and ice before its run
+                whys.append(why_of(whole) if old is None else old[0].why[old[1]])
         report = self.read.weather.get(airport.code) if self.read.weather else None
         return FlightsAirportLive(
             code=airport.code,
@@ -585,6 +640,29 @@ def _unread(entry: FlightsAirportLive, name: str) -> FlightsAirportLive:
     """``entry`` with the part the source time ``name`` stands for marked not read."""
     part = _UNREAD.get(name)
     return entry.model_copy(update={part: None}) if part is not None else entry
+
+
+def _kept_block(
+    old: tuple[FlightsAirportLive, int] | None, target: str, block: Block
+) -> tuple[int, bool] | None:
+    """A kept day's value of a block and whether it is the usual rate, as the last file gave
+    them; ``None`` when nothing was kept or that file had no value there."""
+    if old is None:
+        return None
+    entry, day = old
+    which = BLOCK_TARGETS.index(target)
+    rows = (entry.dep_canc, entry.dep_late, entry.arr_canc, entry.arr_late)[which]
+    value = rows[day][int(block)]
+    return None if value is None else (value, bool(entry.usual[which][day] >> int(block) & 1))
+
+
+def _kept_rough(old: tuple[FlightsAirportLive, int] | None) -> tuple[int, bool] | None:
+    """A kept day's rough-day value, as :func:`_kept_block`."""
+    if old is None:
+        return None
+    entry, day = old
+    value = entry.rough[day]
+    return None if value is None else (value, bool(entry.rough_usual >> day & 1))
 
 
 def program_now(program: inputs.Program) -> FlightsProgramNow:

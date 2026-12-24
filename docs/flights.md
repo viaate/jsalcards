@@ -205,7 +205,7 @@ airport never score its after-storm gate. Where either does not hold, every airp
 usual rate on such days
 (the model file names the targets and leads that passed, `after_storm`). When the live pass
 cannot read the reports before its runs, it cannot know whether a storm came, so every value is
-the usual rate.
+the usual rate, except where the last file read them for the same run ("The live pass").
 
 Where an airport's own gate fails, the rough-weather fallback (below) may still show the model's
 chance on a block whose own forecast is strong wind, snow, ice or thunder. Everywhere else the
@@ -421,7 +421,12 @@ one `latest.json` names; any other stamp is an older pass (a cached copy) and is
 Every part carries its time: `run` (and each day's `runs`), `programs_at`, `alerts_at`,
 `weather_at`, `observed_at` (the newest hour of the observed reports), or `None` when it could
 not be read. An airport whose own observed reports end more than 3 hours before the newest run
-shows the usual rate. A value outside the file's range (a visibility over 100 miles, a gust over
+shows the usual rate. The hours a run needs were over when it was issued, so when the observed
+reports cannot be read the pass reads back the file `latest.json` names and keeps its values,
+usual marks and reasons (`live.Pass.earlier`) for each airport day with the same date, the same
+run and the same model file (`fit`); `observed_at` is then that file's. A day of a newer run, or
+any day after a refit, shows the usual rate until the reports can be read again, and the pass
+log counts the days kept. A value outside the file's range (a visibility over 100 miles, a gust over
 200 knots, a delay over a day, `nan` or `inf`) is read as no value. Every source time is read
 against the pass's clock, from 7 days before it to 10 minutes after it (`inputs.on_clock`): a
 weather report off the clock is left out (it never hides the real newest one), an FAA status or
