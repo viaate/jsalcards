@@ -42,7 +42,7 @@ export interface Placed extends Span {
 /** ElevenLabs is paid by the letter, and a reel is 14 to 19 seconds long. */
 export const LETTERS = [200, 330] as const;
 /** What Jessica says in a second: 14.1 to 14.6 in four takes of 273 to 287 letters. */
-export const LETTERS_A_SECOND = 14.2;
+const LETTERS_A_SECOND = 14.2;
 const SECONDS = [13.5, 19.5] as const;
 
 /** "Barely anything" is at most this share of all the lights. */

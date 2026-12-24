@@ -279,12 +279,11 @@ letter is paid for:
 
 - the address, or any call to look something up;
 - a last sentence of one or two words, or a mark before the last word: she would wait there;
-- a text that would take less than 12 or more than 22 seconds, at the 14.2 letters a second she
-  says.
+- a text that would take her less than 12 or more than 22 seconds.
 
 Once she has said it, a pause over 0.8 s stops the video and one over 0.5 s is told: change the text
-there. `--silent` puts the same words on her pace, measured in three takes of hers, so the picture can
-be judged before any letter is paid for.
+there. `--silent` puts the same words on her pace (right within 2% for the four takes it was
+measured in), so the picture can be judged before any letter is paid for.
 
 **The label.** The post's words say nothing of the voice. Instagram's own AI label is set by the tool
 that posts: `"syntheticVoice": true` in its plan ([reels.md](reels.md)).

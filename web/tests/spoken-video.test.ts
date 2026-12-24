@@ -84,9 +84,12 @@ describe('what may be said', () => {
   });
 
   it('knows a text too short or too long before a letter is paid for', () => {
-    expect(wrongSize('a'.repeat(150))).toHaveLength(1);
-    expect(wrongSize('a'.repeat(240))).toEqual([]);
-    expect(wrongSize('a'.repeat(330))).toHaveLength(1);
+    const text = (letters: number): string => 'A cow walked in. '.repeat(letters / 17).trim();
+    expect(wrongSize(text(140))).toHaveLength(1);
+    expect(wrongSize(text(240))).toEqual([]);
+    expect(wrongSize(text(340))).toHaveLength(1);
+    // "3,600" is a long word to say.
+    expect(wrongSize(`${text(280)} ${'3,600 '.repeat(5).trim()}.`)).toHaveLength(1);
   });
 });
 

@@ -2,7 +2,6 @@
  * The voice of a spoken video: what may be said at all, the take it is made from, and a stand-in
  * for a look at the picture that costs no letters.
  */
-import { LETTERS_A_SECOND } from './script-check.ts';
 import { endingOf } from './script-read.ts';
 import { pausesOf } from './voice-plan.ts';
 import type { Heard } from './voice-sound.ts';
@@ -36,9 +35,6 @@ function wrongLength(seconds: number): string[] {
     : [`${seconds.toFixed(1)} s is not ${String(least)} to ${String(most)}: change the words`];
 }
 
-/** Why `text` is not worth its letters: known before any is paid for. */
-export const wrongSize = (text: string): string[] => wrongLength(text.length / LETTERS_A_SECOND);
-
 /** A voice ready for its video. */
 export interface Take {
   /** The file of the sound, or null for a rehearsal without one. */
@@ -61,7 +57,7 @@ function takeOf(letters: Letters, heard: Heard, sound: string | null): Take {
 export const said = ({ sound, letters }: Spoken): Take =>
   takeOf(letters, heardIn(loudness(readSound(sound))), sound);
 
-/** How long a letter, a figure and what comes after a word take her: measured in three takes. */
+/** How long a letter, a figure and what comes after a word take her: right within 2% for four takes. */
 const LETTER = 0.065;
 const FIGURE = 0.2;
 const BETWEEN = 0.1;
@@ -81,3 +77,6 @@ export function rehearsal(text: string): Take {
   });
   return takeOf({ characters, starts, ends }, { from: 0, to: now, silences: [] }, null);
 }
+
+/** Why `text` is not worth its letters: known before any is paid for. */
+export const wrongSize = (text: string): string[] => wrongLength(rehearsal(text).cut.seconds);
