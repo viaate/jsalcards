@@ -837,4 +837,34 @@
     background: color-mix(in srgb, var(--text-1) 4%, transparent);
     outline: none;
   }
+
+  /*
+    A contrast theme (Windows) takes every fill away: the switch is an outlined track with a knob,
+    filled when on, and the value chosen is filled, all in the theme's own colors.
+  */
+  @media (forced-colors: active) {
+    .switch {
+      border: 1px solid ButtonText;
+    }
+
+    .switch::after {
+      top: 1px;
+      left: 1px;
+      background: ButtonText;
+    }
+
+    .switch:checked {
+      background: Highlight;
+    }
+
+    .switch:checked::after {
+      background: HighlightText;
+    }
+
+    .segment.on {
+      color: HighlightText;
+      background: Highlight;
+      forced-color-adjust: none;
+    }
+  }
 </style>

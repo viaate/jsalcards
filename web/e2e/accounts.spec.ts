@@ -1617,6 +1617,81 @@ test.describe('a build with a directory', () => {
     await page.context().close();
   });
 
+  for (const colorScheme of ['dark', 'light'] as const) {
+    test(`a ${colorScheme} contrast theme still shows the marks, the switches and what is chosen`, async ({
+      browser,
+    }) => {
+      const page = await schoolBehind(browser, { forcedColors: 'active', colorScheme }, (context) =>
+        context.addInitScript(() => {
+          Object.defineProperty(Notification, 'permission', {
+            configurable: true,
+            get: () => 'default',
+          });
+        }),
+      );
+      /** Whether `selector`'s fill, or its `pseudo`'s, stands out from the theme's page color. */
+      const drawn = (selector: string, pseudo?: string): Promise<boolean> =>
+        page
+          .locator(selector)
+          .first()
+          .evaluate((node, part) => {
+            const probe = document.createElement('i');
+            probe.style.backgroundColor = 'Canvas';
+            document.body.append(probe);
+            const canvas = getComputedStyle(probe).backgroundColor;
+            probe.remove();
+            const own = getComputedStyle(node, part);
+            const opaque = !/^rgba\(.*, 0\)$/u.test(own.backgroundColor);
+            return (opaque && own.backgroundColor !== canvas) || own.backgroundImage !== 'none';
+          }, pseudo);
+      // The key's marks, each drawn as its light is; Delayed is a ring.
+      for (const status of ['closed', 'remote', 'early-dismissal']) {
+        expect(await drawn(`.legend .glyph.is-${status}`), status).toBe(true);
+      }
+      expect(
+        await page
+          .locator('.legend .glyph.is-delayed')
+          .evaluate((node) => getComputedStyle(node).boxShadow),
+      ).not.toBe('none');
+      // The menu button's lines, and the mode shown.
+      expect(await drawn('.menu-lines', '::before')).toBe(true);
+      expect(await drawn('.mode[aria-checked="true"]')).toBe(true);
+      expect(await drawn('.mode[aria-checked="false"]')).toBe(false);
+      // The menu's pick.
+      await page.getByRole('button', { name: copy.menu.label, exact: true }).click();
+      const outline = (picked: boolean): Promise<string> =>
+        page
+          .locator(
+            picked
+              ? 'aside.menu label.item:has(input[type="radio"]:checked)'
+              : 'aside.menu label.item:has(input[type="radio"]:not(:checked))',
+          )
+          .first()
+          .evaluate((node) => getComputedStyle(node).outlineStyle);
+      expect(await outline(true)).toBe('solid');
+      expect(await outline(false)).toBe('none');
+      // The ticks beside Public and Private, in the theme's ink.
+      expect(
+        await page
+          .locator('aside.menu .tick')
+          .first()
+          .evaluate(
+            (node) => getComputedStyle(node).stroke === getComputedStyle(document.body).color,
+          ),
+      ).toBe(true);
+      await page.keyboard.press('Escape');
+      // A switch's track, by its border, and its knob; on, its track is filled.
+      await page.getByRole('button', { name: 'Account menu for Jo' }).click();
+      await page.getByRole('menuitem', { name: 'Settings' }).click();
+      const toggle = page.getByRole('switch', { name: 'Notifications on this device' });
+      await expect(toggle).toBeVisible();
+      expect(await toggle.evaluate((node) => getComputedStyle(node).borderTopStyle)).toBe('solid');
+      expect(await drawn('.sheet .switch', '::after')).toBe(true);
+      expect(await drawn('.sheet .switch')).toBe(false);
+      await page.context().close();
+    });
+  }
+
   /** Logs the admin in on the site at `at` (its clock runs on from there) and opens Statuses. */
   async function openStatuses(page: Page, api: StubApi, at: string): Promise<void> {
     test.skip(test.info().project.name !== 'desktop', 'one screen is enough for the admin form');

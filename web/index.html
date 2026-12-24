@@ -1121,6 +1121,21 @@
           0 0 6px color-mix(in srgb, var(--status-early-dismissal) 45%, transparent);
       }
 
+      /*
+        A contrast theme (Windows) takes every fill and shadow away: the marks keep their own, as
+        the map's lights do, and the menu button's lines take the theme's ink.
+      */
+      @media (forced-colors: active) {
+        .glyph {
+          forced-color-adjust: none;
+        }
+
+        .menu-lines::before,
+        .menu-lines::after {
+          background: ButtonText;
+        }
+      }
+
       /* Heard by screen readers, never seen. */
       .sr-only {
         position: absolute;

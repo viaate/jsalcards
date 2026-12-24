@@ -910,4 +910,18 @@
       transition: none;
     }
   }
+
+  /* A contrast theme (Windows) takes the pill's fill away: the one in use is outlined. */
+  @media (forced-colors: active) {
+    .item.is-on {
+      outline: 2px solid Highlight;
+      outline-offset: -2px;
+    }
+
+    .item .icon,
+    .item:hover .icon,
+    .check .tick {
+      stroke: CanvasText;
+    }
+  }
 </style>

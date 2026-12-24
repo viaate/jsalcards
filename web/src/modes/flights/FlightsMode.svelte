@@ -1433,4 +1433,11 @@
       );
     }
   }
+
+  /* A contrast theme (Windows) takes every fill away: the key's marks keep theirs, as the map does. */
+  @media (forced-colors: active) {
+    .fl-key {
+      forced-color-adjust: none;
+    }
+  }
 </style>
