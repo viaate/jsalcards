@@ -427,6 +427,18 @@
         outline-offset: 2px;
       }
 
+      /*
+        A phone's page zoomed in (150% lays it out about 260px wide): the name
+        and the mode switch do not both fit on the name's line, so the name is
+        not drawn, still there for a screen reader, and shows while the
+        keyboard is on it.
+      */
+      @media (max-width: 299px) {
+        .bar:has(.mode-switch) .wordmark:not(:has(.home:focus-visible)) {
+          clip-path: inset(50%);
+        }
+      }
+
       .search {
         grid-column: 2;
         position: relative;

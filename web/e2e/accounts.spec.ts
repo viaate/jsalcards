@@ -1066,7 +1066,9 @@ test.describe('accounts', () => {
   }) => {
     test.skip(test.info().project.name !== 'phone', 'a phone’s width');
     test.setTimeout(120_000);
-    for (const width of [320, 360, 373, 375, 390, 402, 412, 414, 430, 439, 440]) {
+    for (const width of [
+      196, 262, 280, 299, 300, 320, 360, 373, 375, 390, 402, 412, 414, 430, 439, 440,
+    ]) {
       const context = await browser.newContext({
         viewport: { width, height: 800 },
         hasTouch: true,
@@ -1089,9 +1091,19 @@ test.describe('accounts', () => {
         );
         expect(wordmark && switcher && account, `${String(width)} px`).toBeTruthy();
         if (wordmark && switcher && account) {
-          expect(wordmark.right + 8, `${String(width)} px ${address}`).toBeLessThanOrEqual(
-            switcher.left,
-          );
+          // Under 300 px (a phone's page zoomed to 150%) the name steps aside, still there for a
+          // screen reader and drawn while the keyboard is on it; from 300 it shows, in the clear.
+          const name = page.locator('h1.wordmark');
+          await expect(name).toHaveCSS('clip-path', width < 300 ? 'inset(50%)' : 'none');
+          await expect(page.getByRole('heading', { name: /^Snowlight/ })).toHaveCount(1);
+          if (width < 300) {
+            await page.keyboard.press('Tab');
+            await name.locator('.home').focus();
+            await expect(name).toHaveCSS('clip-path', 'none');
+          } else
+            expect(wordmark.right + 8, `${String(width)} px ${address}`).toBeLessThanOrEqual(
+              switcher.left,
+            );
           expect(switcher.right).toBeLessThanOrEqual(account.left);
         }
         // Up to 439 px the other mode keeps its glyph alone, its word for a screen reader; at 440
