@@ -145,9 +145,9 @@ export function tableOf(
     Math.max(...rows.map((row) => row[column]?.length ?? 0)),
   );
   for (const [n = '', name = '', c = '', l = '', grew = ''] of rows) {
-    const [w0 = 0, w1 = 0, w2 = 0, w3 = 0] = wide;
+    const [first = 0, second = 0, third = 0, fourth = 0] = wide;
     lines.push(
-      `${n.padStart(w0)}  ${name.padEnd(w1)}  ${c.padStart(w2)}  ${l.padStart(w3)}  ${grew}`,
+      `${n.padStart(first)}  ${name.padEnd(second)}  ${c.padStart(third)}  ${l.padStart(fourth)}  ${grew}`,
     );
   }
   const slugs = (picks: readonly Pick[]): string => picks.map(({ place }) => place.slug).join(', ');
