@@ -27,7 +27,7 @@
   import { grantedPlace, opensNearby } from './app/nearby';
   import { STATUS_KEYS, copy, shellFormat } from './copy';
   import type { Basemap, MapView, Place } from './map/basemap';
-  import { askAgain, loadBasemap } from './map/basemap/load';
+  import { askAgain, loadBasemap, tellLost } from './map/basemap/load';
   import type { Glow } from './map/glow-mount';
   import { markStep, yieldToMain } from './map/basemap/steps';
   import { afterFirstPaint } from './shell/paint';
@@ -860,7 +860,7 @@
     services = afterFirstPaint()
       .then(() =>
         Promise.all([
-          lateFiles(BOOT_FILES, () => dispatchEvent(new Event('vite:preloadError'))).then(() =>
+          lateFiles(BOOT_FILES, tellLost).then(() =>
             import('./app/boot').catch(self.snowlightLost),
           ),
           links.tried,

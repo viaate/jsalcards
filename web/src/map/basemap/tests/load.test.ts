@@ -76,4 +76,17 @@ describe('asking again for a part of the map that did not come', () => {
     await given;
     expect(at).toEqual([0, 1_000, 3_000]);
   });
+
+  it('tells the page’s head at the first failure, so another mode’s mark comes off then', async () => {
+    const told = vi.fn();
+    window.addEventListener('vite:preloadError', told);
+    const { ask } = part(1);
+    const coming = askAgain(ask);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(told).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1_000);
+    await coming;
+    expect(told).toHaveBeenCalledTimes(1);
+    window.removeEventListener('vite:preloadError', told);
+  });
 });

@@ -7264,8 +7264,8 @@ test.describe('with data staged', () => {
     });
   }
 
-  // The bundled files are fetched, so every browser asks for one again, and the page never loads
-  // again for it.
+  // The bundled files are fetched, so every browser asks for one again: failed once, it comes in the
+  // same page. Failed every time, the page loads again for it once, as for the map's code (below).
   for (const [what, matching] of [
     ['the bundled lines', /\/geo\/us-lines\.[\w-]+\.json(?:\?|$)/u],
     ['the bundled names', /\/geo\/us-names\.[\w-]+\.json(?:\?|$)/u],
@@ -7287,6 +7287,54 @@ test.describe('with data staged', () => {
         await context.close();
       });
     }
+  }
+
+  // Flights hides Schools' controls from the first paint, and needs the map. Vite tells the page of
+  // a failed import, and nothing but the map's loader of a failed file (load.ts tellLost).
+  for (const [what, matching] of [
+    ['the bundled lines', /\/geo\/us-lines\.[\w-]+\.json(?:\?|$)/u],
+    ['the bundled names', /\/geo\/us-names\.[\w-]+\.json(?:\?|$)/u],
+  ] as const) {
+    test(`with ${what} refused every time, a link to Flights shows Schools whole before the map is given up, and the page loads again once`, async ({
+      browser,
+    }) => {
+      test.setTimeout(360_000);
+      const context = await browser.newContext({ serviceWorkers: 'block' });
+      const page = await context.newPage();
+      const { problems } = watch(page);
+      const documents = documentsOf(page);
+      // What the page did, in its own order: how long each step took is not the claim.
+      const steps: string[] = [];
+      page.on('console', (message) => {
+        if (message.text() === 'Schools whole') steps.push('Schools whole');
+        else if (message.text().includes('map unavailable')) steps.push('map given up');
+      });
+      await page.addInitScript(() => {
+        new MutationObserver(() => {
+          if (!document.documentElement.hasAttribute('data-mode')) console.warn('Schools whole');
+        }).observe(document, { subtree: true, attributeFilter: ['data-mode'] });
+      });
+      await page.route(matching, (route) => route.abort('failed'));
+      await fixDate(page, SYNTHETIC_NOW);
+      await page.goto(`${site}?mode=flights`);
+      await expect.poll(() => steps[0], { timeout: FIRST_FLIGHT_MS }).toBe('Schools whole');
+      await expect(page.locator('input.search-input')).toBeVisible();
+      await expect(page.locator('.menu-button')).toBeVisible();
+      // Given up there, the page loads again at the address of what it shows; given up again, it
+      // stays.
+      await expect
+        .poll(() => steps, { timeout: 2 * MAP_GIVEN_UP_MS })
+        .toEqual(['Schools whole', 'map given up', 'map given up']);
+      await page.waitForTimeout(3_000);
+      expect(documents.map((url) => new URL(url).searchParams.get('mode'))).toEqual([
+        'flights',
+        null,
+      ]);
+      expect(await lastLost(page)).toBe(String(SYNTHETIC_NOW.getTime()));
+      await expect(page.locator('input.search-input')).toBeVisible();
+      expect(problems.filter((problem) => problem.startsWith('pageerror'))).toEqual([]);
+      await context.close();
+    });
   }
 
   test('the map’s code lost for as long as the page is open: the page loads again, once, and the map comes', async ({

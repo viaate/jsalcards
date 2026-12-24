@@ -51,16 +51,30 @@ export function publicUrl(path: string): string {
 }
 
 /**
- * What `ask` brings, asked again up to `left` times while it fails: after `wait` ms, then twice
- * that, and so on. A browser that keeps a module whose request failed failed for as long as the
- * page is open fails each later try at once, asking for nothing (src/app/map-lost.ts).
+ * Tells the page's head that a part of the site did not come, as Vite does for a failed import
+ * and nothing does for a fetched file (index.html): another mode's mark comes off, so Schools
+ * shows whole meanwhile.
  */
-export function askAgain<T>(ask: () => Promise<T>, left = 5, wait = 1_000): Promise<T> {
-  return ask().catch(async (error: unknown) => {
-    if (!left) throw error;
-    await new Promise((resolve) => setTimeout(resolve, wait));
-    return askAgain(ask, left - 1, wait * 2);
-  });
+export function tellLost(): void {
+  dispatchEvent(new Event('vite:preloadError'));
+}
+
+/**
+ * What `ask` brings, asked again up to `left` times while it fails: after a second, then two, and
+ * so on, the head told each time (tellLost). A browser that keeps a module whose request failed
+ * failed for as long as the page is open fails each later try at once, asking for nothing
+ * (src/app/map-lost.ts).
+ */
+export async function askAgain<T>(ask: () => Promise<T>, left = 5): Promise<T> {
+  for (let wait = 1_000; left > 0; left -= 1, wait *= 2) {
+    try {
+      return await ask();
+    } catch {
+      tellLost();
+      await new Promise((resolve) => setTimeout(resolve, wait));
+    }
+  }
+  return ask();
 }
 
 /** Fetches and parses the bundled lines' city and state names. */
@@ -94,9 +108,8 @@ export function preloadModule(url: string): void {
 }
 
 function isUsLines(data: unknown): data is UsLinesData {
-  if (typeof data !== 'object' || data === null) return false;
-  const { type, features } = data as { type?: unknown; features?: unknown };
-  return type === 'FeatureCollection' && Array.isArray(features);
+  const lines = data as Partial<Record<'type' | 'features', unknown>> | null;
+  return lines?.type === 'FeatureCollection' && Array.isArray(lines.features);
 }
 
 /**

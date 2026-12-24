@@ -51,4 +51,31 @@ describe('a map that did not come however often it was asked for', () => {
     await expect(mapLost(LOST)).rejects.toBe(LOST);
     expect(snowlightLost).toHaveBeenCalledTimes(1);
   });
+
+  it('never loads it again under a panel opened while its address was answering', async () => {
+    let answer: (page: Response) => void = () => undefined;
+    fetched.mockReturnValueOnce(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    );
+    const lost = expect(mapLost(LOST)).rejects.toBe(LOST);
+    const panel = document.createElement('aside');
+    panel.className = 'detail';
+    document.body.append(panel);
+    answer(new Response('page'));
+    await lost;
+    expect(snowlightLost).not.toHaveBeenCalled();
+  });
+
+  it('never loads it again under an open dialog, though its window is behind another', async () => {
+    // No element is in focus then, whatever was typed in it (ui/account/AccountSheet.svelte).
+    const sheet = document.createElement('div');
+    sheet.setAttribute('aria-modal', 'true');
+    sheet.append(document.createElement('input'));
+    document.body.append(sheet);
+    expect(document.querySelector(':focus')).toBeNull();
+    await expect(mapLost(LOST)).rejects.toBe(LOST);
+    expect(snowlightLost).not.toHaveBeenCalled();
+  });
 });
