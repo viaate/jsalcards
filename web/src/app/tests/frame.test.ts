@@ -134,6 +134,24 @@ describe('fitClearOfPanel', () => {
     expect(se.x).toBeLessThanOrEqual(screen.width - FIT_PADDING + 1e-6);
   });
 
+  it('on a small phone held sideways, still uses at least half of the strip of map left', () => {
+    for (const [width, height] of [
+      [667, 375],
+      [568, 320],
+    ] as const) {
+      const screen = { width, height, top: 104 };
+      const view = fitClearOfPanel(BOUNDS, screen, 16);
+      const area = openArea(screen);
+      const [nw, se] = corners.map((corner) => at(corner, view, screen));
+      if (nw === undefined || se === undefined) throw new Error('no corners');
+      expect(nw.y).toBeGreaterThanOrEqual(area.top);
+      expect(se.y).toBeLessThanOrEqual(area.bottom);
+      expect(nw.x).toBeGreaterThanOrEqual(area.left);
+      expect(se.x).toBeLessThanOrEqual(area.right);
+      expect(se.y - nw.y).toBeGreaterThanOrEqual((area.bottom - area.top) / 2 - 1e-6);
+    }
+  });
+
   it('comes no closer than its zoom for one place, or places close together', () => {
     const screen = { width: 1440, height: 900, top: 64 };
     const one = fitClearOfPanel([-94.58, 39.034, -94.58, 39.034], screen, 14);
