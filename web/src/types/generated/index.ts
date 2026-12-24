@@ -1673,6 +1673,17 @@ export interface DayAfterBase {
 /** One district's outlook for one day. */
 export type DayForecast = Forecast | NoThreat;
 
+/**
+ * The watch out for a day with no alert class: which one, and when it starts, as its newest
+ * message says (a watch under way gives the time of its last update). It overlaps the day's own
+ * hours, 6 PM the evening before to 9:00 that morning, on the school's own clock.
+ */
+export interface DayWatch {
+  readonly alert: WatchKind;
+  /** When it starts: before 9:00 on the day, in the unit's time zone. */
+  readonly at: UtcInstant;
+}
+
 /** One district's outlook for each day in the file's days. */
 export interface DistrictForecast {
   readonly district: DistrictIndex;
@@ -2237,6 +2248,9 @@ export interface TrialReason {
   readonly delay_before?: Probability | null;
 }
 
+/** A watch: the weather service says a winter storm, or very dangerous cold, may come. */
+export type WatchKind = 'winter_storm_watch' | 'extreme_cold_watch';
+
 /** Weather that already happened, with its time. */
 export type WeatherEvent = SnowStarted | SnowStopped;
 
@@ -2288,6 +2302,14 @@ export interface Why {
    * floored to tenths.
    */
   readonly snow?: Inches | null;
+  /**
+   * On a school day with no alert class, a winter storm watch or an extreme cold watch that is out
+   * now for the day's own hours, for at least half a district's schools (or for the private school
+   * itself): the storm watch before the cold one, and its earliest start that reaches them. Absent
+   * where none is, or where the file has no room for it. It moves no chance. Only with a base that
+   * names no alert or weather, so never with alert_over.
+   */
+  readonly watch?: DayWatch | null;
 }
 
 /** The wind makes it feel like ``feels_like`` at the bus stop: it only adds points. */

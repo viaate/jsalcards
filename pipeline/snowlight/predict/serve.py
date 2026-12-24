@@ -93,17 +93,21 @@ from snowlight.predict.situations import (
     SITUATIONS,
     Event,
     Group,
+    HeadsUp,
     Situation,
     WeatherClass,
     Window,
     counts,
     district_class,
+    heads_up_strength,
+    in_effect,
 )
 from snowlight.predict.terms import NO_TERMS
 from snowlight.predict.terms import Model as TermsModel
 from snowlight.predict.why import (
     ALERT_KIND,
     LATE_ALERT,
+    WATCH_NAME,
     WEATHER_NAME,
     Of,
     Standing,
@@ -121,6 +125,7 @@ from snowlight.schemas.predictions import (
     MAX_ZONES,
     AlertFrom,
     ClassBase,
+    DayWatch,
     DistrictForecast,
     Forecast,
     NoThreat,
@@ -2190,33 +2195,120 @@ def alerts_from(  # noqa: PLR0913, PLR0917 - as alerts_out, and the days, their 
                 )
     if begins is None:
         return NO_ALERTS_FROM
-    found = begins
-
-    def named(schools: npt.NDArray[np.int64], d: int) -> AlertFrom | None:
-        mine = found[schools, d]
-        if not schools.size or (mine == _NEVER).all():
-            return None
-        needed = math.ceil(share * schools.size)
-        for weather in sorted(LATE_ALERT, reverse=True):
-            soonest = np.sort(mine[:, weather:].min(axis=1))
-            by = soonest[needed - 1]
-            if by == _NEVER:
-                continue
-            own = mine[:, weather]
-            at = datetime.fromtimestamp(int(own[own <= by].max()), UTC)
-            return AlertFrom(alert=LATE_ALERT[weather], at=at)
-        return None
+    found, strongest_first = begins, sorted(LATE_ALERT, reverse=True)
 
     def every(units: Iterable[npt.NDArray[np.int64]]) -> dict[tuple[int, int], AlertFrom]:
         return {
-            (unit, d): late
-            for unit, schools in enumerate(units)
-            for d in range(len(days))
-            if (late := named(schools, d)) is not None
+            unit_day: AlertFrom(alert=LATE_ALERT[WeatherClass(kind)], at=at)
+            for unit_day, (kind, at) in _reaching(found, units, strongest_first, share).items()
         }
 
     private = model.private
     return AlertsFrom(
+        districts=every(model.eligible),
+        schools={} if private is None else every(private.positions[:, None]),
+    )
+
+
+def _reaching(
+    begins: npt.NDArray[np.int64],
+    units: Iterable[npt.NDArray[np.int64]],
+    kinds: Sequence[int],
+    share: float,
+) -> dict[tuple[int, int], tuple[int, datetime]]:
+    """What reaches ``share`` of each unit's schools on each day, by ``(unit, day)``, and when it
+    starts. ``begins``: the earliest start (seconds, :data:`_NEVER` for none) by school, day and
+    kind, a stronger kind at a higher place; ``kinds``: the ones to name, strongest first. The
+    kind is the strongest that, with the stronger ones, reaches the share; the time is that kind's
+    own start by the time the share is reached, so one of it does start then in the unit."""
+    found: dict[tuple[int, int], tuple[int, datetime]] = {}
+    for unit, schools in enumerate(units):
+        needed = math.ceil(share * schools.size)
+        for d in range(begins.shape[1]):
+            mine = begins[schools, d]
+            if (mine == _NEVER).all():
+                continue
+            for kind in kinds:
+                by = np.sort(mine[:, kind:].min(axis=1))[needed - 1]
+                if by == _NEVER:
+                    continue
+                own = mine[:, kind]
+                at = datetime.fromtimestamp(int(own[own <= by].max()), UTC)
+                found[unit, d] = (int(kind), at)
+                break
+    return found
+
+
+@dataclass(frozen=True, slots=True)
+class Watches:
+    """The watch out for each unit-day (:func:`watches_on`), by ``(unit, position in the pass's
+    days)``."""
+
+    districts: Mapping[tuple[int, int], DayWatch] = field(default_factory=dict)
+    """Deployed districts, by index."""
+    schools: Mapping[tuple[int, int], DayWatch] = field(default_factory=dict)
+    """Served private schools, by their order in ``model.private``."""
+
+
+NO_WATCHES: Final = Watches()
+
+
+def watches_on(  # noqa: PLR0913, PLR0917 - as unit_classes: the model, the watches and the day window
+    model: ServeModel,
+    heads: Sequence[LiveEvent],
+    ugcs: UgcIndex,
+    days: Sequence[date],
+    now: datetime,
+    window: Window,
+    share: float,
+    heights: npt.NDArray[np.float64] | None = None,
+    margin: float = 0.0,
+) -> Watches:
+    """The winter storm watch or extreme cold watch (:data:`~snowlight.predict.why.WATCH_NAME`)
+    out at ``now`` for each unit-day, for the words alone (``why.watch``): in effect in the hours
+    that count for the day (``window``, in the unit's own zone, as for a class) over at least
+    ``share`` of a district's eligible schools, or the private school itself, by the rule a class
+    has (:func:`~snowlight.predict.situations.district_heads_up`, the heads-ups' own order). Only a
+    day with no alert class says it (:func:`_forecast`); the rest of the pass never reads it.
+
+    ``heads``: the heads-ups of the feed the pass read, less what its newer messages take back
+    (:func:`~snowlight.predict.alerts_live.heads_ups_out`); no memory and no history. A watch
+    under way gives the time of its last update as its start, and so it is named with that."""
+    zone_names, school_zone = _school_zones(model)
+    strongest_first = [heads_up_strength(kind) for kind in WATCH_NAME]
+    begins: npt.NDArray[np.int64] | None = None
+    for item in heads:
+        event = item.event
+        if event.heads_up not in WATCH_NAME or (event.end is not None and event.end <= now):
+            continue
+        on = [
+            (z, d)
+            for z, name in enumerate(zone_names)
+            for d, day in enumerate(days)
+            if in_effect(event, day, name, window, now)
+        ]
+        if not on:
+            continue
+        if begins is None:
+            shape = (len(model.directory.points), len(days), len(HeadsUp))
+            begins = np.full(shape, _NEVER, dtype=np.int64)
+        reached, _unknown = reached_by(item, ugcs, heights, margin)
+        kind, start = heads_up_strength(event.heads_up), int(event.start.timestamp())
+        for z, d in on:
+            group = reached[school_zone[reached] == z]
+            begins[group, d, kind] = np.minimum(begins[group, d, kind], start)
+    if begins is None:
+        return NO_WATCHES
+    found, name_of = begins, {heads_up_strength(kind): name for kind, name in WATCH_NAME.items()}
+
+    def every(units: Iterable[npt.NDArray[np.int64]]) -> dict[tuple[int, int], DayWatch]:
+        return {
+            unit_day: DayWatch(alert=name_of[kind], at=at)
+            for unit_day, (kind, at) in _reaching(found, units, strongest_first, share).items()
+        }
+
+    private = model.private
+    return Watches(
         districts=every(model.eligible),
         schools={} if private is None else every(private.positions[:, None]),
     )
@@ -2581,6 +2673,7 @@ def forecast_file(  # noqa: PLR0912, PLR0913, PLR0915 - the model, the classes, 
     alert_out: AlertsOut = NO_ALERTS_OUT,
     alert_over: AlertsOver = NO_ALERTS_OVER,
     alert_from: AlertsFrom = NO_ALERTS_FROM,
+    watches: Watches = NO_WATCHES,
 ) -> PredictionsFile:
     """The predictions file of one pass (see the module docstring): every district, and with
     ``private_classes`` (from :func:`unit_classes`) every served private school; ``fit``: what
@@ -2671,9 +2764,11 @@ def forecast_file(  # noqa: PLR0912, PLR0913, PLR0915 - the model, the classes, 
     alerts that are over (:func:`alerts_over`): each says so (``why.alert_over``), so its words
     say the alert was out, never that it is. ``alert_from``: the winter alert that starts on each
     unit-day too late to count for it (:func:`alerts_from`): a day that says a winter alert is out
-    names it (``why.alert_from``). Nothing else reads the three: no chance moves. The private
-    schools' shared table is made again without the late alerts named, then with no alert said to
-    be over either, where they alone overflow the table.
+    names it (``why.alert_from``). ``watches``: the watch out for each unit-day
+    (:func:`watches_on`): a day with no alert class names it (``why.watch``). Nothing else reads
+    the four: no chance moves. The private schools' shared table is made again without the watches
+    named, then without the late alerts named, then with no alert said to be over either, where
+    they alone overflow the table.
 
     Raises:
         TableError: the private schools' outlooks are more than the file may hold.
@@ -2902,6 +2997,7 @@ def forecast_file(  # noqa: PLR0912, PLR0913, PLR0915 - the model, the classes, 
             alert_out=weather is WeatherClass.NONE and index in alert_out.districts,
             alert_over=(index, d) in alert_over.districts,
             alert_from=alert_from.districts.get((index, d)),
+            watch=watches.districts.get((index, d)),
         )
 
     held_calls: dict[int, Callable[..., Forecast]] = {}
@@ -3016,22 +3112,25 @@ def forecast_file(  # noqa: PLR0912, PLR0913, PLR0915 - the model, the classes, 
             moved=moved,
             alert_out=alert_out.schools,
         )
-        try:
-            schools, table, zones = private_days(
-                alert_over=alert_over.schools, alert_from=alert_from.schools
-            )
-        except TableError:
-            # An alert that is over, or a late one's name and start, tells two outlooks apart: it
-            # never costs the file a school. The late one's goes first: its day still says that an
-            # alert is out, where a day with no word that its alert is over says it still is.
-            if not alert_over.schools and not alert_from.schools:
-                raise
+        # An alert that is over, and the name and start of a late one or of a watch, tell two
+        # outlooks apart: they never cost the file a school. The watch goes first (its day has no
+        # alert), then the late one's name (its day still says that an alert is out), and last the
+        # word that an alert is over (without it the day says that it still is).
+        tries = [private_days]
+        if alert_over.schools:
+            tries.append(functools.partial(tries[-1], alert_over=alert_over.schools))
+        if alert_from.schools:
+            tries.append(functools.partial(tries[-1], alert_from=alert_from.schools))
+        if watches.schools:
+            tries.append(functools.partial(tries[-1], watches=watches.schools))
+        while True:
+            private_table = tries.pop()
             try:
-                schools, table, zones = private_days(alert_over=alert_over.schools)
+                schools, table, zones = private_table()
+                break
             except TableError:
-                if not alert_over.schools:
+                if not tries:
                     raise
-                schools, table, zones = private_days()
     return PredictionsFile(
         schema_version=SCHEMA_VERSION,
         generated_at=generated,
@@ -3722,6 +3821,7 @@ def _schools(  # noqa: PLR0913 - the private schools, their classes, the days an
     alert_out: frozenset[int] = frozenset(),
     alert_over: frozenset[tuple[int, int]] = frozenset(),
     alert_from: Mapping[tuple[int, int], AlertFrom] | None = None,
+    watches: Mapping[tuple[int, int], DayWatch] | None = None,
 ) -> tuple[tuple[SchoolForecast, ...], tuple[Forecast | NoThreat, ...], tuple[str, ...]]:
     """Every served private school's days, and the distinct outlooks and time zones they name,
     each in the order first named; ``records``: with the record days under own bases;
@@ -3731,14 +3831,15 @@ def _schools(  # noqa: PLR0913 - the private schools, their classes, the days an
     add theirs (:func:`_moved_private`); ``alert_out``: the schools (by directory
     position) a winter alert is out for now, whose days with no alert class say so;
     ``alert_over``: the days (by the school's order here and the day's) whose alert is over;
-    ``alert_from``: the late alert of each day that has one, by the same two.
+    ``alert_from``: the late alert of each day that has one, by the same two; ``watches``: the
+    watch out for each day that has one, the same way.
 
     Raises:
         TableError: more outlooks or time zones than the file may hold, found before any
             school's entry is made (its index would not validate).
     """
     last_bases = bases or {}
-    late = alert_from or {}
+    late, watched = alert_from or {}, watches or {}
     after_sets = {
         day: (closed_on(previous_school_day(day)) if closed_on is not None else None) or frozenset()
         if is_school_day(day)
@@ -3785,6 +3886,7 @@ def _schools(  # noqa: PLR0913 - the private schools, their classes, the days an
                     alert_out=weather is WeatherClass.NONE and position in alert_out,
                     alert_over=(i, d) in alert_over,
                     alert_from=late.get((i, d)),
+                    watch=watched.get((i, d)),
                 )
             named.append(table.setdefault(outlook, len(table)))
         if len(table) > MAX_OUTLOOKS:
@@ -3808,9 +3910,9 @@ def possible_outlooks(
     situation (each weather, the day after or not), with the scope and own record its rates
     name there, said open or not, a winter alert out now or not on a day with no alert class, its
     alert over or not on a day with one, and the no-threat day. Such a pass's shared table is a
-    subset once no late alert is named in it (``why.alert_from``: a start can be any minute, so
-    :func:`forecast_file` makes a table that overflows again without them), so while there are no
-    more than :data:`MAX_OUTLOOKS` that step never overflows."""
+    subset once no late alert and no watch is named in it (``why.alert_from``, ``why.watch``: a
+    start can be any minute, so :func:`forecast_file` makes a table that overflows again without
+    them), so while there are no more than :data:`MAX_OUTLOOKS` that step never overflows."""
     generated = datetime(2000, 1, 1, tzinfo=UTC)
     found: set[Forecast | NoThreat] = {NoThreat(state="no_threat")}
     for k, situation in enumerate(SITUATIONS):
@@ -4022,6 +4124,7 @@ def _forecast(  # noqa: PLR0912, PLR0913, PLR0915 - one unit, one day, and its l
     alert_out: bool = False,
     alert_over: bool = False,
     alert_from: AlertFrom | None = None,
+    watch: DayWatch | None = None,
 ) -> Forecast:
     """One unit's forecast for one school day. ``said_open``: the unit said school is on that
     day, so its chance of no school is the floor and of a delay 0 (:mod:`snowlight.predict.
@@ -4044,7 +4147,8 @@ def _forecast(  # noqa: PLR0912, PLR0913, PLR0915 - one unit, one day, and its l
     ``alert_out``: a winter alert is out for the unit now though none counts for the day
     (``why.alert_out``), and ``alert_from`` the one that starts on the day too late to count
     (``why.alert_from``, only with the other). ``alert_over``: the day's class comes only from
-    alerts that are over (``why.alert_over``, where the base names the day's alert or weather)."""
+    alerts that are over (``why.alert_over``, where the base names the day's alert or weather).
+    ``watch``: the watch out for the day (``why.watch``, only on a day with no alert class)."""
     p, q = cell.p, cell.q
     floor = FLOOR if said_open else None
     lines = None
@@ -4159,13 +4263,19 @@ def _forecast(  # noqa: PLR0912, PLR0913, PLR0915 - one unit, one day, and its l
         # What the forecast step read (WHY-TRANSPARENT): a forecast left out, or what it read.
         why = Why(base=why.base, reasons=why.reasons, **read.fields())  # type: ignore[arg-type]
     if (
-        alert_out
+        (alert_out or watch is not None)
         and situation.weather is WeatherClass.NONE
         and getattr(why.base, "alert", None) is None
         and getattr(why.base, "weather", None) is None
     ):
         # Only a base that names no alert's days can be read as "none is out" (a calm day).
-        why = Why(base=why.base, reasons=why.reasons, alert_out=True, alert_from=alert_from)
+        why = Why(
+            base=why.base,
+            reasons=why.reasons,
+            alert_out=alert_out,
+            alert_from=alert_from if alert_out else None,
+            watch=watch,
+        )
     if alert_over and (
         getattr(why.base, "alert", None) is not None
         or getattr(why.base, "weather", None) is not None

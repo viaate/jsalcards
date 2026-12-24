@@ -5032,8 +5032,8 @@ words must be read again for an alert that ran out and for one that was called o
 **The size.** The flag is 18 bytes a day (`"alert_over":true,`), which the least worst case has no
 room for on every district-day ("Size", 16,326,296 bytes against 16,500,000). So it never costs
 the file anything: a file over a limit (the budget, or the night charts' own cap) is tried again
-with no late alert named (`why.alert_from`, below), then with no alert said to be over, before the
-next step of `serve.Fit` (`cli._sized`, `predictions.without_alert_over`), and the pass warns
+with no watch named (`why.watch`, below), then with no late alert named (`why.alert_from`, below),
+then with no alert said to be over, before the next step of `serve.Fit` (`cli._sized`, `predictions.without_alert_over`), and the pass warns
 `published it with none said to be over`.
 Where the flag alone overflows the private schools' table, the table is made again without it: the
 districts keep it, no warning is printed, and the pass's line counts no private school day. A day
@@ -5045,7 +5045,7 @@ on saying "is out" until they update. The page and the app refuse a flag that is
 false, or on a day whose base names no alert (the panel then shows the chance with no words). The
 pipeline's own reader forbids keys it does not know: a run from before this change that reads a
 newer file as its last file takes it as none for that pass, as it did for `alert_out`. The
-goldens written with older code are read with both flags, and `why.alert_from`, cleared
+goldens written with older code are read with both flags, `why.alert_from` and `why.watch` cleared
 (`predict/world.py` `before_alert_out`).
 
 ### An alert that starts too late (`why.alert_from`, Dec 24, 2026)
@@ -5182,7 +5182,7 @@ hourly forecast read (this machine has none of those days).
 
 **The size.** At most 80 bytes a day; in those files at most 34 KB raw and 2 KB gzip. Like the flag
 above it never costs the file anything: over a limit, the file is tried again with no late alert
-named, first of all, and the pass warns `published it with none named`. The day then says only that
+named, before all but the watches (below), and the pass warns `published it with none named`. The day then says only that
 an alert is out. The trial's size projection leaves its bytes out, as it does the flag's. Where it
 alone overflows the private schools' table (a start can be any minute, so
 `serve.possible_outlooks` does not count it), the table is made again without it, then without
@@ -5198,6 +5198,61 @@ the kept events tell). The contract file `tests/predict/golden/late_alert_predic
 with two such alerts, for the page's test and the app's (`ios/tools/sync-fixtures.mjs` copies it).
 
 ### A watch is out (`why.watch`, Dec 24, 2026)
+
+**What runs.** A watch says that a big storm, or very dangerous cold, can come; a warning says that
+it is on its way. On a day with a watch and no alert that counts, the chance is that of a day with
+no alert, and it stays so. Before Dec 24 the page then said "No winter warning or advisory is out,
+so the chance is low" and no word of the watch the family had heard of. Now the file names it and
+the page can say it. No chance moves.
+
+**What changed: the file says which watch.** On a school day with no alert class,
+`why.watch: {alert, at}` (left out where there is none) names the watch out for the day's own hours,
+6 PM the evening before to 9 AM on the school's own clock. `alert` is `winter_storm_watch` (also the
+retired blizzard and lake effect snow watches) or `extreme_cold_watch` (also the retired wind chill
+watch); `at` is its start. `serve.watches_on` works it out:
+
+- **From the feed of the pass alone** (`alerts_live.heads_ups_out`). No memory and no history are
+  read: a watch that has left the feed is gone with the next file. The feed may still hold an older
+  message of a watch, so in each zone its newest message there counts, and one that calls it off,
+  turns it into a warning or says it ran out ends it there.
+- **Over at least half the district's schools**, by the rule a class has, the storm watch before the
+  cold one: a storm watch over a fifth and a cold watch over the rest is a cold watch. A private
+  school goes by its own zone. A watch that names heights reaches the schools within them. `at` is
+  the start of the watch named by which half is reached; one under way gives the time of its last
+  update, as every alert's messages do, so the page says no hour.
+- **Only what a watch is.** A cold weather advisory is no watch, and a hurricane or tropical storm
+  watch is not a winter one: the day says nothing of them, as before.
+- **Never on a day with a class.** Once the watch is a warning that counts, the day names that and
+  no watch. A watch may stand beside `why.alert_out` and `why.alert_from`. The schema refuses it on
+  a base that names an alert or a weather, and refuses a start at 9 AM or later on the day.
+
+**What moves.** The field, and nothing else: no chance, late start, class, record, memory, push or
+pass time. A new watch wakes no pass, as `alerts_digest` holds only the alerts that make a class: it
+shows with the next pass, half an hour later at most. The pass prints `predict: watch: N
+district-days and N private school days name a watch and have no alert that counts for them`,
+counted in the file it made; none, no line.
+
+**The size.** At most 67 bytes a day. Like the two fields above it never costs the file anything:
+over a limit the file is tried again with no watch named, first of all, then with no late alert
+named and then with no alert said to be over, and the pass warns `published it with no watch named`.
+The day then says what a day with no watch says. The trial's size projection leaves its bytes out.
+Where it overflows the private schools' table (a start can be any minute), the table is made again
+without it, before the other two give way; the districts keep it.
+
+**Old readers.** As for `why.alert_from`: the page and the app pass over a field they do not know,
+and the page reads a file from before it as a day with no watch, so they may go out in any order.
+The page as it was before the field says the same words from the contract file below with it and
+without it, at every unit of that file. The pipeline's own reader forbids keys it does not know: a
+run from before this change that reads a newer file as its last file takes it as none for that pass.
+A field the page cannot read (another alert, a start at 9 AM or later) is left out and the rest of
+the reasons stand. The iPhone app does not say it yet.
+
+**Tests.** `tests/predict/test_watch.py`, on made-up watches: files made with and without the field
+are the same byte for byte once it is taken out, and so are the memory and the digest that wakes a
+pass; the hours, the zones, a watch over less than half the schools, one after 9 AM, one that was
+turned into a warning, two watches, a private school, the size steps and the table. The contract
+file `tests/predict/golden/watch_predictions.json` is a SYNTHETIC morning with a storm watch, a cold
+watch and a late alert beside one.
 
 **A higher start on such days: the test, written before any number (Dec 24, 2026).** The page may
 name the watch out for a day, but the day keeps the chance of a day with no alert. A watch often
@@ -8056,8 +8111,9 @@ the rule is new in code is `situations.issued_counts`; the live pass keeps `coun
 WC.A), cold weather advisory (CW.Y, WC.Y), hurricane watch and tropical storm watch, in that
 order of strength. A school's heads-up is the strongest that counts, a district's the
 strongest that covers half its eligible schools or more with itself or a stronger one (the
-class's rule). A heads-up never changes a class, a label or a rate. The live feed's heads-ups
-read by `alerts_live.live_heads_ups`, which no pass calls yet.
+class's rule). A heads-up never changes a class, a label or a rate. The live feed's heads-ups are
+read by `alerts_live.live_heads_ups`: for the frozen record, and since Dec 24, 2026 for the words on
+a day with a watch out ("A watch is out" above).
 
 **The 05:00 record (D3).** The outlook's target and its labels use the class at 05:00 local on
 the school day: what the district woke up to. `predict outlook states` writes that class
@@ -9174,8 +9230,8 @@ chance and lines, so stage 3 never falls back to it where a step may be:
 While switch.json says A no day has a step: nothing is kept, no day is stepped, and every
 fallback is the day as it is, so the stage-1 bytes are published and frozen (the goldens hold it;
 since Dec 14, 2026 the published files are read with `why.alert_out` cleared, since Dec 22, 2026
-with `why.alert_over` too, and since Dec 24, 2026 with `why.alert_from` too, the three fields A has
-added since they were written, and must otherwise match byte for byte).
+with `why.alert_over` too, and since Dec 24, 2026 with `why.alert_from` and `why.watch` too, the
+four fields A has added since they were written, and must otherwise match byte for byte).
 On every served cell the day less its step has A's chance, late start and lines (what the job
 takes, `a = p - points`); its `previous` can differ across a regime change, and no reader of A
 takes it.

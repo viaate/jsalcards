@@ -327,12 +327,12 @@ def changes_timeline(
 
 def before_alert_out(data: bytes) -> bytes:
     """A predictions file's bytes as the code before ``why.alert_out`` (Dec 14, 2026),
-    ``why.alert_over`` (Dec 22, 2026) and ``why.alert_from`` (Dec 24, 2026) wrote them: the three
-    cleared on every day, districts' and private schools' (their shared outlooks then named once
-    each, in the order the schools first name them, as the file builds them), and the file written
-    again. The file must write back to its own bytes first, so the three are the only thing these
-    bytes and the old ones can differ in (the goldens written once with older code hold their
-    parity through it)."""
+    ``why.alert_over`` (Dec 22, 2026), and ``why.alert_from`` and ``why.watch`` (both Dec 24, 2026)
+    wrote them: the four cleared on every day, districts' and private schools' (their shared
+    outlooks then named once each, in the order the schools first name them, as the file builds
+    them), and the file written again. The file must write back to its own bytes first, so the four
+    are the only thing these bytes and the old ones can differ in (the goldens written once with
+    older code hold their parity through it)."""
     found = PredictionsFile.from_json_bytes(data)
     assert found.to_json_bytes() == data, "the file does not write back to its own bytes"
 
@@ -340,7 +340,7 @@ def before_alert_out(data: bytes) -> bytes:
         if not isinstance(day, Forecast):
             return day
         bare = day.why.model_copy(
-            update={"alert_out": False, "alert_over": False, "alert_from": None}
+            update={"alert_out": False, "alert_over": False, "alert_from": None, "watch": None}
         )
         return day.model_copy(update={"why": bare})
 
@@ -386,3 +386,8 @@ def says_alert_over(data: bytes) -> bool:
 def says_alert_from(data: bytes) -> bool:
     """Whether a predictions file names an alert that starts too late for some day."""
     return any(why.alert_from is not None for why in _whys(data))
+
+
+def says_watch(data: bytes) -> bool:
+    """Whether a predictions file names a watch for some day."""
+    return any(why.watch is not None for why in _whys(data))

@@ -1124,6 +1124,27 @@ class AlertFrom(CompactModel):
     )
 
 
+type WatchKind = Annotated[
+    Literal["winter_storm_watch", "extreme_cold_watch"],
+    Field(
+        description=(
+            "A watch: the weather service says a winter storm, or very dangerous cold, may come."
+        ),
+    ),
+]
+
+
+class DayWatch(CompactModel):
+    """The watch out for a day with no alert class: which one, and when it starts, as its newest
+    message says (a watch under way gives the time of its last update). It overlaps the day's own
+    hours, 6 PM the evening before to 9:00 that morning, on the school's own clock."""
+
+    alert: WatchKind
+    at: UtcInstant = Field(
+        description="When it starts: before 9:00 on the day, in the unit's time zone."
+    )
+
+
 class Why(CompactModel):
     """How the chance adds up: the base, then each reason's points, biggest first.
 
@@ -1184,6 +1205,17 @@ class Why(CompactModel):
             "for it. It moves no chance. Always with alert_out, so never with alert_over."
         ),
     )
+    watch: DayWatch | None = Field(
+        default=None,
+        description=(
+            "On a school day with no alert class, a winter storm watch or an extreme cold watch "
+            "that is out now for the day's own hours, for at least half a district's schools (or "
+            "for the private school itself): the storm watch before the cold one, and its earliest "
+            "start that reaches them. Absent where none is, or where the file has no room for it. "
+            "It moves no chance. Only with a base that names no alert or weather, so never with "
+            "alert_over."
+        ),
+    )
 
     @model_validator(mode="after")
     def _check(self) -> Self:
@@ -1199,12 +1231,15 @@ class Why(CompactModel):
             raise ValueError("why: only a district's storm-class day says what its forecast read")
         if self.fc is not None and any(v is not None for v in read):
             raise ValueError("why: a forecast left out reads nothing")
-        if self.alert_out and (
+        classed = (
             isinstance(self.base, ClassBase)
             or getattr(self.base, "alert", None) is not None
             or getattr(self.base, "weather", None) is not None
-        ):
+        )
+        if self.alert_out and classed:
             raise ValueError("why: only a day with no alert class has an alert out")
+        if self.watch is not None and classed:
+            raise ValueError("why: only a day with no alert class names a watch")
         if self.alert_over and (
             getattr(self.base, "alert", None) is None
             and getattr(self.base, "weather", None) is None
@@ -1692,7 +1727,8 @@ class PredictionsFile(CompactModel):
     @staticmethod
     def _check_local_times(where: str, day: date, forecast: Forecast, zone: ZoneInfo) -> None:
         """The buses run on the day forecast; the district announces that day or the day before; an
-        alert that starts too late for the day starts on it, once the hours that count are over."""
+        alert that starts too late for the day starts on it, once the hours that count are over; a
+        watch out for the day starts before they are."""
         if forecast.buses_at is not None and forecast.buses_at.astimezone(zone).date() != day:
             raise ValueError(f"{where}: the buses run on another day than the day forecast")
         if forecast.announces_at is not None:
@@ -1706,6 +1742,9 @@ class PredictionsFile(CompactModel):
                 raise ValueError(f"{where}: its late alert starts on another day")
             if starts.time() < ALERT_COUNTS_UNTIL:
                 raise ValueError(f"{where}: an alert that starts by then counts for the day")
+        watch = forecast.why.watch
+        if watch is not None and watch.at >= datetime.combine(day, ALERT_COUNTS_UNTIL, zone):
+            raise ValueError(f"{where}: its watch starts once the day's hours are over")
 
     def _check_times(self, where: str, day: date, forecast: Forecast) -> None:
         if forecast.previous is not None and forecast.previous.at >= self.generated_at:
@@ -1728,6 +1767,12 @@ def without_alert_from(made: PredictionsFile) -> PredictionsFile:
     """The file with no day naming an alert that starts too late for it (``why.alert_from``), and
     nothing else moved (:func:`_without`). The file itself where no day names one."""
     return _without(made, lambda why: why.alert_from is not None, {"alert_from": None})
+
+
+def without_watch(made: PredictionsFile) -> PredictionsFile:
+    """The file with no day naming a watch (``why.watch``), and nothing else moved
+    (:func:`_without`). The file itself where no day names one."""
+    return _without(made, lambda why: why.watch is not None, {"watch": None})
 
 
 def _without(

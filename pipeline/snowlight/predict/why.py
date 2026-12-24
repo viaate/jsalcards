@@ -38,7 +38,7 @@ from typing import Final, Literal, cast
 from snowlight.predict.artifact import RecordDay
 from snowlight.predict.exposure import CLASS_OF_WEATHER
 from snowlight.predict.pool import SCOPES, Scope
-from snowlight.predict.situations import Situation, WeatherClass
+from snowlight.predict.situations import HeadsUp, Situation, WeatherClass
 from snowlight.schemas.predictions import (
     MAX_RECORD_DAYS,
     AlertBase,
@@ -56,6 +56,7 @@ from snowlight.schemas.predictions import (
     SaidOpenReason,
     SimilarDaysBase,
     StateRecordBase,
+    WatchKind,
     Why,
 )
 from snowlight.schemas.vocab import Reason, Status
@@ -90,6 +91,14 @@ LATE_ALERT: Final[dict[WeatherClass, LateAlert]] = {
 }
 """How ``why.alert_from`` names an alert that starts too late for a day: as a base names its class
 (:data:`ALERT_KIND`, else :data:`WEATHER_NAME`). A tropical alert is not a winter one."""
+
+WATCH_NAME: Final[dict[HeadsUp, WatchKind]] = {
+    HeadsUp.WINTER_STORM_WATCH: "winter_storm_watch",
+    HeadsUp.EXTREME_COLD_WATCH: "extreme_cold_watch",
+}
+"""How ``why.watch`` names a watch, strongest first (:class:`~snowlight.predict.situations.HeadsUp`
+ranks them). A cold weather advisory is no watch, and a hurricane or tropical storm watch is not a
+winter one."""
 
 RECORD_WEATHERS: Final[frozenset[str]] = frozenset({"advisory", "cold"})
 """The weathers a state's record names its alert days by (:data:`WEATHER_NAME`'s of the classes
