@@ -441,6 +441,44 @@ def test_the_morning_after_the_evening_report_posts_only_a_grown_count(
     assert world3.x.posts[0]["text"] == write(story())
 
 
+def _state(kind: str, closed: int) -> Story:
+    """The state's story: statewide (``w``) from 20% of its 2,000 schools, else ``s``."""
+    return story(kind=kind, code="18", counts=(closed, 0, 0), total=2000)
+
+
+@pytest.mark.parametrize("morning", ["s", "w"])
+@pytest.mark.parametrize("evening", ["s", "w"])
+def test_a_state_is_one_place_whichever_side_of_statewide_its_count_is(
+    tmp_path: Path, world: World, evening: str, morning: str
+) -> None:
+    """A state's share may cross 20% overnight, which changes its kind and so its slot."""
+    at = datetime(2026, 12, 2, 1, 5, tzinfo=UTC)
+    slot = f"storm-2026-12-02-e-{evening}18-18"
+    runner = go(tmp_path, world, _state(morning, 390))
+    runner.seed(slot, claimed=at)
+    runner.keep(slot, 0, 410, 2000, at)
+    assert runner() == 0
+    assert "said 410 closed, and the count has not grown" in runner.log
+    assert world.x.posts == []
+    runner.picture = picture(tmp_path, _state(morning, 500))
+    assert runner() == 0
+    assert "500 public schools closed, up from 410 last night" in world.x.posts[0]["text"]
+
+
+def test_a_state_reported_twice_in_the_evening_is_compared_with_its_statewide_report(
+    tmp_path: Path, world: World
+) -> None:
+    at = datetime(2026, 12, 2, 1, 5, tzinfo=UTC)
+    runner = go(tmp_path, world, _state("s", 390))
+    for kind, count, later in (("s", 300, 0), ("w", 410, 45)):
+        slot = f"storm-2026-12-02-e-{kind}18-18"
+        runner.seed(slot, claimed=at + timedelta(minutes=later))
+        runner.keep(slot, 0, count, 2000, at + timedelta(minutes=later))
+    assert runner() == 0
+    assert "said 410 closed, and the count has not grown" in runner.log
+    assert world.x.posts == []
+
+
 def test_a_storm_403_skips_its_slot_and_never_holds_the_queue(tmp_path: Path, world: World) -> None:
     runner = go(tmp_path, world)
     world.x.post_status = 403
