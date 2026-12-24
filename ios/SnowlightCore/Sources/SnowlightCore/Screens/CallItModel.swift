@@ -1,8 +1,13 @@
 // The model of the Call it screen (R36, lane CALLIT): the owner-approved draft 3's "Call it"
 // (premium/d3t/callit-light.html) for one person, without its Friends and the other players on
 // the map. Top to bottom: the map's callout as My School has it, the title with the flakes and
-// the streak, the question for the day picks are open for with its chance and its two tiles,
-// and the school's last picks in the place of the Friends rows.
+// the streak, the result of the school's last pick while it is news, the question for the day picks
+// are open for with its chance and its two tiles, and the school's last picks in the place of the
+// Friends rows.
+//
+// The result is ours, the drawing has none: a pick settles while nobody looks, so the first thing
+// said is how it went, until the next pick is made and for a week at most (`CallItBook.told`). It
+// needs no mark of having been seen.
 //
 // The question is for the day a pick can be made for (`callItOffer`, from 3:30 PM the day before);
 // else for the school's waiting pick until its day is over, its tiles closed; else there is none,
@@ -28,6 +33,8 @@ public struct CallItModel: Equatable, Sendable {
     public let title: ShownText
     public let flakes: Count?
     public let streak: Count?
+    /// How the school's last pick went; nil when there is none to tell.
+    public let result: Result?
     /// "Synthetic Middle School B · Wednesday"; with no question, the name alone.
     public let school: ShownText?
     public let question: Question?
@@ -38,14 +45,24 @@ public struct CallItModel: Equatable, Sendable {
     public let listTitle: ShownText?
     public let rows: [Row]
     /// How long from the moment told until the screen may change by the clock alone (picks open or
-    /// close, the line in the question's place names another day, or the site's own turns), in
-    /// milliseconds; nil for never.
+    /// close, the line in the question's place names another day, the result its own by its date, or the
+    /// site's own turns), in milliseconds; nil for never.
     public let nextLook: Int64?
 
     /// A number in a chip, and what VoiceOver reads for it.
     public struct Count: Equatable, Sendable {
         public let number: ShownText
         public let spoken: ShownText
+    }
+
+    /// The school's last settled pick, told once in plain words.
+    public struct Result: Equatable, Sendable {
+        /// The side that was picked, as in its row.
+        public let side: CallSide
+        /// "You got Tuesday right. Won 156 flakes."
+        public let words: ShownText
+        /// The button "My school was closed", under a wrong Closed alone; nil for none.
+        public let saysClosed: ShownText?
     }
 
     public struct Question: Equatable, Sendable {
@@ -133,6 +150,13 @@ private func row(_ side: CallSide, day: String, end: CallItPast?) -> CallItModel
     )
 }
 
+private func result(_ told: CallItTold) -> CallItModel.Result? {
+    guard let words = try? CallItLines.result(told) else {
+        return nil
+    }
+    return CallItModel.Result(side: told.pick.side, words: words, saysClosed: told.canSayClosed ? AppWords.callItWasClosed : nil)
+}
+
 private func count(_ number: Int, _ spoken: (Int) throws -> ShownText) -> CallItModel.Count? {
     return try? CallItModel.Count(number: CallItLines.number(number), spoken: spoken(number))
 }
@@ -190,6 +214,7 @@ public func callItModel(_ book: CallItBook, _ reads: CallItReads) -> CallItModel
         title: AppWords.callIt,
         flakes: count(book.flakes, CallItLines.flakes),
         streak: count(book.streak, CallItLines.streak),
+        result: nil,
         school: nil,
         question: nil,
         line: reads.settled ? AppWords.cantReach : nil,
@@ -205,6 +230,7 @@ public func callItModel(_ book: CallItBook, _ input: MySchoolInput) -> CallItMod
     let id = input.record.id
     let name = SchoolLines.schoolName(input.record)?.name
     let offer = callItOffer(input)
+    let told = book.told(input)
 
     var question: CallItModel.Question?
     var asked: String?
@@ -252,11 +278,15 @@ public func callItModel(_ book: CallItBook, _ input: MySchoolInput) -> CallItMod
         title: AppWords.callIt,
         flakes: count(book.flakes, CallItLines.flakes),
         streak: count(book.streak, CallItLines.streak),
+        result: told.flatMap(result),
         school: CallItLines.school(name, day: question == nil ? nil : asked),
         question: question,
         line: line,
         listTitle: rows.isEmpty ? nil : AppWords.callItList,
         rows: rows,
-        nextLook: turnWait(earlier(earlier(offer?.closesAt ?? callItOpens(input), next?.turnsAt), mySchool.nextChange), now: input.now)
+        nextLook: turnWait(
+            earlier(earlier(offer?.closesAt ?? callItOpens(input), earlier(next?.turnsAt, told?.turnsAt)), mySchool.nextChange),
+            now: input.now
+        )
     )
 }

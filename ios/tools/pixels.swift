@@ -107,9 +107,9 @@
 //     draws in its own color, each card's `fill` and the big word's color.
 //   - Pick your school (<look>-pick, lane PICK): its own points (pickPoints below), and no
 //     page or tab bar point, since it lies over the whole window;
-//   - Call it with the game (<look>-callit-picked, light-callit-waits, R36): the map's ground,
-//     the school's dot, the grabber, and the two tiles or the panel's ground and the tab bar
-//     (callItPoints below).
+//   - Call it with the game (<look>-callit-picked, light-callit-waits, light-callit-told, R36): the
+//     map's ground, the school's dot, the grabber, and the two tiles, the result's card or the panel's
+//     ground and the tab bar (callItPoints below).
 //   - the iPhone Duo's closed pictures (duo-closed-<look>-<screen>[-<variant>]): their own
 //     points, measured on the Duo, with the Outside screen row and the two layouts, and My
 //     School drawn from a tour fixture in both layouts (see duoPoints below).
@@ -672,25 +672,30 @@ func whyPagePoints(look dark: Bool, alert: Bool) -> [NamedPoint] {
     return points
 }
 
-/// The points of the Call it pictures on the iPhone (R36: <look>-callit-picked and -waits), in
+/// The points of the Call it pictures on the iPhone (R36: <look>-callit-picked, -waits and -told), in
 /// its look; empty for another variant. The panel rests where the chance's does (288, the dot at
 /// 175, 147), so the map's ground, the dot and the grabber are read at mySchoolChancePoints' own
-/// places: the chance's dot on -picked, the closed marker's on -waits. Then:
+/// places: the chance's dot on -picked and -told, the closed marker's on -waits. Then:
 ///   - on -picked, the two tiles, 477 to 541 pt by the draft's lengths, 20 to 196 and 206 to 382
 ///     across: at 6%, 58% (24.1, 506.9 pt, left of the mark) the picked one's `solid`, and at
 ///     93%, 58% (373.9 pt) the other's `fill`, each within 8; the rows run on under the tab bar,
 ///     so its points are printed only;
+///   - on -told, the result's card, whose top is worked out at 361 pt (12 under the title's line, 116
+///     over where the tiles would start) and which is some 90 high or more: at 93%, 45% (373.9,
+///     393.3 pt), in the card's side beside its words, its `fill`, within 8; the tab bar's points are
+///     printed only, as on -picked;
 ///   - on -waits, whose rows end above the bar, the panel's ground at 50%, 86% and the tab bar's
 ///     points, held to `sheet`.
 func callItPoints(look dark: Bool, variant: String) -> [NamedPoint] {
-    guard variant == "picked" || variant == "waits" else {
+    guard variant == "picked" || variant == "waits" || variant == "told" else {
         return []
     }
     let picked = variant == "picked"
+    let waits = variant == "waits"
     let pick = { (light: Shade, darkShade: Shade) -> Shade in dark ? darkShade : light }
     let sheet = pick(Wanted.sheetLight, Wanted.sheetDark)
     let mapBg = pick(Wanted.mapBgLight, Wanted.mapBgDark)
-    let dot = picked ? pick(Wanted.chanceCoreLight, Wanted.chanceCoreDark) : pick(Wanted.markerLight, Wanted.markerDark)
+    let dot = waits ? pick(Wanted.markerLight, Wanted.markerDark) : pick(Wanted.chanceCoreLight, Wanted.chanceCoreDark)
     let grab = pick(Wanted.grabLight, Wanted.grabDark)
     let fill = pick(Wanted.fillLight, Wanted.fillDark)
     let solid = pick(Wanted.solidLight, Wanted.solidDark)
@@ -702,16 +707,18 @@ func callItPoints(look dark: Bool, variant: String) -> [NamedPoint] {
     if picked {
         points.append(NamedPoint(x: 6, y: 58, expect: .near(solid, 8), what: "the picked tile, solid " + solid.hex, judged: placesMeasuredHere))
         points.append(NamedPoint(x: 93, y: 58, expect: .near(fill, 8), what: "the other tile, fill " + fill.hex, judged: placesMeasuredHere))
+    } else if !waits {
+        points.append(NamedPoint(x: 93, y: 45, expect: .near(fill, 8), what: "the result's card, fill " + fill.hex, judged: placesMeasuredHere))
     } else {
         points.append(NamedPoint(x: 50, y: 86, expect: .near(sheet, 8), what: "the panel's ground, sheet " + sheet.hex, judged: placesMeasuredHere))
     }
     for tab in tabs {
         if tab.screen == "callit" {
             let what = "the chosen tab's capsule (" + tab.screen + "), at least 12 from the panel's sheet"
-            points.append(NamedPoint(x: tab.x, y: tabBarY, expect: .awayFrom(sheet, 12), what: what, judged: placesMeasuredHere && !picked))
+            points.append(NamedPoint(x: tab.x, y: tabBarY, expect: .awayFrom(sheet, 12), what: what, judged: placesMeasuredHere && waits))
         } else {
             let what = "the bar's glass over " + tab.screen + ", within 10 of the panel's sheet"
-            points.append(NamedPoint(x: tab.x, y: tabBarY, expect: .near(sheet, 10), what: what, judged: placesMeasuredHere && !picked))
+            points.append(NamedPoint(x: tab.x, y: tabBarY, expect: .near(sheet, 10), what: what, judged: placesMeasuredHere && waits))
         }
     }
     return points

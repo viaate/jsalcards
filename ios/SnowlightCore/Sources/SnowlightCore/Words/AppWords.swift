@@ -81,8 +81,8 @@ enum AppWords {
     static let callItCloses = ShownText("Picks close at")
     /// Approved: the drawing's own full stop, after that time.
     static let callItStop = ShownText(".")
-    /// Approved: lead R36, what a pick is settled by: a posting, never what a school did.
-    static let callItSettles = ShownText("Settled by what your school posts.")
+    /// Pending: lane callit2, what a pick is settled by: the closings found, which are not every one posted.
+    static let callItSettles = ShownText("Settled by the closings we find.")
     /// Approved: lead, Dec 24 2026, where no pick can be made: the site's wait line said of the
     /// pick, its day after it ("on Sunday", "Sunday, Jan 3").
     static let callItNext = ShownText("Your next pick shows up here")
@@ -100,6 +100,20 @@ enum AppWords {
     static let callItLost = ShownText("Lost")
     /// Approved: lead R36, after the flakes given back for a day that could not be told.
     static let callItBack = ShownText("back")
+    /// Pending: lane callit2, the result of a right pick, before its day ("You got Tuesday right. Won 156 flakes.").
+    static let callItYouGot = ShownText("You got")
+    /// Pending: lane callit2, after that day.
+    static let callItRight = ShownText("right.")
+    /// Pending: lane callit2, the result of a wrong Open, after its day.
+    static let callItClosedWins = ShownText("was posted closed or remote, so Closed wins.")
+    /// Pending: lane callit2, the result of a wrong Closed, before its day.
+    static let callItNoClosing = ShownText("We found no closing for")
+    /// Pending: lane callit2, after that day.
+    static let callItOpenWins = ShownText(", so Open wins.")
+    /// Pending: lane callit2, the result of a day that could not be told, after it.
+    static let callItNoCount = ShownText("doesn’t count. Your 100 flakes are back.")
+    /// Pending: lane callit2, the button under a wrong Closed: the last word on their own school is the person's.
+    static let callItWasClosed = ShownText("My school was closed")
 
     // My School: the pieces of its day line, district line and season card (M1 4.2a). Each
     // is in the owner-approved draft-3 picture, or is the punctuation between its words, and

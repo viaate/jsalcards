@@ -104,6 +104,16 @@ final class CallItStore: ObservableObject {
         show(callItModel(book, seen))
     }
 
+    /// Sets the shown result aside: the school was closed, whatever the files had. The one call that does,
+    /// made by the button under a wrong Closed. With no such result it changes nothing.
+    func sayClosed() {
+        guard let seen = input else {
+            return
+        }
+        take(book.sayingClosed(in: seen))
+        show(callItModel(book, seen))
+    }
+
     /// The screen's input at this moment, on the phone's own clock and zone.
     private var input: MySchoolInput? {
         fixture ?? reads?.input(phoneZone: DeviceClock.zone(), now: DeviceClock.wall())

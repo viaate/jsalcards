@@ -1,9 +1,10 @@
-// The parts of the Call it page (CallIt/CallItPage.swift): the title with the two chips, the
-// question with its bar and its tiles, a pick of the list, and the three drawings of the
-// draft's own (the flake coin, d3t/app.js:63; the closed and open marks, :109-110).
+// The parts of the Call it page (CallIt/CallItPage.swift): the title with the two chips, the last
+// pick's result, the question with its bar and its tiles, a pick of the list, and the three drawings
+// of the draft's own (the flake coin, d3t/app.js:63; the closed and open marks, :109-110).
 //
-// At the largest text sizes what sits side by side is stacked: the chips go under the title,
-// the bar's two shares over each other, the tiles one per row, what a pick brought under its day.
+// At the largest text sizes what sits side by side is stacked: the chips go under the title, the
+// result's mark over its words, the bar's two shares over each other, the tiles one per row, what a
+// pick brought under its day.
 
 import SnowlightCore
 import SwiftUI
@@ -83,6 +84,68 @@ private struct CountChip<Mark: View>: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(count.spoken.text)
+    }
+}
+
+/// How the school's last pick went, on a card of a tile's fill and corners (ours, the draft has none): the
+/// mark of the side picked and the words, and under a wrong Closed the button that sets it aside. VoiceOver
+/// reads the words, then the button.
+struct CallItResult: View {
+    let result: CallItModel.Result
+    let sayClosed: () -> Void
+
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.onGlass) private var onGlass
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: CallItLength.resultCut) {
+            told
+            if let closed = result.saysClosed {
+                Button {
+                    sayClosed()
+                } label: {
+                    ShownLabel(closed)
+                        .typeStyle(.subStrong)
+                        .foregroundStyle(Color.token(.ink))
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, CallItLength.chipTrailing)
+                        .padding(.vertical, CallItLength.chipGap)
+                        .frame(minHeight: CallItLength.chip)
+                        .background {
+                            RoundedRectangle(cornerRadius: CallItLength.chip / 2, style: RoundedCornerStyle.circular)
+                                .fill(Color.token(.fill2))
+                        }
+                        // A finger's height, past the drawing.
+                        .frame(minHeight: CallItLength.reach)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(.horizontal, CallItLength.tileSide)
+        .padding(.top, CallItLength.tileSide)
+        .padding(.bottom, result.saysClosed == nil ? CallItLength.tileSide : CallItLength.resultFoot)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background {
+            RoundedRectangle(cornerRadius: CallItLength.tileRadius, style: RoundedCornerStyle.circular)
+                .fill(Color.panelFill(onGlass: onGlass))
+        }
+    }
+
+    private var told: some View {
+        let stacked: Bool = typeSize.isAccessibilitySize
+        let layout: AnyLayout = stacked
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: CallItLength.markGap))
+            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: CallItLength.markGap))
+        return layout {
+            PickMark(side: result.side, onSolid: false)
+                .frame(width: CallItLength.mark, height: CallItLength.mark)
+            ShownLabel(result.words)
+                .typeStyle(.panelLine)
+                .foregroundStyle(Color.token(.ink))
+                .fixedSize(horizontal: false, vertical: true)
+        }
     }
 }
 

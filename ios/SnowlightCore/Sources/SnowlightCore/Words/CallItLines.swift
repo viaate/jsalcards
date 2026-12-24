@@ -3,8 +3,8 @@
 // none for, each joined from the site's numbers, days and times and the app words of
 // Words/AppWords.swift. This file holds no text in quotes.
 //
-// None of them says what a school will do: the chance is the site's, a side is the person's,
-// and a pick settled says what the pick brought, not what the school did.
+// None of them says what a school will do, nor what it did: the chance is the site's, a side is the
+// person's, and a pick settled says what was posted or found and what the pick brought.
 //
 // Not public: no code outside SnowlightCore can name this table.
 
@@ -51,7 +51,7 @@ enum CallItLines {
     }
 
     /// "Each pick is 100 flakes. Payouts follow the 64% forecast. Flakes have no cash value.
-    /// Settled by what your school posts.", then, while picks are open, "Picks close at 9:00 PM.",
+    /// Settled by the closings we find.", then, while picks are open, "Picks close at 9:00 PM.",
     /// on the reader's clock. With a tile held to the most a pick brings (`isCapped`), "Payouts follow
     /// the 1% forecast, up to 1,000."
     static func fine(_ percent: Int, isCapped: Bool, closes: Int64?, zone: String?) throws -> ShownText {
@@ -80,6 +80,26 @@ enum CallItLines {
             return try SiteFormat.weekdayAndDay(next.shows)
         }
         return joined([AppWords.callItOn, AppWords.space, try SiteFormat.weekday(next.shows)])
+    }
+
+    /// How the school's last pick went: "You got Tuesday right. Won 156 flakes."; for a wrong Open,
+    /// "Tuesday was posted closed or remote, so Closed wins."; for a wrong Closed, "We found no closing for
+    /// Tuesday, so Open wins."; for one given back, "Tuesday doesn’t count. Your 100 flakes are back." A day
+    /// further off than its weekday tells is "Tue, Jan 12".
+    static func result(_ told: CallItTold) throws -> ShownText {
+        let pick = told.pick
+        let day = told.isNear ? try SiteFormat.weekday(pick.day) : try SiteFormat.day(pick.day)
+        switch pick.end {
+        case .won:
+            let won = [AppWords.callItWon, AppWords.space, try flakes(pick.pays), AppWords.callItStop]
+            return joined([AppWords.callItYouGot, AppWords.space, day, AppWords.space, AppWords.callItRight, AppWords.space] + won)
+        case .lost:
+            return pick.side == CallSide.open
+                ? joined([day, AppWords.space, AppWords.callItClosedWins])
+                : joined([AppWords.callItNoClosing, AppWords.space, day, AppWords.callItOpenWins])
+        case .returned:
+            return joined([day, AppWords.space, AppWords.callItNoCount])
+        }
     }
 
     /// "Picked ", before the side's word.

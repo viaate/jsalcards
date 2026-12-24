@@ -208,7 +208,7 @@ Each rule is held by a script, a test or the compiler, named beside it.
    the device's zone by mistake gives right answers. Each `swift test` step sets `TZ` and
    `SNOWLIGHT_EXPECT_ZONE` to the same odd zone (`workflow.zone`); no test may be skipped
    or kept from a platform (`tests.skip`); the count of tests in the source is the number
-   in `tools/test-count.txt` (`tests.count`, 615 today: 614 of XCTest's and one of Swift
+   in `tools/test-count.txt` (`tests.count`, 622 today: 621 of XCTest's and one of Swift
    Testing's, which `swift test` runs after them and which is written `@Test func test...()`,
    with no trait, so that it is counted and never left out; the UI tests have a count of their
    own, `tools/ui-test-count.txt`, 35 today, since they run on the `ui` job only). A test asks
@@ -1705,14 +1705,13 @@ schools take off too. So before one (Friday to Sunday before the third Monday of
 names the Sunday and Call it the Monday, whose pick is for Tuesday. On every other day, with nothing
 posted, the two name the same one.
 
-**Settling.** By what was posted, never by the phone's clock:
+**Settling.** By the closings found, never by the phone's clock:
 
 1. a closings file made on the day or later with the school closed or remote that day (what the
    site's chance is a chance of): Closed was right, at once;
 2. a closings file made on the day from 3:30 PM at the school (the site's own turn of the map's
    day) with no such row (nothing, a delay, an early dismissal): Open was right. Not sooner: a
-   two-hour delay at dawn can still become a closing. A row stays in the file until the
-   school's day is over, so one posted is there. A file emptied on purpose (the emergency
+   two-hour delay at dawn can still become a closing. A file emptied on purpose (the emergency
    stop) has no row either, so the season file, emptied with it, must not be empty;
 3. for a day gone by with neither read, `live/season.json`: the school's days closed or remote
    since the newest count from before the day. No new one, or as many as there were weekdays,
@@ -1724,6 +1723,32 @@ A day none of these tells gives the 100 back and leaves the streak alone; so doe
 untold a week on, or whose season count began again. So the game can be left for weeks. What it
 cannot see: a day the pipeline left out of its season count reads as a day with nothing posted.
 
+*No row is not proof of a school day.* A row can leave the closings file before its day is over, when the
+list it was read from is cleared or turns to the next day. Counted on 29 finished days (November 12 to
+December 23, 2026): 3,463 school-days stood closed or remote at 9:30 AM; 377 of them (11%) had no such row
+left at 3:30 PM and 604 (17%) at 7 PM, and none had turned into a delay. And some schools are on no list
+that is read. Two rules soften it:
+
+- a closed or remote row for the day seen in a file made before the day began is kept with the pick
+  (`posted`). If nothing is there at 3:30 PM, or the season's count has no new day, the day is untold: 100
+  back, the streak as it was. A delay in its place is a posting, and Open was right;
+- the last word on their own school is the person's (`CallItBook.sayingClosed`). Under a wrong Closed, while
+  it is the newest settled pick of the whole book and its result shows, a button says "My school was closed":
+  the 100 come back, and so does the streak that pick had ended (`ended`, kept with the last wrong pick
+  alone). It pays no win, since it can't be checked.
+
+A row that came after midnight and left before 3:30 PM, seen by no look at the app between, still reads as no
+closing found. The full repair is to read the day's own file, `live/days/<day>.json`, as the pipeline does
+(`day_status.py`: up at 9:30 AM counts); the app does not read it.
+
+**The result** (`CallItModel.Result`, `CallItBook.told`). A pick settles while nobody looks, so a card under the
+title says how the shown school's newest settled one went: "You got Tuesday right. Won 156 flakes.", "Tuesday
+was posted closed or remote, so Closed wins.", "We found no closing for Tuesday, so Open wins." or "Tuesday
+doesn’t count. Your 100 flakes are back." It shows from when the pick settles until one for a later day is made
+at that school, and for 7 days after its day at most; the weekday tells the day for 6 of them, then its date
+("Tue, Jan 12"), on the reader's clock. So no mark of having been seen is kept. Its row is in the list all the
+while.
+
 **Schools.** A pick belongs to the school it was made for: it keeps that school's place, its
 directory and its clock, so it settles while another school is shown, and a new directory moves
 it when its own school is. The rows are the shown school's; the flakes and the streak are the
@@ -1731,23 +1756,28 @@ person's.
 
 **What is kept** (`CallItBook`, one key of the settings store, JSON): the flakes, the streak, the
 waiting picks and the last 40 settled, by school id and day. No name and no live file ("What the phone keeps" below has those).
+Its version is 1 since the first build: what came later is optional, and a text kept before reads as it did. A pick or a
+row that does not read is left out alone; flakes or a streak out of range start the game again.
 
 **What it says.** The chance and its bar are the site's, for its day, and go when it gives none.
-A pick says what the person called and what it brought, never what a school will do or did; the
-fine print says it is settled by what the school posts.
+A pick says what the person called and what it brought, never what a school will do or did; its result
+says what was posted or not found, and the fine print that it is settled by the closings found.
 
-**At the largest text sizes** the chips go under the title, the bar's two shares and the tiles over
-each other, and what a past pick brought under its day (My School's own rows do the same).
+**At the largest text sizes** the chips go under the title, the result's mark over its words, the bar's two
+shares and the tiles over each other, and what a past pick brought under its day (My School's own rows do the same).
 
 **How it differs from the drawing** (draft 3's `callit-light.html`): no Friends, no other players
 on the map or in the fine print ("not other players" is cut), the school's last five picks in the
-Friends rows' place; no crest; the map's window, marker and callout are My School's own, and the
+Friends rows' place; the result's card under the title while there is one (a tile's fill and corners, the
+mark of the side picked); no crest; the map's window, marker and callout are My School's own, and the
 panel rests where the chance's page does (288, drawn at 302); no shadow under the picked tile. The
-tiles are read, not tapped, once picks close. The ten words the drawing has none for are the
-lead's (`tools/app-words.txt`, "R36 lane CALLIT"); "forecast, up to" waits for the lead there.
+tiles are read, not tapped, once picks close. The nine words the drawing has none for are the
+lead's (`tools/app-words.txt`, "R36 lane CALLIT"); those marked "lane callit2" wait for the lead there: "forecast,
+up to", "Settled by the closings we find.", and the result's and its button's.
 
-**Pictures.** `-tour.callit picked` and `waits` (`Tour/TourCallIt.swift`) show it on a made-up
-book: `light-` and `dark-callit-picked`, `light-callit-waits`. Without the key the tab of a
+**Pictures.** `-tour.callit picked`, `waits` and `told` (`Tour/TourCallIt.swift`) show it on made-up
+books: `light-` and `dark-callit-picked`, `light-callit-waits`, and `light-callit-told`, Monday's wrong Closed with
+its button. Without the key the tab of a
 tour launch is the plain one, as it is with no school chosen. The root view tells the game what
 the live school's reads bring (`CallItReads`), whichever tab is shown, and the tab looks at the
 clock again each time it is shown, so tiles that 9 PM has closed are never drawn as open. One UI

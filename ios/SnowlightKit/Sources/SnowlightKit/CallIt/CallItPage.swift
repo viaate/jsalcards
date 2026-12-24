@@ -2,7 +2,8 @@
 // (design/app/premium/d3t/callit-light.html, "C" below) for one person: the panel over the map
 // with the title, the flakes and the streak, the question with its chance and its two tiles,
 // and the school's last picks where the draft has Friends. The other players on the map and
-// the crest are left out.
+// the crest are left out. Ours is the card under the title that says how the last pick went, while it
+// is news; without it the page is as drawn.
 //
 // The panel, the map's window and the school's marker and callout are My School's own
 // (Panel/PanelStage.swift, MySchool/MapWindow.swift), placed as under the chance (PanelPlace; the
@@ -23,9 +24,12 @@ struct CallItPage: View {
 
     var body: some View {
         if let model = game.model {
-            CallItScreen(model: model, plain: plain) { side in
-                game.pick(side)
-            }
+            CallItScreen(
+                model: model,
+                plain: plain,
+                pick: { side in game.pick(side) },
+                sayClosed: { game.sayClosed() }
+            )
             // Looked at again each time the tab is shown: the wait below runs only while it is,
             // so 9 PM may have struck since the game was last told anything.
             .onAppear {
@@ -53,6 +57,8 @@ struct CallItScreen: View {
     let plain: PlainScreenModel
     /// Called with the tile that was tapped.
     let pick: (CallSide) -> Void
+    /// Called when the button under a wrong Closed was tapped.
+    let sayClosed: () -> Void
 
     @Environment(\.outsideScreen) private var outsideScreen
     @Environment(\.horizontalSizeClass) private var sizeClass
@@ -103,6 +109,10 @@ struct CallItScreen: View {
     private var content: some View {
         VStack(alignment: .leading, spacing: 0) {
             CallItHead(model: model)
+            if let result = model.result {
+                CallItResult(result: result, sayClosed: sayClosed)
+                    .padding(.top, CallItLength.schoolGap)
+            }
             if let school = model.school {
                 ShownLabel(school)
                     .typeStyle(.panelLine)
@@ -147,6 +157,11 @@ enum CallItLength {
     static let chipLeading: CGFloat = 9
     static let chipTrailing: CGFloat = 12
     static let chipMark: CGFloat = 18
+    /// The result's card (ours): between its words and its button, and under the button, whose finger's
+    /// reach goes 5 past its drawing on each side; the card's other edges are a tile's side.
+    static let resultCut: CGFloat = 3
+    static let resultFoot: CGFloat = 9
+    static let reach: CGFloat = 44
     /// C:29 .mkt { margin-top: 12px }; C:31 its line is the crest's 26 high.
     static let schoolGap: CGFloat = 12
     static let schoolLine: CGFloat = 26

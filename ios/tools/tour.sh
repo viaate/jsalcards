@@ -583,13 +583,14 @@ for mode in light dark; do
   shoot "$mode" "$mode-pick" myschool diff -tour.pick found
 done
 # Call it (R36): the game on a made-up book (Tour/TourCallIt.swift), with the status bar at the
-# draft's 8:20: Closed picked for Tuesday at 64%, light and dark; and a school closed today
-# with no chance on file, so no pick can be made, light.
+# draft's 8:20: Closed picked for Tuesday at 64%, light and dark; a school closed today with no
+# chance on file, so no pick can be made, light; and Monday's wrong Closed told, light.
 status_bar_at "8:20"
 for mode in light dark; do
   shoot "$mode" "$mode-callit-picked" callit diff -tour.callit picked
 done
 shoot light light-callit-waits callit diff -tour.callit waits
+shoot light light-callit-told callit diff -tour.callit told
 status_bar_at "6:55"
 # The largest text size (M1 6.4): the closed screen of tour-closed, light, with the reader's
 # text at Accessibility XXXL, the largest. Judged by eye for one thing: nothing cut, nothing
