@@ -5222,14 +5222,15 @@ the page says it. No chance moves.
   Checked on Dec 24 with the committed model on made-up days: every one of the 18,227 districts, each
   kind of warning (winter storm, ice storm, blizzard, cold) against the no-alert day with
   the same forecast, for 14 forecasts (none read; no snow; 0.5 to 20 inches; 0.01 to 0.6 inches of
-  ice; bitter cold), on a plain day, after a day off and after a winter closing:
+  ice; bitter cold), on a plain day, after a day off and after a winter closing. A lake effect snow
+  warning, on five of the forecasts, raises the districts a winter storm warning does:
 
   | The day | Districts a storm warning does not raise | Districts a cold warning does not raise | The line |
   | --- | --- | --- | --- |
   | No snow or ice in the forecast, also after a day off | 0 | 0 | goes up |
   | Snow or ice in the forecast raised it | 0 to 11, all in California | 72 at half an inch, 12,331 at 2 inches, 17,661 at 9 (0 to 17,650 for ice) | storm: can go up more; cold: nothing |
   | Missouri's number for the day after a winter closing, lent | 0 to 46 of 17,661 | all 17,661 | storm: can go up; cold: nothing |
-  | The same, Missouri's own 566 | 3 at most | 0 | goes up |
+  | The same, Missouri's own 566 | 0 | 0 | goes up |
 
   A cold warning day starts near 11%, so on a snowy day it often reads lower than the no-alert day;
   after a closing it starts no lower than the lent 32%, and so no higher. The 22,110 private schools
