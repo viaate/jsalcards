@@ -8,10 +8,11 @@ from pathlib import Path
 
 import pytest
 
-from live.test_ingest import A, _ingest, _published, _warm, _world
+from live.test_ingest import A, B, _ingest, _published, _warm, _world
 from live.world import ALPHA_SCHOOL, at, row
 from snowlight.live.ingest import SourceRead
 from snowlight.live.ledger import Ledger, Outcome, SeenRow
+from snowlight.schemas.live import ClosingsFile
 
 START = at("2026-11-17 22:00")
 OLD = [row(f"SYNTHETIC Listing {number}", "Closed Tuesday") for number in range(160)]
@@ -174,3 +175,55 @@ def test_lit_rows_stay_lit_and_new_districts_light_through_a_rollover(tmp_path: 
         ingest.run_pass([SourceRead(A, Outcome.OK, now, rows)], now)
         expected = {(0, "CLOSED")} if step == 1 else {(0, "CLOSED"), (10, "CLOSED")}
         assert _published(tmp_path) == expected, f"{5 * step} minutes after the list cleared"
+
+
+@pytest.mark.parametrize(
+    ("again_from", "sizes"),
+    [("2026-11-18 00:05", (0, 10, 41, 41)), ("2026-11-18 11:05", (0, 15, 29, 41, 41))],
+    ids=["evening", "next-morning"],
+)
+def test_old_rows_that_come_back_in_steps_under_a_new_heading_light_nothing(
+    tmp_path: Path, again_from: str, sizes: tuple[int, ...]
+) -> None:
+    """Tuesday morning's bare "Closed" rows: a blank read, then some of them under a new
+    heading, then the rest. None of them is a closing for Wednesday."""
+    now, back = at("2026-11-17 11:30"), at(again_from)
+    world = _world()
+    _warm(world, A, now)
+    ingest = _ingest(world, tmp_path)
+    ingest.boosted = lambda _source, _now: True
+    old = [*(row(f"SYNTHETIC Listing {n}") for n in range(40)), row(ALPHA_SCHOOL)]
+    while now < back:
+        ingest.run_pass([SourceRead(A, Outcome.OK, now, tuple(old))], now)
+        now += timedelta(minutes=30)
+    again = [replace(entry, section="Closings") for entry in old]
+    for step, size in enumerate(sizes):
+        now = back + timedelta(minutes=5 * step)
+        outcome = Outcome.OK if size else Outcome.EMPTY
+        ingest.run_pass([SourceRead(A, outcome, now, tuple(again[:size]))], now)
+        data = (tmp_path / "host" / "v1-shadow" / "live" / "closings.json").read_bytes()
+        days = {
+            closing.day.isoformat() for closing in ClosingsFile.from_json_bytes(data).closings()
+        }
+        assert "2026-11-18" not in days, f"read {step}"
+
+
+def test_a_row_moved_to_another_heading_is_no_newer_than_it_was(tmp_path: Path) -> None:
+    """Another station's later "Open" stands: a new heading over the same words says nothing."""
+    world = _world()
+    for source in (A, B):
+        _warm(world, source, START)
+    ingest = _ingest(world, tmp_path)
+    small = [row(ALPHA_SCHOOL, "Closed Wednesday"), row("SYNTHETIC Listing 0", "Closed Wednesday")]
+    opened = [row(ALPHA_SCHOOL, "Open Wednesday")]
+    moved = [replace(one, section="Closings") for one in small]
+    seen = []
+    for step, (mine, theirs) in enumerate(
+        [(small, []), (small, opened), (moved, opened), (moved, opened)]
+    ):
+        now = START + timedelta(minutes=30 * step)
+        reads = [SourceRead(A, Outcome.OK, now, tuple(mine))]
+        reads.append(SourceRead(B, Outcome.OK if theirs else Outcome.EMPTY, now, tuple(theirs)))
+        ingest.run_pass(reads, now)
+        seen.append(_published(tmp_path))
+    assert seen == [{(0, "CLOSED")}, set(), set(), set()]

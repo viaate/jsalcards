@@ -31,7 +31,9 @@ Rules (spec 7.2):
   resolver can tell a change of meaning from a re-render (and may then leave the
   successor undated, :meth:`Ledger.reword`). When
   two absent keys of the listing tie as the latest, the predecessor is not known and
-  the successor's ``lo`` is unknown;
+  the successor's ``lo`` is unknown. A row moved to another heading is a new listing;
+  in the same words, less than 3 hours after its old heading held it, it is the
+  successor of the row there (known within one process, which has read both);
 * a churn read leaves the new keys' ``lo`` unknown. Churn is counted on listings (at
   least half the listings new and at least half the previous listings gone, from at
   least 5: every new key) and on keys (the same shares of keys, F3: every new key
@@ -608,6 +610,7 @@ class Ledger:
             raise TypeError("the ledger's secret is bytes")
         self._secret = stored
         self.longest = longest
+        self._plain: dict[str, dict[bytes, bytes]] = {}
 
     def key(self, source_id: str, row: SeenRow) -> bytes:
         """A row's key in this ledger."""
@@ -631,6 +634,11 @@ class Ledger:
             row.places,
             for_day=row.row_date if row.dated else "",
         )
+
+    def _headless(self, source_id: str, row: SeenRow) -> bytes:
+        """A row's key as if its list had no headings: what a row moved to another heading
+        in the same words keeps."""
+        return self.key(source_id, replace(row, section=None))
 
     def close(self) -> None:
         self._db.close()
@@ -849,6 +857,15 @@ class Ledger:
         for key, entry in known.items():
             if key not in keys:
                 absent_by_ident.setdefault(entry.ident, []).append(entry)
+        # The rows this process saw leave their heading less than FLAP ago, by what they keep
+        # under another one (in memory: a run's first good read of a list fills it again).
+        plain = {key: self._headless(source_id, row) for key, row in keys.items()}
+        seen_plain = self._plain.get(source_id, {})
+        moved: dict[bytes, list[LedgerRow]] = {}
+        for key, entry in known.items():
+            if key not in keys and key in seen_plain and fetched_at - entry.last_seen < FLAP:
+                moved.setdefault(seen_plain[key], []).append(entry)
+        self._plain[source_id] = {k: v for k, v in seen_plain.items() if k in known} | plain
         warm = last is not None and fetched_at - last <= self.longest
         now = _iso(fetched_at)
         returned: list[bytes] = []
@@ -879,7 +896,7 @@ class Ledger:
             earlier = known.get(key) or gone_before.get(key)
             seen_before = [] if earlier is None else [earlier]
             if key in new:
-                replaced = absent_by_ident.get(idents[key], [])
+                replaced = absent_by_ident.get(idents[key]) or moved.get(plain[key], [])
                 pred, tied = _predecessor(replaced)
                 seen_before.extend(replaced)  # a successor may re-render the listing's words
             ambiguous += tied
