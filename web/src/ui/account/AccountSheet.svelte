@@ -113,6 +113,8 @@
   async function submitSignup(event: SubmitEvent): Promise<void> {
     event.preventDefault();
     if (await run(() => store.signup(name, email, username, password, over13))) onclose();
+    // Its wait is an hour or a day, not log in's 15 minutes.
+    else if (error === 'too_many') error = 'too_many_signups';
     password = '';
   }
 

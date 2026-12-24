@@ -104,6 +104,8 @@ export const accountCopy = /* @__PURE__ */ deepFreeze({
     needs_rekey: 'Enter your password to finish.',
     email_taken: 'An account already uses that email.',
     too_many: 'Too many tries. Wait 15 minutes, then try again.',
+    /** Sign up's own limits: an hour for one address, a day for a network. */
+    too_many_signups: 'Too many tries from this network. Try again later.',
     bad_email: 'Enter an email address.',
     bad_name: 'Enter a name of 1 to 40 characters, without < or >.',
     password_short: 'Use at least 8 characters.',
