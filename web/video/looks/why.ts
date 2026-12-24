@@ -157,14 +157,15 @@ export const look: Look<WhyJob> = async (job, { g, words }) => {
   /** Every school of the story, on the world: a district may have closed whole. */
   const places = job.places.map(mercator);
   const nearest = middle(places);
-  // The camera is on the one in their middle.
-  const [school = { lon: 0, lat: 0 }] = [...job.places].sort((a, b) => {
+  // The camera is on the one the story names, or the one in their middle.
+  const [central = { lon: 0, lat: 0 }] = [...job.places].sort((a, b) => {
     const from = (one: { lon: number; lat: number }): number => {
       const [x, y] = mercator(one);
       return Math.hypot(x - nearest[0], y - nearest[1]);
     };
     return from(a) - from(b);
   });
+  const school = job.places[job.visit ?? -1] ?? central;
   const heart = mercator(school);
   const { phrases, seconds } = job;
 
@@ -245,13 +246,25 @@ export const look: Look<WhyJob> = async (job, { g, words }) => {
     .map(({ rings }) => rings[0] ?? []);
   const meter = 1 / (EARTH * Math.cos((school.lat * Math.PI) / 180));
   const away = ([x, y]: Point): number => Math.hypot(x - heart[0], y - heart[1]) / meter;
+  /** Meters from the school's point to the nearest of a building's walls. */
+  const edgeAway = (ring: Ring): number =>
+    Math.min(
+      ...ring.slice(1).map((b, i) => {
+        const a = ring[i] ?? b;
+        const [ux, uy] = [b[0] - a[0], b[1] - a[1]];
+        const along = ((heart[0] - a[0]) * ux + (heart[1] - a[1]) * uy) / (ux * ux + uy * uy || 1);
+        return away([a[0] + ux * clamp(along), a[1] + uy * clamp(along)]);
+      }),
+    );
   const blocks: Block[] = read('building')
     .filter(({ rings }) => {
       const ring = rings[0] ?? [];
       const at = middle(ring);
+      // The point is in it or at its wall; or it stands on the school's own grounds.
+      if (inside(heart, ring) || edgeAway(ring) < 12) return true;
       return grounds.length > 0
         ? grounds.some((ground) => inside(at, ground)) && away(at) < 400
-        : inside(heart, ring) || away(at) < 30;
+        : away(at) < 30;
     })
     .map(({ rings, props }) => ({
       rings,

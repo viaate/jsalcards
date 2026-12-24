@@ -424,6 +424,7 @@ describe('the stories (stories.json)', () => {
     expect(wrong({ facts: [{ fact: 'It flew.', sources: [99] }] })).toContain('no source says');
     expect(wrong({ date: '2025' })).toContain('no whole date');
     expect(wrong({ date: '2023-02-29' })).toContain('no whole date');
+    expect(wrong({ visit: '010000500870' })).toContain('not its own');
     expect(wrong({ facts: [] })).toContain('no facts');
     expect(wrong({ state: 'TX', schools: ['250477000659'] })).toContain('another state');
     for (const early of [

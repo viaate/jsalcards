@@ -197,7 +197,8 @@ and run `npx vitest run tests/spoken-video.test.ts`: it refuses one that is not 
 
 `how` says whether the school closed or only sent its students home early, and the first line must
 say the same. The light is on the school's own place in the school directory (`schools` holds its
-NCES ids; a district's are those it has today), or at `place` for one the directory no longer has.
+NCES ids; a district's are those it has today, and `visit` is the one the camera goes to), or at
+`place` for one the directory no longer has.
 
 ## The voice
 

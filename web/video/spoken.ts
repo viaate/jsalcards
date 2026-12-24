@@ -102,6 +102,7 @@ async function why(key: string): Promise<Plan> {
       town: `${tale.town}, ${stateName(tale.state)}`,
       when: longDate(tale.date),
       places,
+      visit: tale.visit === undefined ? null : tale.schools.indexOf(tale.visit),
     }),
     hosts: [TILES],
     post: talePost(tale),

@@ -33,6 +33,8 @@ export interface Tale {
   readonly how: (typeof HOW)[number];
   /** The schools the picture lights: their ids in the school directory (NCES). */
   readonly schools: readonly string[];
+  /** The one of them the camera goes to; without it, the one in their middle. */
+  readonly visit?: string;
   /** Longitude and latitude, for a school the directory no longer has. */
   readonly place?: readonly [number, number];
   /** What the voice says (script.ts). */
@@ -101,6 +103,9 @@ export function wrongWith(tale: Tale): string[] {
   if ((tale.schools.length === 0) === (tale.place === undefined)) bad('it has no one place');
   if (!HOW.includes(tale.how)) bad('it does not say how the school closed');
   if (tale.schools.some((id) => !isIn(id, tale.state))) bad('a school of it is in another state');
+  if (tale.visit !== undefined && !tale.schools.includes(tale.visit)) {
+    bad('the camera goes to a school that is not its own');
+  }
   if (tale.facts.length === 0) bad('it has no facts');
   const [headline = ''] = tale.lines;
   if (tale.how === 'closed' ? NOT_CLOSED.test(headline) : !EARLY.test(headline)) {

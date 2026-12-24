@@ -16,6 +16,8 @@ export interface WhyJob extends Spoken {
   /** "a goose": what the school closed because of. */
   readonly reason: string;
   /** What the school did: only the first may be written as closed. */
+  /** Which of `places` the camera goes to, or null for the one in their middle. */
+  readonly visit: number | null;
   readonly how: 'closed' | 'sent students home early';
   /** "McKay Elementary School", or the district when all of it closed. */
   readonly school: string;
