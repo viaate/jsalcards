@@ -3,13 +3,14 @@
 import { readFile } from 'node:fs/promises';
 import { basename, dirname, resolve } from 'node:path';
 import { STATES } from '../../web/src/search/states.ts';
+import { MOST } from '../../web/video/area.ts';
 import { placeOf } from '../../web/video/place.ts';
 import { slotOf } from './post.mjs';
 
 export const PLATFORMS = ['instagram', 'tiktok'];
 
-/** A time this long past still goes: Zernio sends a post whose time has passed at once. */
-export const LATE_MS = 30 * 60_000;
+/** As many reels as a day gets (web/video/area.ts MOST). */
+export const AREAS = MOST;
 
 const CAPTION = 2200;
 /** Both apps stop at five hashtags. Their APIs may let more through, so the count is held here. */
@@ -92,10 +93,9 @@ function checkTime(at, day, now, say) {
   const hour = Number(parts[2]);
   if (hour < 5 || hour > 11)
     say(`"at" is ${parts[2]}:${parts[3]}, not in the morning (5:00 to 11:59).`);
-  if (instant < now - LATE_MS)
-    say(
-      `"at" passed ${Math.round((now - instant) / 60_000)} minutes ago. A post up to ${LATE_MS / 60_000} minutes late goes out at once; for an older one write a new time.`,
-    );
+  // Zernio sends a post whose time has passed at once, and by noon a reel is old news (when.ts).
+  if (next !== null && now >= Date.parse(`${next}T12:00:00-0${parts[4]}:00`))
+    say(`the morning after ${day} is over: from noon on nothing of it is sent.`);
 }
 
 function checkCaption(caption, place, say, note) {
@@ -291,6 +291,9 @@ export async function checkPlan(plan, { folder, inspect, now = Date.now() }) {
       });
     }
   }
+  const areas = new Set(posts.map(({ area }) => area));
+  if (areas.size > AREAS)
+    top(`${areas.size} areas, and a day has ${AREAS} reels at most: ${[...areas].join(', ')}.`);
   const tiktoks = posts.filter((p) => p.platform === 'tiktok');
   if (tiktoks.length > TIKTOKS)
     top(

@@ -2,6 +2,7 @@
 // used, so a machine that was wiped does not play one again.
 import { turns } from './next-song.mjs';
 import { slotOf } from './post.mjs';
+import { explain } from './say.mjs';
 import { isDead } from './slots.mjs';
 
 /**
@@ -51,8 +52,12 @@ export async function songsFor(songs, held, { day, areas, not = [], onList }) {
     const look = [];
     if (onList !== undefined) {
       let listed = false;
+      let why = '';
       for (const song of turn) {
-        listed = await onList(song);
+        listed = await onList(song).catch((error) => {
+          why = ` (${explain(error)})`;
+          return null;
+        });
         if (listed === false) continue;
         next = song;
         break;
@@ -62,7 +67,9 @@ export async function songsFor(songs, held, { day, areas, not = [], onList }) {
           `${words(next)} is on none of the lists it was picked from any more, nor is any other song whose turn it is. It may have left TikTok's library: play it in the app first, or pick new songs (docs/reels.md, "The songs").`,
         );
       if (listed === null)
-        look.push(`TikTok's lists did not read, so it is not known if ${words(next)} is on one.`);
+        look.push(
+          `TikTok's lists did not read${why}, so it is not known if ${words(next)} is on one.`,
+        );
     }
     log.push(next.clip);
     chosen[area] = look.length > 0 ? { ...next, look } : next;

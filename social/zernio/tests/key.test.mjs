@@ -158,3 +158,12 @@ test('an upload that does not get through names its host, which the network may 
     return true;
   });
 });
+
+test('a network that lets no upload through says so in its own words', async (t) => {
+  const cause = new Error('cut', { cause: new Error('Proxy response (403) !== 200') });
+  t.mock.method(globalThis, 'fetch', () => Promise.reject(new TypeError('failed', { cause })));
+  await assert.rejects(
+    put('https://store.test/a', Buffer.from('x'), 'video/mp4'),
+    /Proxy resp.*403/,
+  );
+});

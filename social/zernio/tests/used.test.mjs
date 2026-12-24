@@ -113,6 +113,23 @@ test('a list that does not read takes no song out', async () => {
   assert.match(look.join(), /did not read/);
 });
 
+test('a list that never answers is waited for once', async () => {
+  api.meddle = (call) =>
+    call.pathname.endsWith('commercial-music') ? new Promise(() => {}) : undefined;
+  const onList = onLists(api.zernio, 30);
+  // Something has to keep node awake: a real request would.
+  const awake = setTimeout(() => {}, 5000);
+  const { michigan } = await songsFor(songs, [], { day, areas: ['michigan'], onList });
+  clearTimeout(awake);
+  assert.match(michigan.look.join(), /did not read/);
+  assert.equal(api.calls.filter((c) => c.pathname.endsWith('commercial-music')).length, 1);
+});
+
+test('an account that lost its connection is named before the long work', async () => {
+  api.accounts[1].status = 'disconnected';
+  assert.match((await listed()).look.join(), /did not read \(@snowlightmap on tiktok is not conn/);
+});
+
 test('a TikTok that names no song does no harm, and is told', async () => {
   await send('by-hand', '2027-01-05T12:15:00Z', songs[0]);
   delete api.posts[0].platforms[0].platformOptions;

@@ -237,7 +237,13 @@ machine.
 - The post is sent with an idempotency key made of the same name. Of two runs at the same moment,
   Zernio takes one and refuses the other. Zernio remembers a key for 24 hours.
 - A post that failed or was cancelled is not sent again by itself. Put `"again": 1` beside its
-  `"file"`, then 2, and so on; the tool says which number it wants.
+  `"file"`, then 2, and so on; the tool says which number it wants. One that was cancelled, somebody
+  stopped: leave it so unless a person asks for it.
+- A day has two areas at most, also when it was planned twice, on two machines. When Zernio holds reels
+  of the day that this plan does not know, no third area goes out, nor one that shows the same schools
+  as they do.
+- A post that is there but will not go out in time (a draft, another time, an account cut off) is not
+  sent again either; the tool says what is wrong and ends with an error.
 - A reel deleted in the app stays `published` at Zernio, which notes only later, up to some hours, that it
   is gone. To send another before that, name the old one too: `"gone": "<its post id>"` beside
   `"again"`. A post that is not out yet is never taken for gone.
@@ -257,11 +263,14 @@ The tool cannot see a reel posted by hand in the app, nor one made with `draft` 
 | `NO INSTAGRAM for ...` | The line says why. Once it is mended, the same command makes what is missing. |
 | `can still change` | It is before 6:30 PM Eastern on the closing day. Wait. |
 | No song will do | Leave the area's `tiktok` out. A silent reel is worse than none. |
-| `"at" passed ... minutes ago` | Up to 30 minutes late it goes out at once. Older: write a time a few minutes from now, before noon. |
-| `account ... is not connected any more`, or `HELD: the account lost its connection` | `connect` for that platform, and the owner approves. As far as Zernio's docs say, a held post then goes out by itself, even when its time has passed: cancel it first if it is no longer morning. |
+| `the morning after ... is over` | It is noon there or later: send nothing. Until noon a reel whose time has passed goes out at once. |
+| `LATE: due ... and not out` | Ask again in 10 minutes. Still not out, or no longer morning: `cancel` the id it names, and tell the owner. |
+| `another plan of ... has reels of ... there already` | The day was planned twice. Keep the reels that are there. |
+| `Did not go out` in `list` | A reel of the last three days failed, with the reason. Never send it later: it is old news. When TikTok refused the song, see the first line here. |
+| `account ... is not connected any more`, or `HELD: the account lost its connection` | `connect` for that platform, and the owner approves. Without it, the other platform's reels still go: take this one out of each reel in the plan. As far as Zernio's docs say, a held post then goes out by itself, even when its time has passed: cancel it first if it is no longer morning. |
 | `WAITS on a TikTok limit` | TikTok takes 15 videos in 24 hours and 6 a minute. It goes out by itself later. Cancel it if that is too late. |
-| The upload was refused | Run the command again. An upload no post uses is deleted after 7 days. |
-| Post was made, `but it is "draft"` or its time is wrong | `cancel` the id it names, and do not send more until you know why. |
+| The upload was refused | Run the command again. An upload no post uses is deleted after 7 days. `Proxy response (403)`, here or for the voice: this machine's network does not let the host through, and only its owner can allow it. |
+| Post was made, `but it is "draft"` or `will not go out as planned` | `cancel` the id it names, and do not send more until you know why. |
 | `the same reel is there twice` | `cancel` one of them at once. |
 | `spam_risk`, or too many posts in 24 hours | TikTok's own limit. Do not try again that day. |
 | A failure with no clear reason | `result <id>` gives the platform's own words and the request id to give Zernio's support. |

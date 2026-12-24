@@ -11,6 +11,13 @@ export function redact(text, key = process.env.ZERNIO_API_KEY) {
     .replace(/\bX-Amz-([A-Za-z-]+)=[^&\s"']+/gi, 'X-Amz-$1=[hidden]');
 }
 
+/** The first cause of an error: "fetch failed" says nothing, the proxy's answer under it does. */
+export function rootOf(error) {
+  let at = error;
+  while (at?.cause) at = at.cause;
+  return at;
+}
+
 /** A 401 with one of these is about a connected account, any other about the key. */
 const OF_AN_ACCOUNT = ['reconnect_required', 'platform_api_error'];
 
@@ -26,8 +33,7 @@ export function explain(error, env = process.env) {
   }
   const about = [status || null, e.code].filter(Boolean).join(' ');
   const lines = [`${e.message ?? String(error)}${about ? ` (${about})` : ''}`];
-  let { cause } = e;
-  while (cause?.cause) ({ cause } = cause);
+  const cause = rootOf(e.cause);
   if (cause?.message) lines.push(`  because: ${cause.message}`);
   if (e.param) lines.push(`  field: ${e.param}`);
   for (const i of e.issues ?? []) lines.push(`  ${i.path}: ${i.message}`);
