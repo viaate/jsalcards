@@ -58,7 +58,7 @@ from snowlight.predict.artifact import (
     RecordDay,
     Settings,
 )
-from snowlight.predict.calendar import forecast_days, is_school_day, previous_school_day
+from snowlight.predict.calendar import forecast_days, is_school_day
 from snowlight.predict.config import LabelSettings, PredictConfig
 from snowlight.predict.exposure import CLASS_OF_WEATHER, CLASSES
 from snowlight.predict.forecast_values import NO_FORECASTS, Forecasts
@@ -2792,12 +2792,7 @@ def forecast_file(  # noqa: PLR0912, PLR0913, PLR0915 - the model, the classes, 
         and standing is not None
         and same.standing != standing
     )
-    after_sets = {
-        day: (closed_on(previous_school_day(day)) or frozenset())
-        if is_school_day(day)
-        else frozenset()
-        for day in days
-    }
+    after_sets = {day: closed_before(closed_on, day) for day in days}
     # The record's own calendar (day_after.closed_day): the no-school day its pairs read the
     # day after from, so the days served are the days the record counts.
     alerted_sets: dict[date, frozenset[int]] = dict.fromkeys(days, frozenset())
@@ -2807,14 +2802,6 @@ def forecast_file(  # noqa: PLR0912, PLR0913, PLR0915 - the model, the classes, 
             if closed is not None:
                 alerted_sets[day] = closed_alerted(closed) or frozenset()
     recorded_last = _recorded_days(same) if fit.previous else frozenset()
-    # A state's record of its alert days (model.alert_levels): a later day is one after a day
-    # the district had no school for weather, by the record's own calendar.
-    record_later: dict[date, frozenset[int]] = dict.fromkeys(days, frozenset())
-    if model.alert_record:
-        for day in days:
-            before = day_after.closed_day(day) if is_school_day(day) else None
-            if before is not None:
-                record_later[day] = closed_on(before) or frozenset()
     alerted_last = _recorded_days(same, alert=True) if fit.previous else frozenset()
     moved = _moved_classes(model, classes, days, after_sets, bases)
     lined: Container[tuple[int, date]] = trial_guard.lazily(
@@ -2842,13 +2829,12 @@ def forecast_file(  # noqa: PLR0912, PLR0913, PLR0915 - the model, the classes, 
         )
         levels = serving.alert_record.get(index)
         alert_level = (
-            levels.get((int(weather), index in record_later[day]))
+            levels.get((int(weather), index in after_sets[day]))
             if levels is not None and weather in RECORD_CLASSES
             else None
         )
-        # A day the record serves is a day after a closing, though the site's calendar
-        # may name another day before it (a holiday Monday). An alert day from a state's
-        # record is a later day by the record's own calendar.
+        # A day the record of the day after serves is one, and an alert day from a state's record
+        # is a later day, by the calendar every day before is told by (closed_before).
         situation = (
             Situation.of(weather, alert_level.later)
             if alert_level is not None
@@ -2899,7 +2885,7 @@ def forecast_file(  # noqa: PLR0912, PLR0913, PLR0915 - the model, the classes, 
         # The class order inside the state (PHYS-R3-S1): an ice storm or blizzard warning
         # day starts no lower than the record's advisory chance for the same day.
         floored = (
-            _record_floor(serving, index, weather, k, index in record_later[day], moved_by)
+            _record_floor(serving, index, weather, k, index in after_sets[day], moved_by)
             if levels is not None and line is None
             else None
         )
@@ -3840,12 +3826,7 @@ def _schools(  # noqa: PLR0913 - the private schools, their classes, the days an
     """
     last_bases = bases or {}
     late, watched = alert_from or {}, watches or {}
-    after_sets = {
-        day: (closed_on(previous_school_day(day)) if closed_on is not None else None) or frozenset()
-        if is_school_day(day)
-        else frozenset()
-        for day in days
-    }
+    after_sets = {day: closed_before(closed_on, day) for day in days}
     moved |= _moved_private(private, classes, days, after_sets, last_bases)
     table: dict[Forecast | NoThreat, int] = {}
     zones: dict[str, int] = {}
@@ -4310,6 +4291,18 @@ def _alerted(weather: WeatherClass | None, *, winter: bool = False) -> bool:
     if weather is None or weather is WeatherClass.NONE:
         return False
     return not (winter and weather is WeatherClass.TROPICAL)
+
+
+def closed_before(closed_on: ClosedOn | None, day: date) -> frozenset[int]:
+    """The units that had no school for weather on the school day before ``day``. One calendar
+    tells that day everywhere, the record of the day after's
+    (:func:`snowlight.predict.day_after.closed_day`): a weekend and one day off back at most, so
+    no closing before a longer break is ever "the day before", and a day most Missouri districts
+    have off has none."""
+    if closed_on is None or not is_school_day(day):
+        return frozenset()
+    found = day_after.closed_day(day)
+    return frozenset() if found is None else closed_on(found) or frozenset()
 
 
 def morning_minute(labels: LabelSettings) -> int:

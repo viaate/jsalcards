@@ -74,6 +74,7 @@ from snowlight.predict import (
     chart_evidence,
     dark_reads,
     day_after,
+    days_off,
     drill,
     forecast_adjust,
     forecast_adjust_cli,
@@ -231,6 +232,7 @@ from snowlight.predict.serve import (
     alerts_out,
     alerts_over,
     build_model,
+    closed_before,
     closed_districts,
     closed_private,
     district_classes,
@@ -2021,6 +2023,16 @@ def _serve_pass(run: Pass, *, grid: bool) -> int:  # noqa: PLR0915 - the pass's 
             window=window,
             kept=known,
         )
+        run.state.days_off = days_off.record_days_off(
+            run.state.days_off,
+            content=content,
+            zones=model.time_zone,
+            classes=whole_zones,
+            days=days,
+            now=now,
+            window=window,
+        )
+        _days_off_note(run, model)
         run.state.tables = pending_tables(
             run.state.tables,
             run.state.snapshots,
@@ -2903,12 +2915,7 @@ def _pass_file(  # noqa: PLR0913, PLR0915, PLR0917 - the pass, its model, days a
     serve = run.config.serve
     forecasts: Forecasts = NO_FORECASTS
     posted: Neighbors = UNREAD
-    after = {
-        day: (closed_on(previous_school_day(day)) or frozenset())
-        if is_school_day(day)
-        else frozenset()
-        for day in days
-    }
+    after = {day: closed_before(closed_on, day) for day in days}
     chances: Chances | None = None
     forecast_at: datetime | None = None
     noted: dict[tuple[int, date], Noted] = {}
@@ -3919,12 +3926,14 @@ def _day_after_note(
     timelines: Mapping[date, DayTimeline | None],
 ) -> None:
     """The pass's note of the day after a closing, one line: for each school day of the file,
-    the districts counted closed for weather the school day before, how many of them by a
-    closing that names a weather reason, for how many districts that day's class was known (0:
-    no snapshot record holds the day, so only a closing that names a reason counts), and the
-    district-days served from a state's record of the day after, and of an alert class (and how
-    many of those are later days). No line where no unit had the days before off (no day
-    timeline) and no day is served from a record."""
+    the districts counted closed for weather the school day before (or that there is none: a day
+    the record has off, or the first after a longer break,
+    :func:`snowlight.predict.serve.closed_before`), how many of them by a closing that names a
+    weather reason, for how many districts that day's class was known (0: no snapshot record holds
+    the day, so only a closing that names a reason counts), and the district-days served from a
+    state's record of the day after, and of an alert class (and how many of those are later days).
+    No line where no unit had the days before off (no day timeline) and no day is served from a
+    record."""
     share = run.config.weather.covered_share
     morning = morning_minute(run.config.labels)
     parts: list[str] = []
@@ -3932,18 +3941,26 @@ def _day_after_note(
     for d, day in enumerate(made.days):
         if not is_school_day(day):
             continue
-        before = previous_school_day(day)
-        timeline = timelines.get(before)
-        said = said or timeline is not None
-        try:
-            named = (
-                len(closed_districts(timeline, model, share, morning=morning))
-                if timeline is not None
-                else 0
+        before = day_after.closed_day(day)
+        counted = "no school day just before it"
+        if before is not None:
+            timeline = timelines.get(before)
+            said = said or timeline is not None
+            try:
+                named = (
+                    len(closed_districts(timeline, model, share, morning=morning))
+                    if timeline is not None
+                    else 0
+                )
+            except ServeError:
+                named = 0
+            known = sum(
+                1 for found in _district_classes_on(run, model, before) if found is not None
             )
-        except ServeError:
-            named = 0
-        known = sum(1 for found in _district_classes_on(run, model, before) if found is not None)
+            counted = (
+                f"{len(after.get(day, ())):,} closed {before} ({named:,} naming a reason;"
+                f" classes known for {known:,} of {len(model.time_zone):,})"
+            )
         bases = [
             item.why.base
             for entry in made.districts
@@ -3956,13 +3973,26 @@ def _day_after_note(
         later = sum(1 for base in bases if base.after)
         said = said or len(bases) > 0
         parts.append(
-            f"{day}: {len(after.get(day, ())):,} closed {before} ({named:,} naming a reason;"
-            f" classes known for {known:,} of {len(model.time_zone):,}), {record:,} from a"
-            f" state's record; {alert_days:,} alert days from a state's record ({later:,} after"
-            f" a day with no school); {floored:,} alert days at the day after's floor"
+            f"{day}: {counted}, {record:,} from a state's record; {alert_days:,} alert days from"
+            f" a state's record ({later:,} after a day with no school); {floored:,} alert days at"
+            " the day after's floor"
         )
     if said:
         _out("predict: day after: " + "; ".join(parts))
+
+
+def _days_off_note(run: Pass, model: ServeModel) -> None:
+    """The pass's line on the days off its state holds (:func:`snowlight.predict.days_off.line`).
+    None held, no line."""
+    said = days_off.line(
+        run.state.days_off,
+        content=learn.content_key(model.directory),
+        zones=model.time_zone,
+        window=_window(run),
+        slack=timedelta(minutes=run.config.learn.snapshot_slack_minutes),
+    )
+    if said is not None:
+        _out(said)
 
 
 def _said_open(run: Pass, model: ServeModel, now: datetime) -> SaidOpen:

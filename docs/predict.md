@@ -159,7 +159,8 @@ winter storm warning or advisory for the area.
   are high (winter storm warning 817 of 860 closed, advisory 495 of 667). The nation's
   sentence is true of the labeled days, not of every warning the weather service issues.
 - The day after a closing comes from the live ingest's day timeline for the school day
-  before (`live/days/<day>.json` on the live host): a district at least half of whose
+  before (`live/days/<day>.json` on the live host; which day that is, one calendar tells
+  everywhere: "A storm over the days off", below): a district at least half of whose
   schools showed closed or remote for weather at the morning read's end (09:30 local,
   `labels.read_until`) or at that day's last change, each view with its own reason, as the
   record counts a day off (Dec 15, 2026: before, the last change alone, so a district whose
@@ -178,7 +179,9 @@ winter storm warning or advisory for the area.
   timeline's closings with no reason are left out, as before). A pass that read a day timeline
   logs one line, `predict: day after: <day>: N closed <day before> (M naming a reason; classes
   known for K of D), R from a state's record; A alert days from a state's record (L after a day
-  with no school); F alert days at the day after's floor` for each of its days: K of 0 means the
+  with no school); F alert days at the day after's floor` for each of its days (`no school day just
+  before it` in place of the closed count, on a day the record has off and on the first day back
+  from a longer break): K of 0 means the
   snapshot record did not hold the day before (missing, taken too early or for another
   directory), so only closings that name a reason counted. The first pass after a deploy should
   show about as many closed as the day's list, R the day-after cells from Missouri's record, in
@@ -7607,6 +7610,37 @@ its own. West Virginia alone was refused, the two together were scored in 6 seco
 was refused. No closing of either state was read. `tests/predict/test_after_storm.py` holds the rest on
 made-up states: one question that passes, one that fails, one with too few rows, one with rows an
 alert left, each limit alone, a changed rule file, a broken file, and the second count by other code.
+
+### A storm over the days off (Dec 24, 2026: the pass keeps the days off; no chance moves)
+
+A storm on a Saturday closes nobody, so nothing the pass kept told the Monday after from any other
+calm Monday. With a warning on every district of four states for Sunday Jan 3, 2027, over by evening,
+the real code said 1% for Monday Jan 4 in all 404 districts tried. The record the labels read
+(`snapshots`) holds school days only, and the alert memory is 30 hours.
+
+**What the pass keeps** (`snowlight/predict/days_off.py`, the state's `days_off`). Each pass takes every
+district's weather class for the days off it forecasts, as it takes a school day's: the strongest class
+of the alerts that reach 6 PM to 9 AM, as at 9 PM the evening before on the district's own clock. A day
+off is a Saturday, a Sunday or a day most Missouri districts have off (`day_after.day_off`), from
+October to May. Days over 10 days old are let go. It is a part of the state of its own: the labels, the
+learning step, the evidence store and the frozen record never read it, and `snapshots` is what it was.
+
+**Not known is never "no alert".** A state that was lost, one made for another directory, a day the
+passes missed at 9 PM (`learn.snapshot_slack_minutes`) and an entry that does not read all give no class.
+A state from before Dec 24 has no `days_off`, and code from before it drops the part when it writes the
+state back: the next days off start again from nothing.
+
+**The line.** `predict: days off: <day>: N under a winter alert of K known; <day>: ... (of D districts)`,
+one line on every pass whose state holds a day off. K is under D until 9 PM is close on every district's
+clock, and stays under D where the passes missed it.
+
+**One calendar for the day before.** "The school day before" was told two ways: by the record's calendar
+where the record of the day after and Missouri's alert days read it, and by the site's calendar, over a
+break of any length, for the rest (`none_after`, `advisory_after`, the private schools, the frozen
+record's situation, the log line). So on Monday Jan 4 the pass still counted the closings of Dec 23 as the
+day before's. Now one function tells it everywhere (`serve.closed_before`, over `day_after.closed_day`):
+the weekday before that is not a day off, at most 4 days back, and none on a day most Missouri districts
+have off. The Tuesday after a holiday Monday so reads the Friday; it read the Monday.
 
 ## The forecast history (S7-F, piece F1: data only)
 
