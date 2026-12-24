@@ -107,7 +107,7 @@ def storm(state: str, day: date, closed: int, opened: int, **chance: int) -> lis
 
 
 def block(
-    said: Iterable[Said], through: date = FAR, decides: levels_check.Choice = "board"
+    said: Iterable[Said], through: date = FAR, decides: levels_check.Choice = levels_check.DECIDES
 ) -> dict[str, Any]:
     """The block with these districts chosen both ways."""
     files, rows = files_of(said)
@@ -224,13 +224,13 @@ def test_the_rows_that_decide_are_the_ones_the_lead_names() -> None:
         "board": levels_check.board_days(*files_of(good), FAR),
         "fair": levels_check.board_days(*files_of(season()), FAR),
     }
-    assert levels_check.block(by, FAR)["verdict"] == "stay"
+    assert levels_check.block(by, FAR, "board")["verdict"] == "stay"
     found = levels_check.block(by, FAR, "fair")
     assert (found["decides"], found["verdict"]) == ("fair", "back")
     assert "Brier" in levels_check.more_lines(found)[0]
     # Short of a floor on the rows that decide, the others say no score either.
     by["board"] = levels_check.board_days(*files_of(season(closed=(10, 10, 9))), FAR)
-    assert not measured(levels_check.block(by, FAR))
+    assert not measured(levels_check.block(by, FAR, "board"))
     found = levels_check.block(by, FAR, "fair")
     assert "brier" in found["fair"]
     assert not measured(found["board"])  # and what is short of one says none in any case
@@ -428,7 +428,8 @@ def test_the_check_ends_on_its_30th_date_with_a_closing_or_on_apr_1() -> None:
     assert "the levels stay" in levels_check.first_line(found)
     # And then it stands for good.
     assert levels_check.stands(found, date(2027, 6, 6))
-    assert not levels_check.stands(found, after, "fair")
+    other: levels_check.Choice = "fair" if levels_check.DECIDES == "board" else "board"
+    assert not levels_check.stands(found, after, other)
     assert not levels_check.stands(found | {"rule": 0}, after)
 
 
@@ -495,7 +496,9 @@ def score(
 
 
 @pytest.fixture
-def lists(monkeypatch: pytest.MonkeyPatch) -> None:
+def served(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The levels of Dec 22 served, whatever the committed config serves, and the made-up lists."""
+    monkeypatch.setattr(anchor, "earlier_priors", lambda _config: {})
     monkeypatch.setattr(fair.Lists, "load", lambda: LISTS)
     monkeypatch.setattr(cli.levels_scored, "__defaults__", (lambda: LISTS,))
     monkeypatch.setattr(cli.levels_key, "__defaults__", (lambda: LISTS,))
@@ -527,7 +530,7 @@ ON_JAN_9: Final = "2027-01-09T12:41:00Z"
 ON_JAN_11: Final = "2027-01-11T12:41:00Z"
 
 
-@pytest.mark.usefixtures("lists")
+@pytest.mark.usefixtures("served")
 def test_the_run_says_it_from_jan_11_and_changes_no_other_key(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -552,8 +555,9 @@ def test_the_run_says_it_from_jan_11_and_changes_no_other_key(
     assert not any(name in text for name in (*LEAIDS, "10001", "55401", "leaid", '"MN"'))
     assert not measured(found)
     out = capsys.readouterr().out
+    closings = {"board": 6, "fair": 5}[levels_check.DECIDES]
     assert (
-        "competitor: levels: WAIT (through 2027-01-10): 2 storms (3 needed), 6 closings "
+        f"competitor: levels: WAIT (through 2027-01-10): 2 storms (3 needed), {closings} closings "
         "(30 needed), 4 open district-days (100 needed); nothing is decided yet; look in the "
         "predict run's log too"
     ) in out
@@ -575,7 +579,7 @@ def test_the_run_says_it_from_jan_11_and_changes_no_other_key(
     assert all(plain.files[k] == v for k, v in others.items() if k != leadtime.KEY)
 
 
-@pytest.mark.usefixtures("lists")
+@pytest.mark.usefixtures("served")
 def test_the_answer_moves_once_a_week_and_keeps_the_days_the_host_lets_go_of(
     tmp_path: Path,
 ) -> None:
@@ -610,7 +614,7 @@ def test_the_answer_moves_once_a_week_and_keeps_the_days_the_host_lets_go_of(
     assert levels_check.held_days({**found, "rule": 0}) == {}
 
 
-@pytest.mark.usefixtures("lists")
+@pytest.mark.usefixtures("served")
 def test_a_failure_leaves_the_scoreboard_as_it_was(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -658,7 +662,7 @@ def test_a_failure_leaves_the_scoreboard_as_it_was(
         assert "competitor: levels: WAIT (through 2027-01-10)" in out  # what was last known
 
 
-@pytest.mark.usefixtures("lists")
+@pytest.mark.usefixtures("served")
 def test_a_verdict_to_go_back_is_a_warning_and_ends_with_the_levels(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

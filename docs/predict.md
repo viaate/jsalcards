@@ -2548,7 +2548,7 @@ now on") says what the scoreboard's `levels` key holds.
    plausibility:`. If either says `FAILS`, which is also a warning on that run's page, the levels go
    back whatever the line above says. The same two that start `predict: earlier levels:` are about
    the levels before Dec 22 and do not count.
-3. **To go back, one commit of three edits:**
+3. **To go back, one commit of three edits, and the words the third brings with it:**
    - `pipeline/config/predict.yaml`, under `live_score.prior`, the values `earlier_levels` holds:
      `advisory: {target: 0.10, alpha_mean: -2.953, alpha_sd: 0.85}` and
      `warning: {target: 0.45, alpha_mean: -0.284, alpha_sd: 1.20}`. `cold` and `earlier_levels` stay
@@ -2556,12 +2556,20 @@ now on") says what the scoreboard's `levels` key holds.
    - `pipeline/snowlight/predict/config.py`: `LIVE_SCORE_SHA256`, with a dated sentence there and
      one in the dated history above. `cd pipeline && uv run python -c "from snowlight.predict.config
      import PredictConfig as C, live_score_sha256 as s; print(s(C.load()))"` prints the new one.
-   - the tests that pin today's levels: `tests/predict/test_retention.py`, the values and the
-     sha256; `tests/predict/test_levels.py`, which compares the two sets of levels, so its config
-     must then hold the higher ones itself; and `tests/predict/test_why_steps.py`, which holds the
-     How page's two numbers to `live_score.prior`. So the words change in the same commit: all that
-     `web/src/copy-how.ts` says of the raised starts (held by `web/src/tests/copy-chance.test.ts`),
-     and the admin view's line on Dec 22 in `web/src/copy-account.ts`.
+   - the tests that pin today's levels. This is the long one, so make it before it is needed. With
+     the first two edits alone, tried on a copy on Dec 24, 135 tests in ten files of
+     `pipeline/tests/predict` fail: `test_retention.py` (1: the values and the sha256),
+     `test_levels.py` (29: it compares the two sets of levels, so its config must then hold the
+     higher ones itself), `test_first_read.py` (55), `test_anchor.py` (26),
+     `test_forecast_adjust.py` (8), `test_snow_follow.py` (6), `test_trial_pass.py` (5),
+     `test_alert_record.py` (2), `test_drill.py` (2) and `test_why_steps.py` (1). The failures
+     looked at pin a number of the levels of Dec 22 or say that a second model is there; none was a
+     fault of the levels before. The try took in about three quarters of that folder's tests and
+     few of the other folders', so run the whole suite.
+   - `test_why_steps.py` holds the How page's two numbers to `live_score.prior`, so the words change
+     in the same commit: all that `web/src/copy-how.ts` says of the raised starts (held by
+     `web/src/tests/copy-chance.test.ts`), and the admin view's line on Dec 22 in
+     `web/src/copy-account.ts`.
 4. **If the lead rules for the fair choice** (point 6 above), the line reads the fair rows once
    `levels_check.DECIDES` is `"fair"`, with the one assert in `test_levels_check.py` that says so.
 5. **After going back**, one model serves everything. The line then says `the levels before Dec 22
