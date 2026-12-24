@@ -438,15 +438,19 @@ test.describe('accounts', () => {
     await expect(page.locator('.account')).toHaveCount(0);
   });
 
-  // A phone on a poor connection loses one request as the sheet first opens: it opens all the same,
+  // A phone on a poor connection loses a request as the sheet first opens: it opens all the same,
   // drawn as it should be, a while later (src/app/late-code.ts).
-  for (const kind of ['js', 'css']) {
-    test(`the sheet opens when its ${kind} file is refused once`, async ({ page }) => {
+  // Its js twice: the preload takes the first refusal, and the import asks again by itself.
+  for (const [kind, times, often] of [
+    ['js', 2, 'twice'],
+    ['css', 1, 'once'],
+  ] as const) {
+    test(`the sheet opens when its ${kind} file is refused ${often}`, async ({ page }) => {
       const refused: string[] = [];
       await page.route(
         new RegExp(`/assets/AccountSheet-[\\w-]{7}\\.${kind}(?:\\?|$)`, 'u'),
         (route) => {
-          if (refused.length > 0) return route.fallback();
+          if (refused.length >= times) return route.fallback();
           refused.push(route.request().url());
           return route.abort('failed');
         },
@@ -455,7 +459,7 @@ test.describe('accounts', () => {
       await page.getByRole('button', { name: 'Sign up or log in' }).click();
       const sheet = page.getByRole('dialog');
       await expect(sheet).toBeVisible({ timeout: 15_000 });
-      expect(refused).toHaveLength(1);
+      expect(refused).toHaveLength(times);
       expect(await sheet.evaluate((element) => getComputedStyle(element).position)).toBe('fixed');
     });
   }

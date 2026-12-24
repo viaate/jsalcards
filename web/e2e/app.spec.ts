@@ -351,13 +351,13 @@ function failing(what: string, how: Failing): string {
 }
 
 /**
- * Fails, as `how` says, the first request of `page` that `matching` matches, and lets every later
- * one through. Resolves to the list of the URLs failed, filled in as they are.
+ * Fails, as `how` says, the first request of `page` that `matching` matches (the first `times`),
+ * and lets every later one through. Resolves to the list of the URLs failed, filled in as they are.
  */
-async function failOnce(page: Page, matching: RegExp, how: Failing): Promise<string[]> {
+async function failOnce(page: Page, matching: RegExp, how: Failing, times = 1): Promise<string[]> {
   const failures: string[] = [];
   await page.route(matching, async (route) => {
-    if (failures.length > 0) {
+    if (failures.length >= times) {
       await route.fallback();
       return;
     }
@@ -6812,16 +6812,23 @@ test.describe('with data staged', () => {
   }
 
   // What search needs at the first tap on its field, each failed once: the text typed is found all
-  // the same, its list drawn as it should be, with nothing typed again (src/app/search.ts).
-  for (const [what, matching, how] of [
-    ['its results list’s code', /\/assets\/SearchResults-[\w-]{7}\.js(?:\?|$)/u, 'refused'],
-    ['its results list’s style sheet', /\/assets\/SearchResults-[\w-]{7}\.css(?:\?|$)/u, 'refused'],
-    ['its client’s code', 'src/search/client.ts', 'refused'],
-    ['its worker’s code', /\/assets\/worker-[\w-]+\.js(?:\?|$)/u, 'refused'],
-    ['its index', /\/data\/search-index\.bin(?:\?|$)/u, 'refused'],
-    ['its index', /\/data\/search-index\.bin(?:\?|$)/u, 'server error'],
+  // the same, its list drawn as it should be, with nothing typed again (src/app/search.ts). The
+  // list's code is failed twice: its preload takes the first, and its import asks again by itself.
+  for (const [what, matching, how, times] of [
+    ['its results list’s code', /\/assets\/SearchResults-[\w-]{7}\.js(?:\?|$)/u, 'refused', 2],
+    [
+      'its results list’s style sheet',
+      /\/assets\/SearchResults-[\w-]{7}\.css(?:\?|$)/u,
+      'refused',
+      1,
+    ],
+    ['its client’s code', 'src/search/client.ts', 'refused', 1],
+    ['its worker’s code', /\/assets\/worker-[\w-]+\.js(?:\?|$)/u, 'refused', 1],
+    ['its index', /\/data\/search-index\.bin(?:\?|$)/u, 'refused', 1],
+    ['its index', /\/data\/search-index\.bin(?:\?|$)/u, 'server error', 1],
   ] as const) {
-    test(`search finds the school typed when ${failing(what, how)}`, async ({ browser }) => {
+    const name = failing(what, how).replace(/once$/u, times === 2 ? 'twice' : 'once');
+    test(`search finds the school typed when ${name}`, async ({ browser }) => {
       const context = await browser.newContext({ serviceWorkers: 'block' });
       const page = await context.newPage();
       const { problems } = watch(page);
@@ -6829,6 +6836,7 @@ test.describe('with data staged', () => {
         page,
         typeof matching === 'string' ? chunkHolding(path.join(root, 'site'), matching) : matching,
         how,
+        times,
       );
       await page.goto(site);
       await waitForMap(page);
@@ -6839,7 +6847,7 @@ test.describe('with data staged', () => {
       await expect(results.getByRole('option').first()).toContainText('Wrenwood', {
         timeout: 15_000,
       });
-      expect(failures).toHaveLength(1);
+      expect(failures).toHaveLength(times);
       expect(await results.evaluate((element) => getComputedStyle(element).position)).toBe(
         'absolute',
       );
