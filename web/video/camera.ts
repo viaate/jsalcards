@@ -112,19 +112,12 @@ export function between(a: View, b: View, t: number): View {
 /** A ground is used up to this many zoom levels out from the one it was drawn at. */
 export const RUNG = 0.6;
 
-/** A picture of the map the camera moves over: its middle, and its size in CSS pixels. */
-export interface Ground {
-  readonly view: View;
-  readonly width: number;
-  readonly height: number;
-}
-
-/** The camera's way, cut into rungs of zoom, and the ground each needs. */
-export function rungs(way: readonly View[]): Ground[] {
+/** The camera's way, cut into rungs of zoom, and the ground each needs: its middle and size. */
+export function rungs(way: readonly View[]): { view: View; width: number; height: number }[] {
   const zooms = way.map(({ zoom }) => zoom);
   const high = zooms.reduce((a, b) => Math.max(a, b));
   const low = zooms.reduce((a, b) => Math.min(a, b));
-  const grounds: Ground[] = [];
+  const grounds: { view: View; width: number; height: number }[] = [];
   for (let zoom = high; grounds.length === 0 || zoom > low - 1e-9; zoom -= RUNG) {
     // Everything the camera sees while this ground is under it, the fade to the next one too.
     const seen = way.filter(

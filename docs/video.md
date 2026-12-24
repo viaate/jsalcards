@@ -1,13 +1,15 @@
 # Videos: short upright clips of the map
 
-One command makes three kinds. `storm` (the default) is a day's closings with no sound, below.
-`why` and `ready` have a voice and captions: "The spoken videos", at the end.
+One command makes three kinds. `storm` (the default) is a day's closings, below. `why` and `ready`
+tell something in words, with captions: "The spoken videos", at the end. Where a video has a voice,
+it is always the same one, and she never says the address: that stands on the screen.
 
 # Storm videos: a day's closings
 
-One command turns a real storm on the map into a video to post by hand on TikTok, Reels and X:
-the site's own map, every school that closed (blue) or started late (amber) lighting up in the
-order the map first showed it, a clock and a running count.
+One command turns a real storm on the map into a video. The reels for Instagram and TikTok are made
+with it the morning after schools close ([reels.md](reels.md) has that run, and which places of a
+day are worth one). It shows the site's own map, every school that closed (blue) or started late
+(amber) lighting up in the order the map first showed it, a clock and a running count.
 
 ```sh
 cd web && npm ci
@@ -15,55 +17,100 @@ npm run video -- --day 2026-12-15 --place michigan
 ```
 
 The file lands in `web/video/out/<day>-<place>.mp4` (git ignores the folder): 1080x1920, H.264,
-30 frames a second, no sound, under 20 MB. It takes a few minutes. The command reads the
-finished file and warns (and exits 1) if nothing moves for half a second or it is too large. It
-needs Node, `ffmpeg` and a Chromium: Playwright's own (`npx playwright install chromium`, once)
-or any other through `--chromium PATH` (or `CHROMIUM=PATH`). Nothing is posted, and nothing
-leaves the machine but reads of the site's public files.
+30 frames a second, no sound, under 20 MB. It takes a few minutes. The command measures the
+finished file and says `WRONG` (and exits 2) if nothing moves for half a second, if it flickers or
+if it is too large. Beside it are a sheet of its frames (`.jpg`) and what was measured (`.json`).
+When all of a place's lights came on in the same minute (one big district, a small state) there
+is nothing to build up: the command stops and says to try a bigger place. It needs Node,
+`ffmpeg` and a Chromium: Playwright's own (`npx playwright install chromium`, once) or any other
+through `--chromium PATH` (or `CHROMIUM=PATH`). Nothing is posted, and nothing leaves the
+machine but reads of the site's public files.
 
-| Option          | What it does                                                                                                                                                                                                                                                               |
-| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--day`         | The school day, `YYYY-MM-DD`.                                                                                                                                                                                                                                              |
-| `--place`       | `us` (the default), a state's name (`michigan`, `new-york`) or a region: `midwest`, `great-lakes`, `upper-midwest`, `northeast`, `new-england`, `mid-atlantic`, `appalachia`, `south`, `plains`, `rockies`, `pacific-northwest` (`web/video/place.ts` lists their states). |
-| `--why`         | What the label says the schools closed for: `weather` (the default), `snow`, `ice`, `cold` or `wind`. The record names a reason for very few schools and the site lights only closings for weather, so give another only when you know it is true for the whole place.     |
-| `--seconds`     | 8 to 15; 10 by default.                                                                                                                                                                                                                                                    |
-| `--bpm`         | 60 to 200: the beat setting, below.                                                                                                                                                                                                                                        |
-| `--out`         | Another file to write.                                                                                                                                                                                                                                                     |
-| `--stills 0,90` | Only those frames, as PNGs beside the video's name: a quick look before a full run.                                                                                                                                                                                        |
-| `--browsers`    | How many browsers draw at once; up to 3 by default.                                                                                                                                                                                                                        |
+| Option               | What it does                                                                                                                                                                                                                                                                                                                                                                        |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--day`              | The school day, `YYYY-MM-DD`.                                                                                                                                                                                                                                                                                                                                                       |
+| `--place`            | `us` (the default), a state's name (`michigan`, `new-york`) or a region: `midwest`, `great-lakes`, `upper-midwest`, `northeast`, `new-england`, `mid-atlantic`, `south`, `plains`, `rockies`, `pacific-northwest` (`web/video/place.ts` lists their states). A number counts whole states, so there is no Appalachia (most of its states are only partly in it) and no single city. |
+| `--why`              | What the label says the schools closed for: `weather` (the default), `snow`, `ice`, `cold` or `wind`. The record names a reason for very few schools, so give another only when you know it is true for the whole place.                                                                                                                                                            |
+| `--seconds`          | 8 to 15; 10 by default.                                                                                                                                                                                                                                                                                                                                                             |
+| `--bpm`              | 60 to 200: the beat setting, below.                                                                                                                                                                                                                                                                                                                                                 |
+| `--out`              | Another file to write.                                                                                                                                                                                                                                                                                                                                                              |
+| `--script FILE.json` | A script in place of `--day`, `--place`, `--seconds` and `--bpm`: "With a voice", below.                                                                                                                                                                                                                                                                                            |
+| `--keep`             | Leaves the file as it is when it was made from the same record, options and voice.                                                                                                                                                                                                                                                                                                  |
+| `--stills 0,90`      | Only those frames, as PNGs beside the video's name: a quick look before a full run.                                                                                                                                                                                                                                                                                                 |
+| `--browsers`         | How many browsers draw at once; up to 3 by default.                                                                                                                                                                                                                                                                                                                                 |
 
-**The beat setting.** The file has no music: the app it is posted in adds the track. Give the
-track's beats per minute with `--bpm` and the lights come on in bursts that fall on its beats,
-counted from the video's first frame; the clock waits with them, so a slow
-track makes slow steps: 100 and up looks best. In the app, start the track on
-a beat. A length that is a whole number of beats keeps the loop on the beat too (10 s at 120).
+The browsers take the frames in turn, so each first draws the same two frames as the first one: if
+any pixel differs the command stops, because that video would flicker.
+
+## The beat setting
+
+The file has no music: the app it is posted in adds the track. Give the track's beats per minute
+with `--bpm` and the lights start on one of its beats, counted from the video's first frame, and
+the last one is on by another. Only those two moments sit on the beat. Between them each school
+comes on by itself, in the storm's own time: lights held back to land on every beat come in
+blocks, and look worse. In the app, start the track on a beat. A length that is a whole number of
+beats keeps the loop on the beat too (10 s at 120).
+
+## With a voice
+
+`--script FILE.json` makes the video a voice tells ([reels.md](reels.md), "The script"). The voice has to be
+there already: `node video/script-cli.ts speak FILE.json` buys it, once.
+
+- **The clock follows her.** Each moment of the script is a time the clock shows as she says it
+  (`web/video/voice-times.ts`); between two of them it runs evenly, and it never runs back once the
+  storm starts. The lights still come one by one, each at its own minute.
+- **She starts on the first frame.** The full map stands for 0.2 s, runs back in 0.3 s, builds up as she
+  talks, and stands whole for the last 0.3 s. The video ends about 0.2 s after her last word.
+- **The address** is on the screen the whole time but for the run back, for she never says it.
+- **The sound** (`web/video/voice-mix.ts`) is AAC at -14 LUFS, its true peak under -1 dB, and fades in and out
+  within a few milliseconds, so neither end clicks. The command says `WRONG` when it is not so, or when
+  she is silent too long.
 
 ## Where the lights come from
 
 - **The record** is `live/days/<day>.json` in the public live data (`docs/live.md`): for every
-  school the map lit for that day, each change and the minute the map first showed it. A day
-  that is not over gives the record so far. The minute is when Snowlight
-  saw it, some time after the school or its station posted it. What the file does not hold is
-  not in the video.
-- **The school directory** is the site's own, by the names in `data/files.json`. A day's record
-  points into the edition it was made with: once the site has a newer one, the command stops and
-  says so. So make a storm's video while it is news.
+  school the map lit for that day, each change and the minute Snowlight first saw it, some time
+  after the school or its station posted it. A day that is not over gives the record so far.
+  What the file does not hold is not in the video.
+- **The map's hours.** The map shows a school's next day from 3:30 PM on the school's own clock,
+  and that day until 3:30 PM (`docs/live.md`, "What the page lights"). So a closing put up two
+  days ahead lights at 3:30 PM the day before, as it did on the map, and one that comes under a
+  day's date after 3:30 PM of that day is not in its video. Nothing the record learns after that
+  changes the video either, so from 3:30 PM Pacific on the same record gives the same video.
+  Before that the command says that it tells the record so far.
+- **The school directory** is the site's own, by the names in `data/files.json`. Its files are
+  kept in `web/video/out/cache`, checked against the hash in their names. A day's record points
+  into the edition it was made with. After the site takes a newer one, the command stops and
+  says so until the live reader has written the day again: it does so for its last 30 days with
+  a record (`docs/live.md`), and an older day stays unreadable.
 - **One clock.** Each school's minutes are on its own clock. The video puts them all on the
   clock most of the place's lit schools keep, and names it (ET, CT, MT, PT).
 - **A gap is not a change.** A light that comes back within 30 minutes never went dark: the
   whole map does that when the reader starts again. So it is with one lost between midnight and
   4 AM that comes back the same in the morning: the reader is known to drop the evening's word
-  then (`docs/live.md`). The count can so be a little higher than the live map's was at that
-  minute, and a video made before those lights are back counts fewer. Any other light that goes
-  dark is a school that took it back, and goes dark in the video too.
+  then (`docs/live.md`). So the count can be higher than the live map's was at that minute:
+  mostly by a few (Dec 15, 2026: 928 against 920), but by half on a day the reader lost many
+  (Dec 18: 199 against 106). The command says how many of the counted schools the map had dark.
+  A video made before those lights are back counts fewer. Any other light that goes dark is a
+  school that took it back, and goes dark in the video too.
 - **Closed and late only.** A school that went remote or let out early stays plain and
-  uncounted.
+  uncounted. A place where every late school then went remote has no video.
+- **One telling.** `web/video/day.ts` tells a day in a place: its schools, counts, clock and last
+  minute. The captions of the reels take their numbers from the very same code.
+- **For weather.** Few closings name a cause. One that names a cause other than the weather (a
+  power outage, heat, or one with no name yet) stays plain and uncounted, though the map lights
+  it.
 - **The count is the lights.** It counts the schools lit in the place, public and private, at
   that minute. Schools outside the place keep the map's own small glow and are never counted.
 - **The lead** is the closed count. On a day with more than twice as many late as closed, it is
   the late one.
 - **The end** is the first minute the lead count is highest (and, with it, the other count),
-  noon at the latest; what the day did after it is left out.
+  noon at the latest; what the day did after it is left out. Late starts often turn into
+  closings, though. Where more than a tenth of the late schools go on to close or go remote that
+  morning, the story runs on to the minute with the most closings after that, and the lead is
+  told from the counts there (Indiana, Dec 15, 2026: 368 late and 46 closed at 8:36 AM, not 545
+  and 1 at 7:01). So a place that is mostly late is best made after 9 AM; before that the command
+  says so.
 
 ## The picture
 
@@ -76,20 +123,27 @@ wide, a video 1080). Schools outside the place have the map's own glow at half s
 nobody takes them for the ones counted. The camera stays far enough out that the map needs no
 street tiles, so no map credit is due.
 
+A state is framed by its biggest piece of land, so its shape is known at once; a storm on
+another piece (Michigan's Upper Peninsula) is framed by the pieces it is on
+(`web/video/aim.ts`). Anything bigger is framed by its lit schools.
+
 ## The ten seconds
 
-`web/video/count.ts` is the design:
+`web/video/count.ts` is the design, without a voice:
 
 - **0 to 0.6 s**: the finished map and the full number, the camera already moving in.
 - **to 1.4 s**: "Rewind": the clock runs back to the first light, and the camera pulls out (for
   `us`, to the whole country, so a stranger sees which part the storm hit).
-- **to 9.1 s**: the lights come on again in their true order. The number swells with each burst.
-  The clock hurries through the quiet hours and slows where many schools light.
+- **to 9.1 s**: the lights come on again, one by one, in their true order. The number swells as
+  many come at once. The clock hurries through the quiet hours and slows where many schools light.
+  The record learns of many schools in the same minute: they take turns until the next ones, 15
+  minutes at the most and never early, so no count is more than the map had by the time shown.
 - **to 10 s**: the full number with snowlightmap.com. The last frame runs into the first, so the
   loop has no seam.
 
 The words stay inside x 40 to 296 and y 96 to 292 of a 360x640 screen (120 to 888 and 288 to 876
-of the video), which is free in all of these:
+of the video). That is free in all of these but for TikTok's lower right corner (x over 780
+below y 840), which the short last line stays clear of:
 
 | Where          | Top | Bottom | Left | Right                 | Source                                                                                               |
 | -------------- | --- | ------ | ---- | --------------------- | ---------------------------------------------------------------------------------------------------- |
@@ -119,7 +173,8 @@ short time-lapses tied to that day's news:
 No school closings map that moves was found among them. Reels shows no counts to a visitor. What
 they share, read from this small sample: the full map from the first frame, one change anyone
 can see, one plain label that stays, clock and count, 6 to 15 seconds, readable with the sound
-off, and posted while the news is fresh. So **post a storm the same morning**.
+off, and posted while the news is fresh. The reels go out **the morning after**
+([reels.md](reels.md)).
 
 **How the design was picked.** Three designs of the same storm were made: this one, one that
 opens in the morning rush with a big clock and never runs back, and one that opens close in on
@@ -141,26 +196,36 @@ npm run video -- --kind ready                      # tonight's chances, or no vi
 npm run video -- --kind ready --made-up            # an invented evening, to look at
 ```
 
+Each is made in two steps, for her words are paid for by the letter:
+
+```sh
+npm run video -- --kind why --story KEY --silent   # a rehearsal: no letters, no sound
+npm run video -- --kind why --story KEY --speak    # she says it, once; prints when she says what
+npm run video -- --kind why --story KEY            # the video, from the voice that was kept
+```
+
 - **`why`** tells one true, odd, harmless reason a school closed, over a street map that turns
   around that very school.
 - **`ready`** says, the evening before winter weather, where there may be no school tomorrow: up
-  to three areas and the chance in each, what is coming, and to look at the map.
+  to three areas and the chance in each, and what is coming.
 
-Each is 1080x1920, H.264 with AAC sound, 30 frames a second, 13 to 28 s, under 12 MB. Beside
-`name.mp4` the command writes `name.json`: the post's words, whether the voice is synthetic, and
-for `ready` the facts and the last moment it may go out. The checks at the end are the storm
-video's: it fails if nothing moves for half a second or the file is too large.
+Each is 1080x1920, H.264 with AAC sound, 30 frames a second, 12 to 22 s, under 20 MB. She starts on
+the first frame, and the video ends about 0.2 s after her last word. There is no music and no
+other sound in the file. Beside `name.mp4` the command leaves `name.jpg`, a frame of every caption,
+and `name.json`: her words, the post's words, what was measured, and for `ready` the facts and the
+last moment it may go out. What is measured is what a storm video with a voice is held to
+(`web/video/look.ts`): the loudness, both ends, every pause, that something moves in every half
+second, no flicker, the size. A video has its own name, and its note beside it, only once it has
+passed every check; until then it ends in `.part.mp4`, and the command says `WRONG` and exits 2.
 
-| Option                                          | What it does                                                                                                                                          |
-| ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--story KEY`                                   | Which story of `web/video/stories.json`; `--list` names them.                                                                                         |
-| `--made-up`                                     | `ready` only: an invented evening. The file's name must say `MADE-UP`, and its note holds no words for a post.                                        |
-| `--voice`                                       | `kokoro` (the default: free, on this machine), `elevenlabs` (costs money) or `none` (silence at a reader's pace).                                     |
-| `--voice-id`, `--model`, `--speed`              | Which voice, which ElevenLabs model, and 0.7 to 1.2 of its pace.                                                                                      |
-| `--voices FOLDER`                               | Where voice files are kept; `web/video/out/voices` by default.                                                                                        |
-| `--python PATH`                                 | Kokoro's Python (or `KOKORO_PYTHON=PATH`).                                                                                                            |
-| `--music FILE`                                  | Quiet music under the voice: looped, faded, and turned down while the voice speaks. None by default; whoever gives one must hold the right to use it. |
-| `--out`, `--stills`, `--browsers`, `--chromium` | As for a storm video.                                                                                                                                 |
+| Option                                          | What it does                                                                                                             |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `--story KEY`                                   | Which story of `web/video/stories.json`; `--list` names them.                                                            |
+| `--made-up`                                     | `ready` only: an invented evening. The file's name must say `MADE-UP`, and its note holds no words for a post.           |
+| `--speak`                                       | Has the words said and shows when she says what, and every pause worth a look. No video. Words said before cost nothing. |
+| `--silent`                                      | A rehearsal: her usual pace with no sound. The file's name must say `SILENT`, and its note holds no words for a post.    |
+| `--voices FOLDER`                               | Where her voice is kept; `web/video/out/voices` by default.                                                              |
+| `--out`, `--stills`, `--browsers`, `--chromium` | As for a storm video.                                                                                                    |
 
 ## A wrong fact must be impossible
 
@@ -178,17 +243,18 @@ only what is true of every area told. No amounts, no promise, no advice.
   `no video: ...` with the reason, writes nothing and exits 0.
 - It first deletes the `ready` videos of earlier runs, so an old one is never left to be posted.
 - Drawing takes minutes, so it asks again at the end. If any number or word has changed, the
-  video is deleted. A video has its own name, and its note beside it, only once it has passed
-  every check; until then it ends in `.part.mp4`.
+  video is deleted.
+- Her words are those of the evening's facts. If a number changed after `--speak`, nobody has said
+  the new words, and the command stops and says so: it never buys any by itself.
 - **Whoever posts it must ask once more, just before**: `npm run video -- --kind ready --check
 NOTE.json` (the note beside the video). It reads the site's files again and exits 0 when the
-  video still stands, and 3 with the reason when it does not: after `until`, made up, or any
-  number or word changed.
+  video still stands, and 3 with the reason when it does not: after `until`, made up, a
+  rehearsal, or any number or word changed.
 
 It needs [uv](https://docs.astral.sh/uv/) for the pipeline's code.
 
 **`why`** reads `web/video/stories.json`: every story with its script, each fact the script uses,
-and the sources that say it. There are 40. Each has at least two that are independent
+and the sources that say it. There are 39. Each has at least two that are independent
 (two news outlets, or one and the district's own words). One agent found it, another checked it from the sources alone, and
 a third held the finished script against them; any doubt left the story out. So did any death,
 injury, illness, violence, threat, crime, lawsuit, or joke at the cost of a person or a school.
@@ -202,37 +268,26 @@ NCES ids; a district's are those it has today, and `visit` is the one the camera
 
 ## The voice
 
-`web/video/voice/voice.ts` is one step: text in, a sound file and the time of every word out.
-The captions and the picture follow those times. What an engine answers is kept under a name made
-from the engine, its settings and the text, with the sound's hash, so the same script is never
-bought twice. A paid answer is written down as it came before anything reads it. Keep that folder
-between runs, or the same words are paid for again.
+She is the reels' own voice ([reels.md](reels.md)): Jessica from ElevenLabs, through the same code.
+`web/video/voice.ts` buys a text once and keeps the sound and the time of every letter under a name made
+from the text; `voice-times.ts` finds her words in them; `voice-mix.ts` lays her under the picture at
+-14 LUFS. The captions and the picture follow those times. Keep the folder of voices between runs,
+or the same words are paid for again. The key is the network's to add, or `ELEVENLABS_API_KEY`.
 
-- **Kokoro** ([Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M), Apache 2.0) is free and
-  runs here. Its newer parts do not fit together, so install these:
+**She tells the story, or the weather, and nothing else.** `web/video/spoken-voice.ts` refuses, before a
+letter is paid for:
 
-  ```sh
-  uv venv --python 3.12 ~/kokoro && export VIRTUAL_ENV=~/kokoro
-  uv pip install torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu
-  uv pip install kokoro==0.9.4 misaki==0.9.4 'numpy<2' spacy==3.7.5 thinc==8.2.4 soundfile
-  uv pip install "en_core_web_sm @ https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.7.1/en_core_web_sm-3.7.1-py3-none-any.whl"
-  export KOKORO_PYTHON=~/kokoro/bin/python
-  ```
+- the address, or any call to look something up;
+- a last sentence of one or two words, or a mark before the last word: she would wait there;
+- a text that would take less than 12 or more than 22 seconds, at the 14.2 letters a second she
+  says.
 
-- **ElevenLabs** (`--voice elevenlabs --voice-id ID`) uses
-  [text to speech with timestamps](https://elevenlabs.io/docs/api-reference/text-to-speech/convert-with-timestamps).
-  The key goes in the header `xi-api-key`, which **the network must add**: this code never holds
-  one. It asks once and never again by itself, as a call that failed late may have been charged.
-  Its test runs on a made-up answer; it has not been run against the real service.
+Once she has said it, a pause over 0.8 s stops the video and one over 0.5 s is told: change the text
+there. `--silent` puts the same words on her pace, measured in three takes of hers, so the picture can
+be judged before any letter is paid for.
 
-**Say that the voice is synthetic.** Every post's words end with "The voice is computer made."
-Set the platforms' own flag too, on every one:
-
-| Where     | What to set                                                                                                                               | What their pages say (read Dec 2026)                                                                                                                                                                                                           |
-| --------- | ----------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| TikTok    | `is_aigc: true` in `post_info` ([Direct Post](https://developers.tiktok.com/doc/content-posting-api-reference-direct-post))               | [Creators must label](https://www.tiktok.com/community-guidelines/en/integrity-authenticity) AI-made content "that shows realistic-looking scenes or people". It does not speak of a voice alone, and their help page on it could not be read. |
-| Instagram | `is_ai_generated=true` on [`/media`](https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference/ig-user/media) | Meta labels AI-made ["video, audio and image content"](https://transparency.meta.com/governance/tracking-impact/labeling-ai-content/).                                                                                                         |
-| Facebook  | The AI label in the post's settings; no field for it was looked up.                                                                       | The same.                                                                                                                                                                                                                                      |
+**The label.** The post's words say nothing of the voice. Instagram's own AI label is set by the tool
+that posts: `"syntheticVoice": true` in its plan ([reels.md](reels.md)).
 
 ## The captions and the picture
 
@@ -248,19 +303,20 @@ not crop it out. `ready` stays as far out as a storm video, where none is due.
 **`why`** (`web/video/looks/why.ts`): the headline over the real school, lit, with its town. As the
 voice says where it is, the camera jumps out to the whole country and dives back. The school is
 dark then but for one point of light, until the turn of the story, when the light runs through it.
-At the end it is one light among every school on the map, with snowlightmap.com. Its walls are at
-least 9 m high: the map data rarely says.
+While she tells the end, the camera leaves for good, and it is one light among every school on the
+map. snowlightmap.com stands small under her words from the first scene on, and large over the
+country. The walls are at least 9 m high: the map data rarely says.
 
 **`ready`** (`web/video/looks/ready.ts`): the question, the chance as one huge number, and the area
 glowing under it, brighter where the chance is higher. The camera flies from area to area, then
-shows them all together for the weather, then the whole country with the address.
+shows them all together for the weather, then the whole country with the address. Above it all
+stands small whose number it is and of when ("Our estimate at 5:04 PM ET"), so she need not say it,
+with the address beside it.
 
 **How they were picked.** Three designs of each were made apart. Four AI viewers for each kind
 saw only still frames and said what they understood and where they would leave. For `why` all four
 picked this one (7, 6, 7 and 8 of 10), and all four named the same weak spot, where the place
 was told a second time over an empty map: so the jump to the country, and only the town under the
-headline. Two also asked for a bridge from the joke to the map: hence "Got snow instead?". For
+headline. For
 `ready` three of four picked this one (6, 7, 7, and 6.5 from the fourth), and those three asked for the same
-repair: no number may count through chances that are no one's. They are not real viewers. A
-fifth saw the four finished samples with no word of what they were (`why` 8, 8 and 7, `ready`
-7 of 10); what it found wrong in the picture was repaired after.
+repair: no number may count through chances that are no one's. They are not real viewers.

@@ -1,10 +1,12 @@
 /**
- * A spoken script: what the voice says, what the captions show, and when. Pure, tested without
- * a voice or a page.
+ * The lines of a spoken video: what she says, what the captions show, and when. Pure, tested
+ * without a voice or a page.
  *
  * A script is a list of lines, one or two sentences each. In a line, " / " ends a caption: each
  * piece is one phrase on the screen. "{73%|73 percent}" shows the first and says the second.
  */
+
+import type { Word as Said } from './voice-times.ts';
 
 /** A word of a caption: what it shows, and which words of the voice say it. */
 interface Shown {
@@ -23,13 +25,6 @@ export interface Script {
   readonly spoken: readonly string[];
   readonly text: string;
   readonly pieces: readonly Piece[];
-}
-
-/** When the voice says a word, in seconds from its start. */
-export interface Timed {
-  readonly text: string;
-  readonly start: number;
-  readonly end: number;
 }
 
 /** A word on the screen and when it is said. */
@@ -78,34 +73,29 @@ export function readScript(lines: readonly string[]): Script {
   return { spoken, text: spoken.join(' '), pieces };
 }
 
-/** The captions of `script` as `voice` says it, `lead` seconds into the video. */
-export function phrases(script: Script, voice: readonly Timed[], lead = 0): Phrase[] {
+/** The captions of `script` as she says it, in seconds of a video that leaves out the first `skip`. */
+export function phrases(script: Script, voice: readonly Said[], skip = 0): Phrase[] {
   if (
     voice.length !== script.spoken.length ||
-    voice.some(({ text }, i) => text !== script.spoken[i])
+    voice.some(({ word }, i) => word !== script.spoken[i])
   ) {
     throw new Error('the voice did not say the script');
   }
-  let before = -Infinity;
-  for (const { start, end } of voice) {
-    if (!(start >= before && end >= start)) throw new Error("the voice's words are out of order");
-    before = start;
-  }
-  const at = (i: number): Timed => voice[i] ?? { text: '', start: 0, end: 0 };
-  const starts = script.pieces.map(({ words }) => at(words[0]?.first ?? 0).start + lead);
-  return script.pieces.map(({ line, words }, i) => {
-    const last = at(words.at(-1)?.last ?? 0).end + lead;
-    return {
-      line,
-      from: starts[i] ?? 0,
-      to: starts[i + 1] ?? last,
-      words: words.map(({ show, first, last: end }) => ({
-        text: show,
-        from: at(first).start + lead,
-        to: at(end).end + lead,
-      })),
-    };
-  });
+  const at = (i: number): { from: number; to: number } => {
+    const { start, end } = voice[i] ?? { start: 0, end: 0 };
+    return { from: Math.max(0, start - skip), to: Math.max(0, end - skip) };
+  };
+  const starts = script.pieces.map(({ words }) => at(words[0]?.first ?? 0).from);
+  return script.pieces.map(({ line, words }, i) => ({
+    line,
+    from: starts[i] ?? 0,
+    to: starts[i + 1] ?? at(words.at(-1)?.last ?? 0).to,
+    words: words.map(({ show, first, last }) => ({
+      text: show,
+      from: at(first).from,
+      to: at(last).to,
+    })),
+  }));
 }
 
 /** When a line is said: from its first word to its last. */

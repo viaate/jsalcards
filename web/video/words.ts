@@ -1,4 +1,9 @@
-/** The words a frame writes: the clock and the numbers. Pure, tested without a page. */
+/**
+ * The words a frame writes: the clock, the numbers and what they count. Every fixed word burned
+ * into a video is here, where the tests hold it to the site's word rules (scripts/check-copy.mjs).
+ */
+import { CLOSED } from './record.ts';
+import type { Shown } from './record.ts';
 
 const DAY = 1440;
 
@@ -8,6 +13,20 @@ export function clockText(minute: number): string {
   const hour = Math.floor(whole / 60);
   const twelve = hour % 12 === 0 ? 12 : hour % 12;
   return `${String(twelve)}:${String(whole % 60).padStart(2, '0')} ${hour < 12 ? 'AM' : 'PM'}`;
+}
+
+/** The clocks a video can be on, and their letters. */
+const CLOCKS: Readonly<Record<string, string>> = {
+  'America/New_York': 'ET',
+  'America/Chicago': 'CT',
+  'America/Denver': 'MT',
+  'America/Phoenix': 'MT',
+  'America/Los_Angeles': 'PT',
+};
+
+/** "ET", for a time zone. */
+export function clockLetters(zone: string): string {
+  return CLOCKS[zone] ?? '';
 }
 
 /** "1,550". */
@@ -31,28 +50,32 @@ export function weekdayText(day: string): string {
 /** What --why can say the schools closed for. The record names a reason for very few, so it is weather by default. */
 export const WHYS: readonly string[] = ['weather', 'snow', 'ice', 'cold', 'wind'];
 
+/** Where to find the map. */
+export const ADDRESS = 'snowlightmap.com';
+/** What is said while the clock runs back. */
+export const REWIND = 'Rewind';
+
+const saysOf = (kind: Shown, count: number): string => {
+  if (kind === CLOSED) return 'closed';
+  return count === 1 ? 'starts late' : 'start late';
+};
+
+/** "schools closed for weather", under the number `count`. */
+export function labelWords(lead: Shown, count: number, why: string): string {
+  return `${count === 1 ? 'school' : 'schools'} ${saysOf(lead, count)} for ${why}`;
+}
+
+/** "529 start late", the line under the label. */
+export function secondWords(kind: Shown, count: number): string {
+  return `${numberText(count)} ${saysOf(kind, count)}`;
+}
+
 /** The day `minute` falls on, for a school day's own minutes: "Mon, Dec 14" the evening before Dec 15. */
 export function dayWords(day: string, minute: number): string {
   const on = new Date(`${day}T00:00:00Z`);
   on.setUTCDate(on.getUTCDate() + Math.floor(minute / DAY));
   const that = on.toISOString().slice(0, 10);
   return `${weekdayText(that).slice(0, 3)}, ${dateText(that)}`;
-}
-
-/** A clock's letters as people write them, the same all year: "ET". */
-const CLOCKS: Readonly<Record<string, string>> = {
-  Eastern: 'ET',
-  Central: 'CT',
-  Mountain: 'MT',
-  Pacific: 'PT',
-};
-
-/** The letters of `zone`'s clock on `day`: "ET", "CT", "MT", "PT". */
-export function zoneLetters(zone: string, day: string): string {
-  const name = new Intl.DateTimeFormat('en-US', { timeZone: zone, timeZoneName: 'longGeneric' })
-    .formatToParts(new Date(`${day}T12:00:00Z`))
-    .find(({ type }) => type === 'timeZoneName')?.value;
-  return CLOCKS[name?.split(' ')[0] ?? ''] ?? '';
 }
 
 /** "5:04 PM ET": the moment `at` on `zone`'s clock. */
@@ -62,10 +85,5 @@ export function momentText(at: string, zone: string): string {
     hour: 'numeric',
     minute: '2-digit',
   }).format(new Date(at));
-  return `${time.replace(/\s/gu, ' ')} ${zoneLetters(zone, at.slice(0, 10))}`.trim();
-}
-
-/** "Thu, Jan 21". */
-export function shortDay(day: string): string {
-  return `${weekdayText(day).slice(0, 3)}, ${dateText(day)}`;
+  return `${time.replace(/\s/gu, ' ')} ${clockLetters(zone)}`.trim();
 }

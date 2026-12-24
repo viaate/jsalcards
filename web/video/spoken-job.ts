@@ -1,5 +1,5 @@
 /** What the page of a spoken video (talk.ts) is given: the captions, and the facts to draw. */
-import type { Phrase } from './script.ts';
+import type { Phrase } from './phrases.ts';
 import type { School } from './story.ts';
 
 interface Spoken {
@@ -15,9 +15,9 @@ export interface WhyJob extends Spoken {
   readonly kind: 'why';
   /** "a goose": what the school closed because of. */
   readonly reason: string;
-  /** What the school did: only the first may be written as closed. */
   /** Which of `places` the camera goes to, or null for the one in their middle. */
   readonly visit: number | null;
+  /** What the school did: only the first may be written as closed. */
   readonly how: 'closed' | 'sent students home early';
   /** "McKay Elementary School", or the district when all of it closed. */
   readonly school: string;
@@ -54,7 +54,7 @@ export interface ReadyJob extends Spoken {
   readonly coming: string;
   readonly heavy: string | null;
   readonly places: readonly ReadyPlace[];
-  /** Seconds: when the voice starts on the weather, and when it sends people to the map. */
+  /** Seconds: when the voice starts on the weather, and on its last line. */
   readonly weatherFrom: number;
   readonly endFrom: number;
 }

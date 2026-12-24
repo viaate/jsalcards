@@ -6,6 +6,8 @@
 import type { Beat } from './design.ts';
 import { FPS, beatFrames, pace } from './story.ts';
 import type { Story } from './story.ts';
+import { minuteAt } from './voice-times.ts';
+import type { Pair } from './voice-times.ts';
 
 export interface Parts {
   /** Seconds in all. */
@@ -14,8 +16,10 @@ export interface Parts {
   readonly open: number;
   readonly back: number;
   readonly hold: number;
-  /** Beats per minute the bursts fall on, or null for the record's own pace. */
+  /** Beats per minute of the music the build starts and ends on, or null for none. */
   readonly bpm: number | null;
+  /** What the clock shows over the build, or null for the storm's own pace (story.ts). */
+  readonly clock: readonly Pair[] | null;
 }
 
 const ease = (t: number): number => t * t * (3 - 2 * t);
@@ -27,24 +31,24 @@ export interface Timing {
   readonly to: number;
 }
 
-export function timing(story: Story, { seconds, open, back, hold, bpm }: Parts): Timing {
+export function timing(story: Story, { seconds, open, back, hold, bpm, clock }: Parts): Timing {
   const total = Math.round(seconds * FPS);
   const turn = Math.round(open * FPS);
   let from = turn + Math.round(back * FPS);
   let to = total - 1 - Math.round(hold * FPS);
   if (to - from < FPS) throw new Error('the video is too short for its parts');
-  // The beats are counted from the first frame, where the music starts. The build starts and
-  // ends on one, so the first burst and the last fall on it too.
+  // The beats are counted from the first frame, where the music starts. The build starts on one
+  // and ends on one; between them the lights come on in their own time, not beat by beat.
   const ticks = bpm === null ? [] : beatFrames(bpm, 0, to).filter((frame) => frame >= from);
   if (ticks.length > 1) {
     from = ticks[0] ?? from;
     to = ticks.at(-1) ?? to;
   }
-  const minuteAt = pace(story);
-  const { start, end } = story;
-  const minute = (frame: number): number => minuteAt((frame - from) / (to - from));
+  const paced = pace(story);
+  const minute = (frame: number): number =>
+    clock === null ? paced((frame - from) / (to - from)) : minuteAt(clock, frame / FPS);
+  const [start, end] = [minute(from), story.end];
   const beats: Beat[] = [];
-  let tick = 0;
   for (let frame = 0; frame < total; frame++) {
     if (frame < turn || frame > to) {
       beats.push({ minute: end, pulse: false });
@@ -52,10 +56,7 @@ export function timing(story: Story, { seconds, open, back, hold, bpm }: Parts):
       const now = end - (end - start) * ease((frame - turn + 1) / (from - turn));
       beats.push({ minute: now, pulse: false });
     } else {
-      // On a beat the clock waits with the lights, so it never shows a count from another time.
-      while ((ticks[tick + 1] ?? Infinity) <= frame) tick++;
-      const now = minute(ticks.length > 1 ? (ticks[tick] ?? from) : frame);
-      beats.push({ minute: now, pulse: true });
+      beats.push({ minute: minute(frame), pulse: true });
     }
   }
   return { beats, from, to };

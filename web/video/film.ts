@@ -1,15 +1,15 @@
 /**
  * Films a page: serves the videos' page to this machine alone, draws every frame of a job on it in
- * headless Chromium, a few browsers at once, and packs the frames, with a sound if there is one,
- * into one H.264 file. Then it looks at the finished file.
+ * headless Chromium, a few browsers at once, and packs the frames into one H.264 file, with a voice
+ * under it when there is one (voice-mix.ts).
  */
 import {
+  copyFileSync,
   createReadStream,
   existsSync,
   mkdirSync,
   mkdtempSync,
   rmSync,
-  statSync,
   writeFileSync,
 } from 'node:fs';
 import { createServer } from 'node:http';
@@ -24,10 +24,17 @@ import type { Page } from '@playwright/test';
 import { build } from 'vite';
 
 import { SCALE, SCREEN } from './camera.ts';
+import { ffmpeg } from './ffmpeg.ts';
+import { beside } from './look.ts';
 import { FPS } from './story.ts';
-import { ffmpeg, say } from './tools.ts';
+import { layVoice } from './voice-mix.ts';
+import type { Cut } from './voice-times.ts';
 
 const here = import.meta.dirname;
+
+export const say = (line: string): void => {
+  process.stdout.write(`${line}\n`);
+};
 
 const TYPES: Readonly<Record<string, string>> = {
   '.html': 'text/html',
@@ -55,53 +62,36 @@ async function serve(root: string): Promise<Server> {
   return server;
 }
 
-/** A video that stands still this long loses its viewer, and the apps take no more than this. */
-const STILL_SECONDS = 0.5;
-
-/** Whether the finished file is what it must be: moving all the time, and small enough. */
-function check(file: string, most: number): void {
-  const said = ffmpeg([
-    ...['-i', file, '-vf', `freezedetect=n=0.0001:d=${String(STILL_SECONDS)}`],
-    ...['-f', 'null', '-'],
-  ]);
-  const still = /freeze_start: ([\d.]+)/.exec(said)?.[1];
-  if (still !== undefined) {
-    say(`WARNING: nothing moves for half a second from ${still} s on`);
-    process.exitCode = 1;
-  }
-  const bytes = statSync(file).size;
-  if (bytes > most) {
-    say(`WARNING: ${String(bytes)} bytes is more than ${String(most)}`);
-    process.exitCode = 1;
-  }
-}
-
-export interface Film {
+/** What a page answers with once a frame is drawn on it is a `D`. */
+export interface Film<D> {
   /** The page in this folder, and what its window.stage.open is given. */
   readonly page: string;
   readonly job: unknown;
+  /** The hosts the page may read; no other request leaves it. */
+  readonly hosts: readonly string[];
+  /** The file of the voice, and the part of it that is heard. */
+  readonly voice: { readonly sound: string; readonly cut: Cut } | null;
   readonly out: string;
   /** Only these frames, as pictures beside `out`; every one, as a video, when not given. */
   readonly stills: readonly number[] | undefined;
   readonly browsers: number;
   readonly chromium: string | undefined;
-  /** The hosts the page may read; no other request leaves it. */
-  readonly hosts: readonly string[];
-  /** The sound, as long as the video. */
-  readonly sound: string | null;
-  readonly mostBytes: number;
   /** The most bits a second the picture may take: `10M`. */
   readonly rate: string;
+  /** The frames, of so many, that every browser draws first. */
+  readonly trial: (frames: number) => readonly number[];
   /** What to say once the job is open, for this many frames. */
   readonly told: (frames: number) => string;
+  /** Looks at the whole video, which has no name of its own yet, and gives it one. */
+  readonly finish: (part: string, drawn: readonly D[]) => Promise<void>;
 }
 
-export async function film(given: Film): Promise<void> {
-  const { out, stills: asked } = given;
+/** Makes `film`; answers with how many seconds it took. */
+export async function shoot<D>(film: Film<D>): Promise<number> {
+  const { job, out, stills } = film;
   const began = Date.now();
-  mkdirSync(dirname(out), { recursive: true });
   const browser = await chromium.launch({
-    ...(given.chromium === undefined ? {} : { executablePath: given.chromium }),
+    ...(film.chromium === undefined ? {} : { executablePath: film.chromium }),
     args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
   });
   // Its own folder, so two videos can be made at once.
@@ -120,7 +110,7 @@ export async function film(given: Film): Promise<void> {
       build: { outDir: root },
     });
     server = await serve(root);
-    const url = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}/video/${given.page}`;
+    const url = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}/video/${film.page}`;
     const open = async (): Promise<{ page: Page; frames: number }> => {
       const context = await browser.newContext({
         viewport: SCREEN,
@@ -129,7 +119,7 @@ export async function film(given: Film): Promise<void> {
       });
       // The page is this machine's alone: nothing in it reaches the network but the hosts given.
       await context.route(
-        ({ hostname }) => hostname !== '127.0.0.1' && !given.hosts.includes(hostname),
+        ({ hostname }) => hostname !== '127.0.0.1' && !film.hosts.includes(hostname),
         (route) => route.abort(),
       );
       const page = await context.newPage();
@@ -138,55 +128,87 @@ export async function film(given: Film): Promise<void> {
       });
       await page.goto(url);
       await page.waitForFunction(() => 'stage' in window);
-      const frames = await page.evaluate((job) => window.stage.open(job as never), given.job);
+      const frames = await page.evaluate((given) => window.stage.open(given as never), job);
       return { page, frames };
     };
+    const pictures = join(folder, 'pictures');
+    mkdirSync(pictures);
+    mkdirSync(dirname(out), { recursive: true });
     const first = await open();
-    const todo = asked ?? Array.from({ length: first.frames }, (_, i) => i);
-    say(given.told(todo.length));
-    let next = 0;
-    const work = async ({ page }: { page: Page }): Promise<void> => {
+    const todo = stills ?? Array.from({ length: first.frames }, (_, i) => i);
+    say(film.told(todo.length));
+    const drawn: D[] = [];
+    const drawer = async (page: Page): Promise<(frame: number) => Promise<string>> => {
       const camera = await page.context().newCDPSession(page);
-      for (let at = next++; at < todo.length; at = next++) {
-        const frame = todo[at] ?? 0;
-        await page.evaluate((n) => window.stage.draw(n), frame);
+      return async (frame) => {
+        drawn[frame] = (await page.evaluate((n) => window.stage.draw(n) as unknown, frame)) as D;
         // The browser's own picture of the page, as it stands: whole and lossless.
         const { data } = await camera.send('Page.captureScreenshot', {
           format: 'png',
           optimizeForSpeed: true,
           clip: { x: 0, y: 0, ...SCREEN, scale: SCALE },
         });
+        return data;
+      };
+    };
+    // The browsers take the frames in turn, so what one draws unlike the others would flicker.
+    // Each draws the same few first, and all must be the same picture.
+    const trial = film.trial(first.frames);
+    const pattern = (async () => {
+      const draw = await drawer(first.page);
+      const same: string[] = [];
+      for (const frame of trial) same.push(await draw(frame));
+      return { draw, same };
+    })();
+    let next = 0;
+    const work = async (page: Page): Promise<void> => {
+      const { draw: firstDraws, same } = await pattern;
+      const draw = page === first.page ? firstDraws : await drawer(page);
+      if (page !== first.page) {
+        for (const [i, frame] of trial.entries()) {
+          if ((await draw(frame)) !== same[i]) {
+            throw new Error(
+              `two browsers drew frame ${String(frame)} differently: the video would flicker`,
+            );
+          }
+        }
+      }
+      for (let at = next++; at < todo.length; at = next++) {
+        const frame = todo[at] ?? 0;
+        const data = await draw(frame);
         writeFileSync(
-          asked === undefined
-            ? join(folder, `${String(at).padStart(5, '0')}.png`)
-            : out.replace(/\.mp4$/, `-${String(frame).padStart(3, '0')}.png`),
+          stills === undefined
+            ? join(pictures, `${String(at).padStart(5, '0')}.png`)
+            : beside(out, `-${String(frame).padStart(3, '0')}.png`),
           Buffer.from(data, 'base64'),
         );
       }
     };
     const others = Array.from(
-      { length: Math.min(given.browsers, Math.ceil(todo.length / 30)) - 1 },
-      async () => work(await open()),
+      { length: Math.min(film.browsers, Math.ceil(todo.length / 30)) - 1 },
+      async () => work((await open()).page),
     );
-    await Promise.all([work(first), ...others]);
-    if (asked === undefined) {
+    await Promise.all([work(first.page), ...others]);
+    if (stills === undefined) {
+      const silent = join(folder, 'silent.mp4');
       ffmpeg([
-        ...['-framerate', String(FPS), '-i', join(folder, '%05d.png')],
-        ...(given.sound === null ? ['-an'] : ['-i', given.sound, '-c:a', 'aac', '-b:a', '160k']),
+        ...['-framerate', String(FPS), '-i', join(pictures, '%05d.png')],
         ...['-vf', 'scale=out_color_matrix=bt709:out_range=tv,format=yuv420p'],
         ...['-c:v', 'libx264', '-profile:v', 'high', '-preset', 'slow', '-crf', '17'],
-        ...['-maxrate', given.rate, '-bufsize', given.rate, '-g', String(FPS)],
+        ...['-maxrate', film.rate, '-bufsize', film.rate, '-g', String(FPS), '-an'],
         ...['-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709'],
-        ...['-map_metadata', '-1', '-movflags', '+faststart', out],
+        ...['-map_metadata', '-1', '-movflags', '+faststart', silent],
       ]);
-      check(out, given.mostBytes);
+      // Whole or not at all, for a run can be stopped at any moment.
+      const part = `${out}.part.mp4`;
+      if (film.voice === null) copyFileSync(silent, part);
+      else layVoice({ picture: silent, ...film.voice }, part, folder);
+      await film.finish(part, drawn);
     }
   } finally {
     await browser.close();
     server?.close();
     clean();
   }
-  say(
-    `${asked === undefined ? out : `${String(asked.length)} pictures beside ${out}`} in ${String(Math.round((Date.now() - began) / 1000))} s`,
-  );
+  return Math.round((Date.now() - began) / 1000);
 }

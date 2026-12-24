@@ -3,11 +3,11 @@
  * (pipeline/snowlight/social/ready.py), and nothing else. Pure, tested without a voice.
  *
  * The words follow the chance posts' own rules (docs/social.md, "Chance posts"): the number is a
- * chance and whose it is, never a promise ("will", "likely", "closed"), no amount, no advice but
- * where the National Weather Service's alerts are.
+ * chance, never a promise ("will", "likely", "closed"), no amount, no advice but where the National
+ * Weather Service's alerts are. Whose number it is stands on the picture (looks/ready.ts).
  */
-import { LONGEST } from './script.ts';
-import { zoneLetters } from './words.ts';
+import { LONGEST } from './phrases.ts';
+import { ADDRESS, clockLetters } from './words.ts';
 
 export interface Told {
   readonly name: string;
@@ -90,10 +90,10 @@ export interface Weather {
 }
 
 /** What is true of every area at once: what differs between them is not said. */
-export function weatherOf(areas: readonly ReadyArea[], day: string): Weather {
+export function weatherOf(areas: readonly ReadyArea[]): Weather {
   const coming = shared(areas, (area) => area.coming) ?? 'winter weather';
   const heavy = shared(areas, ({ heavy: hours, zone }) =>
-    hours === null ? null : `${hoursText(hours)} ${zoneLetters(zone, day)}`,
+    hours === null ? null : `${hoursText(hours)} ${clockLetters(zone)}`,
   );
   return {
     coming: `${coming.charAt(0).toUpperCase()}${coming.slice(1)}`,
@@ -134,7 +134,7 @@ export function readyScript(ready: Ready): ReadyScript {
         : `Most schools there / are between ${String(first.low)} / and ${percent(first.high)}.`,
     );
   }
-  const weather = weatherOf(areas, ready.day);
+  const weather = weatherOf(areas);
   const hours = weather.heavy?.replace(/ [A-Z]+$/, '');
   const weatherLine =
     lines.push(
@@ -150,15 +150,11 @@ export function readyScript(ready: Ready): ReadyScript {
       ? 'For alerts, check / the National Weather Service.'
       : `The National Weather Service / has ${/^[aeiou]/.test(weather.alert) ? 'an' : 'a'} ${weather.alert} out.`,
   );
-  lines.push('Our estimate. / Each district decides.');
-  const endLine =
-    lines.push(
-      'For your town, / look tonight, / and at 5 or 6 AM, / at {snowlightmap.com|snowlight map dot com}.',
-    ) - 1;
+  const endLine = lines.push('Each district decides, / so keep your fingers crossed.') - 1;
   return { lines, areaLines, weatherLine, endLine };
 }
 
-/** The post's own words: the same numbers, the day, who decides, the map. */
+/** The post's own words: the same numbers, whose they are, who decides, the address. */
 export function readyPost(ready: Ready, clock: string): string {
   const areas = inOrder(ready).map(
     ({ place, chance, outcome }) => `${place}: ${String(chance)}% chance of ${outcome} tomorrow`,
@@ -168,7 +164,7 @@ export function readyPost(ready: Ready, clock: string): string {
     '',
     `Our estimate at ${clock}. Each district decides.`,
     'Alerts: weather.gov',
-    'Map: snowlightmap.com',
-    'The voice is computer made.',
+    '',
+    ADDRESS,
   ].join('\n');
 }

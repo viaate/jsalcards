@@ -7,7 +7,9 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { STATES } from '../src/search/states.ts';
-import { readScript } from './script.ts';
+import { readScript } from './phrases.ts';
+import { wrongText } from './spoken-voice.ts';
+import { ADDRESS } from './words.ts';
 
 export interface Source {
   readonly url: string;
@@ -88,9 +90,6 @@ export function isOf(tale: Pick<Tale, 'school' | 'town'>, names: readonly string
   return names.flatMap(words).some((word) => told.has(word));
 }
 
-/** How long a script may be, in spoken words: 15 to 25 seconds. */
-export const WORDS = { least: 38, most: 76 };
-
 /** What is wrong with a story, or an empty list. */
 export function wrongWith(tale: Tale): string[] {
   const wrong: string[] = [];
@@ -120,14 +119,9 @@ export function wrongWith(tale: Tale): string[] {
       bad(`no source says: ${fact}`);
     }
   }
-  if (tale.lines.length < 5)
-    bad('the picture needs five lines: what, where, two of story, the map');
+  if (tale.lines.length < 4) bad('the picture needs four lines: what, where, and two of story');
   try {
-    const { spoken } = readScript(tale.lines);
-    if (spoken.length < WORDS.least || spoken.length > WORDS.most) {
-      bad(`${String(spoken.length)} words is not ${String(WORDS.least)} to ${String(WORDS.most)}`);
-    }
-    if (!spoken.join(' ').endsWith('snowlight map dot com.')) bad('it does not end at the map');
+    wrongText(readScript(tale.lines).text).forEach(bad);
   } catch (error) {
     bad((error as Error).message);
   }
@@ -167,8 +161,9 @@ export function talePost(tale: Tale): string {
       : `Students sent home early because of ${tale.reason}:`,
     `${tale.school}, ${tale.town}, ${stateName(tale.state)}, ${longDate(tale.date)}.`,
     '',
-    'School closings on one live map: snowlightmap.com',
+    ADDRESS,
+    '',
     `Sources: ${[...new Set(tale.sources.map(({ publisher }) => shortName(publisher)))].join(', ')}`,
-    'The voice is computer made. Map data © OpenStreetMap contributors.',
+    'Map data © OpenStreetMap contributors.',
   ].join('\n');
 }

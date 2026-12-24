@@ -6,8 +6,8 @@ import '@fontsource-variable/geist';
 import '@fontsource-variable/geist-mono';
 
 import { HEIGHT, WIDTH } from './camera.ts';
-import { element, frames } from './ground.ts';
-import type { Paint } from './look.ts';
+import { element, frames, loadType } from './ground.ts';
+import type { Paint } from './looks/look.ts';
 import { look as ready } from './looks/ready.ts';
 import { look as why } from './looks/why.ts';
 import type { TalkJob } from './spoken-job.ts';
@@ -17,12 +17,7 @@ let paint: Paint | null = null;
 
 const stage = {
   async open(job: TalkJob): Promise<number> {
-    await document.fonts.ready;
-    await Promise.all(
-      ['400 20px', '600 20px', '700 20px'].flatMap((font) =>
-        ['Geist Variable', 'Geist Mono Variable'].map((f) => document.fonts.load(`${font} "${f}"`)),
-      ),
-    );
+    await loadType();
     const canvas = element('picture') as HTMLCanvasElement;
     canvas.width = WIDTH;
     canvas.height = HEIGHT;

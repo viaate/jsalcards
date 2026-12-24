@@ -1,42 +1,25 @@
 /**
- * The spoken videos (video/): a script read into a voice's words and captions, the voice step and
- * what it keeps, the words of a "get ready" evening, and every story a video may be made of.
+ * The spoken videos (video/): a script read into a voice's words and captions, what may be said and
+ * for how long, the words of a "get ready" evening, and every story a video may be made of. The
+ * voice itself is tested with the storms' (storm-voice.test.ts): it is the same one.
  * Every place, chance and answer here is made up, but for the stories themselves.
  */
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
-import { phraseAt } from '../video/captions.ts';
+import { LONGEST, lineTimes, phrases, readScript } from '../video/phrases.ts';
 import { hoursText, inOrder, placeNames, readyPost, readyScript } from '../video/ready-words.ts';
 import type { Ready, ReadyArea } from '../video/ready-words.ts';
-import { LONGEST, lineTimes, phrases, readScript } from '../video/script.ts';
-import { mixArgs } from '../video/sound.ts';
+import { rehearsal, wrongSize, wrongText } from '../video/spoken-voice.ts';
 import { isOf, longDate, readTales, talePost, wrongWith } from '../video/stories.ts';
 import type { Tale } from '../video/stories.ts';
-import { MOST_CHARACTERS, elevenLabs, readAnswer } from '../video/voice/elevenlabs.ts';
-import { joinPieces, kokoro } from '../video/voice/kokoro.ts';
-import { PACED, paced, silence } from '../video/voice/paced.ts';
-import { keyOf, kept, speech, wordsOf } from '../video/voice/voice.ts';
-import type { Engine } from '../video/voice/voice.ts';
-
-let folder = '';
-beforeEach(() => {
-  folder = mkdtempSync(join(tmpdir(), 'snowlight-test-'));
-});
-afterEach(() => {
-  rmSync(folder, { recursive: true, force: true });
-});
 
 const LINES = [
   'Snow day tomorrow? / A {73%|73 percent} chance.',
   'Look at {testmap.example|test map}.',
 ];
-
-/** Nothing kept from before. */
-const FRESH = { read: () => null, write: () => undefined };
 
 describe('a script', () => {
   it('says one thing and shows another where it is told to', () => {
@@ -56,206 +39,74 @@ describe('a script', () => {
 
   it('puts each caption and each word on the time the voice says it', () => {
     const script = readScript(LINES);
-    const voice = script.spoken.map((text, i) => ({ text, start: i, end: i + 0.8 }));
+    const voice = script.spoken.map((word, i) => ({ word, start: i, end: i + 0.8 }));
+    // The video starts on her first word: what comes before it in the sound is left out.
     const said = phrases(script, voice, 0.5);
     expect(said.map(({ from, to }) => [from, to])).toEqual([
-      [0.5, 3.5],
-      [3.5, 7.5],
-      [7.5, 11.3],
+      [0, 2.5],
+      [2.5, 6.5],
+      [6.5, 10.3],
     ]);
     // "73%" is bright from "73" to the end of "percent".
-    expect(said[1]?.words[1]).toEqual({ text: '73%', from: 4.5, to: 6.3 });
-    expect(lineTimes(said, 0)).toEqual({ from: 0.5, to: 7.3 });
-    expect(phraseAt(said, 0)).toBe(said[0]);
-    expect(phraseAt(said, 3.49)).toBe(said[0]);
-    expect(phraseAt(said, 3.5)).toBe(said[1]);
-    expect(phraseAt(said, 99)).toBe(said[2]);
+    expect(said[1]?.words[1]).toEqual({ text: '73%', from: 3.5, to: 5.3 });
+    expect(lineTimes(said, 0)).toEqual({ from: 0, to: 6.3 });
     expect(() => lineTimes(said, 2)).toThrow('no line 2');
   });
 
-  it('refuses a voice that said other words, or in no order', () => {
+  it('refuses a voice that said other words', () => {
     const script = readScript(['One two.']);
-    const word = (text: string, start: number): { text: string; start: number; end: number } => ({
-      text,
-      start,
-      end: start + 0.2,
+    const word = (said: string): { word: string; start: number; end: number } => ({
+      word: said,
+      start: 0,
+      end: 0.2,
     });
-    expect(() => phrases(script, [word('One', 0)])).toThrow('did not say');
-    expect(() => phrases(script, [word('One', 0), word('too.', 1)])).toThrow('did not say');
-    expect(() => phrases(script, [word('One', 1), word('two.', 0)])).toThrow('out of order');
-    expect(() => phrases(script, [word('One', 0), word('two.', Number.NaN)])).toThrow('order');
+    expect(() => phrases(script, [word('One')])).toThrow('did not say');
+    expect(() => phrases(script, [word('One'), word('too.')])).toThrow('did not say');
   });
 });
 
-describe('the voice step', () => {
-  const engine = (speak: Engine['speak'], settings: Engine['settings'] = {}): Engine => ({
-    name: 'test',
-    settings,
-    synthetic: true,
-    speak,
-  });
-  const answer = (text: string): ReturnType<Engine['speak']> =>
-    Promise.resolve({ sound: Buffer.from('sound'), type: 'mp3', words: paced(text) });
-
-  it('never makes the same words twice', async () => {
-    const speak = vi.fn(answer);
-    const first = await speech(engine(speak), 'One two.', folder);
-    const again = await speech(engine(speak), 'One two.', folder);
-    expect(speak).toHaveBeenCalledTimes(1);
-    expect(again).toEqual(first);
-    expect(readFileSync(first.file, 'utf8')).toBe('sound');
+describe('what may be said', () => {
+  it.each([
+    ['The cow went home. See who is closed at snowlightmap.com.', 'advertises'],
+    ['The cow went home. Look it up on snow light map dot com.', 'advertises'],
+    ['The cow got a day off too. Got snow instead?', 'advertises'],
+    ['The cow walked right in. It stayed.', 'too short'],
+    ['The cow walked in and it stayed, too.', 'before the last word'],
+    ['The cow walked right in and stayed', 'full stop'],
+  ])('refuses "%s"', (text, why) => {
+    expect(wrongText(text).join()).toContain(why);
   });
 
-  it('makes them again for other words, other settings, or a sound that was changed', async () => {
-    const speak = vi.fn(answer);
-    const { key, file } = await speech(engine(speak), 'One two.', folder);
-    await speech(engine(speak), 'One three.', folder);
-    await speech(engine(speak, { speed: 2 }), 'One two.', folder);
-    expect(speak).toHaveBeenCalledTimes(3);
-    writeFileSync(file, 'cut sh');
-    expect(kept(folder, key)).toBeNull();
-    await speech(engine(speak), 'One two.', folder);
-    expect(speak).toHaveBeenCalledTimes(4);
-    expect(kept(folder, key)).not.toBeNull();
+  it('takes a story with its numbers, whose marks are no pause', () => {
+    expect(wrongText('A cow walked in. It cost 3,600 students their math test.')).toEqual([]);
+    expect(wrongText('A cow walked in. That was in 2008.')).toEqual([]);
+    expect(wrongText("A cow walked in. That was on Presidents' Day.")).toEqual([]);
   });
 
-  it('names a sound by all that made it, in any order', () => {
-    const one = keyOf({ name: 'a', settings: { x: 1, y: 2 } }, 'Hi');
-    expect(keyOf({ name: 'a', settings: { y: 2, x: 1 } }, 'Hi')).toBe(one);
-    expect(keyOf({ name: 'b', settings: { x: 1, y: 2 } }, 'Hi')).not.toBe(one);
-  });
-
-  it('never buys an answer again that came but did not read', async () => {
-    const fetched = vi.fn(() =>
-      Promise.resolve(new Response(JSON.stringify({ audio_base64: 'c291bmQ=', alignment: null }))),
-    );
-    const paid = elevenLabs({ voice: 'madeUpVoice0' }, fetched);
-    await expect(speech(paid, 'One two.', folder)).rejects.toThrow('no times');
-    await expect(speech(paid, 'One two.', folder)).rejects.toThrow('no times');
-    expect(fetched).toHaveBeenCalledTimes(1);
-  });
-
-  it('keeps a paid answer that skipped a word, and refuses it', async () => {
-    const short = engine(() => answer('One'));
-    await expect(speech(short, 'One two.', folder)).rejects.toThrow('whole script');
-    expect(readdirSync(folder)).toHaveLength(2);
-  });
-
-  it('refuses times that are not those of the text', () => {
-    expect(() => wordsOf('One', [0, 1], [1, 2])).toThrow('not those');
-    expect(wordsOf('a bc', [0, 1, 2, 3], [1, 2, 3, 4])).toEqual([
-      { text: 'a', start: 0, end: 1 },
-      { text: 'bc', start: 2, end: 4 },
-    ]);
+  it('knows a text too short or too long before a letter is paid for', () => {
+    expect(wrongSize('a'.repeat(150))).toHaveLength(1);
+    expect(wrongSize('a'.repeat(240))).toEqual([]);
+    expect(wrongSize('a'.repeat(330))).toHaveLength(1);
   });
 });
 
-describe("ElevenLabs' voice, on a made-up answer", () => {
-  const recorded = readFileSync(
-    resolve(import.meta.dirname, 'fixtures/elevenlabs-made-up.json'),
-    'utf8',
-  );
-  const TEXT = 'A 73 percent chance.';
-  const ask = (body: string, status = 200): ReturnType<typeof vi.fn<typeof fetch>> =>
-    vi.fn<typeof fetch>(() =>
-      Promise.resolve(new Response(body, { status, headers: { 'request-id': 'made-up' } })),
-    );
-  const VOICE = 'MadeUpVoice0001';
+describe('a rehearsal without her', () => {
+  const text = 'A cow walked into the school and nobody knew why. '.repeat(5).trim();
 
-  it('asks once, with no key of its own, and reads the time of each word', async () => {
-    const asked = ask(recorded);
-    const said = await elevenLabs({ voice: VOICE, speed: 1.1 }, asked).speak(TEXT, FRESH);
-    expect(said.words.map(({ text }) => text)).toEqual(['A', '73', 'percent', 'chance.']);
-    expect(said.words[1]).toEqual({ text: '73', start: 0.12, end: 0.6 });
-    expect(said).toMatchObject({ type: 'mp3', note: 'made-up' });
-    expect(said.sound.toString()).toBe('not a real sound');
-    expect(asked).toHaveBeenCalledTimes(1);
-    const [url, init] = asked.mock.calls[0] ?? [];
-    expect(url).toBe(
-      `https://api.elevenlabs.io/v1/text-to-speech/${VOICE}/with-timestamps?output_format=mp3_44100_128`,
-    );
-    expect(init?.headers).toEqual({ 'content-type': 'application/json' });
-    expect(JSON.parse(init?.body as string)).toEqual({
-      text: TEXT,
-      model_id: 'eleven_multilingual_v2',
-      voice_settings: { stability: 0.5, speed: 1.1 },
-    });
+  it('has the words of the text at about her pace, from the first frame on', () => {
+    const { sound, cut, words, wrong, look } = rehearsal(text);
+    expect(sound).toBeNull();
+    expect(words.map(({ word }) => word).join(' ')).toBe(text);
+    expect(words[0]?.start).toBe(0);
+    // She says 14 letters a second, and the video ends 0.2 s after her.
+    expect(text.length / cut.over).toBeGreaterThan(13);
+    expect(text.length / cut.over).toBeLessThan(15.5);
+    expect(cut.seconds - cut.over).toBeCloseTo(0.2, 1);
+    expect([wrong, look]).toEqual([[], []]);
   });
 
-  it('never asks twice after a refusal, and says what it was', async () => {
-    const asked = ask('{"detail":{"status":"quota_exceeded"}}', 401);
-    await expect(elevenLabs({ voice: VOICE }, asked).speak(TEXT, FRESH)).rejects.toThrow(
-      /401.*quota_exceeded/,
-    );
-    expect(asked).toHaveBeenCalledTimes(1);
-  });
-
-  it('refuses an answer without a sound, without times, or of another text', () => {
-    const whole = JSON.parse(recorded) as Record<string, unknown>;
-    expect(() => readAnswer({ ...whole, audio_base64: '' }, TEXT)).toThrow('no sound');
-    expect(() => readAnswer({ ...whole, alignment: null }, TEXT)).toThrow('no times');
-    expect(() => readAnswer(whole, 'A 74 percent chance.')).toThrow('another text');
-    expect(() => readAnswer(null, TEXT)).toThrow('no sound');
-  });
-
-  it('sends no text longer than a script, and to no voice that is none', async () => {
-    const asked = ask(recorded);
-    await expect(
-      elevenLabs({ voice: VOICE }, asked).speak('a'.repeat(MOST_CHARACTERS + 1), FRESH),
-    ).rejects.toThrow('too long');
-    expect(asked).not.toHaveBeenCalled();
-    expect(() => elevenLabs({ voice: '../v1/history' }, asked)).toThrow('no voice');
-  });
-});
-
-describe('the free voices', () => {
-  it("joins Kokoro's pieces into the script's words", () => {
-    const piece = (text: string, start: number | null, end: number | null, space = false) => ({
-      text,
-      space,
-      start,
-      end,
-    });
-    expect(
-      joinPieces('The map, now.', [
-        piece('The', 0.1, 0.2, true),
-        piece('map', 0.2, 0.5),
-        piece(',', 0.5, 0.9, true),
-        piece('now', 0.9, 1.2),
-        piece('.', 1.2, 1.6),
-      ]),
-    ).toEqual([
-      { text: 'The', start: 0.1, end: 0.2 },
-      { text: 'map,', start: 0.2, end: 0.5 },
-      { text: 'now.', start: 0.9, end: 1.2 },
-    ]);
-    expect(() => joinPieces('The map', [piece('A', 0, 1)])).toThrow('does not read');
-    expect(() => kokoro({ voice: 'x; rm' })).toThrow('no Kokoro voice');
-  });
-
-  it('gives a quick look a steady pace over silence that long', async () => {
-    const { sound, words } = await PACED.speak('One, two. Three.', FRESH);
-    expect(words.map(({ text }) => text)).toEqual(['One,', 'two.', 'Three.']);
-    expect(words[1]?.start).toBeGreaterThan(words[0]?.end ?? 0);
-    expect(PACED.synthetic).toBe(false);
-    expect(sound).toHaveLength(silence(words.at(-1)?.end ?? 0).length);
-    expect(silence(1)).toHaveLength(44 + 48_000);
-  });
-});
-
-describe('the sound', () => {
-  const given = { voice: 'v.wav', seconds: 20, music: null, out: 'o.wav' };
-
-  it('cuts what the voice breathes before its first word, or waits for it', () => {
-    expect(mixArgs({ ...given, lead: -0.2 }).join(' ')).toContain('atrim=start=0.200');
-    expect(mixArgs({ ...given, lead: 0.1 }).join(' ')).toContain('adelay=100:all=1');
-  });
-
-  it('plays music only when given some, and turns it down under the voice', () => {
-    expect(mixArgs({ ...given, lead: 0 }).join(' ')).not.toContain('sidechain');
-    const args = mixArgs({ ...given, lead: 0, music: 'm.mp3' });
-    expect(args).toContain('m.mp3');
-    expect(args.join(' ')).toContain('[under][key]sidechaincompress');
+  it('says when it would be no video', () => {
+    expect(rehearsal('A cow walked in and stayed.').wrong.join()).toContain('not 12 to 22');
   });
 });
 
@@ -303,13 +154,13 @@ describe('the words of a "get ready" video', () => {
     expect(shown(ready)).toBe(
       'Snow day tomorrow? / An 81% chance / around Sampleton, New York. / 73% / ' +
         'around Testville, Indiana. / Snow is in the forecast, / the heaviest from 2–6 AM. / ' +
-        'The National Weather Service / has a winter storm warning out. / Our estimate. / ' +
-        'Each district decides. / For your town, / look tonight, / and at 5 or 6 AM, / at snowlightmap.com.',
+        'The National Weather Service / has a winter storm warning out. / ' +
+        'Each district decides, / so keep your fingers crossed.',
     );
     const { areaLines, weatherLine, endLine, lines } = readyScript(ready);
     expect(areaLines).toEqual([0, 1]);
     expect(lines[weatherLine]).toContain('forecast');
-    expect(lines[endLine]).toContain('snowlightmap.com');
+    expect(lines[endLine]).toContain('fingers crossed');
   });
 
   it('says of the weather only what is true of every area told', () => {
@@ -376,7 +227,9 @@ describe('the words of a "get ready" video', () => {
               /\b(will|likely|expect|guarantee|closed|cancel|danger|deadly|stay home|safe|prepare|huge|inch|probably)/i,
             );
             expect(words).not.toMatch(/[!—]/);
-            expect(words).toContain('Each district decides.');
+            expect(words).toContain('Each district decides');
+            // She never says the address, nor sends anyone to it.
+            expect(wrongText(readScript(readyScript(evening(one)).lines).text)).toEqual([]);
             expect(words).toMatch(/73%/);
           }
         }
@@ -384,10 +237,12 @@ describe('the words of a "get ready" video', () => {
     }
   });
 
-  it('says in the post that the voice is computer made', () => {
+  it('says in the post whose number it is, and has the address there', () => {
     const post = readyPost(evening(area()), '5:04 PM ET');
     expect(post).toContain('Testville area, Indiana: 73% chance of a snow day tomorrow');
-    expect(post).toContain('The voice is computer made.');
+    expect(post).toContain('Our estimate at 5:04 PM ET. Each district decides.');
+    expect(post).toContain('snowlightmap.com');
+    expect(post).not.toMatch(/voice/i);
   });
 });
 
@@ -437,7 +292,10 @@ describe('the stories (stories.json)', () => {
     }
     expect(wrong({ schools: [], place: undefined as never })).toContain('no one place');
     expect(wrong({ how: 'sent students home early', lines: ['It closed.'] })).toContain('another');
-    expect(wrong({ lines: good.lines.slice(0, -1) })).toContain('end at the map');
+    expect(wrong({ lines: good.lines.slice(0, 3) })).toContain('four lines');
+    expect(wrong({ lines: [...good.lines, 'See more at snowlightmap.com.'] })).toContain(
+      'advertises',
+    );
     expect(wrong({ state: 'ZZ' })).toContain('no such state');
   });
 
@@ -447,11 +305,12 @@ describe('the stories (stories.json)', () => {
     expect(isOf(tale, ['Austin High School', 'Houston ISD'])).toBe(false);
   });
 
-  it('gives its post the place, the day, the sources, the map credit and the voice', () => {
+  it('gives its post the place, the day, the address, the sources and the map credit', () => {
     for (const tale of tales) {
       const post = talePost(tale);
       expect(post).toContain(longDate(tale.date));
-      expect(post).toContain('The voice is computer made.');
+      expect(post).toContain('snowlightmap.com');
+      expect(post).not.toMatch(/voice|live map/i);
       expect(post).toContain('© OpenStreetMap');
     }
     expect(longDate('2025-09-05')).toBe('September 5, 2025');

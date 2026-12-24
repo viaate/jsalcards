@@ -1,15 +1,14 @@
 /**
  * Makes a spoken video: `npm run video -- --kind why --story KEY` and `--kind ready`.
  *
- * The words come first (stories.json, or ready-words.ts over checked facts), then the voice says
- * them (voice/), then the captions and the picture follow the voice's own times (talk.ts).
- * docs/video.md has the options.
+ * The words come first (stories.json, or ready-words.ts over checked facts). With --speak the
+ * voice says them, once: it is paid for by the letter and kept (voice.ts). Then the captions and
+ * the picture follow the times of her words (talk.ts). docs/video.md has the options.
  */
 import { spawnSync } from 'node:child_process';
 import {
   copyFileSync,
   existsSync,
-  mkdirSync,
   mkdtempSync,
   readFileSync,
   readdirSync,
@@ -22,48 +21,43 @@ import { join, resolve } from 'node:path';
 import process from 'node:process';
 import { parseArgs } from 'node:util';
 
-import { film } from './film.ts';
+import { ffmpeg } from './ffmpeg.ts';
+import { say, shoot } from './film.ts';
+import { MADE_WRONG, MOST_BYTES, beside, linesOf, measure, sheet, wrongIn } from './look.ts';
+import { lineTimes, phrases, readScript } from './phrases.ts';
+import type { Phrase, Script } from './phrases.ts';
+import { throughProxy } from './proxy.ts';
 import { inOrder, placeNames, readyPost, readyScript, weatherOf } from './ready-words.ts';
 import type { Ready } from './ready-words.ts';
-import { lineTimes, phrases, readScript } from './script.ts';
-import type { Phrase, Script } from './script.ts';
 import { readSchools, tonight } from './site.ts';
-import { mix } from './sound.ts';
 import type { TalkJob } from './spoken-job.ts';
+import { rehearsal, said, wrongSize, wrongText } from './spoken-voice.ts';
+import type { Take } from './spoken-voice.ts';
 import { isOf, longDate, readTales, stateName, talePost, wrongWith } from './stories.ts';
 import { FPS } from './story.ts';
-import { ffmpeg, say } from './tools.ts';
-import { elevenLabs } from './voice/elevenlabs.ts';
-import { kokoro } from './voice/kokoro.ts';
-import { PACED } from './voice/paced.ts';
-import { speech } from './voice/voice.ts';
-import type { Engine } from './voice/voice.ts';
-import { momentText, shortDay } from './words.ts';
+import { outside } from './voice-net.ts';
+import { keptVoice, speak } from './voice.ts';
+import { dayWords, momentText, numberText } from './words.ts';
 
 const here = import.meta.dirname;
 const root = join(here, '../..');
 
-/** Seconds: the picture before the first word, and after the last. */
-const LEAD = 0.1;
-const TAIL = 0.9;
-/** A spoken video is 15 to 25 seconds, a little more or less with the voice. */
-const LENGTH = { least: 13, most: 30 };
-const MOST_BYTES = 12_000_000;
 /** Where the street map's tiles come from (src/map/basemap/openfreemap.ts). */
 const TILES = 'tiles.openfreemap.org';
 
 const USAGE = `npm run video -- --kind why --story KEY | --list
 npm run video -- --kind ready [--made-up]
 npm run video -- --kind ready --check NOTE.json
-  [--voice elevenlabs|kokoro|none] [--voice-id ID] [--model ID] [--speed 1] [--voices FOLDER]
-  [--python PATH (Kokoro's)] [--music FILE] [--out FILE.mp4] [--stills 0,90] [--browsers N]
+  each of them: --speak (she says the words: paid for by the letter, once; no video)
+                --silent (a rehearsal without her: no letters, no sound)
+  [--voices FOLDER] [--out FILE.mp4] [--stills 0,90 (PNG frames, no video)] [--browsers N]
   [--chromium PATH (or CHROMIUM)]`;
 
 /** What a job needs said and drawn, before the voice. */
 interface Plan {
   readonly name: string;
   readonly script: Script;
-  readonly job: (said: readonly Phrase[], seconds: number) => TalkJob;
+  readonly job: (shown: readonly Phrase[], seconds: number) => TalkJob;
   readonly hosts: readonly string[];
   readonly post: string;
   /** What goes in the note beside the video. */
@@ -91,10 +85,10 @@ async function why(key: string): Promise<Plan> {
   return {
     name: `why-${key}`,
     script: readScript(tale.lines),
-    job: (said, seconds) => ({
+    job: (shown, seconds) => ({
       kind: 'why',
       seconds,
-      phrases: said,
+      phrases: shown,
       dots: [...lngLat],
       reason: tale.reason,
       how: tale.how,
@@ -148,24 +142,27 @@ async function ready(folder: string, madeUp: boolean): Promise<Plan | string> {
   if (typeof told === 'string') return told;
   const areas = inOrder(told);
   const { lines, areaLines, weatherLine, endLine } = readyScript(told);
-  const weather = weatherOf(areas, told.day);
+  const script = readScript(lines);
+  const wrong = wrongText(script.text);
+  if (wrong.length > 0) throw new Error(wrong.join('\n'));
+  const weather = weatherOf(areas);
   const { lngLat } = await readSchools(cache);
   const clock = momentText(told.predictions_at, areas[0]?.zone ?? 'America/New_York');
   return {
     name: `ready-${madeUp ? 'MADE-UP-' : ''}${told.day}`,
-    script: readScript(lines),
-    job: (said, seconds) => ({
+    script,
+    job: (shown, seconds) => ({
       kind: 'ready',
       seconds,
-      phrases: said,
+      phrases: shown,
       dots: [...lngLat],
-      day: shortDay(told.day),
+      day: dayWords(told.day, 0),
       estimate: `Our estimate at ${clock}`,
       coming: weather.coming,
       heavy: weather.heavy,
       places: areas.map((area, i) => {
-        const { from, to } = lineTimes(said, areaLines[i] ?? 0);
-        const number = said
+        const { from, to } = lineTimes(shown, areaLines[i] ?? 0);
+        const number = shown
           .filter(({ line }) => line === areaLines[i])
           .flatMap(({ words }) => words)
           .find(({ text }) => text.includes('%'));
@@ -178,8 +175,8 @@ async function ready(folder: string, madeUp: boolean): Promise<Plan | string> {
           schools: area.schools,
         };
       }),
-      weatherFrom: lineTimes(said, weatherLine).from,
-      endFrom: lineTimes(said, endLine).from,
+      weatherFrom: lineTimes(shown, weatherLine).from,
+      endFrom: lineTimes(shown, endLine).from,
     }),
     hosts: [],
     post: madeUp ? '' : readyPost(told, clock),
@@ -198,16 +195,19 @@ async function ready(folder: string, madeUp: boolean): Promise<Plan | string> {
 async function check(folder: string, note: string): Promise<void> {
   const {
     made_up,
+    silent,
     until,
     facts: told,
   } = JSON.parse(readFileSync(note, 'utf8')) as {
     made_up?: unknown;
+    silent?: unknown;
     until?: unknown;
     facts?: unknown;
   };
   const late = typeof until !== 'string' || !(Date.now() < Date.parse(until));
   let gone: string | null = null;
   if (made_up !== false) gone = 'no video: this one is made up';
+  else if (silent !== false) gone = 'no video: this one is a rehearsal without a voice';
   else if (late) gone = 'no video: its time is over';
   else {
     const before = join(folder, 'before.json');
@@ -219,41 +219,50 @@ async function check(folder: string, note: string): Promise<void> {
   if (gone !== null) process.exitCode = 3;
 }
 
-/** Takes away a video and its note, so an older one is never mistaken for this run's. */
+/** Takes away a video and what is beside it, so an older one is never mistaken for this run's. */
 function forget(out: string): void {
-  rmSync(out, { force: true });
-  rmSync(out.replace(/\.mp4$/, '.json'), { force: true });
+  for (const file of [out, beside(out, '.json'), beside(out, '.jpg')])
+    rmSync(file, { force: true });
 }
 
-interface VoiceArgs {
-  readonly voice: string;
-  readonly 'voice-id'?: string | undefined;
-  readonly model?: string | undefined;
-  readonly speed?: string | undefined;
-  readonly python?: string | undefined;
+/** The voice of `plan`: hers, said before, or with `silent` the time she would take. */
+function takeIn(folder: string, { script }: Plan, silent: boolean): Take {
+  if (silent) return rehearsal(script.text);
+  const kept = keptVoice(script.text, folder);
+  if (kept === null) {
+    throw new Error(
+      'nobody has said these words yet: --speak has them said, --silent does without',
+    );
+  }
+  return said(kept);
 }
 
-function engineOf({ voice, 'voice-id': id, model, speed, python }: VoiceArgs): Engine {
-  const pace = speed === undefined ? {} : { speed: Number(speed) };
-  if (pace.speed !== undefined && !(pace.speed >= 0.7 && pace.speed <= 1.2)) {
-    throw new Error('--speed is 0.7 to 1.2');
+/** Says what is wrong with a voice, or to be looked at. */
+function tell({ wrong, look }: Pick<Take, 'wrong' | 'look'>): void {
+  for (const line of look) say(`look: ${line}`);
+  for (const line of wrong) say(`WRONG: ${line}`);
+}
+
+/** Has the words said, once, and shows when she says what. */
+async function sayIt(folder: string, { name, script }: Plan): Promise<void> {
+  const size = wrongSize(script.text);
+  // Known before a letter is paid for.
+  if (size.length > 0 && keptVoice(script.text, folder) === null) throw new Error(size.join('\n'));
+  const spoken = await speak(script.text, folder, outside);
+  const take = said(spoken);
+  for (const { from, words } of phrases(script, take.words, take.cut.skip)) {
+    say(`${from.toFixed(2).padStart(5)} s  ${words.map(({ text }) => text).join(' ')}`);
   }
-  if (voice === 'none') return PACED;
-  if (voice === 'kokoro') {
-    return kokoro({
-      ...pace,
-      ...(id === undefined ? {} : { voice: id }),
-      ...(python === undefined ? {} : { python }),
-    });
-  }
-  if (voice === 'elevenlabs') {
-    if (id === undefined) throw new Error('--voice elevenlabs needs --voice-id');
-    return elevenLabs({ voice: id, ...pace, ...(model === undefined ? {} : { model }) });
-  }
-  throw new Error('--voice is elevenlabs, kokoro or none');
+  say(
+    `${name}: ${spoken.sound}, the video is ${take.cut.seconds.toFixed(2)} s; ` +
+      `${numberText(spoken.paid)} letters paid for`,
+  );
+  tell(take);
+  if (take.wrong.length > 0) process.exitCode = MADE_WRONG;
 }
 
 export async function spoken(kind: 'why' | 'ready', argv: readonly string[]): Promise<void> {
+  if (argv.includes('--speak')) throughProxy();
   const { values: args } = parseArgs({
     args: [...argv],
     options: {
@@ -262,13 +271,9 @@ export async function spoken(kind: 'why' | 'ready', argv: readonly string[]): Pr
       list: { type: 'boolean', default: false },
       check: { type: 'string' },
       'made-up': { type: 'boolean', default: false },
-      voice: { type: 'string', default: 'kokoro' },
-      'voice-id': { type: 'string' },
-      model: { type: 'string' },
-      speed: { type: 'string' },
+      speak: { type: 'boolean', default: false },
+      silent: { type: 'boolean', default: false },
       voices: { type: 'string', default: join(here, 'out/voices') },
-      python: { type: 'string', default: process.env.KOKORO_PYTHON },
-      music: { type: 'string' },
       out: { type: 'string' },
       stills: { type: 'string' },
       browsers: { type: 'string' },
@@ -287,10 +292,10 @@ export async function spoken(kind: 'why' | 'ready', argv: readonly string[]): Pr
     return;
   }
   if (kind === 'why' && args.story === undefined) throw new Error(USAGE);
+  if (args.speak && args.silent) throw new Error('--speak and --silent are one or the other');
   if (!(args.out ?? '.mp4').endsWith('.mp4')) throw new Error('--out is a file that ends in .mp4');
   const browsers = Number(args.browsers ?? Math.max(1, Math.min(3, availableParallelism() - 1)));
   if (!Number.isInteger(browsers) || browsers < 1) throw new Error('--browsers is 1 or more');
-  const engine = args.check === undefined ? engineOf(args) : PACED;
   ffmpeg(['-version']);
   const folder = mkdtempSync(join(tmpdir(), 'snowlight-spoken-'));
   process.once('exit', () => {
@@ -317,71 +322,81 @@ export async function spoken(kind: 'why' | 'ready', argv: readonly string[]): Pr
     say(plan);
     return;
   }
-  const { key, file, words } = await speech(engine, plan.script.text, resolve(args.voices));
-  // The voice starts at once: what it breathes before its first word is cut.
-  const shift = LEAD - (words[0]?.start ?? 0);
-  const said = phrases(plan.script, words, shift);
-  const seconds = Math.ceil(((words.at(-1)?.end ?? 0) + shift + TAIL) * FPS) / FPS;
-  if (seconds < LENGTH.least || seconds > LENGTH.most) {
-    throw new Error(`it would be ${seconds.toFixed(1)} s long: change its words or --speed`);
+  const voices = resolve(args.voices);
+  if (args.speak) {
+    await sayIt(voices, plan);
+    return;
   }
-  const frames = Math.round(seconds * FPS);
+  const { silent } = args;
   const stills = args.stills?.split(',').map(Number);
+  const take = takeIn(voices, plan, silent);
+  // Her pauses and her length are known before minutes of drawing.
+  if (!silent && stills === undefined && take.wrong.length > 0) {
+    throw new Error(take.wrong.join('\n'));
+  }
+  tell(take);
+  const { sound, cut } = take;
+  const { seconds } = cut;
+  const shown = phrases(plan.script, take.words, cut.skip);
+  const frames = Math.round(seconds * FPS);
   if (stills?.some((n) => !Number.isInteger(n) || n < 0 || n >= frames) === true) {
     throw new Error(`--stills are frames from 0 to ${String(frames - 1)}`);
   }
-  const out = resolve(args.out ?? join(here, 'out', `${plan.name}.mp4`));
+  const out = resolve(args.out ?? join(here, 'out', `${plan.name}${silent ? '-SILENT' : ''}.mp4`));
   if (args['made-up'] && !out.includes('MADE-UP')) throw new Error('--out must say MADE-UP');
-  // It has its own name only once it has passed every check, with its note beside it.
-  const part = out.replace(/\.mp4$/, '.part.mp4');
+  if (silent && !out.includes('SILENT')) throw new Error('--out must say SILENT');
   if (stills === undefined) forget(out);
-  let sound: string | null = null;
-  if (stills === undefined) {
-    sound = join(folder, 'sound.wav');
-    mix({ voice: file, lead: shift, seconds, music: args.music ?? null, out: sound });
-  }
-  await film({
+
+  /** The file has its own name only once it has passed every check, with its note beside it. */
+  const finish = async (part: string): Promise<void> => {
+    const gone = await plan.stands();
+    if (gone !== null) {
+      // The evening moved on while it was drawn: a video of what is no longer so is not kept.
+      rmSync(part, { force: true });
+      say(gone);
+      return;
+    }
+    const measured = await measure(part, frames, sound !== null);
+    const lines = linesOf(measured);
+    const wrong = wrongIn(measured);
+    // A frame of every caption, a moment after its first word.
+    const at = [0, ...shown.map(({ from }) => from + 0.2), (frames - 1) / FPS];
+    sheet(part, [...new Set(at)], beside(out, '.jpg'));
+    for (const line of lines) say(line);
+    say(`look at ${beside(out, '.jpg')}`);
+    if (wrong.length > 0) {
+      tell({ wrong, look: [] });
+      say(`not finished: look at ${part}`);
+      process.exitCode = MADE_WRONG;
+      return;
+    }
+    renameSync(part, out);
+    const note = {
+      kind,
+      ...plan.note,
+      silent,
+      text: plan.script.text,
+      post: silent ? '' : plan.post,
+      seconds,
+      bytes: measured.bytes,
+      lines,
+    };
+    writeFileSync(beside(out, '.json'), `${JSON.stringify(note, null, 1)}\n`);
+    say(out);
+  };
+  await shoot({
     page: 'talk.html',
-    job: plan.job(said, seconds),
-    out: stills === undefined ? part : out,
+    job: plan.job(shown, seconds),
+    out,
     stills,
     browsers,
     chromium: args.chromium,
     hosts: plan.hosts,
-    sound,
-    mostBytes: MOST_BYTES,
-    // The sound takes 160,000 of the bits a second; a tenth is kept free.
-    rate: String(Math.floor((MOST_BYTES * 8 * 0.9) / seconds - 160_000)),
+    voice: sound === null ? null : { sound, cut },
+    // As good as a storm's, as far as the apps' limit goes: a tenth of it is kept free.
+    rate: String(Math.min(10_000_000, Math.floor((MOST_BYTES * 8 * 0.9) / seconds - 192_000))),
+    trial: (count) => [0, Math.floor(count / 2), count - 1],
     told: (count) => `${plan.name}: ${seconds.toFixed(1)} s, ${String(count)} frames`,
+    finish,
   });
-  if (stills !== undefined) return;
-  const gone = await plan.stands();
-  if (gone !== null) {
-    // The evening moved on while it was drawn: a video of what is no longer so is not kept.
-    rmSync(part, { force: true });
-    say(gone);
-    return;
-  }
-  if (process.exitCode !== undefined && process.exitCode !== 0) {
-    say(`not finished: look at ${part}`);
-    return;
-  }
-  mkdirSync(resolve(out, '..'), { recursive: true });
-  renameSync(part, out);
-  writeFileSync(
-    out.replace(/\.mp4$/, '.json'),
-    `${JSON.stringify(
-      {
-        kind,
-        ...plan.note,
-        post: plan.post,
-        voice: { engine: engine.name, key, synthetic: engine.synthetic },
-        music: args.music !== undefined,
-        seconds,
-      },
-      null,
-      1,
-    )}\n`,
-  );
-  say(out);
 }

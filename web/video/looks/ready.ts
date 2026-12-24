@@ -6,11 +6,12 @@
  */
 import { CLOSEST, HEIGHT, SCALE, SCREEN, WIDTH, fit, mercator } from '../camera.ts';
 import type { Box, View } from '../camera.ts';
-import { SAFE, clamp, line, smooth } from '../look.ts';
-import type { Look } from '../look.ts';
-import type { Phrase, Word } from '../script.ts';
+import { SAFE, clamp, line, smooth } from './look.ts';
+import type { Look } from './look.ts';
+import type { Phrase, Word } from '../phrases.ts';
 import type { ReadyJob } from '../spoken-job.ts';
 import { openStreet } from '../street.ts';
+import { ADDRESS } from '../words.ts';
 
 const BLUE = '#7fd4ff';
 const WHITE = '#f5f5f5';
@@ -191,8 +192,8 @@ const glint = (hit: number): string =>
 
 // -- The words -------------------------------------------------------------------------------
 
-/** A word as it is written: `late` ones are not there before they are said. */
-type Written = Word & { readonly color?: string; readonly late?: boolean };
+/** A word as it is written. */
+type Written = Word & { readonly color?: string };
 
 const textOf = (words: readonly Word[]): string => words.map(({ text }) => text).join(' ');
 
@@ -203,6 +204,13 @@ function widthOf(words: HTMLElement, text: string, size: number): number {
   const { width } = probe.getBoundingClientRect();
   probe.remove();
   return width;
+}
+
+/** Writes `text` in `element` and answers with the size at which it is `wide`, or `most`. */
+function sizeIn(element: HTMLElement, text: string, wide: number, most: number): number {
+  element.textContent = text;
+  element.style.fontSize = '100px';
+  return Math.min(most, (100 * wide) / element.getBoundingClientRect().width);
 }
 
 /** Words in as few rows as fit in `room`, as even as they go. */
@@ -247,16 +255,16 @@ function written(
     color: WHITE,
   });
   Object.assign(root.style, style);
-  const spans: { span: HTMLElement; from: number; dim: number }[] = [];
+  const spans: { span: HTMLElement; from: number }[] = [];
   for (const row of rows) {
     const div = document.createElement('div');
-    row.forEach(({ text, from, color, late }, i) => {
+    row.forEach(({ text, from, color }, i) => {
       const span = document.createElement('span');
       span.textContent = text;
       if (color !== undefined) span.style.color = color;
       if (i > 0) div.append(' ');
       div.append(span);
-      spans.push({ span, from, dim: late === true ? 0 : DIM });
+      spans.push({ span, from });
     });
     root.append(div);
   }
@@ -267,8 +275,8 @@ function written(
       root.style.transform = up === 0 ? 'none' : `translateY(${px(up)})`;
     },
     say(t) {
-      for (const { span, from, dim } of spans) {
-        span.style.opacity = mix(dim, 1, clamp((t - from) * 10 + 0.4)).toFixed(3);
+      for (const { span, from } of spans) {
+        span.style.opacity = mix(DIM, 1, clamp((t - from) * 10 + 0.4)).toFixed(3);
       }
     },
   };
@@ -437,10 +445,6 @@ export const look: Look<ReadyJob> = async (job, { g, words }) => {
   const cardLines = [...new Set(phrases.map((phrase) => phrase.line))]
     .filter((id) => !areaIds.has(id) && id !== weatherId && id !== endId)
     .map(saidOn);
-  const startOf = (said: string): number | undefined =>
-    phrases.find((phrase) => textOf(phrase.words).startsWith(said))?.from;
-  const estimateFrom = startOf('Our estimate') ?? endFrom - 2;
-  const eachFrom = startOf('Each district') ?? endFrom - 1;
   /** Every area is told: from here on their numbers stand on the map. */
   const toldAt = phrases.find((phrase) => !areaIds.has(phrase.line))?.from ?? weatherFrom;
   /** When the weather is told. */
@@ -480,24 +484,12 @@ export const look: Look<ReadyJob> = async (job, { g, words }) => {
     ...all,
     zoom: Math.min(all.zoom, ...near.map(({ w }) => zoomOf(w) - 0.8)),
   });
-  // Around the areas for the weather, in on them for the estimate, back around for who decides.
-  stops.push(
-    {
-      from: pullFrom,
-      to: pullTo,
-      aim: (t) => posed(wideAim, 0.03 * (t - pullTo), 34, 9 - 3.2 * (t - pullTo)),
-    },
-    {
-      from: estimateFrom - 0.2,
-      to: estimateFrom + 0.8,
-      aim: (t) => posed(wideAim, 0.2 + 0.03 * (t - estimateFrom), 50, -3 * (t - estimateFrom)),
-    },
-    {
-      from: eachFrom - 0.1,
-      to: eachFrom + 1.3,
-      aim: (t) => posed(wideAim, 0.34, 40, 16 + 3 * (t - eachFrom)),
-    },
-  );
+  // Around the areas for the weather.
+  stops.push({
+    from: pullFrom,
+    to: pullTo,
+    aim: (t) => posed(wideAim, 0.03 * (t - pullTo), 34, 9 - 3.2 * (t - pullTo)),
+  });
   const corners = [
     { lon: -124.7, lat: 49 },
     { lon: -67, lat: 25 },
@@ -509,10 +501,8 @@ export const look: Look<ReadyJob> = async (job, { g, words }) => {
     to: farFrom + 1.7,
     aim: (t) => posed(country, 0.028 * (t - farFrom - 1.7), 0, 0),
   });
-  const backFrom = seconds - 0.7;
-  const began = cameraOf(stops)(0);
-  stops.push({ from: backFrom, to: seconds, aim: () => began });
   const camera = cameraOf(stops);
+  const began = camera(0);
 
   const street = await openStreet(
     { ...lonLat(began.x, began.y), zoom: zoomOf(began.w), pitch: 0, bearing: 0 },
@@ -563,21 +553,20 @@ export const look: Look<ReadyJob> = async (job, { g, words }) => {
   const answers = places.map((_, i) => [
     ...(hours === undefined ? [] : [hours.from]),
     ...(warning === undefined ? [] : [warning.from + i * 0.1]),
-    estimateFrom + 0.05 + i * 0.18,
   ]);
 
   /** How bright a light is, and how much it swells. */
   const lightAt = (lamp: Lamp, area: number, t: number): readonly [light: number, up: number] => {
     const said = (places[area]?.number ?? 0) + lamp.away * 0.3;
-    // Half lit until its number is said, and again where the video closes its circle.
-    const on = smooth((t - said) / 0.12) * (area === 0 ? 1 - smooth((t - backFrom) / 0.7) : 1);
+    // Half lit until its number is said.
+    const on = smooth((t - said) / 0.12);
     let up = swell(t - said);
     // A first wave through them, with the first word.
     if (area === 0) up += 0.8 * swell(t - 0.1 - lamp.away * 0.5);
     for (const beat of answers[area] ?? []) up += swell(t - beat - lamp.away * 0.2);
     // Each district decides: every school goes low, and comes up by itself.
-    const alone = eachFrom + 0.15 + lamp.phase * 0.95;
-    const low = smooth((t - eachFrom + 0.05) / 0.2) * (1 - smooth((t - alone) / 0.12));
+    const alone = endFrom + 0.15 + lamp.phase * 0.95;
+    const low = smooth((t - endFrom + 0.05) / 0.2) * (1 - smooth((t - alone) / 0.12));
     up += 0.8 * swell(t - alone);
     const breath = 1 + 0.16 * Math.sin(2 * Math.PI * (t * lamp.pace + lamp.phase));
     return [lamp.strength * breath * mix(0.5, 1, on) * (1 - 0.75 * low), up];
@@ -663,7 +652,7 @@ export const look: Look<ReadyJob> = async (job, { g, words }) => {
   };
 
   // -- Snow in the air, where snow is what is coming: fine and soft, thicker once its hours are
-  // said. Each flake falls a whole number of times, so the last frame's snow is the first one's.
+  // said, and gone for the end. Each flake has its own pace.
   const flake = document.createElement('canvas');
   flake.width = flake.height = 32;
   const soft = flake.getContext('2d');
@@ -690,9 +679,8 @@ export const look: Look<ReadyJob> = async (job, { g, words }) => {
     if (job.coming !== 'Snow') return;
     const over = smooth((t - endFrom) / 0.6);
     const thick = mix(0.32, 1, smooth((t - (hours?.from ?? weatherFrom)) / 0.5) * (1 - over));
-    const seen = 1 - over * (1 - smooth((t - backFrom) / 0.6));
     for (const { x, y, deep, when, falls } of flakes) {
-      const alpha = clamp((thick - when) * 10) * seen * mix(0.5, 0.2, deep);
+      const alpha = clamp((thick - when) * 10) * (1 - over) * mix(0.5, 0.2, deep);
       if (alpha <= 0) continue;
       const down = (y + (falls * t) / seconds) % 1;
       const across = x * 1.1 - 0.05 + 0.02 * Math.sin(2 * Math.PI * (down * 2 + x));
@@ -820,12 +808,12 @@ export const look: Look<ReadyJob> = async (job, { g, words }) => {
       );
       return clamp(room / 10);
     });
-  const wholeAll = standing(spotsAt(estimateFrom - 0.3)).every((one) => one === 1);
+  const wholeAll = standing(spotsAt(endFrom - 0.3)).every((one) => one === 1);
   const showTags = (t: number): void => {
     const spots = spotsAt(t);
     const each = standing(spots);
     // Once all of them stand there, they leave together.
-    const least = wholeAll && t > estimateFrom - 0.3 ? Math.min(...each) : 1;
+    const least = wholeAll && t > endFrom - 0.3 ? Math.min(...each) : 1;
     const gone = smooth((t - endFrom + 0.2) / 0.15);
     tags.forEach(({ root, number }, i) => {
       const spot = spots[i];
@@ -835,7 +823,7 @@ export const look: Look<ReadyJob> = async (job, { g, words }) => {
       const alpha =
         smooth((t - tagsFrom - i * 0.12) / 0.15) * (1 - gone) * Math.min(least, each[i] ?? 0);
       root.style.visibility = alpha > 0.004 ? 'visible' : 'hidden';
-      const hit = swell(t - estimateFrom - 0.05 - i * 0.18);
+      const hit = warning === undefined ? 0 : swell(t - warning.from - i * 0.1);
       root.style.opacity = alpha.toFixed(3);
       root.style.textAlign = (SIDES[side]?.[0] ?? 0) < 0 ? 'right' : 'left';
       root.style.transform = `translate(${px(x0)}, ${px(y0)})`;
@@ -854,6 +842,9 @@ export const look: Look<ReadyJob> = async (job, { g, words }) => {
     color: GRAY,
   });
   whose.textContent = job.estimate;
+  // She never says the address: it stands in the same row, small, until the end has it large.
+  const small = line(words, { right: '40px', top: '115px', color: WHITE });
+  small.style.fontSize = px(sizeIn(small, ADDRESS, WIDE - whose.offsetWidth - 10, 13));
   const head = { top: '134px', fontSize: '28px', letterSpacing: '-0.025em' };
   const title = written(words, [phrases[0]?.words ?? []], head);
 
@@ -939,34 +930,22 @@ export const look: Look<ReadyJob> = async (job, { g, words }) => {
     };
   });
 
-  // -- The end: one sentence that builds, and where it leads, as wide as the words may be.
-  const address = 'snowlightmap.com';
-  const leads: Written[][] = [];
-  let addressFrom = endFrom + 1;
-  for (const { words: said } of saidOn(endId)) {
-    const there = said.find(({ text }) => text.includes(address));
-    if (there === undefined) leads.push([...said]);
-    else {
-      addressFrom = there.from;
-      leads.at(-1)?.push(...said.filter((w) => w !== there).map((w) => ({ ...w, late: true })));
-    }
-  }
+  // -- The end: one sentence that builds, and under it the address, as wide as the words may be.
+  const ends = saidOn(endId);
   const endSize = Math.min(
     30,
-    ...leads.map((row) => (100 * WIDE) / widthOf(words, textOf(row), 100)),
+    ...ends.map((row) => (100 * WIDE) / widthOf(words, textOf(row.words), 100)),
   );
-  const endRows = leads.map((row, i) => ({
-    from: row[0]?.from ?? endFrom,
-    text: written(words, [row], { top: px(98 + i * endSize * 1.14), fontSize: px(endSize) }),
+  const endRows = ends.map((row, i) => ({
+    from: row.from,
+    text: written(words, [row.words], { top: px(98 + i * endSize * 1.14), fontSize: px(endSize) }),
   }));
   const link = line(words, {
     left: px(LEFT),
-    top: px(98 + leads.length * endSize * 1.14 + 8),
+    top: px(98 + ends.length * endSize * 1.14 + 8),
     letterSpacing: '-0.035em',
-    fontSize: '100px',
   });
-  link.textContent = address;
-  link.style.fontSize = px((100 * WIDE) / link.getBoundingClientRect().width);
+  link.style.fontSize = px(sizeIn(link, ADDRESS, WIDE, 100));
 
   const shade = g.createLinearGradient(0, 0, 0, FLOOR * SCALE);
   shade.addColorStop(0, '#000');
@@ -976,7 +955,6 @@ export const look: Look<ReadyJob> = async (job, { g, words }) => {
 
   const titleTo = leaveFor(toldAt);
   const forecastTo = heaviest === undefined ? weatherTo : leaveFor(heaviest.from);
-  const estimateTo = leaveFor(estimateFrom);
   const tonight = leaveFor(weatherFrom);
 
   return async (t) => {
@@ -996,8 +974,7 @@ export const look: Look<ReadyJob> = async (job, { g, words }) => {
     const ending = t >= endFrom - 0.05;
     const dayless = ending || (evening && t >= tonight && t < weatherTo + OUT);
     day.style.visibility = dayless ? 'hidden' : 'visible';
-    // The voice says it itself, large.
-    whose.style.opacity = (1 - smooth((t - estimateTo) / OUT)).toFixed(3);
+    whose.style.visibility = small.style.visibility = ending ? 'hidden' : 'visible';
     title.show(1 - smooth((t - titleTo) / OUT));
 
     heroes.forEach((hero, i) => {
@@ -1028,9 +1005,7 @@ export const look: Look<ReadyJob> = async (job, { g, words }) => {
       text.show(since, 8 * (1 - since));
       text.say(t);
     }
-    const there = smooth((t - addressFrom + 0.05) / 0.14);
-    link.style.visibility = there > 0 ? 'visible' : 'hidden';
-    link.style.opacity = there.toFixed(3);
-    link.style.color = glint(swell(t - addressFrom));
+    link.style.visibility = ending ? 'visible' : 'hidden';
+    link.style.color = glint(swell(t - endFrom));
   };
 };

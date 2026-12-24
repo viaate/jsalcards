@@ -33,6 +33,7 @@
     "build:icons": "node scripts/build-icons.mjs",
     "cards:samples": "node scripts/share-card-samples.mjs",
     "video": "node video/make.ts",
+    "reels": "node video/reels.ts",
     "build:waitlist-art": "node scripts/build-waitlist-art.mjs",
     "build:waitlist-chrome": "node scripts/build-waitlist-chrome.mjs",
     "build:waitlist-font": "node scripts/build-waitlist-font.mjs"

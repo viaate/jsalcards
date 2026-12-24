@@ -2,10 +2,12 @@
  * The site's own public files a video is made from: the school directory and where each file is
  * (snowlightmap.com/data/files.json), each district's time zone (predictions/latest.json) and
  * the day's record (live/days/<day>.json). The directory's files are kept between runs, named by
- * their content; the rest is read fresh each time.
+ * their content and held to that name; the rest is read fresh each time.
  */
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
+import process from 'node:process';
 
 import { readStamp, sameStamp } from './record.ts';
 import type { Stamp } from './record.ts';
@@ -15,32 +17,61 @@ export const SITE = 'https://snowlightmap.com/';
 const LIVE = 'https://viaate.github.io/snowlight-live/v1/';
 const TIMEOUT_MS = 60_000;
 
-async function read(url: string): Promise<Buffer> {
-  let last: unknown;
-  for (let go = 0; go < 3; go++) {
+/** How long to wait before asking again, once and then once more. */
+const PAUSES_MS = [3_000, 10_000];
+
+/** The host has no such file: asking again would not help. */
+export class Missing extends Error {}
+
+/**
+ * What `parse` makes of the file at `url`. An answer it throws on is a bad one, like no answer at
+ * all: a sign-in page or half a file comes with a 200 too. Asks three times, and says so.
+ */
+async function read<T>(url: string, parse: (bytes: Buffer) => T): Promise<T> {
+  for (let go = 0; ; go++) {
     try {
       const response = await fetch(url, { signal: AbortSignal.timeout(TIMEOUT_MS) });
-      if (response.status === 404) throw new Error(`${url} is not there`);
-      if (!response.ok) throw new Error(`${url} answered ${String(response.status)}`);
-      return Buffer.from(await response.arrayBuffer());
+      if (response.status === 404) throw new Missing(`${url} is not there`);
+      if (!response.ok) throw new Error(`the answer was ${String(response.status)}`);
+      return parse(Buffer.from(await response.arrayBuffer()));
     } catch (error) {
-      last = error;
-      if (error instanceof Error && error.message.endsWith('is not there')) break;
+      if (error instanceof Missing) throw error;
+      const pause = PAUSES_MS[go];
+      if (pause === undefined) throw new Error(`${url} did not read`, { cause: error });
+      const why = error instanceof Error ? error.message : String(error);
+      process.stderr.write(
+        `${url} did not read (${why}): asking again in ${String(pause / 1000)} s\n`,
+      );
+      await new Promise((done) => setTimeout(done, pause));
     }
   }
-  throw last;
 }
 
-async function readJson(url: string): Promise<unknown> {
-  return JSON.parse((await read(url)).toString('utf8')) as unknown;
+export const readJson = (url: string): Promise<unknown> =>
+  read(url, (bytes) => JSON.parse(bytes.toString('utf8')) as unknown);
+
+/** Whether `bytes` are the file `path` names: its name carries the start of their sha256. */
+function isWhole(path: string, bytes: Buffer): boolean {
+  const start = /\.([0-9a-f]{8,64})\.\w+$/.exec(path)?.[1];
+  return start !== undefined && createHash('sha256').update(bytes).digest('hex').startsWith(start);
 }
 
-async function kept(cache: string, path: string): Promise<Buffer> {
+/** A file of the directory, kept in `cache` once it is the one its name says. */
+export async function kept(cache: string, path: string): Promise<Buffer> {
   const file = join(cache, basename(path));
-  if (existsSync(file)) return readFileSync(file);
-  const bytes = await read(`${SITE}data/${path}`);
+  if (existsSync(file)) {
+    const bytes = readFileSync(file);
+    if (isWhole(path, bytes)) return bytes;
+  }
+  const bytes = await read(`${SITE}data/${path}`, (answer) => {
+    if (!isWhole(path, answer)) throw new Error('it is not the file its name says');
+    return answer;
+  });
   mkdirSync(cache, { recursive: true });
-  writeFileSync(file, bytes);
+  // Whole or not at all: another video may be made, and read it, at the same time.
+  const fresh = `${file}.${String(process.pid)}`;
+  writeFileSync(fresh, bytes);
+  renameSync(fresh, file);
   return bytes;
 }
 
@@ -49,6 +80,8 @@ export interface Site {
   readonly ids: readonly string[];
   /** Longitude and latitude of each school in turn. */
   readonly lngLat: Float64Array;
+  /** Each school's public district by its place in the directory, or -1. */
+  readonly district: Int32Array;
   /** A school's time zone, or null where the site gives none. */
   zoneOf(school: number): string | null;
 }
@@ -132,9 +165,13 @@ export async function readSchools(cache: string): Promise<Schools> {
 
 /** Tonight's chances and closings, as the site publishes them, byte for byte. */
 export async function tonight(): Promise<{ predictions: Buffer; closings: Buffer }> {
+  const whole = (bytes: Buffer): Buffer => {
+    JSON.parse(bytes.toString('utf8'));
+    return bytes;
+  };
   const [predictions, closings] = await Promise.all([
-    read(`${LIVE}predictions/latest.json`),
-    read(`${LIVE}live/closings.json`),
+    read(`${LIVE}predictions/latest.json`, whole),
+    read(`${LIVE}live/closings.json`, whole),
   ]);
   return { predictions, closings };
 }
@@ -154,6 +191,7 @@ export async function readSite(cache: string): Promise<Site> {
     stamp,
     ids,
     lngLat,
+    district,
     zoneOf: (school) => ofDistrict.get(district[school] ?? -1) ?? ofSchool.get(school) ?? null,
   };
 }
@@ -163,6 +201,9 @@ export async function dayFile(day: string): Promise<unknown> {
   try {
     return await readJson(`${LIVE}live/days/${day}.json`);
   } catch (error) {
-    throw new Error(`the site has no record of ${day} to read`, { cause: error });
+    if (error instanceof Missing) {
+      throw new Error(`the site has no record of ${day}`, { cause: error });
+    }
+    throw new Error('the live data does not answer: try again in a few minutes', { cause: error });
   }
 }

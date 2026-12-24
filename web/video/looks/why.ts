@@ -6,12 +6,13 @@
  */
 import { mercator } from '../camera.ts';
 import { coreOf, drawLights } from '../lights.ts';
-import { SAFE, clamp, line, smooth } from '../look.ts';
-import type { Look } from '../look.ts';
-import type { Phrase } from '../script.ts';
+import { SAFE, clamp, line, smooth } from './look.ts';
+import type { Look } from './look.ts';
+import type { Phrase } from '../phrases.ts';
 import type { WhyJob } from '../spoken-job.ts';
 import { CREDIT, openStreet } from '../street.ts';
 import type { Lean } from '../street.ts';
+import { ADDRESS } from '../words.ts';
 
 const BLUE = '#7fd4ff';
 const W = 1080;
@@ -27,6 +28,9 @@ const EARTH = 40_075_016.7;
 const COUNTRY = { lon: -95.9, lat: 38.4, zoom: 2.06, x: 180, y: 392 };
 /** Where the street tiles end, and with them the credit. */
 const STREETS = 6.9;
+
+/** The least time, in seconds, from the school to every school on the map. */
+const LEAVE = 3;
 
 const mix = (a: number, b: number, t: number): number => a + (b - a) * t;
 /** Starts and stops with no jolt at all. */
@@ -173,9 +177,6 @@ export const look: Look<WhyJob> = async (job, { g, words }) => {
   const lines = [...new Set(phrases.map((phrase) => phrase.line))];
   const of = (at: number): Phrase[] => phrases.filter((phrase) => phrase.line === lines[at]);
   const starts = lines.map((_, i) => of(i)[0]?.from ?? 0);
-  const last = lines.length - 1;
-  const outAt = starts[last] ?? seconds - 4;
-  const siteAt = of(last).at(-1)?.from ?? outAt + 1.6;
   const smallAt = starts[1] ?? 2;
   // The place comes first, then what happened there, which may begin within the same line. The
   // light is one point there, and runs through the building at the next line's turn.
@@ -184,6 +185,12 @@ export const look: Look<WhyJob> = async (job, { g, words }) => {
   const darkAt = placed[stop + 1]?.from ?? starts[2] ?? smallAt;
   const turning = of(2);
   const hitAt = turning[1]?.from ?? turning[0]?.from ?? darkAt;
+  /** She tells on while the camera leaves: the last phrase that gives it LEAVE seconds or more. */
+  const outAt =
+    phrases.findLast(({ from }) => seconds - from >= LEAVE && from > hitAt + 1)?.from ??
+    seconds - LEAVE;
+  /** When the country is under the picture, and the address stands large. */
+  const siteAt = outAt + 1.1;
   /** Seconds: out to the country, and back down. */
   const RISE = 0.75;
   const diveAt = smallAt + 0.7;
@@ -372,20 +379,22 @@ export const look: Look<WhyJob> = async (job, { g, words }) => {
     long: RISE,
     pose: { zoom: over, pitch: 46, bearing: axis + 2, in: -0.03, turn: 8, all: 1 },
   });
-  [darkAt, ...starts.slice(1, last).filter((from) => from > darkAt + 0.01)].forEach((from, k) => {
-    moves.push({
-      at: from - 0.12,
-      long: 1.6,
-      pose: {
-        zoom: zoomTo(near[k % near.length] ?? 215),
-        pitch: k % 2 === 0 ? 63 : 57,
-        bearing: axis + 32 + 42 * k,
-        in: 0.05,
-        turn: 7,
-        all: 0,
-      },
-    });
-  });
+  [darkAt, ...starts.slice(2).filter((from) => from > darkAt + 0.01 && from < outAt - 1)].forEach(
+    (from, k) => {
+      moves.push({
+        at: from - 0.12,
+        long: 1.6,
+        pose: {
+          zoom: zoomTo(near[k % near.length] ?? 215),
+          pitch: k % 2 === 0 ? 63 : 57,
+          bearing: axis + 32 + 42 * k,
+          in: 0.05,
+          turn: 7,
+          all: 0,
+        },
+      });
+    },
+  );
   const pose = (t: number): Pose =>
     moves.reduce<Pose>(
       (from, { at, long, pose: to }) => {
@@ -403,7 +412,7 @@ export const look: Look<WhyJob> = async (job, { g, words }) => {
       { zoom: zoomTo(150), pitch: 46, bearing: axis - 54, in: 0, turn: 0, all: 0 },
     );
 
-  const OUT = Math.max(2, siteAt + 0.6 - outAt);
+  const OUT = 2;
   const country = mercator(COUNTRY);
   /** How far out the camera is, from the streets (0) to the whole country (1). */
   const outward = (t: number): number => {
@@ -457,8 +466,8 @@ export const look: Look<WhyJob> = async (job, { g, words }) => {
         ? whatFor + 1
         : opening.length - (of(0).at(-1)?.words.length ?? 1);
   const reasonAt = opening[cutAt]?.from ?? 1;
-  /** When the light beats: at the reason, the turn, the story's last words, and the address. */
-  const pulses = [reasonAt, hitAt, of(last - 1).at(-1)?.from ?? outAt, siteAt - 0.1];
+  /** When the light beats: at the reason, the turn, the way out, and the story's last words. */
+  const pulses = [reasonAt, hitAt, outAt, phrases.at(-1)?.from ?? siteAt];
 
   // The words.
   const headTop = 96;
@@ -542,38 +551,18 @@ export const look: Look<WhyJob> = async (job, { g, words }) => {
 
   const told = captions(
     words,
-    phrases.filter((phrase) => phrase.line !== lines[0]).slice(0, -1),
+    phrases.filter((phrase) => phrase.line !== lines[0]),
     96,
   );
-  const lastWords = of(last).at(-1)?.words ?? [];
-  const address = lastWords.at(-1);
-  const invite = line(words, {
-    left: `${String(SAFE.left)}px`,
-    top: '96px',
-    fontSize: '24px',
-    whiteSpace: 'pre',
-    lineHeight: '1.15',
-    letterSpacing: '-0.02em',
-  });
-  // In two rows, so it is read at a glance beside the address.
-  const asks = of(last)
-    .slice(0, -1)
-    .map(({ words: said }) => said.map(({ text }) => text).join(' '));
-  const at = lastWords
-    .slice(0, -1)
-    .map(({ text }) => text)
-    .join(' ');
-  invite.textContent = `${asks[0] ?? ''}\n${[...asks.slice(1), at].join(' ')}`.trim();
-  const asked = invite.getBoundingClientRect().width;
-  invite.style.fontSize = `${String(Math.min(24, (24 * WIDE) / asked))}px`;
+  // She never says the address: it stands small under her words, and large at the end.
   const site = line(words, {
     left: `${String(SAFE.left)}px`,
-    top: '157px',
-    color: BLUE,
-    letterSpacing: '-0.035em',
+    top: '184px',
+    transformOrigin: '0 0',
+    letterSpacing: '-0.02em',
+    fontSize: '40px',
   });
-  site.style.fontSize = '40px';
-  site.textContent = (address?.text ?? 'snowlightmap.com').replace(/\.$/, '');
+  site.textContent = ADDRESS;
   site.style.fontSize = `${String((40 * WIDE) / site.getBoundingClientRect().width)}px`;
   const credit = line(words, {
     left: '8px',
@@ -860,10 +849,11 @@ export const look: Look<WhyJob> = async (job, { g, words }) => {
     const kick = t < reasonAt ? 0 : Math.exp(-(t - reasonAt) * 6);
     big.style.transform = `scale(${(1 + 0.04 * kick).toFixed(4)})`;
     big.style.color = `color-mix(in srgb, #fff ${String(Math.round(kick * 70))}%, ${BLUE})`;
-    told(t < first ? -9 : t >= siteAt ? 999 : t);
-    const ends = t >= siteAt - 1e-6;
-    invite.style.display = ends ? 'block' : 'none';
-    site.style.display = ends ? 'block' : 'none';
+    told(t < first ? -9 : t);
+    const large = smooth((t - siteAt) / 0.3);
+    site.style.display = t < first ? 'none' : 'block';
+    site.style.transform = `scale(${mix(0.46, 1, large).toFixed(4)})`;
+    site.style.color = `color-mix(in srgb, ${BLUE} ${String(Math.round(large * 100))}%, #fff)`;
     credit.style.opacity = (0.85 * smooth((at.zoom - STREETS + 0.3) / 0.3)).toFixed(3);
   };
 };
