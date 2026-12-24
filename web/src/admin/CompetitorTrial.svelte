@@ -4,6 +4,8 @@
     PARITY_VERDICTS,
     TRIAL_MEASURES,
     better,
+    freshStart,
+    lastChange,
     newestShowed,
     ruleCounted,
     testOn,
@@ -70,7 +72,7 @@
     if (name === 'switch') return copy.actions.switch;
     if (name === 'revert') return copy.actions.revert;
     if (name === 'dropped') return copy.actions.dropped;
-    return name.endsWith('served A') ? copy.actions.fresh : copy.actions.other;
+    return freshStart(name) ? copy.actions.fresh : copy.actions.other;
   }
 
   /** A switch's line: when, what, and the day it was checked through, a dot between each. */
@@ -160,52 +162,75 @@
       : copy.site.label;
   });
 
-  /** Why the page can't tell: what the switch file says, then what the newest issue showed. */
+  /**
+   * Why the page can't tell: what the switch file says, then what the newest issue showed, then a
+   * kill switch that is off. A run that did not score the trial at all wrote neither, and says so
+   * above.
+   */
   const unsure = $derived.by(() => {
-    if (site !== 'unknown') return [];
-    const { switchOn, switchOff, switchUnread, showedTest, showedUsual, noRecord } = copy.unsure;
+    if (site !== 'unknown' || (trial.served === null && !trial.switchUnread)) return [];
+    const said = copy.unsure;
     const showed = newestShowed(trial);
-    return [
-      trial.served === 'C' ? switchOn : trial.served === 'A' ? switchOff : switchUnread,
-      showed === 'test' ? showedTest : showed === 'usual' ? showedUsual : noRecord,
+    const lines = [
+      trial.served === 'C'
+        ? said.switchOn
+        : trial.served === 'A'
+          ? said.switchOff
+          : said.switchUnread,
+      showed === 'test'
+        ? said.showedTest
+        : showed === 'usual'
+          ? said.showedUsual
+          : trial.serving === null
+            ? said.notSaid
+            : said.noRecord,
     ];
+    if (trial.killSwitch === 'off') lines.push(said.killed);
+    return lines;
   });
 
-  /** `since` is the switch's last change, or the test's start before any (trial_board.py _since). */
-  const sinceLabel = $derived(
-    trial.history.some((entry) => entry.action !== 'dropped')
-      ? copy.since.changed
-      : copy.since.began,
-  );
+  /** When the switch last changed; before it ever has, when the test began or started fresh. */
+  const since = $derived.by(() => {
+    const at = lastChange(trial.history);
+    if (at !== null) return { at, label: copy.since.changed };
+    const fresh = trial.history.some((entry) => freshStart(entry.action));
+    return { at: trial.since, label: fresh ? copy.since.fresh : copy.since.began };
+  });
 </script>
 
 <section class="trial" data-testid="competitor-trial">
   <h4>{copy.title}</h4>
   <p class="naming" data-testid="competitor-trial-legend">{copy.legend}</p>
   <p class="muted intro">{copy.intro}</p>
-  {#if trial.failed}
-    <p class="muted">{copy.failed}</p>
+  {#if trial.failed && !trial.switchUnread}
+    <p class="muted" data-testid="competitor-trial-failed">{copy.failed}</p>
   {/if}
   <div class="tiles">
     <div class="tile" data-testid="competitor-trial-switch">
       <span class="value">{copy.site[site]}</span><span class="label">{siteLabel}</span>
     </div>
-    {#if trial.since !== null}
-      <div class="tile">
-        <span class="value small">{accountFormat.when(trial.since)}</span><span class="label"
-          >{sinceLabel}</span
+    {#if since.at !== null}
+      <div class="tile" data-testid="competitor-trial-since">
+        <span class="value small">{accountFormat.when(since.at)}</span><span class="label"
+          >{since.label}</span
         >
       </div>
     {/if}
-    <div class="tile">
-      <span class="value small"
-        >{trial.checkedThrough === null ? '' : accountFormat.scoredDay(trial.checkedThrough)}</span
-      ><span class="label">{copy.checked}</span>
-    </div>
-    <div class="tile">
-      <span class="value small">{trial.killSwitch === 'off' ? copy.killOff : copy.killAuto}</span
-      ><span class="label">{copy.killSwitch}</span>
-    </div>
+    {#if trial.checkedThrough !== null || !trial.failed}
+      <div class="tile">
+        <span class="value small"
+          >{trial.checkedThrough === null
+            ? ''
+            : accountFormat.scoredDay(trial.checkedThrough)}</span
+        ><span class="label">{copy.checked}</span>
+      </div>
+    {/if}
+    {#if trial.killSwitch !== null}
+      <div class="tile">
+        <span class="value small">{trial.killSwitch === 'off' ? copy.killOff : copy.killAuto}</span
+        ><span class="label">{copy.killSwitch}</span>
+      </div>
+    {/if}
   </div>
   {#if unsure.length > 0}
     <p class="note" data-testid="competitor-trial-unsure">{unsure.join(' ')}</p>
@@ -354,8 +379,9 @@
 
   {#if trial.a === null || trial.c === null}
     <!-- A run that held writes its checked-through day and no numbers: the held line says why,
-    and "No finished storm day yet" would not be true of the days before it. -->
-    {#if !trial.held || trial.checkedThrough === null}
+    and "No finished storm day yet" would not be true of the days before it. Nor does a run that
+    did not score the trial know what was checked: the line above says so. -->
+    {#if trial.checkedThrough === null ? !trial.failed : !trial.held}
       <p class="muted">{trial.checkedThrough === null ? copy.notChecked : copy.none}</p>
     {/if}
   {:else}
@@ -490,24 +516,26 @@
     {/if}
   {/if}
 
-  <h4>{copy.rule}</h4>
-  <div class="scroll">
-    <table data-testid="competitor-trial-rule">
-      <thead>
-        <tr><th></th><th>{copy.now}</th><th>{copy.need}</th><th></th></tr>
-      </thead>
-      <tbody>
-        {#each trial.rule as line (line.name)}
-          <tr>
-            <th scope="row">{copy.rules[line.name]}</th>
-            <td>{now(line)}</td>
-            <td>{line.need === null ? '' : accountFormat.number(line.need)}</td>
-            <td class:best={line.met} class:muted={!ruleCounted(line)}>{state(line)}</td>
-          </tr>
-        {/each}
-      </tbody>
-    </table>
-  </div>
+  {#if trial.rule.length > 0}
+    <h4>{copy.rule}</h4>
+    <div class="scroll">
+      <table data-testid="competitor-trial-rule">
+        <thead>
+          <tr><th></th><th>{copy.now}</th><th>{copy.need}</th><th></th></tr>
+        </thead>
+        <tbody>
+          {#each trial.rule as line (line.name)}
+            <tr>
+              <th scope="row">{copy.rules[line.name]}</th>
+              <td>{now(line)}</td>
+              <td>{line.need === null ? '' : accountFormat.number(line.need)}</td>
+              <td class:best={line.met} class:muted={!ruleCounted(line)}>{state(line)}</td>
+            </tr>
+          {/each}
+        </tbody>
+      </table>
+    </div>
+  {/if}
 
   {#if trial.fairKey !== null}
     <h4>{copy.key.title}</h4>
@@ -581,15 +609,18 @@
     {/if}
   {/if}
 
-  <h4>{copy.history}</h4>
-  {#if trial.history.length === 0}
-    <p class="muted">{copy.noHistory}</p>
-  {:else}
-    <ul class="history">
-      {#each [...trial.history].reverse() as entry (`${entry.at}|${entry.action}`)}
-        <li>{entryLine(entry)}</li>
-      {/each}
-    </ul>
+  <!-- A run that failed wrote no switches: whether there was one is not known. -->
+  {#if !trial.failed}
+    <h4>{copy.history}</h4>
+    {#if trial.history.length === 0}
+      <p class="muted">{copy.noHistory}</p>
+    {:else}
+      <ul class="history">
+        {#each [...trial.history].reverse() as entry (`${entry.at}|${entry.action}`)}
+          <li>{entryLine(entry)}</li>
+        {/each}
+      </ul>
+    {/if}
   {/if}
 </section>
 

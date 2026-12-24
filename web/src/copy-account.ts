@@ -551,9 +551,17 @@ export const adminCopy = /* @__PURE__ */ deepFreeze({
         showedTest: 'The newest issue showed the test version.',
         showedUsual: 'The newest issue showed the site’s usual chance only.',
         noRecord: 'There is no record of what the newest issue showed.',
+        /** The score run wrote nothing of it: an older scoreboard, or a switch file unread. */
+        notSaid: 'This run did not say what the newest issue showed.',
+        /** The kill switch is off, whatever the switch file and the newest issue say. */
+        killed: 'The kill switch now keeps the test version off.',
       },
-      /** What the switch's `since` is: its last change, or the test's start before any. */
-      since: { changed: 'The switch last changed', began: 'The test began' },
+      /** The switch's last change; before any, the test's start, or its last fresh start. */
+      since: {
+        changed: 'The switch last changed',
+        began: 'The test began',
+        fresh: 'The test started fresh',
+      },
       /**
        * While the switch is on. The rule was met at the switch, and its lines are worked out again
        * on every run (each row on what its file showed), so a line can read "Not met" while it is
@@ -656,9 +664,13 @@ export const adminCopy = /* @__PURE__ */ deepFreeze({
       killOff: 'Off: the site’s usual chance only',
       failed: 'The test version’s numbers do not read right now.',
       none: 'No finished storm day yet.',
+      /**
+       * The newest issue whose record lists the states: it can be an older one than the newest, so
+       * the titles do not say "newest", and the line under them has its day.
+       */
       where: {
-        titleWould: 'Where the newest issue would have shown the test version',
-        titleServes: 'Where the newest issue showed the test version',
+        titleWould: 'Where the test version would have been shown',
+        titleServes: 'Where the test version was shown',
         intro:
           'The test version can be shown only in a state with enough alert days and districts behind its key, a key no higher than the bound, and its own check passing. Every other district keeps the site’s usual chance.',
         state: 'State',

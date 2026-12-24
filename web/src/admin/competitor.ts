@@ -254,6 +254,8 @@ export interface TrialParity {
     readonly issue: string;
     readonly rows: number;
   }[];
+  /** The newest issue's file showed the test version, though its record is missing or says not. */
+  readonly newestStepped: boolean;
 }
 
 /**
@@ -375,6 +377,8 @@ export interface Trial {
   readonly killSwitch: 'auto' | 'off' | null;
   /** The trial's part of the score run did not read or failed. */
   readonly failed: boolean;
+  /** The score run could not read switch.json, so it wrote nothing of the switch. */
+  readonly switchUnread: boolean;
   /** Stage 3: where the newest issue would serve or serves the trial (null: older). */
   readonly where: TrialWhere | null;
   /** Stage 3: the rule's measures where the trial would serve (null: older). */
@@ -641,6 +645,15 @@ function parityVerdict(raw: unknown): ParityVerdict | null {
   return PARITY_VERDICTS.find((item) => item === raw) ?? null;
 }
 
+/**
+ * The parity faults of a file that showed the test version though no record says so
+ * (pipeline/snowlight/competitor/trial_issue.py): `serving` is then not what that file showed.
+ */
+export const STEPPED: ReadonlySet<string> = new Set([
+  'a served file with no record',
+  'a step on a file the record says served A',
+]);
+
 /** The scoreboard's `parity` block, or null when there is none (a stage-1 scoreboard). */
 export function parityOf(raw: unknown): TrialParity | null {
   if (!isObject(raw)) return null;
@@ -656,15 +669,17 @@ export function parityOf(raw: unknown): TrialParity | null {
     const count = num(n);
     if (count !== null) causes.push([cause, count]);
   }
+  const verdicts = kept(list(raw.verdicts), (item): ParityLine | null => {
+    if (!isObject(item)) return null;
+    const day = text(item.day);
+    const issue = text(item.issue);
+    const verdict = parityVerdict(item.verdict);
+    if (day === null || issue === null || verdict === null) return null;
+    return { day, issue, verdict, faults: num(item.faults) ?? 0 };
+  });
+  const newest = verdicts[0];
   return {
-    verdicts: kept(list(raw.verdicts), (item): ParityLine | null => {
-      if (!isObject(item)) return null;
-      const day = text(item.day);
-      const issue = text(item.issue);
-      const verdict = parityVerdict(item.verdict);
-      if (day === null || issue === null || verdict === null) return null;
-      return { day, issue, verdict, faults: num(item.faults) ?? 0 };
-    }),
+    verdicts,
     counts,
     causes,
     faults: kept(list(raw.faults), (item) => {
@@ -673,6 +688,14 @@ export function parityOf(raw: unknown): TrialParity | null {
       const issue = text(item.issue);
       return day === null || issue === null ? null : { day, issue, rows: list(item.rows).length };
     }),
+    newestStepped: list(raw.faults).some(
+      (item) =>
+        isObject(item) &&
+        newest?.verdict === 'fault' &&
+        item.day === newest.day &&
+        item.issue === newest.issue &&
+        list(item.rows).some((row) => isObject(row) && STEPPED.has(text(row.why) ?? '')),
+    ),
   };
 }
 
@@ -814,6 +837,7 @@ export function trialOf(raw: unknown): Trial | null {
     }),
     killSwitch,
     failed: typeof raw.error === 'string' || typeof raw.switch_error === 'string',
+    switchUnread: typeof raw.switch_error === 'string',
     where: whereOf(raw.where),
     servedShare: servedShareOf(raw.served_share),
     movedLast6: movedOf(raw.moved_last6),
@@ -821,11 +845,13 @@ export function trialOf(raw: unknown): Trial | null {
 }
 
 /**
- * What the newest issue showed, by its pass's own record: null with no record of it (the newest
- * verdict is `none`, or the job wrote "A" with no why, as it does for no record at all) and on an
- * older scoreboard.
+ * What the newest issue showed, by its file where that carried the test step and no record says so
+ * (`serving` is then an older issue's, or wrong), else by its pass's own record: null with no
+ * record of it (the newest verdict is `none`, or the job wrote "A" with no why, as it does for no
+ * record at all) and on an older scoreboard.
  */
 export function newestShowed(trial: Trial): 'test' | 'usual' | null {
+  if (trial.parity?.newestStepped === true) return 'test';
   if (trial.parity?.verdicts[0]?.verdict === 'none') return null;
   if (trial.serving === 'C') return 'test';
   return trial.serving === 'A' && trial.servingWhy !== null ? 'usual' : null;
@@ -833,13 +859,36 @@ export function newestShowed(trial: Trial): 'test' | 'usual' | null {
 
 /**
  * Whether the test version is on the public site: said only where the switch file and the newest
- * issue agree. Where they disagree, or one of them is missing, the page can't tell.
+ * issue agree. Where they disagree, or one of them is missing, the page can't tell; nor where the
+ * kill switch has gone off since an issue that showed it, as the next pass shows it no more.
  */
 export function testOn(trial: Trial): 'on' | 'off' | 'unknown' {
   const showed = newestShowed(trial);
-  if (trial.served === 'C' && showed === 'test') return 'on';
+  if (trial.served === 'C' && showed === 'test' && trial.killSwitch !== 'off') return 'on';
   if (trial.served === 'A' && showed === 'usual') return 'off';
   return 'unknown';
+}
+
+/** The action of a fresh start (a new rule, model or winter), as trial_switch.py writes it. */
+export function freshStart(action: string): boolean {
+  return action.endsWith('served A');
+}
+
+/**
+ * When the switch last went on or off, or null where it never has. The job's `since` is the last
+ * switch or revert, whatever came after (trial_board.py _since): a fresh start after a switch
+ * turned it off, and one that found it off changed nothing.
+ */
+export function lastChange(history: readonly TrialHistory[]): string | null {
+  let on = false;
+  let at: string | null = null;
+  for (const entry of history) {
+    const now: boolean =
+      entry.action === 'switch' || (on && entry.action !== 'revert' && !freshStart(entry.action));
+    if (now !== on) at = entry.at;
+    on = now;
+  }
+  return at;
 }
 
 /** The fair key as the scoreboard has it: the job writes null when the fair board failed. */

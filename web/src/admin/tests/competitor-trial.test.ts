@@ -11,8 +11,10 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { accountFormat, adminCopy } from '../../copy-account';
 import CompetitorTrial from '../CompetitorTrial.svelte';
 import {
+  STEPPED,
   TRIAL_MEASURES,
   better,
+  lastChange,
   newestShowed,
   parseScoreboard,
   parityOf,
@@ -462,7 +464,8 @@ describe('whether the test version is on the public site', () => {
       [undefined, ON, 'test', 'unknown'],
       [undefined, {}, null, 'unknown'],
     ] as const) {
-      const trial = read({ served, ...issue });
+      const unread = served === undefined ? { switch_error: 'switch.json does not read' } : {};
+      const trial = read({ served, ...issue, ...unread });
       const name = JSON.stringify([served, issue]);
       expect(newestShowed(trial), name).toBe(showed);
       expect(testOn(trial), name).toBe(site);
@@ -516,29 +519,136 @@ describe('whether the test version is on the public site', () => {
     expect(said({ served: 'A', ...NO_RECORD })).toBe(
       'The switch is off. There is no record of what the newest issue showed. | ',
     );
+    // The run wrote nothing of the newest issue: not that there is no record of it.
     expect(said({ switch_error: 'switch.json does not read: left as it is' })).toBe(
-      'The switch file does not read right now. There is no record of what the newest issue showed. | ',
+      'The switch file does not read right now. This run did not say what the newest issue showed. | ',
+    );
+    expect(said({ served: 'C' })).toBe(
+      'The switch is on. This run did not say what the newest issue showed. | ',
     );
     // They agree: nothing to explain but why the newest issue showed the usual chance.
     expect(said({ served: 'A', ...OFF })).toBe(` | ${why}The switch was off`);
     expect(said({ served: 'C', ...ON })).toBe(' | ');
   });
 
-  it('says when the test began until the switch first changes', () => {
-    const since = '2026-12-10T03:00:00Z';
-    const label = (history: readonly unknown[]): string => {
+  it('reads the newest issue by its file where that showed it and no record says so', () => {
+    // The newest file carried the test step with no record of it (or one that says it did not):
+    // `serving` is an older issue's, so neither "Off" nor "the usual chance only" is true.
+    const day = '2027-03-19';
+    const older = { day, issue: 'evening', verdict: 'compared', faults: 0 };
+    const newest = { day, issue: 'morning', verdict: 'fault', faults: 1 };
+    const fault = (why: string, issue = 'morning'): Trial =>
+      read({
+        served: 'A',
+        ...OFF,
+        parity: { verdicts: [newest, older], faults: [{ day, issue, rows: [{ why }] }] },
+      });
+    for (const why of STEPPED) {
+      expect(newestShowed(fault(why)), why).toBe('test');
+      expect(testOn(fault(why)), why).toBe('unknown');
+    }
+    const target = show(fault('a served file with no record'));
+    expect(tile(target)).toBe('Can’t tell: The test version on the public site');
+    expect(target.querySelector('[data-testid="competitor-trial-unsure"]')?.textContent).toBe(
+      'The switch is off. The newest issue showed the test version.',
+    );
+    expect(target.querySelector('[data-testid="competitor-trial-why"]')).toBeNull();
+    // Another fault, or an older issue's, leaves what the newest record says.
+    expect(testOn(fault('the record is of 2027-03-18'))).toBe('off');
+    expect(testOn(fault('a served file with no record', 'evening'))).toBe('off');
+    // The two lines are the job's own, word for word.
+    const job = readFileSync(
+      path.join(HERE, '../../../../pipeline/snowlight/competitor/trial_issue.py'),
+      'utf8',
+    );
+    for (const why of STEPPED) expect(job).toContain(`"${why}"`);
+  });
+
+  it('can’t tell once the kill switch is off after an issue that showed it', () => {
+    const target = show(read({ served: 'C', ...ON, kill_switch: 'off' }));
+    expect(tile(target)).toBe('Can’t tell: The test version on the public site');
+    expect(target.querySelector('[data-testid="competitor-trial-unsure"]')?.textContent).toBe(
+      'The switch is on. The newest issue showed the test version. The kill switch now keeps the test version off.',
+    );
+    expect(target.textContent).toContain(copy.killOff);
+    // Off with the switch off too: the two agree.
+    expect(testOn(read({ served: 'A', ...OFF, kill_switch: 'off' }))).toBe('off');
+  });
+
+  it('claims nothing of the switch, the issue or the days on a run that did not score it', () => {
+    const target = show(read({ history: undefined, kill_switch: undefined, error: 'PairError()' }));
+    expect(tile(target)).toBe('Can’t tell: The test version on the public site');
+    const text = target.textContent;
+    expect(text).toContain(copy.failed);
+    for (const line of [
+      copy.unsure.switchUnread,
+      copy.unsure.noRecord,
+      copy.notChecked,
+      copy.noHistory,
+      copy.killAuto,
+      copy.checked,
+    ])
+      expect(text, line).not.toContain(line);
+    // No table of the rule with a head and no line.
+    for (const table of target.querySelectorAll('table'))
+      expect(table.querySelector('tbody tr')).not.toBeNull();
+    // A switch file alone unread: the run's numbers stand, and its switches are not known.
+    if (component !== undefined) void unmount(component);
+    component = undefined;
+    document.body.innerHTML = '';
+    const unread = show(
+      read({ history: undefined, switch_error: 'x', checked_through: '2027-03-18' }),
+    ).textContent;
+    expect(unread).toContain(copy.unsure.switchUnread);
+    expect(unread).toContain(copy.killAuto);
+    expect(unread).not.toContain(copy.failed);
+    expect(unread).not.toContain(copy.noHistory);
+  });
+
+  it('says when the switch last went on or off, and before that when the test began', () => {
+    const began = '2026-12-10T03:00:00Z';
+    const [on, back, fresh] = [
+      '2027-02-04T13:00:00Z',
+      '2027-03-03T13:00:00Z',
+      '2027-07-06T13:00:00Z',
+    ];
+    const entry = (at: string, action: string): Record<string, unknown> => ({ at, action });
+    // `since` as the job writes it: the last switch or revert, else the last fresh start, else the
+    // test's start (trial_board.py _since).
+    const said = (since: string, history: readonly unknown[]): string => {
       if (component !== undefined) void unmount(component);
       component = undefined;
       document.body.innerHTML = '';
       const target = show(read({ served: 'A', ...OFF, since, history }));
-      return target.querySelectorAll('.tiles .tile .label')[1]?.textContent ?? '';
+      const found = target.querySelector('[data-testid="competitor-trial-since"]');
+      return [...(found?.querySelectorAll('span') ?? [])]
+        .map((span) => span.textContent)
+        .join(': ');
     };
-    const entry = (action: string): unknown => ({ at: since, action });
-    expect(label([])).toBe('The test began');
+    const when = accountFormat.when;
+    expect(said(began, [])).toBe(`${when(began)}: The test began`);
     // A switch held back that ended changed nothing.
-    expect(label([entry('dropped')])).toBe('The test began');
-    expect(label([entry('switch'), entry('revert')])).toBe('The switch last changed');
-    expect(label([entry('new winter: served A')])).toBe('The switch last changed');
+    expect(said(began, [entry(on, 'dropped')])).toBe(`${when(began)}: The test began`);
+    expect(said(on, [entry(on, 'switch')])).toBe(`${when(on)}: The switch last changed`);
+    expect(said(back, [entry(on, 'switch'), entry(back, 'revert')])).toBe(
+      `${when(back)}: The switch last changed`,
+    );
+    // A fresh start with the switch off changed nothing; after a switch it turned it off, though
+    // the job's `since` is still the day it went on.
+    expect(said(fresh, [entry(fresh, 'new winter: served A')])).toBe(
+      `${when(fresh)}: The test started fresh`,
+    );
+    expect(said(on, [entry(on, 'switch'), entry(fresh, 'model changed: served A')])).toBe(
+      `${when(fresh)}: The switch last changed`,
+    );
+    expect(
+      said(back, [
+        entry(on, 'switch'),
+        entry(back, 'revert'),
+        entry(fresh, 'new winter: served A'),
+      ]),
+    ).toBe(`${when(back)}: The switch last changed`);
+    expect(lastChange([])).toBeNull();
   });
 });
 
@@ -650,6 +760,10 @@ describe('where the test version is shown (stage 3)', () => {
       'Too many closings a winter on advisory days: 1.19, where the most allowed is 1 and the site’s usual chance has 0.35',
     );
     expect(oldNames(wordsIn(before))).toEqual([]);
+    // The block is the newest record's that lists the states, which can be an older issue's than
+    // the one the section says showed the usual chance: its titles do not say "newest".
+    for (const title of [copy.where.titleWould, copy.where.titleServes])
+      expect(title).not.toMatch(/newest/u);
     expect(before.textContent).toContain(copy.where.share);
     // The share counts every finished day, past the rule's checked-through day too: it says so,
     // and the section's intro says the rule's rows stop there, so its rows are not read as the

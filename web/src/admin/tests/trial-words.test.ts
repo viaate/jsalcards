@@ -57,6 +57,38 @@ const SAID: Readonly<Record<string, string>> = {
     'The file with the test version was too big',
 };
 
+describe('the names a person must never read', () => {
+  it('finds a letter wherever it stands as a name, and no article', () => {
+    const old = [
+      'A',
+      'A · B',
+      'The newest issue served A',
+      'switch.json says A',
+      'Kept at A: 3',
+      'A’s own check failed',
+      'A starts at 25%',
+      'A is behind',
+      'Brier score: A lower',
+      'C',
+      'served C on 12',
+      'W3',
+      'Ours',
+      'Why not the trial',
+      'The chance without the test step',
+    ];
+    expect(oldNames(old)).toEqual(old);
+    expect(
+      oldNames([
+        'Who won. A lower score is better.',
+        'A district picked here that no list showed counts as open.',
+        'Snowlight · Competitor · Snowlight test',
+        '6 AM ET',
+        'Back to the map',
+      ]),
+    ).toEqual([]);
+  });
+});
+
 describe('the lines of a pass, in words', () => {
   it('says each kind of line', () => {
     const said = Object.keys(SAID).map((line) => [line, reasonSaid(line)]);
@@ -173,6 +205,18 @@ describe('every line the pass can write has words', () => {
     );
     expect(unsaid).toEqual([]);
     expect([...NO_LINE].filter((line) => !lines.has(line))).toEqual([]);
+  });
+
+  it('for each check a state is judged on (STATE_CLAUSES, _clauses_why)', () => {
+    const clauses = /^STATE_CLAUSES: Final = \(([^)]*)\)$/mu.exec(serve)?.[1] ?? '';
+    const names = [...clauses.matchAll(/"([^"]+)"/gu)].map(([, name = '']) => name);
+    expect(names.length).toBeGreaterThan(0);
+    // The line as the pass writes it, so a change to its shape is seen here too.
+    expect(bodyOf(serve, '_clauses_why')).toContain(
+      `f"{clause} {said_c.get(clause, 0.0):.2f} > {bars.of(clause):g} and > A "`,
+    );
+    for (const name of names)
+      expect(reasonSaid(`${name} 1.19 > 1 and > A 0.35`), name).not.toBe(copy.reasons.other);
   });
 
   it('where the file with it is made (predict/cli.py)', () => {
