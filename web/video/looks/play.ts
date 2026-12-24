@@ -19,6 +19,10 @@ export interface Set {
   readonly roof: (at: Point) => number;
   /** Every school on the map: x and y in turn. */
   readonly schools: Float64Array;
+  /** The schools that turn blue at the end: no other light may stand on one of them. */
+  readonly closed: readonly Point[];
+  /** Where a place is in the picture, in its pixels, once the whole country is in it. */
+  readonly country: (at: Point, t: number) => Point;
   /** When the voice says a word: the first that starts so. */
   readonly said: (word: string) => number;
   readonly seconds: number;
@@ -54,6 +58,8 @@ export interface Play {
   readonly seat: (t: number) => Seat;
   /** 1 when the roof is off and only the lines of the walls stand. */
   readonly open: (t: number) => number;
+  /** 1 when only one lamp is on, and the walls far from the school's point are nearly dark. */
+  readonly dim?: (t: number) => number;
   /** How far the light has run through the school: 0 dark, 1 whole. */
   readonly lit: (t: number) => number;
   /** How strong the one point of light on the roof is. */

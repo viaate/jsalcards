@@ -4,6 +4,9 @@
  * dark then but for one point, until the turn of the story, when the light runs through it. At
  * the end the camera leaves for good, and that light is one of every school on the map.
  */
+import type { ExpressionSpecification } from 'maplibre-gl';
+
+import { BASEMAP_IDS } from '../../src/map/basemap/ids';
 import { mercator } from '../camera.ts';
 import { coreOf, drawLights } from '../lights.ts';
 import { SAFE, clamp, line, smooth } from './look.ts';
@@ -26,9 +29,11 @@ const HOME = { x: 160, y: 346 };
 const LENS = 320 / Math.tan((36.87 * Math.PI) / 360);
 const EARTH = 40_075_016.7;
 /** The whole country, where the apps leave it clear. */
-const COUNTRY = { lon: -95.9, lat: 38.4, zoom: 2.06, x: 180, y: 398 };
+const COUNTRY = { lon: -95.9, lat: 38.4, zoom: 2.06, x: 180, y: 422 };
 /** Where the street tiles end, and with them the credit. */
 const STREETS = 6.9;
+/** Where the map's own coasts and state lines have wholly given way to the street tiles' (from 7 on). */
+const HANDED = 8.6;
 
 /** The least time, in seconds, from the school to every school on the map. */
 const LEAVE = 3;
@@ -204,7 +209,7 @@ export const look: Look<WhyJob> = async (job, { g, words }) => {
   const outAt =
     phrases.findLast(({ from }) => seconds - from >= LEAVE && from > hitAt + 1)?.from ??
     seconds - LEAVE;
-  /** When the country is under the picture, and the address stands large. */
+  /** When the country is under the picture, and the name comes in over it. */
   const siteAt = outAt + 1.1;
   /** Seconds: out to the country, and back down. */
   const RISE = 0.75;
@@ -244,12 +249,46 @@ export const look: Look<WhyJob> = async (job, { g, words }) => {
           15.4,
           ['coalesce', ['get', 'render_height'], 5],
         ],
-        'fill-extrusion-opacity': ['interpolate', ['linear'], ['zoom'], 14, 0, 14.35, 1],
+        // Over a whole step of the zoom: the camera is fast, and a town must not be there all at once.
+        'fill-extrusion-opacity': ['interpolate', ['linear'], ['zoom'], 14, 0, 15, 1],
         'fill-extrusion-vertical-gradient': true,
       },
     },
     'us-mask',
   );
+  // The site hands its own lines over to the street tiles within half a step of the zoom. The camera
+  // here goes through that in one frame, so it takes longer, and the roads go before they end.
+  const ramp = (from: number, to: number, low: number, high: number): ExpressionSpecification => [
+    'interpolate',
+    ['linear'],
+    ['zoom'],
+    from,
+    low,
+    to,
+    high,
+  ];
+  /** At once: a picture is a function of its time, and a fade of the map's own is not. */
+  const still = { duration: 0 } as never;
+  const handed: readonly string[] = [BASEMAP_IDS.usStates, BASEMAP_IDS.usOutline];
+  for (const layer of map.getStyle().layers) {
+    if (layer.type !== 'line' || !('source' in layer)) continue;
+    const tiles = layer.source === 'openfreemap';
+    const road = tiles && layer['source-layer'] === 'transportation';
+    const own = !tiles && handed.includes(layer.id);
+    if (!own && !road && !(tiles && /^(water|boundary)$/.test(layer['source-layer'] ?? '')))
+      continue;
+    if (own) map.setLayerZoomRange(layer.id, layer.minzoom ?? 0, HANDED);
+    map.setPaintProperty(layer.id, 'line-opacity-transition' as 'line-opacity', still);
+    map.setPaintProperty(
+      layer.id,
+      'line-opacity',
+      road
+        ? ramp(7, 9.6, 0, 1)
+        : own
+          ? ['interpolate', ['linear'], ['zoom'], 5.5, 0, 6, 1, 7, 1, HANDED, 0]
+          : ramp(7, HANDED, 0, 1),
+    );
+  }
   map.setLight({ anchor: 'viewport', color: '#ffffff', intensity: 0.45, position: [1.3, 200, 40] });
 
   // The school's own grounds and buildings, out of the same tiles.
@@ -443,8 +482,7 @@ export const look: Look<WhyJob> = async (job, { g, words }) => {
     const seat = play?.seat(t);
     const close = seat === undefined ? pose(t) : { ...pose(t), ...seat, all: 0 };
     const way = outward(t);
-    // It drifts on once it is there.
-    const far = COUNTRY.zoom + 0.035 * Math.max(0, t - outAt - OUT * 0.8);
+    const far = farZoom(t);
     const zoom = mix(close.zoom, far, way);
     const all = clamp((2 ** -close.zoom - 2 ** -home) / Math.max(1e-12, 2 ** -over - 2 ** -home));
     const [x, y] = seat?.on ?? middleOf(close.all > 0 ? all : 0);
@@ -541,6 +579,13 @@ export const look: Look<WhyJob> = async (job, { g, words }) => {
     ]);
   }
 
+  /** The schools that closed on one real day, in their order: they turn blue at the end. */
+  const closings = Array.from({ length: job.closings.length / 2 }, (_, i): Point =>
+    mercator({ lon: job.closings[i * 2] ?? 0, lat: job.closings[i * 2 + 1] ?? 0 }),
+  );
+  /** How near the camera is to the country once it is there: it drifts on a little. */
+  const farZoom = (t: number): number => COUNTRY.zoom + 0.035 * Math.max(0, t - outAt - OUT * 0.8);
+
   /** What this story shows besides the school, if it is one that is acted out. */
   const play = PLAYS[job.story]?.({
     heart,
@@ -550,6 +595,11 @@ export const look: Look<WhyJob> = async (job, { g, words }) => {
     said,
     seconds,
     schools: every,
+    closed: closings,
+    country: ([x, y], t) => {
+      const wide = 512 * 2 ** farZoom(t);
+      return [3 * (COUNTRY.x + (x - country[0]) * wide), 3 * (COUNTRY.y + (y - country[1]) * wide)];
+    },
     within: (at) =>
       solids.some(({ rings }) => rings.reduce((odd, ring) => odd !== inside(at, ring), false)),
     roof: (at) =>
@@ -646,7 +696,7 @@ export const look: Look<WhyJob> = async (job, { g, words }) => {
     phrases.filter((phrase) => phrase.line !== lines[0]),
     96,
   );
-  // She never says the address: it stands small under her words, and large at the end.
+  // She never says the address: it stands small under her words, and larger at the end.
   const site = line(words, {
     left: `${String(SAFE.left)}px`,
     top: '184px',
@@ -656,11 +706,11 @@ export const look: Look<WhyJob> = async (job, { g, words }) => {
   });
   site.textContent = ADDRESS;
   site.style.fontSize = `${String((40 * WIDE) / site.getBoundingClientRect().width)}px`;
-  // At the last words a stranger learns what this is: its name, large, and one short line.
-  const brandAt = Math.max(siteAt + 0.4, phrases.at(-1)?.from ?? siteAt);
+  // At the end a stranger learns what this is: its name, large, and one short line, which stands
+  // for two seconds. All of it is under both rows of her last words, so nothing moves again.
   const brand = line(words, {
     left: `${String(SAFE.left - 2)}px`,
-    top: '141px',
+    top: '177px',
     letterSpacing: '-0.045em',
     fontSize: '100px',
     color: BLUE,
@@ -670,7 +720,7 @@ export const look: Look<WhyJob> = async (job, { g, words }) => {
   brand.style.fontSize = `${String((100 * WIDE) / brand.getBoundingClientRect().width)}px`;
   const about = line(words, {
     left: `${String(SAFE.left)}px`,
-    top: '213px',
+    top: '249px',
     letterSpacing: '-0.015em',
     fontSize: '20px',
   });
@@ -687,7 +737,7 @@ export const look: Look<WhyJob> = async (job, { g, words }) => {
   // What the blue lights at the end are, in small type.
   const what = line(words, {
     left: `${String(SAFE.left)}px`,
-    top: '268px',
+    top: '304px',
     fontSize: '12.5px',
     fontWeight: '500',
     letterSpacing: '0',
@@ -704,12 +754,8 @@ export const look: Look<WhyJob> = async (job, { g, words }) => {
     marginRight: '6px',
   });
   what.append(mark, job.closed);
-  /** The schools that closed on one real day, and when each comes on: one by one, in their order. */
-  const closings = Array.from({ length: job.closings.length / 2 }, (_, i) => {
-    const [x, y] = mercator({ lon: job.closings[i * 2] ?? 0, lat: job.closings[i * 2 + 1] ?? 0 });
-    return { x, y };
-  });
-  const firstAt = brandAt - 0.12;
+  /** When the first of the day's closings comes on, after the name has been read, and the last. */
+  const firstAt = Math.max(siteAt + 0.6, (phrases.at(-1)?.from ?? siteAt) - 0.3);
   const lastAt = Math.max(firstAt + 0.8, seconds - 0.35);
   const closesAt = (i: number): number =>
     mix(firstAt, lastAt, i / Math.max(1, closings.length - 1));
@@ -835,6 +881,18 @@ export const look: Look<WhyJob> = async (job, { g, words }) => {
       const standing = solids
         .map((block) => ({ ...block, deep: flat(block.mid)[2] }))
         .sort((a, b) => b.deep - a.deep);
+      // In a room lit by one lamp the walls far from it are nearly dark.
+      const alone = open > 0 ? (play?.dim?.(t) ?? 0) : 0;
+      const wall = (color: string, much: number): string | CanvasGradient => {
+        if (alone <= 0) return `rgb(${color} / ${String(much)})`;
+        const reach = 62 * meter * size * 3;
+        const fall = g.createRadialGradient(hx, hy, reach * 0.5, hx, hy, reach);
+        fall.addColorStop(0, `rgb(${color} / ${String(much)})`);
+        fall.addColorStop(1, `rgb(${color} / ${(much * mix(1, 0.34, alone)).toFixed(3)})`);
+        return fall;
+      };
+      const faint = wall('70 140 184', 0.1);
+      const [foot, crest] = [wall('127 212 255', 0.2), wall('140 216 255', 0.62)];
       for (const { rings, height, pieces } of standing) {
         const up = height * smooth((at.zoom - 13.6) / 1.8) * mix(1, 0.7, open);
         const whole = solid * (1 - open);
@@ -858,12 +916,12 @@ export const look: Look<WhyJob> = async (job, { g, words }) => {
             g.lineTo(cx, cy);
             g.lineTo(ex, ey);
             g.closePath();
-            g.fillStyle = 'rgb(70 140 184 / 0.1)';
+            g.fillStyle = faint;
             g.fill();
           }
           for (const [high, color, wide] of [
-            [0, 'rgb(127 212 255 / 0.2)', 1.6],
-            [up, 'rgb(140 216 255 / 0.62)', 2.6],
+            [0, foot, 1.6],
+            [up, crest, 2.6],
           ] as const) {
             // One line for the whole of it, so its joints do not shine.
             g.beginPath();
@@ -973,23 +1031,24 @@ export const look: Look<WhyJob> = async (job, { g, words }) => {
     }
 
     // Blue is a closed school: those that did close on that day come on by themselves, in order,
-    // each large for a moment. They stand so close that light added to light would be all white.
+    // each a little larger for a moment. They stand close: more glow than this, and a hundred
+    // schools are one cloud, with the open ones between them blue as well.
     if (t >= firstAt) {
       for (const wide of [true, false]) {
-        closings.forEach(({ x, y }, i) => {
+        closings.forEach(([x, y], i) => {
           const age = t - closesAt(i);
           if (age < 0) return;
           const [px, py] = see(x - at.on[0], y - at.on[1], 0);
           const fresh = Math.exp(-age * 7);
-          const r = wide ? 9 + 15 * fresh : 2.3 + 3.6 * fresh;
+          const r = wide ? 5.5 + 6 * fresh : 2.3 + 1.9 * fresh;
           const color = wide
             ? '127 212 255'
-            : `${String(Math.round(127 + 110 * fresh))} ${String(Math.round(212 + 34 * fresh))} 255`;
+            : `${String(Math.round(127 + 45 * fresh))} ${String(Math.round(212 + 18 * fresh))} 255`;
           const light = g.createRadialGradient(px, py, 0, px, py, r);
-          light.addColorStop(0, `rgb(${color} / ${wide ? (0.1 + 0.4 * fresh).toFixed(3) : '1'})`);
+          light.addColorStop(0, `rgb(${color} / ${wide ? (0.06 + 0.2 * fresh).toFixed(3) : '1'})`);
           light.addColorStop(
             wide ? 0.4 : 0.6,
-            `rgb(${color} / ${wide ? (0.03 + 0.14 * fresh).toFixed(3) : '1'})`,
+            `rgb(${color} / ${wide ? (0.02 + 0.08 * fresh).toFixed(3) : '1'})`,
           );
           light.addColorStop(1, `rgb(${color} / 0)`);
           g.fillStyle = light;
@@ -999,14 +1058,16 @@ export const look: Look<WhyJob> = async (job, { g, words }) => {
     }
 
     // The snow itself, over the country.
-    const falls = smooth((t - brandAt + 0.35) / 0.7);
+    const falls = smooth((t - firstAt + 0.35) / 0.7);
     if (falls > 0) {
       g.fillStyle = '#eaf6ff';
       for (let i = 0; i < 190; i++) {
         const [a, b, c] = [(i * 0.7548777) % 1, (i * 0.5698403) % 1, (i * 0.618034) % 1];
-        const y = ((b + (t - brandAt) * (0.075 + 0.085 * c)) % 1) * (H - 780) + 780;
+        const y = ((b + (t - firstAt) * (0.075 + 0.085 * c)) % 1) * (H - 780) + 780;
         const x = a * W + 26 * Math.sin(t * (0.7 + c) + i);
-        g.globalAlpha = falls * (0.25 + 0.55 * c) * smooth((y - 790) / 160);
+        // Over the land it is faint: there a white speck would be one more school.
+        const land = smooth((y - 900) / 60) * (1 - smooth((y - 1560) / 120));
+        g.globalAlpha = falls * (0.25 + 0.55 * c) * smooth((y - 860) / 120) * (1 - 0.72 * land);
         g.beginPath();
         g.arc(x, y, 1.6 + 3.2 * c * c, 0, 7);
         g.fill();
@@ -1027,12 +1088,12 @@ export const look: Look<WhyJob> = async (job, { g, words }) => {
     // Under the address nothing at all, wherever in the country the school is.
     const still = smooth((t - siteAt + 0.5) / 0.6);
     if (still > 0) {
-      const top = g.createLinearGradient(0, 0, 0, 840);
+      const top = g.createLinearGradient(0, 0, 0, 950);
       top.addColorStop(0, `rgb(0 0 0 / ${still.toFixed(3)})`);
       top.addColorStop(0.78, `rgb(0 0 0 / ${(still * 0.94).toFixed(3)})`);
       top.addColorStop(1, 'rgb(0 0 0 / 0)');
       g.fillStyle = top;
-      g.fillRect(0, 0, W, 840);
+      g.fillRect(0, 0, W, 950);
     }
 
     play?.draw({
@@ -1067,6 +1128,16 @@ export const look: Look<WhyJob> = async (job, { g, words }) => {
         return whole;
       },
     });
+
+    // The credit reads on whatever runs under it.
+    const credits = smooth((at.zoom - STREETS + 0.3) / 0.3);
+    if (credits > 0) {
+      const under = g.createLinearGradient(0, H - 110, 0, H - 40);
+      under.addColorStop(0, 'rgb(0 0 0 / 0)');
+      under.addColorStop(1, `rgb(0 0 0 / ${(0.72 * credits).toFixed(3)})`);
+      g.fillStyle = under;
+      g.fillRect(0, H - 110, W, 110);
+    }
 
     // While she says it is closed, the map says so too, as the site writes it.
     if (play !== undefined) {
@@ -1133,28 +1204,26 @@ export const look: Look<WhyJob> = async (job, { g, words }) => {
     }
 
     // The words.
-    const first = smallAt - 1 / 60;
+    // The headline goes in the frame her next words come in, and no frame is without words.
+    const first = smallAt - 1e-6;
     head.style.display = t < first ? 'block' : 'none';
     const kick = t < reasonAt ? 0 : Math.exp(-(t - reasonAt) * 6);
     big.style.transform = `scale(${(1 + 0.04 * kick).toFixed(4)})`;
     big.style.color = `color-mix(in srgb, #fff ${String(Math.round(kick * 70))}%, ${BLUE})`;
     told(t < first ? -9 : t);
-    const large = smooth((t - siteAt) / 0.3);
     site.style.display = t < first ? 'none' : 'block';
-    // The name comes in under her last words, and the address makes room for it.
-    // The address makes room first, then the name comes in its place.
-    const named = smooth((t - brandAt + 0.28) / 0.32);
-    site.style.transform = `translateY(${(55 * named).toFixed(2)}px) scale(${mix(mix(0.46, 1, large), 0.66, named).toFixed(4)})`;
+    // The address makes room in one move, and the name comes in where it was.
+    const named = smooth((t - siteAt + 0.2) / 0.36);
+    site.style.transform = `translateY(${(91 * named).toFixed(2)}px) scale(${mix(0.46, 0.66, named).toFixed(4)})`;
     for (const [element, from, rise] of [
-      [brand, brandAt + 0.05, 14],
-      [about, brandAt + 0.24, 8],
+      [brand, siteAt + 0.08, 14],
+      [about, siteAt + 0.26, 8],
     ] as const) {
       const here = 1 - (1 - clamp((t - from) / 0.35)) ** 3;
       element.style.opacity = here.toFixed(3);
       element.style.transform = `translateY(${(rise * (1 - here)).toFixed(2)}px)`;
     }
     what.style.opacity = smooth((t - firstAt) / 0.3).toFixed(3);
-    site.style.color = `color-mix(in srgb, ${BLUE} ${String(Math.round(large * (1 - named) * 100))}%, #fff)`;
-    credit.style.opacity = (0.85 * smooth((at.zoom - STREETS + 0.3) / 0.3)).toFixed(3);
+    credit.style.opacity = (0.85 * credits).toFixed(3);
   };
 };
