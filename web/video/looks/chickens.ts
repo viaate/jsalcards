@@ -107,6 +107,7 @@ export function chickens(set: Stand): Play {
   /** His hand is at the switch, and the lamp comes on. */
   const light = said('light') - 0.1;
   const reach = said('turns');
+  const twelve = said('twelve');
   const circle = said('in a circle') + 0.08;
   const more = said('And there');
   const herd = said('Workers');
@@ -270,7 +271,7 @@ export function chickens(set: Stand): Play {
     [middle],
     71,
   ).sort((a, b) => apart(a, middle) - apart(b, middle));
-  const lampAt = (i: number): number => more + 0.03 + i * 0.165;
+  const lampAt = (i: number): number => more + 0.03 + i * 0.205;
   const lampOf = rest.map((at) =>
     lamps.reduce(
       (best, lamp, i) => (apart(at, lamp) < apart(at, lamps[best] ?? hub) ? i : best),
@@ -1535,6 +1536,11 @@ export function chickens(set: Stand): Play {
                   i < RING
                     ? mix(idle, mix(idle, us, Math.max(calm, 0)), turned)
                     : mix(idle, us * 0.5, turned),
+                // As he counts them, each hops, one after another around the ring.
+                hop:
+                  i < RING
+                    ? 0.24 * Math.sin(Math.PI * clamp((t - twelve - 0.02 - i * 0.065) / 0.22))
+                    : 0,
                 tilt: i < RING ? turned * calm * (chance(i, 56) - 0.5) * 1.6 : 0,
                 peck: i < RING ? (1 - turned) * pecks(i, t, 0.35) : pecks(i, t, 0.4) * (1 - turned),
               },

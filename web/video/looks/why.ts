@@ -518,7 +518,8 @@ export const look: Look<WhyJob> = async (job, { g, words }) => {
           if (rings.reduce((odd, one) => odd !== inside(at, one), false)) found.push(at);
         }
       }
-      return found.slice(0, 40);
+      // A few, spread over it: the map measures every house of the city against each of them.
+      return found.filter((_, i) => i % Math.ceil(found.length / 8) === 0);
     });
     map.setFilter('blocks', [
       'all',
