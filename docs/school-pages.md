@@ -90,15 +90,6 @@ schools have a status for the day, the line says the chance is "where nothing is
 days are decided is read from the closings file however old it is (`postedDays`), as on a school's
 page. A place in two time zones tells the time most of its schools are on.
 
-### How they look
-
-Every page has a white button to the map under its status, in the first screen or near it: a school's and a district's opens it there, the
-others say "Open the live map", as the map has no view of a state, a county or a town. A state's
-page leads to its counties, towns and districts from its top. In a list, what is posted stands
-under the name, a day with several statuses in one line ("Mon, Jan 11, of 12 schools: 5 closed, 3
-delayed"). Text follows the size a reader set. The pages are always dark, as the
-map is by default, whatever theme a reader picked on the map, and print dark on white.
-
 ### Two pages of one school
 
 `build.ts` `samePages`. The federal list has some private schools twice (one name, street and
@@ -162,7 +153,8 @@ Updated time | snow day chance · Updated time | page`: the very blocks the scho
   address with no file. Its markup leads with the map and the list of states, for a person, and then says
   for tools how to find a school: by name through
   `/schools/<st>/names/<ab>.txt`, by NCES id through `/schools/ids/<key>.txt`, or from
-  `/schools/`. Its one inline script, for a visitor or tool with JavaScript on at
+  `/schools/`. Its one inline script, beside the
+  theme's file, for a visitor or tool with JavaScript on at
   `/schools/<st>/<anything>-<id>/` (or `/schools/<st>/<id>/`), with a 12-digit public id or an
   8-character private one, reads the id's file and goes to the page its line names. It is not
   indexed, carries no credit line, and is written apart from `index.html` and the map's scripts.
@@ -228,11 +220,34 @@ under About. The Preview run's log says the site's size, and warns past 930 MB
 (`.github/workflows/preview.yml`). The largest part that is not a page is the details shards
 (57.6 MB).
 
+## How the pages look
+
+As the app does. The first part of a page is the app's own sheet on a phone, and its card at the
+left from 720 px of width: the name, the latest status, the button to the live map and the snow day
+chance. The other parts follow under it, or beside it as cards. Text follows the size a reader set,
+and a page prints dark on white.
+
+- **What leads.** A status posted for the day being asked about comes first; with none for it, the
+  chance does (`render.ts` `statusSecond`). The button is right under the answer that leads.
+- **The button** to the map is white, or black on a light theme. A school's and a district's opens it
+  there; the others say "Open the live map", as the map has no view of a state, a county or a town.
+- **Lists.** What is posted stands in a school's or a district's row with its status's shape. A day
+  with several statuses is one line, each count with its own shape ("Mon, Jan 11, of 12 schools: 5
+  closed, 3 delayed"). A state's page leads to its counties, towns and districts from its top.
+- **One style sheet**, `/pages/page.<hash>.css` (`web/src/pages/style.ts`), named by its own text's
+  hash and shared by every page. The markup leaves out the tags and quotes HTML lets a page leave
+  out, and its classes are of one letter, each listed at the top of `style.ts`: all of it is
+  written 170,000 times.
+- **The themes** (`web/src/pages/theme.ts`) are the app's own colors, in that sheet. The small
+  script `/pages/theme.js`, in every page's head, puts on the theme the app keeps on the device
+  before the first paint. With none kept, or no script, a page is Midnight.
+- **The fonts** are the map's own files in `/assets/`, so a page and the map share one download.
+
 ## The live refresh
 
 On the open site built with a live root (as deployed), each school page also names
 `/pages/live.<hash>.js` (`web/src/pages/live.ts`, bundled on its own by the plugin with the live
-roots and the directory's stamp; about 43 kB, 15 kB gzipped). The map's scripts are untouched,
+roots and the directory's stamp; about 54 kB, 19 kB gzipped). The map's scripts are untouched,
 its first script among them. For a visitor with JavaScript on, it reads `live/closings.json`
 and `predictions/latest.json` from the live root the map reads (its second root when the first
 cannot be reached), when the page is shown and then every 5 minutes while it is, and works the
@@ -244,10 +259,15 @@ its lines, its time and the sentence of what the forecast is for (gone when ther
 reason: that needs the panel's whole why and the standing file, so the script leaves it to the
 live map (the build passes `reasonOf` to `chanceBlock`; the script does not, and carries none
 of it). A line that cannot be said then (a file more than 90 minutes old) gives way to the
-words pointing to the live map, as at the build. The `<main>` of a school page carries `data-school` and `data-district` (the school's and
-its district's positions in the directory) for it. District pages carry no script. Each refresh
-asks for both files with `cache: no-cache`, so an unchanged file is a 304; a changed chances file
-is about 673 kB gzipped, as the map's own read of it.
+words pointing to the live map, as at the build. The `<main>` of a school page carries
+`data-school`, the school's and its district's positions in the directory ("10,4", -1 for no
+district), for it. A section that says something new is replaced whole, in the build's own
+markup, and the two may change places. The answer over the button and the card keep the height
+they had, so the button stays where it is, until the window changes between the phone's and the
+wide layout. The other pages carry no live refresh; the one script file each of them names is the
+theme's (`/pages/theme.js`). Each refresh asks for both files with `cache: no-cache`, so an
+unchanged file is a 304; a changed chances file is about 673 kB gzipped, as the map's own read of
+it.
 
 ## The lock
 

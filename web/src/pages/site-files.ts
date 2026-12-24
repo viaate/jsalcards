@@ -32,7 +32,7 @@ import { copy } from '../copy.ts';
 import { format } from '../copy-format.ts';
 import { lookupFormat, pagesCopy, pagesFormat } from '../copy-pages.ts';
 import type { Block } from './lines.ts';
-import { escapeHtml, gradesOf, isoOf, placeOf, SITE } from './render.ts';
+import { escapeHtml, gradesOf, isoOf, placeOf, SITE, THEME_SCRIPT } from './render.ts';
 import type { SchoolEntry } from './render.ts';
 import {
   ID_KEY_OTHER,
@@ -413,21 +413,21 @@ export function notFoundPage(css: string): string {
     `${escapeHtml(pagesCopy.notFoundEvery)} ${anchor(INDEX_PATH, `${SITE}${INDEX_PATH}`)}`,
   ];
   return [
-    '<!doctype html><html lang="en"><head><meta charset="utf-8">',
-    '<meta name="viewport" content="width=device-width, initial-scale=1">',
+    '<!doctype html><html lang=en><meta charset=utf-8>',
+    '<meta name=viewport content="width=device-width">',
     `<title>${escapeHtml(lookupFormat.notFoundTitle())}</title>`,
-    '<meta name="robots" content="noindex">',
-    '<link rel="icon" href="/favicon-32.v2.png" sizes="32x32" type="image/png">',
-    `<link rel="stylesheet" href="${escapeHtml(css)}">`,
-    '</head><body>',
+    '<meta name=robots content=noindex>',
+    '<link rel=icon href=/favicon-32.v2.png>',
+    `<script src=${THEME_SCRIPT}></script>`,
+    `<link rel=stylesheet href="${escapeHtml(css)}">`,
     `<header>${anchor('/', copy.appName)}</header>`,
-    `<main><h1>${escapeHtml(pagesCopy.notFound)}</h1>`,
-    `<p>${escapeHtml(pagesCopy.notFoundIntro)}</p>`,
-    `<p class="map">${anchor('/', pagesCopy.findOnMap)}</p>`,
-    `<p>${anchor(INDEX_PATH, pagesCopy.schoolsByState)}</p>`,
-    `<h2>${escapeHtml(pagesCopy.notFoundTools)}</h2>`,
-    `<ul>${items.map((item) => `<li>${item}</li>`).join('')}</ul></main>`,
-    `<script>${NOT_FOUND_SCRIPT}</script>`,
-    '</body></html>\n',
+    `<main class=o><div><h1>${escapeHtml(pagesCopy.notFound)}</h1>`,
+    `<p>${escapeHtml(pagesCopy.notFoundIntro)}`,
+    `<p class=m>${anchor('/', pagesCopy.findOnMap)}`,
+    `<p>${anchor(INDEX_PATH, pagesCopy.schoolsByState)}</div>`,
+    `<div><h2>${escapeHtml(pagesCopy.notFoundTools)}</h2>`,
+    ...items.map((item) => `<p>${item}`),
+    '</div></main>',
+    `<script>${NOT_FOUND_SCRIPT}</script>\n`,
   ].join('');
 }

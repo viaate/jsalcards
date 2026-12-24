@@ -7,7 +7,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { buildPages, PAGE_CSS } from '../src/pages/build';
 import type { RawInputs } from '../src/pages/build';
-import { REFRESH_MS, readLive, refresh, start } from '../src/pages/live';
+import { REFRESH_MS, readLive, refresh, release, start } from '../src/pages/live';
+import { THEME_SCRIPT } from '../src/pages/render';
 import { stampOf } from '../tools/data-files';
 import { liveRoots } from '../tools/school-pages';
 import { cssPath } from '../tools/school-pages-writer';
@@ -53,8 +54,8 @@ function pages(overrides: Partial<RawInputs> = {}): Map<string, string> {
 }
 
 /** East's page, as a document. */
-function eastPage(): Document {
-  const html = [...pages({ live: SCRIPT }).entries()].find(
+function eastPage(overrides: Partial<RawInputs> = {}): Document {
+  const html = [...pages({ live: SCRIPT, ...overrides }).entries()].find(
     ([file, text]) =>
       file.startsWith('schools/') && text.includes('Shawnee Mission East High</h1>'),
   )?.[1];
@@ -88,14 +89,17 @@ describe('the page names the script (tools/school-pages.ts, src/pages/render.ts)
     for (const [file, html] of files) {
       if (!file.endsWith('.html')) continue;
       const school = schools.some(([name]) => name === file) && !file.includes('/private/');
-      expect(html.includes(`<script src="${SCRIPT}" defer></script>`), file).toBe(school);
-      expect(/<main data-school="\d+" data-district="-?\d+">/u.test(html), file).toBe(school);
+      expect(html.includes(`<script src=${SCRIPT} defer></script>`), file).toBe(school);
+      expect(/<main data-school=\d+,-?\d+>/u.test(html), file).toBe(school);
     }
   });
 
-  it('nowhere in a build without one, whose pages are as before', () => {
+  it('nowhere in a build without one, whose one script file is the theme’s', () => {
     for (const [file, html] of pages()) {
-      expect(html, file).not.toContain('<script src=');
+      if (!file.endsWith('.html')) continue;
+      const named = [...html.matchAll(/<script [^>]*src=([^\s>]+)[^>]*>/gu)].map(([, src]) => src);
+      expect(named, file).toEqual([THEME_SCRIPT]);
+      expect(html, file).not.toContain('/pages/live.');
       expect(html, file).not.toContain('data-school');
     }
   });
@@ -138,9 +142,11 @@ describe('the refresh (src/pages/live.ts)', () => {
       (element) => element.querySelector('h2')?.textContent === 'Snow day chance',
     );
     const reason = doc.createElement('p');
-    reason.className = 'reason';
+    reason.className = 'w';
     reason.textContent = 'A winter storm warning is out for Wednesday. That sets this chance.';
-    chance?.querySelector('p.at')?.before(reason);
+    const updated = chance?.querySelector('time')?.parentElement;
+    expect(updated).toBeTruthy();
+    updated?.before(reason);
     return doc;
   }
 
@@ -150,17 +156,17 @@ describe('the refresh (src/pages/live.ts)', () => {
     const same = { closings: inputs().closings, predictions: inputs().predictions };
     expect(refresh(doc, same, new Date('2026-12-01T12:20:00Z'), STAMP)).toBe(true);
     expect(doc.body.innerHTML).toBe(before);
-    expect(doc.querySelector('p.reason')).not.toBeNull();
+    expect(doc.querySelector('p.w')).not.toBeNull();
   });
 
   it('keeps the sentence under the chance, and leaves out a reason the newer file may not give', () => {
     const doc = withReason();
-    const sentence = doc.querySelector('section p.for')?.textContent ?? '';
+    const sentence = doc.querySelector('section > p')?.textContent ?? '';
     expect(sentence).toMatch(/^This forecast is for Shawnee Mission East High /u);
     expect(refresh(doc, NEWER, AT, STAMP)).toBe(true);
-    expect(doc.querySelector('section p.for')?.textContent).toBe(sentence);
-    expect(doc.querySelectorAll('p.for')).toHaveLength(1);
-    expect(doc.querySelector('p.reason')).toBeNull();
+    expect(doc.querySelector('section > p')?.textContent).toBe(sentence);
+    expect(doc.querySelectorAll('section > p')).toHaveLength(1);
+    expect(doc.querySelector('p.w')).toBeNull();
   });
 
   it('writes each section as the build writes it from the same files', () => {
@@ -193,6 +199,76 @@ describe('the refresh (src/pages/live.ts)', () => {
     expect(refresh(doc, taken, new Date('2026-12-01T12:40:00Z'), STAMP)).toBe(true);
     expect(section(doc, 'Latest status')).toContain('No closing, delay or remote day posted');
     expect(section(doc, 'Snow day chance')).toContain('Chance of no school on Tue, Dec 1');
+  });
+
+  it('keeps the school year’s line, once, with newer news', () => {
+    const season = {
+      schema_version: 1,
+      season: '2026-2027',
+      since: '2026-10-01',
+      through: '2026-11-30',
+      directory: STAMP,
+      content_sha256: 'a'.repeat(64),
+      gaps: [SHAWNEE_MISSION_EAST],
+      closed: [2],
+      delayed: [1],
+      remote: [0],
+      early_dismissal: [0],
+    };
+    const doc = eastPage({ season });
+    const line = 'This school year, since Oct 1: closed 2 days, delayed 1.';
+    expect(section(doc, 'Latest status')).toContain(line);
+    expect(refresh(doc, NEWER, AT, STAMP)).toBe(true);
+    expect(section(doc, 'Latest status')).toContain('Delayed start Tue, Dec 1');
+    expect(section(doc, 'Latest status').split(line)).toHaveLength(2);
+  });
+
+  it('puts the status first or second as the chance goes and comes, its words the same', () => {
+    // North's district has a status on Wednesday alone; its chance's file grows old and is new.
+    const later = closings('2026-12-01T11:50:00Z', {
+      '2026-12-02': [{ school: SHAWNEE_MISSION_EAST, status: 1, shift: 120, ago: 5 }],
+    });
+    const chance = inputs().predictions;
+    const old = predictions('2026-12-01T10:00:00Z', DAYS, [0.62, 0.2, 0.3, 0.1]);
+    const now = new Date('2026-12-01T12:05:00Z');
+    const doc = eastPage({ closings: later });
+    const status = (): Element | null => doc.querySelector('section');
+    const words = status()?.textContent;
+    expect(status()?.className).toBe('s');
+    expect(refresh(doc, { closings: later, predictions: old }, now, STAMP)).toBe(true);
+    expect(status()?.hasAttribute('class')).toBe(false);
+    expect(status()?.textContent).toBe(words);
+    expect(refresh(doc, { closings: later, predictions: chance }, now, STAMP)).toBe(true);
+    expect(status()?.className).toBe('s');
+    expect(status()?.textContent).toBe(words);
+  });
+
+  it('holds the height over the button and the card’s, and lets go of them', () => {
+    const doc = eastPage();
+    const old = new Set(doc.querySelectorAll('section > div'));
+    const card = doc.querySelector('main > div');
+    let words = 300;
+    const box = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: Element,
+    ) {
+      const height = this === card ? words : old.has(this) ? 200 : 100;
+      return { height } as DOMRect;
+    });
+    const seen = vi.spyOn(Element.prototype, 'replaceWith').mockImplementation(function (
+      this: Element,
+      next: string | Node,
+    ) {
+      words = 250;
+      this.parentNode?.replaceChild(next as Node, this);
+    });
+    expect(refresh(doc, NEWER, AT, STAMP)).toBe(true);
+    box.mockRestore();
+    seen.mockRestore();
+    const lead = doc.querySelector<HTMLElement>('section > div');
+    expect(lead?.style.minHeight).toBe('200px');
+    expect((card as HTMLElement).style.minHeight).toBe('300px');
+    release(doc);
+    expect(doc.querySelector('main [style]')).toBeNull();
   });
 
   it('gives way to the live map when the files are more than 90 minutes old', () => {
@@ -231,7 +307,7 @@ describe('the refresh (src/pages/live.ts)', () => {
   it('reads the school’s own district: North’s Wednesday delay', () => {
     const files = pages({ live: SCRIPT });
     const html = [...files.values()].find((text) =>
-      text.includes(`data-school="${String(NORTH)}"`),
+      text.includes(`<main data-school=${String(NORTH)},`),
     );
     expect(html).toBeDefined();
     const doc = new DOMParser().parseFromString(html ?? '', 'text/html');

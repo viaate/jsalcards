@@ -10,19 +10,23 @@
  */
 
 import { copy } from '../copy.ts';
+import { chanceFormat } from '../copy-chance.ts';
 import { format } from '../copy-format.ts';
 import { pagesCopy, pagesFormat } from '../copy-pages.ts';
 import type { SchoolKind } from '../copy-pages.ts';
+import type { StatusKey } from '../copy.ts';
 import type { PastPart } from './history.ts';
 import { byName } from './places.ts';
 import type { PlaceEntry, PlaceLink } from './places.ts';
-import type { Block } from './lines.ts';
+import type { Block, DayStatus } from './lines.ts';
 import { INDEX_PATH } from './slug.ts';
 
 /** The site's own address, which every canonical address starts with. */
 export const SITE = 'https://snowlightmap.com';
 const SITE_URL = `${SITE}/`;
 const DOT = ' · ';
+/** The script that puts the app's kept theme on (theme.ts themeScript), before the first paint. */
+export const THEME_SCRIPT = '/pages/theme.js';
 
 /** A school nearby, as its page lists it. */
 export interface NearbyEntry {
@@ -240,13 +244,16 @@ interface Frame {
   readonly body: string;
   /** The live refresh (live.ts): its script's address and what <main> tells it, when built. */
   readonly live?: { readonly script: string; readonly attributes: string };
+  /** Whether the page is one card, with nothing beside it (the list of states). */
+  readonly one?: boolean;
   /** When the page was built, on the school's clock, for a tool that may hold an old copy. */
   readonly built?: { readonly at: Date; readonly timeZone: string };
 }
 
-/** A JSON-LD block as a script element holds it, with no "</" to end it early. */
-function jsonLdScript(data: unknown): string {
-  return `<script type="application/ld+json">${JSON.stringify(data).replace(/</gu, '\\u003c')}</script>`;
+/** The page's JSON-LD, one graph in one script element, with no "</" to end it early. */
+function jsonLdScript(parts: readonly unknown[]): string {
+  const data = JSON.stringify({ '@context': 'https://schema.org', '@graph': parts });
+  return `<script type="application/ld+json">${data.replace(/</gu, '\\u003c')}</script>`;
 }
 
 const PUBLISHER = { '@type': 'Organization', name: copy.appName, url: SITE_URL } as const;
@@ -287,85 +294,315 @@ function crumbsLd(crumbs: readonly Crumb[], here: string): Record<string, unknow
   };
 }
 
+/** An attribute's value as HTML writes it: quoted only where it must be. */
+function attribute(value: string): string {
+  return /^[^\s"'=<>`&]+$/u.test(value) ? value : `"${escapeHtml(value)}"`;
+}
+
 function link(path: string, text: string): string {
-  return `<a href="${escapeHtml(path)}">${escapeHtml(text)}</a>`;
+  return `<a href=${attribute(path)}>${escapeHtml(text)}</a>`;
+}
+
+function timeOf(at: Date, timeZone: string): string {
+  return `<time datetime=${isoOf(at)}>${escapeHtml(pagesFormat.moment(at, timeZone))}</time>`;
 }
 
 /**
  * A whole page, the same for every reader: it sends nobody on to the map, which a phone takes over
  * 10 s to show, but links it. `css` is the shared style sheet's address.
+ *
+ * 141,000 of these are written, so the markup is the least that says the same: no tag HTML lets a
+ * page leave out (html's, head's and body's, </p>, </li>, </dt>, </dd>), no quotes round a value
+ * that needs none (compact.ts takes the last two off as the pages are written), and a class of one letter where an element alone does not say what it is (each is
+ * listed in style.ts). <main> holds <div>s: the first is the app's card with the answer in it, and
+ * each other one a part of the rest.
  */
 function page(frame: Frame, css: string): string {
-  const url = escapeHtml(`${SITE}${frame.same ?? frame.path}`);
-  const title = escapeHtml(frame.title);
   const crumbs = [
-    ...frame.crumbs.map((crumb) => `<li>${link(crumb.path, crumb.name)}</li>`),
-    `<li aria-current="page">${escapeHtml(frame.here)}</li>`,
+    ...frame.crumbs.map((crumb) => `<li>${link(crumb.path, crumb.name)}`),
+    `<li aria-current=page>${escapeHtml(frame.here)}`,
   ].join('');
   return [
-    '<!doctype html><html lang="en"><head><meta charset="utf-8">',
-    '<meta name="viewport" content="width=device-width, initial-scale=1">',
-    `<title>${title}</title>`,
-    `<meta name="description" content="${escapeHtml(frame.description)}">`,
-    `<link rel="canonical" href="${url}">`,
-    '<link rel="icon" href="/favicon-32.v2.png" sizes="32x32" type="image/png">',
-    `<link rel="stylesheet" href="${escapeHtml(css)}">`,
-    frame.live === undefined
-      ? ''
-      : `<script src="${escapeHtml(frame.live.script)}" defer></script>`,
-    jsonLdScript({
-      '@context': 'https://schema.org',
-      '@graph': [
-        frame.jsonLd,
-        ...(frame.crumbs.length === 0 ? [] : [crumbsLd(frame.crumbs, frame.here)]),
-      ],
-    }),
-    '</head><body>',
-    `<header>${link('/', copy.appName)}</header>`,
-    `<nav aria-label="${escapeHtml(pagesCopy.breadcrumb)}"><ol>${crumbs}</ol></nav>`,
-    `<main${frame.live?.attributes ?? ''}>${frame.body}</main>`,
+    '<!doctype html><html lang=en><meta charset=utf-8>',
+    '<meta name=viewport content="width=device-width">',
+    `<title>${escapeHtml(frame.title)}</title>`,
+    `<meta name=description content="${escapeHtml(frame.description)}">`,
+    `<link rel="canonical" href="${escapeHtml(`${SITE}${frame.same ?? frame.path}`)}">`,
+    '<link rel=icon href=/favicon-32.v2.png>',
+    `<script src=${THEME_SCRIPT}></script>`,
+    `<link rel=stylesheet href=${attribute(css)}>`,
+    frame.live === undefined ? '' : `<script src=${attribute(frame.live.script)} defer></script>`,
+    jsonLdScript(
+      frame.crumbs.length === 0
+        ? [frame.jsonLd]
+        : [frame.jsonLd, crumbsLd(frame.crumbs, frame.here)],
+    ),
+    `<header>${link('/', copy.appName)}<nav aria-label=${attribute(pagesCopy.breadcrumb)}><ol>${crumbs}</ol></nav></header>`,
+    `<main${frame.one === true ? ' class=o' : ''}${frame.live?.attributes ?? ''}>${frame.body}</main>`,
+    '<footer>',
     frame.built === undefined
       ? ''
-      : `<p class="built">${escapeHtml(pagesFormat.builtLead())} <time datetime="${escapeHtml(isoOf(frame.built.at))}">${escapeHtml(pagesFormat.moment(frame.built.at, frame.built.timeZone))}</time></p><p class="built-note">${escapeHtml(pagesFormat.builtNote())}</p>`,
-    `<footer>${[
+      : `<p>${escapeHtml(pagesFormat.builtLead())} ${timeOf(frame.built.at, frame.built.timeZone)}<p>${escapeHtml(pagesFormat.builtNote())}`,
+    `<p>${[
       link(INDEX_PATH, pagesCopy.schoolsByState),
       link('/', pagesCopy.liveMap),
       link('/?privacy', pagesCopy.privacy),
       link('/?terms', pagesCopy.terms),
-    ].join(DOT)}</footer>`,
-    '</body></html>\n',
+    ].join(DOT)}</footer>\n`,
   ].join('');
 }
 
-/** "Updated <time>", in the block's own zone, the time element carrying the file's instant. */
-function updatedLine(block: Block): string {
-  const shown = pagesFormat.moment(block.at, block.timeZone);
-  return `<p class="at">${escapeHtml(pagesFormat.updatedLead())} <time datetime="${escapeHtml(isoOf(block.at))}">${escapeHtml(shown)}</time></p>`;
+// The status and the chance ------------------------------------------------------------------
+//
+// Each line's words are whole and in order in the markup. A line with parts of its own type holds
+// them in elements, and what stands between them (": ", " · ") as its bare text, which the sheet
+// gives no size: read, found and copied, but not drawn.
+
+/** Each status's class, which gives it its shape; a capital for a day after the one asked about. */
+const STATUS_CLASS: Readonly<Record<StatusKey, string>> = {
+  closed: 'c',
+  delayed: 'd',
+  remote: 'r',
+  earlyDismissal: 'e',
+};
+
+function statusClass({ day, status }: DayStatus, shown: string | null = null): string {
+  const letter = STATUS_CLASS[status];
+  return shown !== null && day > shown ? letter.toUpperCase() : letter;
+}
+
+/** Words' parts at the first `separator`: what is before it, and the rest or ''. */
+function cutAt(text: string, separator: string): [string, string] {
+  const at = text.indexOf(separator);
+  return at < 0 ? [text, ''] : [text.slice(0, at), text.slice(at + separator.length)];
 }
 
 /**
- * A section of dated lines, the chance's one plain reason where it has one, and their time, or
- * the words pointing to the live map; then `after`, a sentence that holds either way.
+ * An element of an answer, which the build writes as HTML (htmlOf) and the live refresh makes in
+ * the page (live.ts): its tag, its class, a time's instant, and the text and elements in it.
  */
-function blockSection(
-  heading: string,
-  block: Block | null,
-  missing: string,
-  after: string | null = null,
+export interface Part {
+  readonly tag: string;
+  readonly letter?: string | undefined;
+  readonly at?: string;
+  readonly parts: readonly (Part | string)[];
+}
+
+function el(tag: string, parts: Part['parts'], letter?: string): Part {
+  return { tag, parts, letter };
+}
+
+/** The tags HTML lets a page leave open. */
+const OPEN = new Set(['p', 'li']);
+
+function htmlOf(part: Part | string): string {
+  if (typeof part === 'string') return escapeHtml(part);
+  const { tag, letter, at, parts } = part;
+  const start = `<${tag}${letter === undefined ? '' : ` class=${letter}`}${at === undefined ? '' : ` datetime=${at}`}>`;
+  return `${start}${parts.map(htmlOf).join('')}${OPEN.has(tag) ? '' : `</${tag}>`}`;
+}
+
+/** `text` in `tag` after a separator, or nothing for no text. */
+function after(separator: string, tag: string, text: string): (Part | string)[] {
+  return text === '' ? [] : [separator, el(tag, [text])];
+}
+
+/**
+ * The status a line tells, and its words without when it was posted or how many schools have it;
+ * null for a line of none.
+ */
+function toldIn(block: Block, line: string): { row: DayStatus; said: string } | null {
+  for (const row of block.rows ?? []) {
+    const on = pagesFormat.statusOn(row.status, row.day);
+    const said = row.detail === null ? on : `${on}${DOT}${row.detail}`;
+    if (line === said || line.startsWith(`${said}${DOT}`) || line.startsWith(`${said}: `)) {
+      return { row, said };
+    }
+  }
+  return null;
+}
+
+/** A quiet line: "No closing, delay or remote day posted for Tue, Dec 1." */
+function quietLine(line: string): Part {
+  return el('p', [line], 'q');
+}
+
+/** "Closed Mon, Nov 30 · Winter storm · Posted ...": the headline, how long, then the rest. */
+function statusLine(block: Block, line: string): Part | null {
+  const told = toldIn(block, line);
+  if (told === null) return null;
+  const [head, detail] = cutAt(told.said, DOT);
+  const rest = line.slice(told.said.length + DOT.length);
+  return el(
+    'p',
+    [el('b', [head]), ...after(DOT, 'u', detail), ...after(DOT, 'i', rest)],
+    statusClass(told.row, block.shown),
+  );
+}
+
+/**
+ * A place's statuses, "Closed Mon, Jan 11: 43 of 45 schools", each a row of its count. The one
+ * status of all its schools is told as a school's is, in a headline.
+ */
+function countLines(block: Block): Part {
+  const rows = block.lines.map((line) => {
+    const told = toldIn(block, line);
+    if (told === null) return { all: false, letter: undefined, said: [line] };
+    const [words, count] = cutAt(line, ': ');
+    const [head, detail] = cutAt(words, DOT);
+    return {
+      all: /^(\S+) of \1 /u.test(count),
+      letter: statusClass(told.row),
+      said: [el('b', [head]), ...after(DOT, 'u', held(detail)), ...after(': ', 'i', count)],
+    };
+  });
+  const [only] = rows;
+  if (rows.length === 1 && only?.all === true) return el('p', only.said, only.letter);
+  return el(
+    'ul',
+    rows.map(({ letter, said }) => el('li', said, letter)),
+  );
+}
+
+/**
+ * "Chance of no school on Tue, Dec 1: 64% · Delayed start: 22%", or a place's "...: from 4% to
+ * 64%, by district", with its number in <strong>; null for a line with no number.
+ */
+function chanceLine(line: string): Part | null {
+  const [words, said] = cutAt(line, ': ');
+  const found = /^(from )?([^ ]+)(?:(% to )([^ ]+))?(%)(?:( · |, )(.+))?$/u.exec(said);
+  if (found === null) return null;
+  const [, from = '', low = '', to = '', high = '', sign = '', separator = '', rest = ''] = found;
+  const where = words.indexOf(' where ');
+  const head = where < 0 ? words : words.slice(0, where);
+  return el(
+    'p',
+    [
+      el('b', [head]),
+      ...after(' ', 'i', where < 0 ? '' : words.slice(where + 1)),
+      `: ${from}`,
+      el('strong', [low, ...(to === '' ? [] : [el('u', [to]), high]), el('i', [sign])]),
+      ...after(separator, 'i', rest),
+    ],
+    'n',
+  );
+}
+
+/** One of a page's two answers: its latest status or its chance. */
+export interface Answer {
+  readonly title: string;
+  readonly block: Block | null;
+  /** The words pointing to the live map, where there is no block. */
+  readonly missing: string;
+  /** What this school year has had, which holds with a status or without one. */
+  readonly season?: string | null;
+  /** What a forecast is for (pagesFormat.forecastFor), only beside one. */
+  readonly sentence?: string | null;
+  /** Whether it is a place's: its statuses are counts of its schools. */
+  readonly place?: boolean;
+}
+
+/** "Updated <time>", in the block's own zone, the time element carrying the file's instant. */
+function updatedLine(block: Block): Part {
+  const moment = pagesFormat.moment(block.at, block.timeZone);
+  const time: Part = { tag: 'time', at: isoOf(block.at), parts: [moment] };
+  return el('p', [pagesFormat.updatedLead(), ' ', time]);
+}
+
+/**
+ * An answer's section: its lines, the chance's one plain reason and when it was updated, in a box
+ * of its own; then the sentence on a forecast, which the sheet sets last on the card. The build
+ * writes it, and the live refresh (live.ts) makes it again from a newer file: one function, so
+ * one markup. `second` puts a status after the chance and the button (statusSecond).
+ */
+export function answerPart(answer: Answer, second = false): Part {
+  const { title, block, missing, season = null, sentence = null, place = false } = answer;
+  const said: Part[] = [];
+  if (block === null) said.push(quietLine(missing));
+  else {
+    const counted = place && block.lines.some((line) => toldIn(block, line) !== null);
+    if (counted) said.push(countLines(block));
+    else
+      for (const line of block.lines)
+        said.push(statusLine(block, line) ?? chanceLine(line) ?? quietLine(line));
+    if (typeof block.reason === 'string') said.push(el('p', [block.reason], 'w'));
+    said.push(updatedLine(block));
+  }
+  if (season !== null) said.push(el('p', [season]));
+  return el(
+    'section',
+    [el('h2', [title]), el('div', said), ...(sentence === null ? [] : [el('p', [sentence])])],
+    second ? 's' : undefined,
+  );
+}
+
+/** An answer's section as the build writes it. */
+export function answerSection(answer: Answer, second = false): string {
+  return htmlOf(answerPart(answer, second));
+}
+
+/**
+ * Whether the chance leads and the status comes second. A status posted for the day being asked
+ * about leads; with none for it, the chance does, but where the chance is no number (a place's has
+ * no `forecast`, so its line is read) and there is a status on another day.
+ */
+export function statusSecond(status: Block | null, chance: Block | null): boolean {
+  const rows = status?.rows ?? [];
+  if (rows.some(({ day }) => day === status?.shown)) return false;
+  return rows.length === 0 || chance?.lines.some((line) => chanceLine(line) !== null) === true;
+}
+
+/**
+ * The two answers every page but the list of states has, with the button to the map between them:
+ * under the one that leads, whichever it is (style.ts sets a second status after the button).
+ */
+function answerSections(status: Answer, chance: Answer, button: string): string {
+  return `${answerSection(status, statusSecond(status.block, chance.block))}${button}${answerSection(chance)}`;
+}
+
+/** A place's two answers. */
+function placeSections(
+  status: Block | null,
+  chance: Block | null,
   season: string | null = null,
+  button = OPEN_MAP,
 ): string {
-  const reason = block?.reason ?? null;
-  const inner =
-    block === null
-      ? `<p>${escapeHtml(missing)}</p>`
-      : `<ul>${block.lines.map((line) => `<li>${escapeHtml(line)}</li>`).join('')}</ul>${
-          reason === null ? '' : `<p class="reason">${escapeHtml(reason)}</p>`
-        }${updatedLine(block)}`;
-  const tail = [
-    after === null ? '' : `<p class="for">${escapeHtml(after)}</p>`,
-    season === null ? '' : `<p class="for season">${escapeHtml(season)}</p>`,
-  ].join('');
-  return `<section><h2>${escapeHtml(heading)}</h2>${inner}${tail}</section>`;
+  return answerSections(
+    {
+      title: pagesCopy.latestStatus,
+      block: status,
+      missing: pagesCopy.statusMissing,
+      season,
+      place: true,
+    },
+    { title: pagesCopy.chance, block: chance, missing: pagesCopy.chanceMissing },
+    button,
+  );
+}
+
+/** The button to the live map, or another link as the app's pill. */
+function pill(path: string, text: string): string {
+  return `<p class=m>${link(path, text)}`;
+}
+
+/** The button of a page of many schools: the map has no view of a state, a county or a town. */
+const OPEN_MAP = pill('/', pagesCopy.openMap);
+
+/** A part of the page below its card (beside it on a wide screen), under a heading where it has one. */
+function part(title: string | null, body: string, id?: string): string {
+  return `<div${id === undefined ? '' : ` id=${id}`}>${title === null ? '' : `<h2>${escapeHtml(title)}</h2>`}${body}</div>`;
+}
+
+/** A count of the habit box's key ("Closed 6"), with the square of its color; a day of school's is hollow. */
+function keyItem(label: string): string {
+  const n = Number(/\d+$/u.exec(label)?.[0] ?? 0);
+  const letter =
+    label === chanceFormat.plain.build.keyClosed(n)
+      ? 'c'
+      : label === chanceFormat.plain.build.keyRemote(n)
+        ? 'r'
+        : null;
+  return `<b${letter === null ? '' : ` class=${letter}`}>${escapeHtml(label)}</b>`;
 }
 
 /**
@@ -375,56 +612,98 @@ function blockSection(
  */
 function pastSection(past: readonly PastPart[] | null): string {
   if (past === null || past.length === 0) return '';
-  const parts = past.map((part) => {
-    const key = part.key.length === 0 ? '' : `<p class="key">${escapeHtml(part.key.join(DOT))}</p>`;
+  const said = past.map((part) => {
+    const key = part.key.length === 0 ? '' : `<p class=k>${part.key.map(keyItem).join(DOT)}`;
     const [first, ...rest] = part.lines.map(escapeHtml);
-    const lead = part.lead === null ? null : `<strong>${escapeHtml(part.lead)}</strong>`;
+    const lead = part.lead === null ? null : `<b>${escapeHtml(part.lead)}</b>`;
     const opening = lead === null ? first : first === undefined ? lead : `${lead} ${first}`;
     const paragraphs = [opening, ...rest].filter((text): text is string => text !== undefined);
-    return `<h3>${escapeHtml(part.title)}</h3>${key}${paragraphs.map((text) => `<p>${text}</p>`).join('')}`;
+    return `<h3>${escapeHtml(part.title)}</h3>${key}${paragraphs.map((text) => `<p>${text}`).join('')}`;
   });
-  return `<section><h2>${escapeHtml(pagesCopy.pastWinters)}</h2>${parts.join('')}</section>`;
+  return part(pagesCopy.pastWinters, said.join(''));
 }
 
-/** A district in a list: how many schools, what is posted, and its chance where it has one. */
+/** Small grey words in a list's row: what is under its name, or its count. */
+function small(text: string): string {
+  return `<i>${escapeHtml(text)}</i>`;
+}
+
+/**
+ * A status's words in a row, which may break only after what parts them: "Tue, Dec 1 · 90 minutes
+ * early: 3 of 3 schools" after its " · " and its ": ", "Tue, Dec 1, of 7 schools" after its day, and,
+ * where it is very narrow, before the day; every other space is held.
+ */
+function held(said: string): string {
+  return said.replace(/(?<!(?:[:·]|\d,)) (?!\w{3}, )/gu, '\u00a0');
+}
+
+/**
+ * What is posted for a day, on a line of its own in a list's row, each status with its shape before
+ * it: one status whole, or a day's several each before its count ("Mon, Jan 11, of 12 schools: 5
+ * closed, 3 delayed").
+ */
+function statusOwnLine(status: Block, said: string): string {
+  const row = toldIn(status, said)?.row;
+  if (row !== undefined) return `<u class=${statusClass(row)}>${escapeHtml(held(said))}</u>`;
+  const [head, counts] = cutAt(said, ': ');
+  const rows = (status.rows ?? []).filter(({ day }) => said.startsWith(`${format.day(day)}, `));
+  const parts = counts.split(', ').map((count, i) => {
+    const of = rows[i];
+    return of === undefined
+      ? escapeHtml(count)
+      : `<b class=${statusClass(of)}>${escapeHtml(held(count))}</b>`;
+  });
+  return `<u>${escapeHtml(held(head))}: ${parts.join(', ')}</u>`;
+}
+
+/** All of a status's days, each on a line of its own. */
+function statusOwnLines(status: Block | null): string[] {
+  return (status?.posted ?? []).map((said) => (status === null ? '' : statusOwnLine(status, said)));
+}
+
+/**
+ * A school's or a district's statuses in its row: the first at the right, its word before its day
+ * and what else it says; each other, and a day of several, on a line of its own.
+ */
+function statusCells(status: Block | null): string[] {
+  if (status === null) return [];
+  return (status.posted ?? []).map((said, i) => {
+    const row = toldIn(status, said)?.row;
+    if (i > 0 || row === undefined) return statusOwnLine(status, said);
+    const [word] = cutAt(said, ` ${format.day(row.day)}`);
+    return `<b class=${statusClass(row)}>${escapeHtml(word)}${said === word ? '' : ` ${small(held(said.slice(word.length + 1)))}`}</b>`;
+  });
+}
+
+/**
+ * A district in a list: how many schools, what is posted, and its chance where it has one: at the
+ * right with nothing posted, else on a line of its own.
+ */
 function districtItem(district: DistrictEntry, schools: string): string {
   const forecast = district.chance?.forecast;
-  return listItem(
-    district.same ?? district.path,
-    district.name,
-    [schools],
-    [
-      ...(district.status?.posted ?? []),
-      ...(forecast === undefined ? [] : [pagesFormat.chanceIn(forecast.day, forecast.noSchool)]),
-    ],
-  );
+  const cells = [small(schools), ...statusCells(district.status)];
+  if (forecast !== undefined) {
+    const said = pagesFormat.chanceIn(forecast.day, forecast.noSchool);
+    const [chance, words] = cutAt(said, ' ');
+    cells.push(
+      cells.length > 1
+        ? `<u>${escapeHtml(said)}</u>`
+        : `<b>${escapeHtml(chance)} ${small(words)}</b>`,
+    );
+  }
+  return listItem(district.same ?? district.path, district.name, cells);
 }
 
-/** The button to the map, or to the school or district on it. */
-function mapLink(path: string, words: string): string {
-  return `<p class="map">${link(path, words)}</p>`;
-}
-
-/** The button of a page of many schools: the map has no view of a state, a county or a town. */
-const OPEN_MAP = mapLink('/', pagesCopy.openMap);
-
-/** Links to places, one after another, in a section of their own; nothing for none. */
-function placeLinks(heading: string, places: readonly PlaceLink[], id?: string): string {
+/** Links to places, one after another, under a heading of their own; nothing for none. */
+function placeLinks(title: string, places: readonly PlaceLink[], id?: string): string {
   if (places.length === 0) return '';
   const links = places.map(({ path, name }) => link(path, name)).join(DOT);
-  return `<section${id === undefined ? '' : ` id="${id}"`}><h2>${escapeHtml(heading)}</h2><p class="places">${links}</p></section>`;
+  return part(title, `<p class=l>${links}`, id);
 }
 
-/** A place or a school in a list: its name and a fact or two, and what is posted on lines below. */
-function listItem(
-  path: string,
-  name: string,
-  facts: readonly (string | null)[],
-  posted: readonly string[] = [],
-): string {
-  const after = facts.flatMap((fact) => (fact === null ? [] : [escapeHtml(`${DOT}${fact}`)]));
-  const below = posted.map((line) => ` <small>${escapeHtml(line)}</small>`);
-  return `<li>${link(path, name)}${after.join('')}${below.join('')}</li>`;
+/** A row of a list: its link, then its cells, each after a ` · `. */
+function listItem(path: string, name: string, cells: readonly string[]): string {
+  return `<li>${[link(path, name), ...cells].join(DOT)}`;
 }
 
 // Schools ----------------------------------------------------------------------------------
@@ -516,25 +795,21 @@ export function schoolPage(school: SchoolEntry, paths: SchoolPaths): string {
     crumbs,
     here: school.name,
   };
-  const kind = `${escapeHtml(pagesFormat.kindIn(school.kind, placeOf(school)))}${
-    school.district === null || school.district.same !== undefined
-      ? ''
-      : `${DOT}${link(school.district.path, school.district.name)}`
-  }`;
+  const grades = gradesOf(school.grades);
+  const kind = [pagesCopy.kind[school.kind], ...(grades === null ? [] : [grades])].join(DOT);
+  // "Prairie Village, KS · Johnson County", the county linked where it has a page.
+  const where = [escapeHtml(placeOf(school))];
+  // As people name it (places.ts), which can be otherwise than the directory's.
+  const county = paths.county?.name ?? school.county;
+  if (county !== null)
+    where.push(paths.county === undefined ? escapeHtml(county) : link(paths.county.path, county));
   const facts: [string, string][] = [];
   const address = addressLines(school);
   if (address.length > 0) facts.push([pagesCopy.address, address.map(escapeHtml).join('<br>')]);
   if (paths.town !== undefined) {
     facts.push([pagesCopy.town, link(paths.town.path, paths.town.name)]);
   }
-  if (school.county !== null) {
-    const county = paths.county;
-    facts.push([
-      pagesCopy.county,
-      county === undefined ? escapeHtml(school.county) : link(county.path, county.name),
-    ]);
-  }
-  const grades = gradesOf(school.grades);
+  if (county !== null) facts.push([pagesCopy.county, escapeHtml(county)]);
   if (grades !== null) facts.push([pagesCopy.grades, escapeHtml(grades)]);
   if (school.enrollment !== null && school.enrollment > 0) {
     facts.push([pagesCopy.students, escapeHtml(format.number(school.enrollment))]);
@@ -548,41 +823,46 @@ export function schoolPage(school: SchoolEntry, paths: SchoolPaths): string {
         : escapeHtml(name),
     ]);
   }
+  const near = school.nearby.map(({ path, name, town, metres }) =>
+    listItem(path, name, [
+      ...(town === null ? [] : [small(town)]),
+      `<b>${escapeHtml(format.miles(metres))}</b>`,
+    ]),
+  );
   const body = [
-    `<h1>${escapeHtml(school.name)}</h1>`,
-    `<p class="kind">${kind}</p>`,
-    blockSection(
-      pagesCopy.latestStatus,
-      school.status,
-      pagesCopy.statusMissing,
-      null,
-      school.season,
+    `<div><p class=t>${escapeHtml(kind)}<h1>${escapeHtml(school.name)}</h1><p>${where.join(DOT)}`,
+    answerSections(
+      {
+        title: pagesCopy.latestStatus,
+        block: school.status,
+        missing: pagesCopy.statusMissing,
+        season: school.season,
+      },
+      {
+        title: pagesCopy.chance,
+        block: school.chance,
+        missing: pagesCopy.chanceMissing,
+        // Only beside a forecast: with none, "This forecast" would speak of nothing.
+        sentence:
+          school.chance?.forecast === undefined
+            ? null
+            : pagesFormat.forecastFor(
+                school.name,
+                grades,
+                address.length === 0 ? null : address.join(', '),
+              ),
+      },
+      pill(`/?school=${school.id}`, pagesFormat.openOnMap(school.name)),
     ),
-    mapLink(`/?school=${school.id}`, pagesFormat.openOnMap(school.name)),
-    blockSection(
-      pagesCopy.chance,
-      school.chance,
-      pagesCopy.chanceMissing,
-      // Only beside a forecast: with none, "This forecast" would speak of nothing.
-      school.chance?.forecast === undefined
-        ? null
-        : pagesFormat.forecastFor(
-            school.name,
-            grades,
-            address.length === 0 ? null : address.join(', '),
-          ),
-    ),
+    '</div>',
     pastSection(school.past),
     facts.length === 0
       ? ''
-      : `<section><h2>${escapeHtml(pagesCopy.about)}</h2><dl>${facts
-          .map(([label, value]) => `<dt>${escapeHtml(label)}</dt><dd>${value}</dd>`)
-          .join('')}</dl></section>`,
-    school.nearby.length === 0
-      ? ''
-      : `<section><h2>${escapeHtml(pagesCopy.nearby)}</h2><ul>${school.nearby
-          .map((near) => listItem(near.path, near.name, [near.town, format.miles(near.metres)]))
-          .join('')}</ul></section>`,
+      : part(
+          pagesCopy.about,
+          `<dl>${facts.map(([label, value]) => `<dt>${escapeHtml(label)}<dd>${value}`).join('')}</dl>`,
+        ),
+    near.length === 0 ? '' : part(pagesCopy.nearby, `<ul>${near.join('')}</ul>`),
   ].join('');
   return page(
     {
@@ -608,7 +888,7 @@ export function schoolPage(school: SchoolEntry, paths: SchoolPaths): string {
         : {
             live: {
               script: paths.live.script,
-              attributes: ` data-school="${String(school.index)}" data-district="${String(paths.live.district)}"`,
+              attributes: ` data-school=${String(school.index)},${String(paths.live.district)}`,
             },
           }),
     },
@@ -620,7 +900,9 @@ export function schoolPage(school: SchoolEntry, paths: SchoolPaths): string {
 
 function memberItems(schools: readonly SchoolEntry[]): string {
   return `<ul>${schools
-    .map((school) => listItem(school.path, school.name, [school.city], school.status?.posted))
+    .map(({ path, name, city, status }) =>
+      listItem(path, name, [...(city === null ? [] : [small(city)]), ...statusCells(status)]),
+    )
     .join('')}</ul>`;
 }
 
@@ -643,19 +925,16 @@ export function districtPage(
     here: district.name,
   };
   const body = [
-    `<h1>${escapeHtml(district.name)}</h1>`,
-    `<p class="kind">${escapeHtml([pagesFormat.districtIn(district.stateName), ...district.extra, format.schools(district.schools)].join(DOT))}</p>`,
-    blockSection(
-      pagesCopy.latestStatus,
+    `<div><h1>${escapeHtml(district.name)}</h1><p>${escapeHtml([pagesFormat.districtIn(district.stateName), ...district.extra, format.schools(district.schools)].join(DOT))}`,
+    placeSections(
       district.status,
-      pagesCopy.statusMissing,
-      null,
+      district.chance,
       district.season,
+      pill(`/?district=${district.id}`, pagesFormat.openOnMap(district.name)),
     ),
-    mapLink(`/?district=${district.id}`, pagesFormat.openOnMap(district.name)),
-    blockSection(pagesCopy.chance, district.chance, pagesCopy.chanceMissing),
+    '</div>',
     pastSection(district.past),
-    `<section><h2>${escapeHtml(pagesFormat.schoolsIn(district.name))}</h2>${memberItems(district.members)}</section>`,
+    part(pagesFormat.schoolsIn(district.name), memberItems(district.members)),
     placeLinks(pagesCopy.counties, counties),
     placeLinks(pagesCopy.towns, towns),
   ].join('');
@@ -693,20 +972,20 @@ export function statePage(state: StateEntry, css: string): string {
     .map((district) => districtItem(district, format.schools(district.schools)))
     .join('');
   const body = [
-    `<h1>${escapeHtml(pagesFormat.closingsIn(state.name))}</h1>`,
-    blockSection(pagesCopy.latestStatus, state.status, pagesCopy.statusMissing),
-    OPEN_MAP,
-    blockSection(pagesCopy.chance, state.chance, pagesCopy.chanceMissing),
-    jumps.length < 2 ? '' : `<p class="places">${jumps.join(DOT)}</p>`,
+    `<div><h1>${escapeHtml(pagesFormat.closingsIn(state.name))}</h1>`,
+    placeSections(state.status, state.chance),
+    jumps.length < 2 ? '' : `<p class=j>${jumps.join(DOT)}`,
+    '</div>',
     state.privates.length === 0
       ? ''
-      : `<p>${link(state.privatePath, pagesFormat.privateIn(state.name))}${escapeHtml(`${DOT}${format.schools(state.privates.length)}`)}</p>`,
+      : part(
+          null,
+          `<ul class=x>${listItem(state.privatePath, pagesFormat.privateIn(state.name), [small(format.schools(state.privates.length))])}</ul>`,
+        ),
     placeLinks(pagesCopy.counties, state.counties, 'counties'),
     placeLinks(pagesCopy.towns, state.towns, 'towns'),
-    `<section id="districts"><h2>${escapeHtml(pagesCopy.districts)}</h2><ul>${districts}</ul></section>`,
-    state.others.length === 0
-      ? ''
-      : `<section><h2>${escapeHtml(pagesCopy.otherSchools)}</h2>${memberItems(state.others)}</section>`,
+    part(pagesCopy.districts, `<ul>${districts}</ul>`, 'districts'),
+    state.others.length === 0 ? '' : part(pagesCopy.otherSchools, memberItems(state.others)),
   ].join('');
   const modified = newestOf([state.status, state.chance]);
   return page(
@@ -754,18 +1033,12 @@ export function placePage(
   const inDistricts = place.districts.flatMap(({ here }) => here);
   const listed = place.schools.length <= PLACE_SCHOOLS_LISTED;
   const body = [
-    `<h1>${escapeHtml(pagesFormat.closingsIn(name))}</h1>`,
-    `<p class="kind">${escapeHtml(pagesFormat.placeHolds(place.districts.length, place.schools.length))}</p>`,
-    blockSection(pagesCopy.latestStatus, status, pagesCopy.statusMissing),
-    OPEN_MAP,
-    blockSection(pagesCopy.chance, chance, pagesCopy.chanceMissing),
-    `<section><h2>${escapeHtml(pagesCopy.districts)}</h2><ul>${districts}</ul></section>`,
-    listed
-      ? `<section><h2>${escapeHtml(pagesCopy.schoolsHere)}</h2>${memberItems([...inDistricts].sort(byName))}</section>`
-      : '',
-    place.others.length === 0
-      ? ''
-      : `<section><h2>${escapeHtml(pagesCopy.privateHere)}</h2>${memberItems(place.others)}</section>`,
+    `<div><h1>${escapeHtml(pagesFormat.closingsIn(name))}</h1><p>${escapeHtml(pagesFormat.placeHolds(place.districts.length, place.schools.length))}`,
+    placeSections(status, chance),
+    '</div>',
+    part(pagesCopy.districts, `<ul>${districts}</ul>`),
+    listed ? part(pagesCopy.schoolsHere, memberItems([...inDistricts].sort(byName))) : '',
+    place.others.length === 0 ? '' : part(pagesCopy.privateHere, memberItems(place.others)),
   ].join('');
   const modified = newestOf([status, chance]);
   return page(
@@ -789,11 +1062,10 @@ export function privatePage(state: StateEntry, css: string): string {
     here: pagesCopy.privateSchools,
   };
   const body = [
-    `<h1>${escapeHtml(pagesFormat.privateIn(state.name))}</h1>`,
-    blockSection(pagesCopy.latestStatus, state.privateStatus, pagesCopy.statusMissing),
-    OPEN_MAP,
-    blockSection(pagesCopy.chance, state.privateChance, pagesCopy.chanceMissing),
-    memberItems(state.privates),
+    `<div><h1>${escapeHtml(pagesFormat.privateIn(state.name))}</h1>`,
+    placeSections(state.privateStatus, state.privateChance),
+    '</div>',
+    part(null, memberItems(state.privates)),
   ].join('');
   const modified = newestOf([state.privateStatus, state.privateChance]);
   return page(
@@ -809,48 +1081,20 @@ export function indexPage(states: readonly StateEntry[], schools: number, css: s
     description: pagesFormat.indexDescription(schools),
     crumbs: [],
     here: pagesCopy.schools,
+    one: true,
   };
   // The one closings file every state's line is read from.
-  const status = states.find((state) => state.status !== null)?.status ?? undefined;
+  const status = states.find((state) => state.status !== null)?.status ?? null;
+  const rows = states.map((state) =>
+    listItem(state.path, state.name, [
+      small(format.schools(state.schools)),
+      ...statusOwnLines(state.status),
+    ]),
+  );
   const body = [
-    `<h1>${escapeHtml(pagesCopy.schoolsByState)}</h1>`,
-    status === undefined ? '' : updatedLine(status),
-    OPEN_MAP,
-    `<ul>${states.map((state) => listItem(state.path, state.name, [format.schools(state.schools)], state.status?.posted)).join('')}</ul>`,
+    `<div><h1>${escapeHtml(pagesCopy.schoolsByState)}</h1>`,
+    status === null ? '' : htmlOf(updatedLine(status)),
+    `${OPEN_MAP}<ul class=x>${rows.join('')}</ul></div>`,
   ].join('');
   return page({ ...frame, jsonLd: pageLd('CollectionPage', frame.path, null, null), body }, css);
 }
-
-/** The pages' one style sheet: the site's dark look, readable on a 360 px screen. */
-export const PAGE_CSS = `:root{color-scheme:dark}
-*{box-sizing:border-box}
-body{margin:0 auto;max-width:44rem;padding:16px;background:#000;color:#fff;font:1rem/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-wrap:anywhere}
-a{color:#fff}
-header a{font-weight:600;text-decoration:none}
-nav ol{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 .5em;margin:8px 0 16px;padding:0;list-style:none;font-size:.875rem;color:#bbb}
-nav li{margin:0}
-nav li+li::before{content:"\\203A";margin-right:.5em}
-nav a{color:#bbb}
-h1{font-size:1.75rem;line-height:1.2;margin:0 0 4px}
-h2{font-size:1.125rem;margin:24px 0 8px}
-h3{font-size:1rem;margin:16px 0 4px}
-.kind,.at,.for,.key{color:#bbb}
-.at{font-size:.875rem;margin-top:4px}
-.for,.key,small{font-size:.875rem}
-small{display:block;color:#bbb}
-ul{padding-left:20px}
-li{margin:8px 0}
-li>a,footer a,header a{display:inline-block;padding:4px 0}
-dl{display:grid;grid-template-columns:max-content 1fr;gap:4px 16px;margin:0}
-dt{color:#bbb}
-dd{margin:0}
-.map a{display:inline-block;padding:10px 18px;border:1px solid #fff;border-radius:24px;background:#fff;color:#000;font-weight:600;text-decoration:none}
-.map{margin:20px 0}
-.places{line-height:2.25}
-.places a{display:inline-block}
-.built,.built-note{margin:24px 0 0;font-size:.875rem;color:#bbb}
-.built-note{margin-top:4px}
-footer{margin-top:32px;padding-top:16px;border-top:1px solid #333;font-size:.875rem;color:#bbb}
-header+main{margin-top:16px}
-@media print{:root{color-scheme:light}body,a,.map a{background:#fff;color:#000}.map a{border-color:#000}small,.kind,.at,.for,.key,nav ol,nav a,dt,.built,.built-note,footer{color:#444}}
-`;

@@ -13,13 +13,13 @@
  * standing file, which stay on the live map.
  */
 
-import { pagesCopy, pagesFormat } from '../copy-pages.ts';
+import { pagesCopy } from '../copy-pages.ts';
 import { parseClosings } from '../data/closings.ts';
 import { parsePredictions, sameStamp } from '../data/school-day.ts';
 import type { DirectoryStamp } from '../types/generated/index.ts';
 import { chanceBlock, liveContext, statusBlock } from './lines.ts';
-import type { Block } from './lines.ts';
-import { isoOf } from './render.ts';
+import { answerPart, statusSecond } from './render.ts';
+import type { Answer, Part } from './render.ts';
 
 /** How often a shown page reads the live files again. */
 export const REFRESH_MS = 5 * 60_000;
@@ -36,53 +36,55 @@ export interface LiveFiles {
   readonly predictions: unknown;
 }
 
+/** What a section says and as of when, but for a chance's reason, to tell the same news from other. */
+function saysOf(section: Element): string {
+  const lines = [...section.querySelectorAll('div > :not(.w), section > p')];
+  const at = section.querySelector('time')?.getAttribute('datetime') ?? '';
+  return [...lines.map((line) => line.textContent), at].join('\n');
+}
+
+/** An answer's element (render.ts Part) made in the page, its text from the copy modules. */
+function made(doc: Document, { tag, letter, at, parts }: Part): Element {
+  const element = doc.createElement(tag);
+  if (letter !== undefined) element.className = letter;
+  if (at !== undefined) element.setAttribute('datetime', at);
+  element.append(...parts.map((part) => (typeof part === 'string' ? part : made(doc, part))));
+  return element;
+}
+
 /**
- * Puts `block` in the section headed `heading`, as render.ts blockSection writes it (its lines,
- * then "Updated" and its time; or the words pointing to the live map), made as elements whose
- * text comes from the copy modules. The heading and the sentences under the section stay, but
- * for the one on a forecast when there is none now (a page built with none gains it at the next
- * build); a section that says the same from the same file is left as is.
+ * Puts an answer in its section, in the build's own markup (render.ts answerPart). A new
+ * element takes the old one's place, as the sheet orders the sections by their class: one moved
+ * by its class would count as a jump of the page. A section that says the same from the same file
+ * keeps every word, with the reason the build gave it.
  */
-function replace(main: Element, heading: string, block: Block | null, missing: string): void {
-  for (const section of main.querySelectorAll('section')) {
-    if (section.querySelector('h2')?.textContent !== heading) continue;
-    const built = section.querySelector('time')?.getAttribute('datetime') ?? null;
-    const said = [...section.querySelectorAll('li')].map((item) => item.textContent);
-    // One file can say another thing once the other file changed: a status taken back, say.
-    const holds =
-      said.length === block?.lines.length && block.lines.every((line, i) => line === said[i]);
-    if (block !== null && built === isoOf(block.at) && holds) return;
-    const doc = section.ownerDocument;
-    // "This forecast is for…" goes with a forecast; the school year's count stays either way.
-    if (block?.forecast === undefined) section.querySelector('p.for:not(.season)')?.remove();
-    const after = section.querySelector(':scope > p.for');
-    for (const child of [...section.children]) {
-      if (child.tagName !== 'H2' && !child.classList.contains('for')) child.remove();
-    }
-    const parts: Element[] = [];
-    if (block === null) {
-      const words = doc.createElement('p');
-      words.textContent = missing;
-      parts.push(words);
-    } else {
-      const list = doc.createElement('ul');
-      for (const line of block.lines) {
-        const item = doc.createElement('li');
-        item.textContent = line;
-        list.append(item);
-      }
-      const time = doc.createElement('time');
-      time.setAttribute('datetime', isoOf(block.at));
-      time.textContent = pagesFormat.moment(block.at, block.timeZone);
-      const at = doc.createElement('p');
-      at.className = 'at';
-      at.append(pagesFormat.updatedLead(), ' ', time);
-      parts.push(list, at);
-    }
-    if (after === null) section.append(...parts);
-    else after.before(...parts);
-    return;
+function replace(section: Element, answer: Answer, second = false): void {
+  const next = made(section.ownerDocument, answerPart(answer, second));
+  if (saysOf(next) !== saysOf(section)) section.replaceWith(next);
+  else if (next.className !== section.className) {
+    const same = section.cloneNode(true) as Element;
+    if (second) same.className = next.className;
+    else same.removeAttribute('class');
+    section.replaceWith(same);
   }
+}
+
+/** The box of the answer that leads the card: the chance's where the status comes second. */
+function leadOf(main: Element): HTMLElement | null {
+  return main.querySelector('.s ~ section > div') ?? main.querySelector('section > div');
+}
+
+function heightOf(element: Element | null): number {
+  return element?.getBoundingClientRect().height ?? 0;
+}
+
+/**
+ * Keeps an element at least `height` high where its new words take less; the sheet centers a held
+ * answer's words, so what is left over is no one hole (style.ts).
+ */
+function hold(element: HTMLElement | null, height: number): void {
+  if (element !== null && heightOf(element) < height)
+    element.style.minHeight = `${String(height)}px`;
 }
 
 /**
@@ -99,8 +101,8 @@ export function refresh(
 ): boolean {
   const main = doc.querySelector('main[data-school]');
   if (!(main instanceof HTMLElement)) return false;
-  const school = Number(main.dataset.school);
-  const district = Number(main.dataset.district);
+  // "10,4": the school's position and its district's (-1 for none).
+  const [school = NaN, district = NaN] = (main.dataset.school ?? '').split(',').map(Number);
   if (!Number.isInteger(school) || !Number.isInteger(district)) return false;
   const closings = parseClosings(files.closings);
   const predictions = parsePredictions(files.predictions);
@@ -111,9 +113,47 @@ export function refresh(
   const context = liveContext({ closings, predictions, builtAt: now }, stamp);
   const status = statusBlock(context, school, district);
   const chance = chanceBlock(context, school, district);
-  replace(main, pagesCopy.latestStatus, status, pagesCopy.statusMissing);
-  replace(main, pagesCopy.chance, chance, pagesCopy.chanceMissing);
+  const sections = [...main.querySelectorAll('section')];
+  const [statusSection, chanceSection] = [pagesCopy.latestStatus, pagesCopy.chance].map((title) =>
+    sections.find((section) => section.querySelector('h2')?.textContent === title),
+  );
+  if (statusSection === undefined || chanceSection === undefined) return false;
+  // The sentences the build wrote that hold with newer news too: the school year's count (the
+  // status's one plain line with no time), and what a forecast is for, only beside a forecast (a
+  // page built with none gains it at the next build).
+  const season = [...statusSection.querySelectorAll('div > p:not([class])')].find(
+    (line) => line.querySelector('time') === null,
+  );
+  const sentence = chanceSection.querySelector('section > p');
+  // The button stays under a reader's thumb: the answer over it and the card keep the height they
+  // had where the new words take less. What is below the card moves only where the answer under the
+  // button grows, as when a school closes and gives a chance for the day after.
+  const card = main.querySelector<HTMLElement>('div');
+  const [lead, tall] = [heightOf(leadOf(main)), heightOf(card)];
+  replace(
+    statusSection,
+    {
+      title: pagesCopy.latestStatus,
+      block: status,
+      missing: pagesCopy.statusMissing,
+      season: season?.textContent ?? null,
+    },
+    statusSecond(status, chance),
+  );
+  replace(chanceSection, {
+    title: pagesCopy.chance,
+    block: chance,
+    missing: pagesCopy.chanceMissing,
+    sentence: chance?.forecast === undefined ? null : (sentence?.textContent ?? null),
+  });
+  hold(leadOf(main), lead);
+  hold(card, tall);
   return true;
+}
+
+/** Lets go of the held heights (hold), which were the other layout's. */
+export function release(doc: Document): void {
+  for (const element of doc.querySelectorAll('main [style]')) element.removeAttribute('style');
 }
 
 /** A live file's JSON from the first root that answers; null when none gives it. */
@@ -167,4 +207,8 @@ export function start(
   tick();
   setInterval(tick, REFRESH_MS);
   doc.addEventListener('visibilitychange', tick);
+  // A phone turned on its side can go from the sheet to the card (style.ts).
+  doc.defaultView?.matchMedia('(min-width:45em)').addEventListener('change', () => {
+    release(doc);
+  });
 }

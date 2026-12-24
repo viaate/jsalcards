@@ -185,11 +185,15 @@ function pageAt(files: Map<string, string>, address: string): string {
   return text;
 }
 
-/** A page's section of this heading, as its lines read. */
+/** A page's part of this heading, an answer's section or a list's, as its lines read. */
 function says(html: string, heading: string): string {
-  const found = new RegExp(`<section><h2>${heading}</h2>(.*?)</section>`, 'u').exec(html)?.[1];
+  const found = new RegExp(
+    `<(?:section(?: class=s)?|div)><h2>${heading}</h2>(.*?)</(?:section|div)>`,
+    'u',
+  ).exec(html)?.[1];
   if (found === undefined) throw new Error(`no section ${heading}`);
   return found
+    .replace(/<\/?(?:a|b|i|u|strong|time)(?: [^>]*)?>/gu, '')
     .replace(/<[^>]+>/gu, ' ')
     .replace(/\s+/gu, ' ')
     .trim();
@@ -202,7 +206,7 @@ const addresses = (files: Map<string, string>, root: string): string[] =>
     .sort();
 
 const canonical = (html: string): string | undefined =>
-  /<link rel="canonical" href="([^"]+)">/u.exec(html)?.[1];
+  /<link rel="canonical" href="([^\s">]+)">/u.exec(html)?.[1];
 
 /** Every address the sitemaps list, with its lastmod. */
 function listed(files: Map<string, string>): Map<string, string | null> {
@@ -259,12 +263,12 @@ describe('the county and town pages (src/pages/places.ts)', () => {
     const alpha = pageAt(files, '/schools/ks/alpha-200001000001/');
     const north = pageAt(files, '/districts/ks/northside-2000010/');
     for (const address of ['/counties/ks/oak-county/', '/towns/ks/millbrook/']) {
-      for (const html of [state, alpha, north]) expect(html).toContain(`href="${address}"`);
+      for (const html of [state, alpha, north]) expect(html).toContain(`<a href=${address}>`);
       expect(listed(files).has(`${SITE}${address}`), address).toBe(true);
     }
     // A county with no page is named, not linked.
     const delta = pageAt(files, '/schools/ks/delta-200003000004/');
-    expect(delta).toContain('<dd>Elm County</dd>');
+    expect(delta).toContain('<dd>Elm County<dt>');
     expect(delta).not.toContain('/counties/');
   });
 
@@ -729,13 +733,13 @@ describe('a place’s status and chance together (src/pages/lines.ts)', () => {
       ],
     });
     expect(pageAt(files, '/schools/')).toContain(
-      '<small>Tue, Dec 1, of 7 schools: 1 closed, 1 delayed, 1 remote, 1 dismissed early</small>',
+      '<u>Tue,\u00a0Dec\u00a01, of\u00a07\u00a0schools: <b class=c>1\u00a0closed</b>, <b class=d>1\u00a0delayed</b>, <b class=r>1\u00a0remote</b>, <b class=e>1\u00a0dismissed\u00a0early</b></u>',
     );
     expect(pageAt(files, '/schools/ks/')).toContain(
-      '</a> · 2 schools <small>Tue, Dec 1, of 2 schools: 1 closed, 1 delayed</small></li>',
+      '</a> · <i>2 schools</i> · <u>Tue,\u00a0Dec\u00a01, of\u00a02\u00a0schools: <b class=c>1\u00a0closed</b>, <b class=d>1\u00a0delayed</b></u>',
     );
     expect(pageAt(files, NORTH)).toContain(
-      '</a> · Millbrook <small>Closed Tue, Dec 1</small></li>',
+      '</a> · <i>Millbrook</i> · <b class=c>Closed <i>Tue,\u00a0Dec\u00a01</i></b>',
     );
   });
 
@@ -879,7 +883,7 @@ describe('a place’s status and chance together (src/pages/lines.ts)', () => {
 
 describe('a page of many schools', () => {
   const files = build(TOWN, { posted: [{ id: '200001000001', status: 0, ago: 60 }] });
-  const MAP = '<p class="map"><a href="/">Open the live map</a></p>';
+  const MAP = '<p class=m><a href=/>Open the live map</a>';
 
   it('has the button to the map near its top', () => {
     for (const address of [
@@ -903,7 +907,7 @@ describe('a page of many schools', () => {
       '/towns/ks/millbrook/',
     ]) {
       const html = pageAt(files, address);
-      const at = html.indexOf('<p class="map">');
+      const at = html.indexOf('<p class=m>');
       expect(at, address).toBeGreaterThan(html.indexOf('<h2>Latest status</h2>'));
       expect(at, address).toBeLessThan(html.indexOf('<h2>Snow day chance</h2>'));
     }
@@ -912,15 +916,17 @@ describe('a page of many schools', () => {
   it('leads from the top of a state to its counties, towns and districts', () => {
     const state = pageAt(files, '/schools/ks/');
     for (const id of ['counties', 'towns', 'districts']) {
-      expect(state).toContain(`<a href="#${id}">`);
-      expect(state).toContain(`<section id="${id}">`);
+      expect(state).toContain(`<a href=#${id}>`);
+      expect(state).toContain(`<div id=${id}>`);
     }
   });
 
   it('says when the statuses in the list of states were read', () => {
     const index = pageAt(files, '/schools/');
-    expect(index).toContain('Closed Tue, Dec 1: 1 of 7 schools');
-    expect(index).toMatch(/Updated <time datetime="2026-12-01T12:00:00Z">/u);
+    expect(index).toContain(
+      '<u class=c>Closed Tue,\u00a0Dec\u00a01: 1\u00a0of\u00a07\u00a0schools</u>',
+    );
+    expect(index).toContain('Updated <time datetime=2026-12-01T12:00:00Z>');
   });
 });
 
@@ -999,7 +1005,7 @@ describe('what search engines are told', () => {
     expect(canonical(pageAt(files, district))).toBe(`${SITE}${school}`);
     expect(sitemap.has(`${SITE}${district}`)).toBe(false);
     // The site links that page alone, and it names no district above it.
-    expect(pageAt(files, '/schools/ks/')).toContain(`href="${school}"`);
+    expect(pageAt(files, '/schools/ks/')).toContain(`<a href=${school}>`);
     for (const address of ['/schools/ks/', '/towns/ks/millbrook/', school]) {
       expect(pageAt(files, address), address).not.toContain(district);
     }
@@ -1033,7 +1039,8 @@ describe('what search engines are told', () => {
     const files = build(TOWN);
     const scripts = (html: string): Record<string, unknown>[] =>
       [...html.matchAll(/<script type="application\/ld\+json">(.*?)<\/script>/gu)].flatMap(
-        (match) => (JSON.parse(match[1] ?? '') as Record<'@graph', []>)['@graph'],
+        (match) =>
+          (JSON.parse(match[1] ?? '') as { '@graph': Record<string, unknown>[] })['@graph'],
       );
     const crumbs = (address: string): unknown =>
       scripts(pageAt(files, address)).find((data) => data['@type'] === 'BreadcrumbList')
