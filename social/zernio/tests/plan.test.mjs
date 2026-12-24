@@ -177,7 +177,7 @@ test('what goes to TikTok', async () => {
     allowComment: true,
     allowDuet: true,
     allowStitch: true,
-    commercialContentType: 'brand_organic',
+    commercialContentType: 'none',
     contentPreviewConfirmed: true,
     expressConsentGiven: true,
     videoCoverTimestampMs: 200,

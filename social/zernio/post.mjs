@@ -30,7 +30,8 @@ function tiktok(post) {
     allowComment: true,
     allowDuet: true,
     allowStitch: true,
-    commercialContentType: 'brand_organic',
+    // The owner's choice: no "Promotional content" label. docs/reels.md says what TikTok's rule is.
+    commercialContentType: 'none',
     contentPreviewConfirmed: true,
     expressConsentGiven: true,
     videoCoverTimestampMs: post.coverMs ?? TIKTOK_COVER_MS,

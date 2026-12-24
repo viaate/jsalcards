@@ -291,6 +291,9 @@ measured, not heard, so **a person listens to a new song's part, words too, befo
 out, oldest first, and no song comes twice before every other came once. Give a song that TikTok turned
 down `"refused": true` and it is passed over.
 
+**Upbeat songs only**: fast, with drums on most beats, like What You Saying. The owner turned down Off The
+Ground as too calm; the calm ones are marked `refused` and stay out.
+
 Throw out last month's songs that are on no list any more: a song that left the library fails in the
 morning. Do not give two reels of one morning the same song.
 
@@ -300,10 +303,12 @@ morning. Do not give two reels of one morning the same song.
 
 - **Instagram**: a Reel that shows in the feed too (`shareToFeed`), and `isAiGenerated` only when the
   plan says the voice is synthetic.
-- **TikTok**: public, with comments, duets and stitches on; marked as our own brand
-  (`commercialContentType: brand_organic`, which TikTok asks of a business and shows as "Promotional
-  content"); the two consent flags TikTok wants, which stand for the look in step 5; the song by its
-  clip id, and the video's own sound at 0.
+- **TikTok**: public, with comments, duets and stitches on; without the "Promotional content" label
+  (`commercialContentType: none`). That is the owner's choice (Dec 24, 2026), so do not turn it on
+  again without asking. TikTok's own rule asks a business for the label (`brand_organic`) on a post
+  that promotes it, and TikTok may hold back or take down one it thinks should have had it; once a reel
+  is out the label cannot be added or taken off. Also sent: the two consent flags TikTok wants, which
+  stand for the look in step 5; the song by its clip id, and the video's own sound at 0.
 
 Traps found on the way: a post whose time has passed goes out at once; `isDraft` wins over
 `publishNow`, so a draft goes out only when both are sent; Zernio's `published` for TikTok means that TikTok
