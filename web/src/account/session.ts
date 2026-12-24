@@ -17,6 +17,8 @@ import {
 
 export const TOKEN_KEY = 'snowlight:session';
 export const MAX_SCHOOLS = 5;
+/** Waits before the account is read again after a failed read as the page opens, ms. */
+const START_RETRIES_MS = [1_000, 3_000, 8_000] as const;
 
 export interface SavedSchool {
   readonly id: string;
@@ -48,7 +50,7 @@ export type UsernameCheck =
   | { readonly ok: false; readonly problem: string };
 
 export interface AccountState {
-  /** The API answered its health check: the account controls show. */
+  /** The API answers (its health check, and the stored session's read): the account controls show. */
   readonly available: boolean;
   /** Settled: the stored session, if any, has been checked. */
   readonly ready: boolean;
@@ -73,7 +75,7 @@ export interface AccountStore {
   /** The session token, for admin calls. */
   token(): string | null;
   subscribe(listener: AccountListener): () => void;
-  /** Checks the API and the stored session. */
+  /** Checks the API and the stored session, whose read is asked for again when it fails. */
   start(): Promise<void>;
   signup(
     name: string,
@@ -280,12 +282,26 @@ export function createAccountStore(api: Api, options: AccountOptions = {}): Acco
         set({ available: true, ready: true });
         return;
       }
-      try {
-        const { user } = await api.call<{ user: User }>('GET', '/v1/me', undefined, token);
-        set({ available: true, ready: true, user });
-      } catch (error) {
-        if (error instanceof ApiError && error.status === 401) ended(token);
-        set({ available: true, ready: true });
+      // Until the stored session is settled no controls show: a failed read is not a sign-out.
+      for (let failures = 0; ; failures += 1) {
+        const sent = token;
+        try {
+          const { user } = await api.call<{ user: User }>('GET', '/v1/me', undefined, sent);
+          set({ available: true, ready: true, user });
+          return;
+        } catch (error) {
+          if (error instanceof ApiError && error.status === 401) {
+            ended(sent);
+            set({ available: true, ready: true });
+            return;
+          }
+        }
+        const wait = START_RETRIES_MS[failures];
+        if (wait === undefined) {
+          set({ available: false, ready: true });
+          return;
+        }
+        await new Promise((resolve) => setTimeout(resolve, wait));
       }
     },
     async signup(name, email, username, password, over13) {

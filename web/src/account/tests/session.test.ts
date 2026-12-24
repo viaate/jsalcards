@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiError, type Api } from '../api';
 import { loginSalt } from '../key';
@@ -232,6 +232,47 @@ describe('the account store', () => {
     await store.login('sam@example.com', 'pw');
     await expect(store.setSchools([])).rejects.toBeInstanceOf(ApiError);
     expect(store.state.user).toBeNull();
+  });
+});
+
+describe('when the read of the account fails as the page opens', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    localStorage.setItem(TOKEN_KEY, TOKEN);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** An API that is up, and whose first `failures` reads of the account fail. */
+  const failing = (failures: number) => {
+    let reads = 0;
+    return fakeApi((c) => {
+      if (c.path === '/v1/me' && ++reads <= failures) throw new ApiError('server', 503);
+      return c.path === '/v1/me' ? { user: user() } : { ok: true };
+    });
+  };
+
+  it('asks again and shows the person signed in, never signed out meanwhile', async () => {
+    const store = createAccountStore(failing(1), opts());
+    const shown: boolean[] = [];
+    store.subscribe((state) => shown.push(state.available && state.user === null));
+    const started = store.start();
+    await vi.advanceTimersByTimeAsync(1_000);
+    await started;
+    expect(store.state).toMatchObject({ available: true, ready: true, user: { id: 'u1' } });
+    expect(shown).not.toContain(true);
+  });
+
+  it('hides the account controls when it keeps failing, and keeps the session', async () => {
+    const api = failing(99);
+    const store = createAccountStore(api, opts());
+    const started = store.start();
+    await vi.advanceTimersByTimeAsync(60_000);
+    await started;
+    expect(store.state).toEqual({ available: false, ready: true, user: null });
+    expect(localStorage.getItem(TOKEN_KEY)).toBe(TOKEN);
+    expect(api.calls.filter((c) => c.path === '/v1/me')).toHaveLength(4);
   });
 });
 
