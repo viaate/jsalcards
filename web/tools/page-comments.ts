@@ -19,8 +19,8 @@ const LINE_COMMENT = /^[ \t]*\/\/[^\n]*\n/gmu;
 const INDENT = /^[ \t]+/gmu;
 
 /**
- * A script's code without its whole-line comments and its lines' indent. Only where no line of it can be inside a
- * string or a template: none has a backquote and none ends in a backslash.
+ * A script's code without its whole-line comments and its lines' indent. Only where no line
+ * of it can be inside a string or a template: none has a backquote and none ends in a backslash.
  */
 export function leanScript(code: string): string {
   if (code.includes('`') || code.includes('\\\n')) return code;

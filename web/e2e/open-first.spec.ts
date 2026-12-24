@@ -405,7 +405,8 @@ test('a connection lost as the near map is drawn keeps neither the mode switch n
   // Each file's first request is lost; the next answers.
   const lost = new Set<string>();
   await context.route(/assets\/(?:host|school-taps)-[^/]*\.(?:js|css)/, async (route) => {
-    const url = route.request().url();
+    // A sheet is asked for again under an address of its own (late-code.ts).
+    const url = new URL(route.request().url()).pathname;
     if (lost.has(url)) await route.fallback();
     else {
       lost.add(url);
@@ -415,6 +416,10 @@ test('a connection lost as the near map is drawn keeps neither the mode switch n
   await expect(page.locator('aside.detail .number')).toHaveText('40%', WAIT);
   release();
   await expect(page.locator('.mode-switch').first()).toBeVisible(WAIT);
+  // With its own styles: a sheet lost once is asked for again before the switch goes on.
+  const shown = page.locator('.mode-switch').first();
+  expect(await shown.evaluate((node) => getComputedStyle(node).display)).toBe('flex');
+  expect([...lost].some((url) => /\/host-[^/]*\.css/.test(url))).toBe(true);
   expect([...lost].some((url) => url.includes('/host-'))).toBe(true);
   expect([...lost].some((url) => url.includes('/school-taps-'))).toBe(true);
   await context.close();

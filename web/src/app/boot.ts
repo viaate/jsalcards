@@ -353,12 +353,11 @@ export function boot(options: BootOptions): Services {
   });
   /**
    * A module a link's page asks for once the near map is drawn, seconds later than any other visit
-   * does: a connection lost just then never keeps it out, its files fetched again until they come.
+   * does: a connection lost just then never keeps it out, its files fetched, again until they come,
+   * before the first import (late-code.ts: a sheet or a module lost to an import may stay lost).
    */
   const lateForLink = <T>(files: readonly string[], load: () => Promise<T>): Promise<T> =>
-    opening === undefined
-      ? load()
-      : load().catch(() => lateCode(files, load, { signal, lost: () => undefined })());
+    opening === undefined ? load() : lateCode(files, load, { signal, lost: () => undefined })();
   const schoolModule = lateCode(
     SCHOOL_FILES,
     () => import('./school'),
