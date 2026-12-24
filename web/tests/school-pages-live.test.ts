@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { buildPages, PAGE_CSS } from '../src/pages/build';
 import type { RawInputs } from '../src/pages/build';
-import { REFRESH_MS, readLive, refresh, release, start } from '../src/pages/live';
+import { REFRESH_MS, readLive, refresh, start } from '../src/pages/live';
 import { THEME_SCRIPT } from '../src/pages/render';
 import { stampOf } from '../tools/data-files';
 import { liveRoots } from '../tools/school-pages';
@@ -243,31 +243,42 @@ describe('the refresh (src/pages/live.ts)', () => {
     expect(status()?.textContent).toBe(words);
   });
 
-  it('holds the height over the button and the card’s, and lets go of them', () => {
+  it('changes only the time where the news is the same, and keeps the very same elements', () => {
+    const doc = withReason();
+    const elements = [...doc.querySelectorAll('main *')];
+    const words = doc.querySelector('main')?.textContent ?? '';
+    // The files written again 10 minutes later, with nothing else new in them.
+    const again = {
+      closings: closings('2026-12-01T12:00:00Z', {
+        '2026-12-01': [{ school: SHAWNEE_MISSION_EAST, status: 0, reason: 0, ago: 50 }],
+      }),
+      predictions: { ...(inputs().predictions as object), generated_at: '2026-12-01T11:40:00Z' },
+    };
+    expect(refresh(doc, again, new Date('2026-12-01T12:10:00Z'), STAMP)).toBe(true);
+    const after = [...doc.querySelectorAll('main *')];
+    expect(after).toHaveLength(elements.length);
+    expect(after.every((element, at) => element === elements[at])).toBe(true);
+    expect(doc.querySelector('p.w')).not.toBeNull();
+    const times = [...doc.querySelectorAll('section time')];
+    expect(times.map((time) => time.getAttribute('datetime'))).toEqual([
+      '2026-12-01T12:00:00Z',
+      '2026-12-01T11:40:00Z',
+    ]);
+    expect(doc.querySelector('main')?.textContent).toBe(
+      words.replace('5:50 AM', '6:00 AM').replace('5:30 AM', '5:40 AM'),
+    );
+  });
+
+  it('keeps no height free for words that may come, before or after newer news', () => {
+    // A hole in a page looks unfinished: the sheet sets no height on an answer, nor does the script.
+    const answers = [...PAGE_CSS.matchAll(/([^{}]+)\{([^{}]*)\}/gu)].filter(
+      ([, where, what]) =>
+        /min-height/u.test(what ?? '') && !/^\s*(?:body|header|\.m a)$/u.test(where ?? ''),
+    );
+    expect(answers.map(([rule]) => rule)).toEqual([]);
     const doc = eastPage();
-    const old = new Set(doc.querySelectorAll('section > div'));
-    const card = doc.querySelector('main > div');
-    let words = 300;
-    const box = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
-      this: Element,
-    ) {
-      const height = this === card ? words : old.has(this) ? 200 : 100;
-      return { height } as DOMRect;
-    });
-    const seen = vi.spyOn(Element.prototype, 'replaceWith').mockImplementation(function (
-      this: Element,
-      next: string | Node,
-    ) {
-      words = 250;
-      this.parentNode?.replaceChild(next as Node, this);
-    });
+    expect(doc.querySelector('main [style]')).toBeNull();
     expect(refresh(doc, NEWER, AT, STAMP)).toBe(true);
-    box.mockRestore();
-    seen.mockRestore();
-    const lead = doc.querySelector<HTMLElement>('section > div');
-    expect(lead?.style.minHeight).toBe('200px');
-    expect((card as HTMLElement).style.minHeight).toBe('300px');
-    release(doc);
     expect(doc.querySelector('main [style]')).toBeNull();
   });
 

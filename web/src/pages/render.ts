@@ -495,8 +495,14 @@ function chanceLine(line: string): Part | null {
       el('b', [head]),
       ...after(' ', 'i', where < 0 ? '' : words.slice(where + 1)),
       `: ${from}`,
-      el('strong', [low, ...(to === '' ? [] : [el('u', [to]), high]), el('i', [sign])]),
-      ...after(separator, 'i', rest),
+      // A place's ", by district" goes on beside the number; a school's delay has a line of its own.
+      el('strong', [
+        low,
+        ...(to === '' ? [] : [el('u', [to]), high]),
+        el('i', [sign]),
+        ...(separator === ', ' ? [el('u', [separator], 'z'), el('u', [rest], 'y')] : []),
+      ]),
+      ...(separator === ', ' ? [] : after(separator, 'i', rest)),
     ],
     'n',
   );
@@ -557,13 +563,12 @@ export function answerSection(answer: Answer, second = false): string {
 
 /**
  * Whether the chance leads and the status comes second. A status posted for the day being asked
- * about leads; with none for it, the chance does, but where the chance is no number (a place's has
- * no `forecast`, so its line is read) and there is a status on another day.
+ * about leads; with none for it, a chance that is a number does (a place's has no `forecast`, so
+ * its line is read). With no number, the status leads whatever it says, but where there is none.
  */
 export function statusSecond(status: Block | null, chance: Block | null): boolean {
-  const rows = status?.rows ?? [];
-  if (rows.some(({ day }) => day === status?.shown)) return false;
-  return rows.length === 0 || chance?.lines.some((line) => chanceLine(line) !== null) === true;
+  if (status?.rows?.some(({ day }) => day === status.shown) === true) return false;
+  return status === null || chance?.lines.some((line) => chanceLine(line) !== null) === true;
 }
 
 /**
@@ -1018,6 +1023,18 @@ export function statePage(state: StateEntry, css: string): string {
   );
 }
 
+/**
+ * A county's or a town's list with its news first, so a reader sees at once which are closed: the
+ * closed, then the others with a status, then the rest, each in the order they came in.
+ */
+function newsFirst<T>(list: readonly T[], statusOf: (item: T) => Block | null): T[] {
+  const rank = (item: T): number => {
+    const rows = statusOf(item)?.rows ?? [];
+    return rows.length === 0 ? 2 : rows.some(({ status }) => status === 'closed') ? 0 : 1;
+  };
+  return [...list].sort((a, b) => rank(a) - rank(b));
+}
+
 /** What a county's or a town's page says together: its schools' statuses, its districts' chances. */
 export interface PlaceBlocks {
   readonly status: Block | null;
@@ -1050,7 +1067,7 @@ export function placePage(
     ],
     here: place.name,
   };
-  const districts = place.districts
+  const districts = newsFirst(place.districts, ({ district }) => district.status)
     .map(({ district, here }) => districtItem(district, pagesFormat.schoolsHere(here.length)))
     .join('');
   // Every school of a small place; in a large one its districts' pages list them.
@@ -1061,8 +1078,15 @@ export function placePage(
     placeSections(status, chance),
     '</div>',
     part(pagesCopy.districts, `<ul>${districts}</ul>`),
-    listed ? part(pagesCopy.schoolsHere, memberItems([...inDistricts].sort(byName))) : '',
-    place.others.length === 0 ? '' : part(pagesCopy.privateHere, memberItems(place.others)),
+    listed
+      ? part(
+          pagesCopy.schoolsHere,
+          memberItems(newsFirst([...inDistricts].sort(byName), ({ status }) => status)),
+        )
+      : '',
+    place.others.length === 0
+      ? ''
+      : part(pagesCopy.privateHere, memberItems(newsFirst(place.others, ({ status }) => status))),
   ].join('');
   const modified = newestOf([status, chance]);
   return page(

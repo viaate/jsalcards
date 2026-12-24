@@ -11,9 +11,10 @@
  *                     button; each other one a part of the rest. main.o has the one card alone
  *   section           an answer: its box (div), then the sentence on a forecast, last on the card
  *   section.s         a status that comes second, after the chance and the button
- *   p.t .m            the kind's chip; the button to the live map, or another link as a pill
+ *   p.t .m .j         the kind's chip; the white button to the live map; a state's jumps to its lists
  *   p.c .d .r .e      a status (closed, delayed, remote, early dismissal), a capital on a later day
  *   p.n .w .q         the chance: its number and words; its reason; a quiet line
+ *   u.y .z            in a range: "by district", and the comma before it, which has no look
  *   p.k .l            a past winter's key; links to places
  *   li, ul.x          a row, or one with its count at the right: a its name, i small words under it,
  *                     b what is at its right, u a line of its own
@@ -21,13 +22,17 @@
  * Bare text in a status, a chance or a row is what stands between its parts (": ", " · "), at no
  * size: the words are whole for a reader, a search and a copy, and the look has no punctuation.
  *
+ * No height is kept free for a line that may come later: a page shows no hole (live.ts changes the
+ * words in place). The answer that leads, the button and the other answer are ordered by the
+ * status's class alone: .s when the chance leads.
+ *
  * Type is in rem, so the browser's own text size works, and never in the font shorthand, which
  * would lose the numerals of one width. --title and --line are the title's size and line; --edge,
  * --chip, --lift, --drop and --glow are what Daylight and Snowball change; --card is the card's
  * width; --k is a status's color, and --fill, --ring, --size, --round and --turn its shape.
  */
 
-import { THEMES_CSS } from './theme.ts';
+import { STATUS_COLORS_ON_WHITE, THEMES_CSS } from './theme.ts';
 
 /** A line that tells a status: of the day asked about, and of a later one. */
 const NOW = 'p:is(.c,.d,.r,.e)';
@@ -35,8 +40,10 @@ const LATER = 'p:is(.C,.D,.R,.E)';
 /** A row of a list, and the counts of a place's statuses. */
 const ROW = 'main>div>ul>li';
 const COUNT = 'section li';
+/** The first of a place's counts, told as a headline: most of its schools have it. */
+const FIRST = 'section li[class]:first-child';
 /** Where a status has its shape: after a headline, before a count or a line, at a row's right. */
-const SHAPE = `${NOW} b::after,${LATER} b::after,${COUNT}[class]::before,li>u[class]::before,li>b[class]::after`;
+const SHAPE = `${NOW} b::after,${LATER} b::after,${FIRST} b::after,${COUNT}[class]:not(:first-child)::before,li>u[class]::before,u>b[class]::before,li>b[class]::after`;
 /** Out of sight, for a screen reader: the words the app shows none for. */
 const UNSEEN =
   'position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap';
@@ -47,6 +54,8 @@ const BODY = 'font-size:.9375rem;line-height:1.467';
 const TITLE =
   'font-size:var(--title);line-height:var(--line);font-weight:600;letter-spacing:-.01em';
 const RULE = 'margin-top:24px;padding-top:24px;border-top:1px solid var(--border-1)';
+/** Dark words on white paper, whatever theme is kept: Daylight's colors, and grays for its lines. */
+const PAPER = `--bg:#fff;--surface-1:#fff;--surface-2:#fff;--border-1:#ccc;--border-2:#999;--text-1:#000;--text-2:#444;--text-3:#666;${STATUS_COLORS_ON_WHITE}`;
 /** A chevron after a link, said to nobody. */
 const MORE = 'content:"\\203A";content:"\\203A"/""';
 
@@ -84,7 +93,10 @@ main>div:first-child{display:flex;flex-direction:column}
 h1+p{margin-top:4px;color:var(--text-2)}
 h1+p a,dd a{display:inline-block;position:relative}
 h1+p a::before,dd a::before{content:"";position:absolute;inset:-11px -8px}
-.m a{display:flex;align-items:center;justify-content:center;min-height:44px;padding:8px;text-align:center;text-wrap:balance;background:var(--surface-2);border:var(--edge) solid var(--border-2);border-radius:22px;box-shadow:var(--drop)}
+.m a{display:flex;align-items:center;justify-content:center;min-height:48px;padding:12px;font-size:.875rem;line-height:1.43;font-weight:600;text-align:center;text-wrap:balance;overflow-wrap:anywhere;background:var(--text-1);color:var(--bg);border-radius:24px}
+.m a:focus-visible{outline:2px solid var(--text-1)}
+.j{order:5;margin-top:24px;display:flex;flex-wrap:wrap;gap:8px;${NONE}}
+.j a{padding:11px 16px;${SMALL};font-weight:600;background:var(--surface-2);border:var(--chip) solid var(--border-2);border-radius:99px}
 
 section{display:contents}
 section>div{order:1;display:flex;flex-direction:column;${RULE};${NONE}}
@@ -95,17 +107,15 @@ section>p{order:4}
 section p{margin-top:8px;${SMALL};color:var(--text-2)}
 section .q{margin:0;${BODY};text-wrap:balance}
 section p+.q{margin-top:16px}
-@media(max-width:44.99em){[data-school]:where(:has(section p:not([class])+:not([class]))) section>div{min-height:7.5625rem}}
-[data-school] :is(h1+p+section:not(.s),.s+.m+section)>div:has(b){min-height:10.75rem}
-section>div[style]:not(:has(.n)){justify-content:center}
+section:not(.s):first-of-type .q:first-child,.s~section .q:first-child{font-size:1.25rem;line-height:1.3;font-weight:600;color:var(--text-1)}
 
 .c,.C{--k:var(--status-closed);--fill:var(--k)}
 .d,.D{--k:var(--status-delayed);--fill:none;--ring:inset 0 0 0 1.5px var(--k)}
 .r,.R{--k:var(--status-remote);--fill:var(--k);--size:.4375rem;--round:1px;--turn:45deg}
 .e,.E{--k:var(--status-early-dismissal);--fill:linear-gradient(90deg,var(--k) 50%,#0000 50%);--ring:inset 0 0 0 1.5px var(--k)}
 ${SHAPE}{content:"";forced-color-adjust:none;position:absolute;width:var(--size,.5rem);height:var(--size,.5rem);border-radius:var(--round,50%);background:var(--fill);box-shadow:var(--ring,0 0),0 0 var(--glow) color-mix(in srgb,var(--k) 50%,#0000);transform:rotate(var(--turn,0deg))}
-${NOW} b,${LATER} b{padding-right:1.25rem}
-${NOW} b::after,${LATER} b::after{display:inline-block;position:static;margin:0 -1rem 0 .5rem;vertical-align:.12em}
+${NOW} b,${LATER} b,${FIRST} b{padding-right:1.25rem}
+${NOW} b::after,${LATER} b::after,${FIRST} b::after{display:inline-block;position:static;margin:0 -1rem 0 .5rem;vertical-align:.12em}
 ${LATER} b::after{width:.6875rem;height:.6875rem;margin:0 -1.125rem 0 .4375rem;vertical-align:.06em;border:1px dashed var(--text-2);border-radius:50%;box-shadow:none;transform:none;background:var(--mark) 50%/.25rem .25rem no-repeat}
 .C{--mark:radial-gradient(var(--k) .11rem,#0000 .14rem)}
 .D{--mark:radial-gradient(#0000 .05rem,var(--k) .075rem .11rem,#0000 .14rem)}
@@ -119,19 +129,29 @@ section p>u{${BODY}}
 section p>i{${BODY};color:var(--text-2)}
 
 section .n{display:contents;${NONE}}
-.n strong{order:1;color:var(--text-1);margin:0 0 8px -3px;font-size:min(3.75rem,19vw);line-height:1;font-weight:600;letter-spacing:-.04em}
+.n strong{--num:min(3.75rem,19vw);order:1;color:var(--text-1);margin:0 0 8px -3px;font-size:var(--num);line-height:1;font-weight:600;letter-spacing:-.04em}
 .n strong i{position:relative;top:6px;vertical-align:top;margin-left:2px;font-size:var(--title);line-height:var(--line);letter-spacing:0;color:var(--text-2)}
 .n u{font-size:0}
-.n u::before{content:"\\2013";content:"\\2013"/"";margin:0 .05em;font-size:min(3.75rem,19vw)}
+.n u::before{content:"\\2013";content:"\\2013"/"";margin:0 .05em;font-size:var(--num)}
+.n .y{margin-left:8px;${BODY};font-weight:400;letter-spacing:0;color:var(--text-2);white-space:nowrap}
+.n :is(.y,.z)::before{content:none}
 .n b{order:2;color:var(--text-1);font-size:clamp(1.25rem,5.4vw,1.5rem)}
 .n>i{order:3;margin-top:4px}
 .n~.w{order:4;${BODY};color:var(--text-1)}
 .n strong~i{order:5}
 .n~p{order:6}
+section:not(.s)~section .n strong{--num:2.25rem;margin:0 0 4px -1px}
+section:not(.s)~section .n strong i{top:3px;font-size:1rem;line-height:1.3}
+section:not(.s)~section .n b{font-size:1.0625rem;line-height:1.4}
 
 ${COUNT}{position:relative;text-wrap:balance;display:grid;grid-template-columns:minmax(min-content,1fr) auto;column-gap:16px;${NONE}}
-${COUNT}+li{margin-top:16px}
-${COUNT}[class]{padding-left:1rem}
+${COUNT}+li{margin-top:12px}
+${FIRST}{display:block}
+section li:first-child+li{margin-top:16px}
+${FIRST} :is(b,u,i){display:block}
+${FIRST} b{${TITLE}}
+${FIRST} u{${BODY};color:var(--text-1)}
+${COUNT}[class]:not(:first-child){padding-left:1rem}
 ${COUNT}::before{top:.4375rem;left:0}
 ${COUNT}:not([class]){display:block;${BODY};color:var(--text-2)}
 ${COUNT} b{grid-area:1/1;${BODY}}
@@ -166,7 +186,9 @@ li>b>i{font-weight:400}
 li>b:not([class])>i{text-wrap:balance}
 li>a~u{position:relative;grid-column:1/-1;margin-top:2px;${SMALL};color:var(--text-2)}
 li>u[class]{padding-left:1rem}
-li>u::before{top:.3125rem;left:0}
+li>u[class]::before{top:.3125rem;left:0}
+u>b[class]{position:relative;display:inline-block;padding-left:.875rem}
+u>b[class]::before{top:.3125rem;left:0}
 li:has(>a~b):not(:has(>b>i)){grid-template-columns:4rem minmax(0,1fr)}
 li:has(>a~b):not(:has(>b>i))>:is(a,i){grid-column:2}
 li>a~b:not([class],:has(i)){grid-column:1;text-align:left;font-weight:400;color:var(--text-2)}
@@ -187,8 +209,8 @@ footer a{display:inline-block;padding:13px 0}
 @media(hover:hover){a:hover{color:var(--text-1)}
 ${ROW}:hover,.l a:hover{background:var(--surface-2)}
 :is(h1+p,dd,footer) a:hover{text-decoration:underline 1px var(--text-2);text-underline-offset:3px}
-.m a:hover{background:var(--border-1);border-color:var(--text-3)}
-[data-theme=snowball] .m a:hover{border-color:var(--border-2)}}
+.j a:hover{border-color:var(--text-3)}
+.m a:hover{color:var(--bg);background:color-mix(in srgb,var(--text-1) 88%,var(--bg))}}
 
 @media(max-width:22em){${ROW},${COUNT}{grid-template-columns:minmax(0,1fr)}
 ${COUNT} i{grid-area:auto}
@@ -236,5 +258,11 @@ dl{grid-template-columns:repeat(2,minmax(4rem,max-content) minmax(0,1fr))}
 [data-theme=snowball] main{border-radius:28px 28px 0 0}
 @media(min-width:45em){[data-theme=snowball] main>div{border-radius:22px}}
 @media(prefers-reduced-motion:no-preference){a,li{transition:.12s linear;transition-property:color,background-color,border-color}}
-@media(forced-colors:active){b,li,u{--text-2:CanvasText;--text-3:CanvasText}.c,.C,.d,.D,.r,.R,.e,.E{--k:CanvasText}}
+@media(forced-colors:active){.m a{border:1px solid}b,li,u{--text-2:CanvasText;--text-3:CanvasText}.c,.C,.d,.D,.r,.R,.e,.E{--k:CanvasText}}
+@media print{:root,:root[data-theme]{color-scheme:light;${PAPER};--lift:0 0;--drop:0 0;--glow:0px;background:none}
+.m a{background:none;color:var(--text-1);border:1px solid}
+${SHAPE},.k b::before{print-color-adjust:exact}
+main::before,.j{display:none}
+main>div:first-child{float:none;width:auto;max-height:none;margin:0 0 16px;position:static;overflow:visible}
+main>div+div{margin-left:0}}
 `;

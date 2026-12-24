@@ -7,10 +7,10 @@
  * root, else its second root when the first cannot be reached), at the visitor's time: when the
  * page is shown and then every 5 minutes while it is. Until both files are read, and while either
  * is for another directory than the page's, the page stays as it was built: each line on it is
- * dated. A section whose file is the one the page was built from, and still fresh, stays as built
- * too; one from a newer file says its lines and time, and the sentence under a forecast (what it
- * is for), but not the chance's plain reason: that needs the panel's whole why and the
- * standing file, which stay on the live map.
+ * dated. A section with the same news keeps every word, its reason too, and only its time is new;
+ * one with other news says its lines and time, and the sentence under a forecast (what it is for),
+ * but not the chance's plain reason: that needs the panel's whole why and the standing file, which
+ * stay on the live map. No height is kept free for words that may come (style.ts).
  */
 
 import { pagesCopy } from '../copy-pages.ts';
@@ -36,11 +36,12 @@ export interface LiveFiles {
   readonly predictions: unknown;
 }
 
-/** What a section says and as of when, but for a chance's reason, to tell the same news from other. */
+/** What a section says, but for a chance's reason and when it was updated, to tell the same news from other. */
 function saysOf(section: Element): string {
-  const lines = [...section.querySelectorAll('div > :not(.w), section > p')];
-  const at = section.querySelector('time')?.getAttribute('datetime') ?? '';
-  return [...lines.map((line) => line.textContent), at].join('\n');
+  return [...section.querySelectorAll('div > :not(.w), section > p')]
+    .filter((line) => line.querySelector('time') === null)
+    .map((line) => line.textContent)
+    .join('\n');
 }
 
 /** An answer's element (render.ts Part) made in the page, its text from the copy modules. */
@@ -53,38 +54,29 @@ function made(doc: Document, { tag, letter, at, parts }: Part): Element {
 }
 
 /**
- * Puts an answer in its section, in the build's own markup (render.ts answerPart). A new
- * element takes the old one's place, as the sheet orders the sections by their class: one moved
- * by its class would count as a jump of the page. A section that says the same from the same file
- * keeps every word, with the reason the build gave it.
+ * Puts an answer in its section, in the build's own markup (render.ts answerPart). A section that
+ * says the same as before keeps every element and the reason the build gave it, and only its time
+ * is written anew, so nothing on the page moves. One with other news is replaced whole: a new
+ * element takes the old one's place, as the sheet orders the sections by their class, and one
+ * moved by its class would count as a jump of the page.
  */
 function replace(section: Element, answer: Answer, second = false): void {
   const next = made(section.ownerDocument, answerPart(answer, second));
-  if (saysOf(next) !== saysOf(section)) section.replaceWith(next);
-  else if (next.className !== section.className) {
+  const [time, newer] = [section.querySelector('time'), next.querySelector('time')];
+  if (saysOf(next) !== saysOf(section) || (time === null) !== (newer === null)) {
+    section.replaceWith(next);
+    return;
+  }
+  if (time !== null && newer !== null && time.dateTime !== newer.dateTime) {
+    time.dateTime = newer.dateTime;
+    time.textContent = newer.textContent;
+  }
+  if (next.className !== section.className) {
     const same = section.cloneNode(true) as Element;
     if (second) same.className = next.className;
     else same.removeAttribute('class');
     section.replaceWith(same);
   }
-}
-
-/** The box of the answer that leads the card: the chance's where the status comes second. */
-function leadOf(main: Element): HTMLElement | null {
-  return main.querySelector('.s ~ section > div') ?? main.querySelector('section > div');
-}
-
-function heightOf(element: Element | null): number {
-  return element?.getBoundingClientRect().height ?? 0;
-}
-
-/**
- * Keeps an element at least `height` high where its new words take less; the sheet centers a held
- * answer's words, so what is left over is no one hole (style.ts).
- */
-function hold(element: HTMLElement | null, height: number): void {
-  if (element !== null && heightOf(element) < height)
-    element.style.minHeight = `${String(height)}px`;
 }
 
 /**
@@ -125,11 +117,6 @@ export function refresh(
     (line) => line.querySelector('time') === null,
   );
   const sentence = chanceSection.querySelector('section > p');
-  // The button stays under a reader's thumb: the answer over it and the card keep the height they
-  // had where the new words take less. What is below the card moves only where the answer under the
-  // button grows, as when a school closes and gives a chance for the day after.
-  const card = main.querySelector<HTMLElement>('div');
-  const [lead, tall] = [heightOf(leadOf(main)), heightOf(card)];
   replace(
     statusSection,
     {
@@ -146,14 +133,7 @@ export function refresh(
     missing: pagesCopy.chanceMissing,
     sentence: chance?.forecast === undefined ? null : (sentence?.textContent ?? null),
   });
-  hold(leadOf(main), lead);
-  hold(card, tall);
   return true;
-}
-
-/** Lets go of the held heights (hold), which were the other layout's. */
-export function release(doc: Document): void {
-  for (const element of doc.querySelectorAll('main [style]')) element.removeAttribute('style');
 }
 
 /** A live file's JSON from the first root that answers; null when none gives it. */
@@ -207,8 +187,4 @@ export function start(
   tick();
   setInterval(tick, REFRESH_MS);
   doc.addEventListener('visibilitychange', tick);
-  // A phone turned on its side can go from the sheet to the card (style.ts).
-  doc.defaultView?.matchMedia('(min-width:45em)').addEventListener('change', () => {
-    release(doc);
-  });
 }

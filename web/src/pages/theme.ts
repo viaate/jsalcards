@@ -40,6 +40,12 @@ function tokens(theme: ReturnType<typeof themeOf>): string {
     .join(';');
 }
 
+/** The statuses' colors in Daylight, for a page on white paper. */
+export const STATUS_COLORS_ON_WHITE = tokens(themeOf('daylight'))
+  .split(';')
+  .filter((token) => token.startsWith('--status-'))
+  .join(';');
+
 /** Arial or its like at Geist's own width and height, for the words until Geist comes. */
 const FALLBACK = [
   ['400', 'Arial', '101.5%'],

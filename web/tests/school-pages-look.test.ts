@@ -74,6 +74,23 @@ describe('the pages wear the app’s themes', () => {
   });
 });
 
+describe('the pages’ sheet (src/pages/style.ts)', () => {
+  it('prints dark on white, whatever theme is kept, and the button keeps its words', () => {
+    const print = PAGE_CSS.slice(PAGE_CSS.indexOf('@media print'));
+    expect(print).toContain(':root,:root[data-theme]{color-scheme:light;--bg:#fff;');
+    expect(print).toContain('--text-1:#000;--text-2:#444');
+    expect(print).toContain('.m a{background:none;color:var(--text-1);border:1px solid}');
+    // Last in the sheet, so no theme and no width puts it back.
+    expect(print.match(/@media/gu)).toHaveLength(1);
+  });
+
+  it('keeps the button’s words in its own color under a pointer', () => {
+    const hover = PAGE_CSS.indexOf('a:hover{color:var(--text-1)}');
+    expect(hover).toBeGreaterThan(-1);
+    expect(PAGE_CSS.indexOf('.m a:hover{color:var(--bg)')).toBeGreaterThan(hover);
+  });
+});
+
 describe('an answer’s markup (src/pages/render.ts answerSection)', () => {
   const at = new Date('2026-12-01T11:54:00Z');
   const SHOWN = '2026-12-01';
