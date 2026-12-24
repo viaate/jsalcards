@@ -496,8 +496,8 @@ Nov 26 to Dec 29 2026) and "CLSD TO NON SKED TRANSIENT GA ACFT" are left out, as
 names a narrower kind (non-scheduled however written, "UN-SKED" too, transient, general aviation,
 charter, private, business, air taxi, Part 91, cargo, international, military, rotorcraft or rotary
 wing, drones, piston, turboprop or single-engine aircraft, VFR alone, training, pattern work, air
-tours and the like), with "ALL" or not ("CLSD TO ALL HEL", "CLSD TO ALL PART 91 OPS", "CLSD TO NON
-SKED ACR OPS"), a kind of aircraft between "ALL" and the word for them ("TO ALL BUSINESS JET ACFT",
+tours, flights diverted from elsewhere ("TO ACR DIV") and the like), with "ALL" or not ("CLSD TO ALL
+HEL", "CLSD TO ALL PART 91 OPS", "CLSD TO NON SKED ACR OPS"), a kind of aircraft between "ALL" and the word for them ("TO ALL BUSINESS JET ACFT",
 as "TO BUSINESS JET ACFT" is), or aircraft of a size, weight, type or condition ("TO ACFT WINGSPAN
 MORE THAN 118FT", "TO ACFT 12500LBS AND ABV", "TO ALL HEAVY ACFT", "TO ALL A380 ACFT", "TO ALL F-35
 OPS", "TO ACR ACFT WITH WINGSPAN GREATER THAN 171FT", "TO ACFT WITH ..."; never a runway's or a

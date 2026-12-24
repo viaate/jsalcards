@@ -279,9 +279,10 @@ _NON_SCHEDULED = re.compile(r"\b(?:NON|UN)[\s-]*(?:SKED|SCHEDULED)\b", re.I)
 # OPS), transient, general aviation, charter, private, corporate, business and air taxi, Part 91,
 # cargo, international, military (never "NON MIL", which is every civil flight), rotorcraft and
 # other craft, piston, turboprop and single-engine aircraft, those with no radio, VFR alone (never
-# "IFR AND VFR" or "IFR/VFR"), parachute jumping, training and pattern work, parking, and flights
-# for hire (charter and air taxi work, as such a notice means it; read either way, it is left
-# open, as a wrong "Airport closed" costs more than a missed one).
+# "IFR AND VFR" or "IFR/VFR"), parachute jumping, training and pattern work, parking, flights
+# diverted from elsewhere ("ACR DIV": a full ramp in a storm; the airport's own flights go), and
+# flights for hire (charter and air taxi work, as such a notice means it; read either way, it is
+# left open, as a wrong "Airport closed" costs more than a missed one).
 # An item with any of them is that traffic alone, whatever else it names (TO ALL NON SKED ACFT, TO
 # TRANSIENT PSGR CHARTER); an exception with one in an item does not let airline flights in.
 _NARROW_TRAFFIC = re.compile(
@@ -295,7 +296,8 @@ _NARROW_TRAFFIC = re.compile(
     r"(?<!IFR AND )(?<!IFR/)(?<!IFR / )(?<!IFR & )(?<!IFR&)\bVFR\b(?!\s*(?:AND\b|/|&)\s*IFR\b)|"
     r"\bPJE\b|\bPARACHUTE\b|\bTNG\b|\bTRAINING\b|\bPRACTICE\b|\bSTUDENT\b|\bTOUCH\s+AND\s+GO\b|"
     r"\bTGL\b|\bPATTERN\b|\bAEROBATIC\w*|\bBANNER\b|\bGLIDERS?\b|\bBALLOONS?\b|\bSEAPLANES?\b|"
-    r"\bULTRALIGHTS?\b|\bPARKING\b|\bHIRE\b|\bTOURS?\b",
+    r"\bULTRALIGHTS?\b|\bPARKING\b|\bHIRE\b|\bTOURS?\b|"
+    r"\bDIV\b|\bDIVERSIONS?\b|\bDIVERT(?:S|ED|ING)?\b",
     re.I,
 )
 _EXCEPT = re.compile(rf"\b{_EXC}\b(?P<what>.*)", re.I | re.S)
