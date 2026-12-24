@@ -78,8 +78,8 @@ export function chickens(set: Stand): Play {
 
   const back = said('Philadelphia');
   const engineer = said('The building');
-  const light = said('light') + 0.02;
-  const circle = said('circle');
+  const light = said('light') - 0.16;
+  const circle = said('in a circle') + 0.08;
   const more = said('And there');
   const herd = said('Workers');
   const baths = said('bathrooms');
@@ -98,7 +98,9 @@ export function chickens(set: Stand): Play {
     return [right * c - down * n, right * n + down * c];
   };
   const middle = heart;
-  const door: Point = from(middle, ...along(doorBearing, 16, -30));
+  const door: Point = from(hub, ...along(doorBearing, 66, -34));
+  /** The door's wall runs away from us, so those who go through it are seen from their side. */
+  const doorFace = doorBearing + 36;
   interface Key extends Seat {
     readonly at: number;
     readonly long: number;
@@ -107,13 +109,13 @@ export function chickens(set: Stand): Play {
     /** How far the camera goes up on its way here. */
     readonly hop?: number;
   }
-  const first: Seat = { on: hub, x: 172, y: 400, zoom: 15.86, pitch: 58, bearing: axis - 44 };
+  const first: Seat = { on: hub, x: 172, y: 400, zoom: 15.98, pitch: 58, bearing: axis - 44 };
   const keys: Key[] = [
-    { at: -0.4, long: 2.4, on: hub, x: 172, y: 404, zoom: 15.98, pitch: 58, bearing: axis - 34, in: 0.03, turn: 4 },
+    { at: -0.4, long: 2.4, on: hub, x: 172, y: 404, zoom: 16.08, pitch: 58, bearing: axis - 34, in: 0.03, turn: 4 },
     { at: back + 0.2, long: 0.6, on: middle, x: 180, y: 372, zoom: 16.7, pitch: 56, bearing: inBearing - 26, in: 0.1, turn: 3 },
     { at: engineer - 0.5, long: 1.7, on: middle, x: 180, y: 384, zoom: 17.72, pitch: 60, bearing: inBearing, in: 0.03, turn: 4 },
-    { at: more - 0.15, long: 1.5, on: hub, x: 180, y: 398, zoom: 16.62, pitch: 55, bearing: crowdBearing, in: 0.04, turn: 5 },
-    { at: herd - 0.35, long: 1.05, on: door, x: 226, y: 352, zoom: 17.45, pitch: 63, bearing: doorBearing, in: 0.03, turn: 1.5 },
+    { at: more - 0.15, long: 1.5, on: hub, x: 166, y: 398, zoom: 16.56, pitch: 55, bearing: crowdBearing, in: 0.04, turn: 5 },
+    { at: herd - 0.35, long: 1.05, on: door, x: 250, y: 362, zoom: 17.26, pitch: 61, bearing: doorBearing, in: 0.03, turn: 1.5 },
     { at: canceled - 0.15, long: 1.3, on: hub, x: 176, y: 388, zoom: 16.15, pitch: 55, bearing: doorBearing + 40, in: -0.03, turn: 7 },
     { at: farm - 0.1, long: 1.25, on: FARM, x: 170, y: 392, zoom: 17.45, pitch: 66, bearing: 342 + 360 * Math.round((doorBearing + 60 - 342) / 360), in: 0.03, turn: 3, hop: 2.4 },
   ]; // prettier-ignore
@@ -151,7 +153,7 @@ export function chickens(set: Stand): Play {
         const r = reach * Math.sqrt(chance(i, salt + 1)) * Math.min(1, 0.3 + i / 900);
         const at = from(around, r * Math.cos(a), r * Math.sin(a));
         if (!good(at)) continue;
-        if ([...taken, ...found].some((other) => apart(at, other) < least)) continue;
+        if ([...taken, ...found].some((other) => apart(at, other) < least + (other === taken[0] ? gap * 0.25 : 0))) continue;
         found.push(at);
       }
       if (found.length === need) return found;
@@ -164,29 +166,26 @@ export function chickens(set: Stand): Play {
     [[0, 0], [8, 0], [-8, 0], [0, 8], [0, -8]].every(([e = 0, s = 0]) => set.within(from(at, e, s)));
   const shown = first.bearing + 8;
   /** Those of the first picture, by hand: right and down of the school's middle, and their way. */
-  const POSED: readonly (readonly [number, number, number, Partial<Hen>])[] = [
-    [-58, -34, 20, {}],
-    [18, -52, 165, { look: 0.5 }],
-    [70, 0, 200, { look: 0.9 }],
-    [-14, 14, 60, { look: -0.3, tilt: 0.7 }],
-    [-112, 60, 35, { peck: 1 }],
-    [40, 92, 150, {}],
-    [128, 84, 190, { peck: 1 }],
-    [-60, 128, 15, { look: -0.8 }],
-    [-150, 150, 10, {}],
-    [84, 176, 215, {}],
-    [-10, 212, 160, { peck: 1 }],
-    [150, -78, 170, {}],
-    [-150, -40, 0, { peck: 1 }],
+  const POSED: readonly (readonly [number, number, number, number, Partial<Hen>])[] = [
+    [-30, 78, 50, 1.9, { look: -0.45, tilt: 0.3 }],
+    [-84, -56, 14, 1, {}],
+    [12, -58, 168, 0.95, { look: 0.5 }],
+    [72, -8, 200, 1.05, { look: 0.8 }],
+    [118, 78, 168, 1.15, { peck: 1 }],
+    [-128, 66, 18, 1.1, {}],
+    [138, -72, 165, 0.95, {}],
+    [-150, -96, 8, 0.9, { peck: 1 }],
+    [-108, 190, 14, 1.35, { peck: 1 }],
+    [62, 176, 192, 1.35, { look: 0.3 }],
   ];
   const posed = POSED.map(([right, down]) => from(hub, ...along(shown, right, down)));
   const crowd = scatter(ALL - posed.length, from(hub, ...along(shown, 0, 60)), 330, 46, () => true, posed, 11);
   const cover: Bird[] = [...posed, ...crowd].map((at, i) => ({
     at,
-    size: GIANT * between(i, 51, 0.92, 1.08),
+    size: GIANT * (POSED[i]?.[3] ?? between(i, 51, 0.86, 1.04)),
     way: (POSED[i] === undefined ? between(i, 52, 0, 360) : POSED[i][2] + shown) * deg,
     up: onRoof(at) ? set.roof(at) : 0,
-    pose: POSED[i]?.[3] ?? {},
+    pose: POSED[i]?.[4] ?? {},
   }));
 
   /** The ring, and the seventy-three through the school's rooms. */
@@ -213,23 +212,23 @@ export function chickens(set: Stand): Play {
     ...rest.map((at, i) => ({ at, way: between(i, 53, 0, Math.PI * 2) })),
   ];
   /** The lamps: the first over the ring, then others, each over the hens nearest to it. */
-  const lamps = scatter(7, hub, 160, 52, (at) => set.within(at) && apart(at, middle) > 50, [middle], 71).sort(
+  const lamps = scatter(7, hub, 160, 50, (at) => set.within(at) && apart(at, middle) > 50, [middle], 71).sort(
     (a, b) => apart(a, middle) - apart(b, middle),
   );
-  const lampAt = (i: number): number => more + 0.05 + i * 0.2;
+  const lampAt = (i: number): number => more + 0.03 + i * 0.165;
   const lampOf = rest.map((at) =>
     lamps.reduce((best, lamp, i) => (apart(at, lamp) < apart(at, lamps[best] ?? hub) ? i : best), 0),
   );
   /** When each hen is first seen: one by one, after her lamp. */
   const seenAt = [
-    ...ring.map((_, i) => light + 0.03 + 0.085 * ((i * 5) % RING)),
-    ...rest.map((_, i) => lampAt(lampOf[i] ?? 0) + 0.04 + chance(i, 61) * 0.42),
+    ...ring.map((_, i) => light + 0.02 + 0.028 * ((i * 5) % RING)),
+    ...rest.map((_, i) => lampAt(lampOf[i] ?? 0) + 0.04 + chance(i, 61) * 0.36),
   ];
 
   /** The run: from where each hen is, past one place before the door, and through it. */
-  const DOOR = { wide: 21, high: 27 };
-  const [outX, outY] = along(doorBearing, 0, 1);
-  const [sideX, sideY] = along(doorBearing, 1, 0);
+  const DOOR = { wide: 31, high: 29 };
+  const [outX, outY] = along(doorFace, 0, 1);
+  const [sideX, sideY] = along(doorFace, 1, 0);
   const order = inside
     .map(({ at }, i) => ({ i, far: apart(at, door) + between(i, 62, 0, 30) }))
     .sort((a, b) => a.far - b.far)
@@ -237,11 +236,13 @@ export function chickens(set: Stand): Play {
   const runs = inside.map(({ at }, i) => {
     const place = order.indexOf(i);
     const lane = between(i, 63, -1, 1);
-    const near = from(door, outX * 54 + sideX * (-34 + lane * 17), outY * 54 + sideY * (-34 + lane * 17));
-    const sill = from(door, sideX * lane * 6.5, sideY * lane * 6.5);
+    const near = from(door, outX * 92 + sideX * (6 + lane * 26), outY * 92 + sideY * (6 + lane * 26));
+    const sill = from(door, sideX * lane * 7.5 - sideX * 3, sideY * lane * 7.5 - sideY * 3);
     const through_ = from(sill, -outX * 26, -outY * 26);
-    const start = herd - 0.05 + between(i, 64, 0, 0.35);
-    return { path: [at, near, sill, through_] as const, start, end: herd + 0.62 + place * 0.0265 };
+    // All at one speed, one after another: so they are a stream, and no heap before the door.
+    const end = herd + 0.42 + place * 0.043;
+    const start = Math.max(herd - 0.1 + between(i, 64, 0, 0.2), end - 0.18 - (apart(at, near) + apart(near, sill)) / 118);
+    return { path: [at, near, sill, through_] as const, start, end: Math.max(end, start + 0.4) };
   });
   const steps = 40;
   const paths = runs.map(({ path: [a, b, c, d] }) => {
@@ -266,7 +267,7 @@ export function chickens(set: Stand): Play {
     const long = run.end - run.start;
     // She starts from standing and is at full speed in a third of a second.
     const dt = Math.max(0, t - run.start);
-    const warm = 0.35;
+    const warm = 0.3;
     const speed = path.sill / (long - warm / 2);
     const gone = dt < warm ? (speed * dt * dt) / (2 * warm) : speed * (dt - warm / 2);
     const total = path.far.at(-1) ?? 1;
@@ -298,26 +299,30 @@ export function chickens(set: Stand): Play {
     [40, 62, 200, { sit: 1 }],
   ];
   const layers = LAYERS.map(([right, down]) => onFarm(right, down));
-  const grazing = scatter(ALL - layers.length, onFarm(0, -20), 210, 21, (at) => {
+  const grazing = scatter(ALL - layers.length, onFarm(0, -40), 330, 27, (at) => {
     // Not in the barn, nor right before the lens.
     const [e, s] = [(at[0] - FARM[0]) / meter, (at[1] - FARM[1]) / meter];
     const [c, n] = [Math.cos((farmBearing + 4) * deg), Math.sin((farmBearing + 4) * deg)];
     const [right, down] = [e * c + s * n, -e * n + s * c];
-    return down < 100 && !(Math.abs(right - 30) < 48 && down < -38 && down > -100);
+    return down < 104 && down > -112 && !(Math.abs(right - 30) < 46 && down < -36);
   }, layers, 81);
   const farmhouse = onFarm(30, -52);
   /** Each egg: beside its hen, and when it is laid. */
-  const laid = layers.flatMap((at, i) =>
-    [0, 1, 2].map((k) => {
-      const a = (between(i * 3 + k, 91, 20, 160) + farmBearing) * deg;
-      const r = 9 + 3.6 * k;
-      return {
-        at: from(at, r * Math.cos(a), r * Math.sin(a)),
-        when: eggs - 0.18 + ((i * 3 + k * 7) % 21) * 0.05,
-        i: i * 3 + k,
-      };
-    }),
-  );
+  const laid = [...layers, ...grazing]
+    .map((at): { at: Point; right: number; down: number } => {
+      const [e, d] = [(at[0] - FARM[0]) / meter, (at[1] - FARM[1]) / meter];
+      const [c, n] = [Math.cos((farmBearing + 4) * deg), Math.sin((farmBearing + 4) * deg)];
+      return { at, right: e * c + d * n, down: -e * n + d * c };
+    })
+    .filter(({ right, down }) => Math.abs(right) < 62 && down > -40 && down < 90)
+    .flatMap(({ right, down }, n) =>
+      [0, 1].map((k) => ({
+        at: onFarm(right + (k === 0 ? -1 : 1) * between(n * 2 + k, 91, 7, 12), down + 7.5 + k * 2),
+        rank: chance(n * 2 + k, 92) + k * 0.6,
+      })),
+    )
+    .sort((a, b) => a.rank - b.rank)
+    .map(({ at }, i, all) => ({ at, i, when: eggs - 0.2 + (i / all.length) * 1.15 }));
   /** The schools the eggs become: far apart, over the whole country. */
   const homes = laid.map(({ i }) => {
     const n = Math.floor(chance(i, 95) * (set.schools.length / 2));
@@ -351,39 +356,45 @@ export function chickens(set: Stand): Play {
     g.globalCompositeOperation = 'lighter';
     g.globalAlpha = 0.55 * much;
     g.drawImage(soft.canvas, 0, 0, W, H);
-    g.globalAlpha = 0.5 * much;
+    g.globalAlpha = 0.42 * much;
     g.drawImage(wideGlow.canvas, 0, 0, W, H);
     g.globalAlpha = 1;
     g.globalCompositeOperation = 'source-over';
   };
 
-  /** Draws hens, the far ones first. */
-  const flock = (frame: Frame, birds: readonly Bird[], on = ink): void => {
+  /** Draws hens, and what stands among them, the far ones first. */
+  const flock = (
+    frame: Frame,
+    birds: readonly Bird[],
+    among: readonly { readonly y: number; readonly draw: () => void }[] = [],
+  ): void => {
     const { room, ground, scale, bearing } = frame;
-    birds
-      .map(({ at, size, way, up = 0, pose = {} }) => {
-        const [x, y] = ground(at);
-        const lift = (up * scale) / (size * scale);
-        return { x, y, size: size * scale, turn: way - bearing, hop: 0, ...pose, up: lift };
-      })
-      .sort((a, b) => a.y - b.y)
-      .forEach((hen) => {
-        const [px, py] = room.cast(hen.x, hen.y, 0);
-        const reach = hen.size * 4.5;
-        if (px < -reach || px > W + reach || py < -reach || py > H + reach) return;
-        const { up, ...rest_ } = hen;
-        drawHen(on, room, { ...rest_, hop: rest_.hop + up });
-      });
+    const hens = birds.map(({ at, size, way, up = 0, pose = {} }) => {
+      const [x, y] = ground(at);
+      const hen: Hen = { x, y, size: size * scale, turn: way - bearing, ...pose, hop: (pose.hop ?? 0) + up / size };
+      return {
+        y,
+        draw: (): void => {
+          const [px, py] = room.cast(x, y, 0);
+          const reach = hen.size * 4.5;
+          if (px < -reach || px > W + reach || py < -reach || py > H + reach) return;
+          drawHen(ink, room, hen);
+        },
+      };
+    });
+    [...hens, ...among].sort((a, b) => a.y - b.y).forEach((one) => {
+      one.draw();
+    });
   };
   /** Which way is towards us, for a hen that faces `way`: her head's turn. */
   const toUs = (way: number, bearing: number): number =>
-    Math.max(-2.45, Math.min(2.45, wrap(way - bearing - Math.PI / 2)));
+    Math.max(-2.5, Math.min(2.5, wrap(way - bearing - Math.PI / 2)));
 
   type G = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
   const COLD = '223 241 255';
 
   /** A pool of lamp light on the floor, `wide` meters across from its middle, and its cone. */
-  const pool = ({ g, room, ground, scale }: Frame, at: Point, wide: number, high: number, much: number, cone: number): void => {
+  const pool = ({ g, room, ground, scale }: Frame, at: Point, wide: number, high: number, much: number, cone: number, tiles = cone, floor?: Path2D): void => {
     if (much <= 0.004) return;
     const [x, y] = ground(at);
     const rim = Array.from({ length: 72 }, (_, k) => {
@@ -397,18 +408,19 @@ export function chickens(set: Stand): Play {
     const ry = (Math.max(...ys) - Math.min(...ys)) / 2;
     const [mx, my] = [(Math.max(...xs) + Math.min(...xs)) / 2, (Math.max(...ys) + Math.min(...ys)) / 2];
     g.save();
+    if (floor !== undefined) g.clip(floor, 'evenodd');
     g.globalCompositeOperation = 'lighter';
     // On the floor: whole to its rim, with a soft edge.
     g.save();
     g.translate(mx, my);
     g.scale(rx, ry);
-    const floor = g.createRadialGradient(0, (cy - my) / ry, 0, 0, 0, 1.22);
-    floor.addColorStop(0, `rgb(${COLD} / ${(0.4 * much).toFixed(3)})`);
-    floor.addColorStop(0.5, `rgb(170 210 238 / ${(0.25 * much).toFixed(3)})`);
-    floor.addColorStop(0.79, `rgb(140 196 232 / ${(0.17 * much).toFixed(3)})`);
-    floor.addColorStop(0.845, `rgb(127 190 230 / ${(0.05 * much).toFixed(3)})`);
-    floor.addColorStop(1, 'rgb(127 190 230 / 0)');
-    g.fillStyle = floor;
+    const lies = g.createRadialGradient(0, (cy - my) / ry, 0, 0, 0, 1.22);
+    lies.addColorStop(0, `rgb(${COLD} / ${(0.4 * much).toFixed(3)})`);
+    lies.addColorStop(0.5, `rgb(170 210 238 / ${(0.25 * much).toFixed(3)})`);
+    lies.addColorStop(0.79, `rgb(140 196 232 / ${(0.17 * much).toFixed(3)})`);
+    lies.addColorStop(0.845, `rgb(127 190 230 / ${(0.05 * much).toFixed(3)})`);
+    lies.addColorStop(1, 'rgb(127 190 230 / 0)');
+    g.fillStyle = lies;
     g.fillRect(-1.3, -1.3, 2.6, 2.6);
     g.restore();
     // The floor's tiles, where the light lies.
@@ -420,7 +432,7 @@ export function chickens(set: Stand): Play {
     });
     g.closePath();
     g.clip();
-    g.strokeStyle = `rgb(${COLD} / ${(0.17 * much * cone).toFixed(3)})`;
+    g.strokeStyle = `rgb(${COLD} / ${(0.17 * much * tiles).toFixed(3)})`;
     g.lineWidth = 1.6;
     const tile = 7;
     const [c, n] = [Math.cos(axis * deg), Math.sin(axis * deg)];
@@ -534,24 +546,21 @@ export function chickens(set: Stand): Play {
     const o = 1.4;
     pen(ink, [at(-wide / 2 - o, 0), at(-wide / 2 - o, high + o), at(wide / 2 + o, high + o), at(wide / 2 + o, 0)], w, { ends: 0, even: true });
     // The wall it stands in: a line to both sides, going into the dark.
-    const [lx, ly] = at(-90, 0);
-    const [rx, ry] = at(90, 0);
+    const [lx, ly] = at(-62, 0);
+    const [rx, ry] = at(62, 0);
     const wall = ink.createLinearGradient(lx, ly, rx, ry);
     wall.addColorStop(0, 'rgb(127 212 255 / 0)');
     wall.addColorStop(0.42, `rgb(127 212 255 / ${(0.65 * seen).toFixed(3)})`);
     wall.addColorStop(0.58, `rgb(127 212 255 / ${(0.65 * seen).toFixed(3)})`);
     wall.addColorStop(1, 'rgb(127 212 255 / 0)');
     ink.fillStyle = wall;
-    pen(ink, [at(-90, 0), at(-wide / 2 - o, 0)], w * 0.5, { ends: 0, even: true });
-    pen(ink, [at(wide / 2 + o, 0), at(90, 0)], w * 0.5, { ends: 0, even: true });
-    pen(ink, [at(-90, 40), at(90, 40)], w * 0.4, { ends: 0, even: true });
-    // Its sign.
-    const [ax, ay] = at(-14.5, 36.6);
-    const [bx, by] = at(14.5, 36.6);
-    const [cx, cy] = at(-14.5, 30.6);
-    const [sw, sh] = [Math.hypot(bx - ax, by - ay), Math.hypot(cx - ax, cy - ay)];
+    pen(ink, [at(-62, 0), at(-wide / 2 - o, 0)], w * 0.5, { ends: 0, even: true });
+    pen(ink, [at(wide / 2 + o, 0), at(62, 0)], w * 0.5, { ends: 0, even: true });
+        // Its sign.
+    const [mx, my] = at(0, high + 11);
+    const [sw, sh] = [40 * frame.scale * 3, 9.6 * frame.scale * 3];
     ink.save();
-    ink.transform((bx - ax) / sw, (by - ay) / sw, (cx - ax) / sh, (cy - ay) / sh, ax, ay);
+    ink.translate(mx - sw / 2, my - sh / 2);
     ink.globalAlpha = seen;
     ink.fillStyle = '#0a1016';
     ink.strokeStyle = `rgb(${COLD})`;
@@ -601,11 +610,12 @@ export function chickens(set: Stand): Play {
     const g = ink;
     const body = [...front.map(([r, u]) => p(r, 0, u))];
     // The far gable first, its roof, then the front over them.
-    g.fillStyle = `rgb(5 7 10 / ${(0.94 * seen).toFixed(3)})`;
-    outline(g, [p(20, 0, 0), p(20, 0, 17), p(14, 0, 27), p(0, 0, 33.5), p(0, deep, 33.5), p(14, deep, 27), p(20, deep, 17), p(20, deep, 0)]);
-    g.fill();
-    outline(g, [p(-20, 0, 0), p(-20, 0, 17), p(-14, 0, 27), p(0, 0, 33.5), p(0, deep, 33.5), p(-14, deep, 27), p(-20, deep, 17), p(-20, deep, 0)]);
-    g.fill();
+    g.fillStyle = `rgb(5 7 10 / ${seen.toFixed(3)})`;
+    front.forEach(([r, u], i) => {
+      const [nr, nu] = front[(i + 1) % front.length] ?? [r, u];
+      outline(g, [p(r, 0, u), p(nr, 0, nu), p(nr, deep, nu), p(r, deep, u)]);
+      g.fill();
+    });
     const red = (a: number): string => `rgb(255 104 74 / ${(a * seen).toFixed(3)})`;
     g.fillStyle = red(0.75);
     const sideOn = p(20, deep, 0)[0] > p(20, 0, 0)[0] ? 1 : -1;
@@ -613,10 +623,13 @@ export function chickens(set: Stand): Play {
     const roofs = sideOn > 0 ? [[0, 33.5], [14, 27], [20, 17], [20, 0]] : [[0, 33.5], [-14, 27], [-20, 17], [-20, 0]];
     for (const [r = 0, u = 0] of roofs) pen(g, [p(r, 0, u), p(r, deep, u)], w * 0.7, { to: to(0.35), ends: 0, even: true });
     pen(g, roofs.map(([r = 0, u = 0]) => p(r, deep, u)), w * 0.7, { to: to(0.55), ends: 0, even: true });
+    const other = roofs.slice(1, 3).map(([r = 0, u = 0]) => [-r, u] as const);
+    for (const [r, u] of other) pen(g, [p(r, 0, u), p(r, deep, u)], w * 0.5, { to: to(0.35), ends: 0, even: true });
+    pen(g, [p(0, deep, 33.5), ...other.map(([r, u]) => p(r, deep, u))], w * 0.5, { to: to(0.55), ends: 0, even: true });
     outline(g, body);
     g.fillStyle = `rgb(8 7 9 / ${seen.toFixed(3)})`;
     g.fill();
-    g.fillStyle = red(0.13);
+    g.fillStyle = red(0.075);
     g.fill();
     g.fillStyle = red(1);
     pen(g, [...body, ...body.slice(0, 1)], w, { to: to(0), ends: 0, even: true });
@@ -639,6 +652,20 @@ export function chickens(set: Stand): Play {
       return [px, py];
     };
     const w = scale * 1.1;
+    // The field: a breath of green light on the ground, brightest in the yard.
+    const { g } = frame;
+    const [mx, my] = p(6, 10);
+    g.save();
+    g.globalCompositeOperation = 'lighter';
+    g.translate(mx, my);
+    g.scale(1, 0.62);
+    const lawn = g.createRadialGradient(0, 0, 0, 0, 0, 900);
+    lawn.addColorStop(0, `rgb(62 128 92 / ${(0.34 * seen).toFixed(3)})`);
+    lawn.addColorStop(0.5, `rgb(40 96 84 / ${(0.2 * seen).toFixed(3)})`);
+    lawn.addColorStop(1, 'rgb(30 70 70 / 0)');
+    g.fillStyle = lawn;
+    g.fillRect(-1000, -1000, 2000, 3000);
+    g.restore();
     // The fence behind, from one side of the picture to the other.
     ink.fillStyle = `rgb(200 226 240 / ${(0.55 * seen).toFixed(3)})`;
     for (let k = -14; k <= 14; k++) {
@@ -669,6 +696,7 @@ export function chickens(set: Stand): Play {
     g.save();
     g.translate(x, y);
     g.rotate(0.22);
+    g.fillStyle = `rgb(6 4 5 / ${much.toFixed(3)})`;
     const shell = (k: number): void => {
       g.beginPath();
       g.moveTo(0, -1.32 * r * k);
@@ -680,13 +708,16 @@ export function chickens(set: Stand): Play {
     };
     shell(1);
     const inner = g.createRadialGradient(-0.2 * r, -0.4 * r, 0, 0, 0, 1.35 * r);
-    inner.addColorStop(0, `rgb(255 255 255 / ${much.toFixed(3)})`);
-    inner.addColorStop(0.45, `rgb(255 244 226 / ${(0.94 * much).toFixed(3)})`);
-    inner.addColorStop(1, `rgb(255 205 150 / ${(0.8 * much).toFixed(3)})`);
+    // A small one is all light; a near one has a shaded side.
+    const big = clamp((r - 6) / 12);
+    inner.addColorStop(0, `rgb(255 240 218 / ${(mix(1, 0.86, big) * much).toFixed(3)})`);
+    inner.addColorStop(0.5, `rgb(244 204 160 / ${(mix(1, 0.6, big) * much).toFixed(3)})`);
+    inner.addColorStop(1, `rgb(190 112 62 / ${(mix(0.8, 0.42, big) * much).toFixed(3)})`);
+    if (r > 6) g.fill();
     g.fillStyle = inner;
     g.fill();
     if (line_ > 0) {
-      g.strokeStyle = `rgb(255 250 240 / ${(line_ * much).toFixed(3)})`;
+      g.strokeStyle = `rgb(255 226 186 / ${(line_ * much).toFixed(3)})`;
       g.lineWidth = Math.max(1.4, r * 0.14);
       g.stroke();
     }
@@ -749,29 +780,33 @@ export function chickens(set: Stand): Play {
       const on = lampOn(t);
       const near = smooth((t - engineer + 0.3) / 0.9);
       const leaving = 1 - smooth((t - herd + 0.2) / 0.7);
-      const gone = 1 - smooth((t - canceled - 0.1) / 0.6);
+      const gone = 1 - smooth((t - canceled + 0.02) / 0.36);
       const HIGH = 37;
       const room_ = 1 - smooth((t - more) / 0.9);
       if (on > 0) {
         pool(frame, middle, WIDE + 12, HIGH, on * mix(0.55, 1, leaving) * gone, mix(0.25, 1, room_) * leaving);
+        const floor = t > more ? frame.floor() : undefined;
         lamps.forEach((at, i) => {
           const a = t - lampAt(i);
-          pool(frame, at, 27, HIGH, smooth(a / 0.14) * mix(0.5, 0.8, leaving) * gone, 0.4 * leaving * smooth(a / 0.14));
+          pool(frame, at, 44, HIGH, smooth(a / 0.14) * mix(0.55, 0.95, leaving) * gone, 0, 0.9 * leaving, floor);
         });
       }
       const doorOn = smooth((t - herd + 0.15) / 0.45) * gone;
       if (doorOn > 0) spill(frame, doorOn);
       clear();
 
-      const grow = mix(1, 1.32, smooth((t - more) / 1.2));
+      const grow = mix(1, 1.22, smooth((t - more) / 1.2)) * mix(1, 0.9, smooth((t - herd) / 0.8));
       const birds = inside.flatMap(({ at, way }, i): (Bird & { past: number })[] => {
-        const seen = (t - (seenAt[i] ?? 0)) / 0.5;
+        const seen = i < RING ? 0.3 + (t - (seenAt[i] ?? 0)) / 0.5 : (t - (seenAt[i] ?? 0)) / 0.45;
+        if (i < RING && t < (seenAt[i] ?? 0)) return [];
         if (seen <= 0) return [];
         const go = running(i, t);
         if (go.past > 25) return [];
         const size = LARGE * grow * between(i, 54, 0.94, 1.06);
         if (go.gone <= 0) {
-          const us = toUs(way, bearing);
+          // Not quite straight at us: from a little aside a hen is all comb and beak.
+          const aside = 0.62 * (Math.cos(way - bearing) > 0 || i % 2 === 0 ? 1 : -1) * (Math.cos(way - bearing) < -0.2 ? -1 : 1);
+          const us = Math.max(-2.5, Math.min(2.5, wrap(way - bearing - Math.PI / 2 + aside)));
           const turnAt = i < RING ? circle + 0.02 * ((i * 7) % RING) : herd - 0.3 + chance(i, 55) * 0.15;
           const turned = arrive((t - turnAt) / 0.16);
           const calm = i < RING ? 1 - smooth((t - more - 0.6) / 0.5) : 0;
@@ -858,6 +893,28 @@ export function chickens(set: Stand): Play {
       const here = smooth((t - farm - 0.35) / 0.4);
       const gone = 1 - smooth((t - leave - 0.05) / 0.55);
       clear();
+      const clutch = laid.flatMap(({ at, when, i }) => {
+        const age = t - when;
+        if (age <= 0) return [];
+        const pop = arrive(age / 0.2) * (1 + 0.3 * Math.sin(clamp(age / 0.36) * Math.PI));
+        const [x, y] = ground(at);
+        const [px, py] = room.cast(x, y, 2.1 * scale);
+        const go = clamp((t - leave - 0.1 - chance(i, 96) * 0.3) / 1.6);
+        const [hx, hy] = ground(homes[i] ?? heart);
+        const [sx, sy] = room.cast(hx, hy, 0);
+        const far = glide(go);
+        // Until the country is in the picture, its school is far outside of it.
+        const near = (v: number, wide: number): number => Math.max(-300, Math.min(wide + 300, v));
+        const r = Math.max(2.1 * scale * 3 * pop, mix(0, 9, smooth(go * 4)));
+        return [
+          {
+            y,
+            draw: (): void => {
+              egg(ink, mix(near(px, W), near(sx, W), far), mix(near(py, H), near(sy, H), far), mix(r, 3.5, smooth((go - 0.3) / 0.7)), 1 - smooth((go - 0.88) / 0.12), 1 - smooth(go * 2));
+            },
+          },
+        ];
+      });
       if (gone > 0) {
         const drawn = clamp((t - farm - 0.4) / 1.0);
         field(frame, drawn, here * gone);
@@ -892,25 +949,10 @@ export function chickens(set: Stand): Play {
         const back_ = ground(farmhouse)[1];
         flock(frame, birds.filter(({ at }) => ground(at)[1] < back_));
         barn(frame, drawn, here * gone);
-        flock(frame, birds.filter(({ at }) => ground(at)[1] >= back_));
+        flock(frame, birds.filter(({ at }) => ground(at)[1] >= back_), t < leave - 0.05 ? clutch : []);
       }
-      // The eggs; then each goes up and out, to a school of its own.
-      laid.forEach(({ at, when, i }) => {
-        const age = t - when;
-        if (age <= 0) return;
-        const pop = arrive(age / 0.22) * (1 + 0.35 * Math.sin(clamp(age / 0.4) * Math.PI));
-        const [x, y] = ground(at);
-        const r = 2.6 * scale * 3;
-        const [px, py] = room.cast(x, y, 2.4 * scale);
-        const go = clamp((t - leave - chance(i, 96) * 0.25) / 1.7);
-        const home = homes[i] ?? heart;
-        const [hx, hy] = ground(home);
-        const [sx, sy] = room.cast(hx, hy, 0);
-        const far = glide(go);
-        // Until the country is in the picture its school is far outside of it.
-        const [tx, ty] = [Math.max(-300, Math.min(W + 300, sx)), Math.max(-300, Math.min(H + 300, sy))];
-        egg(ink, mix(Math.max(-W, Math.min(2 * W, px)), tx, far), mix(Math.max(-H, Math.min(2 * H, py)), ty, far), mix(Math.max(r * pop, 8 * go), 4, smooth(go * 1.2)), go > 0.9 ? 1 - (go - 0.9) * 10 : 1, 1 - go);
-      });
+      // As the camera leaves, each egg goes up and out, to a school of its own.
+      if (t >= leave - 0.05) for (const { draw: put } of clutch) put();
       underWords(212, 196);
       shine(g);
     }
@@ -922,6 +964,7 @@ export function chickens(set: Stand): Play {
     lit: (t) => clamp((t - canceled - 0.12) / 0.9),
     point: (t) =>
       t < back ? 0 : 1 - smooth((t - engineer + 0.2) / 0.5) + smooth((t - canceled - 0.1) / 0.4),
+    tag: (t) => smooth((t - canceled - 0.55) / 0.22) * (1 - smooth((t - farm + 0.02) / 0.2)),
     draw,
   };
 }

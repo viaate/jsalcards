@@ -8,7 +8,7 @@ import { mercator } from '../camera.ts';
 import { coreOf, drawLights } from '../lights.ts';
 import { SAFE, clamp, line, smooth } from './look.ts';
 import type { Look } from './look.ts';
-import { PLAYS } from './plays.ts';
+import { PLAYS, PLAYS_CLEAR } from './plays.ts';
 import type { Phrase } from '../phrases.ts';
 import type { WhyJob } from '../spoken-job.ts';
 import { CREDIT, openStreet } from '../street.ts';
@@ -498,6 +498,48 @@ export const look: Look<WhyJob> = async (job, { g, words }) => {
     far[i] = Math.hypot(x - heart[0], y - heart[1]);
   }
 
+  if (PLAYS[job.story] !== undefined) {
+    // Nor are the flat shapes of buildings drawn under those that stand.
+    for (const layer of map.getStyle().layers) {
+      if (layer.id !== 'blocks' && 'source-layer' in layer && layer['source-layer'] === 'building')
+        map.setLayoutProperty(layer.id, 'visibility', 'none');
+    }
+    // The school's own walls are drawn here, and its roof comes off: the map leaves it out.
+    const points = solids.flatMap(({ rings }) => {
+      const ring = rings[0] ?? [];
+      const [xs, ys] = [ring.map(([x]) => x), ring.map(([, y]) => y)];
+      const found: Point[] = [];
+      for (let i = 1; i < 12; i++) {
+        for (let j = 1; j < 12; j++) {
+          const at: Point = [
+            mix(Math.min(...xs), Math.max(...xs), i / 12),
+            mix(Math.min(...ys), Math.max(...ys), j / 12),
+          ];
+          if (rings.reduce((odd, one) => odd !== inside(at, one), false)) found.push(at);
+        }
+      }
+      return found.slice(0, 40);
+    });
+    map.setFilter('blocks', [
+      'all',
+      [
+        '>',
+        [
+          'distance',
+          {
+            type: 'MultiPoint',
+            coordinates: points.map((at) => [degrees(at).lon, degrees(at).lat]),
+          },
+        ],
+        0.5,
+      ],
+      ...(PLAYS_CLEAR[job.story] ?? []).map(
+        ({ lon, lat, meters }) =>
+          ['>', ['distance', { type: 'Point', coordinates: [lon, lat] }], meters] as never,
+      ),
+    ]);
+  }
+
   /** What this story shows besides the school, if it is one that is acted out. */
   const play = PLAYS[job.story]?.({
     heart,
@@ -613,6 +655,26 @@ export const look: Look<WhyJob> = async (job, { g, words }) => {
   });
   site.textContent = ADDRESS;
   site.style.fontSize = `${String((40 * WIDE) / site.getBoundingClientRect().width)}px`;
+  // At the last words a stranger learns what this is: its name, large, and one short line.
+  const brandAt = Math.max(siteAt + 0.4, phrases.at(-1)?.from ?? siteAt);
+  const brand = line(words, {
+    left: `${String(SAFE.left - 2)}px`,
+    top: '141px',
+    letterSpacing: '-0.045em',
+    fontSize: '100px',
+    color: BLUE,
+    transformOrigin: '0 100%',
+  });
+  brand.textContent = 'Snowlight';
+  brand.style.fontSize = `${String((100 * WIDE) / brand.getBoundingClientRect().width)}px`;
+  const about = line(words, {
+    left: `${String(SAFE.left)}px`,
+    top: '213px',
+    letterSpacing: '-0.015em',
+    fontSize: '20px',
+  });
+  about.textContent = 'The chance of a snow day at your school';
+  about.style.fontSize = `${String((20 * WIDE) / about.getBoundingClientRect().width)}px`;
   const credit = line(words, {
     left: '8px',
     bottom: '6px',
@@ -627,6 +689,8 @@ export const look: Look<WhyJob> = async (job, { g, words }) => {
   if (d === null) throw new Error('no 2d canvas');
   const pixels = d.createImageData(W, H);
   const sum = new Float32Array(W * H);
+  /** The part of that light that is a snow day's blue. */
+  const blue = new Float32Array(W * H);
 
   return async (t) => {
     const at = camera(t);
@@ -765,17 +829,21 @@ export const look: Look<WhyJob> = async (job, { g, words }) => {
             g.closePath();
             g.fillStyle = 'rgb(70 140 184 / 0.1)';
             g.fill();
+          }
+          for (const [high, color, wide] of [
+            [0, 'rgb(127 212 255 / 0.2)', 1.6],
+            [up, 'rgb(140 216 255 / 0.62)', 2.6],
+          ] as const) {
+            // One line for the whole of it, so its joints do not shine.
             g.beginPath();
-            g.moveTo(ax, ay);
-            g.lineTo(bx, by);
-            g.strokeStyle = 'rgb(127 212 255 / 0.2)';
-            g.lineWidth = 1.6;
-            g.stroke();
-            g.beginPath();
-            g.moveTo(cx, cy);
-            g.lineTo(ex, ey);
-            g.strokeStyle = 'rgb(140 216 255 / 0.62)';
-            g.lineWidth = 2.6;
+            for (const { from, to } of pieces) {
+              const [ax, ay] = flat(from, high);
+              const [bx, by] = flat(to, high);
+              g.moveTo(ax, ay);
+              g.lineTo(bx, by);
+            }
+            g.strokeStyle = color;
+            g.lineWidth = wide;
             g.stroke();
           }
         }
@@ -838,6 +906,9 @@ export const look: Look<WhyJob> = async (job, { g, words }) => {
     const dots = smooth((9.2 - at.zoom) / 2.4);
     if (dots > 0) {
       sum.fill(0);
+      blue.fill(0);
+      // At the last words it snows: school after school turns blue, from the west to the east.
+      const snowed = clamp((t - brandAt + 0.1) / 1.15);
       const front = wake * 0.17;
       for (let i = 0; i < count; i++) {
         const [x, y] = see((every[i * 2] ?? 0) - at.on[0], (every[i * 2 + 1] ?? 0) - at.on[1], 0);
@@ -845,6 +916,8 @@ export const look: Look<WhyJob> = async (job, { g, words }) => {
         if (ix < 1 || iy < 1 || ix > W - 3 || iy > H - 3) continue;
         const past = front - (far[i] ?? 0);
         const light = past < 0 ? 0.3 : 0.42 + 1.5 * Math.exp(-past / 0.006) * (1 - wake);
+        const cold = snowed <= 0 ? 0 : smooth((snowed * 1.5 - (x / W) * 0.75 - (y / H) * 0.3 - ((i * 0.618034) % 1) * 0.35) / 0.12);
+        const gleam = light * (1 + 1.6 * cold + 2.2 * cold * (1 - cold) * 4);
         const [fx, fy] = [x - 0.5 - ix, y - 0.5 - iy];
         const p = iy * W + ix;
         // A dot a little over two pixels wide, set between the pixels so it glides.
@@ -852,7 +925,9 @@ export const look: Look<WhyJob> = async (job, { g, words }) => {
           const v = row === 0 ? 1 - fy : row === 1 ? 1 : fy;
           for (let col = 0; col < 3; col++) {
             const h = col === 0 ? 1 - fx : col === 1 ? 1 : fx;
-            sum[p + row * W + col] = (sum[p + row * W + col] ?? 0) + light * v * h;
+            const q = p + row * W + col;
+            sum[q] = (sum[q] ?? 0) + gleam * v * h;
+            if (cold > 0) blue[q] = (blue[q] ?? 0) + gleam * cold * v * h;
           }
         }
       }
@@ -862,14 +937,31 @@ export const look: Look<WhyJob> = async (job, { g, words }) => {
         const q = p * 4;
         if (s === 0) data[q + 3] = 0;
         else {
-          data[q] = 205;
-          data[q + 1] = 228;
-          data[q + 2] = 240;
+          const c = (blue[p] ?? 0) / s;
+          data[q] = mix(205, 112, c);
+          data[q + 1] = mix(228, 206, c);
+          data[q + 2] = mix(240, 255, c);
           data[q + 3] = (135 * (1 - Math.exp(-s * 1.1)) + 95 * (1 - Math.exp(-s * 0.13))) * dots;
         }
       }
       d.putImageData(pixels, 0, 0);
       g.drawImage(dust, 0, 0);
+    }
+
+    // The snow itself, over the country.
+    const falls = smooth((t - brandAt + 0.35) / 0.7);
+    if (falls > 0) {
+      g.fillStyle = '#eaf6ff';
+      for (let i = 0; i < 190; i++) {
+        const [a, b, c] = [(i * 0.7548777) % 1, (i * 0.5698403) % 1, (i * 0.618034) % 1];
+        const y = ((b + (t - brandAt) * (0.075 + 0.085 * c)) % 1) * (H - 780) + 780;
+        const x = a * W + 26 * Math.sin(t * (0.7 + c) + i);
+        g.globalAlpha = falls * (0.25 + 0.55 * c) * smooth((y - 790) / 160);
+        g.beginPath();
+        g.arc(x, y, 1.6 + 3.2 * c * c, 0, 7);
+        g.fill();
+      }
+      g.globalAlpha = 1;
     }
 
     // The top is black, as the storm's, so the words stand on nothing.
@@ -885,12 +977,12 @@ export const look: Look<WhyJob> = async (job, { g, words }) => {
     // Under the address nothing at all, wherever in the country the school is.
     const still = smooth((t - siteAt + 0.5) / 0.6);
     if (still > 0) {
-      const top = g.createLinearGradient(0, 0, 0, 760);
+      const top = g.createLinearGradient(0, 0, 0, 840);
       top.addColorStop(0, `rgb(0 0 0 / ${still.toFixed(3)})`);
       top.addColorStop(0.78, `rgb(0 0 0 / ${(still * 0.94).toFixed(3)})`);
       top.addColorStop(1, 'rgb(0 0 0 / 0)');
       g.fillStyle = top;
-      g.fillRect(0, 0, W, 760);
+      g.fillRect(0, 0, W, 840);
     }
 
     play?.draw({
@@ -910,7 +1002,51 @@ export const look: Look<WhyJob> = async (job, { g, words }) => {
       },
       scale: meter * size,
       bearing: (at.bearing * Math.PI) / 180,
+      floor: () => {
+        const whole = new Path2D();
+        for (const { rings } of solids) {
+          for (const ring of rings) {
+            ring.forEach((point, i) => {
+              const [x, y] = flat(point);
+              if (i === 0) whole.moveTo(x, y);
+              else whole.lineTo(x, y);
+            });
+            whole.closePath();
+          }
+        }
+        return whole;
+      },
     });
+
+    // While she says it is closed, the map says so too, as the site writes it.
+    if (play !== undefined) {
+      const tag = play.tag(t);
+      if (tag > 0.01) {
+        const [tx, ty] = flat(heart, 9);
+        const [bw, bh] = [330, 108];
+        g.save();
+        g.translate(tx, ty - 120);
+        g.scale(mix(0.85, 1, tag), mix(0.85, 1, tag));
+        g.globalAlpha = tag;
+        g.fillStyle = '#0a0a0a';
+        g.strokeStyle = '#3a3a3a';
+        g.lineWidth = 3;
+        g.beginPath();
+        g.roundRect(-bw / 2, -bh, bw, bh, 30);
+        g.fill();
+        g.stroke();
+        g.fillStyle = BLUE;
+        g.beginPath();
+        g.arc(-bw / 2 + 56, -bh / 2, 15, 0, 7);
+        g.fill();
+        g.fillStyle = '#f5f5f5';
+        g.font = "600 58px 'Geist Variable'";
+        g.textAlign = 'left';
+        g.textBaseline = 'middle';
+        g.fillText('Closed', -bw / 2 + 92, -bh / 2 + 3);
+        g.restore();
+      }
+    }
 
     // The light itself, on the roof.
     const roof =
@@ -954,8 +1090,18 @@ export const look: Look<WhyJob> = async (job, { g, words }) => {
     told(t < first ? -9 : t);
     const large = smooth((t - siteAt) / 0.3);
     site.style.display = t < first ? 'none' : 'block';
-    site.style.transform = `scale(${mix(0.46, 1, large).toFixed(4)})`;
-    site.style.color = `color-mix(in srgb, ${BLUE} ${String(Math.round(large * 100))}%, #fff)`;
+    // The name comes in under her last words, and the address makes room for it.
+    const named = smooth((t - brandAt) / 0.35);
+    site.style.transform = `translateY(${(55 * named).toFixed(2)}px) scale(${mix(mix(0.46, 1, large), 0.66, named).toFixed(4)})`;
+    for (const [element, from, rise] of [
+      [brand, brandAt + 0.06, 14],
+      [about, brandAt + 0.24, 8],
+    ] as const) {
+      const here = 1 - (1 - clamp((t - from) / 0.35)) ** 3;
+      element.style.opacity = here.toFixed(3);
+      element.style.transform = `translateY(${(rise * (1 - here)).toFixed(2)}px)`;
+    }
+    site.style.color = `color-mix(in srgb, ${BLUE} ${String(Math.round(large * (1 - named) * 100))}%, #fff)`;
     credit.style.opacity = (0.85 * smooth((at.zoom - STREETS + 0.3) / 0.3)).toFixed(3);
   };
 };

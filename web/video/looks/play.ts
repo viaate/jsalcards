@@ -43,6 +43,8 @@ export interface Frame {
   readonly ground: (at: Point) => readonly [x: number, y: number];
   /** The room's pixels for one meter. */
   readonly scale: number;
+  /** The school's floor, as it lies in the picture. */
+  readonly floor: () => Path2D;
   /** The camera's bearing, in radians. */
   readonly bearing: number;
 }
@@ -56,6 +58,8 @@ export interface Play {
   readonly lit: (t: number) => number;
   /** How strong the one point of light on the roof is. */
   readonly point: (t: number) => number;
+  /** How much of the school's tag, "Closed", is there. */
+  readonly tag: (t: number) => number;
   /** Draws what stands on the map, over the dark behind the words. */
   readonly draw: (frame: Frame) => void;
 }

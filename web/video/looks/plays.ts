@@ -5,3 +5,10 @@ import type { Play, Set as Stand } from './play.ts';
 export const PLAYS: Readonly<Record<string, (set: Stand) => Play>> = {
   'chickens-philadelphia-pa-2008': chickens,
 };
+
+/** Where a play needs the ground free: no building of the map stands this near. */
+export const PLAYS_CLEAR: Readonly<
+  Record<string, readonly { readonly lon: number; readonly lat: number; readonly meters: number }[]>
+> = {
+  'chickens-philadelphia-pa-2008': [{ lon: -75.074, lat: 40.0908, meters: 260 }],
+};
