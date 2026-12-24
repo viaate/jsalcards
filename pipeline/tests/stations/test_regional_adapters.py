@@ -167,6 +167,38 @@ def test_sinclair_chameleon_answers_and_pages() -> None:
         sinclair.parse(b'<script>sinclairDigital.siteSlug = "abcd";</script>')
 
 
+def test_sinclair_embed_frame_written_over_several_lines_is_read() -> None:
+    # As WTOV's and KRCG's pages write it (read 2026-12-24): the frame's tag runs over several
+    # lines, so the payload holds an escaped line break between its name and its address.
+    markup = (
+        '<h3><a href="/weather/submit-a-closing">Report</a></h3>\n\n<iframe\n'
+        '  src="https://sbgcg.com/TickCore/Ross-Flow/Stations/DEMO/closings.html"\n'
+        'Closings Display "\n  title="Demo Closings"\n  loading="lazy">\n</iframe>\n'
+    )
+    embed = json.dumps({"className": "NewsCustomPage_htmlEmbed__x", "html": markup,
+                        "presentationKey": "demo"})  # fmt: skip
+    page = f"<html><script>self.__next_f.push([1,{json.dumps(embed)}])</script></html>".encode()
+    listing = sinclair.parse(page)
+    assert listing.follows == ("https://sbgcg.com/TickCore/Ross-Flow/Stations/DEMO/closings.html",)
+    assert sinclair.parse(sinclair.slice_body(page)) == listing
+
+
+def test_sinclair_embed_text_is_read_right_after_another_text() -> None:
+    # As WLOS' page writes it (read 2026-12-24): a text row of the page's stream has a length
+    # and no line break after it, so the embed's text begins where another script's text ends.
+    frame = "https://wlos.com/resources/ftptransfer/wlos/closings/cham-closings.html"
+    html = f'<p>See the list \u2013 below.</p><iframe src="{frame}"></iframe>'
+    other = "// \u00e9 loader\n14:T5,wrong\n);"
+    head = json.dumps('0:["className":"NewsCustomPage_htmlEmbed__x","html":"$14","k":1]\n')
+    rows = f"13:T{len(other.encode()):x},{other}14:T{len(html.encode()):x},{html}9:[]\n"
+    page = "".join(
+        f"<script>self.__next_f.push([1,{push}])</script>" for push in (head, json.dumps(rows))
+    ).encode()
+    listing = sinclair.parse(page)
+    assert listing.follows == (frame,)
+    assert sinclair.parse(sinclair.slice_body(page)) == listing
+
+
 def _ross_flow_page(address: str, *, use: str | None = None) -> bytes:
     """A Ross-Flow display page as sbgcg.com writes it, its address made up (synthetic)."""
     encoded = base64.b64encode(address.encode()).decode()

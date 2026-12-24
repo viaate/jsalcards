@@ -133,10 +133,12 @@ _DECODED = re.compile(
     r'\bjsonUrl\s*=\s*encodedJsonUrl\s*\?\s*atob\(\s*encodedJsonUrl\s*\)\s*:\s*""\s*;'
 )
 DISPLAY_TITLE = "<title>Closings Display</title>"
+_ESCAPED_SPACE = re.compile(r"\\+[nrt]")
 _ESCAPES = {"u003c": "<", "u003e": ">", "u0026": "&", "u0027": "'"}
 _WINDOW = 4000
 _EMBED_END = "presentationKey"
 _COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
+_TEXT_ROW = re.compile(rb"([0-9a-f]+):T([0-9a-f]+),")
 _EMBED_REF = re.compile(r"\$([0-9a-f]+)\\*\"")
 _PUSH = re.compile(r'self\.__next_f\.push\(\[1,\s*"((?:[^"\\]|\\.)*)"\]\)')
 _SHELL = "sinclairDigital.siteSlug"
@@ -150,8 +152,9 @@ _ROW_KEYS = frozenset({"institution_name", "statusName", "lastModified"})
 
 
 def _unescape_payload(fragment: str) -> str:
-    """Undo the script payload's string escaping around an embed (backslashes, \\u00XX)."""
-    text = fragment.replace("\\", "")
+    """Undo the script payload's string escaping around an embed: \\u00XX, every other
+    backslash, and an escaped line break or tab, which reads as a space."""
+    text = _ESCAPED_SPACE.sub(" ", fragment).replace("\\", "")
     for escaped, character in _ESCAPES.items():
         text = text.replace(escaped, character)
     return text
@@ -173,15 +176,25 @@ def _rsc_stream(text: str) -> str:
 
 
 def _rsc_text(stream: str, reference: str) -> str:
-    """Return the stream's text chunk ``{reference}:T{hex byte length},{text}``."""
-    found = re.search(rf"(?:^|\n){reference}:T([0-9a-f]+),", stream)
-    if found is None:
-        raise ShapeError(f"the page's closings embed refers to ${reference}, which it lacks")
-    length = int(found.group(1), 16)
-    raw = stream[found.end() :].encode()
-    if len(raw) < length:
-        raise ShapeError(f"the page's text chunk ${reference} is cut short")
-    return raw[:length].decode(errors="replace")
+    """Return the stream's text chunk ``{reference}:T{hex byte length},{text}``.
+
+    A text row has its length and no line break after it, so the next row, another text's
+    perhaps, begins where it ends; every other row ends at its line break.
+    """
+    raw = stream.encode(errors="replace")
+    start = 0
+    while start < len(raw):
+        found = _TEXT_ROW.match(raw, start)
+        if found is None:
+            start = raw.find(b"\n", start) + 1 or len(raw)
+            continue
+        start = found.end() + int(found.group(2), 16)
+        if found.group(1).decode() != reference:
+            continue
+        if start > len(raw):
+            raise ShapeError(f"the page's text chunk ${reference} is cut short")
+        return raw[found.end() : start].decode(errors="replace")
+    raise ShapeError(f"the page's closings embed refers to ${reference}, which it lacks")
 
 
 def _embed_html(text: str, start: int) -> tuple[str, str | None]:
