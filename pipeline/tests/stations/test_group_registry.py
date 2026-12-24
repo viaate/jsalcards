@@ -12,6 +12,10 @@ from urllib.parse import urlsplit
 
 import pytest
 
+from snowlight.listed.matching import Query, match_one
+from snowlight.listed.scope import station_context
+from snowlight.match import Matcher
+from snowlight.match.directory import Directory, DirectoryRecord
 from snowlight.sources.stations import archive, group_fixtures
 from snowlight.sources.stations.adapters import ADAPTERS
 from snowlight.sources.stations.fetch import skip_reason
@@ -566,3 +570,56 @@ def test_every_scripps_and_tegna_site_without_an_endpoint_was_checked_in_the_arc
                 assert gray_era[station.id] in station.evidence.split("Archive check:")[1]
             else:
                 assert station.id in per_site, station.id
+
+
+def test_wcshs_list_is_wlbzs_too_and_covers_both_markets() -> None:
+    wcsh, portland, bangor = (
+        REGISTRY.stations[name] for name in ("tegna-wcsh", "sinclair-wgme", "gray-wabi")
+    )
+    assert wcsh.counties is not None
+    assert portland.counties is not None
+    assert bangor.counties is not None
+    assert (wcsh.dma, wcsh.states) == (portland.dma, ("ME", "NH"))
+    assert wcsh.counties.fips == tuple(sorted({*portland.counties.fips, *bangor.counties.fips}))
+    assert f"'{bangor.dma}'" in wcsh.counties.source
+    assert "in WCSH 6 Portland and WLBZ 2 Bangor" in wcsh.evidence
+
+
+@pytest.mark.parametrize(
+    ("name", "found"),
+    [
+        ("Synthetic Harbor Academy", "990000100001"),  # in Portland's market
+        ("Synthetic Northwoods Academy", "990000200002"),  # in Bangor's
+        ("Synthetic Riverside School", None),  # one in each: it names neither
+    ],
+)
+def test_a_name_of_either_market_on_wcshs_list_finds_its_school(
+    name: str, found: str | None
+) -> None:
+    def school(nces_id: str, title: str, county: str) -> DirectoryRecord:
+        return DirectoryRecord(
+            id=nces_id,
+            name=title,
+            kind="school",
+            district_id=None,
+            state="ME",
+            county_fips=county,
+            city=None,
+            lat=None,
+            lon=None,
+        )
+
+    matcher = Matcher(
+        Directory(
+            [
+                school("990000100001", "Synthetic Harbor Academy", "23005"),
+                school("990000200002", "Synthetic Northwoods Academy", "23019"),
+                school("990000100003", "Synthetic Riverside School", "23005"),
+                school("990000200004", "Synthetic Riverside School", "23019"),
+            ]
+        )
+    )
+    outcome = match_one(
+        matcher, Query(station_context(REGISTRY.stations["tegna-wcsh"]), name, None)
+    )
+    assert outcome.direct == (() if found is None else (found,))

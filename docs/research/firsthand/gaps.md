@@ -357,17 +357,26 @@ counties the station is registered for (none has been seen on the list), so they
 row that names its district may be: their 109 schools, written as the list writes a school, each find themselves.
 
 
-## Second lists for snowy markets that rested on one (2026-12-24)
+## Second lists for snowy markets (2026-12-24)
 
 A market with one list goes dark when that list does (on 2026-12-24 KRCG's page was found to show another file than the
 one we read). Each list below is another station's of the same market, in a form an adapter already reads. For each,
-the station's own closings page was read first and is seen to load the file; the file was then read once by
-`read_station` with the pipeline's own client. No school was closed that day, so each stood empty. How a filled one
-reads is tested from its bytes to the map with made-up rows (`tests/live/test_second_lists.py`).
+the station's own closings page was read first and is seen to load the file, or to hold the list itself; the list was
+then read once by `read_station` with the pipeline's own client. No school was closed that day: the lists stood empty,
+but for WCSH's nine churches. How a filled one reads is tested from its bytes to the map with made-up rows
+(`tests/live/test_second_lists.py`).
 
 | List | Market | Stands beside | Read (UTC) | Answer |
 |---|---|---|---|---|
 | `blox-komu` | Columbia - Jefferson City, MO (14 counties) | `sinclair-krcg`, `sinclair-krcg-ross` | 2026-12-24 20:57:00 | 200, 2,714 bytes, `blox-newsticker-xml`, 0 rows |
+| `tegna-wcsh`, widened | Bangor, ME (6 counties, beside Portland's 11) | `gray-wabi` | 2026-12-24 21:00:21 | 200, 137,287 bytes, `tegna-closings-module`, 9 rows |
+
+**Bangor.** WCSH's page is WLBZ's too, and says so ("in WCSH 6 Portland and WLBZ 2 Bangor"), but it was registered for
+Portland's counties only, so few of Bangor's names on it matched. The widened entry was held to the page archived
+2020-03-26: of its 249 rows, the 52 that matched before match the same schools, 8 more match, all in the 6 counties,
+and none came to match another school or two at once. Of the 308 names of the 6 counties' districts and schools (NCES
+2024-25), written as NCES writes them, 302 find their own school now, against 6 before; the other 6 are names that more
+than one school has, and match none. Every name of Portland's counties finds what it found before.
 
 
 ## Critics' second round (s4, 2026-10-13 evening)

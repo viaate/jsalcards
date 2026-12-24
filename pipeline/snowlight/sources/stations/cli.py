@@ -576,7 +576,9 @@ def county_mismatches(
 
     With ``filled`` (the crosswalk with the counties it lacks placed by the second
     list, :func:`snowlight.sources.stations.dma.fill_missing`), a list holding the
-    market's counties plus any of those placed counties also matches.
+    market's counties plus any of those placed counties also matches. A list its
+    station shows in two markets (WCSH's page is WLBZ's too) names the second one in
+    its ``counties.source``, quoted as the first is, and holds both markets' counties.
     """
     problems = []
     for station in sorted(registry.stations.values(), key=lambda s: s.id):
@@ -584,8 +586,15 @@ def county_mismatches(
         if counties is None or counties.basis is not CountyBasis.DMA:
             continue
         expected = markets.by_dma.get(station.dma or "")
+        also = {
+            label
+            for label in markets.by_dma
+            if label != station.dma and f"'{label}'" in counties.source
+        }
+        if expected is not None and also:
+            expected = tuple(sorted({*expected, *(f for m in also for f in markets.by_dma[m])}))
         extra = (
-            {fips for fips, label in filled.supplemented if label == station.dma}
+            {fips for fips, label in filled.supplemented if label in {station.dma, *also}}
             if filled
             else set()
         )
