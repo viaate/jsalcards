@@ -696,8 +696,7 @@ function classView(input: StepsInput): PlainWhyView | null {
       points: level.now,
       title: build.startTitle(named),
       text: [
-        ...(day.over && !saidOver ? [row.startOver] : []),
-        build.startLine(klass),
+        day.over && !saidOver ? row.startOver(level.now) : build.startLine(klass, level.now),
         ...(level.prior !== level.now ? [row.startMoved(level.prior)] : []),
       ].join(' '),
       parts: null,
@@ -708,8 +707,8 @@ function classView(input: StepsInput): PlainWhyView | null {
   // limits, each its own row only where it moved the chance, so each title agrees with its sign.
   if (standing !== 0 && days !== null) {
     // The title by the district's days against the typical's as said (neither side when they
-    // read the same); "So each one is ..." only where the part's sign agrees with that side,
-    // and not when the hero says why already.
+    // read the same); "Districts that get more of these alerts ..." only where the part's sign
+    // agrees with that side, and not when the hero says why already.
     const more = days > ref;
     const said: string[] = [];
     if (unit.school) said.push(row.placeCountyPrivate);
