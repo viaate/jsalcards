@@ -14,44 +14,24 @@ connection there (a post whose account is cut off is held, not sent). A reel tha
 deleted in the Instagram or TikTok app. Nothing here starts by itself: with no new `schedule`,
 nothing new goes out.
 
-## The evening, in short
-
-```sh
-cd web
-npm run reels -- --day 2026-12-15        # plans, then stops for the words
-                                         # write one script for each area, below
-npm run reels -- --day 2026-12-15        # speaks them and makes the videos
-                                         # watch and listen to every file
-cd ../social/zernio
-npm run zernio -- check /path/it/printed/plan.json
-npm run zernio -- schedule /path/it/printed/plan.json          # shows what it would send
-npm run zernio -- schedule /path/it/printed/plan.json --yes    # sends it
-npm run zernio -- list
-```
-
-**When:** from 6:30 PM Eastern on the closing day, best about 7 PM, so there is time to look before the
-morning. The map turns to the next day at 3:30 PM Pacific (6:30 PM Eastern), and from then on the day's
-story is whole. Before that the plan stops, for its numbers can still change. Each video takes
-4 to 7 minutes to draw, so two areas take about half an hour.
-
-- Closed on Tuesday: run it Tuesday evening, the reels go out Wednesday at 7:15 AM on the area's own
-  clock.
-- Closed on Friday: they go out Saturday morning.
-- Too late for the morning: skip the day. It is old news by noon, and the tool refuses it.
-
 ## Once on a new machine
+
+A cloud session is a new machine each time. Every new shell forgets the `export`, so put it in front of
+each command that asks Zernio (`accounts`, `reels`, `schedule`, `list`, `result`).
 
 ```sh
 cd web && npm ci && cd ../social/zernio && npm ci
+export ZERNIO_KEY_FROM_PROXY=1     # only where the network adds the key; else ZERNIO_API_KEY, below
 npm run zernio -- accounts
 ```
 
-It needs Node 22.18 or newer, `ffmpeg` (with `ffprobe`) and a Chromium: Playwright's own (`npx
-playwright install chromium` in `web`), or any other by `CHROMIUM=/path/to/chromium`.
-
 `accounts` must show one `instagram snowlightmap` and one `tiktok snowlightmap`, both `connected`. If one
 is not, `npm run zernio -- connect tiktok` prints an address; the owner opens it, signs in as
-@snowlightmap and approves.
+@snowlightmap and approves. A line that a `.env` file was not found is normal.
+
+It needs Node 22.18 or newer, `ffmpeg` (with `ffprobe`) and a Chromium: `CHROMIUM=/path/to/chromium`, else
+Playwright's own (`npx playwright install chromium` in `web`), else the one in
+`$PLAYWRIGHT_BROWSERS_PATH`, as cloud sessions have. The run looks for all this before it pays for a voice.
 
 **The keys.** Two services want one:
 
@@ -64,77 +44,121 @@ With the switch the tool sends a placeholder, and never sees the key. The videos
 host, which Zernio names each time: the network has to let it through too, and no key goes there (`The
 upload to ... was refused` names it). Never put a key anywhere else, and never print that file.
 
-## The run, step by step
+## The evening
 
-**1. Plan the day.**
+**When:** from 6:30 PM Eastern on the closing day, best about 7 PM. By then the map shows the next day
+everywhere, and the day's story is whole. Closed on Tuesday: run it Tuesday evening, and the reels go out
+Wednesday at 7:15 AM on the area's own clock. Closed on Friday: Saturday morning. After midnight is not
+too late. From noon on the day after, it is: the tool refuses it.
+
+**1. Plan.** The same command does every step of the videos, and may be run again at any time.
 
 ```sh
 cd web
-npm run reels -- --day 2026-12-15
+npm run reels
 ```
 
-It says which areas get a reel and why, what is written under each, and picks a song for each TikTok: one
-that has not been used lately, read from the posts at Zernio, and never the same for two reels of a day.
-No reel for the day: stop here. That is most days. Look that the day really was weather. A day the site has
-no record of counts as quiet only when the site's own list of days, written after that day was over, does
-not name it either; else the command stops, and it keeps nothing of a day without a reel.
+It takes the last day that is whole and names it first (`The day schools closed: 2026-12-15`); `--day
+2026-12-15` names another. Then:
 
-Everything it makes is in `web/video/out/reels-<day>` (`--folder` takes another). **The same command goes
-on where it stopped**, after a crash too: what is planned, spoken and drawn already stays as it is. Only one
-run works in a folder at a time; a second one stops and says so.
+- `no reel for ...`: done, send nothing. Most days are like that.
+- `STOPPED: ... has no script yet`: the normal first stop, also when it ends with an error code. Go on.
+- Anything else: "When something goes wrong", below.
 
-**2. Write the words.** With no script for an area it stops and prints the facts to write one from (they
-are in `<area>.facts.txt` too). Write `<area>.script.json` in the same folder: "The script" below. To try
-one, which costs nothing:
+**2. Write the words**, one `<area>.script.json` for each area, from the facts it printed, in the folder it
+names (`web/video/out/reels-<day>`; the facts are in `<area>.facts.txt` too). "The script" says how. Trying
+one costs nothing; mend it until it says `good`:
 
 ```sh
 node video/script-cli.ts check video/out/reels-2026-12-15/michigan.script.json
 ```
 
-**3. Run the same command again.** It checks the scripts, has them said, and makes two files for each
-area, for the sound differs:
+**3. Make the videos.** The same command, 4 to 7 minutes for each of up to four files. Where a command may
+not take that long, run it in the background and look at the end of the log every few minutes:
 
-- `<area>-tiktok.mp4` has no sound. TikTok plays the song itself; the file has its tempo and length.
-- `<area>-instagram.mp4` has the voice in it, and the picture's clock follows what she says. Never a song
-  from TikTok's list: its licence is for TikTok only.
+```sh
+nohup sh -c 'npm run reels; echo "exit $?"' > /tmp/reels.log 2>&1 &
+```
 
-**When there is no voice** (the month's letters are used up, ElevenLabs does not answer, or she speaks with
-a hole in it) it says `NO INSTAGRAM for ...` with the reason, leaves that reel out of the plan, and
-TikTok still goes. Nobody to write or mend a script: `--tiktok-only` goes on without that area's reel on
-Instagram.
+`exit 0`: every file is ready. `exit 1`: a `NO INSTAGRAM` or `NO TIKTOK` line says which is missing and
+why; the others are in the plan and may go. Stopped halfway: run it again, and it goes on where it was.
 
-**4. Look.** The run ends with what it measured (also in `report.txt`): the numbers on the last picture,
-length, size, loudness, pauses in the voice, flicker, and what to look at in a song. A file with something
-wrong in it is not in the plan. Beside each video is a sheet of its frames, `<name>.jpg`; the Instagram one
-has a frame for each thing she says. No program sees or hears what a person does, so:
+**4. Look at every file before it is sent.** Beside each video is a sheet of its frames, `<name>.jpg`, and
+`report.txt` has what was measured. For a closer look, two frames a second:
 
-- Watch each file from start to end. Is it the right day and the right area? Does the count in the caption
-  match the last picture?
-- Listen to the Instagram file: the names of places, the numbers, no odd pause, no last word cut off.
-- Play the song beside the TikTok file: do the first light and the full count land on a beat?
+```sh
+ffmpeg -i michigan-tiktok.mp4 -vf "fps=2,scale=270:-1,tile=8x5" -frames:v 1 look.jpg
+```
 
-Not happy with the words: change the script and run the same command again. Not happy with the song:
-`--new-song michigan`.
+- The right area and the right date, and the day really was weather.
+- The first and the last picture count what the caption says, closed and late.
+- Every school comes on by itself: the lights and the count grow bit by bit, never all at once.
+- No light where the facts name no school. Blue is closed, amber is late.
+- No flicker, no empty or torn picture, nothing that stands still.
+- Instagram: her voice is there from the first frame, there is no pause before her last word, no word is
+  cut off, and each number is on the picture as she says it. Names of places sound right.
+- TikTok: the file is silent, and its song has no `Look at` line. Play the song in the app, words too.
 
-**5. Check and send.** `check` reads the files and the plan, and never the network. Mend every `WRONG`
-line, read every `Look at` line. Without `--yes`, `schedule` sends nothing and prints exactly what it would send.
+An agent cannot hear. It goes by the lines in `report.txt` (when the voice starts, each pause, each number)
+and says in its report that nobody listened.
 
-- The account is @snowlightmap, the time is the morning after.
-- The hashtags name the area. Five at most: both apps stop there.
-- `AI label: on` for the Instagram reel. The label cannot be added or taken off later.
+Not happy with the words: change the script and run the command again. Not happy with the song: `npm run
+reels -- --new-song michigan`.
 
-With `--yes` it goes to Zernio, and `list` must show one line for each reel and platform, `scheduled`, with
-the right time. A line that says `HELD` will not go out until it is mended.
+**5. Send.** The run printed where `plan.json` is.
 
-**6. In the morning**, some minutes after the time, ask how each did:
+```sh
+cd ../social/zernio
+npm run zernio -- check /path/it/printed/plan.json             # must say: The plan is good
+npm run zernio -- schedule /path/it/printed/plan.json          # shows what it would send
+npm run zernio -- schedule /path/it/printed/plan.json --yes    # sends it
+npm run zernio -- list
+```
+
+Look that the account is @snowlightmap, the time is the morning after, the hashtags name the area, and the
+Instagram reel has `AI label: on` (it cannot be added or taken off later). `list` must then show one line
+for each reel and platform, `scheduled`, with the right time and no `HELD`. Not sure that it went? Run the
+`--yes` line again: it never sends a second one. Now this machine can be off.
+
+**6. In the morning**, 15 minutes after the time, on any machine, for each area:
 
 ```sh
 npm run zernio -- result 2026-12-15 michigan
 ```
 
 It gives the link, or the platform's own reason. TikTok's link comes some minutes after the reel.
-**Open the TikTok and listen**: Zernio does not check that the song plays. If it is silent, or says
-the song is not available, delete the reel in the app and see "When something goes wrong".
+**Somebody opens the TikTok and listens**: Zernio does not check that the song plays. If it is silent, or
+says the song is not available, delete the reel in the app and see "When something goes wrong".
+
+### Send nothing, and tell the owner why, when
+
+- the day was not weather, or you cannot tell;
+- a number in the picture, the caption and the voice differ, and one new run does not mend it;
+- a file fails a line of step 4 twice;
+- `check` still says `WRONG`;
+- it is noon or later on the morning after.
+
+No reel is better than a wrong one. When only one file is bad, take that platform out of its reel in
+`plan.json`, and the others may go.
+
+## More about the run
+
+- It says which areas get a reel and why, and picks a song for each TikTok: one that has not been used
+  lately, read from the posts at Zernio, and never the same for two reels of a day.
+- A day the site has no record of counts as quiet only when the site's own list of days, written after that
+  day was over, does not name it either; else the command stops. It keeps nothing of a day without a reel.
+- Everything it makes is in `web/video/out/reels-<day>` (`--folder` takes another). What is planned, spoken
+  and drawn already stays as it is; a video that something was wrong with is drawn again. Only one run works
+  in a folder at a time; a second one stops and says so.
+- The sound of the two files differs. `<area>-tiktok.mp4` has none: TikTok plays the song itself, and the
+  file has its tempo and length. `<area>-instagram.mp4` has the voice in it, and the picture's clock follows
+  what she says. Never a song from TikTok's list there: its licence is for TikTok only.
+- When there is no voice (the month's letters are used up, ElevenLabs does not answer, or she speaks with a
+  hole in it) it says `NO INSTAGRAM for ...` with the reason, leaves that reel out of the plan, and TikTok
+  still goes. Nobody to write or mend a script: `--tiktok-only` goes on without that area's reel on
+  Instagram.
+- A file with something wrong in it is never in the plan: a pause of more than 0.8 seconds, a flicker, a
+  picture that stands still, a last picture that counts something else than the caption.
 
 ## The script
 
@@ -254,14 +278,20 @@ The tool cannot see a reel posted by hand in the app, nor one made with `draft` 
 
 | What you see | What to do |
 | --- | --- |
-| TikTok refused the song, or it plays silent | Silent and out: delete the reel in the app first. Mark the song `"refused": true` in `songs.json`, then `npm run reels -- --day ... --new-song michigan` makes the video again to another one. In the plan put `"again": 1` beside the TikTok file, and for a reel you deleted `"gone": "<post id>"` too (`result 2026-12-15 michigan` names it); a new `at` if the time has passed. Go on from step 4. Instagram's reel is `already there` and stays as it is. |
-| `play the same song` | `--new-song` for the area it names, with the same day. |
+| TikTok refused the song, or it plays silent | Silent and out: delete the reel in the app first. Mark the song `"refused": true` in `songs.json` ("The songs" says how that is kept), then `npm run reels -- --new-song michigan` makes the video again to another one. In the plan put `"again": 1` beside the TikTok file, and for a reel you deleted `"gone": "<post id>"` too (`result 2026-12-15 michigan` names it); a new `at` if the time has passed. Go on from step 4. Instagram's reel is `already there` and stays as it is. |
+| `play the same song` | `--new-song` for the area it names. |
 | A song `is on none of the lists` | It is not on TikTok's lists any more, and may have left the library. Play it in the app: no sound there, no sound in the reel. `--new-song`, or new songs ("The songs"). |
 | `another run is at work` | Let it finish and run the command again. If there is none, delete the file it names. |
 | `does not say yet that no school closed` | The day is not over, or was typed wrong, or the live data has a gap for a moment. Look at the date, then try again. |
-| `the songs that went out are not known` | Zernio did not answer, or its key is missing. Mend that and run the same command again. `--used <clip>,<clip>` names the clips that went out by hand, oldest first. |
+| `no song was picked` | The lines above it say why: Zernio did not answer, its key is missing, or an account is cut off. Mend that and run the same command again. `--used <clip>,<clip>` names the clips that went out by hand, oldest first. |
 | `NO INSTAGRAM for ...` | The line says why. Once it is mended, the same command makes what is missing. |
-| `can still change` | It is before 6:30 PM Eastern on the closing day. Wait. |
+| `can still change` | The line names the time in the East and the day to plan now. Before 6:30 PM Eastern, wait. |
+| `the live data does not answer`, or a file `is not there` | The site is down or changing over. Run the same command again in a few minutes. No script is at fault. |
+| `the record of ... changed since it was planned` | Delete the `day.json` it names and run the same command again. The scripts stay; mend the number that is wrong now. |
+| `the time zones of ... are not known` | The site lost a file that every number needs. Send nothing while it says so, and tell the owner. |
+| `no browser starts` | The line says how to get one. Nothing was paid for. |
+| A video is `WRONG` twice in the same way | Leave that file out of the plan, and tell the owner. |
+| `did not come in time` (the voice) | Run the same command again in 3 minutes. It looks for that voice first, so it is not paid for twice. |
 | No song will do | Leave the area's `tiktok` out. A silent reel is worse than none. |
 | `the morning after ... is over` | It is noon there or later: send nothing. Until noon a reel whose time has passed goes out at once. |
 | `LATE: due ... and not out` | Ask again in 10 minutes. Still not out, or no longer morning: `cancel` the id it names, and tell the owner. |
@@ -291,7 +321,8 @@ caption has the numbers of the last picture.
   whole country) goes first and the hardest hit state second.
 - **Left out**: a place where fewer than 5 districts closed (a power cut or a threat closes one), one
   where more than a tenth of the closed schools name something else than weather as their reason, one
-  whose schools were only shown closed after noon, and one whose lights all came on in one minute (a
+  whose schools were only shown closed after noon, one where more than a tenth of the closings turned into
+  late starts by noon, and one whose lights all came on in one minute (a
   video of it would stand still). A school that names another reason than weather is never counted, but
   the record names one for very few schools, so **a person still looks** that the day was weather.
 
@@ -382,6 +413,9 @@ nothing is kept on this machine. It also reads the lists each song was picked fr
 it is, one that is still on a list goes first. When none is, it takes the next one and says so, for
 a list is only what trends now, not the whole library. `npm run zernio -- next-songs 2026-12-15 michigan`
 shows the choice. Give a song that TikTok turned down `"refused": true` and it is passed over.
+
+**Commit and push every change of `songs.json`** to the branch the evening runs from: a mark that stays on
+this machine is gone with it, and the song comes back. Who may not push tells the owner the clip's id.
 
 **Upbeat songs only**: fast, with drums on most beats, like What You Saying. The owner turned down Off The
 Ground as too calm; the calm ones are marked `refused` and stay out.

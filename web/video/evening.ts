@@ -13,8 +13,10 @@ import type { Report } from './look.ts';
 import { beside } from './look.ts';
 import { hold } from './lock.ts';
 import { placeOf } from './place.ts';
+import { Unread } from './site.ts';
 import type { DayPlan, Planned } from './plan-day.ts';
 import type { Script } from './script-check.ts';
+import type { Count } from './script-scene.ts';
 import { outAt } from './when.ts';
 import { numberText } from './words.ts';
 
@@ -47,8 +49,15 @@ export interface Tools {
   ) => Promise<Readonly<Record<string, Song>>>;
   /** What there is to write a script from. */
   readonly facts: (day: string, area: string) => Promise<readonly string[]>;
-  /** Reads a script and holds it to the day. Throws when it is no script. */
-  readonly check: (file: string) => Promise<Found & { readonly script: Script }>;
+  /**
+   * Reads a script and holds it to the day, whose video ends on `ends`. Throws when it is no script,
+   * and Unread when the day did not read.
+   */
+  readonly check: (
+    file: string,
+  ) => Promise<Found & { readonly script: Script; readonly ends: Count }>;
+  /** Throws when no video can be drawn on this machine. */
+  readonly ready: () => Promise<void>;
   /** Has it said, or takes the voice that is there. Throws when there is none to be had. */
   readonly speak: (
     file: string,
@@ -82,6 +91,9 @@ const writeJson = (file: string, value: unknown): void => {
   write(file, `${JSON.stringify(value, null, 2)}\n`);
 };
 const readJson = (file: string): unknown => JSON.parse(readFileSync(file, 'utf8')) as unknown;
+
+const counted = ({ closed, late }: Count): string =>
+  `${numberText(closed)} closed, ${numberText(late)} late`;
 
 const messageOf = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
@@ -191,18 +203,27 @@ async function steps(asked: Asked, tools: Tools): Promise<boolean> {
   const about = missing.map(({ area }) => `no reel of ${area} on Instagram: it has no script`);
   const voiced: string[] = [];
   let mend = 0;
-  for (const { area } of reels.filter((reel) => !missing.includes(reel))) {
+  for (const { area, closed, late } of reels.filter((reel) => !missing.includes(reel))) {
     const all: string[] = [];
     let look: readonly string[] = [];
     try {
       const held = await tools.check(scriptOf(area));
-      ({ look } = held);
-      all.push(...held.wrong);
       const { day: of, place } = held.script;
       if (of !== day || placeOf(place).slug !== area) {
         all.push(`it is the script of ${place} on ${of}`);
+      } else if (held.ends.closed !== closed || held.ends.late !== late) {
+        // Told before what is wrong with the words: they may be right for the plan.
+        throw new Unread(
+          `the record of ${day} changed since it was planned: ${area} ends on ` +
+            `${counted(held.ends)} now, and the plan says ${counted({ closed, late })}. Delete ` +
+            `${dayFile} and run the same command again`,
+        );
       }
+      ({ look } = held);
+      all.push(...held.wrong);
     } catch (error) {
+      // The site did not answer, or has another day by now: no script is at fault.
+      if (error instanceof Unread) throw error;
       all.push(messageOf(error));
     }
     for (const line of all) say(`WRONG    ${area}: ${line}`);
@@ -219,6 +240,13 @@ async function steps(asked: Asked, tools: Tools): Promise<boolean> {
     );
     return false;
   }
+
+  // What a video needs of this machine, before a voice is paid for.
+  const files = [
+    ...reels.map(({ area }) => `${area}-tiktok`),
+    ...voiced.map((area) => `${area}-instagram`),
+  ];
+  if (files.some((name) => !existsSync(file(`${name}.mp4`)))) await tools.ready();
 
   // 4. The voices. One that cannot be had takes only its own reel with it.
   const left: string[] = [];
@@ -264,7 +292,7 @@ async function steps(asked: Asked, tools: Tools): Promise<boolean> {
     const wrong = report === null ? ['the video was not made'] : [...report.wrong];
     if (report !== null) {
       const { last, lines } = report;
-      const ends = `${numberText(last.closed)} closed, ${numberText(last.late)} late`;
+      const ends = counted(last);
       if (last.closed !== closed || last.late !== late) {
         wrong.push(
           `it ends on ${ends}, and the caption says ${numberText(closed)} and ` +
@@ -324,7 +352,12 @@ async function steps(asked: Asked, tools: Tools): Promise<boolean> {
   // 6. What there is to look at.
   const report = [...about, ...left].join('\n');
   write(file('report.txt'), `${report}\n`);
-  say(`\n${report}\n\n${planFile}: look at every file, then`);
+  say(`\n${report}\n`);
+  if (ready.every((one) => one.instagram === undefined && one.tiktok === undefined)) {
+    say('No file is ready, so there is nothing to schedule.');
+    return false;
+  }
+  say(`${planFile}: look at every file, then`);
   say('  cd ../social/zernio');
   say(`  npm run zernio -- check ${planFile}`);
   say(`  npm run zernio -- schedule ${planFile}`);

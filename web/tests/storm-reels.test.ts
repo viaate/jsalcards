@@ -28,7 +28,7 @@ import type { Shown } from '../video/record.ts';
 import { STATES } from '../src/search/states.ts';
 import { citiesOf, townsOf } from '../video/towns.ts';
 import type { City, Row } from '../video/towns.ts';
-import { isTold, outAt } from '../video/when.ts';
+import { isTold, lastTold, outAt, tooSoon } from '../video/when.ts';
 
 /** The house style, a plain Node module (src/copy.test.ts). */
 const checkCopy = pathToFileURL(resolve(import.meta.dirname, '../scripts/check-copy.mjs')).href;
@@ -56,6 +56,8 @@ interface Part {
   cut?: number;
   /** The minute all of them went remote. */
   remote?: number;
+  /** What all of them turned into at 10 AM. */
+  after?: Shown;
 }
 
 function chosen(parts: readonly Part[]): Choice {
@@ -75,11 +77,12 @@ function chosen(parts: readonly Part[]): Choice {
       final: true,
       written: new Date(`${DAY}T23:59:00Z`),
       directory: { generated_on: '2026-10-14', schools: all.length, districts: 9 },
-      runs: lit.map(({ status = CLOSED, minute, remote, school }) => {
+      runs: lit.map(({ status = CLOSED, minute, remote, after, school }) => {
         const gone = remote === undefined ? [] : [{ minute: remote, status: null }];
         const changes = [
           { minute, status },
           ...gone.map((change) => ({ ...change, turned: true as const })),
+          ...(after === undefined ? [] : [{ minute: 600, status: after }]),
         ];
         return { school, changes, raw: changes, cause: null };
       }),
@@ -114,6 +117,13 @@ describe('which reels a day gets', () => {
       story: { closed: 700, late: 0 },
       clock: 'America/New_York',
     });
+  });
+
+  it('takes no area whose closings turned into late starts by noon', () => {
+    const turning = (turned: number): string[] =>
+      slugs(chosen([{ state: 'OH', count: 200 - turned }, { state: 'OH', count: turned, after: LATE }])); // prettier-ignore
+    expect(turning(20)).toEqual(['ohio']);
+    expect(turning(21)).toEqual([]);
   });
 
   it('gives two states far apart a reel each, and no region', () => {
@@ -243,6 +253,31 @@ describe('when a reel goes out', () => {
       isTold({ day: DAY, written: new Date(`${DAY}T${time}-08:00`) });
     expect(at('15:29:00')).toBe(false);
     expect(at('15:30:00')).toBe(true);
+  });
+
+  it('names the day to plan by the map, not by the date of the machine', () => {
+    const at = (time: string): string => lastTold(Date.parse(time));
+    // 6:29 and 6:30 PM in the East, and past midnight there.
+    expect(at('2026-12-15T23:29:00Z')).toBe('2026-12-14');
+    expect(at('2026-12-15T23:30:00Z')).toBe('2026-12-15');
+    expect(at('2026-12-16T00:00:00Z')).toBe('2026-12-15');
+    expect(at('2026-12-16T05:30:00Z')).toBe('2026-12-15');
+    expect(at('2027-01-01T12:00:00Z')).toBe('2026-12-31');
+  });
+
+  it('says why a record is too young, and what to do', () => {
+    const early = { day: '2026-12-15', written: new Date('2026-12-15T23:25:00Z') };
+    const say = (now: string): string => tooSoon(early, Date.parse(now));
+    expect(say('2026-12-15T23:31:00Z')).toBe(
+      'the record of 2026-12-15 can still change: the site wrote it Tue, Dec 15, 6:25 PM ET, and it ' +
+        'is whole once written after 6:30 PM ET on 2026-12-15. It is Tue, Dec 15, 6:31 PM ET, and the ' +
+        'site writes a day anew about every 5 minutes: run the same command again in a few minutes',
+    );
+    // The machine is in UTC, where it is the next day already.
+    const next = { day: '2026-12-16', written: new Date('2026-12-16T00:25:00Z') };
+    expect(tooSoon(next, Date.parse('2026-12-16T00:30:00Z'))).toContain(
+      'It is Tue, Dec 15, 7:30 PM ET: the day to plan now is 2026-12-15',
+    );
   });
 });
 

@@ -20,8 +20,14 @@ const TIMEOUT_MS = 60_000;
 /** How long to wait before asking again, once and then once more. */
 const PAUSES_MS = [3_000, 10_000];
 
-/** The host has no such file: asking again would not help. */
-export class Missing extends Error {}
+/**
+ * The site's files did not come, or do not belong together yet: the same command may do better in a
+ * few minutes, and nothing a person wrote is at fault.
+ */
+export class Unread extends Error {}
+
+/** The host has no such file: asking at once again would not help. */
+export class Missing extends Unread {}
 
 /**
  * What `parse` makes of the file at `url`. An answer it throws on is a bad one, like no answer at
@@ -31,13 +37,18 @@ async function read<T>(url: string, parse: (bytes: Buffer) => T): Promise<T> {
   for (let go = 0; ; go++) {
     try {
       const response = await fetch(url, { signal: AbortSignal.timeout(TIMEOUT_MS) });
-      if (response.status === 404) throw new Missing(`${url} is not there`);
+      if (response.status === 404) {
+        throw new Missing(
+          `${url} is not there: the site may be publishing a new edition. Run the same command ` +
+            'again in a few minutes',
+        );
+      }
       if (!response.ok) throw new Error(`the answer was ${String(response.status)}`);
       return parse(Buffer.from(await response.arrayBuffer()));
     } catch (error) {
       if (error instanceof Missing) throw error;
       const pause = PAUSES_MS[go];
-      if (pause === undefined) throw new Error(`${url} did not read`, { cause: error });
+      if (pause === undefined) throw new Unread(`${url} did not read`, { cause: error });
       const why = error instanceof Error ? error.message : String(error);
       process.stderr.write(
         `${url} did not read (${why}): asking again in ${String(pause / 1000)} s\n`,
@@ -143,7 +154,7 @@ export async function readSite(cache: string): Promise<Site> {
   if (ids.length !== stamp.schools) throw new Error('the directory does not read');
   const { lngLat, district } = readPoints(points, stamp);
   if (!sameStamp(readStamp(zoned.directory), stamp)) {
-    throw new Error('the time zones are for another edition of the directory: try again later');
+    throw new Unread('the time zones are for another edition of the directory: try again later');
   }
   const ofDistrict = new Map(zoned.districts.map((row) => [row.district, row.time_zone]));
   const ofSchool = new Map(zoned.schools.map((row) => [row.school, zoned.zones[row.zone]]));
@@ -175,8 +186,10 @@ export async function dayFile(day: string): Promise<unknown> {
     return await readJson(`${LIVE}live/days/${day}.json`);
   } catch (error) {
     if (error instanceof Missing) {
-      throw new Error(`the site has no record of ${day}`, { cause: error });
+      throw new Unread(`the site has no record of ${day}`, { cause: error });
     }
-    throw new Error('the live data does not answer: try again in a few minutes', { cause: error });
+    throw new Unread('the live data does not answer: try again in a few minutes', {
+      cause: error,
+    });
   }
 }

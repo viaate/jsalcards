@@ -36,7 +36,8 @@ import {
 } from '../video/record.ts';
 import type { Change } from '../video/record.ts';
 import { opened } from '../video/plan-day.ts';
-import { dayFile, kept, readPoints, wasQuiet } from '../video/site.ts';
+import { holdZones } from '../video/open.ts';
+import { Unread, dayFile, kept, readPoints, wasQuiet } from '../video/site.ts';
 import {
   FPS,
   TURN_WAIT,
@@ -66,6 +67,7 @@ import {
 /** The story of a day that has one. */
 function tell(...given: Parameters<typeof storyOf>): Story {
   const story = storyOf(...given);
+  if (story === null) throw new Error('no school is in this story');
   return story;
 }
 
@@ -428,10 +430,11 @@ describe('the files the video reads', () => {
   it('takes a day without a record for a quiet one only when the site says that too', async () => {
     const list = (written: string, ...days: string[]): string =>
       JSON.stringify({ generated_at: written, days: days.map((day) => ({ day })) });
+    const NOW = Date.parse(`${DAY}T23:40:00Z`);
     const open = (): Promise<never> => dayFile(DAY) as Promise<never>;
     const plan = (...given: (string | number)[]): ReturnType<typeof opened> => {
       answers(...given);
-      return opened(DAY, { open, quiet: wasQuiet });
+      return opened(DAY, NOW, { open, quiet: wasQuiet });
     };
     // Written at 6:35 PM ET that day, after the map had turned everywhere.
     expect(await plan(404, list(`${DAY}T23:35:00Z`, '2027-02-02'))).toBeNull();
@@ -441,6 +444,26 @@ describe('the files the video reads', () => {
     await expect(plan(404, list('2027-01-20T12:00:00Z'))).rejects.toThrow('the right day');
     await expect(plan(404, list(`${DAY}T23:35:00Z`, DAY, '2027-02-02'))).rejects.toThrow(why);
     await expect(plan(404, 404)).rejects.toThrow('index.json is not there');
+  });
+
+  it('says that a file may be gone only while the site publishes', async () => {
+    answers(404);
+    const gone = await kept(cache, path).catch((error: unknown) => error);
+    expect(gone).toBeInstanceOf(Unread);
+    expect((gone as Error).message).toContain('again in a few minutes');
+  });
+
+  it('stops when the clock of many schools is not known', () => {
+    const runs = Array.from({ length: 200 }, (_, school) => ({ school }));
+    const known = (from: number) => ({
+      zoneOf: (school: number) => (school < from ? null : 'America/New_York'),
+    });
+    expect(() => {
+      holdZones(runs, known(2));
+    }).not.toThrow();
+    expect(() => {
+      holdZones(runs, known(3));
+    }).toThrow('time zones of 3 of the day');
   });
 });
 
