@@ -580,6 +580,19 @@ class Store:
         ).rows
         return [str(row["slot"]) for row in rows]
 
+    def storm_told(self, day: str, part: str) -> dict[str, int | None]:
+        """:meth:`storm_part`'s slots, each with the count its report gave (:meth:`keep_storm`),
+        ``None`` when that was not kept."""
+        rows = self.db.run(
+            "SELECT p.slot AS slot, s.count AS count FROM social_posts AS p"
+            " LEFT JOIN social_storms AS s ON s.slot = p.slot WHERE p.kind = ?"
+            " AND p.state != 'skipped' AND p.slot LIKE ? ORDER BY p.claimed_at",
+            (STORM, f"storm-{day}-{part}-%"),
+        ).rows
+        return {
+            str(row["slot"]): n if isinstance(n := row.get("count"), int) else None for row in rows
+        }
+
     def last_storm(self) -> Row | None:
         """The newest storm report claimed, posted or uncertain, or ``None``."""
         rows = self.db.run(

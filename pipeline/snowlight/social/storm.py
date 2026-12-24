@@ -5,9 +5,11 @@ A dispatched social-post run with ``kind=storm`` renders with ``--storm``: :func
 the closings file the page read (fresh by the page's own rule, :data:`picture.FRESH`), the
 directory the page read and the predictions file the page was served (each school's clock,
 and the cause), and gives up to :data:`STORIES` stories (:class:`Story`) of different states,
-the best first: a whole state ("statewide" at 20% or more, a state at 8%), a metro area (every
-school within 25 miles of a city point), or one public school district whose every school has
-one status. The post job takes the first one nothing holds back. Every count is of schools the
+the best first: a whole state, a metro area (every school within 25 miles of a city point), or
+one public school district whose every school has one status. Each is the place that tells the
+most families something true (:func:`_ranked`): a state before one of its small metros, a big
+city before its whole state, a district that is nearly all of an area's closings before that
+area. The post job takes the first one nothing holds back. Every count is of schools the
 map lights on the day the post names (statuses closed, delayed and remote; early dismissals are
 not counted), on each school's own clock: "today" between 05:30 and 09:30 on the area's
 clock, "tomorrow" (the closings already in) between 19:00 and 21:30. Private schools count in
@@ -63,14 +65,23 @@ METRO_MIN_SHARE: Final = 10
 """A metro story: its lead status alone at 25 schools or more and 10% of the area's schools or
 more (LR-SR16 S-a: the count and share a report prints are the ones that met the floor)."""
 STATE_MIN_LIT: Final = 150
-STATE_MIN_SHARE: Final = 8
+STATE_MIN_SHARE: Final = 5
+SMALL_STATE_MIN_LIT: Final = 50
+SMALL_STATE_MIN_SHARE: Final = 15
 STATE_WIDE_SHARE: Final = 20
-"""A state story: its lead status alone at 150 public schools or more and 8% of them or more;
-statewide (kind ``w``) at 20%."""
+"""A state story: its lead status alone at 150 public schools or more and 5% of them or more, or,
+for a state of few schools (Vermont has 303), at 50 or more and 15%; statewide (kind ``w``) at
+20%."""
 DISTRICT_MIN_SCHOOLS: Final = 10
 DISTRICT_MIN_UNCLOSED: Final = 25
 """A district story: at least 10 schools all closed, or at least 25 all delayed or all remote
 (a small district's late start alone is no storm)."""
+CITY_SHARE: Final = 75
+"""A state gives way to a metro of its own that holds at least this share of its lead count: all of
+New York City closed is no "New York State"."""
+DISTRICT_SHARE: Final = 90
+"""An area gives way to one district, every school of it in the area's lead status, that holds at
+least this share of its lead count."""
 STORIES: Final = 3
 """The most stories a run hands over, each of other states (:func:`framed`): the best one may be
 told already, or its picture may fail."""
@@ -103,7 +114,8 @@ WATCH_ZONES: Final = (
 )
 """The clocks the storm watch (.github/scripts/storm-start.sh) reads its windows on."""
 KIND_RANK: Final[Mapping[str, int]] = {"d": 1, "m": 2, "s": 3, "w": 4}
-"""A second post in a part that shares a state with an earlier one must outrank it."""
+"""A second post in a part that shares a state with an earlier one must outrank it and give at
+least twice its count (:func:`post.part_rule`)."""
 SNOW_ALERTS: Final = frozenset({"winter_storm_warning", "blizzard_warning"})
 SNOW_WEATHER: Final = frozenset({"lake_snow"})
 """Only sources that say snow: an ice storm warning, a winter weather advisory and the
@@ -1332,8 +1344,19 @@ class _Found:
         counts = [int((self.statuses == status).sum()) for status in range(3)]
         return max(range(3), key=lambda status: (counts[status], -status))
 
-    def key(self) -> tuple[int, Fraction, int, str]:
-        return (-self.lit, -Fraction(self.lit, self.total), self.rank, self.code)
+    @property
+    def leading(self) -> npt.NDArray[np.int64]:
+        """The counted schools in the lead status."""
+        schools: npt.NDArray[np.int64] = self.counted[self.statuses == self.lead]
+        return schools
+
+    def key(self) -> tuple[Fraction, Fraction, int, int, int]:
+        """The order of the areas (:func:`_ranked`): the most schools in the lead status, a delayed
+        or remote one counted as half; then its higher exact share, closed before delayed before
+        remote, the lower city rank and the lower code."""
+        lead, n = self.lead, len(self.leading)
+        told = Fraction(n, 1 if lead == 0 else 2)
+        return (-told, -Fraction(n, self.total), lead, self.rank, int(self.code))
 
 
 def _by_district(directory: Directory) -> dict[int, npt.NDArray[np.int64]]:
@@ -1436,10 +1459,12 @@ def _area_found(area: Area, lit: _Lit, now: datetime) -> _Found | None:
         if n < METRO_MIN_LIT or 100 * n < METRO_MIN_SHARE * total:
             return None
         kind: Kind = "m"
-    else:
-        if n < STATE_MIN_LIT or 100 * n < STATE_MIN_SHARE * total:
-            return None
+    elif (n >= STATE_MIN_LIT and 100 * n >= STATE_MIN_SHARE * total) or (
+        n >= SMALL_STATE_MIN_LIT and 100 * n >= SMALL_STATE_MIN_SHARE * total
+    ):
         kind = "w" if 100 * n >= STATE_WIDE_SHARE * total else "s"
+    else:
+        return None
     return _Found(
         kind,
         area.code,
@@ -1581,6 +1606,10 @@ def framed(  # noqa: PLR0913 - the live files, the places and the time
     return tuple(told)
 
 
+type _Placed = tuple[_Found, Area | None]
+"""A place and its area; a district has none."""
+
+
 def _ranked(  # noqa: PLR0913, PLR0917 - the places and the live files
     areas: Sequence[Area],
     whole: Mapping[int, npt.NDArray[np.int64]],
@@ -1589,26 +1618,93 @@ def _ranked(  # noqa: PLR0913, PLR0917 - the places and the live files
     zones: Zones,
     now: datetime,
     cities: Sequence[Anchor],
-) -> Iterator[tuple[_Found, Area | None]]:
-    """Every place that makes a story now, the best first. Groups in order: statewide, metro,
-    state at 8%, district. Inside a group: most counted, then the higher exact share, then the
-    lower city rank, then the lower code; districts (of ``whole``, the nameable ones with a
-    counted school: :data:`DISTRICT_MIN_SCHOOLS` all closed, or :data:`DISTRICT_MIN_UNCLOSED`
-    all delayed or all remote, and a name of :data:`DISTRICT_NAME_WORDS` words or fewer): most
-    schools, then closed before delayed before remote, then the lower index. Districts, which
-    come without an area, are looked at only when the areas give too few stories."""
+) -> Iterator[_Placed]:
+    """Every place that makes a story now, the best first. An area that meets its floor gives way
+    to the state or the metro that tells its closings better (:func:`_state_or_metro`), to a
+    bigger metro beside it (:func:`_apart`) or to the one district nearly all of them are of
+    (:func:`_main_district`). What is left stands in the order of :meth:`_Found.key`. After the
+    areas come the other districts (of ``whole``, the nameable ones with a counted school:
+    :data:`DISTRICT_MIN_SCHOOLS` all closed, or :data:`DISTRICT_MIN_UNCLOSED` all delayed or all
+    remote, and a name of :data:`DISTRICT_NAME_WORDS` words or fewer): most schools, then closed
+    before delayed before remote, then the lower index. They are looked at only when the areas
+    give too few stories."""
+
+    def district(owner: int) -> _Found | None:
+        schools = whole.get(owner)
+        if schools is None:
+            return None
+        return _district_found(owner, schools, lit, directory, zones, now, cities)
+
     found = [(place, area) for area in areas if (place := _area_found(area, lit, now)) is not None]
-    for kind in ("w", "m", "s"):
-        group = [pair for pair in found if pair[0].kind == kind]
-        yield from sorted(group, key=lambda pair: pair[0].key())
-    districts = [
-        place
-        for owner, schools in whole.items()
-        if (place := _district_found(owner, schools, lit, directory, zones, now, cities))
-        is not None
+    placed: dict[tuple[Kind, str], _Placed] = {}
+    for place, area in _apart(_state_or_metro(found)):
+        one = district(_main_district(place, directory))
+        pick: _Placed = (place, area) if one is None else (one, None)
+        placed.setdefault((pick[0].kind, pick[0].code), pick)
+    yield from sorted(placed.values(), key=lambda pair: pair[0].key())
+    others = [
+        one
+        for owner in whole
+        if ("d", str(owner)) not in placed and (one := district(owner)) is not None
     ]
-    for place in sorted(districts, key=lambda one: (-one.lit, one.lead, int(one.code))):
-        yield place, None
+    for one in sorted(others, key=lambda one: (-one.lit, one.lead, int(one.code))):
+        yield one, None
+
+
+def _share_in(schools: npt.NDArray[np.int64], others: npt.NDArray[np.int64]) -> Fraction:
+    """How much of ``schools`` is in ``others`` too."""
+    return Fraction(int(np.isin(schools, others).sum()), len(schools))
+
+
+def _state_or_metro(found: Sequence[_Placed]) -> list[_Placed]:
+    """The areas without the states and metros whose closings the other tells better (only places
+    of the same lead status are weighed). A state gives way to a metro of a city of its own that
+    holds :data:`CITY_SHARE` of its lead count. Any other state's metros give way to it: those of
+    its own cities, and one across the line when half or more of the metro's schools in the lead
+    status are the state's (New Jersey's closings are no "New York City area" report)."""
+    states = [place for place, _ in found if place.kind != "m"]
+    in_a_city = {
+        state.state
+        for state in states
+        for metro, _ in found
+        if metro.kind == "m"
+        and (metro.state, metro.lead) == (state.state, state.lead)
+        and 100 * _share_in(state.leading, metro.leading) >= CITY_SHARE
+    }
+
+    def stays(place: _Found) -> bool:
+        if place.kind != "m":
+            return place.state not in in_a_city
+        return place.state in in_a_city or not any(
+            state.lead == place.lead
+            and state.state not in in_a_city
+            and (state.state == place.state or 2 * _share_in(place.leading, state.leading) >= 1)
+            for state in states
+        )
+
+    return [pair for pair in found if stays(pair[0])]
+
+
+def _apart(found: Sequence[_Placed]) -> list[_Placed]:
+    """The areas without a metro that shares half or more of its counted schools with one that
+    comes before it (Aurora with Chicago, Lowell with Boston)."""
+    kept: list[_Placed] = []
+    for place, area in sorted(found, key=lambda pair: pair[0].key()):
+        if place.kind == "m" and any(
+            other.kind == "m" and 2 * _share_in(place.counted, other.counted) >= 1
+            for other, _ in kept
+        ):
+            continue
+        kept.append((place, area))
+    return kept
+
+
+def _main_district(place: _Found, directory: Directory) -> int:
+    """The public district that holds :data:`DISTRICT_SHARE` of an area's lead count or more, or
+    :data:`NO_DISTRICT`."""
+    owners = Counter(directory.points.district[place.leading].tolist())
+    owner, n = owners.most_common(1)[0]
+    return int(owner) if 100 * n >= DISTRICT_SHARE * owners.total() else NO_DISTRICT
 
 
 def _own(found: _Found, directory: Directory, cities: Sequence[Anchor]) -> Named:

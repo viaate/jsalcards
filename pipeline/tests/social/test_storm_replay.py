@@ -25,6 +25,7 @@ from snowlight.social.storm import (
     district_state,
     find,
     framed,
+    parse_slot,
     state_shapes,
     watch_window,
 )
@@ -44,10 +45,27 @@ class Posted:
 
     def prev_of(self, story: Story) -> Prev | None:
         """The evening's report of the story's place (post.Run.storm_prev)."""
-        day = story.day.isoformat()
+        day = f"storm-{story.day.isoformat()}"
         if story.part != "m":
             return None
-        return self.kept.get(story.slot.replace(f"storm-{day}-m-", f"storm-{day}-e-", 1))
+        for kind in ("w", "s") if story.kind in {"w", "s"} else (story.kind,):
+            slot = story.slot.replace(f"{day}-m-{story.kind}", f"{day}-e-{kind}", 1)
+            if slot in self.kept:
+                return self.kept[slot]
+        return None
+
+    def part(self, story: Story) -> dict[str, int | None]:
+        """The part's reports, each with its count (Store.storm_told)."""
+        name = f"storm-{story.day}-{story.part}-"
+        return {slot: self.kept[slot].count for slot in self.slots if slot.startswith(name)}
+
+    def state_told(self, story: Story) -> bool:
+        """Whether the part holds a report about a state of the story's (post.Run.state_told)."""
+        return any(
+            set(found[3]) & set(story.fips)
+            for slot in self.part(story)
+            if (found := parse_slot(slot)) is not None
+        )
 
     def post(self, story: Story, now: datetime) -> bool:
         """The post job's rules on a story: its slot once, the part rules, the gap, the cap,
@@ -57,8 +75,7 @@ class Posted:
         before = self.prev_of(story)
         if before is not None and before.lead == story.lead and story.lead_count <= before.count:
             return False
-        part = [slot for slot in self.slots if slot.startswith(f"storm-{story.day}-{story.part}-")]
-        if part_rule(story, part) is not None:
+        if part_rule(story, self.part(story)) is not None:
             return False
         if self.slots and now - max(self.slots.values()) < STORM_GAP:
             return False
@@ -93,7 +110,7 @@ def _rows(file: dict[str, Any], now: datetime, part: str) -> int:
 def _replay(s: Storm, rows_at: Any, start: datetime, end: datetime) -> Posted:
     """Every 10 minutes from ``start`` to ``end``: the watch dispatches in its window with 10
     rows or more, at most every 40 minutes; each dispatch finds the stories and posts the first
-    the post rules take."""
+    the post rules take, a state the part has not told before one it has."""
     posted = Posted()
     last: datetime | None = None
     directory, found = s.world.directory(), s.world.areas()
@@ -114,7 +131,8 @@ def _replay(s: Storm, rows_at: Any, start: datetime, end: datetime) -> Posted:
                 areas=found,
                 now=now,
             )
-            story = next((one.story for one in told if posted.post(one.story, now)), None)
+            stories = sorted((one.story for one in told), key=posted.state_told)
+            story = next((one for one in stories if posted.post(one, now)), None)
             if story is not None:
                 before = posted.prev_of(story)
                 text = write(story, before)
@@ -133,7 +151,7 @@ def test_storm_cadence(storm_day: date) -> None:
     s = storm_world()
     eve = storm_day - timedelta(days=1)
     metro = s.metro[1:61]
-    state = (s.metro + s.rest)[:240]
+    state = s.metro[:100] + s.rest[:140]
 
     def rows_at(now: datetime) -> dict[date, dict[int, int]]:
         if now >= _local(storm_day, 5):
@@ -158,7 +176,7 @@ def test_storm_escalation(storm_day: date) -> None:
     """A growing morning posts the metro, then the whole state, and no third."""
     s = storm_world()
     metro = s.metro[1:61]
-    state = (s.metro + s.rest)[:240]
+    state = s.metro[:100] + s.rest[:140]
 
     def rows_at(now: datetime) -> dict[date, dict[int, int]]:
         if now >= _local(storm_day, 7):
@@ -191,6 +209,23 @@ def test_two_states_each_get_their_report(storm_day: date) -> None:
         (_local(storm_day, 5, 30), "m", "Indiana"),
         (_local(storm_day, 6, 10), "d", "Ohio"),
     ]
+
+
+@pytest.mark.parametrize(("away", "stories"), [(59, ["m"]), (60, ["m", "w"])])
+def test_a_state_follows_its_metro_only_with_twice_its_count(away: int, stories: list[str]) -> None:
+    """The metro is told first, on 60 closings; then much of the rest of the state closes too:
+    under twice as many in all is the same story again."""
+    s = storm_world()
+    day = date(2026, 12, 2)
+
+    def rows_at(now: datetime) -> dict[date, dict[int, int]]:
+        if now < _local(day, 5):
+            return {}
+        late = s.rest[:away] if now >= _local(day, 6) else []
+        return {day: dict.fromkeys([*s.metro[1:61], *late], 0)}
+
+    posted = _replay(s, rows_at, _local(day, 4), _local(day, 10))
+    assert [story.kind for _, story in posted.stories] == stories
 
 
 def test_a_synthetic_storm_morning_gives_the_expected_story_and_text() -> None:

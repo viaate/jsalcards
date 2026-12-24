@@ -323,7 +323,7 @@ def test_two_states_post_one_a_run_the_best_first(tmp_path: Path, world: World) 
     assert len(world.x.posts) == 1
     _, second = later(40)
     assert runner() == 0
-    assert "its slot is taken" in runner.log
+    assert f"claimed {ohio().slot}" in runner.log
     assert [post["text"] for post in world.x.posts] == [write(story()), write(second)]
     assert b"STORM 2" in world.x.uploaded[1]
     later(80, story(code="9", fips=("26",), state="Michigan", tag="#MIwx"))
@@ -433,15 +433,70 @@ def test_a_taken_slot_a_full_part_and_a_state_not_outranked_hold_it(
     assert world.x.posts == world2.x.posts == world3.x.posts == []
 
 
-def test_a_metro_then_its_state_posts_and_an_other_states_story_posts(
+TOLD = NOW - timedelta(hours=2)
+
+
+def _indiana(closed: int) -> Story:
+    return story(kind="w", code="18", counts=(closed, 0, 0), total=2000)
+
+
+@pytest.mark.parametrize(
+    ("closed", "kept", "posts"),
+    [(900, 60, True), (120, 60, True), (119, 60, False), (900, None, False)],
+)
+def test_a_state_follows_a_metro_of_it_only_with_twice_its_count(
+    tmp_path: Path, world: World, closed: int, kept: int | None, posts: bool
+) -> None:
+    """A state after "<City> area" with much the same closings tells nobody anything new; so does
+    one after a report whose count was not kept, for all we know."""
+    runner = go(tmp_path, world, _indiana(closed))
+    runner.seed(story().slot)  # the metro of the same state, two hours ago
+    if kept is not None:
+        runner.keep(story().slot, 0, kept, 220, TOLD)
+    assert runner() == 0
+    assert [post["text"].split("\n")[0] for post in world.x.posts] == (
+        ["Indiana: school closings today"] if posts else []
+    )
+    assert ("the count is not twice as big" in runner.log) is not posts
+
+
+def test_a_place_around_two_reports_must_double_each_of_them(tmp_path: Path, world: World) -> None:
+    """The report of a metro in two states holds back both states' stories of the same size."""
+    runner = go(tmp_path, world, _indiana(400))
+    line = story(code="4", fips=("18", "39"), counts=(210, 0, 0))
+    runner.seed(line.slot)
+    runner.keep(line.slot, 0, 210, 700, TOLD)
+    assert runner() == 0
+    assert "the count is not twice as big" in runner.log
+    assert world.x.posts == []
+
+
+def test_a_state_not_yet_told_goes_before_a_bigger_place_around_one_that_is(
     tmp_path: Path, world: World
 ) -> None:
-    state = story(kind="w", code="18", counts=(900, 0, 0), total=2000)
-    runner = go(tmp_path, world, state)
-    runner.seed(story().slot)  # the metro of the same state, two hours ago
+    """The run's best story is the whole state around a metro told 40 minutes ago: the other
+    state's small metro goes first, and the state in a run where it is alone."""
+    runner = go(tmp_path, world, _indiana(900), ohio())
+    runner.seed(story().slot, claimed=NOW - timedelta(minutes=40))
+    runner.keep(story().slot, 0, 60, 220, TOLD)
     assert runner() == 0
-    assert len(world.x.posts) == 1
-    assert "Indiana" in world.x.posts[0]["text"].split("\n")[0]
+    assert [post["text"] for post in world.x.posts] == [write(ohio())]
+    assert b"STORM 2" in world.x.uploaded[0]
+    # The part of the evening before is another part: its state counts as not told yet.
+    world2 = World()
+    runner = go(tmp_path / "b", world2, _indiana(900), ohio())
+    runner.seed("storm-2026-12-02-e-m9-18", claimed=NOW - timedelta(hours=9))
+    assert runner() == 0
+    assert [post["text"] for post in world2.x.posts] == [write(_indiana(900))]
+    # Held back by its own clock, the other state's leaves the run to the bigger place.
+    world3 = World()
+    late = ohio().model_copy(update={"zone": "America/Los_Angeles"})  # 4 AM there
+    runner = go(tmp_path / "c", world3, _indiana(900), late)
+    runner.seed(story().slot)
+    runner.keep(story().slot, 0, 60, 220, TOLD)
+    assert runner() == 0
+    assert "out of its window" in runner.log
+    assert [post["text"] for post in world3.x.posts] == [write(_indiana(900))]
 
 
 def test_the_gap_and_the_days_cap(tmp_path: Path, world: World) -> None:
@@ -502,6 +557,27 @@ def test_the_morning_after_the_evening_report_posts_only_a_grown_count(
     runner.keep(EVENING, 1, 80, 220, at)
     assert runner() == 0
     assert world3.x.posts[0]["text"] == write(story())
+
+
+@pytest.mark.parametrize(
+    ("evening", "count", "morning", "closed", "up"),
+    [("s", 160, "w", 900, True), ("w", 450, "s", 390, False), ("w", 450, "w", 450, False)],
+)
+def test_a_state_is_the_same_place_the_next_morning_statewide_or_not(  # noqa: PLR0913, PLR0917
+    tmp_path: Path, world: World, evening: str, count: int, morning: str, closed: int, up: bool
+) -> None:
+    """A state at 8% of its schools the evening before and at 45% in the morning says what it is
+    up from; one whose closings went down says nothing."""
+    at = datetime(2026, 12, 2, 1, 5, tzinfo=UTC)
+    now = story(kind=morning, code="18", counts=(closed, 0, 0), total=2000)
+    runner = go(tmp_path, world, now)
+    slot = f"storm-2026-12-02-e-{evening}18-18"
+    runner.seed(slot, claimed=at)
+    runner.keep(slot, 0, count, 2000, at)
+    assert runner() == 0
+    before = Prev(lead=0, count=count, total=2000, at=at)
+    assert [post["text"] for post in world.x.posts] == ([write(now, before)] if up else [])
+    assert ("the count has not grown" in runner.log) is not up
 
 
 def test_a_storm_403_skips_its_slot_and_never_holds_the_queue(tmp_path: Path, world: World) -> None:
@@ -892,10 +968,20 @@ def test_claim_caps_each_family_apart_and_the_storm_queries(world: World) -> Non
     assert store.storm_today("2026-12-02") == 4
     assert store.storm_part("2026-12-02", "m") == [f"storm-2026-12-02-m-m{n}-18" for n in range(4)]
     assert store.storm_part("2026-12-02", "e") == []
+    store.keep_storm("storm-2026-12-02-m-m1-18", lead=1, count=31, total=99, closings_at=NOW)
+    store.keep_storm("storm-2026-12-02-e-m1-18", lead=1, count=30, total=99, closings_at=NOW)
+    assert store.storm_told("2026-12-02", "m") == {
+        "storm-2026-12-02-m-m0-18": None,
+        "storm-2026-12-02-m-m1-18": 31,
+        "storm-2026-12-02-m-m2-18": None,
+        "storm-2026-12-02-m-m3-18": None,
+    }
+    assert store.storm_told("2026-12-02", "e") == {}
     last = store.last_storm()
     assert last is not None
     assert last["slot"].startswith("storm-2026-12-02-m-")
     store.skip_storm("storm-2026-12-03-m-m1-18", "r", NOW)
+    assert store.storm_told("2026-12-03", "m") == {}  # a skipped report went to no one
     store.skip_storm("storm-2026-12-02-m-m0-18", "r", NOW)  # a claimed slot stays claimed
     assert store.storm_today("2026-12-02") == 4
     assert "storm-2026-12-03-m-m1-18" in store.taken_slots()

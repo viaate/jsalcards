@@ -507,30 +507,55 @@ first, from the bytes the page read, and gives each its own picture and card (`s
 is left out and the next still gets its own. Once a card is made, no further story is started
 later than 4 minutes after the stories were found (`render.MORE_FOR`), so a slow map never makes
 the first card's closings too old to post. The render holds no secret and cannot see what was
-posted, so the post job walks the stories in their order and posts the first one that nothing
-holds back, at most one a run: when the best story is already out, the next state's goes. With no
+posted, so the post job walks the stories, those of a state the part has not told first, then in
+their order, and posts the first one that nothing holds back, at most one a run: when the best
+story is already out, the next state's goes. With no
 story the render exits 0; when every try failed it exits 1 with a warning, so a broken storm render
 shows on the run.
 
 What makes a story: the closings file the page read, current by the page's own rule (at most 20
 minutes old), counted on each school's own map day by the predictions file's clocks (no
-clocks, no story; a school the clocks leave out counts on the day the page lights it);
-statewide (the lead status alone at 20% or more of a state's public schools and at least
-150), then a metro (every
-school within 25 miles of a city point with no bigger city that close, at least 100
-schools; its lead status alone at least 25 and 10%), then a state (the lead status at 8%
-and 150), then a district (every
-school with one status: 10 or more all closed, or 25 or more all delayed or all remote, a
-name of 5 words or fewer). A "today" story only from 05:30 to 09:30 on the area's clock, a
-"tomorrow" story (the closings already in for tomorrow) from 19:00 to 21:30. Shares are
-floors. A state gives one story a run, its best.
+clocks, no story; a school the clocks leave out counts on the day the page lights it). A place
+is measured by its lead status alone (closed, delayed or remote, whichever most of its counted
+schools have), so the number and the share a report prints are the ones that met the floor.
+Shares are floors:
+
+- **A state**: 150 of its public schools or more and 5% of them, or, for a state of few schools
+  (Vermont has 303), 50 or more and 15%. From 20% its slot says statewide (`w`), under it `s`.
+- **A metro**: every school within 25 miles of a city point with no bigger city that close, at
+  least 100 schools; 25 of them or more and 10%.
+- **A district**: every school with one status, 10 or more all closed or 25 or more all delayed or
+  all remote, and a name of 5 words or fewer.
+
+Which of them is told (`storm._ranked`): the place that tells the most families something true.
+
+1. **The state or its metro.** A metro gives way to its state when both make a story of the same
+   status. So does a metro across the state's line when half or more of its closings are the
+   state's: schools closed in New Jersey alone are "New Jersey", not "New York City area". But when
+   one metro of the state's own holds 75% or more of the state's count, the metro is told and the
+   state gives way: a day off in New York City alone is not "New York State".
+2. **Two metros that overlap.** A metro that shares half or more of its counted schools with one
+   that comes before it gives way (Aurora to Chicago, Lowell to Boston).
+3. **One big district.** Where one whole district holds 90% or more of a metro's or a state's count,
+   the district's own report is told, not one of the area around it, whose other schools are open.
+   A district that is never named ("District names", above) or has a longer name leaves the area
+   its report.
+4. **The order.** The most schools in the lead status first, a delayed or remote one counted as
+   half, then the higher share; ties go to closed, then delayed, then remote, then the bigger city.
+   A district told under 3 stands in this order by its own count. Every other single district
+   comes after the areas, the biggest first.
+
+A "today" story only from 05:30 to 09:30 on the area's clock, a "tomorrow" story (the closings
+already in for tomorrow) from 19:00 to 21:30. A state gives one story a run, its best. The tests in
+`pipeline/tests/social/test_storm_place.py` hold each of these rules on made-up places.
 
 The follow-up: a morning report of the place our report named the evening before, with the
 same lead status, posts only when the count grew, and then says so ("212 schools closed, up
-from 150 last night"). The store keeps each claimed report's lead status,
-count, total and closings time for this (`social_storms`); a slot claimed again keeps the
-new claim's numbers, and a released claim (nothing was sent) drops its numbers, so a
-follow-up only ever compares with a report the slot's claim sent.
+from 150 last night"). A state is the same place whether its slot said statewide or not. The
+store keeps each claimed report's lead status, count, total and closings time for this
+(`social_storms`); a slot claimed again keeps the new claim's numbers, and a released claim
+(nothing was sent) drops its numbers, so a follow-up only ever compares with a report the slot's
+claim sent.
 
 The checks (`report.check`, in the post job before the claim) build the report again from the
 story and refuse any other text (a swapped number or name, an extra line, another hashtag,
@@ -548,10 +573,13 @@ that the card's picture names the story's slot, the area's clock is still in its
 closings are still current.
 
 Parts and caps: a story's slot is `storm-<day>-<part>-<kind><code>-<FIPS>`, posted once
-ever. A part (the evening before, `e`, or the morning, `m`) holds at most 2 reports, and a
-second shares no state with the first or outranks it (district, metro, state, statewide):
-a metro can be followed by its state, never a state by one of its metros. 30 minutes
-between two, 4 a UTC day.
+ever. A part (the evening before, `e`, or the morning, `m`) holds at most 2 reports. A state the
+part has not told goes first: a story that shares no state with the part's reports is tried before
+one that does. One that does goes only when it is about a bigger place than every report it shares
+a state with (district, metro, state, statewide) and gives at least twice that report's count
+(`social_storms` keeps it; a count that was not kept holds the story back). So a metro can be
+followed by its state when the closings spread, never by much the same closings under a bigger
+name, and a state never by one of its metros. 30 minutes between two, 4 a UTC day.
 
 Duplicates: before the claim the report's mark is checked against every earlier post's
 mark (queued, Haiku or storm, any age) and every queued post; on a match nothing posts and

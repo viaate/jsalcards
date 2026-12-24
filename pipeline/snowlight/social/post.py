@@ -262,17 +262,23 @@ def chance_on(facts: Facts) -> bool:
     return [value.lower() for value in CHANCE_SWITCH.findall(facts.text)] == ["on"]
 
 
-def part_rule(story: Story, posted: Sequence[str]) -> str | None:
-    """Why the part's storm reports (``posted``, their slots) hold ``story`` back, or
-    ``None``: at most :data:`snowlight.social.store.MAX_STORM_PER_PART` a part, and a second
-    one shares no state with the part's reports or outranks every one it shares a state with
-    (district < metro < state < statewide)."""
-    found = [parsed for slot in posted if (parsed := parse_slot(slot)) is not None]
+def part_rule(story: Story, posted: Mapping[str, int | None]) -> str | None:
+    """Why the part's storm reports (``posted``, their slots and the count each gave, ``None``
+    when it was not kept) hold ``story`` back, or ``None``: at most
+    :data:`snowlight.social.store.MAX_STORM_PER_PART` a part, and a second one shares no state
+    with the part's reports, or is about a bigger place (district < metro < state < statewide)
+    than every one it shares a state with, and gives at least twice its count: "Massachusetts"
+    after "Boston area" with much the same closings tells nobody anything new."""
+    found = [(parsed, count) for slot, count in posted.items() if (parsed := parse_slot(slot))]
     if len(found) >= MAX_STORM_PER_PART:
         return f"the part already has {MAX_STORM_PER_PART} storm reports"
-    over = [kind for _, _, kind, fips in found if set(fips) & set(story.fips)]
-    if any(KIND_RANK[story.kind] <= KIND_RANK[kind] for kind in over):
-        return "a report of the part shares a state and is not outranked"
+    for (_, _, kind, fips), count in found:
+        if not set(fips) & set(story.fips):
+            continue
+        if KIND_RANK[story.kind] <= KIND_RANK[kind]:
+            return "a report of the part shares a state and is not outranked"
+        if count is None or story.lead_count < 2 * count:
+            return "a report of the part shares a state and the count is not twice as big"
     return None
 
 
@@ -727,11 +733,18 @@ class Run:
         if not closings_shown(facts):
             self.say("social: closings are not LIVE in the facts: no storm report")
             return None
-        for story, image in told:
+        # A state the part has not told goes before a bigger place around one it has.
+        for story, image in sorted(told, key=lambda one: self.state_told(one[0])):
             pick = self.storm_pick(story, image)
             if pick is not None:
                 return pick
         return None
+
+    def state_told(self, story: Story) -> bool:
+        """Whether a storm report of the story's part is about a state of the story's."""
+        told = self.store.storm_told(story.day.isoformat(), story.part)
+        states = {code for slot in told if (parsed := parse_slot(slot)) for code in parsed[3]}
+        return bool(states & set(story.fips))
 
     def storm_pick(self, story: Story, image: Image) -> Pick | None:
         """The report of one closings story with its own card, or ``None`` (the reason said):
@@ -856,14 +869,17 @@ class Run:
         return None
 
     def storm_prev(self, story: Story) -> Prev | None:
-        """Our report of the same place the evening before (a morning story only), or
-        ``None``; one the store cannot give back whole is ``None`` too."""
+        """Our report of the same place the evening before (a morning story only; a state's
+        whether it was statewide then or is now), or ``None``; one the store cannot give back
+        whole is ``None`` too."""
         if story.part != "m":
             return None
-        evening = story.slot.replace(
-            f"storm-{story.day.isoformat()}-m-", f"storm-{story.day.isoformat()}-e-", 1
-        )
-        row = self.store.storm_kept(evening)
+        day = f"storm-{story.day.isoformat()}"
+        evenings = [
+            story.slot.replace(f"{day}-m-{story.kind}", f"{day}-e-{kind}", 1)
+            for kind in (("w", "s") if story.kind in {"w", "s"} else (story.kind,))
+        ]
+        row = next((row for slot in evenings if (row := self.store.storm_kept(slot))), None)
         if row is None:
             return None
         try:
@@ -964,7 +980,7 @@ class Run:
         """Why the part rules, the caps or the gap hold the story back, or ``None``."""
         if story.slot in self.store.taken_slots():
             return "its slot is taken"
-        why = part_rule(story, self.store.storm_part(story.day.isoformat(), story.part))
+        why = part_rule(story, self.store.storm_told(story.day.isoformat(), story.part))
         if why is not None:
             return why
         if story.slot in self.refused_storms or self.store.storm_refused_on(

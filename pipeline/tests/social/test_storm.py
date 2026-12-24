@@ -149,11 +149,11 @@ def test_state_thresholds_and_statewide() -> None:
     for n in range(20):
         index = world.district(f"<District S{n}> Schools")
         world.schools(ring(FAR[0], FAR[1], 100, 2.0 + n, turn=n), index)
-    # 2,000 public schools: 150 is 7.5% (none), 160 is 8% (a state story), 400 is 20%.
-    assert told(world, dict.fromkeys(range(1, 300, 2), 1)) is None
-    state = told(world, dict.fromkeys(range(0, 320, 2), 1))
+    # 2,000 public schools: 149 is under the floor, 150 is 7% (a state story), 400 is 20%.
+    assert told(world, dict.fromkeys(range(1, 299, 2), 1)) is None
+    state = told(world, dict.fromkeys(range(0, 300, 2), 1))
     assert state is not None
-    assert (state.kind, state.where, state.lit, state.total) == ("s", "Indiana", 160, 2000)
+    assert (state.kind, state.where, state.lit, state.total) == ("s", "Indiana", 150, 2000)
     wide = told(world, dict.fromkeys(range(399), 0))
     assert wide is not None
     assert wide.kind == "s"
@@ -162,7 +162,7 @@ def test_state_thresholds_and_statewide() -> None:
     assert (wide.kind, wide.slot) == ("w", "storm-2026-12-02-m-w18-18")
 
 
-def test_statewide_beats_metro_beats_state_beats_district() -> None:
+def test_a_metros_closings_a_whole_states_and_one_districts_are_each_told_as_that() -> None:
     s = storm_world()
     metro_and_district = dict.fromkeys(s.metro[:60], 0) | dict.fromkeys(s.rest[:20], 1)
     story = told(s, metro_and_district)
@@ -184,12 +184,14 @@ def test_statewide_beats_metro_beats_state_beats_district() -> None:
 
 
 def test_a_run_tells_up_to_three_stories_of_different_states_the_best_first() -> None:
-    """Statewide, metro, state, then districts, as for one story; a state another story holds
-    gives none (its metro's districts, its second metro), and each story counts its own
-    schools."""
+    """The areas by their schools in the lead status, a delay counted as half, then districts, as
+    for one story; a state another story holds gives none (its metro's districts, its second
+    metro), and each story counts its own schools."""
     s = storm_world()
     world = s.world
-    rows = dict.fromkeys(s.metro[:60], 0) | dict.fromkeys(s.rest[:20], 0)  # Indiana: metro
+    rows = dict.fromkeys(s.metro[:60], 0) | dict.fromkeys(
+        s.rest[:20], 0
+    )  # Indiana: 75% in its metro
     places: dict[str, list[int]] = {}
     for fips, count, spot in (("26", 250, (43.0, -84.5)), ("17", 1000, (40.0, -89.0)),
                               ("39", 20, (40.0, -83.0)), ("55", 12, (44.0, -90.0))):  # fmt: skip
@@ -224,8 +226,8 @@ def test_a_run_tells_up_to_three_stories_of_different_states_the_best_first() ->
     wisconsin = dict.fromkeys(places["55"], 0)  # a smaller one
     assert stories(rows, michigan, illinois, ohio, wisconsin) == [
         ("w", "Michigan", 200),
-        ("m", "Indiana", 60),
         ("s", "Illinois", 160),
+        ("m", "Indiana", 60),
     ]
     assert stories(rows, ohio, wisconsin) == [
         ("m", "Indiana", 60),
@@ -244,6 +246,7 @@ def test_metro_ties_go_to_the_higher_share_then_the_lower_rank() -> None:
     one, two = world.district("<A> Schools"), world.district("<B> Schools")
     first = world.schools(ring(a.lat, a.lon, 200, 5.0), one)
     second = world.schools(ring(b.lat, b.lon, 100, 5.0), two)
+    world.schools(ring(FAR[0], FAR[1], 200, 5.0), one)  # the state is no story: 60 of 500
     rows = dict.fromkeys(first[:30], 1) | dict.fromkeys(second[:30], 1)
     story = find(
         closings=closings(world, {DAY: rows}, STAMP),
@@ -258,6 +261,7 @@ def test_metro_ties_go_to_the_higher_share_then_the_lower_rank() -> None:
     one, two = world2.district("<A> Schools"), world2.district("<B> Schools")
     first = world2.schools(ring(a.lat, a.lon, 100, 5.0), one)
     second = world2.schools(ring(b.lat, b.lon, 100, 5.0), two)
+    world2.schools(ring(FAR[0], FAR[1], 300, 5.0), one)
     rows = dict.fromkeys(first[:30], 1) | dict.fromkeys(second[:30], 1)
     story = find(
         closings=closings(world2, {DAY: rows}, STAMP),
@@ -549,7 +553,7 @@ def test_the_district_group_ties_go_to_size_then_closed_then_the_lower_index() -
 
 
 @pytest.mark.parametrize(("count", "story"), [(149, False), (150, True)])
-def test_a_state_story_needs_150_counted_at_8_percent_or_more(count: int, story: bool) -> None:
+def test_a_state_story_needs_150_counted(count: int, story: bool) -> None:
     world, _ = _districts(*([100] * 10))  # 1,400 public schools: 150 is 10%
     rows = dict.fromkeys(range(0, 2 * count, 2), 1)
     found = told(world, rows)
@@ -854,12 +858,16 @@ def test_the_lead_statuses_districts_are_kept_first() -> None:
             ring(TOWN.lat, TOWN.lon, 3, 2.0 + k), world.district(f"<N{k}> Schools")
         )
         rows |= dict.fromkeys(made, 0)
-    late = world.district("<Late> Schools")
-    rows |= dict.fromkeys(world.schools(ring(TOWN.lat, TOWN.lon, 60, 11.0), late), 1)
+    for name, size in (("<Late>", 40), ("<Later>", 20)):
+        made = world.schools(
+            ring(TOWN.lat, TOWN.lon, size, 11.0), world.district(f"{name} Schools")
+        )
+        rows |= dict.fromkeys(made, 1)
     world.schools(ring(TOWN.lat, TOWN.lon, 60, 13.0), world.district("<F> Schools"))
     found = told(world, rows)
     assert found is not None
-    assert (found.lead, found.named[0].name, len(found.named)) == (1, "<Late> Schools", 6)
+    assert (found.kind, found.lead, len(found.named)) == ("m", 1, 6)
+    assert [one.name for one in found.named][:2] == ["<Late> Schools", "<Later> Schools"]
 
 
 def test_named_districts_go_by_status_then_most_schools_then_index() -> None:
@@ -1015,11 +1023,11 @@ def test_the_lead_status_alone_meets_the_floors() -> None:
     story = told(s, dict.fromkeys(s.metro[:25], 0) | dict.fromkeys(s.metro[25:45], 1))
     assert story is not None
     assert (story.kind, story.lead_count, story.share) == ("m", 25, 11)  # 25 of 220
-    # 140 closed and 100 delayed of the state's 400 public schools: 60% counted, but no
-    # status alone has 150, so no state story; the metro's 100 delays are the story
-    state = told(s, dict.fromkeys(s.rest[:140], 0) | dict.fromkeys(s.metro[:100], 1))
+    # 59 closed and 58 delayed of the state's 400 public schools: 29% counted, but no status
+    # alone has 15%, so no state story; the metro's 58 delays are the story
+    state = told(s, dict.fromkeys(s.rest[:59], 0) | dict.fromkeys(s.metro[:58], 1))
     assert state is not None
-    assert (state.kind, state.lead_word, state.lead_count) == ("m", "delayed", 100)
-    wide = told(s, dict.fromkeys(s.rest[:150], 0) | dict.fromkeys(s.metro[:100], 1))
+    assert (state.kind, state.lead_word, state.lead_count) == ("m", "delayed", 58)
+    wide = told(s, dict.fromkeys(s.rest[:60], 0) | dict.fromkeys(s.metro[:58], 1))
     assert wide is not None
-    assert (wide.kind, wide.lead_word, wide.lead_count) == ("w", "closed", 150)
+    assert (wide.kind, wide.lead_word, wide.lead_count, wide.share) == ("s", "closed", 60, 15)
