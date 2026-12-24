@@ -6,10 +6,19 @@ import { gzipSync } from 'node:zlib';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { devices, expect, test, type Browser, type Page, type Route } from '@playwright/test';
+import {
+  devices,
+  expect,
+  test,
+  type Browser,
+  type BrowserContext,
+  type Page,
+  type Route,
+} from '@playwright/test';
 import { build, preview, type PreviewServer } from 'vite';
 
 import { oldNames } from '../src/admin/tests/names';
+import { copy } from '../src/copy';
 import { adminCopy } from '../src/copy-account';
 import { format } from '../src/copy-format';
 import { legalCopy } from '../src/copy-legal';
@@ -1290,6 +1299,32 @@ function directoryFiles(data: string): void {
     points.writeUInt32LE(0, 16 + 13 * i + 8);
   }
   writeFileSync(path.join(data, 'schools/points.bin'), points);
+  // Each school's own facts (src/data/details-format.ts): one shard and its index.
+  mkdirSync(path.join(data, 'schools/details'), { recursive: true });
+  const school = (id: string, name: string): unknown[] => [
+    ...[id, name, 0, 0, '4100001', 'Made-up School District'],
+    ...['1 Made-up St', 'Portland', 'OR', '97201', 'Multnomah County'],
+    ...['KG', '12', 300, '5035550100', []],
+  ];
+  writeFileSync(
+    path.join(data, 'schools/details/index.json'),
+    JSON.stringify({
+      schema_version: 1,
+      directory: STAMP,
+      shards: 1,
+      first_ids: ['410000100001'],
+      files: ['0.json'],
+    }),
+  );
+  writeFileSync(
+    path.join(data, 'schools/details/0.json'),
+    JSON.stringify({
+      schema_version: 1,
+      directory: STAMP,
+      first: 0,
+      rows: [school('410000100001', 'Made-up Elementary'), school('410000100002', 'Made-up High')],
+    }),
+  );
   mkdirSync(path.join(data, 'predictions'), { recursive: true });
   writeFileSync(
     path.join(data, 'predictions/latest.json'),
@@ -1324,7 +1359,7 @@ async function freePort(): Promise<number> {
   });
 }
 
-test.describe('the admin view with a directory', () => {
+test.describe('a build with a directory', () => {
   test.describe.configure({ mode: 'default' });
   let root = '';
   let server: PreviewServer | undefined;
@@ -1367,6 +1402,88 @@ test.describe('the admin view with a directory', () => {
   test.afterAll(async () => {
     await server?.close();
     if (root !== '') rmSync(root, { recursive: true, force: true });
+  });
+
+  /** A made-up person signed in on a page of the site with a made-up school's panel open. */
+  async function schoolBehind(
+    browser: Browser,
+    options: Parameters<Browser['newContext']>[0] = {},
+    before: (context: BrowserContext) => Promise<void> = () => Promise.resolve(),
+  ): Promise<Page> {
+    test.skip(test.info().project.name !== 'desktop', 'sets its own screens; runs once');
+    const api = new StubApi();
+    const jo = await stubUser({
+      id: 'u9',
+      name: 'Jo',
+      email: 'jo@example.com',
+      username: 'jo_snow',
+      schools: [{ id: '410000100002', name: 'Made-up High' }],
+    });
+    api.users.push(jo);
+    const token = jo.id.padEnd(43, 'x');
+    api.sessions.set(token, jo.id);
+    const context = await browser.newContext({ serviceWorkers: 'block', ...options });
+    await context.addInitScript((held) => {
+      localStorage.setItem('snowlight:session', held);
+    }, token);
+    await before(context);
+    const page = await context.newPage();
+    await api.attach(page);
+    await page.goto(`${site}?school=410000100001`);
+    await expect(page.locator('aside.detail h2')).toHaveText('Made-up Elementary', {
+      timeout: 20_000,
+    });
+    await expect(page.getByRole('button', { name: 'Account menu for Jo' })).toBeVisible({
+      timeout: 20_000,
+    });
+    return page;
+  }
+
+  const PHONE = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true };
+
+  /** Takes a phone's sheet up to its full height, and waits for it to rest there. */
+  async function sheetUp(page: Page): Promise<void> {
+    await page.locator('aside.detail .grip').click();
+    await expect
+      .poll(async () => (await page.locator('aside.detail').boundingBox())?.y ?? 999)
+      .toBeLessThan(140);
+  }
+
+  test('on a phone the account menu opens over a school’s sheet at its full height', async ({
+    browser,
+  }) => {
+    const page = await schoolBehind(browser, PHONE);
+    await sheetUp(page);
+    await page.getByRole('button', { name: 'Account menu for Jo' }).tap();
+    for (const item of await page.getByRole('menuitem').all()) {
+      await item.tap({ trial: true, timeout: 5_000 });
+    }
+    await page.getByRole('menuitem', { name: 'Settings' }).tap({ timeout: 5_000 });
+    await expect(page.getByRole('dialog', { name: 'Settings' })).toBeVisible();
+    await page.context().close();
+  });
+
+  test('on a phone the notifications offer after a pin opens over the school’s sheet', async ({
+    browser,
+  }) => {
+    const page = await schoolBehind(browser, PHONE, (context) =>
+      context.addInitScript(() => {
+        // Headless Chromium answers "denied" without asking; one never asked says "default".
+        Object.defineProperty(Notification, 'permission', {
+          configurable: true,
+          get: () => 'default',
+        });
+      }),
+    );
+    await sheetUp(page);
+    await page.locator('aside.detail').getByRole('button', { name: copy.actions.pin }).tap();
+    await page.getByRole('button', { name: 'Turn on notifications' }).tap({
+      trial: true,
+      timeout: 10_000,
+    });
+    await page.getByRole('button', { name: 'Not now' }).tap({ timeout: 5_000 });
+    await expect(page.getByRole('button', { name: 'Turn on notifications' })).toHaveCount(0);
+    await page.context().close();
   });
 
   /** Logs the admin in on the site at `at` (its clock runs on from there) and opens Statuses. */

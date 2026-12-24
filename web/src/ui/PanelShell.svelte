@@ -279,7 +279,7 @@
     detent asks, moved down by a transform alone: open, half the screen, with
     what it shows in the middle of the map above it; full, up to just under
     the field; or its head alone. It covers the key and the locate button; the
-    search results, when open, go over it. Solid, like the search field:
+    search results and the account menu, when open, go over it. Solid, like the search field:
     nothing over the moving map is blurred.
   */
   @media (max-width: 719px) {

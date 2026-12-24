@@ -363,8 +363,11 @@
         pointer-events: auto;
       }
 
-      /* Open, its results list goes over the controls at the foot of the screen. */
-      .bar:has(.results) {
+      /*
+        Open, its results list goes over the controls at the foot of the screen; the account's
+        menu and its offer of notifications go over a school's sheet.
+      */
+      .bar:has(.results, .account-menu, .offer) {
         z-index: 3;
       }
 
