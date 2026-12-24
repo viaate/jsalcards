@@ -13,6 +13,7 @@ import { readFileSync } from 'node:fs';
 
 import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
+import sharp from 'sharp';
 
 import { BASEMAP_IDS } from '../src/map/basemap/ids';
 import { OFFSHORE_OPEN_ZOOM } from '../src/modes/flights/us-offshore';
@@ -1937,8 +1938,27 @@ test.describe('the key on a phone', () => {
 });
 
 /**
+ * The most a colour of a pixel may differ between two pictures of one page, of 255: Chrome smooths
+ * a round corner a shade or three differently from one load to the next (the switch's, measured on
+ * a busy machine), which no eye sees. Anything left behind, moved or tinted is past it.
+ */
+const SHADE = 4;
+
+/** The furthest any colour of any pixel of `one` is from that of `other`, of 255. */
+async function furthest(one: Buffer, other: Buffer): Promise<number> {
+  const [a, b] = await Promise.all(
+    [one, other].map((picture) =>
+      sharp(picture).removeAlpha().raw().toBuffer({ resolveWithObject: true }),
+    ),
+  );
+  if (a === undefined || b === undefined) return Infinity;
+  if (a.info.width !== b.info.width || a.info.height !== b.info.height) return Infinity;
+  return a.data.reduce((most, value, i) => Math.max(most, Math.abs(value - (b.data[i] ?? 0))), 0);
+}
+
+/**
  * The page with its map's drawing blanked, once it is at rest: its fonts in, the map live and still
- * with its attribution on it, nothing arriving on it, and two pictures in a row the same.
+ * with its attribution on it, nothing arriving on it, and two pictures in a row the same (SHADE).
  */
 async function pageAtRest(page: Page): Promise<Buffer> {
   await expect(page.locator('.stage > .map .maplibregl-ctrl-attrib')).toBeAttached({
@@ -1973,9 +1993,9 @@ async function pageAtRest(page: Page): Promise<Buffer> {
       await page.waitForTimeout(500);
       const before = last;
       last = await picture();
-      return last.equals(before);
+      return furthest(last, before);
     })
-    .toBe(true);
+    .toBeLessThanOrEqual(SHADE);
   return last;
 }
 
@@ -2004,15 +2024,16 @@ test('leaves Schools as it was: with the switch hidden, the page of a build with
   // Looked at again while it differs: a part that is late comes in, and what the switch moved
   // never moves back.
   let without = await pageAtRest(page);
-  for (let look = 0; look < 5 && !without.equals(before); look += 1) {
+  for (let look = 0; look < 5 && (await furthest(without, before)) > SHADE; look += 1) {
     await page.waitForTimeout(2000);
     without = await pageAtRest(page);
   }
-  if (!without.equals(before)) {
+  const apart = await furthest(without, before);
+  if (apart > SHADE) {
     await test.info().attach('before', { body: before, contentType: 'image/png' });
     await test.info().attach('without', { body: without, contentType: 'image/png' });
   }
-  expect(without.equals(before)).toBe(true);
+  expect(apart).toBeLessThanOrEqual(SHADE);
 });
 
 test('a Flights link never shows Schools first, and a round trip leaves Schools as a fresh load', async ({
@@ -2048,8 +2069,8 @@ test('a Flights link never shows Schools first, and a round trip leaves Schools 
   // The fresh load is looked at again while it differs: its last names and controls come in, and
   // what the round trip left behind is never in it.
   await expect
-    .poll(async () => (await pageAtRest(page)).equals(after), { timeout: 60_000 })
-    .toBe(true);
+    .poll(async () => furthest(await pageAtRest(page), after), { timeout: 60_000 })
+    .toBeLessThanOrEqual(SHADE);
   await expect.poll(async () => (await labelState(page)).layers).toEqual(labelsAfter.layers);
   await expect.poll(async () => (await labelState(page)).names).toEqual(labelsAfter.names);
 });
