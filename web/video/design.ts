@@ -16,7 +16,7 @@ export interface Job {
   readonly why: string;
   /** The clock's letters: "ET". */
   readonly zone: string;
-  /** Beats per minute the bursts fall on, or null for the record's own pace. */
+  /** Beats per minute of the music the build starts and ends on, or null for none. */
   readonly bpm: number | null;
   readonly seconds: number;
   /** What the camera frames (camera.ts fit): the state's outline, or the lit schools. */

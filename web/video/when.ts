@@ -1,5 +1,6 @@
 /** When a reel goes out: 7:15 on the morning after the day it shows, on the clock of its area. */
-import { offsetOf } from './record.ts';
+import { TURN, offsetOf } from './record.ts';
+import type { DayRecord } from './record.ts';
 
 const MORNING = 7 * 60 + 15;
 /** A reel made late goes out at once until then; after it, it is old news. */
@@ -34,7 +35,11 @@ export function outAt(day: string, zone: string, now: number): string | null {
   return isoOn(Math.max(now, instant(morning, MORNING, zone)), morning, zone);
 }
 
-/** Whether the story of `day` is whole everywhere: a video tells it up to noon (story.ts). */
-export function isTold(day: string, now: number): boolean {
-  return now >= instant(day, NOON, 'America/Los_Angeles');
+/**
+ * Whether a record holds all a video of its day will ever tell: it was written after the map had
+ * turned to the next day everywhere (record.ts TURN). An earlier one can still change, so a
+ * caption written from it could say another number than a video made an hour later.
+ */
+export function isTold({ day, written }: Pick<DayRecord, 'day' | 'written'>): boolean {
+  return written.getTime() >= instant(day, TURN, 'America/Los_Angeles');
 }

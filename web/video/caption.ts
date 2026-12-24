@@ -4,9 +4,10 @@
  * the past tense, for a reel goes out the morning after.
  */
 import { STATES } from '../src/search/states.ts';
-import type { Told } from './day.ts';
 import type { Place } from './place.ts';
 import { LATE } from './record.ts';
+import type { Shown } from './record.ts';
+import type { Story } from './story.ts';
 import type { Named } from './towns.ts';
 import { dateText, numberText, weekdayText } from './words.ts';
 
@@ -28,16 +29,15 @@ export function whereWords({ slug, name }: Pick<Place, 'slug' | 'name'>): string
 
 /** "673 schools in Michigan closed for weather on Tuesday, Dec 15. Another 55 opened late." */
 export function sentences(
-  told: Pick<Told, 'place' | 'closed' | 'late' | 'lead'>,
+  { place, story }: { place: Place; story: Pick<Story, 'closed' | 'late' | 'lead'> },
   day: string,
-  why = 'weather',
 ): string {
-  const lateLeads = told.lead === LATE;
-  const [first, second] = lateLeads ? [told.late, told.closed] : [told.closed, told.late];
+  const lateLeads = story.lead === LATE;
+  const [first, second] = lateLeads ? [story.late, story.closed] : [story.closed, story.late];
   const did = (late: boolean): string => (late ? 'opened late' : 'closed');
   const said =
-    `${numberText(first)} ${first === 1 ? 'school' : 'schools'} ${whereWords(told.place)} ` +
-    `${did(lateLeads)} for ${why} on ${weekdayText(day)}, ${dateText(day)}.`;
+    `${numberText(first)} ${first === 1 ? 'school' : 'schools'} ${whereWords(place)} ` +
+    `${did(lateLeads)} for weather on ${weekdayText(day)}, ${dateText(day)}.`;
   if (second === 0) return said;
   const more = second === 1 ? 'One more' : `Another ${numberText(second)}`;
   return `${said} ${more} ${did(!lateLeads)}.`;
@@ -86,7 +86,7 @@ const SNOW_MONTHS = new Set(['11', '12', '01', '02', '03']);
 
 /**
  * The reel's hashtags, the area first: its states, its cities, then one or two that say what it
- * is. `warm` is whether the record names floods, heat or a hurricane more than snow and ice.
+ * is. `warm` is whether the record names floods, storms or a hurricane more than snow and ice.
  */
 export function tagsOf({
   states,
@@ -97,7 +97,7 @@ export function tagsOf({
 }: {
   states: readonly string[];
   cities: readonly Named[];
-  lead: Told['lead'];
+  lead: Shown;
   day: string;
   warm: boolean;
 }): string[] {

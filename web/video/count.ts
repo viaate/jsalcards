@@ -4,14 +4,23 @@
  * number over the same picture. Camera, clock and words end where they began, so the app's
  * loop has no seam.
  */
-import { SCREEN, between, fit, mercator, onScreen } from './camera.ts';
+import { closest } from './aim.ts';
+import { SCREEN, between, fit, mercator } from './camera.ts';
 import type { View } from './camera.ts';
 import type { Design, Job } from './design.ts';
 import { litOn } from './lit.ts';
 import { CLOSED, LATE } from './record.ts';
 import { FPS } from './story.ts';
 import { timing } from './timing.ts';
-import { clockText, dayWords, numberText } from './words.ts';
+import {
+  ADDRESS,
+  REWIND,
+  clockText,
+  dayWords,
+  labelWords,
+  numberText,
+  secondWords,
+} from './words.ts';
 
 /** Seconds of the finished map first, of the run back, and of the finished map at the end. */
 const OPEN = 0.6;
@@ -22,8 +31,13 @@ const HOLD = 0.9;
 const LEFT = 40;
 const TOP = 96;
 const WIDE = 256;
-/** Where the words end: the lit schools stay below. */
-const CLEAR = 290;
+
+/** Where the number's line starts and the label's under it, and the number at its largest. */
+const NUMBER_TOP = TOP + 49;
+const LABEL_TOP = TOP + 125;
+const NUMBER_SIZE = 82;
+/** With a comma, whose tail hangs to the line's foot, the line ends where the label starts. */
+const COMMA_SIZE = LABEL_TOP - NUMBER_TOP;
 
 /** How much closer the camera comes over the build, in zoom levels. */
 const PUSH = 0.5;
@@ -39,19 +53,6 @@ const LATE_COLOR = '#ffc46b';
 
 const smooth = (t: number): number => t * t * (3 - 2 * t);
 const clamp = (t: number): number => Math.min(1, Math.max(0, t));
-
-/** The closest view: as large as it can be with the lit schools clear of the words. */
-function closest({ aim, story }: Job): View {
-  let view: View | null = null;
-  for (let y0 = 200; y0 <= 340; y0 += 4) {
-    view = fit(aim, { x0: 22, y0, x1: 338, y1: 560 }, 0.015);
-    const seen = view;
-    const under = story.schools.filter((school) => onScreen(seen, school)[1] < CLEAR + 6).length;
-    if (under <= story.schools.length * 0.02) break;
-  }
-  if (view === null) throw new Error('nothing to frame');
-  return view;
-}
 
 /** `view` from `out` zoom levels farther, with the place under HEART kept there. */
 function back(view: View, out: number): View {
@@ -77,7 +78,7 @@ export function count(job: Job): Design {
   });
   const total = beats.length;
   const turn = Math.round(OPEN * FPS);
-  const near = closest(job);
+  const near = closest(job.aim, story.schools);
   const far =
     job.wide === null ? back(near, PUSH) : fit(job.wide, { x0: 14, y0: 300, x1: 346, y1: 600 }, 0);
 
@@ -124,11 +125,6 @@ export function count(job: Job): Design {
     for (const element of parts[part])
       if (element.textContent !== words) element.textContent = words;
   };
-
-  const closedWords = 'closed';
-  const lateWords = (n: number): string => (n === 1 ? 'starts late' : 'start late');
-  const labelWords = (lead: number): string =>
-    `${lead === 1 ? 'school' : 'schools'} ${lateLeads ? lateWords(lead) : closedWords} for ${job.why}`;
 
   const line = (root: HTMLElement, style: Readonly<Record<string, string>>): HTMLElement => {
     const element = document.createElement('div');
@@ -181,20 +177,22 @@ export function count(job: Job): Design {
       const lead = lateLeads ? LATE_COLOR : CLOSED_COLOR;
       parts.number.push(
         line(root, {
-          top: `${String(TOP + 49)}px`,
-          fontSize: '82px',
+          top: `${String(NUMBER_TOP)}px`,
+          fontSize: `${String(NUMBER_SIZE)}px`,
           letterSpacing: '-0.045em',
           color: lead,
         }),
       );
       // The biggest number the video says fits its column even as it swells.
       for (const number of parts.number) {
-        number.textContent = numberText(Math.max(...leads));
+        const biggest = numberText(Math.max(...leads));
+        number.textContent = biggest;
         const wide = number.getBoundingClientRect().width * (1 + SWELL);
-        number.style.fontSize = `${String(Math.min(82, (82 * WIDE) / wide))}px`;
+        const tall = biggest.includes(',') ? COMMA_SIZE : NUMBER_SIZE;
+        number.style.fontSize = `${String(Math.min(tall, (NUMBER_SIZE * WIDE) / wide))}px`;
       }
       parts.label.push(
-        line(root, { top: `${String(TOP + 125)}px`, fontSize: '25px', color: lead }),
+        line(root, { top: `${String(LABEL_TOP)}px`, fontSize: '25px', color: lead }),
       );
       parts.second.push(
         line(root, {
@@ -206,18 +204,18 @@ export function count(job: Job): Design {
       parts.address.push(
         line(root, { top: `${String(TOP + (both ? 175 : 154))}px`, fontSize: '19px' }),
       );
-      write('address', 'snowlightmap.com');
+      write('address', ADDRESS);
       parts.rewind.push(
         line(root, { top: `${String(TOP + (both ? 176 : 155))}px`, fontSize: '19px' }),
       );
       for (const rewind of parts.rewind) {
         const mark =
           '<svg width="24" height="15" viewBox="0 0 24 15" style="margin-right:7px"><path fill="currentColor" d="M12 0v15L0 7.5zM24 0v15L12 7.5z"/></svg>';
-        rewind.innerHTML = `${mark}Rewind`;
+        rewind.innerHTML = `${mark}${REWIND}`;
       }
       // The longest line the label ever says sets its size.
       for (const label of parts.label) {
-        label.textContent = labelWords(2);
+        label.textContent = labelWords(story.lead, 2, job.why);
         const wide = label.getBoundingClientRect().width;
         label.style.fontSize = `${String(Math.min(25, (25 * WIDE) / wide))}px`;
       }
@@ -228,11 +226,8 @@ export function count(job: Job): Design {
       write('day', dayWords(job.day, minute));
       write('clock', `${clockText(minute)} ${job.zone}`);
       write('number', numberText(lead));
-      write('label', labelWords(lead));
-      write(
-        'second',
-        second === 0 ? '' : `${numberText(second)} ${lateLeads ? closedWords : lateWords(second)}`,
-      );
+      write('label', labelWords(story.lead, lead, job.why));
+      write('second', second === 0 ? '' : secondWords(lateLeads ? CLOSED : LATE, second));
       const hit = kick(frame);
       for (const number of parts.number) {
         number.style.transform = `scale(${(1 + SWELL * hit).toFixed(4)})`;

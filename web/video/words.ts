@@ -1,4 +1,9 @@
-/** The words a frame writes: the clock and the numbers. Pure, tested without a page. */
+/**
+ * The words a frame writes: the clock, the numbers and what they count. Every fixed word burned
+ * into a video is here, where the tests hold it to the site's word rules (scripts/check-copy.mjs).
+ */
+import { CLOSED } from './record.ts';
+import type { Shown } from './record.ts';
 
 const DAY = 1440;
 
@@ -8,6 +13,20 @@ export function clockText(minute: number): string {
   const hour = Math.floor(whole / 60);
   const twelve = hour % 12 === 0 ? 12 : hour % 12;
   return `${String(twelve)}:${String(whole % 60).padStart(2, '0')} ${hour < 12 ? 'AM' : 'PM'}`;
+}
+
+/** The clocks a video can be on, and their letters. */
+const CLOCKS: Readonly<Record<string, string>> = {
+  'America/New_York': 'ET',
+  'America/Chicago': 'CT',
+  'America/Denver': 'MT',
+  'America/Phoenix': 'MT',
+  'America/Los_Angeles': 'PT',
+};
+
+/** "ET", for a time zone. */
+export function clockLetters(zone: string): string {
+  return CLOCKS[zone] ?? '';
 }
 
 /** "1,550". */
@@ -30,6 +49,26 @@ export function weekdayText(day: string): string {
 
 /** What --why can say the schools closed for. The record names a reason for very few, so it is weather by default. */
 export const WHYS: readonly string[] = ['weather', 'snow', 'ice', 'cold', 'wind'];
+
+/** Where to find the map. */
+export const ADDRESS = 'snowlightmap.com';
+/** What is said while the clock runs back. */
+export const REWIND = 'Rewind';
+
+const saysOf = (kind: Shown, count: number): string => {
+  if (kind === CLOSED) return 'closed';
+  return count === 1 ? 'starts late' : 'start late';
+};
+
+/** "schools closed for weather", under the number `count`. */
+export function labelWords(lead: Shown, count: number, why: string): string {
+  return `${count === 1 ? 'school' : 'schools'} ${saysOf(lead, count)} for ${why}`;
+}
+
+/** "529 start late", the line under the label. */
+export function secondWords(kind: Shown, count: number): string {
+  return `${numberText(count)} ${saysOf(kind, count)}`;
+}
 
 /** The day `minute` falls on, for a school day's own minutes: "Mon, Dec 14" the evening before Dec 15. */
 export function dayWords(day: string, minute: number): string {

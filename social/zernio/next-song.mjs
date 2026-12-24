@@ -1,11 +1,11 @@
 // Picks the song for the next TikTok reel out of songs.json. Pure: the caller keeps the log.
 //
 // A song in songs.json: its name, artist and TikTok clip id; startMs and endMs, the part of the clip
-// that plays; bpm and seconds for `npm run video` (the lights then fall on its beat, and the length is
-// a whole number of bars); the country lists it stood on, with its rank; the month it was picked; and
+// that plays; bpm and seconds for `npm run video` (the build then starts and ends on its
+// beat, and the length is a whole number of bars); the country lists it stood on, with its rank; the month it was picked; and
 // sure: false where the beat is hard to pin down, so listen before it goes out. "refused": true takes
 // a song out, for one TikTok turned down or that nobody wants to hear again. A slow song has twice its
-// count as bpm: its half beats sound too, and slow steps look dull.
+// count as bpm: its half beats sound too.
 
 /**
  * The next song: the first one in `songs` never used, and once all were used the one used longest ago.

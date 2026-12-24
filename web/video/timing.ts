@@ -14,7 +14,7 @@ export interface Parts {
   readonly open: number;
   readonly back: number;
   readonly hold: number;
-  /** Beats per minute the bursts fall on, or null for the record's own pace. */
+  /** Beats per minute of the music the build starts and ends on, or null for none. */
   readonly bpm: number | null;
 }
 
@@ -33,8 +33,8 @@ export function timing(story: Story, { seconds, open, back, hold, bpm }: Parts):
   let from = turn + Math.round(back * FPS);
   let to = total - 1 - Math.round(hold * FPS);
   if (to - from < FPS) throw new Error('the video is too short for its parts');
-  // The beats are counted from the first frame, where the music starts. The build starts and
-  // ends on one, so the first burst and the last fall on it too.
+  // The beats are counted from the first frame, where the music starts. The build starts on one
+  // and ends on one; between them the lights come on in their own time, not beat by beat.
   const ticks = bpm === null ? [] : beatFrames(bpm, 0, to).filter((frame) => frame >= from);
   if (ticks.length > 1) {
     from = ticks[0] ?? from;
@@ -44,7 +44,6 @@ export function timing(story: Story, { seconds, open, back, hold, bpm }: Parts):
   const { start, end } = story;
   const minute = (frame: number): number => minuteAt((frame - from) / (to - from));
   const beats: Beat[] = [];
-  let tick = 0;
   for (let frame = 0; frame < total; frame++) {
     if (frame < turn || frame > to) {
       beats.push({ minute: end, pulse: false });
@@ -52,10 +51,7 @@ export function timing(story: Story, { seconds, open, back, hold, bpm }: Parts):
       const now = end - (end - start) * ease((frame - turn + 1) / (from - turn));
       beats.push({ minute: now, pulse: false });
     } else {
-      // On a beat the clock waits with the lights, so it never shows a count from another time.
-      while ((ticks[tick + 1] ?? Infinity) <= frame) tick++;
-      const now = minute(ticks.length > 1 ? (ticks[tick] ?? from) : frame);
-      beats.push({ minute: now, pulse: true });
+      beats.push({ minute: minute(frame), pulse: true });
     }
   }
   return { beats, from, to };

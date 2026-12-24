@@ -13,7 +13,8 @@ import '@fontsource-variable/geist';
 import '@fontsource-variable/geist-mono';
 
 import { loadBasemap } from '../src/map/basemap/load';
-import { mountGlow } from '../src/map/glow-mount';
+import { SCHOOL_DUST_FROM } from '../src/map/basemap/dots';
+import { GLOW_LAYER_ID, mountGlow } from '../src/map/glow-mount';
 import { NOTHING_LIT } from '../src/data/closings';
 import { GlowLayer } from '../src/map/glow';
 import { HEIGHT, RUNG, SCALE, WIDTH, onScreen, rungs } from './camera.ts';
@@ -79,6 +80,13 @@ async function drawGrounds(way: readonly View[], dots: Float64Array): Promise<Gr
   const factory = await loadBasemap();
   const { map, ready } = await factory.create({ container, frame: container, view: first.view });
   await ready;
+  // The glow, and the open schools' dots with it, goes on a map whose style is whole. On one still
+  // taking its style in it waits for an event that has been, and one browser's frames have no dots.
+  const styled = performance.now() + REST_MS;
+  while (map.isStyleLoaded() !== true) {
+    if (performance.now() > styled) throw new Error('the map did not take its style in');
+    await frames(1);
+  }
   const glow = mountGlow(map);
   glow.light(NOTHING_LIT);
   glow.dust(() =>
@@ -107,7 +115,11 @@ async function drawGrounds(way: readonly View[], dots: Float64Array): Promise<Gr
     };
     map.on('render', moved);
     const until = performance.now() + REST_MS;
-    while (!map.loaded() || performance.now() - still < STILL_MS) {
+    const dotted = (): boolean =>
+      dots.length === 0 ||
+      view.zoom <= SCHOOL_DUST_FROM ||
+      (glow.specks !== null && map.getLayer(GLOW_LAYER_ID) !== undefined);
+    while (!map.loaded() || !dotted() || performance.now() - still < STILL_MS) {
       if (performance.now() > until) throw new Error('the map did not come to rest');
       await new Promise((resolve) => setTimeout(resolve, 50));
     }

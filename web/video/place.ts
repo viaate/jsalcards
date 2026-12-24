@@ -20,7 +20,11 @@ const FIPS: Readonly<Record<string, string>> = {
 
 const LOWER_48 = new Set(Object.values(FIPS));
 
-/** The regions a video can name: what it says, and the states in it. */
+/**
+ * The regions a video can name: what it says, and the states in it. Its number counts whole
+ * states, so only a name that means whole states is here: never Appalachia, which is all of West
+ * Virginia and a part of twelve more.
+ */
 export const REGIONS: Readonly<Record<string, { name: string; states: readonly string[] }>> = {
   midwest: {
     name: 'The Midwest',
@@ -34,7 +38,6 @@ export const REGIONS: Readonly<Record<string, { name: string; states: readonly s
   },
   'new-england': { name: 'New England', states: ['ME', 'NH', 'VT', 'MA', 'RI', 'CT'] },
   'mid-atlantic': { name: 'The Mid-Atlantic', states: ['NY', 'NJ', 'PA', 'DE', 'MD', 'DC', 'VA'] },
-  appalachia: { name: 'Appalachia', states: ['WV', 'KY', 'TN', 'VA', 'NC'] },
   south: {
     name: 'The South',
     states: ['TX', 'OK', 'AR', 'LA', 'MS', 'AL', 'TN', 'KY', 'GA', 'FL', 'SC', 'NC', 'VA', 'WV'],
@@ -53,14 +56,40 @@ export interface Place {
   readonly states: ReadonlySet<string>;
 }
 
-const slugOf = (name: string): string => name.toLowerCase().replaceAll(/[^a-z]+/g, '-');
+const slugOf = (name: string): string =>
+  name
+    .toLowerCase()
+    .replaceAll(/[^a-z]+/g, '-')
+    .replaceAll(/^-|-$/g, '');
+
+/** Other words for a place that is here. */
+const ALSO: Readonly<Record<string, string>> = {
+  usa: 'us',
+  country: 'us',
+  'united-states': 'us',
+  'washington-dc': 'dc',
+  'washington-d-c': 'dc',
+};
+
+const NO_MAP = 'the map does not cover it';
+const NO_CITY = 'a video is of a whole state or more: try new-york';
+/** Places people may well ask for that no video can be of, and why. */
+const NOT_HERE: Readonly<Record<string, string>> = {
+  alaska: NO_MAP,
+  ak: NO_MAP,
+  hawaii: NO_MAP,
+  hi: NO_MAP,
+  nyc: NO_CITY,
+  'new-york-city': NO_CITY,
+  appalachia:
+    'it is only a part of most of its states, and a video counts whole ones: try west-virginia or kentucky',
+};
 
 /** The place `asked` names: "us", a region's name, or a state by its name or postal code. */
 export function placeOf(asked: string): Place {
-  const word = slugOf(asked.trim());
-  if (word === 'us' || word === 'usa' || word === 'country') {
-    return { slug: 'us', name: 'United States', states: LOWER_48 };
-  }
+  const plain = slugOf(asked).replace(/^the-/, '');
+  const word = ALSO[plain] ?? plain;
+  if (word === 'us') return { slug: 'us', name: 'United States', states: LOWER_48 };
   const region = REGIONS[word];
   if (region !== undefined) {
     return { slug: word, name: region.name, states: new Set(region.states) };
@@ -71,11 +100,16 @@ export function placeOf(asked: string): Place {
   if (state !== undefined) {
     return { slug: slugOf(state[1]), name: state[1], states: new Set([state[0]]) };
   }
+  const why = NOT_HERE[word];
+  if (why !== undefined) throw new Error(`no video of "${asked}": ${why}`);
   throw new Error(
     `no place named "${asked}": give us, a state (Michigan or MI) or a region ` +
       `(${Object.keys(REGIONS).join(', ')})`,
   );
 }
+
+/** Every place a video can be of: the country, each region and each state. */
+export const PLACES: readonly Place[] = ['us', ...Object.keys(REGIONS), ...LOWER_48].map(placeOf);
 
 /** A state's shape: its name and its rings, longitude and latitude in turn. */
 export interface Shape {
@@ -83,7 +117,8 @@ export interface Shape {
   readonly rings: readonly (readonly number[])[];
 }
 
-function within(ring: readonly number[], lon: number, lat: number): boolean {
+/** Whether a place is inside a ring of a shape. */
+export function within(ring: readonly number[], lon: number, lat: number): boolean {
   let inside = false;
   const n = ring.length;
   for (let i = 0, j = n - 2; i < n; j = i, i += 2) {

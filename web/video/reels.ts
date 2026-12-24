@@ -5,36 +5,23 @@
  * (when.ts) and what is written under it (caption.ts, towns.ts), and writes that as JSON. It draws
  * nothing and posts nothing. docs/reels.md has the whole run.
  */
-import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { writeFileSync } from 'node:fs';
 import process from 'node:process';
 import { parseArgs } from 'node:util';
 
 import { choose, hardest } from './area.ts';
 import type { Hit } from './area.ts';
 import { captionOf, sentences, tagsOf } from './caption.ts';
-import { reasonsOf, told } from './day.ts';
-import type { Schools } from './day.ts';
+import { CACHE, mapNames, openDay } from './open.ts';
+import type { Opened } from './open.ts';
 import { stateOf } from './place.ts';
-import type { Shape } from './place.ts';
-import { isDay, readDay, sameStamp } from './record.ts';
+import { isDay } from './record.ts';
 import { readRows } from './rows.ts';
-import { dayFile, readSite } from './site.ts';
+import { Missing } from './site.ts';
 import { citiesOf, townsOf } from './towns.ts';
 import type { Named, Row } from './towns.ts';
 import { isTold, outAt } from './when.ts';
 import { numberText } from './words.ts';
-
-const here = import.meta.dirname;
-const CACHE = join(here, 'out/cache');
-
-/** A file of the map's own, named by its content. */
-function geo(name: string): unknown {
-  const folder = join(here, '../public/geo');
-  const [file, second] = readdirSync(folder).filter((each) => each.startsWith(`${name}.`));
-  if (file === undefined || second !== undefined) throw new Error(`no one ${name} in ${folder}`);
-  return JSON.parse(readFileSync(join(folder, file), 'utf8')) as unknown;
-}
 
 /** One reel of the plan, as docs/reels.md ("The plan file") has it. */
 interface Reel {
@@ -54,95 +41,71 @@ interface Planned {
 /** Two cities beside two general hashtags; three where only one of those is true. */
 const CITIES = 3;
 
-/** The day's record, or null when the site has none: nothing was closed that day. */
-async function fileOf(day: string): Promise<unknown> {
+/** The day, or null when the site has no record of it: nothing was closed that day. */
+async function opened(day: string): Promise<Opened | null> {
   try {
-    return await dayFile(day);
+    return await openDay(day);
   } catch (error) {
-    const cause = error instanceof Error ? error.cause : undefined;
-    if (cause instanceof Error && cause.message.endsWith('is not there')) return null;
+    if (error instanceof Error && error.cause instanceof Missing) return null;
     throw error;
   }
 }
 
-async function plan(day: string, now: number): Promise<Planned> {
-  if (!isTold(day, now)) throw new Error(`${day} is not over yet: plan it after noon Pacific`);
-  const file = await fileOf(day);
-  if (file === null) return { reels: [], notes: ['the site has no record of that day'] };
-  const record = readDay(file);
-  if (record.runs.length === 0) return { reels: [], notes: ['no school was closed or late'] };
-  const site = await readSite(CACHE);
-  if (!sameStamp(record.directory, site.stamp)) {
-    throw new Error(`the record of ${day} is for another edition of the school directory`);
+async function plan(name: string, now: number): Promise<Planned> {
+  const read = await opened(name);
+  if (read === null) return { reels: [], notes: ['the site has no record of that day'] };
+  const { day, site, shapes } = read;
+  if (!isTold(day.record)) {
+    throw new Error(`the record of ${name} can still change: plan it after 6:30 PM ET that day`);
   }
-  const { states: shapes } = geo('us-states') as { states: Shape[] };
-  const spot = (school: number): { lon: number; lat: number } => ({
-    lon: site.lngLat[school * 2] ?? 0,
-    lat: site.lngLat[school * 2 + 1] ?? 0,
-  });
-  const inState = new Map<number, string | null>();
-  const schools: Schools = {
-    zoneOf: (school) => site.zoneOf(school),
-    districtOf: (school) => site.district[school] ?? -1,
-    stateOf: (school) => {
-      let state = inState.get(school);
-      if (state === undefined) {
-        const { lon, lat } = spot(school);
-        state = stateOf(site.ids[school] ?? '', lon, lat, shapes);
-        inState.set(school, state);
-      }
-      return state;
-    },
-  };
-  const reasons = reasonsOf(file);
-  const { reels, states, refused } = choose(
-    (place) => told(record, schools, place),
-    reasons,
-    schools,
-  );
-  const cities = citiesOf(geo('us-names'), (lon, lat) => stateOf('', lon, lat, shapes));
+  const { reels, states, refused } = choose(day, (school) => site.district[school] ?? -1);
+  if (states.length === 0) return { reels: [], notes: ['no school was closed or late'] };
+  const cities = citiesOf(mapNames(), (lon, lat) => stateOf('', lon, lat, shapes));
 
   const townsIn = async (hit: Hit, state: string): Promise<Named[]> => {
     // Where the schools the video is about are: the late ones only on a mostly late day.
-    const lit = [...hit.told.lit].filter(([, status]) => status === hit.told.lead);
+    const lit = [...hit.told.lit].filter(([, status]) => status === hit.told.story.lead);
     const rows = await readRows(
       CACHE,
       site.stamp,
       lit.map(([school]) => school),
     );
     const students = lit.map(([school], i): Row => ({
-      ...spot(school),
+      ...day.at(school),
       town: rows[i]?.town ?? null,
       students: rows[i]?.students ?? 0,
     }));
-    const all = site.ids.map((_, school) => school).filter((s) => schools.stateOf(s) === state);
-    return townsOf(students, { state, cities, all: all.map(spot), most: CITIES });
+    const all = site.ids.map((_, school) => school).filter((s) => day.stateOf(s) === state);
+    return townsOf(students, {
+      state,
+      cities,
+      all: all.map((school) => day.at(school)),
+      most: CITIES,
+    });
   };
 
   const written: Reel[] = [];
-  const notes = states.slice(0, 5).map(({ told: { place, closed, late } }) => {
-    return `${place.name}: ${numberText(closed)} closed, ${numberText(late)} late`;
+  const notes = states.slice(0, 5).map(({ told: { place, story } }) => {
+    return `${place.name}: ${numberText(story.closed)} closed, ${numberText(story.late)} late`;
   });
   notes.push(...refused.map(({ area, why }) => `no reel of ${area}: ${why}`));
   for (const hit of reels) {
-    const { place, lead, clock, lit } = hit.told;
-    const at = outAt(day, clock, now);
+    const { place, story, clock, warm } = hit.told;
+    const at = outAt(name, clock, now);
     if (at === null) {
       notes.push(`no reel of ${place.slug}: the morning after is over`);
       continue;
     }
     const [only, another] = [...place.states];
     const alone = only !== undefined && another === undefined;
-    const count = (some: ReadonlySet<number>): number =>
-      [...lit.keys()].filter((school) => some.has(school)).length;
     const tags = tagsOf({
       states: hardest(hit, states),
       cities: alone ? await townsIn(hit, only) : [],
-      lead,
-      day,
-      warm: count(reasons.warm) > count(reasons.winter),
+      lead: story.lead,
+      day: name,
+      warm,
     });
-    written.push({ area: place.slug, at, caption: captionOf(sentences(hit.told, day), tags) });
+    written.push({ area: place.slug, at, caption: captionOf(sentences(hit.told, name), tags) });
   }
   return { reels: written, notes };
 }

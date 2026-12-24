@@ -16,8 +16,9 @@ nothing new goes out.
 
 ## When to run it
 
-On the evening of the day schools closed, or before 7 AM ET the next morning. The day's story is
-whole at noon Pacific; the reel goes out at 7:15 AM on the area's own clock.
+On the evening of the day schools closed, or before 7 AM ET the next morning. The map turns to the
+next day at 3:30 PM Pacific (6:30 PM ET), and from then on the day's story is whole. Before that the
+plan stops, for its numbers could still change. The reel goes out at 7:15 AM on the area's own clock.
 
 - Closed on Tuesday: run it Tuesday evening, the reel goes out Wednesday morning.
 - Closed on Friday: it goes out Saturday morning.
@@ -59,7 +60,8 @@ No reel for the day: stop here. That is most days.
 **2. Make the videos.** For each area in the plan two files, since the sound differs:
 
 - **TikTok**: no sound in the file. TikTok plays the song itself. Pick a song from the list ("The
-  songs" below), a part of it as long as the video, and make the video on its beat (`--bpm`).
+  songs" below), a part of it as long as the video, and give the video its beat (`--bpm`): the
+  build starts on a beat and ends on one, and between them every school comes on by itself.
 - **Instagram**: the sound is in the file, a voice that tells the storm. Never a song from TikTok's
   list: its licence is for TikTok only.
 
@@ -86,7 +88,8 @@ npm run zernio -- schedule /tmp/reels/plan.json
 ```
 
 - Watch each file from start to end. Is it the right day and the right area? Does the count in the
-  caption match the last picture? Did the lights fall on the beat with the song playing beside it?
+  caption match the last picture? With the song
+  playing beside it, do the first light and the full count land on a beat?
 - Listen to the Instagram file: the names of places, the numbers, no song from TikTok.
 - The account is @snowlightmap, the time is the morning after.
 - The hashtags name the area. Five at most: both apps stop there.
@@ -194,8 +197,9 @@ The tool cannot see a reel posted by hand in the app, nor one made with `draft` 
 
 ## Which reels a day gets
 
-`web/video/area.ts` decides, from the day as each place's video ends (`web/video/day.ts`): the first
-minute before noon the most schools were closed.
+`web/video/area.ts` decides, from the day as each place's video ends. The code that makes the video
+tells the day here too (`web/video/day.ts`; [video.md](video.md), "Where the lights come from"), so a
+caption has the numbers of the last picture.
 
 - **A state weighs** its closed schools, and a quarter of its late ones. **100** makes a reel: 100
   closed, or 400 late.
@@ -203,20 +207,20 @@ minute before noon the most schools were closed.
 - **A region** goes instead when no state weighs 100, but one region holds 80% of the day and weighs
   200. When three states or more are over 100 and none has a third of the day, the region (or the
   whole country) goes first and the hardest hit state second.
-- **Never Appalachia**: it counts whole states, all of Virginia and Tennessee.
 - **Left out**: a place where fewer than 5 districts closed (a power cut or a threat closes one), one
-  where more than a tenth of the schools name something else than weather as their reason, and one
-  whose schools were only shown closed after noon. The record names a reason for very few schools,
-  so **a person still looks** that the day was weather.
+  where more than a tenth of the closed schools name something else than weather as their reason, one
+  whose schools were only shown closed after noon, and one whose lights all came on in one minute (a
+  video of it would stand still). A school that names another reason than weather is never counted, but
+  the record names one for very few schools, so **a person still looks** that the day was weather.
 
-The 100 comes from the 30 days the public record held on Dec 24, 2026. The eight heaviest state days were
-687, 645, 197, 160, 137, 129, 117 and 69: 100 lies in the gap. Of the days without such a state, Dec 18
-weighed 215 in the South, and the next one, Dec 17, 83 in the whole country. What those days give:
+The 100 comes from the 30 days the public record held on Dec 24, 2026. The nine heaviest state days were
+687, 645, 197, 160, 138, 129, 117, 86 and 69: 100 lies in the gap. Of the days without such a state, Dec 18
+weighed 215 in the South, and the next one, Dec 17, 78 in the whole country. What those days give:
 
 | Day | Reels | Hardest hit states: closed / late |
 | --- | --- | --- |
 | Mon, Dec 14 | Missouri, Arkansas | MO 643 / 7, AR 160 / 0, NM 29 / 27 |
-| Tue, Dec 15 | Michigan, Indiana | MI 673 / 55, IN 1 / 545, MO 129 / 1 |
+| Tue, Dec 15 | Michigan, Indiana | MI 673 / 55, IN 46 / 368, MO 129 / 1 |
 | Wed, Dec 16 | Kentucky | KY 96 / 84, TN 53 / 62, WV 0 / 139 |
 | Fri, Dec 18 | The South | TN 66 / 6, VA 57 / 0, KY 39 / 37 |
 | Wed, Dec 23 | Minnesota | MN 197 / 0, WI 61 / 0, IA 37 / 0 |
@@ -243,8 +247,8 @@ TikTok's app has done it since
   the students and 5% of all the schools around it, so an open city is not named, and two cities within
   40 miles of each other are one. Where the map names none, the town of the schools' addresses, from
   10 schools and 5,000 students on. Never a school or a district.
-- **`#SnowDay`**, November to March, unless the record names floods, heat or a hurricane more often
-  than snow and ice. Without it a third city fits.
+- **`#SnowDay`**, November to March, unless the record names floods, storms or a hurricane more
+  often than snow and ice. Without it a third city fits.
 - **`#SchoolClosings`**, or `#SchoolDelays` on a day that is mostly late.
 
 A name that is also a word or a better known place has its state's letters (`#MobileAL`,
@@ -281,11 +285,12 @@ of this is true:
   which is often only 60 seconds, sometimes 15.
 
 The songs kept are in `social/zernio/songs.json`, each with the part of its clip that plays (`startMs`,
-`endMs`), and the `--bpm` and `--seconds` for `npm run video`: the lights then fall on the song's beat
-from its first bar, and the video is a whole number of bars long. A slow song has twice its count as
-`bpm`, because slow steps look dull. `lists` says where it stood and at which place. `"sure": false`
-means its beat is hard to pin down: listen to it with the video before it goes out. Tempo and bars were
-measured, not heard, so **a person listens to a new song's part, words too, before its first reel**.
+`endMs`), and the `--bpm` and `--seconds` for `npm run video`: the lights then start on one of the song's
+beats and the last one is on by another, and the video is a whole number of bars long. Between the two
+the lights come one by one, not on the beat. A slow song has twice its count as `bpm`, for its half beats
+sound too. `lists` says where it stood and at which place. `"sure": false` means its beat is hard to pin
+down: listen to it with the video before it goes out. Tempo and bars were measured, not heard, so **a
+person listens to a new song's part, words too, before its first reel**.
 
 `nextSong(songs, log)` in `social/zernio/next-song.mjs` picks the next one: `log` is the clip ids that went
 out, oldest first, and no song comes twice before every other came once. Give a song that TikTok turned

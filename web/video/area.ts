@@ -1,11 +1,12 @@
 /**
- * Which reels a day gets: none on a quiet day, two at most, each of one state, a region or the
- * country. docs/reels.md, "Which reels a day gets", has the real days the numbers here come from.
+ * Which places of a day are worth a video: none on a quiet day, two at most, each of one state, a
+ * region or the country. docs/reels.md, "Which reels a day gets", has the real days the numbers
+ * here come from.
  */
-import type { Reasons, Schools, Told } from './day.ts';
-import { REGIONS, placeOf } from './place.ts';
+import type { Day, Told } from './day.ts';
+import { PLACES, placeOf } from './place.ts';
 import type { Place } from './place.ts';
-import { CLOSED } from './record.ts';
+import { builds } from './story.ts';
 
 /** A late start is a smaller day than a closing: this many count as one closed school. */
 export const LATES = 4;
@@ -19,41 +20,37 @@ const HELD = 0.8;
 const SPREAD = 3;
 /** Fewer districts than this is not weather over a state: a power cut or a threat closes one. */
 const DISTRICTS = 5;
-/** Above this share of schools shut for something else than weather, the label would be wrong. */
+/** Above this share of schools shut for something else than weather, the rest likely were too. */
 const OTHER = 0.1;
 export const MOST = 2;
 const NOON = 12 * 60;
 
-/** Never a reel: it counts whole states (all of Virginia, Tennessee), which nobody calls Appalachia. */
-const NEVER = new Set(['appalachia']);
+const STATES = PLACES.filter(({ states }) => states.size === 1);
+const US = placeOf('us');
+/** Every region, the smallest first. */
+const REGIONS = PLACES.filter((place) => place.states.size > 1 && place.slug !== US.slug).sort(
+  (a, b) => a.states.size - b.states.size,
+);
 
-/** How hard a place was hit: its closed schools, and a quarter of its late ones. */
-export function weightOf({ lit }: Pick<Told, 'lit'>, { other }: Pick<Reasons, 'other'>): number {
-  let weight = 0;
-  for (const [school, status] of lit) {
-    if (!other.has(school)) weight += status === CLOSED ? 1 : 1 / LATES;
-  }
-  return weight;
-}
+/** A school's public district, or -1. */
+type DistrictOf = (school: number) => number;
 
 /** Why a place gets no reel although it is big enough, or null. */
-export function wrong(
-  { lit, end }: Told,
-  { other }: Reasons,
-  schools: Pick<Schools, 'districtOf'>,
-): string | null {
-  if (end > NOON) return 'its schools were only shown closed after noon';
-  if ([...lit.keys()].filter((school) => other.has(school)).length > OTHER * lit.size) {
+export function wrong({ story, lit, others }: Told, districtOf: DistrictOf): string | null {
+  if (story.end > NOON) return 'its schools were only shown closed after noon';
+  if (others > OTHER * (lit.size + others)) {
     return 'too many of its schools closed for something else than weather';
   }
-  const districts = new Set([...lit.keys()].map(schools.districtOf));
+  const districts = new Set([...lit.keys()].map(districtOf));
   districts.delete(-1);
   if (districts.size < DISTRICTS) return 'only a few districts closed';
+  if (!builds(story)) return 'its schools all came on in one minute, so a video would stand still';
   return null;
 }
 
 export interface Hit {
   readonly told: Told;
+  /** How hard it was hit: its closed schools, and a quarter of its late ones. */
   readonly weight: number;
 }
 
@@ -65,24 +62,19 @@ export interface Choice {
   readonly refused: readonly { readonly area: string; readonly why: string }[];
 }
 
-/** The reels of a day, `tellOf` telling it in any place. */
-export function choose(
-  tellOf: (place: Place) => Told | null,
-  reasons: Reasons,
-  schools: Pick<Schools, 'districtOf'>,
-): Choice {
+/** The reels of `day`. */
+export function choose(day: Pick<Day, 'tell'>, districtOf: DistrictOf): Choice {
   const refused: { area: string; why: string }[] = [];
   const weigh = (place: Place): Hit | null => {
-    const told = tellOf(place);
-    return told === null ? null : { told, weight: weightOf(told, reasons) };
+    const told = day.tell(place);
+    return told === null ? null : { told, weight: told.story.closed + told.story.late / LATES };
   };
   const good = (pick: Hit): boolean => {
-    const why = wrong(pick.told, reasons, schools);
+    const why = wrong(pick.told, districtOf);
     if (why !== null) refused.push({ area: pick.told.place.slug, why });
     return why === null;
   };
-  const states = [...placeOf('us').states]
-    .map((code) => weigh(placeOf(code)))
+  const states = STATES.map(weigh)
     .filter((pick) => pick !== null)
     .sort((a, b) => b.weight - a.weight || (a.told.place.slug < b.told.place.slug ? -1 : 1));
   const big = states.filter(({ weight }) => weight >= BAR);
@@ -91,11 +83,7 @@ export function choose(
 
   /** The smallest region that holds nearly all of the day. */
   const region = (): Hit | null =>
-    Object.entries(REGIONS)
-      .filter(([slug]) => !NEVER.has(slug))
-      .sort((a, b) => a[1].states.length - b[1].states.length)
-      .map(([slug]) => weigh(placeOf(slug)))
-      .find((pick) => pick !== null && pick.weight >= HELD * whole) ?? null;
+    REGIONS.map(weigh).find((pick) => pick !== null && pick.weight >= HELD * whole) ?? null;
 
   const first = over[0];
   let reels: Hit[] = over.slice(0, MOST);
@@ -104,7 +92,7 @@ export function choose(
     const wide = region();
     if (wide !== null && wide.weight >= WIDE_BAR && good(wide)) reels = [wide];
   } else if (first !== undefined && over.length >= SPREAD && first.weight < whole / SPREAD) {
-    const wide = region() ?? weigh(placeOf('us'));
+    const wide = region() ?? weigh(US);
     if (wide !== null && good(wide)) reels = [wide, first];
   }
   return { reels, states, refused };

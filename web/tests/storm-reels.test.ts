@@ -20,11 +20,11 @@ import {
   stateTag,
   tagsOf,
 } from '../video/caption.ts';
-import { reasonsOf, told } from '../video/day.ts';
-import type { Reasons, Schools } from '../video/day.ts';
+import { dayIn } from '../video/day.ts';
+import type { Day } from '../video/day.ts';
 import { REGIONS, placeOf } from '../video/place.ts';
 import { CLOSED, LATE } from '../video/record.ts';
-import type { DayRecord, Shown } from '../video/record.ts';
+import type { Shown } from '../video/record.ts';
 import { STATES } from '../src/search/states.ts';
 import { citiesOf, townsOf } from '../video/towns.ts';
 import type { City, Row } from '../video/towns.ts';
@@ -37,9 +37,14 @@ const { problems } = (await import(/* @vite-ignore */ checkCopy)) as {
 };
 
 const DAY = '2027-02-03';
-const NOTHING: Reasons = { other: new Set(), warm: new Set(), winter: new Set() };
 
-/** `count` schools of `state`, in `districts` districts, all with one status from one minute on. */
+/** Public school ids name their state by its FIPS code; a private one here is on no map. */
+const FIPS: Readonly<Record<string, string>> = {
+  AR: '05', CO: '08', CT: '09', IN: '18', KY: '21', MA: '25', ME: '23', MI: '26', MO: '29',
+  NH: '33', NV: '32', OH: '39', RI: '44', TX: '48', VT: '50', WA: '53', WI: '55',
+}; // prettier-ignore
+
+/** `count` schools of `state`, in `districts` districts, all with one status. */
 interface Part {
   state: string | null;
   count: number;
@@ -47,36 +52,41 @@ interface Part {
   minute?: number;
   districts?: number;
   zone?: string;
+  /** How many of them closed for a power cut. */
+  cut?: number;
 }
 
-function dayOf(parts: readonly Part[]): { record: DayRecord; schools: Schools } {
+function chosen(parts: readonly Part[]): Choice {
   const all = parts.flatMap((part, p) =>
     Array.from({ length: part.count }, (_, i) => ({
       ...part,
       district: p * 1000 + (i % (part.districts ?? 20)),
+      // The second half comes on a minute after the first: something to build up.
+      minute: (part.minute ?? 330) - (i % 2),
+      other: i < (part.cut ?? 0),
     })),
   );
-  return {
-    record: {
+  const lit = all.flatMap((one, school) => (one.other ? [] : [{ ...one, school }]));
+  const day: Day = dayIn(
+    {
       day: DAY,
       final: true,
+      written: new Date(`${DAY}T23:59:00Z`),
       directory: { generated_on: '2026-10-14', schools: all.length, districts: 9 },
-      runs: all.map(({ status = CLOSED, minute = 330 }, school) => ({
-        school,
-        changes: [{ minute, status }],
-      })),
+      runs: lit.map(({ status = CLOSED, minute, school }) => {
+        const changes = [{ minute, status }];
+        return { school, changes, raw: changes, cause: null };
+      }),
+      others: all.flatMap(({ other, minute }, school) => (other ? [{ school, minute }] : [])),
     },
-    schools: {
+    {
+      ids: all.map(({ state }) => (state === null ? 'A0000001' : `${FIPS[state] ?? ''}0000100001`)),
+      lngLat: new Float64Array(all.length * 2),
       zoneOf: (school) => all[school]?.zone ?? 'America/New_York',
-      stateOf: (school) => all[school]?.state ?? null,
-      districtOf: (school) => all[school]?.district ?? -1,
     },
-  };
-}
-
-function chosen(parts: readonly Part[], reasons = NOTHING): Choice {
-  const { record, schools } = dayOf(parts);
-  return choose((place) => told(record, schools, place), reasons, schools);
+    [],
+  );
+  return choose(day, (school) => all[school]?.district ?? -1);
 }
 const slugs = ({ reels }: Choice): string[] => reels.map((hit) => hit.told.place.slug);
 
@@ -94,7 +104,10 @@ describe('which reels a day gets', () => {
       { state: 'IN', count: 200 },
     ]);
     expect(reels.map((hit) => hit.told.place.slug)).toEqual(['michigan', 'indiana']);
-    expect(reels[0]?.told).toMatchObject({ closed: 700, late: 0, clock: 'America/New_York' });
+    expect(reels[0]?.told).toMatchObject({
+      story: { closed: 700, late: 0 },
+      clock: 'America/New_York',
+    });
   });
 
   it('gives two states far apart a reel each, and no region', () => {
@@ -106,7 +119,7 @@ describe('which reels a day gets', () => {
     const late = (count: number): Part[] => [{ state: 'IN', count, status: LATE }];
     expect(slugs(chosen(late(LATES * BAR - 1)))).toEqual([]);
     const { reels } = chosen(late(LATES * BAR));
-    expect(reels[0]?.told).toMatchObject({ lead: LATE, closed: 0, late: 400 });
+    expect(reels[0]?.told.story).toMatchObject({ lead: LATE, closed: 0, late: 400 });
   });
 
   it('takes the region when many of its states were hit alike', () => {
@@ -129,33 +142,33 @@ describe('which reels a day gets', () => {
     expect(slugs(chosen(over(60)))).toEqual([]);
   });
 
-  it('never says Appalachia', () => {
-    const parts = REGIONS.appalachia?.states.map((state) => ({ state, count: 70 })) ?? [];
-    expect(slugs(chosen(parts))).toEqual(['south']);
-  });
-
   it('leaves out what is not weather over a state', () => {
     const one = chosen([{ state: 'NV', count: 300, districts: 1 }]);
     expect(slugs(one)).toEqual([]);
     expect(one.refused).toEqual([{ area: 'nevada', why: 'only a few districts closed' }]);
     // Shut by a power cut: a few do not matter, many do, and they never lift a state over the bar.
-    const cut = (n: number): Reasons => ({
-      ...NOTHING,
-      other: new Set(Array.from({ length: n }, (_, i) => i)),
-    });
-    expect(slugs(chosen([{ state: 'MI', count: 200 }], cut(10)))).toEqual(['michigan']);
-    expect(slugs(chosen([{ state: 'MI', count: 200 }], cut(50)))).toEqual([]);
-    expect(slugs(chosen([{ state: 'MI', count: 105 }], cut(10)))).toEqual([]);
+    const cut = (count: number, n: number): Choice => chosen([{ state: 'MI', count, cut: n }]);
+    expect(slugs(cut(200, 10))).toEqual(['michigan']);
+    expect(cut(200, 10).reels[0]?.told.story.closed).toBe(190);
+    expect(cut(200, 50)).toMatchObject({ reels: [], refused: [{ area: 'michigan' }] });
+    expect(slugs(cut(105, 10))).toEqual([]);
+  });
+
+  it('leaves out a state the video could not build up', () => {
+    const flat = Array.from({ length: 30 }, (): Part => ({ state: 'MI', count: 1, minute: 300 }));
+    const { reels, refused } = chosen(flat.flatMap((part) => [part, part, part, part]));
+    expect(reels).toEqual([]);
+    expect(refused).toMatchObject([{ why: expect.stringMatching(/stand still/) as string }]);
   });
 
   it('leaves out schools shown closed only after noon', () => {
-    const parts = [{ state: 'WI', count: 200, minute: 1420 }];
+    const parts = [{ state: 'WI', count: 200, minute: 800 }];
     expect(chosen(parts)).toMatchObject({ reels: [], refused: [{ area: 'wisconsin' }] });
   });
 
   it('counts no school without a state', () => {
     const { reels, states } = chosen([{ state: null, count: 300 }, { state: 'MI', count: 110 }]); // prettier-ignore
-    expect(reels[0]?.told.closed).toBe(110);
+    expect(reels[0]?.told.story.closed).toBe(110);
     expect(states).toHaveLength(1);
   });
 
@@ -173,21 +186,6 @@ describe('which reels a day gets', () => {
         .map(([state, count]) => ({ state: String(state), count: Number(count) })),
     );
     expect(reels.map((hit) => hardest(hit, states))).toEqual([['TX', 'MO', 'ME'], ['TX']]);
-  });
-});
-
-describe('the reasons the record names', () => {
-  it('tells weather from everything else, by each school’s last one', () => {
-    const file = {
-      gaps: [0, 0, 1, 0, 0, 0],
-      counts: [2, 1, 1, 1, 1, 1],
-      reasons: [7, 0, null, 7, 3, 2, 9],
-    };
-    expect(reasonsOf(file)).toEqual({
-      winter: new Set([0]),
-      other: new Set([3, 6]),
-      warm: new Set([4]),
-    });
   });
 });
 
@@ -225,15 +223,17 @@ describe('when a reel goes out', () => {
     expect(at('12:00:00')).toBeNull();
   });
 
-  it('is planned once the day is told everywhere', () => {
-    expect(isTold(DAY, Date.parse(`${DAY}T11:59:00-08:00`))).toBe(false);
-    expect(isTold(DAY, Date.parse(`${DAY}T12:00:00-08:00`))).toBe(true);
+  it('is planned from a record written once the map shows the next day everywhere', () => {
+    const at = (time: string): boolean =>
+      isTold({ day: DAY, written: new Date(`${DAY}T${time}-08:00`) });
+    expect(at('15:29:00')).toBe(false);
+    expect(at('15:30:00')).toBe(true);
   });
 });
 
 describe('the caption', () => {
   const say = (asked: string, closed: number, late: number, lead: Shown = CLOSED): string =>
-    sentences({ place: placeOf(asked), closed, late, lead }, DAY);
+    sentences({ place: placeOf(asked), story: { closed, late, lead } }, DAY);
 
   it('says what the video ends on, in the past', () => {
     expect(say('michigan', 1673, 55)).toBe(
@@ -319,8 +319,8 @@ describe('the hashtags', () => {
     expect(cityTag(city('St. Louis', 'MO'))).toBe('#StLouis');
     expect(cityTag(city('New York', 'NY'))).toBe('#NYC');
     expect(stateTag('NY')).toBe('#NewYorkState');
-    const dc = { states: ['DC'], cities: [city('Washington', 'DC')], lead: CLOSED, day: DAY };
-    expect(tagsOf({ ...dc, warm: false })).toEqual(['#WashingtonDC', '#SnowDay', '#SchoolClosings']); // prettier-ignore
+    const dc = { states: ['DC'], cities: [city('Washington', 'DC')], day: DAY, warm: false };
+    expect(tagsOf({ ...dc, lead: CLOSED })).toEqual(['#WashingtonDC', '#SnowDay', '#SchoolClosings']); // prettier-ignore
   });
 
   it('say the state for every name two of the map’s cities have, as the posts on X do', () => {
