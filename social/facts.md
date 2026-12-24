@@ -26,10 +26,16 @@ while the site is open, a run the closings reader starts posts the day's biggest
 story, its numbers from the live files. They stay dormant while the site is locked, whatever
 this line says. Set it to `off` to stop them alone.
 
+CHANCE_POSTS = off
+
+The line above switches the chance posts (docs/social.md, "Chance posts"): on the afternoon
+before a school day, the areas whose schools stand at a 50% chance or more of a snow day, every
+number from the live files. While it says `off`, no run is started for them and none posts.
+
 The only things a queued or Haiku post may state (docs/social.md). Public facts only:
-nothing private, no names of people, schools, districts or stations. A storm report is not
-written from this list: its fixed templates name public school districts as the directory
-writes them, and never a school or a person. Each line is one fact:
+nothing private, no names of people, schools, districts or stations. Storm reports and chance
+posts are not written from this list: their fixed templates name public school districts, and
+never a school or a person. Each line is one fact:
 `- [STATUS] id: text | terms: words that name it in a post`, optionally
 `| except: phrases`: phrases that hold a term but name another fact.
 

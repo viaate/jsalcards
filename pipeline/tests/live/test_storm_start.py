@@ -21,6 +21,7 @@ from live.test_live_workflows import (  # noqa: F401 - the stub fixture
     steps,
     stub,
 )
+from snowlight.social import chance
 from snowlight.social.storm import watch_window
 
 SCRIPT = REPO_ROOT / ".github" / "scripts" / "storm-start.sh"
@@ -28,8 +29,11 @@ BRANCH = "synthetic-main"
 FLOW = "/api/repos/viaate/synthetic/actions/workflows/social-post.yml"
 PAGE = "/api/repos/viaate/synthetic/contents/web/index.html"
 CLOSINGS = "/host/live/closings.json"
+CHANCES = "/host/predictions/latest.json"
 MORNING = datetime(2026, 12, 2, 14, 0, tzinfo=UTC)
 """09:00 Eastern: the morning window, no queue slot."""
+AFTERNOON = datetime(2027, 1, 13, 22, 10, tzinfo=UTC)
+"""17:10 Eastern: a chance window alone, no window of the closings and no queue slot."""
 MARKER = b'<script type="application/json" id="sl-themes">{}</script>'
 """The Snowlight page's own marker (web/index.html's theme list)."""
 SECRET_PAGE = b"<html><head>" + MARKER + b"</head><body>SYNTHETIC-PAGE-WORDS</body></html>"
@@ -95,6 +99,9 @@ def _world(  # noqa: PLR0913 - the stub's answers
 def _env(tmp_path: Path, api: Stub, now: datetime) -> dict[str, str]:
     temp = tmp_path / "runner-temp"
     temp.mkdir(exist_ok=True)
+    facts = tmp_path / "facts.md"
+    if not facts.exists():  # as shipped before a test says otherwise
+        facts.write_text("CHANCE_POSTS = off\n")
     return {
         "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
         "HOME": str(tmp_path),
@@ -107,6 +114,7 @@ def _env(tmp_path: Path, api: Stub, now: datetime) -> dict[str, str]:
         "STORM_LIVE_ROOT": f"{api.url}/host/",
         "STORM_START_NOW": str(int(now.timestamp())),
         "STORM_START_SLOTS": "787 1057 41",
+        "STORM_START_FACTS": str(facts),
     }
 
 
@@ -492,3 +500,268 @@ def test_the_shared_stop_step_ends_the_storm_watch_and_prints_its_lines(
         subprocess.run(["sleep", "0.1"], check=True)  # noqa: S607 - sleep from PATH
     assert not _alive(pgid)
     assert api.seen == []
+
+
+# -- the chance runs (docs/social.md "Chance posts") ---------------------------------------
+
+
+def _on(tmp_path: Path, text: str = "CHANCE_POSTS = on\n") -> None:
+    (tmp_path / "facts.md").write_text(text)
+
+
+def _chances(*tomorrow: float, today: float = 0.02, day: str = "2027-01-14") -> dict[str, object]:
+    """SYNTHETIC: a district for each chance of no school on ``day``, and one with no threat."""
+    before = (datetime.fromisoformat(day) - timedelta(days=1)).date().isoformat()
+
+    def entry(chance: float) -> dict[str, object]:
+        return {"state": "forecast", "p_no_school": chance, "p_delay": 0.1}
+
+    calm = {"state": "no_threat"}
+    return {
+        "days": [before, day],
+        "districts": [
+            *(
+                {"district": n, "days": [entry(today), entry(chance)]}
+                for n, chance in enumerate(tomorrow)
+            ),
+            {"district": len(tomorrow), "days": [calm, calm]},
+        ],
+    }
+
+
+def _hopes(api: Stub, *tomorrow: float, code: int = 200, **options: Any) -> None:
+    _world(api, rows={"2027-01-14": 0}, **options)
+    api.answer("GET", CHANCES, code, _chances(*tomorrow))
+
+
+def _chance_run(now: datetime, ago: float, status: str = "completed") -> dict[str, object]:
+    return _run(now, ago=ago, status=status, event="workflow_dispatch", title="social-post chance")
+
+
+@needs_tools
+def test_the_chance_window_equals_the_python_twin_in_both_seasons(
+    tmp_path: Path, api: Stub
+) -> None:
+    instants = [
+        start + timedelta(minutes=10 * n)
+        for start in (datetime(2026, 12, 1, tzinfo=UTC), datetime(2027, 3, 15, tzinfo=UTC))
+        for n in range(2 * 144)
+    ]
+    epochs = [str(int(moment.timestamp())) for moment in instants]
+    code, out = _check(tmp_path, api, MORNING, "chance-window", *epochs)
+    assert code == 0
+    assert out.split() == ["chance" if chance.watch_window(at) else "none" for at in instants]
+    assert api.seen == []
+
+
+@needs_tools
+@pytest.mark.parametrize(
+    ("facts", "is_on"),
+    [
+        ("CHANCE_POSTS = on\n", True),
+        ("words\nCHANCE_POSTS\t=  On \t\nmore\n", True),
+        ("CHANCE_POSTS=ON", True),
+        ("CHANCE_POSTS = off\n", False),
+        ("CHANCE_POSTS = on\nCHANCE_POSTS = on\n", False),
+        ("CHANCE_POSTS = on\n\nCHANCE_POSTS = off\n", False),
+        ("CHANCE_POSTS = on please\n", False),
+        (" CHANCE_POSTS = on\n", False),
+        ("STORM_POSTS = on\n", False),
+        ("", False),
+    ],
+)
+def test_only_one_chance_posts_on_line_starts_chance_runs(
+    tmp_path: Path, api: Stub, facts: str, is_on: bool
+) -> None:
+    _on(tmp_path, facts)
+    _hopes(api, 0.64)
+    code, out = _check(tmp_path, api, AFTERNOON)
+    assert code == 0
+    if is_on:
+        assert _dispatches(api) == [{"ref": BRANCH, "inputs": {"kind": "chance"}}]
+        assert out.strip() == (
+            "storm-start: none, chance window: lock 0, rows 0, districts at 50% or more 1:"
+            " dispatched chance (HTTP 204)"
+        )
+    else:  # not one call is made for them
+        assert out.strip() == "storm-start: outside the windows: nothing to check"
+        assert api.seen == []
+
+
+@needs_tools
+def test_no_facts_file_starts_no_chance_run(tmp_path: Path, api: Stub) -> None:
+    _hopes(api, 0.64)
+    env = {**_env(tmp_path, api, AFTERNOON), "STORM_START_FACTS": str(tmp_path / "none.md")}
+    done = subprocess.run(  # noqa: S603 - our own script
+        ["bash", str(SCRIPT)],  # noqa: S607 - bash from PATH, as on the runner
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+    assert done.returncode == 0
+    assert (done.stdout + done.stderr).strip().endswith("nothing to check")
+    assert api.seen == []
+
+
+def test_the_watch_reads_the_switch_of_its_own_checkout() -> None:
+    script = SCRIPT.read_text(encoding="utf-8")
+    assert 'facts="${STORM_START_FACTS:-$(dirname "$0")/../../social/facts.md}"' in script
+    assert (SCRIPT.parent / ".." / ".." / "social" / "facts.md").is_file()
+    assert "STORM_START_FACTS" not in (
+        REPO_ROOT / ".github" / "workflows" / "live-read.yml"
+    ).read_text(encoding="utf-8")
+
+
+@needs_tools
+@pytest.mark.parametrize(
+    ("chances", "starts"),
+    [((0.5,), True), ((0.49,), False), ((0.02, 0.31, 0.99), True), ((), False)],
+)
+def test_a_chance_run_needs_a_district_at_50_percent_tomorrow(
+    tmp_path: Path, api: Stub, chances: tuple[float, ...], starts: bool
+) -> None:
+    assert chance.MIN_CHANCE == 50
+    _on(tmp_path)
+    _hopes(api, *chances)
+    # Today's chances never count.
+    api.answer("GET", CHANCES, 200, _chances(*chances, today=0.9))
+    code, out = _check(tmp_path, api, AFTERNOON)
+    assert code == 0
+    assert bool(_dispatches(api)) is starts, out
+    if not starts:
+        assert out.strip().endswith("districts at 50% or more 0: nothing starts")
+        assert not any("/runs" in path for path, _ in api.calls("GET"))
+
+
+@needs_tools
+def test_tomorrow_is_los_angeles_tomorrow(tmp_path: Path, api: Stub) -> None:
+    """At 6:20 PM Pacific it is already the next day in Eastern time and in UTC."""
+    _on(tmp_path)
+    late = datetime(2027, 1, 14, 2, 20, tzinfo=UTC)
+    for name, day, starts in (("a", "2027-01-14", True), ("b", "2027-01-15", False)):
+        place = tmp_path / name
+        place.mkdir()
+        _on(place)
+        _hopes(api, 0.64)
+        api.answer("GET", CHANCES, 200, _chances(0.64, day=day))
+        before = len(_dispatches(api))
+        _check(place, api, late)
+        assert len(_dispatches(api)) - before == int(starts), day
+
+
+@needs_tools
+@pytest.mark.parametrize(
+    ("code", "body"),
+    [(500, _chances(0.9)), (404, b""), (200, b"<html>"), (200, {"days": ["2027-01-14"]})],
+)
+def test_chances_that_cannot_be_read_are_one_notice(
+    tmp_path: Path, api: Stub, code: int, body: object
+) -> None:
+    _on(tmp_path)
+    _hopes(api)
+    api.answer("GET", CHANCES, code, body)
+    status, out = _check(tmp_path, api, AFTERNOON)
+    assert status == 0
+    assert out.count("::notice::") == 1
+    assert f"the chances could not be read (HTTP {code})" in out
+    assert _dispatches(api) == []
+    assert not list((tmp_path / "runner-temp").iterdir())
+
+
+@needs_tools
+@pytest.mark.parametrize(
+    ("run", "starts"),
+    [
+        ({"ago": 79, "event": "workflow_dispatch", "title": "social-post chance"}, False),
+        ({"ago": 81, "event": "workflow_dispatch", "title": "social-post chance"}, True),
+        ({"ago": 5, "event": "workflow_dispatch", "title": "social-post storm"}, True),
+        # Any run that is active holds it, its own kind or not.
+        ({"ago": 5, "status": "in_progress", "title": "social-post storm"}, False),
+        ({"ago": 5, "status": "in_progress"}, False),
+        ({"ago": 90, "status": "in_progress", "title": "social-post chance"}, False),
+        ({"ago": 29, "status": "queued"}, False),
+        ({"ago": 90, "status": "queued", "title": "social-post chance"}, True),  # stranded
+    ],
+)
+def test_active_runs_and_a_recent_chance_run_hold_a_chance_run(
+    tmp_path: Path, api: Stub, run: dict[str, Any], starts: bool
+) -> None:
+    _on(tmp_path)
+    _hopes(api, 0.64, runs=(_run(AFTERNOON, **run),))
+    code, out = _check(tmp_path, api, AFTERNOON)
+    assert code == 0
+    assert bool(_dispatches(api)) is starts, out
+
+
+@needs_tools
+def test_the_watchs_own_chance_stamp_holds_80_minutes(tmp_path: Path, api: Stub) -> None:
+    _on(tmp_path)
+    _hopes(api, 0.64)
+    assert "dispatched chance" in _check(tmp_path, api, AFTERNOON)[1]
+    _, out = _check(tmp_path, api, AFTERNOON + timedelta(minutes=79))
+    assert "this watch dispatched a chance run 79 min ago" in out
+    _, out = _check(tmp_path, api, AFTERNOON + timedelta(minutes=80))
+    assert "dispatched chance" in out
+    assert len(_dispatches(api)) == 2
+
+
+@needs_tools
+def test_a_storm_run_goes_first_and_a_chance_run_never_holds_one(tmp_path: Path, api: Stub) -> None:
+    both = datetime(2027, 1, 14, 0, 30, tzinfo=UTC)  # 19:30 Eastern, 18:30 Central, 16:30 Pacific
+    _on(tmp_path)
+    _hopes(api, 0.64)
+    api.answer("GET", CLOSINGS, 200, _closings({"2027-01-14": 12}))
+    # A chance run of a moment ago, active or not, holds no storm run.
+    api.answer("GET", f"{FLOW}/runs", 200, {"workflow_runs": [_chance_run(both, 3, "in_progress")]})
+    _, out = _check(tmp_path, api, both)
+    assert "evening, chance window: lock 0, rows 12" in out
+    assert _dispatches(api) == [{"ref": BRANCH, "inputs": {"kind": "storm"}}]
+    # The next check: the storm run is done and holds the next one, and no chance run was
+    # created in the last 80 minutes, so the chance run follows.
+    storm = _run(both, ago=0, event="workflow_dispatch", title="social-post storm")
+    api.answer("GET", f"{FLOW}/runs", 200, {"workflow_runs": [storm]})
+    _, out = _check(tmp_path, api, both + timedelta(minutes=10))
+    assert "a run was dispatched 10 min ago, no storm run before 40 min" in out
+    assert "dispatched chance (HTTP 204)" in out
+    assert [sent["inputs"]["kind"] for sent in _dispatches(api)] == ["storm", "chance"]
+    # And the chance stamp never holds the next storm run.
+    chance_run = _chance_run(both, -10)
+    api.answer("GET", f"{FLOW}/runs", 200, {"workflow_runs": [chance_run, storm]})
+    _check(tmp_path, api, both + timedelta(minutes=41))
+    assert [sent["inputs"]["kind"] for sent in _dispatches(api)] == ["storm", "chance", "storm"]
+
+
+@needs_tools
+def test_a_chance_run_never_holds_the_queue_slot_and_goes_after_it(
+    tmp_path: Path, api: Stub
+) -> None:
+    slot = datetime(2027, 1, 14, 0, 43, tzinfo=UTC)  # 00:41 + 2 minutes
+    _on(tmp_path)
+    _hopes(api, 0.64, runs=(_chance_run(slot, 5, "in_progress"),))
+    _check(tmp_path, api, slot)
+    assert _dispatches(api) == [{"ref": BRANCH, "inputs": {"kind": "queue"}}]
+    _hopes(api, 0.64, runs=(_run(slot, ago=0, event="workflow_dispatch"),))
+    _, out = _check(tmp_path, api, slot + timedelta(minutes=10))
+    assert "dispatched chance" in out
+
+
+@needs_tools
+def test_a_locked_page_starts_no_chance_run(tmp_path: Path, api: Stub) -> None:
+    _on(tmp_path)
+    _hopes(api, 0.64, page=b"lock-form")
+    _, out = _check(tmp_path, api, AFTERNOON)
+    assert "none, chance window: locked: nothing starts" in out
+    assert not any(CHANCES in path for path, _ in api.calls("GET"))
+    assert _dispatches(api) == []
+
+
+@needs_tools
+def test_with_the_switch_off_a_closings_check_reads_no_chances(tmp_path: Path, api: Stub) -> None:
+    """In an evening window of the closings, off is as it was: the same line, no more calls."""
+    both = datetime(2027, 1, 14, 0, 30, tzinfo=UTC)
+    _hopes(api, 0.64)
+    _, out = _check(tmp_path, api, both)
+    assert out.strip() == "storm-start: evening: lock 0, rows 0: nothing starts"
+    assert not any(CHANCES in path for path, _ in api.calls("GET"))

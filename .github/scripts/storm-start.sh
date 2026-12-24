@@ -9,6 +9,7 @@
 #                                seconds on, EVERY when not given) until LIMIT seconds have
 #                                passed or $STORM_START_STOP exists
 #   storm-start.sh window EPOCH...  prints morning, evening or none for each instant (tests)
+#   storm-start.sh chance-window EPOCH...  prints chance or none for each instant (tests)
 #
 # A check:
 # 1. Window. Morning while any of the seven US clocks (America/New_York, America/Chicago,
@@ -36,8 +37,17 @@
 #    workflow_dispatch run was
 #    created in the last 40 minutes and this watch dispatched none in the last 40 (its stamp
 #    in RUNNER_TEMP, written before the dispatch). The queue's slot goes first.
+#    A chance run (named "social-post chance") never counts for a storm or queue run: not as
+#    active, not as the last dispatch.
 # 5. The workflow must read as active (disabled, or a state that cannot be read: one
-#    ::notice:: per watch, nothing starts), then one dispatch with `kind` storm or queue.
+#    ::notice:: per watch, nothing starts), then one dispatch with `kind` storm, chance or queue.
+# Chance runs (docs/social.md "Chance posts"). Only while social/facts.md of this checkout holds
+# one CHANCE_POSTS line and it says on; else their window counts as closed and no call is made
+# for them. Their window: any of the five lower-48 clocks reads 16:00 up to 18:30. Past the lock,
+# predictions/latest.json from the live host: a run is wanted when a district has a chance of
+# 50% or more, as the page rounds, for Los Angeles' tomorrow. A queue run and a storm run that may
+# start go first; then it starts when no social-post run is active, no chance run was created in
+# the last 80 minutes, and this watch dispatched none in the last 80.
 # One plain line a check; an HTTP error is one ::notice::; it always exits 0. GITHUB_TOKEN is
 # the reader job's token (actions: write, contents: read).
 set -u
@@ -57,6 +67,10 @@ stranded=1800 # a run queued this long has never started
 before=3600   # a queue run only when no run was created since an hour before the slot
 off="$temp/storm-start.off"
 min_rows=10
+lower48="America/New_York America/Chicago America/Denver America/Phoenix America/Los_Angeles"
+facts="${STORM_START_FACTS:-$(dirname "$0")/../../social/facts.md}"
+chance_stamp="$temp/storm-start.chance"
+chance_again=4800 # no second chance dispatch sooner than 80 minutes
 
 window() {
   local at="$1" zone clock kind=none
@@ -70,6 +84,34 @@ window() {
     if [ "$clock" -ge 1900 ] && [ "$clock" -lt 2130 ]; then kind=evening; fi
   done
   echo "$kind"
+}
+
+chance_window() {
+  local at="$1" zone clock
+  for zone in $lower48; do
+    clock=$(TZ="$zone" date -d "@$at" +%H%M) || continue
+    clock=$((10#$clock))
+    if [ "$clock" -ge 1600 ] && [ "$clock" -lt 1830 ]; then
+      echo chance
+      return 0
+    fi
+  done
+  echo none
+}
+
+# Whether the facts file switches chance posts on: one CHANCE_POSTS line, saying on.
+chance_on() {
+  local said
+  said=$(sed -nE 's/^CHANCE_POSTS[ \t]*=[ \t]*([^[:space:]]+)[ \t]*$/\1/p' "$facts" 2>/dev/null) || return 1
+  [ "${said,,}" = on ]
+}
+
+# The seconds since the instant a stamp file holds; since 1970 when it holds none.
+since_stamp() {
+  local when
+  when=$(tr -d '[:space:]' 2>/dev/null < "$1" || true)
+  case "$when" in '' | *[!0-9]*) when=0 ;; esac
+  echo "$((now - when))"
 }
 
 # The minutes since the queue slot now falls in (0 to 29), or nothing.
@@ -106,6 +148,7 @@ dispatch() {
     return 0
   fi
   if [ "$kind" = storm ]; then echo "$now" > "$stamp"; fi
+  if [ "$kind" = chance ]; then echo "$now" > "$chance_stamp"; fi
   if [ "$kind" = queue ]; then echo "$now" > "$temp/storm-start.queue-$queue_key"; fi
   local body
   body=$(jq -cn --arg ref "$branch" --arg kind "$kind" '{ref: $ref, inputs: {kind: $kind}}')
@@ -120,16 +163,18 @@ dispatch() {
 
 check() {
   now="${STORM_START_NOW:-$(date -u +%s)}"
-  local part since
+  local part since hopes=none
   part=$(window "$now")
+  if chance_on; then hopes=$(chance_window "$now"); fi
   since=$(slot_since "$now")
   queue_key=$(((now - ${since:-0} * 60) / 60))
-  if [ "$part" = none ] && [ -z "$since" ]; then
+  if [ "$part" = none ] && [ -z "$since" ] && [ "$hopes" = none ]; then
     echo "storm-start: outside the windows: nothing to check"
     return 0
   fi
   local seen="$part"
   if [ -n "$since" ]; then seen="$seen, queue slot +${since} min"; fi
+  if [ "$hopes" = chance ]; then seen="$seen, chance window"; fi
   # 2. The lock, counted in a pipe: the page is never printed or kept.
   local counted locks bytes marks
   counted=$(set -o pipefail; curl -sS -f --max-time 20 \
@@ -168,8 +213,31 @@ check() {
     esac
     if [ "$rows" -ge "$min_rows" ]; then wanted=true; fi
   fi
+  # 3b. The chances on the live host.
+  local high="" hoped=false
+  if [ "$hopes" = chance ]; then
+    local next
+    next=$(TZ=America/Los_Angeles date -d "$(TZ=America/Los_Angeles date -d "@$now" +%F) +1 day" +%F)
+    answer="$temp/storm-start-chances.json"
+    code=$(curl -sS --compressed --max-time 20 -o "$answer" -w '%{http_code}' \
+      "${live}predictions/latest.json" 2>/dev/null) || code=000
+    if [ "$code" = 200 ]; then
+      high=$(jq -r --arg day "$next" '(.days | index($day)) as $n
+        | if $n == null then 0 else [.districts[].days[$n]
+          | select(.state == "forecast" and ((.p_no_school * 100 + 0.5) | floor) >= 50)]
+          | length end' "$answer" 2>/dev/null) || high=""
+    fi
+    rm -f "$answer"
+    case "$high" in '' | *[!0-9]*)
+      echo "::notice::storm-start: $seen: lock 0: the chances could not be read (HTTP $code)"
+      high=0
+      ;;
+    esac
+    if [ "$high" -gt 0 ]; then hoped=true; fi
+  fi
   seen="$seen: lock 0, rows $rows"
-  if [ "$wanted" = false ] && [ -z "$since" ]; then
+  if [ "$hopes" = chance ]; then seen="$seen, districts at 50% or more $high"; fi
+  if [ "$wanted" = false ] && [ "$hoped" = false ] && [ -z "$since" ]; then
     echo "storm-start: $seen: nothing starts"
     return 0
   fi
@@ -184,16 +252,20 @@ check() {
       [.workflow_runs[] | {status, event, title: (.display_title // ""), created: (.created_at | at)}]
       | map(. + {active: ((.status | IN("queued", "in_progress", "waiting", "requested", "pending"))
           and ((.status != "queued") or (($now - .created) <= $stranded)))})
+      | map(select(.title == "social-post chance")) as $chances
+      | map(select(.title != "social-post chance"))
       | (map(select(.active)) | length) as $active
       | ((map(select(.title != "social-post storm" and .event != "schedule") | .created) | max) // 0) as $newest
       | ((map(select(.event == "schedule") | .created) | max) // 0) as $scheduled
       | ((map(select(.event == "workflow_dispatch") | .created) | max) // 0) as $sent
-      | "\($active) \($now - $newest) \($now - $sent) \($now - $scheduled)"' "$answer" 2>/dev/null) || verdict=""
+      | ($chances | map(select(.active)) | length) as $hoping
+      | (($chances | map(.created) | max) // 0) as $told
+      | "\($active) \($now - $newest) \($now - $sent) \($now - $scheduled) \($hoping) \($now - $told)"' "$answer" 2>/dev/null) || verdict=""
   fi
   rm -f "$answer"
-  local active newest sent scheduled
-  read -r active newest sent scheduled <<< "$verdict"
-  case "$active$newest$sent$scheduled" in '' | *[!0-9-]*)
+  local active newest sent scheduled hoping told
+  read -r active newest sent scheduled hoping told <<< "$verdict"
+  case "$active$newest$sent$scheduled$hoping$told" in '' | *[!0-9-]*)
     echo "::notice::storm-start: $seen: the social-post runs could not be listed (HTTP $code): nothing starts"
     return 0
     ;;
@@ -214,30 +286,42 @@ check() {
       return 0
     fi
   fi
-  if [ "$wanted" = false ]; then
-    echo "storm-start: $seen: nothing starts"
+  local held="" ago
+  if [ "$wanted" = true ]; then
+    ago=$(since_stamp "$stamp")
+    if [ "$sent" -lt "$again" ]; then
+      held="a run was dispatched $((sent / 60)) min ago, no storm run before 40 min"
+    elif [ "$ago" -lt "$again" ]; then
+      held="this watch dispatched $((ago / 60)) min ago, no storm run before 40 min"
+    else
+      dispatch storm "$seen"
+      return 0
+    fi
+  fi
+  if [ "$hoped" = false ]; then
+    echo "storm-start: $seen: ${held:-nothing starts}"
     return 0
   fi
-  if [ "$sent" -lt "$again" ]; then
-    echo "storm-start: $seen: a run was dispatched $((sent / 60)) min ago, no storm run before 40 min"
-    return 0
+  if [ -n "$held" ]; then seen="$seen: $held"; fi
+  ago=$(since_stamp "$chance_stamp")
+  if [ "$hoping" -gt 0 ]; then
+    echo "storm-start: $seen: a chance run is active: nothing starts"
+  elif [ "$told" -lt "$chance_again" ]; then
+    echo "storm-start: $seen: a chance run was created $((told / 60)) min ago, none before 80 min"
+  elif [ "$ago" -lt "$chance_again" ]; then
+    echo "storm-start: $seen: this watch dispatched a chance run $((ago / 60)) min ago, none before 80 min"
+  else
+    dispatch chance "$seen"
   fi
-  local when
-  when=$(tr -d '[:space:]' 2>/dev/null < "$stamp" || true)
-  case "$when" in '' | *[!0-9]*) when=0 ;; esac
-  if [ "$((now - when))" -lt "$again" ]; then
-    echo "storm-start: $seen: this watch dispatched $(((now - when) / 60)) min ago, no storm run before 40 min"
-    return 0
-  fi
-  dispatch storm "$seen"
   return 0
 }
 
-if [ "$#" -ge 2 ] && [ "$1" = window ]; then
+if [ "$#" -ge 2 ] && { [ "$1" = window ] || [ "$1" = chance-window ]; }; then
+  asked="${1/-/_}"
   shift
   for at in "$@"; do
     case "$at" in '' | *[!0-9]*) echo "usage: storm-start.sh window EPOCH..." >&2; exit 2 ;; esac
-    window "$at"
+    "$asked" "$at"
   done
   exit 0
 fi

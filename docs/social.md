@@ -19,13 +19,15 @@ own account as the managing one.
 
 Since Dec 23, 2026 only the storm reports go out. The dev logs, polls and other posts written
 ahead got almost no views and the closings did, so the account now says one thing: where
-schools are closed. Three switches in `social/facts.md` (and the same lines of
+schools are closed. Four switches in `social/facts.md` (and the same lines of
 `social/facts-at-launch.md`) decide it:
 
 - `STORM_POSTS = on`: the closings posts ("Storm reports" below).
 - `QUEUE_POSTS = off`: nothing in `social/queue/` goes out, whatever starts the run. Only one
   line saying `on` switches it on.
 - `HAIKU_POSTS = off`: Haiku writes nothing.
+- `CHANCE_POSTS = off`: the chance of a snow day tomorrow ("Chance posts" below), built and not
+  switched on yet.
 
 With the queue off, `social-post.yml` keeps one scheduled run a day (17:37 UTC, outside every
 storm window), which posts nothing and only keeps the X token's chain alive, and the storm
@@ -542,13 +544,113 @@ the reports alone, set it to `off` (one commit); to stop all posting, disable so
 Each report is billed on the owner's prepaid X credits like every post: a storm day can add
 up to 4.
 
+## Chance posts
+
+What: the chance of a snow day tomorrow for one area, sent between 4 and 7 PM on its own clock,
+before the closings window opens. The same family as the closings posts, with its own words:
+
+    Fort Wayne area, Indiana: 64% chance of a snow day tomorrow
+
+    • Most schools: 55% to 72%
+    • Fort Wayne 61%, East Allen County 70%, Northwest Allen County 68%
+
+    For Thu, Jan 7. Each district decides.
+    Our estimate at 5:10 PM ET
+    Map: snowlightmap.com
+    #INwx #FortWayne #SnowDay
+
+**The switch** is `CHANCE_POSTS` in `social/facts.md` and `social/facts-at-launch.md`, **off** as
+shipped. One line saying `on` in each switches them on, and `off` stops them alone. The post job
+reads it fresh, so off is off at once. The watch reads it from its own checkout, so it starts runs
+up to 5.5 hours after it is switched on. When they go on, say in "Closings posts only" that the
+account now posts two things. A run started by hand (Actions, social-post, kind `chance`) while the
+switch is off makes the cards and posts nothing: use it as a dry run.
+
+**Whose chance** (`pipeline/snowlight/social/chance.py`), all from the files the page read:
+
+- A school's chance is its district's chance of no school tomorrow, as the page shows it. The
+  area's number is the lower middle value over its public schools: always a number one of its
+  districts shows, never an average, never rounded up. Private schools are not counted.
+- The number must be **50% or more** (`MIN_CHANCE`). In a replay of past winters an area told at
+  50% had no school in 7 to 8 of 10. So expect 2 or 3 of 10 to look wrong the next day. Look at
+  the line again after 10 real posts.
+- At least 80% of the schools stand at 30% or more (else the area is at the edge of the storm), 90%
+  of them have a chance, and there are at least 50.
+- No blip: a chance that changed in the last hour is not told while the number from before the
+  change was under 40%. The file keeps what a chance was before its last change, however long ago
+  (`chance.JUST_CHANGED`), so a chance that has stood since noon is told.
+- The alert is not already over for a quarter of the schools.
+- Only for winter weather: "a snow day" when most of the schools' own data says snow, "no school"
+  for ice or a mix. Cold alone never makes a post.
+- Schools that already announced a closing, a delay or remote learning are left out of the number
+  and never named. At 10% of the area's schools, or 25 of them, there is no chance post: the
+  closings post tells it in the evening, and no district inside that area is told either.
+- Whole states come first, then metro areas. One big district (20 public schools or more) is told
+  only when no area qualifies.
+- The predictions file is at most 60 minutes old, the closings file at most 20.
+
+**Days it never posts for** (`chance.school_day`). Our files know weekends and national holidays,
+but no district's own calendar. So there is no post for the likely break days
+(`predict/calendar.py`: Thanksgiving week, Dec 18 to Jan 3, the Monday holidays, Good Friday), nor
+for the days next to them that many districts take off (`chance.chance_off`): the first two
+school days after Jan 3 (three when Jan 4 is a Wednesday or Thursday), the Monday after
+Thanksgiving, the Tuesday after MLK Day, the Friday before and the Tuesday after Presidents' Day,
+Easter Monday, Presidents' week in the Northeast (in Maine, New Hampshire and Vermont the week
+after too), and the first Monday in March in Illinois. **Spring break:** no area is told from
+Mar 8 to Apr 30, and no single district from Mar 1. In nine years of Illinois' school calendars a
+fifth to three in four of the districts were off on many days of late March and Holy Week; on the
+days left, never a fifth. Other states' calendars were not read. One district's teacher day
+inside an area stays unknown, which is why the post says "Each district decides."
+
+**The words** (`outlook.py`) are one layout filled by code. The range holds at least 80% of the
+schools; when they all stand at one number it says "Same chance for most schools". The names are up
+to three of the biggest districts, each with its own chance, whatever it is; New York City's 32
+districts are named as the one city, by the lower middle value of their schools. A district that is
+no town's (a state's prisons, an agency of many districts, a career center: `chance.NO_TOWN`) is
+never named or told.
+The post says **whose number it is**, "Our estimate at 5:10 PM ET", in the text, on the card and in
+the alt text, so nobody takes it for the district's or the weather service's. A post about one
+district says "Same chance for all 42 schools" and "The district decides.", and has its own tag
+(`#SoutheastPolk`) and the city's. Over 280 characters, names go one by one, then a second state's
+tag, or the "In the Des Moines area" of one district and then its own tag. The number, the range,
+the day, who decides, the time and the map line never go. `outlook.check` builds the post again from
+its story, refuses any other text, and reads it on its own: no word of the weather service, no
+amount, road or cause, no "will", "likely", "closed" or "up to", no @, no ZIP code. Nobody is ever
+@-tagged.
+
+**How it starts.** While the switch is on and any lower-48 clock reads 4 to 6:30 PM, the storm watch
+(`.github/scripts/storm-start.sh`) reads the predictions file every 10 minutes. With one district
+at 50% or more for tomorrow it dispatches social-post with `kind=chance`: at most every 80 minutes,
+never while a social-post run is active, and after a storm run when both are due. A chance run
+(named "social-post chance") never holds a storm run. The render holds no secret and cannot see
+what was posted, so `social render --chance` makes up to three stories of different states, each
+with its card (`chance-1.json`, `snow-chance-1.png` and so on, the best first). The post job takes
+the first one nothing holds back.
+
+**What the post job checks again** before the claim: the site is open, the switch is on, chances and
+closings are LIVE, the card is the story's with its own alt text, the area's clock is before 7 PM,
+the day is no likely day off, and both files are still current.
+
+**Once and only once.** A story's slot is `chance-<school day>-<s, m or d><code>-<FIPS>`, used once
+ever, so a place never gets a second chance post for one day, whatever the number does later. At
+most **2 for one school day** in the country (`store.MAX_CHANCE_PER_DAY`; the row's `day` is the
+school day, since an evening in the West is already the next UTC day), never two for one state,
+none for a state with an evening closings report for that day, and 30 minutes after any
+storm report or chance post. A chance post never holds a storm report back. X answering 403, or
+a text the check refuses, skips the slot, says so in the owner's issue (for a 403) and ends that
+school day's chance posts; nothing else is held.
+
+A post that turns out wrong is not deleted or corrected by the machine, and there is no "we were
+right" post either.
+
 ## Caps (in code, tested)
 
 - At most **1 post a run**, **3 queued or Haiku posts a UTC day** (the D1 claim that starts
   a post holds the cap, so two runs cannot both pass it; `store.MAX_POSTS_PER_DAY`), and
   apart from them **4 storm reports a UTC day**, **2 a part** (the evening before, or the
   morning) and **30 minutes** between two (`store.MAX_STORM_PER_DAY`,
-  `store.MAX_STORM_PER_PART`, `post.STORM_GAP`; the claim counts each family on its own), and
+  `store.MAX_STORM_PER_PART`, `post.STORM_GAP`; the claim counts each family on its own),
+  **2 chance posts for one school day** (`store.MAX_CHANCE_PER_DAY`, "Chance posts"), and
   **3 Haiku tries a UTC day**, at least **3 hours** after the last post
   (`post.MAX_HAIKU_PER_DAY`, `post.QUIET`; each try's record and its post's slot are named
   `<day>#<n>`, so a post goes at most once). The spacing is 3 hours, not the 4 the first
