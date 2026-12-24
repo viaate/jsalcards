@@ -232,6 +232,7 @@ from snowlight.live.guards import (
     wording_reason,
 )
 from snowlight.live.ledger import Darkens, Ledger, LedgerRow, SeenRow, Start
+from snowlight.live.parts import NamePart, grades_of, name_part
 from snowlight.live.provenance import (
     BOARD_ROW_DATES,
     BOARD_ROW_DISTRICTS,
@@ -1642,7 +1643,31 @@ class Resolver:
                 voters.append(target)
             drops[reason.value] += 1
             first = first or reason
-        return kept, voters, drops, first
+        said = self._name_part(seen, outcome, (*kept, *voters))
+        if said is None:
+            return kept, voters, drops, first
+        lit = [target for target in kept if target.level == "district"]
+        kept = [target for target in kept if target.level != "district"]
+        # The pre-K program keeps its own hours: its row says nothing of the schools.
+        voters = [] if said is NamePart.PROGRAM else [*voters, *lit]
+        if lit:
+            drops[Withheld.PART_OF_DISTRICT.value] += len(lit)
+        return kept, voters, drops, Withheld.PART_OF_DISTRICT
+
+    def _name_part(
+        self, seen: SeenRow, outcome: Outcome, targets: Iterable[Target]
+    ) -> NamePart | None:
+        """The part of its district a row's name says (:func:`~snowlight.live.parts.name_part`),
+        or ``None`` when it says none or the row reaches no school through its district."""
+        records = [
+            self.directory.schools[target.nces_id].record
+            for target in targets
+            if target.level == "district"
+        ]
+        if not records:
+            return None
+        grades = (grades_of(record.grade_low, record.grade_high) for record in records)
+        return name_part(seen.name, outcome.best_name, grades)
 
     def _target_drop(  # noqa: PLR0911, PLR0913 - one return per guard
         self,

@@ -621,6 +621,14 @@ successor, so one run follows the other all day (about 5 a day), like `predict.y
   part as "Pre-K-12" is, and "PK" inside a word ("PKWY") is not the program. The replay and
   the live guards read the words through one function (`names_part_of_district` in
   `snowlight/replays/build.py`), so both see the same text.
+  - The row's name can say the part too: "Foxmere Schools (High School)", "Foxmere SD (K-5)",
+    "Foxmere SD 4K", "Foxmere SD - Early Learning" (`name_part` in `snowlight/live/parts.py`,
+    the live reader only). Such a row lights none of the district's schools. A row for some
+    grades stands against the district's own row; a row for the preschool alone does not, so
+    the district's own "2 Hour Delay" still shows beside "Foxmere SD 4K: Closed".
+  - Grades that take in every school of the district name all of it: "(K-12)" anywhere, "(K-8)"
+    for an elementary district, "(High School)" for a high school district. Words the
+    district's own name holds never count.
 - **Lists whose rows say their day.** Some lists file each row under the day it is for
   (`BOARD_ROW_DATES` in `snowlight/live/provenance.py`: the row field that holds it). A row of
   such a list lights that day alone (`board_date` when its words say another day, or when the

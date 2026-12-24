@@ -6,7 +6,8 @@ here are pure functions of their arguments:
 * the wording gates the status reader leaves to the ingest (:func:`wording_reason`):
   a planned or test day, a learning mode beside a status that is not remote, an
   all-caps "SAT", a weekday followed by bare day numbers;
-* a district row that names part of its district (:func:`names_part`);
+* a district row whose words name part of its district (:func:`names_part`; one whose name
+  does is :mod:`snowlight.live.parts`'s);
 * the source hold (G13, :func:`held`) and the breaker limit (G9, :func:`breaker_limit`);
 * the publish gate's checks (G12, :func:`gate_refusals`) and its spike hold
   (G12e, :func:`spike_hold`), which the publisher (S8-D) runs before every upload.
@@ -24,7 +25,7 @@ from typing import Final
 from snowlight.replays.build import names_part_of_district
 from snowlight.replays.gates import LEARNING_WORDS, NON_WEATHER_WORDS, learning_mode
 
-GUARDS_VERSION: Final = "s8c-6"
+GUARDS_VERSION: Final = "s8c-7"
 """Part of every ``derived_version``: bump it when a guard changes what a row derives."""
 
 
