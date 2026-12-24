@@ -246,6 +246,12 @@ interface Frame {
   readonly live?: { readonly script: string; readonly attributes: string };
   /** Whether the page is one card, with nothing beside it (the list of states). */
   readonly one?: boolean;
+  /**
+   * Where a person is sent in the Snowlight app itself: the map with this school or district open.
+   * A list (a state's, a county's, a town's, the states') has none: the map shows no such list, and
+   * its search visitors read the one search engines read.
+   */
+  readonly app?: string;
   /** When the page was built, on the school's clock, for a tool that may hold an old copy. */
   readonly built?: { readonly at: Date; readonly timeZone: string };
 }
@@ -307,9 +313,12 @@ function timeOf(at: Date, timeZone: string): string {
   return `<time datetime=${isoOf(at)}>${escapeHtml(pagesFormat.moment(at, timeZone))}</time>`;
 }
 
+/** The user agents that stay on a page to read it: search engines' and AI tools' crawlers. */
+export const CRAWLERS =
+  '/bot|crawl|spider|slurp|google|bing|gpt|claude|anthropic|perplexity|duckduck|applebot|yandex|baidu|meta-external/i';
+
 /**
- * A whole page, the same for every reader: it sends nobody on to the map, which a phone takes over
- * 10 s to show, but links it. `css` is the shared style sheet's address.
+ * A whole page. `css` is the shared style sheet's address.
  *
  * 141,000 of these are written, so the markup is the least that says the same: no tag HTML lets a
  * page leave out (html's, head's and body's, </p>, </li>, </dt>, </dd>), no quotes round a value
@@ -324,6 +333,11 @@ function page(frame: Frame, css: string): string {
   ].join('');
   return [
     '<!doctype html><html lang=en><meta charset=utf-8>',
+    // People go on into the map; search engines and AI tools, which name themselves, stay and read
+    // the same school, status and chance here.
+    frame.app === undefined
+      ? ''
+      : `<script>if(!${CRAWLERS}.test(navigator.userAgent))location.replace(${JSON.stringify(frame.app).replace(/</gu, '\\u003c')})</script>`,
     '<meta name=viewport content="width=device-width">',
     `<title>${escapeHtml(frame.title)}</title>`,
     `<meta name=description content="${escapeHtml(frame.description)}">`,
@@ -867,6 +881,7 @@ export function schoolPage(school: SchoolEntry, paths: SchoolPaths): string {
   return page(
     {
       ...frame,
+      app: `/?school=${school.id}`,
       ...(paths.builtAt === undefined
         ? {}
         : {
@@ -930,7 +945,7 @@ export function districtPage(
       district.status,
       district.chance,
       district.season,
-      pill(`/?district=${district.id}`, pagesFormat.openOnMap(district.name)),
+      pill(districtApp(district), pagesFormat.openOnMap(district.name)),
     ),
     '</div>',
     pastSection(district.past),
@@ -941,6 +956,7 @@ export function districtPage(
   return page(
     {
       ...frame,
+      app: districtApp(district),
       jsonLd: pageLd(
         'CollectionPage',
         district.path,
@@ -952,6 +968,14 @@ export function districtPage(
     },
     css,
   );
+}
+
+/**
+ * Where a district's page sends a person: the map with the district's own panel open (its
+ * schools' statuses, its chance and every school of it), fitted to its schools.
+ */
+function districtApp(district: DistrictEntry): string {
+  return `/?district=${district.id}`;
 }
 
 export function statePage(state: StateEntry, css: string): string {

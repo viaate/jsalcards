@@ -44,12 +44,13 @@ line (headless Chromium, 3 runs a page; not real phones):
 
 | Landing on | First sight of the answer | What it took |
 |---|---|---|
-| a school's page, as a person (then sent on to the map) | 14.0 s | 1.3 MB, 127 requests |
-| a district's page, as a person (then sent on to the map) | 19.4 s | 3.5 MB, 149 requests |
+| a school's page, as a person (sent on to the map) | 14.0 s | 1.3 MB, 127 requests |
+| a district's page, as a person (sent on to the map) | 19.4 s | 3.5 MB, 149 requests |
 | a state's page, as a person (then sent on to the bare map) | never | 2.8 MB, 99 requests |
 | the same pages read in place, as a crawler gets them | 0.4 to 0.9 s | 4 to 24 kB (a school's then reads 0.6 MB of live files) |
 
-So every page now keeps its visitor and links the map; the map's rows above are how it was.
+So a list page (a state's, a county's, a town's) now keeps its visitor. A school's and a district's
+page still send a person on to the map (docs/school-pages.md, "Going on to the map").
 
 ## The rules, from the search engines themselves
 

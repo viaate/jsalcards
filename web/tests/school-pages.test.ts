@@ -535,17 +535,24 @@ describe('a school page (src/pages/render.ts)', () => {
     );
   });
 
-  it('sends nobody on to the map, and links it with the school or the district open', () => {
+  it('sends a person with a script to the map with the school open, and a district’s to its own panel', () => {
     const files = build();
-    for (const [file, html] of files) {
-      if (file !== '404.html') expect(html, file).not.toMatch(/location\.replace|userAgent/u);
-    }
-    expect(schoolOf(files, SHAWNEE_MISSION_EAST)).toContain('href="/?school=201164001574"');
+    const sendsTo = (html: string): string | null =>
+      /location\.replace\("([^"]*)"\)/u.exec(html)?.[1] ?? null;
+    expect(sendsTo(schoolOf(files, SHAWNEE_MISSION_EAST))).toBe('/?school=201164001574');
     // A district's page: the map's district panel, never a ZIP code's area in its place.
     for (const id of ['2011640', '2916400']) {
       const html = districtOf(files, id);
+      expect(sendsTo(html), id).toBe(`/?district=${id}`);
       expect(html, id).toContain(`href="/?district=${id}"`);
       expect(html, id).not.toMatch(/\?zip=/u);
+    }
+    // Every other page, a state's, a county's or a town's too, keeps its visitor.
+    for (const [file, html] of files) {
+      const sent = /^(?:schools\/[a-z]{2}\/(?!private\/)|districts\/)[^/]+\/.*index\.html$/u.test(
+        file,
+      );
+      if (file !== NOT_FOUND) expect(/location\.replace|userAgent/u.test(html), file).toBe(sent);
     }
   });
 });

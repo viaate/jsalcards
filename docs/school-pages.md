@@ -109,11 +109,12 @@ to when the day began, and one posted with no time does not move it.
 
 ### Going on to the map
 
-No page sends anybody anywhere: everyone reads the page a search engine reads. A school's and a
-district's page link the map with that school or district open. From Dec 1 to 24 a script sent
-people, and not readers that named themselves as crawlers, on to the map: a slow phone then showed
-the answer after 14 to 19 s in place of under 1 s, and search engines call showing them another page
-than people see abuse (docs/search.md).
+A school's and a district's page send a visitor with a script on to the map, that school or
+district open; a reader that names itself as a crawler (`render.ts` `CRAWLERS`) stays, and so does
+one with no script. Lists (states, counties, towns, private schools) send nobody anywhere: the map
+has no view of them. On a slow phone the map then shows the answer after 14 to 19 s, in place of
+under 1 s, and search engines call it abuse to show them another page than people see
+(docs/search.md). Pages that keep everyone are written too (commit 7ca5cae) and wait for a decision.
 
 The pages are written by `web/tools/school-pages.ts` (with `web/src/pages/`) at the end of
 `vite build`, from the directory `npm run stage` staged and the live files
