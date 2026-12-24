@@ -12,7 +12,7 @@
 
 from collections.abc import Callable, Sequence
 from dataclasses import replace
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 import httpx
@@ -134,6 +134,40 @@ def test_the_admin_does_not_wait_for_the_health_gate(tmp_path: Path) -> None:
     )
     assert (again.exit, again.uploaded) == (Exit.REFUSED, ())
     assert {"health", "spike_hold"} == ADMIN_ONLY
+
+
+@pytest.mark.parametrize(
+    ("last", "shown"),
+    [
+        (datetime(2026, 11, 18, 4, 55, tzinfo=UTC), [18, 19]),
+        (datetime(2026, 11, 18, 3, 55, tzinfo=UTC), [18]),
+    ],
+)
+def test_the_admin_does_not_wait_for_the_health_gate_across_midnight(
+    last: datetime, shown: list[int], tmp_path: Path
+) -> None:
+    """The lists' last file is from before the school's midnight, and the admin sets the new
+    today and tomorrow while the lists are unhealthy. The file keeps the lists' age, so it
+    holds what it can say: no list row of the day that ended beside the new tomorrow, and no
+    day that is not yet tomorrow anywhere at that age."""
+    rig = make_rig()
+    host = Host(tmp_path / "host")
+    statuses: list[AdminStatus] = []
+    ingest = _ingest(rig, host, tmp_path, Mode.SHADOW, lambda _now: list(statuses))
+    assert ingest.run_pass(rig.reads, MORNING).exit is Exit.OK
+    assert ingest.run_pass(_reads(rig, last), last).exit is Exit.OK
+    lists = {(row.school, row.day.day) for row in _file(host, "v1-shadow").closings()}
+    assert (0, 17) in lists  # closed that day, by a list
+    later = datetime(2026, 11, 18, 6, 10, tzinfo=UTC)  # 12:10 AM at the school
+    set_at = later - timedelta(minutes=5)
+    statuses.extend(
+        replace(_admin(rig, 0, set_at), day=DAY + timedelta(days=ahead)) for ahead in (1, 2)
+    )
+    report = ingest.run_pass(_reads(rig, later, Outcome.ERROR), later)
+    assert report.refusals == ("health",)
+    assert report.uploaded
+    manual = [row for row in _file(host, "v1-shadow").closings() if row.manual]
+    assert [(row.school, row.day.day) for row in manual] == [(0, day) for day in shown]
 
 
 # The API root ------------------------------------------------------------------------------

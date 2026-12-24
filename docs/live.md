@@ -474,6 +474,12 @@ successor, so one run follows the other all day (about 5 a day), like `predict.y
   statuses changed since the last upload, publishes the last published list rows unchanged
   with the new statuses under `generated_at` = the last published + 1 s, so the file's age
   stays the list's age (a status set after that moment shows no "Posted" time).
+- **A closing of several days.** Each school shows at most its own today and tomorrow. A list
+  that says "Closed Tuesday through Thursday" lights Thursday at the school's midnight on
+  Tuesday night, not at 04:00 UTC (`ingest.by_tomorrow`; counted under `withheld`
+  `out_of_window`), so one school's third day never makes the file invalid. A
+  manual status whose days cannot stand beside a list's (they are read in the district's time
+  zone) keeps its place and the list's day goes (`publish.beside_admin`).
 - **Reasons.** A status shows the one reason its winning rows name, rows that name none
   left out (two different reasons: none). When they name none, it shows the one reason the
   rows of the same status since the school's status last changed name (after a real tie,

@@ -772,6 +772,31 @@ class AdminPart:
         return hashlib.sha256(json.dumps(rows).encode()).hexdigest()
 
 
+def beside_admin(merged: Merged, statuses: Sequence[AdminStatus]) -> Merged:
+    """``merged`` without the list statuses that cannot stand in one file with the admin's:
+    those more than a day from a day the admin lit for the same school (the file holds two
+    days in a row for a school, :class:`~snowlight.schemas.live.ClosingsFile`). The admin's
+    today and tomorrow are its district's, a list's the school's own, so around midnight on
+    the edge of a time zone, or on top of rows published before midnight, they can be three
+    days. One school's rows would refuse the whole file; the admin outranks the lists."""
+    lit: dict[int, set[date]] = {}
+    for status in statuses:
+        if status.status is not None:
+            lit.setdefault(status.school, set()).add(status.day)
+    kept = [
+        (closing, line)
+        for closing, line in zip(merged.closings, merged.provenance, strict=True)
+        if all(abs((closing.day - day).days) <= 1 for day in lit.get(closing.school, ()))
+    ]
+    if len(kept) == len(merged.closings):
+        return merged
+    return replace(
+        merged,
+        closings=tuple(closing for closing, _ in kept),
+        provenance=tuple(line for _, line in kept),
+    )
+
+
 ADMIN_ONLY: Final = frozenset({Refusal.HEALTH.value, Refusal.SPIKE_HOLD.value})
 """The refusals the admin's statuses do not wait for (go-live item, ops 14)."""
 
@@ -1038,7 +1063,8 @@ class LivePublisher:
         changed: publish the last published list rows unchanged with the new statuses on
         top, under ``generated_at`` = the last published + 1 s, so the file's age stays the
         list's age (the page says "Updated" as it would). A status set after that moment
-        shows no "Posted" time (it cannot be dated after the file). Opens from the lists are
+        shows no "Posted" time (it cannot be dated after the file), and one for a day that is
+        not yet tomorrow anywhere at that moment waits for the gate. Opens from the lists are
         left out (they never light a school). Every other check of the gate still runs."""
         generated_at = _whole(now) if last is None else last + timedelta(seconds=1)
         try:
@@ -1070,10 +1096,13 @@ class LivePublisher:
         late = {
             (status.school, status.day) for status in admin.statuses if status.set_at > generated_at
         }
+        last_day = local_days(generated_at)[1]
         statuses = [
-            replace(status, set_at=min(status.set_at, generated_at)) for status in admin.statuses
+            replace(status, set_at=min(status.set_at, generated_at))
+            for status in admin.statuses
+            if status.day <= last_day
         ]
-        merged = with_overrides(base, statuses, generated_at)
+        merged = with_overrides(beside_admin(base, statuses), statuses, generated_at)
         merged = replace(
             merged,
             closings=tuple(
