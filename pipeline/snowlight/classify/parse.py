@@ -94,7 +94,11 @@ The steps, all over the normalized text (:func:`snowlight.classify.text.normaliz
    review", "Closed today, Thursday and Friday not affected", "Closed today,
    Thursday and Friday - 2 hour delay", "Closed this afternoon, Thursday and
    Friday"). Such a text says no status for sure, as ambiguous (see
-   :func:`_carried_elsewhere`). A day right after "not" is not the status's
+   :func:`_carried_elsewhere`). Two days with other words between them are one
+   status's only when those words belong to a list or to the first day ("Closed
+   Monday for snow and also Tuesday"): in "Closed Mon. See you Tues." and "Closed
+   Monday and in-person Tuesday" the second day is the other word's, and gets no
+   status (see :func:`_own_days`). A day right after "not" is not the status's
    ("Closed today and not tomorrow" is closed today; see
    :func:`_without_denied_days`). "Only" beside a status's day ("Closed today
    only", "only closed today", "closing just for today") is the one day it is
@@ -3826,6 +3830,103 @@ def _assign_in_clause(  # noqa: PLR0913, PLR0917 - the clause's parts, and the a
             assigned[index] = chosen
 
 
+def _own_days(
+    text: str,
+    clauses: list[_Clause],
+    mentions: list[Mention],
+    assigned: dict[int, list[DateGroup]],
+    statuses: list[_Status],
+) -> list[_Status]:
+    """The statuses without the days that another word of their clause takes.
+
+    "Closed Monday and also Tuesday", "Closed Monday for snow and Tuesday for extreme cold"
+    and "Delayed 2 hours Monday and 1 hour Tuesday" list two days of one status. In "Closed
+    Mon. See you Tues.", whose full stop is an abbreviation's, "Closed Monday and in-person
+    Tuesday" and "Monday TBD and Tuesday closed" a word that says something else stands
+    between them: the day across it from the status is that word's (see :func:`_goes_on`). A
+    status whose every day is another word's is left out. (This comes after every check that
+    leaves a text in doubt, so it only ever takes days away. Two names of one day, which must
+    agree, are one group of the status by now, and stay: see :func:`_restated`.)
+    """
+    others: set[tuple[int, DateGroup]] = set()  # (where the status starts, and a day not its)
+    for index, own in assigned.items():
+        if len(own) > 1:
+            mention = mentions[index]
+            for group in _others_days(text, clauses, mention, own):
+                others.add((mention.start, group))
+    if not others:
+        return statuses
+    kept: list[_Status] = []
+    for status in statuses:
+        groups = status[_GROUPS]
+        left = tuple(g for g in groups if (status[_POSITION], g) not in others)
+        if len(left) == len(groups):
+            kept.append(status)
+        elif left:
+            kept.append(_with_groups(status, left))
+    return kept
+
+
+def _others_days(
+    text: str, clauses: list[_Clause], mention: Mention, own: list[DateGroup]
+) -> list[DateGroup]:
+    """The days of ``own`` that the words between them and the status take from it (see
+    :func:`_own_days`): a day after the status, and every day after that one; or a day before
+    the status, and every day before that one."""
+    timed = mention.kind in _TIMED_KINDS
+    ordered = sorted(own, key=_group_start)
+    first, last = 0, len(ordered)
+    for at in range(1, len(ordered)):
+        before, after = ordered[at - 1], ordered[at]
+        heads = after[GROUP_END] <= mention.start  # ("Monday and Tuesday closed")
+        start = before[GROUP_END] if heads else max(before[GROUP_END], mention.end)
+        if _home(clauses, start - 1) != _home(clauses, after[GROUP_START]) or _goes_on(
+            text, start, after[GROUP_START], timed=timed
+        ):
+            continue
+        if not heads:
+            last = at
+            break
+        first = at
+    return [*ordered[:first], *ordered[last:]]
+
+
+def _goes_on(text: str, start: int, end: int, *, timed: bool) -> bool:
+    """Whether the words between two days leave the second one in the first one's list.
+
+    Up to the last "and" between them they may be the first day's details (see
+    :data:`_FIRST_DAY_STANDS`): its cause, its hours, who it is for. After it, or with no
+    "and" at all, only the words that lead a day of a list stand (see :data:`_DAY_LEADS`), and
+    the time or the length of a status that has one (``timed``). Any other word may say
+    something else of the second day ("in-person", "finals", "see you"): the reader does not
+    know what, so the day is not the status's.
+    """
+    joined = start
+    for joint in _DAY_JOINT.finditer(text, start, end):
+        joined = joint.end()
+    before = ""
+    named = False  # (a school noun is the first day's only after "for", "all" and the like)
+    for token in words(text, start, joined):
+        named = named or token in _NOUN_LEADS
+        if token in _ATTENDED or not (
+            token in _FIRST_DAY_STANDS
+            or _DETAIL_NUMBER(token) is not None
+            or (named and token in SCOPES)
+        ):
+            return False
+    for token in words(text, joined, end):
+        if token in _NUMBERED_DAYS:
+            if before != "all":
+                return False  # "A day Tuesday", "full day Tuesday"; but "all day Tuesday"
+        elif not (
+            token in _DAY_LEADS
+            or (timed and (token in _TIMED_LEADS or _DETAIL_NUMBER(token) is not None))
+        ):
+            return False
+        before = token
+    return True
+
+
 def _cause_dated(  # noqa: PLR0913 - the assignment's state, passed through
     text: str,
     mention: Mention,
@@ -4219,7 +4320,7 @@ _FULL_STOP = re.compile(r"\.(?=\s|$)|[!?|]", re.ASCII)
 _ADDING = frozenset({"also", "and", "plus", "again", "well", "too"})
 
 
-def _restate(  # noqa: PLR0912, PLR0913, PLR0917 - the assignment state it reads and extends
+def _restate(  # noqa: PLR0911, PLR0912, PLR0913, PLR0917 - the assignment state it reads and extends
     text: str,
     clause: _Clause,
     number: int,
@@ -4283,11 +4384,37 @@ def _restate(  # noqa: PLR0912, PLR0913, PLR0917 - the assignment state it reads
             fillers = set(words(text, clause.start, groups[0][GROUP_START]))
             fillers.update(words(text, groups[-1][GROUP_END], clause.end))
         link: Link = _restating_link(last, bare, fillers)
+        if link == "list" and _in_cause(text, clause.start, groups[0][GROUP_START]):
+            return True  # "Closed Monday, due to snow and in-person Tuesday": not one day more
         own[-1] = join_groups(last, bare, link)
     else:
         link = _restating_link(bare, own[0], fillers)
-        own[0] = join_groups(bare, own[0], link)
+        mention = mentions[index]
+        if (
+            link == "list"
+            and own[0][GROUP_START] >= mention.end
+            and not _goes_on(
+                text, mention.end, own[0][GROUP_START], timed=mention.kind in _TIMED_KINDS
+            )
+        ):
+            # "Monday, Jan. 4, closed and in-person Tuesday": two days, not a list of them (see
+            # _own_days).
+            own.insert(0, bare)
+        else:
+            own[0] = join_groups(bare, own[0], link)
     return True
+
+
+def _in_cause(text: str, start: int, end: int) -> bool:
+    """Whether a day that a cause comes before is that cause's or another word's, and not one
+    more day of a status: "due to snow Tuesday", "due to snow and in-person Tuesday" and "due
+    back Tuesday", but not "due to snow and Tuesday" (see :func:`_goes_on`)."""
+    if _CAUSE_OPENERS_WORDS.isdisjoint(words(text, start, end)):
+        return False
+    joined = start
+    for joint in _DAY_JOINT.finditer(text, start, end):
+        joined = joint.end()
+    return joined == start or not _goes_on(text, joined, end, timed=False)
 
 
 def _restating_link(first: DateGroup, second: DateGroup, fillers: set[str]) -> Link:
@@ -5162,6 +5289,9 @@ def _analyse_normalized(  # noqa: PLR0912, PLR0915 - one pass
                     notes.add("ambiguous")
                     offices_open = says_open = False
                 break
+        if statuses and clauses is not None and len(groups) > 1:
+            # "Closed Monday and in-person Tuesday": see _own_days.
+            statuses = _own_days(normalized, clauses, mentions, assigned, statuses)
         if statuses:
             if says_open:
                 statuses = _retracted(normalized, mentions, assigned, statuses, notes)
@@ -7602,6 +7732,40 @@ _PART_FITS: dict[str, frozenset[str]] = {
     "delayed": frozenset(["morning", "mornings"]),
     "early_dismissal": frozenset(["afternoon", "afternoons"]),
 }
+# What joins the days of one status: "Monday and Tuesday", "Monday & Tuesday", "1/4 + 1/5".
+_DAY_JOINT = re.compile(r"\b(?:and|or|nor|plus|but)\b|[&+/]", re.ASCII)
+# Words that a day of a list can follow, in the status's own words ("and also on Tuesday", "and
+# will be Tuesday", "extended through Tuesday", "and all day Tuesday"), or that leave it open
+# or deny it ("and possibly Tuesday", "but not Tuesday": see _date_hedged and
+# _without_denied_days). It lists what may stand there, as _LIST_STANDS does.
+_DAY_LEADS = frozenset(
+    (FILLERS - _NUMBERED_DAYS)
+    | {
+        "and", "or", "nor", "plus", "but", "to", "til", "too", "then", "now", "into", "along",
+        "with", "including", "together", "extended", "extending", "extends", "continuing",
+        "continued", "continues",
+    }
+    | _DAY_PARTS
+    | _DATE_HEDGES
+    | _DAY_MODALS
+    | NEGATIONS
+    | HEDGES
+)  # fmt: skip
+# "and 1 1/2 hours Tuesday"; not "and A day Tuesday"
+_TIMED_LEADS = (_DETAIL_WORDS | _TIMED_STANDS) - {"a", "an"}
+# Words that can stand after a day as its own details, before the "and" that adds the next
+# one: "Closed Monday for snow and Tuesday", "Closed Monday after 11:30 and Tuesday".
+_FIRST_DAY_STANDS = frozenset(
+    _DAY_LEADS
+    | _PART_WORDS
+    | _DETAIL_WORDS
+    | _TIMED_STANDS
+    | _NUMBERED_DAYS
+    | _REASON_WORDS
+    | (_LIST_STANDS - SCOPES.keys())
+    | {"after", "in", "at"}
+)
+_NOUN_LEADS = frozenset({"for", "all", "at", "in", "our"})
 
 
 # The notes of a status about something besides the school's day (see mentions.SCOPE_NOTES).

@@ -1,0 +1,125 @@
+"""Two days in one text, when the second is not the first one's status.
+
+Every text here is a phrasing pattern written for these tests, not a claim about a real
+school. Unless a test says otherwise, it is posted at 6 p.m. on Sunday 3 January 2027 in
+Chicago, so "Monday" is the 4th and "Tuesday" the 5th.
+"""
+
+from datetime import datetime
+from zoneinfo import ZoneInfo
+
+import pytest
+
+from snowlight.classify import parse_status
+
+TZ = "America/Chicago"
+ZONE = ZoneInfo(TZ)
+SUNDAY = datetime(2027, 1, 3, 18, 0, tzinfo=ZONE)
+MONDAY = datetime(2027, 1, 4, 5, 30, tzinfo=ZONE)
+SURE = 0.8  # (a reading below it is a doubt)
+
+
+def said(text: str, posted: datetime = SUNDAY) -> dict[int, str]:
+    """The kind each day of January 2027 is given, when the reading is no doubt."""
+    parsed = parse_status(text, posted_at=posted, tz=TZ)
+    if parsed.confidence < SURE:
+        return {}
+    days = {day: entry.kind for entry in parsed.schedule for day in entry.dates}
+    assert all((day.year, day.month) == (2027, 1) for day in days)
+    return {day.day: str(kind) for day, kind in days.items()}
+
+
+# A word between two days that says something of the second ------------------------------
+
+OTHER_WORDS = (
+    "see you", "classes start", "school is on for", "plan to have school", "finals begin",
+    "staff report", "exams moved to", "practice", "in-person", "in person", "TBD", "TBA",
+    "normal", "school", "classes", "A day", "all schools in-person", "stay tuned for",
+    "snow removal then school", "Holiday",
+)  # fmt: skip
+
+
+@pytest.mark.parametrize("posted", [SUNDAY, MONDAY])
+@pytest.mark.parametrize("words", OTHER_WORDS)
+@pytest.mark.parametrize(
+    "shape",
+    [
+        "Closed Mon. {} Tues.",
+        "CLOSED MON. {} TUES.",
+        "Closed Monday and {} Tuesday",
+        "Closed Monday & {} Tuesday",
+        "Closed Monday {} Tuesday",
+        "Closed 1/4 and {} 1/5",
+        "Closed Monday, Jan. 4, due to snow and {} Tuesday, Jan. 5",
+        "Monday closed and {} Tuesday",
+        "Monday, Jan. 4, closed and {} Tuesday, Jan. 5",
+    ],
+)
+def test_a_day_after_words_that_are_no_part_of_a_list_is_not_the_status_s(
+    shape: str, words: str, posted: datetime
+) -> None:
+    read = said(shape.format(words), posted)
+    assert 5 not in read
+    if words not in {"TBD", "TBA"}:  # (an undecided word right after the status is a doubt)
+        assert read == {4: "closed"}
+
+
+@pytest.mark.parametrize(
+    ("text", "kind"),
+    [
+        ("2 Hour Delay Mon. Full day Tues.", "delayed"),
+        ("2 hr delay Mon and normal Tues", "delayed"),
+        ("Virtual Monday and in person Tuesday", "remote"),
+        ("Remote learning Monday and in-person learning Tuesday", "remote"),
+        ("Early dismissal Monday and finals Tuesday", "early_dismissal"),
+        ("Closed Mon. See you Tues. Practice Wed.", "closed"),
+        ("Closed Mon. See you Tues. and Wed.", "closed"),
+    ],
+)
+def test_every_kind_of_status_leaves_the_second_day_alone(text: str, kind: str) -> None:
+    assert said(text) == {4: kind}
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Monday TBD Tuesday closed",
+        "Monday in-person and Tuesday closed",
+        "Monday classes start and Tuesday closed",
+    ],
+)
+def test_a_day_before_the_status_that_says_something_else_is_not_the_status_s(text: str) -> None:
+    assert said(text) == {5: "closed"}
+
+
+@pytest.mark.parametrize(
+    ("text", "kind"),
+    [
+        ("Closed Monday and Tuesday", "closed"),
+        ("Closed Mon. & Tues.", "closed"),
+        ("Closed Monday and also Tuesday", "closed"),
+        ("Closed Monday and then again Tuesday", "closed"),
+        ("Closed Monday along with Tuesday", "closed"),
+        ("Closed Monday and now Tuesday", "closed"),
+        ("Closed Monday extended through Tuesday", "closed"),
+        ("Closed Monday and will also be Tuesday", "closed"),
+        ("Closed Monday and all day Tuesday", "closed"),
+        ("Closed Monday for snow and Tuesday for extreme cold", "closed"),
+        ("Closed Monday, due to snow and Tuesday", "closed"),
+        ("Closed Monday for all students and Tuesday for all students", "closed"),
+        ("Closed Monday all schools and Tuesday all schools", "closed"),
+        ("Monday closed and Tuesday", "closed"),
+        ("Monday plus Tuesday closed", "closed"),
+        ("Delayed 2 hours Monday and 1 hour Tuesday", "delayed"),
+        ("Delay Monday 2 1/2 hours and Tuesday 2 hours", "delayed"),
+    ],
+)
+def test_a_list_of_two_days_keeps_them_both(text: str, kind: str) -> None:
+    assert said(text) == {4: kind, 5: kind}
+
+
+def test_two_names_of_a_day_that_disagree_still_leave_the_day_in_doubt() -> None:
+    assert said("1/13: In-person 1/14: Late Start") == {}
+    parsed = parse_status("Closed tomorrow finals Thursday", posted_at=SUNDAY, tz=TZ)
+    assert parsed.notes == ("date_mismatch",)
+    assert parsed.dates == ()
