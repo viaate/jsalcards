@@ -298,7 +298,7 @@ export function chickens(set: Stand): Play {
     const spot = before(-34, 96);
     return i >= RING && apart(one.at, spot) < apart(inside[best]?.at ?? hub, spot) ? i : best;
   }, RING);
-  /** Half of them to each door, those on its side; in each, two lanes, the near ones first. */
+  /** Half of them to each door, those on its side; in each, three lanes, the near ones first. */
   const halves = inside
     .map((one, i) => ({ i, side: alongWall(one) }))
     .filter(({ i }) => i !== lateHen)
@@ -346,8 +346,11 @@ export function chickens(set: Stand): Play {
       })
       .sort((a, b) => a.far - b.far)
       .forEach(({ i, at }, n, all) => {
-        const right = to * DOOR.apart + (n % 2 === 0 ? -6 : 6);
-        const sill = mix(herd + 0.38, shut - 0.02, (n + (to > 0 ? 0.5 : 0)) / all.length);
+        // Three lanes and no even step: in two even rows each comes to where the one before her was
+        // two pictures ago, and the eye sees a row that shakes and not hens that run.
+        const right = to * DOOR.apart + ((n % 3) - 1) * 8 + between(i, 65, -1.6, 1.6);
+        const turn = (n + (to > 0 ? 0.5 : 0) + between(i, 66, -0.7, 0.7)) / all.length;
+        const sill = mix(herd + 0.38, shut - 0.02, clamp(turn));
         runs[i] = runOf(at, right, sill, herd - 0.12 + chance(i, 64) * 0.16);
       });
   }
