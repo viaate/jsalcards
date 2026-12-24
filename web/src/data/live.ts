@@ -1129,7 +1129,22 @@ export function startLive(options: LiveOptions): Live {
     if (file !== closings) void update(false);
   });
   // Read again while the page is seen, and as soon as it is seen again.
-  const stopPolling = pollWhileVisible(() => void update(false), pollMs, { host, pace: reader });
+  const stopPolling = pollWhileVisible(
+    () => {
+      // A turn that passed while the device slept (its timer was held back): the file held is lit
+      // by the clock at once, and the read goes out beside it.
+      if (
+        closings !== null &&
+        shownKey !== '' &&
+        planFor(closings, toldZones(files, closings.directory), now()).key !== shownKey
+      ) {
+        void update(false, true);
+      }
+      void update(false);
+    },
+    pollMs,
+    { host, pace: reader },
+  );
   void update(false);
 
   return {
