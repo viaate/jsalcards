@@ -26,7 +26,7 @@ const HOME = { x: 160, y: 346 };
 const LENS = 320 / Math.tan((36.87 * Math.PI) / 360);
 const EARTH = 40_075_016.7;
 /** The whole country, where the apps leave it clear. */
-const COUNTRY = { lon: -95.9, lat: 38.4, zoom: 2.06, x: 180, y: 392 };
+const COUNTRY = { lon: -95.9, lat: 38.4, zoom: 2.06, x: 180, y: 398 };
 /** Where the street tiles end, and with them the credit. */
 const STREETS = 6.9;
 
@@ -683,14 +683,41 @@ export const look: Look<WhyJob> = async (job, { g, words }) => {
     color: '#c4c4c4',
   });
   credit.textContent = CREDIT;
+  // What the blue lights at the end are, in small type.
+  const what = line(words, {
+    left: `${String(SAFE.left)}px`,
+    top: '268px',
+    fontSize: '12.5px',
+    fontWeight: '500',
+    letterSpacing: '0',
+    display: 'flex',
+    alignItems: 'center',
+    color: '#dfe5ea',
+  });
+  const mark = document.createElement('span');
+  Object.assign(mark.style, {
+    width: '7px',
+    height: '7px',
+    borderRadius: '50%',
+    background: BLUE,
+    marginRight: '6px',
+  });
+  what.append(mark, job.closed);
+  /** The schools that closed on one real day, and when each comes on: one by one, in their order. */
+  const closings = Array.from({ length: job.closings.length / 2 }, (_, i) => {
+    const [x, y] = mercator({ lon: job.closings[i * 2] ?? 0, lat: job.closings[i * 2 + 1] ?? 0 });
+    return { x, y };
+  });
+  const firstAt = brandAt - 0.12;
+  const lastAt = Math.max(firstAt + 0.8, seconds - 0.35);
+  const closesAt = (i: number): number =>
+    mix(firstAt, lastAt, i / Math.max(1, closings.length - 1));
 
   const dust = new OffscreenCanvas(W, H);
   const d = dust.getContext('2d');
   if (d === null) throw new Error('no 2d canvas');
   const pixels = d.createImageData(W, H);
   const sum = new Float32Array(W * H);
-  /** The part of that light that is a snow day's blue. */
-  const blue = new Float32Array(W * H);
 
   return async (t) => {
     const at = camera(t);
@@ -909,24 +936,13 @@ export const look: Look<WhyJob> = async (job, { g, words }) => {
     const dots = smooth((9.2 - at.zoom) / 2.4);
     if (dots > 0) {
       sum.fill(0);
-      blue.fill(0);
-      // At the last words it snows: school after school turns blue, from the west to the east.
-      const snowed = clamp((t - brandAt + 0.1) / 1.15);
       const front = wake * 0.17;
       for (let i = 0; i < count; i++) {
         const [x, y] = see((every[i * 2] ?? 0) - at.on[0], (every[i * 2 + 1] ?? 0) - at.on[1], 0);
         const [ix, iy] = [Math.floor(x - 0.5), Math.floor(y - 0.5)];
         if (ix < 1 || iy < 1 || ix > W - 3 || iy > H - 3) continue;
         const past = front - (far[i] ?? 0);
-        const light = past < 0 ? 0.3 : 0.42 + 1.5 * Math.exp(-past / 0.006) * (1 - wake);
-        const cold =
-          snowed <= 0
-            ? 0
-            : smooth(
-                (snowed * 1.5 - (x / W) * 0.75 - (y / H) * 0.3 - ((i * 0.618034) % 1) * 0.35) /
-                  0.12,
-              );
-        const gleam = light * (1 + 1.6 * cold + 2.2 * cold * (1 - cold) * 4);
+        const gleam = past < 0 ? 0.3 : 0.42 + 1.5 * Math.exp(-past / 0.006) * (1 - wake);
         const [fx, fy] = [x - 0.5 - ix, y - 0.5 - iy];
         const p = iy * W + ix;
         // A dot a little over two pixels wide, set between the pixels so it glides.
@@ -936,7 +952,6 @@ export const look: Look<WhyJob> = async (job, { g, words }) => {
             const h = col === 0 ? 1 - fx : col === 1 ? 1 : fx;
             const q = p + row * W + col;
             sum[q] = (sum[q] ?? 0) + gleam * v * h;
-            if (cold > 0) blue[q] = (blue[q] ?? 0) + gleam * cold * v * h;
           }
         }
       }
@@ -946,15 +961,40 @@ export const look: Look<WhyJob> = async (job, { g, words }) => {
         const q = p * 4;
         if (s === 0) data[q + 3] = 0;
         else {
-          const c = (blue[p] ?? 0) / s;
-          data[q] = mix(205, 112, c);
-          data[q + 1] = mix(228, 206, c);
-          data[q + 2] = mix(240, 255, c);
-          data[q + 3] = (135 * (1 - Math.exp(-s * 1.1)) + 95 * (1 - Math.exp(-s * 0.13))) * dots;
+          data[q] = 214;
+          data[q + 1] = 218;
+          data[q + 2] = 222;
+          data[q + 3] = (118 * (1 - Math.exp(-s * 1.1)) + 84 * (1 - Math.exp(-s * 0.13))) * dots;
         }
       }
       d.putImageData(pixels, 0, 0);
       g.drawImage(dust, 0, 0);
+    }
+
+    // Blue is a closed school: those that did close on that day come on by themselves, in order,
+    // each large for a moment. They stand so close that light added to light would be all white.
+    if (t >= firstAt) {
+      for (const wide of [true, false]) {
+        closings.forEach(({ x, y }, i) => {
+          const age = t - closesAt(i);
+          if (age < 0) return;
+          const [px, py] = see(x - at.on[0], y - at.on[1], 0);
+          const fresh = Math.exp(-age * 7);
+          const r = wide ? 9 + 15 * fresh : 2.3 + 3.6 * fresh;
+          const color = wide
+            ? '127 212 255'
+            : `${String(Math.round(127 + 110 * fresh))} ${String(Math.round(212 + 34 * fresh))} 255`;
+          const light = g.createRadialGradient(px, py, 0, px, py, r);
+          light.addColorStop(0, `rgb(${color} / ${wide ? (0.1 + 0.4 * fresh).toFixed(3) : '1'})`);
+          light.addColorStop(
+            wide ? 0.4 : 0.6,
+            `rgb(${color} / ${wide ? (0.03 + 0.14 * fresh).toFixed(3) : '1'})`,
+          );
+          light.addColorStop(1, `rgb(${color} / 0)`);
+          g.fillStyle = light;
+          g.fillRect(px - r, py - r, r * 2, r * 2);
+        });
+      }
     }
 
     // The snow itself, over the country.
@@ -1081,7 +1121,8 @@ export const look: Look<WhyJob> = async (job, { g, words }) => {
         core,
       );
     }
-    const point = play?.point(t) ?? 1;
+    // At the end blue is that one day's closings, so the story's school is a light like all others.
+    const point = (play?.point(t) ?? 1) * (1 - smooth((t - siteAt - 0.1) / 0.8));
     if (point > 0.02) {
       drawLights(
         g,
@@ -1111,6 +1152,7 @@ export const look: Look<WhyJob> = async (job, { g, words }) => {
       element.style.opacity = here.toFixed(3);
       element.style.transform = `translateY(${(rise * (1 - here)).toFixed(2)}px)`;
     }
+    what.style.opacity = smooth((t - firstAt) / 0.3).toFixed(3);
     site.style.color = `color-mix(in srgb, ${BLUE} ${String(Math.round(large * (1 - named) * 100))}%, #fff)`;
     credit.style.opacity = (0.85 * smooth((at.zoom - STREETS + 0.3) / 0.3)).toFixed(3);
   };

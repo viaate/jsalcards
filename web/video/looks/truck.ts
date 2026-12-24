@@ -88,7 +88,7 @@ export function drawTruck(g: G, room: Room, truck: Truck): void {
   const [ax, ay] = spot([0, 0, 0]);
   const [bx, by] = room.cast(truck.x + size, truck.y, 0);
   const whole = Math.hypot(bx - ax, by - ay);
-  const fat = Math.min(8, Math.max(2, whole * 0.0078));
+  const fat = Math.min(4.6, Math.max(2, whole * 0.0078));
   /** Whether its left side is the one we see, and its front. */
   const [ex, ey] = [room.eye[0] - truck.x, room.eye[1] - truck.y];
   const [c, n] = [Math.cos(turn), Math.sin(turn)];

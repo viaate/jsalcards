@@ -8,7 +8,7 @@
  */
 import type { Room } from './hen.ts';
 import { clamp, smooth } from './look.ts';
-import { band, joined, pen } from './strokes.ts';
+import { joined, pen } from './strokes.ts';
 import type { V2 } from './strokes.ts';
 
 type V3 = readonly [number, number, number];
@@ -93,8 +93,8 @@ function bones(room: Room, who: Person): Bones {
   })();
   const ball = (p: V3, radius: number): V2[] => {
     const [cx, cy] = at(p);
-    return Array.from({ length: 14 }, (_, k): V2 => {
-      const a = (k / 14) * Math.PI * 2;
+    return Array.from({ length: 28 }, (_, k): V2 => {
+      const a = (k / 28) * Math.PI * 2;
       return [cx + Math.cos(a) * radius * whole, cy + Math.sin(a) * radius * whole];
     });
   };
@@ -149,7 +149,7 @@ function bones(room: Room, who: Person): Bones {
     ink.addColorStop(1, rgb(INK.low, alpha * 0.9));
     return ink;
   };
-  const DARK = `rgb(7 9 12 / ${seen.toFixed(3)})`;
+  const DARK = `rgb(7 9 12 / ${(seen * clamp(light * 1.7)).toFixed(3)})`;
   const part = (g: G, shapes: readonly V2[][], tint = 0.07): void => {
     joined(g, shapes, {
       line: lit(g),
@@ -260,12 +260,12 @@ function bones(room: Room, who: Person): Bones {
           return [px, py];
         });
       const peak = [-1.05, -0.6, 0, 0.6, 1.05].flatMap((a): V2[] =>
-        [0.07, a === 0 ? 0.158 : Math.abs(a) < 1 ? 0.145 : 0.09].map((far): V2 => {
-          const [px, py] = at(head([Math.cos(a) * far, Math.sin(a) * far * 0.92, 0.937]));
+        [0.07, a === 0 ? 0.142 : Math.abs(a) < 1 ? 0.13 : 0.09].map((far): V2 => {
+          const [px, py] = at(head([Math.cos(a) * far, Math.sin(a) * far * 0.92, 0.95]));
           return [px, py];
         }),
       );
-      const crown = [...rim(0.94, 0.086), ...rim(0.985, 0.07), ...rim(1.003, 0.04)];
+      const crown = [...rim(0.952, 0.084), ...rim(0.992, 0.074), ...rim(1.018, 0.046)];
       const shapes = toUs[0] * c + toUs[1] * n > 0 ? [crown, peak] : [peak, crown];
       for (const one of shapes) part(g, [one], 0.2);
     },
@@ -292,5 +292,3 @@ export function handsOf(room: Room, who: Person): { left: V3; right: V3 } {
   ];
   return { left: put(hands.left), right: put(hands.right) };
 }
-
-export { band };

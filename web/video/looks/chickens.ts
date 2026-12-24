@@ -20,6 +20,8 @@ const ALL = 85;
 /** Into how many lights an egg goes. */
 const SPARKS = 6;
 const RING = 12;
+/** Meters up the first street from where the truck starts. */
+const ROLL = 130;
 /** A person in the school, in the hens' own large measure. */
 const TALL = 32;
 /**
@@ -116,10 +118,10 @@ export function chickens(set: Stand): Play {
   const shut = canceled - 0.22;
   const late = canceled + 0.3;
   const roofed = canceled + 0.42;
-  const blue = canceled + 0.62;
+  const blue = canceled + 0.5;
   /** The truck leaves the school's door, and is at the farm. */
-  const drives = farm + 0.02;
-  const there = farm + 1.24;
+  const drives = farm - 0.02;
+  const there = farm + 1.38;
 
   // ---- Where the camera is.
   const inBearing = axis + 32;
@@ -141,20 +143,17 @@ export function chickens(set: Stand): Play {
     readonly turn: number;
   }
   const farmBearing = 342 + 360 * Math.round((doorBearing + 60 - 342) / 360);
-  /** The middle of the truck's way. */
-  const halfway = onWorld(-75.0615, 40.0716);
   const first: Seat = { on: hub, x: 172, y: 400, zoom: 15.98, pitch: 58, bearing: axis - 44 };
   const keys: Key[] = [
     { at: -0.4, long: 2.4, on: hub, x: 172, y: 404, zoom: 16.08, pitch: 58, bearing: axis - 34, in: 0.03, turn: 4 },
     { at: back + 0.2, long: 0.6, on: middle, x: 180, y: 372, zoom: 16.7, pitch: 56, bearing: inBearing - 26, in: 0.1, turn: 3 },
     { at: engineer - 0.5, long: 1.7, on: middle, x: 206, y: 388, zoom: 17.56, pitch: 60, bearing: inBearing, in: 0.03, turn: 4 },
     { at: more - 0.15, long: 1.5, on: hub, x: 166, y: 398, zoom: 16.56, pitch: 55, bearing: crowdBearing, in: 0.04, turn: 5 },
-    { at: herd - 0.35, long: 1.05, on: door, x: 226, y: 318, zoom: 17.1, pitch: 58, bearing: doorBearing, in: 0.03, turn: 1.5 },
+    { at: herd - 0.35, long: 1.05, on: door, x: 226, y: 334, zoom: 17.1, pitch: 58, bearing: doorBearing, in: 0.03, turn: 1.5 },
     { at: canceled + 0.12, long: 0.95, on: hub, x: 176, y: 372, zoom: 16.2, pitch: 55, bearing: doorBearing + 34, in: -0.03, turn: 5 },
-    { at: farm + 0.06, long: 0.7, on: halfway, x: 176, y: 432, zoom: 13.0, pitch: 48, bearing: farmBearing - 4, in: 0, turn: 0 },
-    { at: farm + 0.62, long: 0.95, on: FARM, x: 170, y: 392, zoom: 17.45, pitch: 66, bearing: farmBearing, in: 0.03, turn: 3 },
+    { at: farm + 0.35, long: 0.35, on: FARM, x: 176, y: 392, zoom: 17.45, pitch: 66, bearing: farmBearing, in: 0.03, turn: 3 },
   ]; // prettier-ignore
-  const seat = (t: number): Seat =>
+  const stand = (t: number): Seat =>
     keys.reduce<Seat>((was, key) => {
       const share = glide((t - key.at) / key.long);
       if (share <= 0) return was;
@@ -412,9 +411,13 @@ export function chickens(set: Stand): Play {
     ): [number, number, number] =>
       [0, 1, 2].map((j) => mix(a[j as 0], b[j as 0], k)) as [number, number, number];
     const press = out * (1 - back_);
-    const left = at(at(hang, [0.315, 0.09, 0.735], press), [0.17, 0.27, 0.66], starts);
+    const left = at(
+      at(at(hang, [0.315, 0.09, 0.735], press), [0.17, 0.27, 0.66], starts),
+      [-0.02 + rub, 0.1, 1.0],
+      puzzled,
+    );
     const torch: [number, number, number] = [0.21, -0.13, 0.55 + 0.012 * Math.sin(t * 9)];
-    const right = at(at(torch, [0.13, -0.27, 0.64], starts), [0.05 + rub, -0.12, 1.0], puzzled);
+    const right = at(at(torch, [0.13, -0.27, 0.64], starts), [0.12, -0.19, 0.48], puzzled);
     return {
       x,
       y,
@@ -432,9 +435,9 @@ export function chickens(set: Stand): Play {
   };
   /** The workers: where each comes in and where each ends, before the doors. */
   const WORKERS = [
-    { from: [-150, 118], to: [-56, 30], phase: 0 },
-    { from: [-92, 176], to: [-4, 44], phase: 2.1 },
-    { from: [22, 190], to: [52, 34], phase: 4 },
+    { from: [-122, 84], to: [-66, 24], phase: 0 },
+    { from: [-52, 150], to: [20, 74], phase: 2.1 },
+    { from: [58, 170], to: [62, 30], phase: 4 },
   ] as const;
   const workerAt = (i: number, t: number, { ground, scale }: Frame): Person | null => {
     const one = WORKERS[i];
@@ -488,34 +491,22 @@ export function chickens(set: Stand): Play {
     [40, 62, 200, { sit: 1 }],
   ];
   const layers = LAYERS.map(([right, down]) => onFarm(right, down));
-  const grazing = scatter(
-    ALL - layers.length,
-    onFarm(0, -40),
-    330,
-    27,
-    (at) => {
-      // Not in the barn, nor right before the lens.
-      const [e, s] = [(at[0] - FARM[0]) / meter, (at[1] - FARM[1]) / meter];
-      const [c, n] = [Math.cos((farmBearing + 4) * deg), Math.sin((farmBearing + 4) * deg)];
-      const [right, down] = [e * c + s * n, -e * n + s * c];
-      return (
-        down < 104 &&
-        down > -112 &&
-        !(Math.abs(right - 30) < 46 && down < -36) &&
-        !(Math.abs(right + 38) < 38 && Math.abs(down + 24) < 25)
-      );
-    },
-    layers,
-    81,
-  );
   const farmhouse = onFarm(30, -52);
   /** The truck's way, smooth at its corners, into the yard. */
-  const YARD = onFarm(-37, -24);
+  const YARD = onFarm(-30, -20);
+  const [gate, bend] = [onWorld(...(STREETS[0] ?? [0, 0])), onWorld(...(STREETS[1] ?? [0, 0]))];
+  /** Up the first street, before the school. */
+  const before_ = (meters: number): Point => {
+    const k = meters / apart(gate, bend);
+    return [mix(gate[0], bend[0], -k), mix(gate[1], bend[1], -k)];
+  };
   const road = ((): { points: Point[]; far: number[]; long: number } => {
     let points: Point[] = [
+      before_(ROLL),
       ...STREETS.map(([lon, lat]) => onWorld(lon, lat)),
-      onFarm(-190, 60),
-      onFarm(-100, -12),
+      onFarm(118, 150),
+      onFarm(84, 30),
+      onFarm(34, -14),
       YARD,
     ];
     for (let pass = 0; pass < 4; pass++) {
@@ -544,11 +535,68 @@ export function chickens(set: Stand): Play {
     const [p, q] = [road.points[k] ?? FARM, road.points[k + 1] ?? FARM];
     return [mix(p[0], q[0], f), mix(p[1], q[1], f)];
   };
+  /** The same way for the camera: without its corners, so it does not swing with them. */
+  const calmRoad = (meters: number): Point => {
+    const all = Array.from({ length: 25 }, (_, k): readonly [Point, number] => {
+      const off = (k - 12) / 12;
+      return [onRoad(meters + off * 700), Math.exp(-3 * off * off)];
+    });
+    const whole = all.reduce((sum, [, much]) => sum + much, 0);
+    const mean = (j: 0 | 1): number => all.reduce((sum, [at, much]) => sum + at[j] * much, 0);
+    return [mean(0) / whole, mean(1) / whole];
+  };
+  const lane = Array.from({ length: 24 }, (_, k) => onRoad(road.long - k * 12));
+  const grazing = scatter(
+    ALL - layers.length,
+    onFarm(0, -40),
+    330,
+    27,
+    (at) => {
+      // Not in the barn, nor right before the lens.
+      const [e, s] = [(at[0] - FARM[0]) / meter, (at[1] - FARM[1]) / meter];
+      const [c, n] = [Math.cos((farmBearing + 4) * deg), Math.sin((farmBearing + 4) * deg)];
+      const [right, down] = [e * c + s * n, -e * n + s * c];
+      return (
+        down < 104 &&
+        down > -112 &&
+        !(Math.abs(right - 30) < 46 && down < -36) &&
+        // Nor in the truck's way.
+        lane.every((spot) => apart(at, spot) > 23)
+      );
+    },
+    layers,
+    81,
+  );
   /** How far the truck has come. */
   const driven = (t: number): number => {
-    const u = clamp((t - drives) / (there - drives));
-    // Off quickly, and slow into the yard.
-    return road.long * (1 - (1 - u * u * (3 - 2 * u)) ** 1.35);
+    const u = glide((t - drives) / (there - drives));
+    // It rolls up to the school, then off over the city, and slow into the yard.
+    return mix(Math.max(0, t - blue - 0.05) * 52, road.long, u);
+  };
+  /** The camera: from key to key, but over the city it goes with the truck. */
+  const seat = (t: number): Seat => {
+    const still = stand(t);
+    const go = glide((t - drives + 0.12) / 0.42) * (1 - glide((t - there + 0.2) / 0.4));
+    if (go <= 0) return still;
+    const out = glide((t - drives + 0.1) / 0.66) * (1 - glide((t - there + 0.74) / 0.92));
+    const turned = glide((t - drives) / (there - drives));
+    // Before the truck and after it the camera stands at the school, then at the farm.
+    const home = t < (drives + there) / 2;
+    const near = stand(home ? Math.min(t, farm + 0.35) : Math.max(t, farm + 0.71));
+    const [was, will] = [stand(Math.min(t, farm + 0.35)), stand(Math.max(t, farm + 0.71))];
+    const at = calmRoad(driven(t));
+    const corner = onRoad(driven(t));
+    // Near the ground it is on the truck itself.
+    const tight = 1 - out;
+    const on: Point = [mix(at[0], corner[0], tight), mix(at[1], corner[1], tight)];
+    return {
+      on: [mix(near.on[0], on[0], go), mix(near.on[1], on[1], go)],
+      x: mix(near.x, 180, go),
+      y: mix(near.y, 384, go),
+      zoom: mix(near.zoom, 13.25, out),
+      pitch: mix(near.pitch, 50, out),
+      bearing: mix(was.bearing, will.bearing, turned),
+    };
   };
   /** When each of the six in it gets off. */
   const hopsAt = SEATS.map((_, i) => there - 0.06 + 0.07 * ((i * 5 + 3) % 6));
@@ -556,14 +604,14 @@ export function chickens(set: Stand): Play {
   const truckAt = (t: number, { ground, scale, bearing }: Frame): Truck => {
     const s = driven(t);
     const [x, y] = ground(onRoad(s));
-    // In the yard it is 54 m long, large as the hens are.
+    // In the yard it is 46 m long, large as the hens are.
     const size =
-      mix(Math.max(58, Math.min(700, 84 / scale)), 54, smooth((t - there + 0.5) / 0.5)) * scale;
+      mix(Math.max(58, Math.min(700, 84 / scale)), 46, smooth((t - there + 0.5) / 0.5)) * scale;
     const span = size / scale;
     const [a, b] = [onRoad(s - span * 0.7), onRoad(s + span * 0.7)];
     const parked = smooth((s - road.long + 160) / 150);
     const heading = Math.atan2(b[1] - a[1], b[0] - a[0]);
-    const home = (farmBearing + 24) * deg;
+    const home = (farmBearing + 164) * deg;
     const off = hopsAt.map((when) => t > when);
     return {
       x,
@@ -571,7 +619,7 @@ export function chickens(set: Stand): Play {
       size,
       turn: heading + wrap(home - heading) * parked - bearing,
       roll: (s / span) * 6,
-      light: smooth((t - blue - 0.25) / 0.35) * (1 - smooth((t - leave - 0.05) / 0.45)),
+      light: smooth((t - blue - 0.05) / 0.3) * (1 - smooth((t - leave - 0.22) / 0.42)),
       riders: SEATS.map((_, i) =>
         off[i] === true
           ? null
@@ -910,7 +958,7 @@ export function chickens(set: Stand): Play {
       const [, low] = at(x, 0);
       const inner = ink.createLinearGradient(0, top, 0, low);
       inner.addColorStop(0, `rgb(150 206 240 / ${(0.55 * seen).toFixed(3)})`);
-      inner.addColorStop(1, `rgb(${COLD} / ${(0.9 * seen).toFixed(3)})`);
+      inner.addColorStop(1, `rgb(${COLD} / ${(0.74 * seen).toFixed(3)})`);
       ink.fillStyle = inner;
       ink.fillRect(0, 0, W, H);
       ink.restore();
@@ -943,7 +991,7 @@ export function chickens(set: Stand): Play {
       );
     }
     // Their sign.
-    const [mx, my] = at(0, TOP + 9);
+    const [mx, my] = at(8, TOP + 9);
     const [sw, sh] = [43 * frame.scale * 3, 10.6 * frame.scale * 3];
     ink.save();
     ink.translate(mx - sw / 2, my - sh / 2);
@@ -1025,7 +1073,8 @@ export function chickens(set: Stand): Play {
     g.restore();
     const air = g.createLinearGradient(ax, ay, cx, cy);
     air.addColorStop(0, `rgb(255 240 206 / ${(0.5 * much).toFixed(3)})`);
-    air.addColorStop(1, `rgb(255 226 176 / ${(0.05 * much).toFixed(3)})`);
+    air.addColorStop(0.45, `rgb(255 232 190 / ${(0.15 * much).toFixed(3)})`);
+    air.addColorStop(0.94, 'rgb(255 226 176 / 0)');
     g.fillStyle = air;
     // The two lines from his hand that touch the patch.
     const angles = rim.map(([x, y]) => Math.atan2(y - ay, x - ax));
@@ -1242,7 +1291,8 @@ export function chickens(set: Stand): Play {
     if (fade <= 0) return;
     const long = Math.min(s, 3600);
     const spots = Array.from({ length: 121 }, (_, k): readonly [number, number, number] => {
-      const [x, y] = ground(onRoad(s - long * (1 - k / 120)));
+      // Close together behind the truck, where the bends are large in the picture.
+      const [x, y] = ground(onRoad(s - long * (1 - k / 120) ** 2.2));
       return room.cast(x, y, 0);
     });
     ink.lineCap = 'round';
@@ -1290,7 +1340,16 @@ export function chickens(set: Stand): Play {
   };
 
   /** One egg: its line, and the light in it. */
-  const egg = (g: G, x: number, y: number, r: number, much: number, line_: number): void => {
+  const egg = (
+    g: G,
+    x: number,
+    y: number,
+    r: number,
+    much: number,
+    line_: number,
+    /** 0 an egg's own warm light, 1 the gray-white of a school. */
+    school = 0,
+  ): void => {
     if (much <= 0 || r <= 0) return;
     g.save();
     g.translate(x, y);
@@ -1323,9 +1382,20 @@ export function chickens(set: Stand): Play {
     const inner = g.createRadialGradient(-0.2 * r, -0.4 * r, 0, 0, 0, 1.35 * r);
     // A small one is all light; a near one has a shaded side.
     const big = clamp((r - 6) / 12);
-    inner.addColorStop(0, `rgb(255 240 218 / ${(mix(1, 0.86, big) * much).toFixed(3)})`);
-    inner.addColorStop(0.5, `rgb(244 204 160 / ${(mix(1, 0.6, big) * much).toFixed(3)})`);
-    inner.addColorStop(1, `rgb(190 112 62 / ${(mix(0.8, 0.42, big) * much).toFixed(3)})`);
+    const tone = (warm: readonly number[], cool: readonly number[]): string =>
+      warm.map((v, k) => Math.round(mix(v, cool[k] ?? v, school))).join(' ');
+    inner.addColorStop(
+      0,
+      `rgb(${tone([255, 240, 218], [240, 243, 246])} / ${(mix(1, 0.86, big) * much).toFixed(3)})`,
+    );
+    inner.addColorStop(
+      0.5,
+      `rgb(${tone([244, 204, 160], [214, 218, 222])} / ${(mix(1, 0.6, big) * much).toFixed(3)})`,
+    );
+    inner.addColorStop(
+      1,
+      `rgb(${tone([190, 112, 62], [150, 154, 158])} / ${(mix(0.8, 0.42, big) * much).toFixed(3)})`,
+    );
     if (r > 6) g.fill();
     g.fillStyle = inner;
     g.fill();
@@ -1396,7 +1466,7 @@ export function chickens(set: Stand): Play {
       const on = lampOn(t);
       const near = smooth((t - engineer + 0.3) / 0.9);
       const leaving = 1 - smooth((t - herd + 0.2) / 0.7);
-      const gone = 1 - smooth((t - roofed) / 0.36);
+      const gone = 1 - smooth((t - roofed) / 0.24);
       const HIGH = 37;
       const room_ = 1 - smooth((t - more) / 0.9);
       if (on > 0) {
@@ -1427,7 +1497,7 @@ export function chickens(set: Stand): Play {
       if (doorOn > 0) spill(frame, doorOn);
       const his = engineerAt(t, frame);
       const dim = 1 - lampOn(t);
-      const showsHim = smooth((t - comes) / 0.3) * (1 - smooth((t - herd + 0.25) / 0.5));
+      const showsHim = smooth((t - comes) / 0.3);
       beam(frame, his, dim * showsHim);
       clear();
 
@@ -1597,9 +1667,9 @@ export function chickens(set: Stand): Play {
       return;
     }
 
-    if (t > blue + 0.2 && t < leave + 2.6) {
+    if (t > blue + 0.05 && t < leave + 2.6) {
       const here = smooth((t - there + 0.55) / 0.4);
-      const gone = 1 - smooth((t - leave - 0.05) / 0.55);
+      const gone = 1 - smooth((t - leave - 0.22) / 0.42);
       morning(frame, smooth((t - farm - 0.15) / 1.3) * gone);
       const truck = truckAt(t, frame);
       if (t < there + 0.3)
@@ -1635,7 +1705,8 @@ export function chickens(set: Stand): Play {
               for (let k = SPARKS - 1; k >= 0; k -= 1) {
                 if (k > 0 && go <= 0) continue;
                 const [sx, sy] = goal(i * SPARKS + k);
-                const far = glide(clamp(go * (1 + 0.12 * chance(i * SPARKS + k, 97))));
+                const u = clamp(go * (1 + 0.12 * chance(i * SPARKS + k, 97)));
+                const far = mix(glide(u), 1 - (1 - u) ** 2.4, 0.7);
                 egg(
                   ink,
                   mix(px, sx, far),
@@ -1643,6 +1714,7 @@ export function chickens(set: Stand): Play {
                   mix(k === 0 ? r : Math.min(r, 7), 3.5, smooth((go - 0.2) / 0.7)),
                   (1 - smooth((go - 0.88) / 0.12)) * (k === 0 ? 1 : smooth(go * 5)),
                   k === 0 ? 1 - smooth(go * 2) : 0,
+                  smooth((go - 0.3 - 0.2 * chance(i * SPARKS + k, 98)) / 0.35),
                 );
               }
             },
@@ -1742,7 +1814,7 @@ export function chickens(set: Stand): Play {
     lit: (t) => clamp((t - blue) / 0.75),
     point: (t) =>
       t < back ? 0 : 1 - smooth((t - engineer + 0.2) / 0.5) + smooth((t - blue + 0.04) / 0.3),
-    tag: (t) => smooth((t - blue - 0.12) / 0.2) * (1 - smooth((t - farm - 0.28) / 0.2)),
+    tag: (t) => smooth((t - blue - 0.04) / 0.18) * (1 - smooth((t - farm + 0.02) / 0.14)),
     draw,
   };
 }
