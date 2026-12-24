@@ -4,7 +4,7 @@
 {"path": "web/src/data/files.ts", "sha256": "a526cb192baacb1491c8a2c6dd1410e0f445e2e6d9ccc1106247f2baf23d7b68"},
 {"path": "web/src/data/paths.ts", "sha256": "8dc84209b7c9ee1c8a9125650f10681b313919b044c92803d2d77a7426e99d55"},
 {"path": "web/src/pwa/config.ts", "sha256": "83baad1035b75d6a251e83a01654f2104e722f6b811ec95cf4fa79a28ccd0bef"},
-{"path": "web/src/types/generated/index.ts", "sha256": "8552588953ea2a46f172786d4fb2853575ed726f391e263d1aea14eb53d80768"}
+{"path": "web/src/types/generated/index.ts", "sha256": "45724437184be0de5dfd0067946592db84052f3538588d6fd1183e2fecc7309f"}
 ], "cases": [
 ["index","as it is",{"directory":{"districts":2,"generated_on":"2026-09-24","schools":6},"files":["0.0123456789.json"],"first_ids":["000000000001"],"schema_version":1,"shards":1},true],
 ["index","two shards, one unhashed",{"directory":{"districts":2,"generated_on":"2026-09-24","schools":6},"files":["0.0123456789.json","1.json"],"first_ids":["000000000001","0000000A"],"schema_version":1,"shards":2},true],

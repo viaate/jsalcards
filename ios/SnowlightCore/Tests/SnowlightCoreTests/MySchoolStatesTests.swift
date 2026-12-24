@@ -5,13 +5,14 @@ import XCTest
 /// My School's other states (route steps 9 and 12 to 14: sheet D's D1c, D2, D3, D4, D7 and D8)
 /// against the site's own school panel, for every case of school-states.json: the tour fixtures
 /// that draw them, each at its own moment and over a sweep of two days, and changed copies of the
-/// one with nothing posted, for the line that says when the next chance shows. For each case:
+/// one with nothing posted, for the line that says when the next chance shows, round a weekend and
+/// round each break. For each case:
 ///   (1) the school's zone, its map day and its light are the site's;
 ///   (2) every site line is drawn once, whole (its headline, its fact, its note and its
 ///       details), by what leads, by a card or by a line under the name, and nothing else is;
 ///   (3) the chance is the site's, and the season card, in the form D7 draws, its season line; the
-///       line of the next chance is drawn exactly where the site gives it, and only where nothing
-///       is posted.
+///       line of the next chance is drawn exactly where the site gives it, in its words, and only
+///       where nothing is posted (every day's words: NextChanceTests).
 /// And each fixture's words, as the picture tour's words files hold them.
 final class MySchoolStatesTests: XCTestCase {
     private struct Family {
@@ -180,7 +181,7 @@ final class MySchoolStatesTests: XCTestCase {
             }
         }
         differences.report("school-states, the My School model")
-        XCTAssertGreaterThanOrEqual(waits, 8, "the line of the next chance is drawn in many cases")
+        XCTAssertGreaterThanOrEqual(waits, 18, "the line of the next chance is drawn in many cases")
         XCTAssertGreaterThan(facts, 0, "a late start's fact is drawn somewhere")
         XCTAssertGreaterThan(others, 0, "the other day leads somewhere (D4d)")
         XCTAssertGreaterThan(cards, 0, "another day has a card somewhere (D4a, D4b)")
@@ -205,7 +206,7 @@ final class MySchoolStatesTests: XCTestCase {
         XCTAssertEqual(try words("tour-delayed"), tabs + [school, "Delayed", district, school, "Delayed", "2-hour delay · Starts at 10:00\u{00A0}AM", "Tuesday, January 12", "Posted 5:31\u{00A0}AM", "Delayed start today"] + season)
         XCTAssertEqual(try words("tour-remote"), tabs + [school, "Remote", district, school, "Remote", "Tuesday, January 12", "Posted 6:05\u{00A0}AM", "Remote learning today"] + season)
         XCTAssertEqual(try words("tour-early"), tabs + [school, "Early dismissal", district, school, "Early dismissal", "Dismissal at 12:30\u{00A0}PM · 2 hours early", "Tuesday, January 12", "Posted 9:48\u{00A0}AM", "Early dismissal today"] + season)
-        XCTAssertEqual(try words("tour-nothing"), tabs + [school, district, school, "No closing or delay on file", "Saturday, January 16", "The next chance of no school shows here the day before the day it is for."] + season)
+        XCTAssertEqual(try words("tour-nothing"), tabs + [school, district, school, "No closing or delay on file", "Saturday, January 16", "Monday\u{2019}s chance of no school shows up here on Sunday."] + season)
     }
 
     /// Step 12's fixtures (sheet D's D1c and D4), word for word.

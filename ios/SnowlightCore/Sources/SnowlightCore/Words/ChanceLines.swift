@@ -10,6 +10,9 @@
 // gives no section at all (no outlook, no day that is not decided or under way, a number or
 // a day its formatters refuse), there is no headline.
 //
+// And the line in its place while the next chance is still to come (`waitLine`), held to the site
+// by the golden family next-chance.json (NextChanceTests).
+//
 // Not public: no code outside SnowlightCore can name this table.
 
 /// The chance section's headline (chance.ts `ChanceView`'s `day`, `number`, `meaning` and
@@ -58,5 +61,20 @@ enum ChanceLines {
             delay = try? SiteFormat.delayInstead(forecast.delay)
         }
         return ChanceHeadline(day: forecast.day, number: number, meaning: meaning, delay: delay, spoken: spoken, noSchool: forecast.noSchool)
+    }
+
+    /// The line in the chance's place while the outlook waits (`waitsForNextDay`): when the next
+    /// chance shows, and for which day, by the calendar the chances are made by (chance.ts
+    /// `waitLine` for one outlook; the site asks it for several only in its area panel, which the
+    /// app has not). Where the file and that calendar differ on tomorrow (a day off in the file
+    /// alone), no day is named. The day is the school's own, so the line turns at its midnight.
+    static func waitLine(_ outlook: Outlook?, now: Int64) -> ShownText {
+        guard let found = outlook, let today = localDay(now, found.timeZone), let next = nextChance(today) else {
+            return SiteWords.chanceWaitLine
+        }
+        if found.tomorrow == DayOutlook.noThreat, next.shows == today {
+            return SiteWords.chanceWaitLine
+        }
+        return (try? SiteFormat.waiting(today: today, schoolToday: isSchoolDay(today), next: next)) ?? SiteWords.chanceWaitLine
     }
 }

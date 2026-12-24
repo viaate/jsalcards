@@ -1,9 +1,9 @@
 {"family": "school-chance", "min_cases": 200, "made_from": [
-{"path": "web/src/app/chance.ts", "sha256": "b7803d0c1b98a20300baa8ad0aeec6161c3c2b39031e3f4eb5a0c3c767f90d43"},
-{"path": "web/src/app/school.ts", "sha256": "a3e9c12e0c4d7224d56fec7f1db53ed523d937eb1bf10237401697297d65907e"},
-{"path": "web/src/app/steps.ts", "sha256": "a3f0c08b182169aa38800696d638d6c7742f878738f909f269a6b2ac3b935f20"},
+{"path": "web/src/app/chance.ts", "sha256": "540701f0851ed97c481b8f44887b4d013f0705061a23d913dabfca3725da48a1"},
+{"path": "web/src/app/school.ts", "sha256": "6a09d4e79fd56153c419d65f9d7191f718447f6ae774265890ebc7bb2aa6b93d"},
+{"path": "web/src/app/steps.ts", "sha256": "e542cbe953bb659337449a7c7ec896cb811f827d6227d81cfa6f2e6bde1863d7"},
 {"path": "web/src/app/tries.ts", "sha256": "2027a13272c9483b0a723ba2e3cc47e8deaa6c596d29998e46cb3866d79d3164"},
-{"path": "web/src/copy-chance.ts", "sha256": "3a046d9953fac4c155981cc2d2cf84a5ef15abf120cc1b4b2306dc4b878816dc"},
+{"path": "web/src/copy-chance.ts", "sha256": "fa554e11a981ce116d747f24ecccf71fb9eadae240fea1b002028cd2a387e0e7"},
 {"path": "web/src/copy-details.ts", "sha256": "f6818e16f2a21eb1bb4354d7694fe33a0be05baf1030578f779e2963de4f013e"},
 {"path": "web/src/copy-format.ts", "sha256": "9f0cb42c9055438040f9f01bf90516f7677ea7a00f728731b6560245aa42118e"},
 {"path": "web/src/copy-season.ts", "sha256": "145d8558d5220be7e659409310f93fa5ecad334051141b8dd6027c88d72c9119"},
@@ -13,12 +13,13 @@
 {"path": "web/src/data/details.ts", "sha256": "f602cb2a4087c29b48b4a0b2e6982e5c7688d870691b46378a76d0a688a1eac4"},
 {"path": "web/src/data/directory.ts", "sha256": "4b910c4ad18fe912d20bc97e20d43a9096c61cc5a70fd13db26bc4e2e21fc8d6"},
 {"path": "web/src/data/files.ts", "sha256": "a526cb192baacb1491c8a2c6dd1410e0f445e2e6d9ccc1106247f2baf23d7b68"},
-{"path": "web/src/data/forecast-detail.ts", "sha256": "4472eaabb489191833c137b0ef238784a9bf6cffe195afdc145894660e7bdd3d"},
+{"path": "web/src/data/forecast-detail.ts", "sha256": "e7dbe260e32ad7a4e2b0c4d26305801c97a4b5a0d5d567293f9ad6f5bd98303a"},
 {"path": "web/src/data/live-roots.ts", "sha256": "431102361bfd3956aba95b31ca6f04bb9a441177f02a28cb49b5c5005f714330"},
 {"path": "web/src/data/live.ts", "sha256": "09966143be7fceddfe39e8aacfe8d872cf97ce9dd14cf4fb57204c448c2cf2d6"},
 {"path": "web/src/data/map-day.ts", "sha256": "c295f369bf6c1fe0a4e68f26dfb20721915223599871e423c87dfc4c65314c4e"},
 {"path": "web/src/data/night.ts", "sha256": "f0862bb40fe1bcce12ac7caa8584e951c3bb9f3ce7637bfcf5e57556161ea9a8"},
 {"path": "web/src/data/paths.ts", "sha256": "8dc84209b7c9ee1c8a9125650f10681b313919b044c92803d2d77a7426e99d55"},
+{"path": "web/src/data/school-calendar.ts", "sha256": "c2ec8b28c73b2b4e91e8f34914cc432f9c386e58c38dd5707be3627fa6bb09a3"},
 {"path": "web/src/data/school-day.ts", "sha256": "e3fb9bc4c393d76d8e12545ae3ab52ab9847a3e8cb54d3e47a367d741ba3852b"},
 {"path": "web/src/data/season.ts", "sha256": "057554f013e171a5578fd6123521d692c636d5a9e454546b233baa4c31daa401"},
 {"path": "web/src/data/standing.ts", "sha256": "47aaa3882d52193e6f407ddc5c0185e0692e9a28257ceaa6c2aaffddeddd7d3d"},
@@ -30,7 +31,7 @@
 {"path": "web/src/text/district-names.ts", "sha256": "00eaddef3132a3ef792ba09ba728ccd2f573e5a146be1a9cab11f90d3ac37f68"},
 {"path": "web/src/text/names.ts", "sha256": "fb02712bc8215118eb60d261156ba9aea996ca3f03e182329fe7a3fc356a14d0"},
 {"path": "web/src/text/school-names.ts", "sha256": "c56e7e5bdadc524bb4bf5a9b3c41a6b014376925f11643b0de8a8f49c72e469b"},
-{"path": "web/src/types/generated/index.ts", "sha256": "8552588953ea2a46f172786d4fb2853575ed726f391e263d1aea14eb53d80768"}
+{"path": "web/src/types/generated/index.ts", "sha256": "45724437184be0de5dfd0067946592db84052f3538588d6fd1183e2fecc7309f"}
 ], "cases": [
 ["fixture","tour-closed","tour/tour-closed.json"],
 ["fixture","tour-details","tour/tour-details.json"],

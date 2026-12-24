@@ -208,7 +208,7 @@ Each rule is held by a script, a test or the compiler, named beside it.
    the device's zone by mistake gives right answers. Each `swift test` step sets `TZ` and
    `SNOWLIGHT_EXPECT_ZONE` to the same odd zone (`workflow.zone`); no test may be skipped
    or kept from a platform (`tests.skip`); the count of tests in the source is the number
-   in `tools/test-count.txt` (`tests.count`, 578 today: 577 of XCTest's and one of Swift
+   in `tools/test-count.txt` (`tests.count`, 585 today: 584 of XCTest's and one of Swift
    Testing's, which `swift test` runs after them and which is written `@Test func test...()`,
    with no trait, so that it is counted and never left out; the UI tests have a count of their
    own, `tools/ui-test-count.txt`, 35 today, since they run on the `ui` job only). A test asks
@@ -1400,12 +1400,23 @@ the name, the season card, the update line) is that page's.
   the plain marker of a school nothing lights (`Shadows.unlitMarker`, draft 3's `.mk.none`), under
   its name with no chip (`CalloutForm.unlit`).
 - **When the next chance shows**: from 7:30 AM on a Friday, and through a break, the predictions
-  file holds no school day ahead, and the site says so in the chance's place ("The next chance of
-  no school shows here the day before the day it is for.", `chanceCopy.waitLine`, where
-  `waitsForNextDay` holds and nothing is posted for any day; `Days/ChanceDay.swift`). The app
-  shows the same line exactly where the site does, under D3's day in the draft's grey line
-  (`.details`). Sheet D was drawn before the site had it, so it is the one thing on these pages
-  no drawing carries; it is in the drawing's own parts.
+  file holds no school day ahead, and the site says in the chance's place when the next one shows
+  (`waitLine`, where `waitsForNextDay` holds and nothing is posted for any day;
+  `Words/ChanceLines.swift`, `Days/ChanceDay.swift`). The app says the same exactly where the site
+  does, under D3's day in the draft's grey line (`.details`): "Monday’s chance of no school shows
+  up here on Sunday."; in a long break the reason first, "Most schools are on winter break. Snow
+  day chances are back Sunday, Jan 3." or "Most schools are out for the summer. Chances of no
+  school are back Sunday, Aug 15."; on the last school day before one, when no school is off yet,
+  "Snow day chances are back Sunday, Jan 3, after winter break."; and from the midnight before it
+  shows, "later today". The day comes from the calendar the chances are made by, ported from the
+  site's (`Days/SchoolCalendar.swift`). Where the file has tomorrow off and that calendar does not,
+  no day is named: "The next chance shows up here the day before school." (`chanceCopy.waitLine`).
+  The line is told by the school's own day, so it turns at the school's midnight, which is one of
+  the panel's turns (`MySchoolModel.nextChange`; `NextChanceTests`). It wraps to as many lines as
+  it takes, and the panel is not measured by it: the panel stands at its drawn rest and its content
+  scrolls where it is taller than the room, so a longer line is never cut (`MySchool/NothingBlock.swift`,
+  `Panel/PanelStage.swift`). Sheet D was drawn before the site had it, so it is the one thing on
+  these pages no drawing carries; it is in the drawing's own parts.
 - **D4, the other posted days** (route step 12; `MySchool/DayCards.swift`,
   `MySchool/OtherDayBlock.swift`): every line the site has for a day that does not lead is drawn,
   whole and in its order. Under what leads, a card a day (`d4a`, `d4b`; `MySchoolModel.DayCard`):
@@ -1447,7 +1458,8 @@ Made-up fixtures draw them (`Fixtures/tour/tour-delayed.json`, `tour-remote`, `t
 `tour-early-posted`, from step 13 `tour-note` and from step 14 `tour-season`: `tour-closed` with
 the school's rows, name or season changed, or a Saturday with none), and the golden family
 `school-states` holds every word of them to the site's own panel, over two days of moments and
-over ten more files for the line of the next chance (`MySchoolStatesTests`). The macos-26 job's
+over eighteen more files for the line of the next chance (`MySchoolStatesTests`), whose words
+for every day of the year `next-chance` holds (`NextChanceTests`). The macos-26 job's
 tour takes each on the iPhone 17 Pro, light and dark (`<look>-myschool-delayed`, `-remote`,
 `-early`, `-nothing`, `-beside`, `-days`, `-evening`, `-early-posted`, `-note`, `-season`), with
 the status bar at the drafts' times. No Duo picture takes them, since that job has no time left
@@ -2509,7 +2521,7 @@ shape.
 
 | Family | Site functions | Cases |
 |---|---|---|
-| `copy` | the `copy` object, `detailsCopy`, `chanceCopy.noSchool` | 1 |
+| `copy` | the `copy` object, `detailsCopy`, `chanceCopy.noSchool` and `waitLine` | 1 |
 | `clock` | `format.clock` | 1,443 |
 | `time` | `format.time` | 2,810 |
 | `instant` | `parseInstant` | 50 |
@@ -2536,7 +2548,8 @@ shape.
 | `map-lights` (R36) | `parsePoints`; `lightAndSee`, `countStatuses` and `shownDays` over the shared closings and predictions files and changed copies, at the hours a clock turns; `mapDays`' line and the named zones of `planFor`, whose lines are restated (printed with their sha256, and stopped on if the site's change) | 158 |
 | `newer` (route, 1c) | `newerClosings`, `newerPredictions` (pairs of stamped files), the pace (`LIVE_POLL_MS`, `LIVE_READ_TIMEOUT_MS`, `LIVE_SIDE_POLL_MS`, `PREDICTIONS_READ_TIMEOUT_MS`, `SEASON_READ_MS`), and `turnTimer`'s wait (the site's own timer, `setTimeout` a stand-in that notes the wait) | 85 |
 | `school-chance` (route, 1b; 6) | `schoolView`, `schoolLines`' `decided`, `nearbyTurn`, `nextTurn`, `latestZone`, with watchSchool's own lines restated (the outlook, the school's zone, its status, its view, its next turn; each printed with its sha256 and stopped on if the site's lines change), over the four tour fixtures, by the examples predictions file and by none, and `tour-chance` by D1's file (step 6) | 226 |
-| `school-states` (route, 9; 12 to 14) | `schoolView` as watchSchool shows it, as `school-chance` restates it: its status lines whole, its chance, its `waitLine`, its season line, the map's day and the school's light, over the tour fixtures of My School's other states at their own moments and over a sweep of two days, and over changed copies of `tour-nothing` for when the next chance shows (`waitsForNextDay`) | 108 |
+| `school-states` (route, 9; 12 to 14) | `schoolView` as watchSchool shows it, as `school-chance` restates it: its status lines whole, its chance, its `waitLine`, its season line, the map's day and the school's light, over the tour fixtures of My School's other states at their own moments and over a sweep of two days, and over changed copies of `tour-nothing` for when the next chance shows (`waitsForNextDay`), round a weekend and round each break | 119 |
+| `next-chance` | `isSchoolDay` for every day of 28 years; `nextChance` for each day of two school years and, in the six after them, of the weeks round each break; `waitLine` for an outlook that waits, over every day of a school year, on each side of the school's midnight on seven clocks from Guam's to American Samoa's, and at both ends of the long breaks in seven years | 1,896 |
 | `school-share` (lead R39) | the text of the site's own share card (`app/share-card.ts` `cardModel`, `copy-share.ts` `alt`) for the panel as `school-chance` restates it, `factsOf`'s address and phone, `format.phone`, and the link (`state/url.ts` `shareHref` at `pages/render.ts` `SITE`), over the tour's My School fixtures and nine changed ones, five viewers and a day of moments | 341 |
 | `chance-view` (route, 1a) | `chanceView`'s `day`, `number`, `meaning` and `delay` over `schoolOutlook`, on the examples predictions file, the same file stamped two hours later, the golden file (another directory) and seven one-change mutations; 370 cases give a chance | 620 |
 | `chance-details` (R36) | `whyView`, `movedView` and `chanceView`'s night chart over `schoolOutlook`, with no names and no standing file, on the examples file with one day's parts replaced: every base, reason and forecast step the contract has, nine nights and four broken ones, the run before at eight distances, days a day ahead, and six days whose alert is over | 403 |
@@ -2571,16 +2584,17 @@ note and fails nothing; the zone list is compared whole. Exit codes: 0 all match
 answer differs (it prints the family, the first differing case and the changed site files);
 2 the site's code could not be loaded; 3 Node too old or wrong usage; 4 a site file outside
 what the words watch covers. Then update the Swift port until its tests pass, and commit
-both together. The golden folder is 4,186,936 bytes in 36 files since version 4 came (the
+both together. The golden folder is 4,324,827 bytes in 37 files (the
 route's LR-15, as LEAD-RULINGS R26 accepted it, allowed 3,750,000 before
 R36's families came; no file over 700 KB), and making it takes about 4 seconds.
 The route's new families each have a cap of their own (LR-15), which the generator holds for
-each family it writes: `chance-view` 60,000, `chance-details` 250,000, `school-chance` 40,000,
-`school-states` 60,000, `newer` 15,000, `details-shards` 25,000, `map-lights` 60,000, `map-tap` 70,000, `school-share` 60,000, `search`
+each family it writes: `chance-view` 60,000, `chance-details` 255,000 (250,000 until the site's `app/chance.ts`
+came to load the school calendar, one more file named in it), `school-chance` 40,000,
+`school-states` 60,000, `next-chance` 135,000, `newer` 15,000, `details-shards` 25,000, `map-lights` 60,000, `map-tap` 70,000, `school-share` 60,000, `search`
 200,000, `written-names` 270,000 and `live-roots` 110,000; and `school-view` stays at its 600,000.
 
 The generator also writes `Fixtures/rules-version.json`, beside `golden/` and never in it:
-the app's rules version (22 today, raised by the two page titles Settings links with) and
+the app's rules version (23 today, raised by the line that says when the next chance shows) and
 the sha256 over every family's cases. `--check` fails when the sha256 differs; writing keeps the
 number while the sha256 holds and raises it by one when not, and `State/RulesVersion.swift` must
 say the same number (`RulesVersionTests`).
@@ -2792,16 +2806,17 @@ Slices B and C, the days and the words, are in `Days/`, `Words/` and `State/`:
 | `Days/SchoolDay.swift` | `schoolToday`, `schoolStatus` with no covered file (`data/school-day.ts`): no "open" | `SchoolStatusTests` |
 | `Days/Light.swift` | `litStatus` (`data/closings.ts`) | `LightTests` |
 | `Days/ChanceDay.swift` | `schoolOutlook` and its gates (`data/school-day.ts`), the bus time (`data/forecast-detail.ts`), `underWay`, `headlineDay` (`app/chance.ts`) | `ChanceDayTests` |
+| `Days/SchoolCalendar.swift` | the calendar the chances are made by: `isSchoolDay`, `nextChance` (`data/school-calendar.ts`) | `NextChanceTests` |
 | `Days/MySchoolDay.swift` | the app's one new rule (PLAN section 4, rules A and B2): the big status and the other posted days | `MySchoolDayTests` |
 | `Words/SiteWords.swift` | the fixed words M0 needs (`copy.ts`, `copy-details.ts`, `copy-chance.ts`) | `SiteWordsTests`, `DetailsWordsTests` |
-| `Words/SiteFormat.swift` | `format.number`, `clock`, `time`, `day`, `dayWithYear`, `liveAt`, `updatedAt`, `offline`, `posted`, `statusOn`, `delay`, `dismissal`, `chance`, `grades` (`copy-format.ts`); `weekday`, `chanceOn`, `chanceNumber`, `delayInstead` (`copy-chance.ts`); `dotted` | `ClockAndTimeTests`, `DaysTests`, `StampsTests`, `StatusOnTests`, `ShiftTests`, `ChanceWordsTests`, `GradesTests` |
+| `Words/SiteFormat.swift` | `format.number`, `clock`, `time`, `day`, `dayWithYear`, `liveAt`, `updatedAt`, `offline`, `posted`, `statusOn`, `delay`, `dismissal`, `chance`, `grades` (`copy-format.ts`); `weekday`, `chanceOn`, `waiting`, `chanceNumber`, `delayInstead` (`copy-chance.ts`); `dotted` | `ClockAndTimeTests`, `DaysTests`, `StampsTests`, `StatusOnTests`, `ShiftTests`, `ChanceWordsTests`, `NextChanceTests`, `GradesTests` |
 | `Words/DetailsWords.swift` | `detailsFormat.said` (`copy-details.ts`) | `DetailsWordsTests` |
 | `Words/SeasonWords.swift` | `seasonFormat.line` (`copy-season.ts`) | `SeasonTests` |
 | `Words/ShareLines.swift` (lead R39) | the share card's text (`copy-share.ts` `alt`, `asOf`, `cardDay`; `app/share-card.ts` `cardModel`; `app/share-offer.ts`) and the panel's address and phone (`app/school.ts` `factsOf`) | `SchoolShareTests` |
 | `Files/SchoolLink.swift` (lead R39) | the site's link to a school (`state/url.ts` `shareHref`) and the call to its phone | `SchoolShareTests` |
 | `State/LiveSchedule.swift` (route, 1c) | `newerClosings`, `newerPredictions` (`data/live.ts:227-249`), the pace (`:179`, `:212`, `:257`, `:606`), `turnTimer`'s wait (`data/live.ts:1150-1202`), and the app's own schedule over them: each file read at its pace from its last read, counted on the phone's two clocks as the site counts a poll's (`Clocks`, `elapsed`, `pollWhileVisible`, `data/live.ts:268-288`, `:338-415`: due once the pace has passed on the clock that only moves forward or on the wall clock, so a wall clock set back holds no read off), the closings file read at once when the phone comes back online, as the site's `online` renews its one reader of that file and reads through it (`:386-392`; `closingsReader`'s `renew`, `:574-581`), while the predictions file keeps its own five-minute gate (`app/school.ts:1256-1272`, `data/live.ts:715-719`) and the season file is not read again for it, the screen shown again at each read and at the model's next change (on the wall clock), and a 429 stretching that file's pace, doubled each time, to six times at most. The 429 rule is the app's (the site has none), and so is reading the season file again every `SEASON_READ_MS` (`data/season.ts:36`, the time one read serves every panel) while the screen is in front, with the closings file's timeout: the site reads it only as a panel opens (`app/school.ts:1301-1303`) | `LiveScheduleTests` |
 | `Days/PanelTurns.swift` (route, 1b) | the school panel's own clocks: the zone it tells a school's day by (`watchSchool`, `app/school.ts:1124-1134`, with `toldZones`, `data/live.ts:739-754`), `latestZone` and `nextTurn` (`app/chance.ts:424-559`), `nearbyTurn` and `earlier` (`app/school.ts:603-622`), and the panel's next turn (`app/school.ts:1181-1182`) | `MySchoolChanceTests`, `MySchoolClockTests` |
-| `Words/ChanceLines.swift` (route, 1a) | the chance section's headline: `chanceView`'s `day`, `number`, `meaning` and `delay` (`app/chance.ts:1492-1621`) over `headlineDay`; with `SchoolLines.decided` (`app/school.ts:769-772`), which days a posted row decides; from step 6 also the page's reading of the number and its sign, `format.chance` (`ui/ChanceSection.svelte:133`), and the chance itself for the drawings | `ChanceHeroTests` |
+| `Words/ChanceLines.swift` (route, 1a) | the chance section's headline: `chanceView`'s `day`, `number`, `meaning` and `delay` (`app/chance.ts:1492-1621`) over `headlineDay`; with `SchoolLines.decided` (`app/school.ts:769-772`), which days a posted row decides; from step 6 also the page's reading of the number and its sign, `format.chance` (`ui/ChanceSection.svelte:133`), and the chance itself for the drawings; and `waitLine` for one outlook, the line in its place while the next chance is still to come (the site asks it for several only in its area panel, which the app has not) | `ChanceHeroTests`, `NextChanceTests` |
 | `State/Freshness.swift` | `updateState`, `LIVE_FRESH_MS`, `LIVE_LEAD_MS` (`state/freshness.ts`), the viewer's zone and the time held as parameters | `FreshnessTests` |
 | `State/LiveHold.swift` (route, 8) | the school panel's `settled` (`app/school.ts:1318-1321`: the first read of the closings and predictions files ended, an answer, a failure or the timeout), a failed read keeping what was read (`:1258-1260`), and the page's hold of the file the update line tells of (`heldSince`, `heldFor`, `state/freshness.ts:102-128`); with the screen's next wake for the first reads' timeouts | `MySchoolReadsTests` |
 | `State/HomeSchool.swift` (route, 8) | the app's own: a school of the app, an id the site's `parseSchoolId` takes, or none, and with none no read (LR-17) | `MySchoolReadsTests` |

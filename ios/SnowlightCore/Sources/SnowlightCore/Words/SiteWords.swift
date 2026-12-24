@@ -136,8 +136,10 @@ enum SiteWords {
     /// `chanceCopy.noSchool` (copy-chance.ts)
     static let chanceNoSchool = ShownText("Chance of no school")
     /// `chanceCopy.waitLine` (copy-chance.ts): in the chance's place while the file holds no
-    /// school day ahead yet (`waitsForNextDay`, Days/ChanceDay.swift).
-    static let chanceWaitLine = ShownText("The next chance of no school shows here the day before the day it is for.")
+    /// school day ahead yet (`waitsForNextDay`, Days/ChanceDay.swift) and its days are not the
+    /// ones the calendar gives, so no day can be named (`ChanceLines.waitLine`).
+    /// `SiteFormat.waiting` says it with the day.
+    static let chanceWaitLine = ShownText("The next chance shows up here the day before school.")
 
     /// `detailsCopy.said.*` (copy-details.ts), one sentence per detail code, in code order
     /// (the generated `Detail` codes 0 to 21).

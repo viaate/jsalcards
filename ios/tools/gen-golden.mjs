@@ -2552,7 +2552,9 @@ const FAMILIES = [
     //   number].
     family: 'chance-details',
     minCases: 350,
-    maxBytes: 250_000,
+    // 250,000 until the site's chance.ts came to load its school calendar: one more file named in
+    // `made_from`, with no case added, took it 60 bytes past that.
+    maxBytes: 255_000,
     modules: ['app/chance.ts', 'data/school-day.ts', 'data/map-day.ts', 'data/night.ts', 'copy-chance.ts'],
     cases: (site) => {
       const { chanceView, headlineDay, movedView, whyView, NOTHING_SAID } = site['app/chance.ts'];
@@ -2967,8 +2969,9 @@ const FAMILIES = [
     // draw them, each at its own moment and over a sweep of the two days, and over changed
     // copies of the one with nothing posted, for the line that says when the next chance shows
     // (chance.ts waitsForNextDay): a Friday before and after 7:30 AM, a weekend, the hours after
-    // its midnight, a file of one day, a stale one, one for another directory, none at all, and
-    // a closing posted for the Monday after. The kinds of case:
+    // its midnight, a file of one day, a stale one, one for another directory, none at all, a
+    // closing posted for the Monday after, and the days round each break (next-chance.json has
+    // every day). The kinds of case:
     // ["variant", key, path, changes]: a tour fixture by its path under Fixtures/, and the
     //   changes made to a copy of it, each [path, value];
     // ["answer", index, [zone, lines, chance, waitLine, season, mapDay, light]]: every distinct
@@ -3007,6 +3010,19 @@ const FAMILIES = [
       variant('other-directory', [[['predictions', 'directory', 'generated_on'], '2026-10-01']]);
       variant('no-chances', [[['predictions'], null]]);
       variant('monday-posted', [[['closings', 'days'], [{ day: '2027-01-18', gaps: [1], statuses: [0], announced: [30], reasons: [0], shifts: [], clocks: [], manual: [], details: [] }]]]);
+      // The days a break is round, as the file holds them, for the words of the line and its turn at the
+      // school's midnight: the last school day before winter break, a day of it and its end, on New York's clock
+      // and on Honolulu's; the day before Thanksgiving; a summer day; and a day off the file alone knows.
+      const TODAY = (key, days, first, made, more = []) => variant(key, [[DAYS, days], [FIRST, first], [STAMP, made], ...more]);
+      const HONOLULU = [[['predictions', 'districts', 0, 'time_zone'], 'Pacific/Honolulu']];
+      TODAY('last-day', ['2026-12-23', '2026-12-24'], fridays, '2026-12-23T13:35:00Z');
+      TODAY('last-night', ['2026-12-23', '2026-12-24'], fridays, '2026-12-24T03:45:00Z');
+      TODAY('winter', ['2026-12-29', '2026-12-30'], none, '2026-12-29T15:00:00Z');
+      TODAY('winter-ends', ['2027-01-02', '2027-01-03'], none, '2027-01-03T03:45:00Z');
+      TODAY('winter-ends-west', ['2027-01-02', '2027-01-03'], none, '2027-01-03T08:45:00Z', HONOLULU);
+      TODAY('thanksgiving', ['2026-11-25', '2026-11-26'], fridays, '2026-11-25T13:35:00Z');
+      TODAY('summer', ['2027-07-04', '2027-07-05'], none, '2027-07-04T15:00:00Z');
+      TODAY('off-in-the-file', ['2027-01-12', '2027-01-13'], fridays, '2027-01-12T13:35:00Z');
       variant('monday-posted-elsewhere', [[['closings', 'days'], [{ day: '2027-01-18', gaps: [0], statuses: [0], announced: [30], reasons: [0], shifts: [], clocks: [], manual: [], details: [] }]]]);
 
       const answers = answerTable();
@@ -3058,14 +3074,118 @@ const FAMILIES = [
       for (const now of ['2027-01-17T03:45:00Z', '2027-01-17T04:59:59.999Z', '2027-01-17T05:00:00Z'].map(at)) one('saturday-night', now);
       for (const now of ['2027-01-17T06:00:00Z', '2027-01-17T07:25:00Z', '2027-01-17T07:25:00.001Z'].map(at)) one('sunday-early', now);
       for (const key of ['stale', 'other-directory', 'no-chances', 'monday-posted', 'monday-posted-elsewhere']) one(key, at(nothing.now));
+      for (const [key, times] of [
+        ['last-day', ['2026-12-23T14:00:00Z']],
+        ['last-night', ['2026-12-24T04:59:59.999Z', '2026-12-24T05:00:00Z']],
+        ['winter', ['2026-12-29T15:12:00Z']],
+        ['winter-ends', ['2027-01-03T04:59:59.999Z', '2027-01-03T05:00:00Z']],
+        ['winter-ends-west', ['2027-01-03T09:59:59.999Z', '2027-01-03T10:00:00Z']],
+        ['thanksgiving', ['2026-11-25T14:00:00Z']],
+        ['summer', ['2027-07-04T15:12:00Z']],
+        ['off-in-the-file', ['2027-01-12T14:00:00Z']],
+      ]) {
+        for (const now of times.map(at)) one(key, now);
+      }
 
-      if (seen.waits < 8 || seen.lines < 15) throw new Stop(EXIT_DIFFERS, `school-states: ${seen.waits} cases give the wait line and ${seen.lines} lines, too few`);
+      if (seen.waits < 18 || seen.lines < 15) throw new Stop(EXIT_DIFFERS, `school-states: ${seen.waits} cases give the wait line and ${seen.lines} lines, too few`);
       say(`school-states: ${caseLines.length} cases, ${seen.waits} with the wait line, ${answers.size} distinct answers`);
       return [
         ...[...variants].map(([key, { base, changes }]) => ['variant', key, `tour/${base}.json`, changes]),
         ...answers.lines(),
         ...caseLines,
       ];
+    },
+  },
+  {
+    // When the next chance shows (data/school-calendar.ts `isSchoolDay` and `nextChance`,
+    // app/chance.ts `waitLine`, copy-chance.ts `waiting`): the calendar the chances are made by and
+    // the line in the chance's place while the file holds no school day ahead. The kinds of case:
+    // ["days", year, text]: isSchoolDay for every day of the year, a "1" for true and a "0" for
+    //   false: 28 years on end, so each kind of year there is;
+    // ["next", from, to, day, shows, after]: nextChance(today), the same answer for every today
+    //   from `from` to `to`: each day of two whole school years, and of the six after them the weeks
+    //   round each break, so summer's two ends, Thanksgiving and winter's two ends on every weekday
+    //   they can fall on;
+    // ["answer", index, line]: every distinct line once;
+    // ["line", zone, now, fileDay, tomorrow, answer]: waitLine for an outlook on that clock whose
+    //   today is no school day, `tomorrow` "no_threat", "forecast" or null (not in the file, whose
+    //   second day today is then), or for no outlook where the zone is null: noon of every day of
+    //   a school year in New York, for both kinds of tomorrow; the last and the first millisecond of
+    //   the days the line turns on, on clocks from Guam's to American Samoa's; winter's and
+    //   summer's end in seven years; and what no day can be named for.
+    family: 'next-chance',
+    minCases: 1800,
+    maxBytes: 135_000,
+    modules: ['data/school-calendar.ts', 'app/chance.ts', 'copy-chance.ts'],
+    cases: (site) => {
+      const { isSchoolDay, nextChance } = site['data/school-calendar.ts'];
+      const { waitLine } = site['app/chance.ts'];
+      const { chanceCopy } = site['copy-chance.ts'];
+      const days = [];
+      for (let year = 2024; year < 2024 + 28; year += 1) {
+        let text = '';
+        for (let day = `${year}-01-01`; day <= `${year}-12-31`; day = addDays(day, 1)) text += isSchoolDay(day) ? '1' : '0';
+        days.push(['days', year, text]);
+      }
+
+      const ROUND_BREAKS = [['06-08', '08-24'], ['11-16', '12-04'], ['12-14', '12-31'], ['01-01', '01-12']];
+      const wanted = (day) => day < '2028-07-01' || ROUND_BREAKS.some(([from, to]) => day.slice(5) >= from && day.slice(5) <= to);
+      const next = [];
+      for (let today = '2026-07-01'; today <= '2034-06-30'; today = addDays(today, 1)) {
+        if (!wanted(today)) continue;
+        const { day, shows, after } = nextChance(today);
+        const last = next.at(-1);
+        if (last !== undefined && last[2] === addDays(today, -1) && last[3] === day && last[4] === shows && last[5] === after) last[2] = today;
+        else next.push(['next', today, today, day, shows, after]);
+      }
+
+      const answers = answerTable();
+      const lines = [];
+      const NEW_YORK = 'America/New_York';
+      const DAY = { no_threat: { state: 'no_threat' }, forecast: { state: 'forecast', noSchool: 0.12, delay: 0, reasons: [] } };
+      const one = (timeZone, now, fileDay, tomorrow) => {
+        const outlook = timeZone === null ? null : { today: DAY.no_threat, tomorrow: tomorrow === null ? null : DAY[tomorrow], timeZone, fileDay };
+        lines.push(['line', timeZone, now, fileDay, tomorrow, answers.index(waitLine(outlook, new Date(now)))]);
+      };
+      for (let day = '2026-08-10'; day <= '2027-06-20'; day = addDays(day, 1)) {
+        one(NEW_YORK, atLocal(day, 12 * 60, NEW_YORK), 0, 'no_threat');
+        one(NEW_YORK, atLocal(day, 12 * 60, NEW_YORK), 1, null);
+      }
+      // The school's own midnight, each side of it: into and out of a weekend, Thanksgiving and each
+      // break, and into the two days the clocks change. After it the file as it was has its second
+      // day for today, and the one the next pass makes its first.
+      const TURNS = [
+        '2026-08-15', '2026-08-16', '2026-11-01', '2026-11-26', '2026-11-28', '2026-11-29', '2026-11-30', '2026-12-23', '2026-12-24', '2027-01-01',
+        '2027-01-02', '2027-01-03', '2027-01-04', '2027-01-09', '2027-01-10', '2027-03-14', '2027-06-15', '2027-06-16', '2027-08-15', '2027-08-16',
+      ];
+      for (const zone of ['Pacific/Guam', NEW_YORK, 'America/Chicago', 'America/Phoenix', 'America/Los_Angeles', 'Pacific/Honolulu', 'Pacific/Pago_Pago']) {
+        for (const day of TURNS) {
+          const midnight = atLocal(day, 0, zone);
+          one(zone, midnight - 1, 0, 'no_threat');
+          one(zone, midnight, 1, null);
+          one(zone, midnight, 0, 'no_threat');
+        }
+      }
+      for (let year = 2027; year <= 2033; year += 1) {
+        for (const [from, to] of [[`${year}-08-13`, `${year}-08-17`], [`${year}-12-22`, `${year + 1}-01-05`]]) {
+          for (let day = from; day <= to; day = addDays(day, 1)) one(NEW_YORK, atLocal(day, 12 * 60, NEW_YORK), 0, 'no_threat');
+        }
+      }
+      // A file that gives tomorrow a chance after all, a file of one day, a clock not known and no outlook.
+      for (const day of ['2027-01-03', '2027-01-08', '2027-01-10', '2027-01-12']) {
+        const noon = atLocal(day, 12 * 60, NEW_YORK);
+        one(NEW_YORK, noon, 0, 'forecast');
+        one(NEW_YORK, noon, 0, null);
+        one('Not/A_Zone', noon, 0, 'no_threat');
+        one(null, noon, 0, null);
+      }
+
+      const said = new Set(answers.lines().map(([, , line]) => line));
+      const kinds = ['later today', 'shows up here on', 'on winter break. ', 'after winter break', 'out for the summer. ', 'after summer break'];
+      const missing = [chanceCopy.waitLine, ...kinds].filter((kind) => ![...said].some((line) => line.includes(kind)));
+      if (missing.length > 0) throw new Stop(EXIT_DIFFERS, `next-chance: no case has ${missing.map((kind) => `'${kind}'`).join(', ')}`);
+      say(`next-chance: ${days.length} years, ${next.length} runs of days, ${lines.length} lines, ${answers.size} distinct`);
+      return [...days, ...next, ...answers.lines(), ...lines];
     },
   },
   {

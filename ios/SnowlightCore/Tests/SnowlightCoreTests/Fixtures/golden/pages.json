@@ -1,5 +1,5 @@
 {"family": "pages", "min_cases": 2, "made_from": [
-{"path": "web/src/copy-how.ts", "sha256": "79b8a10945fe6a21e7c142133f54cf4f1d3c3580583eb5cbcdffae3fef585408"},
+{"path": "web/src/copy-how.ts", "sha256": "37d93c26a0add5186089181a2e0345f980b28351a4adf428f784381dd9e4f86f"},
 {"path": "web/src/copy-legal.ts", "sha256": "a2db99646894edc83d2e82e597b084791a6667361b3f37ef88a1929732a5f5ca"}
 ], "cases": [
 {"page":"how","title":"How Snowlight guesses"},

@@ -1,6 +1,6 @@
 // The site's formatters: the words that carry a live value, counts, times, days, delays and
 // chances (web/src/copy-format.ts `format`; web/src/copy-chance.ts `chanceFormat` for
-// `weekday`, `chanceOn`, `chanceNumber` and `delayInstead`). Each is written by hand: month
+// `weekday`, `chanceOn`, `waiting`, `chanceNumber` and `delayInstead`). Each is written by hand: month
 // and weekday names come from the small English tables below, with no formatter of the
 // system's, so the app's characters are the site's whatever the phone's language, region or
 // 24-hour setting.
@@ -188,6 +188,39 @@ enum SiteFormat {
     static func chanceOn(_ localDate: String) throws -> ShownText {
         let weekday = try weekdayOf(localDate)
         return ShownText(SiteWords.chanceNoSchool.drawnString + " " + weekday)
+    }
+
+    /// When the next chance shows, in the chance's place (copy-chance.ts `waiting`): "Monday’s
+    /// chance of no school shows up here on Sunday." In a long break the reason comes first, of
+    /// most schools and never of this one, whose calendar the site does not hold: "Most schools
+    /// are on winter break. Snow day chances are back Sunday, Jan 3." On the last school day
+    /// before one (`schoolToday`), no school is said to be off yet. Where it shows `today` still,
+    /// "later today". It throws for a day its formatters refuse.
+    static func waiting(today: String, schoolToday: Bool, next: NextChance) throws -> ShownText {
+        let later = next.shows == today
+        guard let after = next.after else {
+            let when = later ? "later today" : "on " + (try weekdayOf(next.shows))
+            let weekday = try weekdayOf(next.day)
+            return ShownText(weekday + "\u{2019}s chance of no school shows up here " + when + ".")
+        }
+        let shows = try partsOf(next.shows)
+        let month = try monthName(shows.month)
+        let weekday = try weekdayOf(next.shows)
+        let back = later ? "back later today" : "back \(weekday), \(month)\(noBreakSpace)\(shows.day)"
+        let chances: String
+        let off: String
+        let named: String
+        switch after {
+        case .winter:
+            chances = "Snow day chances are " + back
+            off = "Most schools are on winter break. "
+            named = "winter"
+        case .summer:
+            chances = "Chances of no school are " + back
+            off = "Most schools are out for the summer. "
+            named = "summer"
+        }
+        return ShownText(schoolToday ? chances + ", after " + named + " break." : off + chances + ".")
     }
 
     // Stamps ---------------------------------------------------------------------------

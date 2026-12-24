@@ -311,8 +311,10 @@ public struct MySchoolModel: Equatable, Sendable {
         public let line: ShownText
         /// The day the map is about, "Saturday, January 16" (the app's day line).
         public let day: ShownText
-        /// "The next chance of no school shows here the day before the day it is for." (the
-        /// site's `waitLine`), exactly where the site gives it; nil elsewhere.
+        /// "Monday’s chance of no school shows up here on Sunday." or, in a long break, "Most
+        /// schools are on winter break. Snow day chances are back Sunday, Jan 3." (the site's
+        /// `waitLine`), exactly where the site gives it; nil elsewhere. It names a day by the
+        /// school's own, so it may be another one after the school's midnight (`nextChange`).
         public let wait: ShownText?
     }
 
@@ -557,7 +559,7 @@ public func mySchoolModel(_ input: MySchoolInput) -> MySchoolModel {
             lead = MySchoolModel.Lead.nothing(MySchoolModel.Nothing(
                 line: AppWords.nothingPosted,
                 day: day,
-                wait: waits ? SiteWords.chanceWaitLine : nil
+                wait: waits ? ChanceLines.waitLine(outlook, now: input.now) : nil
             ))
         }
     } else if chance != nil {
