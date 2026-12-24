@@ -208,7 +208,7 @@ Each rule is held by a script, a test or the compiler, named beside it.
    the device's zone by mistake gives right answers. Each `swift test` step sets `TZ` and
    `SNOWLIGHT_EXPECT_ZONE` to the same odd zone (`workflow.zone`); no test may be skipped
    or kept from a platform (`tests.skip`); the count of tests in the source is the number
-   in `tools/test-count.txt` (`tests.count`, 628 today: 627 of XCTest's and one of Swift
+   in `tools/test-count.txt` (`tests.count`, 635 today: 634 of XCTest's and one of Swift
    Testing's, which `swift test` runs after them and which is written `@Test func test...()`,
    with no trait, so that it is counted and never left out; the UI tests have a count of their
    own, `tools/ui-test-count.txt`, 35 today, since they run on the `ui` job only). A test asks
@@ -427,8 +427,8 @@ for a generic iPhone (`generic/platform=iOS`, `CODE_SIGNING_ALLOWED=NO`, no team
 code only a real phone runs (`ThisPhone`'s `hw.machine`) is compiled; on the macos-26 job,
 the phone script's dry run under the Mac's own `/bin/bash` and the proof of the settings
 file's path (M6); every tour screen says
-it is ready; the words of 91 iPhone pictures equal
-`tools/tour-words/`, 67 on the app jobs (68 pictures with the probe, whose file is printed only) and 24
+it is ready; the words of 92 iPhone pictures equal
+`tools/tour-words/`, 68 on the app jobs (69 pictures with the probe, whose file is printed only) and 24
 on the `map` job, which takes every picture that came with version 4; the pixel
 lines; and, on the `ui` job, the UI tests. The tour also prints, and never judges, the
 measure of route step 3 (`measure-parse`, "The live files and the phone's clocks" below). The words file of a picture is **the words its
@@ -1642,7 +1642,8 @@ no friends, nothing sent. `SnowlightCore/State/CallIt.swift` holds its rules and
 `Screens/CallItModel.swift` the screen, `Words/CallItLines.swift` its lines; the kit draws it in
 `CallIt/`, and `CallItStore` (`Shell/WindowStyle.swift`, the one view file with the settings
 store) keeps it. `CallItTests` holds all of it on a fake clock, `CallItNextTests` the hours picks
-open and close and the line on when the next shows, and `CallItDaysTests` the days without one.
+open and close and the line on when the next shows, `CallItWaitTests` what is said from the tap to
+the answer, and `CallItDaysTests` the days without one.
 
 **A pick.** One a school a day, for the day of the site's own chance (`headlineDay`) where that
 is the school's tomorrow. Where the site gives no such chance (a Friday, a break, no file or an
@@ -1689,6 +1690,10 @@ A pick for a day can be made on the day before it alone, so:
 | tomorrow, or a day after it, is one many schools take off | the day before the first school day that is not |
 | no chance file that speaks for the school (none, one over 90 minutes old, one of another edition), a closings file of another edition, or a chance file and a calendar that differ on tomorrow | none is sure: "Your next pick shows up here the day before school." |
 
+From 9 PM to the school's midnight, on an evening a pick could be made, the line says first what has closed
+(`CallItNext.closed`): "Picks for Tuesday are closed. Your next pick shows up here on Tuesday." Before a day the game
+does not ask about (a Saturday, a day many schools take off, one posted) it does not.
+
 With no closings file at all the line says that the data cannot be reached, and until the first reads
 end there is none. The day is found on the school's clock, as picks are, but "today" is the
 reader's: one west of the school who is still on the day before reads the weekday until their own
@@ -1704,6 +1709,25 @@ My School's line names the day the site's next chance shows, and the site gives 
 schools take off too. So before one (Friday to Sunday before the third Monday of January, say) My School
 names the Sunday and Call it the Monday, whose pick is for Tuesday. On every other day, with nothing
 posted, the two name the same one.
+
+**From the tap to the answer** (`CallItLines.fine` and `waiting`, `CallItPick.wait`). The fine print under the tiles
+says what comes next, on the school's clock:
+
+| When | The fine print |
+|---|---|
+| picks open, none made | "Each pick is 100 flakes. Payouts follow the 64% forecast. Flakes have no cash value. Settled by the closings we find. Picks close at 9:00 PM." |
+| a pick made | the same, and at its end "You’ll know by Tuesday afternoon." |
+| a pick made, and another chance shown now | the same, with "You picked at 64%." after "Payouts follow the 81% forecast.": the picked tile keeps its payout |
+| from 9 PM, or once a row is posted for the day | "Picks for Tuesday are closed. You’ll know by Tuesday afternoon. Flakes have no cash value." |
+| from 3:30 PM on the day itself, still untold | "Picks for Tuesday are closed. Still waiting for Tuesday’s closings. Flakes have no cash value." |
+| before 9 PM, on a phone with no fresh file or whose first reads are on their way: tiles that can't be tapped | "Each pick is 100 flakes. Flakes have no cash value. Settled by the closings we find. You’ll know by Tuesday afternoon.": picks have not closed, so it does not say so |
+
+"By Tuesday afternoon" is true of every ending: a closing settles a pick sooner, and at 3:30 PM the first file with
+none does. For a reader whose own Tuesday afternoon is over by then (6 PM or later on their clock, or the next day: a
+school in Los Angeles read in New York or Tokyo) it ends "… Tuesday afternoon at the school." The words turn with the
+tab left open and no new file, at 9 PM, at 3:30 PM and at the midnight that ends the day. From that midnight on, or as
+soon as the next day's question is up, the pick is a row, with "Waiting" where the others have what they brought.
+VoiceOver reads the fine print right after the two tiles, so a tile that can't be tapped is followed by the reason.
 
 **Settling.** By the closings found, never by the phone's clock:
 
@@ -1779,7 +1803,8 @@ row that does not read is left out alone; flakes or a streak out of range start 
 
 **What it says.** The chance and its bar are the site's, for its day, and go when it gives none.
 A pick says what the person called and what it brought, never what a school will do or did; its result
-says what was posted or not found, and the fine print that it is settled by the closings found.
+says what was posted or not found, and the fine print, while picks are open, that it is settled by the
+closings found. Payouts are spoken of while a pick can be made, by the chance the bar shows.
 
 **At the largest text sizes** the chips go under the title, the result's mark over its words, the bar's two
 shares and the tiles over each other, and what a past pick brought under its day (My School's own rows do the same).
@@ -1791,11 +1816,12 @@ the side picked); no crest; the map's window, marker and callout are My School's
 chance's page does (288, drawn at 302); no shadow under the picked tile. The tiles are read, not tapped, once picks
 close. The nine words the drawing has none for are the lead's (`tools/app-words.txt`, "R36 lane CALLIT"); those marked
 "lane callit2" wait for the lead there: "forecast, up to", "Settled by the closings we find.", the result's and its
-button's, and How it works.
+button's, How it works, and those from the tap to the answer (the table above, and "Waiting").
 
-**Pictures.** `-tour.callit picked`, `waits`, `told` and `first` (`Tour/TourCallIt.swift`) show it on made-up
-books: `light-` and `dark-callit-picked`, `light-callit-waits`, `light-callit-told`, Monday's wrong Closed with
-its button, and `light-callit-first`, a new player's first evening with How it works under the question.
+**Pictures.** `-tour.callit picked`, `closed`, `waits`, `told` and `first` (`Tour/TourCallIt.swift`) show it on made-up
+books: `light-` and `dark-callit-picked`, `light-callit-closed`, the same pick at 9:05 PM at the school (the fixture
+`tour-callit-night`), `light-callit-waits`, `light-callit-told`, Monday's wrong Closed with its button, and
+`light-callit-first`, a new player's first evening with How it works under the question.
 `light-callit-first-ax5` is the same at the largest text size, the tab's longest page: its map and dot are judged by
 their points, the rest by eye (nothing cut, nothing overlapping, the page scrolls). Without the key the tab of a
 tour launch is the plain one, as it is with no school chosen. The root view tells the game what

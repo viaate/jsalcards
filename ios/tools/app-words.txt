@@ -42,6 +42,14 @@ approved	drawing, the owner-approved draft 3 (premium/d3t/callit-light.html, R36
 approved	lead R36, no drawing has these words (R36 lane CALLIT)	Picks close at
 approved	drawing, the owner-approved draft 3 (premium/d3t/callit-light.html, R36 lane CALLIT)	.
 pending	lane callit2, Dec 24 2026, waits for the lead	Settled by the closings we find.
+pending	lane callit2, Dec 24 2026, waits for the lead	You’ll know by
+pending	lane callit2, Dec 24 2026, waits for the lead	afternoon
+pending	lane callit2, Dec 24 2026, waits for the lead	at the school
+pending	lane callit2, Dec 24 2026, waits for the lead	You picked at
+pending	lane callit2, Dec 24 2026, waits for the lead	Picks for
+pending	lane callit2, Dec 24 2026, waits for the lead	are closed.
+pending	lane callit2, Dec 24 2026, waits for the lead	Still waiting for
+pending	lane callit2, Dec 24 2026, waits for the lead	’s closings.
 approved	lead, Dec 24 2026, the site's wait line said of the pick (R36 lane CALLIT)	Your next pick shows up here
 approved	lead, Dec 24 2026, the site's wait line said of the pick (R36 lane CALLIT)	on
 approved	lead, Dec 24 2026, the site's wait line said of the pick (R36 lane CALLIT)	later today
@@ -50,6 +58,7 @@ approved	lead R36, no drawing has these words (R36 lane CALLIT)	Your picks
 approved	lead R36, no drawing has these words (R36 lane CALLIT)	Won
 approved	lead R36, no drawing has these words (R36 lane CALLIT)	Lost
 approved	lead R36, no drawing has these words (R36 lane CALLIT)	back
+pending	lane callit2, Dec 24 2026, waits for the lead	Waiting
 pending	lane callit2, Dec 24 2026, waits for the lead	You got
 pending	lane callit2, Dec 24 2026, waits for the lead	right.
 pending	lane callit2, Dec 24 2026, waits for the lead	was posted closed or remote, so Closed wins.

@@ -11,7 +11,9 @@
 //
 // The question is for the day a pick can be made for (`callItOffer`, from 3:30 PM the day before);
 // else for the school's waiting pick until its day is over, its tiles closed; else there is none,
-// and one line says when the next shows, by its day (`callItNext`).
+// and one line says when the next shows, by its day (`callItNext`). The fine print says what comes next:
+// when picks close, when the answer is there, that picks have closed (`CallItPick.wait`); so do the line, for
+// a person who made none, and the row of a pick that waits.
 // The chance and its bar are the site's own for that day, left out where the site gives none
 // (the day posted, the file too old); a tile then keeps what it paid when picked. A tile
 // picked keeps the payout it was picked at; the other shows the chance's now.
@@ -52,8 +54,8 @@ public struct CallItModel: Equatable, Sendable {
     /// Under them; nil once a pick of the person's has settled.
     public let howItWorks: HowItWorks?
     /// How long from the moment told until the screen may change by the clock alone (picks open or
-    /// close, the line in the question's place names another day, the result its own by its date, or the
-    /// site's own turns), in milliseconds; nil for never.
+    /// close, the day of a waiting pick could be told or is over, the line in the question's place names
+    /// another day, the result its own by its date, or the site's own turns), in milliseconds; nil for never.
     public let nextLook: Int64?
 
     /// A number in a chip, and what VoiceOver reads for it.
@@ -107,7 +109,7 @@ public struct CallItModel: Equatable, Sendable {
         /// "Picked ", with its space: drawn as one line with the side's word.
         public let picked: ShownText
         public let word: ShownText
-        /// "Won 156", "Lost 100" or "100 back"; nil while the pick waits.
+        /// "Won 156", "Lost 100" or "100 back"; "Waiting" while the pick does.
         public let end: ShownText?
         public let isWon: Bool
     }
@@ -139,10 +141,10 @@ private func tiles(_ shown: Int, pick: CallItPick?) throws -> [CallItModel.Tile]
     }
 }
 
-/// The fine print under them, which says so where one is held to the most a pick brings.
-private func fine(_ shown: Int, pick: CallItPick?, closes: Int64?, zone: String?) throws -> ShownText {
+/// The fine print under them while picks are open, which says so where one is held to the most a pick brings.
+private func fine(_ shown: Int, pick: CallItPick?, closes: Int64, zone: String?) throws -> ShownText {
     let isCapped = CallSide.allCases.contains { CallIt.isCapped($0, percent: percent(of: $0, shown: shown, pick: pick)) }
-    return try CallItLines.fine(shown, isCapped: isCapped, closes: closes, zone: zone)
+    return try CallItLines.fine(shown, isCapped: isCapped, pick: pick, closes: closes, zone: zone)
 }
 
 private func split(_ chance: Double, percent: Int) throws -> CallItModel.Split {
@@ -158,7 +160,7 @@ private func row(_ side: CallSide, day: String, end: CallItPast?) -> CallItModel
         day: said,
         picked: CallItLines.picked(),
         word: CallItLines.side(side),
-        end: end.flatMap { try? CallItLines.end($0) },
+        end: try? CallItLines.end(end),
         isWon: end?.end == CallItEnd.won
     )
 }
@@ -254,6 +256,7 @@ public func callItModel(_ book: CallItBook, _ input: MySchoolInput) -> CallItMod
 
     var question: CallItModel.Question?
     var asked: String?
+    var wait: CallItWait?
     if let open = offer {
         let pick = book.pick(for: id, day: open.day)
         question = try? CallItModel.Question(
@@ -267,17 +270,22 @@ public func callItModel(_ book: CallItBook, _ input: MySchoolInput) -> CallItMod
     } else if let pick = book.open.last(where: { $0.school == id }), localDay(input.now, pick.zone).map({ $0 <= pick.day }) ?? false {
         // The site's chance for the waiting pick's day, while it still gives one.
         var bar: CallItModel.Split?
-        if let shown = callItChance(input)?.headline, shown.day == pick.day {
-            bar = try? split(shown.noSchool, percent: CallIt.percent(of: shown.noSchool))
+        var shown: Int?
+        if let chance = callItChance(input)?.headline, chance.day == pick.day {
+            let percent = CallIt.percent(of: chance.noSchool)
+            bar = try? split(chance.noSchool, percent: percent)
+            shown = percent
         }
+        let stands = pick.wait(input)
         question = try? CallItModel.Question(
             asks: CallItLines.question(pick.day),
             split: bar,
             tiles: tiles(pick.percent, pick: pick),
             canPick: false,
-            fine: fine(pick.percent, pick: pick, closes: nil, zone: nil)
+            fine: CallItLines.waiting(pick, stands, shown: shown, zone: input.viewerZone)
         )
         asked = pick.day
+        wait = stands
     }
 
     var line: ShownText?
@@ -306,7 +314,7 @@ public func callItModel(_ book: CallItBook, _ input: MySchoolInput) -> CallItMod
         rows: rows,
         howItWorks: howItWorks(book),
         nextLook: turnWait(
-            earlier(earlier(offer?.closesAt ?? callItOpens(input), earlier(next?.turnsAt, told?.turnsAt)), mySchool.nextChange),
+            [offer?.closesAt ?? callItOpens(input), wait?.turnsAt, next?.turnsAt, told?.turnsAt, mySchool.nextChange].compactMap { $0 }.min(),
             now: input.now
         )
     )

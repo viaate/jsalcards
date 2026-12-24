@@ -106,14 +106,19 @@ final class CallItNextTests: XCTestCase {
     }
 
     /// What stands in the tab's one place: the question's words, or the line without the part that
-    /// never changes.
+    /// never changes: "on Monday.", and with "Picks for Monday are closed." before it "[Monday closed] on Monday."
     private func said(_ model: CallItModel) -> String {
         if let question = model.question {
             return question.canPick ? question.asks.drawnString : "a question that cannot be answered"
         }
         let line = (model.line?.drawnString ?? "nothing").replacingOccurrences(of: SiteFormat.noBreakSpace, with: " ")
-        let always = "Your next pick shows up here "
-        return line.hasPrefix(always) ? String(line.dropFirst(always.count)) : line
+        let short = line.replacingOccurrences(of: "Your next pick shows up here ", with: "")
+        return short.hasPrefix("Picks for ") ? "[" + short.dropFirst(10).replacingOccurrences(of: " are closed.", with: " closed]") : short
+    }
+
+    /// The day alone that the line names, whatever has closed.
+    private func when(_ model: CallItModel) -> String {
+        return said(model).components(separatedBy: " closed] ").last ?? ""
     }
 
     private func moment(_ day: String, _ hour: Int64, _ minutes: Int64 = 0, _ zone: String = "America/New_York") throws -> Int64 {
@@ -204,22 +209,24 @@ final class CallItNextTests: XCTestCase {
 
     // What it says, hour by hour ---------------------------------------------------------------
 
-    /// A whole week at a school in New York.
+    /// A whole week at a school in New York: from 9 PM to midnight the line says which day's picks have closed.
     func testAWeek() throws {
         XCTAssertEqual(try changes(Place(), "2027-01-24", "2027-02-01"), [
-            "Sun, Jan 24, 12:00 AM: later today.", "Sun, Jan 24, 3:30 PM: Closed or open Monday?", "Sun, Jan 24, 9:00 PM: on Monday.",
-            "Mon, Jan 25, 12:00 AM: later today.", "Mon, Jan 25, 3:30 PM: Closed or open Tuesday?", "Mon, Jan 25, 9:00 PM: on Tuesday.",
-            "Tue, Jan 26, 12:00 AM: later today.", "Tue, Jan 26, 3:30 PM: Closed or open Wednesday?", "Tue, Jan 26, 9:00 PM: on Wednesday.",
-            "Wed, Jan 27, 12:00 AM: later today.", "Wed, Jan 27, 3:30 PM: Closed or open Thursday?", "Wed, Jan 27, 9:00 PM: on Thursday.",
-            "Thu, Jan 28, 12:00 AM: later today.", "Thu, Jan 28, 3:30 PM: Closed or open Friday?", "Thu, Jan 28, 9:00 PM: on Sunday.",
-            "Sun, Jan 31, 12:00 AM: later today.", "Sun, Jan 31, 3:30 PM: Closed or open Monday?", "Sun, Jan 31, 9:00 PM: on Monday.",
+            "Sun, Jan 24, 12:00 AM: later today.", "Sun, Jan 24, 3:30 PM: Closed or open Monday?", "Sun, Jan 24, 9:00 PM: [Monday closed] on Monday.",
+            "Mon, Jan 25, 12:00 AM: later today.", "Mon, Jan 25, 3:30 PM: Closed or open Tuesday?",
+            "Mon, Jan 25, 9:00 PM: [Tuesday closed] on Tuesday.", "Tue, Jan 26, 12:00 AM: later today.",
+            "Tue, Jan 26, 3:30 PM: Closed or open Wednesday?", "Tue, Jan 26, 9:00 PM: [Wednesday closed] on Wednesday.",
+            "Wed, Jan 27, 12:00 AM: later today.", "Wed, Jan 27, 3:30 PM: Closed or open Thursday?",
+            "Wed, Jan 27, 9:00 PM: [Thursday closed] on Thursday.", "Thu, Jan 28, 12:00 AM: later today.",
+            "Thu, Jan 28, 3:30 PM: Closed or open Friday?", "Thu, Jan 28, 9:00 PM: [Friday closed] on Sunday.", "Fri, Jan 29, 12:00 AM: on Sunday.",
+            "Sun, Jan 31, 12:00 AM: later today.", "Sun, Jan 31, 3:30 PM: Closed or open Monday?", "Sun, Jan 31, 9:00 PM: [Monday closed] on Monday.",
             "Mon, Feb 1, 12:00 AM: later today.",
         ])
         // Whenever its chance file turns: in Los Angeles that is with the school's own day.
         let west = try changes(Place(zone: "America/Los_Angeles"), "2027-01-22", "2027-01-25")
         XCTAssertEqual(west, [
             "Fri, Jan 22, 12:00 AM: on Sunday.", "Sun, Jan 24, 12:00 AM: later today.", "Sun, Jan 24, 3:30 PM: Closed or open Monday?",
-            "Sun, Jan 24, 9:00 PM: on Monday.", "Mon, Jan 25, 12:00 AM: later today.",
+            "Sun, Jan 24, 9:00 PM: [Monday closed] on Monday.", "Mon, Jan 25, 12:00 AM: later today.",
         ])
     }
 
@@ -228,7 +235,7 @@ final class CallItNextTests: XCTestCase {
     func testADayPosted() throws {
         XCTAssertEqual(try changes(Place(posted: ["2027-01-12"]), "2027-01-11", "2027-01-13"), [
             "Mon, Jan 11, 12:00 AM: on Tuesday.", "Tue, Jan 12, 12:00 AM: later today.", "Tue, Jan 12, 3:30 PM: Closed or open Wednesday?",
-            "Tue, Jan 12, 9:00 PM: on Wednesday.", "Wed, Jan 13, 12:00 AM: later today.",
+            "Tue, Jan 12, 9:00 PM: [Wednesday closed] on Wednesday.", "Wed, Jan 13, 12:00 AM: later today.",
         ])
         // A Friday posted, seen on Thursday: Monday's pick is the next.
         XCTAssertEqual(try changes(Place(posted: ["2027-01-22"]), "2027-01-21", "2027-01-23"), ["Thu, Jan 21, 12:00 AM: on Sunday."])
@@ -242,22 +249,23 @@ final class CallItNextTests: XCTestCase {
     /// and the next on the day off itself, for the day after it.
     func testTheDaysManySchoolsTakeOff() throws {
         XCTAssertEqual(try changes(Place(), "2027-01-14", "2027-01-20"), [
-            "Thu, Jan 14, 12:00 AM: later today.", "Thu, Jan 14, 3:30 PM: Closed or open Friday?", "Thu, Jan 14, 9:00 PM: on Monday.",
-            "Mon, Jan 18, 12:00 AM: later today.", "Mon, Jan 18, 3:30 PM: Closed or open Tuesday?", "Mon, Jan 18, 9:00 PM: on Tuesday.",
-            "Tue, Jan 19, 12:00 AM: later today.", "Tue, Jan 19, 3:30 PM: Closed or open Wednesday?", "Tue, Jan 19, 9:00 PM: on Wednesday.",
+            "Thu, Jan 14, 12:00 AM: later today.", "Thu, Jan 14, 3:30 PM: Closed or open Friday?", "Thu, Jan 14, 9:00 PM: [Friday closed] on Monday.",
+            "Fri, Jan 15, 12:00 AM: on Monday.", "Mon, Jan 18, 12:00 AM: later today.", "Mon, Jan 18, 3:30 PM: Closed or open Tuesday?",
+            "Mon, Jan 18, 9:00 PM: [Tuesday closed] on Tuesday.", "Tue, Jan 19, 12:00 AM: later today.",
+            "Tue, Jan 19, 3:30 PM: Closed or open Wednesday?", "Tue, Jan 19, 9:00 PM: [Wednesday closed] on Wednesday.",
             "Wed, Jan 20, 12:00 AM: later today.",
         ])
         // Good Friday, then the weekend.
         XCTAssertEqual(try changes(Place(), "2027-03-24", "2027-03-29"), [
-            "Wed, Mar 24, 12:00 AM: later today.", "Wed, Mar 24, 3:30 PM: Closed or open Thursday?", "Wed, Mar 24, 9:00 PM: on Sunday.",
-            "Sun, Mar 28, 12:00 AM: later today.", "Sun, Mar 28, 3:30 PM: Closed or open Monday?", "Sun, Mar 28, 9:00 PM: on Monday.",
-            "Mon, Mar 29, 12:00 AM: later today.",
+            "Wed, Mar 24, 12:00 AM: later today.", "Wed, Mar 24, 3:30 PM: Closed or open Thursday?",
+            "Wed, Mar 24, 9:00 PM: [Thursday closed] on Sunday.", "Thu, Mar 25, 12:00 AM: on Sunday.", "Sun, Mar 28, 12:00 AM: later today.",
+            "Sun, Mar 28, 3:30 PM: Closed or open Monday?", "Sun, Mar 28, 9:00 PM: [Monday closed] on Monday.", "Mon, Mar 29, 12:00 AM: later today.",
         ])
         // Election Day, a Tuesday: Monday has no pick.
         XCTAssertEqual(try changes(Place(), "2026-11-01", "2026-11-04"), [
-            "Sun, Nov 1, 12:00 AM: later today.", "Sun, Nov 1, 3:30 PM: Closed or open Monday?", "Sun, Nov 1, 9:00 PM: on Tuesday.",
-            "Tue, Nov 3, 12:00 AM: later today.", "Tue, Nov 3, 3:30 PM: Closed or open Wednesday?", "Tue, Nov 3, 9:00 PM: on Wednesday.",
-            "Wed, Nov 4, 12:00 AM: later today.",
+            "Sun, Nov 1, 12:00 AM: later today.", "Sun, Nov 1, 3:30 PM: Closed or open Monday?", "Sun, Nov 1, 9:00 PM: [Monday closed] on Tuesday.",
+            "Mon, Nov 2, 12:00 AM: on Tuesday.", "Tue, Nov 3, 12:00 AM: later today.", "Tue, Nov 3, 3:30 PM: Closed or open Wednesday?",
+            "Tue, Nov 3, 9:00 PM: [Wednesday closed] on Wednesday.", "Wed, Nov 4, 12:00 AM: later today.",
         ])
     }
 
@@ -265,9 +273,10 @@ final class CallItNextTests: XCTestCase {
     /// told by its date until it is less than a week ahead. "On Sunday" alone would be the 22nd.
     func testThanksgiving() throws {
         XCTAssertEqual(try changes(Place(), "2026-11-19", "2026-11-30"), [
-            "Thu, Nov 19, 12:00 AM: later today.", "Thu, Nov 19, 3:30 PM: Closed or open Friday?", "Thu, Nov 19, 9:00 PM: Sunday, Nov 29.",
-            "Mon, Nov 23, 12:00 AM: on Sunday.", "Sun, Nov 29, 12:00 AM: later today.", "Sun, Nov 29, 3:30 PM: Closed or open Monday?",
-            "Sun, Nov 29, 9:00 PM: on Monday.", "Mon, Nov 30, 12:00 AM: later today.",
+            "Thu, Nov 19, 12:00 AM: later today.", "Thu, Nov 19, 3:30 PM: Closed or open Friday?",
+            "Thu, Nov 19, 9:00 PM: [Friday closed] Sunday, Nov 29.", "Fri, Nov 20, 12:00 AM: Sunday, Nov 29.", "Mon, Nov 23, 12:00 AM: on Sunday.",
+            "Sun, Nov 29, 12:00 AM: later today.", "Sun, Nov 29, 3:30 PM: Closed or open Monday?", "Sun, Nov 29, 9:00 PM: [Monday closed] on Monday.",
+            "Mon, Nov 30, 12:00 AM: later today.",
         ])
         // By the reader's own day: for one in Honolulu Sunday the 22nd lasts until 5 AM on Monday in New York.
         XCTAssertEqual(try changes(Place(viewer: "Pacific/Honolulu"), "2026-11-20", "2026-11-28"), [
@@ -279,9 +288,10 @@ final class CallItNextTests: XCTestCase {
     /// date comes with the weekday as soon as the break is what lies before the pick, and until it is over.
     func testTheWinterBreak() throws {
         XCTAssertEqual(try changes(Place(), "2026-12-16", "2027-01-05"), [
-            "Wed, Dec 16, 12:00 AM: later today.", "Wed, Dec 16, 3:30 PM: Closed or open Thursday?", "Wed, Dec 16, 9:00 PM: Sunday, Jan 3.",
-            "Sun, Jan 3, 12:00 AM: later today.", "Sun, Jan 3, 3:30 PM: Closed or open Monday?", "Sun, Jan 3, 9:00 PM: Monday, Jan 4.",
-            "Mon, Jan 4, 12:00 AM: later today.", "Mon, Jan 4, 3:30 PM: Closed or open Tuesday?", "Mon, Jan 4, 9:00 PM: on Tuesday.",
+            "Wed, Dec 16, 12:00 AM: later today.", "Wed, Dec 16, 3:30 PM: Closed or open Thursday?",
+            "Wed, Dec 16, 9:00 PM: [Thursday closed] Sunday, Jan 3.", "Thu, Dec 17, 12:00 AM: Sunday, Jan 3.", "Sun, Jan 3, 12:00 AM: later today.",
+            "Sun, Jan 3, 3:30 PM: Closed or open Monday?", "Sun, Jan 3, 9:00 PM: [Monday closed] Monday, Jan 4.",
+            "Mon, Jan 4, 12:00 AM: later today.", "Mon, Jan 4, 3:30 PM: Closed or open Tuesday?", "Mon, Jan 4, 9:00 PM: [Tuesday closed] on Tuesday.",
             "Tue, Jan 5, 12:00 AM: later today.",
         ])
         // A school that posts one more day off: its pick is Tuesday's, still told by its date.
@@ -291,7 +301,7 @@ final class CallItNextTests: XCTestCase {
         // A Monday, January 3, is one of those days: Tuesday's pick is the first.
         XCTAssertEqual(try changes(Place(), "2028-01-01", "2028-01-04"), [
             "Sat, Jan 1, 12:00 AM: Monday, Jan 3.", "Mon, Jan 3, 12:00 AM: later today.", "Mon, Jan 3, 3:30 PM: Closed or open Tuesday?",
-            "Mon, Jan 3, 9:00 PM: on Tuesday.", "Tue, Jan 4, 12:00 AM: later today.",
+            "Mon, Jan 3, 9:00 PM: [Tuesday closed] on Tuesday.", "Tue, Jan 4, 12:00 AM: later today.",
         ])
     }
 
@@ -311,11 +321,12 @@ final class CallItNextTests: XCTestCase {
 
     func testTheSummer() throws {
         XCTAssertEqual(try changes(Place(), "2027-06-14", "2027-06-20"), [
-            "Mon, Jun 14, 12:00 AM: later today.", "Mon, Jun 14, 3:30 PM: Closed or open Tuesday?", "Mon, Jun 14, 9:00 PM: Sunday, Aug 15.",
+            "Mon, Jun 14, 12:00 AM: later today.", "Mon, Jun 14, 3:30 PM: Closed or open Tuesday?",
+            "Mon, Jun 14, 9:00 PM: [Tuesday closed] Sunday, Aug 15.", "Tue, Jun 15, 12:00 AM: Sunday, Aug 15.",
         ])
         XCTAssertEqual(try changes(Place(), "2027-08-13", "2027-08-16"), [
             "Fri, Aug 13, 12:00 AM: Sunday, Aug 15.", "Sun, Aug 15, 12:00 AM: later today.", "Sun, Aug 15, 3:30 PM: Closed or open Monday?",
-            "Sun, Aug 15, 9:00 PM: Monday, Aug 16.", "Mon, Aug 16, 12:00 AM: later today.",
+            "Sun, Aug 15, 9:00 PM: [Monday closed] Monday, Aug 16.", "Mon, Aug 16, 12:00 AM: later today.",
         ])
     }
 
@@ -325,39 +336,45 @@ final class CallItNextTests: XCTestCase {
     func testAReaderOnAnotherClock() throws {
         XCTAssertEqual(try changes(Place(viewer: "America/Los_Angeles"), "2027-01-23", "2027-01-25"), [
             "Sat, Jan 23, 12:00 AM: on Sunday.", "Sun, Jan 24, 3:00 AM: later today.", "Sun, Jan 24, 3:30 PM: Closed or open Monday?",
-            "Sun, Jan 24, 9:00 PM: on Monday.",
+            "Sun, Jan 24, 9:00 PM: [Monday closed] on Monday.", "Mon, Jan 25, 12:00 AM: on Monday.",
         ])
         XCTAssertEqual(try changes(Place(viewer: "Pacific/Honolulu"), "2027-01-24", "2027-01-26"), [
             "Sun, Jan 24, 12:00 AM: on Sunday.", "Sun, Jan 24, 5:00 AM: later today.", "Sun, Jan 24, 3:30 PM: Closed or open Monday?",
-            "Sun, Jan 24, 9:00 PM: on Monday.", "Mon, Jan 25, 5:00 AM: later today.", "Mon, Jan 25, 3:30 PM: Closed or open Tuesday?",
-            "Mon, Jan 25, 9:00 PM: on Tuesday.",
+            "Sun, Jan 24, 9:00 PM: [Monday closed] on Monday.", "Mon, Jan 25, 12:00 AM: on Monday.", "Mon, Jan 25, 5:00 AM: later today.",
+            "Mon, Jan 25, 3:30 PM: Closed or open Tuesday?", "Mon, Jan 25, 9:00 PM: [Tuesday closed] on Tuesday.",
+            "Tue, Jan 26, 12:00 AM: on Tuesday.",
         ])
         // Three hours ahead: picks close as the reader's own Monday begins.
         XCTAssertEqual(try changes(Place(zone: "America/Los_Angeles", viewer: "America/New_York"), "2027-01-21", "2027-01-26"), [
-            "Thu, Jan 21, 12:00 AM: later today.", "Thu, Jan 21, 3:30 PM: Closed or open Friday?", "Thu, Jan 21, 9:00 PM: on Sunday.",
-            "Sat, Jan 23, 9:00 PM: later today.", "Sun, Jan 24, 3:30 PM: Closed or open Monday?", "Sun, Jan 24, 9:00 PM: later today.",
-            "Mon, Jan 25, 3:30 PM: Closed or open Tuesday?", "Mon, Jan 25, 9:00 PM: later today.",
+            "Thu, Jan 21, 12:00 AM: later today.", "Thu, Jan 21, 3:30 PM: Closed or open Friday?", "Thu, Jan 21, 9:00 PM: [Friday closed] on Sunday.",
+            "Fri, Jan 22, 12:00 AM: on Sunday.", "Sat, Jan 23, 9:00 PM: later today.", "Sun, Jan 24, 3:30 PM: Closed or open Monday?",
+            "Sun, Jan 24, 9:00 PM: [Monday closed] later today.", "Mon, Jan 25, 12:00 AM: later today.",
+            "Mon, Jan 25, 3:30 PM: Closed or open Tuesday?", "Mon, Jan 25, 9:00 PM: [Tuesday closed] later today.",
+            "Tue, Jan 26, 12:00 AM: later today.",
         ])
         // One hour ahead, over the end of the winter break.
         XCTAssertEqual(try changes(Place(zone: "America/Chicago", viewer: "America/New_York"), "2027-01-02", "2027-01-04"), [
             "Sat, Jan 2, 12:00 AM: Sunday, Jan 3.", "Sat, Jan 2, 11:00 PM: later today.", "Sun, Jan 3, 3:30 PM: Closed or open Monday?",
-            "Sun, Jan 3, 9:00 PM: Monday, Jan 4.", "Sun, Jan 3, 11:00 PM: later today.",
+            "Sun, Jan 3, 9:00 PM: [Monday closed] Monday, Jan 4.", "Sun, Jan 3, 11:00 PM: [Monday closed] later today.",
+            "Mon, Jan 4, 12:00 AM: later today.",
         ])
         // Eighteen hours ahead, 3:30 PM at the school is 9:30 AM on the reader's next day, so that day is the
         // one named, on a day off as on any other.
         XCTAssertEqual(try changes(Place(zone: "America/Los_Angeles", viewer: "Pacific/Guam"), "2027-01-21", "2027-01-26"), [
             "Thu, Jan 21, 12:00 AM: on Friday.", "Thu, Jan 21, 6:00 AM: later today.", "Thu, Jan 21, 3:30 PM: Closed or open Friday?",
-            "Thu, Jan 21, 9:00 PM: on Monday.", "Sun, Jan 24, 6:00 AM: later today.", "Sun, Jan 24, 3:30 PM: Closed or open Monday?",
-            "Sun, Jan 24, 9:00 PM: on Tuesday.", "Mon, Jan 25, 6:00 AM: later today.", "Mon, Jan 25, 3:30 PM: Closed or open Tuesday?",
-            "Mon, Jan 25, 9:00 PM: on Wednesday.",
+            "Thu, Jan 21, 9:00 PM: [Friday closed] on Monday.", "Fri, Jan 22, 12:00 AM: on Monday.", "Sun, Jan 24, 6:00 AM: later today.",
+            "Sun, Jan 24, 3:30 PM: Closed or open Monday?", "Sun, Jan 24, 9:00 PM: [Monday closed] on Tuesday.", "Mon, Jan 25, 12:00 AM: on Tuesday.",
+            "Mon, Jan 25, 6:00 AM: later today.", "Mon, Jan 25, 3:30 PM: Closed or open Tuesday?",
+            "Mon, Jan 25, 9:00 PM: [Tuesday closed] on Wednesday.", "Tue, Jan 26, 12:00 AM: on Wednesday.",
         ])
         // Nine hours ahead it is half past midnight there, on their next day too; eight hours ahead it is not.
         XCTAssertEqual(try changes(Place(zone: "America/Los_Angeles", viewer: "Europe/Paris"), "2027-01-25", "2027-01-26"), [
             "Mon, Jan 25, 12:00 AM: on Tuesday.", "Mon, Jan 25, 3:00 PM: later today.", "Mon, Jan 25, 3:30 PM: Closed or open Tuesday?",
-            "Mon, Jan 25, 9:00 PM: on Wednesday.",
+            "Mon, Jan 25, 9:00 PM: [Tuesday closed] on Wednesday.", "Tue, Jan 26, 12:00 AM: on Wednesday.",
         ])
         XCTAssertEqual(try changes(Place(zone: "America/Los_Angeles", viewer: "Europe/London"), "2027-01-25", "2027-01-26"), [
-            "Mon, Jan 25, 12:00 AM: later today.", "Mon, Jan 25, 3:30 PM: Closed or open Tuesday?", "Mon, Jan 25, 9:00 PM: later today.",
+            "Mon, Jan 25, 12:00 AM: later today.", "Mon, Jan 25, 3:30 PM: Closed or open Tuesday?",
+            "Mon, Jan 25, 9:00 PM: [Tuesday closed] later today.", "Tue, Jan 26, 12:00 AM: later today.",
         ])
         // A phone set to a zone the app has no clock for is told the school's own day.
         let now = try moment("2027-01-18", 6)
@@ -418,7 +435,7 @@ final class CallItNextTests: XCTestCase {
                             } else if let at = pick {
                                 lines += 1
                                 let day = max(try XCTUnwrap(localDay(at, zone)), try XCTUnwrap(localDay(at, viewer)))
-                                let words = said(shown)
+                                let words = when(shown)
                                 if words == "the day before school." {
                                     // In Honolulu from 10 PM: the file made since Los Angeles' midnight has no today for it.
                                     XCTAssertLessThan(try XCTUnwrap(localDay(now, zone)), try XCTUnwrap(localDay(now, "America/Los_Angeles")), "\(zone), \(now)")
@@ -512,9 +529,10 @@ final class CallItNextTests: XCTestCase {
         let rows = try closings(now, [])
         let chances = try predictions(now, zone: place.zone)
         let unsure = "Your next pick shows up here the day before school."
-        XCTAssertEqual(try line(rows, chances), "Your next pick shows up here on Tuesday.")
+        let sure = "Picks for Tuesday are closed. Your next pick shows up here on Tuesday."
+        XCTAssertEqual(try line(rows, chances), sure)
         XCTAssertEqual(try line(rows, nil), unsure, "no chance file")
-        XCTAssertEqual(try line(rows, predictions(now - 90 * minute, zone: place.zone)), "Your next pick shows up here on Tuesday.")
+        XCTAssertEqual(try line(rows, predictions(now - 90 * minute, zone: place.zone)), sure)
         XCTAssertEqual(try line(rows, predictions(now - 90 * minute - 1_000, zone: place.zone)), unsure, "one too old")
         XCTAssertEqual(try line(rows, predictions(now, zone: place.zone, directory: other)), unsure, "one of another edition")
         XCTAssertEqual(try line(rows, predictions(now, zone: place.zone, district: 1)), unsure, "one without the school")
@@ -539,7 +557,7 @@ final class CallItNextTests: XCTestCase {
         let place = Place()
         for (rows, chances) in [(late, slow), (slow, late)] {
             let shown = callItModel(CallItBook(), try input(place, closings(rows, []), predictions(chances, zone: place.zone), now: slow))
-            XCTAssertEqual(said(shown), "on Tuesday.")
+            XCTAssertEqual(said(shown), "[Tuesday closed] on Tuesday.")
         }
     }
 

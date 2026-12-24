@@ -83,6 +83,22 @@ enum AppWords {
     static let callItStop = ShownText(".")
     /// Pending: lane callit2, what a pick is settled by: the closings found, which are not every one posted.
     static let callItSettles = ShownText("Settled by the closings we find.")
+    /// Pending: lane callit2, while a pick waits, before its day: when the answer is there at the latest.
+    static let callItKnow = ShownText("You’ll know by")
+    /// Pending: lane callit2, after that day ("You’ll know by Tuesday afternoon.").
+    static let callItAfternoon = ShownText("afternoon")
+    /// Pending: lane callit2, after that, for a reader whose own afternoon is over by then.
+    static let callItAtSchool = ShownText("at the school")
+    /// Pending: lane callit2, before the chance a pick was made at, while another is shown ("You picked at 64%.").
+    static let callItPickedAt = ShownText("You picked at")
+    /// Pending: lane callit2, once picks for a day have closed, before that day.
+    static let callItPicksFor = ShownText("Picks for")
+    /// Pending: lane callit2, after it ("Picks for Tuesday are closed.").
+    static let callItAreClosed = ShownText("are closed.")
+    /// Pending: lane callit2, for a pick still untold at 3:30 PM of its day, before that day.
+    static let callItStillWaiting = ShownText("Still waiting for")
+    /// Pending: lane callit2, right after it ("Still waiting for Tuesday’s closings.").
+    static let callItClosings = ShownText("’s closings.")
     /// Approved: lead, Dec 24 2026, where no pick can be made: the site's wait line said of the
     /// pick, its day after it ("on Sunday", "Sunday, Jan 3").
     static let callItNext = ShownText("Your next pick shows up here")
@@ -100,6 +116,8 @@ enum AppWords {
     static let callItLost = ShownText("Lost")
     /// Approved: lead R36, after the flakes given back for a day that could not be told.
     static let callItBack = ShownText("back")
+    /// Pending: lane callit2, in the same place on the row of a pick that waits.
+    static let callItWaiting = ShownText("Waiting")
     /// Pending: lane callit2, the result of a right pick, before its day ("You got Tuesday right. Won 156 flakes.").
     static let callItYouGot = ShownText("You got")
     /// Pending: lane callit2, after that day.

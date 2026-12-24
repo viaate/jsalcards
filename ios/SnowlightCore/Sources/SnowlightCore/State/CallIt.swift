@@ -63,6 +63,8 @@ enum CallIt {
     static let opensAtMinute = Int64(mapDayTurnMinute)
     /// When picks close, on the school's clock the evening before: 9 PM, as minutes.
     static let closesAtMinute: Int64 = 21 * 60
+    /// When a reader's own afternoon is over, as minutes: 6 PM.
+    static let afternoonEndsAtMinute: Int64 = 18 * 60
     /// How long after its day began a pick still untold gives its flakes back.
     static let waitMost: Int64 = 7 * dayMs
     /// How long after its day a settled pick is told over the question, from one midnight to another.
@@ -172,6 +174,39 @@ struct CallItPick: Equatable {
         return CallIt.pays(side, percent: percent)
     }
 
+    /// When picks for its day close: 9 PM on the school's clock the evening before.
+    private var closesAt: Int64? {
+        return dayBefore(day).flatMap { atWall($0, CallIt.closesAtMinute, zone) }
+    }
+
+    /// From when a file made on its day can tell that nothing was posted: 3:30 PM on the school's clock.
+    private var overAt: Int64? {
+        return atWall(day, Int64(mapDayTurnMinute), zone)
+    }
+
+    /// Whether a reader's own afternoon of its day is over when the day can be told: it is evening there by
+    /// 3:30 PM at the school, or the next day.
+    func isToldAfterTheAfternoon(of reader: String?) -> Bool {
+        guard let clock = reader, let ends = atWall(day, CallIt.afternoonEndsAtMinute, clock), let over = overAt else {
+            return false
+        }
+        return over >= ends
+    }
+
+    /// Where it stands while its question shows with no pick to make. Its picks have closed by the phone's
+    /// clock, by a file's own stamp, or once a row is posted for its day. Else they have not: the phone has no
+    /// fresh file to ask by.
+    func wait(_ input: MySchoolInput) -> CallItWait {
+        let newest = max(input.now, input.closings?.generatedAtMs ?? 0, input.predictions?.generatedAtMs ?? 0)
+        let isPosted = input.closings.map { sameStamp($0.directory, directory) && rowOn($0, day: day, school: index) != nil } ?? false
+        let midnight = siteNextDay(day).flatMap { atWall($0, 0, zone) }
+        return CallItWait(
+            isClosed: isPosted || closesAt.map { newest >= $0 } ?? false,
+            isOver: overAt.map { input.now >= $0 } ?? false,
+            turnsAt: [closesAt, overAt, midnight].compactMap { $0 }.filter { $0 > input.now }.min()
+        )
+    }
+
     /// Keeps what the files say of the time before the day.
     mutating func remember(closings: ClosingsFile?, season: SeasonFile?) {
         if let file = season, file.through < day, let count = CallItCount(file, school: index, directory: directory),
@@ -198,7 +233,7 @@ struct CallItPick: Equatable {
 
     /// What the files say of the day, or nil while they cannot say yet.
     fileprivate func answer(closings: ClosingsFile?, season: SeasonFile?) -> CallItAnswer? {
-        guard let start = atWall(day, 0, zone), let over = atWall(day, Int64(mapDayTurnMinute), zone) else {
+        guard let start = atWall(day, 0, zone), let over = overAt else {
             return .untold
         }
         // What nothing posted says: school was on, unless a closing was seen before the day began.
@@ -251,6 +286,17 @@ struct CallItPick: Equatable {
         }
         return noSchool == days ? .noSchool : .untold
     }
+}
+
+/// Where a waiting pick stands while its question shows with no pick to make.
+struct CallItWait: Equatable {
+    /// Whether picks for its day have closed.
+    let isClosed: Bool
+    /// Whether 3:30 PM of its day is past, so that only a file made since is waited for.
+    let isOver: Bool
+    /// When this turns by the clock alone, or its question goes with its day: 9 PM the evening before, 3:30 PM
+    /// on the day, and the midnight after it, all the school's.
+    let turnsAt: Int64?
 }
 
 /// The calendar day before a day.
@@ -361,6 +407,10 @@ struct CallItNext: Equatable {
     /// before it or is not over yet, or it is a week or more ahead of the reader's own day (Thanksgiving
     /// week has no pick at all).
     let isDated: Bool
+    /// The school's tomorrow, YYYY-MM-DD, where 9 PM has closed its picks: a day a pick could be made for until
+    /// then. Nil from the school's midnight on, and where tomorrow was no such day: one with no school, one
+    /// many schools take off or one with a row posted.
+    let closed: String?
     /// When this may read another way by the clock alone, besides the hour picks open (`callItOpens`).
     let turnsAt: Int64?
 }
@@ -386,6 +436,7 @@ func callItNext(_ input: MySchoolInput) -> CallItNext? {
         return nil
     }
     let isSame: Bool
+    var hasChance = false
     switch outlook.tomorrow {
     case .none:
         // After the school's midnight and before the pass that writes its tomorrow.
@@ -394,11 +445,13 @@ func callItNext(_ input: MySchoolInput) -> CallItNext? {
         isSame = !isSchoolDay(tomorrow)
     case .some(.forecast):
         isSame = isSchoolDay(tomorrow)
+        hasChance = true
     }
     let isClosed = max(input.now, closings.generatedAtMs, predictions.generatedAtMs) >= closesAt
     guard isSame, var next = nextChance(today) else {
         return nil
     }
+    let wasAsked = hasChance && !isOffForMany(tomorrow) && rowOn(closings, day: tomorrow, school: input.school) == nil
     var isAfterBreak = next.after != nil
     while (isClosed && next.day == tomorrow) || isOffForMany(next.day) || rowOn(closings, day: next.day, school: input.school) != nil,
           let following = nextChance(next.day) {
@@ -420,6 +473,7 @@ func callItNext(_ input: MySchoolInput) -> CallItNext? {
         shows: shows,
         isToday: shows == reader,
         isDated: isAfterBreak || to - from >= 7 * dayMs,
+        closed: isClosed && wasAsked ? tomorrow : nil,
         turnsAt: earlier(atWall(tomorrow, 0, outlook.timeZone), siteNextDay(reader).flatMap { atWall($0, 0, zone) })
     )
 }

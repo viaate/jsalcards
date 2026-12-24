@@ -2,6 +2,8 @@
 //
 //     -tour.callit picked   Monday evening, Tuesday's chance at 64% (the fixture tour-callit):
 //                           Closed is picked in code, through the tiles' own call
+//     -tour.callit closed   the same pick at 9:05 PM at the school (the fixture tour-callit-night, the
+//                           same evening's files made later): picks have closed and it waits
 //     -tour.callit waits    no pick can be made: a school closed today, with no chance on file
 //                           (the fixture tour-closed)
 //     -tour.callit told     the same Monday evening before a pick is made: Monday's Closed was
@@ -11,8 +13,8 @@
 //
 // Each starts from a made-up book below, kept in a settings store of the tour's own and read
 // from there, as the app reads its own; the app's own game is never touched. The game stands at
-// the fixture's moment. A launch that names another state, or whose parts do not read, shows
-// the plain tab, so its words file does not match and the tour fails.
+// the fixture's moment, `closed` at the night fixture's. A launch that names another state, or whose
+// parts do not read, shows the plain tab, so its words file does not match and the tour fails.
 
 #if DEBUG
 
@@ -28,7 +30,7 @@ enum TourCallIt {
               let state = UserDefaults.standard.string(forKey: "tour.callit") else {
             return nil
         }
-        let books = ["picked": TourCallIt.book, "waits": TourCallIt.oldBook, "told": TourCallIt.lostBook, "first": TourCallIt.newBook]
+        let books = ["picked": TourCallIt.book, "closed": TourCallIt.book, "waits": TourCallIt.oldBook, "told": TourCallIt.lostBook, "first": TourCallIt.newBook]
         guard let kept = books[state] else {
             Tour.note("there is no tour Call it state named " + state)
             return nil
@@ -43,8 +45,15 @@ enum TourCallIt {
         book.keep(in: store)
         let game = CallItStore(store: store)
         game.see(fixture: input)
-        if state == "picked" {
+        if state == "picked" || state == "closed" {
             game.pick(CallSide.closed)
+        }
+        if state == "closed" {
+            guard let later = TourFixtures.bytes(named: "tour-callit-night"), let night = MySchoolInput.decode(later, viewerZone: nil) else {
+                Tour.note("the tour's Call it game does not read at night")
+                return nil
+            }
+            game.see(fixture: night)
         }
         Tour.note("the Call it game stands at " + state + " for the picture " + plan.name)
         return game

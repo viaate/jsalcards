@@ -888,7 +888,9 @@ final class CallItTests: XCTestCase {
     /// The words of a screen from its question's last on: the rows and what else its foot has.
     private func foot(_ book: CallItBook, _ input: MySchoolInput) -> [String] {
         let all = words(callItModel(book, input))
-        let from = all.lastIndex { $0.hasPrefix("Each pick is 100 flakes.") || $0.hasPrefix("Your next pick") || $0.hasPrefix("Snowlight can") }
+        let from = all.lastIndex { text in
+            return ["Each pick is 100 flakes.", "Picks for", "Your next pick", "Snowlight can"].contains { text.hasPrefix($0) }
+        }
         return Array(all.suffix(from: from.map { $0 + 1 } ?? all.endIndex))
     }
 
@@ -903,13 +905,13 @@ final class CallItTests: XCTestCase {
             XCTAssertEqual(foot(picked, evening), CallItTests.howItWorks, "the first pick waits")
             // Its day has passed and nothing told it: the pick is a row, over the four lines.
             let later = try input("2027-01-13T18:00:00Z", closings("2027-01-12T18:00:00Z"), nil)
-            XCTAssertEqual(foot(picked.seen(later), later), ["Your picks", "Tue, Jan 12", "Picked ", word] + CallItTests.howItWorks)
+            XCTAssertEqual(foot(picked.seen(later), later), ["Your picks", "Tue, Jan 12", "Picked ", word, "Waiting"] + CallItTests.howItWorks)
             // From 3:30 PM on its own day tomorrow's question is up and it is a row too.
             let next = try input(
                 "2027-01-12T21:30:00Z", closings("2027-01-12T18:00:00Z"), predictions("2027-01-12T21:00:00Z", ["2027-01-12", "2027-01-13"], [0.64, 0.3])
             )
             XCTAssertEqual(callItModel(picked.seen(next), next).question?.asks.drawnString, "Closed or open Wednesday?")
-            XCTAssertEqual(foot(picked.seen(next), next), ["Your picks", "Tue, Jan 12", "Picked ", word] + CallItTests.howItWorks)
+            XCTAssertEqual(foot(picked.seen(next), next), ["Your picks", "Tue, Jan 12", "Picked ", word, "Waiting"] + CallItTests.howItWorks)
 
             // Right, wrong or given back: its row alone, then and, read back from the phone, two weeks on.
             let gone = try input("2027-01-15T18:00:00Z", closings("2027-01-15T17:55:00Z"), nil, season("2027-01-14", closed: 4))
@@ -991,12 +993,12 @@ final class CallItTests: XCTestCase {
         XCTAssertEqual(locked.question?.canPick, false)
         XCTAssertEqual(locked.question?.split?.closed.drawnString, "70% chance of no school")
         XCTAssertEqual(locked.question?.tiles.map { $0.pays.drawnString }, ["Win 156 flakes", "Win 278 flakes"], "as it was picked")
-        XCTAssertEqual(locked.question?.fine.drawnString, "Each pick is 100 flakes. Payouts follow the 64% forecast. Flakes have no cash value. Settled by the closings we find.")
+        XCTAssertEqual(locked.question?.fine.drawnString, "Picks for Tuesday are closed. You’ll know by Tuesday afternoon. Flakes have no cash value.")
         XCTAssertNil(locked.line)
-        // Without a pick, one line says when the next shows.
+        // Without a pick, one line says that they have closed and when the next shows.
         let none = callItModel(CallItBook(), night)
         XCTAssertNil(none.question)
-        XCTAssertEqual(none.line?.drawnString, "Your next pick shows up here on Tuesday.")
+        XCTAssertEqual(none.line?.drawnString, "Picks for Tuesday are closed. Your next pick shows up here on Tuesday.")
         XCTAssertEqual(none.school?.drawnString, "Synthetic Middle School B")
 
         // Posted: the site gives no chance, so there is no bar.
@@ -1025,25 +1027,27 @@ final class CallItTests: XCTestCase {
         XCTAssertEqual(try payouts(0.1), ["Win 1,000 flakes", "Win 111 flakes", "Payouts follow the 10% forecast."])
         XCTAssertEqual(try payouts(0.9), ["Win 111 flakes", "Win 1,000 flakes", "Payouts follow the 90% forecast."])
         XCTAssertEqual(try payouts(0.91), ["Win 110 flakes", "Win 1,000 flakes", "Payouts follow the 91% forecast, up to 1,000."])
-        // A pick held to it at 5% keeps its tile, and the words, once the chance has risen; the other side then does not.
+        // A pick held to it at 5% keeps its tile, and the words, once the chance has risen, and says what it was made
+        // at; the other side then does not.
         let early = try input(
             "2027-01-12T00:20:00Z",
             closings("2027-01-12T00:15:00Z"),
             predictions("2027-01-12T00:00:00Z", ["2027-01-11", "2027-01-12"], [0.05, 0.05])
         )
         let closed = CallItBook().picking(.closed, in: early)
-        XCTAssertEqual(try payouts(0.4, closed), ["Win 1,000 flakes", "Win 167 flakes", "Payouts follow the 40% forecast, up to 1,000."])
-        XCTAssertEqual(try payouts(0.4, CallItBook().picking(.open, in: early)), ["Win 250 flakes", "Win 105 flakes", "Payouts follow the 40% forecast."])
-        // Past 9 PM both tiles stand as they were at the pick.
+        XCTAssertEqual(try payouts(0.4, closed), ["Win 1,000 flakes", "Win 167 flakes", "Payouts follow the 40% forecast, up to 1,000. You picked at 5%."])
+        XCTAssertEqual(try payouts(0.4, CallItBook().picking(.open, in: early)), [
+            "Win 250 flakes", "Win 105 flakes", "Payouts follow the 40% forecast. You picked at 5%.",
+        ])
+        // Past 9 PM both tiles stand as they were at the pick, and nothing is said of payouts any more.
         let locked = try input(
             "2027-01-12T03:05:00Z",
             closings("2027-01-12T03:00:00Z"),
             predictions("2027-01-12T03:00:00Z", ["2027-01-11", "2027-01-12"], [0.05, 0.4])
         )
-        XCTAssertEqual(
-            callItModel(closed, locked).question?.fine.drawnString,
-            "Each pick is 100 flakes. Payouts follow the 5% forecast, up to 1,000. Flakes have no cash value. Settled by the closings we find."
-        )
+        let night = callItModel(closed, locked).question
+        XCTAssertEqual(night?.tiles.map { $0.pays.drawnString }, ["Win 1,000 flakes", "Win 105 flakes"])
+        XCTAssertEqual(night?.fine.drawnString, "Picks for Tuesday are closed. You’ll know by Tuesday afternoon. Flakes have no cash value.")
     }
 
     /// The callout and the marker under it are My School's own, each posted status's in its own form
@@ -1079,7 +1083,7 @@ final class CallItTests: XCTestCase {
         let model = callItModel(picked.seen(noon), at(opens, noon))
         XCTAssertEqual(model.question?.asks.drawnString, "Closed or open Wednesday?")
         XCTAssertEqual(model.question?.canPick, true)
-        XCTAssertEqual(words(model.rows), ["Tue, Jan 12", "Picked ", "Closed"])
+        XCTAssertEqual(words(model.rows), ["Tue, Jan 12", "Picked ", "Closed", "Waiting"])
         let evening = try input(
             "2027-01-12T22:00:00Z",
             closings("2027-01-12T21:55:00Z"),
@@ -1099,7 +1103,7 @@ final class CallItTests: XCTestCase {
             let later = try input(now, closings("2027-01-12T18:00:00Z"), nil)
             let model = callItModel(picked.seen(later), later)
             XCTAssertEqual(model.question != nil, asks, now)
-            XCTAssertEqual(words(model.rows), asks ? [] : ["Tue, Jan 12", "Picked ", "Closed"])
+            XCTAssertEqual(words(model.rows), asks ? [] : ["Tue, Jan 12", "Picked ", "Closed", "Waiting"])
             XCTAssertEqual(model.line == nil, asks)
         }
     }
@@ -1127,9 +1131,22 @@ final class CallItTests: XCTestCase {
         ]
         let evening = try XCTUnwrap(MySchoolInput.decode(try FixtureFile.data("tour/tour-callit.json"), viewerZone: nil))
         let picked = try book(#"{"version":1,"flakes":1340,"streak":2,"open":[],"past":["#, four)
-        XCTAssertEqual(words(callItModel(picked.seen(evening).picking(.closed, in: evening), evening)), [
-            "My School", "Map", "Call it", "Settings", "Synthetic Middle School B", "64%", "Call it", "1,240", "1,240 flakes", "2", "Streak 2",
-        ] + question + ["Your picks"] + rows)
+        let own = ["My School", "Map", "Call it", "Settings", "Synthetic Middle School B", "64%", "Call it", "1,240", "1,240 flakes", "2", "Streak 2"]
+        let tapped = picked.seen(evening).picking(.closed, in: evening)
+        XCTAssertEqual(
+            words(callItModel(tapped, evening)),
+            own + question.dropLast() + [try XCTUnwrap(question.last) + " You’ll know by Tuesday afternoon."] + ["Your picks"] + rows
+        )
+
+        // The same game at 9:05 PM at the school, on that moment's files.
+        let night = try XCTUnwrap(MySchoolInput.decode(try FixtureFile.data("tour/tour-callit-night.json"), viewerZone: nil))
+        XCTAssertEqual(night.now, try at("2027-01-12T03:05:00Z"))
+        let closed = callItModel(tapped.seen(night), night)
+        XCTAssertEqual(closed.question?.canPick, false)
+        XCTAssertEqual(
+            words(closed),
+            own + question.dropLast() + ["Picks for Tuesday are closed. You’ll know by Tuesday afternoon. Flakes have no cash value.", "Your picks"] + rows
+        )
 
         let fresh = try book(#"{"version":1,"flakes":1000,"streak":0,"open":[],"past":["#, "]}")
         XCTAssertEqual(fresh, CallItBook(), "a person who has not played yet")
@@ -1179,7 +1196,7 @@ final class CallItTests: XCTestCase {
         XCTAssertNil(callItOffer(try XCTUnwrap(reads(evening.record, settled: false).input(phoneZone: newYork, now: evening.now))))
         // A phone set to a zone the app has no clock for: the hour picks close is left out.
         let nowhere = try XCTUnwrap(reads(evening.record).input(phoneZone: Data("Nowhere/Here".utf8), now: evening.now))
-        XCTAssertEqual(callItModel(book, nowhere).question?.fine.drawnString.hasSuffix("Settled by the closings we find."), true)
+        XCTAssertEqual(callItModel(book, nowhere).question?.fine.drawnString.hasSuffix("Settled by the closings we find. You’ll know by Tuesday afternoon."), true)
     }
 
     /// Where the run says that the file's chances are over, as a clock set back while the app runs has it by the
