@@ -2,7 +2,7 @@
  * The formatters (copy-format.ts) load after the page's first script, once
  * the page has painted. The update time, the menu and the school panel word
  * with them, and their code imports them: it is asked for only once this has
- * settled. A browser keeps a module that failed to download as failed, with
+ * settled. A browser may keep a module that failed to download as failed, with
  * every module that imports it, for as long as the page is open; so the file
  * is fetched first, and again after a failed or stalled download (app/tries.ts),
  * and imported only once a fetch has brought it into the browser's cache.
