@@ -89,17 +89,26 @@ function watch(page: Page): string[] {
  * So the map can be at rest, every tile loaded, the streets drawn, and their
  * names still on the way, for as long as a worker takes to lay a tile out
  * again. The wait goes on until the workers have answered all they were asked:
- * the tile itself forgets, at its first answer, that more are coming.
+ * the tile itself forgets, at its first answer, that more are coming. And until the names'
+ * layers are on: between two turns the map can be at rest with none of them yet.
  */
 async function openView(page: Page, view: readonly [number, number, number]): Promise<void> {
   await page.goto(`/?at=${view.join(',')}`);
   await atRest(page, view[2]);
 }
 
+/** The layers of the streets' and places' names, among the last to go on. */
+const NAME_LAYERS = [
+  BASEMAP_IDS.ofmStreetLabel,
+  BASEMAP_IDS.ofmMajorRoadLabel,
+  BASEMAP_IDS.ofmNeighbourhoodLabel,
+  BASEMAP_IDS.ofmVillageLabel,
+];
+
 /** The wait of openView, for a page already open on a view at `zoom`. */
 async function atRest(page: Page, zoom: number): Promise<void> {
   await page.waitForFunction(
-    (linked) => {
+    ({ linked, nameLayers }) => {
       const map = window.snowlightMap;
       if (map === undefined) return false;
       interface Tiles {
@@ -127,10 +136,11 @@ async function atRest(page: Page, zoom: number): Promise<void> {
         map.areTilesLoaded() &&
         !failed &&
         !onTheWay &&
+        nameLayers.every((id) => map.getLayer(id) !== undefined) &&
         !map.isMoving()
       );
     },
-    zoom,
+    { linked: zoom, nameLayers: NAME_LAYERS },
     { timeout: 90_000, polling: 250 },
   );
   // One more full frame: labels are placed on the frame after their tiles arrive.
@@ -297,19 +307,26 @@ test('a frame drawn between two turns of the layers going on is not lost', async
           const timer = window.setTimeout.bind(window);
           let inTurn = false;
           let more = false;
+          // Whether a turn asked for by one before it is running. The lights' own layer goes on
+          // outside the turns, asks for none after it, and must not pass for the last of them.
+          let later = false;
           window.setTimeout = ((run: () => void, ms?: number) => {
             if (!inTurn) return timer(run, ms);
             // The next turn, asked for by this one.
             more = true;
             const turn = (): void => {
-              if (made.areTilesLoaded() && !made._styleDirty) run();
-              else timer(turn, 10);
+              if (made.areTilesLoaded() && !made._styleDirty) {
+                later = true;
+                run();
+                later = false;
+              } else timer(turn, 10);
             };
             return timer(turn, 10);
           }) as typeof window.setTimeout;
           style.addLayer = (...given) => {
             const [layer] = given;
             const upToDate = !made._styleDirty;
+            const inLater = later;
             const added = add(...given);
             inTurn = true;
             more = false;
@@ -324,7 +341,7 @@ test('a frame drawn between two turns of the layers going on is not lost', async
                 'source' in layer && typeof layer.source === 'string'
                   ? (style.tileManagers[layer.source]?.getRenderableIds() ?? [])
                   : [];
-              if (!more) Object.assign(window, { layersOn: true });
+              if (inLater && !more) Object.assign(window, { layersOn: true });
               made.redraw();
               if (layer.type === 'symbol' && upToDate && tiles.length > 0) {
                 namesDrawn.push(layer.id);
