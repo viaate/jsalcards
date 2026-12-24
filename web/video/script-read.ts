@@ -397,6 +397,12 @@ export function claimsOf(text: string, places: readonly PlaceName[]): Claim[] {
     }
     if (some !== undefined && !(here.word === 'few' && word(i - 1) === 'the')) {
       claims.push({ is: 'some', low: some[0], high: some[1], ...span(i, i) });
+      // "A few small towns" is a way to say it; what is counted is their schools.
+      const of = [i + 1, i + 2].find((next) => NOT_SCHOOLS.test(word(next)));
+      if (of !== undefined) {
+        const why = 'the map counts schools and nothing else, so be sure it is true';
+        claims.push({ is: 'look', why, ...span(i, of) });
+      }
       return i + 1;
     }
 

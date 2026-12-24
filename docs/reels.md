@@ -74,10 +74,13 @@ npm run reels -- --day 2026-12-15
 
 It says which areas get a reel and why, what is written under each, and picks a song for each TikTok: one
 that has not been used lately, read from the posts at Zernio, and never the same for two reels of a day.
-No reel for the day: stop here. That is most days. Look that the day really was weather.
+No reel for the day: stop here. That is most days. Look that the day really was weather. A day the site has
+no record of counts as quiet only when the site's own list of days, written after that day was over, does
+not name it either; else the command stops, and it keeps nothing of a day without a reel.
 
 Everything it makes is in `web/video/out/reels-<day>` (`--folder` takes another). **The same command goes
-on where it stopped**, after a crash too: what is planned, spoken and drawn already stays as it is.
+on where it stopped**, after a crash too: what is planned, spoken and drawn already stays as it is. Only one
+run works in a folder at a time; a second one stops and says so.
 
 **2. Write the words.** With no script for an area it stops and prints the facts to write one from (they
 are in `<area>.facts.txt` too). Write `<area>.script.json` in the same folder: "The script" below. To try
@@ -96,12 +99,13 @@ area, for the sound differs:
 
 **When there is no voice** (the month's letters are used up, ElevenLabs does not answer, or she speaks with
 a hole in it) it says `NO INSTAGRAM for ...` with the reason, leaves that reel out of the plan, and
-TikTok still goes. Nobody to write a script: `--tiktok-only`.
+TikTok still goes. Nobody to write or mend a script: `--tiktok-only` goes on without that area's reel on
+Instagram.
 
 **4. Look.** The run ends with what it measured (also in `report.txt`): the numbers on the last picture,
-length, size, loudness, pauses in the voice, flicker. A file with something wrong in it is not in the
-plan. Beside each video is a sheet of its frames, `<name>.jpg`; the Instagram one has a frame for each thing she
-says. No program sees or hears what a person does, so:
+length, size, loudness, pauses in the voice, flicker, and what to look at in a song. A file with something
+wrong in it is not in the plan. Beside each video is a sheet of its frames, `<name>.jpg`; the Instagram one
+has a frame for each thing she says. No program sees or hears what a person does, so:
 
 - Watch each file from start to end. Is it the right day and the right area? Does the count in the caption
   match the last picture?
@@ -141,11 +145,12 @@ first.
 {
   "day": "2026-12-15",
   "place": "michigan",
-  "text": "Monday night, a few schools around Flint call it off. And Michigan sleeps for almost seven hours. Five A.M. hits. Two hundred closed. Three hundred! ...",
+  "text": "Monday night, a few small towns call off school. And Michigan sleeps for almost seven hours. Then five A.M. hits. Two hundred closed. Three hundred! ...",
   "moments": [
     { "words": "Monday night", "at": "7:20 PM" },
+    { "words": "a few small towns", "from": "7:31 PM", "at": "7:53 PM" },
     { "words": "Michigan sleeps for almost seven hours", "from": "9:55 PM", "at": "4:41 AM" },
-    { "words": "Five A.M. hits", "at": "5:00 AM" }
+    { "words": "five A.M. hits", "at": "5:00 AM" }
   ]
 }
 ```
@@ -156,6 +161,14 @@ first.
   `from`, the clock is there as they start and at `at` as they end. A PM time is the evening before. Every
   number, place and time she says needs one, and the clock only runs forward.
 - **Every number is true at its moment.** The check compares it with what the picture shows then.
+- **"A few" is a few on the big number too**, which counts the whole place, until the words around it are
+  over. The clock runs on while she talks, so give those words a `from` and an `at` close to each other.
+  Changing only the times costs nothing: the voice stays as it is.
+- **Say what the first sentence is about**: "call off school", not "call it off".
+- **Say whose number it is** right after naming a smaller place: after "Michigan wakes up", "five hundred
+  closed" sounds like Michigan's, so "five hundred closed across the country".
+- **Nobody, everybody, everything, "all of", "the whole"** never stand in a sentence with schools in it:
+  the record does not say how many stayed open. "Everybody goes to bed" is fine.
 - **Numbers and times in words** ("five thirty"), and only `. , ! ? ' -` as marks.
 - **No odd pauses**: never a last sentence of one or two words, no two dots, no loose dash.
 - **People hear it the morning after.** "Last night" would be the wrong night: name the day.
@@ -163,7 +176,7 @@ first.
 ## The plan file
 
 `npm run reels` writes it, `plan.json` in the day's folder, and writes it anew each time (only `again`
-stays). `schedule` takes one written by hand just as well. A platform left out gets no post. Paths start
+and `gone` stay). `schedule` takes one written by hand just as well. A platform left out gets no post. Paths start
 from the plan's own folder.
 
 ```json
@@ -202,6 +215,7 @@ from the plan's own folder.
 | `song.volume` | 1 to 100; 100 when left out. |
 | `coverMs` | The moment used as the cover. Left out: the start, where the whole map stands. |
 | `again` | Only for a new try, below. |
+| `gone` | The id of a post you deleted in the app, below. |
 
 `check` holds the files to what both take: upright 9 by 16 and at most 1080x1920, H.264, 5 to 90
 seconds, 100 MB at most, the index (moov atom) at the front, and no sound track at all for TikTok.
@@ -220,6 +234,9 @@ machine.
   Zernio takes one and refuses the other. Zernio remembers a key for 24 hours.
 - A post that failed or was cancelled is not sent again by itself. Put `"again": 1` beside its
   `"file"`, then 2, and so on; the tool says which number it wants.
+- A reel deleted in the app stays `published` at Zernio, which notes only later, up to some hours, that it
+  is gone. To send another before that, name the old one too: `"gone": "<its post id>"` beside
+  `"again"`. A post that is not out yet is never taken for gone.
 
 The tool cannot see a reel posted by hand in the app, nor one made with `draft` and `publish`.
 
@@ -227,7 +244,11 @@ The tool cannot see a reel posted by hand in the app, nor one made with `draft` 
 
 | What you see | What to do |
 | --- | --- |
-| TikTok refused the song, or the song is not available | Mark the song `"refused": true` in `songs.json`, then `npm run reels -- --day ... --new-song michigan` makes the video again to another one. Put `"again": 1` beside its file in the plan, a new `at` if the time has passed, and go on from step 4. Instagram's reel is `already there` and stays as it is. |
+| TikTok refused the song, or it plays silent | Silent and out: delete the reel in the app first. Mark the song `"refused": true` in `songs.json`, then `npm run reels -- --day ... --new-song michigan` makes the video again to another one. In the plan put `"again": 1` beside the TikTok file, and for a reel you deleted `"gone": "<post id>"` too (`result 2026-12-15 michigan` names it); a new `at` if the time has passed. Go on from step 4. Instagram's reel is `already there` and stays as it is. |
+| `play the same song` | `--new-song` for the area it names, with the same day. |
+| A song `is on none of the lists` | It is not on TikTok's lists any more, and may have left the library. Play it in the app: no sound there, no sound in the reel. `--new-song`, or new songs ("The songs"). |
+| `another run is at work` | Let it finish and run the command again. If there is none, delete the file it names. |
+| `does not say yet that no school closed` | The day is not over, or was typed wrong, or the live data has a gap for a moment. Look at the date, then try again. |
 | `the songs that went out are not known` | Zernio did not answer, or its key is missing. Mend that and run the same command again. `--used <clip>,<clip>` names the clips that went out by hand, oldest first. |
 | `NO INSTAGRAM for ...` | The line says why. Once it is mended, the same command makes what is missing. |
 | `can still change` | It is before 6:30 PM Eastern on the closing day. Wait. |
@@ -292,9 +313,10 @@ TikTok's app has done it since
 
 - **The state**, or the two or three hardest hit states of a region or the country.
 - **Up to two cities** (`web/video/towns.ts`): the ones with the most students of closed schools
-  within 40 miles, from the cities the site's own map names. A city needs 10 of the schools, 10% of
-  the students and 5% of all the schools around it, so an open city is not named, and two cities within
-  40 miles of each other are one. Where the map names none, the town of the schools' addresses, from
+  within 40 miles, from the cities the site's own map names. A city needs 10 of the schools and 10% of
+  the students, and 10% of all the schools within 12 miles of its middle, so an open city is not named
+  for what closed in the towns around it (Indianapolis, Dec 15, 2026: 2 of 338). Two cities within 40
+  miles of each other are one. Where the map names none, the town of the schools' addresses, from
   10 schools and 5,000 students on. Never a school or a district.
 - **`#SnowDay`**, November to March, unless the record names floods, storms or a hurricane more
   often than snow and ice. Without it a third city fits.
@@ -343,14 +365,17 @@ person listens to a new song's part, words too, before its first reel**.
 
 `npm run reels` picks the next one (`social/zernio/next-song.mjs`), and no song comes twice before every other
 came once. Which ones went out is read from the TikToks Zernio holds (`social/zernio/used.mjs`), so
-nothing is kept on this machine. `npm run zernio -- next-songs 2026-12-15 michigan` shows the choice. Give a song that TikTok turned
-down `"refused": true` and it is passed over.
+nothing is kept on this machine. It also reads the lists each song was picked from: of the songs whose turn
+it is, one that is still on a list goes first. When none is, it takes the next one and says so, for
+a list is only what trends now, not the whole library. `npm run zernio -- next-songs 2026-12-15 michigan`
+shows the choice. Give a song that TikTok turned down `"refused": true` and it is passed over.
 
 **Upbeat songs only**: fast, with drums on most beats, like What You Saying. The owner turned down Off The
 Ground as too calm; the calm ones are marked `refused` and stay out.
 
 Throw out last month's songs that are on no list any more: a song that left the library fails in the
-morning.
+morning. The songs in the file now were picked in December 2026, so refresh them before the first school
+days of January.
 
 ## What is sent
 

@@ -28,6 +28,8 @@ export function fakeZernio({
     calls: [],
     clock: 0,
     uploads: 0,
+    /** TikTok's lists by country: the clip ids on each. One that is not here is refused. */
+    lists: {},
     /** Set to change or break the next answer: (call) => Response or undefined. */
     meddle: () => undefined,
   };
@@ -93,6 +95,12 @@ export function fakeZernio({
         url: '',
         expiresIn: 3600,
       });
+    }
+    if (method === 'GET' && pathname.endsWith('/tiktok/commercial-music')) {
+      const clips = api.lists[query.get('countryCode')];
+      return clips === undefined
+        ? json(500, { error: 'The list is not there.' })
+        : json(200, { tracks: clips.map((id) => ({ name: 'A song', clip: { id } })) });
     }
     const done = /^\/v2\/media\/uploads\/up-(\d+)\/complete$/.exec(pathname)?.[1];
     if (method === 'POST' && done)

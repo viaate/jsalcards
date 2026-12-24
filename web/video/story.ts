@@ -106,21 +106,21 @@ function most(kind: 'closed' | 'late', moments: readonly Moment[]): Moment | und
   }, undefined);
 }
 
-/** There is no story: no school was closed or late, or every late one went remote. */
-export class NothingLit extends Error {}
-
 /**
  * The story `changes` tell, up to the first minute its lead count (closed, or late) is highest, with
  * the most of the other kind beside it; `around` are the changes of the schools outside the place.
  *
  * Late starts often turn into closings within the hour. When many of them do (STILL_TURNING), the
  * story runs on past the most late starts, to the most closings after that.
+ *
+ * Null when nothing is lit at its end: no school at all, or only late ones that all went remote or
+ * took it back that morning. One such state must not stop the plan of a whole day.
  */
 export function tell(
   changes: readonly Change[],
   at: (school: number) => School,
   around: readonly Change[] = [],
-): Story {
+): Story | null {
   // Told by noon: what is lit later that day is news of tomorrow or a late word of today. A day
   // with nothing lit by then is told whole.
   const early = changes.filter(({ minute }) => minute <= NOON);
@@ -138,9 +138,7 @@ export function tell(
       moments.filter((moment) => moment.minute >= lates.minute && settled(moment)),
     );
   }
-  if (end === undefined || end.closed + end.late === 0) {
-    throw new NothingLit('no school there was closed or late that day');
-  }
+  if (end === undefined || end.closed + end.late === 0) return null;
   const { minute, closed, late } = end;
   const kept = numbered(changes.slice(0, end.upTo), at);
   return {

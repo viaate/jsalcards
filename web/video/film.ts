@@ -96,9 +96,12 @@ export async function shoot<D>(film: Film<D>): Promise<number> {
   });
   // Its own folder, so two videos can be made at once.
   const folder = mkdtempSync(join(tmpdir(), 'snowlight-video-'));
+  // Its own too: another run may be making the same video.
+  const part = `${out}.${String(process.pid)}.part.mp4`;
   // Stopped halfway (Ctrl-C), too, it leaves nothing behind.
   const clean = (): void => {
     rmSync(folder, { recursive: true, force: true });
+    rmSync(part, { force: true });
   };
   process.once('exit', clean);
   const root = join(folder, 'page');
@@ -200,7 +203,6 @@ export async function shoot<D>(film: Film<D>): Promise<number> {
         ...['-map_metadata', '-1', '-movflags', '+faststart', silent],
       ]);
       // Whole or not at all, for a run can be stopped at any moment.
-      const part = `${out}.part.mp4`;
       if (film.voice === null) copyFileSync(silent, part);
       else layVoice({ picture: silent, ...film.voice }, part, folder);
       await film.finish(part, drawn);

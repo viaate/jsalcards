@@ -3,7 +3,7 @@
  * The evening's run (video/evening.ts), step by step and again after a crash, and what is measured
  * in a finished video (video/look.ts). Nothing here reaches the network, a browser or ffmpeg.
  */
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -260,32 +260,98 @@ describe('the evening', () => {
     await run(first.tools, { tiktokOnly: true });
     const file = join(folder, 'plan.json');
     const plan = JSON.parse(readFileSync(file, 'utf8')) as {
-      reels: { tiktok: { again?: number; song: Song } }[];
+      reels: { tiktok: { again?: number; gone?: string; song: Song } }[];
     };
-    for (const reel of plan.reels) reel.tiktok.again = 1;
+    for (const reel of plan.reels) Object.assign(reel.tiktok, { again: 1, gone: 'post-1' });
     writeFileSync(file, JSON.stringify(plan));
-    let refused = '';
+    let refused: readonly string[] = [];
     const { tools, asked } = toolsOf({
-      songs: (_, areas, not = '') => {
+      songs: (_, areas, not) => {
         refused = not;
         return Promise.resolve(Object.fromEntries(areas.map((area) => [area, songOf(7)])));
       },
     });
     await run(tools, { tiktokOnly: true, newSong: 'missouri' });
     expect(asked[0]).toBe('songs missouri');
-    expect(refused).toBe(songOf(2).clip);
+    // Neither its own nor the one the other reel has.
+    expect(refused).toEqual([songOf(1).clip, songOf(2).clip]);
     expect(planned()).toMatchObject([
-      { tiktok: { again: 1, song: { name: 'Song 1' } } },
-      { tiktok: { again: 1, song: { name: 'Song 7' } } },
+      { tiktok: { again: 1, gone: 'post-1', song: { name: 'Song 1' } } },
+      { tiktok: { again: 1, gone: 'post-1', song: { name: 'Song 7' } } },
     ]);
     await expect(run(tools, { tiktokOnly: true, newSong: 'ohio' })).rejects.toThrow('no reel of');
     // The only one left is the one that is not wanted.
+    const day = readFileSync(join(folder, 'day.json'), 'utf8');
     await expect(run(tools, { tiktokOnly: true, newSong: 'missouri' })).rejects.toThrow('no other');
+    // Nor is the song of another reel taken, and nothing of it is kept.
+    const same = toolsOf({ songs: () => Promise.resolve({ missouri: songOf(1) }) });
+    await expect(run(same.tools, { newSong: 'missouri' })).rejects.toThrow('no other');
+    expect(readFileSync(join(folder, 'day.json'), 'utf8')).toBe(day);
+  });
+
+  it('tells in its report what there is to look at in a song', async () => {
+    const look = ['play it in the app first'];
+    const { tools } = toolsOf({
+      songs: () => Promise.resolve({ michigan: { ...songOf(1), look }, missouri: songOf(2) }),
+    });
+    expect(await run(tools, { tiktokOnly: true })).toBe(true);
+    const report = readFileSync(join(folder, 'report.txt'), 'utf8');
+    expect(report).toContain("michigan's song: Song 1 by Somebody\n  Look at  play it in the app");
+    expect(JSON.stringify(planned())).not.toContain('play it');
+  });
+
+  it('goes on without a script that is wrong when it is told to, and names the way', async () => {
+    write('michigan');
+    write('missouri');
+    const tools = (): ReturnType<typeof toolsOf> => {
+      const { check } = toolsOf().tools;
+      return toolsOf({
+        check: async (file) => ({
+          ...(await check(file)),
+          wrong: file.includes('missouri') ? ['too many'] : [],
+        }),
+      });
+    };
+    const stopped = tools();
+    expect(await run(stopped.tools)).toBe(false);
+    expect(stopped.said.at(-1)).toContain('--tiktok-only');
+    const { tools: on, asked, said } = tools();
+    expect(await run(on, { tiktokOnly: true })).toBe(true);
+    expect(said).toContain('WRONG    missouri: too many');
+    expect(asked).not.toContain('speak missouri.script.json');
+    expect(planned().map((reel) => ['instagram' in reel, 'tiktok' in reel])).toEqual([
+      [true, true],
+      [false, true],
+    ]);
+    expect(readFileSync(join(folder, 'report.txt'), 'utf8')).toContain('its script is not right');
+  });
+
+  it('lets one run at a time into a folder, and takes over from one that died', async () => {
+    let go = (): void => undefined;
+    const waits = new Promise<void>((done) => (go = done));
+    const first = toolsOf({ make: () => waits.then(() => reportOf(240)) });
+    const running = run(first.tools, { tiktokOnly: true });
+    const second = toolsOf();
+    await expect(run(second.tools, { tiktokOnly: true })).rejects.toThrow('another run is at work');
+    expect(second.asked).toEqual([]);
+    go();
+    await running;
+    // No process has this number: Linux and macOS both end far below it.
+    writeFileSync(join(folder, 'running'), '99999999');
+    expect(await run(second.tools, { tiktokOnly: true })).toBe(true);
+    expect(existsSync(join(folder, 'running'))).toBe(false);
   });
 
   it('has nothing to do on a quiet day, nor once the morning after is over', async () => {
     const quiet = toolsOf({ plan: () => Promise.resolve({ day: DAY, reels: [], notes: [] }) });
     expect(await run(quiet.tools)).toBe(true);
+    // Nothing of it is kept: with a storm after all, the same command finds it.
+    expect(existsSync(join(folder, 'day.json'))).toBe(false);
+    writeFileSync(join(folder, 'day.json'), JSON.stringify({ ...PLAN, reels: [], songs: {} }));
+    const storm = toolsOf();
+    expect(await run(storm.tools, { tiktokOnly: true })).toBe(true);
+    expect(storm.asked[0]).toBe(`plan ${DAY}`);
+    expect(planned()).toHaveLength(2);
     expect(quiet.asked).toEqual([`plan ${DAY}`]);
     writeFileSync(join(folder, 'day.json'), JSON.stringify({ ...PLAN, songs: {} }));
     const late = toolsOf({ now: () => Date.parse('2027-02-03T14:00:00-05:00') });

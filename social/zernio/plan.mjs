@@ -22,8 +22,8 @@ const SECONDS = { least: 5, most: 90 };
 const TIKTOKS = 15;
 
 const KEYS = {
-  instagram: ['file', 'caption', 'syntheticVoice', 'coverMs', 'again'],
-  tiktok: ['file', 'caption', 'song', 'coverMs', 'again'],
+  instagram: ['file', 'caption', 'syntheticVoice', 'coverMs', 'again', 'gone'],
+  tiktok: ['file', 'caption', 'song', 'coverMs', 'again', 'gone'],
   song: ['clip', 'name', 'artist', 'startMs', 'endMs', 'volume'],
 };
 
@@ -233,6 +233,8 @@ export async function checkPlan(plan, { folder, inspect, now = Date.now() }) {
       const caption = part.caption ?? reel.caption;
       checkCaption(caption, place, tell, note);
       if (part.again !== undefined && !isCount(part.again)) tell('"again" must be a whole number.');
+      if (part.gone !== undefined && (typeof part.gone !== 'string' || part.gone === ''))
+        tell('"gone" must be the id of the post that was deleted in the app.');
       if (part.coverMs !== undefined && !isCount(part.coverMs))
         tell('"coverMs" must be whole milliseconds.');
       if (place !== null) {
@@ -282,17 +284,25 @@ export async function checkPlan(plan, { folder, inspect, now = Date.now() }) {
         seen,
         caption,
         again: part.again ?? 0,
+        gone: part.gone,
         coverMs: part.coverMs,
         syntheticVoice: part.syntheticVoice === true,
         song: part.song,
       });
     }
   }
-  const tiktoks = posts.filter((p) => p.platform === 'tiktok').length;
-  if (tiktoks > TIKTOKS)
+  const tiktoks = posts.filter((p) => p.platform === 'tiktok');
+  if (tiktoks.length > TIKTOKS)
     top(
-      `${tiktoks} TikToks in one morning; Zernio sends ${TIKTOKS} in 24 hours and holds the rest.`,
+      `${tiktoks.length} TikToks in one morning; Zernio sends ${TIKTOKS} in 24 hours and holds the rest.`,
     );
+  for (const [i, { area, place, song }] of tiktoks.entries()) {
+    const twin = tiktoks.slice(0, i).find((other) => other.song?.clip === song?.clip);
+    if (twin !== undefined && song?.clip !== undefined)
+      top(
+        `${twin.place} and ${place} play the same song: "npm run reels -- --day ${plan.day} --new-song ${area}" picks another.`,
+      );
+  }
   return { posts, problems, notes };
 }
 

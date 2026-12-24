@@ -10,7 +10,7 @@ import { CACHE, mapNames, openDay } from './open.ts';
 import type { Opened } from './open.ts';
 import { stateOf } from './place.ts';
 import { readRows } from './rows.ts';
-import { Missing } from './site.ts';
+import { Missing, wasQuiet } from './site.ts';
 import { citiesOf, townsOf } from './towns.ts';
 import type { Named, Row } from './towns.ts';
 import { isTold } from './when.ts';
@@ -40,23 +40,36 @@ export interface DayPlan {
 /** Two cities beside two general hashtags; three where only one of those is true. */
 const CITIES = 3;
 
-/** The day, or null when the site has no record of it: nothing was closed that day. */
-async function opened(day: string): Promise<Opened | null> {
+const TOO_SOON = 'can still change: plan it after 6:30 PM ET that day';
+
+/** The day, or null when the site says that nothing was closed or late on it. */
+export async function opened(
+  day: string,
+  { open, quiet }: { open: typeof openDay; quiet: typeof wasQuiet } = {
+    open: openDay,
+    quiet: wasQuiet,
+  },
+): Promise<Opened | null> {
   try {
-    return await openDay(day);
+    return await open(day);
   } catch (error) {
-    if (error instanceof Error && error.cause instanceof Missing) return null;
-    throw error;
+    if (!(error instanceof Error && error.cause instanceof Missing)) throw error;
+    if (await quiet(day, (written) => isTold({ day, written }))) return null;
+    throw new Error(
+      `the site has no record of ${day}, and does not say yet that no school closed. Is it the ` +
+        `right day? One that is not over ${TOO_SOON}. Else try again in a few minutes`,
+      { cause: error },
+    );
   }
 }
 
 /** The plan of the day `name`. Throws while its record can still change. */
 export async function planDay(name: string): Promise<DayPlan> {
   const read = await opened(name);
-  if (read === null) return { day: name, reels: [], notes: ['the site has no record of that day'] };
+  if (read === null) return { day: name, reels: [], notes: ['no school was closed or late'] };
   const { day, site, shapes } = read;
   if (!isTold(day.record)) {
-    throw new Error(`the record of ${name} can still change: plan it after 6:30 PM ET that day`);
+    throw new Error(`the record of ${name} ${TOO_SOON}`);
   }
   const { reels, states, refused } = choose(day, (school) => site.district[school] ?? -1);
   if (states.length === 0) return { day: name, reels: [], notes: ['no school was closed or late'] };

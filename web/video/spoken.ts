@@ -221,8 +221,8 @@ async function check(folder: string, note: string): Promise<void> {
 
 /** Takes away a video and what is beside it, so an older one is never mistaken for this run's. */
 function forget(out: string): void {
-  for (const file of [out, beside(out, '.json'), beside(out, '.jpg')])
-    rmSync(file, { force: true });
+  for (const end of ['.mp4', '.part.mp4', '.json', '.jpg'])
+    rmSync(beside(out, end), { force: true });
 }
 
 /** The voice of `plan`: hers, said before, or with `silent` the time she would take. */
@@ -366,7 +366,9 @@ export async function spoken(kind: 'why' | 'ready', argv: readonly string[]): Pr
     say(`look at ${beside(out, '.jpg')}`);
     if (wrong.length > 0) {
       tell({ wrong, look: [] });
-      say(`not finished: look at ${part}`);
+      const whole = beside(out, '.part.mp4');
+      renameSync(part, whole);
+      say(`not finished: look at ${whole}`);
       process.exitCode = MADE_WRONG;
       return;
     }

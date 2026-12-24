@@ -9,7 +9,7 @@ import type { Place, Shape } from './place.ts';
 import { LATE, darkThen, minuteOn, offsetOf, onOneClock } from './record.ts';
 import type { DayRecord, Shown } from './record.ts';
 import type { Site } from './site.ts';
-import { NothingLit, tell } from './story.ts';
+import { tell } from './story.ts';
 import type { School, Story } from './story.ts';
 
 /** A place's day: its story and the clock it is told on. */
@@ -51,7 +51,7 @@ export interface Day {
   at(school: number): School;
   /** The state it is in by postal code, or null outside the map. */
   stateOf(school: number): string | null;
-  /** The story of `place`, or null when nothing was lit there, or nothing stayed so. */
+  /** The story of `place`, or null when it has none: nothing was lit there, or not for long. */
   tell(place: Place): Told | null;
 }
 
@@ -99,14 +99,8 @@ export function dayIn(
       const clock = [...zones].sort((a, b) => b[1] - a[1])[0]?.[0] ?? EAST;
       const changes = onOneClock({ day, runs: own }, zoneOf, clock);
       const around = onOneClock({ day, runs: runs.filter((run) => !inPlace(run)) }, zoneOf, clock);
-      let story: Story;
-      try {
-        story = tell(changes, at, around);
-      } catch (error) {
-        // One quiet state must not take the whole table of a storm morning with it.
-        if (error instanceof NothingLit) return null;
-        throw error;
-      }
+      const story = tell(changes, at, around);
+      if (story === null) return null;
       const lit = new Map<number, Shown>();
       for (const { school, minute, status } of changes) {
         if (minute > story.end) break;

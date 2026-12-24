@@ -196,6 +196,19 @@ export async function readSite(cache: string): Promise<Site> {
   };
 }
 
+/**
+ * Whether the site itself says that no school had a status on `day`: its list of days was written
+ * once `isOver` and does not name it. A day without a record is not quiet by that alone, for the
+ * day may be to come, or the host may have lost a file for a moment.
+ */
+export async function wasQuiet(day: string, isOver: (written: Date) => boolean): Promise<boolean> {
+  const { generated_at, days } = (await readJson(`${LIVE}live/days/index.json`)) as {
+    generated_at: string;
+    days: readonly { readonly day: string }[];
+  };
+  return isOver(new Date(generated_at)) && days.every((one) => one.day !== day);
+}
+
 /** The day's record, as the site publishes it. */
 export async function dayFile(day: string): Promise<unknown> {
   try {
