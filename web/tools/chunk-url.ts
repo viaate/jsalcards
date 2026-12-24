@@ -113,7 +113,7 @@ const unpreloaded = new Set<string>();
  * time (a ZIP code's panel picked as the map flies came about a fifth later). With them the
  * browser asks for every chunk at once, from its cache, and the import's own request for each is
  * the one its preload made: nothing more is asked for that could fail. None for a module whose
- * chunkFiles says so (LATE_MODULES: the app's own code).
+ * chunkFiles says so (LATE_MODULES: the app's own code), nor for unpreloadedImports'.
  */
 export function preloadsFor(fileName: string, deps: string[]): string[] {
   return unpreloaded.has(fileName) ? [] : deps;
@@ -209,6 +209,30 @@ export function chunkFiles(
       for (const each of preloads ? [] : sources) {
         const target = chunkOf(chunks, path.join(root, each));
         if (target !== undefined) unpreloaded.add(target.fileName);
+      }
+    },
+  };
+}
+
+/**
+ * The dynamic imports of `sources` (from the web root) add no module preloads (preloadsFor): for
+ * code the page's first script imports and hardly anyone opens, whose list every visitor would
+ * download in that script (e2e/shell.spec.ts FIRST_SCRIPT_GZIP_BUDGET). Vite keeps their sheets.
+ */
+export function unpreloadedImports(...sources: readonly string[]): Plugin {
+  let root = '';
+  return {
+    name: 'snowlight:unpreloaded-imports',
+    configResolved(config) {
+      root = config.root;
+    },
+    // Before Vite's own plugins write the preloads into the chunks: they ask preloadsFor.
+    generateBundle(_options, bundle) {
+      const chunks = Object.values(bundle).filter((output) => output.type === 'chunk');
+      for (const source of sources) {
+        const target = chunkOf(chunks, path.join(root, source));
+        if (target === undefined) throw new Error(`snowlight:unpreloaded-imports: no ${source}`);
+        unpreloaded.add(target.fileName);
       }
     },
   };

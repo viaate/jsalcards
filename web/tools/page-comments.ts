@@ -2,7 +2,8 @@ import type { Plugin } from 'vite';
 
 /**
  * The map's built page without the words written for its readers: index.html explains itself in
- * HTML comments and in its inline scripts' line comments, and a phone downloads none of them
+ * HTML comments and in its inline scripts' line comments, and a phone downloads none of them,
+ * nor the space those scripts' lines are set in by
  * (e2e/shell.spec.ts PAGE_GZIP_BUDGET). A marker comment, `<!-- name:part:start -->` and the
  * like, stays, since the build's own scripts look for them (scripts/build-geo.mjs geo:still).
  */
@@ -14,13 +15,16 @@ const SCRIPT =
 /** A line that is only a line comment. */
 const LINE_COMMENT = /^[ \t]*\/\/[^\n]*\n/gmu;
 
+/** The space a line is set in by. */
+const INDENT = /^[ \t]+/gmu;
+
 /**
- * A script's code without its whole-line comments. Only where no line of it can be inside a
+ * A script's code without its whole-line comments and its lines' indent. Only where no line of it can be inside a
  * string or a template: none has a backquote and none ends in a backslash.
  */
-export function dropLineComments(code: string): string {
+export function leanScript(code: string): string {
   if (code.includes('`') || code.includes('\\\n')) return code;
-  return code.replace(LINE_COMMENT, '');
+  return code.replace(LINE_COMMENT, '').replace(INDENT, '');
 }
 
 /** The page without its comments, its markers kept. */
@@ -29,8 +33,7 @@ export function dropComments(html: string): string {
     .replace(COMMENT, (all, text: string) => (MARKER.test(text) ? all : ''))
     .replace(
       SCRIPT,
-      (_all, open: string, code: string, close: string) =>
-        `${open}${dropLineComments(code)}${close}`,
+      (_all, open: string, code: string, close: string) => `${open}${leanScript(code)}${close}`,
     );
 }
 

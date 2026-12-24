@@ -212,6 +212,16 @@ export function start(styles: readonly string[], districtStyles: readonly string
     },
     aim,
     aimAt,
+    async place(page) {
+      if (page.state.view !== null) return null;
+      const at = await aim;
+      return at !== null && page.state.selection?.id === id ? at() : null;
+    },
+    left(page) {
+      if (page.state.selection?.id === id) return false;
+      opened.arrive();
+      return true;
+    },
     coded: coded.settled,
   };
   window.snowlightOpen = opened;

@@ -193,6 +193,8 @@ function openingOn(id: string, known = false) {
     }),
     aim: Promise.resolve(known ? () => null : null),
     aimAt: vi.fn(),
+    place: () => Promise.resolve(null),
+    left: () => false,
     coded: Promise.resolve(),
   };
 }

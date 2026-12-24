@@ -141,9 +141,7 @@ export async function loadBasemap(aim?: Promise<unknown>): Promise<BasemapFactor
     askAgain(() => import('./street-tiles')),
     askAgain(() => import('./school-tiles')),
     askAgain(fetchUsNames),
-    aim === undefined
-      ? askAgain(fetchUsLines)
-      : aim.then((known) => (known === null ? askAgain(fetchUsLines) : undefined)),
+    (aim ?? Promise.resolve(null)).then((known) => known ?? askAgain(fetchUsLines)),
   ]);
   // Held until they are awaited below: a download that fails at once is not left unhandled.
   rest.catch(() => undefined);

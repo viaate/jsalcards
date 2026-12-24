@@ -8,9 +8,17 @@
  */
 
 import type { MapView } from '../map/basemap/bounds';
+import type { UrlState } from '../state/url';
 
 /** Where the map opens, on the screen as it is now. */
 export type Aim = () => MapView | null;
+
+/** What the page shows, read afresh each time (state/url-store.ts). */
+export interface Page {
+  readonly state: Pick<UrlState, 'view'> & {
+    readonly selection: { readonly id: string } | null;
+  };
+}
 
 export interface Opening {
   readonly kind: 'school' | 'district';
@@ -41,6 +49,13 @@ export interface Opening {
    */
   readonly aim: Promise<Aim | null>;
   readonly aimAt: (aim: Aim | null) => void;
+  /**
+   * Where to make the map: at the place, once known, while `page` has it open and names no view of
+   * its own; else null.
+   */
+  place(page: Page): Promise<MapView | null>;
+  /** Whether `page` has left the place, as the map is made: nothing waits for the map there then. */
+  left(page: Page): boolean;
   /** Settles once the map's code is in, but for its last file: the line is free for its tiles. */
   readonly coded: Promise<void>;
 }

@@ -14,6 +14,7 @@ import {
   lateModuleFiles,
   maplibreUrl,
   preloadsFor,
+  unpreloadedImports,
   urlStoreUrl,
 } from './tools/chunk-url.ts';
 import { accounts } from './tools/accounts.ts';
@@ -124,6 +125,15 @@ export default defineConfig(({ mode }) => {
       // The files of the app's code and each panel's, fetched before each is imported, again after
       // a failed download (src/app/late-code.ts).
       lateModuleFiles(),
+      // Names of files that are no part of every visitor's first script: those of the admin's own
+      // view, and those the map's own code asks for before these two (src/map/basemap/load.ts).
+      isVitest
+        ? []
+        : unpreloadedImports(
+            'src/admin/AdminView.svelte',
+            'src/map/basemap/street-tiles.ts',
+            'src/map/basemap/maplibre.ts',
+          ),
       // The US mask under a name that never changes too, for a page from an older build, and the
       // tiles wholly inside the US, which need no mask.
       usMask(),
@@ -143,7 +153,7 @@ export default defineConfig(({ mode }) => {
       // Every browser the app supports preloads modules itself; the polyfill would watch every
       // change to the page for as long as it is open. A module whose files the page fetches before
       // it imports it (src/app/late-code.ts) keeps its preloads, so its chunks are asked for at once
-      // rather than one level of imports at a time; the app's own code has none (preloadsFor).
+      // rather than one level of imports at a time; a few have none (preloadsFor).
       modulePreload: { polyfill: false, resolveDependencies: preloadsFor },
       rollupOptions: {
         output: {

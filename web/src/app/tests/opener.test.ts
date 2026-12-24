@@ -131,6 +131,28 @@ describe('the opening', () => {
     expect(open('/?school=201164001574').id).toBe('201164001574');
   });
 
+  it('makes the map at the place only while the page has it open, with no view of its own', async () => {
+    const at = { lat: 39, lon: -94, zoom: 12 };
+    const page = (id: string | null, view: typeof at | null = null) => ({
+      state: { view, selection: id === null ? null : { id } },
+    });
+    const opening = open('/?school=201164001574');
+    opening.aimAt(() => at);
+    expect(await opening.place(page('201164001574'))).toEqual(at);
+    expect(await opening.place(page('201164001574', at))).toBeNull();
+    expect(await opening.place(page('201164001575'))).toBeNull();
+    expect(await opening.place(page(null))).toBeNull();
+
+    // Left while the map was made: nothing waits any longer for the map around it.
+    const near = settledOf(opening.near);
+    expect(opening.left(page('201164001574'))).toBe(false);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(near.done).toBe(false);
+    expect(opening.left(page(null))).toBe(true);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(near.done).toBe(true);
+  });
+
   it('holds the map back for the answer, and the rest for the near map', async () => {
     const opening = open('/?school=201164001574');
     const answered = settledOf(opening.answered);
