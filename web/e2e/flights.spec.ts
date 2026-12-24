@@ -14,6 +14,7 @@ import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
 
+import { flightsCopy } from '../src/copy-flights';
 import { BASEMAP_IDS } from '../src/map/basemap/ids';
 import { OFFSHORE_OPEN_ZOOM } from '../src/modes/flights/us-offshore';
 
@@ -1977,6 +1978,46 @@ test('reads the flight chances again within seconds of a first read that failed'
   await page.waitForTimeout(5_000);
   expect(asked).toBe(3);
 });
+
+for (const [what, address, file, bad, good] of [
+  [
+    'a flight’s usual times',
+    'flight=WN1234-MCI',
+    'routes/mci.json',
+    flightsCopy.flight.notReady,
+    '[data-testid="flights-card"]',
+  ],
+  [
+    'a route’s usual flights',
+    'route=MCI-LAX',
+    'routes/mci.json',
+    null,
+    '[data-testid="flights-grid"] button.fl-cell',
+  ],
+  [
+    'an airport’s record',
+    'airport=MCI',
+    'records/mci.json',
+    flightsCopy.record.notReady,
+    '.fl-record-line',
+  ],
+] as const) {
+  test(`shows ${what} soon after one failed read, with the panel left open`, async ({ page }) => {
+    await page.clock.setFixedTime(NOW);
+    await serveFlights(page, { generatedAt: new Date(NOW.getTime() - 5 * 60_000) });
+    let asked = 0;
+    await page.route(`**/data/flights/${file}`, async (route) => {
+      asked += 1;
+      if (asked === 1) await route.fulfill({ status: 503, body: '' });
+      else await route.fallback();
+    });
+    await page.goto(`/?mode=flights&${address}`);
+    const panel = page.locator('.mode-ui .detail');
+    await expect(panel.locator(good).first()).toBeVisible({ timeout: 60_000 });
+    if (bad !== null) await expect(panel).not.toContainText(bad);
+    expect(asked).toBe(2);
+  });
+}
 
 test('draws the airports soon after one failed read of their list, with no reload', async ({
   page,

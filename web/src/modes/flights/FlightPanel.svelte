@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { readUntil } from '../../app/tries';
   import {
     airlineAlerts,
     airlineName,
@@ -136,9 +137,10 @@
     const code = from?.code;
     routes = undefined;
     if (code === undefined) return;
-    void files.routes(code).then((read) => {
-      if (code === from?.code) routes = read;
-    });
+    return readUntil(
+      () => files.routes(code),
+      (read) => (routes = read),
+    );
   });
 
   /**
@@ -340,9 +342,10 @@
     const asked = recordCode;
     endRecord = null;
     if (asked === null) return;
-    void files.record(asked).then((read) => {
-      if (asked === recordCode) endRecord = read;
-    });
+    return readUntil(
+      () => files.record(asked),
+      (read) => (endRecord = read),
+    );
   });
   const recordRows = $derived.by((): Fact[] => {
     const read = endRecord;

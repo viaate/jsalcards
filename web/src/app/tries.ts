@@ -119,3 +119,40 @@ export function readAgain(read: () => Promise<boolean>, times: TryTimes = TRY_TI
     clearTimeout(timer);
   };
 }
+
+/**
+ * Reads a file for as long as it is wanted and gives `take` what came, null when a read failed.
+ * A read that failed is made again soon after (readAgain), and each time the network comes back.
+ * Returns the function that stops it.
+ */
+export function readUntil<T>(
+  read: () => Promise<T | null>,
+  take: (value: T | null) => void,
+): () => void {
+  let over = false;
+  const ended = (): boolean => over;
+  let stopAgain = (): void => undefined;
+  const once = async (): Promise<boolean> => {
+    if (ended()) return true;
+    const value = await read();
+    if (ended()) return true;
+    take(value);
+    if (value === null) return false;
+    stop();
+    return true;
+  };
+  const again = (): void => {
+    stopAgain();
+    stopAgain = readAgain(once);
+  };
+  const stop = (): void => {
+    over = true;
+    stopAgain();
+    window.removeEventListener('online', again);
+  };
+  window.addEventListener('online', again);
+  void once().then((done) => {
+    if (!done) again();
+  });
+  return stop;
+}

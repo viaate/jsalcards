@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { readUntil } from '../../app/tries';
   import { tick, untrack } from 'svelte';
   import {
     BLOCK_KEYS,
@@ -101,9 +102,10 @@
     routes = undefined;
     picked = untrack(() => (restore === null ? null : { day: restore.day, block: restore.block }));
     if (code === undefined) return;
-    void files.routes(code).then((read) => {
-      if (code === from?.code) routes = read;
-    });
+    return readUntil(
+      () => files.routes(code),
+      (read) => (routes = read),
+    );
   });
 
   /** This route's flights from the newest month of the file that has any, and that month. */
