@@ -549,9 +549,12 @@ const DAYS = [null, ...WEEKDAYS] as const;
 function buildForms(): string[] {
   const out: string[] = [build.saidOpenLine, build.heldLine(true), build.heldLine(false)];
   for (const k of CLASSES) {
-    out.push(build.startLine(k));
-    // A day whose alert is over, where the headline names another part.
-    out.push(`${row.startOver} ${build.startLine(k)} ${row.startMoved(42)}`);
+    for (const now of [1, 25, 57, 100]) {
+      const moved = row.startMoved(42);
+      out.push(build.startLine(k, now), `${build.startLine(k, now)} ${moved}`);
+      // A day whose alert is over, where the headline names another part.
+      out.push(row.startOver(now), `${row.startOver(now)} ${moved}`);
+    }
     for (const place of [true, false]) {
       for (const snow of ['usual', 'plain', null] as const) {
         for (const joined of ['ice', 'cold', 'both', null] as const) {
@@ -561,7 +564,7 @@ function buildForms(): string[] {
       }
     }
     const ref = { warning: 1.4, advisory: 4, cold: 0.3 }[k];
-    for (const f of [0, 0.4, 0.7, 1, 1.8, 2, 2.6, 4, 5.7, 11.2, 30]) {
+    for (const f of [0, 0.1, 0.4, 0.7, 1, 1.4, 1.8, 2, 2.6, 4, 4.2, 5.7, 11.2, 30]) {
       out.push(build.placeCount(f, ref));
       for (const more of [row.placeMore, row.placeFewer]) {
         out.push(`${build.placeCount(f, ref)} ${more}`);
@@ -753,34 +756,85 @@ describe('the build-up reads at grade 6 (WHY-V2)', () => {
     expect(build.placeTitle('advisory', false, 4.2, 3.9)).toBe(
       'How often winter advisories come here',
     );
-    // Two short sentences, the rule's one reads at grade 8.9; "So each one is less likely"
-    // has the banned hedge "likely", so the row keeps its own sentence (row.placeMore).
-    expect(build.placeCount(11.2, 1.4)).toBe(
-      'About 11 a winter. That is 8 times a typical district.',
-    );
-    expect(build.placeCount(1.8, 4)).toBe(
-      'About 1.8 a winter. That is under half a typical district.',
-    );
-    expect(build.placeCount(5.7, 4)).toBe('About 6 a winter. It is 4 in a typical district.');
-    // "Under half" only under half: exactly half (810 published districts with 0.7 storm
-    // warnings against 1.4, 118 with 2 advisories against 4) says "half", and so does a count
-    // that reads as half once said (1.96 is "2" of "4").
-    expect(build.placeCount(0.7, 1.4)).toBe('About 0.7 a winter. That is half a typical district.');
-    expect(build.placeCount(2, 4)).toBe('About 2 a winter. That is half a typical district.');
-    expect(build.placeCount(1.96, 4)).toBe('About 2 a winter. That is half a typical district.');
-    expect(build.placeCount(0.69, 1.4)).toBe(
-      'About 0.7 a winter. That is half a typical district.',
-    );
-    expect(build.placeCount(0.6, 1.4)).toBe(
-      'About 0.6 a winter. That is under half a typical district.',
-    );
-    expect(build.placeCount(0.75, 1.4)).toBe(
-      'About 0.8 a winter. It is 1.4 in a typical district.',
-    );
-    expect(build.placeCount(0, 1.4)).toBe('Almost none a winter. It is 1.4 in a typical district.');
   });
 
-  it('keeps the rule’s own words for every class where they read at grade 6 or under (COPY-RULES 1, 2)', () => {
+  it.each([
+    // [what, its days a winter, the typical district's, the words]
+    ['8 times', 11.2, 1.4, 'About 11 school days a winter. That is 8 times as many as'],
+    ['twice', 2.8, 1.4, 'About 3 school days a winter. That is twice as many as'],
+    ['twice, never "2 times"', 9.8, 4, 'About 10 school days a winter. That is twice as many as'],
+    [
+      '4 times, under 2',
+      1.2,
+      0.3,
+      'About 12 school days in 10 winters. That is 4 times as many as',
+    ],
+    // Exactly half (810 published districts with 0.7 storm warnings against 1.4, 118 with 2
+    // advisories against 4), or a count that reads as half once said (1.96 is "2" of "4").
+    ['half, under 2', 0.7, 1.4, 'About 7 school days in 10 winters. That is half as many as'],
+    ['half', 2, 4, 'About 2 school days a winter. That is half as many as'],
+    ['half as said', 1.96, 4, 'About 2 school days a winter. That is half as many as'],
+    [
+      'half as said, under 2',
+      0.69,
+      1.4,
+      'About 7 school days in 10 winters. That is half as many as',
+    ],
+    [
+      'under half',
+      0.6,
+      1.4,
+      'About 6 school days in 10 winters. That is less than half as many as',
+    ],
+    [
+      'under half, of 4',
+      1.8,
+      4,
+      'About 18 school days in 10 winters. That is less than half as many as',
+    ],
+    [
+      '1 day in 10 winters',
+      0.1,
+      0.3,
+      'About 1 school day in 10 winters. That is less than half as many as',
+    ],
+    // Both numbers, in the one unit.
+    ['more', 5.7, 4, 'About 6 school days a winter. That is more than the 4'],
+    ['less', 2.2, 4, 'About 2 school days a winter. That is less than the 4'],
+    ['less, under 2', 0.75, 1.4, 'About 8 school days in 10 winters. That is less than the 14'],
+    ['more, under 2', 1.9, 1.4, 'About 19 school days in 10 winters. That is more than the 14'],
+    // In two units, the typical district's number is left out.
+    ['1 day a winter', 1, 1.4, 'About 1 school day a winter. That is less than'],
+    ['whole against tenths', 2, 1.4, 'About 2 school days a winter. That is more than'],
+    ['tenths against whole', 1.8, 2.5, 'About 18 school days in 10 winters. That is less than'],
+    // The two read the same: "a bit", by the true side, and no side at all where they are equal
+    // (thousands of districts' school pages: 0.3 cold warnings against 0.3).
+    ['read the same, more', 4.2, 3.9, 'About 4 school days a winter. That is a bit more than'],
+    ['read the same, less', 3.9, 4.2, 'About 4 school days a winter. That is a bit less than'],
+    [
+      'read the same, under 2',
+      1.42,
+      1.38,
+      'About 14 school days in 10 winters. That is a bit more than',
+    ],
+    ['equal', 4, 4, 'About 4 school days a winter. That is about the same as'],
+    ['equal, under 2', 0.3, 0.3, 'About 3 school days in 10 winters. That is about the same as'],
+    // None, or under 1 in 20 winters.
+    ['none', 0, 1.4, 'Almost none in 10 winters. That is less than the 14'],
+    ['none, of 4', 0.04, 4, 'Almost none a winter. That is less than the 4'],
+    ['none in either', 0, 0.04, 'Almost none in 10 winters. That is about the same as'],
+    ['none, of none', 0, 0, 'Almost none in 10 winters. That is about the same as'],
+    ['some, of none', 0.3, 0, 'About 3 school days in 10 winters. That is more than'],
+  ])('counts the school days, and says of what, in one unit: %s', (_, days, typical, said) => {
+    const text = build.placeCount(days, typical);
+    expect(text).toBe(`${said} a typical district gets.`);
+    // Never a part of a day, nor a number with no word for what it counts.
+    expect(text).not.toMatch(/\d\.\d|About \d+ (?!school days? )/u);
+    // The row's next sentence is of the alerts, never of the school days ("more of them").
+    for (const next of [row.placeMore, row.placeFewer]) expect(next).toContain('of these alerts');
+  });
+
+  it('keeps the rule’s own words for every class, each at grade 6 or under (COPY-RULES 1, 2)', () => {
     const plurals = {
       warning: 'storm warnings',
       advisory: 'winter advisories',
@@ -789,48 +843,118 @@ describe('the build-up reads at grade 6 (WHY-V2)', () => {
     for (const k of CLASSES) {
       const one = plurals[k].replace(/ies$/u, 'y').replace(/s$/u, '');
       for (const [rule, built] of [
-        [`Every ${one} day starts here.`, build.startLine(k)],
-        [`No change from how often ${plurals[k]} come here.`, build.still(k, true, null)],
+        [`The chance starts at 57% on a ${one} day.`, build.startLine(k, 57)],
+        [
+          `How often ${plurals[k]} come here does not change the chance.`,
+          build.still(k, true, null),
+        ],
       ] as const) {
-        const ruleGrade = measure(rule, []).grade ?? 0;
-        if (ruleGrade <= 6) expect([k, built]).toEqual([k, rule]);
-        else expect([k, rule, (measure(built ?? '', []).grade ?? 0) <= 6]).toEqual([k, rule, true]);
+        expect([k, built]).toEqual([k, rule]);
+        expect([k, rule, (measure(rule, []).grade ?? 0) <= 6]).toEqual([k, rule, true]);
       }
     }
   });
 
+  it('says the number the chance starts at, on an alert that is over too', () => {
+    expect(build.startLine('warning', 57)).toBe('The chance starts at 57% on a storm warning day.');
+    expect(build.startLine('advisory', 25)).toBe(
+      'The chance starts at 25% on a winter advisory day.',
+    );
+    expect(build.startLine('cold', 10)).toBe('The chance starts at 10% on a cold warning day.');
+    expect(row.startOver(57)).toBe('This alert is over now, but the chance still starts at 57%.');
+    // Only the whole percent the row shows.
+    for (const bad of [57.4, -1, 101, Number.NaN]) {
+      expect(() => build.startLine('warning', bad)).toThrow(RangeError);
+      expect(() => row.startOver(bad)).toThrow(RangeError);
+    }
+  });
+
+  it('names the place by "this", never by an "its" that points at nothing', () => {
+    expect(headline.moreCounty('warning')).toBe(
+      'A typical district in this county gets lots of storm warnings. Places like that close less often when one comes.',
+    );
+    expect(headline.fewerCounty('advisory')).toBe(
+      'A typical district in this county gets few winter advisories. Places like that close more when one comes.',
+    );
+    const who = (scope: string, school: boolean): string =>
+      plain.ordinaryWhoOf(scope, 'Danbury', school);
+    const scopes = ['nearby', 'county', 'state', 'region', 'nation'];
+    expect(scopes.map((scope) => who(scope, false))).toEqual([
+      'districts near Danbury',
+      'districts in this county',
+      'districts in this state',
+      'districts in this part of the country',
+      'districts across the country',
+    ]);
+    expect(scopes.map((scope) => who(scope, true))).toEqual([
+      'private schools near here',
+      'private schools in this county',
+      'private schools in this state',
+      'private schools in this part of the country',
+      'private schools across the country',
+    ]);
+    expect(headline.region('advisory', true)).toBe(
+      'Districts in this part of the country close more on winter advisory days. So the chance goes up.',
+    );
+    expect(row.placeRegion(true, null)).toBe(
+      'Districts in this part of the country close less on these days.',
+    );
+    expect([build.regionTitle, plain.part.region]).toEqual([
+      'This part of the country',
+      'This part of the country',
+    ]);
+  });
+
+  it('never says again what readers stumbled on, in any built panel text', () => {
+    const retired = [
+      'on each one',
+      'starts here',
+      'No change from how often',
+      'its part of the country',
+      'this school’s county',
+    ];
+    const said = [...forms(), ...lineForms(), ...buildForms(), ...buildLabels()];
+    const found = said.filter((text) => {
+      const read = text.toLowerCase().replaceAll("'", '’');
+      return retired.some((phrase) => read.includes(phrase.toLowerCase()));
+    });
+    expect([...new Set(found)]).toEqual([]);
+  });
+
   it('says the quiet line once for every part that did not move the chance (COPY-RULES 1)', () => {
     expect(build.still('advisory', true, null)).toBe(
-      'There is no change from how often winter advisories come here.',
+      'How often winter advisories come here does not change the chance.',
     );
-    // The rule's own words wherever they read at grade 6 or under (only the advisory's do not).
     expect(build.still('warning', true, null)).toBe(
-      'No change from how often storm warnings come here.',
+      'How often storm warnings come here does not change the chance.',
     );
     expect(build.still('cold', true, null)).toBe(
-      'No change from how often cold warnings come here.',
+      'How often cold warnings come here does not change the chance.',
     );
     // The ice and cold that joined a folded snow row are named with it.
     expect(build.still('warning', false, 'plain', 'ice')).toBe(
-      'No change from the National Weather Service forecast’s snow or ice.',
+      'The National Weather Service forecast’s snow or ice does not change the chance.',
     );
     expect(build.still('warning', false, 'usual', 'both')).toBe(
-      'No change from the National Weather Service forecast’s snow, ice or cold. The snow is about usual here.',
+      'The National Weather Service forecast’s snow, ice or cold does not change the chance. The snow is about usual here.',
     );
     expect(build.still('advisory', true, 'plain', 'cold')).toBe(
-      'No change from how often winter advisories come here. No change from the National Weather Service forecast’s snow or cold.',
+      'How often winter advisories come here does not change the chance. The National Weather Service forecast’s snow or cold does not change it.',
+    );
+    expect(build.still('advisory', true, 'usual', 'both')).toBe(
+      'How often winter advisories come here does not change the chance. The National Weather Service forecast’s snow, ice or cold does not change it. The snow is about usual here.',
     );
     expect(build.still('warning', true, 'usual')).toBe(
-      'No change from how often storm warnings come here. No change from the National Weather Service forecast’s snow. The snow is about usual here.',
+      'How often storm warnings come here does not change the chance. The National Weather Service forecast’s snow does not change it. The snow is about usual here.',
     );
     expect(build.still('advisory', true, 'plain')).toBe(
-      'No change from how often winter advisories come here. No change from the National Weather Service forecast’s snow.',
+      'How often winter advisories come here does not change the chance. The National Weather Service forecast’s snow does not change it.',
     );
     expect(build.still('warning', false, 'plain')).toBe(
-      'No change from the National Weather Service forecast’s snow.',
+      'The National Weather Service forecast’s snow does not change the chance.',
     );
-    expect(build.still('cold', false, 'usual')).toBe(
-      'No change from the National Weather Service forecast’s snow, which is about usual.',
+    expect(build.still('advisory', false, 'usual')).toBe(
+      'The National Weather Service forecast has about the usual snow for here. So it does not change the chance.',
     );
     expect(build.still('warning', false, null)).toBeNull();
   });
@@ -1204,6 +1328,9 @@ describe('the copy guard of the test step (P-B4, DECISIONS2 S4)', () => {
       'The snow cannot lower it more than this here.',
       'No change from how often storm warnings come here, or from the snow.',
       'No change from the snow, which is about usual.',
+      // Today's quiet line with no forecast named.
+      'How often storm warnings come here does not change the chance. The snow does not change it.',
+      'The forecast has about the usual snow for here. So it does not change the chance.',
       'The forecast is not in this chance yet. We add it at 9 PM Thursday.',
     ]) {
       expect([old, unnamedDenials(old).length > 0]).toEqual([old, true]);

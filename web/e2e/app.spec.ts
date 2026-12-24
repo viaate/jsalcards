@@ -5378,7 +5378,7 @@ test.describe('with data staged', () => {
           // Tuesday's chance, before 7:30 AM Tuesday in Kansas City: today.
           day: null,
           words:
-            /For Shawnee Mission, days like that start at 7%\. Shawnee Mission gets more winter advisories than a typical district\. Places like that close less often on each one\.$/u,
+            /For Shawnee Mission, days like that start at 7%\. Shawnee Mission gets more winter advisories than a typical district\. Places like that close less often when one comes\.$/u,
         },
         {
           id: '201014000137',
@@ -5872,9 +5872,9 @@ test.describe('with data staged', () => {
       'Winter advisories come more often here',
     ]);
     await expect(rows.locator('.says')).toHaveText([
-      'Each day with a winter advisory starts here.',
+      'The chance starts at 10% on a winter advisory day.',
       // The hero says why already, so the row does not.
-      'About 6 a winter. It is 4 in a typical district.',
+      'About 6 school days a winter. That is more than the 4 a typical district gets.',
     ]);
     // Each bar on one 0 to 100 track: the start's 10, then the 3 it takes away, struck through.
     const segs = async (n: number) =>
@@ -5895,7 +5895,7 @@ test.describe('with data staged', () => {
     ]);
     await expect(section.locator('.total')).toHaveText('All together 7%');
     await expect(section.locator('.quiet')).toHaveText(
-      'No change from the National Weather Service forecast’s snow.',
+      'The National Weather Service forecast’s snow does not change the chance.',
     );
     await expect(section.locator('.habit-title')).toHaveText(
       'Shawnee Mission’s past winter advisory days',
@@ -6023,11 +6023,11 @@ test.describe('with data staged', () => {
           'Winter advisories come more often here',
         );
         await expect(rows.nth(1).locator('.says')).toHaveText(
-          'About 5 a winter. It is 4 in a typical district. Districts with more of them close less often on each one.',
+          'About 5 school days a winter. That is more than the 4 a typical district gets. Districts that get more of these alerts close less often when one comes.',
         );
-        await expect(rows.nth(2).locator('.name')).toHaveText('Its part of the country');
+        await expect(rows.nth(2).locator('.name')).toHaveText('This part of the country');
         await expect(rows.nth(2).locator('.says')).toHaveText(
-          'Districts in its part of the country close more on these days.',
+          'Districts in this part of the country close more on these days.',
         );
         await expect(section).not.toContainText('But districts');
         // Read at 7:29 AM the day before: today's noon comes first, so the title names the day, and
@@ -6313,7 +6313,7 @@ test.describe('with data staged', () => {
       );
       const quiet = section.locator('.quiet');
       await expect(quiet).toHaveText(
-        'No change from how often winter advisories come here. No change from the National Weather Service forecast’s snow, ice or cold. The snow is about usual here.',
+        'How often winter advisories come here does not change the chance. The National Weather Service forecast’s snow, ice or cold does not change it. The snow is about usual here.',
       );
       await expect(section.locator('button.fold')).toHaveCount(0);
       // Whole: it wraps inside the card, nothing clipped or spilling onto the past days.

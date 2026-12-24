@@ -194,7 +194,7 @@ describe('the why in plain words', () => {
     if (view === null) return;
     expect(view.title).toBe('Why 22%');
     expect(view.headline).toBe(
-      'Tahoe-Truckee gets more storm warnings than a typical district. Places like that close less often on each one.',
+      'Tahoe-Truckee gets more storm warnings than a typical district. Places like that close less often when one comes.',
     );
     expect(view.rows.map((row) => [row.key, row.number, row.points, row.title, row.parts])).toEqual(
       [
@@ -203,9 +203,11 @@ describe('the why in plain words', () => {
         ['snow', '−8', -8, `About 4.7 inches of snow by 10${NBSP}AM`, null],
       ],
     );
-    expect(view.rows[0]?.text).toBe('Every storm warning day starts here.');
+    expect(view.rows[0]?.text).toBe('The chance starts at 45% on a storm warning day.');
     // The hero already says why, so the place row does not say it again.
-    expect(view.rows[1]?.text).toBe('About 11 a winter. That is 8 times a typical district.');
+    expect(view.rows[1]?.text).toBe(
+      'About 11 school days a winter. That is 8 times as many as a typical district gets.',
+    );
     expect(view.rows[2]?.text).toBe(
       'About 1 inch less than usual here. At 7 AM it will feel like 12 degrees or colder. The National Weather Service forecast cannot lower it more here. So the cold does not change it.',
     );
@@ -366,10 +368,10 @@ describe('the why in plain words', () => {
     expect(charter?.rows[1]?.number).toBe('+12');
     expect(charter?.rows[1]?.title).toBe('Storm warnings are rare here');
     expect(charter?.rows[1]?.text).toBe(
-      'Creekside Charter has only charter or online schools. So we use the districts in its county. Almost none a winter. It is 1.4 in a typical district.',
+      'Creekside Charter has only charter or online schools. So we use the districts in its county. Almost none in 10 winters. That is less than the 14 a typical district gets.',
     );
     expect(charter?.headline).toBe(
-      'A typical district in this school’s county gets few storm warnings. Places like that close more on each one.',
+      'A typical district in this county gets few storm warnings. Places like that close more when one comes.',
     );
     // No record of the kind: no past days box at all, never that there is none.
     expect([charter?.habit.lead, charter?.habit.text, charter?.habit.end]).toEqual([
@@ -407,7 +409,7 @@ describe('the why in plain words', () => {
       `About 8.2 inches of snow by 10${NBSP}AM`,
     ]);
     expect(view?.rows[0]?.text).toBe(
-      'A winter storm warning is out for Thursday. For Tahoe-Truckee, days like that start at 31%. Tahoe-Truckee gets more storm warnings than a typical district. Places like that close less often on each one.',
+      'A winter storm warning is out for Thursday. For Tahoe-Truckee, days like that start at 31%. Tahoe-Truckee gets more storm warnings than a typical district. Places like that close less often when one comes.',
     );
     // No standing file: no past days box, never that they cannot be shown.
     expect([view?.habit.lead, view?.habit.text, view?.habit.end]).toEqual([null, null, null]);
@@ -690,7 +692,7 @@ describe('the why in plain words', () => {
       });
       expect(view.headline).toBe(LATE);
       expect(view.rows[0]?.title).toBe('No winter alert before school');
-      expect(view.rows[0]?.text).toContain('We look at private schools in its state.');
+      expect(view.rows[0]?.text).toContain('We look at private schools in this state.');
     });
 
     it('drops the weekday on the day itself, and says "started" from its hour on', () => {
@@ -801,16 +803,24 @@ describe('the why in plain words', () => {
       'The forecast has more snow than usual here, so the chance goes up.',
     );
     expect(after?.headline).toBe(before?.headline);
-    expect(before?.rows[0]?.text).toBe('Every storm warning day starts here.');
+    expect(before?.rows[0]?.text).toBe('The chance starts at 45% on a storm warning day.');
     expect(after?.rows[0]?.text).toBe(
-      'This alert is over now. Every storm warning day starts here.',
+      'This alert is over now, but the chance still starts at 45%.',
     );
     expect(after?.rows.slice(1)).toEqual(before?.rows.slice(1));
     if (after !== null) readsPlain(after);
     // Said once: where the headline says it, the start row is as it was.
     const quiet = stepsView(input(over(classDay(45, [], WAIT)), 0.45));
     expect(quiet?.headline).toContain('It is over now');
-    expect(quiet?.rows[0]?.text).toBe('Every storm warning day starts here.');
+    expect(quiet?.rows[0]?.text).toBe('The chance starts at 45% on a storm warning day.');
+    // This winter's storms moved the start: the row still says from what, after the alert.
+    const level = { ...FILE.levels.warning, now: 45, prior: 42 };
+    const file = { ...FILE, levels: { ...FILE.levels, warning: level } } as unknown as StandingFile;
+    const moved = stepsView(input(over(day), 0.54, { file }));
+    expect(moved?.rows[0]?.text).toBe(
+      'This alert is over now, but the chance still starts at 45%. This winter’s storms changed it from 42%.',
+    );
+    if (moved !== null) readsPlain(moved);
   });
 
   it('says it of the parts, with no standing file, and beside the test step', () => {
@@ -1413,7 +1423,7 @@ describe('the truth of every row', () => {
       expect(region.number).toBe(chanceFormat.points(parts.region));
       expect(region.title).toBe(chanceFormat.plain.build.regionTitle);
       expect(region.text).toBe(
-        `Districts in its part of the country close ${parts.region < 0 ? 'less' : 'more'} on these days.`,
+        `Districts in this part of the country close ${parts.region < 0 ? 'less' : 'more'} on these days.`,
       );
     }
     if (held !== undefined) {
@@ -1423,7 +1433,7 @@ describe('the truth of every row', () => {
     if (parts.standing === 0) {
       // How often they come, checked and 0: the quiet line says it.
       expect(view.still).toMatch(
-        /^(There is no change|No change) from how often winter advisories come here[.,]/u,
+        /^How often winter advisories come here does not change the chance\./u,
       );
     }
     // At "low", no part is said to add and no part is listed.
@@ -1484,12 +1494,14 @@ describe('the build-up says nothing false at its edges (WHY-V2 r2)', () => {
     return stepsView(input(why, points / 100, { file }));
   };
 
-  it('says "half" at exactly half a typical district, never "under half" (B1)', () => {
+  it('says "half" at exactly half a typical district, never "less than half" (B1)', () => {
     // 2 advisories a winter against a typical 4: 118 published districts.
     const view = viewOf([2, 0.7, 0.1], 13, calm);
     const place = view?.rows.find((row) => row.key === 'place');
-    expect(place?.text).toContain('About 2 a winter. That is half a typical district.');
-    expect(place?.text).not.toContain('under half');
+    expect(place?.text).toContain(
+      'About 2 school days a winter. That is half as many as a typical district gets.',
+    );
+    expect(place?.text).not.toContain('less than half');
     expect(place?.title).toBe('Winter advisories are rare here');
   });
 
@@ -1507,10 +1519,12 @@ describe('the build-up says nothing false at its edges (WHY-V2 r2)', () => {
     const view = viewOf([4, 1.4, 0.3], 10, read);
     expect(view?.rows.map((row) => row.key)).toEqual(['start']);
     expect(view?.still).toBe(build.still('advisory', true, 'usual', 'both'));
-    expect(view?.still).toMatch(/the National Weather Service forecast’s snow, ice or cold\./u);
+    expect(view?.still).toMatch(
+      /The National Weather Service forecast’s snow, ice or cold does not change it\./u,
+    );
     const iceOnly = viewOf([4, 1.4, 0.3], 10, { ...read, feels: null });
     expect(iceOnly?.still).toMatch(
-      /No change from the National Weather Service forecast’s snow or ice\./u,
+      /The National Weather Service forecast’s snow or ice does not change it\./u,
     );
   });
 
@@ -1590,7 +1604,9 @@ describe('the hero and the rows say what moved the chance (WHY-V2 r3, LR-V2 and 
     }
     // The snow is named once, in the quiet line.
     expect(view?.still).toBe(build.still('advisory', true, 'plain', null));
-    expect(view?.still).toMatch(/No change from the National Weather Service forecast’s snow\.$/u);
+    expect(view?.still).toMatch(
+      /The National Weather Service forecast’s snow does not change it\.$/u,
+    );
     expect(view?.headline).toBe(headline.ice);
     if (view !== null) readsPlain(view);
   });
@@ -1602,7 +1618,7 @@ describe('the hero and the rows say what moved the chance (WHY-V2 r3, LR-V2 and 
     expect(view?.rows[1]?.title).toBe(build.coldTitle(''));
     expect(view?.rows[1]?.parts).toBeNull();
     expect(view?.still).toMatch(
-      /No change from the National Weather Service forecast’s snow or ice\./u,
+      /The National Weather Service forecast’s snow or ice does not change it\./u,
     );
     expect(view?.rows.map((one) => one.text).join(' ')).not.toContain(row.iceSmall);
   });
@@ -1730,18 +1746,18 @@ describe('the snow’s words agree with its amounts as shown (WHY-V2 r4, LR-V5)'
     );
   });
 
-  it('keeps a row whose published parts met the bound at 0, never "no change from" them (S2)', () => {
+  it('keeps a row whose published parts met the bound at 0, never "does not change" them (S2)', () => {
     const line = (kind: string, points: number) => ({ kind, points }) as unknown as ReasonDetail;
     const lowCold = { fc: null, snow: 1, feels: 5, ice: null, held: 'low' } as const;
     const one = viewOf(142, [snow(-3), cold(3, 5), line('timing', -2)], lowCold);
     expect(one?.rows.map((x) => x.key)).toContain('snow');
     expect(snowRow(one)?.number).toBe('0');
     expect(snowRow(one)?.text).toContain(row.lowNoChange(false, true));
-    expect(one?.still ?? '').not.toMatch(/the snow or cold/u);
+    expect(one?.still ?? '').not.toMatch(/snow or cold/u);
     const lowIce = { fc: null, snow: 1, feels: null, ice: 0.1, held: 'low' } as const;
     const two = viewOf(142, [snow(-2), ice(2)], lowIce);
     expect(snowRow(two)?.text).toContain(row.lowNoChange(true, false));
-    expect(two?.still ?? '').not.toMatch(/the snow or ice/u);
+    expect(two?.still ?? '').not.toMatch(/snow or ice/u);
     // The start is not the whole story, so the alert never "sets" the chance.
     expect(two?.headline).not.toMatch(/sets this chance/u);
   });
@@ -2129,17 +2145,17 @@ describe('the starts raised on Dec 22, 2026 (25% and 57%)', () => {
   it('says a start we raised as the start alone, never as one this winter’s storms changed', () => {
     const advisory = start(viewOf('advisory', raised, 4));
     expect(advisory?.number).toBe('25%');
-    expect(advisory?.text).toBe('Each day with a winter advisory starts here.');
+    expect(advisory?.text).toBe('The chance starts at 25% on a winter advisory day.');
     const warning = start(viewOf('warning', { fit: 57, now: 57, prior: 57 }, 4));
     expect(warning?.number).toBe('57%');
-    expect(warning?.text).toBe('Every storm warning day starts here.');
+    expect(warning?.text).toBe('The chance starts at 57% on a storm warning day.');
   });
 
   it('says live storms moved it only from the start the file gives', () => {
     const moved = viewOf('advisory', { ...raised, now: 28, fit: 28 }, 4);
     expect(start(moved)?.number).toBe('28%');
     expect(start(moved)?.text).toBe(
-      'Each day with a winter advisory starts here. This winter’s storms changed it from 25%.',
+      'The chance starts at 28% on a winter advisory day. This winter’s storms changed it from 25%.',
     );
     if (moved !== null) readsPlain(moved);
   });

@@ -1641,6 +1641,29 @@ function perWinter(days: number): string | null {
   return days >= 2 ? String(Math.round(days)) : String(tenths);
 }
 
+type Winters = 'a winter' | 'in 10 winters';
+interface SchoolDays {
+  readonly n: number;
+  readonly over: Winters;
+}
+
+/** School days as a count a visitor can picture, never "0.7": whole a winter from 2, or where the
+ * tenths are whole (1.0); else over 10 winters ("7 school days in 10 winters"). Null at 0.0. */
+function schoolDays(days: number): SchoolDays | null {
+  if (perWinter(days) === null) return null;
+  if (days >= 2) return { n: Math.round(days), over: 'a winter' };
+  const ten = Math.round(days * 10);
+  return ten % 10 === 0 ? { n: ten / 10, over: 'a winter' } : { n: ten, over: 'in 10 winters' };
+}
+
+/** A typical district's school days in the unit the other count is said in, or null where it is
+ * said in the other unit. */
+function typicalDays(ref: number, over: Winters): number | null {
+  if (over === 'in 10 winters') return ref < 2 ? Math.round(ref * 10) : null;
+  const said = schoolDays(ref);
+  return said?.over === over ? said.n : null;
+}
+
 /** Inches to tenths, a trailing zero dropped: "5.6", "4". */
 function inchTenths(value: number): string {
   if (!Number.isFinite(value) || value < 0) throw new RangeError('copy: an amount is 0 or more');
@@ -1729,18 +1752,22 @@ const SCHOOL_OUT_HOUR = 16;
 
 /** The headline reason (WHY-PLAIN 3b): the part that moved the chance most, in its own words. */
 const headline = {
+  // "When one comes" is one alert. "Close more", not "more often", which reads at grade 6.3 of a
+  // winter advisory.
   moreOwn: (d: string, k: StepClass) =>
-    `${d} gets more ${words(k).plural} than a typical district. Places like that close less often on each one.`,
+    `${d} gets more ${words(k).plural} than a typical district. Places like that close less often when one comes.`,
   fewerOwn: (d: string, k: StepClass) =>
-    `${d} gets fewer ${words(k).plural} than a typical district. Places like that close more on each one.`,
+    `${d} gets fewer ${words(k).plural} than a typical district. Places like that close more when one comes.`,
+  /** "This county" is the school's or the district's own: a district with only charter or online
+   * schools borrows its county's days too. */
   moreCounty: (k: StepClass) =>
-    `A typical district in this school’s county gets lots of ${words(k).plural}. Places like that close less often on each one.`,
+    `A typical district in this county gets lots of ${words(k).plural}. Places like that close less often when one comes.`,
   fewerCounty: (k: StepClass) =>
-    `A typical district in this school’s county gets few ${words(k).plural}. Places like that close more on each one.`,
+    `A typical district in this county gets few ${words(k).plural}. Places like that close more when one comes.`,
   region: (k: StepClass, up: boolean) =>
     up
-      ? `Districts in its part of the country close more on ${words(k).days}. So the chance goes up.`
-      : `Districts in its part of the country close less on ${words(k).days}. So the chance goes down.`,
+      ? `Districts in this part of the country close more on ${words(k).days}. So the chance goes up.`
+      : `Districts in this part of the country close less on ${words(k).days}. So the chance goes down.`,
   held: (up: boolean) =>
     up
       ? 'We keep days off in one winter in a normal range. So the chance goes up.'
@@ -1861,9 +1888,10 @@ const headline = {
 const row = {
   start: (alert: string, day: string, now: number, over = false) =>
     `${alertSaid(alert, day, over ? day : null)} Days like that start at ${String(now)}%.`,
-  /** First in the start row, which its title names the alert of ("Winter storm warning"), on a day
-   * whose alert is over, where the headline names another part. */
-  startOver: 'This alert is over now.',
+  /** The start row's line in build.startLine's place on a day whose alert is over, where the
+   * headline names another part. The row's title names the alert ("Winter storm warning"). */
+  startOver: (now: number) =>
+    `This alert is over now, but the chance still starts at ${startLabel(now)}.`,
   startMoved: (prior: number) => `This winter’s storms changed it from ${String(prior)}%.`,
   placeOwn: (d: string, f: number, k: StepClass) => {
     const said = perWinter(f);
@@ -1882,11 +1910,13 @@ const row = {
   },
   placeRef: (ref: number) =>
     `A typical district in the US that gets them has about ${perWinter(ref) ?? '0'} of those days.`,
-  placeMore: 'Districts with more of them close less often on each one.',
-  placeFewer: 'Districts with fewer of them close more often on each one.',
+  /** After build.placeCount, whose last words are school days: "of them" would be those days, so
+   * the alerts are named. */
+  placeMore: 'Districts that get more of these alerts close less often when one comes.',
+  placeFewer: 'Districts that get fewer of these alerts close more often when one comes.',
   placeSame: 'That is about the same as a typical district.',
   placeRegion: (less: boolean, join: 'also' | 'but' | null) =>
-    `${join === 'also' ? 'Districts in its part of the country also' : join === 'but' ? 'But districts in its part of the country' : 'Districts in its part of the country'} close ${less ? 'less' : 'more'} on these days.`,
+    `${join === 'also' ? 'Districts in this part of the country also' : join === 'but' ? 'But districts in this part of the country' : 'Districts in this part of the country'} close ${less ? 'less' : 'more'} on these days.`,
   placeHeld: 'We also keep days off in one winter in a normal range.',
   down: 'So the chance goes down.',
   up: 'So the chance goes up.',
@@ -1996,19 +2026,20 @@ const row = {
   fallbackPlace: 'That number already counts how often these alerts come here.',
 };
 
-/** Whose past days an ordinary day's chance counts, after "We look at". */
+/** Whose past days an ordinary day's chance counts, after "We look at". The sentence names no
+ * school or district, so each place is "this" one, never "its". */
 const ordinaryWho = {
   nearby: (d: string) => `districts near ${d}`,
-  county: () => 'districts in its county',
-  state: () => 'districts in its state',
-  region: () => 'districts in its part of the country',
+  county: () => 'districts in this county',
+  state: () => 'districts in this state',
+  region: () => 'districts in this part of the country',
   nation: () => 'districts across the country',
 };
 const ordinaryWhoPrivate = {
-  nearby: () => 'private schools near it',
-  county: () => 'private schools in its county',
-  state: () => 'private schools in its state',
-  region: () => 'private schools in its part of the country',
+  nearby: () => 'private schools near here',
+  county: () => 'private schools in this county',
+  state: () => 'private schools in this state',
+  region: () => 'private schools in this part of the country',
   nation: () => 'private schools across the country',
 };
 
@@ -2155,7 +2186,7 @@ function outlookSaid(input: OutlookInput, district: string, zones: Zones): strin
     if (name === undefined) throw new RangeError('copy: a state share needs its state');
     where = `in ${name}`;
   } else {
-    where = scope === 'region' ? 'in its part of the country' : 'across the country';
+    where = scope === 'region' ? 'in this part of the country' : 'across the country';
   }
   said.push(`We looked at past times like this ${where}.`);
   const by = plainClock(input.record, zones);
@@ -2435,7 +2466,7 @@ function lineSaid(input: ReasonInput, district: string, now: Date, zones: Zones)
 /** The one fold's lines: each part a joined row adds, then the row's total. */
 const partWords = {
   standing: 'How often these alerts come here',
-  region: 'Its part of the country',
+  region: 'This part of the country',
   held: 'Keeping days off in a normal range',
   snow: 'Snow',
   ice: 'Ice',
@@ -2495,12 +2526,10 @@ const build = {
   /** The same, where the alert out starts on the day itself, too late to count for it. */
   startLate: 'No winter alert before school',
   startAfter: 'Right after a day with no school',
-  /** The rule's "Every {one} day starts here." where it reads at grade 6 or under; "Every winter
-   * advisory day starts here." reads 10.4, so the advisory's says "Each day with a". */
-  startLine: (k: StepClass) =>
-    k === 'advisory'
-      ? `Each day with a ${words(k).alert} starts here.`
-      : `Every ${words(k).day} starts here.`,
+  /** What the row's number is: the chance every such day starts at (`now`, the row's own), before
+   * the rows below change it. */
+  startLine: (k: StepClass, now: number) =>
+    `The chance starts at ${startLabel(now)} on a ${words(k).day}.`,
   /** How often the kind of alert comes here, by the side it falls on; "common" and "rare" only
    * at twice or half the typical district. */
   placeTitle: (k: StepClass, more: boolean, f: number, ref: number) =>
@@ -2513,24 +2542,39 @@ const build = {
         : f <= ref / 2
           ? `${capital(words(k).plural)} are rare here`
           : `${capital(words(k).plural)} come less often here`,
-  /** "About 11 a winter. That is 8 times a typical district." Two short sentences: the rule's
-   * one ("About 11 a winter, 8 times a typical district.") reads at grade 8.9. "Under half" only
-   * where both the count and the two numbers as said are under half; "half" at half, exactly or
-   * as said (0.7 of 1.4, 2 of 4). */
+  /**
+   * How many school days a winter have such an alert, then the same of a typical district: "About
+   * 11 school days a winter. That is 8 times as many as a typical district gets." Two short
+   * sentences, as one reads over grade 6. Under 2 a winter it is said over 10 winters, so no
+   * visitor meets "0.7 days" (schoolDays). The typical district's own number is named only in the
+   * same unit. "Less than half" only where both the count and the two numbers as said are under
+   * half; "half" at half, exactly or as said (0.7 of 1.4, 2 of 4). Equal counts take no side: on
+   * a school's page (pages/history.ts) thousands of districts get just what a typical one does.
+   */
   placeCount: (f: number, ref: number) => {
     const said = perWinter(f);
-    const typical = perWinter(ref) ?? '0';
-    if (said === null) return `Almost none a winter. It is ${typical} in a typical district.`;
+    const typical = Number(perWinter(ref) ?? '0');
+    const own: SchoolDays = schoolDays(f) ?? { n: 0, over: ref < 2 ? 'in 10 winters' : 'a winter' };
+    const start =
+      own.n === 0
+        ? `Almost none ${own.over}.`
+        : `About ${String(own.n)} school ${own.n === 1 ? 'day' : 'days'} ${own.over}.`;
+    const than = (many: string, named = ''): string =>
+      `${start} That is ${many} ${named}a typical district gets.`;
     const ratio = ref > 0 ? f / ref : 1;
-    const saidRatio = Number(typical) > 0 ? Number(said) / Number(typical) : 1;
-    if (ratio >= 2)
-      return `About ${said} a winter. That is ${String(Math.round(ratio))} times a typical district.`;
-    if (ratio < 0.5 && saidRatio < 0.5)
-      return `About ${said} a winter. That is under half a typical district.`;
-    if (ratio <= 0.5) return `About ${said} a winter. That is half a typical district.`;
-    return `About ${said} a winter. It is ${typical} in a typical district.`;
+    const times = Math.round(ratio);
+    if (said !== null) {
+      if (ratio >= 2) return than(`${times === 2 ? 'twice' : `${String(times)} times`} as many as`);
+      if (ratio < 0.5 && Number(said) / typical < 0.5) return than('less than half as many as');
+      if (ratio <= 0.5) return than('half as many as');
+    }
+    if (f === ref) return than('about the same as');
+    const side = f > ref ? 'more than' : 'less than';
+    const other = typicalDays(ref, own.over);
+    if (other === own.n) return than(own.n === 0 ? 'about the same as' : `a bit ${side}`);
+    return than(side, other === null || other === 0 ? '' : `the ${String(other)} `);
   },
-  regionTitle: 'Its part of the country',
+  regionTitle: 'This part of the country',
   heldTitle: 'Keeping days off in a normal range',
   heldLine: (up: boolean) =>
     `We keep days off in one winter in a normal range. So the chance goes ${up ? 'up' : 'down'}.`,
@@ -2575,31 +2619,28 @@ const build = {
   saidOpenLine: 'So the chance drops this far.',
   lineTitle: (kind: string) => LINE_TITLES[checkKey(LINE_TITLES, kind, 'line')],
   /** The one quiet line for the parts that did not move the chance (COPY-RULES 1), the ice and
-   * cold that joined a snow row that folded named with the snow. Alone, how often the alerts
-   * come keeps the rule's words where they read at grade 6 or under; the advisory's ("No change
-   * from how often winter advisories come here.") reads 6.3, so it starts "There is". With a
-   * joined part, how often they come is its own sentence, as one sentence runs over 15 words. */
+   * cold that joined a snow row that folded named with the snow. Each sentence says that the thing
+   * does not change the chance; how often the alerts come is its own, as one for both runs over 15
+   * words. */
   still: (
     k: StepClass,
     place: boolean,
     snow: 'usual' | 'plain' | null,
     joined: 'ice' | 'cold' | 'both' | null = null,
   ): string | null => {
-    const often = `how often ${words(k).plural} come here`;
-    const usual = snow === 'usual' ? ' The snow is about usual here.' : '';
+    const often = `How often ${words(k).plural} come here does not change the chance.`;
     // The National Weather Service forecast's snow (S4): the test step reads another forecast,
-    // so "no change from the snow" alone would be false beside its row.
-    const nws = 'the National Weather Service forecast’s snow';
+    // so "the snow does not change the chance" alone would be false beside its row.
+    const nws = 'The National Weather Service forecast';
+    if (snow === null) return place ? often : null;
+    if (snow === 'usual' && joined === null && !place)
+      return `${nws} has about the usual snow for here. So it does not change the chance.`;
     const what =
-      joined === 'both' ? `${nws}, ice or cold` : joined === null ? nws : `${nws} or ${joined}`;
-    if (place && snow !== null)
-      return joined === null
-        ? `No change from ${often}. No change from ${nws}.${usual}`
-        : `No change from ${often}. No change from ${what}.${usual}`;
-    if (place) return `${k === 'advisory' ? 'There is no' : 'No'} change from ${often}.`;
-    if (snow === 'usual' && joined === null) return `No change from ${nws}, which is about usual.`;
-    if (snow !== null) return `No change from ${what}.${usual}`;
-    return null;
+      joined === 'both' ? 'snow, ice or cold' : joined === null ? 'snow' : `snow or ${joined}`;
+    const usual = snow === 'usual' ? ' The snow is about usual here.' : '';
+    return place
+      ? `${often} ${nws}’s ${what} does not change it.${usual}`
+      : `${nws}’s ${what} does not change the chance.${usual}`;
   },
   /** The district's past days of the kind (the habit box), what is different first. */
   recordTitle: (d: string, k: StepClass) => `${d}’s past ${words(k).days}`,

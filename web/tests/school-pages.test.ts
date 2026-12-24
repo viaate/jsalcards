@@ -878,18 +878,18 @@ describe('a page’s past winters (src/pages/history.ts)', () => {
       [
         '<section><h2>Past winters</h2>',
         '<h3>Winter advisories come more often here</h3>',
-        '<p>About 6 a winter. It is 4 in a typical district.</p>',
+        '<p>About 6 school days a winter. That is more than the 4 a typical district gets.</p>',
         '<p>About 2.1 inches is usual here on days like this.</p>',
         '<h3>Shawnee Mission’s past winter advisory days</h3>',
         '<p class="key">Closed 6 · Remote 1 · School 2</p>',
         '<p><strong>No school on 7 of 9.</strong> It tends to close easily. Districts near it had no school on about 2 of those 9 days.</p>',
         '<h3>Storm warnings are common here</h3>',
-        '<p>About 3 a winter. That is 2 times a typical district.</p>',
+        '<p>About 3 school days a winter. That is twice as many as a typical district gets.</p>',
         '<p>About 1.2 to 4.6 inches is usual here on days like this.</p>',
         '<h3>Shawnee Mission’s past storm warning days</h3>',
         '<p>Closed on 3 of 5 in past closing lists. Those lists show mostly days off.</p>',
         '<h3>Cold warnings are rare here</h3>',
-        '<p>Almost none a winter. It is 0.3 in a typical district.</p>',
+        '<p>Almost none in 10 winters. That is less than the 3 a typical district gets.</p>',
         '</section>',
       ].join(''),
     );
@@ -1005,7 +1005,7 @@ describe('a page’s past winters (src/pages/history.ts)', () => {
       { title: 'Cold warnings are rare here', key: [], lead: null, lines: [county(0, 0.3)] },
     ]);
     expect(county(0.5, 1.4)).toBe(
-      'For a private school, we use the districts in its county. About 0.5 a winter. That is under half a typical district.',
+      'For a private school, we use the districts in its county. About 5 school days in 10 winters. That is less than half as many as a typical district gets.',
     );
     // A school the predictions file does not list has no row of its own.
     expect(pastWinters(context, NORTH, -1, 'Shawnee Mission North High')).toBeNull();
