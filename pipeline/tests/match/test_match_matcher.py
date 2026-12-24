@@ -1043,6 +1043,101 @@ def test_a_town_named_college_is_not_a_college() -> None:
         assert result.target is None
 
 
+def _initials() -> Matcher:
+    """SYNTHETIC: towns' districts, and records whose own names hold single letters."""
+    return _one_state(
+        _record("SYN-D1", "Ellersby City School District", state="MI", city="Ellersby"),
+        _record(
+            "SYN-S1", "Ellersby High", district="SYN-D1", state="MI", city="Ellersby", kind="s"
+        ),
+        _record("SYN-D2", "D C Overby Area School District", state="MI", city="Westonby"),
+        _record("SYN-D3", "Fernby USD 259", state="MI", city="Fernby"),
+        _record("SYN-D4", "RSU 05", state="MI", city="Portby"),
+        _record("SYN-D5", "Ashby Central SU", state="MI", city="Ashby"),
+        _record("SYN-D6", "Los Pinos Unified", state="MI", city="Los Pinos"),
+        _record("SYN-S7", "C C Griffby", state="MI", city="Kentby", kind="s"),
+        _record("SYN-S8", "U S Grantby High School", state="MI", city="Kentby", kind="s"),
+        _record("SYN-S9", "Kentby Kids U", state="MI", city="Kentby", kind="s"),
+        _record("SYN-DA", "Deerby Hollow CCSD 82", state="MI", city="Deerby"),
+        _record(
+            "SYN-SA",
+            "Deerby Hollow C C Elem School",
+            district="SYN-DA",
+            state="MI",
+            city="Deerby",
+            kind="s",
+        ),
+        # Enough other names that a town's name weighs what it does in a state.
+        *(_record(f"SYN-X{i}", f"Filler{chr(97 + i)}by Schools", state="MI") for i in range(26)),
+    )
+
+
+@pytest.mark.parametrize(
+    "listing",
+    [
+        "U of M Ellersby",
+        "U of M - Ellersby",
+        "U. of M. Ellersby",
+        "Ellersby - U of M",
+        "Ellersby (U of M)",
+        "The U of Ellersby",
+        "U of Ellersby",
+        "U-M Ellersby",
+        "U.W. Ellersby",
+        "U W Ellersby",
+        "U.W. - Ellersby",
+        "U.W.M. Ellersby",
+        "O.U. Ellersby",
+        "K.S.U. Ellersby",
+        "U. Ellersby",
+        "Ellersby U.",
+        "Ellersby C.C.",
+        "Ellersby C.C. - Closed",
+        "Ellersby C C",
+        "C.C. Ellersby",
+        "C.C. - Ellersby",
+        "C.C.C. Ellersby",
+        "Y of Ellersby",
+        "The Y of Ellersby",
+        "Ellersby Y",
+    ],
+)
+def test_a_college_written_in_initials_is_not_its_towns_district(listing: str) -> None:
+    """Single letters weigh almost nothing: "U of M Ellersby" fits "Ellersby City SD"."""
+    result = _initials().match(listing, states=["MI"])
+    assert result.target is None, result.detail
+    assert result.reason is Reason.NOT_K12
+    assert result.confidence == 0.0
+    assert result.best is not None  # kept for the unmatched queue
+
+
+@pytest.mark.parametrize(
+    ("listing", "expected"),
+    [
+        ("Ellersby", "SYN-D1"),
+        ("Ellersby Schools", "SYN-D1"),
+        ("Ellersby C.S.D.", "SYN-D1"),
+        ("D.C. Overby", "SYN-D2"),
+        ("D.C. Overby Schools", "SYN-D2"),
+        ("Fernby U S D 259", "SYN-D3"),
+        ("U S D 259 Fernby", "SYN-D3"),
+        ("Fernby U.S.D. 259", "SYN-D3"),
+        ("R.S.U. 5", "SYN-D4"),
+        ("Ashby Central S.U.", "SYN-D5"),
+        ("C.C. Griffby", "SYN-S7"),
+        ("U.S. Grantby High School", "SYN-S8"),
+        ("Kentby Kids U", "SYN-S9"),
+        ("Deerby Hollow C C", "SYN-DA"),
+    ],
+)
+def test_a_district_or_a_school_with_letters_in_its_name_is_still_found(
+    listing: str, expected: str
+) -> None:
+    result = _initials().match(listing, states=["MI"])
+    assert result.target is not None, result.detail
+    assert result.target.id == expected
+
+
 # -- district codes, kinds and businesses ------------------------------------------
 
 

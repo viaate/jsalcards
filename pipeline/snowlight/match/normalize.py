@@ -2805,6 +2805,77 @@ def _names_an_a_and_m(words: Sequence[str]) -> bool:
     return any(tuple(words[i : i + size]) == _A_AND_M for i in range(len(words) - size + 1))
 
 
+class Initials(NamedTuple):
+    """What a listing's single letters name: see :func:`initials_of`."""
+
+    what: str
+    """``"university"``, ``"community college"`` or ``"YMCA"``, for the unmatched queue."""
+    letters: tuple[str, ...]
+    """The letters that say so, in order (``("u", "w")``)."""
+
+
+_UNIVERSITY: Final = "university"
+_COMMUNITY_COLLEGE: Final = "community college"
+_YMCA: Final = "YMCA"
+_NOT_A_UNIVERSITY: Final = frozenset({("s", "u"), ("c", "u")})
+"""Letters that end a district's name: a supervisory union, a community unit."""
+
+
+def initials_of(clean: CleanListing) -> Initials | None:
+    """The university, community college or YMCA a listing names in single letters, or ``None``.
+
+    ``"U of M Ellersby"``, ``"U of Ellersby"``, ``"U.W. Ellersby"``, ``"K.S.U.
+    Ellersby"``, ``"Ellersby U."``, ``"Ellersby C.C."`` and ``"Y of Ellersby"``. A
+    single letter weighs almost nothing in a name, so each fits the town's
+    district as well as the town's name does. The letters stand at an end of a part
+    of the listing: ``U of``; letters that begin or end with a ``U``, never ``U.S.``
+    nor before a number (``"U.S.D. 259"``, ``"U-46"``, ``"I.U. 13"``); and letters
+    that end in ``C.C.``. A listing that also says it is a K-12 school is one
+    (``"U.S. Grantby High School"``). A record may bear the letters itself
+    (``"C C Griffby"``), which only the record tells.
+    """
+    found: Initials | None = None
+    for segment in clean.segments:
+        raw = _raw_tokens(segment)[0]
+        if not lexicon.K12_WORDS.isdisjoint(_canonical(raw)[0]):
+            return None
+        if found is None:
+            found = _named_in_letters(raw[1:] if raw[:1] == ["the"] else raw)
+    return found
+
+
+def _is_letter(token: str) -> bool:
+    return len(token) == 1 and token.isalpha()
+
+
+def _named_in_letters(raw: Sequence[str]) -> Initials | None:
+    """What the single letters at an end of one part of a listing name."""
+    for i, (word, following) in enumerate(itertools.pairwise(raw)):
+        if following == "of" and (word == "u" or (word == "y" and not i)):
+            what = _UNIVERSITY if word == "u" else _YMCA
+            return Initials(what, (word, *itertools.takewhile(_is_letter, raw[i + 2 :])))
+    first = tuple(itertools.takewhile(_is_letter, raw))
+    if len(first) == len(raw):
+        return _by_letters(first) if first not in _NOT_A_UNIVERSITY else None
+    if first and raw[len(first)][0].isalpha():
+        named = _by_letters(first)
+        if named is not None:
+            return named
+    last = tuple(itertools.takewhile(_is_letter, reversed(raw)))[::-1]
+    if last == ("y",):
+        return Initials(_YMCA, last)
+    return _by_letters(last) if last not in _NOT_A_UNIVERSITY else None
+
+
+def _by_letters(letters: tuple[str, ...]) -> Initials | None:
+    """The university or community college a run of single letters stands for."""
+    if letters[-2:] == ("c", "c"):
+        return Initials(_COMMUNITY_COLLEGE, letters)
+    if letters and "u" in {letters[0], letters[-1]} and letters[:2] != ("u", "s"):
+        return Initials(_UNIVERSITY, letters)
+    return None
+
+
 @dataclass(frozen=True, slots=True)
 class CivicBody:
     """What makes a listing name a civic body rather than a school.

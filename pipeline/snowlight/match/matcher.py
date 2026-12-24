@@ -200,6 +200,7 @@ from snowlight.match.index import (
 )
 from snowlight.match.normalize import (
     CleanListing,
+    Initials,
     Level,
     ListingForms,
     NameForm,
@@ -208,6 +209,7 @@ from snowlight.match.normalize import (
     church_name,
     clean_listing,
     county_words,
+    initials_of,
     is_bare_name,
     listing_forms,
     listing_section,
@@ -1059,7 +1061,37 @@ class Matcher:
             )
             if best_context is not None and best_context.accepted:
                 outcome = best_context
+        initials = initials_of(clean) if outcome.accepted else None
+        if initials is not None and not self._bears(initials, outcome):
+            # "U of M Ellersby", "U.W. Ellersby" and "Ellersby C.C." are no more the
+            # town's district than "University of Ellersby" is.
+            outcome = replace(
+                outcome,
+                confidence=0.0,
+                reason=Reason.NOT_K12,
+                detail=f"names a {initials.what} in its letters, not a K-12 school",
+            )
         return self._result(result, outcome, point)
+
+    def _bears(self, initials: Initials, outcome: _Outcome) -> bool:
+        """True when the accepted record's own NCES name holds a listing's ``initials``.
+
+        ``"C.C. Griffby"`` is the school ``"C C GRIFFBY"``, letters and all, where
+        ``"Griffby C.C."`` is no school of the ``"GRIFFBY"`` district. A district
+        bears the letters every school of it bears (``"Deerby C C"``, Illinois's
+        ``"Deerby CCSD 82"``, whose one school is ``"Deerby C C Elem School"``).
+        """
+        winner = outcome.winner
+        if winner is None:
+            return False
+        letters, joined = initials.letters, "".join(initials.letters)
+
+        def holds(index: int) -> bool:
+            words = self.index.forms[index].token_set
+            return words.issuperset(letters) or joined in words
+
+        schools = self.index.schools_of(winner.index)
+        return holds(winner.index) or (bool(schools) and all(map(holds, schools)))
 
     def _kind_only(self, outcome: _Outcome, text: str) -> _Outcome:
         """``outcome``, not accepted when ``text`` names only a kind of school that is not its name.
