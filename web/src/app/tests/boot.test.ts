@@ -213,6 +213,16 @@ describe('a link the page opened early', () => {
     }
   });
 
+  it('goes to the place from a map made over the country before the address was read', async () => {
+    const opening = openingOn(WRENWOOD_HILL, true);
+    const late = { opening, national: true };
+    const { shown, controller } = start(link, withDirectory(), false, null, undefined, late);
+    await vi.waitFor(() => {
+      expect(shown).toHaveLength(1);
+    }, WAIT);
+    controller.abort();
+  });
+
   it('holds nothing back for a school that has no place on the map', async () => {
     const opening = openingOn('ZZ999999');
     const late = { opening, national: true };

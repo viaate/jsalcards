@@ -446,11 +446,12 @@ export function boot(options: BootOptions): Services {
     if (selection === null || links.state.view !== null) return;
     const go = (): Promise<void> =>
       goToSelection(data, selection, search, options, frame, fitDistrict);
-    // The map is made at the place already, where the link's own file said where that is in time.
-    // Else it goes there from the country; nowhere to go to, and nothing waits for it any more.
+    // The map is made at the place already, where the link's own file said where that is and the
+    // address was read, both in time. Else it goes there from the country; nowhere to go to, and
+    // nothing waits for it any more.
     if (opening?.id === selection.id) {
       void opening.aim.then(async (aim) => {
-        if (aim !== null) return;
+        if (aim !== null && (await options.map)?.national !== true) return;
         await go().catch(() => undefined);
         if ((await options.map)?.national !== false) opening.arrive();
       });

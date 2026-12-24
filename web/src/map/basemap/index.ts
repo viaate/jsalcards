@@ -379,6 +379,8 @@ export const LINK_REVEAL_MS = 4000;
 const OPEN_REVEAL_MS = FLIGHT_HOLD_MS;
 /** Waits between the tries for the bundled lines a link's map left for later, in milliseconds. */
 const LINES_BACKOFF = [1000, 2000, 4000, 8000, 15_000] as const;
+/** How long one of those tries may take. */
+const LINES_WAIT_MS = 20_000;
 
 /**
  * How far a state's name as measured here may run past the box MapLibre
@@ -628,6 +630,9 @@ export async function createBasemap({
       : view === null
         ? null
         : constrainView(limits, view);
+  // A link's lines were left for later (load.ts), and the map opens where they are drawn, or may
+  // be, after all: they come first, as on any other visit.
+  if (opening !== undefined && open === null) await fetchLines?.().catch(() => undefined);
   /** The bundled lines, drawn only further out than the map opens at, come after the near map. */
   let linesLater = open !== null && start !== null && start.zoom >= BUNDLED_LINES_UNTIL;
 
@@ -1317,7 +1322,9 @@ export async function createBasemap({
     (linesIn ??= (async () => {
       for (let retry = 0; fetchLines !== undefined && !gone; retry++) {
         try {
-          await fetchLines();
+          // One that never answers is asked for again, as one that fails.
+          const stalled = sleep(LINES_WAIT_MS).then(() => Promise.reject(new Error('stalled')));
+          await Promise.race([fetchLines(), stalled]);
           return;
         } catch {
           await sleep(backoffDelay(LINES_BACKOFF, retry));

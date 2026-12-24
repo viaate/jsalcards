@@ -12,7 +12,7 @@ function run(search: string, storage: () => unknown): string[] {
   const asked: string[] = [];
   const code = LINE.replace(/^<script>|<\/script>$/gu, '').replace('import(', 'bring(');
   const page = {
-    location: `https://snow.test/${search}`,
+    location: { search, toString: () => `https://snow.test/${search}` },
     get localStorage() {
       return storage();
     },
@@ -38,6 +38,8 @@ describe('the opener’s line', () => {
     expect(run('', () => ({ 'snowlight:pin': '{}' }))).toEqual(['/assets/opener-1.js']);
     for (const search of ['', '?zip=66206', '?at=39,-94,12', '?myschool=1']) {
       expect(run(search, none)).toEqual([]);
+      // A pinned school opens by itself at the bare address alone: no other visit waits for it.
+      if (search !== '') expect(run(search, () => ({ 'snowlight:pin': '{}' }))).toEqual([]);
     }
   });
 

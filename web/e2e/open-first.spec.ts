@@ -425,7 +425,7 @@ test('the panel closed before the map is there: the map comes, and the rest with
   await expect.poll(() => new URL(page.url()).searchParams.get('school')).toBeNull();
   release();
   await expect(page.locator('.map.is-live')).toBeVisible(WAIT);
-  await expect.poll(() => count(asked, /geo\/us-lines/), WAIT).toBe(1);
+  await expect.poll(() => count(asked, /geo\/us-lines/), WAIT).toBeGreaterThan(0);
   await expect.poll(() => count(asked, /data\/schools\/points/), WAIT).toBe(1);
   expect(errors).toEqual([]);
   await context.close();

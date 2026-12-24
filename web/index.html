@@ -2356,8 +2356,11 @@
           var mode = new URLSearchParams(location.search).get('mode');
           if (mode === null && location.search.length < 2)
             mode = localStorage.getItem('snowlight:mode');
-          if (mode && mode !== 'schools' && /^[a-z]{1,20}$/.test(mode))
+          if (mode && mode !== 'schools' && /^[a-z]{1,20}$/.test(mode)) {
             document.documentElement.setAttribute('data-mode', mode);
+            // No panel opens in another mode: nothing waits for its opener (src/main.ts).
+            delete window.snowlightOpener;
+          }
         } catch (e) {}
       })();
     </script>
