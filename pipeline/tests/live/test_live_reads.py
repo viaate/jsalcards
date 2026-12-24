@@ -124,6 +124,39 @@ def test_live_reads_read_the_due_sources_and_keep_the_cadence(tmp_path: Path) ->
     assert [read.source_id for read in only] == [picked[0]]
 
 
+@pytest.mark.parametrize(
+    "value",
+    [
+        "1767600000",  # a clock time in seconds
+        "1767600000000",  # a clock time in milliseconds
+        "inf",
+        "1e300",
+        "Fri, 31 Dec 2100 23:59:59 GMT",
+    ],
+)
+@pytest.mark.parametrize("where", ["list", "robots"])
+def test_a_senseless_retry_after_holds_its_source_a_day_and_never_stops_the_pass(
+    value: str, where: str, tmp_path: Path
+) -> None:
+    registry = load_registry()
+    sid = sorted(due_sources(registry))[0]
+    url = registry.stations[sid].poll_url or ""
+    state = tmp_path / "state"
+    if where == "list":
+        fresh_robots(state, [url])
+    transport = httpx.MockTransport(
+        lambda _request: httpx.Response(503, headers={"Retry-After": value})
+    )
+    pool = live_pool(tmp_path / "cache", state, http=httpx.Client(transport=transport))
+    cadence = Cadence(registry.stations, {}, registry.poll_minutes, path=state / "cadence.json")
+    reads = LiveReads(registry, world.directory(), pool, cadence, reader=fake_reader)
+    reads(NOW, (sid,), lambda: None)  # raised, and every pass after it
+    clock = cadence.clocks[sid]
+    assert clock.outcome is Outcome.DEFERRED
+    assert clock.not_before is not None
+    assert timedelta(hours=23) < clock.not_before - clock.last_pass < timedelta(hours=24, minutes=2)
+
+
 def test_live_reads_tell_the_ingest_what_was_due(tmp_path: Path) -> None:
     registry = load_registry()
     sid = sorted(due_sources(registry))[0]
