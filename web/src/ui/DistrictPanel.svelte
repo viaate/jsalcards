@@ -55,7 +55,7 @@
     const meta = document.querySelector('meta[name="description"]');
     const title = document.title;
     const described = meta?.getAttribute('content') ?? null;
-    document.title = pagesFormat.districtTitle(name, state);
+    document.title = pagesFormat.districtTitle(name, state, count);
     meta?.setAttribute('content', pagesFormat.districtDescription(name, stateName, count));
     return () => {
       document.title = title;

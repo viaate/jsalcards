@@ -1505,7 +1505,7 @@ test.describe('a district', () => {
     // No school has posted a status: none is said.
     await expect(panel.locator('.status, .said, .counts')).toHaveCount(0);
     // The tab and the description name the district, as its own page does.
-    await expect(page).toHaveTitle(pagesFormat.districtTitle(BROOKSIDE_NAME, 'MO'));
+    await expect(page).toHaveTitle(pagesFormat.districtTitle(BROOKSIDE_NAME, 'MO', 2));
     await expect(page.locator('meta[name="description"]')).toHaveAttribute(
       'content',
       pagesFormat.districtDescription(BROOKSIDE_NAME, 'Missouri', 2),
@@ -1558,7 +1558,7 @@ test.describe('a district', () => {
     await page.goBack();
     await expect(panel.locator('h2')).toHaveText(BROOKSIDE_NAME, { timeout: 30_000 });
     await expect(panel.locator('button.school')).toHaveCount(2);
-    await expect(page).toHaveTitle(pagesFormat.districtTitle(BROOKSIDE_NAME, 'MO'));
+    await expect(page).toHaveTitle(pagesFormat.districtTitle(BROOKSIDE_NAME, 'MO', 2));
     // And Forward to the school again.
     await page.goForward();
     await expect(panel.locator('h2')).toHaveText('Brookside Charter Middle School', {

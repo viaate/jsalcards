@@ -174,11 +174,20 @@ function chanceIn(day: string, noSchool: number): string {
   return `${format.chance(noSchool)} chance of no school ${format.day(day)}`;
 }
 
-/** The chances of a place's districts: "Chance of no school on Mon, Jan 11: from 4% to 30%, by district". */
-function chanceRange(day: string, low: number, high: number): string {
+/**
+ * The chances of a place's districts: "Chance of no school on Mon, Jan 11: from 4% to 30%, by
+ * district". Where some of its schools have a status for the day already, it says whose it is.
+ */
+function chanceRange(
+  day: string,
+  low: number,
+  high: number,
+  by: 'district' | 'school',
+  partly: boolean,
+): string {
   const [least, most] = [format.chance(low), format.chance(high)];
-  const lead = `Chance of no school on ${format.day(day)}`;
-  return least === most ? `${lead}: ${least}` : `${lead}: from ${least} to ${most}, by district`;
+  const lead = `Chance of no school on ${format.day(day)}${partly ? ' where nothing is posted yet' : ''}`;
+  return least === most ? `${lead}: ${least}` : `${lead}: from ${least} to ${most}, by ${by}`;
 }
 
 /** The snow usual on a kind of winter day here: "About 1.2 to 4.6 inches of snow is usual here on days like this." */
@@ -313,14 +322,17 @@ function schoolTitle(name: string, place: string): string {
 const SAYS_SCHOOL =
   /school|academ|district|charter|college|institut|learning|education|unified|union|elementary|high\b|prep|center|\b(?:[A-Z]*[IU]?SD|RE?-?\d+|BOCES|[MR]?SU|RSU|SAU|ESD|AOS)\b/iu;
 
-/** A district as people name it: "Jefferson County schools", where its name says no such word. */
-function districtLabel(name: string): string {
-  return SAYS_SCHOOL.test(name) ? name : `${name} schools`;
+/**
+ * A district as people name it: "Jefferson County schools", where its name says no such word and
+ * it has more than one.
+ */
+function districtLabel(name: string, schools: number): string {
+  return schools < 2 || SAYS_SCHOOL.test(name) ? name : `${name} schools`;
 }
 
 /** "Los Angeles Unified, CA: closings, delays and snow day chance | Snowlight". */
-function districtTitle(name: string, state: string): string {
-  return `${districtLabel(name)}, ${state}: closings, delays and snow day chance | ${copy.appName}`;
+function districtTitle(name: string, state: string, schools: number): string {
+  return `${districtLabel(name, schools)}, ${state}: closings, delays and snow day chance | ${copy.appName}`;
 }
 
 /** "Johnson County, KS: school closings, delays and snow day chance | Snowlight". */
@@ -356,7 +368,7 @@ function schoolDescription(name: string, place: string): string {
 /** A district page's description. */
 function districtDescription(name: string, state: string, schools: number): string {
   const which = schools === 1 ? 'its school' : `all ${format.schools(schools)}`;
-  return `Is there school at ${districtLabel(name)} in ${state}? Closings, delays and the chance of a snow day for ${which}, updated through the day.`;
+  return `Is there school at ${districtLabel(name, schools)} in ${state}? Closings, delays and the chance of a snow day for ${which}, updated through the day.`;
 }
 
 /** A state page's description. */

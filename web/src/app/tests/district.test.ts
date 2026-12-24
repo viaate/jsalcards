@@ -238,7 +238,7 @@ describe('the district panel’s view', () => {
     expect(found.heading).toBe('3 schools');
     expect(found.loading).toBe(false);
     // What its page's title and description say, for the tab while the panel is open.
-    expect(pagesFormat.districtTitle(found.name, found.state ?? '')).toBe(
+    expect(pagesFormat.districtTitle(found.name, found.state ?? '', 3)).toBe(
       'Kansas City 33 schools, MO: closings, delays and snow day chance | Snowlight',
     );
   });

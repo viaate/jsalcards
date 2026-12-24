@@ -29,6 +29,7 @@ import { seasonFormat } from '../copy-season.ts';
 import { parseClosings } from '../data/closings.ts';
 import { parseShard, parseShardIndex, recordOf } from '../data/details.ts';
 import type { SchoolRecord } from '../data/details.ts';
+import { GRADE_CODES } from '../data/details-format.ts';
 import { parseMeta } from '../data/directory.ts';
 import { parsePredictions, sameStamp } from '../data/school-day.ts';
 import { parseSeason, schoolSeason } from '../data/season-file.ts';
@@ -57,6 +58,7 @@ import {
   gradesOf,
   indexPage,
   newestOf,
+  placeBlocks,
   placeOf,
   placePage,
   privatePage,
@@ -248,20 +250,22 @@ function mostOf(values: readonly (string | null)[]): string | null {
 
 /**
  * The page search engines are to show for each page of a school that has another: the federal
- * list has some private schools twice (one name, street and town), and a district whose one
+ * list has some private schools twice (one name, street and town, and no grades that say they are
+ * two schools), and a district whose one
  * school has its name says no more than that school's page does. Both pages stay and open; the
  * canonical address names one, and only it is in the sitemap
  * (https://developers.google.com/search/docs/crawling-indexing/consolidate-duplicate-urls).
  */
 function samePages(schools: readonly Omit<SchoolEntry, 'extra'>[]): Map<string, string> {
   const same = new Map<string, string>();
-  const first = new Map<string, string>();
+  const first = new Map<string, Omit<SchoolEntry, 'extra'>[]>();
   for (const school of schools) {
     if (school.kind === 'private' && school.street !== null && school.city !== null) {
       const key = [school.name, school.street, school.city, school.state].join('\0').toLowerCase();
-      const known = first.get(key);
-      if (known === undefined) first.set(key, school.path);
-      else same.set(school.path, known);
+      const listed = first.get(key) ?? [];
+      const known = listed.find((other) => gradesMeet(other.grades, school.grades));
+      if (known === undefined) first.set(key, [...listed, school]);
+      else same.set(school.path, known.path);
     }
     const { district } = school;
     if (district?.schools === 1 && district.name.toLowerCase() === school.name.toLowerCase()) {
@@ -269,6 +273,13 @@ function samePages(schools: readonly Omit<SchoolEntry, 'extra'>[]): Map<string, 
     }
   }
   return same;
+}
+
+/** Whether two schools' grades have one in common, or either gives none. */
+function gradesMeet(a: SchoolEntry['grades'], b: SchoolEntry['grades']): boolean {
+  if (a === null || b === null) return true;
+  const at = (code: string): number => GRADE_CODES.indexOf(code);
+  return at(a.low) <= at(b.high) && at(b.low) <= at(a.high);
 }
 
 /** The most places a district's page links of each kind, those with most of its schools first. */
@@ -468,6 +479,8 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
   const schools: SchoolEntry[] = base.map((school, i) => ({
     ...school,
     ...sameAs(school.path),
+    district:
+      school.district === null ? null : { ...school.district, ...sameAs(school.district.path) },
     extra: (parts[i] ?? []).slice(0, taken[i] ?? 0),
   }));
 
@@ -553,24 +566,35 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
     stateOf(district.state).districts.push(district);
   }
   const states: StateEntry[] = [...byState.entries()]
-    .map(([code, found]) => ({
-      ...placesIn(places, code),
-      status: placeStatus(found.schools.map((school) => school.status)),
-      chance: placeChance(found.districts.map((district) => district.chance)),
-      privateStatus: placeStatus(
-        found.schools.filter((school) => school.kind === 'private').map((school) => school.status),
-      ),
-      code,
-      name: STATE_NAMES.get(code) ?? code,
-      path: statePath(code),
-      districts: found.districts.sort(byName),
-      privates: found.schools.filter((school) => school.kind === 'private').sort(byName),
-      privatePath: privatePath(code),
-      others: found.schools
-        .filter((school) => school.kind !== 'private' && school.district === null)
-        .sort(byName),
-      schools: found.schools.length,
-    }))
+    .map(([code, found]) => {
+      const privates = found.schools.filter((school) => school.kind === 'private').sort(byName);
+      const status = placeStatus(found.schools.map((school) => school.status));
+      const privateStatus = placeStatus(privates.map((school) => school.status));
+      return {
+        ...placesIn(places, code),
+        status,
+        chance: placeChance(
+          found.districts.map((district) => district.chance),
+          status,
+        ),
+        privateStatus,
+        privateChance: placeChance(
+          privates.map((school) => school.chance),
+          privateStatus,
+          'school',
+        ),
+        code,
+        name: STATE_NAMES.get(code) ?? code,
+        path: statePath(code),
+        districts: found.districts.sort(byName),
+        privates,
+        privatePath: privatePath(code),
+        others: found.schools
+          .filter((school) => school.kind !== 'private' && school.district === null)
+          .sort(byName),
+        schools: found.schools.length,
+      };
+    })
     .sort(byName);
 
   const schoolPages: SitemapPage[] = [];
@@ -617,14 +641,12 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
   const placePages: SitemapPage[] = [];
   const counts = { county: 0, town: 0 };
   for (const place of places.values()) {
+    const { status, chance } = placeBlocks(place);
     write(fileOf(place.path), placePage(place, statePath(place.state), css));
     counts[place.kind]++;
     placePages.push({
       path: place.path,
-      modified: newestOf([
-        placeStatus(place.schools.map((school) => school.status)),
-        ...place.districts.map(({ district }) => district.chance),
-      ]),
+      modified: newestOf([status, chance]),
     });
   }
   const hubs: SitemapPage[] = [
@@ -638,7 +660,10 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
     hubs.push({ path: state.path, modified: newestOf([state.status, state.chance]) });
     if (state.privates.length > 0) {
       write(fileOf(state.privatePath), privatePage(state, css));
-      hubs.push({ path: state.privatePath, modified: newestOf([state.privateStatus]) });
+      hubs.push({
+        path: state.privatePath,
+        modified: newestOf([state.privateStatus, state.privateChance]),
+      });
       privateLists++;
     }
   }

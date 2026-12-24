@@ -8,7 +8,10 @@ import { describe, expect, it } from 'vitest';
 
 import { buildPages } from '../src/pages/build';
 import type { RawInputs } from '../src/pages/build';
+import { pagesCopy, pagesFormat } from '../src/copy-pages';
 import { KIND_FLAGS } from '../src/data/details-format';
+import { placeChance, placeStatus } from '../src/pages/lines';
+import type { Block } from '../src/pages/lines';
 import { closings, directoryOf, NO_FIXES } from './fixtures/school-pages';
 import type { FixtureRow, Row } from './fixtures/school-pages';
 
@@ -25,6 +28,8 @@ interface Made {
   readonly county: string;
   readonly state?: string;
   readonly street?: string;
+  readonly zip?: string;
+  readonly grades?: readonly [low: string, high: string];
 }
 
 function rowOf(made: Made): Row {
@@ -39,10 +44,10 @@ function rowOf(made: Made): Row {
     made.street ?? `${String(Number(made.id.slice(-3)))} Main St`,
     made.town,
     made.state ?? 'KS',
-    '66000',
+    made.zip ?? '66000',
     made.county,
-    'KG',
-    '08',
+    made.grades?.[0] ?? 'KG',
+    made.grades?.[1] ?? '08',
     200,
     '9130000000',
     [],
@@ -222,6 +227,11 @@ describe('the county and town pages (src/pages/places.ts)', () => {
     const others = says(town, 'Private, charter and online schools');
     expect(others).toContain('Bright Star Academy');
     expect(others).toContain('Saint Anne');
+    // A district's own schools are listed once, not with these.
+    for (const school of ['Alpha', 'Gamma']) {
+      expect(others).not.toContain(school);
+      expect(says(town, 'Schools')).toContain(school);
+    }
     // Beta is Northside's, but in Fairview.
     expect(town).not.toContain('Beta');
     expect(pageAt(files, '/counties/ks/oak-county/')).toContain('Beta');
@@ -260,6 +270,59 @@ describe('the county and town pages (src/pages/places.ts)', () => {
     ]);
     expect(addresses(both, 'counties')).toEqual(['/counties/ks/oak-county/']);
     expect(addresses(both, 'towns')).toEqual([]);
+  });
+
+  it('count no prison system or office of education as a second district', () => {
+    for (const name of ['Department of Corrections', 'Oak County Office of Education', 'Oak ROE']) {
+      const files = build(
+        TOWN.map((one) =>
+          one.district === SOUTHSIDE ? { ...one, district: ['2000020', name] as const } : one,
+        ),
+      );
+      expect(addresses(files, 'towns'), name).toEqual([]);
+    }
+  });
+
+  it('leave out of a town the schools of another town of its name', () => {
+    const at = (
+      id: string,
+      district: readonly [string, string],
+      county: string,
+      zip: string,
+    ): Made => ({
+      id,
+      name: `School ${id.slice(-1)}`,
+      district,
+      town: 'West',
+      county,
+      zip,
+    });
+    const apart = [
+      at('200001000001', NORTHSIDE, 'Oak County', '66010'),
+      at('200002000003', SOUTHSIDE, 'Elm County', '67900'),
+    ];
+    expect(addresses(build(apart), 'towns')).toEqual([]);
+    const near = [...apart, at('200003000004', LONE, 'Ash County', '66200')];
+    const html = pageAt(build(near), '/towns/ks/west/');
+    expect(html).toContain('School 4');
+    expect(html).not.toContain('School 3');
+  });
+
+  it('name a big place that is nearly its whole county by its town, a small one by its county', () => {
+    const place = (n: number): Made[] =>
+      Array.from({ length: n }, (_, i) => ({
+        id: `20000${i % 2 === 0 ? '1' : '2'}${String(i + 1).padStart(6, '0')}`,
+        name: `School ${String(i + 1)}`,
+        district: i % 2 === 0 ? NORTHSIDE : SOUTHSIDE,
+        town: i === 0 ? 'Milbrook' : 'Millbrook',
+        county: 'Oak County',
+      })).sort((a, b) => (a.id < b.id ? -1 : 1));
+    const small = build(place(20));
+    expect(addresses(small, 'counties')).toEqual(['/counties/ks/oak-county/']);
+    expect(addresses(small, 'towns')).toEqual([]);
+    const big = build(place(80));
+    expect(addresses(big, 'counties')).toEqual([]);
+    expect(addresses(big, 'towns')).toEqual(['/towns/ks/millbrook/']);
   });
 
   it('put a town’s two spellings on one page, under the one more schools give', () => {
@@ -351,6 +414,14 @@ describe('a place’s status and chance together (src/pages/lines.ts)', () => {
     );
   });
 
+  it('dates a page by its news: a new file with the same chance does not move it', () => {
+    const chances = { '2000010': 0.3 };
+    const early = listed(build(TOWN, { chances, at: '2026-12-01T12:00:00Z' }));
+    const late = listed(build(TOWN, { chances, at: '2026-12-01T12:30:00Z' }));
+    expect([...early.values()].some((at) => at !== null)).toBe(true);
+    expect(late).toEqual(early);
+  });
+
   it('gives the lowest and the highest chance of its districts, and each one’s own', () => {
     const files = build(TOWN, { chances: { '2000010': 0.3, '2000020': 0.62 } });
     const town = pageAt(files, '/towns/ks/millbrook/');
@@ -375,8 +446,52 @@ describe('a place’s status and chance together (src/pages/lines.ts)', () => {
       'A status is already posted, so there is no chance to show.',
     );
     const town = pageAt(files, '/towns/ks/millbrook/');
-    expect(says(town, 'Snow day chance')).toContain('Chance of no school on Tue, Dec 1: 30%');
+    expect(says(town, 'Snow day chance')).toContain(
+      'Chance of no school on Tue, Dec 1 where nothing is posted yet: 30%',
+    );
     expect(town).not.toContain('90%');
+  });
+
+  it('gives no chance for a day most of the place has a status for', () => {
+    const files = build(TOWN, {
+      chances: { '2000010': 0.9, '2000020': 0.3 },
+      posted: [
+        ...posted.slice(0, 2),
+        { id: '200004000006', status: 0, reason: 0, ago: 60 },
+        { id: 'A0000007', status: 0, reason: 0, ago: 60 },
+      ],
+    });
+    const town = pageAt(files, '/towns/ks/millbrook/');
+    expect(says(town, 'Latest status')).toContain('Closed Tue, Dec 1: 3 of 4 schools');
+    expect(says(town, 'Snow day chance')).not.toContain('Dec 1:');
+    expect(says(town, 'Snow day chance')).not.toMatch(/\d%/u);
+  });
+
+  const block = (over: Partial<Block>): Block => ({
+    lines: [],
+    at: new Date('2027-01-12T05:30:00Z'),
+    generatedAt: '2027-01-12T05:30:00Z',
+    timeZone: 'America/New_York',
+    ...over,
+  });
+
+  it('says the wait where some districts are decided and the others wait', () => {
+    const wait = 'The chance for Mon, Jan 18 shows up here on Sun, Jan 17.';
+    const decided = block({ lines: [pagesCopy.chanceDecided] });
+    expect(placeChance([decided, block({ lines: [wait] })])?.lines).toEqual([wait]);
+    expect(placeChance([decided, decided])?.lines).toEqual([pagesCopy.chanceDecided]);
+    // A district whose chance cannot be told leaves the place's untold too.
+    expect(placeChance([decided, null])).toBeNull();
+  });
+
+  it('counts a day only while it runs on every clock of the place, and tells most schools’ time', () => {
+    // 12:30 AM Tuesday in the east, 11:30 PM Monday in the center.
+    const row = { day: '2027-01-11', status: 'closed', detail: null } as const;
+    const east = block({ rows: [], shown: '2027-01-12' });
+    const center = block({ timeZone: 'America/Chicago', rows: [row], shown: '2027-01-12' });
+    const both = placeStatus([east, center, center]);
+    expect(both?.lines).toEqual([pagesFormat.nothingPosted('2027-01-12')]);
+    expect(both?.timeZone).toBe('America/Chicago');
   });
 
   it('says when chances are back over winter break, and gives no number', () => {
@@ -422,6 +537,22 @@ describe('a place’s status and chance together (src/pages/lines.ts)', () => {
 });
 
 describe('what search engines are told', () => {
+  it('keeps two schools of one name and address whose grades say they are two', () => {
+    const two = { flags: PRIVATE, town: 'Millbrook', county: 'Oak County', street: '9 Hill Rd' };
+    const files = build([
+      ...TOWN,
+      { ...two, id: 'A0000008', name: 'Hill School', grades: ['PK', '08'] },
+      { ...two, id: 'A0000009', name: 'Hill School', grades: ['09', '12'] },
+      { ...two, id: 'A0000010', name: 'Hill School', grades: ['10', '11'] },
+    ]);
+    const [low, high, same] = ['8', '9', '10'].map(
+      (n) => `/schools/ks/hill-school-A${n.padStart(7, '0')}/`,
+    );
+    expect(canonical(pageAt(files, low ?? ''))).toBe(`${SITE}${low ?? ''}`);
+    expect(canonical(pageAt(files, high ?? ''))).toBe(`${SITE}${high ?? ''}`);
+    expect(canonical(pageAt(files, same ?? ''))).toBe(`${SITE}${high ?? ''}`);
+  });
+
   it('names one address where the list has a school twice, and lists only it', () => {
     const twice = { flags: PRIVATE, town: 'Millbrook', county: 'Oak County', street: '9 Hill Rd' };
     const files = build([
@@ -445,6 +576,11 @@ describe('what search engines are told', () => {
     const district = '/districts/ks/bright-star-academy-2000040/';
     expect(canonical(pageAt(files, district))).toBe(`${SITE}${school}`);
     expect(sitemap.has(`${SITE}${district}`)).toBe(false);
+    // The site links that page alone, and it names no district above it.
+    expect(pageAt(files, '/schools/ks/')).toContain(`href="${school}"`);
+    for (const address of ['/schools/ks/', '/towns/ks/millbrook/', school]) {
+      expect(pageAt(files, address), address).not.toContain(district);
+    }
     // Every other page is its own.
     for (const [file, html] of files) {
       if (!file.endsWith('index.html') || file.includes('/hill-') || file.includes('/bright-')) {

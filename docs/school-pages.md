@@ -8,21 +8,21 @@ the search engines' rules these pages follow: docs/search.md.
 
 ## What is built
 
-| Address | What it is |
-|---|---|
-| `/schools/` | every state |
-| `/schools/<st>/` | a state: its status and chance together, its counties, towns and districts (and any public school outside one), each district with what is posted and its chance |
-| `/schools/<st>/private/` | a state's private schools |
-| `/schools/<st>/<name>-<NCES id>/` | a school |
-| `/districts/<st>/<name>-<NCES id>/` | a district: how many of its schools have which status, its chance, its past winters, every school of it, and the counties and towns they are in |
-| `/counties/<st>/<name>/` | a county with more than one school district (below) |
-| `/towns/<st>/<name>/` | a town with more than one school district (below) |
-| `/schools/<st>/names/<ab>.txt` | plain text for tools: a state's schools whose names start with `<ab>` (letters and digits only, lower case), one line each, `name \| city \| grades \| Public or Private \| page`; a list over 16,000 B points to longer ones by the next letter (in no sitemap) |
-| `/schools/ids/<key>.txt` | plain text for tools: the schools whose NCES ids start with `<key>`, one line each, `NCES id \| name \| city, state \| latest status · Updated time \| snow day chance · Updated time \| page` (below; in no sitemap) |
-| `/404.html` | what GitHub Pages serves for any address with no file: how to find a school (below) |
-| `/sitemap.xml`, `/sitemaps/*.xml` | every page but the second one of a school (below), with its lastmod |
-| `/robots.txt` | every crawler let in, the main AI crawlers by name, the sitemap |
-| `/llms.txt` | what the site is, how to tell a user when the data was last updated and where to check it, never to guess a page's address, the name lists and id files, and the credit request |
+| Address                             | What it is                                                                                                                                                                                                                                                       |
+| ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/schools/`                         | every state                                                                                                                                                                                                                                                      |
+| `/schools/<st>/`                    | a state: its status and chance together, its counties, towns and districts (and any public school outside one), each district with what is posted and its chance                                                                                                 |
+| `/schools/<st>/private/`            | a state's private schools                                                                                                                                                                                                                                        |
+| `/schools/<st>/<name>-<NCES id>/`   | a school                                                                                                                                                                                                                                                         |
+| `/districts/<st>/<name>-<NCES id>/` | a district: how many of its schools have which status, its chance, its past winters, every school of it, and the counties and towns they are in                                                                                                                  |
+| `/counties/<st>/<name>/`            | a county with more than one school district (below)                                                                                                                                                                                                              |
+| `/towns/<st>/<name>/`               | a town with more than one school district (below)                                                                                                                                                                                                                |
+| `/schools/<st>/names/<ab>.txt`      | plain text for tools: a state's schools whose names start with `<ab>` (letters and digits only, lower case), one line each, `name \| city \| grades \| Public or Private \| page`; a list over 16,000 B points to longer ones by the next letter (in no sitemap) |
+| `/schools/ids/<key>.txt`            | plain text for tools: the schools whose NCES ids start with `<key>`, one line each, `NCES id \| name \| city, state \| latest status · Updated time \| snow day chance · Updated time \| page` (below; in no sitemap)                                            |
+| `/404.html`                         | what GitHub Pages serves for any address with no file: how to find a school (below)                                                                                                                                                                              |
+| `/sitemap.xml`, `/sitemaps/*.xml`   | every page but the second one of a school (below), with its lastmod                                                                                                                                                                                              |
+| `/robots.txt`                       | every crawler let in, the main AI crawlers by name, the sitemap                                                                                                                                                                                                  |
+| `/llms.txt`                         | what the site is, how to tell a user when the data was last updated and where to check it, never to guess a page's address, the name lists and id files, and the credit request                                                                                  |
 
 A school's page says its latest status and its chance of a snow day as Snowlight had them when
 the site was built, each line dated and with its `Updated` time (the live file's `generated_at`,
@@ -60,32 +60,41 @@ nothing of the district.
 
 `places.ts`. A county or a town has a page only when two or more districts with a regular public
 school (not charter or online alone) have schools there: with one district its page would say again
-what the district's page says. A town whose schools are exactly its county's has none either. Each
+what the district's page says. A prison system, a county's office of education or another agency
+the federal list has as a district (`AGENCY`) is no second one. A town and a county of which each
+holds nine tenths of the other's schools are one place: over 60 schools the town has the page
+(Brooklyn, not Kings County), else the county. Each
 lists its districts, with how many of their schools are there, what is posted and each one's
 chance; its private, charter and online schools; and, up to 60 schools, every school. A town is the
-town of the school's address, its name the spelling most schools give; New York City is its five
-counties. On the directory of Oct 14: 2,153 counties and 2,978 towns.
+town of the school's address, its name the spelling most schools give, without schools whose ZIP
+code is far from the rest (another town of that name); New York City is its five
+counties. On the directory of Oct 14: 2,101 counties and 2,741 towns.
 
 ### Statuses and chances together
 
 `lines.ts` `placeStatus` and `placeChance`. A district, county, town or state says how many of its
 schools have each status ("Closed Mon, Jan 11: 43 of 45 schools"), or that nothing is posted, and
 only when every school's status can be told. Its chance is from the lowest to the highest of its
-districts' for the earliest day any gives one. A day that more than half a district's schools have a
-status for is decided: its page and the lists give no chance for that day.
+districts' for the earliest day any gives one. A day that more than half a place's schools have a
+status for is decided: its page and the lists give no chance for that day. Where some have one, the
+line says the chance is "where nothing is posted yet". A place in two time zones tells the time most
+of its schools are on.
 
 ### Two pages of one school
 
 `build.ts` `samePages`. The federal list has some private schools twice (one name, street and
-town), and a district whose one school has its name says no more than the school's page. Both pages
-stay open; the canonical address names one, and the sitemaps list that one alone. On the directory
-of Oct 14: 250 private pages and 2,670 district pages.
+town, and grades that meet), and a district whose one school has its name says no more than the school's page. Both pages
+stay open; the canonical address names one, and the sitemaps list that one alone. The lists link
+such a school, not its district. On the directory of Oct 14: 247 private pages and 2,670 district
+pages.
 
 ### Dates
 
 A page's `lastmod` and its JSON-LD `dateModified` are when what it says last changed (the posting's
-time, the last different chance, or the start of the day it speaks of; `lines.ts` `changed`), not
-when a file was last read: Google and Bing ignore dates that move with nothing new (docs/search.md).
+time, the time of the last different chance, or the start of the day it speaks of; `lines.ts`
+`changed`), not when a file was last read: Google and Bing ignore dates that move with nothing new
+(docs/search.md). What the live files do not say is missed: a status taken back, or one posted with
+no time, leaves the date as it was.
 
 ### Going on to the map
 
@@ -119,7 +128,7 @@ while its page said it was closed for a power outage. So the open site now has:
   private ids of Oct 14, 4 characters make 206 files of up to 1,150 schools, 5 make 724 files of
   up to 350 (median 15), 6 make 4,379 files of up to 70: 5 keeps the largest under the largest
   district's 783 with few files. Each line is `NCES id | name | city, state | latest status ·
-  Updated time | snow day chance · Updated time | page`: the very blocks the school's page shows
+Updated time | snow day chance · Updated time | page`: the very blocks the school's page shows
   (`lines.ts` `statusBlock` and `chanceBlock`, worked out once in `build.ts`), with the same
   `Updated` times, a status of several lines joined by `; `, and where the page points to the
   live map, its same words. They are rebuilt with every deploy, as the pages are, and are in no
@@ -162,7 +171,7 @@ or the script's exit status. The log line is `ingest-start: preview: dispatched 
   does not apply if you build and publish your site with a custom GitHub Actions workflow"
   ([GitHub Pages limits](https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits),
   read Nov 30), and this site is published by one. The same page: a deployment times out after
-  10 minutes (ours are in progress 33 to 81 s), a published site may be at most 1 GB (642.6 MB, 147,583 files, Dec 1; the pages alone, with counties, towns and breadcrumbs, 787.5 MB in 170,779 files, Dec 24), and
+  10 minutes (ours are in progress 33 to 81 s), a published site may be at most 1 GB (642.6 MB, 147,583 files, Dec 1; the pages alone, with counties, towns and breadcrumbs, 736 MB in 170,490 files, Dec 24), and
   the bandwidth soft limit is 100 GB a month (a deploy uploads but serves nothing). So the
   shortest interval is the one the trigger already has, about 5 minutes: none is faster without
   a second trigger, and runs could not follow faster than one run's 4.7 minutes anyway.

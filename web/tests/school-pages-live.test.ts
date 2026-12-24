@@ -185,6 +185,16 @@ describe('the refresh (src/pages/live.ts)', () => {
     );
   });
 
+  it('gives the chance again when only the closings file changed and a status is taken back', () => {
+    const doc = eastPage();
+    expect(section(doc, 'Snow day chance')).toContain('Wed, Dec 2');
+    const { predictions } = inputs();
+    const taken = { predictions, closings: closings('2026-12-01T12:38:00Z', {}) };
+    expect(refresh(doc, taken, new Date('2026-12-01T12:40:00Z'), STAMP)).toBe(true);
+    expect(section(doc, 'Latest status')).toContain('No closing, delay or remote day posted');
+    expect(section(doc, 'Snow day chance')).toContain('Chance of no school on Tue, Dec 1');
+  });
+
   it('gives way to the live map when the files are more than 90 minutes old', () => {
     const doc = eastPage();
     expect(refresh(doc, NEWER, new Date('2026-12-01T14:10:00Z'), STAMP)).toBe(true);

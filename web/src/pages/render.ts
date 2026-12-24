@@ -72,6 +72,8 @@ export interface DistrictRef {
   readonly path: string;
   /** How many schools the directory gives it. */
   readonly schools: number;
+  /** The page of this same school that search engines are to show, when it is another. */
+  readonly same?: string;
 }
 
 export interface DistrictEntry extends DistrictRef {
@@ -87,8 +89,6 @@ export interface DistrictEntry extends DistrictRef {
   /** Its own past winters (history.ts), or null for none. */
   readonly past: readonly PastPart[] | null;
   readonly extra: readonly string[];
-  /** The page of this same school that search engines are to show, when it is another. */
-  readonly same?: string;
 }
 
 export interface StateEntry {
@@ -106,6 +106,7 @@ export interface StateEntry {
   readonly status: Block | null;
   readonly chance: Block | null;
   readonly privateStatus: Block | null;
+  readonly privateChance: Block | null;
   /** Its counties and towns with a page of their own (places.ts), by name. */
   readonly counties: readonly PlaceLink[];
   readonly towns: readonly PlaceLink[];
@@ -159,7 +160,11 @@ export function schoolDescription(school: SchoolEntry): string {
 }
 
 export function districtTitle(district: DistrictEntry): string {
-  return pagesFormat.districtTitle(labelOf(district.name, district.extra), district.state);
+  return pagesFormat.districtTitle(
+    labelOf(district.name, district.extra),
+    district.state,
+    district.schools,
+  );
 }
 
 export function districtDescription(district: DistrictEntry): string {
@@ -264,11 +269,12 @@ function pageLd(
   path: string,
   modified: Date | null,
   about: Record<string, unknown> | null,
+  same?: string,
 ): Record<string, unknown> {
   return {
     '@context': 'https://schema.org',
     '@type': type,
-    url: `${SITE}${path}`,
+    url: `${SITE}${same ?? path}`,
     ...(modified === null ? {} : { dateModified: isoOf(modified) }),
     publisher: PUBLISHER,
     ...(about === null ? {} : { about }),
@@ -393,7 +399,7 @@ function pastSection(past: readonly PastPart[] | null): string {
 /** A district in a list: how many schools, what is posted, and its chance where it has one. */
 function districtItem(district: DistrictEntry, schools: string): string {
   const forecast = district.chance?.forecast;
-  return listItem(district.path, district.name, [
+  return listItem(district.same ?? district.path, district.name, [
     schools,
     ...(district.status?.posted ?? []),
     forecast === undefined ? null : pagesFormat.chanceIn(forecast.day, forecast.noSchool),
@@ -454,7 +460,9 @@ function schoolLd(school: SchoolEntry): Record<string, unknown> {
           parentOrganization: {
             '@type': 'EducationalOrganization',
             name: school.district.name,
-            url: `${SITE}${school.district.path}`,
+            ...(school.district.same === undefined
+              ? { url: `${SITE}${school.district.path}` }
+              : {}),
           },
         }),
   };
@@ -466,9 +474,11 @@ function schoolCrumbs(school: SchoolEntry, privatePath: string, statePath: strin
     { name: pagesCopy.schools, path: INDEX_PATH },
     { name: school.stateName, path: statePath },
   ];
-  if (school.district !== null)
-    crumbs.push({ name: school.district.name, path: school.district.path });
-  else if (school.kind === 'private')
+  // A district whose own page is this one (build.ts samePages) is no step above it.
+  if (school.district !== null) {
+    if (school.district.same === undefined)
+      crumbs.push({ name: school.district.name, path: school.district.path });
+  } else if (school.kind === 'private')
     crumbs.push({ name: pagesCopy.privateSchools, path: privatePath });
   return crumbs;
 }
@@ -498,7 +508,9 @@ export function schoolPage(school: SchoolEntry, paths: SchoolPaths): string {
     here: school.name,
   };
   const kind = `${escapeHtml(pagesFormat.kindIn(school.kind, placeOf(school)))}${
-    school.district === null ? '' : `${DOT}${link(school.district.path, school.district.name)}`
+    school.district === null || school.district.same !== undefined
+      ? ''
+      : `${DOT}${link(school.district.path, school.district.name)}`
   }`;
   const facts: [string, string][] = [];
   const address = addressLines(school);
@@ -519,7 +531,8 @@ export function schoolPage(school: SchoolEntry, paths: SchoolPaths): string {
     facts.push([pagesCopy.students, escapeHtml(format.number(school.enrollment))]);
   }
   if (school.district !== null) {
-    facts.push([pagesCopy.district, link(school.district.path, school.district.name)]);
+    const { path, name, same } = school.district;
+    facts.push([pagesCopy.district, same === undefined ? link(path, name) : escapeHtml(name)]);
   }
   const body = [
     `<h1>${escapeHtml(school.name)}</h1>`,
@@ -556,7 +569,7 @@ export function schoolPage(school: SchoolEntry, paths: SchoolPaths): string {
       : `<section><h2>${escapeHtml(pagesCopy.nearby)}</h2><ul>${school.nearby
           .map((near) => listItem(near.path, near.name, [near.town, format.miles(near.metres)]))
           .join('')}</ul></section>`,
-    school.district === null
+    school.district === null || school.district.same !== undefined
       ? ''
       : `<p>${link(school.district.path, pagesFormat.allSchools(school.district.schools, school.district.name))}</p>`,
   ].join('');
@@ -646,6 +659,7 @@ export function districtPage(
         district.path,
         newestOf([district.status, district.chance]),
         null,
+        district.same,
       ),
       body,
     },
@@ -693,15 +707,20 @@ export function statePage(state: StateEntry, css: string): string {
   );
 }
 
+/** What a county's or a town's page says together: its schools' statuses, its districts' chances. */
+export function placeBlocks(place: PlaceEntry): { status: Block | null; chance: Block | null } {
+  const status = placeStatus(place.schools.map((school) => school.status));
+  const chances = place.districts.map(({ district }) => district.chance);
+  return { status, chance: placeChance(chances, status) };
+}
+
 /**
  * A county's or a town's page (places.ts): its schools' statuses and its districts' chances
  * together, then each district with schools there, with its own, and the schools in none.
  */
 export function placePage(place: PlaceEntry, statePath: string, css: string): string {
   const name = pagesFormat.placeIn(place.name, place.state);
-  const chances = place.districts.map(({ district }) => district.chance);
-  const status = placeStatus(place.schools.map((school) => school.status));
-  const chance = placeChance(chances);
+  const { status, chance } = placeBlocks(place);
   const frame = {
     path: place.path,
     title: pagesFormat.placeTitle(place.name, place.state),
@@ -760,9 +779,10 @@ export function privatePage(state: StateEntry, css: string): string {
   const body = [
     `<h1>${escapeHtml(pagesFormat.privateIn(state.name))}</h1>`,
     blockSection(pagesCopy.latestStatus, state.privateStatus, pagesCopy.statusMissing),
+    blockSection(pagesCopy.chance, state.privateChance, pagesCopy.chanceMissing),
     memberItems(state.privates),
   ].join('');
-  const modified = newestOf([state.privateStatus]);
+  const modified = newestOf([state.privateStatus, state.privateChance]);
   return page(
     { ...frame, jsonLd: pageLd('CollectionPage', frame.path, modified, null), body },
     css,

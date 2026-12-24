@@ -154,7 +154,7 @@ describe('DistrictPanel', () => {
   it('names the district in the tab’s title and the description while open, and puts both back', () => {
     show(VIEW);
     const meta = document.querySelector('meta[name="description"]');
-    expect(document.title).toBe(pagesFormat.districtTitle('Kansas City 33', 'MO'));
+    expect(document.title).toBe(pagesFormat.districtTitle('Kansas City 33', 'MO', VIEW.count));
     expect(document.title).toBe(
       'Kansas City 33 schools, MO: closings, delays and snow day chance | Snowlight',
     );

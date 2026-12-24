@@ -41,13 +41,17 @@ export interface LiveFiles {
  * then "Updated" and its time; or the words pointing to the live map), made as elements whose
  * text comes from the copy modules. The heading and the sentences under the section stay, but
  * for the one on a forecast when there is none now (a page built with none gains it at the next
- * build); a section built from the same file, which `block` still is, is left as is.
+ * build); a section that says the same from the same file is left as is.
  */
 function replace(main: Element, heading: string, block: Block | null, missing: string): void {
   for (const section of main.querySelectorAll('section')) {
     if (section.querySelector('h2')?.textContent !== heading) continue;
     const built = section.querySelector('time')?.getAttribute('datetime') ?? null;
-    if (block !== null && built === isoOf(block.at)) return;
+    const said = [...section.querySelectorAll('li')].map((item) => item.textContent);
+    // One file can say another thing once the other file changed: a status taken back, say.
+    const holds =
+      said.length === block?.lines.length && block.lines.every((line, i) => line === said[i]);
+    if (block !== null && built === isoOf(block.at) && holds) return;
     const doc = section.ownerDocument;
     // "This forecast is for…" goes with a forecast; the school year's count stays either way.
     if (block?.forecast === undefined) section.querySelector('p.for:not(.season)')?.remove();

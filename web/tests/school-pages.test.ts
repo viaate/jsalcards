@@ -1349,9 +1349,9 @@ describe('JSON-LD', () => {
       expect(entry?.[1]).toBe(data.dateModified);
     }
     const school = jsonLd(schoolOf(files, SHAWNEE_MISSION_EAST));
-    // Closed since 5:10 AM, its chance new at 5:30 AM: when the closings were last checked,
-    // 5:50 AM, changed nothing on it.
-    expect(school.dateModified).toBe('2026-12-01T11:30:00Z');
+    // Closed since 5:10 AM. Neither the 5:30 AM predictions file, which gives no other chance
+    // before it, nor the 5:50 AM look at the closings changed what it says.
+    expect(school.dateModified).toBe('2026-12-01T11:10:00Z');
     expect((school.about as Record<string, unknown>)['@type']).toBe('HighSchool');
   });
 });

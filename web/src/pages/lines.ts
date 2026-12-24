@@ -478,24 +478,27 @@ export function chanceBlock(
       timeZone: outlook.timeZone,
       reason,
       forecast: { day: forecast.day, noSchool: forecast.noSchool },
-      changed: chanceChanged(forecast, at),
+      changed: chanceChanged(forecast, at, dayBegan(context, at, outlook.timeZone)),
     };
   } catch {
     return null;
   }
 }
 
-/** When a chance last read otherwise: the run before's time, where it gave the same percent. */
+/**
+ * When a chance last read otherwise: the predictions file carries the last other percent and its
+ * time for as long as the chance holds. With none, when the day it is shown on began: never the
+ * file's own time, which moves with every file.
+ */
 function chanceChanged(
   forecast: {
-    readonly noSchool: number;
-    readonly detail?: { readonly previous: { noSchool: number; at: Date } | null };
+    readonly detail?: { readonly previous: { at: Date } | null };
   },
   at: Date,
+  began: Date,
 ): Date {
   const previous = forecast.detail?.previous ?? null;
-  if (previous === null || previous.at > at) return at;
-  return format.chance(previous.noSchool) === format.chance(forecast.noSchool) ? previous.at : at;
+  return previous === null || previous.at > at ? began : later(began, previous.at);
 }
 
 /**
@@ -539,12 +542,20 @@ export function placeStatus(blocks: readonly (Block | null)[]): Block | null {
   const days = new Set<LocalDate>();
   let shown: LocalDate | null = null;
   let changed = new Date(0);
+  // Past midnight on one of a place's clocks, the day that is over there is over for its count.
+  const zones = new Set(told.map((block) => block.timeZone));
+  const today =
+    [...zones]
+      .map((zone) => format.localDay(first.at, zone))
+      .sort()
+      .at(-1) ?? '';
   for (const block of told) {
     if (block.changed !== undefined) changed = later(changed, block.changed);
     // Two clocks can show two days (a state in two zones, near 3:30 PM): the later one is said.
     const day = block.shown ?? null;
     if (day !== null && (shown === null || day > shown)) shown = day;
     for (const row of block.rows ?? []) {
+      if (row.day < today) continue;
       days.add(row.day);
       const key = `${row.day} ${row.status} ${row.detail ?? ''}`;
       const found = counts.get(key);
@@ -572,7 +583,7 @@ export function placeStatus(blocks: readonly (Block | null)[]): Block | null {
     lines: lines.map(({ line }) => line),
     at: first.at,
     generatedAt: first.generatedAt,
-    timeZone: first.timeZone,
+    timeZone: mostZone(told),
     rows,
     posted,
     shown,
@@ -581,32 +592,55 @@ export function placeStatus(blocks: readonly (Block | null)[]): Block | null {
   };
 }
 
+/** The clock most of a place's schools or districts are on, the first of them on a tie. */
+function mostZone(blocks: readonly Block[]): string {
+  const counts = new Map<string, number>();
+  for (const { timeZone } of blocks) counts.set(timeZone, (counts.get(timeZone) ?? 0) + 1);
+  return [...counts].sort((a, b) => b[1] - a[1])[0]?.[0] ?? '';
+}
+
 /**
- * The chances of a place's districts together: from the lowest to the highest for the earliest day
- * any of them gives one, or the one line they all say (the wait for the next school day). Null
- * where they say neither.
+ * The chances of a place's districts (or private schools) together: from the lowest to the
+ * highest for the earliest day any of them gives one, or the one line they all say (the wait for
+ * the next school day). `status` is the place's own (placeStatus): a day more than half its
+ * schools have a status for has no chance here, as on a district's page, and a day some have one
+ * for says that the chance is the others'. Null where they say neither.
  */
-export function placeChance(blocks: readonly (Block | null)[]): Block | null {
+export function placeChance(
+  blocks: readonly (Block | null)[],
+  status: Block | null = null,
+  by: 'district' | 'school' = 'district',
+): Block | null {
   const told = blocks.filter((block): block is Block => block !== null);
-  const given = told.filter((block) => block.forecast !== undefined);
-  const first = given[0] ?? told[0];
+  const first = told[0];
   if (first === undefined) return null;
+  const { at, generatedAt } = first;
+  const timeZone = status?.timeZone ?? mostZone(told);
   const changed = told.reduce(
     (newest, block) => (block.changed === undefined ? newest : later(newest, block.changed)),
     new Date(0),
   );
-  const { at, generatedAt, timeZone } = first;
-  const day = given.map((block) => block.forecast?.day ?? '').sort()[0];
+  const given = told.flatMap(({ forecast }) =>
+    forecast === undefined || status?.decided?.includes(forecast.day) === true ? [] : [forecast],
+  );
+  const day = given.map((forecast) => forecast.day).sort()[0];
   if (day !== undefined) {
-    const chances = given.flatMap(({ forecast }) =>
-      forecast?.day === day ? [forecast.noSchool] : [],
-    );
-    const line = pagesFormat.chanceRange(day, Math.min(...chances), Math.max(...chances));
+    const chances = given.filter((forecast) => forecast.day === day).map((each) => each.noSchool);
+    const partly = status?.rows?.some((row) => row.day === day) === true;
+    const [low, high] = [Math.min(...chances), Math.max(...chances)];
+    const line = pagesFormat.chanceRange(day, low, high, by, partly);
     return { lines: [line], at, generatedAt, timeZone, changed };
   }
   if (told.length !== blocks.length) return null;
-  const line = first.lines[0];
-  return line !== undefined && told.every((block) => block.lines[0] === line)
-    ? { lines: [line], at, generatedAt, timeZone, changed }
-    : null;
+  // Where some have a status for every day ahead and the others wait, the wait is what is left.
+  const waits = new Set(
+    told.flatMap(({ forecast, lines: [line] }) =>
+      forecast !== undefined || line === undefined || line === pagesCopy.chanceDecided
+        ? []
+        : [line],
+    ),
+  );
+  if (waits.size > 1) return null;
+  const line = [...waits][0] ?? pagesCopy.chanceDecided;
+  return { lines: [line], at, generatedAt, timeZone, changed };
 }
