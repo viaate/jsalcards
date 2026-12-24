@@ -658,17 +658,19 @@ describe('speed', () => {
       raw: ['1312'],
     };
     for (const n of names.slice(0, 200)) checkUsername(n, { extra });
-    // Each name's fastest of three passes, so a pause in one of them is not the name's.
-    const times: number[] = names.map(() => Infinity);
-    for (let pass = 0; pass < 3; pass++)
-      names.forEach((name, i) => {
+    // The best of three passes, so a busy machine does not fail it; checks that are slow in every pass still do.
+    let p99 = Infinity;
+    let max = Infinity;
+    for (let pass = 0; pass < 3; pass++) {
+      const times = names.map((name) => {
         const t0 = performance.now();
         checkUsername(name, { adminName: 'Olivia', extra });
-        times[i] = Math.min(times[i]!, performance.now() - t0);
+        return performance.now() - t0;
       });
-    times.sort((a, b) => a - b);
-    const p99 = times[Math.floor(times.length * 0.99)]!;
-    const max = times.at(-1)!;
+      times.sort((a, b) => a - b);
+      p99 = Math.min(p99, times[Math.floor(times.length * 0.99)]!);
+      max = Math.min(max, times.at(-1)!);
+    }
     // The slowest shapes on their own, the fastest of a few rounds after a few more.
     for (let round = 0; round < 3; round++) for (const n of slow) checkUsername(n, { extra });
     let slowMean = Infinity;
@@ -678,7 +680,7 @@ describe('speed', () => {
       slowMean = Math.min(slowMean, (performance.now() - t0) / slow.length);
     }
     console.log(
-      `checks: ${times.length}, p99 ${(p99 * 1000).toFixed(1)} us, max ${(max * 1000).toFixed(1)} us, slowest shapes mean ${(slowMean * 1000).toFixed(1)} us`,
+      `checks: ${names.length}, p99 ${(p99 * 1000).toFixed(1)} us, max ${(max * 1000).toFixed(1)} us, slowest shapes mean ${(slowMean * 1000).toFixed(1)} us`,
     );
     assert.ok(p99 < 1, `p99 ${p99} ms`);
     assert.ok(slowMean < 0.5, `slowest shapes ${slowMean} ms`);

@@ -487,7 +487,7 @@ function reference(): number {
   }
   return sum;
 }
-/** The loop's fastest run on a machine of the speed the 50 ms are for. */
+/** Past this the machine is taken to be slow and the limit grows; the loop took 1 to 2.5 ms where this was written. */
 const REFERENCE_MS = 4;
 
 /**
@@ -524,7 +524,7 @@ describe('speed', () => {
       fastest = Math.min(fastest, timeOf(everything));
       loop = Math.min(loop, timeOf(reference));
     }
-    // 50 ms, and more only on a machine slower than they are for, by as much as it is slower.
+    // 50 ms, and more only where the loop takes longer than REFERENCE_MS, by as much as it does.
     const limit = 50 * Math.max(1, loop / REFERENCE_MS);
     const said = `${fastest.toFixed(1)} ms of ${limit.toFixed(1)}, the loop ${loop.toFixed(2)} ms`;
     expect(fastest, `a full winter in ${said} (fastest of 15)`).toBeLessThan(limit);
