@@ -117,7 +117,11 @@ def _render(args: argparse.Namespace) -> int:
         output.say("social: chances are TESTING in social/facts.md: no picture gives a chance")
     if not closings_shown(facts):
         output.say("social: closings are not LIVE in social/facts.md: no picture shows closings")
-    kind = next((name for name in ("storm", "chance") if getattr(args, name, False)), None)
+    kind = None
+    if getattr(args, "storm", False):
+        kind = "storm"
+    elif getattr(args, "chance", False):
+        kind = "chance"
     inputs = None
     if kind is not None:
         site = site_of(root)
