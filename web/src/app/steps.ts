@@ -1158,12 +1158,13 @@ function ordinaryView(input: StepsInput): PlainWhyView | null {
     }
     case 'state_record': {
       // The state's own school records: of an alert class's days, or of the day after; an ice
-      // storm or blizzard warning day at its advisory days' share says it starts no lower, and
-      // so does an alert day right after a winter closing at the record of the day after.
+      // storm or blizzard warning day at its advisory days' share says the chance starts at least
+      // that high, and so does an alert day right after a winter closing at the record of the day
+      // after.
       if (base.floor === 'day_after') {
         if (named === null) return null;
         const lent = base.borrowed ? ` ${row.ordLent(base.state)}` : '';
-        text = `${row.ordRecord(base.state)} ${row.ordShare(p, false)} ${row.ordAfterFloor(named)}${lent}`;
+        text = `${row.ordRecord(base.state)} ${row.ordRecordShare(p, true)} ${row.ordAfterFloor(named)}${lent}`;
         reason = headline.afterFloor(base.state, named, p, base.borrowed, was);
         break;
       }
@@ -1172,7 +1173,7 @@ function ordinaryView(input: StepsInput): PlainWhyView | null {
         base.floor === 'advisory' &&
         (base.alert === 'ice_storm_warning' || base.alert === 'blizzard_warning')
       ) {
-        text = `${row.ordRecordAlert(base.state, 'advisory', after)} ${row.ordShare(p, false)} ${row.ordFloor(base.alert)}`;
+        text = `${row.ordRecordAlert(base.state, 'advisory', after)} ${row.ordRecordShare(p, false)} ${row.ordFloor(base.alert)}`;
         reason = headline.floorRecord(base.state, base.alert, after, p, was);
         break;
       }
@@ -1182,8 +1183,8 @@ function ordinaryView(input: StepsInput): PlainWhyView | null {
       const lent = base.borrowed ? ` ${row.ordLent(base.state)}` : '';
       text =
         day === null
-          ? `${row.ordRecord(base.state, late !== null)} ${row.ordShare(p, false)}${lent}`
-          : `${row.ordRecordAlert(base.state, day, after)} ${row.ordShare(p, false)}`;
+          ? `${row.ordRecord(base.state, late !== null)} ${row.ordRecordShare(p, true)}${lent}`
+          : `${row.ordRecordAlert(base.state, day, after)} ${row.ordRecordShare(p, false)}`;
       reason =
         day === null
           ? [headline.afterRecord(base.state, p, base.borrowed), late]

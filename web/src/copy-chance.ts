@@ -208,7 +208,7 @@ export type RecordState = keyof typeof RECORD_STATE_NAMES;
 
 /** The days of an alert class a state's record counts, as a sentence names them. */
 const RECORD_DAYS = {
-  winter_storm_warning: 'days with a winter storm warning',
+  winter_storm_warning: 'winter storm warning days',
   advisory: 'winter advisory days',
   cold: 'cold warning days',
 } as const;
@@ -1693,11 +1693,16 @@ function degreesSaid(feels: number): string {
  * 1 in 20 (or over 19 in 20) with no school (config/predict.yaml almost_share), so those say so.
  */
 function shareStart(points: number): string {
-  if (points <= 1) return 'Fewer than 1 in 20';
-  if (points >= 99) return 'More than 19 in 20';
+  return capital(shareWords(points));
+}
+
+/** The same share inside a sentence: "fewer than 1 in 20", "half", "more than 3 in 10". */
+function shareWords(points: number): string {
+  if (points <= 1) return 'fewer than 1 in 20';
+  if (points >= 99) return 'more than 19 in 20';
   const { some, of, more } = shareOf(points);
   const share = some === 1 && of === 2 ? 'half' : `${String(some)} in ${String(of)}`;
-  return capital(more ? `more than ${share}` : share);
+  return more ? `more than ${share}` : share;
 }
 
 /** At or under this many points a calm day's chance is said to be low. */
@@ -1890,8 +1895,8 @@ const headline = {
   ) =>
     `${after ? 'School was off the day before. ' : ''}${alertSaid(named, null, was)} In ${recordName(state)}, ${levelShare(p)} districts have no school on days like this.`,
   /** An alert day right after a winter closing at a state's record of the day after (its
-   * ``floor`` of ``day_after``): what happened the day before, the alert, that the day starts no
-   * lower than with none, and how often that state's districts stay closed the next day.
+   * ``floor`` of ``day_after``): what happened the day before, the alert, how often that state's
+   * districts stay closed the next day, and then that the chance starts at that number or higher.
    * `borrowed`: a district of another state, told plainly that the number is that state's. */
   afterFloor: (
     state: RecordState,
@@ -1900,10 +1905,10 @@ const headline = {
     borrowed: boolean,
     was: string | null = null,
   ) =>
-    `School was closed or remote for winter weather the day before. ${alertSaid(named, null, was)} The chance starts no lower than with no alert. In ${recordName(state)}, ${levelShare(p)} districts have no school the next day.${borrowed ? ` We use ${recordName(state)}’s number here.` : ''}`,
+    `School was closed or remote for winter weather the day before. ${alertSaid(named, null, was)} In ${recordName(state)}, ${levelShare(p)} districts have no school the next day too. The chance starts at least that high.${borrowed ? ` We use ${recordName(state)}’s number here.` : ''}`,
   /** An ice storm or blizzard warning day at a state record's advisory days' share (its
    * ``floor``): the alert, how often that state's districts have no school on advisory days like
-   * it, and that this day starts no lower. */
+   * it, and then that the chance starts at that number or higher. */
   floorRecord: (
     state: RecordState,
     alert: FloorAlert,
@@ -1911,8 +1916,13 @@ const headline = {
     p: number,
     was: string | null = null,
   ) =>
-    `${after ? 'School was off the day before. ' : ''}${alertSaid(alert, null, was)} ${was === null ? 'It starts no lower than' : 'The chance starts no lower than on'} a winter advisory day like this. In ${recordName(state)}, ${levelShare(p)} districts have no school on those days.`,
+    `${after ? 'School was off the day before. ' : ''}${alertSaid(alert, null, was)} We look at winter advisory days like this. In ${recordName(state)}, ${levelShare(p)} districts have no school on them. The chance starts at least that high.`,
 };
+
+/** That an alert's day starts at the share just said or higher. */
+function startsThatHigh(alert: string): string {
+  return `With ${withArticle(alertOf(alert))}, the chance starts at least that high.`;
+}
 
 /** How far the forecast can lower a chance, said where it went that far. */
 const FORECAST_LOW = 'The National Weather Service forecast can lower the chance only this far.';
@@ -2030,24 +2040,23 @@ const row = {
    * starts on this day too late to count, and the panel names it, so the days are not said to have
    * none at all. */
   ordRecord: (state: RecordState, late = false) =>
-    `This chance comes from ${RECORD_STATE_NAMES[checkKey(RECORD_STATE_NAMES, state, 'state')]}’s list of school days lost to weather. ${
-      late
-        ? 'Those are days right after a winter day with no school. They had no winter alert before school.'
-        : 'Those are days with no winter alert, right after a winter day with no school.'
-    }`,
+    `This chance comes from ${recordName(state)}’s list of school days lost to weather. We look at the day after a day off for winter weather. No winter alert was out ${late ? 'before school ' : ''}on those days.`,
   /** A state's record of the day after, lent to a district of another state. */
   ordLent: (state: RecordState) => `We use ${recordName(state)}’s list in other states too.`,
   /** An alert day from a state's own school records: where the chance comes from, and which
-   * days ("Those are winter advisory days, right after a day with no school."). */
+   * days ("We look at winter advisory days, right after a day with no school."). */
   ordRecordAlert: (state: RecordState, named: RecordAlert | RecordWeather, after: boolean) =>
-    `This chance comes from ${recordName(state)}’s own list of school days lost to weather. Those are ${recordDays(named)}${after ? ', right after a day with no school' : ''}.`,
-  /** An ice storm or blizzard warning day at a state record's advisory days' share: the day
-   * starts no lower ("A day with an ice storm warning starts no lower."). */
-  ordFloor: (alert: FloorAlert) => `A day with ${withArticle(alertOf(alert))} starts no lower.`,
-  /** An alert day right after a winter closing at a state's record of the day after: the day
-   * starts no lower ("With a winter advisory, this day starts no lower."). */
-  ordAfterFloor: (named: string) =>
-    `With ${withArticle(alertOf(named))}, this day starts no lower.`,
+    `This chance comes from ${recordName(state)}’s own list of school days lost to weather. We look at ${recordDays(named)}${after ? ', right after a day with no school' : ''}.`,
+  /** How many of the days a state's list counts had no school, after the sentences that name
+   * them. `again`: they are days right after a day off. */
+  ordRecordShare: (points: number, again: boolean) =>
+    `School was off ${again ? 'again ' : ''}on ${shareWords(points)} of them.`,
+  /** An ice storm or blizzard warning day at a state record's advisory days' share, said right
+   * after that share ("With an ice storm warning, the chance starts at least that high."). */
+  ordFloor: (alert: FloorAlert) => startsThatHigh(alert),
+  /** An alert day right after a winter closing at a state's record of the day after, said right
+   * after its share ("With a winter advisory, the chance starts at least that high."). */
+  ordAfterFloor: (named: string) => startsThatHigh(named),
   ordAlert: (alert: string) => `Those are days with ${withArticle(alertOf(alert))}.`,
   ordShare: (points: number, own: boolean) =>
     own

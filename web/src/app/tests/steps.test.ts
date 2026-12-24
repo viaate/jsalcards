@@ -651,12 +651,12 @@ describe('the why in plain words', () => {
         );
         // Missouri's days had none before school: this one has one, later on.
         const list = {
-          said: 'Those are days right after a winter day with no school. They had no winter alert before school.',
-          alone: 'Those are days with no winter alert, right after a winter day with no school.',
+          said: 'No winter alert was out before school on those days.',
+          alone: 'No winter alert was out on those days.',
         };
         const text = view.rows[0]?.text ?? '';
         expect([name, text.includes(list.said)]).toEqual([name, why.base.kind === 'state_record']);
-        expect(text.replace(list.said, ''), name).not.toMatch(/no winter alert/u);
+        expect(text.replace(list.said, ''), name).not.toMatch(/no winter alert/iu);
         // The words alone differ from the same day with no late alert named.
         const bare = day(why.base, why.reasons, { alertOut: true });
         const before = stepsView({
@@ -767,13 +767,13 @@ describe('the why in plain words', () => {
       ],
       [
         record({ alert: 'blizzard_warning', floor: 'advisory' }),
-        'A blizzard warning is out. It starts no lower than a winter advisory day like this. In Missouri, more than 1 in 3 districts have no school on those days.',
-        'A blizzard warning was out for Thursday. It is over now. The chance starts no lower than on a winter advisory day like this. In Missouri, more than 1 in 3 districts have no school on those days.',
+        'A blizzard warning is out. We look at winter advisory days like this. In Missouri, more than 1 in 3 districts have no school on them. The chance starts at least that high.',
+        'A blizzard warning was out for Thursday. It is over now. We look at winter advisory days like this. In Missouri, more than 1 in 3 districts have no school on them. The chance starts at least that high.',
       ],
       [
         record({ weather: 'advisory', floor: 'day_after', borrowed: true }),
-        'School was closed or remote for winter weather the day before. A winter advisory is out. The chance starts no lower than with no alert. In Missouri, more than 1 in 3 districts have no school the next day. We use Missouri’s number here.',
-        'School was closed or remote for winter weather the day before. A winter advisory was out for Thursday. It is over now. The chance starts no lower than with no alert. In Missouri, more than 1 in 3 districts have no school the next day. We use Missouri’s number here.',
+        'School was closed or remote for winter weather the day before. A winter advisory is out. In Missouri, more than 1 in 3 districts have no school the next day too. The chance starts at least that high. We use Missouri’s number here.',
+        'School was closed or remote for winter weather the day before. A winter advisory was out for Thursday. It is over now. In Missouri, more than 1 in 3 districts have no school the next day too. The chance starts at least that high. We use Missouri’s number here.',
       ],
     ];
     for (const [of, out, over, source] of cases) {
@@ -874,7 +874,7 @@ describe('the why in plain words', () => {
         number: '32%',
         points: 32,
         title: 'Right after a day with no school',
-        text: 'This chance comes from Missouri’s list of school days lost to weather. Those are days with no winter alert, right after a winter day with no school. More than 3 in 10 of those days had no school.',
+        text: 'This chance comes from Missouri’s list of school days lost to weather. We look at the day after a day off for winter weather. No winter alert was out on those days. School was off again on more than 3 in 10 of them.',
         parts: null,
       },
     ]);
@@ -897,7 +897,7 @@ describe('the why in plain words', () => {
         number: '32%',
         points: 32,
         title: 'Right after a day with no school',
-        text: 'This chance comes from Missouri’s list of school days lost to weather. Those are days with no winter alert, right after a winter day with no school. More than 3 in 10 of those days had no school. We use Missouri’s list in other states too.',
+        text: 'This chance comes from Missouri’s list of school days lost to weather. We look at the day after a day off for winter weather. No winter alert was out on those days. School was off again on more than 3 in 10 of them. We use Missouri’s list in other states too.',
         parts: null,
       },
     ]);
@@ -917,7 +917,7 @@ describe('the why in plain words', () => {
     if (other !== null) readsPlain(other);
   });
 
-  it('says an alert day right after a winter closing starts no lower than the day after’s number', () => {
+  it('says an alert day right after a winter closing starts at the day after’s number or higher', () => {
     const floor = (base: object, p: number): WhyDetail =>
       ({
         base: {
@@ -932,7 +932,7 @@ describe('the why in plain words', () => {
       }) as unknown as WhyDetail;
     const lent = stepsView(input(floor({ weather: 'advisory', borrowed: true }, 32), 0.32));
     expect(lent?.headline).toBe(
-      'School was closed or remote for winter weather the day before. A winter advisory is out. The chance starts no lower than with no alert. In Missouri, more than 3 in 10 districts have no school the next day. We use Missouri’s number here.',
+      'School was closed or remote for winter weather the day before. A winter advisory is out. In Missouri, more than 3 in 10 districts have no school the next day too. The chance starts at least that high. We use Missouri’s number here.',
     );
     expect(lent?.rows).toEqual([
       {
@@ -940,7 +940,7 @@ describe('the why in plain words', () => {
         number: '32%',
         points: 32,
         title: 'Winter advisory',
-        text: 'This chance comes from Missouri’s list of school days lost to weather. Those are days with no winter alert, right after a winter day with no school. More than 3 in 10 of those days had no school. With a winter advisory, this day starts no lower. We use Missouri’s list in other states too.',
+        text: 'This chance comes from Missouri’s list of school days lost to weather. We look at the day after a day off for winter weather. No winter alert was out on those days. School was off again on more than 3 in 10 of them. With a winter advisory, the chance starts at least that high. We use Missouri’s list in other states too.',
         parts: null,
       },
     ]);
@@ -950,16 +950,18 @@ describe('the why in plain words', () => {
     const cold = stepsView(input(floor({ weather: 'cold', borrowed: true }, 32), 0.32));
     expect(cold?.rows[0]?.title).toBe('Cold warning');
     expect(cold?.headline).toContain(
-      'A cold warning is out. The chance starts no lower than with no alert.',
+      'A cold warning is out. In Missouri, more than 3 in 10 districts have no school the next day too. The chance starts at least that high.',
     );
-    expect(cold?.rows[0]?.text).toContain('With a cold warning, this day starts no lower.');
+    expect(cold?.rows[0]?.text).toContain(
+      'With a cold warning, the chance starts at least that high.',
+    );
     if (cold !== null) readsPlain(cold);
     const lake = stepsView(input(floor({ weather: 'lake_snow', borrowed: true }, 32), 0.32));
     expect(lake?.rows[0]?.title).toBe('Lake effect snow warning');
     if (lake !== null) readsPlain(lake);
     const own = stepsView(input(floor({ alert: 'ice_storm_warning', borrowed: false }, 33), 0.33));
     expect(own?.headline).toBe(
-      'School was closed or remote for winter weather the day before. An ice storm warning is out. The chance starts no lower than with no alert. In Missouri, 1 in 3 districts have no school the next day.',
+      'School was closed or remote for winter weather the day before. An ice storm warning is out. In Missouri, 1 in 3 districts have no school the next day too. The chance starts at least that high.',
     );
     expect(own?.rows[0]?.text).not.toContain('other states');
     if (own !== null) readsPlain(own);
@@ -981,7 +983,7 @@ describe('the why in plain words', () => {
         number: '39%',
         points: 39,
         title: 'Winter advisory',
-        text: 'This chance comes from Missouri’s own list of school days lost to weather. Those are winter advisory days. More than 1 in 3 of those days had no school.',
+        text: 'This chance comes from Missouri’s own list of school days lost to weather. We look at winter advisory days. School was off on more than 1 in 3 of them.',
         parts: null,
       },
     ]);
@@ -994,15 +996,15 @@ describe('the why in plain words', () => {
     );
     expect(later?.rows[0]?.title).toBe('Winter storm warning');
     expect(later?.rows[0]?.text).toBe(
-      'This chance comes from Missouri’s own list of school days lost to weather. Those are days with a winter storm warning, right after a day with no school. 49 in 50 of those days had no school.',
+      'This chance comes from Missouri’s own list of school days lost to weather. We look at winter storm warning days, right after a day with no school. School was off on 49 in 50 of them.',
     );
     if (later !== null) readsPlain(later);
     const cold = stepsView(input(record({ points: 77, weather: 'cold' }), 0.77));
     expect(cold?.rows[0]?.text).toBe(
-      'This chance comes from Missouri’s own list of school days lost to weather. Those are cold warning days. More than 3 in 4 of those days had no school.',
+      'This chance comes from Missouri’s own list of school days lost to weather. We look at cold warning days. School was off on more than 3 in 4 of them.',
     );
     expect(cold?.headline).toContain('A cold warning is out.');
-    // An ice storm warning day at the record's advisory days' share: it starts no lower.
+    // An ice storm warning day at the record's advisory days' share: it starts at least that high.
     const ice = stepsView(
       input(
         record({ points: 66, alert: 'ice_storm_warning', after: true, floor: 'advisory' }),
@@ -1010,17 +1012,19 @@ describe('the why in plain words', () => {
       ),
     );
     expect(ice?.headline).toBe(
-      'School was off the day before. An ice storm warning is out. It starts no lower than a winter advisory day like this. In Missouri, more than 3 in 5 districts have no school on those days.',
+      'School was off the day before. An ice storm warning is out. We look at winter advisory days like this. In Missouri, more than 3 in 5 districts have no school on them. The chance starts at least that high.',
     );
     expect(ice?.rows[0]?.title).toBe('Ice storm warning');
     expect(ice?.rows[0]?.text).toBe(
-      'This chance comes from Missouri’s own list of school days lost to weather. Those are winter advisory days, right after a day with no school. More than 3 in 5 of those days had no school. A day with an ice storm warning starts no lower.',
+      'This chance comes from Missouri’s own list of school days lost to weather. We look at winter advisory days, right after a day with no school. School was off on more than 3 in 5 of them. With an ice storm warning, the chance starts at least that high.',
     );
     if (ice !== null) readsPlain(ice);
     const blizzard = stepsView(
       input(record({ points: 39, alert: 'blizzard_warning', floor: 'advisory' }), 0.39),
     );
-    expect(blizzard?.rows[0]?.text).toContain('A day with a blizzard warning starts no lower.');
+    expect(blizzard?.rows[0]?.text).toContain(
+      'With a blizzard warning, the chance starts at least that high.',
+    );
     expect(blizzard?.headline).toContain('A blizzard warning is out.');
     if (blizzard !== null) readsPlain(blizzard);
   });
@@ -1128,7 +1132,7 @@ describe('the habit, true to what it measures and to the base', () => {
       const view = ordinary({ kind: 'alert', alert: 'ice_storm_warning', borrowed });
       expect(view?.rows[0]?.title).toBe('Ice storm warning');
       // The title names the alert, so the line does not say it again.
-      expect(view?.rows[0]?.text).not.toContain('Those are days with');
+      expect(view?.rows[0]?.text).not.toMatch(/(?:Those are|We look at) days with/u);
       expect(view?.habit.text).toBe(
         'Closed on 3 of 5 in past closing lists. Those lists show mostly days off.',
       );
@@ -1234,7 +1238,7 @@ describe('the habit, true to what it measures and to the base', () => {
           of: 'districts',
         });
         expect(view?.rows[0]?.title).toMatch(/warning$/u);
-        expect(view?.rows[0]?.text).not.toContain('Those are days with');
+        expect(view?.rows[0]?.text).not.toMatch(/(?:Those are|We look at) days with/u);
         expect(view?.habit.title).toBe('Tahoe-Truckee’s past storm warning days');
         expect(view?.habit.text).toBe(
           'Closed on 3 of 5 in past closing lists. Those lists show mostly days off.',

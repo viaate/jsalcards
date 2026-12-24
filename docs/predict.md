@@ -2918,10 +2918,10 @@ chart, so the chart never pushes the why down. The words are web/src/copy-chance
   closing (its record, below) says what happened and how often: "School was closed or remote
   for winter weather the day before. In Missouri, more than 3 in 10 districts have no school
   the next day too." (the share true to the whole percent), its start row "Right after a day
-  with no school" with "This chance comes from Missouri's list of school days lost to weather.
-  Those are days with no winter alert, right after a winter day with no school." (where a late
-  alert is named: "Those are days right after a winter day with no school. They had no winter
-  alert before school.")
+  with no school" with "This chance comes from Missouri's list of school days lost to weather. We
+  look at the day after a day off for winter weather. No winter alert was out on those days.
+  School was off again on more than 3 in 10 of them." (where a late alert is named: "No winter
+  alert was out before school on those days.")
 * **The habit box**, titled "Does {district} close easily or hold out?", reads the standing
   file's `record` for the kind of day the chance is counted over: the day's class, or on an
   ordinary day the class of the base's alert or weather (storm warnings where it names none).
@@ -6904,12 +6904,12 @@ ice storm or blizzard warning) or weather (`weather`: advisory, cold, lake effec
 tropical), `floor: "day_after"` and `borrowed` as the record is (`StateRecordBase.floor`; it
 names the day's alert as its class base would, so the trial and the competitor job read it as
 an alert day). Its panel's headline says "School was closed or remote for winter weather the
-day before. A winter advisory is out. The chance starts no lower than with no alert. In Missouri,
-more than 3 in 10 districts have no school the next day. We use Missouri's number here.", its
-start row is titled by the alert and adds "With a winter advisory, this day starts no lower."
-after the record's own sentences. The How page says every state uses the number,
+day before. A winter advisory is out. In Missouri, more than 3 in 10 districts have no school the
+next day too. The chance starts at least that high. We use Missouri's number here.", its start row
+is titled by the alert and adds "With a winter advisory, the chance starts at least that high."
+right after the record's share. The How page says every state uses the number,
 that in Missouri it starts lower than an advisory day, that a next day with no alert starts at
-it, and that a next day with an alert starts no lower. The deployed first script
+it, and that a next day with an alert starts at least that high. The deployed first script
 is unchanged in size but for the chunk names it holds, whose hashes move its gzip a few bytes
 either way (28,816 B gzipped, 28,817 on 33757cb).
 
@@ -6993,7 +6993,8 @@ districts not on the record, and from a Missouri district's days off the record.
   percent, the day takes the advisory days' share (39% on a first day, 66% on a later one) with
   its own class's late-start share, no forecast line, and a base that names its own alert with
   `floor: "advisory"` (the days counted are advisory days); the panel says the chance comes from
-  Missouri's own list of advisory days and that the day starts no lower. Missouri's class levels
+  Missouri's own list, how often school was off on its advisory days, and then "With an ice storm
+  warning, the chance starts at least that high." Missouri's class levels
   for those warnings are 56% to 63% (44% to 52% before Dec 22, 2026), so in practice the floor
   binds on later days. Lake effect snow warnings do not come to Missouri. The snow
   warning (75% and 98%) and cold days are over the advisory's already. In the record, the 136
