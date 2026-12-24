@@ -145,4 +145,32 @@ describe('search', () => {
     await searchSchools('Ma', 'ny', split);
     assert.equal(read.length, 12);
   });
+
+  it('says it cannot answer when a file cannot be read, never that there is no school', async () => {
+    const url = new URL('https://api.test/v1/search?q=holly&state=ca');
+    const failing =
+      (part: string, fail: () => Promise<Response>): typeof fetcher =>
+      (file) =>
+        file.includes(part) ? fail() : fetcher(file);
+    const status = (code: number) => (): Promise<Response> =>
+      Promise.resolve(new Response('busy', { status: code }));
+    for (const broken of [
+      failing('/names/ho.txt', status(503)),
+      failing('/names/hol.txt', status(429)),
+      failing('/ids/', status(503)),
+      failing('/names/', () => Promise.reject(new TypeError('no connection'))),
+    ]) {
+      const answer = await search(url, broken);
+      assert.equal(answer.status, 503);
+      assert.equal(answer.headers.get('Cache-Control'), 'no-store');
+      assert.equal(answer.headers.get('Access-Control-Allow-Origin'), '*');
+      const body = (await answer.json()) as { error: string; results?: unknown };
+      assert.equal(body.error, 'unavailable');
+      assert.equal(body.results, undefined);
+    }
+    // No list for these letters is an answer: no school's name starts with them.
+    const none = await search(new URL('https://api.test/v1/search?q=zz&state=ca'), fetcher);
+    assert.equal(none.status, 200);
+    assert.deepEqual(((await none.json()) as { results: unknown[] }).results, []);
+  });
 });

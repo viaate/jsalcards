@@ -34,9 +34,12 @@ export function plainName(name: string): string {
     .replace(/[^a-z0-9]+/gu, '');
 }
 
+/** A file's text, null where the site has no such file; one that cannot be read throws. */
 async function text(fetcher: Fetcher, url: string): Promise<string | null> {
   const response = await fetcher(url);
-  return response.ok ? await response.text() : null;
+  if (response.status === 404) return null;
+  if (!response.ok) throw new Error(`the site answered ${String(response.status)}`);
+  return await response.text();
 }
 
 /**
@@ -111,7 +114,10 @@ export async function searchSchools(
   );
 }
 
-/** The route: 400 with how to call it when the query is too short or the state is not two letters. */
+/**
+ * The route: 400 with how to call it when the query is too short or the state is not two letters,
+ * and 503, kept by no cache, when a file of the site cannot be read: never an empty answer then.
+ */
 export async function search(url: URL, fetcher?: Fetcher): Promise<Response> {
   const headers = {
     'Content-Type': 'application/json; charset=utf-8',
@@ -130,7 +136,19 @@ export async function search(url: URL, fetcher?: Fetcher): Promise<Response> {
       { status: 400, headers },
     );
   }
-  const results = await searchSchools(query, state, fetcher);
+  let results: SchoolFound[];
+  try {
+    results = await searchSchools(query, state, fetcher);
+  } catch (error) {
+    console.error('search', error instanceof Error ? error.message : 'error');
+    return new Response(
+      JSON.stringify({
+        error: 'unavailable',
+        usage: 'The school lists could not be read just now. Try again in a minute.',
+      }),
+      { status: 503, headers: { ...headers, 'Cache-Control': 'no-store' } },
+    );
+  }
   return new Response(
     JSON.stringify({
       query,
