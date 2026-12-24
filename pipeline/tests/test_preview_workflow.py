@@ -626,10 +626,23 @@ def _site(tmp_path: Path, *, lock: bool, schools: int, pages: int, private: bool
 
 
 def _check(build_steps: list[Step], web: Path, waitlist: str = "", base: str = "") -> int:
+    return _checked(build_steps, web, waitlist, base).returncode
+
+
+def _checked(
+    build_steps: list[Step], web: Path, waitlist: str = "", base: str = "", warn: str | None = None
+) -> subprocess.CompletedProcess[str]:
     bash = shutil.which("bash")
     assert bash is not None
-    script = _run(build_steps[_index(build_steps, PAGES_CHECK)])
-    env = {**os.environ, "WAITLIST_KIT_FORM": waitlist, "BASE_PATH": base}
+    step = build_steps[_index(build_steps, PAGES_CHECK)]
+    script = _run(step)
+    held = cast("dict[str, str]", step["env"])["SITE_WARN_BYTES"]
+    env = {
+        **os.environ,
+        "WAITLIST_KIT_FORM": waitlist,
+        "BASE_PATH": base,
+        "SITE_WARN_BYTES": warn or held,
+    }
     return subprocess.run(  # noqa: S603 - the workflow's own script, in a temp dir
         [bash, "--noprofile", "--norc", "-eo", "pipefail", "-c", script],
         cwd=web,
@@ -637,7 +650,25 @@ def _check(build_steps: list[Step], web: Path, waitlist: str = "", base: str = "
         capture_output=True,
         text=True,
         check=False,
-    ).returncode
+    )
+
+
+@pytest.mark.skipif(shutil.which("jq") is None, reason="the check reads the edition with jq")
+def test_the_check_warns_before_the_site_is_too_large_for_pages(
+    build_steps: list[Step], tmp_path: Path
+) -> None:
+    web = _site(tmp_path, lock=False, schools=3, pages=3, private=True)
+    step = build_steps[_index(build_steps, PAGES_CHECK)]
+    # Under the 1 GB GitHub Pages takes, with room to act in.
+    assert int(cast("dict[str, str]", step["env"])["SITE_WARN_BYTES"]) <= 950_000_000
+    small = _checked(build_steps, web)
+    assert small.returncode == 0
+    assert "The site is 0 MB in " in small.stdout
+    assert "::warning::" not in small.stdout
+    # A warning, and the site is published all the same.
+    large = _checked(build_steps, web, warn="10")
+    assert large.returncode == 0
+    assert "::warning::the site is " in large.stdout
 
 
 @pytest.mark.skipif(shutil.which("jq") is None, reason="the check reads the edition with jq")

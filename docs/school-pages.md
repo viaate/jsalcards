@@ -217,11 +217,13 @@ or the script's exit status. The log line is `ingest-start: preview: dispatched 
 
 GitHub Pages takes a site of at most 1 GB. The whole site was 642.6 MB in 147,583 files on Dec 1
 and 797 MB in 166,624 on Dec 24, before counties, towns and breadcrumbs; with them it is about
-821 MB in 171,300, of which the pages, lists and sitemaps are 691 MB. A national storm adds about
-65 MB (a status or two and a reason on every page). So a page is written without what HTML lets it
+822 MB in 171,281, of which the pages, lists and sitemaps are 691 MB. A national storm adds about
+55 MB (a status or two and a reason on every page). So a page is written without what HTML lets it
 leave out, the quotes of plain attribute values and the end tags the next tag implies
 (`src/pages/compact.ts`, 34 MB), its JSON-LD is one block, and it names its district's page once
-under About. The largest part that is not a page is the details shards (57.6 MB).
+under About. The Preview run's log says the site's size, and warns past 930 MB
+(`.github/workflows/preview.yml`). The largest part that is not a page is the details shards
+(57.6 MB).
 
 ## The live refresh
 

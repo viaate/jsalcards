@@ -320,9 +320,18 @@ jobs:
               exit 1
             fi
           fi
+          # GitHub Pages takes at most 1 GB, and a national storm makes every page longer
+          # (docs/school-pages.md, "The size of the site"). A warning, not a stop: a site a little
+          # too large is worth trying to publish, one not built is not.
+          bytes=$(find dist -type f -printf '%s\n' | awk '{ sum += $1 } END { printf "%.0f", sum }')
+          echo "The site is $((bytes / 1000000)) MB in $(find dist -type f | wc -l) files."
+          if [ "$bytes" -gt "$SITE_WARN_BYTES" ]; then
+            echo "::warning::the site is $((bytes / 1000000)) MB, and GitHub Pages takes at most 1,000: make the pages smaller or fewer (docs/school-pages.md)"
+          fi
         env:
           WAITLIST_KIT_FORM: ${{ vars.WAITLIST_KIT_FORM }}
           BASE_PATH: ${{ steps.pages.outputs.base_path }}
+          SITE_WARN_BYTES: '930000000'
       # And the list of its data files, which the iPhone app reads (web/tools/data-files.ts).
       - if: steps.pages.outcome == 'success'
         working-directory: web
