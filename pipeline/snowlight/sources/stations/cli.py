@@ -25,6 +25,8 @@ Actions:
 * ``pagecheck targets`` / ``pagecheck apply``: set each Gray station's ``data_url``
   to the list file its page loads, from a browser check (``pagecheck.cjs``; see
   :mod:`snowlight.sources.stations.pagecheck`);
+* ``sinclair-check``: whether each Sinclair closings page still shows the list its source
+  reads (by hand; see :mod:`snowlight.sources.stations.sinclair_check`);
 * ``gate report`` / ``gate plan``: the coverage gate's report of each state's gap,
   station by station, and the captures most likely to prove the stations that
   would add the most (see :mod:`snowlight.sources.stations.gate`);
@@ -63,6 +65,7 @@ from snowlight.sources.stations import (
     pagecheck,
     proof,
     seasons,
+    sinclair_check,
     storms,
     typed_history,
 )
@@ -185,6 +188,7 @@ def register(subparsers: "argparse._SubParsersAction[argparse.ArgumentParser]") 
     _register_archive(actions)
     _register_fixture(actions)
     _register_pagecheck(actions)
+    _register_sinclair_check(actions)
     gate_cli.register(actions)
     gate_cli.register_merge(actions)
 
@@ -363,6 +367,32 @@ def run_pagecheck_apply(args: argparse.Namespace) -> int:
     for line in pagecheck.review(registry, decisions):
         _print(line)
     return 0
+
+
+def _register_sinclair_check(
+    actions: "argparse._SubParsersAction[argparse.ArgumentParser]",
+) -> None:
+    """Add ``stations sinclair-check``."""
+    check_p = actions.add_parser(
+        "sinclair-check", help="check that each Sinclair page still shows the list we read"
+    )
+    check_p.add_argument("--only", nargs="+", metavar="ID", help="check only these stations")
+    check_p.add_argument("--cache-dir", type=Path, default=fetch.DEFAULT_CACHE_DIR)
+    check_p.set_defaults(handler=run_sinclair_check)
+
+
+def run_sinclair_check(args: argparse.Namespace) -> int:
+    """Run ``snowlight stations sinclair-check``: 1 when a page needs a look, else 0."""
+    try:
+        registry = load_registry(args.registry)
+        client = PoliteClient(make_client(), ConditionalStore(args.cache_dir))
+        try:
+            checks = sinclair_check.run(registry, client, args.only)
+        finally:
+            client.close()
+    except _FAILURES as error:
+        return _fail("sinclair-check", error)
+    return 0 if sinclair_check.report(checks, system_clock(), _print) else 1
 
 
 def _register_fixture(actions: "argparse._SubParsersAction[argparse.ArgumentParser]") -> None:

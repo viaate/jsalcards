@@ -1842,6 +1842,38 @@ Exit codes:
 
 A refusal is never retried by hand: the next pass decides again.
 
+One more command is run by hand, now and then in the season and whenever a Sinclair list has
+been quiet while its market's schools closed:
+
+| Command | What it does |
+|---|---|
+| `uv run snowlight stations sinclair-check [--only ID ...]` | Asks each Sinclair station's closings page which list it shows, and compares that with the list we read. |
+
+The reader reads a Sinclair station's list file, not its page. When the station moves its list,
+the page shows the new file and the old one stays up with nothing on it, which looks like a quiet
+day, so no alert speaks. The check reads the page, the display page it frames (when the frame is
+no list we read) and the list we read, each once, with the project's User-Agent and pace
+("Politeness", below). It changes nothing. Each station gets one line:
+
+- `shown`: the page shows the list we read.
+- `other`: the page shows a list we read under another id, named in the line. That is right for
+  `sinclair-krcg`: its page shows the list `sinclair-krcg-ross` reads, and the station still
+  writes the older file too.
+- `moved`: the page shows a list at an address we do not read. Put it in
+  `pipeline/config/sources/sinclair.yaml` (the old one goes into `former_urls`). A site that
+  changed its domain reads so too: on 2026-12-24 `sinclair-kdnl`'s page led to `stl30.com`, and
+  the old address still served the same file.
+- `unread`: the page, its frame or the list could not be read, or the page names no list. A
+  `401` or `403` stays as it is.
+
+A line ends with "not written for N days" when the list's file is 30 days old or older (not for
+a list read through its display page, whose own date says nothing of the list). Sinclair
+rewrites most of its files through the day, closings or not, so an old one is worth a look: if
+its market's schools have closed since, nobody writes it, as with WKEF's
+(`docs/research/firsthand/gaps.md`, "Retired lists to re-check"). The command exits `1` when a
+page is `moved` or `unread`, else `0`. It prints no list's rows, and no address's query but the
+`station` that tells two lists apart: a display page's address for its list carries a key.
+
 ## The emergency stop
 
 `live blank` (and live-blank.yml) works the same whatever `LIVE_PUBLISH` says. A shadow reader
