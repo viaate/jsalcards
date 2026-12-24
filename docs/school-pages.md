@@ -83,7 +83,8 @@ schools have each status ("Closed Mon, Jan 11: 43 of 45 schools"), with a delay'
 all of them share it, or that nothing is posted, and only when every school's status can be told. Its chance is from the lowest to the highest of its
 districts' for one day: the first that most of them still have ahead (so the few on a later clock do
 not speak for a state at 7:40 AM) and that most of its schools have no status for. A day that more
-than half a place's schools have a status for is decided: a district's page gives no chance for it,
+than half a place's schools have a status for is decided: a district's page gives no chance for it
+(and, where a school has none yet, says that school's page does),
 and a county, town or state gives its open districts' only where no later day has one. Where some
 schools have a status for the day, the line says the chance is "where nothing is posted yet". Which
 days are decided is read from the closings file however old it is (`postedDays`), as on a school's

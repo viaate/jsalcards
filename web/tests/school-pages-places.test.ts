@@ -699,6 +699,46 @@ describe('a place’s status and chance together (src/pages/lines.ts)', () => {
     expect(chanceOf(files, COUNTY)).toContain('Wed, Dec 2 where nothing is posted yet: 40%');
   });
 
+  it('sends the reader of a mostly closed district to the open school’s own page', () => {
+    const third: Made = {
+      id: '200001000009',
+      name: 'Delta',
+      district: NORTHSIDE,
+      town: 'Fairview',
+      county: 'Oak County',
+      street: '9 Oak St',
+    };
+    const files = build([...TOWN, third], { chances: { '2000010': 0.34 }, posted: northside });
+    // Two of its three are closed: "no chance to show" would be false of the third.
+    expect(chanceOf(files, NORTH)).toContain(pagesCopy.chanceMostDecided);
+    expect(chanceOf(files, '/schools/ks/delta-200001000009/')).toContain(': 34%');
+    const all = build([...TOWN, third], {
+      chances: { '2000010': 0.34 },
+      posted: [...northside, ...shut('200001000009')],
+    });
+    expect(chanceOf(all, NORTH)).toContain(pagesCopy.chanceDecided);
+  });
+
+  it('says a day’s statuses in one line of a list, on a line of its own under the name', () => {
+    const files = build(TOWN, {
+      posted: [
+        { id: '200001000001', status: 0, ago: 30 },
+        { id: '200001000002', status: 1, ago: 30, shift: 120 },
+        { id: '200002000003', status: 2, ago: 30 },
+        { id: '200003000004', status: 3, ago: 30 },
+      ],
+    });
+    expect(pageAt(files, '/schools/')).toContain(
+      '<small>Tue, Dec 1, of 7 schools: 1 closed, 1 delayed, 1 remote, 1 dismissed early</small>',
+    );
+    expect(pageAt(files, '/schools/ks/')).toContain(
+      '</a> · 2 schools <small>Tue, Dec 1, of 2 schools: 1 closed, 1 delayed</small></li>',
+    );
+    expect(pageAt(files, NORTH)).toContain(
+      '</a> · Millbrook <small>Closed Tue, Dec 1</small></li>',
+    );
+  });
+
   it('says whose chance a district’s is where some or half of its schools are posted', () => {
     const files = build(TOWN, {
       chances: { '2000010': 0.6 },
@@ -775,6 +815,8 @@ describe('a place’s status and chance together (src/pages/lines.ts)', () => {
   it('says the wait where some districts are decided and the others wait', () => {
     const wait = 'The chance for Mon, Jan 18 shows up here on Sun, Jan 17.';
     const decided = block({ lines: [pagesCopy.chanceDecided] });
+    const mostly = block({ lines: [pagesCopy.chanceMostDecided] });
+    expect(placeChance([decided, mostly])?.lines).toEqual([pagesCopy.chanceMostDecided]);
     expect(
       placeChance([decided, block({ lines: [wait], waitsFrom: '2027-01-12' })])?.lines,
     ).toEqual([wait]);

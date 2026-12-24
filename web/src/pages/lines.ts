@@ -110,6 +110,8 @@ export interface DayChance {
 export interface PostedDays {
   readonly some: ReadonlySet<LocalDate>;
   readonly most: ReadonlySet<LocalDate>;
+  /** Every one of them. */
+  readonly all: ReadonlySet<LocalDate>;
 }
 
 /** One day's status, without when it was posted. */
@@ -344,12 +346,14 @@ function statusAt(context: LiveContext, school: number, timeZone: string, at: Da
 export function postedDays(context: LiveContext, schools: readonly number[]): PostedDays {
   const some = new Set<LocalDate>();
   const most = new Set<LocalDate>();
+  const all = new Set<LocalDate>();
   for (const [day, posted] of context.postedOn) {
     const n = schools.reduce((sum, school) => (posted.has(school) ? sum + 1 : sum), 0);
     if (n > 0) some.add(day);
     if (2 * n > schools.length) most.add(day);
+    if (n > 0 && n === schools.length) all.add(day);
   }
-  return { some, most };
+  return { some, most, all };
 }
 
 /** A school's time zone, as the predictions file gives it (its district's, or its own). */
@@ -510,7 +514,13 @@ export function chanceBlock(
     const forecast = headlineDay(outlook, decided, at);
     if (forecast === null) {
       const none = noChance(context, outlook, decided, at);
-      return none === null ? null : { ...none, ...ahead };
+      if (none === null) return null;
+      // Decided for most of a place, and still open at a school whose own page gives the chance.
+      const open =
+        place !== null &&
+        none.lines[0] === pagesCopy.chanceDecided &&
+        ahead.ahead?.some(({ day }) => !place.all.has(day)) === true;
+      return { ...none, ...ahead, ...(open ? { lines: [pagesCopy.chanceMostDecided] } : {}) };
     }
     const partly = place?.some.has(forecast.day) === true;
     const reason =
@@ -763,8 +773,11 @@ export function placeChance(
     .sort((a, b) => ((a.waitsFrom ?? '') < (b.waitsFrom ?? '') ? -1 : 1));
   const line =
     waits[0]?.lines[0] ??
-    (told.every(({ lines }) => lines[0] === pagesCopy.chanceDecided)
-      ? pagesCopy.chanceDecided
-      : undefined);
+    // Each says that its days are decided, at every school or at most.
+    (told.some(({ lines }) => lines[0] === pagesCopy.chanceMostDecided)
+      ? pagesCopy.chanceMostDecided
+      : told.every(({ lines }) => lines[0] === pagesCopy.chanceDecided)
+        ? pagesCopy.chanceDecided
+        : undefined);
   return line === undefined ? null : { lines: [line], at, generatedAt, timeZone, changed };
 }

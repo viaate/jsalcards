@@ -56,6 +56,9 @@ export const pagesCopy = /* @__PURE__ */ deepFreeze({
   chanceMissing: 'The chance of a snow day is on the live map.',
   /** In the chance's place where every day ahead has a posted status. */
   chanceDecided: 'A status is already posted, so there is no chance to show.',
+  /** The same where a few of a place's schools have none yet. */
+  chanceMostDecided:
+    'Most schools here have a status posted. The page of each other school gives its chance.',
   /** In the chance's place where none is given yet and no day can be named (waiting). */
   chanceWaits: 'The next chance shows up here the day before school.',
   districts: 'Districts',
