@@ -279,6 +279,20 @@ def test_an_area_whose_alert_is_over_for_a_quarter_is_no_story() -> None:
         (entry(60, snow=0.0, alert=None, codes=(3,)), None),  # a flood
         (entry(60, snow=0.0, alert=None, codes=()), None),
         ({"state": "forecast", "p_no_school": 0.6, "why": None}, None),
+        # Values that are none of the file's own say nothing, and stop nothing.
+        (
+            {
+                "state": "forecast",
+                "p_no_school": 0.6,
+                "reasons": [[1], None],
+                "why": {
+                    "snow": float("nan"),
+                    "ice": 10**400,
+                    "base": {"alert": ["ice_storm_warning"], "weather": {"a": 1}},
+                },
+            },
+            None,
+        ),
     ],
 )
 def test_the_weather_is_read_from_the_districts_own_data(
@@ -567,6 +581,7 @@ def _break(change: Callable[[Entry], object]) -> Entry:
         _break(lambda e: e["previous"].update(at="yesterday")),
         _break(lambda e: e["previous"].pop("p_no_school")),
         _break(lambda e: e.update(previous={"at": stamp(NOW), "p_no_school": "50"})),
+        _break(lambda e: e["previous"].update(p_no_school=float("nan"))),
     ],
 )
 def test_a_malformed_predictions_file_is_refused(given: Entry) -> None:
@@ -580,6 +595,7 @@ def test_a_file_the_page_would_not_read_makes_no_story() -> None:
     for given in (
         _break(lambda e: e.update(p_no_school="60")),
         _break(lambda e: e.pop("p_no_school")),
+        _break(lambda e: e.update(p_no_school=float("inf"))),
         {"state": "unknown"},
     ):
         assert told(s.world, {**metro(), 3: given}) == ()

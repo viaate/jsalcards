@@ -561,6 +561,8 @@ class Run:
     """The stored chain's version after this run's refresh."""
     told: Story | None = None
     """The storm story this run picked (its numbers are kept once it is claimed)."""
+    chance_told: ChanceStory | None = None
+    """The chance story this run picked (the clock is asked once more before it is sent)."""
     refused_storms: set[str] = field(default_factory=set)
     """The storm slots X refused with 403 in this run: their claims are never dropped and
     the owner's issue is updated once a slot (LR-SR16 S-j)."""
@@ -793,6 +795,7 @@ class Run:
                 " not posted"
             )
             return None
+        self.chance_told = story
         return Pick(story.slot, CHANCE, "dev_log", text, image, story.day)
 
     def chance_blocked(self, story: ChanceStory) -> str | None:
@@ -804,8 +807,8 @@ class Run:
         why = day_rule(story, told, self.store.storm_part(day, "e"))
         if why is not None:
             return why
-        if self.store.chance_refused_on(day):
-            return "a chance post for that day was refused: none goes out for it again"
+        if self.store.chance_ended_on(day):
+            return "a chance post for that day was refused or never finished: no other follows it"
         if len(told) >= MAX_CHANCE_PER_DAY:
             return f"that day already has {MAX_CHANCE_PER_DAY} chance posts"
         last = self.store.last_story()
@@ -1346,6 +1349,17 @@ class Run:
         if first:
             self.issue(f"X refused the {name} {pick.slot} ({str(error).strip()})", SKIPPED)
 
+    def late(self, pick: Pick) -> bool:
+        """Whether a claimed chance post is past its hour by now, after the refresh and the
+        upload ("tomorrow" may be over): its claim is dropped, and nothing is sent."""
+        story = self.chance_told
+        why = held(story, self.deps.now()) if story is not None else None
+        if why is None:
+            return False
+        self.say(f"social: {pick.slot}: {why} by now: not posted")
+        self.drop(pick)
+        return True
+
     def send(self, pick: Pick) -> int:  # noqa: PLR0912 - one answer of X's a branch
         """Refresh, upload and post a claimed pick; the exit code."""
         tokens = self.refresh()
@@ -1363,6 +1377,8 @@ class Run:
                     x.describe(tokens.access, media_id, image.alt)
                 except RefusedError as error:
                     self.say(f"::warning::social: the alt text was not set ({error})")
+            if self.late(pick):
+                return 1 if self.chain_lost or self.red else 0
             self.sent = True
             post_id = x.post(tokens.access, pick.text, media_id)
         except RefusedError as error:

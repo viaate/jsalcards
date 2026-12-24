@@ -381,6 +381,39 @@ def test_a_403_keeps_its_claim_when_the_skip_fails(
     assert runner.rows("SELECT slot, state FROM social_posts") == [
         {"slot": FORT_WAYNE.slot, "state": "claimed"}
     ]
+    # The refusal ends the day's chance posts all the same: no other state's goes out.
+    monkeypatch.undo()
+    world.x.post_status = 201
+    runner.now = NOW + timedelta(minutes=35)
+    later = MASSACHUSETTS.model_copy(
+        update={"predictions_at": runner.now, "closings_at": runner.now}
+    )
+    runner.picture = cards(tmp_path, later, taken_at=runner.now)
+    assert runner() == 0
+    assert "a chance post for that day was refused or never finished" in runner.log
+    assert world.x.posts == []
+
+
+def test_a_run_that_is_late_by_the_time_it_would_post_drops_its_claim(
+    tmp_path: Path, world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The window ends while the run refreshes and uploads: "tomorrow" is asked once more, right
+    before the post."""
+    runner = go(tmp_path, world)
+    runner.now = datetime(2027, 1, 6, 23, 59, tzinfo=UTC)  # 6:59 PM Eastern
+    story = FORT_WAYNE.model_copy(update={"predictions_at": runner.now, "closings_at": runner.now})
+    runner.picture = cards(tmp_path, story, taken_at=runner.now)
+    claim = Store.claim
+
+    def slow(*args: Any, **more: Any) -> bool:
+        runner.now = datetime(2027, 1, 7, 0, 1, tzinfo=UTC)
+        return claim(*args, **more)
+
+    monkeypatch.setattr(Store, "claim", slow)
+    assert runner() == 0
+    assert "the area's clock is out of its window by now: not posted" in runner.log
+    assert world.x.posts == []
+    assert runner.rows("SELECT slot FROM social_posts") == []
 
 
 def test_a_refused_text_is_red_sends_nothing_and_ends_the_days_chances(

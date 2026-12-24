@@ -632,7 +632,8 @@ the first one nothing holds back.
 
 **What the post job checks again** before the claim: the site is open, the switch is on, chances and
 closings are LIVE, the card is the story's with its own alt text, the area's clock is before 7 PM,
-the day is no likely day off, and both files are still current.
+the day is no likely day off, and both files are still current. The clock, the day and the files are
+checked once more right before the post goes to X, and a run that is late by then drops its claim.
 
 **Once and only once.** A story's slot is `chance-<school day>-<s, m or d><code>-<FIPS>`, used once
 ever, so a place never gets a second chance post for one day, whatever the number does later. At
@@ -641,7 +642,9 @@ school day, since an evening in the West is already the next UTC day), never two
 none for a state with an evening closings report for that day, and 30 minutes after any
 storm report or chance post. A chance post never holds a storm report back. X answering 403, or
 a text the check refuses, skips the slot, says so in the owner's issue (for a 403) and ends that
-school day's chance posts; nothing else is held.
+school day's chance posts; nothing else is held. A slot still `claimed`, whose run could not say
+what became of its post, ends them too. One a state and the 30 minutes hold because the workflow
+runs one post job at a time (its `social-post` concurrency group).
 
 A post that turns out wrong is not deleted or corrected by the machine, and there is no "we were
 right" post either.

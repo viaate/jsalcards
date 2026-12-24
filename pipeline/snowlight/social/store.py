@@ -129,7 +129,11 @@ CLAIM: Final = (
 """The claim of a queued or Haiku post: the slot is free and the day holds fewer than the
 cap of posts that are no storm report and no chance post."""
 CLAIM_KIND: Final = CLAIM.replace("AND kind NOT IN (?, ?)", "AND kind = ?")
-"""The claim of a storm report or a chance post: the day holds fewer than the cap of its kind."""
+"""The claim of a storm report or a chance post: the day holds fewer than the cap of its kind.
+Only the slot and the cap are checked in the same statement as the claim. One chance post a state,
+none where a closings report is out, and the half hour between two of them are read before it
+(``Run.chance_blocked``): they hold because the workflow runs one post job at a time (its
+``social-post`` concurrency group)."""
 CAPS: Final[Mapping[str, int]] = {STORM: MAX_STORM_PER_DAY, CHANCE: MAX_CHANCE_PER_DAY}
 """The kinds with a cap of their own."""
 REFUSALS_TO_SKIP: Final = 2
@@ -519,10 +523,15 @@ class Store:
         ).rows
         return [str(row["slot"]) for row in rows]
 
-    def chance_refused_on(self, day: str) -> bool:
-        """Whether a chance post about the school day ``day`` was skipped: X refused it (403,
-        or one refusal too many) or the check refused its text."""
-        return self._skipped(day, CHANCE)
+    def chance_ended_on(self, day: str) -> bool:
+        """Whether a chance post about the school day ``day`` was skipped (X refused it: 403, or
+        one refusal too many; or the check refused its text), or is still ``claimed``: the run
+        that claimed it could not say what became of it, a refusal too."""
+        return self._counts(
+            "SELECT COUNT(*) AS n FROM social_posts WHERE day = ? AND kind = ?"
+            " AND state IN ('skipped', 'claimed')",
+            (day, CHANCE),
+        )
 
     def last_story(self) -> Row | None:
         """The newest storm report or chance post claimed, posted or uncertain, or ``None``."""
@@ -533,12 +542,10 @@ class Store:
         ).rows
         return rows[0] if rows else None
 
-    def _skipped(self, day: str, kind: str) -> bool:
-        rows = self.db.run(
-            "SELECT COUNT(*) AS n FROM social_posts WHERE day = ? AND state = 'skipped'"
-            " AND kind = ?",
-            (day, kind),
-        ).rows
+    def _counts(self, sql: str, params: tuple[Value, ...]) -> bool:
+        """Whether the ``COUNT(*) AS n`` of ``sql`` is above 0 (an answer that is no number
+        counts as one: the careful side)."""
+        rows = self.db.run(sql, params).rows
         n = rows[0].get("n") if rows else 0
         return not isinstance(n, int) or n > 0
 
@@ -557,7 +564,11 @@ class Store:
     def storm_refused_on(self, day: str) -> bool:
         """Whether a storm report claimed on ``day`` (a UTC date) was skipped: X refused it
         (403, or one refusal too many) or the check refused its text."""
-        return self._skipped(day, STORM)
+        return self._counts(
+            "SELECT COUNT(*) AS n FROM social_posts WHERE day = ? AND state = 'skipped'"
+            " AND kind = ?",
+            (day, STORM),
+        )
 
     def storm_part(self, day: str, part: str) -> list[str]:
         """The slots of the storm reports claimed or posted in one part (``e`` the evening

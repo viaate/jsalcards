@@ -27,6 +27,7 @@ posted. The post job reads the story back (:class:`ChanceStory`, a JSON file), a
 :func:`held` and :func:`day_rule` again before it claims the slot.
 """
 
+import math
 import re
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
@@ -412,9 +413,18 @@ def spread(values: _Ints) -> tuple[int, int]:
 
 
 def _number(value: object) -> float | None:
+    """The file's number, or ``None`` for anything that is none (a NaN and an infinity too)."""
     if isinstance(value, bool) or not isinstance(value, int | float):
         return None
-    return float(value)
+    try:
+        number = float(value)
+    except OverflowError:
+        return None
+    return number if math.isfinite(number) else None
+
+
+def _text(value: object) -> str | None:
+    return value if isinstance(value, str) else None
 
 
 def _dict(value: object) -> Mapping[str, object]:
@@ -429,7 +439,7 @@ def weather_of(entry: Mapping[str, object]) -> Weather | Literal["cold"] | None:
     cold alone. ``None``: no winter weather."""
     why = _dict(entry.get("why"))
     base = _dict(why.get("base"))
-    alert, counted = base.get("alert"), base.get("weather")
+    alert, counted = _text(base.get("alert")), _text(base.get("weather"))
     given = why.get("reasons")
     lines = {
         line["kind"]: line
@@ -450,7 +460,7 @@ def weather_of(entry: Mapping[str, object]) -> Weather | Literal["cold"] | None:
     if alert in COLD_ALERTS or counted in COLD_WEATHER:
         return "cold"
     codes = entry.get("reasons")
-    named = set(codes) if isinstance(codes, list | tuple) else set()
+    named = {code for code in codes if isinstance(code, int)} if isinstance(codes, list) else set()
     if named & {0, 1}:
         return "mix"
     return "cold" if 2 in named or ahead == 2 else None  # noqa: PLR2004 - extreme cold

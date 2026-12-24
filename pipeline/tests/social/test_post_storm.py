@@ -757,10 +757,10 @@ def test_chance_posts_have_their_own_cap_for_each_school_day(world: World) -> No
 def test_a_refused_chance_post_ends_that_school_days_chances_and_no_storms(world: World) -> None:
     store = _store(world)
     assert store.last_story() is None
-    assert not store.chance_refused_on("2026-12-03")
+    assert not store.chance_ended_on("2026-12-03")
     store.skip_storm("chance-2026-12-03-s18-18", "r", NOW, kind="chance", day=date(2026, 12, 3))
-    assert store.chance_refused_on("2026-12-03")
-    assert not store.chance_refused_on("2026-12-04")
+    assert store.chance_ended_on("2026-12-03")
+    assert not store.chance_ended_on("2026-12-04")
     assert not store.storm_refused_on("2026-12-03")
     assert store.chance_on("2026-12-03") == []
     assert store.last_story() is None  # nothing was sent
@@ -779,7 +779,11 @@ def test_a_refused_chance_post_ends_that_school_days_chances_and_no_storms(world
     assert last_storm["slot"] == "storm-2026-12-02-m-m1-18"
     store.skip_storm("storm-2026-12-02-m-m7-18", "r", NOW)
     assert store.storm_refused_on("2026-12-02")
-    assert not store.chance_refused_on("2026-12-02")
+    # A chance post still claimed ends its day's others: what became of it is not known. A
+    # posted one does not, and a refused storm report ends no chance posts.
+    assert store.chance_ended_on("2026-12-02")
+    store.posted("chance-2026-12-03-s39-39", "r", "1", NOW)
+    assert not store.chance_ended_on("2026-12-02")
 
 
 def test_the_storm_alt_text_says_the_storys_day_and_only_its_statuses() -> None:
