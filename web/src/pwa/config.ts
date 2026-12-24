@@ -263,9 +263,12 @@ export const FRESH_LIGHT_BACKGROUNDS: Readonly<Record<string, string>> = Object.
  * has taken over and claimed it, and at once when it already has; or after FRESH_WAIT_MS
  * whatever happened. The old worker cannot simply answer with a reload: while it is busy with
  * requests an open page made, the newer version takes over only once it is idle, so the reload
- * could still reach the old one. It reloads at most once.
+ * could still reach the old one. It reloads at most once. Its icon is an empty one: with none
+ * named, the browser asks the site for /favicon.ico, which starts the old worker again just as
+ * the newer version is about to take over, and the page then waits out FRESH_WAIT_MS and is
+ * answered by the old worker once more.
  */
-export const FRESH_PAGE = `<!doctype html><html lang="en"><meta charset="utf-8"><title>Snowlight</title><meta name="theme-color" content="#000000"><meta name="color-scheme" content="dark"><style>html{background:#000}</style><script>
+export const FRESH_PAGE = `<!doctype html><html lang="en"><meta charset="utf-8"><title>Snowlight</title><link rel="icon" href="data:,"><meta name="theme-color" content="#000000"><meta name="color-scheme" content="dark"><style>html{background:#000}</style><script>
 (function () {
   try {
     var kept = JSON.parse(localStorage.getItem(${JSON.stringify(FRESH_THEME_KEY)}) || 'null');

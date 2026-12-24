@@ -639,3 +639,48 @@ def test_the_loop_keeps_the_accounts_in_memory_and_checks_who_it_sends_to() -> N
     notifier(file, directory(), before_five + timedelta(minutes=61))
     assert store.ACCOUNTS_SQL in fake.statements[since:]
     assert got == ["u1"]
+
+
+def test_a_status_told_between_two_full_reads_holds_the_chance_back_until_it_is_lifted() -> None:
+    """The status job writes to the log while the loop keeps its own copy of it."""
+    from pathlib import Path  # noqa: PLC0415
+
+    fake, got = database(), []  # type: tuple[FakeD1, list[str]]
+    add_vapid(fake)
+    add_user(
+        fake,
+        "u1",
+        [(IDS[0], "Lincoln High")],
+        [Browser.make(f"{GOOGLE}/u1")],
+        settings={"chance": 0, "night_before": 1, "night_time": "17:00"},
+    )
+    fake.rows_read = lambda sql, returned: 50_000 if sql == store.ACCOUNTS_SQL else returned
+
+    def push(request: httpx.Request) -> httpx.Response:
+        got.append(str(request.url))
+        return httpx.Response(201)
+
+    examples = Path(__file__).resolve().parents[1] / "schemas" / "examples"
+    file = PredictionsFile.from_json_bytes((examples / "synthetic-predictions.json").read_bytes())
+    notifier = cli.ChanceNotifier(
+        secrets=Secrets(token="tok", account="acct", api=API),  # noqa: S106 - a test token
+        client=routed(fake, push),
+        closings=lambda: None,  # the closing is off the map for a pass
+        pause=0,
+    )
+    before_five = datetime(2027, 1, 11, 22, 50, tzinfo=UTC)
+    assert "0 due" in notifier(file, directory(), before_five)
+
+    def told(value: str) -> None:
+        fake.db.execute(
+            "INSERT OR REPLACE INTO notify_sent (user_id, school_id, kind, day, value, sent_at)"
+            " VALUES ('u1', ?, 'status', '2027-01-12', ?, 1)",
+            (IDS[0], value),
+        )
+        fake.db.commit()
+
+    told("closed#1")
+    assert "0 due" in notifier(file, directory(), before_five + timedelta(minutes=17))
+    assert got == []
+    told("none#2")
+    assert "1 due, 1 sent" in notifier(file, directory(), before_five + timedelta(minutes=22))

@@ -77,7 +77,7 @@ from snowlight.live.alerts import (
     load_book,
     timer_late,
 )
-from snowlight.live.cadence import active_holds, merge_holds
+from snowlight.live.cadence import AlertWatch, Cadence, active_holds, merge_holds
 from snowlight.live.d1 import (
     D1StateStore,
     LostStateError,
@@ -97,14 +97,16 @@ from snowlight.live.edition import (
 )
 from snowlight.live.guards import Refusal, Rules
 from snowlight.live.health import ListHealth, polled_lists
-from snowlight.live.ingest import Ingest, SourceRead, county_alerted
+from snowlight.live.ingest import Ingest, SourceRead
 from snowlight.live.merge import AdminStatus, with_overrides
 from snowlight.live.morning import READ_BAND, MorningDay, MorningLog
 from snowlight.live.overrides import (
     EMPTY,
     ApiRoot,
     DeployedSchools,
+    Override,
     OverridesError,
+    OverridesResponse,
     fetch,
     fetch_live,
     nothing_to_publish,
@@ -114,6 +116,9 @@ from snowlight.live.overrides import (
 )
 from snowlight.live.overrides import (
     HEARTBEAT as OVERRIDES_HEARTBEAT,
+)
+from snowlight.live.overrides import (
+    parse as parse_overrides,
 )
 from snowlight.live.pool import MAX_ABANDONED
 from snowlight.live.publish import (
@@ -152,7 +157,7 @@ from snowlight.live.state import (
     export,
 )
 from snowlight.live.state import LocalStateStore as FolderStore
-from snowlight.output import write_bytes_atomic
+from snowlight.output import JSONValue, write_bytes_atomic, write_json
 from snowlight.schemas.directory import DirectoryStamp
 from snowlight.schemas.live import ClosingsFile
 
@@ -550,7 +555,7 @@ def build_parts(  # pragma: no cover - loads the directory, the matcher and the 
     from snowlight.live.carry import CARRY  # noqa: PLC0415
     from snowlight.live.edition import check_zones  # noqa: PLC0415
     from snowlight.live.ledger import Ledger  # noqa: PLC0415
-    from snowlight.live.reads import due_sources, live_reads  # noqa: PLC0415
+    from snowlight.live.reads import alerts_reader, due_sources, live_reads  # noqa: PLC0415
     from snowlight.live.resolve import (  # noqa: PLC0415
         Resolver,
         f5_reader,
@@ -590,6 +595,7 @@ def build_parts(  # pragma: no cover - loads the directory, the matcher and the 
     )
     stations = dict(registry.stations)
     reads = live_reads(registry, directory, args.cache_dir, args.state)
+    reads.cadence.alerts = RegionWatch(alerts_reader(reads.pool))
     ingest = Ingest(
         ledger=ledger,
         resolver=resolver,
@@ -600,13 +606,56 @@ def build_parts(  # pragma: no cover - loads the directory, the matcher and the 
         due=due_sources(registry),
         morning=MorningLog(args.state / "morning"),
         boosted=reads.cadence.boosted,
-        alerted=county_alerted(directory, lambda: reads.cadence.alerted),
-        overrides=reader_overrides(env, client, publisher, lambda: local_schools(args.site_data)),
+        alerted=schools_alerted(directory, reads.cadence),
+        overrides=reader_overrides(
+            env,
+            client,
+            publisher,
+            lambda: local_schools(args.site_data),
+            args.state / OVERRIDES_KEPT,
+        ),
         rules=LIVE_MERGE_RULES,
     )
     ingest.start_carry(args.state / CARRY, datetime.now(UTC))
     reads.ingest = ingest
     return Parts(ingest, reads)
+
+
+CONNECTICUT: Final[Mapping[str, frozenset[str]]] = {
+    "09001": frozenset({"09120", "09140", "09190"}),
+    "09003": frozenset({"09110", "09140", "09160"}),
+    "09005": frozenset({"09140", "09160", "09190"}),
+    "09007": frozenset({"09130"}),
+    "09009": frozenset({"09140", "09170"}),
+    "09011": frozenset({"09130", "09150", "09180"}),
+    "09013": frozenset({"09110", "09150"}),
+    "09015": frozenset({"09150", "09180"}),
+}
+"""The planning regions with a town in each old Connecticut county (the Census Bureau's county to
+town crosswalk, ``weights.markets.CT_CROSSWALK_URL``). The alerts name the old counties; the
+directory's schools and the registry's lists are in the regions that took their place in 2022."""
+
+
+class RegionWatch(AlertWatch):
+    """The counties under an alert, an old Connecticut county with its planning regions
+    (:data:`CONNECTICUT`). Here and not in the cadence, whose file is part of ``live_version``
+    (:mod:`snowlight.live.versions`): a change there drops every carried list once."""
+
+    def counties(self, now: datetime) -> frozenset[str]:
+        found = super().counties(now)
+        return found.union(*(CONNECTICUT.get(fips, frozenset()) for fips in found))
+
+
+def schools_alerted(directory: LiveDirectory, cadence: Cadence) -> Callable[[int], bool]:
+    """Whether a school (its index) is in a county under an alert (:attr:`Ingest.alerted`):
+    the cadence's set as it is when asked, which each pass refreshes before its reads. Without
+    it the spike hold (G12e) holds every big storm, alerts or not."""
+    counties = {school.index: school.record.county_fips for school in directory.schools.values()}
+
+    def alerted(school: int) -> bool:
+        return counties.get(school) in cadence.alerted
+
+    return alerted
 
 
 def local_schools(site_data: Path) -> DeployedSchools:  # pragma: no cover - this build's files
@@ -628,29 +677,139 @@ def local_schools(site_data: Path) -> DeployedSchools:  # pragma: no cover - thi
     return DeployedSchools.from_deployed(directory, meta, zone_table())
 
 
+OVERRIDES_REFUSED: Final = 2
+"""How many passes in a row are refused for an API that cannot be read before the reader goes on
+with the API's last answer: a blip refuses a pass, an outage of hours (the Worker's own, the
+database's, or the day's free requests used up) must not hold back every list's closings."""
+OVERRIDES_KEPT_FOR: Final = timedelta(minutes=30)
+"""How old the answer another run kept may be (since a pass of that run last knew no newer one)."""
+OVERRIDES_KEPT: Final = "overrides.json"
+"""The API's last answer in the reader's private state, for the run after it."""
+
+
+@dataclass(frozen=True, slots=True)
+class LastAnswer:
+    """The API's last good answer, kept for an outage."""
+
+    overrides: tuple[Override, ...]
+    known_at: datetime
+    """The last pass that knew no newer answer: it read this one, or could not read the API."""
+    failing: bool
+    """Whether that pass published with it because the API could not be read."""
+
+    def to_json(self) -> dict[str, JSONValue]:
+        answer = OverridesResponse(overrides=self.overrides).model_dump(mode="json")
+        return {"known_at": self.known_at.isoformat(), "failing": self.failing, "answer": answer}
+
+    @classmethod
+    def load(cls, path: Path) -> "LastAnswer | None":
+        """The answer kept at ``path``; ``None`` when there is none or it does not read."""
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+            known_at = datetime.fromisoformat(data["known_at"])
+            if known_at.tzinfo is None:
+                return None
+            overrides = parse_overrides(json.dumps(data["answer"]).encode())
+            return cls(overrides, known_at, data["failing"] is True)
+        except (OSError, ValueError, KeyError, TypeError, OverridesError):
+            return None
+
+
+@dataclass(slots=True)
+class ReaderOverrides:
+    """The admin's statuses for each pass of the reader (live-ingest.yml's check rules,
+    :class:`~snowlight.live.overrides.ApiRoot`): none without an API.
+
+    An API that cannot be read raises, and the pass is refused, so no status is dropped on a
+    blip. From the third such pass in a row (:data:`OVERRIDES_REFUSED`) the statuses are the
+    API's last good answer instead, resolved again at each pass, so each still ends with its own
+    days and expiry; :attr:`reused` keeps the ``gate`` alert open. That the API could not be read
+    is never taken for "no statuses": with no last answer every pass stays refused.
+
+    **A status the admin deleted never comes back.** Every good answer replaces the last one, so
+    this process only ever goes back to the newest it read. The run after it takes over the one
+    in the state (:data:`OVERRIDES_KEPT`) only while the live host's closings file is no later
+    than the last pass that knew no newer answer and than the last file that same state knows
+    of (:meth:`taken_over`): a state that missed a push, behind a pass that showed a newer
+    answer, gives none."""
+
+    finder: ApiRoot
+    client: httpx.Client
+    publisher: LivePublisher
+    directory: Callable[[], DeployedSchools]
+    path: Path | None = None
+    schools: DeployedSchools | None = None
+    last: LastAnswer | None = None
+    failed: int = 0
+    """Passes in a row that could not read the API."""
+    reused: bool = False
+    """Whether the last pass took the last answer for an API that could not be read."""
+    published: datetime | None = field(default=None, init=False)
+    """The last file the run before published, as the state this run started on has it."""
+
+    def __post_init__(self) -> None:
+        self.published = self.publisher.memory.last_published
+
+    def __call__(self, now: datetime) -> Sequence[AdminStatus]:
+        self.reused = False
+        try:
+            root = self.finder.find()
+            found = () if root is None else fetch_live(self.client, root)
+            self.failed = 0
+        except OverridesError as error:
+            self.failed += 1
+            last = self.last or self.taken_over(now)
+            if last is None or not (last.failing or self.failed > OVERRIDES_REFUSED):
+                raise
+            LOG.warning("overrides: %s; going on with the last answer", error)
+            found, self.reused = last.overrides, True
+        self.keep(LastAnswer(found, now, self.reused))
+        if not found:
+            return ()
+        if self.schools is None:
+            self.schools = self.directory()
+        shown = read_shown(self.publisher.host, self.publisher.prefix)
+        return resolve(found, self.schools, now, shown).statuses
+
+    def keep(self, last: LastAnswer) -> None:
+        self.last = last
+        if self.path is None:
+            return
+        try:
+            write_json(self.path, last.to_json())
+        except OSError as error:  # the file kept before is then older than what is published
+            LOG.error("%s: %s", self.path.name, type(error).__name__)
+
+    def taken_over(self, now: datetime) -> LastAnswer | None:
+        """The answer the run before kept, when it is still the newest any reader published.
+
+        The file's own time is held against the kept answer's and the state's last file: the
+        admin's statuses published alone, while the lists are refused, are dated a second after
+        the file before them, so often before the passes refused since.
+
+        Raises:
+            PublishError: the live host could not be read (nothing is taken on a guess).
+        """
+        last = None if self.path is None else LastAnswer.load(self.path)
+        if last is None or not -CLOCK_SLACK <= now - last.known_at <= OVERRIDES_KEPT_FOR:
+            return None
+        shown = self.publisher.read_back()
+        if shown is None or self.published is None:
+            return None
+        return last if shown.generated_at <= min(last.known_at, self.published) else None
+
+
 def reader_overrides(
     env: Env,
     client: httpx.Client,
     publisher: LivePublisher,
     directory: Callable[[], DeployedSchools],
-) -> Callable[[datetime], Sequence[AdminStatus]]:
-    """The admin's statuses for each pass of the reader (live-ingest.yml's check rules,
-    :class:`~snowlight.live.overrides.ApiRoot`): none without an API; an API error raises,
-    and the pass is refused. ``directory`` loads this build's directory (once)."""
-    finder = ApiRoot(env, client)
-    schools: list[DeployedSchools] = []
-
-    def statuses(now: datetime) -> Sequence[AdminStatus]:
-        root = finder.find()
-        if root is None:
-            return ()
-        found = fetch_live(client, root)
-        if not schools:
-            schools.append(directory())
-        shown = read_shown(publisher.host, publisher.prefix) if found else None
-        return resolve(found, schools[0], now, shown).statuses
-
-    return statuses
+    path: Path | None = None,
+) -> ReaderOverrides:
+    """The admin's statuses for each pass of the reader (:class:`ReaderOverrides`).
+    ``directory`` loads this build's directory (once); ``path``: where the API's last answer is
+    kept for the run after this one (``None``: nowhere)."""
+    return ReaderOverrides(ApiRoot(env, client), client, publisher, directory, path)
 
 
 def newest_ingest_run(env: Env) -> datetime | None:  # pragma: no cover - GitHub's API
@@ -1329,6 +1488,7 @@ class Runner:
             resolve_counts={
                 str(k): int(v) for k, v in dict(resolve or {}).items() if isinstance(v, int)
             },
+            admin_reused=bool(getattr(self.ingest.overrides, "reused", False)),
         )
 
     def list_health(self) -> None:

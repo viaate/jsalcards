@@ -3,8 +3,10 @@ files and the blend window under one budget, on a worker the pass never waits pa
 host and value here is made up."""
 
 import json
-import time
+import threading
+from concurrent.futures import Future
 from datetime import timedelta
+from typing import Any
 
 import httpx
 import numpy as np
@@ -226,27 +228,51 @@ def test_one_window_read_an_hour_and_a_stepped_read_is_never_reused() -> None:
     assert read.held_read(tf.DAY, "content-2", tf.CYCLE) is None
 
 
-def test_the_pass_never_waits_past_the_hold_and_a_dry_collect_never_waits() -> None:
-    bucket = tf.Bucket(delay=0.4)
+def test_the_pass_never_waits_past_the_hold_and_a_dry_collect_never_waits(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The hosts answer only when the test says so, and the budget's clock is the test's own.
+    # What the pass may wait is read from the wait it asks of each task, not from a clock.
+    answer = threading.Event()
+    here = threading.current_thread()
+    waits: list[float | None] = []
+    result = Future.result
+
+    def recorded(task: Future[Any], timeout: float | None = None) -> Any:
+        if threading.current_thread() is here:  # the pass's own waits, not the worker's
+            waits.append(timeout)
+        return result(task, timeout)
+
+    monkeypatch.setattr(Future, "result", recorded)
+    now = [100.0]
+    bucket = tf.Bucket(hold=answer)
     api = tf.api_with(tf.switch_bytes("A"))
-    api.hang = 0.4
-    read = tf.reader(bucket, api, tf.serving(hold_seconds=1.0))
-    assert read.start(tf.directory(), tf.DAY, tf.CYCLE, NOW)
-    began = time.monotonic()
-    assert read.collect_files(0.0) == "not ready"
-    assert read.collect_blend(0.0) == "not ready"
-    assert time.monotonic() - began < 0.1
-    # No new task starts while the last one runs: that pass serves A.
-    assert read.running()
-    assert not read.start(tf.directory(), tf.DAY, tf.CYCLE, NOW)
-    found = read.collect_blend(read.left())
-    assert time.monotonic() - began < 1.0 + 0.5
+    api.hold = answer
+    read = tf.reader(bucket, api, tf.serving(hold_seconds=1.0), clock=lambda: now[0])
+    try:
+        assert read.start(tf.directory(), tf.DAY, tf.CYCLE, NOW)
+        assert read.collect_files(0.0) == "not ready"
+        assert read.collect_blend(0.0) == "not ready"
+        assert waits == [0.0, 0.0]
+        # No new task starts while the last one runs: that pass serves A.
+        assert read.running()
+        assert not read.start(tf.directory(), tf.DAY, tf.CYCLE, NOW)
+        # The wait left is the hold less the time already spent, and none past it.
+        for at, left in ((100.0, 1.0), (100.9, 0.1), (101.5, 0.0)):
+            now[0] = at
+            assert read.left() == pytest.approx(left)
+            assert read.collect_blend(read.left()) == "not ready"
+            assert waits[-1] == pytest.approx(left)
+        assert len(waits) == 5
+        assert read.running()
+    finally:
+        answer.set()
+    # The late read ends by itself, past the hold: it asks the bucket for nothing.
+    found = read.collect_blend(60.0)
     assert isinstance(found, str)
-    assert "NbmSlowError" in found or found == "not ready"
-    deadline = time.monotonic() + 5
-    while read.running() and time.monotonic() < deadline:
-        time.sleep(0.05)
+    assert "NbmSlowError" in found
     assert not read.running()
+    assert bucket.requests == []
     read.close()
 
 

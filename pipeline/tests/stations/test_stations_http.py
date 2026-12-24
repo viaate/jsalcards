@@ -165,6 +165,18 @@ def test_retry_after_is_honoured(tmp_path: Path) -> None:
     assert clock.slept == [7.0]
 
 
+@pytest.mark.parametrize("value", ["nan", "-inf", "-5", "Fri, 31 Dec 99999999999999999999 GMT"])
+def test_a_retry_after_that_names_no_wait_asks_for_none(value: str, tmp_path: Path) -> None:
+    answers = [httpx.Response(503, headers={"Retry-After": value}), httpx.Response(200, text="y")]
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return robots_ok() if request.url.path == "/robots.txt" else answers.pop(0)
+
+    clock = Clock()
+    make(tmp_path, handler, clock, host_interval=0.0).fetch("https://s.test/c")
+    assert sum(clock.slept) <= 2.0  # at most the backoff
+
+
 def test_long_retry_after_gives_up(tmp_path: Path) -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         if request.url.path == "/robots.txt":

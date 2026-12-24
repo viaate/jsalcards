@@ -761,8 +761,9 @@ def _taken(picture: Picture, slot: str | None) -> Taken:
 
 
 def _noted(taken: Taken) -> Taken:
-    """The picture as its note tells the post job: without each lit school's place, which only
-    the card needs (thousands of them would not fit the hand-over, ``relay.FILES``)."""
+    """The picture as the post job is told of it: without the schools' places, which only the
+    card needs. A storm's thousands would take the note over the relay's size
+    (:data:`snowlight.social.relay.FILES`)."""
     seen = taken.seen.model_copy(update={"spots": (), "marks": ()})
     return taken.model_copy(update={"seen": seen})
 

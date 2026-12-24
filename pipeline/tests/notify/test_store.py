@@ -188,7 +188,7 @@ def test_the_log_of_named_accounts_and_kinds() -> None:
     assert of == {SentKey(u, school, "status", day): "1" for u in ("u1", "u2")}
     chances = store.read_sent_of(db, saved, since, chance=True)
     assert {(key.user_id, key.kind) for key in chances} == {
-        (u, k) for u in ("u1", "u2") for k in ("chance", "night")
+        (u, k) for u in ("u1", "u2") for k in KINDS
     }
 
 

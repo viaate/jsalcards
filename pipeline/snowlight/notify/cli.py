@@ -326,7 +326,8 @@ def _status_send(  # noqa: PLR0913, PLR0917 - the files as read, and when
         full_rows=rows if seen is None or full else seen.full_rows,
     )
     store.write_seen(db, kept)
-    _say(f"notify status: {report.line()}; {db.rows_read} database rows read")
+    warning = "::warning::" if report.errors else ""
+    _say(f"{warning}notify status: {report.line()}; {db.rows_read} database rows read")
 
 
 @dataclass(slots=True)
@@ -336,6 +337,8 @@ class Kept:
 
     accounts: dict[str, Account]
     sent: dict[SentKey, str]
+    """Without the status rows: the status job writes and lifts those meanwhile, so they are
+    read again for whoever seems due."""
     until: datetime
 
 
@@ -427,8 +430,11 @@ class ChanceNotifier:
         if pushes:
             store.prune_sent(db, now.date() - timedelta(days=store.KEEP_DAYS))
         kept.sent |= {record.key: record.value for record in report.logged}
+        kept.sent = {key: value for key, value in kept.sent.items() if key.kind != "status"}
         self._kept = kept
-        return f"notify chance: {report.line()}; {db.rows_read} database rows read{unread}"
+        warning = "::warning::" if report.errors else ""
+        said = f"{warning}notify chance: {report.line()}"
+        return f"{said}; {db.rows_read} database rows read{unread}"
 
 
 def chance_notifier(

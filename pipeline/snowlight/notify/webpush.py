@@ -137,7 +137,8 @@ class Delivery(StrEnum):
 
     SENT = "sent"
     GONE = "gone"
-    """404 or 410: the browser dropped the subscription; delete it."""
+    """404 or 410: the browser dropped the subscription; delete it. So is an address or a key
+    nothing can be sent to."""
     REFUSED = "refused"
     """Another 4xx (400, 401, 403, 413...): the push service will not take pushes for this
     subscription as it stands, as after a VAPID key that no longer matches. Tried again at
@@ -200,6 +201,9 @@ def send(  # noqa: PLR0913, PLR0917 - the message, the browser and the transport
         return Delivery.NO_ANSWER
     except httpx.HTTPError:
         return Delivery.FAILED
+    except (UnicodeError, httpx.InvalidURL):
+        # No request can be made for the address (a host whose xn-- label decodes to no name).
+        return Delivery.GONE
     return answer(response.status_code)
 
 

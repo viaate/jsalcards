@@ -25,6 +25,7 @@ from typing import Any
 import pytest
 
 from live.test_live_workflows import (  # noqa: F401 - the stub fixture
+    FAST_SLEEP,
     REPO_ROOT,
     Stub,
     load,
@@ -64,10 +65,11 @@ LOOP_FILES = {
 LOOPS = {"live-read.yml": "read", "flights-live.yml": "live"}
 QUIET = {"live-read.yml": 240, "flights-live.yml": 540}
 # sha256 of live-ingest.yml's canonical JSON before LIVE-INGEST-FREE (e91c726): its jobs, and
-# the whole workflow but its concurrency group; since then only the notify job's first step
-# changed (it asks for one browser instead of counting them all, test_live_workflows.py)
-INGEST_JOBS = "2f073f45e0d46b4a180a65254ba594635a194edb802dea1d2ba0adb2d317ca48"
-INGEST_REST = "b18335606c8184ce7792ad20640561bc3fd507dcf94706cad2d3d39b593a7a1f"
+# the whole workflow but its concurrency group; since then only the notify job changed: its `if`
+# (it runs after a check that failed too: WF-1) and its first step (it asks for one browser
+# instead of counting them all, test_live_workflows.py)
+INGEST_JOBS = "133751ce098e2328006fede5ff8239fd362ef0e29d9c0a6d03a1df857a654e6e"
+INGEST_REST = "5757c8eebf16bef953795e16a05a4a9f87e2744250fdf06767b241b1420792a5"
 
 
 @pytest.fixture
@@ -104,19 +106,42 @@ def _runs(
     api.answer("POST", PAGES, pages)
 
 
+DAY = datetime(2026, 11, 17, 12, tzinfo=UTC)
+
+
+def _dated(days: int = 0) -> dict[str, str]:
+    """The script's ``date``, as an exported bash function: the UTC day it works out from a
+    check's time is :data:`DAY`'s, ``days`` on (always noon, so no test meets midnight); its
+    ``+%s`` counts what :data:`FAST_SLEEP` slept; every other call is the real one."""
+    return {
+        "BASH_FUNC_date%%": """() {
+  case "$*" in
+    "-u +%s") echo "$(($(command date -u +%s) + ${SLEPT:-0}))" ;;
+    "-u -d @"*" +%F") command date -u -d "@$((${3#@} + DAY_SHIFT))" +%F ;;
+    *) command date "$@" ;;
+  esac
+}""",
+        "DAY_SHIFT": str(int((DAY + timedelta(days=days)).timestamp() - time.time())),
+    }
+
+
 def _env(tmp_path: Path, api: Stub, **knobs: str) -> dict[str, str]:
     temp = tmp_path / "runner-temp"
     temp.mkdir(exist_ok=True)
-    return knobs | {
-        "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
-        "HOME": str(tmp_path),
-        "NO_PROXY": "*",
-        "GITHUB_API_URL": f"{api.url}/api",
-        "GITHUB_REPOSITORY": "viaate/synthetic",
-        "GITHUB_REF_NAME": BRANCH,
-        "GITHUB_TOKEN": "synthetic-token",
-        "RUNNER_TEMP": str(temp),
-    }
+    return (
+        _dated()
+        | knobs
+        | {
+            "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+            "HOME": str(tmp_path),
+            "NO_PROXY": "*",
+            "GITHUB_API_URL": f"{api.url}/api",
+            "GITHUB_REPOSITORY": "viaate/synthetic",
+            "GITHUB_REF_NAME": BRANCH,
+            "GITHUB_TOKEN": "synthetic-token",
+            "RUNNER_TEMP": str(temp),
+        }
+    )
 
 
 def _check(tmp_path: Path, api: Stub, *args: str, **knobs: str) -> tuple[int, str]:
@@ -491,23 +516,21 @@ def test_bad_arguments_are_a_usage_error(tmp_path: Path, api: Stub, args: tuple[
 @needs_tools
 def test_a_watch_checks_every_interval_and_ends_at_its_limit(tmp_path: Path, api: Stub) -> None:
     _runs(api, _run(2, status="in_progress", created_ago=1))
-    begin = time.monotonic()
-    # 3-second intervals and an 11-second limit: three checks at about 3, 6 and 9 s (bash's
-    # SECONDS counts whole seconds from the shell's start second, so it can read one second
-    # ahead; the third still runs while each check takes under a second, and a fourth never
-    # can: 9 + 3 is past 11 at any speed)
-    code, out = _check(tmp_path, api, "240", "3", "11")
-    took = time.monotonic() - begin
+    # 300-second intervals and an 1100-second limit on the script's own clock, which its sleeps
+    # move on at once: three checks at 300, 600 and 900 s (the third runs while the checks take
+    # under 200 s in all), and a fourth can never run (900 + 300 is past 1100 at any speed)
+    code, out = _check(tmp_path, api, "240", "300", "1100", **FAST_SLEEP)
     assert code == 0
     assert out.count(f"{NAME}: active (1 in_progress)") == 3
-    assert took < 18
+    assert len(api.calls("GET")) == 3
 
 
 @needs_tools
 def test_a_watch_dispatches_at_most_once_an_interval(tmp_path: Path, api: Stub) -> None:
-    # a quiet of 2 s and 3-second intervals: a dispatch at every check, never two in one
+    # the reader's quiet of 240 s and 300-second intervals: a dispatch at every check, never
+    # two in one
     _runs(api, _run(2, created_ago=10))
-    code, out = _check(tmp_path, api, "2", "3", "11")
+    code, out = _check(tmp_path, api, "240", "300", "1100", **FAST_SLEEP)
     assert code == 0
     assert out.count("dispatched (HTTP 204)") == 3 + 3 + 1 + 3
     assert len(_dispatches(api)) == 3
@@ -526,15 +549,33 @@ def test_a_watch_dispatches_at_most_once_an_interval(tmp_path: Path, api: Stub) 
 
 
 @needs_tools
+def test_a_watchs_quiet_holds_its_own_next_dispatch(tmp_path: Path, api: Stub) -> None:
+    # the fallback's quiet of 540 s and 300-second intervals: the check 300 s after a dispatch
+    # sends none, though the runs list does not show the new run yet; the one after it does
+    _runs(api, _run(2, created_ago=10))
+    code, out = _check(tmp_path, api, "540", "300", "1100", **FAST_SLEEP)
+    assert code == 0
+    assert out.count(f"{NAME}: ") == 3
+    assert "dispatched 5 min ago, not again before 9 min" in out
+    assert _posts(api) == [
+        "live-ingest",
+        "chances-watch",
+        "flights-monthly",
+        "preview",
+        "live-ingest",
+        "chances-watch",
+        "preview",
+    ]
+
+
+@needs_tools
 def test_a_watch_ends_at_the_shared_stop_file(tmp_path: Path, api: Stub) -> None:
     _runs(api, _run(2, status="in_progress", created_ago=1))
     (tmp_path / "runner-temp").mkdir()
     (tmp_path / "runner-temp" / "cross-start.stop").touch()
-    begin = time.monotonic()
-    code, out = _check(tmp_path, api, "240", "1", "60")
-    assert code == 0
-    assert time.monotonic() - begin < 10
-    assert "ingest-start" not in out
+    code, out = _check(tmp_path, api, "240", "300", "19800", **FAST_SLEEP)
+    assert (code, out) == (0, "")
+    assert api.seen == []  # it ends before its first check
 
 
 # --- the chances watch and flights-monthly after a live-ingest 204 (CHANCES-WATCH-START) ---
@@ -602,8 +643,8 @@ def _no_dispatch(case: str, tmp_path: Path, api: Stub) -> dict[str, str]:
         _runs(api, _run(3, created_ago=10), dispatch=500)
     elif case == "dispatch hung":
         _runs(api, _run(3, created_ago=10))
-        api.delays[("POST", DISPATCHES)] = 3
-        return {"INGEST_START_WAIT": "1"}
+        api.delays[("POST", DISPATCHES)] = 8
+        return {"INGEST_START_WAIT": "3"}  # the list has the same 3 s, and answers at once
     elif case == "list error":
         api.answer("GET", RUNS, 500, b'{"message": "Server Error"}')
     else:
@@ -716,8 +757,8 @@ def test_a_failed_chances_watch_is_one_notice_and_the_next_cycle_tries_again(
     _runs(api, _run(3, created_ago=10), chances=500)
     knobs = {}
     if fault == "000":  # nothing answers within its time limit
-        api.delays[("POST", CHANCES)] = 3
-        knobs = {"INGEST_START_ALSO": "1"}
+        api.delays[("POST", CHANCES)] = 8
+        knobs = {"INGEST_START_ALSO": "3"}  # flights-monthly's too, which answers at once
     code, out = _check(tmp_path, api, **knobs)
     assert (code, _lines(out)) == (
         0,
@@ -752,19 +793,16 @@ def test_a_failed_chances_watch_is_one_notice_and_the_next_cycle_tries_again(
 
 @needs_tools
 def test_flights_monthly_is_dispatched_once_a_utc_day_per_watch(tmp_path: Path, api: Stub) -> None:
-    day = datetime.now(UTC).date()
+    kept = tmp_path / "runner-temp" / "ingest-start.flights-monthly.day"
     _runs(api, _run(3, created_ago=10))
     outs = [_check(tmp_path, api)[1]]
-    kept = (tmp_path / "runner-temp" / "ingest-start.flights-monthly.day").read_text("utf-8")
+    assert kept.read_text("utf-8") == "2026-11-17\n"
     _age(tmp_path, "ingest-start.dispatched", 5)
     outs.append(_check(tmp_path, api)[1])
     # the UTC date rolls over
-    (tmp_path / "runner-temp" / "ingest-start.flights-monthly.day").write_text("2020-01-01\n")
     _age(tmp_path, "ingest-start.dispatched", 5)
-    outs.append(_check(tmp_path, api)[1])
-    if datetime.now(UTC).date() != day:
-        pytest.skip("midnight UTC came during the test")
-    assert kept.strip() == day.isoformat()
+    outs.append(_check(tmp_path, api, **_dated(days=1))[1])
+    assert kept.read_text("utf-8") == "2026-11-18\n"
     assert [out.strip() for out in outs] == [
         f"{SEEN}dispatched (HTTP 204){THEN}",
         f"{SEEN}dispatched (HTTP 204){THEN_WATCH}",
@@ -915,28 +953,34 @@ CUT = (
 
 @needs_tools
 def test_the_first_check_fits_the_40_s_cut_with_slow_calls(tmp_path: Path, api: Stub) -> None:
-    # scaled from the runner's 20 s calls, 10 s follow-ups, 36 s budget and 40 s cut to 3 s,
-    # 2 s, 5 s and 9 s: the list and the dispatch take 1.5 s each, the chances watch does not
-    # answer, so it is cut at the budget (2 s left), and flights-monthly and the preview find no
-    # time left
+    # scaled from the runner's 36 s budget and 40 s cut to 8 s and 11.5 s: the list and the
+    # dispatch take 2 s each, the chances watch does not answer, so it is cut at the budget
+    # (under 4 s left), and flights-monthly and the preview find no time left. A follow-up held
+    # only by its own 10 s, or by a budget counted from the dispatch, would meet the cut (at 14
+    # and 12 s) and print its line instead. The script's own work has 3 s to spare on each side.
+    # The time that dispatch is given is noted: never past what the two slow calls leave of the 8 s.
     _runs(api, _run(3, created_ago=10))
-    api.delays.update({("GET", RUNS): 1.5, ("POST", DISPATCHES): 1.5, ("POST", CHANCES): 6})
-    knobs = {"INGEST_START_WAIT": "3", "INGEST_START_ALSO": "2", "INGEST_START_BUDGET": "5"}
-    begin = time.monotonic()
-    code, out = _shell(_first_check().replace("timeout 40", "timeout 9"), tmp_path, api, **knobs)
-    took = time.monotonic() - begin
+    api.delays.update({("GET", RUNS): 2, ("POST", DISPATCHES): 2, ("POST", CHANCES): 13})
+    knobs = {"INGEST_START_WAIT": "8", "INGEST_START_ALSO": "10", "INGEST_START_BUDGET": "8"}
+    given = tmp_path / "given"
+    knobs["GIVEN"] = str(given)
+    knobs["BASH_FUNC_curl%%"] = '() { echo "$3 ${*: -1}" >> "$GIVEN"; command curl "$@"; }'
+    first = _first_check().replace("timeout 40", "timeout 11.5")
+    code, out = _shell(first, tmp_path, api, **knobs)
     assert (code, _lines(out)) == (
         0,
         [
             f"{SEEN}dispatched (HTTP 204)",
             f"::notice::{WATCH}: the dispatch answered HTTP 000:"
             " the next live-ingest dispatch tries again",
-            f"::notice::{MONTH}: the check had under 1 s of its 5 s left: not dispatched",
-            f"::notice::{PREVIEW}: the check had under 1 s of its 5 s left: not dispatched",
+            f"::notice::{MONTH}: the check had under 1 s of its 8 s left: not dispatched",
+            f"::notice::{PREVIEW}: the check had under 1 s of its 8 s left: not dispatched",
         ],
     )
-    assert took < 8.5
     assert _posts(api) == ["live-ingest", "chances-watch"]
+    seconds, url = given.read_text(encoding="utf-8").splitlines()[-1].split()
+    assert url.endswith(CHANCES)
+    assert float(seconds) <= 8 - 2 - 2
 
 
 @needs_tools
@@ -961,19 +1005,21 @@ def test_a_first_check_cut_at_40_s_leaves_the_watch_going_on(tmp_path: Path, api
 class _Actions:
     """A SYNTHETIC live-ingest whose runs list grows with every dispatch: each run is in
     progress for half a second after its creation, then completed. Every dispatch is recorded
-    with its time and the token that sent it."""
+    with its time, the token that sent it and the newest run that token was last told of."""
 
     def __init__(self) -> None:
         self.lock = threading.Lock()
         self.created: list[float] = [time.time() - 1]  # one run before the watches start
-        self.dispatched: list[tuple[float, str]] = []
+        self.dispatched: list[tuple[float, str, float]] = []
+        self.listed: dict[str, float] = {}
         self.followed: list[str] = []
         self.url = ""
 
-    def runs(self) -> bytes:
+    def runs(self, token: str) -> bytes:
         now = time.time()
         with self.lock:
             created = sorted(self.created, reverse=True)
+            self.listed[token] = created[0]
         listed = [
             {
                 "id": index,
@@ -988,7 +1034,7 @@ class _Actions:
         when = time.time()
         with self.lock:
             self.created.append(when)
-            self.dispatched.append((when, token))
+            self.dispatched.append((when, token, self.listed[token]))
 
 
 @pytest.fixture
@@ -1007,7 +1053,7 @@ def actions() -> Iterator[_Actions]:
             self.wfile.write(data)
 
         def do_GET(self) -> None:
-            self._send(200, found.runs())
+            self._send(200, found.runs(self.headers.get("Authorization", "")))
 
         def do_POST(self) -> None:
             length = int(self.headers.get("content-length") or 0)
@@ -1033,16 +1079,17 @@ def test_the_two_watches_never_tight_loop_and_the_fallback_waits_for_the_reader(
     tmp_path: Path, actions: _Actions
 ) -> None:
     # the two watches scaled to seconds, each on its own runner: the reader's (quiet 2, a
-    # check every 2 s, for 7 s) and the Flights fallback (quiet 6, a check every second, for
-    # 20 s), both on one API
+    # check every 2 s, for 7 s) and the Flights fallback (quiet 6, a check every second, until
+    # its second dispatch), both on one API
+    quiet = {"reader-token": 2, "flights-token": 6}
     watches = []
     for name, token, args in (
         ("reader", "reader-token", ("2", "2", "7")),
-        ("flights", "flights-token", ("6", "1", "20")),
+        ("flights", "flights-token", ("6", "1", "50")),
     ):
         temp = tmp_path / name
         temp.mkdir()
-        env = {
+        env = _dated() | {
             "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
             "HOME": str(tmp_path),
             "NO_PROXY": "*",
@@ -1062,22 +1109,26 @@ def test_the_two_watches_never_tight_loop_and_the_fallback_waits_for_the_reader(
                 text=True,
             )
         )
+    deadline = time.monotonic() + 50
+    while sum("flights" in sent for _, sent, _ in list(actions.dispatched)) < 2:
+        if time.monotonic() > deadline:
+            break
+        time.sleep(0.1)
+    (tmp_path / "flights" / "cross-start.stop").touch()
     outs = [watch.communicate(timeout=60)[0] for watch in watches]
     assert [watch.returncode for watch in watches] == [0, 0], outs
+    assert sum("flights" in sent for _, sent, _ in actions.dispatched) >= 2, outs
     assert "::notice::" not in "".join(outs)
-    by = {"Bearer reader-token": "reader", "Bearer flights-token": "flights"}
-    reader = [when for when, sent in actions.dispatched if by.get(sent) == "reader"]
-    flights = [when for when, sent in actions.dispatched if by.get(sent) == "flights"]
-    assert reader, outs
-    assert flights, outs  # the fallback starts one once the reader's watch has ended
-    # no two runs closer than the smaller quiet (less 1 s: the API's times are whole seconds)
-    created = sorted(actions.created)
-    assert all(later - earlier >= 1 for earlier, later in itertools.pairwise(created))
-    # the fallback never starts one while the reader's watch keeps starting them, and its own
-    # come at least its quiet (less 1 s) after the run before
-    assert min(flights) > max(reader)
-    assert min(flights) - max(reader) >= 5
-    assert all(later - earlier >= 5 for earlier, later in itertools.pairwise(flights))
+    # every dispatch came at least its own watch's quiet (less 1 s: the API's times are whole
+    # seconds) after the newest run its check was told of, whoever started that run: the
+    # fallback never starts one while the reader's watch keeps starting them
+    for when, sent, newest in actions.dispatched:
+        assert when - newest >= quiet[sent.removeprefix("Bearer ")] - 1, (sent, outs)
+    for token, least in quiet.items():
+        own = [when for when, sent, _ in actions.dispatched if sent == f"Bearer {token}"]
+        assert own, outs  # the fallback's first once the reader's watch has ended
+        # and its own never closer than its quiet: no tight loop
+        assert all(later - earlier >= least - 1 for earlier, later in itertools.pairwise(own))
     # one chances watch and one preview for each live-ingest run, flights-monthly once for each
     # watch
     assert actions.followed.count("chances-watch") == len(actions.dispatched)
@@ -1178,6 +1229,14 @@ def _shell(script: str, tmp_path: Path, api: Stub, **knobs: str) -> tuple[int, s
     return done.returncode, done.stdout + done.stderr
 
 
+def _leads(pid: int) -> None:
+    """Wait until ``setsid`` has given the process a group of its own."""
+    deadline = time.monotonic() + 20
+    while os.getpgid(pid) != pid:
+        assert time.monotonic() < deadline, "setsid never ran"
+        time.sleep(0.02)
+
+
 def _alive(pgid: int) -> bool:
     found = subprocess.run(
         ["ps", "-eo", "pgid=,stat="],  # noqa: S607 - ps from PATH
@@ -1205,17 +1264,17 @@ def test_the_start_step_dispatches_at_once_and_the_stop_step_ends_the_watch(
     begin = time.monotonic()
     code, out = _shell(start.replace(f" {quiet} 300 19800", " 2 1 60"), tmp_path, api)
     assert code == 0
-    assert time.monotonic() - begin < 15  # the step does not wait for the watch
+    assert time.monotonic() - begin < 50  # the step does not wait for the watch's 60 s
     assert out.strip() == (
         f"{NAME}: no active run, newest created 10 min ago: dispatched (HTTP 204){THEN}"
     )
     temp = tmp_path / "runner-temp"
     pgid = int((temp / "ingest-start.pgid").read_text(encoding="utf-8"))
-    assert _alive(pgid)
-    deadline = time.monotonic() + 15
+    deadline = time.monotonic() + 40
     while len(api.calls("GET")) < 3 and time.monotonic() < deadline:
-        time.sleep(0.2)
+        time.sleep(0.1)
     assert len(api.calls("GET")) >= 3  # the background checks every interval
+    assert _alive(pgid)
     code, out = _shell(stop, tmp_path, api)
     assert code == 0
     assert f"{NAME}: no active run" in out  # the background checks' lines
@@ -1232,7 +1291,7 @@ def test_the_stop_step_never_ends_a_group_that_is_not_the_ingest_watch(
 ) -> None:
     other = subprocess.Popen(["setsid", "sleep", "30"])  # noqa: S607 - from PATH
     try:
-        time.sleep(0.3)
+        _leads(other.pid)
         temp = tmp_path / "runner-temp"
         temp.mkdir(exist_ok=True)
         (temp / "ingest-start.pgid").write_text(str(other.pid), encoding="utf-8")

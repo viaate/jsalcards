@@ -26,7 +26,8 @@ forecast in it, first comes in at midnight Los Angeles time, 3 AM Eastern: insid
 the default quiet hours, so a phone that keeps them hears of it no sooner than 5
 AM. One that turned them off can be told at any hour.) An evening check is sent
 only in the three hours after its time. A school-day that already shows a
-status gets no chance notification.
+status gets no chance notification, nor does one whose status the account was
+told, also once its row is off the map, until **Open today** lifts it.
 
 A status is lifted only where the school has said it is open that day (an open
 statement in `opens.json`, or the admin's **Open**): the person hears "Open
@@ -118,7 +119,8 @@ notifications, or moves them, without asking.
   with the keys as bound parameters; after that it keeps them ("kept"). The
   private key is never printed, and never served: only the sender reads it.
 - **Status notifications**: `live-ingest.yml`'s `notify` job, after the publish
-  job, on every run whose check finished. Its first step asks whether any
+  job, on every run whose check finished, also one that could not read the
+  admin's statuses. Its first step asks whether any
   browser gets notifications over the Cloudflare API; with none, no Cloudflare
   secrets, or the tables not there yet, it says one line and stops before any
   setup (a database that refuses to answer is a `::warning::`). Otherwise
@@ -163,7 +165,9 @@ notifications, or moves them, without asking.
   account deleted mid-run never fails the others' rows, and a database error
   stops the run having lost at most 16 rows. One row is written before the first
   push: a database that takes no writes sends nothing, so nobody gets the same
-  push at every run. A push service has 5 seconds to answer; one that lets 3
+  push at every run. Nothing in one account's saved names or addresses stops the
+  others' pushes: a push that breaks counts as failed, the line names the error's
+  type, and the run goes on. A push service has 5 seconds to answer; one that lets 3
   browsers in a row wait for nothing is closed, so it holds back only its own
   browsers. What they missed, and what a browser that failed missed, is tried again
   in the same run: at the end, and every 30 seconds while a service is closed. One
@@ -172,12 +176,12 @@ notifications, or moves them, without asking.
   account whose only browsers are there is due again at the next run, but one that
   another browser already told is not: its phone misses that notification and gets
   the next new one. (A push that got no answer may still have been taken; the next
-  try then rings a second time.) A browser whose push service
-  answers 404 or 410 is deleted; one that refuses (another 4xx, as after a
-  VAPID key that no longer matches) 10 times in a row over more than a day is
-  deleted too. A run stops sending after 4 minutes and leaves the rest for the
-  next one. Errors name an HTTP status at
-  most, never a key, an address or a name.
+  try then rings a second time.) A browser whose push service answers 404 or 410,
+  or whose address no request can be made for, is deleted; one that refuses
+  (another 4xx, as after a VAPID key that no longer matches) 10 times in a row over
+  more than a day is deleted too. A run stops sending after 4 minutes and leaves
+  the rest for the next one. Errors name an HTTP status or an error's type at most,
+  never a key, an address or a name.
 - **The page** (`web/src/account/notify.ts`, `web/src/ui/account/NotifySettings.svelte`,
   `NotifyOffer.svelte`): loads with the account controls, never in the first
   script. **The worker** (`web/src/pwa/push.ts`): bundled by

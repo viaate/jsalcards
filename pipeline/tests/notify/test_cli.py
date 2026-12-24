@@ -46,6 +46,7 @@ from snowlight.live.overrides import DeployedSchools
 from snowlight.notify import cli
 from snowlight.notify.d1 import Secrets
 from snowlight.notify.deliver import Clock
+from snowlight.notify.webpush import send
 from snowlight.predict import host_files
 from snowlight.predict.serve import DeployedDirectory
 from snowlight.schemas.live import ClosingsFile
@@ -372,6 +373,73 @@ def test_an_account_deleted_mid_pass_keeps_the_others_log(push: PushService) -> 
     assert push.received == []
 
 
+@pytest.mark.parametrize(
+    ("name", "endpoint"),
+    [
+        # Half of a surrogate pair: no text to encode as UTF-8, and the API keeps it.
+        ("Pine \ud83d", None),
+        # A push host the API takes whose last word is no name a request can be made for.
+        ("Pine School", "https://xn--ls8h.notify.windows.com/w/?token=a"),
+    ],
+)
+def test_one_accounts_odd_name_or_address_never_stops_the_others(
+    name: str, endpoint: str | None, push: PushService, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake = database()
+    add_vapid(fake)
+    for n in range(20):
+        odd = n == 7
+        add_user(
+            fake,
+            f"u{n:02}",
+            [(IDS[0], name if odd else "Lincoln High")],
+            [Browser.make((odd and endpoint) or push.endpoint(f"{n}"))],
+        )
+    assert cli.run_status(ARGS, world(fake)) == 0
+    others = {f"/push/{n}" for n in range(20)} - {"/push/7"}
+    told = [path for path, _headers, _body in push.received]
+    assert others <= set(told)
+    assert "::warning::" not in capsys.readouterr().out
+    users = {row[0] for row in fake.rows("SELECT DISTINCT user_id FROM notify_sent")}
+    assert users >= {f"u{n:02}" for n in range(20)} - {"u07"}
+    # The next pass tells nobody again.
+    push.received.clear()
+    assert cli.run_status(ARGS, world(fake)) == 0
+    assert push.received == []
+    # The odd name's own browser is told too; the address nothing can be sent to is deleted.
+    assert ("/push/7" in told) is (endpoint is None)
+    assert len(fake.rows("SELECT * FROM push_subscriptions")) == (20 if endpoint is None else 19)
+
+
+def test_a_push_that_breaks_the_sender_is_said_and_the_rest_go_out(
+    push: PushService, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Whatever one push breaks on, the others are sent and logged; it is due again."""
+    fake = database()
+    add_vapid(fake)
+    for n in range(4):
+        add_user(fake, f"u{n}", [(IDS[0], "Lincoln High")], [Browser.make(push.endpoint(f"{n}"))])
+
+    def breaks(client: httpx.Client, vapid: Any, endpoint: str, *rest: Any, **more: Any) -> Any:
+        if endpoint.endswith("/1"):
+            raise ZeroDivisionError("an address never goes into the log")
+        return send(client, vapid, endpoint, *rest, **more)
+
+    monkeypatch.setattr("snowlight.notify.deliver.send", breaks)
+    assert cli.run_status(ARGS, world(fake)) == 0
+    assert {path for path, _headers, _body in push.received} == {"/push/0", "/push/2", "/push/3"}
+    said = capsys.readouterr().out
+    assert "::warning::notify status: " in said
+    assert "errors of ours: 2 (ZeroDivisionError)" in said
+    assert "an address" not in said
+    users = {row[0] for row in fake.rows("SELECT DISTINCT user_id FROM notify_sent")}
+    assert users == {"u0", "u2", "u3"}
+    monkeypatch.undo()
+    push.received.clear()
+    assert cli.run_status(ARGS, world(fake)) == 0
+    assert {path for path, _headers, _body in push.received} == {"/push/1"}
+
+
 def test_only_browsers_whose_sign_in_lasts_get_pushes(push: PushService) -> None:
     fake = database()
     add_vapid(fake)
@@ -595,6 +663,36 @@ def test_the_chance_notifier_reads_a_grown_closings_file(push: PushService, caps
     assert refused.endswith(unread)
 
     host_files.forget()
+
+
+def test_a_chance_push_that_breaks_the_sender_is_said_as_a_warning(
+    push: PushService, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake = database()
+    add_vapid(fake)
+    add_user(
+        fake,
+        "u1",
+        [(IDS[0], "Lincoln High")],
+        [Browser.make(push.endpoint("phone"))],
+        settings={"night_before": 1, "night_time": "17:00"},
+    )
+
+    def breaks(*_args: Any, **_more: Any) -> Any:
+        raise ZeroDivisionError
+
+    monkeypatch.setattr("snowlight.notify.deliver.send", breaks)
+    notifier = cli.ChanceNotifier(
+        secrets=Secrets(token="tok", account="acct", api=API),  # noqa: S106 - a test token
+        client=routed(fake),
+        closings=lambda: None,
+        pause=0,
+        loopback=True,
+    )
+    file = PredictionsFile.from_json_bytes((EXAMPLES / "synthetic-predictions.json").read_bytes())
+    said = notifier(file, directory(), datetime(2027, 1, 11, 23, 7, tzinfo=UTC))
+    assert said.startswith("::warning::notify chance: 1 due, 0 sent")
+    assert "(ZeroDivisionError)" in said
 
 
 def test_the_chance_notifier_is_handed_its_reader(push: PushService) -> None:

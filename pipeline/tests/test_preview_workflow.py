@@ -29,15 +29,25 @@ from snowlight.directory.deployed import directory_in_artifact
 REPO_ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW_PATH = REPO_ROOT / ".github" / "workflows" / "preview.yml"
 READER = "uv run snowlight directory deployed-edition"
+ON_DEFAULT = (
+    "github.ref_name == github.event.repository.default_branch "
+    "&& (github.event_name != 'workflow_run' "
+    "|| github.event.workflow_run.head_branch == github.event.repository.default_branch)"
+)
+"""When the preview builds: a run on the default branch, not one started by another branch's."""
 
 type Step = dict[str, object]
 
 
-@pytest.fixture(scope="module")
-def workflow() -> dict[str, object]:
-    loaded = yaml.safe_load(WORKFLOW_PATH.read_text(encoding="utf-8"))
+def load_workflow(name: str) -> dict[str, object]:
+    loaded = yaml.safe_load((WORKFLOW_PATH.parent / name).read_text(encoding="utf-8"))
     assert isinstance(loaded, dict)
     return loaded
+
+
+@pytest.fixture(scope="module")
+def workflow() -> dict[str, object]:
+    return load_workflow(WORKFLOW_PATH.name)
 
 
 @pytest.fixture(scope="module")
@@ -249,13 +259,15 @@ def test_runs_wait_their_turn_and_are_never_cancelled(workflow: dict[str, object
     has ended. The default branch keeps the group "pages" the preview has always
     used, so at landing the first run waits for one of the older file still in
     flight. A push to another branch builds nothing and has a group of its own, so
-    it never holds up the default branch's run.
+    it never holds up the default branch's run. So does a run that another branch's
+    live-ingest run starts: GitHub gives it the default branch's ref, and in "pages" it
+    would take the place of a push's run that waits, and build nothing.
     """
     concurrency = workflow["concurrency"]
     assert concurrency == {
         "group": (
-            "${{ github.ref_name == github.event.repository.default_branch && 'pages' "
-            "|| format('pages-{0}', github.ref) }}"
+            f"${{{{ {ON_DEFAULT} && 'pages' "
+            "|| format('pages-{0}', github.event.workflow_run.head_branch || github.ref) }}"
         ),
         "cancel-in-progress": False,
     }
@@ -453,14 +465,22 @@ def test_the_pages_check_keys_on_the_lock_and_runs_before_the_upload(
     assert build_steps.index(check) < _index_uses(build_steps, "actions/upload-pages-artifact")
 
 
-def test_the_preview_runs_on_pushes_and_dispatches_only(workflow: dict[str, object]) -> None:
+def test_what_starts_the_preview(workflow: dict[str, object]) -> None:
     """No schedule (GitHub's fires hours late on this repository): PAGES-REFRESH's deploys come
     from the live loops' watch, which dispatches the workflow with `ref` alone
-    (test_ingest_start.py), so the recovery input keeps its default and the run is a plain one."""
+    (test_ingest_start.py), so the recovery input keeps its default and the run is a plain one.
+    While the owner's timer starts live-ingest the watch finds a run just made and dispatches
+    nothing, for hours at a time: each of the timer's runs then starts one here, as it starts the
+    chances watch."""
     keys = cast("dict[object, object]", workflow)
     triggers = keys.get("on", keys.get(True))  # YAML 1.1 reads a bare `on` as True
     assert isinstance(triggers, dict)
-    assert set(triggers) == {"push", "workflow_dispatch"}
+    assert set(triggers) == {"push", "workflow_dispatch", "workflow_run"}
+    assert triggers["workflow_run"] == {"workflows": ["live-ingest"], "types": ["requested"]}
+    assert load_workflow("live-ingest.yml")["name"] == "live-ingest"
+    watch = cast("dict[object, object]", load_workflow("chances-watch.yml"))[True]
+    assert isinstance(watch, dict)
+    assert watch["workflow_run"] == triggers["workflow_run"]
     dispatch = triggers["workflow_dispatch"]
     assert isinstance(dispatch, dict)
     assert {name: spec["default"] for name, spec in dispatch["inputs"].items()} == {
@@ -472,10 +492,11 @@ def test_a_dispatch_builds_and_deploys_on_the_default_branch_only(
     workflow: dict[str, object],
 ) -> None:
     """A dispatch on another branch builds nothing: the build job runs on the default branch
-    alone, whatever the event, and the deploy only after it."""
+    alone, whatever the event, and the deploy only after it. A run that a live-ingest run starts
+    has the default branch's ref whatever that run's branch, so that is read too."""
     jobs = workflow["jobs"]
     assert isinstance(jobs, dict)
-    assert jobs["build"]["if"] == "github.ref_name == github.event.repository.default_branch"
+    assert " ".join(jobs["build"]["if"].split()) == ON_DEFAULT
     assert jobs["deploy"]["needs"] == "build"
     assert jobs["deploy"]["if"] == "needs.build.outputs.enabled == 'true'"
     assert set(jobs) == {"build", "deploy"}

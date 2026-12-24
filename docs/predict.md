@@ -4695,7 +4695,18 @@ minutes at most), `ahead` (over 15 minutes after now), `blank` (no districts), `
 issue: neither opens a second while one is open. While the file stays not fresh the watch
 adds `still <verdict> at <time>` at most once an hour. Once a file 45 minutes old or less is
 served, it adds `recovered at <time>` and closes the issue, so each new dark stretch opens a
-new one. It never cancels, reruns or starts anything.
+new one. It never cancels, reruns or starts anything; the issue says what to do.
+
+**A run GitHub leaves in "queued".** A `predict` run starts its successor once and does not look
+whether it begins. GitHub has twice left runs of other workflows here in "queued" for good (Nov 25
+and Dec 7, 2026). If that happens to a successor, no pass runs: the issue opens about 45 minutes
+after the last file, and the page shows no chances from 90 minutes on. The owner's timer starts
+nothing while a run is queued. The `*/20` schedule does, but GitHub fires it hours late (about 5
+hours as a rule in December, up to most of a day). So open **Actions**, **predict**, and if no run
+is in progress press **Run workflow**. The stuck run does not hold up a new one: two runs of
+`preview.yml`, which has a group of the same kind, have been stuck since Dec 7 and the ones after
+them ran. Nothing restarts the chain by itself: a watch that did would add stuck runs whenever
+GitHub is not starting any.
 
 A dark stretch is reported at the latest 61 minutes after the public file was made (45, plus
 10 for the CDN's copy, 5 for the live-ingest cycle, 1 for the watch run), and about 53 as a
@@ -4895,8 +4906,8 @@ schools): lower than the class the day is served, the flag is set. So:
   (`alerts_live.running_out`) and waits for the end it gives;
 - an alert that stands counts from its first known start. Each update of one that has begun gives
   its own time as the start, so a warning on since the evening would read by the afternoon as one
-  that began after 9 AM; the memory's earlier forms of it say when it began. One still to come
-  whose start is moved past 9 AM, with other zones, is the same: it is out, and not over;
+  that began after 9 AM; the memory's earlier forms of it say when it began. One moved past 9 AM
+  before it began no longer counts for that day at all ("An alert moved before it began", below);
 - it never comes with `why.alert_out`, which stays a day with no class while an alert is out;
 - it is as of the pass: an alert that runs out between two passes is said to be out until the
   next one.
@@ -4905,8 +4916,8 @@ What it can still get wrong, both rare and in none of the passes read so far: an
 that names the same zones takes the place of the earlier form in the memory, so its first start is
 lost to this flag, and where another alert of the class ended that day the day reads as over while
 this one is in force (the starts the memory keeps beside its events, below, are not read here:
-that would move this flag, a change of its own); and an alert moved whole to a later day, with
-other zones, is still said to be out for the day it left.
+that would move this flag, a change of its own); and an alert that had begun and is then given a
+later start, with other zones, is still said to be out for the day it left.
 
 Nothing else reads it: no chance, late start, class, memory, record, push or pass time moves,
 and the file differs from one made without it in the flag alone (and in the private schools'
@@ -4956,6 +4967,33 @@ pipeline's own reader forbids keys it does not know: a run from before this chan
 newer file as its last file takes it as none for that pass, as it did for `alert_out`. The
 goldens written with older code are read with both flags, and `why.alert_from`, cleared
 (`predict/world.py` `before_alert_out`).
+
+### An alert moved before it began (Dec 24, 2026)
+
+A warning for two zones is to start at 3 AM Wednesday. On Tuesday evening the office moves it to
+3 PM in one of them. The new message has one zone, the old one had two, so the new one did not
+take the old one's place in the memory: each time the memory was read again from the history, the
+moved zone counted for Wednesday from the old start, and its schools showed the warning's chance
+(57% for the test district, where 1% is right) with no word that the warning starts too late.
+
+Now a zone no longer counts from a start that a newer message moved later before that start came
+(`alerts_live.moved_off`). The memory's events, digests and pass times are as they were: the old
+message stays in the memory for its other zones, and only what a pass counts is less. Its zones are
+taken out only where the alert had not begun. A message sent once an alert is on gives its own
+time as the start, and there the old message alone says the alert was on in the morning; an alert
+that ran out and is put back in force for the next night keeps the day it ran in. One thing it
+gives up: a zone moved from 3 AM to 5 AM, say, loses the day's class once a plain update after 9 AM
+takes the place of the message that gave 5 AM, as any alert does that is updated for the same zones.
+
+This is no choice between two readings, so no test was registered for it: the history the chances
+are learned from holds the moved start, and an alert moved with all its zones left the day already.
+"The alert is over" above is about alerts that end, and stays as it was.
+
+Checked on the week's own alerts, 2,333 messages from Dec 17 to 24, 2026, with a pass every 30
+minutes from Dec 18 to 24, once with the memory read again from the history at each pass and once
+kept between passes: in 454,560 readings of a zone's day the class changed for one zone on one
+day. Eleven zones were moved later this way that week, and it is the one whose new start no longer
+counts for the day. The memory's events were the same at all 580 passes.
 
 ### An alert that starts too late (`why.alert_from`, Dec 24, 2026)
 
@@ -5060,6 +5098,9 @@ so. The memory now keeps, beside its events, when each one starts or started in 
   the newest message on the zone has left the feed with no newer one in its place (most messages
   that call one off are never in the feed). A message older than the newest one on a zone says
   nothing, be it one that calls the alert off: the feed may hold it a day after the alert is back;
+- beside it stands when the first message of that stretch was sent, however often the start was
+  moved before it came, so a start the office took back can be told from one that had come ("An
+  alert moved before it began", above);
 - where no message told the start (the memory began after it, or an update says that an alert goes
   on where it was off), the day names no alert, rather than a wrong hour.
 
@@ -5067,9 +5108,9 @@ Read beside the alerts' own codes in 2,274 messages, a pass every ten minutes fr
 the same start in every zone of every alert whose start a message had told (241,455 readings; in
 73,102 of them the newest message alone gives a later hour), and no start in the other 1,786.
 
-A state from before Dec 24 has no `alert_starts`: the kept events tell what they can. Nothing but
-`alerts_from` reads the starts: the events, their spans, the classes, `why.alert_over`, the memory's
-digest and what makes a pass run are as they were.
+A state from before Dec 24 has no `alert_starts`: the kept events tell what they can. Two things
+read the starts: `alerts_from`, and the count of an alert moved before it began (above). The
+memory's events, their spans, its digest and what makes a pass run are as they were.
 
 **What moves.** The field, and nothing else: no chance, late start, class, record, push or pass
 time. (A pass whose only news is an alert's new start now uploads a file, as its words changed.)

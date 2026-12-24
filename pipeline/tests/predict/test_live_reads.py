@@ -559,8 +559,10 @@ def test_the_view_sends_selects_of_the_two_tables_only(tmp_path: Path) -> None:
 def test_only_read_cli_and_live_reads_import_call_time() -> None:
     importers = set()
     for path in sorted((PIPELINE_ROOT / "snowlight").rglob("*.py")):
-        tree = ast.parse(path.read_text(encoding="utf-8"))
-        for node in ast.walk(tree):
+        source = path.read_text(encoding="utf-8")
+        if "call_time" not in source:
+            continue  # an import of it names it: only a file that does is parsed
+        for node in ast.walk(ast.parse(source)):
             names: list[str] = []
             if isinstance(node, ast.ImportFrom) and node.module:
                 names = [node.module, *(f"{node.module}.{a.name}" for a in node.names)]
@@ -915,27 +917,43 @@ def test_history_changed_is_counted_only_when_a_shipped_slot_changes(tmp_path: P
 # --- the context's bound, its lazy setup and the run's end ---------------------------------------
 
 
-def test_a_context_past_its_bound_is_none_and_the_pass_goes_on() -> None:
+def test_a_context_past_its_bound_is_none_and_the_pass_goes_on(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     import threading  # noqa: PLC0415
 
     release = threading.Event()
+    now = [0.0]
+    joined: list[float | None] = []
+    join = threading.Thread.join
+
+    def recorded(thread: threading.Thread, timeout: float | None = None) -> None:
+        # The pass's clock moves by the wait the pass asked for, however busy the machine is.
+        if thread.name == "live-reads-context":
+            joined.append(timeout)
+            now[0] += timeout or 0.0
+        join(thread, timeout)
+
+    monkeypatch.setattr(threading.Thread, "join", recorded)
 
     def slow(_day: date) -> Context:
-        release.wait(5)
+        release.wait(30)
         return context()
 
     lines: list[str] = []
-    view = LiveReads(StubChannel(dict), slow, lines.append, context_seconds=0.05)
-    began = datetime.now(UTC)
+    view = LiveReads(
+        StubChannel(dict), slow, lines.append, monotonic=lambda: now[0], context_seconds=0.05
+    )
     assert view.step(NOW, "synthetic") is None
-    assert (datetime.now(UTC) - began).total_seconds() < 2
     assert lines == ["live reads (off) 2026-01-14 13:00Z: no proof: none (TimeoutError)"]
     # not tried again that run
     assert view.step(NOW + timedelta(minutes=30), "synthetic") is None
     assert dict(view.codes) == {"none": 2}
     assert len(view.context_times) == 1
     release.set()
-    assert "context 0." in view.summary()
+    # The pass waited for the build once, for the bound and no longer.
+    assert joined == [0.05]
+    assert "context 0.05 s" in view.summary()
 
 
 def _setup(
@@ -983,8 +1001,13 @@ def test_a_class_morning_with_no_context_is_built_once_a_run(
     anything is read (no class at D's snapshot) is asked again at the next mark."""
     setup, calls = _setup(tmp_path, monkeypatch, source=source)
     lines: list[str] = []
-    view = LiveReads(StubChannel(dict), lambda day: live_reads.build_context(setup, day),
-                     lines.append)  # fmt: skip
+    now = [100.0]
+
+    def build(day: date) -> Context | None:
+        now[0] += 0.25
+        return live_reads.build_context(setup, day)
+
+    view = LiveReads(StubChannel(dict), build, lines.append, monotonic=lambda: now[0])
     at = datetime(2026, 1, 14, 9, 20, tzinfo=UTC)
     while at <= datetime(2026, 1, 14, 21, 15, tzinfo=UTC):
         assert view.step(at, "synthetic") is None
@@ -994,8 +1017,8 @@ def test_a_class_morning_with_no_context_is_built_once_a_run(
     assert calls["cases"] == (1 if source else 0)
     assert set(view.codes) == {"none"}
     assert lines == [f"live reads (off) 2026-01-14 09:00Z: no proof: none ({reason})"]
-    assert len(view.context_times) == 1
-    assert "context 0." in view.summary()
+    assert view.context_times == [0.25]
+    assert "context 0.25 s" in view.summary()
 
 
 def test_the_export_s_d_minus_1_is_final_once_it_records_a_pass_of_d(

@@ -80,7 +80,7 @@ _SENT_OF: Final = """SELECT n.user_id, n.school_id, n.kind, n.day, n.value
   CROSS JOIN notify_sent n ON n.user_id = json_extract(w.value, '$[0]')
     AND n.school_id = json_extract(w.value, '$[1]') AND n.day >= ?2 AND n.kind"""
 STATUS_SENT_OF_SQL: Final = f"{_SENT_OF} = 'status'"
-CHANCE_SENT_OF_SQL: Final = f"{_SENT_OF} IN ('chance', 'chance_rise', 'night')"
+CHANCE_SENT_OF_SQL: Final = f"{_SENT_OF} IN ('chance', 'chance_rise', 'night', 'status')"
 
 NAMED: Final = 1000
 """Accounts (or their schools) named in one statement."""
@@ -293,8 +293,9 @@ def read_sent(db: D1, since: date) -> dict[SentKey, str]:
 def read_sent_of(
     db: D1, saved: Mapping[str, Iterable[str]], since: date, *, chance: bool = False
 ) -> dict[SentKey, str]:
-    """The log from ``since`` on for these schools of each account: the status rows, or the
-    ``chance`` and evening ones."""
+    """The log from ``since`` on for these schools of each account: the status rows, or all a
+    ``chance`` pass needs (the chance and evening rows, and the status rows, since whoever was
+    told of a status gets no chance for that day)."""
     pairs = [[user, school] for user, schools in saved.items() for school in sorted(schools)]
     sql = CHANCE_SENT_OF_SQL if chance else STATUS_SENT_OF_SQL
     return _sent(

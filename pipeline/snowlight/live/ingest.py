@@ -31,8 +31,10 @@
    source not due (no longer listed, not active, or not pollable) is never read again; its
    never-derived rows are left out and expire. Two passes in a row with such a source raise
    the alert;
-5. merges, checks the directory handshake against the stamps the public files carry
-   (read back from the host), and publishes through the gate
+5. merges, leaves out each status and open statement for a day after its school's own
+   tomorrow (:func:`by_tomorrow`: the public file refuses it), checks the directory
+   handshake against the stamps the public files carry (read back from the host), and
+   publishes through the gate
    (:class:`~snowlight.live.publish.LivePublisher`), with the share of the sources
    due (the cadence's recently due sources, less the standing 401/403 blocks it leaves out
    while blocks are no more than 15% of the polled sources) whose latest read in the last
@@ -58,7 +60,7 @@ import logging
 from collections import Counter, deque
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Final
 
@@ -73,10 +75,10 @@ from snowlight.live.carry import (
     write_carry,
 )
 from snowlight.live.edition import EditionState, EditionVerdict, EditionWatch
-from snowlight.live.guards import FUTURE_LEEWAY, Refusal, Rules
+from snowlight.live.guards import FUTURE_LEEWAY, Refusal, Rules, Withheld
 from snowlight.live.ledger import GOOD, LONGEST, Ledger, SeenRow, SourceState
 from snowlight.live.ledger import Outcome as ReadOutcome
-from snowlight.live.merge import AdminStatus, Merged, merge, with_overrides
+from snowlight.live.merge import AdminStatus, Merged, merge, school_today, with_overrides
 from snowlight.live.morning import MorningLog, named_by, named_of, old_lists, pass_reads
 from snowlight.live.publish import (
     AdminPart,
@@ -84,6 +86,7 @@ from snowlight.live.publish import (
     LivePublisher,
     PassReport,
     PassSummary,
+    beside_admin,
     rate_limited,
 )
 from snowlight.live.publishers import HostRefusedError
@@ -165,15 +168,6 @@ def _never(_school: int) -> bool:
     return False
 
 
-def county_alerted(
-    directory: LiveDirectory, alerted: Callable[[], frozenset[str]]
-) -> Callable[[int], bool]:
-    """Whether a school (by index) is in a county of ``alerted``, which is asked at each call:
-    the cadence makes a new set each pass. A school with no known county is not."""
-    county = {school.index: school.record.county_fips for school in directory.schools.values()}
-    return lambda school: county.get(school) in alerted()
-
-
 def _boosted(_station: Station, _now: datetime) -> bool:
     return True
 
@@ -218,6 +212,45 @@ def withhold_states(
             withheld=withheld,
         ),
         gone,
+    )
+
+
+def by_tomorrow(merged: Merged, directory: LiveDirectory, now: datetime) -> Merged:
+    """``merged`` without the statuses and open statements for a day after the school's own
+    tomorrow, counted as ``out_of_window``.
+
+    The merge keeps every day that is today or tomorrow somewhere in the country. From 04:00
+    UTC to midnight at the school that is three days for it ("Closed Tuesday through
+    Thursday" on Tuesday evening), and the public file holds two for a school
+    (:class:`~snowlight.schemas.live.ClosingsFile`): one such school refused every pass until
+    its own midnight. The third day lights at that midnight. A school in two time zones
+    counts from the later one, as in the merge."""
+    last: dict[tuple[str, ...], date] = {}
+
+    def early(nces_id: object, day: date) -> bool:
+        school = directory.schools.get(str(nces_id))
+        if school is None or not school.zones:
+            return False
+        if school.zones not in last:
+            last[school.zones] = school_today(school.zones, now) + timedelta(days=1)
+        return day > last[school.zones]
+
+    kept = [
+        (closing, line)
+        for closing, line in zip(merged.closings, merged.provenance, strict=True)
+        if not early(line.get("nces_id"), closing.day)
+    ]
+    opens = tuple(signal for signal in merged.opens if not early(signal.nces_id, signal.day))
+    gone = len(merged.closings) - len(kept) + len(merged.opens) - len(opens)
+    if not gone:
+        return merged
+    code = Withheld.OUT_OF_WINDOW.value
+    return replace(
+        merged,
+        closings=tuple(closing for closing, _ in kept),
+        provenance=tuple(line for _, line in kept),
+        opens=opens,
+        withheld={**merged.withheld, code: merged.withheld.get(code, 0) + gone},
     )
 
 
@@ -298,8 +331,9 @@ class Ingest:
     stale: set[str] = field(default_factory=set)
     """Sources of :attr:`taken` read as an empty judged from old rows (:attr:`SourceRead.stale`)."""
     overrides: Callable[[datetime], Sequence[AdminStatus]] | None = None
-    """The admin's statuses at a moment (the API read each pass, S8-E); an error refuses
-    the pass. ``None``: none are applied (tests, ``off``)."""
+    """The admin's statuses at a moment (the API read each pass, S8-E; in an outage its last
+    answer, ``cli.ReaderOverrides``); an error refuses the pass. ``None``: none are applied
+    (tests, ``off``)."""
     run_id: str = "-"
     """This run's id, for the upload's commit message."""
     state_bytes: int = 0
@@ -758,13 +792,15 @@ class Ingest:
         started: datetime | None,
         always: bool,
     ) -> PassReport:
-        """The admin's statuses on top (an API error refuses the pass), then the gate."""
+        """The admin's statuses on top (an error refuses the pass), then the gate."""
         admin = None
         if self.overrides is not None:
             try:
                 statuses = self.overrides(now)
                 merged = with_overrides(
-                    merged, statuses, now.astimezone(UTC).replace(microsecond=0)
+                    beside_admin(merged, statuses),
+                    statuses,
+                    now.astimezone(UTC).replace(microsecond=0),
                 )
             except HostRefusedError as error:
                 return self._overrides_refused(error, now)
@@ -860,6 +896,7 @@ class Ingest:
             LOG.warning("breaker: %s", ",".join(merged.breakers))
         unknown = self.unknown_states(now)
         merged, _ = withhold_states(merged, unknown, directory)
+        merged = by_tomorrow(merged, directory, now)
         unmatched = [query for source in resolved for query in source.unmatched]
         if self.queue is not None and unmatched:
             self.queue(unmatched, now)

@@ -1,5 +1,5 @@
 /** A Flights trip alert as the service worker shows it (flights spec D12), on made-up facts. */
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
   flightTag,
@@ -34,6 +34,10 @@ const FACTS = {
   more: false,
   ticket: 'unsure',
 };
+
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 describe('Flights alerts in the service worker', () => {
   it('shows the trip, what changed, and opens the trip', () => {
@@ -407,28 +411,38 @@ describe('Flights alerts in the service worker', () => {
     }, 20_000);
 
     it('a store that hangs, throws or reads too slowly never lets an older push ring (TRAV-P1-S4)', async () => {
-      const kinds = {
-        hung: store(false, { hung: true }).db,
-        broken: store(true).db,
-        throws: store(false, { throws: true }).db,
-        slow: store(false, { wait: 1.2 * STORE_WAIT_MS }).db,
-      };
-      for (const db of Object.values(kinds)) {
-        const { held, deliver, dismiss, sounds } = tray(true, db);
-        const started = Date.now();
-        await deliver(risk('rise', T2, 61));
-        // The push is shown without waiting on the store past its limit.
-        expect(Date.now() - started).toBeLessThan(STORE_WAIT_MS + 500);
+      vi.useFakeTimers();
+      const kinds = [
+        { db: store(false, { hung: true }).db, waits: true },
+        { db: store(true).db, waits: false },
+        { db: store(false, { throws: true }).db, waits: false },
+        { db: store(false, { wait: 1.2 * STORE_WAIT_MS }).db, waits: true },
+      ];
+      for (const { db, waits } of kinds) {
+        const { held, shown, deliver, dismiss, sounds } = tray(true, db);
+        // Each push is shown as the store fails, or at the store's limit: not before it, and the
+        // millisecond after it is the tray's own.
+        const showsInTime = async (facts: unknown): Promise<void> => {
+          const before = shown.length;
+          const done = deliver(facts);
+          if (waits) {
+            await vi.advanceTimersByTimeAsync(STORE_WAIT_MS - 1);
+            expect(shown).toHaveLength(before);
+          }
+          await vi.advanceTimersByTimeAsync(2);
+          expect(shown).toHaveLength(before + 1);
+          await done;
+        };
+        await showsInTime(risk('rise', T2, 61));
         dismiss(tag);
-        await deliver(risk('fall', T1, 10));
+        await showsInTime(risk('fall', T1, 10));
         expect(sounds()).toEqual([
           [false, true],
           [true, false],
         ]);
         expect(held.get(tag)?.body).toContain('61% chance');
-        expect(Date.now() - started).toBeLessThan(3 * STORE_WAIT_MS);
       }
-    }, 20_000);
+    });
 
     it('a newer alert shown again is worded now, never naming a backup it is too late for (TRAV-P1-S1)', async () => {
       const safer = { ...SENT.safer, alert: 'chance' };
@@ -503,6 +517,7 @@ describe('Flights alerts in the service worker', () => {
     });
 
     it('shows Schools pushes at once, never behind a Flights store (TRAV-P2-S3)', async () => {
+      vi.useFakeTimers();
       const { db, log } = store(false, { hung: true });
       const { shown, deliver } = tray(true, db);
       const school = {
@@ -515,17 +530,18 @@ describe('Flights alerts in the service worker', () => {
         percent: 40,
         rise: false,
       };
-      const started = Date.now();
       // A Flights push waits on its hung store; the Schools push right after does not.
       const flights = deliver(risk('chance', T2, 40));
-      await deliver(school);
-      expect(Date.now() - started).toBeLessThan(STORE_WAIT_MS / 2);
+      const schools = deliver(school);
+      await vi.advanceTimersByTimeAsync(0);
       expect(shown).toHaveLength(1);
       expect(shown[0]?.options.tag).toBe('chance-123456789012-2026-01-06');
       expect(shown[0]?.options).not.toHaveProperty('timestamp');
       expect(shown[0]?.options).not.toHaveProperty('silent');
-      await flights;
+      await schools;
+      await vi.advanceTimersByTimeAsync(STORE_WAIT_MS + 1);
       expect(shown).toHaveLength(2);
+      await flights;
       expect(log).toEqual([]);
     });
   });

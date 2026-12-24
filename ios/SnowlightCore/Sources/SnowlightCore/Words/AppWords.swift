@@ -80,8 +80,15 @@ enum AppWords {
     static let callItStop = ShownText(".")
     /// Approved: lead R36, what a pick is settled by: a posting, never what a school did.
     static let callItSettles = ShownText("Settled by what your school posts.")
-    /// Approved: lead R36, where no pick can be made: the site's wait line said of the pick.
-    static let callItWaits = ShownText("Your next pick shows up here the day before.")
+    /// Approved: lead, Dec 24 2026, where no pick can be made: the site's wait line said of the
+    /// pick, its day after it ("on Sunday", "Sunday, Jan 3").
+    static let callItNext = ShownText("Your next pick shows up here")
+    /// Approved: lead, Dec 24 2026, before the weekday it shows on, as the site's wait line has it.
+    static let callItOn = ShownText("on")
+    /// Approved: lead, Dec 24 2026, on that day itself, as the site's wait line has it.
+    static let callItLater = ShownText("later today")
+    /// Approved: lead, Dec 24 2026, where no day can be named, as the site's own fallback ends.
+    static let callItBeforeSchool = ShownText("the day before school")
     /// Approved: lead R36, over the last picks, where the drawing has "Friends".
     static let callItList = ShownText("Your picks")
     /// Approved: lead R36, before the flakes a right pick brought.

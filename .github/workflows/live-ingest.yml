@@ -449,15 +449,16 @@ jobs:
           key: live-overrides-state-${{ github.run_id }}
 
   # Status notifications (docs/notify.md): after the publish job, or when there was nothing to
-  # publish, on every run whose check job finished. Its first step asks the accounts database
-  # (D1, over the Cloudflare API, with the same two secrets) how many browsers get
-  # notifications; with none, no Cloudflare secrets, or the tables not there yet, it says so in
+  # publish, on every run whose check job finished, one that failed because the admin's
+  # statuses could not be read included: the lists' closings go on then. Its first step asks the
+  # accounts database (D1, over the Cloudflare API, with the same two secrets) whether any browser
+  # gets notifications; with none, no Cloudflare secrets, or the tables not there yet, it says so in
   # one line and stops before any setup. Otherwise `snowlight notify status` compares the public
   # closings file (read through GitHub's API) with what each account was sent, and pushes what
   # is new, changed or lifted. A file that is not current sends nothing.
   notify:
     needs: [check, publish]
-    if: always() && needs.check.result == 'success'
+    if: always() && (needs.check.result == 'success' || needs.check.result == 'failure')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     # A notification problem never turns the closings run red (the command itself warns

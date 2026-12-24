@@ -7,7 +7,7 @@
  *   runs only once MapLibre's shared module has run, in a task of its own.
  * - `virtual:snowlight/url-store-url`, the address store
  *   (src/state/late-url-store.ts), asked for again under a new address after
- *   a failed download, as a browser keeps a module that failed for good.
+ *   a failed download, as a browser may keep a module that failed for good.
  * - `virtual:snowlight/copy-format-url`, the formatters (src/copy-format.ts),
  *   which the page fetches, again after a failed download, before it imports
  *   them and the menu, the panel and the update time that run them
@@ -244,7 +244,7 @@ export const LATE_MODULES: Readonly<
 > = {
   // The address store, imported as the page starts, and the map's code, imported as it first
   // paints (src/map/basemap/load.ts), ask for the chunks they share with the app's code before
-  // it is asked for: a chunk one of them failed is lost to the page however it is fetched after
+  // it is asked for: a chunk one of them failed may be lost to the page however it is fetched after
   // (index.html snowlightLost loads the page again for it).
   // Its import adds no module preloads: the page's first script imports it, and their list would
   // cost that script bytes its budget does not have (e2e/shell.spec.ts).

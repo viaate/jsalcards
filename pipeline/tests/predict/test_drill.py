@@ -401,11 +401,19 @@ if sys.argv[1] == "base":
     stub = types.ModuleType("snowlight.predict.drill")
     stub.register = lambda actions: None
     sys.modules["snowlight.predict.drill"] = stub
-started = time.perf_counter()
+opened = []
+if sys.argv[2] == "opened":
+    sys.addaudithook(lambda e, a: opened.append(str(a[0])) if e == "open" else None)
+started = time.process_time()
 import snowlight.predict.cli
-took = time.perf_counter() - started
-print(json.dumps({"took": took, "modules": sorted(sys.modules)}))
+took = time.process_time() - started
+print(json.dumps({"took": took, "modules": sorted(sys.modules), "opened": opened}))
 """
+
+
+def _data_files(opened: list[str]) -> set[str]:
+    """The files opened that are not code (a module's source, bytecode or library)."""
+    return {p for p in opened if not re.search(r"\.(py|so)$|\.pyc(\.\d+)?$", p)}
 
 
 def _python(code: str, *args: str, env: dict[str, str] | None = None) -> str:
@@ -687,16 +695,27 @@ def test_the_live_command_does_not_run_the_drill(capsys: pytest.CaptureFixture[s
     assert found["cli_unloaded"]
     stem = "drill"
     assert all(Path(p).name.split(".")[0] == stem for p in found["opened"]), found["opened"]
-    # Importing cli costs what it cost before the drill: the drill and the store's pure
-    # functions are the only modules it adds, and the time stays within a generous bound.
-    base = json.loads(_python(_IMPORT_COST, "base"))
-    now = json.loads(_python(_IMPORT_COST, "now"))
+    # Importing cli loads and reads what it did before the drill: the drill and the store's
+    # pure functions are the only modules it adds, and none of them reads a data file.
+    base = json.loads(_python(_IMPORT_COST, "base", "opened"))
+    now = json.loads(_python(_IMPORT_COST, "now", "opened"))
     added = set(now["modules"]) - set(base["modules"])
     assert added <= {"snowlight.predict.drill", "snowlight.live.evidence", "resource"}, added
-    assert now["took"] < 1.5 * base["took"] + 1.0
+    assert _data_files(now["opened"]) == _data_files(base["opened"])
     with pytest.raises(SystemExit):
         main(["predict", "--help"])
     assert " drill " in capsys.readouterr().out
+
+
+def test_the_drill_adds_little_to_the_live_command_s_start_speed() -> None:
+    # Named _speed so CI times it alone. Each import's own CPU time, in turns, the best of
+    # three: a busy moment does not count against one side.
+    base: list[float] = []
+    now: list[float] = []
+    for _ in range(3):
+        base.append(json.loads(_python(_IMPORT_COST, "base", "timed"))["took"])
+        now.append(json.loads(_python(_IMPORT_COST, "now", "timed"))["took"])
+    assert min(now) < 1.5 * min(base) + 1.0, (base, now)
 
 
 def test_the_default_run_reads_only_committed_files(tmp_path: Path) -> None:

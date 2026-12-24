@@ -173,6 +173,18 @@ def test_never_posts_to_an_unknown_host_or_with_broken_keys() -> None:
     )
 
 
+def test_an_address_no_request_can_be_made_for_is_gone() -> None:
+    """The API's list lets the label through; the name does not decode."""
+    _private, _public, vapid = vapid_rows()
+    browser = Browser.make("https://xn--ls8h.notify.windows.com/w/?token=a")
+    assert push_host_ok(browser.endpoint)
+    seen: list[httpx.Request] = []
+    got = send(
+        _client(201, seen), vapid, browser.endpoint, browser.p256dh, browser.auth_b64, MESSAGE, 1
+    )
+    assert (got, seen) == (Delivery.GONE, [])
+
+
 def test_refuses_a_payload_over_one_record() -> None:
     _private, _public, vapid = vapid_rows()
     browser = Browser.make("https://fcm.googleapis.com/fcm/send/x")

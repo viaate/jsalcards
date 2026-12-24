@@ -21,6 +21,9 @@ A browser whose push service answers 404 or 410 has dropped the subscription: it
 deleted. One that keeps refusing (another 4xx) is deleted after
 :data:`~snowlight.notify.store.STRIKES` refusals in a row over more than a day. A pass
 stops sending at its deadline; what it did not send is due again next time.
+
+One account's data never stops the others' pushes: whatever a push breaks on, it counts as
+failed (due again next time), the report names the error's type, and the pass goes on.
 """
 
 import hashlib
@@ -71,12 +74,18 @@ class Report:
     """The schools with a push to try again at the next pass: the deadline came, or no browser
     took it and one failed (one that only refused waits for the next full read)."""
     logged: list[Record] = field(default_factory=list)
+    errors: Counter[str] = field(default_factory=Counter)
+    """The failed ones a fault of ours or an account's odd data broke, by the error's type."""
 
     def line(self) -> str:
+        ours = ""
+        if self.errors:
+            named = ", ".join(sorted(self.errors))
+            ours = f"; errors of ours: {self.errors.total()} ({named})"
         return (
             f"{self.due} due, {self.sent} sent to {self.browsers} browsers, "
             f"{self.failed} failed, {self.gone} subscriptions gone, {self.held} left for "
-            f"the next pass, {self.records} log rows"
+            f"the next pass, {self.records} log rows{ours}"
         )
 
 
@@ -117,7 +126,8 @@ class Clock:
 
 
 def message_of(push: Push) -> Message:
-    payload = json.dumps(push.payload, separators=(",", ":"), ensure_ascii=False).encode()
+    # ASCII, so a name that is no valid text (half of a surrogate pair) still goes out.
+    payload = json.dumps(push.payload, separators=(",", ":")).encode("ascii")
     return Message(payload=payload, ttl=push.ttl, urgency=push.urgency, topic=push.topic)
 
 
@@ -151,7 +161,10 @@ def _rows(push: Push) -> int:
 
 
 def _host(subscription: Subscription) -> str:
-    return urlsplit(subscription.endpoint).netloc
+    try:
+        return urlsplit(subscription.endpoint).netloc
+    except ValueError:  # no address at all: a push service of its own
+        return subscription.endpoint
 
 
 @dataclass(slots=True)
@@ -213,6 +226,9 @@ class _Pass:
     pending: list[Record] = field(default_factory=list)
     told: set[SentKey] = field(default_factory=set)
     """The pushes a browser took."""
+    broken: dict[tuple[SentKey, str], str] = field(default_factory=dict)
+    """The tries (a push, a browser's address) that broke on a fault of ours or an account's
+    odd data, with the error's type. The browser itself did not fail: its other pushes go."""
     asked_at: float | None = None
     """When a closed service was first seen or last asked again."""
 
@@ -220,6 +236,10 @@ class _Pass:
         self.report.records += store.write_sent(self.db, self.pending, self.unix * 1000)
         self.report.logged.extend(self.pending)
         self.pending.clear()
+
+    def one(self, push: Push, browser: Subscription) -> Delivery:
+        """One push to one browser, on a thread of the pool."""
+        return self.sender(browser, message_of(push), self.unix)
 
     def round(self, tries: Sequence[Try], *, probe: bool = False) -> None:
         """Sends side by side, waits for the answers and logs the pushes taken for the first
@@ -235,10 +255,15 @@ class _Pass:
             if self.browsers.out(browser) and not probe:
                 self.later.append((push, browser))
                 continue
-            answer = self.pool.submit(self.sender, browser, message_of(push), self.unix)
-            going.append((push, browser, answer))
+            going.append((push, browser, self.pool.submit(self.one, push, browser)))
         for push, browser, answer in going:
-            result = answer.result()
+            try:
+                result = answer.result()
+            except Exception as error:
+                self.broken[_key(push), browser.endpoint] = type(error).__name__
+                self.later.append((push, browser))
+                continue
+            self.broken.pop((_key(push), browser.endpoint), None)
             self.browsers.note(browser, result)
             if result is Delivery.SENT:
                 self.report.browsers += 1
@@ -297,6 +322,7 @@ class _Pass:
                 clock.sleep(PROBE_PAUSE)
             self.again()
         self.report.failed += len(self.later)
+        self.report.errors.update(self.broken.values())
         self.report.left.update(
             push.school.id for push, _browser in self.later if _key(push) not in self.told
         )

@@ -6,7 +6,7 @@
 //
 // The question is for the day a pick can be made for (`callItOffer`); else for the school's
 // waiting pick until its day is over, its tiles closed; else there is none, and one line says
-// when the next shows.
+// when the next shows, by its day (`callItNext`).
 // The chance and its bar are the site's own for that day, left out where the site gives none
 // (the day posted, the file too old); a tile then keeps what it paid when picked. A tile
 // picked keeps the payout it was picked at; the other shows the chance's now.
@@ -38,7 +38,8 @@ public struct CallItModel: Equatable, Sendable {
     public let listTitle: ShownText?
     public let rows: [Row]
     /// How long from the moment told until the screen may change by the clock alone (picks
-    /// close, or the site's own turns), in milliseconds; nil for never.
+    /// close, the line in the question's place names another day, or the site's own turns), in
+    /// milliseconds; nil for never.
     public let nextLook: Int64?
 
     /// A number in a chip, and what VoiceOver reads for it.
@@ -225,8 +226,10 @@ public func callItModel(_ book: CallItBook, _ input: MySchoolInput) -> CallItMod
     }
 
     var line: ShownText?
+    var next: CallItNext?
     if question == nil, input.reads?.settled ?? true {
-        line = input.closings == nil ? AppWords.cantReach : AppWords.callItWaits
+        next = callItNext(input)
+        line = input.closings == nil ? AppWords.cantReach : CallItLines.waits(next)
     }
 
     // The picks still waiting for another day first, then the settled ones, latest first.
@@ -245,6 +248,6 @@ public func callItModel(_ book: CallItBook, _ input: MySchoolInput) -> CallItMod
         line: line,
         listTitle: rows.isEmpty ? nil : AppWords.callItList,
         rows: rows,
-        nextLook: turnWait(earlier(offer?.closesAt, mySchool.nextChange), now: input.now)
+        nextLook: turnWait(earlier(earlier(offer?.closesAt, next?.turnsAt), mySchool.nextChange), now: input.now)
     )
 }
