@@ -46,11 +46,11 @@ Two workflows start on a push to the default branch, side by side:
 | Job | Time |
 | --- | --- |
 | Preview: a push is live | 6 to 7 min, up to 12 when a deploy is under way |
-| CI: all of it | about 14 min (25 before December 24, 2026, when one browser job took 18) |
+| CI: all of it | 11 to 14 min (25 before December 24, 2026, when one browser job took 18) |
 | `e2e`, each of the five jobs | 6 to 14 min |
 | `pipeline tests`, each of the three | 8 to 12 min |
-| `web`, `perf` | 7 to 9 min |
-| `storm-drill`, `pipeline timing` | 4 to 6 min |
+| `web`, `perf` | 8 to 9 min |
+| `storm-drill`, `pipeline timing` | 4 to 10 min |
 | `pipeline checks`, `api`, `pipeline` | about 1 min each |
 
 GitHub's machines differ: the same job can take half as long again on a slow one. A red CI run does
