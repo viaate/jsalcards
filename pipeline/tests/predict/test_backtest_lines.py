@@ -202,10 +202,10 @@ def test_a_held_out_winter_s_rows_change_no_fitted_value_of_its_fold() -> None:
     changes no fitted value of its fold; the one exemption is the level-free shift."""
     rows, _ = synthetic(0.8, mornings=60)
     rows = [replace(r, day=r.day - timedelta(days=365 if k % 2 else 0)) for k, r in enumerate(rows)]
-    # Every row the fit reads and 100 of the held-out winter's: scoring those costs the most, and
-    # one that reached the fit would change it.
+    # Every row the fit reads and every ninth of the held-out winter's, spread over all of it:
+    # scoring those costs the most, and one that reached the fit would change it.
     train = [r for r in rows if bl.season_of(r.day) == 2022]
-    held = [r for r in rows if bl.season_of(r.day) == 2023][:100]
+    held = [r for r in rows if bl.season_of(r.day) == 2023][::9]
     rows = [*train, *held]
     assert len(held) == 100
     assert sorted({bl.season_of(r.day) for r in rows}) == [2022, 2023]

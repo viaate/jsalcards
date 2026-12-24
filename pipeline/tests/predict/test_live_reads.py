@@ -917,10 +917,24 @@ def test_history_changed_is_counted_only_when_a_shipped_slot_changes(tmp_path: P
 # --- the context's bound, its lazy setup and the run's end ---------------------------------------
 
 
-def test_a_context_past_its_bound_is_none_and_the_pass_goes_on() -> None:
+def test_a_context_past_its_bound_is_none_and_the_pass_goes_on(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     import threading  # noqa: PLC0415
 
     release = threading.Event()
+    now = [0.0]
+    joined: list[float | None] = []
+    join = threading.Thread.join
+
+    def recorded(thread: threading.Thread, timeout: float | None = None) -> None:
+        # The pass's clock moves by the wait the pass asked for, however busy the machine is.
+        if thread.name == "live-reads-context":
+            joined.append(timeout)
+            now[0] += timeout or 0.0
+        join(thread, timeout)
+
+    monkeypatch.setattr(threading.Thread, "join", recorded)
 
     def slow(_day: date) -> Context:
         release.wait(30)
@@ -928,17 +942,18 @@ def test_a_context_past_its_bound_is_none_and_the_pass_goes_on() -> None:
 
     lines: list[str] = []
     view = LiveReads(
-        StubChannel(dict), slow, lines.append, monotonic=lambda: 0.0, context_seconds=0.05
+        StubChannel(dict), slow, lines.append, monotonic=lambda: now[0], context_seconds=0.05
     )
     assert view.step(NOW, "synthetic") is None
-    # The build still waits, so the pass did not: one that waited would have its context.
     assert lines == ["live reads (off) 2026-01-14 13:00Z: no proof: none (TimeoutError)"]
     # not tried again that run
     assert view.step(NOW + timedelta(minutes=30), "synthetic") is None
     assert dict(view.codes) == {"none": 2}
     assert len(view.context_times) == 1
     release.set()
-    assert "context 0.00 s" in view.summary()
+    # The pass waited for the build once, for the bound and no longer.
+    assert joined == [0.05]
+    assert "context 0.05 s" in view.summary()
 
 
 def _setup(
