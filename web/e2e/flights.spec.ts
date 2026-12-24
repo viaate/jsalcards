@@ -1866,6 +1866,34 @@ test('says a failed live read inside the open panel, never that it is still read
   }
 });
 
+test('reads the flight chances again within seconds of a first read that failed', async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(NOW);
+  await serveFlights(page, { generatedAt: new Date(NOW.getTime() - 5 * 60_000) });
+  let asked = 0;
+  await page.route('**/data/flights/latest.json', async (route) => {
+    asked += 1;
+    if (asked <= 2) await route.abort();
+    else await route.fallback();
+  });
+  await page.goto('/?mode=flights&airport=MCI');
+  const line = page.locator('.fl-updated');
+  await expect(line).toHaveText('We could not read the flight chances just now.', {
+    timeout: 60_000,
+  });
+  // Asked again 1 s later, and 2 s after that: the third read brings it.
+  await expect(line).toHaveText('Updated 5 min ago', { timeout: 10_000 });
+  await expect(page.getByTestId('flights-answer').locator('.fl-hero-number')).toHaveText('20%');
+  // The airports on the map take their colors from it too.
+  await expect
+    .poll(async () => (await shownTags(page)).some(([, look]) => look !== 'none'))
+    .toBe(true);
+  // Once it is in, the page is back to its own pace: no more asked soon after.
+  await page.waitForTimeout(5_000);
+  expect(asked).toBe(3);
+});
+
 test('draws the airports soon after one failed read of their list, with no reload', async ({
   page,
 }) => {

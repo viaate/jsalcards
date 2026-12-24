@@ -80,7 +80,6 @@ import {
   missingLive,
   namesOf,
   ownDistrict,
-  readAgain,
   readLiveFiles,
   schoolLines,
   shownName,
@@ -88,7 +87,7 @@ import {
 } from './school';
 import type { LiveFiles, LiveRead, StatusLineView } from './school';
 import type { StepsSource } from './steps';
-import { tries } from './tries';
+import { readAgain, tries } from './tries';
 import type { Tries } from './tries';
 
 const DOT = ' · ';

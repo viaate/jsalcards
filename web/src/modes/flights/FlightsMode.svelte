@@ -3,7 +3,7 @@
   import type { Attachment } from 'svelte/attachments';
 
   import { flightsCopy, flightName, routeName, sectionName, updated } from '../../copy-flights';
-  import { tries } from '../../app/tries';
+  import { readAgain, tries } from '../../app/tries';
   import { pollWhileVisible } from '../../data/live';
   import type { Basemap, MapView } from '../../map/basemap';
   import { followKeyboard } from '../../ui/account/keyboard';
@@ -743,6 +743,15 @@
       waivers = read;
     };
     const firstRead = poll();
+    // A first read that brought nothing is made again a few times soon after, not a whole poll on.
+    let stopReadingAgain = (): void => undefined;
+    void firstRead.then(() => {
+      if (stopped() || live !== null) return;
+      stopReadingAgain = readAgain(async () => {
+        if (live === null) await poll();
+        return live !== null;
+      });
+    });
     // The airports' list, asked for again until it is in: without it there is no airport on the
     // map and no panel, however well the live file is read.
     const listTries = tries(async () => {
@@ -836,6 +845,7 @@
     return () => {
       alive.abort();
       listTries.stop();
+      stopReadingAgain();
       stopPolling();
       window.clearInterval(clock);
       window.removeEventListener('popstate', onPop);

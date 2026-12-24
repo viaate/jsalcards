@@ -101,8 +101,8 @@ import {
 } from './chance';
 import type { ChanceView, DistrictNaming, Names } from './chance';
 import type { StepsSource } from './steps';
-import { TRY_TIMES, tries } from './tries';
-import type { Tries, TryTimes } from './tries';
+import { readAgain, tries } from './tries';
+import type { Tries } from './tries';
 
 /** What a search pick already knows about a school: its shown name and its town. */
 export interface SchoolHint {
@@ -1006,33 +1006,6 @@ export function missingLive(live: LiveFiles, read: LiveRead): LiveSides | null {
   const predictions = live.predictions === null && read.unanswered.predictions;
   if (!closings && !covered && !predictions) return null;
   return { closings: closings && 'fresh', covered, predictions: predictions && 'fresh' };
-}
-
-/**
- * A panel's reads of the live files its first read could not bring (missingLive): `read` runs
- * TRY_TIMES.wait later, and again each time the wait has doubled, while it resolves false and the
- * next wait is no longer than TRY_TIMES.longest: 1, 2, 4, 8 and 16 s, five reads in all, once a
- * panel opens. The panel's own reads every poll go on beside them as before, so a file that keeps
- * failing is read no more often than that once these are done. Returns the function that stops it.
- */
-export function readAgain(read: () => Promise<boolean>, times: TryTimes = TRY_TIMES): () => void {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  let stopped = false;
-  const wait = (ms: number): void => {
-    timer = setTimeout(() => {
-      void read().then(
-        (done) => {
-          if (!done && !stopped && ms * 2 <= times.longest) wait(ms * 2);
-        },
-        () => undefined,
-      );
-    }, ms);
-  };
-  wait(times.wait);
-  return () => {
-    stopped = true;
-    clearTimeout(timer);
-  };
 }
 
 export interface WatchOptions {

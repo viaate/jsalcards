@@ -91,3 +91,31 @@ export function tries<T>(attempt: (count: number) => Promise<T>, times = TRY_TIM
   run(times.wait);
   return { won, first, stop };
 }
+
+/**
+ * The reads of live files soon after a first read that could not bring them (a panel's, school.ts
+ * missingLive; Flights' own): `read` runs TRY_TIMES.wait later, and again each time the wait has
+ * doubled, while it resolves false and the next wait is no longer than TRY_TIMES.longest: 1, 2, 4,
+ * 8 and 16 s, five reads in all, once a panel or Flights opens. The reads every poll go on beside
+ * them as before, so a file that keeps failing is read no more often than that once these are
+ * done. Returns the function that stops it.
+ */
+export function readAgain(read: () => Promise<boolean>, times: TryTimes = TRY_TIMES): () => void {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let stopped = false;
+  const wait = (ms: number): void => {
+    timer = setTimeout(() => {
+      void read().then(
+        (done) => {
+          if (!done && !stopped && ms * 2 <= times.longest) wait(ms * 2);
+        },
+        () => undefined,
+      );
+    }, ms);
+  };
+  wait(times.wait);
+  return () => {
+    stopped = true;
+    clearTimeout(timer);
+  };
+}

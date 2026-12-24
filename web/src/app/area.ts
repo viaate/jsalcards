@@ -80,14 +80,13 @@ import {
   districtShown,
   kindOf,
   missingLive,
-  readAgain,
   readLiveFiles,
   shownName,
   townOf,
   viewerTimeZone,
 } from './school';
 import type { LiveFiles, LiveRead } from './school';
-import { tries } from './tries';
+import { readAgain, tries } from './tries';
 
 /** What a pick of a ZIP code already knows: the states search names it by. */
 export interface AreaHint {
