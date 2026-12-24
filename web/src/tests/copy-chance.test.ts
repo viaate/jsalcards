@@ -35,6 +35,25 @@ const ALERTS = [
   'tropical',
 ] as const;
 const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'] as const;
+/** The alerts a day can name as starting too late for it, in Kansas City on Tue, Jan 12, 2027. */
+const LATE_ALERTS = [
+  'winter_storm_warning',
+  'ice_storm_warning',
+  'blizzard_warning',
+  'advisory',
+  'cold',
+  'lake_snow',
+] as const;
+const LATE_ZONE = 'America/Chicago';
+/** Each start (9 AM, 10:30 AM, noon, 11:45 PM), with a clock the evening before, that morning, the
+ * day after and at the start itself. */
+const LATE_TIMES: readonly (readonly [Date, readonly Date[]])[] = [15, 16.5, 18, 29.75].map(
+  (hour) => {
+    const at = new Date(Date.UTC(2027, 0, 12, 0, hour * 60));
+    const nows = ['2027-01-12T01:00:00Z', '2027-01-12T12:00:00Z', '2027-01-13T12:00:00Z'];
+    return [at, [...nows.map((now) => new Date(now)), at]] as const;
+  },
+);
 const END = '10 AM';
 const NBSP = '\u00a0';
 
@@ -71,6 +90,17 @@ function forms(): string[] {
     out.push(headline.calm(p), headline.calm(p, true), headline.after(p));
   }
   out.push(headline.calmOut(true) ?? '', headline.afterOut(), headline.afterOut(true));
+  // An alert that starts too late to count: every one, before its day, on it and once it is on.
+  for (const a of LATE_ALERTS) {
+    for (const [at, nows] of LATE_TIMES) {
+      for (const now of [null, ...nows]) {
+        for (const viewer of [LATE_ZONE, 'America/New_York']) {
+          const zones = { school: LATE_ZONE, viewer };
+          out.push(headline.late(a, at, now, zones), headline.late(a, at, now, zones, true));
+        }
+      }
+    }
+  }
   for (const p of [12, 32, 33, 50, 75]) {
     out.push(headline.afterRecord('MO', p), `${row.ordRecord('MO')} ${row.ordShare(p, false)}`);
     // Lent to a district of another state.
@@ -589,6 +619,8 @@ function buildLabels(): string[] {
     build.total,
     ...build.scale(),
     build.startCalm,
+    build.startCalmOut,
+    build.startLate,
     build.startAfter,
     build.regionTitle,
     build.heldTitle,
@@ -903,6 +935,81 @@ describe('a time of tomorrow’s forecast', () => {
     expect(said('2026-11-23T13:00:00Z')).toContain('falls from 7 AM to 1 PM Tuesday.');
     expect(said('2026-11-23T18:01:00Z')).toContain('falls from 7 AM to 1 PM.');
     expect(said('2026-11-24T11:00:00Z')).toContain('falls from 7 AM to 1 PM.');
+  });
+});
+
+describe('a winter alert that starts too late to count for the day', () => {
+  const here = { school: LATE_ZONE, viewer: LATE_ZONE };
+  const WHY = 'Most schools decide before then, so it does not raise this chance.';
+  /** Tuesday at 10 AM in Kansas City. */
+  const TEN = new Date('2027-01-12T16:00:00Z');
+  const said = (now: string | null, at = TEN, zones = here): string =>
+    headline.late('advisory', at, now === null ? null : new Date(now), zones);
+
+  it('names each alert as the rest of the panel does', () => {
+    expect(
+      LATE_ALERTS.map((alert) => headline.late(alert, TEN, null, here).split(' starts')[0]),
+    ).toEqual([
+      'A winter storm warning',
+      'An ice storm warning',
+      'A blizzard warning',
+      'A winter advisory',
+      'A cold warning',
+      'A lake effect snow warning',
+    ]);
+  });
+
+  it('turns at the school’s own midnights and at the alert’s hour, never a second off', () => {
+    const turns = [
+      // Monday evening, to the last second of Monday.
+      ['2027-01-12T01:00:00Z', `A winter advisory starts at 10${NBSP}AM on Tuesday. ${WHY}`],
+      ['2027-01-12T05:59:59Z', `A winter advisory starts at 10${NBSP}AM on Tuesday. ${WHY}`],
+      // Tuesday, from its midnight to the last second before the hour.
+      ['2027-01-12T06:00:00Z', `A winter advisory starts at 10${NBSP}AM. ${WHY}`],
+      ['2027-01-12T15:59:59Z', `A winter advisory starts at 10${NBSP}AM. ${WHY}`],
+      // From the hour on, to the end of the day.
+      ['2027-01-12T16:00:00Z', `A winter advisory started at 10${NBSP}AM. ${WHY}`],
+      ['2027-01-13T05:59:59Z', `A winter advisory started at 10${NBSP}AM. ${WHY}`],
+      // The day after.
+      ['2027-01-13T06:00:00Z', `A winter advisory started at 10${NBSP}AM on Tuesday. ${WHY}`],
+    ] as const;
+    for (const [now, words] of turns) expect([now, said(now)]).toEqual([now, words]);
+    // No clock to read it by: the time alone.
+    expect(said(null)).toBe(`A winter advisory starts at 10${NBSP}AM. ${WHY}`);
+    // Never a word a page read later would have wrong.
+    for (const [now] of turns) expect(said(now)).not.toMatch(/\b(?:today|tomorrow|yesterday)\b/iu);
+  });
+
+  it('says noon and half hours, and the school’s zone where the reader’s clock differs', () => {
+    const monday = '2027-01-12T01:00:00Z';
+    const at = (instant: string): string => said(monday, new Date(instant)).split('.')[0] ?? '';
+    expect(at('2027-01-12T15:00:00Z')).toBe(`A winter advisory starts at 9${NBSP}AM on Tuesday`);
+    expect(at('2027-01-12T16:30:00Z')).toBe(
+      `A winter advisory starts at 10:30${NBSP}AM on Tuesday`,
+    );
+    expect(at('2027-01-12T18:00:00Z')).toBe('A winter advisory starts at noon on Tuesday');
+    // 11 PM is Wednesday already for a reader in New York: the school's day and clock are named.
+    const away = { school: LATE_ZONE, viewer: 'America/New_York' };
+    expect(said(monday, new Date('2027-01-13T05:00:00Z'), away).split('.')[0]).toBe(
+      `A winter advisory starts at 11${NBSP}PM${NBSP}CT on Tuesday`,
+    );
+    // Past midnight in New York, still Monday at the school.
+    expect(said('2027-01-12T05:30:00Z', TEN, away).split('.')[0]).toBe(
+      `A winter advisory starts at 10${NBSP}AM${NBSP}CT on Tuesday`,
+    );
+    // The Monday after the clocks go back, and after they go forward, told the Saturday before.
+    for (const instant of ['2026-11-02T16:00:00Z', '2027-03-15T15:00:00Z']) {
+      const before = new Date(Date.parse(instant) - 40 * 3_600_000).toISOString();
+      expect(said(before, new Date(instant)).split('.')[0]).toBe(
+        `A winter advisory starts at 10${NBSP}AM on Monday`,
+      );
+    }
+  });
+
+  it('gives a raise to the forecast, not to the alert', () => {
+    expect(headline.late('blizzard_warning', TEN, null, here, true)).toBe(
+      `A blizzard warning starts at 10${NBSP}AM. ${WHY} The snow or ice in the forecast does.`,
+    );
   });
 });
 

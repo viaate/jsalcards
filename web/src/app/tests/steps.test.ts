@@ -558,6 +558,156 @@ describe('the why in plain words', () => {
     }
   });
 
+  describe('a winter alert that starts on the day, too late to count for it', () => {
+    /** Thursday Nov 19 at 10 AM on the school's clock (Pacific). */
+    const TEN = new Date('2026-11-19T18:00:00Z');
+    const EVE = new Date('2026-11-19T01:00:00Z');
+    const LATE = `A winter storm warning starts at 10${NBSP}AM on Thursday. Most schools decide before then, so it does not raise this chance.`;
+    const from = { alertOut: true, alertFrom: { alert: 'winter_storm_warning', at: TEN } } as const;
+    const base = (fields: object): object => ({ borrowed: false, live: false, ...fields });
+    const day = (of: object, reasons: readonly object[] = [], late: object = from): WhyDetail =>
+      ({ base: of, reasons, ...late }) as unknown as WhyDetail;
+    const similar = base({ kind: 'similar_days', points: 1 });
+    const pool = base({ kind: 'pooled', points: 1, scope: 'region', alert: null, of: 'districts' });
+    const record = base({ kind: 'state_record', points: 32, state: 'MO' });
+    const raise = {
+      kind: 'snow_total',
+      points: 6,
+      low: 2,
+      high: 3,
+      overnight: false,
+      against: 'none',
+      at: null,
+    };
+    const see = (why: WhyDetail, extra: Partial<StepsInput> = {}): PlainWhyView => {
+      const points = why.base.points + why.reasons.reduce((sum, one) => sum + one.points, 0);
+      const view = stepsView({
+        ...input(why, points / 100),
+        lines: why.reasons.map(() => 'The forecast has 2 to 3 inches of snow.'),
+        now: EVE,
+        ...extra,
+      });
+      if (view === null) throw new Error('no why');
+      readsPlain(view);
+      return view;
+    };
+
+    it('says which alert, when it starts and why the chance leaves it out, on every kind of day', () => {
+      const cases: readonly (readonly [string, WhyDetail, string, string])[] = [
+        ['its own days', day(similar), LATE, 'No winter alert before school'],
+        ['a pool', day(pool), LATE, 'No winter alert before school'],
+        [
+          'other days than its own',
+          day({ ...similar, borrowed: true }),
+          LATE,
+          'No winter alert before school',
+        ],
+        [
+          'a pool of other days',
+          day({ ...pool, borrowed: true }),
+          LATE,
+          'No winter alert before school',
+        ],
+        [
+          'a day the forecast raised',
+          day(similar, [raise]),
+          `${LATE} The snow or ice in the forecast does.`,
+          'No winter alert before school',
+        ],
+        [
+          'the day after a day off',
+          day(base({ kind: 'day_after', points: 1 })),
+          `School was off the day before. ${LATE}`,
+          'Right after a day with no school',
+        ],
+        [
+          'the day after a day off, raised',
+          day(base({ kind: 'day_after', points: 1 }), [raise]),
+          `School was off the day before. ${LATE} The snow or ice in the forecast does.`,
+          'Right after a day with no school',
+        ],
+        [
+          'Missouri’s day after a winter closing',
+          day(record),
+          `School was closed or remote for winter weather the day before. In Missouri, more than 3 in 10 districts have no school the next day too. ${LATE}`,
+          'Right after a day with no school',
+        ],
+        [
+          'the same number, lent to another state',
+          day({ ...record, borrowed: true }),
+          `School was closed or remote for winter weather the day before. In Missouri, more than 3 in 10 districts have no school the next day too. We use Missouri’s number here. ${LATE}`,
+          'Right after a day with no school',
+        ],
+      ];
+      for (const [name, why, said, title] of cases) {
+        const view = see(why);
+        expect([name, view.headline]).toEqual([name, said]);
+        expect([name, view.rows[0]?.title]).toEqual([name, title]);
+        // Nothing beside it says that no alert is out, or that this day has none.
+        expect(JSON.stringify(view), name).not.toMatch(
+          /No winter warning or advisory|No winter alert for this day/u,
+        );
+        // The words alone differ from the same day with no late alert named.
+        const bare = day(why.base, why.reasons, { alertOut: true });
+        const before = stepsView({
+          ...input(bare, view.rows.reduce((sum, one) => sum + one.points, 0) / 100),
+          lines: why.reasons.map(() => 'The forecast has 2 to 3 inches of snow.'),
+          now: EVE,
+        });
+        const same = (one: PlainWhyView | null) => ({
+          ...one,
+          headline: null,
+          rows: one?.rows.map((row, i) => (i === 0 ? { ...row, title: '' } : row)),
+        });
+        expect([name, same(view)]).toEqual([name, same(before)]);
+        expect([name, before?.headline]).not.toEqual([name, view.headline]);
+      }
+    });
+
+    it('says it of a private school', () => {
+      const school = base({
+        kind: 'pooled',
+        points: 1,
+        scope: 'state',
+        alert: null,
+        of: 'private_schools',
+      });
+      const view = see(day(school), {
+        ...input(day(school), 0.01, { unit: { kind: 'school', index: 0 } }),
+        district: 'Lake Tahoe School',
+        lines: [],
+        now: EVE,
+      });
+      expect(view.headline).toBe(LATE);
+      expect(view.rows[0]?.title).toBe('No winter alert before school');
+      expect(view.rows[0]?.text).toContain('We look at private schools in its state.');
+    });
+
+    it('drops the weekday on the day itself, and says "started" from its hour on', () => {
+      const at = (now: string): string | null =>
+        see(day(similar), { now: new Date(now) }).headline?.split('.')[0] ?? null;
+      expect(at('2026-11-19T07:59:59Z')).toBe(
+        `A winter storm warning starts at 10${NBSP}AM on Thursday`,
+      );
+      expect(at('2026-11-19T08:00:00Z')).toBe(`A winter storm warning starts at 10${NBSP}AM`);
+      expect(at('2026-11-19T17:59:59Z')).toBe(`A winter storm warning starts at 10${NBSP}AM`);
+      expect(at('2026-11-19T18:00:00Z')).toBe(`A winter storm warning started at 10${NBSP}AM`);
+      expect(at('2026-11-20T08:00:00Z')).toBe(
+        `A winter storm warning started at 10${NBSP}AM on Thursday`,
+      );
+    });
+
+    it('says what it said before where the file names no late alert, or an outlook says what is out', () => {
+      const plainOut = see(day(similar, [], { alertOut: true }));
+      expect(plainOut.headline).toBeNull();
+      expect(plainOut.rows[0]?.title).toBe('No winter alert for this day');
+      const outlook = { ...raise, kind: 'outlook' };
+      const beside = see(day(similar, [outlook]));
+      expect(beside.headline).toBeNull();
+      expect(beside.rows[0]?.title).toBe('No winter alert for this day');
+    });
+  });
+
   it('says the alert was out and is over, never that it is out, where the file says so', () => {
     const base = (fields: object): object => ({ borrowed: false, live: false, ...fields });
     const record = (fields: object): object =>

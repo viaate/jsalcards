@@ -8,6 +8,10 @@
  * district, a private school's by its own entry and the file's shared outlooks.
  * The file leaves every default out (a compact file): a missing part reads as
  * its default.
+ *
+ * A second one (golden/late_alert_predictions.json, the same test) is a SYNTHETIC
+ * morning with two winter alerts that start too late to count for their day, each
+ * read through to the words the panel shows.
  */
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -15,17 +19,21 @@ import { fileURLToPath } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
 
+import { chanceView } from '../../app/chance';
+import type { WhyView } from '../../app/chance';
 import type { PredictionsFile } from '../../types/generated';
 import { forecastDetail } from '../forecast-detail';
 import { parsePredictions, schoolEntry, schoolOutlook } from '../school-day';
 
-const GOLDEN = path.resolve(
+const GOLDENS = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
-  '../../../../pipeline/tests/predict/golden/synthetic_predictions.json',
+  '../../../../pipeline/tests/predict/golden',
 );
 
-function golden(): PredictionsFile {
-  const parsed = parsePredictions(JSON.parse(readFileSync(GOLDEN, 'utf8')) as unknown);
+function golden(name = 'synthetic_predictions.json'): PredictionsFile {
+  const parsed = parsePredictions(
+    JSON.parse(readFileSync(path.join(GOLDENS, name), 'utf8')) as unknown,
+  );
   if (parsed === null) throw new Error('the golden predictions file does not parse');
   return parsed;
 }
@@ -165,5 +173,96 @@ describe('the golden predictions file', () => {
         now,
       }),
     ).toBeNull();
+  });
+});
+
+describe('the golden file of a morning with alerts that start too late', () => {
+  const file = golden('late_alert_predictions.json');
+  const WHY = 'Most schools decide before then, so it does not raise this chance.';
+
+  /** The why a unit's panel shows at `now`, on the school's own clock. */
+  function whyAt(
+    unit: { readonly district: number } | { readonly school: number },
+    now: string,
+    posted = false,
+  ): WhyView | null {
+    const outlook = schoolOutlook({
+      district: 'district' in unit ? unit.district : null,
+      ...('school' in unit ? { school: unit.school } : {}),
+      directory: file.directory,
+      shipped: true,
+      predictions: file,
+      now: new Date(now),
+    });
+    if (outlook === null) throw new Error('no outlook');
+    const view = chanceView({
+      outlook,
+      decided: { today: posted, tomorrow: false },
+      status: [],
+      district: 'Riverside',
+      state: null,
+      closings: null,
+      names: null,
+      now: new Date(now),
+      timeZone: outlook.timeZone,
+    });
+    return view?.why ?? null;
+  }
+
+  it('reads each day that names one, and only those, and every why still adds up', () => {
+    const named: string[] = [];
+    for (const entry of file.districts) {
+      entry.days.forEach((value, at) => {
+        if (value.state !== 'forecast') throw new Error('every day here is a school day');
+        const day = file.days[at] ?? '';
+        const { why } = forecastDetail(value, {
+          day,
+          districts: file.directory.districts,
+          generatedAt: new Date(file.generated_at),
+          neighbors: entry.neighbors ?? [],
+          timeZone: entry.time_zone,
+        });
+        expect(why?.base.points).toBe(Math.round(value.p_no_school * 100));
+        // The file names one: it reads, whole.
+        expect(why?.alertFrom?.at.toISOString().replace('.000Z', 'Z')).toBe(
+          value.why.alert_from?.at,
+        );
+        expect(why?.alertFrom?.alert).toBe(value.why.alert_from?.alert);
+        const late = why?.alertFrom;
+        if (late !== undefined) named.push(`${String(entry.district)} ${day} ${late.alert}`);
+      });
+    }
+    expect(named).toEqual([
+      '1 2026-01-07 advisory',
+      '2 2026-01-07 advisory',
+      '3 2026-01-07 advisory',
+      '4 2026-01-08 winter_storm_warning',
+    ]);
+  });
+
+  it('says on the panel which alert, when it starts and why it does not count', () => {
+    // 7:05 AM in Chicago on the 7th, five minutes after the pass: the advisory's own day.
+    const morning = '2026-01-07T13:05:00Z';
+    for (const unit of [{ district: 1 }, { district: 3 }, { school: 7 }]) {
+      const why = whyAt(unit, morning);
+      expect(why?.headline).toBe(`A winter advisory starts at 10\u00a0AM. ${WHY}`);
+      expect(why?.rows[0]?.title).toBe('No winter alert before school');
+    }
+    // 7:35 AM: the 7th is under way, and the 8th says only that an alert is out. So does the panel
+    // from the minute the district posts its word for the 7th, which then has no chance to explain.
+    for (const next of [
+      whyAt({ district: 1 }, '2026-01-07T13:35:00Z'),
+      whyAt({ district: 1 }, morning, true),
+    ]) {
+      expect(next?.headline).toBeNull();
+      expect(next?.rows[0]?.title).toBe('No winter alert for this day');
+    }
+    // In Denver the warning is the 8th's, at noon: from 7:30 AM on the 7th it is named, with its day.
+    for (const unit of [{ district: 4 }, { school: 9 }]) {
+      expect(whyAt(unit, '2026-01-07T14:29:00Z')?.headline).toBeNull();
+      const why = whyAt(unit, '2026-01-07T14:30:00Z');
+      expect(why?.headline).toBe(`A winter storm warning starts at noon on Thursday. ${WHY}`);
+      expect(why?.rows[0]?.title).toBe('No winter alert before school');
+    }
   });
 });

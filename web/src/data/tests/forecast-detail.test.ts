@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
 
-import { forecastDetail, neighborsOf, NO_DETAIL, WEATHERS } from '../forecast-detail';
+import { forecastDetail, LATE_ALERTS, neighborsOf, NO_DETAIL, WEATHERS } from '../forecast-detail';
 import { parsePredictions } from '../school-day';
 
 /** The pipeline's own synthetic predictions file (pipeline/tests/schemas/examples). */
@@ -967,6 +967,81 @@ describe('the day after a winter closing, from a state’s own school records', 
     expect(read(day({ base: school, alert_out: true })).why?.alertOut).toBe(true);
     const classed = { kind: 'class', points: 1, alert: 'winter_storm_warning' };
     expect(read(day({ base: classed, alert_out: true })).why).toBeNull();
+  });
+
+  describe('the alert that starts on the day, too late to count for it', () => {
+    const calm = { kind: 'similar_days', points: 1 };
+    const day = (late: unknown, rest: Json = { base: calm, alert_out: true }): Json => ({
+      ...night(),
+      p_no_school: 0.01,
+      reasons: [],
+      why: { ...rest, alert_from: late },
+    });
+    // Tuesday Jan 12, 2027 in Kansas City: 9 AM is 15:00 UTC.
+    const starts = (instant: string): Json => ({ alert: 'advisory', at: instant });
+
+    it('reads which one, and when it starts, for every kind the file names', () => {
+      expect(LATE_ALERTS).toHaveLength(6);
+      for (const alert of LATE_ALERTS) {
+        expect(read(day({ alert, at: '2027-01-12T16:00:00Z' })).why).toMatchObject({
+          alertOut: true,
+          alertFrom: { alert, at: new Date('2027-01-12T16:00:00Z') },
+        });
+      }
+      for (const base of [
+        { kind: 'day_after', points: 1 },
+        { kind: 'state_record', points: 1, state: 'MO' },
+        { kind: 'pooled', points: 1, scope: 'state', of: 'private_schools' },
+      ]) {
+        const why = read(day(starts('2027-01-12T16:30:00Z'), { base, alert_out: true })).why;
+        expect(why?.alertFrom).toEqual({ alert: 'advisory', at: new Date('2027-01-12T16:30:00Z') });
+      }
+    });
+
+    it('reads it from 9 AM to the end of the day on the school’s clock, and at no other time', () => {
+      for (const instant of ['2027-01-12T15:00:00Z', '2027-01-13T05:59:00Z']) {
+        expect(read(day(starts(instant))).why?.alertFrom?.at).toEqual(new Date(instant));
+      }
+      // One that would count, one on the day before or after, one that is no time at all.
+      for (const instant of [
+        '2027-01-12T14:59:00Z',
+        '2027-01-12T06:00:00Z',
+        '2027-01-12T05:59:00Z',
+        '2027-01-11T16:00:00Z',
+        '2027-01-13T06:00:00Z',
+        '2027-01-13T16:00:00Z',
+        'ten in the morning',
+      ]) {
+        expect([instant, read(day(starts(instant))).why]).toEqual([instant, read(day(null)).why]);
+      }
+    });
+
+    it('leaves out one that does not read, and keeps the rest of the why', () => {
+      const plain = read(day(null)).why;
+      expect(plain?.alertOut).toBe(true);
+      expect(plain).not.toHaveProperty('alertFrom');
+      for (const wrong of [
+        { alert: 'tropical', at: '2027-01-12T16:00:00Z' },
+        { alert: 'winter_storm_watch', at: '2027-01-12T16:00:00Z' },
+        { alert: 'advisory' },
+        { at: '2027-01-12T16:00:00Z' },
+        'advisory',
+        true,
+        [],
+      ]) {
+        expect(read(day(wrong)).why).toEqual(plain);
+      }
+      // Only beside an alert that is out, on a day whose base names none.
+      expect(read(day(starts('2027-01-12T16:00:00Z'), { base: calm })).why).not.toHaveProperty(
+        'alertFrom',
+      );
+      const named = { kind: 'similar_days', points: 1, weather: 'advisory' };
+      for (const flag of [{ alert_out: true }, { alert_over: true }]) {
+        const why = read(day(starts('2027-01-12T16:00:00Z'), { base: named, ...flag })).why;
+        expect(why).not.toBeNull();
+        expect(why).not.toHaveProperty('alertFrom');
+      }
+    });
   });
 
   it('reads an alert that is over only on a day whose base names one', () => {

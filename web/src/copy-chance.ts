@@ -1788,6 +1788,22 @@ const headline = {
     snowy
       ? 'School was off the day before. The forecast has snow or ice, so the chance goes up.'
       : 'School was off the day before.',
+  /** A day with no alert of its own on which a winter alert starts too late to count (at 9 AM or
+   * later: most districts have decided by then): which, when, and that the chance leaves it out.
+   * The words follow the school's clock at `now`: the weekday is named on every day but the
+   * alert's own ("starts at 10 AM on Tuesday", then "starts at 10 AM"; never "today", as a school
+   * page is read later than it is written), and from its hour on it "started". No `now`: the time
+   * alone. `snowy`: the forecast's snow or ice raised the day. */
+  late: (alert: string, at: Date, now: Date | null, zones: Zones, snowy = false) => {
+    const day = dayOf(at, zones.school);
+    const on = now === null || dayOf(now, zones.school) === day ? '' : ` on ${weekday(day)}`;
+    const starts = now !== null && now.getTime() >= at.getTime() ? 'started' : 'starts';
+    return [
+      `${anAlert(alertOf(alert))} ${starts} at ${plainClock(at, zones)}${on}.`,
+      'Most schools decide before then, so it does not raise this chance.',
+      ...(snowy ? ['The snow or ice in the forecast does.'] : []),
+    ].join(' ');
+  },
   /** The day after a winter closing, from a state's own school records (a ``state_record``
    * base): what happened the day before, and how often that state's districts stay closed
    * the next day ("more than 3 in 10" at 32%, true to the whole percent). `borrowed`: a
@@ -2461,6 +2477,8 @@ const build = {
   startCalm: 'No winter alert',
   /** A day with no alert of its own while a winter alert is out now. */
   startCalmOut: 'No winter alert for this day',
+  /** The same, where the alert out starts on the day itself, too late to count for it. */
+  startLate: 'No winter alert before school',
   startAfter: 'Right after a day with no school',
   /** The rule's "Every {one} day starts here." where it reads at grade 6 or under; "Every winter
    * advisory day starts here." reads 10.4, so the advisory's says "Each day with a". */

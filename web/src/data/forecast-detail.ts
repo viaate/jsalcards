@@ -22,7 +22,7 @@ import { format } from '../copy-format';
 import { parseInstant } from '../state/instant';
 import { nightOf } from './night';
 import type { NightDetail } from './night';
-import type { AlertKind, CountedWeather, LocalDate, Status } from '../types/generated';
+import type { AlertKind, CountedWeather, LateAlert, LocalDate, Status } from '../types/generated';
 
 const LOCAL_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const HOUR_MS = 3_600_000;
@@ -67,6 +67,18 @@ const WEATHER_KEYS = {
   tropical: true,
 } as const satisfies Record<CountedWeather, true>;
 export const WEATHERS = Object.keys(WEATHER_KEYS) as readonly CountedWeather[];
+/** The winter alerts a day names as starting too late for it (`alert_from`): the whole enum. */
+const LATE_ALERT_KEYS = {
+  winter_storm_warning: true,
+  ice_storm_warning: true,
+  blizzard_warning: true,
+  advisory: true,
+  cold: true,
+  lake_snow: true,
+} as const satisfies Record<LateAlert, true>;
+export const LATE_ALERTS = Object.keys(LATE_ALERT_KEYS) as readonly LateAlert[];
+/** An alert counts for a school day when it starts before this hour on it, on the school's clock. */
+const ALERT_COUNTS_UNTIL_HOUR = 9;
 
 /** The run before this one: its chance of no school, and when it was made. */
 export interface PreviousRun {
@@ -363,6 +375,12 @@ function outlookOf(
   };
 }
 
+/** The winter alert that starts on a day too late to count for it: which, and when it starts. */
+export interface LateAlertDetail {
+  readonly alert: LateAlert;
+  readonly at: Date;
+}
+
 export interface WhyDetail {
   readonly base: BaseDetail;
   readonly reasons: readonly ReasonDetail[];
@@ -371,6 +389,11 @@ export interface WhyDetail {
    * this day: the day is not said to have no alert. Absent: none is out.
    */
   readonly alertOut?: true;
+  /**
+   * With `alertOut`: the alert that is out starts on this very day, at 9 AM or later on the
+   * school's clock, so it does not count for it. Absent: none does, or the file does not say.
+   */
+  readonly alertFrom?: LateAlertDetail;
   /**
    * The alert the base names for this day is over (it ran out or was called off), though it still
    * counts for the day: the day's words say it was out, never that it is. Absent: it is out.
@@ -813,8 +836,10 @@ function isHundredths(value: unknown): value is number {
   );
 }
 
-/** What a sum's parts are checked against: the district's neighbors, buses and chart. */
+/** What a sum's parts are checked against: the day, the district's neighbors, buses and chart. */
 interface WhyContext {
+  readonly day: LocalDate;
+  readonly timeZone: string;
   readonly districts: number;
   readonly forecastAt: Date | null;
   readonly generatedAt: Date;
@@ -851,6 +876,22 @@ function namesAlert(base: BaseDetail): boolean {
   return (alert ?? weather ?? null) !== null;
 }
 
+/**
+ * The alert that starts on the day too late to count for it (`alert_from`), or null. It changes
+ * the day's words alone, so one that is not what the schema says (another alert, another day, a
+ * start that would count) is left out and the rest of the why stands: the day then says what a
+ * day whose file has no room for it says.
+ */
+function lateOf(value: unknown, { day, timeZone }: WhyContext): LateAlertDetail | null {
+  const late = fields(value);
+  const alert = LATE_ALERTS.find((item) => item === late?.alert);
+  const at = parseInstant(late?.at);
+  if (alert === undefined || at === null || dayIn(at, timeZone) !== day) return null;
+  const clock = format.dateTimeFormat('clock', timeZone).formatToParts(at);
+  const hour = Number(format.part(clock, 'hour')) % 24;
+  return hour >= ALERT_COUNTS_UNTIL_HOUR ? { alert, at } : null;
+}
+
 /** The sum's parts, all of them read, or null: a sum with a part left out would be false. */
 function whyOf(value: unknown, context: WhyContext): WhyDetail | null {
   const why = fields(value);
@@ -883,12 +924,14 @@ function whyOf(value: unknown, context: WhyContext): WhyDetail | null {
   // An alert that is over is said only of a day whose base names one.
   const over = why?.alert_over ?? false;
   if (typeof over !== 'boolean' || (over && (out || !namesAlert(base)))) return null;
+  const late = out && !namesAlert(base) ? lateOf(why?.alert_from, context) : null;
   const read = readOf(why);
   return {
     base,
     reasons,
     ...(read === null ? {} : { read }),
     ...(out ? { alertOut: true as const } : {}),
+    ...(late === null ? {} : { alertFrom: late }),
     ...(over ? { alertOver: true as const } : {}),
   };
 }

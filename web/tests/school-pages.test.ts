@@ -624,6 +624,21 @@ describe('what a chance is for, and why (the AI reader’s three gaps, Nov 30)',
       chanceFormat.plain.headline.parts('advisory', 'Tuesday', true),
     );
     expect(withWhy({ ...SUN, alert_over: true }, 0.3)).not.toContain('class="reason"');
+    // A winter alert starts that day, too late to count for it (10 AM in Kansas City): both say so,
+    // the page under the line that names its day.
+    const late = {
+      ...CALM,
+      alert_out: true,
+      alert_from: { alert: 'winter_storm_warning', at: '2026-12-01T16:00:00Z' },
+    };
+    const starts =
+      'A winter storm warning starts at 10\u00a0AM. Most schools decide before then, so it does not raise this chance.';
+    expect(panelReason(late, 0.01)).toBe(starts);
+    expect(withWhy(late, 0.01)).toContain(`<p class="reason">${starts}</p>`);
+    expect(visible(withWhy(late, 0.01))).toContain(
+      'Chance of no school on Tue, Dec 1: 1% · Delayed start: <1% A winter storm warning starts',
+    );
+    expect(visible(withWhy(late, 0.01))).not.toMatch(/\b(?:today|tomorrow)\b/iu);
     // A why whose parts do not add up to the chance: the panel shows none, nor does the page.
     expect(panelReason(CALM, 0.3)).toBeNull();
     expect(withWhy(CALM, 0.3)).not.toContain('class="reason"');

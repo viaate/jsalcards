@@ -1098,7 +1098,15 @@ function ordinaryView(input: StepsInput): PlainWhyView | null {
   const out = why.alertOut === true;
   // Its own alert is over, though it still counts for the day: it was out for this weekday.
   const was = why.alertOver === true ? chanceFormat.weekday(input.day) : null;
-  const calm = (): string | null => (out ? headline.calmOut(snowy) : headline.calm(p, snowy));
+  // That alert starts on this very day, too late to count for it (`alertFrom`): which one, when,
+  // and why the chance leaves it out. Never beside an outlook's line, which says what is out.
+  const from = why.reasons.some((line) => line.kind === 'outlook') ? undefined : why.alertFrom;
+  const late =
+    from === undefined
+      ? null
+      : headline.late(from.alert, from.at, input.now ?? null, input.zones, snowy);
+  const calm = (): string | null =>
+    late ?? (out ? headline.calmOut(snowy) : headline.calm(p, snowy));
   // A pool's or a state's record is not the district's own days: they did not make the chance.
   const ending: 'storm' | 'ordinary' | 'alert' =
     named === null
@@ -1115,12 +1123,17 @@ function ordinaryView(input: StepsInput): PlainWhyView | null {
       break;
     case 'day_after':
       text = `${row.ordOwn(d)} ${row.ordAfter} ${row.ordShare(p, true)}`;
-      reason = out ? headline.afterOut(snowy) : headline.after(p, snowy);
+      reason =
+        late !== null
+          ? `${headline.afterOut()} ${late}`
+          : out
+            ? headline.afterOut(snowy)
+            : headline.after(p, snowy);
       break;
     case 'similar_days': {
       text = `${row.ordOwn(d)} ${row.ordShare(p, true)}`;
       reason = base.borrowed
-        ? null
+        ? late
         : weather === null
           ? calm()
           : headline.alertDays(weather, p, was);
@@ -1128,7 +1141,7 @@ function ordinaryView(input: StepsInput): PlainWhyView | null {
     }
     case 'pooled': {
       text = `${row.ordFrom(plain.ordinaryWhoOf(base.scope, d, school))} ${row.ordShare(p, false)}`;
-      reason = base.borrowed ? null : named === null ? calm() : headline.alertDays(named, p, was);
+      reason = base.borrowed ? late : named === null ? calm() : headline.alertDays(named, p, was);
       break;
     }
     case 'state_record': {
@@ -1161,7 +1174,9 @@ function ordinaryView(input: StepsInput): PlainWhyView | null {
           : `${row.ordRecordAlert(base.state, day, after)} ${row.ordShare(p, false)}`;
       reason =
         day === null
-          ? headline.afterRecord(base.state, p, base.borrowed)
+          ? [headline.afterRecord(base.state, p, base.borrowed), late]
+              .filter((text) => text !== null)
+              .join(' ')
           : headline.alertRecord(base.state, day, after, p, was);
       break;
     }
@@ -1171,9 +1186,11 @@ function ordinaryView(input: StepsInput): PlainWhyView | null {
       ? build.startTitle(named)
       : base.kind === 'day_after' || base.kind === 'state_record'
         ? build.startAfter
-        : out
-          ? build.startCalmOut
-          : build.startCalm;
+        : late !== null
+          ? build.startLate
+          : out
+            ? build.startCalmOut
+            : build.startCalm;
   const rows: WhyRowView[] = [
     { key: 'start', number: plain.startLabel(p), points: p, title, text, parts: null },
     ...why.reasons.map((line, k) => lineRow(input, line, k, d)),

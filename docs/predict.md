@@ -2890,8 +2890,10 @@ chart, so the chart never pushes the why down. The words are web/src/copy-chance
   hurricane or tropical storm warning is not a winter alert here) has no headline, its start
   row is titled "No winter alert for this day", and a raise by the forecast says only "The
   forecast has snow or ice, so the chance goes up." (the day after a day off: "School was off
-  the day before."). Where that alert starts on the day itself, too late to count for it, the file
-  names it and its start (`why.alert_from`, Dec 24, 2026, "An alert that starts too late" below).
+  the day before."). Where that alert starts on the day itself, too late to count for it, the
+  file names it and its start and the headline says so ("An alert that starts too late" below):
+  "A winter advisory starts at 10 AM on Tuesday. Most schools decide before then, so it does not
+  raise this chance.", its start row "No winter alert before school".
   A day whose own alert is over though it still counts (`why.alert_over`, Dec 22, 2026, "The
   alert is over" below) never says "is out": "A winter storm warning was out for Thursday. It is
   over now, but it still sets this chance." Where the headline names another part, the start row
@@ -4953,8 +4955,40 @@ goldens written with older code are read with both flags, and `why.alert_from`, 
 
 **What runs.** A winter alert counts for a school day when it starts before 9 AM on it. One that
 starts at 10 AM, or in the afternoon, does not: most districts have decided by then. The day
-keeps its chance with no alert, and since Dec 14 the file says that an alert is out for it all
-the same (`why.alert_out`). The page could not say which one, or why it does not count.
+keeps its chance with no alert, and the file says that an alert is out for it all the same
+(`why.alert_out`, Dec 14). Before Dec 24 the page could not say which one, or why it does not
+count: a low chance stood beside an alert the family had heard of. Now the file names the alert
+and the page says it.
+
+**The page's words.** The one line under the chance, on a day the file names an alert for:
+
+| When | The line |
+| --- | --- |
+| Before the alert's day | A winter advisory starts at 10 AM on Tuesday. Most schools decide before then, so it does not raise this chance. |
+| On its day | A winter advisory starts at 10 AM. Most schools decide before then, so it does not raise this chance. |
+| On its day, from that hour on | A winter advisory started at 10 AM. Most schools decide before then, so it does not raise this chance. |
+| The forecast's snow or ice raised the day | The same, then: The snow or ice in the forecast does. |
+| The day after a day off | School was off the day before. Then the same. |
+| A Missouri day after a winter closing (its number, here or lent) | What happened and how often, as before, then the same. |
+
+- **The day and the hour are the school's.** The weekday goes at the school's midnight and
+  "starts" turns to "started" at the alert's own minute, with no new file. A reader whose clock
+  differs then sees the school's zone ("10 AM CT"), as for every other time there. The line never
+  says "today": the school pages write it once and are read later.
+- **The panel leaves a day at 7:30 AM** (or at its buses), so on the site "started" does not show;
+  the words hold for a reader that keeps the day longer.
+- **The start row** of "How this chance adds up" is titled "No winter alert before school" in place
+  of "No winter alert for this day"; its text and every number are as they were. The day after a
+  day off keeps "Right after a day with no school".
+- **Where it is said**: the school's and the private school's panel, and the reason on a school
+  page. The share card, the area panel and the posts do not repeat the headline.
+- **Beside an outlook** (`PREDICT_OUTLOOK`, off on the site) the line is held back, as the outlook
+  has its own words on which alerts are out.
+- A field the page cannot read (an alert it does not know, another day, a start before 9 AM) is
+  left out and the rest of the chance's reasons stand: the day says what it said before.
+- The words are `headline.late` and `build.startLate` in `web/src/copy-chance.ts`. The page's tests
+  read this file's own golden day by day through to the words
+  (`web/src/data/tests/predictions.contract.test.ts`).
 
 **What changed: the file says which alert, and when it starts.** On a day with `why.alert_out`,
 `why.alert_from: {alert, at}` (left out where there is none) names the winter alert out that starts

@@ -1683,6 +1683,86 @@ function classPredictions(generatedAt: string): string {
   });
 }
 
+/**
+ * SYNTHETIC: the chances made at `generatedAt` for `days`, with a winter alert out that starts on
+ * Tuesday, too late to count for it (why.alert_from): at Shawnee Mission a winter storm warning
+ * from 2 PM, its chance at the least; at Olathe a winter advisory from 10:30 AM, its chance raised
+ * by the forecast's snow; at Wrenwood Hill, a private school, the warning. The other day of the
+ * file names no alert: it says only that one is out.
+ */
+function latePredictions(generatedAt: string, days: readonly [string, string]): string {
+  const day = (
+    on: string,
+    alert: Record<string, unknown>,
+    base: Record<string, unknown> = {},
+    snow = 0,
+  ) => ({
+    state: 'forecast',
+    p_no_school: (1 + snow) / 100,
+    p_delay: 0.02,
+    reasons: snow === 0 ? [] : [0],
+    why: {
+      base: { kind: 'similar_days', points: 1, ...base },
+      ...(snow === 0
+        ? {}
+        : {
+            reasons: [
+              {
+                kind: 'snow_total',
+                points: snow,
+                low: 2,
+                high: 3,
+                overnight: false,
+                against: 'none',
+                at: generatedAt,
+              },
+            ],
+          }),
+      alert_out: true,
+      ...(on === '2026-01-13' ? { alert_from: alert } : {}),
+    },
+  });
+  const warning = { alert: 'winter_storm_warning', at: '2026-01-13T20:00:00Z' };
+  const advisory = { alert: 'advisory', at: '2026-01-13T16:30:00Z' };
+  const pool = { kind: 'pooled', scope: 'state', of: 'private_schools' };
+  return JSON.stringify({
+    schema_version: 1,
+    generated_at: generatedAt,
+    directory: STAMP,
+    days,
+    districts: [
+      { district: 0, time_zone: ZONE, days: days.map((on) => day(on, advisory, {}, 6)) },
+      { district: 1, time_zone: ZONE, days: days.map((on) => day(on, warning)) },
+    ],
+    schools: [{ school: 4, zone: 0, days: [0, 1] }],
+    outlooks: days.map((on) => day(on, warning, pool)),
+    zones: [ZONE],
+  });
+}
+
+/**
+ * SYNTHETIC: Monday 9:05 PM and Tuesday 7:29 AM in Kansas City, each with the chances made at
+ * 9 PM and 7:25 AM: the alert's day named, then not. In the morning the reader is in New York.
+ */
+const LATE_MOMENTS = [
+  {
+    name: 'evening',
+    now: EVENING,
+    made: '2026-01-13T03:00:00Z',
+    days: ['2026-01-12', '2026-01-13'],
+    viewer: ZONE,
+    starts: { two: '2\u00a0PM on Tuesday', half: '10:30\u00a0AM on Tuesday' },
+  },
+  {
+    name: 'morning',
+    now: BEFORE_UNDER_WAY,
+    made: BEFORE_UNDER_WAY_FILES,
+    days: ['2026-01-13', '2026-01-14'],
+    viewer: MORNING_VIEWER,
+    starts: { two: '2\u00a0PM\u00a0CT', half: '10:30\u00a0AM\u00a0CT' },
+  },
+] as const;
+
 /** SYNTHETIC: the standing file's stamp the step-by-step chances name (WHY-TRANSPARENT). */
 const STEPS_STAMP = '0123456789ab';
 
@@ -5118,6 +5198,99 @@ test.describe('with data staged', () => {
             await panel.screenshot({
               path: path.join(shots, `district-${moment.name}-${width}.png`),
             });
+          }
+        }
+        expect(problems).toEqual([]);
+        await context.close();
+      }
+    }
+  });
+
+  test('a winter alert that starts too late to count is named, with its hour and why the chance leaves it out, at 1440 and 390 px', async ({
+    browser,
+  }) => {
+    // With SNOWLIGHT_LATE_SHOTS set, each panel as shown, for the owner to see.
+    test.setTimeout(480_000);
+    const shots = process.env.SNOWLIGHT_LATE_SHOTS ?? '';
+    const WHY = 'Most schools decide before then, so it does not raise this chance.';
+    for (const phone of [false, true]) {
+      for (const moment of LATE_MOMENTS) {
+        const context = await browser.newContext({
+          viewport: phone ? { width: 390, height: 844 } : { width: 1440, height: 900 },
+          deviceScaleFactor: 2,
+          ...(phone ? { isMobile: true, hasTouch: true } : {}),
+          timezoneId: moment.viewer,
+          serviceWorkers: 'block',
+        });
+        const page = await context.newPage();
+        await fixDate(page, moment.now);
+        const { problems } = watch(page);
+        await page.route('**/data/predictions/latest.json*', (route) =>
+          route.fulfill({
+            contentType: 'application/json',
+            body: latePredictions(moment.made, moment.days),
+          }),
+        );
+        await page.route('**/data/live/closings.json*', (route) =>
+          route.fulfill({ contentType: 'application/json', body: quietClosings(moment.now) }),
+        );
+        const panel = page.locator('aside.detail');
+        const section = panel.locator('.chance');
+        const names = section.locator('.why .sum > li .name');
+        const { two, half } = moment.starts;
+        for (const [at, id, number, reason, titles] of [
+          [
+            'school',
+            SHAWNEE_MISSION_EAST,
+            '1%',
+            `A winter storm warning starts at ${two}. ${WHY}`,
+            ['No winter alert before school'],
+          ],
+          [
+            'raised',
+            '201014000137',
+            '7%',
+            `A winter advisory starts at ${half}. ${WHY} The snow or ice in the forecast does.`,
+            ['No winter alert before school', 'Snow'],
+          ],
+          [
+            'private',
+            WRENWOOD_HILL,
+            '1%',
+            `A winter storm warning starts at ${two}. ${WHY}`,
+            ['No winter alert before school'],
+          ],
+        ] as const) {
+          await page.goto(`${site}?school=${id}`);
+          await expect(section.locator('.number')).toHaveText(number, { timeout: 60_000 });
+          await expect(section.locator('.meaning')).toContainText(
+            chanceFormat.chanceOn('2026-01-13'),
+          );
+          await expect(section.locator('.reason')).toHaveText(reason);
+          await expect(names).toHaveText([...titles]);
+          // Nothing on the panel says that no alert is out, or that the day has none.
+          await expect(panel).not.toContainText('No winter warning or advisory is out');
+          await expect(panel).not.toContainText('No winter alert for this day');
+          // The line is whole, inside the panel, and under the number.
+          const said = await section.locator('.reason').boundingBox();
+          const top = await section.locator('.number').boundingBox();
+          const frame = await panel.boundingBox();
+          expect(said).not.toBeNull();
+          expect(said?.x ?? 0).toBeGreaterThanOrEqual((frame?.x ?? 0) + 16);
+          expect((said?.x ?? 0) + (said?.width ?? 0)).toBeLessThanOrEqual(
+            (frame?.x ?? 0) + (frame?.width ?? 0) - 16 + 0.5,
+          );
+          expect(said?.y ?? 0).toBeGreaterThanOrEqual((top?.y ?? 0) + (top?.height ?? 0));
+          if (shots !== '' && (at !== 'private' || moment.name === 'evening')) {
+            mkdirSync(shots, { recursive: true });
+            const file = path.join(
+              shots,
+              `late-${phone ? 'phone' : 'desktop'}-${moment.name}-${at}.png`,
+            );
+            // The sheet at full height on a phone, so the why shows too.
+            if (phone) await panel.locator('button.grip').tap();
+            await page.waitForTimeout(900);
+            await page.screenshot({ path: file });
           }
         }
         expect(problems).toEqual([]);
