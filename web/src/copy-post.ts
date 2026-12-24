@@ -30,6 +30,12 @@ export const postCopy = Object.freeze({
   copyWords: 'Copy words',
   copied: 'Copied',
   copyFailed: 'Not copied. Hold the words to copy them.',
+  copy: 'Copy',
+  notCopied: 'Not copied',
+  /** The X accounts of the districts the words name, each with a link to see it is still in use. */
+  accounts: 'District accounts',
+  account: (name: string) => `@${name}`,
+  seeAccount: 'See the account',
   save: 'Save picture',
   words: 'Words',
   stories: 'What to post',
@@ -43,6 +49,7 @@ export const postCopy = Object.freeze({
   noPicture: 'The picture was not made. Pick the place again.',
   noMap: 'The map did not draw, so the picture has the words alone.',
   link: 'Open the link',
+  copyLink: 'Copy link',
 });
 
 export type Counts = readonly [number, number, number, number];
@@ -294,9 +301,17 @@ export function postCount(text: string): string {
   return `${String(xLength(text))}/${String(X_LIMIT)}`;
 }
 
-/** The first of `texts` that fits a post, else the last. */
-function fitting(texts: readonly string[]): string {
-  return texts.find((text) => xLength(text) <= X_LIMIT) ?? texts.at(-1) ?? '';
+/** Words, and how many of the story's districts they name, the first ones first. */
+export interface Words {
+  readonly text: string;
+  readonly named: number;
+}
+
+/** The first of `words` that fits a post, else the last. */
+function fitting(words: readonly Words[]): Words {
+  return (
+    words.find(({ text }) => xLength(text) <= X_LIMIT) ?? words.at(-1) ?? { text: '', named: 0 }
+  );
 }
 
 function joined(names: readonly string[]): string {
@@ -319,8 +334,18 @@ export function replyText(story: PostStory): string {
   return `${where}${by}: ${count} ${STATUS_WORDS[lead]} ${day}.\nSee your school: ${story.link}`;
 }
 
-/** The whole post: the place and the number first, then a fact a line, the link and hashtags. */
+/** The words of a kind for a story. A reply for an area names no district; one district is named. */
+export function wordsOf(kind: 'reply' | 'post', story: PostStory): Words {
+  const words = kind === 'post' ? postWords(story) : { text: replyText(story), named: 0 };
+  return story.area ? words : { ...words, named: 1 };
+}
+
 export function postText(story: PostStory): string {
+  return postWords(story).text;
+}
+
+/** The whole post: the place and the number first, then a fact a line, the link and hashtags. */
+function postWords(story: PostStory): Words {
   const updated = `Updated ${clockText(story.updated, story.timeZone)}`;
   const tags = tagsOf(story);
   const end = [`See your school: ${story.link}`, tags.join(' ')];
@@ -335,8 +360,12 @@ export function postText(story: PostStory): string {
           : some.map((each) => `${each.name} ${each.number}%`).join(', ');
       return listed === '' ? [] : [`• ${listed}`];
     };
-    const text = (names: number): string =>
-      [first, '', ...facts(names), `For ${dayText(story.day)}. ${updated}`, ...end].join('\n');
+    const text = (named: number): Words => ({
+      text: [first, '', ...facts(named), `For ${dayText(story.day)}. ${updated}`, ...end].join(
+        '\n',
+      ),
+      named,
+    });
     return fitting([4, 3, 2, 1, 0].map(text));
   }
   const lead = leadOf(story.counts);
@@ -360,14 +389,14 @@ export function postText(story: PostStory): string {
       ? []
       : [`• ${numberFormat.format(count)} ${STATUS_WORDS[status] ?? ''}`],
   );
-  const text = (names: number, more: boolean): string =>
-    [
+  const text = (named: number, more: boolean): Words => ({
+    text: [
       `${placeText(story)}: ${HEADLINES[lead]} ${story.when}`,
       '',
       main,
       ...(more ? others : []),
-      ...(story.area && names > 0 && story.districts.length > 0
-        ? [`• Includes ${joined(story.districts.slice(0, names))}`]
+      ...(story.area && named > 0 && story.districts.length > 0
+        ? [`• Includes ${joined(story.districts.slice(0, named))}`]
         : []),
       '',
       // Tomorrow's closings: the day they are for, never the day they were read.
@@ -375,7 +404,9 @@ export function postText(story: PostStory): string {
         ? `${updated}, ${dayText(story.day)}`
         : `For ${dayText(story.day)}. ${updated}`,
       ...end,
-    ].join('\n');
+    ].join('\n'),
+    named,
+  });
   return fitting([text(3, true), text(2, true), text(1, true), text(0, true), text(0, false)]);
 }
 

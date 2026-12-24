@@ -1175,7 +1175,9 @@ queued file from `social/queue/` once it is posted.
 
 `pipeline/config/x-accounts.json` says which X account belongs to which school district: the 1,500
 biggest districts of 35 snow states, each by its NCES id with the page the account was read from
-and the day. It is for posts the owner sends by hand.
+and the day. It is for posts the owner sends by hand: the post page (`snowlightmap.com/post`, docs/accounts.md)
+shows the account of a district its words name, to copy. That page loads its own small file,
+`web/src/post/x-accounts.json`, with only the sure accounts of districts that did not leave X.
 
 **The automatic posts never use it.** X's developer guidelines
 (docs.x.com/developer-guidelines) say "No unsolicited @mentions". The checks of every kind of post

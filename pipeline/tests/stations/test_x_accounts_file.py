@@ -1,5 +1,5 @@
-"""The reviewed list of districts' X accounts (config/x-accounts.json): what each row must hold
-(docs/social.md, "Accounts of districts")."""
+"""The reviewed list of districts' X accounts (config/x-accounts.json) and the post page's own file
+made from it: what each row must hold (docs/social.md, "Accounts of districts")."""
 
 import re
 from collections import defaultdict
@@ -88,3 +88,8 @@ def test_nobody_who_left_x_reaches_the_page() -> None:
     assert not {account.lower() for account in page.values()} & {
         each["x"].lower() for each in left if each["x"]
     }
+
+
+def test_the_pages_file_is_made_from_the_list() -> None:
+    assert xaccounts.PAGE.read_bytes() == xaccounts.page_bytes(ACCOUNTS)
+    assert xaccounts.PAGE.stat().st_size < 20_000

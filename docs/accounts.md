@@ -156,6 +156,12 @@ has the status the post counts, and none has another. A town whose name is also 
 a better known place gets its state's letters in its hashtag: every name on the automatic posts'
 list (`TWIN_CITIES` in `storm.py`) must be on the page's too, which a test checks.
 
+Under the words it shows the X account of each district they name (at most four) and of the one you
+picked, where we are sure of it: one tap copies `@name`, and **See the account** opens it, so you
+can see it is still in use. Nothing is added to the words by itself, and most districts have none to
+show. Where the accounts come from, and why the automatic posts never name one: `docs/social.md`,
+"Accounts of districts".
+
 ## Usernames and join numbers
 
 - A username is 3 to 20 letters, numbers or underscores, not all numbers, with

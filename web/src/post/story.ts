@@ -17,6 +17,7 @@ import { parseInstant } from '../state/instant';
 import { stateOfId } from '../text/school-names';
 import { Reason } from '../types/generated';
 import type { LocalDate, PredictionsFile } from '../types/generated';
+import { accountOf } from './accounts';
 import { nameOf, unitsOf } from './names';
 import type { Area, Spot } from './place';
 
@@ -44,6 +45,11 @@ export interface Mark {
 export interface Told<T> {
   readonly story: T;
   readonly marks: readonly Mark[];
+  /**
+   * The X account of each district the words can name, in the words' order, or of the one district
+   * the story is about; null where we are sure of none (accounts.ts).
+   */
+  readonly accounts: readonly (string | null)[];
 }
 
 export interface Stories {
@@ -150,6 +156,8 @@ export function storiesFor(input: {
       return twin || same(name, place.name) ? inState(name, state) : name;
     });
   };
+  const accountsOf = (districts: readonly number[]): (string | null)[] =>
+    districts.map((district) => accountOf(directory.meta.districts.ids[district] ?? ''));
   const alone = area.area ? null : (area.districts[0] ?? -1);
   const only = alone === null ? null : nameOf(directory, alone);
   const own = alone !== null && only?.toLowerCase() === place.name.toLowerCase();
@@ -227,6 +235,7 @@ export function storiesFor(input: {
       within.delete(-1);
       const sole = area.area && within.size === 1 ? [...within][0] : undefined;
       const soleId = sole === undefined ? undefined : directory.meta.districts.ids[sole];
+      const listed = area.area ? alike(lit, leadOf(counts)) : [];
       told = {
         story: {
           ...base,
@@ -239,9 +248,10 @@ export function storiesFor(input: {
           snow: named > 0 && snow * 2 > named,
           counts,
           schools: counted.length,
-          districts: area.area ? namesOf(alike(lit, leadOf(counts))) : [],
+          districts: namesOf(listed),
         },
         marks: lit,
+        accounts: accountsOf(area.area ? listed : area.districts),
       };
     }
   }
@@ -299,6 +309,7 @@ export function storiesFor(input: {
         districts: same.map(({ number }, i) => ({ name: names[i] ?? '', number })),
       },
       marks: area.schools.map((school) => ({ ...spot(school), status: null })),
+      accounts: accountsOf(same.map((each) => each.district)),
     };
   }
   return { stale: false, closings: told, chance, wait };

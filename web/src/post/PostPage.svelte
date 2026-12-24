@@ -4,7 +4,7 @@
 -->
 <script lang="ts">
   import type { SearchOption } from '../app/search';
-  import { postCopy, postCount, postText, replyText, xLength } from '../copy-post';
+  import { postCopy, postCount, wordsOf, xLength } from '../copy-post';
   import type { Reading } from './services';
 
   let text = $state('');
@@ -20,7 +20,10 @@
     readonly file: File;
     readonly alt: string;
   } | null>(null);
-  let copied = $state(false);
+  /** What was copied last ('words', 'link' or an account), and whether it was. */
+  let copied = $state.raw<{ readonly what: string; readonly ok: boolean } | null>(null);
+  /** How many of the story's districts the words name. */
+  let named = $state(0);
   let picked = false;
   /** Each pick's turn: what lands after a newer one is dropped. */
   let turn = 0;
@@ -32,6 +35,9 @@
   );
 
   const told = $derived(reading?.stories[telling] ?? null);
+  const accounts = $derived([
+    ...new Set((told?.accounts ?? []).slice(0, named).filter((account) => account !== null)),
+  ]);
   const canShare = $derived(
     picture !== null &&
       typeof navigator.canShare === 'function' &&
@@ -61,8 +67,8 @@
 
   function writeWords(): void {
     if (told === null) return;
-    words = kind === 'reply' ? replyText(told.story) : postText(told.story);
-    copied = false;
+    ({ text: words, named } = wordsOf(kind, told.story));
+    copied = null;
   }
 
   async function pick(option: SearchOption): Promise<void> {
@@ -121,16 +127,25 @@
     }
   }
 
-  async function copyWords(): Promise<void> {
+  async function copy(what: string, value: string): Promise<void> {
+    let ok = true;
     try {
-      await navigator.clipboard.writeText(words);
-      copied = true;
-      setTimeout(() => {
-        copied = false;
-      }, 2000);
+      await navigator.clipboard.writeText(value);
     } catch {
-      note = postCopy.copyFailed;
+      ok = false;
+      if (what === 'words') note = postCopy.copyFailed;
     }
+    const said = { what, ok };
+    copied = said;
+    setTimeout(() => {
+      if (copied === said) copied = null;
+    }, 2000);
+  }
+
+  /** What a copy button says: `label`, or for two seconds how the copy went. */
+  function copyLabel(what: string, label: string): string {
+    if (copied?.what !== what) return label;
+    return copied.ok ? postCopy.copied : postCopy.notCopied;
   }
 </script>
 
@@ -222,20 +237,40 @@
     <textarea aria-label={postCopy.words} rows={kind === 'reply' ? 4 : 9} bind:value={words}
     ></textarea>
     <p class="quiet count" class:over={xLength(words) > 280}>{postCount(words)}</p>
+    {#if accounts.length > 0}
+      <ul class="accounts" aria-label={postCopy.accounts}>
+        {#each accounts as account (account)}
+          <li>
+            <button type="button" onclick={() => void copy(account, postCopy.account(account))}>
+              <span>{postCopy.account(account)}</span>
+              <span class="quiet">{copyLabel(account, postCopy.copy)}</span>
+            </button>
+            <a href={`https://x.com/${account}`} target="_blank" rel="noopener"
+              >{postCopy.seeAccount}</a
+            >
+          </li>
+        {/each}
+      </ul>
+    {/if}
     {#if canShare}
       <button type="button" class="main" onclick={() => void share()}>{postCopy.share}</button>
     {/if}
     <div class="pair">
-      <button type="button" onclick={() => void copyWords()}
-        >{copied ? postCopy.copied : postCopy.copyWords}</button
+      <button type="button" onclick={() => void copy('words', words)}
+        >{copyLabel('words', postCopy.copyWords)}</button
       >
       {#if picture !== null}
         <a class="button" href={picture.url} download={picture.file.name}>{postCopy.save}</a>
       {/if}
     </div>
-    <p>
-      <a href={`https://${told.story.link}`} target="_blank" rel="noopener">{postCopy.link}</a>
-    </p>
+    <div class="pair">
+      <button type="button" onclick={() => void copy('link', `https://${told.story.link}`)}
+        >{copyLabel('link', postCopy.copyLink)}</button
+      >
+      <a class="button" href={`https://${told.story.link}`} target="_blank" rel="noopener"
+        >{postCopy.link}</a
+      >
+    </div>
   {/if}
 </main>
 
@@ -339,8 +374,22 @@
   .count.over {
     color: var(--status-delayed);
   }
-  p a {
+  .accounts li {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 12px 0;
+  }
+  .accounts button {
+    flex: 1;
+    justify-content: space-between;
+    min-width: 0;
+  }
+  .accounts a {
+    padding: 13px 0;
     color: var(--status-closed);
+    font-size: 15px;
+    line-height: 22px;
   }
   :focus-visible {
     outline: 2px solid var(--status-closed);

@@ -8,7 +8,14 @@ import { fileURLToPath } from 'node:url';
 
 import { describe, expect, it, vi } from 'vitest';
 
-import { districtName, pictureWords, postText, replyText, townName } from '../../copy-post';
+import {
+  districtName,
+  pictureWords,
+  postText,
+  replyText,
+  townName,
+  wordsOf,
+} from '../../copy-post';
 import type { ChanceStory, ClosingsStory } from '../../copy-post';
 import { KIND_FLAGS } from '../../data/details-format';
 import { createDirectory } from '../../data/directory';
@@ -27,6 +34,11 @@ import type { Stories } from '../story';
 /** Three whose words another district of their state shares, so their short names keep their numbers. */
 vi.mock('virtual:snowlight/district-names', () => ({
   ALIKE_DISTRICTS: ['1720580', '4503360', '2700025'],
+}));
+
+/** Made-up accounts, "Of" and the district's NCES id, for all but the one named "none". */
+vi.mock('../accounts', () => ({
+  accountOf: (id: string) => (id === '1801999' ? null : `Of${id}`),
 }));
 
 const STORM = readFileSync(
@@ -186,6 +198,11 @@ const chanceOf = (...args: Parameters<typeof toldOf>): ChanceStory => {
   return story;
 };
 
+const story = <T>(told: { readonly story: T } | null): T => {
+  if (told === null) throw new Error('nothing told');
+  return told.story;
+};
+
 describe('the districts a closings post names', () => {
   const closed: Made = { name: 'Birch Community Schools', schools: times(6, CLOSED) };
   const delayed: Made = { name: 'Oak Community Schools', schools: times(5, DELAYED) };
@@ -225,6 +242,26 @@ describe('the districts a closings post names', () => {
     ]);
     expect(story.districts).toEqual([]);
     expect(postText(story)).not.toContain('Includes');
+  });
+
+  it('come with their accounts, in the same order', () => {
+    const more = { name: 'Ash Community Schools', id: '1801999', schools: times(3, CLOSED) };
+    const told = toldOf([delayed, more, remote, closed]).closings;
+    expect(told?.story.districts).toEqual(['Birch', 'Ash']);
+    expect(told?.accounts).toEqual(['Of1801003', null]);
+    expect(wordsOf('post', story(told)).named).toBeGreaterThanOrEqual(2);
+    expect(wordsOf('reply', story(told)).named).toBe(0);
+    // One clear district: its own, in every kind of words.
+    const one = toldOf([closed]).closings;
+    expect(one?.accounts).toEqual(['Of1801000']);
+    expect([wordsOf('post', story(one)).named, wordsOf('reply', story(one)).named]).toEqual([1, 1]);
+    const open = [
+      { ...closed, schools: times(6), chance: 0.4 },
+      { ...more, schools: times(3), chance: 0.5 },
+    ];
+    const chances = toldOf(open, EVENING).chance;
+    expect(chances?.story.districts.map(({ name }) => name)).toEqual(['Birch', 'Ash']);
+    expect(chances?.accounts).toEqual(['Of1801000', null]);
   });
 
   it('are at most three, the most schools first', () => {
