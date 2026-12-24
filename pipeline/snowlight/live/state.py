@@ -21,8 +21,9 @@ loop's heartbeat for the watcher). Request bodies and validators, ``health.json`
 
 A store packs the folder into one gzipped tar (:func:`pack`): files in a fixed order with
 fixed times, so the same state is the same bytes, and the ledger copied through SQLite's
-backup API under SQLite's own locks (:func:`_snapshot`) and checked with ``PRAGMA
-quick_check``, so a store pushed while the ingest runs holds a consistent ledger;
+backup API under SQLite's own locks (:func:`_snapshot`), checked with ``PRAGMA
+quick_check`` and packed without its indexes (:func:`~snowlight.live.ledger.slim`), so a
+store pushed while the ingest runs holds a consistent ledger;
 :func:`check_packed` checks a pulled state the same way. :func:`unpack` extracts regular
 files only, inside the folder. The packed state is at most :data:`BUDGET_BYTES` (16 MB);
 over :data:`ALERT_BYTES` (12 MB) the ``state`` alert is raised.
@@ -55,7 +56,7 @@ from typing import Final, Protocol
 
 import httpx
 
-from snowlight.live.ledger import empty_ledger
+from snowlight.live.ledger import empty_ledger, slim
 from snowlight.live.publishers import Credentials, PublishError, R2Publisher
 from snowlight.output import write_bytes_atomic
 
@@ -147,6 +148,7 @@ def _snapshot(path: Path) -> bytes:
             _backup(sqlite3.connect(path, timeout=BUSY_SECONDS), copy)
         if not sound(copy):
             raise StateError(f"the copy of {path.name} fails its integrity check")
+        slim(copy)
         return copy.read_bytes()
 
 

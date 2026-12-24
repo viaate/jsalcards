@@ -193,7 +193,7 @@ def test_cold_after_a_long_gap_and_pruning() -> None:
     ledger.observe("s", Outcome.EMPTY, at("2026-11-27 10:00"), [])  # unconfirmed
     ledger.observe("s", Outcome.EMPTY, at("2026-11-27 10:05"), [])
     assert ledger.rows("s") == []
-    assert ledger.good_reads("s") == [at("2026-11-27 10:05")]
+    assert ledger.good_reads("s") == [at("2026-11-27 10:00")]  # the hour of the one read kept
 
 
 def test_fetch_state_and_derived_store() -> None:

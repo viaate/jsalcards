@@ -64,18 +64,28 @@ Rules (spec 7.2):
   too (:mod:`snowlight.live.resolve`); ``None`` never is;
 * a read that lost half its rows or more, or every row, is partial: it refreshes
   and deletes nothing, and does not hold the source, unless the next read holds
-  the same rows (the list really shrank or emptied);
+  the same rows (the list really shrank or emptied), new ones beside them allowed (it is
+  still being added to): every row of the short read before is still there, or its listing
+  is in other words, and none of the rows that read dropped is back
+  (:meth:`Ledger._still_short`). A page cut at another length each time loses rows of the
+  read before or brings dropped ones back, so it stays partial. A new
+  row whose listing that short read lacked is new or an old one under a new heading, and
+  nothing tells which: where churn leaves its ``lo`` unknown it is kept as a cold start, not
+  as churn, so only the weekday or date its words name can date it (from ``earliest``);
 * a ``not_modified`` read without its rows confirms the last good read: it refreshes
   the rows present and the hold, and changes no presence;
 * keys unseen for 14 days are pruned;
-* ``good_reads`` keeps each source's first good read of every UTC hour for 14 days
+* ``good_reads`` keeps the UTC hours each source was read well in for 14 days
   (:meth:`Ledger._note_good`), which is all the resolver asks of it.
 
 The ledger is one SQLite file. It holds keys, times, source ids and derived codes,
-never raw text (D10).
+never raw text (D10). It is stored to pack small (the packed state has a budget,
+:mod:`snowlight.live.state`): no key is written twice (tables ``WITHOUT ROWID``), an hour is
+an hour ("2027-01-05T12Z"), and the packed copy leaves out the indexes, which an open makes
+again (:func:`slim`). A ledger an older code wrote is rewritten so on open, every row and read
+kept, in one transaction (:func:`_rewrite`); that older code reads and writes the new form too.
 """
 
-import hashlib
 import hmac
 import json
 import secrets
@@ -138,7 +148,8 @@ class Start(StrEnum):
     WARM = "warm"
     """``lo`` is the source's previous good read."""
     COLD = "cold"
-    """No previous good read within ``longest``: ``lo`` is unknown."""
+    """No previous good read within ``longest``, or a row new since a short read
+    (:meth:`Ledger._still_short`): ``lo`` is unknown."""
     CHURN = "churn"
     """The read re-keyed the list: ``lo`` is unknown."""
     REWORDED = "reworded"
@@ -370,19 +381,19 @@ CREATE TABLE IF NOT EXISTS rows (
     start TEXT NOT NULL, row_stamp TEXT, last_seen TEXT NOT NULL, absent_since TEXT,
     gone INTEGER NOT NULL DEFAULT 0, ident BLOB NOT NULL, pred BLOB,
     lapsed INTEGER NOT NULL DEFAULT 0, earliest TEXT
-);
+) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS rows_source ON rows (source_id);
-CREATE INDEX IF NOT EXISTS rows_ident ON rows (ident);
 CREATE TABLE IF NOT EXISTS sources (
     source_id TEXT PRIMARY KEY, last_good_at TEXT, last_outcome TEXT NOT NULL,
     blocked_until TEXT, next_due TEXT, rows_last INTEGER NOT NULL DEFAULT 0,
     etag TEXT, last_modified TEXT, sha256 TEXT, derived_version TEXT, pending TEXT
 );
-CREATE TABLE IF NOT EXISTS good_reads (source_id TEXT NOT NULL, at TEXT NOT NULL);
-CREATE INDEX IF NOT EXISTS good_reads_source ON good_reads (source_id, at);
+CREATE TABLE IF NOT EXISTS good_reads (
+    source_id TEXT NOT NULL, at TEXT NOT NULL, PRIMARY KEY (source_id, at)
+) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS derived (
     key BLOB PRIMARY KEY, version TEXT NOT NULL, payload TEXT NOT NULL
-);
+) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS darkens (key BLOB NOT NULL, part TEXT NOT NULL, value TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS darkens_key ON darkens (key);
 """
@@ -403,6 +414,12 @@ _ADDED_COLUMNS: Final = (("rows", "earliest", "TEXT"),)
 """Columns added after a schema version was in use, each nullable: a ledger written before
 gets them on open (its rows read ``None``), and code from before reads a ledger with them
 unchanged, so neither needs a new schema version (which starts a new, cold ledger)."""
+_REWRITTEN: Final = ("rows", "derived", "good_reads")
+"""Tables an older code made with a rowid, so with every key written twice."""
+_DROPPED_INDEXES: Final = ("rows_ident", "good_reads_source")
+"""Indexes an older code made that no query needs now."""
+_INDEXES: Final = ("rows_source", "darkens_key", *_DROPPED_INDEXES)
+_HOUR_TEXT: Final = len("2027-01-05T12Z")
 
 
 def _iso(moment: datetime | None) -> str | None:
@@ -417,11 +434,29 @@ def _when(text: str | None) -> datetime | None:
     return None if text is None else datetime.fromisoformat(text)
 
 
-def _keys_digest(keys: Iterable[bytes]) -> str:
-    digest = hashlib.sha256()
-    for key in sorted(keys):
-        digest.update(key)
-    return digest.hexdigest()
+class _Short(NamedTuple):
+    """A partial read, kept in ``sources.pending`` until the next read."""
+
+    at: datetime
+    held: dict[bytes, bytes]
+    """Its keys, each with its listing's identity."""
+
+    def text(self) -> str:
+        pairs = (f"{key.hex()}:{ident.hex()}" for key, ident in sorted(self.held.items()))
+        return " ".join((str(_iso(self.at)), *pairs))
+
+
+def _pending(text: object) -> _Short | None:
+    """:meth:`_Short.text` read back; ``None`` when no partial read is pending, or when code
+    from before kept only a digest of its keys (the next short read is then the first)."""
+    if not isinstance(text, str) or ":" not in text:
+        return None
+    moment, *parts = text.split()
+    pairs = (part.split(":") for part in parts)
+    return _Short(
+        datetime.fromisoformat(moment),
+        {bytes.fromhex(key): bytes.fromhex(ident) for key, ident in pairs},
+    )
 
 
 def _churn(before: set[bytes], now: set[bytes]) -> bool:
@@ -430,6 +465,15 @@ def _churn(before: set[bytes], now: set[bytes]) -> bool:
         len(before) >= CHURN_MIN_ROWS
         and len(now - before) >= CHURN_SHARE * len(now)
         and len(before - now) >= CHURN_SHARE * len(before)
+    )
+
+
+def _lost_half(previous: SourceState | None, keys: Mapping[bytes, SeenRow]) -> bool:
+    """Whether a read holds half the rows of the source's last good read or fewer."""
+    return (
+        previous is not None
+        and previous.rows_last > 0
+        and len(keys) <= PARTIAL_SHARE * previous.rows_last
     )
 
 
@@ -468,6 +512,64 @@ def _predecessor(replaced: Sequence[LedgerRow]) -> tuple[bytes | None, bool]:
     return tied[0].key, False
 
 
+def _run_all(db: sqlite3.Connection, script: str) -> None:
+    """Run each statement of ``script`` in the transaction open now (``executescript`` would
+    commit it first)."""
+    for statement in script.split(";"):
+        if statement.strip():
+            db.execute(statement)
+
+
+def _rewrite(db: sqlite3.Connection) -> None:
+    """Make the tables, and give those an older code wrote the form they have now
+    (:data:`_SCHEMA`), every row kept. The caller's transaction holds all of it, so a run cut
+    short leaves the file as it was."""
+    old: list[tuple[str, str]] = []
+    for table in _REWRITTEN:
+        made = db.execute(
+            "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?", (table,)
+        ).fetchone()
+        if made is not None and "WITHOUT ROWID" not in str(made[0]).upper():
+            columns = ", ".join(row[1] for row in db.execute(f"PRAGMA table_info({table})"))
+            db.execute(f"ALTER TABLE {table} RENAME TO old_{table}")
+            old.append((table, columns))
+    for index in _INDEXES if old else _DROPPED_INDEXES:
+        db.execute(f"DROP INDEX IF EXISTS {index}")
+    _run_all(db, _SCHEMA)
+    for table, column, kind in _ADDED_COLUMNS:
+        have = {row[1] for row in db.execute(f"PRAGMA table_info({table})")}
+        if column not in have:
+            db.execute(f"ALTER TABLE {table} ADD COLUMN {column} {kind}")
+    for table, columns in old:
+        db.execute(
+            f"INSERT OR IGNORE INTO {table} ({columns}) SELECT {columns} FROM old_{table}"  # noqa: S608
+        )
+        db.execute(f"DROP TABLE old_{table}")
+    longer = f"FROM good_reads WHERE length(at) > {_HOUR_TEXT}"
+    db.execute(
+        "INSERT OR IGNORE INTO good_reads (source_id, at)"
+        f" SELECT source_id, substr(at, 1, {_HOUR_TEXT - 1}) || 'Z' {longer}"
+    )
+    db.execute(f"DELETE {longer}")
+
+
+def slim(path: Path) -> None:
+    """Make a copy of a ledger small: no indexes (the next open makes them again) and no free
+    pages. Never the ledger in use.
+
+    Raises:
+        sqlite3.Error: the file does not read.
+    """
+    connection = sqlite3.connect(str(path))
+    try:
+        with connection:
+            for index in _INDEXES:
+                connection.execute(f"DROP INDEX IF EXISTS {index}")
+        connection.execute("VACUUM")
+    finally:
+        connection.close()
+
+
 def empty_ledger(path: Path) -> None:
     """Write a ledger file with the schema only: no ``meta`` row (no secret), no rows, no
     derived payloads (the state export's, :func:`snowlight.live.state.export`)."""
@@ -494,11 +596,8 @@ class Ledger:
             self._db.close()
             raise ValueError(f"ledger schema {version}, expected {SCHEMA_VERSION}: start a new one")
         with self._db:
-            self._db.executescript(_SCHEMA)
-            for table, column, kind in _ADDED_COLUMNS:
-                have = {row[1] for row in self._db.execute(f"PRAGMA table_info({table})")}
-                if column not in have:
-                    self._db.execute(f"ALTER TABLE {table} ADD COLUMN {column} {kind}")
+            self._db.execute("BEGIN IMMEDIATE")
+            _rewrite(self._db)
             self._db.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
             self._db.execute(
                 "INSERT OR IGNORE INTO meta (name, value) VALUES ('secret', ?)",
@@ -602,18 +701,19 @@ class Ledger:
         return None if found is None else _ledger_row(found)
 
     def watching_since(self) -> datetime | None:
-        """The earliest good read of any source the ledger keeps: it has watched its sources
-        since then (``None`` before its first good read). A new ledger (a first run, a lost
-        file, a new schema version) has watched for no time, so a source it has never read
-        may have been read by the ledger it replaced. Kept once found: pruning only moves it
-        later, and the ledger did watch since then."""
+        """The hour of the earliest good read of any source the ledger keeps: it has watched
+        its sources since then (``None`` before its first good read). A new ledger (a first
+        run, a lost file, a new schema version) has watched for no time, so a source it has
+        never read may have been read by the ledger it replaced. Kept once found: pruning only
+        moves it later, and the ledger did watch since then."""
         if self._watching is None:
             (first,) = self._db.execute("SELECT MIN(at) FROM good_reads").fetchone()
             self._watching = _when(None if first is None else str(first))
         return self._watching
 
     def good_reads(self, source_id: str) -> list[datetime]:
-        """The times of a source's good reads in the last 14 days, oldest first."""
+        """The UTC hours (their starts) a source was read well in, in the last 14 days, oldest
+        first."""
         found = self._db.execute(
             "SELECT at FROM good_reads WHERE source_id = ? ORDER BY at", (source_id,)
         )
@@ -647,9 +747,19 @@ class Ledger:
                 return self._confirm(source_id, fetched_at, previous)
             keys = {self.key(source_id, row): row for row in rows}
             duplicates = len(rows) - len(keys)
-            if self._partial(source_id, previous, keys):
-                return Observed(outcome=Outcome.PARTIAL, counts={"duplicate_keys": duplicates})
-            observed = self._good(source_id, outcome, fetched_at, keys, last)
+            before: _Short | None = None
+            if _lost_half(previous, keys):
+                short = _Short(
+                    fetched_at, {key: self.ident(source_id, row) for key, row in keys.items()}
+                )
+                before = self._still_short(source_id, short)
+                if before is None:
+                    self._db.execute(
+                        "UPDATE sources SET last_outcome = ?, pending = ? WHERE source_id = ?",
+                        (Outcome.PARTIAL.value, short.text(), source_id),
+                    )
+                    return Observed(outcome=Outcome.PARTIAL, counts={"duplicate_keys": duplicates})
+            observed = self._good(source_id, outcome, fetched_at, keys, last, short=before)
             return replace(observed, counts={**observed.counts, "duplicate_keys": duplicates})
 
     def _confirm(
@@ -696,34 +806,34 @@ class Ledger:
                 self._db.execute("UPDATE rows SET gone = 1 WHERE key = ?", (entry.key,))
         return sorted(gone)
 
-    def _partial(
-        self, source_id: str, previous: SourceState | None, keys: Mapping[bytes, SeenRow]
-    ) -> bool:
-        if (
-            previous is None
-            or previous.rows_last == 0
-            or len(keys) > PARTIAL_SHARE * previous.rows_last
-        ):
-            return False
-        digest = _keys_digest(keys)
-        pending = self._db.execute(
+    def _still_short(self, source_id: str, short: _Short) -> _Short | None:
+        """The short read before ``short`` when this one is it again with nothing but new
+        rows or new words added (the list really shrank), else ``None``."""
+        found = self._db.execute(
             "SELECT pending FROM sources WHERE source_id = ?", (source_id,)
         ).fetchone()
-        if pending is not None and pending[0] == digest:
-            return False  # the same smaller list twice in a row: the list really shrank
-        self._db.execute(
-            "UPDATE sources SET last_outcome = ?, pending = ? WHERE source_id = ?",
-            (Outcome.PARTIAL.value, digest, source_id),
+        before = _pending(found[0])
+        if before is None:
+            return None
+        listed = set(short.held.values())
+        if any(key not in short.held and ident not in listed for key, ident in before.held.items()):
+            return None
+        present = self._db.execute(
+            "SELECT key FROM rows WHERE source_id = ? AND absent_since IS NULL", (source_id,)
         )
-        return True
+        if any(key in short.held and key not in before.held for (key,) in present):
+            return None
+        return before
 
-    def _good(  # noqa: PLR0912, PLR0915 - the module's rules, in order
+    def _good(  # noqa: PLR0912, PLR0913, PLR0915 - the module's rules, in order
         self,
         source_id: str,
         outcome: Outcome,
         fetched_at: datetime,
         keys: Mapping[bytes, SeenRow],
         last: datetime | None,
+        *,
+        short: _Short | None,
     ) -> Observed:
         known = {row.key: row for row in self.rows(source_id, include_gone=False)}
         before = {key for key, row in known.items() if row.absent_since is None}
@@ -734,6 +844,7 @@ class Ledger:
         new = [key for key in keys if key not in known]
         gone_before = self._stored(new)
         key_churn = _churn(before, set(keys))
+        short_listed = set() if short is None else set(short.held.values())
         absent_by_ident: dict[bytes, list[LedgerRow]] = {}
         for key, entry in known.items():
             if key not in keys:
@@ -782,6 +893,10 @@ class Ledger:
                 lo = None
             if lo is not None:
                 start = Start.WARM
+            elif short is not None and idents[key] not in short_listed:
+                # the short read lacked it: new, or an old row under a new key, so it has no
+                # time, but it may be dated by the day its words name
+                start = Start.COLD
             elif warm and (churn or key_churn) and not tied and key not in reappeared:
                 start = Start.CHURN
             else:
@@ -870,22 +985,19 @@ class Ledger:
         )
 
     def _note_good(self, source_id: str, now: str | None) -> None:
-        """Keep a good read in ``good_reads`` when it is the source's first in its UTC hour.
+        """Keep a good read's UTC hour in ``good_reads``.
 
         The table answers only "was the source read on local date D in zone Z" (the
         resolver's previous-school-day rule). Every US zone's offset is a whole number of
-        hours, so a UTC hour lies inside one local date in each of them, and the first read
-        of the hour answers that question as every read of the hour does (the exact newest
-        read stays in ``sources.last_good_at``).
+        hours, so a UTC hour lies inside one local date in each of them, and the hour answers
+        that question as every read in it does (the exact newest read stays in
+        ``sources.last_good_at``).
         """
         if now is None:
             return
-        moment = datetime.fromisoformat(now).astimezone(UTC)
-        hour = moment.replace(minute=0, second=0, microsecond=0)
+        hour = f"{datetime.fromisoformat(now).astimezone(UTC):%Y-%m-%dT%H}Z"
         self._db.execute(
-            "INSERT INTO good_reads (source_id, at) SELECT ?, ? WHERE NOT EXISTS"
-            " (SELECT 1 FROM good_reads WHERE source_id = ? AND at >= ? AND at < ?)",
-            (source_id, now, source_id, hour.isoformat(), (hour + timedelta(hours=1)).isoformat()),
+            "INSERT OR IGNORE INTO good_reads (source_id, at) VALUES (?, ?)", (source_id, hour)
         )
 
     def _set_outcome(self, source_id: str, outcome: Outcome, previous: SourceState | None) -> None:
@@ -1112,10 +1224,11 @@ def cold_census(path: Path, *, stamp_window: timedelta = LONGEST) -> str:
     that also says the day each row is for by a stamp of any age: :func:`_dates_row`). Of them:
     first seen with no good read of their source in the ``LONGEST`` (36 h) before
     (``good_reads``: a first read or a gap), with one (back after 3 hours on a later day, or a
-    tied successor), or before what ``good_reads`` keeps (its 14 days before the source's last
-    good read); the rows by UTC first-seen day; and how many sources hold them. ``good_reads``
-    keeps the first good read of each UTC hour only, so a row first seen within an hour of the
-    36 h edge can count as with no good read when a later read of that hour was good. It reads
+    tied successor, or a row new to a list as its clearing was taken), or before what
+    ``good_reads`` keeps (its 14 days before the source's last good read); the rows by UTC
+    first-seen day; and how many sources hold them. ``good_reads``
+    keeps the UTC hours of the good reads only, so a read in the hour of the 36 h edge, or in
+    the hour of the row's first sighting, can count on either side of it. It reads
     the ledger read only and never raises."""
     try:
         db = _read_only(path)
@@ -1164,7 +1277,7 @@ def cold_census(path: Path, *, stamp_window: timedelta = LONGEST) -> str:
         f"ledger cold census: {len(rows)} rows present with lo unknown from a cold start "
         "and no row stamp dating them (unknown_start) "
         f"({kinds['first']} with no good read of their source in the 36 h before: a first read "
-        f"or a gap; {kinds['warm']} with one: back after 3 h on a later day, or a tied "
-        f"successor; {kinds['past']} before what good_reads keeps) in {len(holding)} sources; "
-        f"by first-seen UTC day: {by_day}"
+        f"or a gap; {kinds['warm']} with one: back after 3 h on a later day, a tied "
+        f"successor, or new as a cleared list was taken; {kinds['past']} before what good_reads "
+        f"keeps) in {len(holding)} sources; by first-seen UTC day: {by_day}"
     )

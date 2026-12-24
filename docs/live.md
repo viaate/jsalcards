@@ -894,7 +894,8 @@ database exactly `snowlight-live-state`), on the free plan with no card.
   locks only: a read-only connection's backup (consistent while another process writes), or,
   when that fails beside a hot journal a killed process left, a read-write connection to the
   file itself, which rolls the journal back under SQLite's lock first; the copy must pass
-  `quick_check`, or nothing is packed. (POSTLAND: the first runs' end push lines give its
+  `quick_check`, or nothing is packed. The copy is packed without its indexes, which the next
+  open makes again. (POSTLAND: the first runs' end push lines give its
   seconds and size; over about 30 s at storm sizes, the bound is raised against the
   watcher's gap, or the end push skipped when the last loop push is recent and nothing
   changed.)
@@ -1073,7 +1074,7 @@ only once the evidence store holds it; the evidence store keeps every day.
   fields (`health`, `stale`, the per-day `by` run) add about 1.3% raw and 4.5% gzip to a
   synthetic 8,000-district storm day named by 400 lists all morning (13.9 to 14.1 MB raw, so
   one such day stays under the 16 MB valve; 1.36 to 1.42 MB gzip, so the 16 MB packed state
-  budget still holds about 11 such days; 13 to 57 KB xz in the evidence databases), and 4%
+  budget holds about 11 such days before the ledger; 13 to 57 KB xz in the evidence databases), and 4%
   gzip at 2,000 districts; written per slot they had added 31% raw and 108% gzip. The run
   helps only while lists are steady: in the worst case, every list rotating half its
   districts in and out every slot, each change is written, and the same synthetic storm day
@@ -1083,13 +1084,21 @@ only once the evidence store holds it; the evidence store keeps every day.
   own; the valve then lets older days the databases hold leave first (never the last 10),
   and only past 32 MB does a day leave unkept. Against the packed state's budget, the last
   10 days are never pruned: 10 steady storm days are about 10 x 1.42 = 14.2 MB gzip, past
-  the 12 MB `state` alert and under the 16 MB budget; 10 rotating ones (21% over the
+  the 12 MB `state` alert and under the 16 MB budget before the ledger; 10 rotating ones (21% over the
   steady 1.36 MB, about 1.65 MB each) are about 16.5 MB before the ledger, over it, so the
   push is refused (`state`, D1Error) and the loop runs on in memory: restart continuity is
   lost, the map is not (its holding rules keep it from a false state). Each push bills two
   D1 rows per 64 KB chunk: about 434 rows at 14.2 MB and 504 at 16.5 MB, so the 20,000-row
   hourly fallback comes after about 46 or 39 such pushes in a UTC day, against about 48 at
-  13.6 MB without the read labels' fields. Ten storm days in a row at these sizes have not happened on the live
+  13.6 MB without the read labels' fields. The ledger comes on top. On made-up storms with every
+  one of 854 lists read well 88% of the hours for 14 days, it packs to 6.9 MB after one
+  two-day storm on 245 lists (34,000 rows; the whole state 9.6 MB) and to 10.6 MB when those
+  lists hold about 160 lines each (63,500 rows; the whole state 12.3 MB); the same two were
+  15.2 and 22.1 MB before the ledger was stored small (each key once, a good read as its hour,
+  no indexes in the pack), over the budget with the rest. A size test holds the first under
+  8 MB (`tests/live/test_ledger_size.py`). A row is about 160 bytes packed and stays 14 days,
+  so beside such a ledger about 4 steady storm days of record reach the alert and 7 the
+  budget. Ten storm days in a row at these sizes have not happened on the live
   map; the lead accepted the risk as documented (advisory-sane Addendum B1.8), and the real
   storm-day sizes are measured after landing. At the worst of
   those (every day of the year at 66 KB, 30 storm days, 15,000-school days included) a year
@@ -1224,10 +1233,10 @@ raising, no ids). It counts the standing rows the resolver withholds as `unknown
 reaches them: present, `lo` unknown from a cold start, and no row stamp in the 36 hours up to
 their first sighting (a row with one is dated by it, never withheld). It splits them into those
 first seen with no good read of their list in the 36 hours before, those with one (back after 3
-hours, or a tied successor) and those older than the 14 days of good reads the ledger keeps, with
-the rows by UTC first-seen day and how many lists hold them. The ledger keeps only the first good
-read of each UTC hour, so a row first seen within an hour of the 36-hour edge can count as having
-no good read when a later read in that hour was good. Beside it the export prints `read causes:`
+hours, a tied successor, or new as a cleared list was taken) and those older than the 14 days of good reads the ledger keeps, with
+the rows by UTC first-seen day and how many lists hold them. The ledger keeps only the UTC
+hours of the good reads, so a read in the hour of the 36-hour edge, or in the hour of the row's
+first sighting, can count on either side of it. Beside it the export prints `read causes:`
 (predict-next LIVE-READS, `live/causes.py`; read only, never raising, no ids): per tier (`A`: a
 list with an archive audience, `audiences.json.gz`; `B`: a county-proven list with none,
 `read-sources.json.gz`; `other`: every other source the state holds), the count of lists by the
@@ -2159,7 +2168,9 @@ map showed it: this reading is the chance job's alone.
 
 Private state (`out/internal/live/state/`, kept by the state store, [The state](#the-state)):
 
-- `ledger.sqlite`.
+- `ledger.sqlite`: the row ledger (`live/ledger.py` has its rules).
+  - A read that lost half its rows or more is `partial` and changes nothing. The next short read is taken when the list really shrank: every row of the short read before is still there (or its listing in new words) and none of the rows that read dropped is back. New rows beside them are fine, so a list that clears yesterday's rows while today's keep coming is taken on its second short read (about 5 minutes), and the rows a later read adds are dated from the read before, as always. A listing added between the two short reads may be a new one or an old row under a new heading, and nothing tells which, so it lights only when its words name the weekday or date and every row the list has held is recent enough to mean the same day (the self-dating rule); a bare "Closed" there stays dark until its words change or another list has it. A page cut short at another length each time loses rows or brings dropped ones back, and stays `partial`. A list that also takes down an old row between every two reads waits for two reads without that. A list that clears and then puts old rows back in the same words (the same districts, "Closed" again) looks like such a page too: it stays `partial` until a read brings none back, or until it passes half its old size.
+  - A ledger written by older code is rewritten to the small form on open, in one transaction, every row and read kept; the schema version stays, so nothing starts cold. A rollback is safe: the older code opens, reads and writes the new form (its rows, derivations and good reads all stand), and only makes its indexes again, so its packs are larger, though smaller than before. A `partial` read pending at that moment counts as the first again.
 - `publish.json` (the `v1` publisher's: the overrides job's, and the reader's in `on`) and `publish.<prefix>.json` (`publish.v1-shadow.json`, `publish.off.json`): the last stamp, the gate's memory, the directory content the last upload was made against, and which day file went up under which stamp and prefix.
 - `changes/<day>.jsonl`: every change the map showed, with its source and row key.
   - Each file is rewritten whole and atomically.
@@ -2177,7 +2188,7 @@ Private state (`out/internal/live/state/`, kept by the state store, [The state](
 - `morning/<UTC day>.json`: the morning record the prediction model learns from (docs/predict.md, "The model learns on its own"). Per 30-minute UTC slot: the prefixes a pass was shown under, each whole read of a shown pass between 09:00 and 21:00 UTC (rows, rows placed, rows read as no status), the states a pass withheld whole, and the districts its rows named with the days and the status kinds (`?` when a dissenting, unsure or unread row named it); for the outcome-blind read labels (docs/predict.md, "The read labels"), the lowest healthy share of the slot's shown band passes in thousandths (`health`), the most standing blocks a shown band pass of the slot left out of that share (`left_out`, from the landing day) and the sources whose whole read was an empty judged from old rows, a list typed by hand not changed for 36 hours, old posts, undated page text or a list last written before the last winter, and the populated lists whose present dated rows all name days before the day before (`old_lists`: a list still holding an earlier storm's rows, judged from the rows' own dates, a row with no date of its own dated by when the list first posted it, never from what closed) (`stale`; a page that says it holds nothing now is not one). The read labels never count a stale read whole, nor count it toward a list's captures, size reference or recent days (lead ruling C2). A worst case of 400 stale ids (about 20 characters each) in each of 24 band slots adds about 196 KB raw and 2.5 KB gzip to a day (measured on synthetic ids). Per UTC day, `by`: each source read whole with the districts its own rows named for that day or every day, stored once a day per source as a run of `[slot, added, removed]` entries written only where its set changes, so a list naming the same districts all morning costs them once, not once a slot. Counts, ids and codes only. Rewritten whole and atomically by every pass; kept 45 days in the state, and every finished day kept for good in the evidence databases ([The evidence](#the-evidence)). A day leaves the state only once a database holds its exact bytes (`kept.json`): when it is over 45 days old, or (never the last 10) while the folder holds more than 16 MB; past 32 MB the oldest go even unkept, loudly. `live state export` and `predict learn` log `morning record: <days> days, <bytes> B (<first day> to <last day>)`. A file that does not read is marked damaged and no day of it is learned from.
 - `kept.json`: what the evidence databases were last found to hold, per morning-record and change-log day: the sha256 of the file and the databases holding exactly it; when the first check was, and days the size valve dropped unkept ([The evidence](#the-evidence)).
 - `unmatched.json`: names the matcher did not place. Only ever in a private store, never in the Actions cache.
-- `good_reads` in the ledger keeps each source's first good read of every UTC hour for 14 days: all the resolver asks of it.
+- `good_reads` in the ledger keeps the UTC hours each source was read well in, for 14 days: all the resolver asks of it.
 
 The morning record's changed day files also go, in the loop's idle time each :00 and :30 UTC mark, to the private state database's two morning tables, for the predict job's serving passes ([The state](#the-state)).
 
