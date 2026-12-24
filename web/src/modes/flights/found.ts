@@ -50,37 +50,43 @@ function fliesOn(row: FlightsUsualFlight, day: LocalDate): boolean {
 }
 
 /**
- * The trip a found flight is: its rows in the newest month it flew from its airport that fly
- * that weekday. One leg (or the one that lands where the email says, or leaves when the event
- * says, within an hour): matched. More than one: the person picks. None: not matched.
+ * The trip a found flight is, from its rows out of its airport that fly that weekday. Where the
+ * email or event says where it lands, the newest month that has it going there (leaving within an
+ * hour of the time it says, where one does): matched, and never to another airport. With no place
+ * said, the newest month it flew: one leg, or the one that leaves within an hour of the time it
+ * says: matched. Else the person picks from the newest month's legs. None: not matched.
  */
 export function matchFound(found: FoundFlight, routes: FlightsRoutes | null): Match {
   if (found.from === null || found.day === null || routes === null) return { state: 'none', found };
-  const day = found.day;
-  let rows: FlightsUsualFlight[] = [];
-  for (const month of routes.months) {
-    rows = month.flights.filter(
-      (row) => row.carrier === found.carrier && row.number === found.number && fliesOn(row, day),
-    );
-    if (rows.length > 0) break;
-  }
-  const trips = rows.map((row): MatchedTrip => ({
+  const { from, to, day, minute } = found;
+  const near = (row: { readonly leaves: number }): boolean =>
+    minute !== null && Math.abs(row.leaves - minute) <= 60;
+  const flown = routes.months
+    .map((month) =>
+      month.flights.filter(
+        (row) => row.carrier === found.carrier && row.number === found.number && fliesOn(row, day),
+      ),
+    )
+    .filter((rows) => rows.length > 0);
+  const tripOf = (row: FlightsUsualFlight): MatchedTrip => ({
     carrier: row.carrier,
     number: row.number,
-    from: found.from ?? '',
+    from,
     to: row.to_airport,
     day,
     leaves: row.leaves,
     lands: row.lands,
     ticket: found.ticket,
     source: found.source,
-  }));
+  });
+  const there = flown.flat().filter((row) => row.to_airport === to);
+  const own = there.find(near) ?? there[0];
+  if (own !== undefined) return { state: 'matched', trip: tripOf(own) };
+  const trips = (flown[0] ?? []).map(tripOf);
   const legs = [...new Map(trips.map((trip) => [trip.to, trip])).values()];
   if (legs.length === 0) return { state: 'none', found };
-  const byEnd = found.to === null ? [] : legs.filter((trip) => trip.to === found.to);
-  if (byEnd.length === 1 && byEnd[0] !== undefined) return { state: 'matched', trip: byEnd[0] };
-  const minute = found.minute;
-  const byTime = minute === null ? [] : legs.filter((trip) => Math.abs(trip.leaves - minute) <= 60);
+  if (to !== null) return { state: 'pick', options: legs };
+  const byTime = legs.filter(near);
   if (byTime.length === 1 && byTime[0] !== undefined) return { state: 'matched', trip: byTime[0] };
   if (legs.length === 1 && legs[0] !== undefined) return { state: 'matched', trip: legs[0] };
   return { state: 'pick', options: legs };
