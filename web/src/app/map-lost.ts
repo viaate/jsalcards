@@ -6,14 +6,19 @@
  * again, not twice in a row (index.html snowlightLost; the ten minutes are
  * the page's, so a panel's code lost within them loads it no more). Only once
  * the page's own address answers: offline, the page stays, with search and the
- * panels as they were. And only with no panel or dialog open then, and nothing
- * in focus to lose, asked last, as either may come while the answer does. A
- * dialog is asked for by name: nothing is in focus in a window behind another.
+ * panels as they were. And only with no panel, menu or dialog open then, no
+ * words in the search field (App.svelte's has-query) and nothing in focus to
+ * lose, asked last, as any may come while the answer does. Each is asked for
+ * by name: nothing is in focus in a window behind another, or once a phone's
+ * keyboard is put away.
  * Rejects with `error`, the map's, or with the page's own when its address
  * gave no answer at all.
  */
 export async function mapLost(error: unknown): Promise<never> {
-  if (!(await fetch(location.href)).ok || document.querySelector('.detail,[aria-modal],:focus'))
+  if (
+    !(await fetch(location.href)).ok ||
+    document.querySelector('.detail,.menu,:focus,.has-query,[aria-modal]')
+  )
     throw error;
   return self.snowlightLost(error);
 }

@@ -7337,6 +7337,61 @@ test.describe('with data staged', () => {
     });
   }
 
+  // The map comes once the names do, half a minute in: whoever uses Schools by then keeps it, and
+  // with nothing of Schools in use the link opens Flights after all (src/modes/host.ts).
+  for (const [what, uses] of [
+    ['someone who opened a school meanwhile keeps it', true],
+    ['the link still opens Flights with nothing of Schools in use', false],
+  ] as const) {
+    test(`with the bundled names lost a while, ${what}`, async ({ browser }) => {
+      test.setTimeout(300_000);
+      const context = await browser.newContext({
+        timezoneId: 'America/Chicago',
+        serviceWorkers: 'block',
+      });
+      const page = await context.newPage();
+      const { problems } = watch(page);
+      const documents = documentsOf(page);
+      let lost = true;
+      await page.route(/\/geo\/us-names\.[\w-]+\.json(?:\?|$)/u, async (route) => {
+        if (lost) await route.abort('failed');
+        else await route.fallback();
+      });
+      await fixDate(page, SYNTHETIC_NOW);
+      await page.goto(`${site}?mode=flights`);
+      const search = page.getByRole('combobox', { name: copy.search.placeholder });
+      await expect(search).toBeVisible({ timeout: FIRST_FLIGHT_MS });
+      const panel = page.locator('aside.detail');
+      if (uses) {
+        await search.fill('Wrenwood Hill');
+        await page.getByRole('option').first().click();
+        await expect(panel.locator('h2')).toHaveText('The Wrenwood Hill SchoolFoxmere Campus');
+      }
+      expect(await page.evaluate(() => window.snowlightMap === undefined)).toBe(true);
+      lost = false;
+      await expectMapUp(page);
+      // The switch is the modes' own code: it is there once that has chosen what to show.
+      await expect(page.locator('.mode-switch')).toBeVisible();
+      const mode = (): Promise<string | undefined> =>
+        page.evaluate(() => document.documentElement.dataset.mode);
+      const address = new URL(page.url()).searchParams;
+      if (uses) {
+        expect(await mode()).toBeUndefined();
+        expect(address.get('mode')).toBeNull();
+        expect(address.get('school')).toBe(WRENWOOD_HILL);
+        await expect(panel.locator('h2')).toHaveText('The Wrenwood Hill SchoolFoxmere Campus');
+        await expect(search).toHaveValue(/Wrenwood Hill/);
+      } else {
+        await expect.poll(mode).toBe('flights');
+        expect(address.get('mode')).toBe('flights');
+        await expect(page.locator('header.bar .fl-head')).toBeVisible();
+      }
+      expect(documents).toHaveLength(1);
+      expect(problems.filter((problem) => problem.startsWith('pageerror'))).toEqual([]);
+      await context.close();
+    });
+  }
+
   test('the map’s code lost for as long as the page is open: the page loads again, once, and the map comes', async ({
     browser,
   }) => {

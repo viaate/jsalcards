@@ -2067,8 +2067,12 @@ school's light, `closings.ts litStatus`), and the school panel's own today and t
   for a file only once, and waits on a style sheet that never answers for good. The map's code
   and its bundled lines and names are asked for again up to five times, a second after a failed
   request and each wait doubling (the lights' code twice), the first failure taking another mode's mark off
-  the page so Schools shows whole meanwhile, and then, if the page's own address answers, no
-  panel or dialog is open and nothing has the focus, the page loads again as below
+  the page so Schools shows whole meanwhile. A map that comes after that opens the mode the page
+  was opened for, unless someone uses Schools by then (a school, a district, a ZIP code or a past
+  day they opened, words in the search field, the menu open): the page then stays on Schools, with
+  what they have open, and the switch has the other mode (`web/src/modes/host.ts`). With no map
+  after the last try, if the page's own address answers, no panel, menu or dialog is open, the
+  search field is empty and nothing has the focus, the page loads again as below
   (`web/src/map/basemap/load.ts`, `web/src/app/map-lost.ts`). Lost so all the
   same: an import whose own request fails after its files have come (a service worker stopped as
   it answered), a chunk the app's code shares with code the page asks for first, the address

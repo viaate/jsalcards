@@ -214,6 +214,120 @@ describe('the switch with a mode this build does not have', () => {
     }
   });
 
+  describe('once a file of the map was lost a while, and the head showed Schools meanwhile', () => {
+    // The head's mark is off by then (index.html snowlightUnmark), and the address without the mode.
+    const opened = window as { snowlightOpening?: string };
+    const start = (): void => {
+      startModes({ map: stubMap(), signal: stop.signal, closeSchools, modes: [...MODES, boats] });
+    };
+    const activation = (hasBeenActive: boolean): void => {
+      Object.defineProperty(navigator, 'userActivation', {
+        configurable: true,
+        value: { hasBeenActive },
+      });
+    };
+
+    beforeEach(() => {
+      const field = document.createElement('input');
+      field.className = 'search-input';
+      document.querySelector('form.search')?.append(field);
+      opened.snowlightOpening = '?mode=boats&harbor=SEA';
+      history.replaceState(null, '', '/?harbor=SEA');
+      activation(true);
+    });
+
+    afterEach(() => {
+      delete opened.snowlightOpening;
+      delete (navigator as { userActivation?: unknown }).userActivation;
+      localStorage.removeItem('snowlight:mode');
+    });
+
+    it.each([
+      [
+        'a school opened',
+        () => {
+          history.replaceState(null, '', '/?harbor=SEA&school=0100001');
+        },
+      ],
+      [
+        'a ZIP code opened',
+        () => {
+          history.replaceState(null, '', '/?harbor=SEA&zip=01001');
+        },
+      ],
+      [
+        'a past day playing',
+        () => {
+          history.replaceState(null, '', '/?harbor=SEA&replay=2026-12-01');
+        },
+      ],
+      [
+        'a name typed, the field left',
+        () => document.querySelector('form.search')?.classList.add('has-query'),
+      ],
+      [
+        'the search field in use, nothing typed yet',
+        () => document.querySelector<HTMLInputElement>('.search-input')?.focus(),
+      ],
+      [
+        'the menu open',
+        () => {
+          const menu = document.createElement('aside');
+          menu.className = 'menu';
+          document.querySelector('.stage')?.append(menu);
+        },
+      ],
+    ])('stays on Schools with %s, and closes nothing', async (_what, use) => {
+      use();
+      const { search } = location;
+      start();
+      await settle();
+      expect(closeSchools).not.toHaveBeenCalled();
+      expect(document.documentElement.dataset.mode).toBeUndefined();
+      expect(radio('schools').getAttribute('aria-checked')).toBe('true');
+      expect(document.querySelector('.boats-marker')).toBeNull();
+      // The address is Schools' own: what named a place of the other mode is off it.
+      const left = new URLSearchParams(search);
+      left.delete('harbor');
+      expect(new URLSearchParams(location.search).toString()).toBe(left.toString());
+      // The other mode is one press away, as ever.
+      radio('boats').click();
+      await settle();
+      expect(document.querySelector('.boats-marker')).not.toBeNull();
+    });
+
+    it('stays on Schools for a device that keeps the other mode, too', async () => {
+      localStorage.setItem('snowlight:mode', 'boats');
+      opened.snowlightOpening = '';
+      history.replaceState(null, '', '/?school=0100001');
+      start();
+      await settle();
+      expect(closeSchools).not.toHaveBeenCalled();
+      expect(location.search).toBe('?school=0100001');
+      expect(radio('schools').getAttribute('aria-checked')).toBe('true');
+    });
+
+    it('opens the mode asked for with nothing of Schools in use', async () => {
+      // The map writes its own view to the address as it comes.
+      history.replaceState(null, '', '/?harbor=SEA&at=39.03,-94.58,5');
+      start();
+      await settle();
+      expect(document.querySelector('.boats-marker')).not.toBeNull();
+      expect(new URLSearchParams(location.search).get('mode')).toBe('boats');
+    });
+
+    it('opens the mode asked for over a school the page opened by itself (a pinned one)', async () => {
+      activation(false);
+      localStorage.setItem('snowlight:mode', 'boats');
+      opened.snowlightOpening = '';
+      history.replaceState(null, '', '/?school=0100001');
+      start();
+      await settle();
+      expect(document.querySelector('.boats-marker')).not.toBeNull();
+      expect(closeSchools).toHaveBeenCalledTimes(1);
+    });
+  });
+
   it('shows no switch in a build with Schools alone (Flights off), and opens Schools on a Flights link', async () => {
     // tools/flights-switch.ts off: the registry lists Schools alone.
     const schoolsOnly = MODES.filter((mode) => mode.key === 'schools');

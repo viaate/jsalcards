@@ -78,4 +78,21 @@ describe('a map that did not come however often it was asked for', () => {
     await expect(mapLost(LOST)).rejects.toBe(LOST);
     expect(snowlightLost).not.toHaveBeenCalled();
   });
+
+  it('never loads it again over words left in the search field, or under the open menu', async () => {
+    // The page would open again with neither, though nothing is in focus.
+    const search = document.createElement('form');
+    search.className = 'search has-query';
+    document.body.append(search);
+    await expect(mapLost(LOST)).rejects.toBe(LOST);
+    search.classList.remove('has-query');
+    const menu = document.createElement('aside');
+    menu.className = 'menu';
+    document.body.append(menu);
+    await expect(mapLost(LOST)).rejects.toBe(LOST);
+    expect(snowlightLost).not.toHaveBeenCalled();
+    menu.remove();
+    await expect(mapLost(LOST)).rejects.toBe(LOST);
+    expect(snowlightLost).toHaveBeenCalledTimes(1);
+  });
 });

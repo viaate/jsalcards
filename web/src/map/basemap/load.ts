@@ -100,7 +100,7 @@ export async function fetchUsLines(): Promise<void> {
 
 /** Has the browser fetch and compile a module now, without running it (a module preload). */
 export function preloadModule(url: string): void {
-  if (document.querySelector(`link[rel="modulepreload"][href="${url}"]`) !== null) return;
+  if (document.querySelector(`link[href="${url}"]`) !== null) return;
   const link = document.createElement('link');
   link.rel = 'modulepreload';
   link.href = url;
