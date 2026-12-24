@@ -1028,6 +1028,39 @@ test('shows a route that flies only in winter, from the month of the file that h
   await expect(panel.locator('.fl-name')).toHaveText('Denver to Los Angeles', REDRAW);
 });
 
+test('a flight searched after one picked on a route opens on its own first place, and a leg chosen stays over the days', async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(NOW);
+  await serveFlights(page, {
+    generatedAt: new Date(NOW.getTime() - 5 * 60_000),
+    // Both numbers land at two places, Los Angeles the second.
+    routes: {
+      DEN: [42, 55].flatMap((number) => [
+        daily(number, 'MCI', 1080, 1260),
+        daily(number, 'LAX', 1090, 1210),
+      ]),
+    },
+  });
+  await page.goto('/?mode=flights&route=DEN-LAX');
+  await expect(page.getByTestId('flights-grid')).toBeVisible({ timeout: 60_000 });
+  const panel = page.locator('.mode-ui .detail');
+  const name = panel.locator('.fl-name');
+  await panel.getByTestId('flights-grid').getByRole('button').last().press('Enter');
+  await panel.locator('.fl-row-button', { hasText: 'WN 42' }).press('Enter');
+  await expect(name).toHaveText('Denver to Los Angeles', REDRAW);
+  const field = page.locator('.fl-head .search-input');
+  await field.fill('WN 55 DEN');
+  await field.press('Enter');
+  await expect(page).toHaveURL(/flight=WN55-DEN(?:&|$)/);
+  await expect(name).toHaveText('Denver to Kansas City', REDRAW);
+  await panel.getByRole('button', { name: 'DEN to LAX', exact: true }).press('Enter');
+  await expect(name).toHaveText('Denver to Los Angeles', REDRAW);
+  await panel.getByRole('button', { name: 'Tomorrow', exact: true }).press('Enter');
+  await expect(page).toHaveURL(/day=1/);
+  await expect(name).toHaveText('Denver to Los Angeles', REDRAW);
+});
+
 test('says under the hubs that a hub’s usual chance is the usual rate, and what it leaves out', async ({
   page,
 }) => {

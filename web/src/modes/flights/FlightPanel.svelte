@@ -121,13 +121,16 @@
   }: Props = $props();
 
   let routes = $state<FlightsRoutes | null | undefined>(undefined);
-  /** The leg picked, by where it lands. */
-  let leg = $state(0);
+  /** The flight asked for, as its address says it: the same over its days. */
+  const asked = $derived(
+    `${carrier}${String(number)}-${from?.code ?? ''}${toward === null ? '' : `-${toward}`}`,
+  );
+  /** Where it lands: a route's flight opens on its own leg, and the chips below pick another. */
+  let picked = $derived(asked.split('-')[2] ?? null);
 
   $effect(() => {
     const code = from?.code;
     routes = undefined;
-    leg = 0;
     if (code === undefined) return;
     void files.routes(code).then((read) => {
       if (code === from?.code) routes = read;
@@ -173,13 +176,7 @@
     return null;
   });
   const legs = $derived(trip !== null ? [trip.to] : found === null ? [] : flightLegs(found.rows));
-  // A route's flight opens on its own leg; the chips below still pick another.
-  $effect(() => {
-    if (toward === null) return;
-    const index = legs.indexOf(toward);
-    if (index >= 0) leg = index;
-  });
-  const dest = $derived(legs[leg] ?? legs[0] ?? null);
+  const dest = $derived(legs.find((code) => code === picked) ?? legs[0] ?? null);
   const today = $derived(from === null ? null : localToday(from.tz, now));
   const date = $derived(today === null ? null : addDays(today, day));
   // From the clock, so a file that cannot be read again turns gray as it ages (data.ts isStale).
@@ -623,9 +620,12 @@
     </div>
     {#if legs.length > 1}
       <div class="fl-chips" role="group" aria-label={flightsCopy.flight.title}>
-        {#each legs as option, i (option)}
-          <button type="button" class="fl-chip" aria-pressed={i === leg} onclick={() => (leg = i)}
-            >{routeName(from.code, option)}</button
+        {#each legs as option (option)}
+          <button
+            type="button"
+            class="fl-chip"
+            aria-pressed={option === dest}
+            onclick={() => (picked = option)}>{routeName(from.code, option)}</button
           >
         {/each}
       </div>
