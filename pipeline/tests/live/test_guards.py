@@ -90,6 +90,16 @@ def test_g9_breaker_limits() -> None:
         ("Closed - COVID testing site closed too", "SYNTHETIC", False, None),
         ("Closed, heating system check at noon", "SYNTHETIC", False, None),
         ("Closed. Democracy night canceled", "SYNTHETIC", False, None),
+        ("Closed due to snow. No Saturday test", "SYNTHETIC", False, None),
+        ("Closed due to snow. System check of boilers", "SYNTHETIC", False, None),
+        ("Closed Tuesday. No Tuesday testing", "SYNTHETIC", False, None),
+        ("Closed Tuesday, no Thursday test", "SYNTHETIC", False, None),
+        ("Closed due to snow. ACT on Saturday; make-up Tuesday test", "SYNTHETIC", False, None),
+        ("2 Hour Delay. ACT Tuesday Test", "SYNTHETIC", False, None),
+        ("Closed due to power outage. System test Wednesday", "SYNTHETIC", False, None),
+        ("Closed; heat out. System check today", "SYNTHETIC", False, None),
+        ("Closed; heat out. System check", "SYNTHETIC", False, None),
+        ("Closed. No cooking demo", "SYNTHETIC", False, None),
     ],
 )
 def test_wording(text: str, name: str, remote: bool, found: str | None) -> None:
