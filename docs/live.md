@@ -493,7 +493,8 @@ successor, so one run follows the other all day (about 5 a day), like `predict.y
   Tuesday night, not at 04:00 UTC (`ingest.by_tomorrow`; counted under `withheld`
   `out_of_window`), so one school's third day never makes the file invalid. A
   manual status whose days cannot stand beside a list's (they are read in the district's time
-  zone) keeps its place and the list's day goes (`publish.beside_admin`).
+  zone) keeps its place and the list's day goes (`publish.beside_admin`); a district's status that
+  the school's own takes the place of takes no day away.
 - **Reasons.** A status shows the one reason its winning rows name, rows that name none
   left out (two different reasons: none). When they name none, it shows the one reason the
   rows of the same status since the school's status last changed name (after a real tie,
