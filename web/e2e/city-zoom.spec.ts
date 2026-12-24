@@ -25,6 +25,9 @@ declare global {
 const GPU_DRIVER_NOISE =
   /GL Driver Message|GPU stall due to ReadPixels|Automatic fallback to software WebGL/;
 
+/** Playwright's own line when a test blocks the service worker, not the page's. */
+const BLOCKED_WORKER = 'Service Worker registration blocked by Playwright';
+
 /**
  * The page's word, once, that the network failed a street tile: the network's
  * doing, not the page's. openView waits until the tile came all the same.
@@ -61,6 +64,7 @@ function watch(page: Page): string[] {
     const type = message.type();
     const text = message.text();
     if (type === 'warning' && text.startsWith(STREET_TILE_FAILED) && tileFailed) return;
+    if (text === BLOCKED_WORKER) return;
     if ((type === 'error' || type === 'warning') && !GPU_DRIVER_NOISE.test(text)) {
       problems.push(`console.${type}: ${text}`);
     }
@@ -241,25 +245,35 @@ test('the Country Club Plaza view draws roads, buildings, water and names', asyn
   await plazaView(page, watch(page));
 });
 
-test('a street tile the network fails at first leaves no hole in the Plaza view', async ({
-  page,
-  context,
-}) => {
-  const problems = watch(page);
-  // The zoom 13 tiles under the Plaza, Main Street and Ward Parkway fail every try a worker
-  // makes at them (TILE_TRIES), as a bad network failed one on CI, then come.
-  const tries = new Map<string, number>();
-  await context.route(/^https:\/\/tiles\.openfreemap\.org\/.+\/13\/1943\/\d+\.pbf$/, (route) => {
-    const url = route.request().url();
-    const attempt = (tries.get(url) ?? 0) + 1;
-    tries.set(url, attempt);
-    return attempt <= TILE_TRIES ? route.abort('failed') : route.continue();
+test.describe('with tiles failed on their way', () => {
+  // A service worker that takes the page asks for its tiles itself, out of the route's sight.
+  test.use({ serviceWorkers: 'block' });
+
+  test('a street tile the network fails at first leaves no hole in the Plaza view', async ({
+    page,
+    context,
+  }) => {
+    const problems = watch(page);
+    // The zoom 13 tiles under the Plaza, Main Street and Ward Parkway fail every try a worker
+    // makes at them (TILE_TRIES), as a bad network failed one on CI, then come.
+    const tries = new Map<string, number>();
+    await context.route(/^https:\/\/tiles\.openfreemap\.org\/.+\/13\/1943\/\d+\.pbf$/, (route) => {
+      const url = route.request().url();
+      const attempt = (tries.get(url) ?? 0) + 1;
+      tries.set(url, attempt);
+      return attempt <= TILE_TRIES ? route.abort('failed') : route.continue();
+    });
+    await openView(page, PLAZA);
+    // The route saw the map's workers ask for them, and ask again past the tries it failed.
+    expect(tries.size).toBeGreaterThan(0);
+    expect(Math.max(...tries.values())).toBeGreaterThan(TILE_TRIES);
+    await plazaDrawn(page, problems);
   });
-  await plazaView(page, problems);
-  expect(Math.max(...tries.values())).toBeGreaterThan(TILE_TRIES);
 });
 
 test('a frame drawn between two turns of the layers going on is not lost', async ({ page }) => {
+  // Every layer waits a turn for the tiles and a frame drawn in software, some dozens of them.
+  test.setTimeout(300_000);
   const problems = watch(page);
   // The page puts the map's layers on a turn at a time (index.ts addPendingLayers). Here each
   // layer takes a whole turn. With the roads on, something else changes the style, so the map
@@ -325,7 +339,7 @@ test('a frame drawn between two turns of the layers going on is not lost', async
   }, BASEMAP_IDS.ofmRoad);
   await page.goto(`/?at=${PLAZA.join(',')}`);
   await page.waitForFunction(() => (window as unknown as { layersOn?: true }).layersOn, null, {
-    timeout: 60_000,
+    timeout: 150_000,
   });
   await atRest(page, PLAZA[2]);
   await plazaDrawn(page, problems);
