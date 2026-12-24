@@ -60,9 +60,10 @@ is recent). For each school and local day:
 3. **A vanished row is kept through its day** while its source is held, unless
    the ``vanish_retracts`` flag is on, it is superseded (another row of its listing is
    present, or was seen later than it: the source no longer says it, so it gives no
-   status or open signal, only its dissents), or it vanished before its day began in the school's
-   zone (``VANISHED_BEFORE_DAY``: "Closed Thursday" taken down on Wednesday, or
-   "Closed" for Tuesday posted Monday at 20:00 and taken down at 21:30;
+   status or open signal, only its dissents, its open statements among them), or it
+   vanished before its day began in the school's zone (``VANISHED_BEFORE_DAY``: "Closed
+   Thursday" taken down on Wednesday, or "Closed" for Tuesday posted Monday at 20:00 and taken
+   down at 21:30;
    ``vanished_before_day`` sets a margin, none by default). So a delay changed to a
    closing stays the closing when the list then drops it, as a plain closing does. A row
    replaced by words that cannot be dated but say the same of a day is kept for that day
@@ -72,6 +73,11 @@ is recent). For each school and local day:
    (:attr:`Merged.held_vanishes`; one whose listing is still on a list in new words is
    marked :attr:`HeldVanish.reworded` and counted apart), so the soak can count both for the owner's
    ``vanish_retracts`` decision.
+   What a superseded row says against a status never stands against the one its own listing
+   says after it (:func:`_own_later_words`): "Closed" in place of "2 Hour Delay, no AM
+   preschool" or of "On time" is the later word, although a rewording is dated from the first
+   posting of its line. It stands against every other row, and against words that were on the
+   list before, as an old copy of the page served again brings those back.
    A source whose every good read is its whole list (a state's record,
    :attr:`~snowlight.live.resolve.Resolved.whole`) keeps no vanished row: nothing ages off
    such a list during its day, so a report gone from it was taken back, or cut to some of its
@@ -114,6 +120,7 @@ from zoneinfo import ZoneInfo
 
 from snowlight.live.details import agreed
 from snowlight.live.guards import Rules, Withheld, breaker_limit
+from snowlight.live.ledger import LONGEST
 from snowlight.live.provenance import MORNING_KEPT, SourceType, provenance_line
 from snowlight.live.resolve import DayClaim, LiveDirectory, Resolved, RowResult
 from snowlight.output import JSONValue
@@ -444,7 +451,8 @@ def merge(  # noqa: PLR0912, PLR0915 - the steps of the module, in order
     provenance: list[dict[str, JSONValue]] = []
     vanishes: list[FastVanish] = []
     kept_vanished: list[HeldVanish] = []
-    for (school, day), group in sorted(groups.items()):
+    for (school, day), found in sorted(groups.items()):
+        group = _own_later_words(found)
         claims = [item for item in group if item.verdict == "claim"]
         vanish = _fast_vanish(school, day, claims, rules)
         if vanish is not None:
@@ -567,6 +575,31 @@ def _gone_by_morning(item: Item, directory: LiveDirectory) -> bool:
     row = (item.result.last_word or item.result.row).last_seen
     zones = directory.schools[item.nces_id].zones
     return any(row < datetime.combine(item.day, MORNING_KEPT, ZoneInfo(zone)) for zone in zones)
+
+
+def _own_later_words(group: list[Item]) -> list[Item]:
+    """``group`` without the dissents of superseded rows (their open statements among them)
+    that a status of the same listing came after: the source replaced those words by it.
+
+    The status must be the listing's last word and first seen after them. One whose own words
+    were on the list less than :data:`~snowlight.live.ledger.LONGEST` before that
+    (:attr:`~snowlight.live.ledger.LedgerRow.back_from`) counts for nothing here: "Closed",
+    then "Open", then "Closed" again may be an old copy of the page.
+    """
+    since: dict[bytes, datetime] = {}
+    for item in group:
+        row = item.result.row
+        if item.verdict != "claim" or item.result.superseded:
+            continue
+        if row.back_from is None or row.hi - row.back_from >= LONGEST:
+            since[row.ident] = max(row.hi, since.get(row.ident, row.hi))
+    return [
+        item
+        for item in group
+        if item.verdict != "dissent"
+        or not item.result.superseded
+        or since.get(item.result.row.ident, UNBOUNDED) <= item.posted_hi
+    ]
 
 
 def _said_before(board: Item, newest: Sequence[Item], listings: Listings) -> bool:

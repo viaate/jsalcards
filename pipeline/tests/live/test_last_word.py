@@ -194,6 +194,132 @@ def test_two_lines_of_one_name_last_seen_together_are_both_kept() -> None:
     assert lists.shown(t(TUE, "20:00")) == {TUE: "CLOSED"}  # Wednesday's went before its day
 
 
+# --- a status after words of the same line that gave none ------------------------------------
+
+DETAIL = "2 Hour Delay, No AM Preschool"
+
+
+@pytest.mark.parametrize("gone", [None, "list", "line"])
+@pytest.mark.parametrize(
+    ("first", "then", "status"),
+    [
+        (DETAIL, "Closed", "CLOSED"),
+        (DETAIL, "Closed due to snow", "CLOSED"),
+        (DETAIL, "Closed Tuesday", "CLOSED"),
+        (DETAIL, "Remote Learning", "REMOTE"),
+        (DETAIL, "2 Hour Delay", "DELAYED"),
+        ("2 Hour Delay, No Breakfast", "Closed", "CLOSED"),
+        ("On Time", "Closed", "CLOSED"),
+        ("Open", "2 Hour Delay", "DELAYED"),
+        ("Closing canceled", "2 Hour Delay", "DELAYED"),
+    ],
+)
+def test_a_status_is_not_held_up_by_the_words_it_replaced_on_its_own_line(
+    first: str, then: str, status: str, gone: str | None
+) -> None:
+    lists = Lists()
+    lists.say(t(TUE, "5:10"), first)
+    assert lists.shown() == {}
+    lists.say(t(TUE, "6:20"), then)
+    assert lists.shown() == {TUE: status}
+    if gone == "list":
+        lists.empty(t(TUE, "9:55"))
+    elif gone == "line":
+        lists.say(t(TUE, "9:55"))
+    assert lists.rest_of(TUE) == {status}
+
+
+def test_a_closing_for_the_next_day_is_not_held_up_by_the_days_own_words() -> None:
+    lists = Lists(start=t(MON, "4:00"))
+    lists.say(t(MON, "5:30"), DETAIL)
+    lists.say(t(MON, "20:00"), "Closed Tuesday")
+    assert lists.shown() == {TUE: "CLOSED"}
+    assert lists.rest_of(TUE) == {"CLOSED"}
+
+
+def test_a_status_with_two_wordings_of_its_line_before_it_lights() -> None:
+    lists = Lists()
+    lists.say(t(TUE, "5:10"), "2 Hour Delay")
+    lists.say(t(TUE, "6:00"), "2 hour delay changed to closed")
+    lists.say(t(TUE, "6:20"), "Closed")
+    assert lists.rest_of(TUE) == {"CLOSED"}
+
+
+def test_a_second_list_that_says_closed_too_does_not_darken_the_school() -> None:
+    lists = Lists()
+    lists.say(t(TUE, "5:10"), DETAIL)
+    lists.say(t(TUE, "6:05"), "Closed", source=OTHER)
+    assert lists.shown() == {TUE: "CLOSED"}
+    lists.say(t(TUE, "6:20"), "Closed")
+    assert lists.rest_of(TUE) == {"CLOSED"}
+
+
+@pytest.mark.parametrize("says", ["Open", DETAIL])
+@pytest.mark.parametrize("clock", ["5:10", "5:40"])
+def test_another_lists_words_still_hold_up_a_status_that_may_be_older(
+    says: str, clock: str
+) -> None:
+    # the new words may re-render the old ones, so what another list said since stands
+    lists = Lists()
+    lists.say(t(TUE, "5:10"), DETAIL)
+    lists.say(t(TUE, clock), says, source=OTHER)
+    lists.say(t(TUE, "6:20"), "Closed")
+    assert lists.rest_of(TUE) == {None}
+
+
+@pytest.mark.parametrize("last", ["Closing canceled", "Open", DETAIL])
+def test_words_that_take_a_status_back_still_darken_it(last: str) -> None:
+    lists = Lists()
+    lists.say(t(TUE, "5:10"), "On Time")
+    lists.say(t(TUE, "5:40"), "Closed")
+    assert lists.shown() == {TUE: "CLOSED"}
+    lists.say(t(TUE, "6:20"), last)
+    assert lists.rest_of(TUE) == {None}
+
+
+@pytest.mark.parametrize("between", ["Open", "On Time", "Closing canceled", DETAIL])
+@pytest.mark.parametrize(
+    ("first", "then", "back"),
+    [
+        ((TUE, "5:10"), (TUE, "5:40"), (TUE, "6:10")),  # soon
+        ((TUE, "5:10"), (TUE, "5:40"), (TUE, "9:15")),  # after 3 hours: a new appearance
+    ],
+)
+def test_an_old_copy_of_a_closing_does_not_light_over_the_words_after_it(
+    between: str, first: tuple[date, str], then: tuple[date, str], back: tuple[date, str]
+) -> None:
+    # the page may be an old copy, from before the words that took the closing back
+    lists = Lists()
+    lists.say(t(*first), "Closed")
+    assert lists.shown() == {TUE: "CLOSED"}
+    lists.say(t(*then), between)
+    assert lists.shown() == {}
+    lists.say(t(*back), "Closed")
+    assert lists.rest_of(TUE) == {None}
+
+
+@pytest.mark.parametrize("between", ["Open", "On Time"])
+def test_an_old_copy_from_the_day_before_does_not_light_over_an_open(between: str) -> None:
+    lists = Lists(start=t(MON, "4:00"))
+    lists.say(t(MON, "5:10"), "Closed")
+    lists.say(t(MON, "18:00"), between)
+    lists.say(t(TUE, "5:30"), "Closed")
+    assert lists.rest_of(TUE) == {None}
+
+
+@pytest.mark.parametrize(("gone", "status"), [("16:00", "CLOSED"), ("20:00", None)])
+def test_words_last_on_the_list_a_day_and_a_half_ago_are_no_old_copy(
+    gone: str, status: str | None
+) -> None:
+    lists = Lists(start=t(MON, "4:00"))
+    lists.say(t(MON, "5:10"), "Closed")
+    lists.say(t(MON, gone))
+    lists._read(t(TUE, "12:00"), MAIN)
+    lists.say(t(WED, "5:10"), "On Time")
+    lists.say(t(WED, "6:20"), "Closed")
+    assert lists.rest_of(WED) == {status}
+
+
 # --- posted the day before, reworded on the day ----------------------------------------------
 
 type Say = tuple[date, str, str]

@@ -1,7 +1,10 @@
 """The row ledger: keys, first sightings, cold starts, churn, flaps and partial reads (T1)."""
 
+import sqlite3
 from collections.abc import Sequence
+from contextlib import closing
 from datetime import timedelta
+from pathlib import Path
 
 import pytest
 
@@ -340,3 +343,41 @@ def test_the_key_names_source_name_section_words_and_row_date() -> None:
     assert base != row_key(SECRET, "s", "SYNTHETIC A", None, "Closed Monday", row_date="")
     assert base != row_key(SECRET, "s", "SYNTHETIC A", None, "Closed", row_date="2026-11-17")
     assert base != row_key(b"another-secret", "s", "SYNTHETIC A", None, "Closed", row_date="")
+
+
+@pytest.mark.parametrize(
+    ("back", "known"),
+    [
+        ("2026-11-17 13:55", False),  # a flap: it was never gone
+        ("2026-11-17 14:05", True),
+        ("2026-11-19 11:00", True),
+    ],
+)
+def test_a_new_appearance_keeps_when_its_words_were_last_on_the_list(
+    back: str, known: bool
+) -> None:
+    ledger = Ledger(":memory:")
+    closed, late = row(ALPHA_SCHOOL, "Closed"), row(ALPHA_SCHOOL, "2 Hour Delay")
+    others = _rows(12)
+    for clock, line in (("10:00", closed), ("10:55", closed), ("11:00", late)):
+        ledger.observe("s", Outcome.OK, at(f"2026-11-17 {clock}"), [line, *others])
+    ledger.observe("s", Outcome.OK, at(back) - timedelta(minutes=1), [late, *others])
+    ledger.observe("s", Outcome.OK, at(back), [closed, *others])
+    entry, replaced = (ledger.row(ledger.key("s", line)) for line in (closed, late))
+    assert entry is not None
+    assert replaced is not None
+    assert entry.back_from == (at("2026-11-17 10:55") if known else None)
+    assert replaced.back_from is None
+
+
+def test_a_ledger_from_before_the_last_time_was_kept_opens_with_its_rows(tmp_path: Path) -> None:
+    path = tmp_path / "ledger.sqlite"
+    ledger = Ledger(path)
+    ledger.observe("s", Outcome.OK, at("2026-11-17 11:00"), [row(ALPHA_SCHOOL)])
+    ledger.close()
+    with closing(sqlite3.connect(path)) as db, db:
+        db.execute("ALTER TABLE rows DROP COLUMN back_from")
+    reopened = Ledger(path)
+    (entry,) = reopened.rows("s")
+    assert (entry.hi, entry.back_from) == (at("2026-11-17 11:00"), None)
+    reopened.close()

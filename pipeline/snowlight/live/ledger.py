@@ -49,7 +49,9 @@ Rules (spec 7.2):
   while the key was away), else with ``lo`` unknown when its first sighting was on
   an earlier local day than its return in any US zone. A key back the same day
   after a spell of empty or old reads keeps its first sighting, so a list restored
-  after a glitch is never dated as new (F1);
+  after a glitch is never dated as new (F1). A new appearance keeps ``back_from``, when its
+  words were last on the list before: an old copy of the page served again brings them back
+  just so, and merge asks (:mod:`snowlight.live.merge`, step 3);
 * every key a read adds keeps ``earliest``, the earliest its words may have been on the
   list: its own first sighting, or for a key back as a new appearance (absent 3 hours or
   more, gone or not) the earliest the ledger saw it before, and for a successor (tied or
@@ -335,6 +337,9 @@ class LedgerRow(NamedTuple):
     (:mod:`snowlight.live.resolve`). ``None`` for a row written by code from before the
     column, or one whose words may repeat such a row's: their age is unknown and it is never
     dated so."""
+    back_from: datetime | None = None
+    """For a key back as a new appearance (after 3 hours or more, gone or not), the last time
+    it was on the list before; ``None`` for a key the ledger does not hold from before."""
 
 
 class SourceState(NamedTuple):
@@ -378,7 +383,7 @@ CREATE TABLE IF NOT EXISTS rows (
     key BLOB PRIMARY KEY, source_id TEXT NOT NULL, hi TEXT NOT NULL, lo TEXT,
     start TEXT NOT NULL, row_stamp TEXT, last_seen TEXT NOT NULL, absent_since TEXT,
     gone INTEGER NOT NULL DEFAULT 0, ident BLOB NOT NULL, pred BLOB,
-    lapsed INTEGER NOT NULL DEFAULT 0, earliest TEXT
+    lapsed INTEGER NOT NULL DEFAULT 0, earliest TEXT, back_from TEXT
 );
 CREATE INDEX IF NOT EXISTS rows_source ON rows (source_id);
 CREATE INDEX IF NOT EXISTS rows_ident ON rows (ident);
@@ -399,16 +404,16 @@ CREATE INDEX IF NOT EXISTS darkens_key ON darkens (key);
 
 _SELECT_ROWS: Final = (
     "SELECT key, source_id, hi, lo, start, row_stamp, last_seen, absent_since, gone, ident,"
-    " pred, lapsed, earliest FROM rows"
+    " pred, lapsed, earliest, back_from FROM rows"
 )
 _INSERT_ROW: Final = (
     "INSERT OR REPLACE INTO rows (key, source_id, hi, lo, start, row_stamp, last_seen,"
-    " absent_since, gone, ident, pred, lapsed, earliest)"
-    " VALUES (?, ?, ?, ?, ?, ?, ?, NULL, 0, ?, ?, 0, ?)"
+    " absent_since, gone, ident, pred, lapsed, earliest, back_from)"
+    " VALUES (?, ?, ?, ?, ?, ?, ?, NULL, 0, ?, ?, 0, ?, ?)"
 )
 _IN_CHUNK: Final = 500
 """Keys per ``IN (...)`` lookup: under SQLite's bound-parameter limit."""
-_ADDED_COLUMNS: Final = (("rows", "earliest", "TEXT"),)
+_ADDED_COLUMNS: Final = (("rows", "earliest", "TEXT"), ("rows", "back_from", "TEXT"))
 """Columns added after a schema version was in use, each nullable: a ledger written before
 gets them on open (its rows read ``None``), and code from before reads a ledger with them
 unchanged, so neither needs a new schema version (which starts a new, cold ledger)."""
@@ -862,6 +867,7 @@ class Ledger:
                     idents[key],
                     pred,
                     _iso(None if moments is None else min([fetched_at, *moments])),
+                    _iso(None if earlier is None else earlier.last_seen),
                 ),
             )
             self._db.execute("DELETE FROM derived WHERE key = ?", (key,))
@@ -1084,9 +1090,8 @@ def _payload(text: object) -> object:
 
 
 def _ledger_row(found: tuple[object, ...]) -> LedgerRow:
-    key, source_id, hi, lo, start, stamp, last_seen, absent, gone, ident, pred, lapsed, earliest = (
-        found
-    )
+    key, source_id, hi, lo, start, stamp, last_seen, absent, gone, ident, pred, *rest = found
+    lapsed, earliest, back_from = rest
     if (
         not isinstance(key, bytes)
         or not isinstance(source_id, str)
@@ -1108,6 +1113,7 @@ def _ledger_row(found: tuple[object, ...]) -> LedgerRow:
         pred=pred,
         lapsed=bool(lapsed),
         earliest=_when(None if earliest is None else str(earliest)),
+        back_from=_when(None if back_from is None else str(back_from)),
     )
 
 
