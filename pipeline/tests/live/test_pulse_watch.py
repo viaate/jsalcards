@@ -15,10 +15,10 @@ BASH = shutil.which("bash")
 pytestmark = pytest.mark.skipif(BASH is None, reason="needs bash")
 
 
-# The watcher's `date +%s`, as an exported bash function: the time in a file, then a note that
-# the watcher looked. A SYNTHETIC reader that moves the time on by itself, a second a look, meets
+# The watcher's `date +%s`, as an exported bash function: the time in a file, then a note of
+# the time it gave. A SYNTHETIC reader that moves the time on by itself, a second a look, meets
 # every age in turn, however slowly it starts or runs.
-DATE = '() { [ "$*" = +%s ] || return 1; cat "$NOW"; echo look >> "$LOOKS"; }'
+DATE = '() { [ "$*" = +%s ] || return 1; n=$(cat "$NOW"); echo "$n"; echo "$n" >> "$LOOKS"; }'
 # Its `sleep`: noted, and scaled down to a twentieth of a second.
 SLEEP = '() { echo "$1" >> "$SLEPT"; command sleep 0.05; }'
 
@@ -30,20 +30,19 @@ now, looks, pulse = folder / "now", folder / "looks", folder / "pulse"
 
 
 def looked():
-    return len(looks.read_text()) if looks.exists() else 0
+    return looks.read_text().split() if looks.exists() else []
 
 
 def second(beat):
     while not looked():  # the watcher's own start is first
         time.sleep(0.01)
-    seen = looked()
     later = int(now.read_text()) + 1
     (folder / "next").write_text(str(later))
     os.replace(folder / "next", now)
     if beat:
         pulse.touch()
         os.utime(pulse, (0, later))
-    while looked() == seen:
+    while str(later) not in looked():  # a late note of the second before is not this one's
         time.sleep(0.01)
 
 

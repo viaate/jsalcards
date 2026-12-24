@@ -23,7 +23,7 @@ from pathlib import Path
 import httpx
 import pytest
 
-from live.test_pool import station
+from live.test_pool import armed_cuts, station
 from snowlight.live.ledger import Outcome
 from snowlight.live.pool import HostPacer, Pool, RobotsStore
 from snowlight.live.reads import PACER_FILE, live_pool
@@ -67,7 +67,11 @@ def _pool(tmp: Path, **kwargs: object) -> Pool:
     return Pool(client=client, **kwargs)  # type: ignore[arg-type]
 
 
-def test_a_stuck_source_is_cut_at_the_cap_and_its_late_result_dropped(tmp_path: Path) -> None:
+def test_a_stuck_source_is_cut_at_the_cap_and_its_late_result_dropped(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # a tick longer than the hang: a wait not cut to the time left would last past the cap
+    monkeypatch.setattr("snowlight.live.pool.TICK_EVERY", 60.0)
     release = threading.Event()
     sources = [
         station("synthetic-stuck", "https://stuck.example/list"),
@@ -177,12 +181,15 @@ def test_the_live_client_cuts_a_stalled_header_phase_after_an_earlier_request(
     )
     with pytest.raises(FetchError):
         client.fetch(f"{trickle}/first")  # no deadline: a connection a pool could keep
+    armed = armed_cuts(monkeypatch)
     begin = time.monotonic()
     client.deadline = begin + 0.3
     with pytest.raises(DeadlineError) as stopped:
         client.fetch(f"{trickle}/second")
     over = time.monotonic() - (begin + 0.3)
     assert stopped.value.kind == "late"
+    assert armed
+    assert max(armed) <= 0.3 + REQUEST_GRACE + 1e-6  # set for the deadline and its grace
     assert over < REQUEST_GRACE + 9.0  # the grace, never the 20 s and more of the trickle
 
 

@@ -956,9 +956,13 @@ def test_the_first_check_fits_the_40_s_cut_with_slow_calls(tmp_path: Path, api: 
     # (under 4 s left), and flights-monthly and the preview find no time left. A follow-up held
     # only by its own 10 s, or by a budget counted from the dispatch, would meet the cut (at 14
     # and 12 s) and print its line instead. The script's own work has 3 s to spare on each side.
+    # The time that dispatch is given is noted: never past what the two slow calls leave of the 8 s.
     _runs(api, _run(3, created_ago=10))
     api.delays.update({("GET", RUNS): 2, ("POST", DISPATCHES): 2, ("POST", CHANCES): 13})
     knobs = {"INGEST_START_WAIT": "8", "INGEST_START_ALSO": "10", "INGEST_START_BUDGET": "8"}
+    given = tmp_path / "given"
+    knobs["GIVEN"] = str(given)
+    knobs["BASH_FUNC_curl%%"] = '() { echo "$3 ${*: -1}" >> "$GIVEN"; command curl "$@"; }'
     first = _first_check().replace("timeout 40", "timeout 11.5")
     code, out = _shell(first, tmp_path, api, **knobs)
     assert (code, _lines(out)) == (
@@ -972,6 +976,9 @@ def test_the_first_check_fits_the_40_s_cut_with_slow_calls(tmp_path: Path, api: 
         ],
     )
     assert _posts(api) == ["live-ingest", "chances-watch"]
+    seconds, url = given.read_text(encoding="utf-8").splitlines()[-1].split()
+    assert url.endswith(CHANCES)
+    assert float(seconds) <= 8 - 2 - 2
 
 
 @needs_tools

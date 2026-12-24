@@ -43,6 +43,7 @@ from snowlight.sources.stations.http import (
     FetchError,
     PoliteClient,
     Timing,
+    _Cutoff,
 )
 from snowlight.sources.stations.model import HealthStatus, SourceHealth
 from snowlight.sources.stations.registry import Station
@@ -73,6 +74,20 @@ def station(source_id: str, url: str, fips: tuple[str, ...] = ("20091",)) -> Sta
         "evidence": "SYNTHETIC",
     }
     return Station.model_validate_json(json.dumps(body))
+
+
+def armed_cuts(monkeypatch: pytest.MonkeyPatch) -> list[float]:
+    """The seconds the timer of each cut made from now on is set for. Time a slow machine
+    loses only makes them fewer, so an upper bound on them holds at any speed."""
+    armed: list[float] = []
+
+    class Noted(_Cutoff):
+        def __init__(self, seconds: float) -> None:
+            super().__init__(seconds)
+            armed.append(self._timer.interval)
+
+    monkeypatch.setattr("snowlight.sources.stations.http._Cutoff", Noted)
+    return armed
 
 
 class Server:

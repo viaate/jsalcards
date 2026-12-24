@@ -17,6 +17,7 @@ from pathlib import Path
 import httpx
 import pytest
 
+from live.test_pool import armed_cuts
 from snowlight.live.cadence import Cadence, alert_counties
 from snowlight.live.ledger import Outcome
 from snowlight.live.pool import (
@@ -370,7 +371,10 @@ class Trickle(BaseHTTPRequestHandler):
         return
 
 
-def test_a_trickling_body_is_cut_at_its_deadline(tmp_path: Path) -> None:
+def test_a_trickling_body_is_cut_at_its_deadline(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    armed = armed_cuts(monkeypatch)
     server = ThreadingHTTPServer(("127.0.0.1", 0), Trickle)
     server.daemon_threads = True
     thread = threading.Thread(target=server.serve_forever, daemon=True)
@@ -395,6 +399,8 @@ def test_a_trickling_body_is_cut_at_its_deadline(tmp_path: Path) -> None:
         server.server_close()
     assert stopped.value.kind == "late"
     assert client.stopped is stopped.value
+    assert armed
+    assert max(armed) <= 2.3 + REQUEST_GRACE + 1e-6
     # The deadline and its grace (3.3 s), not the next byte after them (6 s).
     assert took < 2.3 + REQUEST_GRACE + 2.5
 
@@ -425,7 +431,10 @@ class TrickleHead(BaseHTTPRequestHandler):
         return
 
 
-def test_trickling_headers_are_cut_at_the_deadline(tmp_path: Path) -> None:
+def test_trickling_headers_are_cut_at_the_deadline(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    armed = armed_cuts(monkeypatch)
     server = ThreadingHTTPServer(("127.0.0.1", 0), TrickleHead)
     server.daemon_threads = True
     thread = threading.Thread(target=server.serve_forever, daemon=True)
@@ -449,6 +458,8 @@ def test_trickling_headers_are_cut_at_the_deadline(tmp_path: Path) -> None:
         server.shutdown()
         server.server_close()
     assert stopped.value.kind == "late"
+    assert armed
+    assert max(armed) <= 0.3 + REQUEST_GRACE + 1e-6
     # The deadline and its grace (1.3 s), not the whole header (about 18 s).
     assert took < 0.3 + REQUEST_GRACE + 9
 
