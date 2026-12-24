@@ -209,7 +209,7 @@ describe('the why in plain words', () => {
       'About 11 school days a winter. That is 8 times as many as a typical district gets.',
     );
     expect(view.rows[2]?.text).toBe(
-      'About 1 inch less than usual here. At 7 AM it will feel like 12 degrees or colder. The National Weather Service forecast cannot lower it more here. So the cold does not change it.',
+      'About 1 inch less than usual here. At 7 AM it will feel like 12 degrees or colder. The National Weather Service forecast can lower the chance only this far. The cold does not bring it back up.',
     );
     expect(view.still).toBeNull();
     expect(view.total).toEqual({ label: 'All together', number: '22%' });
@@ -1307,6 +1307,8 @@ describe('the truth of every row', () => {
     { region: [[0, 3, 0]], held: [] },
     { region: [], held: [[0, -3, 0, 0, 1]] },
     { region: [[0, -2, 0]], held: [[0, -1, -1, 0, 3]] },
+    // None today (every hold lowers), but the pull toward a typical district's chance can raise.
+    { region: [], held: [[0, 3, 0, 0, 1]] },
   ];
   const bases = [
     { winter: [5.7, 11.2, 0.3], points: 4 }, // more advisories than a typical district
@@ -1332,6 +1334,7 @@ describe('the truth of every row', () => {
     parts: Parameters<typeof pickOf>[0];
     f: number;
     s: number | null;
+    low: boolean;
   }[] = [];
   for (const [p, placement] of placements.entries()) {
     for (const [b, base] of bases.entries()) {
@@ -1370,12 +1373,16 @@ describe('the truth of every row', () => {
           },
           f: base.winter[0] ?? 0,
           s: read?.snow ?? null,
+          low: read?.held === 'low',
         });
       }
     }
   }
 
-  it.each(cases)('$name adds up, and says each part true to its sign', ({ view, parts, f, s }) => {
+  const { build } = chanceFormat.plain;
+
+  it.each(cases)('$name adds up, and says each part true to its sign', (one) => {
+    const { view, parts, f, s, low } = one;
     expect(view).not.toBeNull();
     if (view === null) return;
     const percent = Number(view.title.replace(/\D/g, ''));
@@ -1417,7 +1424,7 @@ describe('the truth of every row', () => {
         f > 4 ? / (are common|come more often) here$/u : / (are rare|come less often) here$/u,
       );
       expect(parts.standing < 0).toBe(f > 4);
-      expect(place.text).not.toMatch(/part of the country|normal range/u);
+      expect(place.text).not.toMatch(/part of the country|days off in a winter/u);
     }
     if (region !== undefined) {
       expect(region.number).toBe(chanceFormat.points(parts.region));
@@ -1428,7 +1435,11 @@ describe('the truth of every row', () => {
     }
     if (held !== undefined) {
       expect(held.number).toBe(chanceFormat.points(parts.held));
-      expect(held.text.endsWith(parts.held < 0 ? 'goes down.' : 'goes up.')).toBe(true);
+      expect([held.title, held.text]).toEqual([
+        build.heldTitle(parts.held > 0),
+        build.heldLine(parts.held > 0),
+      ]);
+      expect(held.text).toContain(parts.held < 0 ? 'we lower this one' : 'We raise this chance');
     }
     if (parts.standing === 0) {
       // How often they come, checked and 0: the quiet line says it.
@@ -1438,7 +1449,8 @@ describe('the truth of every row', () => {
     }
     // At "low", no part is said to add and no part is listed.
     const snowRow = view.rows.find((row) => row.key === 'snow');
-    if (snowRow?.text.includes('cannot go lower') === true || snowRow?.text.includes('as low as')) {
+    if (low && snowRow !== undefined) {
+      expect(snowRow.text).toContain(chanceFormat.plain.row.low);
       expect(snowRow.text).not.toMatch(/adds/u);
       expect(snowRow.parts).toBeNull();
     }
@@ -1453,7 +1465,7 @@ describe('the truth of every row', () => {
         expect(said).toContain(parts.region > 0 ? 'close more' : 'close less');
         break;
       case 'held':
-        expect(said).toContain(parts.held > 0 ? 'goes up' : 'goes down');
+        expect(said).toBe(build.heldLine(parts.held > 0));
         break;
       case 'snow': {
         // "More snow" or "less snow" only where the amounts as shown agree (LR-V5): the floored
@@ -1468,7 +1480,7 @@ describe('the truth of every row', () => {
         break;
       }
       case 'ice':
-        expect(said).toBe(chanceFormat.plain.headline.ice);
+        expect(said).toBe(chanceFormat.plain.headline.ice());
         break;
       case 'cold':
         expect(said).toBe(chanceFormat.plain.headline.cold(''));
@@ -1607,7 +1619,7 @@ describe('the hero and the rows say what moved the chance (WHY-V2 r3, LR-V2 and 
     expect(view?.still).toMatch(
       /The National Weather Service forecast’s snow does not change it\.$/u,
     );
-    expect(view?.headline).toBe(headline.ice);
+    expect(view?.headline).toBe(headline.ice());
     if (view !== null) readsPlain(view);
   });
 
@@ -1621,6 +1633,279 @@ describe('the hero and the rows say what moved the chance (WHY-V2 r3, LR-V2 and 
       /The National Weather Service forecast’s snow or ice does not change it\./u,
     );
     expect(view?.rows.map((one) => one.text).join(' ')).not.toContain(row.iceSmall);
+  });
+});
+
+describe('the headline agrees with the moved line right above it', () => {
+  // The line compares with the forecast before ("Up from 15% yesterday"), the headline with a usual
+  // day here ("less snow than usual, so the chance goes down"): both true, and read together a
+  // contradiction. Under a line that says the other way the headline says what keeps it there.
+  const MOVES = ['up', 'down', 'same', null] as const;
+  type Moved = (typeof MOVES)[number];
+  const advisory = { alert: 'winter_weather_advisory' } as const;
+  /** District 0 with advisories as often as a typical district, and these parts. */
+  const fileWith = (over: Record<string, unknown> = {}): StandingFile =>
+    ({
+      ...FILE,
+      winter: [
+        [4, 1.4, 0.3],
+        [0, 0, 0],
+      ],
+      ...over,
+    }) as unknown as StandingFile;
+  const read = (s: number, more: object = {}) =>
+    ({ fc: null, snow: s, feels: null, ice: null, held: null, ...more }) as WhyDetail['read'];
+  const classed = (
+    points: number,
+    reasons: readonly ReasonDetail[],
+    of: WhyDetail['read'],
+    file = fileWith(),
+  ): StepsInput => {
+    const total = points + reasons.reduce((sum, one) => sum + one.points, 0);
+    return input(classDay(points, reasons, of, advisory), total / 100, { file });
+  };
+  const lineOf = (points: number) =>
+    ({
+      kind: 'snow_total',
+      points,
+      low: 2,
+      high: 3,
+      overnight: false,
+      against: 'none',
+      at: null,
+    }) as unknown as ReasonDetail;
+  const plainDay = (
+    base: object,
+    reasons: readonly ReasonDetail[] = [],
+    more: object = {},
+  ): StepsInput => {
+    const why = {
+      base: { borrowed: false, live: false, ...base },
+      reasons,
+      ...more,
+    } as unknown as WhyDetail;
+    const total = why.base.points + reasons.reduce((sum, one) => sum + one.points, 0);
+    return {
+      ...input(why, total / 100),
+      lines: reasons.map(() => 'The forecast has 2 to 3 inches of snow.'),
+    };
+  };
+  const similar = { kind: 'similar_days', points: 4 };
+  const after = { kind: 'day_after', points: 4 };
+  const out = { alertOut: true };
+  const TEN = new Date('2026-11-19T18:00:00Z');
+  const late = { alertOut: true, alertFrom: { alert: 'winter_storm_warning', at: TEN } };
+  const CALM = 'No winter warning or advisory is out.';
+  const AFTER = 'School was off the day before.';
+  const MORE = 'Districts in this part of the country close more on winter advisory days.';
+  const LESS = 'Districts in this part of the country close less on winter advisory days.';
+
+  /**
+   * [the kind, its day, the headline as it is, and the headline under a line that says the other
+   * way: null where no such line can disagree with it].
+   */
+  const KINDS: readonly (readonly [string, StepsInput, string | null, string | null])[] = [
+    [
+      'more snow',
+      classed(10, [snow(12)], read(3.9)),
+      'The forecast has more snow than usual here, so the chance goes up.',
+      'The forecast has more snow than usual here. That keeps the chance up.',
+    ],
+    [
+      'less snow',
+      classed(10, [snow(-6)], read(0.2)),
+      'The forecast has less snow than usual here, so the chance goes down.',
+      'The forecast has less snow than usual here. That keeps the chance down.',
+    ],
+    [
+      'ice',
+      classed(10, [ice(4)], read(0.4, { ice: 0.1 })),
+      'The forecast has ice, so the chance goes up.',
+      'The forecast has ice. That keeps the chance up.',
+    ],
+    [
+      'cold',
+      classed(10, [cold(2, 5)], read(0.4, { feels: 5 })),
+      'It will be very cold at 7 AM, so the chance goes up.',
+      'It will be very cold at 7 AM. That keeps the chance up.',
+    ],
+    [
+      'cold, its day named',
+      {
+        ...classed(10, [cold(2, 5)], read(0.4, { feels: 5 })),
+        now: new Date('2026-11-18T11:30:00Z'),
+        seven: new Date('2026-11-19T15:00:00Z'),
+      },
+      'It will be very cold at 7 AM Thursday, so the chance goes up.',
+      'It will be very cold at 7 AM Thursday. That keeps the chance up.',
+    ],
+    [
+      'its part of the country, up',
+      classed(
+        13,
+        [],
+        read(0.9),
+        fileWith({ region: { advisory: [[0, 3, 0]], warning: [], cold: [] } }),
+      ),
+      `${MORE} So the chance goes up.`,
+      `${MORE} That keeps the chance up.`,
+    ],
+    [
+      'its part of the country, down',
+      classed(
+        7,
+        [],
+        read(0.9),
+        fileWith({ region: { advisory: [[0, -3, 0]], warning: [], cold: [] } }),
+      ),
+      `${LESS} So the chance goes down.`,
+      `${LESS} That keeps the chance down.`,
+    ],
+    [
+      'a winter’s days off, lowered',
+      classed(
+        7,
+        [],
+        read(0.9),
+        fileWith({ held: { advisory: [[0, -3, 0, 0, 1]], warning: [], cold: [] } }),
+      ),
+      'Chances this high all winter would mean too many days off. So we lower this one.',
+      null,
+    ],
+    [
+      'a winter’s days off, raised',
+      classed(
+        13,
+        [],
+        read(0.9),
+        fileWith({ held: { advisory: [[0, 3, 0, 0, 1]], warning: [], cold: [] } }),
+      ),
+      'We raise this chance to bring it nearer to a typical district’s.',
+      null,
+    ],
+    [
+      'how often they come',
+      input(classDay(30, [], WAIT), 0.3),
+      'Tahoe-Truckee gets more storm warnings than a typical district. Places like that close less often when one comes.',
+      null,
+    ],
+    [
+      'the alert alone',
+      classed(10, [], read(0.9)),
+      'A winter advisory is out for Thursday. That sets this chance.',
+      null,
+    ],
+    [
+      'more snow, with no standing file',
+      { ...classed(10, [snow(12)], read(3.9)), source: null },
+      'The forecast has more snow than usual here, so the chance goes up.',
+      'The forecast has more snow than usual here. That keeps the chance up.',
+    ],
+    [
+      'less snow, with no standing file',
+      { ...classed(10, [snow(-6)], read(0.2)), source: null },
+      'The forecast has less snow than usual here, so the chance goes down.',
+      'The forecast has less snow than usual here. That keeps the chance down.',
+    ],
+    [
+      'ice, with no standing file',
+      { ...classed(10, [ice(4)], read(0.4, { ice: 0.1 })), source: null },
+      'The forecast has ice, so the chance goes up.',
+      'The forecast has ice. That keeps the chance up.',
+    ],
+    [
+      'cold, with no standing file',
+      { ...classed(10, [cold(2, 5)], read(0.4, { feels: 5 })), source: null },
+      'It will be very cold at 7 AM, so the chance goes up.',
+      'It will be very cold at 7 AM. That keeps the chance up.',
+    ],
+    [
+      'no alert, and snow or ice',
+      plainDay(similar, [lineOf(6)]),
+      `${CALM} The forecast has snow or ice, so the chance goes up.`,
+      `${CALM} The forecast has snow or ice. That keeps the chance up.`,
+    ],
+    [
+      'no alert for the day while one is out, and snow or ice',
+      plainDay(similar, [lineOf(6)], out),
+      'The forecast has snow or ice, so the chance goes up.',
+      'The forecast has snow or ice. That keeps the chance up.',
+    ],
+    [
+      'the day after a day off, and snow or ice',
+      plainDay(after, [lineOf(6)]),
+      `${AFTER} No winter warning or advisory is out now. The forecast has snow or ice, so the chance goes up.`,
+      `${AFTER} No winter warning or advisory is out now. The forecast has snow or ice. That keeps the chance up.`,
+    ],
+    [
+      'the day after a day off while an alert is out, and snow or ice',
+      plainDay(after, [lineOf(6)], out),
+      `${AFTER} The forecast has snow or ice, so the chance goes up.`,
+      `${AFTER} The forecast has snow or ice. That keeps the chance up.`,
+    ],
+    [
+      'no alert',
+      plainDay(similar),
+      `${CALM.slice(0, -1)}, so the chance is low. Floods, thunderstorms, wind and fog do not change it.`,
+      null,
+    ],
+    ['no alert for the day while one is out', plainDay(similar, [], out), null, null],
+    [
+      'an alert that starts too late, and snow or ice',
+      plainDay(similar, [lineOf(6)], late),
+      `A winter storm warning starts at 10${NBSP}AM. Most schools decide before then, so it does not raise this chance. The snow or ice in the forecast does raise it.`,
+      null,
+    ],
+  ];
+
+  const seen = (day: StepsInput, moved: Moved | undefined): PlainWhyView => {
+    const view = stepsView(moved === undefined ? day : { ...day, moved });
+    if (view === null) throw new Error('no why');
+    return view;
+  };
+
+  it.each(KINDS)('says it of %s', (_, day, plainly, keeps) => {
+    // With no line known, and with none shown, as today.
+    expect(seen(day, undefined).headline).toBe(plainly);
+    const up = plainly?.endsWith('goes up.') === true;
+    for (const moved of MOVES) {
+      const view = seen(day, moved);
+      const opposite = keeps !== null && moved === (up ? 'down' : 'up');
+      expect([moved, view.headline]).toEqual([moved, opposite ? keeps : plainly]);
+      // The opposite pair, in any sentence the why adds itself (a line's own are the caller's).
+      const said = [view.headline ?? '', ...view.rows.map((row) => row.text)].join(' ');
+      if (moved === 'up') expect(said).not.toMatch(/chance goes down/u);
+      if (moved === 'down') expect(said).not.toMatch(/chance goes up/u);
+      readsPlain(view);
+      // Only those words: every number, title and row stays.
+      const numbers = (one: PlainWhyView) =>
+        one.rows.map((row) => [row.key, row.number, row.title]);
+      expect([numbers(view), view.still, view.total, view.habit]).toEqual([
+        numbers(seen(day, undefined)),
+        seen(day, undefined).still,
+        seen(day, undefined).total,
+        seen(day, undefined).habit,
+      ]);
+    }
+  });
+
+  it('says it under the test step’s row too, which the line counts in', () => {
+    const without = classed(10, [snow(12)], read(3.9));
+    const why = without.detail.why;
+    if (why === null) throw new Error('no why');
+    const step = { kind: 'trial', points: -3, state: 'CA', days: 4, delayBefore: null };
+    const day: StepsInput = {
+      ...without,
+      chance: 0.19,
+      detail: detail({ ...why, reasons: [...why.reasons, step as unknown as ReasonDetail] }),
+      lines: [...without.lines, trialSaid('California', 4)],
+    };
+    expect(seen(day, 'down').headline).toBe(
+      'The forecast has more snow than usual here. That keeps the chance up.',
+    );
+    expect(seen(day, 'up').headline).toBe(
+      'The forecast has more snow than usual here, so the chance goes up.',
+    );
   });
 });
 
@@ -2024,9 +2309,11 @@ describe('the test step (stage 2)', () => {
     expect(c.title).toBe('Why 29%');
     expect(c.total.number).toBe('29%');
     expect(c.habit.end).toBe('This does not change Thursday’s 29% yet.');
-    // A held-low day keeps its "as low as" sentence, scoped to the weather service's forecast,
+    // A held-low day keeps its "only this far" sentence, scoped to the weather service's forecast,
     // and the step below it may lower the chance more (S4).
-    expect(c.rows[2]?.text).toMatch(/The National Weather Service forecast cannot lower it more/u);
+    expect(c.rows[2]?.text).toContain(
+      'The National Weather Service forecast can lower the chance only this far.',
+    );
     readsPlain(c);
     // No line beside the step denies a forecast without naming the weather service's (S4).
     expect(strings(c).flatMap(unnamedDenials)).toEqual([]);
@@ -2091,7 +2378,7 @@ describe('the test step (stage 2)', () => {
     const floor = { fc: null, snow: 0.2, feels: null, ice: null, held: 'floor' } as const;
     const low = stepsView(withStep(input(classDay(30, [snow(-4)], floor), 0.26), -5));
     for (const text of low === null ? [] : strings(low)) {
-      expect(text).not.toMatch(/^The snow cannot lower it/u);
+      expect(text).not.toMatch(/(?:^|\. )The snow can(?:not)? lower/u);
     }
     for (const view of [c, low]) {
       expect(view === null ? [] : strings(view).flatMap(unnamedDenials)).toEqual([]);

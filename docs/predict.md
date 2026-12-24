@@ -2871,7 +2871,20 @@ chart, so the chart never pushes the why down. The words are web/src/copy-chance
 * **The headline** is the published part that moved the chance most, up or down (largest
   absolute amount; ties in this order): the standing part, the region part, the held parts
   together, snow, ice, cold, said open. Its sentence follows that part's own sign; "more (or
-  fewer) than a typical district" follows the district's days a winter against `ref`. Every part
+  fewer) than a typical district" follows the district's days a winter against `ref`.
+  **It never says the other way than the moved line right above it** (Dec 24, 2026). That line
+  ("Up from 15% yesterday", from the file's `previous`) compares with the forecast before, the
+  headline with a usual day here, so on Dec 23 246 of the 574 district chances of 5% or more
+  with a moved line read "Up from" over "The forecast has less snow than usual here, so the
+  chance goes down.", or the other way round. Where the line shown says the other way, the
+  region, snow, ice, cold and no-alert snow or ice headlines say what keeps the chance there:
+  "The forecast has less snow than usual here. That keeps the chance down." Where the two agree,
+  the line says "Same as" or none shows (a school's page has none: `movedHidden`), the sentence
+  is as it was. `chanceView` hands the line's own direction to the why; nothing works it out
+  twice, and no number depends on it. A held part that lowers says "Chances this high all winter
+  would mean too many days off. So we lower this one."; one that raises (only the pull toward a
+  typical district's chance can, and none does on Dec 23) "We raise this chance to bring it
+  nearer to a typical district's." and nothing of days off. Every part
   0: "A winter storm warning is out for Thursday. That sets this chance." An alert day served
   from the chain says how often schools close on days like this, by the published base. A day
   with no winter alert (and the day after a day off) says what the chance leaves out instead,
@@ -2938,7 +2951,12 @@ chart, so the chart never pushes the why down. The words are web/src/copy-chance
   region and held parts summed, with "also" or "But" by the region part's sign against the
   standing part's, and "So the chance goes down/up" by the row's sum); the forecast. At `held`
   "low" or "floor" the ice and cold join the snow row and its amount is their published sum; at
-  "low" no joined part is said to add and no part is listed. Otherwise ice joins only when snow,
+  "low" no joined part is said to add and no part is listed. "Low" says "The National Weather
+  Service forecast can lower the chance only this far." (with ice or cold there, "The cold does
+  not bring it back up."), "floor" the same of the forecast's snow: how far the forecast goes,
+  never that nothing lowers the chance more, since a later step can. A gap to the usual snow
+  under 0.75 inch is "About half an inch", from there whole inches; ice under 0.05 inch is "a
+  little ice", never "0 inches"; 1 is "1 degree". Otherwise ice joins only when snow,
   ice and cold are all published, and a part under 1% joins with "adds less than 1%". A row that
   joins more than one published amount has the one fold, "See each part", closed every time,
   never stored. Every other line (timing, snow hours, neighbors, the bus hour timing's lines, a

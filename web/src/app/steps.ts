@@ -357,6 +357,17 @@ export interface StepsInput {
    * chance without the step (`chance`), then the step's row; the habit box names the one shown.
    */
   readonly shown?: number;
+  /**
+   * Which way the line right above the headline says the chance moved ("Up from 15% yesterday",
+   * chance.ts movedView), or null where the panel shows no such line. The headline never says the
+   * other way under it.
+   */
+  readonly moved?: 'up' | 'down' | 'same' | null;
+}
+
+/** Whether the moved line shown says the other way than a part that takes the chance `up`. */
+function against(input: StepsInput, up: boolean): boolean {
+  return input.moved === (up ? 'down' : 'up');
 }
 
 /** The why in plain words, or null where neither the full rows nor the fallback add up. */
@@ -663,7 +674,7 @@ function classView(input: StepsInput): PlainWhyView | null {
       break;
     }
     case 'region':
-      reason = headline.region(klass, unit.region > 0);
+      reason = headline.region(klass, unit.region > 0, against(input, unit.region > 0));
       break;
     case 'held':
       reason = headline.held(unit.held > 0);
@@ -671,14 +682,14 @@ function classView(input: StepsInput): PlainWhyView | null {
     case 'snow':
       // "More snow than usual" only where the amounts as shown say so (LR-V5).
       reason = forecast.snowSide
-        ? headline.snow(parts.snow > 0)
+        ? headline.snow(parts.snow > 0, against(input, parts.snow > 0))
         : headline.parts(named, day.dayWord, day.over);
       break;
     case 'ice':
-      reason = headline.ice;
+      reason = headline.ice(against(input, true));
       break;
     case 'cold':
-      reason = headline.cold(day.on);
+      reason = headline.cold(day.on, against(input, true));
       break;
     case 'saidOpen':
       reason = headline.saidOpen(d);
@@ -739,7 +750,7 @@ function classView(input: StepsInput): PlainWhyView | null {
       key: 'held',
       number: plain.rowPoints(unit.held),
       points: unit.held,
-      title: build.heldTitle,
+      title: build.heldTitle(unit.held > 0),
       text: build.heldLine(unit.held > 0),
       parts: null,
     });
@@ -900,7 +911,7 @@ function forecastRows(
       snowSaid.push(row.snowMoves(parts.snow > 0));
     }
   } else if (parts.snow !== 0) {
-    snowSaid.push(headline.snow(parts.snow > 0));
+    snowSaid.push(headline.snow(parts.snow > 0, against(input, parts.snow > 0)));
   }
   // The title's "About" says the snow is the middle of its schools' (COPY-RULES 2).
   if (unit !== null && !unit.school && !unit.one && unit.mixed) snowSaid.push(row.mainOnly);
@@ -1042,11 +1053,11 @@ function fallbackView(input: StepsInput): PlainWhyView | null {
   const pick = pickOf({ standing: 0, region: 0, held: 0, snow, ice, cold, saidOpen });
   const reason =
     pick === 'snow'
-      ? headline.snow(snow > 0)
+      ? headline.snow(snow > 0, against(input, snow > 0))
       : pick === 'ice'
-        ? headline.ice
+        ? headline.ice(against(input, true))
         : pick === 'cold'
-          ? headline.cold(day.on)
+          ? headline.cold(day.on, against(input, true))
           : pick === 'saidOpen'
             ? headline.saidOpen(d)
             : startOrParts(forecast.rows, day);
@@ -1105,8 +1116,9 @@ function ordinaryView(input: StepsInput): PlainWhyView | null {
     from === undefined
       ? null
       : headline.late(from.alert, from.at, input.now ?? null, input.zones, snowy);
+  const other = against(input, true);
   const calm = (): string | null =>
-    late ?? (out ? headline.calmOut(snowy) : headline.calm(p, snowy));
+    late ?? (out ? headline.calmOut(snowy, other) : headline.calm(p, snowy, other));
   // A pool's or a state's record is not the district's own days: they did not make the chance.
   const ending: 'storm' | 'ordinary' | 'alert' =
     named === null
@@ -1127,8 +1139,8 @@ function ordinaryView(input: StepsInput): PlainWhyView | null {
         late !== null
           ? `${headline.afterOut()} ${late}`
           : out
-            ? headline.afterOut(snowy)
-            : headline.after(p, snowy);
+            ? headline.afterOut(snowy, other)
+            : headline.after(p, snowy, other);
       break;
     case 'similar_days': {
       text = `${row.ordOwn(d)} ${row.ordShare(p, true)}`;

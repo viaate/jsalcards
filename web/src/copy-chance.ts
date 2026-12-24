@@ -1676,10 +1676,15 @@ function inchesSaid(value: number): string {
   return said === '1' ? '1 inch' : `${said} inches`;
 }
 
-/** The 7 AM feel: "12 degrees", "5 degrees below zero". */
+/** "1 degree", "12 degrees". */
+function degreeCount(n: number): string {
+  return `${String(n)} ${n === 1 ? 'degree' : 'degrees'}`;
+}
+
+/** The 7 AM feel: "12 degrees", "1 degree below zero". */
 function degreesSaid(feels: number): string {
   if (!Number.isInteger(feels)) throw new RangeError('copy: a feel is whole degrees');
-  return feels < 0 ? `${String(-feels)} degrees below zero` : `${String(feels)} degrees`;
+  return feels < 0 ? `${degreeCount(-feels)} below zero` : degreeCount(feels);
 }
 
 /**
@@ -1750,6 +1755,37 @@ function alertSaid(alert: string, day: string | null, was: string | null): strin
  * for the day whenever they decide. */
 const SCHOOL_OUT_HOUR = 16;
 
+/**
+ * What the headline's part does to the chance. Right above it the panel can show which way the
+ * chance moved since the forecast before ("Up from 15% yesterday"), while the part is weighed
+ * against a usual day here ("less snow than usual, so the chance goes down"): both true, and read
+ * together a contradiction. `against`: that line says the other way, so the part keeps the chance
+ * where it is.
+ */
+function moves(up: boolean, against: boolean): string {
+  return `${against ? 'That keeps the chance' : 'So the chance goes'} ${up ? 'up' : 'down'}.`;
+}
+
+/** The same in the one sentence of what the forecast has: "..., so the chance goes up.", or
+ * "... That keeps the chance up." */
+function andMoves(said: string, up: boolean, against: boolean): string {
+  return against
+    ? `${said}. ${moves(up, true)}`
+    : `${said}, so the chance goes ${up ? 'up' : 'down'}.`;
+}
+
+/** The snow or ice that raised a day with no alert of its own. */
+const SNOW_OR_ICE = 'The forecast has snow or ice';
+
+/** Why a chance is lowered so that a whole winter's alert days do not come to too many days off, or
+ * raised. A raise comes only of the pull toward a typical district's chance (pipeline
+ * predict/anchor.py plausibility_pull; none today), so it says that and claims nothing of days off. */
+function heldSaid(up: boolean): string {
+  return up
+    ? 'We raise this chance to bring it nearer to a typical district’s.'
+    : 'Chances this high all winter would mean too many days off. So we lower this one.';
+}
+
 /** The headline reason (WHY-PLAIN 3b): the part that moved the chance most, in its own words. */
 const headline = {
   // "When one comes" is one alert. "Close more", not "more often", which reads at grade 6.3 of a
@@ -1764,20 +1800,14 @@ const headline = {
     `A typical district in this county gets lots of ${words(k).plural}. Places like that close less often when one comes.`,
   fewerCounty: (k: StepClass) =>
     `A typical district in this county gets few ${words(k).plural}. Places like that close more when one comes.`,
-  region: (k: StepClass, up: boolean) =>
-    up
-      ? `Districts in this part of the country close more on ${words(k).days}. So the chance goes up.`
-      : `Districts in this part of the country close less on ${words(k).days}. So the chance goes down.`,
-  held: (up: boolean) =>
-    up
-      ? 'We keep days off in one winter in a normal range. So the chance goes up.'
-      : 'We keep days off in one winter in a normal range. So the chance goes down.',
-  snow: (up: boolean) =>
-    up
-      ? 'The forecast has more snow than usual here, so the chance goes up.'
-      : 'The forecast has less snow than usual here, so the chance goes down.',
-  ice: 'The forecast has ice, so the chance goes up.',
-  cold: (day: string) => `It will be very cold at 7 AM${day}, so the chance goes up.`,
+  region: (k: StepClass, up: boolean, against = false) =>
+    `Districts in this part of the country close ${up ? 'more' : 'less'} on ${words(k).days}. ${moves(up, against)}`,
+  held: heldSaid,
+  snow: (up: boolean, against = false) =>
+    andMoves(`The forecast has ${up ? 'more' : 'less'} snow than usual here`, up, against),
+  ice: (against = false) => andMoves('The forecast has ice', true, against),
+  cold: (day: string, against = false) =>
+    andMoves(`It will be very cold at 7 AM${day}`, true, against),
   saidOpen: (d: string) => `${d} said school is on, so the chance is low.`,
   start: (alert: string, day: string, over = false) =>
     over
@@ -1792,18 +1822,18 @@ const headline = {
    * often schools close (the record counts a no-reason closing on such a day as unknown, so
    * its 1% is the floor, not a measured rate; docs/predict.md, "Alert-day candidates against
    * our competitor's board (modelfix)"). "Low" only where it is. */
-  calm: (p: number, snowy = false) =>
+  calm: (p: number, snowy = false, against = false) =>
     snowy
-      ? 'No winter warning or advisory is out. The forecast has snow or ice, so the chance goes up.'
+      ? `No winter warning or advisory is out. ${andMoves(SNOW_OR_ICE, true, against)}`
       : p <= LOW_POINTS
         ? 'No winter warning or advisory is out, so the chance is low. Floods, thunderstorms, wind and fog do not change it.'
         : 'No winter warning or advisory is out. Floods, thunderstorms, wind and fog do not change this chance.',
   /** The day after a day off (``none_after``: with ``serve.anchor`` on, an advisory day after a
    * day off is a class day, so only a no-alert day takes this base), with no claim of how often
    * schools stay closed (the record holds 1 such day of 2). */
-  after: (p: number, snowy = false) =>
+  after: (p: number, snowy = false, against = false) =>
     snowy
-      ? 'School was off the day before. No winter warning or advisory is out now. The forecast has snow or ice, so the chance goes up.'
+      ? `School was off the day before. No winter warning or advisory is out now. ${andMoves(SNOW_OR_ICE, true, against)}`
       : p <= LOW_POINTS
         ? 'School was off the day before. No winter warning or advisory is out now, so the chance is low.'
         : 'School was off the day before. No winter warning or advisory is out now.',
@@ -1812,12 +1842,12 @@ const headline = {
   /** A day with no alert of its own while a winter alert is out now (it ends before the day or
    * starts too late to count): never "No winter warning or advisory is out". Only the forecast's
    * raise is said; with none, no headline. */
-  calmOut: (snowy = false) =>
-    snowy ? 'The forecast has snow or ice, so the chance goes up.' : null,
+  calmOut: (snowy = false, against = false) =>
+    snowy ? andMoves(SNOW_OR_ICE, true, against) : null,
   /** The day after a day off (``day_after``) while a winter alert is out now. */
-  afterOut: (snowy = false) =>
+  afterOut: (snowy = false, against = false) =>
     snowy
-      ? 'School was off the day before. The forecast has snow or ice, so the chance goes up.'
+      ? `School was off the day before. ${andMoves(SNOW_OR_ICE, true, against)}`
       : 'School was off the day before.',
   /** A day with no alert of its own on which a winter alert starts too late to count (at 9 AM or
    * later): which, when, and that the chance leaves it out, as most schools have decided by then
@@ -1884,6 +1914,9 @@ const headline = {
     `${after ? 'School was off the day before. ' : ''}${alertSaid(alert, null, was)} ${was === null ? 'It starts no lower than' : 'The chance starts no lower than on'} a winter advisory day like this. In ${recordName(state)}, ${levelShare(p)} districts have no school on those days.`,
 };
 
+/** How far the forecast can lower a chance, said where it went that far. */
+const FORECAST_LOW = 'The National Weather Service forecast can lower the chance only this far.';
+
 /** The rows' sentences (WHY-PLAIN 3d), `{end}` filled by the caller's clock. */
 const row = {
   start: (alert: string, day: string, now: number, over = false) =>
@@ -1919,7 +1952,6 @@ const row = {
    * and "on these days" take two and the card runs over its 1,250 px (e2e/app.spec.ts). */
   placeRegion: (less: boolean, join: 'also' | 'but' | null) =>
     `${join === 'also' ? 'Districts in this part of the US also' : join === 'but' ? 'But districts in this part of the US' : 'Districts in this part of the US'} close ${less ? 'less' : 'more'} those days.`,
-  placeHeld: 'We also keep days off in one winter in a normal range.',
   down: 'So the chance goes down.',
   up: 'So the chance goes up.',
   notHabit: (d: string, k: StepClass) =>
@@ -1947,7 +1979,8 @@ const row = {
   snowMoves: (up: boolean) => `This snow ${up ? 'raises' : 'lowers'} the chance.`,
   same: 'This forecast has about that much, so its snow does not change it.',
   high: 'Each extra inch adds a little less.',
-  low: 'That is as low as the National Weather Service forecast can take it here.',
+  /** The forecast met its lower bound (`held` "low"): less snow would not lower the chance more. */
+  low: FORECAST_LOW,
   capped: 'Days like this never go higher than storm warning days with this forecast.',
   iceJoined: (i: string | null) =>
     i === null
@@ -1960,13 +1993,10 @@ const row = {
   coldLine: (feels: number, day: string) =>
     `At 7 AM${day} it will feel like ${degreesSaid(feels)} or colder.`,
   coldAdds: 'That adds a little.',
+  /** The same with the ice or the cold there, which would raise it and does not. */
   lowNoChange: (ice: boolean, cold: boolean) =>
-    ice && cold
-      ? 'The National Weather Service forecast cannot lower it more here. So the ice and cold do not change it.'
-      : ice
-        ? 'The National Weather Service forecast cannot lower it more here. So the ice does not change it.'
-        : 'The National Weather Service forecast cannot lower it more here. So the cold does not change it.',
-  floorSnow: 'The National Weather Service forecast’s snow cannot lower it more than this here.',
+    `${FORECAST_LOW} The ${ice && cold ? 'ice and cold do' : ice ? 'ice does' : 'cold does'} not bring it back up.`,
+  floorSnow: 'The National Weather Service forecast’s snow can lower the chance only this far.',
   ice: (i: string | null, end: string) =>
     i === null
       ? `The forecast shows a little ice by ${end}.`
@@ -1979,7 +2009,7 @@ const row = {
   unread:
     'The National Weather Service forecast did not come in this time. So it is not in this chance.',
   limit:
-    'The National Weather Service forecast is left out of this chance. That keeps days off in one winter in a normal range.',
+    'The National Weather Service forecast is left out of this chance. With it, a winter would have too many days off.',
   /** The kind of day has no usual snow here: no past forecast of one (`fc` 8), or no amount that
    * balances its days (`fc` 9), so only what is true of both is said. */
   noPast:
@@ -2062,9 +2092,9 @@ function feelsSaid(low: number, high: number): string {
   const lo = Math.round(low);
   const hi = Math.round(high);
   if (lo === hi) return degreesSaid(lo);
-  if (lo >= 0) return `${String(lo)} to ${String(hi)} degrees`;
+  if (lo >= 0) return `${String(lo)} to ${degreeCount(hi)}`;
   if (hi < 0) return `${String(-hi)} to ${String(-lo)} degrees below zero`;
-  return `${String(-lo)} below zero to ${String(hi)} degrees`;
+  return `${String(-lo)} below zero to ${degreeCount(hi)}`;
 }
 
 /** The way a line moves the chance, said last: nothing at 0. */
@@ -2448,7 +2478,12 @@ function lineSaid(input: ReasonInput, district: string, now: Date, zones: Zones)
           : `The forecast has freezing rain by ${plainClock(until, zones)}${ahead(until, now, zones)}.`,
       );
       if (input.inches !== null) {
-        said.push(`It leaves ${inchWords(input.inches, input.inches)} of ice.`);
+        // Under a twentieth of an inch the amount reads 0, and it does leave ice.
+        said.push(
+          tenths(input.inches) === '0'
+            ? 'It leaves a little ice.'
+            : `It leaves ${inchWords(input.inches, input.inches)} of ice.`,
+        );
       }
       break;
     }
@@ -2469,15 +2504,17 @@ function lineSaid(input: ReasonInput, district: string, now: Date, zones: Zones)
 const partWords = {
   standing: 'How often these alerts come here',
   region: 'This part of the country',
-  held: 'Keeping days off in a normal range',
+  held: 'Not too many days off in a winter',
   snow: 'Snow',
   ice: 'Ice',
   cold: 'Cold at 7 AM',
   sum: 'Together',
 };
 
-/** A gap of snow in plain inches: "1 inch", "3 inches". */
+/** A gap of half an inch or more of snow, in plain inches: "half an inch" under 0.75, then whole
+ * ones, "1 inch", "3 inches". */
 function snowGapSaid(gap: number): string {
+  if (gap < 0.75) return 'half an inch';
   const whole = Math.round(gap);
   return whole === 1 ? '1 inch' : `${String(whole)} inches`;
 }
@@ -2577,9 +2614,9 @@ const build = {
     return than(side, other === null || other === 0 ? '' : `the ${String(other)} `);
   },
   regionTitle: 'This part of the country',
-  heldTitle: 'Keeping days off in a normal range',
-  heldLine: (up: boolean) =>
-    `We keep days off in one winter in a normal range. So the chance goes ${up ? 'up' : 'down'}.`,
+  heldTitle: (up: boolean) =>
+    up ? 'Nearer to a typical district' : 'Not too many days off in a winter',
+  heldLine: heldSaid,
   /** The snow by the window's end, floored to tenths over its schools, hence "About". */
   snowTitle: (s: number, end: string) =>
     s === 0

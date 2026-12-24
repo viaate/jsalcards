@@ -468,6 +468,56 @@ describe('tomorrow’s forecast, read from the morning before', () => {
   });
 });
 
+describe('the headline under the moved line', () => {
+  /** An alert day at 64% whose snow moved it `points`, after a forecast of `before`. */
+  const shown = (points: number, before: number | null, over: Partial<ChanceInput> = {}) => {
+    const why = {
+      base: {
+        kind: 'class',
+        points: 64 - points,
+        alert: 'winter_weather_advisory',
+        standing: 'usual',
+        of: 'districts',
+        borrowed: false,
+        live: false,
+      },
+      reasons: [{ kind: 'snow_total', points, low: null, high: null, against: 'here' }],
+      read: { fc: null, snow: 2, feels: null, ice: null, held: null },
+    } as unknown as WhyDetail;
+    const previous = before === null ? null : { noSchool: before, at: at('2026-01-12T23:00:00Z') };
+    const view = chanceView(
+      nightBefore({ outlook: nightOutlook({ ...A_DETAIL, why, previous }), ...over }),
+    );
+    return [
+      view?.moved?.text.replaceAll(NBSP, ' ') ?? null,
+      (view?.bare ?? view)?.why?.headline ?? null,
+    ];
+  };
+  const LESS = 'The forecast has less snow than usual here';
+  const MORE = 'The forecast has more snow than usual here';
+
+  it('never says down under "Up from", nor up under "Down from"', () => {
+    expect(shown(-6, 0.41)).toEqual([
+      'Up from 41% at 5 PM',
+      `${LESS}. That keeps the chance down.`,
+    ]);
+    expect(shown(6, 0.8)).toEqual(['Down from 80% at 5 PM', `${MORE}. That keeps the chance up.`]);
+    // The line says the same way, "Same as", or is not there: as it always was.
+    expect(shown(6, 0.41)).toEqual(['Up from 41% at 5 PM', `${MORE}, so the chance goes up.`]);
+    expect(shown(-6, 0.8)).toEqual(['Down from 80% at 5 PM', `${LESS}, so the chance goes down.`]);
+    expect(shown(-6, 0.64)).toEqual(['Same as at 5 PM', `${LESS}, so the chance goes down.`]);
+    expect(shown(-6, null)).toEqual([null, `${LESS}, so the chance goes down.`]);
+  });
+
+  it('says it as with no line where the view shows none, as a school’s page', () => {
+    expect(shown(-6, 0.41, { movedHidden: true })).toEqual([
+      null,
+      `${LESS}, so the chance goes down.`,
+    ]);
+    expect(shown(6, 0.8, { movedHidden: true })).toEqual([null, `${MORE}, so the chance goes up.`]);
+  });
+});
+
 describe('what the section leaves out', () => {
   it('has no section without a forecast for a day that is not decided', () => {
     expect(chanceView(nightBefore({ outlook: null }))).toBeNull();

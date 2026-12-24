@@ -646,6 +646,31 @@ describe('what a chance is for, and why (the AI reader’s three gaps, Nov 30)',
     expect(visible(calm)).not.toMatch(/\b(?:today|tomorrow)\b/iu);
   });
 
+  it('says a reason as it always did under a chance that moved: the page has no "Up from" line', () => {
+    const why = {
+      base: { kind: 'class', points: 36, alert: 'winter_weather_advisory', standing: 'usual' },
+      reasons: [{ kind: 'snow_total', points: -6, overnight: false, against: 'here' }],
+    };
+    const file = predictions(
+      '2026-12-01T11:30:00Z',
+      ['2026-12-01', '2026-12-02'],
+      [0.3, 0, 0.3, 0],
+      [why, why],
+    ) as { districts: { days: Record<string, unknown>[] }[] };
+    // The forecast before said 12%: the panel's line says "Up from 12%".
+    for (const day of file.districts[0]?.days ?? []) {
+      day.previous = { p_no_school: 0.12, at: '2026-12-01T03:00:00Z' };
+    }
+    const html = schoolOf(
+      build({ closings: closings('2026-12-01T11:50:00Z', {}), predictions: file }),
+      BELINDER,
+    );
+    expect(html).toContain(
+      '<p class="reason">The forecast has less snow than usual here, so the chance goes down.</p>',
+    );
+    expect(visible(html)).not.toMatch(/\bUp from\b|That keeps the chance/u);
+  });
+
   it('reads the standing file as the panel does, and names a private school as the panel does', () => {
     const stamp = '0123456789ab';
     const file = {

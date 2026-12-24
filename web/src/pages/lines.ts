@@ -198,6 +198,8 @@ export function reasonOf(
       now: at,
       timeZone: outlook.timeZone,
       steps: stepsOf(context, school, district),
+      // The page has no "Up from 15% yesterday" for the reason to agree with.
+      movedHidden: true,
     });
     const headline = (view?.bare ?? view)?.why?.headline ?? null;
     const named = base?.kind === 'class' ? (base.alert ?? base.weather ?? null) : null;

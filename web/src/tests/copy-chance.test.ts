@@ -62,16 +62,25 @@ function forms(): string[] {
   const out: string[] = [
     chanceCopy.fold,
     ...Object.values(plain.part),
-    headline.ice,
-    headline.cold(''),
-    headline.cold(' Wednesday'),
-    ...[true, false].flatMap((up) => [headline.held(up), headline.snow(up)]),
+    // Each part's headline, and the same under a moved line that says the other way (`against`).
+    ...[false, true].flatMap((against) => [
+      headline.ice(against),
+      headline.cold('', against),
+      headline.cold(' Wednesday', against),
+      headline.snow(true, against),
+      headline.snow(false, against),
+      headline.calmOut(true, against) ?? '',
+      headline.afterOut(true, against),
+    ]),
+    ...[true, false].map((up) => headline.held(up)),
     ...[1, 22, 91].flatMap((n) => [plain.why(n), plain.total(n), plain.totalLabel(n)]),
     ...[0.01, 0.09, 0.5].map((q) => chanceFormat.delayInstead(q)),
   ];
   for (const k of CLASSES) {
-    out.push(headline.moreCounty(k), headline.fewerCounty(k), headline.region(k, true));
-    out.push(headline.region(k, false));
+    out.push(headline.moreCounty(k), headline.fewerCounty(k));
+    for (const up of [true, false]) {
+      out.push(headline.region(k, up), headline.region(k, up, true));
+    }
   }
   for (const a of ALERTS) {
     for (const w of WEEKDAYS) {
@@ -87,9 +96,12 @@ function forms(): string[] {
     );
   }
   for (const p of [1, 12, 30, 50, 75, 99]) {
-    out.push(headline.calm(p), headline.calm(p, true), headline.after(p));
+    out.push(headline.calm(p), headline.after(p));
+    for (const against of [false, true]) {
+      out.push(headline.calm(p, true, against), headline.after(p, true, against));
+    }
   }
-  out.push(headline.calmOut(true) ?? '', headline.afterOut(), headline.afterOut(true));
+  out.push(headline.afterOut());
   // An alert that starts too late to count: every one, before its day, on it and once it is on.
   for (const a of LATE_ALERTS) {
     for (const [at, nows] of LATE_TIMES) {
@@ -225,7 +237,7 @@ function forms(): string[] {
             [],
             [row.placeRegion(true, 'also')],
             [row.placeRegion(false, 'but')],
-            [row.placeRegion(true, null), row.placeHeld],
+            [row.placeRegion(true, null)],
           ]) {
             for (const dir of [row.down, row.up]) {
               out.push(
@@ -397,11 +409,11 @@ function lineForms(): string[] {
         }
       }
     }
-    for (const feelsLike of [-22, -8, 0, 13, null]) {
+    for (const feelsLike of [-22, -8, -1, 0, 1, 13, null]) {
       for (const when of [BUSES, null])
         inputs.push({ kind: 'wind_chill', points, feelsLike, at: when });
     }
-    for (const feelsLike of [-22, 0, 13])
+    for (const feelsLike of [-22, -1, 0, 1, 13])
       inputs.push({ kind: 'cold', points, feelsLike, day: DAY });
     for (const stop of [
       '2026-11-24T02:00:00Z',
@@ -414,7 +426,7 @@ function lineForms(): string[] {
     }
     for (const day of [DAY, '2026-11-25', '2026-11-26']) inputs.push({ kind: 'sun', points, day });
     inputs.push({ kind: 'icy_roads', points, inches: 4 });
-    for (const inches of [0.1, 0.25, null]) {
+    for (const inches of [0, 0.04, 0.1, 0.25, null]) {
       for (const until of [at('2026-11-24T18:00:00Z'), null]) {
         inputs.push({ kind: 'ice', points, inches, until });
       }
@@ -467,6 +479,9 @@ function lineForms(): string[] {
         { kind: 'feels', low: -22, high: -15 },
         { kind: 'feels', low: -5, high: 3 },
         { kind: 'feels', low: 4, high: 12 },
+        { kind: 'feels', low: 0, high: 1 },
+        { kind: 'feels', low: -4, high: 1 },
+        { kind: 'feels', low: -1, high: -1 },
       ] as const) {
         for (const scope of ['state', 'region', 'nation'] as const) {
           for (const share of [1, 37, 50, 99, 100]) {
@@ -589,6 +604,8 @@ function buildForms(): string[] {
     [0.3, 0.04],
     [1.8, 1.82],
     [0, 0.03],
+    [3.5, 3],
+    [3, 3.5],
   ] as const) {
     out.push(build.snowGap(s, u));
   }
@@ -627,7 +644,8 @@ function buildLabels(): string[] {
     build.startLate,
     build.startAfter,
     build.regionTitle,
-    build.heldTitle,
+    build.heldTitle(true),
+    build.heldTitle(false),
     build.coldTitle(''),
     build.coldTitle(' Wed'),
   ];
@@ -981,7 +999,8 @@ describe('the build-up reads at grade 6 (WHY-V2)', () => {
       const titles: [string, string][] = [
         ['total', build.total],
         ['region', build.regionTitle],
-        ['held', build.heldTitle],
+        ['held', build.heldTitle(false)],
+        ['held up', build.heldTitle(true)],
         ['cold row', build.coldTitle('')],
         ['said open', build.saidOpenTitle('Kansas City')],
         ['snow row', build.snowTitle(4.7, END)],
@@ -1010,6 +1029,81 @@ describe('the build-up reads at grade 6 (WHY-V2)', () => {
         expect([k, kind, other, key, both && !places]).toEqual([k, kind, other, key, false]);
         seen.set(key, kind);
       }
+    }
+  });
+
+  it('says half an inch for a gap under 0.75, and whole inches from there on', () => {
+    // A gap of half an inch read "About 1 inch", twice what it is.
+    expect(build.snowGap(3.74, 3)).toBe('About half an inch more than usual here.');
+    expect(build.snowGap(3.75, 3)).toBe('About 1 inch more than usual here.');
+    expect(build.snowGap(3, 3.74)).toBe('About half an inch less than usual here.');
+    expect(build.snowGap(3, 3.75)).toBe('About 1 inch less than usual here.');
+    // From half an inch as shown; under it, as before.
+    expect(build.snowGap(3.5, 3)).toBe('About half an inch more than usual here.');
+    expect(build.snowGap(3.4, 3)).toBe('A bit more than the 3 inches usual here.');
+    expect(build.snowGap(0.5, 0.04)).toBe('About half an inch more than usual here.');
+    expect(build.snowGap(4.4, 3)).toBe('About 1 inch more than usual here.');
+    expect(build.snowGap(4.5, 3)).toBe('About 2 inches more than usual here.');
+  });
+
+  it('says "1 degree", above and below zero, and every other count as degrees', () => {
+    const said = (feels: number): string => row.coldLine(feels, '');
+    expect(said(1)).toBe('At 7 AM it will feel like 1 degree or colder.');
+    expect(said(-1)).toBe('At 7 AM it will feel like 1 degree below zero or colder.');
+    expect(said(0)).toBe('At 7 AM it will feel like 0 degrees or colder.');
+    expect(said(2)).toBe('At 7 AM it will feel like 2 degrees or colder.');
+    expect(said(-21)).toBe('At 7 AM it will feel like 21 degrees below zero or colder.');
+  });
+
+  it('says a little ice where the amount would read 0, and any other amount as it is', () => {
+    const zones = { school: LATE_ZONE, viewer: LATE_ZONE };
+    const until = new Date('2027-01-12T18:00:00Z');
+    const said = (inches: number | null): string =>
+      plain.line({ kind: 'ice', points: 4, inches, until }, 'Danbury', until, zones);
+    const FALLS = 'The forecast has freezing rain by noon.';
+    for (const none of [0, 0.0, 0.04]) {
+      expect([none, said(none)]).toEqual([
+        none,
+        `${FALLS} It leaves a little ice. So the chance goes up.`,
+      ]);
+    }
+    expect(said(0.05)).toBe(`${FALLS} It leaves 0.1 inches of ice. So the chance goes up.`);
+    expect(said(0.1)).toBe(`${FALLS} It leaves 0.1 inches of ice. So the chance goes up.`);
+    expect(said(1)).toBe(`${FALLS} It leaves 1 inch of ice. So the chance goes up.`);
+    expect(said(null)).toBe(`${FALLS} So the chance goes up.`);
+  });
+
+  it('says how far the forecast can lower the chance, and that ice or cold does not undo it', () => {
+    const FAR = 'The National Weather Service forecast can lower the chance only this far.';
+    expect(row.low).toBe(FAR);
+    expect(row.lowNoChange(false, true)).toBe(`${FAR} The cold does not bring it back up.`);
+    expect(row.lowNoChange(true, false)).toBe(`${FAR} The ice does not bring it back up.`);
+    expect(row.lowNoChange(true, true)).toBe(`${FAR} The ice and cold do not bring it back up.`);
+    expect(row.floorSnow).toBe(
+      'The National Weather Service forecast’s snow can lower the chance only this far.',
+    );
+  });
+
+  it('says why a chance is lowered for a whole winter, and claims no such thing of a raise', () => {
+    const LOWERED =
+      'Chances this high all winter would mean too many days off. So we lower this one.';
+    expect([headline.held(false), build.heldLine(false)]).toEqual([LOWERED, LOWERED]);
+    expect([build.heldTitle(false), plain.part.held]).toEqual([
+      'Not too many days off in a winter',
+      'Not too many days off in a winter',
+    ]);
+    expect(row.limit).toBe(
+      'The National Weather Service forecast is left out of this chance. With it, a winter would have too many days off.',
+    );
+    // The pull toward a typical district's chance (pipeline predict/anchor.py plausibility_pull)
+    // is the one part that can raise a chance: days off are not why, so none are named.
+    expect([headline.held(true), build.heldLine(true), build.heldTitle(true)]).toEqual([
+      'We raise this chance to bring it nearer to a typical district’s.',
+      'We raise this chance to bring it nearer to a typical district’s.',
+      'Nearer to a typical district',
+    ]);
+    for (const text of [headline.held(true), build.heldLine(true), build.heldTitle(true)]) {
+      expect(text).not.toMatch(/days off|too (?:many|few)/u);
     }
   });
 
@@ -1146,6 +1240,19 @@ describe('a winter alert that starts too late to count for the day', () => {
 
 describe('the plain why reads at grade 6', () => {
   const all = [...new Set([...forms(), ...lineForms()])];
+
+  it('never again says the words nobody could read, in any panel text', () => {
+    const every = [...all, ...buildForms(), ...buildLabels()];
+    for (const old of [
+      /normal range/u,
+      /\b0 inches of ice/u,
+      /\b1 degrees/u,
+      /can take it here/u,
+      /cannot lower it more/u,
+    ]) {
+      expect([old, [...new Set(every.filter((text) => old.test(text)))]]).toEqual([old, []]);
+    }
+  });
 
   it('fills thousands of forms', () => {
     expect(all.length).toBeGreaterThan(3000);
