@@ -16,6 +16,7 @@ import pytest
 from predict import world
 from predict.test_publish import NOW, MemoryHost, feed, make_pass
 from snowlight.live.publishers import PublishError
+from snowlight.output import dumps_json
 from snowlight.predict import artifact, cli, serve
 from snowlight.predict.alerts_live import Memory, alerts_digest, live_events, withdrawn
 from snowlight.predict.artifact import RecordDay
@@ -738,6 +739,12 @@ KEEPS_PREVIOUS: Final = 2000
 record days fits the worst case (above, the pass may leave the previous chances out)."""
 
 
+@functools.lru_cache(maxsize=1)
+def parsed(data: bytes) -> PredictionsFile:
+    """A worst-case file read back (frozen, so the tests share it)."""
+    return PredictionsFile.from_json_bytes(data)
+
+
 def test_the_worst_case_file_fits_the_size_budget() -> None:
     """Every district and every private school of the committed model, and 5% more of each
     (a new edition's growth), under a warning on both days, each day and outlook the longest:
@@ -766,7 +773,7 @@ def test_the_worst_case_file_fits_the_size_budget() -> None:
         districts, districts, schools=schools, outlooks=MAX_OUTLOOKS, records=False,
         previous=False,
     )  # fmt: skip
-    made = PredictionsFile.from_json_bytes(least)
+    made = parsed(least)
     assert len(made.outlooks) == MAX_OUTLOOKS
     # The table's outlooks must be distinct; a day said open is a little longer than each:
     # count that much more for every one.
@@ -805,7 +812,7 @@ def test_the_worst_case_file_fits_the_size_budget() -> None:
 def _all_over(data: bytes) -> tuple[PredictionsFile, PredictionsFile, bytes]:
     """A worst-case file, and it with the alert of every day and outlook over
     (``why.alert_over``), with that one's bytes."""
-    made = PredictionsFile.from_json_bytes(data)
+    made = parsed(data)
     seen: dict[Forecast | NoThreat, Forecast | NoThreat] = {}
 
     def over(day: Forecast | NoThreat) -> Forecast | NoThreat:
@@ -825,7 +832,9 @@ def _all_over(data: bytes) -> tuple[PredictionsFile, PredictionsFile, bytes]:
             "outlooks": tuple(over(day) for day in made.outlooks),
         }
     )
-    written = said.to_json_bytes()
+    # The bytes only: cli.fitted, which each of these files goes through, writes the same file with
+    # every check of to_json_bytes.
+    written = dumps_json(said.to_json_value())
     days = 2 * len(made.districts) + len(made.outlooks)
     assert len(written) - len(data) == len(b'"alert_over":true,') * days
     return made, said, written
@@ -887,7 +896,7 @@ def _least_worst() -> tuple[bytes, int]:
         districts, districts, schools=schools, outlooks=MAX_OUTLOOKS, records=False,
         previous=False,
     )  # fmt: skip
-    made = PredictionsFile.from_json_bytes(least)
+    made = parsed(least)
     longest = len(_longest_bare(made.generated_at, "private_schools").to_json_bytes())
     short = min(len(item.to_json_bytes()) for item in made.outlooks)
     return least + b" " * (MAX_OUTLOOKS * (longest - short)), districts
@@ -913,7 +922,7 @@ def test_class_days_with_lines_fit_at_their_share() -> None:
     count = math.ceil(districts * CLASS_LINES_FIT)
     grown = least + b" " * (2 * count * max(0, len(lined.to_json_bytes()) - plain))
     assert len(grown) <= SETTINGS.budget_raw_bytes
-    made = PredictionsFile.from_json_bytes(least)
+    made = parsed(least)
     real = made.model_copy(
         update={
             "districts": tuple(
@@ -961,11 +970,11 @@ every private school with no previous chance (:attr:`serve.Fit.NO_PREVIOUS`), th
 every line; a night with lines on every district-day falls to :attr:`serve.Fit.NO_REASONS`."""
 
 
-def with_outlook_lines(data: bytes, share: float) -> bytes:
+def with_outlook_lines(data: bytes, share: float) -> PredictionsFile:
     """The worst-case file with the longest outlook line, three weather reasons and the file's
     forecast time on both days of the first ``share`` of its districts (an outlook line comes
     only under no class or an advisory; the warning base kept here is longer than either)."""
-    made = PredictionsFile.from_json_bytes(data)
+    made = parsed(data)
     count = math.ceil(len(made.districts) * share)
 
     def lined(day: Forecast | Any) -> Forecast | Any:
@@ -990,7 +999,7 @@ def with_outlook_lines(data: bytes, share: float) -> bytes:
     )
     return made.model_copy(
         update={"districts": entries, "forecast_at": made.generated_at - timedelta(minutes=21)}
-    ).to_json_bytes()
+    )
 
 
 def test_the_outlook_worst_case_falls_to_the_issued_alerts_only_chances_and_never_dark() -> None:
@@ -1010,13 +1019,15 @@ def test_the_outlook_worst_case_falls_to_the_issued_alerts_only_chances_and_neve
     )  # fmt: skip
     # The least step that keeps the lines is over the budget with a line on every
     # district-day, so every step before it is too (each holds more: records, previous chances).
-    assert len(with_outlook_lines(least, 1.0)) > SETTINGS.budget_raw_bytes
+    # (Its length only: the two files below, of the same days, go through every check.)
+    every = dumps_json(with_outlook_lines(least, 1.0).to_json_value())
+    assert len(every) > SETTINGS.budget_raw_bytes
     # The districts alone with every line fit, but the pass keeps the private schools'
     # chances (every school gets a chance every day) and drops the lines instead.
     districts_only = worst_case_file(districts, districts, records=False, previous=False)
-    assert len(with_outlook_lines(districts_only, 1.0)) <= SETTINGS.budget_raw_bytes
+    assert len(with_outlook_lines(districts_only, 1.0).to_json_bytes()) <= SETTINGS.budget_raw_bytes
     # A night with lines on 15% of the district-days keeps them at NO_PREVIOUS.
-    some = with_outlook_lines(least, OUTLOOK_FITS_SHARE)
+    some = with_outlook_lines(least, OUTLOOK_FITS_SHARE).to_json_bytes()
     packed = check_budget(some, SETTINGS)
     assert len(some) <= SETTINGS.budget_raw_bytes
     assert packed <= SETTINGS.budget_gzip_bytes

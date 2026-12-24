@@ -511,6 +511,8 @@ describe('workboxOptions', () => {
         expect(FRESH_PAGE).toContain('html{background:#000}');
         expect(FRESH_PAGE).toContain(`<title>${copy.appName}</title>`);
         expect(FRESH_PAGE).toContain('<html lang="en">');
+        // An icon of its own, so the browser asks the site, and so the old worker, for none.
+        expect(FRESH_PAGE).toContain('<link rel="icon" href="data:,">');
       });
     });
 

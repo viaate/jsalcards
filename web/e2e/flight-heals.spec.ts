@@ -587,11 +587,25 @@ test('the mask out of reach for a while, then back: its streets come soon, untou
   await expectAtSchool(page, LENORA_BRAYNON_SMITH, { streets: false, timeout: 60_000 });
   await page.waitForTimeout(30_000);
   expect(asked).toBeGreaterThan(1);
+  // When the first of the street tiles waiting on it is in, by the page.
+  await page.evaluate((streets) => {
+    const kept = { firstAt: null as number | null };
+    Object.assign(window, { streetTiles: kept });
+    window.snowlightMap?.on('sourcedata', ({ sourceId, tile }) => {
+      if (sourceId !== streets || (tile as { state?: string } | undefined)?.state !== 'loaded')
+        return;
+      kept.firstAt ??= Date.now();
+    });
+  }, BASEMAP_IDS.openFreeMapSource);
   blocked = false;
   const back = Date.now();
   await expectAtSchool(page, LENORA_BRAYNON_SMITH, { timeout: 60_000 });
-  // Asked for again no more than about ten seconds apart, and at once as tiles wait on it.
-  expect(Date.now() - back).toBeLessThan(20_000);
+  // Asked for again no more than about ten seconds apart, and at once as tiles wait on it. Timed to
+  // the first tile in, not to the streets drawn: their drawing times the machine.
+  const firstAt = await page.evaluate(
+    () => (window as unknown as { streetTiles: { firstAt: number | null } }).streetTiles.firstAt,
+  );
+  expect((firstAt ?? Infinity) - back).toBeLessThan(20_000);
   expect(errors).toEqual([]);
   await context.close();
 });

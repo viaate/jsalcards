@@ -413,6 +413,13 @@ test('Settings for a Flights-only account says whether trip alerts reach this de
   page,
 }) => {
   const api = new TripsApi();
+  // Blocked, set here: what a headless browser says that was never asked differs by its version.
+  await page.addInitScript(() => {
+    Object.defineProperty(Notification, 'permission', {
+      configurable: true,
+      get: () => 'denied',
+    });
+  });
   await open(page, api, '?mode=flights');
   await page.getByRole('button', { name: 'Account menu for Pat' }).click();
   await page.getByRole('menuitem', { name: 'Settings' }).click();
@@ -422,12 +429,11 @@ test('Settings for a Flights-only account says whether trip alerts reach this de
   // No saved school: the note is about school alerts only, never a condition for trip alerts.
   await expect(sheet).toContainText(tripsCopy.notify.noSchools);
   await expect(sheet).not.toContainText('Save a school first');
-  // The browser blocks notifications (headless Chromium's default): said, with no button.
+  // The browser blocks notifications: said, with no button.
   await expect(group.getByTestId('flights-device')).toContainText(tripsCopy.notify.deviceBlocked);
   await expect(group).toContainText(tripsCopy.notify.blockedHint);
   await expect(group.getByTestId('flights-turn-on')).toHaveCount(0);
-  // Allowed but not on: trip alerts will not come here, and the group offers to turn it on.
-  // Headless Chromium answers "denied" without asking; a browser never asked says "default".
+  // Never asked: trip alerts will not come here, and the group offers to turn them on.
   await page.evaluate(() => {
     Object.defineProperty(Notification, 'permission', {
       configurable: true,

@@ -2061,9 +2061,15 @@ school's light, `closings.ts litStatus`), and the school panel's own today and t
   panel picked as the map flies came about a fifth later without them).
   The app's own code (`web/src/app/boot.ts`) is fetched first too, each file again after a failed
   or stalled download, but for the chunks it shares with the address store and the map's code,
-  which ask for them before it. Chromium keeps a module that failed to download failed, with
-  every module that imports it, for as long as the page is open, and Vite's preload helper asks
-  for a file only once, and waits on a style sheet that never answers for good. Lost so all the
+  which ask for them before it. Some browsers keep a module that failed to download failed, with
+  every module that imports it, for as long as the page is open (Chromium 141 does; 159 asks for
+  it again at the next import), and Vite's preload helper asks
+  for a file only once, and waits on a style sheet that never answers for good. The map's code
+  and its bundled lines and names are asked for again up to five times, a second after a failed
+  request and each wait doubling (the lights' code twice), the first failure taking another mode's mark off
+  the page so Schools shows whole meanwhile, and then, if the page's own address answers, no
+  panel or dialog is open and nothing has the focus, the page loads again as below
+  (`web/src/map/basemap/load.ts`, `web/src/app/map-lost.ts`). Lost so all the
   same: an import whose own request fails after its files have come (a service worker stopped as
   it answered), a chunk the app's code shares with code the page asks for first, the address
   store, the map's code or the data reader's cache keeper, whose first request, theirs, failed

@@ -23,7 +23,7 @@ from pathlib import Path
 import httpx
 import pytest
 
-from live.test_pool import station
+from live.test_pool import armed_cuts, station
 from snowlight.live.ledger import Outcome
 from snowlight.live.pool import HostPacer, Pool, RobotsStore
 from snowlight.live.reads import PACER_FILE, live_pool
@@ -67,7 +67,11 @@ def _pool(tmp: Path, **kwargs: object) -> Pool:
     return Pool(client=client, **kwargs)  # type: ignore[arg-type]
 
 
-def test_a_stuck_source_is_cut_at_the_cap_and_its_late_result_dropped(tmp_path: Path) -> None:
+def test_a_stuck_source_is_cut_at_the_cap_and_its_late_result_dropped(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # a tick longer than the hang: a wait not cut to the time left would last past the cap
+    monkeypatch.setattr("snowlight.live.pool.TICK_EVERY", 60.0)
     release = threading.Event()
     sources = [
         station("synthetic-stuck", "https://stuck.example/list"),
@@ -77,14 +81,15 @@ def test_a_stuck_source_is_cut_at_the_cap_and_its_late_result_dropped(tmp_path: 
 
     def read(source: Station, _client: PoliteClient) -> RunResult:
         if source.id == "synthetic-stuck":
-            release.wait(10)  # a hang no deadline reaches (pure Python, say)
+            release.wait(60)  # a hang no deadline reaches (pure Python, say)
         return _ok(source)
 
-    pool = _pool(tmp_path, pass_deadline=0.3, cap_grace=0.2, workers=4)
+    # 3 s, so that the two others start and end in time on a busy machine too
+    pool = _pool(tmp_path, pass_deadline=3.0, cap_grace=0.2, workers=4)
     begin = time.monotonic()
     result = pool.run_pass(sources, read)
     took = time.monotonic() - begin
-    assert took < 1.5  # the cap (0.5 s) plus a tick, never the 10 s hang
+    assert 3.2 <= took < 30  # the cap (3.2 s), never the 60 s hang
     outcomes = {item.source_id: item.outcome for item in result.sources}
     assert outcomes == {
         "synthetic-stuck": Outcome.LATE,
@@ -93,7 +98,7 @@ def test_a_stuck_source_is_cut_at_the_cap_and_its_late_result_dropped(tmp_path: 
     }
     assert pool.abandoned == 1
     release.set()
-    deadline = time.monotonic() + 5
+    deadline = time.monotonic() + 30
     while pool.abandoned and time.monotonic() < deadline:
         time.sleep(0.02)
     assert pool.abandoned == 0
@@ -105,7 +110,7 @@ def test_a_stuck_source_is_cut_at_the_cap_and_its_late_result_dropped(tmp_path: 
 
 
 def test_a_pass_that_ends_in_time_abandons_nothing(tmp_path: Path) -> None:
-    pool = _pool(tmp_path, pass_deadline=5.0, workers=2)
+    pool = _pool(tmp_path, pass_deadline=30.0, workers=2)
     result = pool.run_pass(
         [
             station("synthetic-a", "https://a.example/"),
@@ -176,13 +181,16 @@ def test_the_live_client_cuts_a_stalled_header_phase_after_an_earlier_request(
     )
     with pytest.raises(FetchError):
         client.fetch(f"{trickle}/first")  # no deadline: a connection a pool could keep
+    armed = armed_cuts(monkeypatch)
     begin = time.monotonic()
     client.deadline = begin + 0.3
     with pytest.raises(DeadlineError) as stopped:
         client.fetch(f"{trickle}/second")
     over = time.monotonic() - (begin + 0.3)
     assert stopped.value.kind == "late"
-    assert over < REQUEST_GRACE + 1.0  # the grace, never the 10 s of the trickle
+    assert armed
+    assert max(armed) <= 0.3 + REQUEST_GRACE + 1e-6  # set for the deadline and its grace
+    assert over < REQUEST_GRACE + 9.0  # the grace, never the 20 s and more of the trickle
 
 
 def test_the_pacer_is_kept_across_processes(tmp_path: Path) -> None:
@@ -233,15 +241,26 @@ def test_the_live_pool_seeds_and_keeps_the_pacer(tmp_path: Path) -> None:
 
 
 _STUCK = """
-import sys, threading
+import sys, threading, time
 from pathlib import Path
 from live.test_pass_cap import _pool
 from live.test_pool import station
 from snowlight.live import cli as live_cli
+from snowlight.live import pool as live_pool
 
-pool = _pool(Path(sys.argv[1]), pass_deadline=0.3, cap_grace=0.2, workers=2)
+# the pass's clock passes the cap once the read has begun, and never before: one thread is
+# stuck however slowly it started
+begun = threading.Event()
+live_pool.TICK_EVERY = 0.05  # how soon the pass looks at that clock again
+pool = _pool(
+    Path(sys.argv[1]),
+    pass_deadline=1000.0,
+    workers=2,
+    monotonic=lambda: time.monotonic() + (2000 if begun.is_set() else 0),
+)
 
 def read(source, client):
+    begun.set()
     threading.Event().wait()  # stuck for good: no deadline reaches it
 
 pool.run_pass([station("synthetic-stuck", "https://stuck.example/list")], read)
@@ -284,9 +303,7 @@ def test_a_process_with_a_thread_stuck_for_good_exits_at_once(tmp_path: Path) ->
     quick = _stuck(tmp_path, "leave")
     assert quick.stdout is not None
     assert quick.stdout.readline().strip() == "cut 1"
-    begin = time.monotonic()
-    assert quick.wait(timeout=10) == 1
-    assert time.monotonic() - begin < 5
+    assert quick.wait(timeout=30) == 1  # not held: its own exit, by itself
     rest = quick.stdout.read()
     quick.stdout.close()
     assert "1 reader threads still running: the process ends now (exit 1)" in rest

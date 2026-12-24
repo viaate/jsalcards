@@ -130,7 +130,7 @@ def test_npm_jobs_install_from_the_cache(jobs: dict[str, Mapping]) -> None:
 
 
 def test_e2e_jobs_leave_room_for_a_slow_setup(jobs: dict[str, Mapping]) -> None:
-    # A desktop third's tests alone take 10 to 17 minutes.
+    # A part's tests take 6 to 12 minutes, and the setup has taken 12.
     timeout = jobs["e2e"].get("timeout-minutes")
     assert isinstance(timeout, int)
     assert timeout >= 25
@@ -207,7 +207,7 @@ def test_pipeline_jobs_run_every_required_check(jobs: dict[str, Mapping]) -> Non
     # runs in exactly one of them.
     assert _commands(jobs["pipeline-tests"], "pipeline-tests") == [
         "uv sync --locked",
-        'uv run pytest -n auto -k "not _perf and not _speed" --cov-fail-under=0 '
+        'uv run pytest -n auto --dist worksteal -k "not _perf and not _speed" --cov-fail-under=0 '
         "${{ matrix.tests }}",
     ]
     assert _commands(jobs["pipeline-timing"], "pipeline-timing") == [

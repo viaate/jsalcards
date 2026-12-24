@@ -11,6 +11,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import tarfile
@@ -34,6 +35,10 @@ TOOLS = all(shutil.which(tool) for tool in ("bash", "curl", "jq", "tar"))
 needs_tools = pytest.mark.skipif(not TOOLS, reason="needs bash, curl, jq and tar")
 DEFAULT_BRANCH_IF = "github.ref == format('refs/heads/{0}', github.event.repository.default_branch)"
 CLOUDFLARE = ("CLOUDFLARE_API_TOKEN", "CLOUDFLARE_ACCOUNT_ID")
+FAST_SLEEP = {"BASH_FUNC_sleep%%": "() { SECONDS=$((SECONDS + $1)); SLEPT=$((${SLEPT:-0} + $1)); }"}
+"""For a script's environment: its ``sleep`` (whole seconds, in the script's own shell) moves
+bash's clock on by the time slept and returns at once, so a watch runs at its real numbers with
+minutes to spare for its checks, however slow the machine."""
 UNCHANGED = {
     # sha256 of each job's canonical JSON at 71d6ed9 (check stays byte-identical; notify but
     # for its `if`: it runs after a check that failed too, WF-1)
@@ -788,8 +793,9 @@ def test_the_gate_drill_logs_the_blanks_commit_served_and_delay(
 
 
 @needs_tools
+@pytest.mark.parametrize(("into", "wait"), [(0, 265), (264, 1), (265, 0), (266, 299), (299, 266)])
 def test_the_stall_drill_enables_75_s_before_a_timer_tick_and_logs_the_restart(
-    tmp_path: Path, stub: Stub
+    tmp_path: Path, stub: Stub, into: int, wait: int
 ) -> None:
     script = str(step(load("live-drill.yml"), "drill", "Stall the reader for 35 minutes")["run"])
     shim = tmp_path / "bin"
@@ -797,7 +803,9 @@ def test_the_stall_drill_enables_75_s_before_a_timer_tick_and_logs_the_restart(
     slept = tmp_path / "slept"
     (shim / "sleep").write_text(f'#!/bin/sh\necho "$1" >> {slept}\nexit 0\n', encoding="utf-8")
     (shim / "sleep").chmod(0o755)
-    later = (datetime.now(UTC) + timedelta(minutes=2)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    # the script's `date +%s` reads a set time, this many seconds into a 5-minute window
+    now = datetime(2026, 11, 17, 11, 5, tzinfo=UTC) + timedelta(seconds=into)
+    later = (now + timedelta(minutes=2)).strftime("%Y-%m-%dT%H:%M:%SZ")
     actions = "/api/repos/viaate/synthetic/actions"
     stub.answer(
         "GET",
@@ -808,18 +816,22 @@ def test_the_stall_drill_enables_75_s_before_a_timer_tick_and_logs_the_restart(
     stub.answer("PUT", f"{actions}/workflows/live-read.yml/disable", 204)
     stub.answer("PUT", f"{actions}/workflows/live-read.yml/enable", 204)
     stub.answer("POST", f"{actions}/runs/7/cancel", 202)
-    before = int(datetime.now(UTC).timestamp())
-    env = {"PATH": f"{shim}:{os.environ.get('PATH', '/usr/bin:/bin')}"}
+    env = {
+        "PATH": f"{shim}:{os.environ.get('PATH', '/usr/bin:/bin')}",
+        "BASH_FUNC_date%%": (
+            '() { if [ "$*" = +%s ]; then echo "$SET_NOW"; else command date "$@"; fi; }'
+        ),
+        "SET_NOW": str(int(now.timestamp())),
+    }
     ran = run_script(script, tmp_path, stub, env)
     assert ran.code == 0, ran.out
     waits = [int(line) for line in slept.read_text(encoding="utf-8").split()]
-    assert waits[0] == 2100
-    # the enable lands 75 s before :x0:40 or :x5:40 (265 s into a 5-minute window)
-    assert (before + waits[1]) % 300 in {264, 265, 266}
-    assert 0 <= waits[1] < 300
+    # the enable lands 75 s before :x0:40 or :x5:40 (265 s into a 5-minute window), and the first
+    # look for a restart comes 10 s after it
+    assert waits == [2100, wait, 10]
     assert "::notice::live-drill stall disabled " in ran.out
     assert "::notice::live-drill stall enabled " in ran.out
-    assert f"::notice::live-drill stall reader started {later}" in ran.out
+    assert f"::notice::live-drill stall reader started {later} (120 s after the enable)" in ran.out
     assert [path for path, _ in stub.calls("POST")] == [f"{actions}/runs/7/cancel"]
 
 
@@ -1018,27 +1030,24 @@ def test_the_chances_watch_judges_the_served_file(tmp_path: Path, stub: Stub) ->
 
 
 @needs_tools
-def _at_a_second_start() -> None:
-    # bash's $SECONDS counts the wall clock's whole seconds since the shell began, so a shell begun
-    # at x.9 s already reads 1 s a tenth of a second later. Begin just after a whole second, so the
-    # watch's first look at its clock falls in its shell's first second on however busy a machine.
-    time.sleep(1 - time.time() % 1)
-
-
 def test_the_chances_watch_ends_by_its_own_clock(tmp_path: Path, stub: Stub) -> None:
     stub.answer("GET", CHANCES, 503, b"busy")
     # Its own clock: out of time before any request, and between two tries.
-    stub.seen.clear()
-    _at_a_second_start()
-    ran = _chances(tmp_path, stub, CHANCES_BUDGET="0")
-    assert ran.out == (
-        "::notice::chances watch: out of time after 0 s (no verdict): the next tick goes on\n"
+    # bash's $SECONDS counts whole seconds of the wall clock, so the seconds it names can be a
+    # little over the budget or the wait.
+    line = (
+        r"::notice::chances watch: out of time after (\d+) s \(no verdict\):"
+        r" the next tick goes on\n"
     )
+    stub.seen.clear()
+    ran = _chances(tmp_path, stub, CHANCES_BUDGET="0")
+    assert re.fullmatch(line, ran.out), ran.out
     assert stub.seen == []
-    _at_a_second_start()
-    ran = _chances(tmp_path, stub, CHANCES_BUDGET="1", CHANCES_RETRY_WAIT="2")
-    assert ran.out.startswith("::notice::chances watch: out of time after ")
-    assert ran.out.endswith(" s (no verdict): the next tick goes on\n")
+    # The wait after the first try (60 s, on the script's clock alone) passes the budget of 50 s.
+    ran = _chances(tmp_path, stub, CHANCES_BUDGET="50", CHANCES_RETRY_WAIT="60", **FAST_SLEEP)
+    over = re.fullmatch(line, ran.out)
+    assert over, ran.out
+    assert int(over[1]) >= 60
     assert [path for _verb, path, _body in stub.seen] == [CHANCES]
 
 

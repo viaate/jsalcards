@@ -27,6 +27,10 @@
  * when this build ships them, are read by the workers a range at a time from
  * zoom 9.
  *
+ * Each of them is asked for again a few times, after a longer wait each time,
+ * when it does not come (askAgain), so one lost request never costs a visit
+ * its map.
+ *
  * This module is small and ships in the entry chunk; the map code does not.
  */
 import MAPLIBRE_URL from 'virtual:snowlight/maplibre-url';
@@ -44,6 +48,33 @@ export interface BasemapFactory {
 /** URL of a file in public/, resolved against the site base so it works under a GitHub Pages path. */
 export function publicUrl(path: string): string {
   return new URL(`${import.meta.env.BASE_URL}${path}`, document.baseURI).href;
+}
+
+/**
+ * Tells the page's head that a part of the site did not come, as Vite does for a failed import
+ * and nothing does for a fetched file (index.html): another mode's mark comes off, so Schools
+ * shows whole meanwhile.
+ */
+export function tellLost(): void {
+  dispatchEvent(new Event('vite:preloadError'));
+}
+
+/**
+ * What `ask` brings, asked again up to `left` times while it fails: after a second, then two, and
+ * so on, the head told each time (tellLost). A browser that keeps a module whose request failed
+ * failed for as long as the page is open fails each later try at once, asking for nothing
+ * (src/app/map-lost.ts).
+ */
+export async function askAgain<T>(ask: () => Promise<T>, left = 5): Promise<T> {
+  for (let wait = 1_000; left > 0; left -= 1, wait *= 2) {
+    try {
+      return await ask();
+    } catch {
+      tellLost();
+      await new Promise((resolve) => setTimeout(resolve, wait));
+    }
+  }
+  return ask();
 }
 
 /** Fetches and parses the bundled lines' city and state names. */
@@ -77,40 +108,42 @@ export function preloadModule(url: string): void {
 }
 
 function isUsLines(data: unknown): data is UsLinesData {
-  if (typeof data !== 'object' || data === null) return false;
-  const { type, features } = data as { type?: unknown; features?: unknown };
-  return type === 'FeatureCollection' && Array.isArray(features);
+  const lines = data as Partial<Record<'type' | 'features', unknown>> | null;
+  return lines?.type === 'FeatureCollection' && Array.isArray(lines.features);
 }
 
 /**
  * Starts every download the map needs and resolves once all have arrived, the
  * modules have run and MapLibre's workers are starting. Rejects if any
- * download fails; the still then stays.
+ * download fails every time it is asked for (askAgain); the still then stays.
  */
 export async function loadBasemap(): Promise<BasemapFactory> {
   // MapLibre's two modules download together but run one after the other, each in a task of
   // its own: imported together, they arrive together and run in one long task. The page module
   // is preloaded (fetched and compiled, not run) and imported once the shared one has run.
   preloadModule(MAPLIBRE_URL);
-  const sharedModule = import('./maplibre-shared');
+  const sharedModule = askAgain(() => import('./maplibre-shared'));
   sharedModule.catch(() => undefined);
   // The rest are asked for in the tasks after, a few at a time: asking for a download is work
   // of its own on the page's main thread, some twenty of them at once a long task.
   await yieldToMain();
-  const code = Promise.all([import('./index'), import('./maplibre-worker')]);
+  const code = Promise.all([
+    askAgain(() => import('./index')),
+    askAgain(() => import('./maplibre-worker')),
+  ]);
   code.catch(() => undefined);
   await yieldToMain();
   const rest = Promise.all([
-    import('./street-tiles'),
-    import('./school-tiles'),
-    fetchUsNames(),
-    fetchUsLines(),
+    askAgain(() => import('./street-tiles')),
+    askAgain(() => import('./school-tiles')),
+    askAgain(fetchUsNames),
+    askAgain(fetchUsLines),
   ]);
   // Held until they are awaited below: a download that fails at once is not left unhandled.
   rest.catch(() => undefined);
   const shared = await sharedModule;
   await yieldToMain();
-  const maplibre = await import('./maplibre');
+  const maplibre = await askAgain(() => import('./maplibre'));
   await yieldToMain();
   const [[basemap, worker], [streetTiles, schoolTiles, usNames]] = await Promise.all([code, rest]);
   const workerUrl = basemap.startWorkers(

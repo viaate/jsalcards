@@ -46,6 +46,40 @@ import { fallbackHalo, glowReachPx, glowStyleAtZoom } from '../glow/curves';
 
 const COLORS = { bright: '#fff', name: '#ddd', ground: '#000' };
 
+/** The ring layers, made once: a value's object is what `compiled` knows it by. */
+const RINGS = ringLayers();
+
+type Kind = 'paint_circle' | 'paint_symbol' | 'layout_symbol';
+
+/** Every value compiled so far, by the value itself, then by its kind and name. */
+const COMPILED = new Map<unknown, Map<string, ReturnType<typeof compile>>>();
+
+function compile(kind: Kind, value: unknown, name: string) {
+  const spec = (latest as unknown as Record<string, Record<string, unknown>>)[kind]?.[name];
+  const parsed = expression.createPropertyExpression(value, name, spec as never);
+  if (parsed.result !== 'success') throw new Error(JSON.stringify(parsed.value));
+  return parsed.value;
+}
+
+/** A style value compiled by MapLibre, once: the tests read each at hundreds of zooms. */
+function compiled(kind: Kind, value: unknown, name: string): ReturnType<typeof compile> {
+  const held = COMPILED.get(value) ?? new Map<string, ReturnType<typeof compile>>();
+  COMPILED.set(value, held);
+  const key = `${kind} ${name}`;
+  const found = held.get(key) ?? compile(kind, value, name);
+  held.set(key, found);
+  return found;
+}
+
+/** Each ring layer's filter, compiled once; none for a layer without one. */
+const RING_FILTERS = new Map(
+  RINGS.flatMap((layer) =>
+    layer.filter === undefined
+      ? []
+      : [[layer, featureFilter(layer.filter, `layers.${layer.id}.filter`)] as const],
+  ),
+);
+
 /**
  * A paint value as the map draws it at `zoom`: at that zoom if it reads the
  * zoom alone, else as it is at the whole zoom under it and the next, blended
@@ -59,19 +93,13 @@ function drawn(
   properties: Record<string, unknown> = {},
   state: Record<string, boolean | number> = {},
 ): number {
-  const spec = (latest as unknown as Record<string, Record<string, unknown>>)[kind]?.[name];
-  const parsed = expression.createPropertyExpression(value, name, spec as never);
-  if (parsed.result !== 'success') throw new Error(JSON.stringify(parsed.value));
+  const read = compiled(kind, value, name);
   const at = (z: number): number => {
-    const out: unknown = parsed.value.evaluate(
-      { zoom: z },
-      { type: 1, properties } as never,
-      state,
-    );
+    const out: unknown = read.evaluate({ zoom: z }, { type: 1, properties } as never, state);
     if (typeof out !== 'number') throw new Error(`${name} is not a number`);
     return out;
   };
-  if (parsed.value.kind !== 'composite') return at(zoom);
+  if (read.kind !== 'composite') return at(zoom);
   const whole = Math.floor(zoom);
   return at(whole) + (at(whole + 1) - at(whole)) * (zoom - whole);
 }
@@ -88,22 +116,23 @@ function circle(
 
 /** The same, as its expression reads at the zoom itself: the curve an unringed school's keeps. */
 function circleAt(paint: Record<string, unknown>, name: string, zoom: number): number {
-  const spec = (latest as unknown as Record<string, Record<string, unknown>>).paint_circle?.[name];
-  const parsed = expression.createPropertyExpression(paint[name], name, spec as never);
-  if (parsed.result !== 'success') throw new Error(JSON.stringify(parsed.value));
-  const value: unknown = parsed.value.evaluate({ zoom }, { type: 1, properties: {} } as never);
+  const value: unknown = compiled('paint_circle', paint[name], name).evaluate(
+    { zoom },
+    { type: 1, properties: {} } as never,
+    {},
+  );
   if (typeof value !== 'number') throw new Error(`${name} is not a number`);
   return value;
 }
 
 /** The ring layers that draw a ring drawn whole from `clear` at a zoom: by their zooms and filter. */
 function layersFor(zoom: number, clear: number): RingLayer[] {
-  return ringLayers().filter((layer) => {
+  return RINGS.filter((layer) => {
     if (zoom < layer.minzoom || (layer.maxzoom !== undefined && zoom >= layer.maxzoom)) {
       return false;
     }
-    if (layer.filter === undefined) return true;
-    const filter = featureFilter(layer.filter, `layers.${layer.id}.filter`);
+    const filter = RING_FILTERS.get(layer);
+    if (filter === undefined) return true;
     return filter.filter({ zoom }, { type: 1, properties: { clear } } as never);
   });
 }
@@ -133,17 +162,12 @@ const ZOOMS = Array.from(
 
 /** The radius of a ring's ground on the screen at a zoom, CSS px, from its layer's icon-size. */
 function ringGroundRadius(zoom: number): number {
-  const layer = ringLayers().find((one) => one.id === LATER_RINGS_CLOSE);
-  const spec = (latest as unknown as Record<string, Record<string, unknown>>).layout_symbol?.[
-    'icon-size'
-  ];
-  const parsed = expression.createPropertyExpression(
-    layer?.layout['icon-size'],
-    'icon-size',
-    spec as never,
+  const layer = RINGS.find((one) => one.id === LATER_RINGS_CLOSE);
+  const size: unknown = compiled('layout_symbol', layer?.layout['icon-size'], 'icon-size').evaluate(
+    { zoom },
+    { type: 1, properties: {} } as never,
+    {},
   );
-  if (parsed.result !== 'success') throw new Error(JSON.stringify(parsed.value));
-  const size: unknown = parsed.value.evaluate({ zoom }, { type: 1, properties: {} } as never);
   if (typeof size !== 'number') throw new Error('icon-size is not a number');
   return RING_GROUND_RADIUS * size;
 }
@@ -154,7 +178,7 @@ function dotWhiteRadius(zoom: number): number {
 }
 
 describe('the later-day ring layers', () => {
-  const [far, near, close] = ringLayers();
+  const [far, near, close] = RINGS;
 
   it('come in at a county’s zoom, and hand over where the school names come in', () => {
     expect(LATER_RINGS_FROM).toBe(9.75);
@@ -187,12 +211,7 @@ describe('the later-day ring layers', () => {
 
   it('fade a ring with no light near in by the zoom alone, as the map draws it at that zoom', () => {
     const fade = far?.paint['icon-opacity'];
-    const spec = (latest as unknown as Record<string, Record<string, unknown>>).paint_symbol?.[
-      'icon-opacity'
-    ];
-    const parsed = expression.createPropertyExpression(fade, 'icon-opacity', spec as never);
-    if (parsed.result !== 'success') throw new Error(JSON.stringify(parsed.value));
-    expect(parsed.value.kind).toBe('camera');
+    expect(compiled('paint_symbol', fade, 'icon-opacity').kind).toBe('camera');
     expect(ringOpacity(LATER_RINGS_FROM, LATER_RINGS_WHOLE)).toBe(0);
     expect(ringOpacity((LATER_RINGS_FROM + LATER_RINGS_WHOLE) / 2, LATER_RINGS_WHOLE)).toBe(0.5);
     for (const zoom of ZOOMS.filter((z) => z >= LATER_RINGS_WHOLE)) {
