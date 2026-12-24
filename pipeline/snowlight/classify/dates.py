@@ -1283,6 +1283,8 @@ _SPAN_WORDS = frozenset(
 # Two words that do the same: "pick up 11-1", "grab and go 10-12".
 _SPAN_PAIRS = frozenset({("pick", "up"), ("and", "go"), ("n", "go"), ("grab", "go")})
 _GRADE_WINDOW = 24
+# The count before the "hours" of a delay's length: "2 hours", "two hours", "2 1/2 hours".
+_LENGTH_COUNT = re.compile(r"\d+(?:/\d+)?|one|two|three|four|half", re.ASCII).fullmatch
 
 
 _RANK_NEXT = re.compile(r" ([a-z][a-z'-]*)", re.ASCII)
@@ -1305,7 +1307,13 @@ def _is_rank(text: str, match: re.Match[str]) -> bool:
 def _is_span(text: str, match: re.Match[str]) -> bool:
     """Whether a number pair is a grade span, an age range or a time rather than a date."""
     before = words(text, max(0, match.start() - _GRADE_WINDOW), match.start())
-    if before and (before[-1] in _SPAN_WORDS or tuple(before[-2:]) in _SPAN_PAIRS):
+    if (
+        before
+        and (before[-1] in _SPAN_WORDS or tuple(before[-2:]) in _SPAN_PAIRS)
+        # ("Office hours 1-5" are hours; in "delayed 2 hours 1-5" the hours are the delay's
+        # length, and the pair after them can be a day.)
+        and (before[-1] != "hours" or len(before) == 1 or not _LENGTH_COUNT(before[-2]))
+    ):
         return True
     return "grade" in text[max(0, match.start() - _GRADE_WINDOW) : match.start()]
 

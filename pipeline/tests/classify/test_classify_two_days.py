@@ -164,3 +164,20 @@ def test_a_run_whose_last_day_has_two_names_that_disagree_is_in_doubt() -> None:
     parsed = parse_status("Closed until 1/6 (Tuesday)", posted_at=SUNDAY, tz=TZ)
     assert parsed.notes == ("date_mismatch",)
     assert said("Closed until 1/6 (Tuesday)") == {}
+
+
+# A length before a day in a form that is not read ----------------------------------------
+
+
+@pytest.mark.parametrize("day", ["1-5", "- 1-5", "(1-5)", "01-05", "6-12"])
+@pytest.mark.parametrize("status", ["Delayed 2 hours", "Delayed two hours", "Delay 2 1/2 hours"])
+def test_a_pair_after_a_delay_s_length_is_a_day_that_cannot_be_read(status: str, day: str) -> None:
+    parsed = parse_status(f"{status} {day}", posted_at=SUNDAY, tz=TZ)
+    assert parsed.notes == ("unreadable_date",)
+    assert parsed.dates == ()
+
+
+def test_the_hours_of_an_office_or_a_meal_are_no_day() -> None:
+    assert said("Closed Monday, office hours 1-5") == {4: "closed"}
+    assert said("Closed Monday; meal pickup 11-1") == {4: "closed"}
+    assert said("Delayed 2 hours 1/5") == {5: "delayed"}
