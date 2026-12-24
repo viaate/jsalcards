@@ -31,7 +31,11 @@ Rules (spec 7.2):
   resolver can tell a change of meaning from a re-render (and may then leave the
   successor undated, :meth:`Ledger.reword`). When
   two absent keys of the listing tie as the latest, the predecessor is not known and
-  the successor's ``lo`` is unknown;
+  the successor's ``lo`` is unknown. On a warm read a key absent for ``longest`` or more is
+  no predecessor of words that name their day (:func:`_names_a_day`): the listing was off the
+  list that long, the last read included, so "Closed Monday" is dated from that read as any new
+  listing is, whatever last week's line said and though the list showed nothing new in between.
+  Bare words ("Closed due to snow") keep their predecessor, as they may be the old line back;
 * a churn read leaves the new keys' ``lo`` unknown. Churn is counted on listings (at
   least half the listings new and at least half the previous listings gone, from at
   least 5: every new key) and on keys (the same shares of keys, F3: every new key
@@ -93,6 +97,7 @@ from zoneinfo import ZoneInfo
 from snowlight.listed.evidence import section_of
 from snowlight.listed.located import Places, stated_places
 from snowlight.live.provenance import BOARD_ROW_DATES, BOARD_ROW_DISTRICTS
+from snowlight.live.weekdays import named_weekdays, states_a_date
 from snowlight.replays.rows import detail_of, posted_stamp, reader_text
 from snowlight.sources.stations.model import RawRow
 
@@ -424,6 +429,11 @@ def _keys_digest(keys: Iterable[bytes]) -> str:
     return digest.hexdigest()
 
 
+def _names_a_day(row: SeenRow) -> bool:
+    """Whether a row's status words name a weekday or a date as the day they are for."""
+    return states_a_date(row.text, row.name) or bool(named_weekdays(row.text, row.name))
+
+
 def _churn(before: set[bytes], now: set[bytes]) -> bool:
     """At least half of ``now`` new and at least half of ``before`` gone, from at least 5."""
     return (
@@ -696,6 +706,11 @@ class Ledger:
                 self._db.execute("UPDATE rows SET gone = 1 WHERE key = ?", (entry.key,))
         return sorted(gone)
 
+    def _long_absent(self, entry: LedgerRow, fetched_at: datetime) -> bool:
+        """Whether good reads have lacked the key for ``longest`` or more."""
+        absent = entry.absent_since
+        return absent is not None and fetched_at - absent >= self.longest
+
     def _partial(
         self, source_id: str, previous: SourceState | None, keys: Mapping[bytes, SeenRow]
     ) -> bool:
@@ -769,7 +784,10 @@ class Ledger:
             seen_before = [] if earlier is None else [earlier]
             if key in new:
                 replaced = absent_by_ident.get(idents[key], [])
-                pred, tied = _predecessor(replaced)
+                recent = [
+                    row for row in replaced if not (warm and self._long_absent(row, fetched_at))
+                ]
+                pred, tied = _predecessor(recent if _names_a_day(keys[key]) else replaced)
                 seen_before.extend(replaced)  # a successor may re-render the listing's words
             ambiguous += tied
             if pred is not None:

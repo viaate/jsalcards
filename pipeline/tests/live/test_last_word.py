@@ -31,6 +31,7 @@ SCHOOL = 10
 """The school's index in the SYNTHETIC directory."""
 MAIN, OTHER = "gray-synthetic", "tegna-synthetic"
 MON, TUE, WED = date(2026, 12, 14), date(2026, 12, 15), date(2026, 12, 16)
+THU, MON2 = date(2026, 12, 17), date(2026, 12, 21)
 FILLER = [row(f"SYNTHETIC Other {number}", "Closed Friday") for number in range(12)]
 
 
@@ -438,6 +439,83 @@ def test_words_unread_for_longer_than_a_row_may_be_dated_over_repeat_nothing() -
     lists = Lists()
     lists.say(t(MON, "15:00"), "Closed Wednesday")
     lists.say(t(WED, "4:00"), "Closed on Wednesday", before=t(MON, "15:30"), seen=t(WED, "5:00"))
+    assert lists.shown() == {}
+
+
+# --- new words after a quiet spell -------------------------------------------------------------
+
+
+def _next_storm(first: str, gone: datetime, then: str, back: datetime) -> Lists:
+    """The school's line says ``first`` on Monday evening, leaves the list at ``gone`` and is
+    back at ``back`` saying ``then``; the list is read every 3 hours between and shows
+    nothing new."""
+    lists = Lists()
+    lists.say(t(MON, "18:40"), first)
+    assert lists.shown() == {TUE: "CLOSED"}
+    lists.say(gone)
+    while lists.now < back - timedelta(hours=3):
+        lists._read(lists.now + timedelta(hours=3), MAIN)
+    lists.say(back, then)
+    return lists
+
+
+@pytest.mark.parametrize(
+    ("first", "then"),
+    [
+        ("Closed Tuesday", "Closed Monday"),
+        ("Closed Tuesday", "Closed Monday due to snow"),
+        ("Closed Tuesday, December 15", "Closed Monday, December 21"),
+        ("Closed Tuesday", "Closed 12/21"),
+        ("Closed", "Closed Monday"),
+    ],
+)
+def test_new_words_after_a_quiet_spell_of_days_are_dated_as_any_new_line(
+    first: str, then: str
+) -> None:
+    # the last read before them did not hold the line, and it had not for five days: they are
+    # no rewording of last week's closing, though nothing else came up on the list since
+    lists = _next_storm(first, t(TUE, "16:00"), then, t(date(2026, 12, 20), "18:40"))
+    assert lists.shown() == {MON2: "CLOSED"}
+    assert lists.results()[-1].row.start is Start.WARM
+    assert lists.rest_of(MON2) == {"CLOSED"}
+
+
+@pytest.mark.parametrize("back", [(TUE, "23:00"), (WED, "7:00"), (WED, "18:00"), (THU, "3:30")])
+def test_new_words_back_within_a_day_and_a_half_may_still_be_the_old_ones(
+    back: tuple[date, str],
+) -> None:
+    # a list restored after a glitch, reworded: the old line, not a new one
+    lists = _next_storm("Closed", t(TUE, "16:00"), "Closed due to snow", t(*back))
+    assert lists.shown() == {}
+    assert lists.results()[-1].row.start is Start.REWORDED
+
+
+@pytest.mark.parametrize(
+    ("first", "then"),
+    [
+        ("Closed Tuesday", "Closed Tuesday"),
+        ("Closed", "Closed"),
+        ("Closed", "Closed due to snow"),
+        ("Closed Tuesday", "Closed tomorrow"),
+        ("Closed Tuesday", "Closed"),
+    ],
+)
+def test_the_same_words_or_words_that_name_no_day_stay_dark_after_a_quiet_spell(
+    first: str, then: str
+) -> None:
+    # the old line may be back after a fault of days, and then they are for no day to come
+    lists = _next_storm(first, t(TUE, "16:00"), then, t(MON2, "18:40"))
+    assert lists.shown() == {}
+
+
+def test_new_words_after_a_quiet_spell_and_a_gap_in_the_reads_stay_dark() -> None:
+    # nobody read the list for two days: the words may be of any time since
+    lists = Lists()
+    lists.say(t(MON, "18:40"), "Closed Tuesday")
+    lists.say(t(TUE, "16:00"))
+    lists._read(t(THU, "16:00"), MAIN)
+    sunday = date(2026, 12, 20)
+    lists.say(t(sunday, "18:40"), "Closed", before=t(THU, "16:05"))
     assert lists.shown() == {}
 
 
