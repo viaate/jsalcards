@@ -158,13 +158,14 @@ schools:
   pss_grade_high: '12'
   source: pss-2021-22
   nces_ppin: '00232246'
+  evidence_url: https://www.xavierhighschool.org/
   evidence_station: gray-wfsb
   evidence_seen_on: '2026-02-23'
   address_from: diocese-list
   address_url: https://www.norwichdiocese.org/Find/Schools/High-School
   address_checked_on: '2026-10-14'
   geocoded_address: 181 RANDOLPH RD, MIDDLETOWN, CT, 06457
-  checked_on: '2026-10-14'
+  checked_on: '2026-12-24'
 - id: SN000005
   name: HOPKINS SCHOOL
   street: 986 FOREST RD
@@ -205,13 +206,14 @@ schools:
   pss_grade_high: '12'
   source: pss-2019-20
   nces_ppin: A0900684
+  evidence_url: https://www.faithprep.cc/
   evidence_station: gray-wfsb
   evidence_seen_on: '2026-02-23'
   address_from: school-site
   address_url: https://www.faithprep.cc/
   address_checked_on: '2026-10-14'
   geocoded_address: 600 DANBURY RD, NEW MILFORD, CT, 06776
-  checked_on: '2026-10-14'
+  checked_on: '2026-12-24'
 - id: SN000010
   name: BISHOP WARD HIGH SCHOOL
   street: 708 N 18TH ST
@@ -636,13 +638,14 @@ schools:
   pss_grade_high: '12'
   source: pss-2021-22
   nces_ppin: '00603905'
+  evidence_url: https://www.bbns.org/
   evidence_station: hearst-wcvb
   evidence_seen_on: '2026-02-23'
   address_from: school-site
   address_url: https://www.bbns.org/
   address_checked_on: '2026-10-14'
   geocoded_address: 80 GERRYS LANDING RD, CAMBRIDGE, MA, 02138
-  checked_on: '2026-10-14'
+  checked_on: '2026-12-24'
   distinct_from:
   - '00604079'
 - id: SN000032
@@ -687,13 +690,14 @@ schools:
   grades_url: https://www.guildhumanservices.org/guild-school  # ages 6 to 21 on its own page, as grades 1 to 12
   source: pss-2021-22
   nces_ppin: AB911726
+  evidence_url: https://www.guildhumanservices.org/about-guild/contact-us
   evidence_station: hearst-wcvb
   evidence_seen_on: '2026-02-23'
   address_from: school-site
   address_url: https://www.guildhumanservices.org/about-guild/contact-us
   address_checked_on: '2026-10-14'
   geocoded_address: 521 VIRGINIA RD, CONCORD, MA, 01742
-  checked_on: '2026-10-14'
+  checked_on: '2026-12-24'
 - id: SN000034
   name: NOBLE AND GREENOUGH SCHOOL
   street: 10 CAMPUS DR
@@ -710,13 +714,14 @@ schools:
   pss_grade_high: '12'
   source: pss-2021-22
   nces_ppin: '00603745'
+  evidence_url: https://www.nobles.edu/
   evidence_station: hearst-wcvb
   evidence_seen_on: '2026-01-26'
   address_from: school-site
   address_url: https://www.nobles.edu/
   address_checked_on: '2026-10-14'
   geocoded_address: 10 CAMPUS DR, DEDHAM, MA, 02026
-  checked_on: '2026-10-14'
+  checked_on: '2026-12-24'
 - id: SN000036
   name: SACRED HEART SCHOOL
   street: 329 BISHOPS HWY
@@ -758,13 +763,14 @@ schools:
   pss_grade_high: '09'
   source: pss-2019-20
   nces_ppin: '00604691'
+  evidence_url: https://www.fessenden.org/admissions/tuition
   evidence_station: hearst-wcvb
   evidence_seen_on: '2026-02-23'
   address_from: school-site
   address_url: https://www.fessenden.org/
   address_checked_on: '2026-10-14'
   geocoded_address: 250 WALTHAM ST, WEST NEWTON, MA, 02465
-  checked_on: '2026-10-14'
+  checked_on: '2026-12-24'
 - id: SN000041
   name: CRISTO REY JESUIT HIGH SCHOOL
   street: 420 S CHESTER ST
@@ -781,13 +787,14 @@ schools:
   pss_grade_high: '12'
   source: pss-2021-22
   nces_ppin: A0901656
+  evidence_url: https://www.cristoreybalt.org/
   evidence_station: hearst-wbal
   evidence_seen_on: '2026-01-27'
   address_from: school-site
   address_url: https://www.cristoreybalt.org/
   address_checked_on: '2026-10-14'
   geocoded_address: 420 S CHESTER ST, BALTIMORE, MD, 21231
-  checked_on: '2026-10-14'
+  checked_on: '2026-12-24'
 - id: SN000042
   name: ROLAND PARK COUNTRY SCHOOL
   street: 5204 ROLAND AVE
@@ -829,13 +836,14 @@ schools:
   pss_grade_high: '12'
   source: pss-2021-22
   nces_ppin: '00579302'
+  evidence_url: https://www.rbschool.org/about/contact-us/
   evidence_station: wtop-wtop
   evidence_seen_on: '2026-03-03'
   address_from: school-site
   address_url: https://www.rbschool.org/about/contact-us/
   address_checked_on: '2026-10-14'
   geocoded_address: 1133 LARGO RD, UPPER MARLBORO, MD, 20774
-  checked_on: '2026-10-14'
+  checked_on: '2026-12-24'
 - id: SN000046
   name: ST. THOMAS THE APOSTLE SCHOOL
   street: 540 ELIZABETH STREET
@@ -1126,13 +1134,14 @@ schools:
   pss_grade_high: '12'
   source: pss-2021-22
   nces_ppin: A9103510
+  evidence_url: https://www.lutheranwestland.com/
   evidence_station: fox-owned-wjbk
   evidence_seen_on: '2026-01-15'
   address_from: diocese-list
   address_url: https://www.michigandistrict.org/find-a-ministry/schools/lutheran-high-school-westland
   address_checked_on: '2026-10-14'
   geocoded_address: 33300 COWAN RD, WESTLAND, MI, 48185
-  checked_on: '2026-10-14'
+  checked_on: '2026-12-24'
 - id: SN000065
   name: ALL SAINTS ACADEMY - ST. FERDINAND CAMPUS
   street: 1725 CHARBONIER ROAD
@@ -1464,13 +1473,14 @@ schools:
   pss_grade_high: '12'
   source: pss-2021-22
   nces_ppin: A1101829
+  evidence_url: https://www.trinitycommunityservices.org/
   evidence_station: abc-owned-wtvd
   evidence_seen_on: '2026-01-26'
   address_from: school-site
   address_url: https://www.trinitycommunityservices.org/who-we-are-about-our-school/
   address_checked_on: '2026-10-14'
   geocoded_address: 3727 ROSEHILL RD, FAYETTEVILLE, NC, 28311
-  checked_on: '2026-10-14'
+  checked_on: '2026-12-24'
 - id: SN000085
   name: PORTSMOUTH CHRISTIAN ACADEMY
   street: 20 SEABORNE DR
@@ -1487,13 +1497,14 @@ schools:
   pss_grade_high: '12'
   source: pss-2021-22
   nces_ppin: K9303628
+  evidence_url: https://pcaschool.org/
   evidence_station: hearst-wmur
   evidence_seen_on: '2026-03-06'
   address_from: school-site
   address_url: https://pcaschool.org/
   address_checked_on: '2026-10-14'
   geocoded_address: 20 SEABORNE DR, DOVER, NH, 03820
-  checked_on: '2026-10-14'
+  checked_on: '2026-12-24'
 - id: SN000087
   name: SACRED HEART SCHOOL
   street: 289 LAFAYETTE RD
@@ -1510,13 +1521,14 @@ schools:
   pss_grade_high: '08'
   source: pss-2021-22
   nces_ppin: '00851368'
+  evidence_url: https://www.shshampton.org/
   evidence_station: hearst-wmur
   evidence_seen_on: '2026-03-06'
   address_from: school-site
   address_url: https://www.shshampton.org/  # its page spells the street Layfayette Road
   address_checked_on: '2026-10-14'
   geocoded_address: 289 LAFAYETTE RD, HAMPTON, NH, 03842
-  checked_on: '2026-10-14'
+  checked_on: '2026-12-24'
 - id: SN000092
   name: THE DERRYFIELD SCHOOL
   street: 2108 RIVER RD
@@ -1533,13 +1545,14 @@ schools:
   pss_grade_high: '12'
   source: pss-2021-22
   nces_ppin: '00852168'
+  evidence_url: https://www.derryfield.org/
   evidence_station: hearst-wmur
   evidence_seen_on: '2026-03-06'
   address_from: school-site
   address_url: https://www.derryfield.org/
   address_checked_on: '2026-10-14'
   geocoded_address: 2108 RIVER RD, MANCHESTER, NH, 03104
-  checked_on: '2026-10-14'
+  checked_on: '2026-12-24'
 - id: SN000093
   name: BISHOP GUERTIN HIGH SCHOOL
   street: 194 LUND RD
@@ -1580,13 +1593,14 @@ schools:
   pss_grade_high: '08'
   source: pss-2019-20
   nces_ppin: A1301881
+  evidence_url: https://cornerstoneschool.org/calendar
   evidence_station: hearst-wmur
   evidence_seen_on: '2026-03-06'
   address_from: school-site
   address_url: https://www.cornerstoneschool.org/
   address_checked_on: '2026-10-14'
   geocoded_address: 146 HIGH ST, STRATHAM, NH, 03885
-  checked_on: '2026-10-14'
+  checked_on: '2026-12-24'
 - id: SN000098
   name: THE NEIGHBORHOOD ACADEMY
   street: 709 N AIKEN AVE
@@ -1649,13 +1663,14 @@ schools:
   pss_grade_high: '08'
   source: pss-2021-22
   nces_ppin: A9105836
+  evidence_url: https://www.mchyork.org/calendar-pdf
   evidence_station: hearst-wgal
   evidence_seen_on: '2026-01-26'
   address_from: school-site
   address_url: https://www.mchyork.org/
   address_checked_on: '2026-10-14'
   geocoded_address: 3417 E MARKET ST, YORK, PA, 17402
-  checked_on: '2026-10-14'
+  checked_on: '2026-12-24'
 - id: SN000101
   name: THE OAKRIDGE SCHOOL
   street: 5900 W PIONEER PKWY
@@ -1768,13 +1783,14 @@ schools:
   pss_grade_high: '12'
   source: pss-2021-22
   nces_ppin: A0303399
+  evidence_url: https://trinityacademy.net/news-events
   evidence_station: scripps-wtmj
   evidence_seen_on: '2026-03-16'
   address_from: school-site
   address_url: https://www.trinityacademy.net/
   address_checked_on: '2026-10-14'
   geocoded_address: W225N3131 DUPLAINVILLE RD, PEWAUKEE, WI, 53072
-  checked_on: '2026-10-14'
+  checked_on: '2026-12-24'
 - id: SN000112
   name: ST JOSEPH GRADE SCHOOL
   street: 2750 N 122ND ST
@@ -1791,13 +1807,14 @@ schools:
   pss_grade_high: '08'
   source: pss-2021-22
   nces_ppin: A0702495
+  evidence_url: https://www.stjosephschooltosa.com/
   evidence_station: scripps-wtmj
   evidence_seen_on: '2026-03-16'
   address_from: school-site
   address_url: https://www.stjoetosa.com/Parish-School
   address_checked_on: '2026-10-14'
   geocoded_address: 2750 N 122ND ST, WAUWATOSA, WI, 53222
-  checked_on: '2026-10-14'
+  checked_on: '2026-12-24'
 - id: SN000115
   name: HERITAGE CHRISTIAN ACADEMY ELEMENTARY
   street: 9333 W 159TH ST.

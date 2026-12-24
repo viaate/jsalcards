@@ -126,6 +126,46 @@ def test_closures_to_one_kind_of_traffic_are_not_airport_closures() -> None:
         ("!AAA 01/001 AAA AD AP CLSD TO ALL ADG V ACFT", False),
         ("!AAA 01/001 AAA AD AP CLSD TO ALL PRIVATE ACFT", False),
         ("!AAA 01/001 AAA AD AP CLSD TO ALL AIR TAXI OPS", False),
+        # Closed to diverted flights alone: the airport's own flights still go.
+        ("!AAA 01/001 AAA AD AP CLSD TO DIV", False),
+        ("!AAA 01/001 AAA AD AP CLSD TO DIV ACFT", False),
+        ("!AAA 01/001 AAA AD AP CLSD TO DIV INTL ACFT", False),
+        ("!AAA 01/001 AAA AD AP CLSD TO ALL DIV", False),
+        ("!AAA 01/001 AAA AD AP CLSD TO ACFT DIV", False),
+        ("!AAA 01/001 AAA AD AP CLSD TO ACR DIV", False),
+        ("!AAA 01/001 AAA AD AP CLSD TO DIV ACR", False),
+        ("!AAA 01/001 AAA AD AP CLSD TO ACR DIV EXC EMERG", False),
+        ("!AAA 01/001 AAA AD AP CLSD TO ACR DIV EXC PPR", False),
+        ("!AAA 01/001 AAA AD AP CLSD TO AIR CARRIER DIV ACFT", False),
+        ("!AAA 01/001 AAA AD AP CLSD TO ACR DIV DUE TO RAMP FULL", False),
+        ("!AAA 01/001 AAA AD AP CLSD TO ALL DIVERSIONS", False),
+        ("!AAA 01/001 AAA AD AP CLSD TO ACR DIVERSIONS", False),
+        ("!AAA 01/001 AAA AD AP CLSD TO ALL INBOUND DIVERSIONS", False),
+        ("!AAA 01/001 AAA AD AP CLSD TO DIVERTED SKED ACR", False),
+        ("!AAA 01/001 AAA AD AP CLSD TO ACR DIVERTING FM OTHER AIRPORTS", False),
+        ("!AAA 01/001 AAA AD AP CLSD DIV ACFT", False),
+        # Diversions as the reason, the exception or one kind beside every flight: closed.
+        ("!AAA 01/001 AAA AD AP CLSD DUE DIV", True),
+        ("!AAA 01/001 AAA AD AP CLSD TO ALL ACFT DUE DIV", True),
+        ("!AAA 01/001 AAA AD AP CLSD TO ALL ACFT DUE TO DIVERSIONS", True),
+        ("!AAA 01/001 AAA AD AP CLSD TO ALL ACFT EXC DIV", True),
+        ("!AAA 01/001 AAA AD AP CLSD TO ALL ACFT EXC ACR DIV", True),
+        ("!AAA 01/001 AAA AD AP CLSD TO ALL ACFT AND DIV", True),
+        # A word on diversions beside the airlines an exception lets in: they still go.
+        ("!AAA 01/001 AAA AD AP CLSD EXC SKED ACR NO DIV", False),
+        ("!AAA 01/001 AAA AD AP CLSD TO ALL ACFT EXC SKED ACR NO DIV", False),
+        ("!AAA 01/001 AAA AD AP CLSD EXC SKED ACR - NO DIV", False),
+        ("!AAA 01/001 AAA AD AP CLSD EXC SKED ACR DIV NOT ACCEPTED", False),
+        ("!AAA 01/001 AAA AD AP CLSD EXC SKED ACR DIV PPR", False),
+        ("!AAA 01/001 AAA AD AP CLSD EXC SKED ACR INCL DIV", False),
+        ("!AAA 01/001 AAA AD AP CLSD EXC SKED ACR INCLUDING DIVERSIONS", False),
+        ("!AAA 01/001 AAA AD AP CLSD EXC SKED ACR NO DIVERTING ACFT", False),
+        ("!AAA 01/001 AAA AD AP CLSD EXC SKED ACR DIV WITH PPR", False),
+        ("!AAA 01/001 AAA AD AP CLSD EXC SKED ACR DIV ONLY PPR", False),
+        ("!AAA 01/001 AAA AD AP CLSD EXC SKED ACR NOT DIV", False),
+        ("!AAA 01/001 AAA AD AP CLSD EXC SKED ACR EXC DIV", False),
+        ("!AAA 01/001 AAA AD AP CLSD EXC DIV PPR", True),
+        ("!AAA 01/001 AAA AD AP CLSD EXC GA NO DIV", True),
         # A type, size or weight after "ALL" or "ACFT", however written, is some flights alone.
         ("!AAA 01/001 AAA AD AP CLSD TO ALL F-35 OPS", False),
         ("!AAA 01/001 AAA AD AP CLSD TO ALL V-22 OPS", False),
@@ -722,13 +762,22 @@ def test_alerts_in_effect_reach_their_airports() -> None:
                 "2026-11-22T13:00:00-05:00",
                 "Test",
             ),
+            _alert(
+                "Lake Effect Snow Warning",
+                "GAZ002",
+                "2026-11-21T12:00:00-05:00",
+                "2026-11-22T13:00:00-05:00",
+            ),
         ],
     }
     updated, found = inputs.read_alerts(
-        json.dumps(doc).encode(), {"AAA": ("MOZ001", "MOC001"), "BBB": ("GAZ001", "")}, NOW
+        json.dumps(doc).encode(),
+        {"AAA": ("MOZ001", "MOC001"), "BBB": ("GAZ001", ""), "CCC": ("GAZ002", "")},
+        NOW,
     )
     assert updated == datetime(2026, 11, 21, 22, 24, 35, tzinfo=UTC)
-    assert found == {"AAA": [FlightsAlert.WINTER_STORM]}
+    # A lake effect snow warning is a winter storm at the airport too.
+    assert found == {"AAA": [FlightsAlert.WINTER_STORM], "CCC": [FlightsAlert.WINTER_STORM]}
 
 
 @pytest.mark.parametrize("data", [b"{", b"{}", b'{"features": [], "updated": "x"}'])

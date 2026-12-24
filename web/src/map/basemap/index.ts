@@ -56,6 +56,7 @@ import {
 import type { HoldVerdict, LoadedTile } from './flight';
 import type { Opening } from '../../app/opening';
 import { failedTiles, healTiles, styleOf } from './heal';
+import { askAgain } from './load';
 import { backoffDelay, sleep } from './retry';
 import { heldFrame } from './held-frame';
 import { maskFeed as createMaskFeed } from './mask/feed';
@@ -633,7 +634,9 @@ export async function createBasemap({
         : constrainView(limits, view);
   // A link's lines were left for later (load.ts), and the map opens where they are drawn, or may
   // be, after all: they come first, as on any other visit.
-  if (opening !== undefined && open === null) await fetchLines?.().catch(() => undefined);
+  if (opening !== undefined && open === null && fetchLines !== undefined) {
+    await askAgain(fetchLines).catch(() => undefined);
+  }
   /** The bundled lines, drawn only further out than the map opens at, come after the near map. */
   let linesLater = open !== null && start !== null && start.zoom >= BUNDLED_LINES_UNTIL;
 
@@ -1033,9 +1036,7 @@ export async function createBasemap({
     };
   }
   // The still shows the whole country: a map opening anywhere else is shown in time, as a link's.
-  const revealTimer = opensNational
-    ? undefined
-    : window.setTimeout(goLive, LINK_REVEAL_MS);
+  const revealTimer = opensNational ? undefined : window.setTimeout(goLive, LINK_REVEAL_MS);
 
   /**
    * Leaves out these national city and state names, and brings back any other

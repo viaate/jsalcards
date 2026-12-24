@@ -18,6 +18,8 @@ Live preview of the work in progress: https://viaate.github.io/jsalcards/ (rebui
 └── .github/workflows/    CI (web checks, e2e, Lighthouse gates, pipeline checks), the Pages preview, and the archive capture reader
 ```
 
+Which checks to run for a small fix, and how long each takes: [docs/checks.md](docs/checks.md).
+
 ## Data
 
 The site reads only what the pipeline writes. To see it with its data:

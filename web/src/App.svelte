@@ -23,11 +23,12 @@
   import BOOT_FILES from 'virtual:snowlight/files/boot';
 
   import { lateFiles, lateFormats } from './app/late-formats';
+  import { mapLost } from './app/map-lost';
   import { grantedPlace, opensNearby } from './app/nearby';
   import { STATUS_KEYS, copy, shellFormat } from './copy';
   import type { Opening } from './app/opening';
   import type { Basemap, MapView, Place } from './map/basemap';
-  import { loadBasemap } from './map/basemap/load';
+  import { askAgain, loadBasemap, tellLost } from './map/basemap/load';
   import type { Glow } from './map/glow-mount';
   import { markStep, yieldToMain } from './map/basemap/steps';
   import { afterFirstPaint } from './shell/paint';
@@ -254,8 +255,9 @@
     let missed: MapView | null | undefined;
     try {
       const loading = Promise.all([
-        loadBasemap(opening?.aim),
-        import('./map/glow-mount').catch(() => null),
+        loadBasemap(opening?.aim).catch(mapLost),
+        // The map waits on it, so it is asked for again twice only.
+        askAgain(() => import('./map/glow-mount'), 2).catch(() => null),
       ]);
       // Held until it is awaited below: a download that fails at once is not left unhandled.
       loading.catch(() => undefined);
@@ -866,7 +868,7 @@
     const map = started.then((parts) => parts?.basemap);
     const glow = started.then((parts) => parts?.glow ?? null);
     // The app's code once its files have come, each fetched again after a failed download: a
-    // module the browser could not download stays failed for as long as the page is open. A first
+    // module the browser could not download may stay failed for as long as the page is open. A first
     // try that fails is told to the page's head as a failed import was (index.html): another
     // mode's mark comes off, so Schools shows whole meanwhile. An import that fails once they
     // have come is the browser's own request failing: the page loads again, though not twice in
@@ -874,7 +876,7 @@
     services = afterFirstPaint()
       .then(() =>
         Promise.all([
-          lateFiles(BOOT_FILES, () => dispatchEvent(new Event('vite:preloadError'))).then(() =>
+          lateFiles(BOOT_FILES, tellLost).then(() =>
             import('./app/boot').catch(self.snowlightLost),
           ),
           links.tried,

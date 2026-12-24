@@ -25,6 +25,9 @@ declare global {
 const GPU_DRIVER_NOISE =
   /GL Driver Message|GPU stall due to ReadPixels|Automatic fallback to software WebGL/;
 
+/** Playwright's own line when a test blocks the service worker, not the page's. */
+const BLOCKED_WORKER = 'Service Worker registration blocked by Playwright';
+
 /**
  * The page's word, once, that the network failed a street tile: the network's
  * doing, not the page's. openView waits until the tile came all the same.
@@ -61,6 +64,7 @@ function watch(page: Page): string[] {
     const type = message.type();
     const text = message.text();
     if (type === 'warning' && text.startsWith(STREET_TILE_FAILED) && tileFailed) return;
+    if (text === BLOCKED_WORKER) return;
     if ((type === 'error' || type === 'warning') && !GPU_DRIVER_NOISE.test(text)) {
       problems.push(`console.${type}: ${text}`);
     }
@@ -85,17 +89,26 @@ function watch(page: Page): string[] {
  * So the map can be at rest, every tile loaded, the streets drawn, and their
  * names still on the way, for as long as a worker takes to lay a tile out
  * again. The wait goes on until the workers have answered all they were asked:
- * the tile itself forgets, at its first answer, that more are coming.
+ * the tile itself forgets, at its first answer, that more are coming. And until the names'
+ * layers are on: between two turns the map can be at rest with none of them yet.
  */
 async function openView(page: Page, view: readonly [number, number, number]): Promise<void> {
   await page.goto(`/?at=${view.join(',')}`);
   await atRest(page, view[2]);
 }
 
+/** The layers of the streets' and places' names, among the last to go on. */
+const NAME_LAYERS = [
+  BASEMAP_IDS.ofmStreetLabel,
+  BASEMAP_IDS.ofmMajorRoadLabel,
+  BASEMAP_IDS.ofmNeighbourhoodLabel,
+  BASEMAP_IDS.ofmVillageLabel,
+];
+
 /** The wait of openView, for a page already open on a view at `zoom`. */
 async function atRest(page: Page, zoom: number): Promise<void> {
   await page.waitForFunction(
-    (linked) => {
+    ({ linked, nameLayers }) => {
       const map = window.snowlightMap;
       if (map === undefined) return false;
       interface Tiles {
@@ -123,10 +136,11 @@ async function atRest(page: Page, zoom: number): Promise<void> {
         map.areTilesLoaded() &&
         !failed &&
         !onTheWay &&
+        nameLayers.every((id) => map.getLayer(id) !== undefined) &&
         !map.isMoving()
       );
     },
-    zoom,
+    { linked: zoom, nameLayers: NAME_LAYERS },
     { timeout: 90_000, polling: 250 },
   );
   // One more full frame: labels are placed on the frame after their tiles arrive.
@@ -241,25 +255,35 @@ test('the Country Club Plaza view draws roads, buildings, water and names', asyn
   await plazaView(page, watch(page));
 });
 
-test('a street tile the network fails at first leaves no hole in the Plaza view', async ({
-  page,
-  context,
-}) => {
-  const problems = watch(page);
-  // The zoom 13 tiles under the Plaza, Main Street and Ward Parkway fail every try a worker
-  // makes at them (TILE_TRIES), as a bad network failed one on CI, then come.
-  const tries = new Map<string, number>();
-  await context.route(/^https:\/\/tiles\.openfreemap\.org\/.+\/13\/1943\/\d+\.pbf$/, (route) => {
-    const url = route.request().url();
-    const attempt = (tries.get(url) ?? 0) + 1;
-    tries.set(url, attempt);
-    return attempt <= TILE_TRIES ? route.abort('failed') : route.continue();
+test.describe('with tiles failed on their way', () => {
+  // A service worker that takes the page asks for its tiles itself, out of the route's sight.
+  test.use({ serviceWorkers: 'block' });
+
+  test('a street tile the network fails at first leaves no hole in the Plaza view', async ({
+    page,
+    context,
+  }) => {
+    const problems = watch(page);
+    // The zoom 13 tiles under the Plaza, Main Street and Ward Parkway fail every try a worker
+    // makes at them (TILE_TRIES), as a bad network failed one on CI, then come.
+    const tries = new Map<string, number>();
+    await context.route(/^https:\/\/tiles\.openfreemap\.org\/.+\/13\/1943\/\d+\.pbf$/, (route) => {
+      const url = route.request().url();
+      const attempt = (tries.get(url) ?? 0) + 1;
+      tries.set(url, attempt);
+      return attempt <= TILE_TRIES ? route.abort('failed') : route.continue();
+    });
+    await openView(page, PLAZA);
+    // The route saw the map's workers ask for them, and ask again past the tries it failed.
+    expect(tries.size).toBeGreaterThan(0);
+    expect(Math.max(...tries.values())).toBeGreaterThan(TILE_TRIES);
+    await plazaDrawn(page, problems);
   });
-  await plazaView(page, problems);
-  expect(Math.max(...tries.values())).toBeGreaterThan(TILE_TRIES);
 });
 
 test('a frame drawn between two turns of the layers going on is not lost', async ({ page }) => {
+  // Every layer waits a turn for the tiles and a frame drawn in software, some dozens of them.
+  test.setTimeout(300_000);
   const problems = watch(page);
   // The page puts the map's layers on a turn at a time (index.ts addPendingLayers). Here each
   // layer takes a whole turn. With the roads on, something else changes the style, so the map
@@ -283,19 +307,26 @@ test('a frame drawn between two turns of the layers going on is not lost', async
           const timer = window.setTimeout.bind(window);
           let inTurn = false;
           let more = false;
+          // Whether a turn asked for by one before it is running. The lights' own layer goes on
+          // outside the turns, asks for none after it, and must not pass for the last of them.
+          let later = false;
           window.setTimeout = ((run: () => void, ms?: number) => {
             if (!inTurn) return timer(run, ms);
             // The next turn, asked for by this one.
             more = true;
             const turn = (): void => {
-              if (made.areTilesLoaded() && !made._styleDirty) run();
-              else timer(turn, 10);
+              if (made.areTilesLoaded() && !made._styleDirty) {
+                later = true;
+                run();
+                later = false;
+              } else timer(turn, 10);
             };
             return timer(turn, 10);
           }) as typeof window.setTimeout;
           style.addLayer = (...given) => {
             const [layer] = given;
             const upToDate = !made._styleDirty;
+            const inLater = later;
             const added = add(...given);
             inTurn = true;
             more = false;
@@ -310,7 +341,7 @@ test('a frame drawn between two turns of the layers going on is not lost', async
                 'source' in layer && typeof layer.source === 'string'
                   ? (style.tileManagers[layer.source]?.getRenderableIds() ?? [])
                   : [];
-              if (!more) Object.assign(window, { layersOn: true });
+              if (inLater && !more) Object.assign(window, { layersOn: true });
               made.redraw();
               if (layer.type === 'symbol' && upToDate && tiles.length > 0) {
                 namesDrawn.push(layer.id);
@@ -325,7 +356,7 @@ test('a frame drawn between two turns of the layers going on is not lost', async
   }, BASEMAP_IDS.ofmRoad);
   await page.goto(`/?at=${PLAZA.join(',')}`);
   await page.waitForFunction(() => (window as unknown as { layersOn?: true }).layersOn, null, {
-    timeout: 60_000,
+    timeout: 150_000,
   });
   await atRest(page, PLAZA[2]);
   await plazaDrawn(page, problems);

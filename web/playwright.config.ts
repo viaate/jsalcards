@@ -31,6 +31,11 @@ export default defineConfig({
   testDir: 'e2e',
   fullyParallel: true,
   forbidOnly: isCI,
+  // How long a test waits for a state to arrive, not how fast the site must be: a CI machine draws
+  // the maps in software, and one frame there can hold a page for seconds. A test whose claim is a
+  // time gives its own limit.
+  timeout: 90_000,
+  expect: { timeout: 30_000 },
   retries: 0,
   reporter: isCI ? 'github' : 'list',
   use: {

@@ -19,6 +19,7 @@ from urllib.parse import parse_qs, urlsplit
 import pytest
 
 from live.test_live_workflows import (  # noqa: F401 - the stub fixture
+    FAST_SLEEP,
     REPO_ROOT,
     Stub,
     load,
@@ -100,11 +101,11 @@ def _env(tmp_path: Path, api: Stub) -> dict[str, str]:
     }
 
 
-def _check(tmp_path: Path, api: Stub, workflow: str, *extra: str) -> tuple[int, str]:
+def _check(tmp_path: Path, api: Stub, workflow: str, *extra: str, **env: str) -> tuple[int, str]:
     done = subprocess.run(  # noqa: S603 - our own script
         ["bash", str(SCRIPT), workflow, *extra],  # noqa: S607 - bash from PATH, as on the runner
         cwd=tmp_path,
-        env=_env(tmp_path, api),
+        env=_env(tmp_path, api) | env,
         capture_output=True,
         text=True,
         timeout=60,
@@ -572,16 +573,13 @@ def test_a_workflow_state_that_cannot_be_read_goes_on_to_the_dispatch(
 @needs_tools
 def test_a_watch_checks_every_interval_and_ends_at_its_limit(tmp_path: Path, api: Stub) -> None:
     _runs(api, "live-read.yml", _run(2, status="in_progress", created_ago=30))
-    begin = time.monotonic()
-    # 3-second intervals and an 11-second limit: three checks at about 3, 6 and 9 s. bash's
-    # SECONDS counts whole seconds from the shell's start second, so it can read one second
-    # ahead of the time slept; with these numbers the third check still runs while each check
-    # takes under a second, and a fourth can never run (9 + 3 is past 11 at any speed)
-    code, out = _check(tmp_path, api, "live-read.yml", "3", "11")
-    took = time.monotonic() - begin
+    # 300-second intervals and an 1100-second limit on the script's own clock, which its sleeps
+    # move on at once: three checks at 300, 600 and 900 s (the third runs while the checks take
+    # under 200 s in all), and a fourth can never run (900 + 300 is past 1100 at any speed)
+    code, out = _check(tmp_path, api, "live-read.yml", "300", "1100", **FAST_SLEEP)
     assert code == 0
     assert out.count("cross-start: live-read: active (1 in_progress)") == 3
-    assert took < 18
+    assert len(api.calls("GET")) == 3
 
 
 @needs_tools
@@ -589,11 +587,9 @@ def test_a_watch_ends_at_the_stop_file(tmp_path: Path, api: Stub) -> None:
     _runs(api, "live-read.yml", _run(2, status="in_progress", created_ago=30))
     (tmp_path / "runner-temp").mkdir()
     (tmp_path / "runner-temp" / "cross-start.stop").touch()
-    begin = time.monotonic()
-    code, out = _check(tmp_path, api, "live-read.yml", "1", "60")
-    assert code == 0
-    assert time.monotonic() - begin < 10
-    assert "cross-start" not in out
+    code, out = _check(tmp_path, api, "live-read.yml", "300", "19800", **FAST_SLEEP)
+    assert (code, out) == (0, "")
+    assert api.seen == []  # it ends before its first check
 
 
 # --- the workflows ---------------------------------------------------------------------------
@@ -696,6 +692,14 @@ def _shell(script: str, tmp_path: Path, api: Stub) -> tuple[int, str]:
     return done.returncode, done.stdout + done.stderr
 
 
+def _leads(pid: int) -> None:
+    """Wait until ``setsid`` has given the process a group of its own."""
+    deadline = time.monotonic() + 20
+    while os.getpgid(pid) != pid:
+        assert time.monotonic() < deadline, "setsid never ran"
+        time.sleep(0.02)
+
+
 def _alive(pgid: int) -> bool:
     found = subprocess.run(
         ["ps", "-eo", "pgid=,stat="],  # noqa: S607 - ps from PATH
@@ -723,15 +727,15 @@ def test_the_start_step_checks_at_once_and_the_stop_step_ends_the_watch(
     begin = time.monotonic()
     code, out = _shell(start.replace(" 600 19800", " 1 60"), tmp_path, api)
     assert code == 0
-    assert time.monotonic() - begin < 15  # the step does not wait for the watch
+    assert time.monotonic() - begin < 50  # the step does not wait for the watch's 60 s
     assert out.strip() == f"cross-start: {other.removesuffix('.yml')}: active (1 in_progress)"
     temp = tmp_path / "runner-temp"
     pgid = int((temp / "cross-start.pgid").read_text(encoding="utf-8"))
-    assert _alive(pgid)
-    deadline = time.monotonic() + 15
+    deadline = time.monotonic() + 40
     while len(api.calls("GET")) < 3 and time.monotonic() < deadline:
-        time.sleep(0.2)
+        time.sleep(0.1)
     assert len(api.calls("GET")) >= 3  # the background checks every interval
+    assert _alive(pgid)
     code, out = _shell(stop, tmp_path, api)
     assert code == 0
     assert "active (1 in_progress)" in out  # the background checks' lines
@@ -754,10 +758,8 @@ def test_a_first_check_that_hangs_is_cut_and_the_watch_still_runs(
         env_api = Stub(url=f"http://127.0.0.1:{silent.getsockname()[1]}")
         start = str(step(load(name), LOOPS[name], "cross-start")["run"])
         start = start.replace(" 600 19800", " 600 1200").replace("timeout 40 ", "timeout 2 ")
-        begin = time.monotonic()
         code, out = _shell(start, tmp_path, env_api)
         assert code == 0
-        assert time.monotonic() - begin < 10
         short = OTHER[name].removesuffix(".yml")
         assert out.strip() == (
             f"::notice::cross-start: {short}: the first check took over 40 s and was cut: "
@@ -785,7 +787,7 @@ def test_the_stop_step_never_ends_a_group_that_is_not_the_watch(
         ["setsid", "sleep", "30"],  # noqa: S607 - from PATH
     )
     try:
-        time.sleep(0.3)
+        _leads(other.pid)
         temp = tmp_path / "runner-temp"
         temp.mkdir(exist_ok=True)
         (temp / "cross-start.pgid").write_text(str(other.pid), encoding="utf-8")

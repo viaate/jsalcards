@@ -9,6 +9,7 @@ hosts typically serve) and level 9.
 
 import gzip
 import json
+import sys
 import time
 from collections import Counter
 from collections.abc import Callable
@@ -111,10 +112,20 @@ def test_row_order_is_the_documents_not_the_callers(closings_bytes: bytes) -> No
     assert again == document
 
 
-def test_validating_sixty_thousand_rows_is_quick(closings_bytes: bytes) -> None:
-    started = time.perf_counter()
-    ClosingsFile.from_json_bytes(closings_bytes)
-    assert time.perf_counter() - started < 2.0
+def test_validating_sixty_thousand_rows_is_quick_speed(closings_bytes: bytes) -> None:
+    # Named _speed so CI times it alone. Its own CPU time, the best of three, without the
+    # coverage tracer: a busy machine does not count against it.
+    took: list[float] = []
+    tracer = sys.gettrace()
+    sys.settrace(None)
+    try:
+        for _ in range(3):
+            started = time.process_time()
+            ClosingsFile.from_json_bytes(closings_bytes)
+            took.append(time.process_time() - started)
+    finally:
+        sys.settrace(tracer)
+    assert min(took) < 2.0, took
 
 
 def test_covered_file_for_a_full_directory_is_tiny() -> None:

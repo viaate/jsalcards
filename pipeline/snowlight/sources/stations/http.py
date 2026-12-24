@@ -92,6 +92,10 @@ DEFAULT_HOST_INTERVAL = 5.0
 MAX_BODY = 10 * 1024 * 1024
 MAX_REDIRECTS = 5
 MAX_RETRY_AFTER = 300.0
+LONGEST_WAIT = 24 * 3600.0
+"""The longest ``Retry-After`` taken at its word, in seconds: a day, as after a 403. A longer
+one is a mistake (a clock time where seconds belong), and past the calendar's end it would
+stop every pass."""
 REQUEST_TIMEOUT = 30.0
 CONNECT_TIMEOUT = 10.0
 REQUEST_GRACE = 1.0
@@ -415,16 +419,16 @@ def _retry_after(response: httpx.Response, now: datetime) -> float | None:
     if not value:
         return None
     try:
-        return max(float(value), 0.0)
+        return min(max(0.0, float(value)), LONGEST_WAIT)  # in this order "nan" is 0
     except ValueError:
         pass
     try:
         when = parsedate_to_datetime(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return None
     if when.tzinfo is None:
         when = when.replace(tzinfo=UTC)
-    return max((when - now).total_seconds(), 0.0)
+    return min(max(0.0, (when - now).total_seconds()), LONGEST_WAIT)
 
 
 def _origin(url: str) -> str:
