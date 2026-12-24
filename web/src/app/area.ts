@@ -73,7 +73,7 @@ import { nextDay, postedAny, schoolOutlook, schoolStatus, schoolToday } from '..
 import type { Outlook, StatusRow } from '../data/school-day';
 import type { ReplayOn } from '../data/replay';
 import { PUBLISHED_PATHS, Status } from '../types/generated';
-import type { DirectoryStamp, LocalDate, SchoolId } from '../types/generated';
+import type { ClosingsFile, DirectoryStamp, LocalDate, SchoolId } from '../types/generated';
 import { chartView, headlineDay, nextTurn, waitLine, waitsForNextDay } from './chance';
 import type { ChartView } from './chance';
 import {
@@ -726,26 +726,42 @@ export function watchArea(options: WatchAreaOptions): () => void {
     () => now().getTime(),
   );
 
+  const shipped = files.has(PUBLISHED_PATHS.predictions);
+  const viewAt = (at: Date, told: ToldZones): AreaView | null =>
+    areaView({
+      zip,
+      hint,
+      area,
+      records,
+      settled,
+      live,
+      shipped,
+      now: at,
+      timeZone: timeZone(),
+      replay,
+      told,
+    });
+  const toldNow = (): ToldZones =>
+    area === null ? null : toldZones(files, area.directory, live.predictions);
+
+  /**
+   * Shows the panel before its chance is in, once its schools and the closings are, where they
+   * post a status for a school of the area, as a school's panel does.
+   */
+  const early = (): void => {
+    if (stopped || settled || live.closings === null) return;
+    // Loading still while a school of it is not read.
+    const view = viewAt(now(), toldNow());
+    if (view === null || view.loading || view.counts.length === 0) return;
+    settled = true;
+    show();
+  };
+
   const show = (): void => {
     if (stopped) return;
     const at = now();
-    const shipped = files.has(PUBLISHED_PATHS.predictions);
-    const told = area === null ? null : toldZones(files, area.directory, live.predictions);
-    onView(
-      areaView({
-        zip,
-        hint,
-        area,
-        records,
-        settled,
-        live,
-        shipped,
-        now: at,
-        timeZone: timeZone(),
-        replay,
-        told,
-      }),
-    );
+    const told = toldNow();
+    onView(viewAt(at, told));
     if (replay !== null || records === null) return;
     let next: Date | null = null;
     for (const record of records.values()) {
@@ -783,12 +799,17 @@ export function watchArea(options: WatchAreaOptions): () => void {
     live.closings = newerClosings(live.closings, read.closings);
     live.predictions = newerPredictions(live.predictions, read.predictions);
   };
+  /** The closings, as soon as a read has them. */
+  const heard = (file: ClosingsFile): void => {
+    live.closings = newerClosings(live.closings, file);
+    early();
+  };
   const readLive = async (): Promise<LiveRead> => {
     const due = predictionsDue();
     // The first read of a panel just opened reads its chance afresh; later ones share the page's.
     const predictions = due && !readOnce ? 'fresh' : due;
     readOnce = true;
-    const read = await readLiveFiles(files, pollMs, { covered: false, predictions });
+    const read = await readLiveFiles(files, pollMs, { covered: false, predictions }, heard);
     take(read);
     return read;
   };
@@ -837,6 +858,7 @@ export function watchArea(options: WatchAreaOptions): () => void {
     area ??= await (first ?? areas.get(zip).catch(() => null));
     first = null;
     await readSchools();
+    early();
   };
   // A past day reads no live file, and nothing is read again: the replay holds the day.
   void Promise.all([readArea(), replay === null ? readFirst() : null]).then(() => {
@@ -866,6 +888,7 @@ export function watchArea(options: WatchAreaOptions): () => void {
       : reader.subscribe((file) => {
           live.closings = newerClosings(live.closings, file);
           if (settled) show();
+          else early();
         });
 
   return () => {

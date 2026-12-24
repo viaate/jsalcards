@@ -586,6 +586,44 @@ describe('watching an area', () => {
     expect(get).toHaveBeenCalledTimes(7);
   });
 
+  it('counts what its schools posted as soon as the closings and the schools are in, and gives the chance when its file comes', async () => {
+    let answer: (response: Response) => void = () => undefined;
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation((url) =>
+      (url instanceof Request ? url.url : url.toString()).includes('predictions')
+        ? new Promise((resolve) => {
+            answer = resolve;
+          })
+        : Promise.resolve(new Response(JSON.stringify(CLOSINGS))),
+    );
+    const get = vi.fn((id: string) => Promise.resolve(RECORDS.get(id) ?? null));
+    const views: ReturnType<typeof areaView>[] = [];
+    const stop = watchArea({
+      files: createDataFiles(
+        ['predictions/latest.json', 'live/closings.json'],
+        'https://slow.snow.test/data/',
+      ),
+      areas: { shipped: true, get: () => Promise.resolve(AREA) },
+      details: { get },
+      zip: '64111',
+      hint: null,
+      onView: (view) => views.push(view),
+      // 4 AM in Kansas City: every US clock is on Tuesday, so no school waits for its zone.
+      now: () => new Date('2026-01-13T10:00:00Z'),
+      timeZone: () => ZONE,
+    });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(views.at(-1)).toMatchObject({ loading: false, chance: null });
+    expect(views.at(-1)?.counts.map(({ status }) => status)).toContain('closed');
+    answer(new Response(JSON.stringify({ ...PREDICTIONS, generated_at: '2026-01-13T09:55:00Z' })));
+    await vi.waitFor(() => {
+      expect(views.at(-1)?.chance?.number).toBe('58');
+    });
+    stop();
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+    expect(get).toHaveBeenCalledTimes(7);
+    fetchSpy.mockRestore();
+  });
+
   it('shows the next day at 7:30 AM on the schools’ clock without waiting for its next read', async () => {
     vi.useFakeTimers({
       toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'],

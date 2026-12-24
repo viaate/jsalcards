@@ -61,7 +61,13 @@ import { STATES } from '../search/states';
 import { parseInstant } from '../state/instant';
 import { stateOfId } from '../text/school-names';
 import { PUBLISHED_PATHS } from '../types/generated';
-import type { DirectoryStamp, DistrictId, SchoolId, Status } from '../types/generated';
+import type {
+  ClosingsFile,
+  DirectoryStamp,
+  DistrictId,
+  SchoolId,
+  Status,
+} from '../types/generated';
 import { tallyDay } from './area';
 import type { AreaCountView } from './area';
 import { chanceView, latestZone, nextTurn, waitLine, waitsForNextDay } from './chance';
@@ -494,6 +500,8 @@ export function watchDistrict(options: WatchDistrictOptions): () => void {
   const replay = options.replay ?? null;
   let stopped = false;
   let directory: Directory | null = null;
+  /** The directory, once read: the panel's (`directory`) from when it settles. */
+  let read: Directory | null = null;
   let settled = false;
   const records = new Map<string, SchoolRecord | null>();
   // The page's one reader of the closings file: the panel's first read gets at least the file
@@ -523,25 +531,25 @@ export function watchDistrict(options: WatchDistrictOptions): () => void {
     };
   };
 
+  const inputOf = (found: Directory | null, at: Date): DistrictInput => ({
+    id,
+    directory: found,
+    settled,
+    records,
+    live,
+    shipped: files.has(PUBLISHED_PATHS.predictions),
+    told: found === null ? null : toldZones(files, stampOf(found), live.predictions),
+    steps: found === null ? null : stepsOf(found),
+    now: at,
+    timeZone: timeZone(),
+    replay,
+  });
+
   const show = (): void => {
     if (stopped) return;
     const at = now();
-    const shipped = files.has(PUBLISHED_PATHS.predictions);
-    const told = directory === null ? null : toldZones(files, stampOf(directory), live.predictions);
-    const steps = directory === null ? null : stepsOf(directory);
-    const input: DistrictInput = {
-      id,
-      directory,
-      settled,
-      records,
-      live,
-      shipped,
-      told,
-      steps,
-      now: at,
-      timeZone: timeZone(),
-      replay,
-    };
+    const input = inputOf(directory, at);
+    const steps = input.steps ?? null;
     onView(districtView(input));
     if (replay !== null || directory === null) return;
     // A day's why: the standing file its predictions file names, read once.
@@ -565,6 +573,34 @@ export function watchDistrict(options: WatchDistrictOptions): () => void {
   // Covered and predictions are read as often as the school panel reads them.
   const sidesDue = dueEvery(LIVE_SIDE_POLL_MS);
   let readOnce = false;
+  /** Shows what is read: the directory, and its schools' records after it. */
+  const settle = (): void => {
+    const first = directory === null && read !== null;
+    directory = read;
+    settled = true;
+    show();
+    if (first && read !== null) {
+      void readRecords(read).then(() => {
+        if (!stopped) show();
+      });
+    }
+  };
+  /**
+   * Shows the panel before its chance is in, once the directory and the closings are, where they
+   * post a status for a school of the district, as a school's panel does.
+   */
+  const early = (): void => {
+    if (stopped || settled || read === null || live.closings === null) return;
+    const view = districtView(inputOf(read, now()));
+    if (view === null) return;
+    if (
+      view.status.length > 0 ||
+      view.counts.length > 0 ||
+      view.schools.some((each) => each.lines.length > 0)
+    ) {
+      settle();
+    }
+  };
   /** What a read brought: a read that fails keeps what was read before. */
   const take = (read: LiveFiles): void => {
     // What was read before is still true as of its own time.
@@ -572,12 +608,18 @@ export function watchDistrict(options: WatchDistrictOptions): () => void {
     live.covered = read.covered ?? live.covered;
     live.predictions = newerPredictions(live.predictions, read.predictions);
   };
+  /** The closings, as soon as a read has them: they name the directory to read. */
+  const heard = (file: ClosingsFile): void => {
+    live.closings = newerClosings(live.closings, file);
+    void readOnceNamed();
+    early();
+  };
   const readLive = async (): Promise<LiveRead> => {
     const due = sidesDue();
     // The first read of a panel just opened reads its chance afresh; later ones share the page's.
     const predictions = due && !readOnce ? 'fresh' : due;
     readOnce = true;
-    const read = await readLiveFiles(files, pollMs, { covered: due, predictions });
+    const read = await readLiveFiles(files, pollMs, { covered: due, predictions }, heard);
     take(read);
     return read;
   };
@@ -638,22 +680,23 @@ export function watchDistrict(options: WatchDistrictOptions): () => void {
     });
   };
 
+  /** The directory, read once: as soon as the closings name it, else after the first read. */
+  let naming: Promise<void> | null = null;
+  const readOnceNamed = (): Promise<void> => {
+    naming ??= tried(readDirectory).then((found) => {
+      read = found;
+      early();
+    });
+    return naming;
+  };
+
   show();
   // A past day reads no live file: the replay holds all the panel says of the day. The
   // directory is read again after a read that got no answer, until one answers: the panel shows
   // it reading meanwhile, never that there is no such district.
   void (replay === null ? readFirst().catch(() => undefined) : Promise.resolve())
-    .then(() => tried(readDirectory))
-    .then((found) => {
-      directory = found;
-      settled = true;
-      show();
-      if (found !== null) {
-        void readRecords(found).then(() => {
-          if (!stopped) show();
-        });
-      }
-    });
+    .then(readOnceNamed)
+    .then(settle);
   // Live, read again while the page is seen, and as soon as it is seen again.
   const stopPolling =
     reader === null
@@ -674,6 +717,7 @@ export function watchDistrict(options: WatchDistrictOptions): () => void {
       : reader.subscribe((file) => {
           live.closings = newerClosings(live.closings, file);
           if (settled) show();
+          else early();
         });
 
   return () => {

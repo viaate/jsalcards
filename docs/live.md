@@ -2002,9 +2002,10 @@ school's light, `closings.ts litStatus`), and the school panel's own today and t
   rather than fails, and is for the page's first script or for a chunk the app's code shares with
   the address store or the map's code, which ask for it first (those built as `bounds`,
   `data-files`, `files`, `url` and the two `school-names`): nothing loads the page again for
-  those. A stalled first read of `predictions/latest.json` holds a panel back for about a minute,
-  until that read is given up at 60 s: a district panel shows nothing until then, a school panel
-  no chance. A read gets no answer when its request fails, the server answers with an error of
+  those. A school, district or area panel shows a posted status as soon as the closings file and
+  its own records (or the directory) are in, and its chance when `predictions/latest.json` comes;
+  with none posted it says it is reading until every file is in, so a stalled first read of the
+  predictions file holds it back for about a minute, until that read is given up at 60 s. A read gets no answer when its request fails, the server answers with an error of
   its own or asks to be asked again later (a 5xx, a 408 or a 429, as a host does while it is
   overloaded or a deploy is in flight), its body stops coming, or it has not all come within 20 s
   (60 s for the predictions file); any other answer, a 404 among them, is the server's word on

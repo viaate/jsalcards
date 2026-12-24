@@ -936,12 +936,14 @@ export interface LiveRead extends LiveFiles {
  * the map reads each school's zone from: read again when its last read began
  * most of LIVE_SIDE_POLL_MS ago, or at once for 'fresh' (a panel opening).
  * The covered file is read here, and given up, as the closings file is, after
- * LIVE_READ_TIMEOUT_MS without an answer.
+ * LIVE_READ_TIMEOUT_MS without an answer. `onClosings` hears the closings file as soon as it is
+ * in, without waiting for the others: the predictions file is large, and slow on a weak line.
  */
 export async function readLiveFiles(
   files: DataFiles,
   pollMs?: number,
   sides: LiveSides = { covered: true, predictions: true },
+  onClosings?: (file: ClosingsFile) => void,
 ): Promise<LiveRead> {
   let coveredAnswered = false;
   const read = async <T>(path: string, parse: (value: unknown) => T | null): Promise<T | null> => {
@@ -971,8 +973,13 @@ export async function readLiveFiles(
   const closingsRead = sides.closings === false ? null : closingsReader(files);
   // The page's one reader of the predictions file: the map reads it too, for each school's zone.
   const predictionsRead = sides.predictions === false ? null : predictionsReader(files);
+  const readClosings = async (): Promise<ClosingsFile | null> => {
+    const file = (await closingsRead?.read({ pollMs, force: sides.closings === 'fresh' })) ?? null;
+    if (file !== null) onClosings?.(file);
+    return file;
+  };
   const [closings, covered, predictions] = await Promise.all([
-    closingsRead?.read({ pollMs, force: sides.closings === 'fresh' }) ?? null,
+    readClosings(),
     sides.covered ? read(PUBLISHED_PATHS.covered, parseCovered) : null,
     predictionsRead?.read({ force: sides.predictions === 'fresh' }) ?? null,
   ]);
@@ -1100,6 +1107,49 @@ export function watchSchool(options: WatchOptions): () => void {
     () => now().getTime(),
   );
 
+  /**
+   * The zones the map lights the school by (live.ts toldZones), and the school's own today and
+   * tomorrow by them: its district's time zone (a private school's own), where the predictions
+   * file for its directory gives it, however old the file (a district's clock does not age), as
+   * the map tells the school's day by (data/map-day.ts): its words always agree with its light.
+   * The zones are those the map holds, or this panel's own read, or the page's newest; while none
+   * can be had, the day every contiguous US clock agrees on, as the map's (map-day.ts
+   * UNREAD_ZONE), and none outside it.
+   */
+  const dayOf = (
+    found: SchoolRecord,
+    at: Date,
+  ): { told: ToldZones; zone: string | null; status: SchoolStatus } => {
+    const told = toldZones(files, found.directory, live.predictions);
+    const zone =
+      told === undefined
+        ? unreadZoneOf(found.state)
+        : told === null
+          ? null
+          : zoneOf(told, found.index, found.district?.index ?? -1);
+    const status = schoolStatus({
+      school: found.index,
+      directory: found.directory,
+      closings: live.closings,
+      covered: live.covered,
+      now: at,
+      timeZone: zone,
+    });
+    return { told, zone, status };
+  };
+
+  /**
+   * Shows the panel before its chance is in, once the record and the closings are, where they
+   * post a status for the school: "Closed today" never waits for the predictions file. A school
+   * with none posted keeps its loading look until every file is in.
+   */
+  const early = (): void => {
+    if (stopped || settled || record === null || live.closings === null) return;
+    if (!postedAny(dayOf(record, now()).status)) return;
+    settled = true;
+    show();
+  };
+
   const show = (): void => {
     if (stopped) return;
     const at = now();
@@ -1114,35 +1164,8 @@ export function watchSchool(options: WatchOptions): () => void {
             predictions: live.predictions,
             now: at,
           });
-    // The school's own today: its district's time zone (a private school's own), where the
-    // predictions file for its directory gives it, however old the file (a district's clock does
-    // not age), as the map tells the school's day by (data/map-day.ts): its words always agree
-    // with its light.
-    // The zones the map lights the school by (live.ts toldZones): those it holds, or this
-    // panel's own read, or the page's newest; while none can be had, the day every contiguous US
-    // clock agrees on, as the map's (map-day.ts UNREAD_ZONE), and none outside it.
-    const told: ToldZones =
-      record === null ? null : toldZones(files, record.directory, live.predictions);
-    let zone: string | null = null;
-    if (record !== null) {
-      zone =
-        told === undefined
-          ? unreadZoneOf(record.state)
-          : told === null
-            ? null
-            : zoneOf(told, record.index, record.district?.index ?? -1);
-    }
-    const status =
-      record === null
-        ? NO_STATUS
-        : schoolStatus({
-            school: record.index,
-            directory: record.directory,
-            closings: live.closings,
-            covered: live.covered,
-            now: at,
-            timeZone: zone,
-          });
+    const { told, zone, status } =
+      record === null ? { told: null, zone: null, status: NO_STATUS } : dayOf(record, at);
     const steps = record === null ? null : stepsSource(record, live.predictions);
     const view = schoolView({
       id,
@@ -1264,12 +1287,17 @@ export function watchSchool(options: WatchOptions): () => void {
     live.covered = read.covered ?? live.covered;
     live.predictions = newerPredictions(live.predictions, read.predictions);
   };
+  /** The closings, as soon as a read has them. */
+  const heard = (file: ClosingsFile): void => {
+    live.closings = newerClosings(live.closings, file);
+    early();
+  };
   const readLive = async (): Promise<LiveRead> => {
     const due = sidesDue();
     // The first read of a panel just opened reads its chance afresh; later ones share the page's.
     const predictions = due && !readOnce ? 'fresh' : due;
     readOnce = true;
-    const read = await readLiveFiles(files, pollMs, { covered: due, predictions });
+    const read = await readLiveFiles(files, pollMs, { covered: due, predictions }, heard);
     take(read);
     return read;
   };
@@ -1313,6 +1341,7 @@ export function watchSchool(options: WatchOptions): () => void {
   const reading = tries(() => details.get(id));
   const loading = reading.won.then((found) => {
     record = found;
+    early();
   });
   // A past day reads no live file: the replay holds all the panel says of the day.
   void Promise.all([loading, replay === null ? readFirst() : null]).then(() => {
@@ -1342,6 +1371,7 @@ export function watchSchool(options: WatchOptions): () => void {
       : reader.subscribe((file) => {
           live.closings = newerClosings(live.closings, file);
           if (settled) show();
+          else early();
         });
 
   return () => {
