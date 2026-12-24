@@ -31,7 +31,7 @@ import { format } from '../copy-format';
 import type { StatusKey } from '../copy';
 import { chanceCopy, chanceFormat, localHour } from '../copy-chance';
 import type { ReasonInput, RecordCount, WaitInput, Zones } from '../copy-chance';
-import { decodeDay } from '../data/closings';
+import { decodedDay } from '../data/closings';
 import { NO_DETAIL } from '../data/forecast-detail';
 import { nightShows, nightUntil } from '../data/night';
 import type { NightDetail } from '../data/night';
@@ -49,7 +49,7 @@ import { parseInstant } from '../state/instant';
 import { stepsView } from './steps';
 import type { PlainWhyView, StepsSource } from './steps';
 import { districtName } from '../text/district-names';
-import type { ClosingsFile, DirectoryStamp, LocalDate } from '../types/generated';
+import type { ClosingsDay, ClosingsFile, DirectoryStamp, LocalDate } from '../types/generated';
 
 const HOUR_MS = 3_600_000;
 const MINUTE_MS = 60_000;
@@ -697,6 +697,26 @@ export interface Standing {
   readonly at: Date | null;
 }
 
+/** Each day's rows by district, found once for a directory: the pages ask for every district's. */
+const byDistrict = new WeakMap<ClosingsDay, WeakMap<Names, Map<number, number[]>>>();
+
+function districtRows(group: ClosingsDay, names: Names): Map<number, number[]> {
+  const known = byDistrict.get(group) ?? new WeakMap<Names, Map<number, number[]>>();
+  byDistrict.set(group, known);
+  let rows = known.get(names);
+  if (rows === undefined) {
+    rows = new Map();
+    for (const [i, school] of decodedDay(group).schools.entries()) {
+      const district = names.districtOf(school);
+      const list = rows.get(district);
+      if (list === undefined) rows.set(district, [i]);
+      else list.push(i);
+    }
+    known.set(names, rows);
+  }
+  return rows;
+}
+
 /**
  * How each of `districts` with a school listed for `day` stands, from the
  * closings rows of that day, through the directory's district of each school.
@@ -721,13 +741,15 @@ export function standings(
   const group = closings.days.find((item) => item.day === day);
   const generated = parseInstant(closings.generated_at);
   if (!same || group === undefined || generated === null) return [];
-  const wanted = new Set(districts);
-  const rows = decodeDay(group);
+  const rows = decodedDay(group);
+  const places = districtRows(group, names);
   const found = new Map<number, { status: StatusKey | null; at: Date | null; listed: number }>();
   const minute = Math.floor(generated.getTime() / MINUTE_MS);
-  rows.schools.forEach((school, i) => {
-    const district = names.districtOf(school);
-    if (!wanted.has(district)) return;
+  const wanted = [...new Set(districts)].flatMap((district) =>
+    (places.get(district) ?? []).map((i) => [i, district] as const),
+  );
+  wanted.sort(([a], [b]) => a - b);
+  for (const [i, district] of wanted) {
     const ago = group.announced[i] ?? null;
     const status = STATUS_KEYS[rows.statuses[i] ?? -1] ?? null;
     const posted = ago === null ? null : new Date((minute - ago) * MINUTE_MS);
@@ -735,13 +757,13 @@ export function standings(
     const seen = found.get(district);
     if (seen === undefined) {
       found.set(district, { status, at, listed: 1 });
-      return;
+      continue;
     }
     seen.listed++;
     if (seen.status !== status) seen.status = null;
     // A school with no time by now may be the last to have posted, so the district has none.
     seen.at = seen.at === null || at === null ? null : at > seen.at ? at : seen.at;
-  });
+  }
   return [...found].map(([district, { status, at, listed }]) => {
     const held = listed === names.schools(district) ? status : null;
     return { district, status: held, at: held === null ? null : at };

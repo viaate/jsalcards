@@ -161,29 +161,56 @@ function minuteBefore(generatedAt: string, ago: number): Date | null {
 }
 
 /**
- * The details of the row at `position`: the day's details column, read here rather than with
+ * Each row's details by its position: the day's details column, read here rather than with
  * the file (data/closings.ts, in the first script), so a file written before the column, or
  * one whose column does not read, gives none. Details only add to a status: a column that
  * does not read never hides one.
  */
-function detailsOf(group: ClosingsDay, position: number): readonly Detail[] {
+function detailsOf(group: ClosingsDay): ReadonlyMap<number, readonly Detail[]> {
+  const none = new Map<number, readonly Detail[]>();
   const column = (group as { readonly details?: unknown }).details;
-  if (!Array.isArray(column)) return [];
+  if (!Array.isArray(column)) return none;
   let last = -1;
-  let found: readonly Detail[] = [];
+  const found = new Map<number, readonly Detail[]>();
   for (const entry of column as readonly unknown[]) {
-    if (!Array.isArray(entry) || entry.length !== 2) return [];
+    if (!Array.isArray(entry) || entry.length !== 2) return none;
     const [at, codes] = entry as readonly unknown[];
-    if (!isIndex(at) || at <= last || !Array.isArray(codes) || codes.length === 0) return [];
+    if (!isIndex(at) || at <= last || !Array.isArray(codes) || codes.length === 0) return none;
     let previous = -1;
     for (const code of codes as readonly unknown[]) {
-      if (!isIndex(code) || code <= previous || code >= DETAIL_COUNT) return [];
+      if (!isIndex(code) || code <= previous || code >= DETAIL_COUNT) return none;
       previous = code;
     }
     last = at;
-    if (at === position) found = codes as readonly Detail[];
+    found.set(at, codes as readonly Detail[]);
   }
   return found;
+}
+
+/** Where a day's other columns hold each row's: read once a day, not once a school. */
+interface DayPlaces {
+  /** The row's place in shifts and clocks (one entry each delayed or early-dismissal row). */
+  readonly slots: Uint32Array;
+  readonly manual: ReadonlySet<number>;
+  readonly details: ReadonlyMap<number, readonly Detail[]>;
+}
+
+/** Each day group's, kept for the group as its rows are (data/closings.ts decodedDay). */
+const placed = new WeakMap<ClosingsDay, DayPlaces>();
+
+function placesOf(group: ClosingsDay): DayPlaces {
+  let places = placed.get(group);
+  if (places === undefined) {
+    const slots = new Uint32Array(group.statuses.length);
+    let slot = 0;
+    group.statuses.forEach((status, i) => {
+      slots[i] = slot;
+      if (status === Status.delayed || status === Status.early_dismissal) slot++;
+    });
+    places = { slots, manual: new Set(group.manual), details: detailsOf(group) };
+    placed.set(group, places);
+  }
+  return places;
 }
 
 /** The school's row on `day` (its position in the directory), or null. */
@@ -199,12 +226,8 @@ export function rowOn(closings: ClosingsFile, day: LocalDate, school: number): S
     if (found < school) low = middle + 1;
     else if (found > school) high = middle;
     else {
-      // shifts and clocks hold one entry for each delayed or early-dismissal row, in row order.
-      let slot = -1;
-      for (let i = 0; i <= middle; i++) {
-        const status = group.statuses[i];
-        if (status === Status.delayed || status === Status.early_dismissal) slot++;
-      }
+      const { slots, manual, details } = placesOf(group);
+      const slot = slots[middle] ?? 0;
       const status = group.statuses[middle] ?? Status.closed;
       const shifted = status === Status.delayed || status === Status.early_dismissal;
       const ago = group.announced[middle] ?? null;
@@ -214,8 +237,8 @@ export function rowOn(closings: ClosingsFile, day: LocalDate, school: number): S
         announcedAt: ago === null ? null : minuteBefore(closings.generated_at, ago),
         shiftMinutes: shifted ? (group.shifts[slot] ?? null) : null,
         clockMinute: shifted ? (group.clocks[slot] ?? null) : null,
-        manual: group.manual.includes(middle),
-        details: detailsOf(group, middle),
+        manual: manual.has(middle),
+        details: details.get(middle) ?? [],
       };
     }
   }

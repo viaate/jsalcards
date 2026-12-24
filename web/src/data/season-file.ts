@@ -122,20 +122,32 @@ export function schoolSeason(
   if (!Number.isFinite(now.getTime())) return null;
   if (file.content_sha256 === null || !sameStamp(file.directory, directory)) return null;
   if (file.through < lastDayOver(new Date(now.getTime() - SEASON_GRACE_MS))) return null;
-  let index = -1;
-  for (let row = 0; row < file.gaps.length; row += 1) {
-    index += (file.gaps[row] ?? 0) + 1;
-    if (index > school) return null;
-    if (index === school) {
-      const days: SeasonDays = {
-        closed: file.closed[row] ?? 0,
-        delayed: file.delayed[row] ?? 0,
-        remote: file.remote[row] ?? 0,
-        earlyDismissal: file.early_dismissal[row] ?? 0,
-      };
-      const yearStart = `${file.season.slice(0, 4)}-07-01`;
-      return { days, since: file.since > yearStart ? file.since : null };
-    }
+  const row = rowsOf(file).get(school);
+  if (row === undefined) return null;
+  const days: SeasonDays = {
+    closed: file.closed[row] ?? 0,
+    delayed: file.delayed[row] ?? 0,
+    remote: file.remote[row] ?? 0,
+    earlyDismissal: file.early_dismissal[row] ?? 0,
+  };
+  const yearStart = `${file.season.slice(0, 4)}-07-01`;
+  return { days, since: file.since > yearStart ? file.since : null };
+}
+
+/** Each file's rows by school, read once: the school pages ask for every school's. */
+const read = new WeakMap<SeasonFile, ReadonlyMap<number, number>>();
+
+function rowsOf(file: SeasonFile): ReadonlyMap<number, number> {
+  let rows = read.get(file);
+  if (rows === undefined) {
+    let school = -1;
+    rows = new Map(
+      file.gaps.map((gap, row) => {
+        school += gap + 1;
+        return [school, row];
+      }),
+    );
+    read.set(file, rows);
   }
-  return null;
+  return rows;
 }
