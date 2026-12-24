@@ -609,7 +609,8 @@ export function chickens(set: Stand): Play {
     const size =
       mix(Math.max(58, Math.min(700, 84 / scale)), 46, smooth((t - there + 0.5) / 0.5)) * scale;
     const span = size / scale;
-    const [a, b] = [onRoad(s - span * 0.7), onRoad(s + span * 0.7)];
+    // It turns with the street a little before and after it, so a corner is no jerk.
+    const [a, b] = [onRoad(s - span * 1.4), onRoad(s + span * 1.4)];
     const parked = smooth((s - road.long + 160) / 150);
     const heading = Math.atan2(b[1] - a[1], b[0] - a[0]);
     const home = (farmBearing + 164) * deg;
@@ -620,7 +621,7 @@ export function chickens(set: Stand): Play {
       size,
       turn: heading + wrap(home - heading) * parked - bearing,
       roll: (s / span) * 6,
-      light: smooth((t - blue - 0.05) / 0.3) * (1 - smooth((t - leave - 0.22) / 0.42)),
+      light: smooth((t - blue - 0.2) / 0.35) * (1 - smooth((t - leave - 0.22) / 0.42)),
       riders: SEATS.map((_, i) =>
         off[i] === true
           ? null
@@ -1463,7 +1464,7 @@ export function chickens(set: Stand): Play {
       return;
     }
 
-    if (t > engineer - 0.6 && t < roofed + 0.38) {
+    if (t > engineer - 0.6 && t < roofed + 0.25) {
       const on = lampOn(t);
       const near = smooth((t - engineer + 0.3) / 0.9);
       const leaving = 1 - smooth((t - herd + 0.2) / 0.7);
