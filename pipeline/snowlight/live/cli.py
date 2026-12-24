@@ -77,7 +77,7 @@ from snowlight.live.alerts import (
     load_book,
     timer_late,
 )
-from snowlight.live.cadence import Cadence, active_holds, merge_holds
+from snowlight.live.cadence import AlertWatch, Cadence, active_holds, merge_holds
 from snowlight.live.d1 import (
     D1StateStore,
     LostStateError,
@@ -555,7 +555,7 @@ def build_parts(  # pragma: no cover - loads the directory, the matcher and the 
     from snowlight.live.carry import CARRY  # noqa: PLC0415
     from snowlight.live.edition import check_zones  # noqa: PLC0415
     from snowlight.live.ledger import Ledger  # noqa: PLC0415
-    from snowlight.live.reads import due_sources, live_reads  # noqa: PLC0415
+    from snowlight.live.reads import alerts_reader, due_sources, live_reads  # noqa: PLC0415
     from snowlight.live.resolve import (  # noqa: PLC0415
         Resolver,
         f5_reader,
@@ -595,6 +595,7 @@ def build_parts(  # pragma: no cover - loads the directory, the matcher and the 
     )
     stations = dict(registry.stations)
     reads = live_reads(registry, directory, args.cache_dir, args.state)
+    reads.cadence.alerts = RegionWatch(alerts_reader(reads.pool))
     ingest = Ingest(
         ledger=ledger,
         resolver=resolver,
@@ -618,6 +619,31 @@ def build_parts(  # pragma: no cover - loads the directory, the matcher and the 
     ingest.start_carry(args.state / CARRY, datetime.now(UTC))
     reads.ingest = ingest
     return Parts(ingest, reads)
+
+
+CONNECTICUT: Final[Mapping[str, frozenset[str]]] = {
+    "09001": frozenset({"09120", "09140", "09190"}),
+    "09003": frozenset({"09110", "09140", "09160"}),
+    "09005": frozenset({"09140", "09160", "09190"}),
+    "09007": frozenset({"09130"}),
+    "09009": frozenset({"09140", "09170"}),
+    "09011": frozenset({"09130", "09150", "09180"}),
+    "09013": frozenset({"09110", "09150"}),
+    "09015": frozenset({"09150", "09180"}),
+}
+"""The planning regions with a town in each old Connecticut county (the Census Bureau's county to
+town crosswalk, ``weights.markets.CT_CROSSWALK_URL``). The alerts name the old counties; the
+directory's schools and the registry's lists are in the regions that took their place in 2022."""
+
+
+class RegionWatch(AlertWatch):
+    """The counties under an alert, an old Connecticut county with its planning regions
+    (:data:`CONNECTICUT`). Here and not in the cadence, whose file is part of ``live_version``
+    (:mod:`snowlight.live.versions`): a change there drops every carried list once."""
+
+    def counties(self, now: datetime) -> frozenset[str]:
+        found = super().counties(now)
+        return found.union(*(CONNECTICUT.get(fips, frozenset()) for fips in found))
 
 
 def schools_alerted(directory: LiveDirectory, cadence: Cadence) -> Callable[[int], bool]:
