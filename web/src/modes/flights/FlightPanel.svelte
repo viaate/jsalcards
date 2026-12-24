@@ -87,8 +87,8 @@
     onsettle: () => void;
     /** The account's trips (null: no accounts on this page): Save, the ticket type, Backup plans. */
     host?: TripsHost | null;
-    /** Opened from a saved trip: the leg it lands at. */
-    tripTo?: string | null;
+    /** Opened from a route or a saved trip: where it lands. */
+    toward?: string | null;
   }
 
   let {
@@ -108,7 +108,7 @@
     onclose,
     onsettle,
     host = null,
-    tripTo = null,
+    toward = null,
   }: Props = $props();
 
   let routes = $state<FlightsRoutes | null | undefined>(undefined);
@@ -125,14 +125,19 @@
     });
   });
 
-  /** This flight number's rows from this airport in the newest month it flew, and that month. */
+  /**
+   * This flight number's rows from this airport in the newest month it flew (to `toward`, where a
+   * month has it going there), and that month.
+   */
   const found = $derived.by(() => {
     if (routes === null || routes === undefined) return null;
-    for (const month of routes.months) {
-      const rows = month.flights.filter((f) => f.carrier === carrier && f.number === number);
-      if (rows.length > 0) return { month: month.month, rows };
-    }
-    return null;
+    const flown = routes.months
+      .map(({ month, flights }) => ({
+        month,
+        rows: flights.filter((f) => f.carrier === carrier && f.number === number),
+      }))
+      .filter(({ rows }) => rows.length > 0);
+    return flown.find(({ rows }) => rows.some((f) => f.to_airport === toward)) ?? flown[0] ?? null;
   });
   /**
    * Not found: a regional flight from here with the same number, as a ticket for a bigger airline
@@ -150,10 +155,10 @@
     return null;
   });
   const legs = $derived(found === null ? [] : flightLegs(found.rows));
-  // A saved trip opens on its own leg; the chips below still pick another.
+  // A route's flight or a saved trip opens on its own leg; the chips below still pick another.
   $effect(() => {
-    if (tripTo === null) return;
-    const index = legs.indexOf(tripTo);
+    if (toward === null) return;
+    const index = legs.indexOf(toward);
     if (index >= 0) leg = index;
   });
   const dest = $derived(legs[leg] ?? legs[0] ?? null);

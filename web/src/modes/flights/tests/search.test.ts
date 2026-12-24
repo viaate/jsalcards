@@ -72,6 +72,7 @@ describe('addresses', () => {
     { kind: 'route', from: 'MCI', to: 'LAX', day: 0 },
     { kind: 'route', from: 'MCI', to: 'LAX', day: 1 },
     { kind: 'flight', carrier: 'WN', number: 1234, from: 'MCI', day: 2 },
+    { kind: 'flight', carrier: 'WN', number: 1234, from: 'MCI', to: 'LAX', day: 2 },
     { kind: 'storm', id: 'MCI-2025-01-05' },
     { kind: 'storms' },
     { kind: 'record' },

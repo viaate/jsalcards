@@ -76,6 +76,8 @@ interface Files {
   readonly records?: Readonly<Record<string, unknown>>;
   /** More routes/<code>.json files' usual flights, by code, beside MCI's. */
   readonly routes?: Readonly<Record<string, readonly unknown[]>>;
+  /** A month a year back in those files, beside the newest one: its usual flights, by code. */
+  readonly yearBack?: Readonly<Record<string, readonly unknown[]>>;
   /** flights/track-record.json. */
   readonly track?: unknown;
   /** The model the live file names its chances as from (its `fit`); none by default. */
@@ -356,7 +358,16 @@ async function serveFlights(page: Page, files: Files): Promise<void> {
     const flights = files.routes?.[code];
     return flights === undefined
       ? null
-      : { ...routes, code, months: [{ month: '2026-09', flights }] };
+      : {
+          ...routes,
+          code,
+          months: [
+            { month: '2026-09', flights },
+            ...(files.yearBack?.[code] === undefined
+              ? []
+              : [{ month: '2026-01', flights: files.yearBack[code] }]),
+          ],
+        };
   };
   await page.route('**/data/flights/**', async (route) => {
     const url = new URL(route.request().url());
@@ -975,6 +986,46 @@ test('says a hub’s rough-weather fallback block as a forecast, never as the us
   await expect(hub).toHaveText('MCI, Kansas City: Chance of a cancel this evening: 18%');
   // A forecast: no usual note under the hubs.
   await expect(page.getByTestId('flights-hubs-usual')).toHaveCount(0);
+});
+
+/** A usual flight of the routes tests, every day of its month (made up). */
+function daily(number: number, to: string, leaves: number, lands: number): unknown {
+  return {
+    carrier: 'WN',
+    number,
+    to_airport: to,
+    leaves,
+    lands,
+    weekdays: 127,
+    days: 30,
+    cancelled: 0,
+    late: 1,
+  };
+}
+
+test('shows a route that flies only in winter, from the month of the file that has it', async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(NOW);
+  await serveFlights(page, {
+    generatedAt: new Date(NOW.getTime() - 5 * 60_000),
+    // The same number goes somewhere else in the newest month.
+    routes: { DEN: [daily(77, 'MCI', 600, 840), daily(78, 'MCI', 700, 940)] },
+    yearBack: { DEN: [daily(78, 'LAX', 1080, 1200)] },
+  });
+  await page.goto('/?mode=flights&route=DEN-LAX');
+  await expect(page.getByTestId('flights-grid')).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByTestId('flights-hubs')).toHaveCount(0);
+  const panel = page.locator('.mode-ui .detail');
+  await expect(panel).toContainText('what usually flies, from Jan 2026');
+  // Its flight opens as the one picked, to Los Angeles, and again from its own link.
+  await panel.getByTestId('flights-grid').getByRole('button').last().press('Enter');
+  await panel.locator('.fl-row-button').first().press('Enter');
+  await expect(page).toHaveURL(/flight=WN78-DEN/);
+  await expect(panel.locator('.fl-name')).toHaveText('Denver to Los Angeles', REDRAW);
+  await expect(panel).toContainText('Usual times from Jan 2026');
+  await page.reload();
+  await expect(panel.locator('.fl-name')).toHaveText('Denver to Los Angeles', REDRAW);
 });
 
 test('says under the hubs that a hub’s usual chance is the usual rate, and what it leaves out', async ({

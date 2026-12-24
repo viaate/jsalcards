@@ -264,7 +264,14 @@
         // Not kept: Close still comes back to them.
       }
     go(
-      { kind: 'flight', carrier, number, from: view.from, day },
+      {
+        kind: 'flight',
+        carrier,
+        number,
+        from: view.from,
+        ...(route === null ? {} : { to: route.to }),
+        day,
+      },
       true,
       kept === null ? null : backState(null, kept),
     );
@@ -1074,6 +1081,7 @@
       carrier={view.carrier}
       number={view.number}
       from={byCode.get(view.from) ?? null}
+      toward={view.to ?? null}
       day={view.day}
       {byCode}
       {live}
@@ -1120,7 +1128,7 @@
         map.controlsChanged();
       }}
       host={trips}
-      tripTo={openTrip.to}
+      toward={openTrip.to}
     />
   {:else if view.kind === 'trips'}
     <TripsPanel

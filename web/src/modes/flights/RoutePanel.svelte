@@ -44,7 +44,7 @@
   import type { FlightsRoutes } from '../../types/generated';
   import { dayHero, dayViews, levelOf, localParts, localToday, pillOf, todayView } from './chance';
   import type { Level } from './chance';
-  import { bestTime, faaHolds, holdsOn, routeGrid, usualEach } from './schedule';
+  import { bestTime, faaHolds, holdsOn, monthTo, routeGrid, usualEach } from './schedule';
   import type { BestTime, Cell, CellState, Hold, Rated, RouteBack } from './schedule';
   import { faaFacts, faaLive, isStale } from './data';
   import type { Airport, FlightsFiles, LiveRead } from './data';
@@ -100,24 +100,17 @@
     });
   });
 
-  /** The newest posted month's flights on this route, and that month. */
-  const usual = $derived.by(() => {
-    if (routes === null || routes === undefined || to === null) return null;
-    const month = routes.months[0];
-    if (month === undefined) return null;
-    return {
-      month: month.month,
-      flights: month.flights.filter((flight) => flight.to_airport === to.code),
-    };
-  });
+  /** This route's flights from the newest month of the file that has any, and that month. */
+  const usual = $derived(
+    routes === null || routes === undefined || to === null ? null : monthTo(routes.months, to.code),
+  );
 
   // No nonstop flights: the big airports it usually flies to that usually fly on to `to`.
   $effect(() => {
     const month = routes?.months[0];
     const end = to?.code;
     hubs = null;
-    if (month === undefined || end === undefined || usual === null || usual.flights.length > 0)
-      return;
+    if (month === undefined || end === undefined || usual !== null) return;
     const candidates = [...new Set(month.flights.map((flight) => flight.to_airport))]
       .map((code) => byCode.get(code))
       .filter((airport): airport is Airport => airport !== undefined && airport.code !== end)
@@ -125,11 +118,7 @@
       .slice(0, 8);
     void Promise.all(candidates.map((hub) => files.routes(hub.code))).then((reads) => {
       if (end !== to?.code) return;
-      hubs = candidates
-        .filter((_, i) =>
-          (reads[i]?.months[0]?.flights ?? []).some((flight) => flight.to_airport === end),
-        )
-        .slice(0, 4);
+      hubs = candidates.filter((_, i) => monthTo(reads[i]?.months ?? [], end) !== null).slice(0, 4);
     });
   });
 
@@ -386,7 +375,7 @@
     <p class="fl-note">{flightsCopy.live.loading}</p>
   {:else if routes === null}
     <p class="fl-note">{flightsCopy.route.notReady}</p>
-  {:else if usual === null || usual.flights.length === 0}
+  {:else if usual === null}
     <!-- No nonstop flights: the hubs it usually connects at, each with its chance today (D13). -->
     <section class="fl-block" data-testid="flights-hubs">
       <p class="fl-text">{flightsCopy.route.hubs}</p>

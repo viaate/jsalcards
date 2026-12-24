@@ -5,7 +5,12 @@
  * never ranked or listed; the usual rate never names a time as safer than another.
  */
 import { FlightsProgram } from '../../types/generated';
-import type { FlightsAirportLive, FlightsUsualFlight, LocalDate } from '../../types/generated';
+import type {
+  FlightsAirportLive,
+  FlightsRouteMonth,
+  FlightsUsualFlight,
+  LocalDate,
+} from '../../types/generated';
 import {
   BLOCK_COUNT,
   BLOCK_STARTS,
@@ -76,6 +81,22 @@ export function compareRated(a: Rated, b: Rated): number {
   const [a0, a1, a2] = key(a);
   const [b0, b1, b2] = key(b);
   return a0 - b0 || a1 - b1 || a2 - b2;
+}
+
+/**
+ * The first month of a routes file (the newest posted one, then the same months a year before)
+ * with a flight to `to`, and those flights alone: a route that flies only in winter is not in an
+ * autumn month. Null where no month has one.
+ */
+export function monthTo(
+  months: readonly FlightsRouteMonth[],
+  to: string,
+): FlightsRouteMonth | null {
+  for (const { month, flights } of months) {
+    const there = flights.filter((flight) => flight.to_airport === to);
+    if (there.length > 0) return { month, flights: there };
+  }
+  return null;
 }
 
 /** The next three local days at the origin from `today`, each with its usual flights by block. */
