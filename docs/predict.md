@@ -4978,7 +4978,9 @@ Now a zone no longer counts from a start that a newer message moved later before
 message stays in the memory for its other zones, and only what a pass counts is less. Its zones are
 taken out only where the alert had not begun. A message sent once an alert is on gives its own
 time as the start, and there the old message alone says the alert was on in the morning; an alert
-that ran out and is put back in force for the next night keeps the day it ran in.
+that ran out and is put back in force for the next night keeps the day it ran in. One thing it
+gives up: a zone moved from 3 AM to 5 AM, say, loses the day's class once a plain update after 9 AM
+takes the place of the message that gave 5 AM, as any alert does that is updated for the same zones.
 
 This is no choice between two readings, so no test was registered for it: the history the chances
 are learned from holds the moved start, and an alert moved with all its zones left the day already.
