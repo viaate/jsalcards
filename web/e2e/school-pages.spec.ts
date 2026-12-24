@@ -182,24 +182,41 @@ test.describe('the open site', () => {
     const updated = `Updated ${kansasMoment(made)}`;
     for (const text of [
       '<h1>Shawnee Mission East High</h1>',
-      'Public school in Prairie Village, KS · <a href="/districts/ks/',
-      closed,
-      `Updated <time datetime="${made}">`,
+      '<p class=t>Public school · 9–12<h1>Shawnee Mission East High</h1><p>Prairie Village, KS',
+      '<a href=/districts/ks/shawnee-mission-public-schools-2011640/>',
+      `<b>Closed ${format.day(today)}</b> · <i>Winter storm`,
+      `Updated <time datetime=${made}>`,
       'Chance of no school on ',
       // The one plain reason the panel shows under the chance (its Wednesday's: Tuesday is closed).
-      `<p class="reason">${chanceFormat.plain.headline.calm(30)}</p>`,
+      `<p class=w>${chanceFormat.plain.headline.calm(30)}<p>Updated `,
       // What the forecast is for, by the directory's one entry.
       'This forecast is for Shawnee Mission East High as the federal school directory lists it: one entry, grades 9–12, at 7500 Mission Rd, Prairie Village, KS 66208.',
       'href="/?school=201164001574"',
     ]) {
       expect(html).toContain(text);
     }
+    // The style sheet and the theme's script it names are served, with the map's own font in it.
+    const sheet = await request.get(
+      `${site}${/<link rel=stylesheet href=([^\s>]+)>/u.exec(html)?.[1] ?? '/none.css'}`,
+    );
+    expect(sheet.status()).toBe(200);
+    expect(await sheet.text()).toContain('url(/assets/geist-latin-wght-normal-');
+    expect((await request.get(`${site}/pages/theme.js`)).status()).toBe(200);
     const context = await browser.newContext({ javaScriptEnabled: false });
     const page = await context.newPage();
+    // Each link at the top opens its own page: nothing lies over it.
+    for (const [name, address] of [
+      ['Snowlight', '/'],
+      ['Schools', '/schools/'],
+    ] as const) {
+      await page.goto(`${site}${EAST}`);
+      await page.locator('header').getByRole('link', { name, exact: true }).click();
+      await expect(page).toHaveURL(`${site}${address}`);
+    }
     await page.goto(`${site}${EAST}`);
     await expect(page.locator('h1')).toHaveText('Shawnee Mission East High');
     await expect(page.locator('main')).toContainText(closed);
-    await expect(page.locator('main p.at')).toHaveText([updated, updated]);
+    await expect(page.locator('main section p:has(time)')).toHaveText([updated, updated]);
     await expect(page.locator('main')).toContainText(
       /Chance of no school on \w{3}, \w{3} \d+: \d+%/u,
     );
@@ -298,7 +315,7 @@ test.describe('the open site', () => {
     await page.goto(`${site}${district}`, { waitUntil: 'load' });
     await expect(page.locator('h1')).toHaveText('Shawnee Mission Public Schools');
     await expect(page).toHaveURL(`${site}${district}`);
-    await page.locator('p.map a').click();
+    await page.locator('main > div:first-child > p.m a').click();
     await expect(page).toHaveURL(`${site}/?district=2011640`);
     // The district's own panel, named in the tab's title as its page names it.
     await expect(page.locator('aside.detail h2')).toHaveText('Shawnee Mission Public Schools', {
@@ -313,7 +330,7 @@ test.describe('the open site', () => {
     await page.goto(`${site}${EAST}`, { waitUntil: 'load' });
     await expect(page.locator('h1')).toHaveText('Shawnee Mission East High');
     await expect(page).toHaveURL(`${site}${EAST}`);
-    await page.locator('p.map a').click();
+    await page.locator('main > div:first-child > p.m a').click();
     await expect(page).toHaveURL(`${site}/?school=201164001574`);
     // The map names the open school in the tab's title, as the school's own page does.
     await expect(page).toHaveTitle(

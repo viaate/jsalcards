@@ -87,7 +87,8 @@ import {
 } from './site-files.ts';
 import type { SitemapPage } from './site-files.ts';
 
-export { PAGE_CSS } from './render.ts';
+export { PAGE_CSS } from './style.ts';
+export { themeScript } from './theme.ts';
 
 /** What the build read, as read: each file's JSON, not yet checked. */
 export interface RawInputs {

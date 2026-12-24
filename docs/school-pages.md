@@ -138,10 +138,11 @@ Updated time | snow day chance · Updated time | page`: the very blocks the scho
   (18,227 districts, 724 private keys), 41,426,295 B together; the largest 262,747 B
   (`0622710.txt`, Los Angeles Unified, 783 schools), the median district's 862 B, the largest
   private one 112,661 B. With them the site is 695,337,557 B in 166,537 files, under Pages' 1 GB.
-- **`/404.html`** (`site-files.ts` `notFoundPage`, 1,717 B), which GitHub Pages serves for every
+- **`/404.html`** (`site-files.ts` `notFoundPage`, 1,637 B), which GitHub Pages serves for every
   address with no file. Its markup says how to find a school: by name through
   `/schools/<st>/names/<ab>.txt`, by NCES id through `/schools/ids/<key>.txt`, or from
-  `/schools/`. Its one inline script, for a visitor or tool with JavaScript on at
+  `/schools/`. Its one inline script, beside the
+  theme's file, for a visitor or tool with JavaScript on at
   `/schools/<st>/<anything>-<id>/` (or `/schools/<st>/<id>/`), with a 12-digit public id or an
   8-character private one, reads the id's file and goes to the page its line names. It is not
   indexed, carries no credit line, and is written apart from `index.html` and the map's scripts.
@@ -195,11 +196,28 @@ or the script's exit status. The log line is `ingest-start: preview: dispatched 
   before. docs/live.md, "When the deployed directory changes", says why none of this can darken
   the live map.
 
+## How the pages look
+
+As the app does. The first part of a page is the app's own sheet on a phone, and its card at the
+left from 720 px of width: the name, the latest status, the snow day chance and the button to the
+live map. The other parts follow under it, or beside it as cards.
+
+- **What leads.** A status posted for the day being asked about comes first; with none for it, the
+  chance does (`render.ts` `statusSecond`). The button is right under the answer that leads.
+- **One style sheet**, `/pages/page.<hash>.css` (`web/src/pages/style.ts`), named by its own text's
+  hash and shared by every page. The markup leaves out the tags and quotes HTML lets a page leave
+  out, and its classes are of one letter, each listed at the top of `style.ts`: all of it is
+  written 170,000 times.
+- **The themes** (`web/src/pages/theme.ts`) are the app's own colors, in that sheet. The small
+  script `/pages/theme.js`, in every page's head, puts on the theme the app keeps on the device
+  before the first paint. With none kept, or no script, a page is Midnight.
+- **The fonts** are the map's own files in `/assets/`, so a page and the map share one download.
+
 ## The live refresh
 
 On the open site built with a live root (as deployed), each school page also names
 `/pages/live.<hash>.js` (`web/src/pages/live.ts`, bundled on its own by the plugin with the live
-roots and the directory's stamp; about 43 kB, 15 kB gzipped). The map's scripts are untouched,
+roots and the directory's stamp; about 54 kB, 19 kB gzipped). The map's scripts are untouched,
 its first script among them. For a visitor with JavaScript on, it reads `live/closings.json`
 and `predictions/latest.json` from the live root the map reads (its second root when the first
 cannot be reached), when the page is shown and then every 5 minutes while it is, and works the
@@ -211,10 +229,15 @@ its lines, its time and the sentence of what the forecast is for (gone when ther
 reason: that needs the panel's whole why and the standing file, so the script leaves it to the
 live map (the build passes `reasonOf` to `chanceBlock`; the script does not, and carries none
 of it). A line that cannot be said then (a file more than 90 minutes old) gives way to the
-words pointing to the live map, as at the build. The `<main>` of a school page carries `data-school` and `data-district` (the school's and
-its district's positions in the directory) for it. District pages carry no script. Each refresh
-asks for both files with `cache: no-cache`, so an unchanged file is a 304; a changed chances file
-is about 673 kB gzipped, as the map's own read of it.
+words pointing to the live map, as at the build. The `<main>` of a school page carries
+`data-school`, the school's and its district's positions in the directory ("10,4", -1 for no
+district), for it. A section that says something new is replaced whole, in the build's own
+markup, and the two may change places. The answer over the button and the card keep the height
+they had, so the button stays where it is, until the window changes between the phone's and the
+wide layout. The other pages carry no live refresh; the one script file each of them names is the
+theme's (`/pages/theme.js`). Each refresh asks for both files with `cache: no-cache`, so an
+unchanged file is a 304; a changed chances file is about 673 kB gzipped, as the map's own read of
+it.
 
 ## The lock
 

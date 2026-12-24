@@ -17,10 +17,13 @@
  * file's types (tsconfig.node.json) stay Node's.
  */
 import { createHash } from 'node:crypto';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+
+import fredokaUnicode from '@fontsource-variable/fredoka/unicode.json' with { type: 'json' };
+import geistUnicode from '@fontsource-variable/geist/unicode.json' with { type: 'json' };
 
 import type { StagedFiles } from './school-pages.ts';
 import { stagedNaming } from './school-names.ts';
@@ -44,6 +47,8 @@ export interface PagesInputs {
 
 export interface PagesBuilder {
   readonly PAGE_CSS: string;
+  /** The script every page names in its head (src/pages/render.ts THEME_SCRIPT). */
+  themeScript(): string;
   /** Hands each file to `write` as it is made; returns the counts for the build's log. */
   buildPages(inputs: PagesInputs, write: (file: string, text: string) => void): object;
 }
@@ -84,6 +89,34 @@ function liveJson(dir: string, file: string): unknown {
 /** The pages' style sheet's address: named by its content, as the site's other files are. */
 export function cssPath(css: string): string {
   return `/pages/page.${createHash('sha256').update(css).digest('hex').slice(0, 10)}.css`;
+}
+
+/** A face the map loads, as the pages' style sheet names it: the build's own file for each part. */
+const FACES = [
+  { family: 'Geist Variable', weight: '100 900', file: 'geist', unicode: geistUnicode },
+  { family: 'Fredoka Variable', weight: '300 700', file: 'fredoka', unicode: fredokaUnicode },
+] as const;
+
+/**
+ * The faces of the app's words (index.html) and of Snowball's (theme/snowball.ts), at the files
+ * the site's build wrote, so a page and the map share one download; none where it wrote none.
+ * A browser fetches a face only for words set in it. Until Geist comes, Arial or its like stands
+ * in at Geist's own width and height, so almost no line moves or wraps anew when it does.
+ */
+export function fontFaces(outDir: string): string {
+  const assets = path.join(outDir, 'assets');
+  const files = existsSync(assets) ? readdirSync(assets).sort() : [];
+  const rules = FACES.flatMap(({ family, weight, file, unicode }) =>
+    (['latin-ext', 'latin'] as const).flatMap((part) => {
+      const built = files.find((name) => name.startsWith(`${file}-${part}-wght-normal`));
+      return built === undefined
+        ? []
+        : [
+            `@font-face{font-family:'${family}';font-display:swap;font-weight:${weight};src:url(/assets/${built}) format('woff2');unicode-range:${unicode[part]}}\n`,
+          ];
+    }),
+  );
+  return rules.join('');
 }
 
 /** The inputs for the directory staged in `dataDir` and the live files in `liveDir`. */
@@ -161,20 +194,16 @@ async function loadBuilder(root: string): Promise<PagesBuilder> {
   return (await import(url)) as PagesBuilder;
 }
 
-/** Writes the pages `job` asks for, the style sheet last; the counts for the build's log. */
+/** Writes the pages `job` asks for, the theme's script and the style sheet last; the counts for the build's log. */
 async function writePages(job: PagesJob): Promise<object> {
   const builder = await loadBuilder(job.root);
-  const read = pagesInputs(
-    job.dataDir,
-    job.staged,
-    job.liveDir,
-    new Date(job.builtAt),
-    builder.PAGE_CSS,
-  );
+  const css = `${fontFaces(job.outDir)}${builder.PAGE_CSS}`;
+  const read = pagesInputs(job.dataDir, job.staged, job.liveDir, new Date(job.builtAt), css);
   const inputs = job.live === undefined ? read : { ...read, live: job.live };
   const write = pagesWriter(job.outDir);
   const summary = builder.buildPages(inputs, write);
-  write(inputs.css.slice(1), builder.PAGE_CSS);
+  write('pages/theme.js', builder.themeScript());
+  write(inputs.css.slice(1), css);
   return summary;
 }
 

@@ -13,8 +13,9 @@
  * build then keeps public/robots.txt as it is and writes no page, list, sitemap, llms.txt or
  * 404.html.
  *
- * The pages live under schools/, districts/, sitemaps/ and pages/ (their style sheet), away from
- * assets/: the service worker neither precaches nor routes them, and its navigation fallback
+ * The pages live under schools/, districts/, sitemaps/ and pages/ (their style sheet and
+ * scripts), away from assets/: the service worker neither precaches nor routes them (their fonts
+ * alone are the map's own files in assets/), and its navigation fallback
  * answers the root alone, so a visit to a school's address always gets the school's page.
  *
  * The pages are made with the school panel's own modules (src/data/school-day.ts and the rest),
@@ -124,7 +125,7 @@ export async function liveScript(
       sourcemap: false,
       target: 'es2022',
       // The page's modules are pure: what the script does not use is left out whole, which
-      // takes it from 28 kB gzipped to about half (the e2e runs the script built so).
+      // leaves it about 19 kB gzipped (the e2e runs the script built so).
       rollupOptions: { treeshake: { moduleSideEffects: false } },
       lib: { entry: path.join(root, LIVE_ENTRY), formats: ['iife'], name: 'snowlightPage' },
     },
