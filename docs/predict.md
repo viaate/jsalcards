@@ -4342,7 +4342,9 @@ The token is never written to a log, a file or a chat.
   commit) and uploads a file with no districts. Every later pass's upload is refused while
   the hold is set (it is read in the very commit the upload builds on), so a running loop's
   heartbeat or an alert change never brings the chances back. GitHub Pages may serve the
-  old file for up to 10 more minutes.
+  old file for up to 10 more minutes. Run it from the code the job runs, or newer: an older
+  `predict blank` that knows nothing of the file's 127 parts leaves them as they were, and a link
+  to one school would go on showing its chance for up to 90 minutes ("The parts").
 - **To stop the runs:** **Actions**, **predict**, **...**, **Disable workflow**. A
   disabled workflow also refuses the owner's Worker's dispatches. Cancelling a run starts
   no successor (the successor step runs only after a run that succeeded or failed), but
@@ -4749,9 +4751,12 @@ part is no use to it.
   about 0.5 s at 10 MB/s. On a made-up file near the size budget (15.3 MB): about 1 s, and 18.4 MB
   more in the request. No request more. Each upload also adds the parts to the live repository's
   history, which nothing here trims.
-- **To take them away.** Whoever reverts or removes the parts' writer deletes
-  `v1/predictions/parts/` from the live host in the same step: parts left behind would be of an
-  older file than the one beside them.
+- **To take them away.** To stop only the fast link, put the site back and leave the writer: a page
+  that asks for no part is not touched by them. To take the writer out, in this order: put the
+  code back; cancel the `predict` run (a run keeps the code it started with, and its next upload
+  would write all 127 again); once a run on the older code has started, delete
+  `v1/predictions/parts/` from the live host in one commit. Until then a link can show the last
+  part first, for as long as a chance may be shown at all (90 minutes from when it was made).
 
 What each setting does to each watch:
 
