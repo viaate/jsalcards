@@ -3,11 +3,14 @@
  * (app/opener.ts sets it up from the page's head, before the app's first
  * script runs): what was asked for early, and what waits for what, so that
  * the panel's answer comes first, then the map around it, then everything
- * else. Any other visit has none (`window.snowlightOpen` is undefined), and nothing waits. The
- * page looks once, as it starts (App.svelte), and hands on what it found.
+ * else. Any other visit has none, and nothing waits. The page looks once, as
+ * it starts (App.svelte), and hands on what it found.
  */
 
 import type { MapView } from '../map/basemap/bounds';
+
+/** Where the map opens, on the screen as it is now. */
+export type Aim = () => MapView | null;
 
 export interface Opening {
   readonly kind: 'school' | 'district';
@@ -32,11 +35,12 @@ export interface Opening {
   /** The map around the place is drawn, or someone has gone on to something else. */
   arrive(): void;
   /**
-   * The view the map opens at, clear of the panel, once the place is known (app/boot.ts); null
-   * where it is not known from the link's own file, and the map goes there from the country.
+   * The view the map opens at, clear of the panel, once the place is known (app/boot.ts), worked
+   * out as the map is made: the screen may have turned since. Null where the place is not known
+   * from the link's own file, and the map goes there from the country.
    */
-  readonly aim: Promise<MapView | null>;
-  readonly aimAt: (view: MapView | null) => void;
+  readonly aim: Promise<Aim | null>;
+  readonly aimAt: (aim: Aim | null) => void;
   /** Settles once the map's code is in, but for its last file: the line is free for its tiles. */
   readonly coded: Promise<void>;
 }
@@ -45,5 +49,7 @@ declare global {
   interface Window {
     /** Set by app/opener.ts for a link to one school or district; absent for any other visit. */
     snowlightOpen?: Opening;
+    /** The opener on its way, for an address that may be such a link (tools/opener.ts). */
+    snowlightOpener?: Promise<unknown>;
   }
 }

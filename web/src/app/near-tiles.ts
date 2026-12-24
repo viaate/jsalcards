@@ -55,7 +55,8 @@ export async function askNearTiles(
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const view = still ? aim : { ...aim, zoom: aim.zoom - SETTLE_ZOOM };
   const [{ insideUs }, { tiles }] = await Promise.all([
-    import('../map/basemap/us-inside'),
+    // Through the workers' module, which has it: a chunk of its own would be one more for all.
+    import('../map/basemap/street-tiles'),
     (opening.take(TILE_JSON) ?? fetch(TILE_JSON)).then(
       (answer) => answer.json() as Promise<{ tiles?: unknown }>,
     ),

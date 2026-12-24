@@ -56,6 +56,7 @@ import {
 import type { HoldVerdict, LoadedTile } from './flight';
 import type { Opening } from '../../app/opening';
 import { failedTiles, healTiles, styleOf } from './heal';
+import { backoffDelay, sleep } from './retry';
 import { heldFrame } from './held-frame';
 import { maskFeed as createMaskFeed } from './mask/feed';
 import { firstPlace, flightTileLimit, flightTiles, slowLink, stopTiles } from './prefetch';
@@ -149,7 +150,7 @@ export interface BasemapOptions {
    * What waits for the map around that place (app/opening.ts): told once it is drawn and at rest,
    * or someone has moved the map. Given for a link whose place was not known in time too.
    */
-  opening?: Pick<Opening, 'arrive'> | undefined;
+  opening?: Pick<Opening, 'arrive' | 'near'> | undefined;
   /**
    * The page's controls over the map (the search field, the legend and the
    * like): the map's labels keep clear of them (clearance.ts), as of its
@@ -176,6 +177,11 @@ export interface BasemapResources {
   usNames: UsLinesData;
   /** Where the map's GeoJSON sources read the lines and the names from (style.ts). */
   usLinesUrls: { readonly lines: string; readonly names: string };
+  /**
+   * Downloads the lines ahead of the map's sources (load.ts fetchUsLines), for a map made at a
+   * link's place, whose lines are left for later; fails where they did not come.
+   */
+  fetchLines?: () => Promise<void>;
   /** The school tiles' archive this build ships, as an absolute URL, or null. */
   schools: string | null;
   /** The states' shapes a phone names the states in view by (state-areas.ts), fetched when first needed. */
@@ -371,6 +377,8 @@ export const LINK_REVEAL_MS = 4000;
  * waits before it cuts to one (FLIGHT_HOLD_MS).
  */
 const OPEN_REVEAL_MS = FLIGHT_HOLD_MS;
+/** Waits between the tries for the bundled lines a link's map left for later, in milliseconds. */
+const LINES_BACKOFF = [1000, 2000, 4000, 8000, 15_000] as const;
 
 /**
  * How far a state's name as measured here may run past the box MapLibre
@@ -566,6 +574,7 @@ export async function createBasemap({
   workerUrl,
   usNames,
   usLinesUrls,
+  fetchLines,
   schools,
   stateAreas: stateAreasUrl,
   mask = pageMask(),
@@ -984,6 +993,10 @@ export async function createBasemap({
     onReveal?.({ national: national && homeIsNational() && !map.isMoving() });
     container.classList.add(LIVE_CLASS);
     markStep('map-live');
+    // On screen, someone may zoom out: the lines drawn there are on their way from now.
+    if (linesLater) void readLines();
+    // At rest already, the map says so again (whenNear): it draws no more by itself.
+    if (opening !== undefined) map.triggerRepaint();
     void afterNextFrame().then(markReady);
   };
   /** Shows the canvas once the GPU has drawn what it was given, so no half-drawn frame shows. */
@@ -1297,16 +1310,33 @@ export async function createBasemap({
     });
   }
 
-  /** Brings the bundled lines and names, if they were left for later. */
+  /** The download of the bundled lines left for later, tried until it comes. */
+  let linesIn: Promise<void> | null = null;
+  let gone = false;
+  const readLines = (): Promise<void> =>
+    (linesIn ??= (async () => {
+      for (let retry = 0; fetchLines !== undefined && !gone; retry++) {
+        try {
+          await fetchLines();
+          return;
+        } catch {
+          await sleep(backoffDelay(LINES_BACKOFF, retry));
+        }
+      }
+    })());
+  /** Draws the bundled lines, if they were left for later, once they have come. */
   const bringLines = (): void => {
     if (!linesLater) return;
     linesLater = false;
-    whenStyled(() => {
-      const lines = map.getSource<GeoJSONSource>(BASEMAP_IDS.usSource);
-      const names = map.getSource<GeoJSONSource>(BASEMAP_IDS.usCitySource);
-      if (lines === undefined || names === undefined) throw new Error('the style is not in yet');
-      void lines.setData(usLinesUrls.lines);
-      void names.setData(usLinesUrls.names);
+    void readLines().then(() => {
+      if (gone) return;
+      whenStyled(() => {
+        const lines = map.getSource<GeoJSONSource>(BASEMAP_IDS.usSource);
+        const names = map.getSource<GeoJSONSource>(BASEMAP_IDS.usCitySource);
+        if (lines === undefined || names === undefined) throw new Error('the style is not in yet');
+        void lines.setData(usLinesUrls.lines);
+        void names.setData(usLinesUrls.names);
+      });
     });
   };
   /** The map around the place it opened on is drawn, or need not be waited for: the rest may come. */
@@ -2147,6 +2177,8 @@ export async function createBasemap({
       arrive();
     };
     map.on('idle', whenNear);
+    // Waited for long enough, or left: the rest is on its way, and the lines with it.
+    void opening.near.then(bringLines);
   }
   if (open !== null) flyTo(open, true);
 
@@ -2206,6 +2238,7 @@ export async function createBasemap({
     allowed: (view) => constrainView(limits, view),
     wayAllowed: (at) => wayAllowed(limits, at),
     destroy() {
+      gone = true;
       // A flight on its way goes no further.
       cancelFlight();
       window.clearTimeout(revealTimer);

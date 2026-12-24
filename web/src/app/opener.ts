@@ -23,8 +23,7 @@ import SCHOOL_CODE from 'virtual:snowlight/files/open-school';
 import OPEN_VERSION from 'virtual:snowlight/open-files';
 
 import { districtBucket, openFolder, partOf, partPath, schoolBucket } from '../data/open-address';
-import type { MapView } from '../map/basemap/bounds';
-import type { Opening } from './opening';
+import type { Aim, Opening } from './opening';
 
 /** How long an answer asked for here may stand for a read made later, in milliseconds. */
 const STANDS_MS = 15_000;
@@ -45,10 +44,13 @@ const TILE_JSON = 'https://tiles.openfreemap.org/planet';
 export function linkOf(
   address: string,
   pin: () => string | null,
+  mode: () => string | null = () => null,
 ): { kind: 'school' | 'district'; id: string } | null {
   const params = new URLSearchParams(address);
-  // A past day reads none of today's files; another mode opens no panel.
-  if (params.has('replay') || (params.get('mode') ?? 'schools') !== 'schools') return null;
+  // A past day reads none of today's files; another mode opens no panel, one kept from the last
+  // visit at a bare address too (index.html); the admin view is asked for by itself.
+  const shows = params.get('mode') ?? (address.length < 2 ? mode() : null) ?? 'schools';
+  if (params.has('replay') || params.has('admin') || shows !== 'schools') return null;
   const school = (params.get('school') ?? '').trim().toUpperCase();
   if (/^(?:\d{12}|[0-9A-Z]{8})$/u.test(school)) return { kind: 'school', id: school };
   const district = (params.get('district') ?? '').trim();
@@ -67,6 +69,15 @@ function pinned(): string | null {
     } | null;
     const id = kept?.v === 1 ? kept.school : null;
     return typeof id === 'string' && /^(?:\d{12}|[0-9A-Z]{8})$/u.test(id) ? id : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The mode the last visit left the page in (modes/registry.ts), or null. */
+function keptMode(): string | null {
+  try {
+    return localStorage.getItem('snowlight:mode');
   } catch {
     return null;
   }
@@ -91,21 +102,46 @@ function gate(ms: number): { settled: Promise<void>; open: () => void } {
   return { settled, open };
 }
 
-/** Asks for what the link needs. `styles` are the panel's style sheets, by address. */
-export function start(styles: { readonly school: string[]; readonly district: string[] }): void {
+/**
+ * Asks for what the link needs. `styles` are the style sheets of a school's panel, by address, and
+ * `districtStyles` those a district's has besides.
+ */
+export function start(styles: readonly string[], districtStyles: readonly string[]): void {
+  // The page has started without it (main.ts): nothing asked for here would be taken.
+  if (document.querySelector('main.stage:not([data-static-shell])') !== null) return;
   const link = document.documentElement.hasAttribute('data-mode')
     ? null
-    : linkOf(location.search, pinned);
+    : linkOf(location.search, pinned, keptMode);
   if (link === null) return;
   const { kind, id } = link;
+  // By both clocks: one may stand still while the device sleeps (data/live.ts).
   const began = performance.now();
+  const beganAt = Date.now();
+  const stands = (): boolean => {
+    const age = Date.now() - beganAt;
+    return performance.now() - began <= STANDS_MS && age <= STANDS_MS && age >= -1000;
+  };
   const asked = new Map<string, Promise<Response>>();
-  /** Asks for `url`; settles with its headers, whatever becomes of it. */
-  const ask = (url: string, init: RequestInit = {}): Promise<unknown> => {
-    const answer = fetch(url, init);
-    // Read to its end at once, so the whole of it is here, and in the browser's cache, by the
-    // time it is wanted.
-    const whole = answer.then(async (response) => {
+  // What nobody took is let go.
+  setTimeout(() => {
+    asked.clear();
+  }, STANDS_MS);
+  /**
+   * Asks for a file of code or style, which the page's own import finds in the browser's cache:
+   * settles with its headers, whatever becomes of it, and `then` hears once it is all here.
+   */
+  const fetchCode = (url: string, init: RequestInit = {}, then?: () => void): Promise<unknown> => {
+    const answer = fetch(new URL(url, document.baseURI).href, init);
+    void answer
+      .then((response) => response.arrayBuffer())
+      .catch(() => undefined)
+      .then(then);
+    return answer.catch(() => undefined);
+  };
+  /** Asks for a file the page's code reads: its answer is kept for `take`. */
+  const ask = (url: string, init: RequestInit = {}): void => {
+    // Read to its end at once, so the whole of it is here by the time it is wanted.
+    const whole = fetch(url, init).then(async (response) => {
       const { status, statusText, headers } = response;
       const body = await response.arrayBuffer();
       return new Response(status === 204 || status === 304 ? null : body, {
@@ -116,14 +152,13 @@ export function start(styles: { readonly school: string[]; readonly district: st
     });
     whole.catch(() => undefined);
     asked.set(url, whole);
-    return answer.catch(() => undefined);
   };
 
   const answer = gate(ANSWER_LIMIT_MS);
   const near = gate(ANSWER_LIMIT_MS + NEAR_LIMIT_MS);
   const coded = gate(ANSWER_LIMIT_MS);
   let aimAt: Opening['aimAt'] = () => undefined;
-  const aim = new Promise<MapView | null>((resolve) => {
+  const aim = new Promise<Aim | null>((resolve) => {
     aimAt = resolve;
   });
   void answer.settled.then(() => {
@@ -147,7 +182,7 @@ export function start(styles: { readonly school: string[]; readonly district: st
     take(url, init) {
       const found = asked.get(url);
       asked.delete(url);
-      if (found === undefined || performance.now() - began > STANDS_MS) return undefined;
+      if (found === undefined || !stands()) return undefined;
       const signal = init?.signal;
       if (signal === null || signal === undefined) return found;
       return new Promise((resolve, reject) => {
@@ -178,16 +213,15 @@ export function start(styles: { readonly school: string[]; readonly district: st
       kind === 'school' ? `s${String(schoolBucket(id))}` : `d${String(districtBucket(id))}`;
     const base = `${import.meta.env.BASE_URL}data/${openFolder(OPEN_VERSION)}`;
     file = new URL(`${base}${name}.bin`, document.baseURI).href;
-    void ask(file);
+    ask(file);
   }
   if (readsFirstRoot()) {
     for (const url of [part, live('live/closings.json')]) {
-      if (url !== null) void ask(url, { cache: 'no-cache' });
+      if (url !== null) ask(url, { cache: 'no-cache' });
     }
   }
-  const code = [...styles[kind], ...(kind === 'school' ? SCHOOL_CODE : DISTRICT_CODE)].map((url) =>
-    ask(new URL(url, document.baseURI).href),
-  );
+  const own = kind === 'school' ? SCHOOL_CODE : [...districtStyles, ...DISTRICT_CODE];
+  const code = [...styles, ...own].map((url) => fetchCode(url));
   // The map, once all of that is on its way: its code, and where today's street tiles are.
   void Promise.all(code).then(() => {
     let left = MAP_CODE.length;
@@ -195,12 +229,8 @@ export function start(styles: { readonly school: string[]; readonly district: st
       left -= 1;
       if (left <= 1) coded.open();
     };
-    for (const url of MAP_CODE) {
-      const href = new URL(url, document.baseURI).href;
-      void ask(href, { priority: 'low' });
-      asked.get(href)?.then(came, came);
-    }
-    void ask(TILE_JSON, { priority: 'low' });
+    for (const url of MAP_CODE) void fetchCode(url, { priority: 'low' }, came);
+    ask(TILE_JSON, { priority: 'low' });
     setTimeout(answer.open, ANSWER_WAIT_MS);
   });
 }

@@ -20,7 +20,7 @@ import {
 import type { PredictionsFile } from '../../types/generated';
 import { watchDistrict } from '../district';
 import type { DistrictView } from '../district';
-import { PART_WAIT_MS, partInUse, partStands, watchSchool } from '../school';
+import { EARLY_WAIT_MS, partInUse, partStands, watchSchool } from '../school';
 import type { EarlySchool, SchoolView } from '../school';
 
 const LIVE = 'https://live.test/v1/';
@@ -194,7 +194,9 @@ describe('a linked school’s panel', () => {
     await settle(2000);
     expect(early.answered).toBe(0);
     for (const view of early.views)
-      expect(view).toMatchObject({ loading: true, status: [], chance: null });
+      expect(view).toMatchObject({ loading: true, status: [], chance: null, facts: [] });
+    // Its name comes first, as for a school picked from the search.
+    expect(early.views.at(-1)?.name).toBe('Oak High');
     answer(jsonResponse(CLOSINGS));
     await settle();
     expect(early.answered).toBe(1);
@@ -209,9 +211,9 @@ describe('a linked school’s panel', () => {
     expect(early.views.at(-1)?.chance).not.toBeNull();
   });
 
-  it('waits for a part 4 s, then for the whole file', async () => {
+  it('waits for a part a while, then for the whole file', async () => {
     const early = open({ part: never() });
-    await settle(PART_WAIT_MS - 100);
+    await settle(EARLY_WAIT_MS - 100);
     expect([early.answered, asked(WHOLE_FILE)]).toEqual([0, 0]);
     await settle(200);
     expect([early.answered, asked(WHOLE_FILE)]).toEqual([1, 1]);
@@ -249,12 +251,45 @@ describe('a linked school’s panel', () => {
     expect(words(next.views.at(-1)?.chance)).toMatchObject({ number: '70' });
   });
 
-  it('reads the record from the details where its own file did not come', async () => {
+  it('reads the record from the details where its own file did not come, or never answers', async () => {
     const early = open({ record: null });
     await settle();
     expect(early.get).toHaveBeenCalledTimes(1);
     expect(early.answered).toBe(1);
     expect(early.views.at(-1)?.chance).not.toBeNull();
+
+    const stalled = open({ record: never() });
+    await settle(EARLY_WAIT_MS + 100);
+    expect(stalled.get).toHaveBeenCalledTimes(1);
+    expect(stalled.answered).toBe(1);
+  });
+
+  it('reads the whole file beside the closings, not after them, where the part does not stand', async () => {
+    live.closings = () => never<Response>();
+    open({ part: null });
+    await settle();
+    expect(asked(WHOLE_FILE)).toBe(1);
+  });
+
+  it('asks again for the whole file its turn did not bring, within seconds', async () => {
+    live.whole = () => Promise.reject(new TypeError('off'));
+    const early = open({});
+    await settle();
+    early.arrive();
+    await settle();
+    expect(asked(WHOLE_FILE)).toBe(1);
+    live.whole = predictions(0.4);
+    await settle(1100);
+    expect(asked(WHOLE_FILE)).toBe(2);
+  });
+
+  it('has its record kept for a later visit offline, once the near map is drawn', async () => {
+    const early = open({});
+    await settle();
+    expect(early.get).not.toHaveBeenCalled();
+    early.arrive();
+    await settle();
+    expect(early.get).toHaveBeenCalledTimes(1);
   });
 
   it('asks again for the closings where the first read got no answer, as any panel', async () => {
@@ -275,7 +310,7 @@ describe('a linked district’s panel', () => {
     records: new Map([0, 1].map((n) => [record(n).id, record(n)])),
   };
   const openDistrict = (
-    district: OpenedDistrict | null,
+    district: OpenedDistrict | null | Promise<OpenedDistrict | null>,
     chances: PredictionsPart | null = part(0.4),
   ): {
     views: (DistrictView | null)[];
@@ -321,11 +356,19 @@ describe('a linked district’s panel', () => {
     expect(words(whole.views.at(-1))).toEqual(words(first));
   });
 
-  it('reads the whole directory first where the live files point into another one', async () => {
+  it('reads the whole files at once where the live files point into another directory', async () => {
     live.closings = { ...CLOSINGS, directory: { ...STAMP, generated_on: '2026-01-11' } };
     const early = openDistrict(own);
     await settle();
     expect(early.directory).toHaveBeenCalledTimes(1);
+    expect(asked(WHOLE_FILE)).toBe(1);
+  });
+
+  it('does not wait for good on a file that never answers', async () => {
+    const early = openDistrict(never());
+    await settle(EARLY_WAIT_MS + 100);
+    expect(early.directory).toHaveBeenCalledTimes(1);
+    expect(early.views.at(-1)).toMatchObject({ loading: false });
   });
 });
 

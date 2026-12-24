@@ -1996,7 +1996,9 @@ school's light, `closings.ts litStatus`), and the school panel's own today and t
   map shows two), and Today only for the visitor's own today; the area panel heads its counts
   the same way.
 - The page reads `predictions/latest.json` through one reader the map and the panels share (a
-  panel just opened reads it afresh, for its chance). A closings file that lists no school
+  panel just opened reads it afresh, for its chance; the panel a link to one school or district,
+  or a pinned school, opens the page on takes its own part of it first and the whole file once the
+  map around it is drawn: `docs/predict.md`, "The parts"). A closings file that lists no school
   asks for nothing more.
 - One lost request keeps a panel out until the person loads the page again only when it stalls
   rather than fails, and is for the page's first script or for a chunk the app's code shares with
@@ -2004,7 +2006,7 @@ school's light, `closings.ts litStatus`), and the school panel's own today and t
   `data-files`, `files`, `url` and the two `school-names`): nothing loads the page again for
   those. A stalled first read of `predictions/latest.json` holds a panel back for about a minute,
   until that read is given up at 60 s: a district panel shows nothing until then, a school panel
-  no chance. A read gets no answer when its request fails, the server answers with an error of
+  no chance (one opened by a link or a pin, only where its own part did not come within 6 s). A read gets no answer when its request fails, the server answers with an error of
   its own or asks to be asked again later (a 5xx, a 408 or a 429, as a host does while it is
   overloaded or a deploy is in flight), its body stops coming, or it has not all come within 20 s
   (60 s for the predictions file); any other answer, a 404 among them, is the server's word on

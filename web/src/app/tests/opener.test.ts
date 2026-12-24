@@ -5,7 +5,9 @@ import { linkOf, start } from '../opener';
 import { PIN_KEY, encodePin } from '../../state/pin';
 
 const none = (): null => null;
-const STYLES = { school: ['/assets/school.css'], district: ['/assets/district.css'] };
+/** The one file every link asks for that the page's code reads, in a build with no data. */
+const TILE_JSON = 'https://tiles.openfreemap.org/planet';
+const STYLES = [['/assets/school.css'], ['/assets/district.css']] as const;
 
 describe('the link an address holds', () => {
   it('is its school, else its district, else the school pinned on the device', () => {
@@ -23,6 +25,7 @@ describe('the link an address holds', () => {
       expect(linkOf(address, pinned)).toBeNull();
     }
     expect(linkOf('?mode=flights&school=ZZ000001', pinned)).toBeNull();
+    expect(linkOf('?admin', pinned)).toBeNull();
     for (const address of ['', '?school=1', '?district=20116400', '?school=20116400157x']) {
       expect(linkOf(address, none)).toBeNull();
     }
@@ -48,8 +51,8 @@ describe('the opening', () => {
   });
   const open = (address: string): NonNullable<typeof window.snowlightOpen> => {
     history.replaceState(null, '', address);
-    start(STYLES);
-    if (window.snowlightOpen === undefined) throw new Error('nothing opened');
+    start(...STYLES);
+    if (!window.snowlightOpen) throw new Error('nothing opened');
     return window.snowlightOpen;
   };
   const settledOf = (promise: Promise<unknown>): { done: boolean } => {
@@ -61,39 +64,67 @@ describe('the opening', () => {
   };
 
   it('asks for nothing at the bare address, and for the pinned school’s where there is one', () => {
-    start(STYLES);
+    start(...STYLES);
     expect(window.snowlightOpen).toBeUndefined();
     expect(asked).toEqual([]);
     localStorage.setItem(PIN_KEY, encodePin('ZZ000001'));
-    start(STYLES);
+    start(...STYLES);
     expect(window.snowlightOpen).toMatchObject({ kind: 'school', id: 'ZZ000001' });
   });
 
   it('gives each answer once, whole, to the read that would ask for it', async () => {
     const opening = open('/?school=201164001574');
-    const url = new URL('/assets/school.css', document.baseURI).href;
-    expect(asked).toContain(url);
-    const taken = await opening.take(url);
+    expect(asked).toEqual([new URL('/assets/school.css', document.baseURI).href]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(asked).toContain(TILE_JSON);
+    const taken = await opening.take(TILE_JSON);
     expect(taken?.headers.get('X-Test')).toBe('1');
     expect(await taken?.text()).toBe('body');
-    expect(opening.take(url)).toBeUndefined();
+    expect(opening.take(TILE_JSON)).toBeUndefined();
     expect(opening.take('https://elsewhere.test/')).toBeUndefined();
   });
 
   it('lets a read give up on an answer that does not come, as on its own request', async () => {
-    vi.stubGlobal('fetch', () => new Promise<Response>(() => undefined));
+    vi.stubGlobal('fetch', (url: string) =>
+      url === TILE_JSON ? new Promise(() => undefined) : Promise.resolve(new Response('')),
+    );
     const opening = open('/?district=2011640');
+    await vi.advanceTimersByTimeAsync(0);
     const controller = new AbortController();
-    const url = new URL('/assets/district.css', document.baseURI).href;
-    const read = opening.take(url, { signal: controller.signal });
+    const read = opening.take(TILE_JSON, { signal: controller.signal });
     controller.abort(new Error('too long'));
     await expect(read).rejects.toThrow('too long');
   });
 
-  it('gives no answer asked for more than 15 s ago', async () => {
+  it('gives no answer asked for more than 15 s ago, by either clock', async () => {
     const opening = open('/?school=201164001574');
     await vi.advanceTimersByTimeAsync(15_001);
-    expect(opening.take(new URL('/assets/school.css', document.baseURI).href)).toBeUndefined();
+    expect(opening.take(TILE_JSON)).toBeUndefined();
+
+    delete window.snowlightOpen;
+    const slept = open('/?school=201164001574');
+    await vi.advanceTimersByTimeAsync(0);
+    // The device slept: its wall clock went on, the page's timers and the other clock did not.
+    vi.setSystemTime(Date.now() + 9 * 3_600_000);
+    expect(slept.take(TILE_JSON)).toBeUndefined();
+  });
+
+  it('asks for nothing once the page has started without it', () => {
+    document.body.innerHTML = '<main class="stage"></main>';
+    history.replaceState(null, '', '/?school=201164001574');
+    start(...STYLES);
+    expect(window.snowlightOpen).toBeUndefined();
+    expect(asked).toEqual([]);
+    document.body.innerHTML = '';
+  });
+
+  it('opens nothing at a bare address the last visit left in another mode', () => {
+    localStorage.setItem(PIN_KEY, encodePin('ZZ000001'));
+    localStorage.setItem('snowlight:mode', 'flights');
+    start(...STYLES);
+    expect(window.snowlightOpen).toBeUndefined();
+    // An address of its own says what to open whatever was kept (index.html).
+    expect(open('/?school=201164001574').id).toBe('201164001574');
   });
 
   it('holds the map back for the answer, and the rest for the near map', async () => {

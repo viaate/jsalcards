@@ -254,7 +254,7 @@
     let missed: MapView | null | undefined;
     try {
       const loading = Promise.all([
-        loadBasemap(!!opening),
+        loadBasemap(opening?.aim),
         import('./map/glow-mount').catch(() => null),
       ]);
       // Held until it is awaited below: a download that fails at once is not left unhandled.
@@ -279,7 +279,8 @@
       if (aborted()) return;
       const view = links.state.view;
       const aim = view === null ? await opening?.aim : null;
-      const open = aim && links.state.selection?.id === opening?.id ? aim : null;
+      const opensOn = (): boolean => links.state.selection?.id === opening?.id;
+      const open = aim && opensOn() ? aim() : null;
       // Back, or a link read late, while the map is created with `view`: the map goes there next.
       const brought: UrlState[] = [];
       const stopBringing = links.subscribe((state, origin) => {
@@ -304,6 +305,12 @@
       }
       const since = brought.at(-1);
       missed = since === undefined || since.view === view ? undefined : since.view;
+      if (!opensOn()) {
+        // Made at a link's place that was left meanwhile (home, Back, closed): the map goes home.
+        if (open) missed ??= null;
+        // Nothing waits for the map around a place that is not open.
+        opening?.arrive();
+      }
       if (aborted()) {
         map.destroy();
         return;

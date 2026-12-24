@@ -1106,20 +1106,35 @@ export function partStands(
   return age <= PREDICTIONS_FRESH_MS && age >= -PREDICTIONS_AHEAD_MS;
 }
 
-/** How long a panel waits for its part of the chances before it reads the whole file, in ms. */
-export const PART_WAIT_MS = 4000;
+/**
+ * How long a panel waits for a link's own small files before it reads the whole ones, in
+ * milliseconds: longer than the second live root takes to answer where the first never does
+ * (data/live-roots.ts LIVE_ROOT_WAIT_MS), so a part that comes from there is still in time.
+ */
+export const EARLY_WAIT_MS = 6000;
 
-/** `part`, or null once it has taken PART_WAIT_MS from now: a slow one is not waited for. */
-export function soon<T>(part: Promise<T | null>): Promise<T | null> {
+/** `file`, or null once it has taken EARLY_WAIT_MS from now: a slow one is not waited for. */
+export function soon<T>(file: Promise<T | null>): Promise<T | null> {
   return new Promise((resolve) => {
     const timer = setTimeout(() => {
       resolve(null);
-    }, PART_WAIT_MS);
-    void part.then((found) => {
+    }, EARLY_WAIT_MS);
+    void file.then((found) => {
       clearTimeout(timer);
       resolve(found);
     });
   });
+}
+
+/** A linked school's small files, none waited for longer than `soon` does; null for none. */
+function ownFiles(early: EarlySchool | null | undefined): EarlySchool | null {
+  if (early === null || early === undefined) return null;
+  return { record: soon(early.record), part: soon(early.part) };
+}
+
+/** What a link's own small file says of its school before its day is read, as a pick knows it. */
+function hintOf(id: SchoolId, record: SchoolRecord): SchoolHint {
+  return { id, name: shownName(id, record.name), sub: townOf(record) ?? '' };
 }
 
 /** Whether a part still says more than the whole file read: it is newer, or none is read yet. */
@@ -1218,8 +1233,10 @@ export function watchSchool(options: WatchOptions): () => void {
         : { told: whole, districtOf };
     const view = schoolView({
       id,
-      hint,
-      record,
+      hint: hint ?? (record === null ? null : hintOf(id, record)),
+      // Until its day has been read, its name alone: the rest of the record with no day beside it
+      // would read as nothing posted.
+      record: settled ? record : null,
       settled,
       status,
       outlook,
@@ -1357,7 +1374,7 @@ export function watchSchool(options: WatchOptions): () => void {
     take(read);
     return read;
   };
-  let stopReadingAgain: () => void = () => undefined;
+  const readingAgain: (() => void)[] = [];
   /**
    * The panel's first read of the live files, and, where a file it asked for got no answer, a
    * few more soon after (readAgain), so one failed request does not leave the panel without the
@@ -1371,26 +1388,30 @@ export function watchSchool(options: WatchOptions): () => void {
   const retry = (first: LiveSides): void => {
     if (stopped) return;
     let missing: LiveSides | null = first;
-    stopReadingAgain = readAgain(async () => {
-      if (missing === null || stopped) return true;
-      const read = await readLiveFiles(files, pollMs, missing);
-      take(read);
-      missing = missingLive(live, read);
-      show();
-      return missing === null;
-    });
+    readingAgain.push(
+      readAgain(async () => {
+        if (missing === null || stopped) return true;
+        const read = await readLiveFiles(files, pollMs, missing);
+        take(read);
+        missing = missingLive(live, read);
+        show();
+        return missing === null;
+      }),
+    );
   };
 
   /** The page's own read of the whole chances file, for a panel its part answered. */
   const readWhole = async (): Promise<void> => {
     if (stopped) return;
-    const { predictions } = await readLiveFiles(files, pollMs, {
+    const read = await readLiveFiles(files, pollMs, {
       closings: false,
       covered: false,
       predictions: true,
     });
-    live.predictions = newerPredictions(live.predictions, predictions);
+    live.predictions = newerPredictions(live.predictions, read.predictions);
     show();
+    const missing = missingLive(live, read);
+    if (missing !== null) retry(missing);
   };
   /**
    * A linked school's first read: the closings and its own part of the chances. The whole file
@@ -1401,24 +1422,28 @@ export function watchSchool(options: WatchOptions): () => void {
     // The panel's polls leave the chances to the reads below until their next turn.
     sidesDue();
     readOnce = true;
-    const [read, own] = await Promise.all([
+    /** The part, where it stands; else the whole file, read beside the closings and not after. */
+    const chances = async (): Promise<PredictionsPart | LiveRead> => {
+      const [own] = await Promise.all([early.part, loading]);
+      if (own !== null && record !== null && partStands(own, record, now())) return own;
+      return readLiveFiles(files, pollMs, {
+        closings: false,
+        covered: false,
+        predictions: 'fresh',
+      });
+    };
+    const [read, rest] = await Promise.all([
       readLiveFiles(files, pollMs, { covered: true, predictions: false }),
-      soon(early.part),
-      loading,
+      chances(),
     ]);
     take(read);
-    if (own !== null && record !== null && partStands(own, record, now())) {
-      part = own;
+    if (!('unanswered' in rest)) {
+      part = rest;
       const missing = missingLive(live, read);
       if (missing !== null) retry(missing);
       void later.then(readWhole);
       return;
     }
-    const rest = await readLiveFiles(files, pollMs, {
-      closings: false,
-      covered: false,
-      predictions: 'fresh',
-    });
     live.predictions = newerPredictions(live.predictions, rest.predictions);
     const missing = missingLive(live, {
       ...rest,
@@ -1433,9 +1458,18 @@ export function watchSchool(options: WatchOptions): () => void {
     return () => undefined;
   }
   show();
-  // The season file, read as the panel opens (at most once a SEASON_READ_MS for every panel).
+  // The season file, read as the panel opens (at most once a SEASON_READ_MS for every panel); for
+  // a link's own school, right after its answer, so its line does not come in late among the rest.
+  const early = ownFiles(replay === null ? options.early : null);
+  let answered = (): void => undefined;
+  const afterAnswer =
+    early === null
+      ? Promise.resolve()
+      : new Promise<void>((resolve) => {
+          answered = resolve;
+        });
   if (replay === null && options.seasons === true) {
-    void later
+    void afterAnswer
       .then(() => (stopped ? null : readSeason(files)))
       .then((file) => {
         season = file;
@@ -1446,17 +1480,28 @@ export function watchSchool(options: WatchOptions): () => void {
   // The school's record, read again after a read that failed (app/tries.ts), until one brings it
   // or says there is no such school: the panel shows it reading meanwhile, never that there is
   // no such school.
-  const early = replay === null ? (options.early ?? null) : null;
-  const reading = tries(async () => (await early?.record) ?? details.get(id));
+  // Its own small file first; the details are read beside it once it has kept the first try waiting.
+  const reading = tries(async (count) => {
+    const own = count === 0 ? await early?.record : null;
+    return own ?? record ?? details.get(id);
+  });
   const loading = reading.won.then((found) => {
     record = found;
+    // A link's own school: its name at once, as a tapped one's, while its day is on the way.
+    if (early !== null && found !== null) show();
   });
   // A past day reads no live file: the replay holds all the panel says of the day.
   const readDay = (): Promise<void> => (early === null ? readFirst() : readEarly(early));
   void Promise.all([loading, replay === null ? readDay() : null]).then(() => {
     settled = true;
     show();
+    answered();
     options.onAnswer?.();
+    // Its record as any panel reads it, kept by the page's worker: it opens offline from a tap or
+    // the search too, not only by its link.
+    if (early !== null) {
+      void later.then(() => (stopped ? null : details.get(id))).catch(() => undefined);
+    }
   });
   // Live, read again while the page is seen, and as soon as it is seen again.
   const stopPolling =
@@ -1487,7 +1532,7 @@ export function watchSchool(options: WatchOptions): () => void {
     stopped = true;
     reading.stop();
     directoryRead?.stop();
-    stopReadingAgain();
+    for (const stop of readingAgain) stop();
     turn.stop();
     stopPolling();
     stopHearing();

@@ -350,6 +350,14 @@ function failing(what: string, how: Failing): string {
   return `${what} never answers the first time`;
 }
 
+/** The directory's own files, which a panel waits on only without its small one. */
+const WHOLE_FILE = /details|meta|points/;
+
+/** A link's own small file comes empty (data/open.ts), so its panel reads the whole ones. */
+async function withoutOwnFile(page: Page): Promise<void> {
+  await page.route(/\/data\/schools\/open\//, (route) => route.fulfill({ status: 200, body: '' }));
+}
+
 /**
  * Fails, as `how` says, the first request of `page` that `matching` matches, and lets every later
  * one through. Resolves to the list of the URLs failed, filled in as they are.
@@ -3044,7 +3052,14 @@ test.describe('with data staged', () => {
   });
 
   test('the staged build ships exactly its published files, none of the pipeline’s own', () => {
-    const shipped = filesIn(path.join(root, 'site', 'data')).sort();
+    const all = filesIn(path.join(root, 'site', 'data')).sort();
+    // The small files a link to one school or district opens from (tools/open-files.ts), all of
+    // one version, which the page's code names.
+    const open = /^schools\/open\/[0-9a-f]{10}\/[sd]\d+\.(?:bin|json)$/u;
+    expect(
+      new Set(all.filter((file) => open.test(file)).map((file) => file.split('/')[2])).size,
+    ).toBe(1);
+    const shipped = all.filter((file) => !open.test(file));
     expect(shipped).toEqual([
       'files.json',
       'live/closings.json',
@@ -4060,13 +4075,10 @@ test.describe('with data staged', () => {
       const zooms = (): Promise<number[]> =>
         page.evaluate(() => (window as unknown as { snowlightZooms: number[] }).snowlightZooms);
       const opensStraight = async (final: number): Promise<void> => {
-        const seen = await zooms();
-        const start = seen[0] ?? 0;
-        expect(start).toBeLessThan(final - 4);
-        // The view it opened on, then only where it is first shown and the settle in: no zoom of
-        // a flight's way in, no stop, and never out again.
+        const after = await zooms();
+        // Made where it is first shown, then only the settle in: never the country, no zoom of a
+        // flight's way in, no stop, and never out again.
         const from = reducedMotion === 'reduce' ? final : final - OPEN_SETTLE_ZOOM;
-        const after = seen.filter((zoom) => zoom > start + 1e-3);
         expect(after.length).toBeGreaterThan(0);
         for (const zoom of after) {
           expect(zoom).toBeGreaterThanOrEqual(from - 1e-3);
@@ -4629,10 +4641,14 @@ test.describe('with data staged', () => {
 
     // The districts next door that canceled, from the live file; when this one announces is
     // the chart's to say.
-    await expect(section.locator('.moment')).toHaveText([
-      `${format.time(new Date('2026-01-13T02:41:00Z'), ZONE)} Blue Valley canceled Tuesday`,
-      `${format.time(new Date('2026-01-13T02:52:00Z'), ZONE)} Olathe canceled Tuesday`,
-    ]);
+    // (Their names come with the directory, once the map around the school is drawn.)
+    await expect(section.locator('.moment')).toHaveText(
+      [
+        `${format.time(new Date('2026-01-13T02:41:00Z'), ZONE)} Blue Valley canceled Tuesday`,
+        `${format.time(new Date('2026-01-13T02:52:00Z'), ZONE)} Olathe canceled Tuesday`,
+      ],
+      { timeout: 30_000 },
+    );
     // Each with a filled dot in the map's blue for closed, between the gray time and the words,
     // and a dotted rail from the first dot down to the second.
     const marks = await section.locator('.moment').evaluateAll((nodes) =>
@@ -4956,10 +4972,10 @@ test.describe('with data staged', () => {
     const panel = page.locator('aside.detail');
     const section = panel.locator('.chance');
     await expect(section.locator('.number')).toHaveText('64%', { timeout: 60_000 });
-    await expect(section.locator('.moment .label')).toHaveText([
-      /^8:41\sPM CT$/u,
-      /^8:52\sPM CT$/u,
-    ]);
+    await expect(section.locator('.moment .label')).toHaveText(
+      [/^8:41\sPM CT$/u, /^8:52\sPM CT$/u],
+      { timeout: 30_000 },
+    );
     for (const width of [1440, 320]) {
       await page.setViewportSize({ width, height: width === 1440 ? 900 : 844 });
       // The time's own words, however they wrap, end before the moment's words start.
@@ -6683,6 +6699,7 @@ test.describe('with data staged', () => {
       const page = await context.newPage();
       const { problems, requests } = watch(page);
       const failed = failedRequests(page);
+      if (WHOLE_FILE.test(matching.source)) await withoutOwnFile(page);
       const failures = await failOnce(page, matching, how);
       await page.clock.setFixedTime(SYNTHETIC_NOW);
       await page.goto(`${site}?school=${WRENWOOD_HILL}&at=39.0313,-94.5803,15`);
@@ -6770,6 +6787,7 @@ test.describe('with data staged', () => {
       const page = await context.newPage();
       const { problems, requests } = watch(page);
       const failed = failedRequests(page);
+      if (WHOLE_FILE.test(matching.source)) await withoutOwnFile(page);
       const failures = await failOnce(page, matching, how);
       await page.clock.setFixedTime(SYNTHETIC_NOW);
       await page.goto(`${site}?district=2011640`);
@@ -6865,6 +6883,7 @@ test.describe('with data staged', () => {
       const page = await context.newPage();
       const { problems, requests } = watch(page);
       const failed = failedRequests(page);
+      await withoutOwnFile(page);
       const failures = await failOnce(page, matching, 'stalled');
       await page.clock.setFixedTime(SYNTHETIC_NOW);
       await page.goto(`${site}?district=2011640`);
@@ -6909,9 +6928,15 @@ test.describe('with data staged', () => {
       const failed = failedRequests(page);
       const loads: string[] = [];
       page.on('load', () => loads.push(page.url()));
+      let documents = 0;
+      page.on('request', (request) => {
+        if (request.isNavigationRequest() && request.frame() === page.mainFrame()) documents += 1;
+      });
+      const reloaded = (): boolean => documents > 1;
       const refusals: string[] = [];
       await page.route(refused, async (route) => {
-        if (route.request().resourceType() !== 'script' || refusals.length > 0) {
+        // Every one until the page loads again: the opener asks for a panel's code ahead too.
+        if (route.request().resourceType() !== 'script' || reloaded()) {
           await route.fallback();
           return;
         }
@@ -6927,9 +6952,9 @@ test.describe('with data staged', () => {
           throw await withPageState(error, page, failed, problems);
         });
       await expect(panel.locator('h2')).toHaveText('The Wrenwood Hill SchoolFoxmere Campus');
-      // Its file came before the import; the import's own request was refused, once, and the
-      // page loaded again, once, at the school's address.
-      expect(refusals).toHaveLength(1);
+      // Its file came before the import; the import's own request was refused, and the page
+      // loaded again, once, at the school's address.
+      expect(refusals.length).toBeGreaterThan(0);
       expect(loads.map((url) => new URL(url).searchParams.get('school'))).toEqual([
         WRENWOOD_HILL,
         WRENWOOD_HILL,
@@ -6997,7 +7022,16 @@ test.describe('with data staged', () => {
           loads.push(request.url());
         }
       });
-      const failures = await failOnce(page, refused, 'refused');
+      const failures: string[] = [];
+      await page.route(refused, async (route) => {
+        // Every one until the page loads again: the opener asks for what the panel needs too.
+        if (loads.length > 1) {
+          await route.fallback();
+          return;
+        }
+        failures.push(route.request().url());
+        await route.abort('failed');
+      });
       await page.clock.setFixedTime(SYNTHETIC_NOW);
       await page.goto(`${site}?school=${WRENWOOD_HILL}&at=39.0313,-94.5803,15`);
       const panel = page.locator('aside.detail');
@@ -7007,7 +7041,7 @@ test.describe('with data staged', () => {
           throw await withPageState(error, page, failed, problems);
         });
       await expect(panel.locator('h2')).toHaveText('The Wrenwood Hill SchoolFoxmere Campus');
-      expect(failures).toHaveLength(1);
+      expect(failures.length).toBeGreaterThan(0);
       expect(loads.map((url) => new URL(url).searchParams.get('school'))).toEqual([
         WRENWOOD_HILL,
         WRENWOOD_HILL,
@@ -7087,7 +7121,7 @@ test.describe('with data staged', () => {
     await page.clock.setFixedTime(SYNTHETIC_NOW);
     await page.goto(`${site}?school=${WRENWOOD_HILL}&at=39.0313,-94.5803,15`);
     // Lost, the page loaded again; lost again there, it stays.
-    await expect.poll(() => refusals.length, { timeout: 30_000 }).toBe(2);
+    await expect.poll(() => loads.length, { timeout: 30_000 }).toBe(2);
     await page.waitForTimeout(3_000);
     expect(loads).toHaveLength(2);
     // Closed, as Escape closes a school whose panel has yet to show.
@@ -7095,12 +7129,15 @@ test.describe('with data staged', () => {
     await expect
       .poll(() => new URL(page.url()).searchParams.get('school'), { timeout: 10_000 })
       .toBeNull();
+    // (The page asks for it more than once as it loads: the opener does too.)
+    const lost = refusals.length;
+    expect(lost).toBeGreaterThanOrEqual(2);
     // Eleven minutes on, past the ten that keep the page from loading again, and more than the
     // longest wait between two tries (app/tries.ts TRY_TIMES.longest) with no panel open.
     await page.clock.setFixedTime(new Date(SYNTHETIC_NOW.getTime() + 11 * 60_000));
     await page.waitForTimeout(40_000);
     expect(loads).toHaveLength(2);
-    expect(refusals).toHaveLength(2);
+    expect(refusals).toHaveLength(lost);
     // Opened again, picked from search: a panel waits on the code, so the page loads again for
     // it, at the school's address, and once only.
     const input = page.locator('input.search-input');
@@ -7109,7 +7146,7 @@ test.describe('with data staged', () => {
     await page.locator('[role="option"]').first().click();
     await expect.poll(() => loads.length, { timeout: 30_000 }).toBe(3);
     expect(new URL(loads[2] ?? '').searchParams.get('school')).toBe(WRENWOOD_HILL);
-    await expect.poll(() => refusals.length, { timeout: 30_000 }).toBe(3);
+    await expect.poll(() => refusals.length, { timeout: 30_000 }).toBeGreaterThan(lost + 1);
     await page.waitForTimeout(3_000);
     expect(loads).toHaveLength(3);
     expect(problems.filter((problem) => problem.startsWith('pageerror'))).toEqual([]);
@@ -7541,8 +7578,9 @@ test.describe('with data staged', () => {
     });
 
     // Asked for again past the hung try, under a new address; the address bar left as the link was.
-    await expect.poll(() => held.length, { timeout: FIRST_FLIGHT_MS }).toBeGreaterThan(1);
-    expect(new Set(held.map((route) => route.request().url())).size).toBe(held.length);
+    // (The opener asks for it first, at the address the first try joins.)
+    await expect.poll(() => held.length, { timeout: FIRST_FLIGHT_MS }).toBeGreaterThan(2);
+    expect(new Set(held.map((route) => route.request().url())).size).toBe(held.length - 1);
     expect(page.url()).toBe(link);
     await context.close();
   });
@@ -8591,6 +8629,8 @@ test.describe('with data staged', () => {
         await page.route('**/data/live/closings.json*', (route) =>
           route.fulfill({ contentType: 'application/json', body: quietClosings(now) }),
         );
+        // The school is made up in the details above: its own small file comes empty.
+        await withoutOwnFile(page);
         const panel = page.locator('aside.detail');
         const section = panel.locator('.chance');
         const chart = section.locator('.chart');

@@ -82,7 +82,7 @@ import type { EarlyDistrict, WatchDistrictOptions } from './district';
 import type { Active, Controller, ReplayBar } from './replay';
 import { startDiagnostics } from './diagnostics';
 import { startLegal } from './legal';
-import type { Opening } from './opening';
+import type { Aim, Opening } from './opening';
 import { startServiceWorker } from './service-worker';
 import { ZOOM, selectionForHit, startupSelection, viewForHit, zipHit } from './startup';
 import { THEME_RETRY, THEME_STORAGE_KEY } from '../theme/event';
@@ -410,7 +410,10 @@ export function boot(options: BootOptions): Services {
    * What the link's own small files say (data/open.ts), read once, for the first panel that opens
    * on it; and where its place is, for the map to open there. Null for any other, and from then on.
    */
-  let early = opening === undefined ? null : readOpening(opening, frame, fitDistrict);
+  let early =
+    opening === undefined
+      ? null
+      : readOpening(opening, frame, fitDistrict, links.state.view === null);
   const earlyFor = (id: string): typeof early => {
     const found = early;
     early = null;
@@ -441,16 +444,18 @@ export function boot(options: BootOptions): Services {
     }
     const selection = links.state.selection;
     if (selection === null || links.state.view !== null) return;
-    const go = (): void => {
-      void goToSelection(data, selection, search, options, frame, fitDistrict);
-    };
+    const go = (): Promise<void> =>
+      goToSelection(data, selection, search, options, frame, fitDistrict);
     // The map is made at the place already, where the link's own file said where that is in time.
+    // Else it goes there from the country; nowhere to go to, and nothing waits for it any more.
     if (opening?.id === selection.id) {
-      void options.map.then((map) => {
-        if (map?.national === true) go();
+      void opening.aim.then(async (aim) => {
+        if (aim !== null) return;
+        await go().catch(() => undefined);
+        if ((await options.map)?.national !== false) opening.arrive();
       });
     } else if (selection.kind === 'zip' && areas && fit !== undefined) void goToArea(selection.id);
-    else go();
+    else void go();
   };
   if (options.addressOpens === undefined) open();
   else {
@@ -1180,27 +1185,26 @@ function unmarkMode(): void {
 }
 
 /**
- * A selection the app opened by itself (a link or the pin): go to it once it is placed. A
- * district, where `fitDistrict` gives a view of its schools beside its panel, opens straight
- * there; else the map fits its schools as it goes.
- */
-/**
  * Reads the linked school's or district's own files, which the page's head has asked for, and
  * tells the map where to open: its place clear of its panel, or null where its file does not say.
+ * With `there`, the map does open there, and not at a view of the link's own: the street tiles
+ * around the place are asked for ahead.
  */
 function readOpening(
   opening: Pick<Opening, 'kind' | 'id' | 'file' | 'part' | 'aimAt' | 'take' | 'coded'>,
   frame: Frame | undefined,
-  fitDistrict?: (box: readonly [number, number, number, number]) => MapView,
+  fitDistrict: ((box: readonly [number, number, number, number]) => MapView) | undefined,
+  there: boolean,
 ): EarlySchool & EarlyDistrict {
   const { kind, id, file, part } = opening;
   const code = import('../data/open');
   const tiles = import('./near-tiles');
   tiles.catch(() => undefined);
-  const aimAt = (view: MapView | null): void => {
-    opening.aimAt(view);
+  const aimAt = (aim: Aim | null): void => {
+    opening.aimAt(aim);
+    const view = there ? aim?.() : null;
     // Its street tiles are asked for as the map's code comes; without them the map asks.
-    if (view !== null) tiles.then((m) => m.askNearTiles(view, opening)).catch(() => undefined);
+    if (view) tiles.then((m) => m.askNearTiles(view, opening)).catch(() => undefined);
   };
   /** Null where the code did not come, or the build names no such file. */
   const read = <T>(
@@ -1213,8 +1217,11 @@ function readOpening(
   void Promise.all([school, district]).then(([one, all]) => {
     if (one !== null) {
       const view = { lat: one.lat, lon: one.lon, zoom: ZOOM.school };
-      aimAt(frame?.(view, { kind, id }) ?? view);
-    } else aimAt((all?.bounds && fitDistrict?.(all.bounds)) ?? null);
+      aimAt(() => frame?.(view, { kind, id }) ?? view);
+      return;
+    }
+    const box = all?.bounds ?? null;
+    aimAt(box === null || fitDistrict === undefined ? null : () => fitDistrict(box));
   });
   return {
     record: school.then((found) => found?.record ?? null),
@@ -1223,6 +1230,11 @@ function readOpening(
   };
 }
 
+/**
+ * A selection the app opened by itself (a link or the pin): go to it once it is placed. A
+ * district, where `fitDistrict` gives a view of its schools beside its panel, opens straight
+ * there; else the map fits its schools as it goes.
+ */
 async function goToSelection(
   data: AppData,
   selection: Selection,

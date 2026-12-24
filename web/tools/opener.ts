@@ -1,5 +1,5 @@
 /**
- * Puts the opener (src/app/opener.ts) into the build: a chunk of its own, and at the top of
+ * Puts the opener (src/app/opener.ts) into the build: a chunk of its own, and in
  * index.html's head the one line that asks for it, only for an address that names a school or a
  * district, or on a device that keeps a pinned school. Any other visit asks for nothing more than
  * it did.
@@ -42,16 +42,23 @@ function sheetsOf(chunks: readonly Built[], module: string): string[] {
   return [...new Set(reached.flatMap((chunk) => [...(chunk.viteMetadata?.importedCss ?? [])]))];
 }
 
-/** The line for the page's head: `opener` and the sheets as the site serves them. */
+/**
+ * The line for the page's head: `opener` and the sheets as the site serves them. The page's first
+ * script waits for what it keeps (main.ts), a second at most, so the opener comes first from a warm
+ * cache too. A district's panel holds a school's, and `district` names the sheets it has besides:
+ * the line names each once, as every visit downloads it.
+ */
 export function openerLine(
   opener: string,
-  sheets: { readonly school: readonly string[]; readonly district: readonly string[] },
+  school: readonly string[],
+  district: readonly string[],
 ): string {
   // A browser that keeps no storage (reading it throws) opens a bare address as it did.
   return (
-    `<script>try{(/[?&](school|district)=/.test(location.search)||localStorage['snowlight:pin'])` +
-    `&&import(${JSON.stringify(opener)}).then(o=>o.start(${JSON.stringify(sheets)}),()=>0)}` +
-    `catch(e){}</script>`
+    `<script>try{(/[?&](school|district)=/.test(location)||localStorage['snowlight:pin'])` +
+    `&&(snowlightOpener=Promise.race([import(${JSON.stringify(opener)})` +
+    `.then(o=>o.start(${JSON.stringify(school)},${JSON.stringify(district)})),new Promise(r=>setTimeout(r,1e3))])` +
+    `.catch(()=>0))}catch{}</script>`
   );
 }
 
@@ -94,14 +101,17 @@ export function opener(on: boolean): Plugin {
         const file = own.fileName;
         const sheets = (module: string): string[] =>
           sheetsOf(chunks, path.join(root, module)).map((name) => `${base}${name}`);
-        const line = openerLine(`${base}${file}`, {
-          school: sheets(PANELS.school),
-          district: sheets(PANELS.district),
-        });
-        const at = /<meta charset="[^"]*"\s*\/?>/iu.exec(html);
-        if (at === null) throw new Error('snowlight:opener: index.html names no charset');
-        const end = at.index + at[0].length;
-        return `${html.slice(0, end)}${line}${html.slice(end)}`;
+        const school = sheets(PANELS.school);
+        const district = sheets(PANELS.district);
+        const extra = district.filter((sheet) => !school.includes(sheet));
+        if (extra.length + school.length !== district.length) {
+          throw new Error('snowlight:opener: a district’s panel no longer holds a school’s');
+        }
+        const line = openerLine(`${base}${file}`, school, extra);
+        // Before the page's styles: as early as at the top of the head, and packed smaller there.
+        const at = html.indexOf('<style>');
+        if (at < 0) throw new Error('snowlight:opener: index.html has no styles');
+        return `${html.slice(0, at)}${line}${html.slice(at)}`;
       },
     },
   };

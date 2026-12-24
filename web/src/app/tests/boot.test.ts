@@ -174,7 +174,7 @@ afterEach(() => {
 });
 
 /** A link's opening (app/opening.ts) for school `id`, with files the page's head never asked for. */
-function openingOn(id: string) {
+function openingOn(id: string, known = false) {
   let arrive = (): void => undefined;
   const near = new Promise<void>((resolve) => {
     arrive = resolve;
@@ -191,7 +191,7 @@ function openingOn(id: string) {
     arrive: vi.fn(() => {
       arrive();
     }),
-    aim: Promise.resolve(null),
+    aim: Promise.resolve(known ? () => null : null),
     aimAt: vi.fn(),
     coded: Promise.resolve(),
   };
@@ -200,17 +200,28 @@ function openingOn(id: string) {
 describe('a link the page opened early', () => {
   const link = `https://snow.test/?school=${WRENWOOD_HILL}`;
 
-  it('leaves the map where it was made, at the school, and moves one still on the country', async () => {
-    for (const national of [false, true]) {
-      const opening = openingOn(WRENWOOD_HILL);
-      const late = { opening, national };
+  it('leaves the map where it was made, at the school, and else goes there from the country', async () => {
+    for (const known of [true, false]) {
+      const opening = openingOn(WRENWOOD_HILL, known);
+      const late = { opening, national: !known };
       const { shown, controller } = start(link, withDirectory(), false, null, undefined, late);
       await settle();
-      expect(shown).toHaveLength(national ? 1 : 0);
+      expect(shown).toHaveLength(known ? 0 : 1);
       // Its own file did not come: the map is told so, and is made over the country.
       expect(opening.aimAt).toHaveBeenCalledWith(null);
       controller.abort();
     }
+  });
+
+  it('holds nothing back for a school that has no place on the map', async () => {
+    const opening = openingOn('ZZ999999');
+    const late = { opening, national: true };
+    const at = 'https://snow.test/?school=ZZ999999';
+    const { controller } = start(at, withDirectory(), false, null, undefined, late);
+    await vi.waitFor(() => {
+      expect(opening.arrive).toHaveBeenCalled();
+    }, WAIT);
+    controller.abort();
   });
 
   it('reads no school for the glow before the map around it is drawn', async () => {
@@ -227,8 +238,10 @@ describe('a link the page opened early', () => {
   });
 
   it('waits for nothing more once someone closes it or picks another', async () => {
-    const opening = openingOn(WRENWOOD_HILL);
-    const { links, controller } = start(link, NO_DATA, false, null, undefined, { opening });
+    const opening = openingOn(WRENWOOD_HILL, true);
+    const { links, controller } = start(link, NO_DATA, false, null, undefined, {
+      opening,
+    });
     await settle();
     expect(opening.arrive).not.toHaveBeenCalled();
     links.select({ kind: 'school', id: '010000500870' });

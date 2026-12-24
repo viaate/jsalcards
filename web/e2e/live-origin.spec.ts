@@ -51,6 +51,7 @@ import { detailsFormat } from '../src/copy-details';
 import { format } from '../src/copy-format';
 import { seasonFormat } from '../src/copy-season';
 import { Detail } from '../src/types/generated';
+import { partFrom } from './predictions-part';
 
 const WEB = fileURLToPath(new URL('..', import.meta.url));
 const GLOW_LAYER = 'snowlight-glow';
@@ -386,7 +387,7 @@ interface LiveOrigin {
   readonly root: string;
   body: string;
   status: number;
-  /** The predictions file it serves, and how many times it was read (not in `requests`). */
+  /** The predictions file it serves, whole and in parts, and its reads (not in `requests`). */
   predictions: string;
   predictionReads: number;
   /** The season file it serves (live/season.json), and how many times it was read (not in `requests`). */
@@ -434,7 +435,11 @@ async function liveOrigin(port: number, siteOrigin: string): Promise<LiveOrigin>
         conditional: request.headers['if-none-match'] !== undefined,
       });
     };
-    if (url.pathname === '/v1/predictions/latest.json' && request.method === 'GET') {
+    const part = request.method === 'GET' ? partFrom(origin.predictions, url.pathname) : null;
+    if (
+      part !== null ||
+      (url.pathname === '/v1/predictions/latest.json' && request.method === 'GET')
+    ) {
       origin.predictionReads += 1;
       response
         .writeHead(200, {
@@ -442,7 +447,7 @@ async function liveOrigin(port: number, siteOrigin: string): Promise<LiveOrigin>
           'Content-Type': 'application/json; charset=utf-8',
           'Cache-Control': 'public, max-age=15, stale-while-revalidate=15',
         })
-        .end(origin.predictions);
+        .end(part ?? origin.predictions);
       return;
     }
     if (url.pathname === '/v1/live/season.json' && request.method === 'GET') {

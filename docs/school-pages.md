@@ -156,6 +156,35 @@ its district's positions in the directory) for it. District pages carry no scrip
 asks for both files with `cache: no-cache`, so an unchanged file is a 304; a changed chances file
 is about 673 kB gzipped, as the map's own read of it.
 
+## From a page to the map
+
+A person who opens a school's page is sent on to `/?school=<id>` (a district's: `/?district=<id>`).
+On a slow phone that link used to say nothing for 11 seconds (a district's 18): the panel waited
+for the map's code, the directory and the whole chances file. It now opens in this order:
+
+1. **The answer.** One line in the head of `index.html` (`web/tools/opener.ts`), run only for an
+   address with a school or a district, or on a device with a school pinned, loads
+   `web/src/app/opener.ts`. That asks at once for the panel's code, the school's own small file,
+   `live/closings.json` and the school's part of the chances (`docs/predict.md`, "The parts").
+   It only asks: the panel's own code reads each answer by the rules it always had, and says it is
+   loading until it holds both live files. Where a small file does not come within 6 seconds, is
+   not this directory's, or is too old, the panel reads the whole ones as before.
+2. **The map around it**, made at the place where its small file said in time where that is
+   (`web/src/app/near-tiles.ts` asks for its street tiles as the last of the map's code comes);
+   else it starts on the country and goes there, as before.
+3. **Everything else.** The country's borders come as soon as the map shows. The rest comes once
+   it is drawn, someone moves it or closes the panel, or 12 seconds after the answer at most: the
+   whole chances file, the directory, the other schools' lights, accounts, Flights, the service
+   worker (`web/src/app/opening.ts`).
+
+**The small files.** The build writes `data/schools/open/<version>/` (`web/tools/open-files.ts`):
+4,093 files of schools and 1,021 of districts, gzipped, found from the id alone
+(`web/src/data/open-address.ts`). The version is made from the names of the directory's own files,
+so a page never reads another directory's. On Dec 24 they were 5,114 files and 23.1 MB, about 3.5
+seconds of the build: the site is then about 819 MB, under Pages' 1 GB.
+
+`npm run perf:open` in `web/` times it, and `web/e2e/open-first.spec.ts` fails if the order is lost.
+
 ## The lock
 
 Nothing is written, and `robots.txt` stays `User-agent: *` / `Allow: /`, while the site is

@@ -85,10 +85,12 @@ function isUsLines(data: unknown): data is UsLinesData {
 /**
  * Starts every download the map needs and resolves once all have arrived, the
  * modules have run and MapLibre's workers are starting. Rejects if any
- * download fails; the still then stays. For a map that opens on one place
- * (`near`), the bundled lines, drawn only further out, are left for later.
+ * download fails; the still then stays. For a link whose place is on its way
+ * (`aim`), the bundled lines, drawn only further out, are left for later: the
+ * map asks for them once it shows (index.ts), or they come now where the place
+ * turns out not to be known, and the map opens on the country.
  */
-export async function loadBasemap(near = false): Promise<BasemapFactory> {
+export async function loadBasemap(aim?: Promise<unknown>): Promise<BasemapFactory> {
   // MapLibre's two modules download together but run one after the other, each in a task of
   // its own: imported together, they arrive together and run in one long task. The page module
   // is preloaded (fetched and compiled, not run) and imported once the shared one has run.
@@ -105,7 +107,11 @@ export async function loadBasemap(near = false): Promise<BasemapFactory> {
     import('./street-tiles'),
     import('./school-tiles'),
     fetchUsNames(),
-    near || fetchUsLines(),
+    aim === undefined
+      ? fetchUsLines()
+      : aim.then((known) => {
+          if (known === null) fetchUsLines().catch(() => undefined);
+        }),
   ]);
   // Held until they are awaited below: a download that fails at once is not left unhandled.
   rest.catch(() => undefined);
@@ -132,6 +138,7 @@ export async function loadBasemap(near = false): Promise<BasemapFactory> {
         usNames,
         // MapLibre's workers read the lines and the names themselves: the page never hands
         // them over, a property at a time, on its main thread.
+        fetchLines: fetchUsLines,
         usLinesUrls: { lines: publicUrl(US_LINES_FILE), names: publicUrl(US_NAMES_FILE) },
         schools,
         stateAreas: publicUrl(US_STATES_FILE),

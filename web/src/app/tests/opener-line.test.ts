@@ -5,24 +5,28 @@ import { describe, expect, it } from 'vitest';
 
 import { openerLine } from '../../../tools/opener';
 
-const LINE = openerLine('/assets/opener-1.js', { school: ['/assets/a.css'], district: [] });
+const LINE = openerLine('/assets/opener-1.js', ['/assets/a.css'], []);
 
 /** What the line asks for at `search` with `storage`: the addresses it imports. */
 function run(search: string, storage: () => unknown): string[] {
   const asked: string[] = [];
   const code = LINE.replace(/^<script>|<\/script>$/gu, '').replace('import(', 'bring(');
   const page = {
-    location: { search },
+    location: `https://snow.test/${search}`,
     get localStorage() {
       return storage();
     },
+    setTimeout,
     bring: (url: string): Promise<unknown> => {
       asked.push(url);
       return Promise.reject(new TypeError('off'));
     },
+    snowlightOpener: undefined as Promise<unknown> | undefined,
   };
   // Run as the page's head runs it.
   runInNewContext(code, page);
+  // The page's first script waits for it, and never on a failure.
+  expect(page.snowlightOpener !== undefined).toBe(asked.length > 0);
   return asked;
 }
 
