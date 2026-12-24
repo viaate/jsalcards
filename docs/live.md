@@ -1656,7 +1656,7 @@ stays held:
 - **A list of known listings alone**, however long the spell (up to the 14 days the ledger keeps
   a key): it may be an old copy.
 - **The last list before the spell, row for row, however long ago.** After 14 days without its keys
-  the ledger knows no listing, so an old copy read as a new storm. It keeps a digest of the last
+  the ledger knows no listing, and an old copy looks like a new storm. It keeps a digest of the last
   list of 3 rows or more (`sources.shown`, 16 bytes of its keys, which are made under the ledger's
   secret), and the read that ends a spell is held when it is exactly that list. One row more, one
   less or in other words, and it is a new storm; so is a list of one or two rows. A small list
@@ -1665,10 +1665,10 @@ stays held:
 - **Rows back after less than 36 hours**, new district or not: one night, or the next day's storm,
   reads as it always did.
 - **The whole old list with a few new rows on it.** When the read that ends the spell is the last
-  list before it, row for row (3 or more, `OLD_LIST`), with fewer new listings than that beside
-  it, the list was hidden and put back, or its feed was down. Its rows stay held for good, and
-  the new ones light. The same districts among as many new ones, or with another known district
-  back, are a new storm.
+  list before it, row for row (3 or more, `OLD_LIST`, still in the ledger), with fewer new listings
+  than that beside it, the list was hidden and put back, or its feed was down. Its rows stay held
+  for good, and the new ones light. The same districts among as many new ones, or with another
+  known district back, are a new storm.
 - **Rows on a page that was never clean.** An empty read judged from old rows still on the page
   (`SourceRead.stale`) is no part of a spell, since one new row there makes all of them read as
   current again. Nor is a time with no good read for more than 36 hours, or one in which code from
@@ -1679,8 +1679,8 @@ ended with known listings alone (`sources.woke_from`). Like `shown` they are nul
 ledger written before gets on open: a list's first spell counts from its first empty read under
 this code, so the code has to run for 36 hours before a storm for the rule to help, and that read
 takes the digest of the last list the ledger still holds. The new columns add about 40 KB to the
-packed state for 900 lists. The log says how many held rows
-a read dated (`ledger: ... live after a quiet spell, 2 held rows dated`).
+packed state for 900 lists. The log says how many held rows a read dated (`ledger: ... live after
+a quiet spell, 2 held rows dated`).
 
 A self-dated row gives no announced time, and merge takes it as posted at an unknown time: when
 it is the newest word for a school and day, every other row for that school and day counts as
