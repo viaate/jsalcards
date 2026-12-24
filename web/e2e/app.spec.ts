@@ -1687,8 +1687,8 @@ function classPredictions(generatedAt: string): string {
  * SYNTHETIC: the chances made at `generatedAt` for `days`, with a winter alert out that starts on
  * Tuesday, too late to count for it (why.alert_from): at Shawnee Mission a winter storm warning
  * from 2 PM, its chance at the least; at Olathe a winter advisory from 10:30 AM, its chance raised
- * by the forecast's snow; at Wrenwood Hill, a private school, the warning. The other day of the
- * file names no alert: it says only that one is out.
+ * by the forecast's snow; at Wrenwood Hill, a private school, a warning from 6 PM, when school is
+ * out. The other day of the file names no alert: it says only that one is out.
  */
 function latePredictions(generatedAt: string, days: readonly [string, string]): string {
   const day = (
@@ -1724,6 +1724,7 @@ function latePredictions(generatedAt: string, days: readonly [string, string]): 
   });
   const warning = { alert: 'winter_storm_warning', at: '2026-01-13T20:00:00Z' };
   const advisory = { alert: 'advisory', at: '2026-01-13T16:30:00Z' };
+  const evening = { alert: 'winter_storm_warning', at: '2026-01-14T00:00:00Z' };
   const pool = { kind: 'pooled', scope: 'state', of: 'private_schools' };
   return JSON.stringify({
     schema_version: 1,
@@ -1735,7 +1736,7 @@ function latePredictions(generatedAt: string, days: readonly [string, string]): 
       { district: 1, time_zone: ZONE, days: days.map((on) => day(on, warning)) },
     ],
     schools: [{ school: 4, zone: 0, days: [0, 1] }],
-    outlooks: days.map((on) => day(on, warning, pool)),
+    outlooks: days.map((on) => day(on, evening, pool)),
     zones: [ZONE],
   });
 }
@@ -1751,7 +1752,11 @@ const LATE_MOMENTS = [
     made: '2026-01-13T03:00:00Z',
     days: ['2026-01-12', '2026-01-13'],
     viewer: ZONE,
-    starts: { two: '2\u00a0PM on Tuesday', half: '10:30\u00a0AM on Tuesday' },
+    starts: {
+      two: '2\u00a0PM on Tuesday',
+      half: '10:30\u00a0AM on Tuesday',
+      six: '6\u00a0PM on Tuesday',
+    },
   },
   {
     name: 'morning',
@@ -1759,7 +1764,11 @@ const LATE_MOMENTS = [
     made: BEFORE_UNDER_WAY_FILES,
     days: ['2026-01-13', '2026-01-14'],
     viewer: MORNING_VIEWER,
-    starts: { two: '2\u00a0PM\u00a0CT', half: '10:30\u00a0AM\u00a0CT' },
+    starts: {
+      two: '2\u00a0PM\u00a0CT',
+      half: '10:30\u00a0AM\u00a0CT',
+      six: '6\u00a0PM\u00a0CT',
+    },
   },
 ] as const;
 
@@ -5213,6 +5222,7 @@ test.describe('with data staged', () => {
     test.setTimeout(480_000);
     const shots = process.env.SNOWLIGHT_LATE_SHOTS ?? '';
     const WHY = 'Most schools decide before then, so it does not raise this chance.';
+    const OUT = 'Most schools are out by then, so it does not raise this chance.';
     for (const phone of [false, true]) {
       for (const moment of LATE_MOMENTS) {
         const context = await browser.newContext({
@@ -5237,31 +5247,38 @@ test.describe('with data staged', () => {
         const panel = page.locator('aside.detail');
         const section = panel.locator('.chance');
         const names = section.locator('.why .sum > li .name');
-        const { two, half } = moment.starts;
-        for (const [at, id, number, reason, titles] of [
+        const { two, half, six } = moment.starts;
+        for (const [at, query, number, reason, titles] of [
           [
             'school',
-            SHAWNEE_MISSION_EAST,
+            `school=${SHAWNEE_MISSION_EAST}`,
             '1%',
             `A winter storm warning starts at ${two}. ${WHY}`,
             ['No winter alert before school'],
           ],
           [
             'raised',
-            '201014000137',
+            'school=201014000137',
             '7%',
-            `A winter advisory starts at ${half}. ${WHY} The snow or ice in the forecast does.`,
+            `A winter advisory starts at ${half}. ${WHY} The snow or ice in the forecast does raise it.`,
             ['No winter alert before school', 'Snow'],
           ],
           [
             'private',
-            WRENWOOD_HILL,
+            `school=${WRENWOOD_HILL}`,
+            '1%',
+            `A winter storm warning starts at ${six}. ${OUT}`,
+            ['No winter alert before school'],
+          ],
+          [
+            'district',
+            'district=2011640',
             '1%',
             `A winter storm warning starts at ${two}. ${WHY}`,
             ['No winter alert before school'],
           ],
         ] as const) {
-          await page.goto(`${site}?school=${id}`);
+          await page.goto(`${site}?${query}`);
           await expect(section.locator('.number')).toHaveText(number, { timeout: 60_000 });
           await expect(section.locator('.meaning')).toContainText(
             chanceFormat.chanceOn('2026-01-13'),
@@ -5281,7 +5298,7 @@ test.describe('with data staged', () => {
             (frame?.x ?? 0) + (frame?.width ?? 0) - 16 + 0.5,
           );
           expect(said?.y ?? 0).toBeGreaterThanOrEqual((top?.y ?? 0) + (top?.height ?? 0));
-          if (shots !== '' && (at !== 'private' || moment.name === 'evening')) {
+          if (shots !== '' && (at === 'school' || at === 'raised' || moment.name === 'evening')) {
             mkdirSync(shots, { recursive: true });
             const file = path.join(
               shots,

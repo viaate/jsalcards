@@ -862,6 +862,16 @@ def test_the_how_page_says_when_the_forecast_is_read() -> None:
         assert "4 PM" not in text, path
 
 
+def test_the_how_page_says_by_when_an_alert_has_to_start() -> None:
+    """The panel names an alert that starts too late for the day and says the chance leaves it out
+    (docs/predict.md, "An alert that starts too late"), so the page it links says the hour: the
+    end of the class's window (``weather.window_until``)."""
+    until = CONFIG.weather.window_until
+    assert (until.minute, until.hour) == (0, 9)
+    said = f"An alert has to start before {until.hour} AM on the school day."
+    assert said in (WEB / "copy-how.ts").read_text()
+
+
 def test_the_how_page_says_which_hazard_alerts_do_not_count() -> None:
     """No flood, thunderstorm, tornado, high wind or fog alert makes a class
     (situations.CLASS_BY_CODE), so the How page says they do not count; a class built from one

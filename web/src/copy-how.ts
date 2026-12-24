@@ -62,6 +62,7 @@ export const howCopy: LegalDocument = /* @__PURE__ */ deepFreeze({
       'Alerts for floods, thunderstorms, tornadoes, high wind and fog do not count.',
       'An alert counts for a district when it covers at least half of its main schools. An alert for high places counts at schools up high, and at schools up to 500 feet below. It also counts where we do not know a school’s height.',
       'A district’s main schools are its schools that are not charter or online schools. A district of only charter or online schools uses all of them.',
+      'An alert has to start before 9 AM on the school day. One that starts later does not count for that day, as most schools have decided by then.',
     ]),
     section('The snow forecast', [
       'The chance follows the National Weather Service forecast as soon as the page shows a day. We use each new forecast when it comes out. If one does not come in, we keep the last one. An early forecast can change, so the chance can go up and down.',

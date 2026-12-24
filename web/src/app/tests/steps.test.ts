@@ -611,7 +611,7 @@ describe('the why in plain words', () => {
         [
           'a day the forecast raised',
           day(similar, [raise]),
-          `${LATE} The snow or ice in the forecast does.`,
+          `${LATE} The snow or ice in the forecast does raise it.`,
           'No winter alert before school',
         ],
         [
@@ -623,7 +623,7 @@ describe('the why in plain words', () => {
         [
           'the day after a day off, raised',
           day(base({ kind: 'day_after', points: 1 }), [raise]),
-          `School was off the day before. ${LATE} The snow or ice in the forecast does.`,
+          `School was off the day before. ${LATE} The snow or ice in the forecast does raise it.`,
           'Right after a day with no school',
         ],
         [
@@ -647,6 +647,14 @@ describe('the why in plain words', () => {
         expect(JSON.stringify(view), name).not.toMatch(
           /No winter warning or advisory|No winter alert for this day/u,
         );
+        // Missouri's days had none before school: this one has one, later on.
+        const list = {
+          said: 'Those are days right after a winter day with no school. They had no winter alert before school.',
+          alone: 'Those are days with no winter alert, right after a winter day with no school.',
+        };
+        const text = view.rows[0]?.text ?? '';
+        expect([name, text.includes(list.said)]).toEqual([name, why.base.kind === 'state_record']);
+        expect(text.replace(list.said, ''), name).not.toMatch(/no winter alert/u);
         // The words alone differ from the same day with no late alert named.
         const bare = day(why.base, why.reasons, { alertOut: true });
         const before = stepsView({
@@ -657,7 +665,9 @@ describe('the why in plain words', () => {
         const same = (one: PlainWhyView | null) => ({
           ...one,
           headline: null,
-          rows: one?.rows.map((row, i) => (i === 0 ? { ...row, title: '' } : row)),
+          rows: one?.rows.map((row, i) =>
+            i === 0 ? { ...row, title: '', text: row.text.replace(list.said, list.alone) } : row,
+          ),
         });
         expect([name, same(view)]).toEqual([name, same(before)]);
         expect([name, before?.headline]).not.toEqual([name, view.headline]);

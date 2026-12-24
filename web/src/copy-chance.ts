@@ -1723,6 +1723,10 @@ function alertSaid(alert: string, day: string | null, was: string | null): strin
     : `${named} was out for ${was}. It is over now.`;
 }
 
+/** From this hour on the school's clock most schools are out: an alert that starts then is too late
+ * for the day whenever they decide. */
+const SCHOOL_OUT_HOUR = 16;
+
 /** The headline reason (WHY-PLAIN 3b): the part that moved the chance most, in its own words. */
 const headline = {
   moreOwn: (d: string, k: StepClass) =>
@@ -1789,7 +1793,8 @@ const headline = {
       ? 'School was off the day before. The forecast has snow or ice, so the chance goes up.'
       : 'School was off the day before.',
   /** A day with no alert of its own on which a winter alert starts too late to count (at 9 AM or
-   * later: most districts have decided by then): which, when, and that the chance leaves it out.
+   * later): which, when, and that the chance leaves it out, as most schools have decided by then
+   * or, from SCHOOL_OUT_HOUR on, are out ("decide before then" is an odd reason for 9 PM).
    * The words follow the school's clock at `now`: the weekday is named on every day but the
    * alert's own ("starts at 10 AM on Tuesday", then "starts at 10 AM"; never "today", as a school
    * page is read later than it is written), and from its hour on it "started". No `now`: the time
@@ -1798,10 +1803,14 @@ const headline = {
     const day = dayOf(at, zones.school);
     const on = now === null || dayOf(now, zones.school) === day ? '' : ` on ${weekday(day)}`;
     const starts = now !== null && now.getTime() >= at.getTime() ? 'started' : 'starts';
+    const why =
+      localHour(at, zones.school) >= SCHOOL_OUT_HOUR
+        ? 'Most schools are out by then'
+        : 'Most schools decide before then';
     return [
       `${anAlert(alertOf(alert))} ${starts} at ${plainClock(at, zones)}${on}.`,
-      'Most schools decide before then, so it does not raise this chance.',
-      ...(snowy ? ['The snow or ice in the forecast does.'] : []),
+      `${why}, so it does not raise this chance.`,
+      ...(snowy ? ['The snow or ice in the forecast does raise it.'] : []),
     ].join(' ');
   },
   /** The day after a winter closing, from a state's own school records (a ``state_record``
@@ -1955,9 +1964,15 @@ const row = {
   ordOwn: (d: string) => `This chance comes from ${d}’s own past days like this.`,
   ordCalm: 'Those are days with no winter warning or advisory.',
   ordAfter: 'Those are days right after a day with no school for snow.',
-  /** The day after a winter closing, from a state's own school records. */
-  ordRecord: (state: RecordState) =>
-    `This chance comes from ${RECORD_STATE_NAMES[checkKey(RECORD_STATE_NAMES, state, 'state')]}’s list of school days lost to weather. Those are days with no winter alert, right after a winter day with no school.`,
+  /** The day after a winter closing, from a state's own school records. `late`: a winter alert
+   * starts on this day too late to count, and the panel names it, so the days are not said to have
+   * none at all. */
+  ordRecord: (state: RecordState, late = false) =>
+    `This chance comes from ${RECORD_STATE_NAMES[checkKey(RECORD_STATE_NAMES, state, 'state')]}’s list of school days lost to weather. ${
+      late
+        ? 'Those are days right after a winter day with no school. They had no winter alert before school.'
+        : 'Those are days with no winter alert, right after a winter day with no school.'
+    }`,
   /** A state's record of the day after, lent to a district of another state. */
   ordLent: (state: RecordState) => `We use ${recordName(state)}’s list in other states too.`,
   /** An alert day from a state's own school records: where the chance comes from, and which

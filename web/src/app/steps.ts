@@ -1099,7 +1099,8 @@ function ordinaryView(input: StepsInput): PlainWhyView | null {
   // Its own alert is over, though it still counts for the day: it was out for this weekday.
   const was = why.alertOver === true ? chanceFormat.weekday(input.day) : null;
   // That alert starts on this very day, too late to count for it (`alertFrom`): which one, when,
-  // and why the chance leaves it out. Never beside an outlook's line, which says what is out.
+  // and why the chance leaves it out. Held back beside an outlook's line (off on the site: what its
+  // own words need first is in docs/predict.md, "An alert that starts too late").
   const from = why.reasons.some((line) => line.kind === 'outlook') ? undefined : why.alertFrom;
   const late =
     from === undefined
@@ -1170,7 +1171,7 @@ function ordinaryView(input: StepsInput): PlainWhyView | null {
       const lent = base.borrowed ? ` ${row.ordLent(base.state)}` : '';
       text =
         day === null
-          ? `${row.ordRecord(base.state)} ${row.ordShare(p, false)}${lent}`
+          ? `${row.ordRecord(base.state, late !== null)} ${row.ordShare(p, false)}${lent}`
           : `${row.ordRecordAlert(base.state, day, after)} ${row.ordShare(p, false)}`;
       reason =
         day === null

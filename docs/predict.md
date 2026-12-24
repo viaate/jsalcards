@@ -2893,7 +2893,8 @@ chart, so the chart never pushes the why down. The words are web/src/copy-chance
   the day before."). Where that alert starts on the day itself, too late to count for it, the
   file names it and its start and the headline says so ("An alert that starts too late" below):
   "A winter advisory starts at 10 AM on Tuesday. Most schools decide before then, so it does not
-  raise this chance.", its start row "No winter alert before school".
+  raise this chance." (from 4 PM on: "Most schools are out by then, so it does not raise this
+  chance."), its start row "No winter alert before school".
   A day whose own alert is over though it still counts (`why.alert_over`, Dec 22, 2026, "The
   alert is over" below) never says "is out": "A winter storm warning was out for Thursday. It is
   over now, but it still sets this chance." Where the headline names another part, the start row
@@ -2904,7 +2905,9 @@ chart, so the chart never pushes the why down. The words are web/src/copy-chance
   for winter weather the day before. In Missouri, more than 3 in 10 districts have no school
   the next day too." (the share true to the whole percent), its start row "Right after a day
   with no school" with "This chance comes from Missouri's list of school days lost to weather.
-  Those are days with no winter alert, right after a winter day with no school."
+  Those are days with no winter alert, right after a winter day with no school." (where a late
+  alert is named: "Those are days right after a winter day with no school. They had no winter
+  alert before school.")
 * **The habit box**, titled "Does {district} close easily or hold out?", reads the standing
   file's `record` for the kind of day the chance is counted over: the day's class, or on an
   ordinary day the class of the base's alert or weather (storm warnings where it names none).
@@ -4967,7 +4970,8 @@ and the page says it.
 | Before the alert's day | A winter advisory starts at 10 AM on Tuesday. Most schools decide before then, so it does not raise this chance. |
 | On its day | A winter advisory starts at 10 AM. Most schools decide before then, so it does not raise this chance. |
 | On its day, from that hour on | A winter advisory started at 10 AM. Most schools decide before then, so it does not raise this chance. |
-| The forecast's snow or ice raised the day | The same, then: The snow or ice in the forecast does. |
+| It starts at 4 PM or later | A winter advisory starts at 9 PM on Tuesday. Most schools are out by then, so it does not raise this chance. |
+| The forecast's snow or ice raised the day | The same, then: The snow or ice in the forecast does raise it. |
 | The day after a day off | School was off the day before. Then the same. |
 | A Missouri day after a winter closing (its number, here or lent) | What happened and how often, as before, then the same. |
 
@@ -4977,13 +4981,22 @@ and the page says it.
   says "today": the school pages write it once and are read later.
 - **The panel leaves a day at 7:30 AM** (or at its buses), so on the site "started" does not show;
   the words hold for a reader that keeps the day longer.
-- **The start row** of "How this chance adds up" is titled "No winter alert before school" in place
-  of "No winter alert for this day"; its text and every number are as they were. The day after a
-  day off keeps "Right after a day with no school".
-- **Where it is said**: the school's and the private school's panel, and the reason on a school
-  page. The share card, the area panel and the posts do not repeat the headline.
-- **Beside an outlook** (`PREDICT_OUTLOOK`, off on the site) the line is held back, as the outlook
-  has its own words on which alerts are out.
+- **Which reason.** The second sentence follows the alert's hour on the school's clock: before 4 PM
+  schools have decided, from 4 PM on they are out (`SCHOOL_OUT_HOUR`). Most of the week's late
+  alerts were of the second kind.
+- **The start row** under "Why 1%" is titled "No winter alert before school" in place of "No winter
+  alert for this day"; its text and every number are as they were. The day after a day off keeps
+  "Right after a day with no school", and on a Missouri day after a winter closing the row says that
+  the list's days "had no winter alert before school", never that they had none.
+- **Where it is said**: the panels of a school, a private school and a district, and the reason on
+  a school page. The share card, the area panel and the posts do not repeat the headline. The How
+  Snowlight guesses page says by when an alert has to start (`tests/predict/test_why_steps.py`
+  holds its hour to `weather.window_until`).
+- **Beside an outlook** (`PREDICT_OUTLOOK`, off on the site) the line is held back, and the start row
+  says "No winter alert for this day". The outlook's own sentence, "Most of {district}'s schools
+  have no winter warning, advisory or watch yet.", can then stand on a day with an alert out
+  (`why.alert_out`), where it is false. Before the outlook is turned on, that sentence must be made
+  true for such a day and the late alert named beside it.
 - A field the page cannot read (an alert it does not know, another day, a start before 9 AM) is
   left out and the rest of the chance's reasons stand: the day says what it said before.
 - The words are `headline.late` and `build.startLate` in `web/src/copy-chance.ts`. The page's tests

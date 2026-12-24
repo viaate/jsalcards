@@ -45,9 +45,9 @@ const LATE_ALERTS = [
   'lake_snow',
 ] as const;
 const LATE_ZONE = 'America/Chicago';
-/** Each start (9 AM, 10:30 AM, noon, 11:45 PM), with a clock the evening before, that morning, the
- * day after and at the start itself. */
-const LATE_TIMES: readonly (readonly [Date, readonly Date[]])[] = [15, 16.5, 18, 29.75].map(
+/** Each start (9 AM, 10:30 AM, noon, 4 PM, 11:45 PM), with a clock the evening before, that
+ * morning, the day after and at the start itself. */
+const LATE_TIMES: readonly (readonly [Date, readonly Date[]])[] = [15, 16.5, 18, 22, 29.75].map(
   (hour) => {
     const at = new Date(Date.UTC(2027, 0, 12, 0, hour * 60));
     const nows = ['2027-01-12T01:00:00Z', '2027-01-12T12:00:00Z', '2027-01-13T12:00:00Z'];
@@ -103,6 +103,7 @@ function forms(): string[] {
   }
   for (const p of [12, 32, 33, 50, 75]) {
     out.push(headline.afterRecord('MO', p), `${row.ordRecord('MO')} ${row.ordShare(p, false)}`);
+    out.push(`${row.ordRecord('MO', true)} ${row.ordShare(p, false)}`);
     // Lent to a district of another state.
     out.push(
       headline.afterRecord('MO', p, true),
@@ -1006,9 +1007,31 @@ describe('a winter alert that starts too late to count for the day', () => {
     }
   });
 
+  it('says that school is out by then of a start from 4 PM on, on the school’s clock', () => {
+    const OUT = 'Most schools are out by then, so it does not raise this chance.';
+    const why = (instant: string, zones = here): string =>
+      headline.late('advisory', new Date(instant), null, zones).split('. ').slice(1).join('. ');
+    expect(why('2027-01-12T15:00:00Z')).toBe(WHY); // 9 AM
+    expect(why('2027-01-12T21:59:00Z')).toBe(WHY); // 3:59 PM
+    expect(why('2027-01-12T22:00:00Z')).toBe(OUT); // 4 PM
+    expect(why('2027-01-13T03:00:00Z')).toBe(OUT); // 9 PM
+    expect(why('2027-01-13T05:59:00Z')).toBe(OUT); // 11:59 PM
+    // 4:30 PM for a reader in New York is 3:30 PM at the school; a school in Los Angeles is not
+    // out at 4 PM in Kansas City.
+    const away = { school: LATE_ZONE, viewer: 'America/New_York' };
+    expect(why('2027-01-12T21:30:00Z', away)).toBe(WHY);
+    const west = { school: 'America/Los_Angeles', viewer: LATE_ZONE };
+    expect(why('2027-01-12T22:00:00Z', west)).toBe(WHY);
+    expect(why('2027-01-13T00:00:00Z', west)).toBe(OUT);
+    // Whole, the evening before.
+    expect(said('2027-01-12T01:00:00Z', new Date('2027-01-13T03:00:00Z'))).toBe(
+      `A winter advisory starts at 9${NBSP}PM on Tuesday. ${OUT}`,
+    );
+  });
+
   it('gives a raise to the forecast, not to the alert', () => {
     expect(headline.late('blizzard_warning', TEN, null, here, true)).toBe(
-      `A blizzard warning starts at 10${NBSP}AM. ${WHY} The snow or ice in the forecast does.`,
+      `A blizzard warning starts at 10${NBSP}AM. ${WHY} The snow or ice in the forecast does raise it.`,
     );
   });
 });
@@ -1060,6 +1083,14 @@ describe('the page How Snowlight guesses', () => {
       expect([text, grade === null || grade <= 8.5, longest <= 20]).toEqual([text, true, true]);
       expect([text, problems(text, 'src/copy-how.ts')]).toEqual([text, []]);
     }
+  });
+
+  it('says by when an alert has to start, as a panel that names a late one leaves it out', () => {
+    const alerts = howCopy.sections.find((section) => section.heading === 'Which alerts count');
+    const said = (alerts?.blocks ?? []).flatMap((block) => ('p' in block ? [block.p] : []));
+    expect(said).toContain(
+      'An alert has to start before 9 AM on the school day. One that starts later does not count for that day, as most schools have decided by then.',
+    );
   });
 
   it('says the two starts raised this winter, from what and to what, and why (Dec 22, 2026)', () => {
