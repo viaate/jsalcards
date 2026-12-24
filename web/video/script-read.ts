@@ -45,7 +45,12 @@ export type Claim = Span &
         readonly high: number;
       }
     /** "in twenty minutes", "for five hours". */
-    | { readonly is: 'span'; readonly minutes: number }
+    | {
+        readonly is: 'span';
+        readonly minutes: number;
+        /** "More than an hour" is no minute less than one. */
+        readonly more: boolean;
+      }
     /** "Nothing", "barely anything", or a place that sleeps: a manner of speaking, or a stretch. */
     | { readonly is: 'still'; readonly how: 'nothing' | 'hardly' | 'asleep' }
     | { readonly is: 'place'; readonly place: PlaceName; readonly halves: readonly Half[] }
@@ -212,6 +217,10 @@ const ALONE: Readonly<Record<string, readonly [number, number]>> = {
   noon: [690, 720],
 };
 const MID_MORNING = [510, 660] as const;
+/** "Before dawn" ends where the first light may be, in the middle of winter. */
+const BEFORE_LIGHT: Readonly<Record<string, number>> = { dawn: 420, sunrise: 450, sunup: 450 };
+/** "After midnight" goes on until people get up. */
+const AFTER_MIDNIGHT = [0, 300] as const;
 
 const BEFORE_CLOCK: Readonly<Record<string, 'at' | 'around' | 'by' | 'after' | 'before'>> = {
   at: 'at',
@@ -232,6 +241,14 @@ const NOT_SCHOOLS =
 /** What follows a number of schools, and no clock time. */
 const OF_SCHOOLS =
   /^(?:schools?|closed|closings?|late|delay\w*|more|are|were|have|had|start\w*|hours?|minutes)$/;
+
+/** Words after which a number says nothing more about what it counts. */
+const COUNT_IS_OVER =
+  /^(?:schools?|closed|closings?|late|delay\w*|start\w*|are|were|have|had|in|on|by|at|and|or|of|for|before|after|around|across|now|then|already)$/;
+const PLACES = /^(?:schools?|towns?|cit(?:y|ies)|places?)$/;
+/** "Six hundred schools stay open" is what the record does not say; "open late" it does. */
+const STAY_OPEN =
+  /^ (?:more )?(?:schools? )?(?:(?:are|were|still|stay|stays|stayed|staying|remain\w*) )*open\b(?! (?:\w+ ){0,3}late\b)/i;
 
 const NUMBER_ITSELF = 'say the number itself';
 
@@ -265,6 +282,12 @@ export function claimsOf(text: string, places: readonly PlaceName[]): Claim[] {
     from: tokens[from]?.from ?? 0,
     to: tokens[to]?.to ?? text.length,
   });
+
+  /** "More than" or "over" before token `i`. */
+  const isMore = (i: number): boolean =>
+    `${word(i - 2)} ${word(i - 1)}` === 'more than' || ['over', 'past'].includes(word(i - 1));
+  const andAHalf = (i: number): boolean =>
+    word(i) === 'and' && word(i + 1) === 'a' && word(i + 2) === 'half';
 
   /** Reads what starts at token `i`; answers with the first one after it. */
   const read = (i: number): number => {
@@ -335,15 +358,17 @@ export function claimsOf(text: string, places: readonly PlaceName[]): Claim[] {
     }
     const alone = ALONE[here.word];
     if (alone !== undefined) {
-      const [low, high] = alone;
+      const before = word(i - 1);
+      let [low, high] = alone;
       // "Before dawn" is any time of the small hours.
-      const early = word(i - 1) === 'before';
-      claims.push({
-        is: 'part',
-        day: null,
-        ...(early ? { low: Math.min(0, high - 360), high } : { low, high }),
-        ...span(early ? i - 1 : i, i),
-      });
+      if (before === 'before') {
+        low = Math.min(0, high - 360);
+        high = BEFORE_LIGHT[here.word] ?? high;
+      } else if (here.word === 'midnight' && ['after', 'past'].includes(before)) {
+        [low, high] = AFTER_MIDNIGHT;
+      }
+      const from = ['before', 'after', 'past'].includes(before) ? i - 1 : i;
+      claims.push({ is: 'part', day: null, low, high, ...span(from, i) });
       return i + 1;
     }
 
@@ -371,20 +396,35 @@ export function claimsOf(text: string, places: readonly PlaceName[]): Claim[] {
       const before = tokens[i - 1]?.word ?? '';
       const halfHour = before === 'an' && word(i - 2) === 'half';
       if (here.word === 'hour' && ['an', 'one', 'the'].includes(before)) {
+        const first = halfHour ? i - 2 : i - 1;
+        const last = andAHalf(i + 1) && !halfHour ? i + 3 : i;
         claims.push({
           is: 'span',
-          minutes: halfHour ? 30 : 60,
-          ...span(halfHour ? i - 2 : i - 1, i),
+          minutes: halfHour ? 30 : last > i ? 90 : 60,
+          more: isMore(first),
+          ...span(first, last),
         });
+        return last + 1;
       }
       return i + 1;
     }
     const number = numberAt(tokens, i);
+    // "One by one".
+    if (here.word === 'one' && how === 'by' && word(i - 2) === 'one') return i + 1;
     if (number !== null) return readNumber(i, number, how);
     const some = SOME[here.word];
     if (some !== undefined && ['hundred', 'dozen', 'thousand'].includes(word(i + 1))) {
       claims.push({ is: 'wrong', why: NUMBER_ITSELF, ...span(i, i + 1) });
       return i + 2;
+    }
+    const unit = word(i + 1) === 'of' ? i + 2 : i + 1;
+    if (some !== undefined && ['hours', 'minutes'].includes(word(unit))) {
+      claims.push({
+        is: 'look',
+        why: 'nothing checks how long that is: look at the clock around it',
+        ...span(i, unit),
+      });
+      return unit + 1;
     }
     if (some !== undefined && !(here.word === 'few' && word(i - 1) === 'the')) {
       claims.push({ is: 'some', low: some[0], high: some[1], ...span(i, i) });
@@ -451,6 +491,15 @@ export function claimsOf(text: string, places: readonly PlaceName[]): Claim[] {
       const { half, next: end } = halfAt(next + clock);
       // "By seven, ..." and "by seven it's ...", but not "by seven schools".
       const alone = /^[.,!?]/.test(tokens[end - 1]?.after ?? '') || !OF_SCHOOLS.test(word(end));
+      const bare = how === undefined && half === null && clock === 0 && word(i + 1) !== 'oh';
+      if (minutes > 0 && bare && /^(?:schools?|closed|late)$/.test(word(end))) {
+        claims.push({
+          is: 'wrong',
+          why: 'a count is said whole, as in "five hundred and fifty": like this it is a clock time',
+          ...span(i, end - 1),
+        });
+        return end;
+      }
       if (half !== null || clock === 1 || minutes > 0 || (how !== undefined && alone)) {
         const minute = (value % 12) * 60 + minutes;
         claims.push({ is: 'clock', minute, half, how: how ?? 'at', ...span(i, end - 1) });
@@ -458,37 +507,68 @@ export function claimsOf(text: string, places: readonly PlaceName[]): Claim[] {
       }
       next = number.next;
     }
+    // "Six and a half hours".
+    const halved = andAHalf(next) && word(next + 3) === 'hours';
+    if (halved) next += 3;
     const unit = word(next);
     if (unit === 'hours' || unit === 'minutes' || (unit === 'hour' && value === 1)) {
+      const last = unit !== 'minutes' && !halved && andAHalf(next + 1) ? next + 3 : next;
       claims.push({
         is: 'span',
-        minutes: unit === 'minutes' ? value : value * 60,
-        ...span(i, next),
+        minutes: unit === 'minutes' ? value : value * 60 + (halved || last > next ? 30 : 0),
+        more: isMore(i),
+        ...span(i, last),
       });
-      return next + 1;
+      return last + 1;
     }
-    if (NOT_SCHOOLS.test(unit)) {
+    /** The one of the next two words that says what is counted: "six hundred little kids". */
+    const counted = (pattern: RegExp): number | undefined => {
+      for (let k = next; k <= next + 1; k++) {
+        if (!/^\s$/.test(tokens[k - 1]?.after ?? '')) return undefined;
+        if (pattern.test(word(k))) return k;
+        if (COUNT_IS_OVER.test(word(k))) return undefined;
+      }
+      return undefined;
+    };
+    const single = value === 1 && next === i + 1;
+    const other = NOT_SCHOOLS.test(unit) ? next : counted(single ? PLACES : NOT_SCHOOLS);
+    if (other !== undefined && NOT_SCHOOLS.test(word(other))) {
       claims.push({
         is: 'wrong',
         why: 'the map counts only schools, so nothing else can be counted',
-        ...span(i, next),
+        ...span(i, other),
       });
-      return next + 1;
+      return other + 1;
+    }
+    if (STAY_OPEN.test(text.slice(tokens[next - 1]?.to ?? 0))) {
+      claims.push({
+        is: 'wrong',
+        why: 'the record does not say how many stayed open',
+        ...span(i, next - 1),
+      });
+      return next;
     }
     if (unit === 'dozen') {
       claims.push({ is: 'wrong', why: NUMBER_ITSELF, ...span(i, next) });
       return next + 1;
     }
     // "One by one", "that one": no count.
-    const ones = value === 1 && next === i + 1;
-    if (ones && !['school', 'closed', 'late', 'closing', 'more'].includes(unit)) return next;
+    if (
+      single &&
+      other === undefined &&
+      !['school', 'closed', 'late', 'closing', 'more'].includes(unit)
+    ) {
+      return next;
+    }
     const two = `${word(i - 2)} ${word(i - 1)}`;
     const one = word(i - 1);
     if (
       ['almost', 'nearly', 'about', 'around', 'roughly', 'some', 'under', 'practically'].includes(
         one,
       ) ||
-      ['close to', 'less than', 'fewer than', 'up to', 'or so'].includes(two)
+      ['close to', 'less than', 'fewer than', 'up to', 'or so', 'not even', 'not quite'].includes(
+        two,
+      )
     ) {
       claims.push({
         is: 'wrong',

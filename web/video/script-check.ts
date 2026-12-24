@@ -129,6 +129,11 @@ const AROUND_CLOCK = {
   before: [-45, 0],
 } as const;
 
+/** Words of the whole country, which only a video of the whole country may say. */
+const COUNTRY = /\b(?:the (?:whole |entire )?(?:country|nation)|nationwide|america)\b/i;
+/** The states of a video of the whole country: the 48 its map shows, and D.C. */
+const COUNTRYWIDE = 48;
+
 /** What no story says, and why. */
 const NEVER: readonly (readonly [RegExp, string])[] = [
   [
@@ -156,7 +161,7 @@ const NEVER: readonly (readonly [RegExp, string])[] = [
     'the record does not say how many stayed open, so no "all", "most", "half" or "no school"',
   ],
   [
-    /\b(?:biggest|largest|worst|record|historic|ever|double[ds]?|doubling|triple[ds]?|twice|percent|in years|first time|fastest|highest)\b/i,
+    /\b(?:biggest|largest|worst|record|historic|ever|double[ds]?|doubling|triple[ds]?|twice|percent|in years|first time|fastest|highest|hardest|(?:more|fewer|less) than (?:all |any )?(?:the )?(?:others?|rest))\b/i,
     'the facts do not hold it: say the numbers instead',
   ],
 ];
@@ -171,13 +176,15 @@ const CAUSES =
  * whole night" say nothing of that.
  */
 const SWEEPING =
-  /\b(?:(?:no|any|every)(?:body|one|thing|where)|no one|none|all of(?! a sudden\b| (?:it|that)[.,!?])|the (?:whole|entire)(?! (?:time|night|evening|morning|day)\b))\b/i;
-const OF_SCHOOL = /\b(?:schools?|class(?:es)?|clos\w+|shut|open(?:s|ed|ing)?|late|delay\w*)\b/i;
+  /\b(?:(?:no|any|every)(?:body|one|thing|where)|no one|none|all of(?! a sudden\b| (?:it|that)[.,!?])|(?:most|half) of(?! (?:it|that)[.,!?]| the (?:time|night|evening|morning|day)\b)|(?:they|schools) all|the (?:whole|entire)(?! (?:time|night|evening|morning|day)\b))\b/i;
+const OF_SCHOOL =
+  /\b(?:schools?|class(?:es)?|clos\w+|shuts?|cancel\w*|calls?(?: it)? off|called(?: it)? off|open(?:s|ed|ing)?|late|delay\w*)\b/i;
 
 /** "Late", but not "late Monday night" or "by late morning". */
 const LATE_WORDS =
   /\b(?:late(?! (?:last|night|evening|morning|afternoon|on|in(?:to)? the|\w+day\b))|delay\w*)\b/i;
-const CLOSED_WORDS = /\bclos(?:e|ed|es|ing|ings|ure|ures)\b/i;
+const CLOSED_WORDS =
+  /\bclos(?:e|ed|es|ing|ings|ure|ures)\b|\bshuts?\b|\bcancel\w*|\bcall(?:s|ed|ing)? (?:(?:it|school|class(?:es)?) )?off\b/i;
 
 export type Kind = 'closed' | 'late' | 'both';
 
@@ -288,11 +295,20 @@ export function checkScript(
   if (cause !== undefined) {
     look.push(`"${cause}": the record does not say why schools closed, so be sure it is true`);
   }
+  const country = COUNTRY.exec(text)?.[0];
+  if (country !== undefined && scene.states.size < COUNTRYWIDE) {
+    wrong.push(`"${country}": the picture and its numbers are of ${scene.name} alone`);
+  }
   if (/\byou\b/i.test(text)) look.push('"you": she tells a story, and says nothing about viewers');
 
   // The moments.
   const found = placeMoments(script);
-  const placed = found.filter((moment) => moment !== null);
+  // A story ends inside a minute, and the clock shows that minute: a moment in it is the end.
+  const placed = found
+    .filter((moment) => moment !== null)
+    .map((moment) =>
+      moment.minute === Math.floor(scene.end) ? { ...moment, minute: scene.end } : moment,
+    );
   found.forEach((moment, i) => {
     if (moment !== null) return;
     const words = script.moments[i]?.words ?? '';
@@ -329,6 +345,55 @@ export function checkScript(
   const claims = claimsOf(text, names);
   const counts: Said[] = [];
   const times: SaidTime[] = [];
+  /** The minute after midnight each clock time she says stands for. */
+  const hours = new Map<Claim, number>();
+  /** Which sentence the letter `at` stands in. */
+  const sentenceAt = (at: number): number =>
+    sentences.findLastIndex(([first]) => (first?.from ?? 0) <= at);
+  /** Whether a day or a part of one that she names is what the clock shows at `minute`. */
+  const isThen = (claim: Claim & { readonly is: 'part' }, minute: number): boolean => {
+    // Minutes count from the school day's midnight; people watch on the day after it.
+    const midnights =
+      claim.day === 'after'
+        ? [DAY]
+        : claim.day === null || claim.day === 'school'
+          ? [0]
+          : [-1, 0, 1]
+              .filter((days) => weekdayOf(script.day, days) === claim.day)
+              .map((days) => days * DAY);
+    return midnights.some((from) => minute >= from + claim.low && minute <= from + claim.high);
+  };
+  /**
+   * A number is heard with the time named before it in its sentence, also when the two are two
+   * moments: "Monday night, six hundred closed" says six hundred on Monday night.
+   */
+  const holdToTime = (count: Claim, minute: number): void => {
+    const time = claims.findLast(
+      (claim) =>
+        (claim.is === 'clock' || claim.is === 'part') &&
+        claim.to <= count.from &&
+        sentenceAt(claim.from) === sentenceAt(count.from),
+    );
+    if (time === undefined) return;
+    // With another number in between, that one has the time: this one a person looks at.
+    const nearer = claims.some(
+      ({ is, from, to }) =>
+        (is === 'count' || is === 'some') && from >= time.to && to <= count.from,
+    );
+    const refuse = nearer ? look : wrong;
+    const heard = `${quote(count)} is heard with ${quote(time)}, and it is of ${clockText(minute)}`;
+    if (time.is === 'part' && !isThen(time, minute)) {
+      refuse.push(`${heard}: make two sentences of it, or name the time it is true at`);
+    }
+    const hour = hours.get(time);
+    if (time.is !== 'clock' || hour === undefined) return;
+    const [low, high] = AROUND_CLOCK[time.how];
+    if ((time.how === 'by' || time.how === 'before') && minute > hour + high) {
+      refuse.push(`${heard}: make two sentences of it, or name the time it is true at`);
+    } else if (time.how !== 'after' && (minute < hour + low || minute > hour + high)) {
+      look.push(`${heard}: be sure nobody takes it for the number of that time`);
+    }
+  };
   const partOf = (claim: Claim): Part | null => {
     if (claim.is !== 'place') return null;
     const part = parts.get(claim.place.key);
@@ -352,6 +417,8 @@ export function checkScript(
       continue;
     }
     const { minute, since } = moment;
+    /** The minute the clock shows, for the end of a story comes inside one. */
+    const shown = Math.floor(minute);
     const inside = claims.filter(({ from, to }) => from >= moment.from && to <= moment.to);
     const at = clockText(minute);
     switch (claim.is) {
@@ -359,26 +426,18 @@ export function checkScript(
         const [low, high] = AROUND_CLOCK[claim.how];
         const said = [claim.minute, claim.minute - HALF_DAY, claim.minute + HALF_DAY]
           .filter((_, i) => claim.half === null || i === (claim.half === 'am' ? 0 : 1))
-          .find((each) => minute - each >= low && minute - each <= high);
+          .find((each) => shown - each >= low && shown - each <= high);
         if (said === undefined) {
           wrong.push(`${quote(claim)}, and the picture's clock is at ${at}`);
         } else {
           const { from, to } = claim;
+          hours.set(claim, said);
           times.push({ from, to, words: quote(claim), low: said + low, high: said + high });
         }
         break;
       }
       case 'part': {
-        // Minutes count from the school day's midnight; people watch on the day after it.
-        const midnights =
-          claim.day === 'after'
-            ? [DAY]
-            : claim.day === null || claim.day === 'school'
-              ? [0]
-              : [-1, 0, 1]
-                  .filter((days) => weekdayOf(script.day, days) === claim.day)
-                  .map((days) => days * DAY);
-        if (!midnights.some((from) => minute >= from + claim.low && minute <= from + claim.high)) {
+        if (!isThen(claim, shown)) {
           const eve = minute < 0;
           const right = eve
             ? `${weekdayAfter(script.day, -1)}, the day before the schools closed`
@@ -391,10 +450,13 @@ export function checkScript(
         break;
       }
       case 'span': {
-        const real = since === null ? null : minute - since;
+        const real = since === null ? null : shown - since;
         if (real === null) {
           wrong.push(`${quote(claim)}: give the moment a "from", the time it starts at`);
-        } else if (Math.abs(real - claim.minutes) > claim.minutes * 0.1) {
+        } else if (
+          Math.abs(real - claim.minutes) > claim.minutes * 0.1 ||
+          (claim.more && real < claim.minutes)
+        ) {
           wrong.push(`${quote(claim)}: from its "from" to its "at" are ${String(real)} minutes`);
         }
         break;
@@ -430,6 +492,17 @@ export function checkScript(
           wrong.push(`${quote(claim)}: no school there was closed or late by ${at}`);
           break;
         }
+        const share = /\bmostly\b[^.!?,]*$/i.test(text.slice(0, claim.from));
+        const everywhere = countAt(scene, minute);
+        if (share && 2 * (there.closed + there.late) < everywhere.closed + everywhere.late) {
+          wrong.push(
+            `mostly ${quote(claim)}: ${numberText(there.closed + there.late)} of ` +
+              `${numberText(everywhere.closed + everywhere.late)} are there at ${at}`,
+          );
+        }
+        if (/\b(?:more|fewer|less) than $/i.test(text.slice(0, claim.from))) {
+          wrong.push(`${quote(claim)}: say the numbers, not which place has more`);
+        }
         // A number says it already.
         if (inside.some(({ is }) => is === 'count' || is === 'some')) break;
         if (LATE_WORDS.test(moment.words) && there.late <= there.closed) {
@@ -457,6 +530,7 @@ export function checkScript(
         const named = places[0];
         const part = named === undefined ? {} : partOf(named);
         if (part === null) break;
+        holdToTime(claim, shown);
         const kind = kindOf(text, claim, moment, scene);
         const now = totalOf(countAt(scene, minute, part), kind);
         const said = kind === 'both' ? 'closed or late' : kind;
@@ -480,7 +554,7 @@ export function checkScript(
           break;
         }
         const { value, how } = claim;
-        if (how === 'added' || (how === 'another' && since !== null)) {
+        if (how === 'added' || how === 'another') {
           if (since === null) {
             wrong.push(`${quote(claim)} more: give the moment a "from", the time it starts at`);
             break;
@@ -527,12 +601,13 @@ export function checkScript(
     const moment = placed.find(({ from, to }) => count.from >= from && count.to <= to);
     if (before === undefined || part === null || moment === undefined) continue;
     const there = totalOf(countAt(scene, moment.minute, part), count.kind);
-    if (there < count.low) {
-      look.push(
-        `${count.words} comes after ${quote(before)}, where it is ${numberText(there)}: ` +
-          `it is the number of ${scene.name}`,
-      );
-    }
+    if (there >= count.low) continue;
+    const line =
+      `${count.words} comes after ${quote(before)}, where it is ${numberText(there)}: ` +
+      `it is the number of ${scene.name}`;
+    // In one sentence the two are one statement, and a false one.
+    if (sentenceAt(before.from) !== sentenceAt(count.from)) look.push(line);
+    else wrong.push(`${line}, so say "across ${scene.name}" right after it`);
   }
   if (tokensOf(text).length > 0 && placed.length > 0 && placed.at(-1)?.minute === scene.end) {
     look.push('the last moment is the end of the story, so the clock stands still from there on');

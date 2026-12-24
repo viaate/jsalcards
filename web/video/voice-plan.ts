@@ -83,6 +83,11 @@ export function voicePlan(
     );
     if ((first ?? 0) < low) {
       wrong.push(`the picture shows only ${numberText(first ?? 0)} when she says ${said}`);
+    } else if ((last ?? 0) < low) {
+      wrong.push(
+        `the picture is down to ${numberText(last ?? 0)} before she has said ${said}: give the ` +
+          'words a "from" and an "at" of their own. The voice stays as it is',
+      );
     } else if ((last ?? 0) > high) {
       look.push(`the picture is at ${numberText(last ?? 0)} before she has said ${said}`);
     }
