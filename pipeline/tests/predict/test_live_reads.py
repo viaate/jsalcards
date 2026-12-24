@@ -559,8 +559,10 @@ def test_the_view_sends_selects_of_the_two_tables_only(tmp_path: Path) -> None:
 def test_only_read_cli_and_live_reads_import_call_time() -> None:
     importers = set()
     for path in sorted((PIPELINE_ROOT / "snowlight").rglob("*.py")):
-        tree = ast.parse(path.read_text(encoding="utf-8"))
-        for node in ast.walk(tree):
+        source = path.read_text(encoding="utf-8")
+        if "call_time" not in source:
+            continue  # an import of it names it: only a file that does is parsed
+        for node in ast.walk(ast.parse(source)):
             names: list[str] = []
             if isinstance(node, ast.ImportFrom) and node.module:
                 names = [node.module, *(f"{node.module}.{a.name}" for a in node.names)]
