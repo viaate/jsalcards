@@ -566,6 +566,14 @@ describe('a place’s day', () => {
     expect(day.tell(placeOf('texas'))).toBeNull();
   });
 
+  it('has no story where every late school went remote', () => {
+    const remote = dayIn(readDay(dayOf({ 0: [[300, 1], [420, 2]], 2: [[300, 0]] })), site, []); // prettier-ignore
+    expect(remote.tell(placeOf('michigan'))).toBeNull();
+    // The rest of the day is told as ever.
+    expect(remote.tell(placeOf('indiana'))?.lit).toEqual([2]);
+    expect(remote.tell(placeOf('us'))?.story.closed).toBe(1);
+  });
+
   it('counts the schools the map had dark at its end', () => {
     expect(day.tell(placeOf('michigan'))?.dark).toBe(1);
     expect(day.tell(placeOf('indiana'))?.dark).toBe(0);
@@ -851,6 +859,41 @@ describe('the words on the screen', () => {
     const foot = Number.parseFloat(number.style.top) + Number.parseFloat(number.style.fontSize);
     const label = find(labelWords(CLOSED, schools, 'weather'));
     expect(foot).toBeLessThanOrEqual(Number.parseFloat(label.style.top));
+  });
+
+  it('never stand on each other, where the second count is there only on the way', () => {
+    // Late starts that all turn into closings: none is left at the end.
+    const changes = [
+      ...Array.from({ length: 20 }, (_, i) => change(i, 0, i < 10 ? CLOSED : LATE)),
+      ...Array.from({ length: 10 }, (_, i) => change(10 + i, 200 + i * 10, CLOSED)),
+    ];
+    const job = { ...jobOf(20, CLOSED), story: tell(changes, spot) };
+    expect(job.story).toMatchObject({ closed: 20, late: 0 });
+    let both = 0;
+    for (let frame = 0; frame < 300; frame += 3) {
+      const shown = linesOf(job, frame).filter(
+        ({ textContent, style }) => textContent !== '' && Number(style.opacity || 1) > 0,
+      );
+      const second = shown.find(({ textContent }) => textContent.endsWith('late'));
+      if (second === undefined) continue;
+      const foot = Number.parseFloat(second.style.top) + Number.parseFloat(second.style.fontSize);
+      for (const { textContent, style } of shown) {
+        if (textContent !== REWIND && textContent !== ADDRESS) continue;
+        both++;
+        expect(Number.parseFloat(style.top), `${textContent} on ${String(frame)}`).toBeGreaterThan(
+          foot,
+        );
+      }
+    }
+    expect(both).toBeGreaterThan(0);
+    // It ends as a day without late starts does: the address close under the label.
+    const top = (given: Job): string | undefined =>
+      linesOf(given, 299).find(({ textContent }) => textContent === ADDRESS)?.style.top;
+    const plain = tell(
+      changes.map((one) => ({ ...one, status: CLOSED })),
+      spot,
+    );
+    expect(top(job)).toBe(top({ ...job, story: plain }));
   });
 
   it('are held to the site’s own word rules', () => {

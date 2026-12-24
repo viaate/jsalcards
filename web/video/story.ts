@@ -106,6 +106,9 @@ function most(kind: 'closed' | 'late', moments: readonly Moment[]): Moment | und
   }, undefined);
 }
 
+/** There is no story: no school was closed or late, or every late one went remote. */
+export class NothingLit extends Error {}
+
 /**
  * The story `changes` tell, up to the first minute its lead count (closed, or late) is highest, with
  * the most of the other kind beside it; `around` are the changes of the schools outside the place.
@@ -136,7 +139,7 @@ export function tell(
     );
   }
   if (end === undefined || end.closed + end.late === 0) {
-    throw new Error('no school there was closed or late that day');
+    throw new NothingLit('no school there was closed or late that day');
   }
   const { minute, closed, late } = end;
   const kept = numbered(changes.slice(0, end.upTo), at);

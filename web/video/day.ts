@@ -7,7 +7,7 @@ import type { Place, Shape } from './place.ts';
 import { LATE, darkThen, minuteOn, offsetOf, onOneClock } from './record.ts';
 import type { DayRecord, Run } from './record.ts';
 import type { Site } from './site.ts';
-import { tell } from './story.ts';
+import { NothingLit, tell } from './story.ts';
 import type { School, Story } from './story.ts';
 
 /** A place's day: its story and the clock it is told on. */
@@ -36,7 +36,7 @@ export function mayTurn({ story, now }: Told, final: boolean): boolean {
 
 export interface Day {
   readonly record: DayRecord;
-  /** The story of `place`, or null when nothing was lit there. */
+  /** The story of `place`, or null when nothing was lit there, or nothing stayed so. */
   tell(place: Place): Told | null;
 }
 
@@ -76,7 +76,14 @@ export function dayIn(
       const clock = [...zones].sort((a, b) => b[1] - a[1])[0]?.[0] ?? EAST;
       const changes = onOneClock({ day, runs: own }, zoneOf, clock);
       const around = onOneClock({ day, runs: runs.filter((run) => !inPlace(run)) }, zoneOf, clock);
-      const story = tell(changes, at, around);
+      let story: Story;
+      try {
+        story = tell(changes, at, around);
+      } catch (error) {
+        // One quiet state must not take the whole table of a storm morning with it.
+        if (error instanceof NothingLit) return null;
+        throw error;
+      }
       const lit = new Set<number>();
       for (const { school, minute, status } of changes) {
         if (minute > story.end) break;

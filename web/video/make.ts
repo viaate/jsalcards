@@ -382,7 +382,12 @@ async function main(): Promise<void> {
   const films: Film[] = [];
   if (args.storms === undefined) {
     const told = day.tell(place);
-    if (told === null) throw new Error(`no school in ${place.name} was closed or late on ${name}`);
+    if (told === null) {
+      throw new Error(
+        `no school in ${place.name} was closed or late on ${name} ` +
+          '(one that went remote does not count)',
+      );
+    }
     if (!day.record.final) say(`${name} is not over yet: this is the record so far`);
     if (mayTurn(told, day.record.final)) say(`${place.name} is mostly late starts: ${WAIT}`);
     films.push({ job: jobOf(given, place, told, wish), out: outOf(place) });

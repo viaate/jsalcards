@@ -99,14 +99,18 @@ export function count(job: Job): Design {
   const lateLeads = story.lead === LATE;
   const both = story.closed > 0 && story.late > 0;
 
-  /** The lead's count on each frame, for the kick the number gets as a burst lands. */
-  const leads = beats.map((_, frame) => {
-    let lead = 0;
-    for (const { status } of litOn({ beats }, story.changes, frame).values()) {
-      if ((status === CLOSED) !== lateLeads) lead++;
-    }
-    return lead;
+  /** Both counts on each frame, the lead's first. */
+  const counts = beats.map((_, frame) => {
+    const lit = [...litOn({ beats }, story.changes, frame).values()];
+    const lead = lit.filter(({ status }) => (status === CLOSED) !== lateLeads).length;
+    return [lead, lit.length - lead] as const;
   });
+  /** The lead's, for the kick the number gets as a burst lands. */
+  const leads = counts.map(([lead]) => lead);
+  // The second count can be there on the way and gone at the end: late starts that all closed.
+  // "Rewind" then stands below it, and the address waits until its place is free.
+  const under = both || counts.slice(turn, from).some(([, second]) => second > 0);
+  const free = both ? 0 : counts.findLastIndex(([, second]) => second > 0) + 1;
   const whole = Math.max(1, leads[0] ?? 1);
   const kick = (frame: number): number => {
     let sum = 0;
@@ -206,7 +210,7 @@ export function count(job: Job): Design {
       );
       write('address', ADDRESS);
       parts.rewind.push(
-        line(root, { top: `${String(TOP + (both ? 176 : 155))}px`, fontSize: '19px' }),
+        line(root, { top: `${String(TOP + (under ? 176 : 155))}px`, fontSize: '19px' }),
       );
       for (const rewind of parts.rewind) {
         const mark =
@@ -235,7 +239,7 @@ export function count(job: Job): Design {
       }
       // The address comes as the count is whole, stays over the loop and leaves as time runs back.
       const signs = Math.max(
-        clamp((frame - (total - (HOLD + 0.3) * FPS)) / 9),
+        clamp((frame - Math.max(free, total - (HOLD + 0.3) * FPS)) / 9),
         frame < turn ? 1 : 0,
       );
       for (const address of parts.address) address.style.opacity = signs.toFixed(3);

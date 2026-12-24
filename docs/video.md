@@ -109,7 +109,7 @@ on the beat too (10 s at 120).
   A video made before those lights are back counts fewer. Any other light that goes dark is a
   school that took it back, and goes dark in the video too.
 - **Closed and late only.** A school that went remote or let out early stays plain and
-  uncounted.
+  uncounted. A place where every late school then went remote has no video.
 - **For weather.** Few closings name a cause. One that names a cause other than the weather (a
   power outage, heat, or one with no name yet) stays plain and uncounted, though the map lights
   it.
