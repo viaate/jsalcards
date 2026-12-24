@@ -6,6 +6,7 @@ schools and statuses; no network."""
 import argparse
 import json
 from collections.abc import Callable
+from dataclasses import replace
 from datetime import timedelta
 from pathlib import Path
 
@@ -20,10 +21,10 @@ from snowlight.listed.located import Gazetteer
 from snowlight.listed.matching import MatcherSpec
 from snowlight.live import cli, resolve
 from snowlight.live.edition import EditionWatch, own_edition
-from snowlight.live.ingest import SourceRead
+from snowlight.live.ingest import Ingest, SourceRead
 from snowlight.live.ledger import Outcome, SeenRow
 from snowlight.live.merge import AdminStatus
-from snowlight.live.publish import PassReport
+from snowlight.live.publish import Memory, PassReport
 from snowlight.replays.cli import DEFAULT_ALIASES, DEFAULT_REGISTRY
 from snowlight.schemas.directory import DirectoryEdition
 from snowlight.schemas.vocab import Status
@@ -79,21 +80,33 @@ def _files(folder: Path) -> None:
 class Run:
     """The parts ``build_parts`` made, and one station's list read into them."""
 
-    def __init__(self, parts: cli.Parts, source: str) -> None:
-        self.parts, self.source, self.now = parts, source, START
+    def __init__(self, parts: cli.Parts, source: str, second: str) -> None:
+        self.parts, self.source, self.second, self.now = parts, source, second, START
         self.unread: frozenset[str] = frozenset()  # sources due that no pass reads
         for before in (timedelta(days=1), timedelta(minutes=5)):
-            parts.ingest.ledger.observe(source, Outcome.OK, START - before, [])
+            for one in (source, second):
+                parts.ingest.ledger.observe(one, Outcome.OK, START - before, [])
 
     def alert(self, *counties: str) -> None:
         self.parts.reads.cadence.alerted = frozenset(counties)  # type: ignore[attr-defined]
 
     def next(self, **said: str) -> PassReport:
-        """One pass, 5 minutes on, over a list that says ``said`` of each district."""
+        """One pass, 5 minutes on, over the first list, which says ``said`` of each district."""
+        return self.reads(**{self.source: said})
+
+    def reads(self, **lists: dict[str, str] | None) -> PassReport:
+        """One pass, 5 minutes on, that reads only ``lists``, each saying that of each district
+        (``None``: its read fails)."""
         ingest, now = self.parts.ingest, self.now
         ingest.due = self.unread | {self.source}
-        rows: tuple[SeenRow, ...] = tuple(row(NAME[d[1:]], text) for d, text in said.items())
-        report = ingest.run_pass([SourceRead(self.source, Outcome.OK, now, rows)], now)
+        found = []
+        for source, said in lists.items():
+            rows: tuple[SeenRow, ...] = tuple(
+                row(NAME[d[1:]], text) for d, text in (said or {}).items()
+            )
+            outcome = Outcome.ERROR if said is None else Outcome.OK
+            found.append(SourceRead(source, outcome, now, rows))
+        report = ingest.run_pass(found, now)
         self.now = now + timedelta(minutes=5)
         return report
 
@@ -139,10 +152,11 @@ def run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Run:
         cache_dir=tmp_path / "cache",
     )
     registry = load_registry(DEFAULT_REGISTRY)
-    source = min(
+    source, second, *_ = sorted(
         sid for sid, s in registry.stations.items() if s.status == "active" and "KS" in s.states
     )
-    return Run(cli.build_parts(cli.LiveConfig.load(config), {"LIVE_PUBLISH": "on"}, args), source)
+    parts = cli.build_parts(cli.LiveConfig.load(config), {"LIVE_PUBLISH": "on"}, args)
+    return Run(parts, source, second)
 
 
 CLOSED = "Closed Tuesday"
@@ -199,6 +213,66 @@ def test_a_rise_that_only_half_repeats_stays_held(run: Run) -> None:
     half = run.next(d2000001=CLOSED, d2000003="Open Tuesday", d2000004=CLOSED)
     assert half.refusals == ("spike_hold",)
     assert run.lit == 0
+
+
+@pytest.fixture
+def among_many(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The run's many other lists read well, so one that fails refuses no pass (G12b)."""
+    monkeypatch.setattr(Ingest, "gate_share", lambda *_args, **_kwargs: 1.0)
+
+
+@pytest.mark.usefixtures("among_many")
+@pytest.mark.parametrize("missed", ["unread", "failed"])
+def test_a_held_rise_waits_for_its_own_lists_next_read(run: Run, missed: str) -> None:
+    """A pass that does not read the list, or fails to, is no second look at it."""
+    assert run.next(d2000001=CLOSED).refusals == ("spike_hold",)
+    lists: dict[str, dict[str, str] | None] = {} if missed == "unread" else {run.source: None}
+    for _ in range(3):
+        report = run.reads(**lists)
+        assert (report.refusals, run.lit) == ((), 0)
+    assert run.next(d2000001=CLOSED).refusals == ()
+    assert run.lit == SIZES[BIG]
+
+
+@pytest.mark.usefixtures("among_many")
+def test_a_rise_its_list_shows_only_once_never_lights(run: Run) -> None:
+    """The ledger keeps rows that left their list through a short read and through their day:
+    none of that is a second look, and the rest of the list goes up meanwhile."""
+    few = {f"d{FEW}": CLOSED}
+    assert run.next(**few).refusals == ()
+    assert run.next(**few, d2000001=CLOSED, d2000003=CLOSED).refusals == ("spike_hold",)
+    for _ in range(6):
+        assert run.next(**few).refusals == ()
+        assert run.lit == SIZES[FEW]
+
+
+def test_one_unread_list_does_not_hold_the_others_rows(run: Run) -> None:
+    both = {run.source: {"d2000001": CLOSED}, run.second: {"d2000003": CLOSED}}
+    assert run.reads(**both).refusals == ("spike_hold",)
+    assert run.next(d2000001=CLOSED).refusals == ()
+    assert run.lit == SIZES[BIG]
+    assert run.reads(**both).refusals == ()
+    assert run.lit == SIZES[BIG] + SIZES[OTHER]
+
+
+def test_a_second_rise_beside_a_held_one_waits_for_its_own_next_read(run: Run) -> None:
+    assert run.next(d2000001=CLOSED).refusals == ("spike_hold",)
+    assert run.next(d2000001=CLOSED, d2000003=CLOSED).refusals == ()
+    assert run.lit == SIZES[BIG]
+    assert run.next(d2000001=CLOSED, d2000003=CLOSED).refusals == ()
+    assert run.lit == SIZES[BIG] + SIZES[OTHER]
+
+
+def test_the_hold_goes_on_in_the_next_run(run: Run) -> None:
+    assert run.next(d2000001=CLOSED).refusals == ("spike_hold",)
+    publisher = run.parts.ingest.publisher
+    kept = Memory.load(publisher.memory_path)
+    assert (kept.spike, kept.spike_at) == (publisher.memory.spike, START)
+    publisher.memory = replace(kept, spike_at=None)  # as code from before the time wrote it
+    assert run.next(d2000001=CLOSED).refusals == ()
+    assert run.lit == 0
+    assert run.next(d2000001=CLOSED).refusals == ()
+    assert run.lit == SIZES[BIG]
 
 
 def _by_hand(run: Run, district: str, count: int) -> list[AdminStatus]:

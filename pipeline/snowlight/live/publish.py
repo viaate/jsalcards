@@ -16,7 +16,9 @@ for the prediction model, owner decision Q8), and runs the publish gate (G12,
   400 KB gzipped;
 * **e** the spike hold: a rise of more than 2,000 lit school-days, with fewer than
   half of the newly lit schools under an alert, holds one pass and publishes on
-  the next only if nearly all of those rows (:data:`SPIKE_SAME`) are still there.
+  the next only if nearly all of those rows (:data:`SPIKE_SAME`) are still there,
+  each once a read made after the hold began shows it again
+  (:meth:`LivePublisher._spike`).
 
 Only when every check passes are the files uploaded: when what they show changed,
 or as a heartbeat on every pass that starts at least :data:`HEARTBEAT` less
@@ -485,6 +487,10 @@ class Memory:
     """When the pass that last uploaded started (the heartbeat is measured on it)."""
     previous_healthy_share: float | None = None
     spike: frozenset[tuple[int, str]] | None = None
+    """The new rows (school, ISO day) the spike hold keeps off the map until a read shows
+    them again (:meth:`LivePublisher._spike`)."""
+    spike_at: datetime | None = None
+    """When the pass that last held them ran: only a sighting after it counts as again."""
     lit: frozenset[tuple[int, str]] = frozenset()
     refused_streak: int = 0
     days: dict[str, DayRecord] = field(default_factory=dict)
@@ -519,6 +525,7 @@ class Memory:
             "last_upload_pass": when(self.last_upload_pass),
             "previous_healthy_share": self.previous_healthy_share,
             "spike": None if self.spike is None else pairs(self.spike),
+            "spike_at": when(self.spike_at),
             "lit": pairs(self.lit),
             "refused_streak": self.refused_streak,
             "days": {
@@ -564,6 +571,7 @@ class Memory:
                 last_upload_pass=when(data.get("last_upload_pass")),
                 previous_healthy_share=None if share is None else float(share),
                 spike=None if data["spike"] is None else pairs(data["spike"]),
+                spike_at=when(data.get("spike_at")),
                 lit=pairs(data["lit"]),
                 refused_streak=int(data["refused_streak"]),
                 days={
@@ -658,15 +666,18 @@ class _GateMemory:
     released is still pending, and the streak goes on from where it was)."""
 
     spike: frozenset[tuple[int, str]] | None
+    spike_at: datetime | None
     previous_healthy_share: float | None
     refused_streak: int
 
     @classmethod
     def of(cls, memory: "Memory") -> "_GateMemory":
-        return cls(memory.spike, memory.previous_healthy_share, memory.refused_streak)
+        return cls(
+            memory.spike, memory.spike_at, memory.previous_healthy_share, memory.refused_streak
+        )
 
     def restore(self, memory: "Memory") -> None:
-        memory.spike = self.spike
+        memory.spike, memory.spike_at = self.spike, self.spike_at
         memory.previous_healthy_share = self.previous_healthy_share
         memory.refused_streak = self.refused_streak
 
@@ -682,6 +693,15 @@ def _held_spike(
         return None
     still = waiting & new_rows
     return SpikeState(still if len(still) >= SPIKE_SAME * len(waiting) else waiting)
+
+
+def _sighted(
+    line: Mapping[str, JSONValue], seen: Callable[[str], datetime | None], since: datetime
+) -> bool:
+    """Whether a list showed one of the rows behind a status (its provenance) after ``since``."""
+    rows = line.get("contributing")
+    keys = [row[2] for row in rows if isinstance(row, list)] if isinstance(rows, list) else []
+    return any((at := seen(str(key))) is not None and at > since for key in keys)
 
 
 def _text(value: object) -> str | None:
@@ -956,6 +976,7 @@ class LivePublisher:
         healthy_share: float,
         edition: EditionVerdict,
         alerted: Callable[[int], bool] = _never,
+        seen: Callable[[str], datetime | None] | None = None,
         started: datetime | None = None,
         always: bool = False,
         admin: AdminPart | None = None,
@@ -963,6 +984,8 @@ class LivePublisher:
         """Run the gate on one pass's merge and publish when it passes. ``started`` is when
         the pass began (before its reads; ``now`` when not given): the heartbeat is measured
         on it. ``always``: upload even when nothing changed (a grid pass, ``live once``).
+        ``seen``: when a list last showed a row (by its provenance key), for the spike hold's
+        second look (:meth:`_spike`).
         ``admin``: the admin's statuses ``merged`` holds; when the gate refuses for health
         (G12b) or the spike hold (G12e) alone and they changed since the last upload, they are
         published on the last published list rows (:meth:`_admin_only`)."""
@@ -987,8 +1010,12 @@ class LivePublisher:
         stamp = edition.stamp if edition.ok else None
         files: dict[str, bytes] = {}
         valid, gzip_bytes, digest = stamp is not None, 0, ""
+        memory = self.memory
+        before = _GateMemory.of(memory)
         lit_now: frozenset[tuple[int, str]] = frozenset()
+        hold, waiting = False, None
         if stamp is not None:
+            merged, hold, waiting = self._spike(merged, alerted=alerted, seen=seen)
             try:
                 closings = ClosingsFile.encode(
                     merged.closings, generated_at=generated_at, directory=stamp
@@ -999,26 +1026,13 @@ class LivePublisher:
                 files = {CLOSINGS: closings.to_json_bytes(), OPENS: opens.to_json_bytes()}
             except (ValidationError, ValueError) as error:
                 LOG.error("the closings file does not validate: %s", type(error).__name__)
-                valid = False
+                valid, hold, waiting = False, False, None
             else:
                 gzip_bytes = len(gzip.compress(files[CLOSINGS], mtime=0))
                 digest = f"{self.prefix}:{content_digest(stamp, merged.closings, opens.opens)}"
                 lit_now = frozenset(
                     (closing.school, closing.day.isoformat()) for closing in merged.closings
                 )
-        memory = self.memory
-        before = _GateMemory.of(memory)
-        new_rows = lit_now - memory.lit
-        alert_share = (
-            sum(alerted(school) for school, _ in new_rows) / len(new_rows) if new_rows else 1.0
-        )
-        hold, pending = spike_hold(
-            lit_before=len(memory.lit),
-            lit_now=len(lit_now),
-            new_rows=new_rows,
-            alert_share=alert_share,
-            pending=_held_spike(memory.spike, new_rows),
-        )
         refusals = gate_refusals(
             GateInput(
                 edition_ok=edition.ok,
@@ -1034,7 +1048,8 @@ class LivePublisher:
         )
         memory.previous_healthy_share = healthy_share
         # A pass refused for another reason published nothing: the held rows still wait.
-        memory.spike = pending.rows if pending else before.spike if refusals else None
+        if hold or not refusals:
+            memory.spike, memory.spike_at = waiting, None if waiting is None else now
         counts = {
             "closings": len(merged.closings),
             "opens": len(merged.opens),
@@ -1084,6 +1099,73 @@ class LivePublisher:
             admin=None if admin is None else admin.digest,
             before=before,
         )
+
+    def _spike(
+        self,
+        merged: Merged,
+        *,
+        alerted: Callable[[int], bool],
+        seen: Callable[[str], datetime | None] | None,
+    ) -> tuple[Merged, bool, frozenset[tuple[int, str]] | None]:
+        """G12e on one merge: what may be shown, whether the whole pass is held, and the rows
+        that wait for the next pass.
+
+        A held row shows once a read made after the hold began shows it again (``seen``). Until
+        then it alone stays off the map, and the rest is published: the ledger keeps a row
+        through a partial read, a failed one, a pass that does not read its list and, once it
+        is off the list, its day, and none of these is a second look. New rows beside the
+        held ones are a spike of their own when they are one. Without ``seen`` (no ledger
+        behind the merge) the rows of the next pass are the second look."""
+        memory = self.memory
+        held, since = memory.spike, memory.spike_at
+        listed: dict[tuple[int, str], bool] = {}  # each new row a list lights: seen again?
+        for closing, line in zip(merged.closings, merged.provenance, strict=True):
+            row = (closing.school, closing.day.isoformat())
+            if closing.manual or row in memory.lit:
+                continue
+            listed[row] = (
+                held is None
+                or row not in held
+                or seen is None
+                or (since is not None and _sighted(line, seen, since))
+            )
+        lit_now = {(closing.school, closing.day.isoformat()) for closing in merged.closings}
+        unseen = frozenset(row for row, again in listed.items() if not again)
+        new_rows = frozenset(lit_now - unseen - memory.lit)
+
+        def judge(
+            rows: frozenset[tuple[int, str]], lit_before: int, pending: SpikeState | None
+        ) -> bool:
+            share = sum(alerted(school) for school, _ in rows) / len(rows) if rows else 1.0
+            return spike_hold(
+                lit_before=lit_before,
+                lit_now=len(lit_now - unseen),
+                new_rows=rows,
+                alert_share=share,
+                pending=pending,
+            )[0]
+
+        answered = None if held is None else held - unseen or None
+        if judge(new_rows, len(memory.lit), _held_spike(answered, new_rows)):
+            return merged, True, new_rows | unseen
+        if seen is not None and held is not None:
+            fresh = frozenset(row for row in listed if row not in held)
+            if judge(fresh, len(memory.lit) + len(new_rows - fresh), None):
+                unseen |= fresh
+        if not unseen:
+            return merged, False, None
+        LOG.warning("spike hold: %d school-days wait for their list's next read", len(unseen))
+        kept = [
+            (closing, line)
+            for closing, line in zip(merged.closings, merged.provenance, strict=True)
+            if closing.manual or (closing.school, closing.day.isoformat()) not in unseen
+        ]
+        shown = replace(
+            merged,
+            closings=tuple(closing for closing, _ in kept),
+            provenance=tuple(line for _, line in kept),
+        )
+        return shown, False, unseen
 
     def _admin_only(  # noqa: PLR0913 - the gate's verdict and its memory before it
         self,
@@ -1585,7 +1667,7 @@ class LivePublisher:
                 # content is not remembered, so the next pass uploads every file again.
                 self.changes.commit(changes)
                 memory.last_published = memory.last_upload = generated_at
-                memory.last_stamp, memory.lit, memory.spike = stamp, lit, None
+                memory.last_stamp, memory.lit = stamp, lit
                 memory.last_content = None
                 memory.save(self.memory_path)
             return PassReport(Exit.ERROR, generated_at, note=f"upload: {error}", counts=counts)
@@ -1596,7 +1678,6 @@ class LivePublisher:
         memory.last_upload = generated_at
         memory.last_upload_pass = began
         memory.lit = lit
-        memory.spike = None
         memory.days = {**memory.days, **self._days}
         memory.last_edition_sha = self.directory.edition
         memory.last_admin = admin
