@@ -48,7 +48,7 @@ export const postCopy = Object.freeze({
 export type Counts = readonly [number, number, number, number];
 
 interface StoryBase {
-  /** The town, or the district ("Fort Wayne"). */
+  /** The town, or the district, as people call it ("Fort Wayne"). */
   readonly place: string;
   /** Its state's code ("IN"). */
   readonly state: string;
@@ -81,7 +81,7 @@ export interface ClosingsStory extends StoryBase {
   readonly kind: 'closings';
   readonly counts: Counts;
   readonly schools: number;
-  /** The biggest districts with a school in it, by name. */
+  /** The districts that have the status most of the schools have, the most schools first. */
   readonly districts: readonly string[];
 }
 
@@ -116,9 +116,51 @@ function stateName(code: string): string {
   return STATES.find(([state]) => state === code)?.[1] ?? code;
 }
 
-/** "Fort Wayne area, Indiana". */
+export const NEW_YORK_CITY = 'New York City';
+const WASHINGTON = 'Washington, D.C.';
+
+/** Whether a city's name needs no state after it (pipeline social/storm.py place_words). */
+export function saysItsState(place: string): boolean {
+  return place === NEW_YORK_CITY || place === WASHINGTON;
+}
+
+/** "Fort Wayne area, Indiana", "New York City area", "District of Columbia". */
 function placeText({ place, area, state }: PostStory): string {
-  return `${place}${area ? ' area' : ''}, ${stateName(state)}`;
+  const where = `${place}${area ? ' area' : ''}`;
+  return saysItsState(place) || place === stateName(state)
+    ? where
+    : `${where}, ${stateName(state)}`;
+}
+
+/** Towns whose name in the search index is not the one in use, where no rule of townName gives it. */
+const TOWN_NAMES: ReadonlyMap<string, string> = new Map([
+  ['Boise City, ID', 'Boise'],
+  ['Islamorada, Village of Islands, FL', 'Islamorada'],
+  ['Lexington-Fayette, KY', 'Lexington'],
+  ['New York, NY', NEW_YORK_CITY],
+  ['Penn State Erie (Behrend), PA', 'Penn State Behrend'],
+  ['Tharptown (Uniontown), PA', 'Tharptown'],
+  ['Tonawanda Town, NY', 'Town of Tonawanda'],
+  ['Village of Oak Creek (Big Park), AZ', 'Village of Oak Creek'],
+  ['Washington, DC', WASHINGTON],
+]);
+
+/**
+ * A town by the name people call it, from the Census's legal one in the search index, much as the
+ * map's own labels have it (scripts/build-geo.mjs cityName): a city joined with its county is the
+ * part before it ("Louisville/Jefferson County metro government (balance)"), one known by another
+ * name says it in brackets ("San Buenaventura (Ventura)"), and some in Massachusetts end in "Town".
+ */
+export function townName(name: string, state: string): string {
+  const inUse = TOWN_NAMES.get(`${name}, ${state}`);
+  if (inUse !== undefined) return inUse;
+  if (state === 'MA') return name.replace(/ Town$/u, '');
+  if (!/\(balance\)$| County$/u.test(name)) return /\(([^()]+)\)$/u.exec(name)?.[1] ?? name;
+  const joined = name
+    .replace(/ \(balance\)$/u, '')
+    .replace(/ (?:city|(?:unified|consolidated|metropolitan|metro) government)$/u, '');
+  // A county with no city in its name keeps it: "Greeley County".
+  return joined.split(/[-/,]/u)[0] ?? joined;
 }
 
 /** "64%", "61 to 70%", "less than 1%", "up to 3%". */
@@ -161,6 +203,47 @@ export function clearDistrict(name: string, schools: number): string {
   return schools > 1 && ONE_SCHOOL.test(name) ? `${name} district` : name;
 }
 
+/** The districts whose name in the directory says no place, or buries it (pipeline social/storm.py KNOWN_AS). */
+const DISTRICT_NAMES: Readonly<Record<string, string>> = {
+  '0803360': 'Denver',
+  '0806480': 'Widefield',
+  '1602100': 'West Ada',
+  '5000395': 'Essex Westford',
+};
+/** What already says that a number is a district's, or is no district's at all. */
+const NUMBER_SAID =
+  /\b(?:district|region|unit|academy|charter|school|high|rsu|msad|sad|sau|aos|boces|cusd)\b/iu;
+
+/**
+ * A district by the name people call it, from the short one its panel shows (app/school.ts
+ * ownDistrict): a number alone is said to be its district's ("Joliet District 86", never "Joliet
+ * 86"), as the automatic posts say it (pipeline social/storm.py district_name), "MSD Lawrence
+ * Township" is said without its letters, and "Brooklyn Charter School (the)" without its ending.
+ */
+export function districtName(id: string, shown: string): string {
+  const known = DISTRICT_NAMES[id];
+  if (known !== undefined) return known;
+  const name = shown
+    .replace(/^MSD (?:of )?(?=\S)/u, '')
+    .replace(/\b(?:Boces\b|(?:Rsu|Msad|Sad|Sau|Aos)(?= \d))/gu, (letters) => letters.toUpperCase())
+    .replace(/(?<= )0+(?=[1-9])/gu, '')
+    .replace(/ \(the\)$/u, '');
+  const [, place, number] = /^(.*[\p{L}.)]) (\d+[A-Za-z]?)$/u.exec(name) ?? [];
+  return place === undefined || number === undefined || NUMBER_SAID.test(place)
+    ? name
+    : `${place} District ${number}`;
+}
+
+/** A district with the name of the town, or of another one, across the line: "Kansas City (Kansas)". */
+export function inState(name: string, state: string): string {
+  return `${name} (${stateName(state)})`;
+}
+
+/** A district within a sentence: "Fort Wayne district", "Joliet District 86". */
+function asDistrict(name: string): string {
+  return /\bDistrict\b/u.test(name) ? name : `${name} district`;
+}
+
 /** The status most of the schools have; the first of equals. */
 export function leadOf(counts: Counts): 0 | 1 | 2 | 3 {
   return counts.indexOf(Math.max(...counts)) as 0 | 1 | 2 | 3;
@@ -168,6 +251,8 @@ export function leadOf(counts: Counts): 0 | 1 | 2 | 3 {
 
 /** A name as one hashtag, "#FortWayne", or null where it makes none that reads. */
 export function tagOf(name: string, end = ''): string | null {
+  if (name.startsWith(NEW_YORK_CITY)) return '#NYC';
+  if (name === WASHINGTON) return '#WashingtonDC';
   const letters = name.normalize('NFD').replace(/[^A-Za-z0-9 -]/gu, '');
   const words = letters.split(/[ -]+/u).filter((word) => word !== '');
   const joined = words.map((word) => word.charAt(0).toUpperCase() + word.slice(1)).join('');
@@ -224,7 +309,7 @@ function joined(names: readonly string[]): string {
 export function replyText(story: PostStory): string {
   const day = `${story.when} (${dayText(story.day)})`;
   const where = `${story.place}${story.area ? ' area' : ''}`;
-  const by = story.district === null ? '' : ` (${story.district} district)`;
+  const by = story.district === null ? '' : ` (${asDistrict(story.district)})`;
   if (story.kind === 'chance') {
     const who = story.area ? `Schools in the ${where} have` : `${where}${by} has`;
     return `${who} ${aChance(story)} of ${dayOff(story)} ${day}.\nSee your school: ${story.link}`;
@@ -242,7 +327,7 @@ export function postText(story: PostStory): string {
   if (story.kind === 'chance') {
     const first = `${placeText(story)}: ${chanceText(story)} chance of ${dayOff(story)} ${story.when}`;
     const facts = (names: number): string[] => {
-      if (!story.area) return story.district === null ? [] : [`• ${story.district} district`];
+      if (!story.area) return story.district === null ? [] : [`• ${asDistrict(story.district)}`];
       const some = story.districts.slice(0, names);
       const listed =
         story.low === story.high
@@ -265,10 +350,11 @@ export function postText(story: PostStory): string {
       : share >= 10
         ? ` (${String(share)}% of ${story.area ? 'area' : 'its'} schools)`
         : '';
-  const whole = total === story.schools && total > 1 ? 'all ' : '';
+  const all = total === 2 ? 'both schools' : `all ${schoolsText(total)}`;
+  const told = total === story.schools && total > 1 ? all : schoolsText(total);
   const main = story.area
     ? `• ${schoolsText(total)} ${STATUS_WORDS[lead]}${of}`
-    : `• ${story.district ?? story.place}: ${whole}${schoolsText(total)} ${STATUS_WORDS[lead]}${of}`;
+    : `• ${story.district ?? story.place}: ${told} ${STATUS_WORDS[lead]}${of}`;
   const others = story.counts.flatMap((count, status) =>
     status === lead || count === 0
       ? []
@@ -317,8 +403,10 @@ export function pictureWords(story: PostStory): PictureWords {
     story.kind === 'closings' &&
     !story.area &&
     story.counts[leadOf(story.counts)] === story.schools;
-  const own = story.district;
-  const of = own === null ? null : whole ? `All of the ${own} district` : `${own} district`;
+  const own = story.district === null ? null : asDistrict(story.district);
+  // "All of the Fort Wayne district", "All of Joliet District 86".
+  const all = own?.endsWith(' district') === true ? `All of the ${own}` : `All of ${own ?? ''}`;
+  const of = whole && own !== null ? all : own;
   if (story.kind === 'chance') {
     const number = story.low === story.high ? `${story.low}%` : `${story.low}–${story.high}%`;
     const words = story.snow

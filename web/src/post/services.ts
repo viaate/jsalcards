@@ -8,12 +8,12 @@ import { readLiveFiles } from '../app/school';
 import type { LiveFiles } from '../app/school';
 import { createSearchController, searchOptions } from '../app/search';
 import type { SearchOption } from '../app/search';
-import { pictureWords } from '../copy-post';
+import { pictureWords, townName } from '../copy-post';
 import type { PostStory } from '../copy-post';
 import { loadDirectory } from '../data/directory';
 import type { Directory } from '../data/directory';
 import { DATA_PATHS, createDataFiles, dataRootFor, withLiveRoot } from '../data/files';
-import { foundFor } from './find';
+import { bestKnown, foundFor } from './find';
 import { drawPicture, framing, mapPicture } from './picture';
 import { storiesFor } from './story';
 import type { Place, Stories, Told } from './story';
@@ -65,7 +65,14 @@ export function openServices(
       onOptions(
         results === null
           ? null
-          : searchOptions(results, 'place').filter(({ hit }) => hit.kind !== 'zip'),
+          : searchOptions(results, 'place')
+              .filter(({ hit }) => hit.kind !== 'zip')
+              // A town by the name in use, as the words have it; the map's own list keeps the index's.
+              .map((option) =>
+                option.hit.kind === 'city'
+                  ? { ...option, name: townName(option.name, option.hit.state) }
+                  : option,
+              ),
       );
     },
   });
@@ -83,10 +90,10 @@ export function openServices(
           covered: false,
           predictions: 'fresh',
         }),
-        hit.kind === 'city' ? search.lookup(hit.name) : null,
+        hit.kind === 'city' ? search.lookup(townName(hit.name, hit.state)) : null,
       ]);
       if (directory === null) return 'stale';
-      const known = same?.cities.find((each) => each.name === hit.name)?.id === hit.id;
+      const known = bestKnown(same?.cities ?? [], hit);
       const found = foundFor(directory, hit, option, known);
       if (found === null) return 'no-schools';
       const now = new Date();
@@ -98,7 +105,8 @@ export function openServices(
       const map = await mapPicture(view, directory, live, now);
       const words = pictureWords(story);
       const blob = await drawPicture(map, view, marks, words);
-      const name = `snowlight-${story.place.toLowerCase().replace(/[^a-z0-9]+/gu, '-')}.png`;
+      const place = story.place.toLowerCase().replace(/[^a-z0-9]+/gu, '-');
+      const name = `snowlight-${place.replace(/-$/u, '')}.png`;
       return {
         file: new File([blob], name, { type: 'image/png' }),
         alt: words.alt,
