@@ -36,9 +36,13 @@ export { SCAN_PAGE };
 const KINDS = ['substring', 'token', 'allow', 'raw'] as const;
 type Kind = (typeof KINDS)[number];
 
-/** Per-address limits (http.ts clientOf) on the two lookups anyone can make: login salts and the live username check. */
+/**
+ * Per-address limits (http.ts clientOf) on the two lookups anyone can make: login salts and the
+ * live username check. A login by username asks for its salt first and gets no try back when it is
+ * right, so the salts leave room for a school's whole network.
+ */
 const LOOKUP_WINDOW = 15 * 60 * 1000;
-export const SALT_LIMIT = 30;
+export const SALT_LIMIT = 120;
 export const CHECK_LIMIT = 120;
 
 async function limitLookups(

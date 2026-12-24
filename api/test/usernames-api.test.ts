@@ -516,10 +516,10 @@ describe('the live username check, from one address', () => {
       api.call('GET', `/v1/usernames/check?name=name_${i}`, { ip: host(i) }),
     );
     assert.deepEqual(checks, [...Array<number>(120).fill(200), 429]);
-    const salts = await ask(31, (i) =>
+    const salts = await ask(121, (i) =>
       api.call('POST', '/v1/login/salt', { body: { login: `x${i}` }, ip: host(i) }),
     );
-    assert.deepEqual(salts, [...Array<number>(30).fill(200), 429]);
+    assert.deepEqual(salts, [...Array<number>(120).fill(200), 429]);
   });
 });
 
