@@ -7456,6 +7456,99 @@ in the weights cache, at most one request a second; Missouri takes about a minut
 memory. Only Missouri has been checked: another state's file has nothing of its own to be held
 against.
 
+### No alert, right after a storm: the test on other states' files (registered Dec 24, 2026: nothing scored, no chance moves)
+
+**What it asks.** What should we say on a school day with **no** winter alert that comes right after
+a storm? Two things need days from outside Missouri. (a) Every state without a record of its own
+takes Missouri's 32% for the day after a winter closing ("The day after a winter closing in every
+state"). This winter, up to Dec 24, 2 of 257 such district-days outside Missouri closed. (b) When a
+storm falls on a weekend or a day off nobody closes, so the next school day says 1%. In Missouri
+such days often closed.
+
+This rule was written and committed before anything of this section was counted. It is never edited:
+what comes later is added below it.
+
+**What was seen before the rule.** Missouri's shares by how far off the next school day is ("The
+count", above: 35.9% the next day, 15.7% after a weekend, 17.9% after a weekend and a holiday
+Monday), and a rough table of Missouri's first school days after days off, made the same day by a
+quick script: about 18% closed after an advisory and about half after a warning. So Missouri gives
+the numbers and cannot test them. Of West Virginia's and New Mexico's files nothing was seen: they
+have not come.
+
+**The files.** West Virginia's (due Jan 11, 2027) and New Mexico's (due Jan 19), and any later state
+file that nobody here has opened by then. Never North Dakota's or Illinois', never Missouri's, and
+no other file already opened (Ohio, Rhode Island, Kentucky, New York). A file that by the state's
+own words lists only some of the days lost to weather is not used; that is said here before any day
+of it is counted. Every file in hand on the day of the score goes in. A person or a lane that sees
+no chance turns a state's file into the day file the scorer reads (Missouri's columns:
+`leaid,date,call,scope,weather`).
+
+**The rows.** One row is one district on one school day:
+
+1. The day is a regular school day of the day after's calendar (`day_after.day_off`, `closed_day`), from
+   October to May, in the school years 2015-16 to 2025-26, but not from March 2020 to May 2021 (the
+   pandemic months). The regular school day before it is at most 4 days back, so the first day back
+   from a longer break is no row.
+2. The district's class for the day at the 9 PM snapshot is none, in the state's alert history as
+   `state-history` makes it.
+3. A day whose own winter alert was called off, upgraded away or ended early before the snapshot is
+   left out and counted: any alert that would have counted for the day by its first message, over any
+   school of the district, and no longer did at 9 PM. The lead has a test named LATE waiting for the
+   same two files, and its words are not in these docs. If it is about called-off alerts, no row can
+   be in both. If its words turn up and it reads other days that are rows here, the lead says in a
+   new line here which test gets them, before either is run.
+4. The file must hold the district's school year: it has a row of any kind for the district in that
+   school year on some other day than the one scored. A silent year cannot be told from a missing one.
+5. The day closed when its call is `C` or `H` (closed, or school at home). A day with any other call or
+   no row counts as school held, as in Missouri's count, so every share is a floor. Days a four-day
+   district always has off count as school held too, in Missouri and in the test alike.
+
+A charter LEA has no class in the districts' history, so it gives no row, as in Missouri's count.
+
+**The questions.** "The school day before" is the regular school day before the row's day.
+
+| Name | The row's day is | Against 1% |
+|---|---|---|
+| `next_day` | the next day after a no-school day (`C` or `H`) whose class was a winter alert | Missouri's share of such days |
+| `after_off` | the first school day after such a no-school day, with a weekend or a day off between | Missouri's share of such days, all gaps together |
+| `off_advisory` | the first school day after days off whose strongest class was an advisory | Missouri's share of such days |
+| `off_warning` | the first school day after days off whose strongest class was a winter storm, ice storm or blizzard warning | Missouri's share of such days |
+
+A day off's class is worked out as a school day's is: at 9 PM the evening before, for 6 PM to 9 AM.
+An alert that is out only between 9 AM and 6 PM of a day off counts for no day, as on a school day.
+For the last two the district had no `C` or `H` on the school day before or on any of the days off:
+school was held or it is not known. Days off whose strongest class is a cold, lake effect snow or
+tropical warning are in no question. So a row is in one question only, and each is judged apart.
+
+**Missouri's four numbers** are counted over the same rows by the same code, from the committed record
+(`mo-days-ed1.csv`, its five complete school years) and the rebuilt history of the section above,
+which met its limits. Each is checked by leaving one school year out, as the day after is, and is
+shown a second time without the date that holds the most rows, to be read only. A number is set when
+it has at least 100 district-days on 5 dates and beats 1% held out, on Brier and on log loss, all
+years together. Else its question is "not set" and is never asked. What is tested is the share as the
+page would say it, in whole percent. The numbers and this rule's limits go into one small committed
+file whose SHA-256 the scorer checks.
+
+**When a question passes.** The change in Brier score is the number's less that of 1%, averaged over a
+state's rows; below 0 is better. Each state in the score has the same weight. All must hold:
+
+1. At least 100 district-days on 5 dates. A state counts only when it has that by itself. With fewer
+   everywhere the question is "not judged", which is never a pass, and none of its closings are shown.
+2. The whole 90% range of the change is below 0. It comes from 2,000 draws of whole dates, each
+   state's dates drawn apart, and runs from the 100th lowest to the 100th highest draw.
+3. No state alone is above 0. A state with too few rows adds no weight, and can still stop a pass here.
+4. The number is at most 10 points over the share that closed, each state with the same weight.
+
+**When.** Once, when both West Virginia's and New Mexico's files are in. From Jan 26, 2027, the files
+that are in are scored, even one state alone, by the same limits. After Mar 31, 2027 the test is
+closed, scored or not. A question that was judged, yes or no, is never asked again on any file, and a
+state that was in a score is never scored again. A question that was not judged may be asked once more
+on a file that comes later, by the same limits.
+
+**What a pass allows.** That the number is served in every state without a record of its own, by the
+lead's ruling. A question that fails or is not judged allows nothing. A state's own file allows that
+state's own number, counted as Missouri's was, by a ruling of its own; it is no part of this test.
+
 ## The forecast history (S7-F, piece F1: data only)
 
 Nothing on the site changes with this piece, and `predict.yml` serves exactly as before. It
