@@ -297,23 +297,27 @@ func callItOffer(_ input: MySchoolInput) -> CallItOffer? {
 
 /// When the next pick shows, where none can be made now.
 struct CallItNext: Equatable {
-    /// The day it first shows, YYYY-MM-DD, on the school's clock: the one before the day it is for.
+    /// The day it is up, YYYY-MM-DD: on the school's clock the one before the day it is for, and
+    /// for a reader so far ahead that theirs is over when it comes, their next.
     let shows: String
-    /// Whether that day is today, at the school and for the reader too.
+    /// Whether that day is today for the reader.
     let isToday: Bool
     /// Whether a long break lies before it, or is not over yet, so that its weekday alone would not
-    /// tell it. With none it is never a week off: the closings file holds no row past the day after
-    /// tomorrow.
+    /// tell it. With none it is less than a week off at the school: the closings file holds no row
+    /// past the day after tomorrow.
     let isAfterBreak: Bool
     /// When this may read another way by the clock alone.
     let turnsAt: Int64?
 }
 
-/// When the next pick shows, for an input that offers none (`callItOffer`): a day is the school's
-/// own, as picks are, and comes from the calendar the chances are made by (`nextChance`). A pick is
+/// When the next pick shows, for an input that offers none (`callItOffer`): its day comes from the
+/// calendar the chances are made by (`nextChance`), on the school's clock, as picks do. A pick is
 /// for one school day and can be made on the day before it alone, from when that day's own chance
-/// is over (7:30 AM, or its midnight on a day off) to 9 PM. So with picks for tomorrow closed the
-/// next is for the school day after it, and a day with any row posted has none.
+/// is over (7:30 AM, or its midnight on a day off or one posted) to 9 PM. So with picks for tomorrow
+/// closed the next is for the school day after it, and a day with any row posted has none.
+///
+/// What is today is the reader's: one west of the school may still be on the day before, and one
+/// ahead of it be on the day itself, after the school's 9 PM.
 ///
 /// Nil where no day can be named: with no chance file that speaks for the school now (none, one
 /// too old, one of another edition), whether a pick shows today is not known; with no closings
@@ -346,14 +350,19 @@ func callItNext(_ input: MySchoolInput) -> CallItNext? {
         next = following
         isAfterBreak = isAfterBreak || next.after != nil
     }
-    // A reader west of the school may still be on the day before: "later today" would be tomorrow
-    // for them, so the day is named until their own midnight.
-    let reader = input.viewerZone.flatMap { localDay(input.now, $0) } ?? today
+    let zone = input.viewerZone ?? outlook.timeZone
+    let isLed = isSchoolDay(next.shows) && rowOn(closings, day: next.shows, school: input.school) == nil
+    guard let opensAt = atWall(next.shows, isLed ? underWayAtMinute : 0, outlook.timeZone),
+          let opens = localDay(opensAt, zone), let reader = localDay(input.now, zone) else {
+        return nil
+    }
+    // Never a day before the school's own: the file with the pick comes some time after its midnight.
+    let shows = max(next.shows, opens)
     return CallItNext(
-        shows: next.shows,
-        isToday: next.shows == today && reader >= today,
+        shows: shows,
+        isToday: shows == reader,
         isAfterBreak: isAfterBreak,
-        turnsAt: reader < today ? input.viewerZone.flatMap { atWall(today, 0, $0) } : atWall(tomorrow, 0, outlook.timeZone)
+        turnsAt: earlier(atWall(tomorrow, 0, outlook.timeZone), siteNextDay(reader).flatMap { atWall($0, 0, zone) })
     )
 }
 
