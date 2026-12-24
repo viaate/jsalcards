@@ -73,6 +73,8 @@ def test_g9_breaker_limits() -> None:
         ("Closed Saturday", "SYNTHETIC", False, None),
         ("Closed Monday, 15th & 16th", "SYNTHETIC", False, "weekday_numbers"),
         ("Closed Monday 1/15", "SYNTHETIC", False, None),
+        ("Closed - Winter Recess", "SYNTHETIC", False, "planned"),
+        ("Closed after recess", "SYNTHETIC", False, None),
     ],
 )
 def test_wording(text: str, name: str, remote: bool, found: str | None) -> None:
