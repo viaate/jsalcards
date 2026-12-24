@@ -858,6 +858,22 @@ def test_a_county_is_not_the_district_whose_school_says_it() -> None:
         assert result.target.id == expected, listing
 
 
+def test_a_program_s_own_name_with_its_county_is_its_district() -> None:
+    """A one-school program whose district leaves the county out matches under its own name."""
+    others = [f"FILL{a}{b}BY" for a in "BCDFGHKLMN" for b in string.ascii_uppercase]
+    matcher = _one_state(
+        _record("SYN-D1", "FOXMERE ROP", state="CA", city="LINBY"),
+        _record("SYN-S1", "FOXMERE COUNTY ROP", district="SYN-D1", state="CA", kind="s"),
+        _record("SYN-D2", "FOXMERE UNION HIGH", state="CA", city="FOXMERE"),
+        *(_record(f"SYN-X{i}", f"{word} UNIFIED", state="CA") for i, word in enumerate(others)),
+    )
+    for listing in ("Foxmere County ROP", "Foxmere Co. ROP"):
+        result = matcher.match(listing, states=["CA"])
+        assert result.target is not None, (listing, result.detail)
+        assert result.target.id in {"SYN-D1", "SYN-S1"}, listing
+    assert matcher.match("Foxmere County", states=["CA"]).target is None
+
+
 def test_florida_and_nevada_county_districts_imply_county() -> None:
     def district(record_id: str, name: str, state: str) -> DirectoryRecord:
         return DirectoryRecord(record_id, name, "district", None, state, None, None, None, None)

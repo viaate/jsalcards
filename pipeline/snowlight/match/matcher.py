@@ -1407,7 +1407,9 @@ class Matcher:
 
         No school speaks for a district that is not the county's the listing says:
         ``"Foxmere County"`` is the county's offices, never ``"FOXMERE ISD"``, though
-        that district runs the county's ``"FOXMERE CO J J A E P"``.
+        that district runs the county's ``"FOXMERE CO J J A E P"``. A listing that
+        is the school's own name word for word does speak for it: ``"Foxmere County
+        ROP"``, the one school of ``"FOXMERE ROP"``.
 
         Every other school ranks at :data:`PLACE_SCHOOL` of its score and
         plausibility, save two kinds that stay as close rivals as their names
@@ -1495,7 +1497,10 @@ class Matcher:
             # District", in Hampton, as much as Union's own district.
             plausibility = min(1.0, plausibility / COUNTY_LEFT_OUT)
         school = standing.get(district.index)
-        if school is not None and self.index.holds_county(forms.district, district.index):
+        if school is not None and (
+            self.index.holds_county(forms.district, district.index)
+            or self.index.says_exactly(forms.school, school.index)
+        ):
             score = max(score, school.score)
             plausibility = max(plausibility, school.plausibility)
         one_school = place.town and self._one_school(district.index)
