@@ -11,10 +11,13 @@ import type { Cut, Letters, Word } from './voice-times.ts';
 import type { Spoken } from './voice.ts';
 
 /** How long a spoken video may be, in seconds. */
-const SECONDS = [12, 22] as const;
+const SECONDS = [12, 26] as const;
 
-/** She tells the story and nothing else: the address is on the picture, and nobody is called to it. */
-const ADVERT = /snowlight|\bdot com\b|\.com\b|\bsee who\b|\blook it up\b|\bgot snow\b/i;
+/** The address is on the picture, and nobody is called to it. */
+const ADVERT = /\bdot com\b|\.com\b|\bsee who\b|\blook it up\b|\bgot snow\b/i;
+
+/** Her last sentence, and no other, brings the story back to Snowlight by its name. */
+const NAME = /\bsnowlight\b/i;
 
 /** Why `text` is not to be said, whatever it tells. */
 export function wrongText(text: string): string[] {
@@ -24,6 +27,11 @@ export function wrongText(text: string): string[] {
   if (!/[.!?]$/.test(text)) wrong.push('it ends without a full stop');
   const advert = ADVERT.exec(text)?.[0];
   if (advert !== undefined) wrong.push(`"${advert}" advertises`);
+  const sentences = text.split(/(?<=[.!?])\s+/);
+  if (!NAME.test(sentences.at(-1) ?? '')) wrong.push('its last sentence does not name Snowlight');
+  if (sentences.slice(0, -1).some((one) => NAME.test(one))) {
+    wrong.push('it names Snowlight before the end');
+  }
   return wrong;
 }
 
