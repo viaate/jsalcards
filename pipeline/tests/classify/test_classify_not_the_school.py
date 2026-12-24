@@ -79,3 +79,54 @@ def test_a_closure_beside_the_cancelled_activities_stands(text: str) -> None:
 def test_activities_cancelled_for_all_schools_on_another_day_close_nothing() -> None:
     text = "Closed Tuesday. Activities Wednesday cancelled for all schools"
     assert said(text)[0] == {5: "closed"}
+
+
+# A day off that is already over ----------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "off", ["snow day", "a snow day", "yesterday's snow day", "Monday's snow day", "virtual day"]
+)
+@pytest.mark.parametrize(
+    "back",
+    [
+        "Reopening after {}", "School reopens after {}", "Schools back in session after {}",
+        "Classes resume after {}", "Students return following {}", "Regular day after {}",
+        "First day back after {}", "Reopening Tuesday after {}", "Open after {}",
+        "Return to in-person after {}", "Open following {}", "Back on time from {}",
+    ],
+)  # fmt: skip
+def test_the_day_after_a_snow_day_is_no_day_off(back: str, off: str) -> None:
+    assert said(back.format(off))[0] == {}
+
+
+@pytest.mark.parametrize(
+    ("text", "kind"),
+    [
+        ("Snow day", "closed"),
+        ("Today is a snow day", "closed"),
+        ("After review, snow day", "closed"),
+        ("School called a snow day after review", "closed"),
+        ("We are following a snow day schedule", "closed"),
+        ("Closed again after snow day", "closed"),
+        ("After snow day, school closed again Tuesday", "closed"),
+        ("After careful consideration, virtual day today", "remote"),
+        ("Virtual day", "remote"),
+        # The day's own status stands beside the day off that is over.
+        ("2 hour delay after snow day", "delayed"),
+        ("2 hour delay Tuesday after snow day", "delayed"),
+    ],
+)
+def test_a_day_off_that_is_not_over_is_read_as_before(text: str, kind: str) -> None:
+    assert said(text)[0] == {5: kind}
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Tuesday - 2 hour delay / Wednesday - reopening after snow day",
+        "Wednesday - reopening after snow day and Tuesday - 2 hour delay",
+    ],
+)
+def test_the_day_school_reopens_in_a_table_is_not_closed(text: str) -> None:
+    assert 6 not in said(text)[0]

@@ -479,9 +479,11 @@ def _field(start: int, answer: re.Match[str], kind: MentionKind) -> Mention:
     return Mention(start, answer.end(), "note", CERTAIN, note="partial_program", scope_rule="none")
 
 
-def _remote(match: re.Match[str], text: str) -> Mention | None:
+def _remote(match: re.Match[str], text: str) -> Mention | None:  # noqa: PLR0911 - one return per wording
     phrase = match.group()
     start, end = match.span()
+    if (phrase.endswith("day") or text.startswith(" day", end)) and _after_it(text, start):
+        return None  # "Return to in-person after virtual day"
     if phrase in _FIELD_LABELS:  # "Non-traditional: All" (the rule reads it before a colon)
         answer = _FIELD_ANSWER.match(text, end)
         if answer is not None:
@@ -494,6 +496,22 @@ def _remote(match: re.Match[str], text: str) -> Mention | None:
     if phrase in {"virtual", "virtually", "remote", "remotely", "async", "fid"}:
         return _bare_remote(start, end, text)
     return Mention(start, end, "remote", CERTAIN)
+
+
+# A day off named only to say what comes after it: "reopening after snow day", "classes resume
+# following a snow day", "back from yesterday's snow day", but not "we are following a snow day
+# schedule".
+_AFTER_IT = re.compile(
+    r"\b(?:after|(?:return\w*|back|(?:re)?open\w*|resum\w*|regular|normal|on time)"
+    r"(?: [a-z-]+){0,3} (?:following|from))"
+    r" (?:(?:an?|the|our|today's|yesterday's|\w+day's) )?$",
+    re.ASCII,
+)
+
+
+def _after_it(text: str, start: int) -> bool:
+    """Whether the day off at ``start`` is over in the text's own words (see _AFTER_IT)."""
+    return _AFTER_IT.search(text, max(0, start - 60), start) is not None
 
 
 def _bare_remote(start: int, end: int, text: str) -> Mention | None:
@@ -1077,7 +1095,7 @@ def changed_to_closing(text: str, start: int, end: int) -> bool:
     )
 
 
-def _closed(match: re.Match[str], text: str) -> Mention | None:
+def _closed(match: re.Match[str], text: str) -> Mention | None:  # noqa: PLR0911 - one return per wording
     phrase = match.group()
     start, end = match.span()
     if phrase == "closed" and (
@@ -1106,6 +1124,8 @@ def _closed(match: re.Match[str], text: str) -> Mention | None:
         ) or (following and following[0] == "all" and _all_elsewhere(text, end)):
             return Mention(start, end, "ambiguous", CERTAIN, note="ambiguous")
         return Mention(start, end, "closed", INFERRED)
+    if phrase == "snow day" and _after_it(text, start):
+        return None  # "Reopening after snow day"
     strength = (
         INFERRED
         if phrase in {"snow day", "shut", "closure", "snowed out"} or phrase[0] == "n"
