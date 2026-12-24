@@ -38,12 +38,14 @@ from social.test_outlook import AT, FORT_WAYNE, LOUISVILLE, NEW_YORK, district, 
 SHOWN = switches("LIVE", "LIVE")
 SEEN = Seen(lit=0, closings_at=AT, closings_read=True)
 GRAY = (165, 165, 165)
+INK = "rgba(163,163,163,1)"
+"""A town name's own color on the map."""
 
 type Lights = list[tuple[int, int, int]]
 
 
 def lit(count: int = 120, chance: int = 59) -> Lights:
-    """``count`` schools apart from each other, right of the stamp."""
+    """``count`` schools apart from each other, right of the stamp, at one chance."""
     return [(860 + 45 * (k % 15), 120 + 60 * (k // 15), chance) for k in range(count)]
 
 
@@ -103,14 +105,16 @@ def chances(
 
 
 def name(text: str, x: float, y: float, size: float = 15.0) -> Name:
-    return Name(lines=tuple(text.split("\n")), x=x, y=y, size=size, spacing=0.02, leading=1.15)
+    return Name(
+        lines=tuple(text.split("\n")), x=x, y=y, size=size, spacing=0.02, leading=1.15, color=INK
+    )
 
 
 # -- what the card is made from --------------------------------------------------------------
 
 
 def test_the_cards_words_are_the_posts() -> None:
-    told = chances()
+    told = chances(lights=[*lit(60), *lit(120, 66)[60:]])
     slots = chance_slots(taken(told), told, "left")
     assert slots["place"] == "Fort Wayne area, Indiana"
     assert slots["odds"] == {
@@ -125,11 +129,22 @@ def test_the_cards_words_are_the_posts() -> None:
     assert odds["words"] == ["chance of", "no school"]
 
 
-def test_a_districts_card_explains_no_lights_since_its_schools_share_one_chance() -> None:
-    told = chances(district(), lit(42, 61))
+@pytest.mark.parametrize(
+    ("one", "lights", "explained"),
+    [
+        (district(), lit(42, 61), False),
+        (story(numbers=(60, 60, 60)), lit(120, 60), False),
+        # Most schools share a chance, but a few lights are brighter: the row says why.
+        (story(numbers=(60, 60, 60)), [*lit(119, 60), (900, 700, 71)], True),
+    ],
+)
+def test_the_card_explains_its_lights_only_where_they_differ(
+    one: ChanceStory, lights: Lights, explained: bool
+) -> None:
+    told = chances(one, lights)
     odds = chance_slots(taken(told), told, "left")["odds"]
     assert isinstance(odds, dict)
-    assert odds["key"] is False
+    assert odds["key"] is explained
 
 
 def test_the_alt_text_is_the_storys_and_names_announced_schools_only_when_shown() -> None:
@@ -212,7 +227,8 @@ def test_the_card_says_the_posts_place_number_and_day(
     page: Page, dark: Path, one: ChanceStory, shown: list[str], anchor: str
 ) -> None:
     """:func:`lay` also refuses a word outside the 64 px margin or cut off."""
-    told = chances(one, [(800, 700, one.chance)] * one.schools)
+    differ = [(1200, 700, one.high + 1)] if one.kind != "d" else []
+    told = chances(one, [(800, 700, one.chance)] * (one.schools - len(differ)) + differ)
     _, words = lay(
         page, f"c-{anchor}", taken(told), "snow-chance", dark, fallback=False,  # type: ignore[arg-type]
         say=print, story=told,
@@ -266,6 +282,99 @@ def test_a_school_that_already_announced_outshines_every_chance(page: Page, dark
         assert int(rgb[400, x].min()) < 235
     red, _, blue = (int(value) for value in rgb[400 + 8, 1200])
     assert red > blue, "a delay is amber"
+
+
+def near_white(rgb: npt.NDArray[np.uint8], centers: Lights, core: float) -> int:
+    """The pixels right of the stamp that are nearly white outside the schools' own centers."""
+    white = rgb.min(axis=2) > 200
+    white[:, :800] = False
+    white[620:, 1150:] = False  # the logo's light and word
+    across, down = np.meshgrid(np.arange(1600), np.arange(900))
+    for x, y, _ in centers:
+        white &= np.hypot(across - x, down - y) > core
+    return int(white.sum())
+
+
+@pytest.mark.parametrize(
+    "marks",
+    [
+        # 24 announced schools in one spot, and a closed city past the story's edge.
+        [(1100 + 9 * (k % 6), 300 + 9 * (k // 6), 0) for k in range(24)],
+        [(1300 + 13 * (k % 12) + 5 * (k // 12 % 2), 40 + 15 * (k // 12), 0) for k in range(75)],
+    ],
+    ids=["one spot", "a closed city"],
+)
+def test_many_announced_schools_stay_blue_with_white_centers(
+    page: Page, dark: Path, marks: Lights
+) -> None:
+    """Their halos never add up: a big white spot is not what the card is about."""
+    lights = [(860 + 30 * k, 450, 61) for k in range(20)]
+    one = story(schools=20)
+    rgb, _ = shot(page, chances(one, lights, marks=marks), dark)
+    assert near_white(rgb, marks, 5.5) == 0
+    centers = [int(rgb[y, x].min()) for x, y, _ in marks]
+    assert min(centers) > 225, "each keeps its white center"
+    x0, x1 = min(x for x, _, _ in marks), max(x for x, _, _ in marks)
+    y0, y1 = min(y for _, y, _ in marks), max(y for _, y, _ in marks)
+    between = rgb[y0 : y1 + 1, x0 : x1 + 1].astype(int)
+    assert int(np.median(between[..., 2] - between[..., 0])) > 40, "blue between them"
+
+
+def test_a_few_announced_schools_shine_as_large_as_ever(page: Page, dark: Path) -> None:
+    """Many announced schools are drawn smaller, a few are not (the approved picture's six)."""
+
+    def core(count: int) -> int:
+        marks = [(900 + 60 * (k % 10), 300 + 60 * (k // 10), 0) for k in range(count)]
+        told = chances(story(schools=150), [(860, 40, 59)] * 150, marks=marks)
+        rgb, _ = shot(page, told, dark)
+        return int((rgb[300, 880:921].min(axis=1) > 150).sum())
+
+    assert core(6) > core(60) >= 3
+
+
+def letters(rgb: npt.NDArray[np.uint8], x: int, y: int, over: int) -> npt.NDArray[np.bool_]:
+    """The pixels of the name at (``x``, ``y``) brighter than ``over`` in every color."""
+    return rgb[y - 12 : y + 13, x - 45 : x + 46].min(axis=2) > over
+
+
+@pytest.mark.parametrize("status", [0, 1, 2])
+def test_a_name_under_an_announced_school_is_written_over_it(
+    page: Page, dark: Path, status: int
+) -> None:
+    """Whole, in white: the same letters as over a chance light, whatever the light under it."""
+    names = (name("Belton", 1200, 400), name("Lima", 1200, 700))
+    lights = [(900 + 20 * k, 200, 61) for k in range(20)]
+    one = story(schools=21)
+    soft, _ = shot(page, chances(one, [*lights, (1200, 400, 61)], names=names), dark)
+    marks = [(1200, 400, status)]
+    told = chances(story(schools=20), lights, names=names, marks=marks)
+    rgb, _ = shot(page, told, dark)
+    whole = letters(soft, 1200, 400, 205)
+    assert int(whole.sum()) > 60
+    assert np.array_equal(letters(rgb, 1200, 400, 205) & whole, whole)
+    dark_edge = rgb[393:408, 1176:1225].max(axis=2) < 60
+    assert int(dark_edge.sum()) > 40, "the dark edge round its letters"
+    assert not letters(rgb, 1200, 700, 60).any(), "a name no light touches stays the map's"
+
+
+def test_a_gray_dot_never_cuts_a_name(page: Page, tmp_path: Path) -> None:
+    """A school outside the story stands on a town's name: the name is written over it as the
+    map has it, gray and whole, and one no dot touches stays the map's own."""
+    names = (name("Bladensburg", 1200, 400), name("Lima", 1200, 700))
+    lights = [(900 + 20 * k, 200, 61) for k in range(20)]
+    one = district(schools=20)
+    path = tmp_path / "close.png"
+    path.write_bytes(png(canvas()))
+    others = [(1185, 397), (1200, 403), (1216, 400)]
+    rgb, _ = shot(page, chances(one, lights, names=names, others=others), path)
+    # The same name with a dot only at its edge is whole for sure (the rows under that dot).
+    clear, _ = shot(page, chances(one, lights, names=names, others=[(1200, 388)]), path)
+    whole = letters(clear, 1200, 401, 100)[3:]
+    assert int(whole.sum()) > 100
+    assert np.array_equal(letters(rgb, 1200, 401, 100)[3:] & whole, whole)
+    ink = rgb[388:413, 1155:1246].reshape(-1, 3).max(axis=0)
+    assert ink.tolist() == [165, 165, 165] or ink.tolist() == [163, 163, 163], "no white name"
+    assert not letters(rgb, 1200, 700, 60).any()
 
 
 def test_a_name_under_a_light_is_written_again_in_white_and_no_other(

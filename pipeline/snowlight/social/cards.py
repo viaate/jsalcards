@@ -209,7 +209,8 @@ class Card(BaseModel):
 
 class Name(BaseModel):
     """A town's name as the site's map wrote it: its lines, the middle of them (pixels), its
-    size (pixels), and the space between its letters and its lines (in letter sizes)."""
+    size (pixels), the space between its letters and its lines (in letter sizes), and its
+    color."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -219,6 +220,7 @@ class Name(BaseModel):
     size: float = Field(gt=0, le=60)
     spacing: float
     leading: float = Field(gt=0, le=4)
+    color: str = Field(pattern=r"^rgba?\([\d., ]+\)$", max_length=60)
 
 
 class ChanceNote(BaseModel):
@@ -592,8 +594,8 @@ def storm_alt(story: Story) -> str:
 
 def chance_slots(taken: Taken, told: Chances, anchor: str) -> dict[str, object]:
     """Template C's slots for a chance card: the post's place, number, day and time, and the
-    lights to draw. A district's schools all have its one chance, so its card has no row that
-    explains brighter and dimmer lights."""
+    lights to draw. Where every light has the one chance (a district's schools always do) the
+    card has no row that explains brighter and dimmer lights."""
     story = told.story
     return {
         "kind": "snow-chance",
@@ -607,7 +609,7 @@ def chance_slots(taken: Taken, told: Chances, anchor: str) -> dict[str, object]:
             "chance": story.chance,
             "words": ["chance of", story.outcome],
             "when": [tomorrow(story), estimate(story)],
-            "key": story.kind != "d",
+            "key": len({chance for _, _, chance in told.drawn.lights}) > 1,
         },
         "states": [],
         "lights": [list(light) for light in told.drawn.lights],

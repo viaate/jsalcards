@@ -252,9 +252,10 @@ NAMES: Final = r"""() => {
     pen.font = `${weight} 48px ${style['text-font'].map((font) => `"${font}"`).join(', ')}`;
     const x = at.x + right * size;
     const y = at.y + down * size;
+    const ink = place.layer.paint?.['text-color'];
     names.set(`${text} ${Math.round(x)} ${Math.round(y)}`, {
       lines: linesOf(text, (style['text-max-width'] ?? 10) * 48, spacing * 48), x, y, size,
-      spacing, leading: style['text-line-height'] ?? 1.2,
+      spacing, leading: style['text-line-height'] ?? 1.2, color: String(ink),
     });
   }
   return [...names.values()];

@@ -289,7 +289,11 @@ def test_the_maps_town_names_come_to_the_card_as_the_map_writes_them(
 
     def named(layer: str, text: str, at: tuple[int, int], **more: Any) -> dict[str, Any]:
         return {
-            "layer": {"id": layer, "layout": {**layout, "text-field": text, **more}},
+            "layer": {
+                "id": layer,
+                "layout": {**layout, "text-field": text, **more},
+                "paint": {"text-color": "rgba(163,163,163,1)"},
+            },
             "geometry": {"type": "Point", "coordinates": at},
         }
 
@@ -334,6 +338,7 @@ def test_the_maps_town_names_come_to_the_card_as_the_map_writes_them(
         (("<Upper>-", "<Lower>"), 1200, 486),
     ]
     assert {(name.size, name.spacing, name.leading) for name in told.names} == {(14, 0.02, 1.15)}
+    assert {name.color for name in told.names} == {"rgba(163,163,163,1)"}
     # Close up the site's own white school marks are off, and only those.
     assert set(evaluated) == {"school-marks visibility none"}
     assert len(told.drawn.others) == 4

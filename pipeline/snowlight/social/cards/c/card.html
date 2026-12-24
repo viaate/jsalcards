@@ -55,15 +55,16 @@
                     the Southeast Polk district", or null), its other counts, its day and time
         marks       storm: [[x, y, status], ...]: the story's schools (picture.Seen.marks),
                     drawn as brighter lights over the map's own; snow-chance: the schools that
-                    already announced, drawn the same way over the chance lights
+                    already announced, drawn the same way over the chance lights, but their
+                    halos never add up to white
         odds        snow-chance: {chance, words: ["chance of", "a snow day"], when: [the day,
                     whose number it is], key: whether the row that explains the lights shows}
         lights      snow-chance: [[x, y, chance], ...]: the story's schools, each a soft light
                     as bright as its chance is high
         others      snow-chance, close up: [[x, y], ...]: the schools outside the story, drawn
                     as small gray dots over the site's white marks
-        names       snow-chance: [{lines, x, y, size, spacing, leading}, ...]: the map's own
-                    town names; the ones the lights would hide are written again over them
+        names       snow-chance: [{lines, x, y, size, spacing, leading, color}, ...]: the map's
+                    own town names; the ones a light or a dot would hide are written again, last
         rings       closings view whose glow is a few pixels: [[x, y], ...] lit spots
                     (picture.Seen.spots), each drawn with a light ring around it
     -->
@@ -351,21 +352,19 @@
 
       const COLOR = { closed: [127, 212, 255], delayed: [255, 196, 107], remote: [183, 156, 255] };
 
-      // A storm card's lights: each of the story's schools drawn over the map's own at a size
-      // that still shows on a phone (a quarter of this width). Fewer schools, bigger lights.
-      function drawMarks(marks, size) {
-        if (!Array.isArray(marks) || marks.length === 0) fail('marks: a storm card lights its schools');
-        const canvas = $('marks');
-        const g = canvas.getContext('2d');
-        const core = size ?? Math.min(11, Math.max(4.5, 17 - 2 * Math.log2(marks.length)));
+      function checkMarks(marks) {
         for (const mark of marks) {
           const [x, y, status] = Array.isArray(mark) ? mark : [];
           if (![x, y].every(Number.isInteger) || ![0, 1, 2].includes(status)) {
             fail(`marks: ${JSON.stringify(mark)} is not a lit school`);
           }
         }
-        // The halos add up, so a city with a hundred schools closed glows white.
-        g.globalCompositeOperation = 'lighter';
+      }
+
+      // A lit school's size (its core's radius): fewer schools, bigger lights.
+      const coreOf = (count) => Math.min(11, Math.max(4.5, 17 - 2 * Math.log2(count)));
+
+      function drawHalos(g, marks, core) {
         const reach = core * 4.6;
         for (const [x, y, status] of marks) {
           const rgb = COLOR[STATUSES[status]].join(' ');
@@ -376,8 +375,9 @@
           g.fillStyle = halo;
           g.fillRect(x - reach, y - reach, 2 * reach, 2 * reach);
         }
-        // The cores last and plain, so schools close together stay apart and keep their color.
-        g.globalCompositeOperation = 'source-over';
+      }
+
+      function drawCores(g, marks, core) {
         for (const [x, y, status] of marks) {
           const rgb = COLOR[STATUSES[status]];
           const dot = g.createRadialGradient(x, y, 0, x, y, core);
@@ -388,13 +388,29 @@
           g.fillStyle = dot;
           g.fillRect(x - core, y - core, 2 * core, 2 * core);
         }
+      }
+
+      // A storm card's lights: each of the story's schools drawn over the map's own at a size
+      // that still shows on a phone (a quarter of this width).
+      function drawMarks(marks) {
+        if (!Array.isArray(marks) || marks.length === 0) fail('marks: a storm card lights its schools');
+        checkMarks(marks);
+        const canvas = $('marks');
+        const g = canvas.getContext('2d');
+        const core = coreOf(marks.length);
+        // The halos add up, so a city with a hundred schools closed glows white.
+        g.globalCompositeOperation = 'lighter';
+        drawHalos(g, marks, core);
+        // The cores last and plain, so schools close together stay apart and keep their color.
+        g.globalCompositeOperation = 'source-over';
+        drawCores(g, marks, core);
         canvas.hidden = false;
       }
 
       // -- A chance card's lights: a chance is not a closing, so they are soft, with a thin rim
       // and no white center, and they never add up: where two meet, the brighter one shows.
-      // So a city with two thousand schools stays blue, and a school that already announced
-      // (drawMarks, over them) outshines them all.
+      // So a city with two thousand schools stays blue, and the white center of a school that
+      // already announced (drawAnnounced, over them) outshines them all.
 
       // How bright a light is out from its center (0 to 1), by the distance in its own radius.
       const FADE = [
@@ -474,6 +490,7 @@
             fail(`lights: [${x}, ${y}, ${chance}] is not a school with its chance`);
           }
         }
+        checkMarks(marks);
         const canvas = $('lights');
         const g = canvas.getContext('2d');
         const disc = (x, y, radius, color) => {
@@ -493,50 +510,82 @@
         }
         const radius = lightRadius(lights.length + marks.length);
         const shine = putLights(canvas, lights, radius);
-        writeNames(g, names, shine);
+        if (marks.length > 0) drawAnnounced(g, marks, radius, shine);
+        writeNames(g, names, shine, others);
         canvas.hidden = false;
-        if (marks.length > 0) drawMarks(marks, Math.max(4.5, (radius * 7) / 9));
       }
 
-      // The town names a light touches, again, light over the lights, exactly over the map's own
-      // gray ones (the same letters, size and lines); every other name stays the map's.
-      const HIDES = 0.1;
-      function writeNames(g, names, shine) {
-        g.textAlign = 'left';
-        g.textBaseline = 'alphabetic';
-        g.lineJoin = 'round';
-        for (const { lines, x, y, size, spacing, leading } of names) {
-          if (!Array.isArray(lines) || lines.length === 0 || ![x, y, size].every(Number.isFinite)) {
-            fail('names: a town name has its lines, place and size');
-          }
-          const step = leading * size;
-          const top = y - (lines.length * step) / 2;
-          const letters = lines.flatMap((line, n) =>
-            spread(g, line, size, spacing).map(([letter, at]) => [letter, x + at, top + (n + 0.5) * step + BASE * size]),
-          );
-          const half = Math.max(...letters.map(([, at]) => Math.abs(at - x)));
-          let touched = false;
-          for (let j = Math.floor(top); j < top + lines.length * step && !touched; j++) {
-            for (let i = Math.floor(x - half); i < x + half; i++) {
-              if (i < 0 || i >= 1600 || j < 0 || j >= 900) continue;
-              if (shine[j * 1600 + i] > HIDES) {
-                touched = true;
-                break;
-              }
+      // The schools that already announced: a closings card's lights in the size of the chances
+      // around them, smaller when they are many. Their halos never add up to white: together
+      // they are no stronger than the light of a 60% chance, so a city that has closed next to
+      // the story stays blue, and only the centers are white.
+      const HALOS = 0.7;
+      function drawAnnounced(g, marks, radius, shine) {
+        const core = Math.max(4.5, Math.min((radius * 7) / 9, coreOf(marks.length)));
+        const layer = new OffscreenCanvas(1600, 900);
+        const halos = layer.getContext('2d');
+        drawHalos(halos, marks, core);
+        const image = halos.getImageData(0, 0, 1600, 900);
+        for (let i = 0; i < shine.length; i++) {
+          const strong = Math.min(HALOS * 255, image.data[4 * i + 3]);
+          image.data[4 * i + 3] = strong;
+          shine[i] = Math.max(shine[i], strong / 255);
+        }
+        halos.putImageData(image, 0, 0);
+        g.drawImage(layer, 0, 0);
+        drawCores(g, marks, core);
+      }
+
+      // A town name's letters where the map drew them, and the box round each of its lines.
+      function lettersOf(g, { lines, x, y, size, spacing, leading }) {
+        if (!Array.isArray(lines) || lines.length === 0 || ![x, y, size].every(Number.isFinite)) {
+          fail('names: a town name has its lines, place and size');
+        }
+        const step = leading * size;
+        const top = y - (lines.length * step) / 2;
+        const letters = [];
+        const box = [];
+        lines.forEach((line, n) => {
+          const placed = spread(g, line, size, spacing);
+          for (const [letter, at] of placed) letters.push([letter, x + at, top + (n + 0.5) * step + BASE * size]);
+          const half = Math.max(...placed.map(([, at]) => Math.abs(at)));
+          box.push({ x0: x - half, x1: x + half, y0: top + n * step, y1: top + (n + 1) * step });
+        });
+        return { letters, box };
+      }
+      const meets = ({ x0, x1, y0, y1 }, x, y, radius) =>
+        Math.hypot(x - Math.min(x1, Math.max(x0, x)), y - Math.min(y1, Math.max(y0, y))) < radius;
+
+      // The town names a light or a dot touches, again, last of all, so none has a hidden letter:
+      // over a light in white with a wide dark edge, over a gray dot in the map's own gray with
+      // a narrow one. Every other name stays the map's.
+      const HIDES = 0.08; // the dimmest light's own middle is above it
+      function writeNames(g, names, shine, others) {
+        const lit = ({ x0, x1, y0, y1 }) => {
+          for (let j = Math.max(0, Math.floor(y0)); j < Math.min(900, y1); j++) {
+            for (let i = Math.max(0, Math.floor(x0)); i < Math.min(1600, x1); i++) {
+              if (shine[j * 1600 + i] > HIDES) return true;
             }
           }
-          if (!touched) continue;
-          g.font = `500 ${size}px 'Geist Variable'`;
+          return false;
+        };
+        g.textAlign = 'left';
+        g.textBaseline = 'alphabetic';
+        for (const name of names) {
+          const { letters, box } = lettersOf(g, name);
+          const white = box.some(lit);
+          if (!white && !box.some((line) => others.some(([x, y]) => meets(line, x, y, 3.6)))) continue;
+          g.font = `500 ${name.size}px 'Geist Variable'`;
           const layer = new OffscreenCanvas(1600, 900);
           const edge = layer.getContext('2d');
           edge.font = g.font;
           edge.lineJoin = 'round';
-          edge.lineWidth = 7;
+          edge.lineWidth = white ? 7 : 4.8;
           for (const letter of letters) edge.strokeText(...letter);
-          g.globalAlpha = 0.85;
+          g.globalAlpha = white ? 0.85 : 1;
           g.drawImage(layer, 0, 0);
           g.globalAlpha = 1;
-          g.fillStyle = '#e4e8ec';
+          g.fillStyle = white ? '#e4e8ec' : name.color;
           for (const letter of letters) g.fillText(...letter);
         }
       }

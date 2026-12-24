@@ -923,12 +923,15 @@ network at all:
    the same way (`picture.chance_picture`): the place, the chance big, "chance of a snow day",
    "Tomorrow (Thu, Jan 7)" and "Our estimate at 5:10 PM ET". The map draws no chances, so the card
    draws every school of the story as a soft light, brighter where its chance is higher
-   (`strength` in `cards/c/card.html`), with a row of two lights that says so; one district's
-   schools share one chance, so its card has no such row. Where lights meet the brighter one
-   shows, never their sum. A school that already announced is the closings card's own light with
-   its white center, over the soft ones. The town names a light would hide are written again over
-   it, in white, in the map's own letters. From zoom 9 in, where the site draws every school as a
-   white mark, the marks are off and the schools outside the story are small gray dots. There is no
+   (`strength` in `cards/c/card.html`), with a row of two lights that says so; where all of them
+   share one chance (one district's schools do) there is no such row. Where lights meet the
+   brighter one shows, never their sum. A school that already announced is the closings card's own
+   light with its white center, over the soft ones, but the glow of many together never gets
+   stronger than a 60% chance's light: a city that has closed next to the story is blue with
+   white centers, not one white spot. The town names a light would hide are written again last of
+   all, in white, in the map's own letters. From zoom 9 in, where the site draws every school as a
+   white mark, the marks are off and the schools outside the story are small gray dots; a name one
+   of them stands on is written again too, in the map's own gray. There is no
    picture, so no post, while a school in view is still lit for another day
    (`picture.NoPictureError`: today's closings are never on tomorrow's card), nor for Alaska and
    Hawaii, which the site opens no such view of.
