@@ -167,6 +167,107 @@ def test_sinclair_chameleon_answers_and_pages() -> None:
         sinclair.parse(b'<script>sinclairDigital.siteSlug = "abcd";</script>')
 
 
+def _ross_flow_page(address: str, *, use: str | None = None) -> bytes:
+    """A Ross-Flow display page as sbgcg.com writes it, its address made up (synthetic)."""
+    encoded = base64.b64encode(address.encode()).decode()
+    line = use or 'jsonUrl = encodedJsonUrl ? atob(encodedJsonUrl) : "";'
+    return (
+        '<!DOCTYPE html><html lang="en"><head><title>Closings Display</title></head><body>'
+        '<div id="closing-list"></div><script>(function() {\n'
+        f'            const encodedJsonUrl = "{encoded}";\n'
+        '            let jsonUrl = "";\n            try {\n'
+        f'                {line}\n            }} catch (error) {{\n                jsonUrl = "";\n'
+        "            }\n            fetchAndDisplayClosings();\n"
+        "        })();</script></body></html>"
+    ).encode()
+
+
+TICKER = "https://ticker.example.invalid/chameleon/blade/query/9/CLOSINGS/?format=json&h=9&k=v"
+
+
+def test_sinclair_ross_flow_page_leads_to_the_list_its_script_reads() -> None:
+    # As the page that writes WSTM's and KRCG's lists holds it: the address is a constant of
+    # its own, decoded on the next lines, where KATV's page decodes it in one.
+    page = _ross_flow_page(TICKER)
+    listing = sinclair.parse(page)
+    assert (listing.variant, listing.state) == ("sinclair-chameleon-page", ListingState.DEFERRED)
+    assert (listing.follows, listing.rows) == ((TICKER,), ())
+    sliced = sinclair.slice_body(page)
+    assert sinclair.parse(sliced) == listing
+    assert sinclair.slice_body(sliced) == sliced
+    assert len(sliced) < len(page)
+    # What the script reads there, filled and empty: the Chameleon answer, as for KATV.
+    filled = (
+        b'{\n  "bladeQueryItem": [{"id": 1, "name": "School", "group_name": "Schools", '
+        b'"institution_name": "Synthetic School District", "statusName": "Closed", '
+        b'"lastModified": "2027-01-04T05:10:00-05:00"}]\n}'
+    )
+    rows = sinclair.parse(filled).rows
+    assert [(r.name, r.status, r.updated_text) for r in rows] == [
+        ("Synthetic School District", "Closed", "2027-01-04T05:10:00-05:00")
+    ]
+    empty = sinclair.parse(b'{\n  "bladeQueryItem": []\n}')
+    assert (empty.variant, empty.state) == ("chameleon-json", ListingState.EMPTY)
+
+
+BROKEN = "https://t.invalid/q?format=json&api_key=not-a-real-key"
+
+
+@pytest.mark.parametrize(
+    ("page", "message"),
+    [
+        # The page itself shows "NO CLOSINGS AT THIS TIME." for each of these: it has no list to
+        # read, so it says nothing about the schools and is never read as an empty list.
+        (_ross_flow_page(""), "holds an empty data address"),
+        (_ross_flow_page(TICKER).replace(b'encodedJsonUrl = "a', b'encodedJsonUrl = "@'), "names"),
+        (_ross_flow_page(TICKER).replace(b"const encodedJsonUrl", b"const otherUrl"), "names no"),
+        (_ross_flow_page(TICKER, use='jsonUrl = encodedJsonUrl || "";'), "names no data address"),
+        (_ross_flow_page(TICKER)[:200], "names no data address"),
+        (
+            b"<title>Closings Display</title><script>"
+            b'const encodedJsonUrl = "aGk"; jsonUrl = encodedJsonUrl ? atob(encodedJsonUrl) : "";',
+            "does not decode",
+        ),
+        (_ross_flow_page(BROKEN.replace("https:", "http:")), "not an https URL"),
+        (_ross_flow_page("closings.json?api_key=not-a-real-key"), "not an https URL"),
+        (_ross_flow_page(TICKER) + _ross_flow_page(BROKEN), "names 2 data addresses"),
+    ],
+    ids=["empty", "not-base64", "no-constant", "not-decoded", "cut", "bad-base64", "http",
+         "relative", "two"],
+)  # fmt: skip
+def test_a_ross_flow_page_without_a_readable_address_is_no_empty_list(
+    page: bytes, message: str
+) -> None:
+    with pytest.raises(ShapeError, match=message) as raised:
+        sinclair.parse(page)
+    # The address carries the page's key: no error repeats any of it.
+    assert "api_key" not in str(raised.value)
+    assert "invalid" not in str(raised.value)
+
+
+def test_sinclair_display_page_reads_one_closing_written_alone_and_either_stamp() -> None:
+    # Each display page wraps a list that is one object (normalizeList), and WCYB's shows
+    # modifiedDate where a closing has no lastModified.
+    one = {
+        "institution_name": "Synthetic School District",
+        "statusName": "Closed",
+        "modifiedDate": "2027-01-04T05:10:00-05:00",
+        "name": "School",
+    }
+    for body in ({"bladeQueryItem": one}, {"closingGroup": {"closingList": one}}):
+        (row,) = sinclair.parse(json.dumps(body).encode()).rows
+        assert (row.name, row.status) == ("Synthetic School District", "Closed")
+        assert row.updated_text == "2027-01-04T05:10:00-05:00"
+        assert row.extra == {"name": "School"}
+    both = {**one, "lastModified": "2027-01-05T05:10:00-05:00"}
+    (row,) = sinclair.parse(json.dumps({"bladeQueryItem": [both]}).encode()).rows
+    assert row.updated_text == "2027-01-05T05:10:00-05:00"
+    assert row.extra == {"name": "School", "modifiedDate": "2027-01-04T05:10:00-05:00"}
+    for value in ("{}", "null", '"x"'):
+        with pytest.raises(ShapeError, match="not a list"):
+            sinclair.parse(f'{{"bladeQueryItem": {value}}}'.encode())
+
+
 def test_sinclair_page_shell_reads_the_frame_in_its_injected_markup() -> None:
     # As the 2025 page shells write it: the facade's iframe presentation carries its
     # markup base64-encoded; a sign-up frame may come before the list file's.
