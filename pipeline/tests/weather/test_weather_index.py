@@ -297,9 +297,9 @@ def test_many_schools_per_second() -> None:
     index = WeatherIndex(areas)
     lon = rng.uniform(-125, -66, 100_000)
     lat = rng.uniform(24, 50, 100_000)
-    began = clock.perf_counter()
+    began = clock.process_time()  # its own work: a busy machine does not count against it
     frame = index.check_many([None] * lon.size, lon, lat, start=T0, end=T0 + HOUR)
-    elapsed = clock.perf_counter() - began
+    elapsed = clock.process_time() - began
     assert set(frame["coverage"]) == {"covered", "uncertain"}
     assert elapsed < 20, f"{lon.size} places took {elapsed:.1f} s"
 

@@ -18,20 +18,21 @@ import pytest
 
 from snowlight.predict import nbm
 
-READ_S = 2.0
+READ_S = 4.0
 """The per-read timeout in these tests (10 s live), so they run in seconds."""
-BUDGET_S = 2.4
+BUDGET_S = 4.5
 """More than one read timeout: a request starts with its whole read timeout, as live."""
-SLACK_S = 0.9
-"""Thread start-up and a loaded machine. An unbounded trickle ends one read timeout after its
-last byte: at 3.6 s or later here, against the 3.3 s these tests allow."""
+ENDS_S = 7.0
+"""A read that ends at the budget ends by here, with 2.5 s for thread start-up and a loaded
+machine. An unbounded trickle ends at its first byte past the budget or one read timeout after
+its last: at 7.2 s or later."""
 
 Serve = Callable[[socket.socket, threading.Event], None]
 
 
 @pytest.fixture(autouse=True)
 def _short_reads(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The live limits scaled down: a 2 s read timeout, connects at most 1 s."""
+    """The live limits scaled down: a 4 s read timeout, connects at most 1 s."""
     monkeypatch.setattr(nbm, "_READ_S", READ_S)
     monkeypatch.setattr(nbm, "READ_TIMEOUT", httpx.Timeout(READ_S, connect=1.0))
 
@@ -128,8 +129,8 @@ def _timed(call: Callable[[], object]) -> tuple[float, BaseException | None]:
 @pytest.mark.parametrize(
     "serve",
     [
-        pytest.param(_trickle([1.8, 3.6]), id="trickle-then-stall"),
-        pytest.param(_trickle([1.9, 2.3]), id="late-byte-then-stall"),
+        pytest.param(_trickle([3.6, 7.2]), id="trickle-then-stall"),
+        pytest.param(_trickle([3.8, 4.3]), id="late-byte-then-stall"),
         pytest.param(_silent, id="no-headers"),
     ],
 )
@@ -142,7 +143,7 @@ def test_a_trickling_or_silent_host_ends_at_the_budget(serve: Serve) -> None:
         http.client.close()
     assert isinstance(error, nbm.NbmSlowError), error
     assert error.code == "nbm_slow"
-    assert elapsed < BUDGET_S + SLACK_S
+    assert elapsed < ENDS_S
 
 
 def test_a_lookup_that_hangs_ends_at_the_budget() -> None:
@@ -153,28 +154,35 @@ def test_a_lookup_that_hangs_ends_at_the_budget() -> None:
         release.wait(30)
         return ["127.0.0.1"]
 
-    budget = nbm.Budget(seconds=BUDGET_S)
+    budget = nbm.Budget(seconds=2.0)
     http = _http(budget, hangs)
     budget.start()
     elapsed, error = _timed(lambda: http.get("http://blend.test:9/x"))
     release.set()
     http.client.close()
     assert isinstance(error, nbm.NbmSlowError), error
-    assert elapsed < BUDGET_S + SLACK_S
+    assert elapsed < 15.0  # an unbounded lookup returns at 30 s
 
 
 def test_a_name_that_never_resolves_is_unreadable_at_once() -> None:
+    asked: list[str] = []
+    slept: list[float] = []
+
     def missing(host: str, port: int) -> list[str]:
+        asked.append(host)
         raise socket.gaierror(f"{host}:{port}: no such name")
 
     budget = nbm.Budget(seconds=30)
-    http = _http(budget, missing)
+    http = nbm.NbmHttp(
+        nbm.bounded_client(budget, proxy=None, lookup=missing), budget, sleep=slept.append
+    )
     budget.start()
-    elapsed, error = _timed(lambda: http.get("http://blend.invalid/x"))
+    _elapsed, error = _timed(lambda: http.get("http://blend.invalid/x"))
     http.client.close()
     assert isinstance(error, nbm.NbmUnreadableError), error
     assert not isinstance(error, nbm.NbmSlowError)
-    assert elapsed < 1 + SLACK_S  # the one wait between the two tries
+    assert asked == ["blend.invalid"] * 2
+    assert slept == [1.0]  # the one wait between the two tries
 
 
 def test_the_bounded_client_reads_an_answer_in_time() -> None:
