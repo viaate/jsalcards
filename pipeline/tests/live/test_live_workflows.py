@@ -35,9 +35,10 @@ needs_tools = pytest.mark.skipif(not TOOLS, reason="needs bash, curl, jq and tar
 DEFAULT_BRANCH_IF = "github.ref == format('refs/heads/{0}', github.event.repository.default_branch)"
 CLOUDFLARE = ("CLOUDFLARE_API_TOKEN", "CLOUDFLARE_ACCOUNT_ID")
 UNCHANGED = {
-    # sha256 of each job's canonical JSON at 71d6ed9 (check and notify stay byte-identical)
+    # sha256 of each job's canonical JSON: check as at 71d6ed9, notify since its first step
+    # asks for one browser instead of counting them all (docs/notify.md, Free plan use)
     "check": "1753fef393791ee636e8a3dde0d09520e6b2c4c20061a32002066c6b8a50bab3",
-    "notify": "97d3a933af06f41fa761aa09380bc59983129fb504a686d402d64d05025edefd",
+    "notify": "dd4cd893cc9ec7cedb460f7c3d7b095476f601d64d48f3f14c469cea089f45fa",
 }
 
 

@@ -13,6 +13,7 @@ then too).
 from collections.abc import Collection, Mapping, Sequence
 from datetime import date, datetime, timedelta
 from typing import Final
+from zoneinfo import ZoneInfo
 
 from snowlight.notify.rules import Outlook, Shown
 from snowlight.schemas.directory import DirectoryStamp
@@ -123,12 +124,27 @@ def status_days(
     )
 
 
-def zones_for(
-    wanted: Collection[str], index: Mapping[str, int], zone_of: Mapping[int, str]
-) -> dict[str, str]:
-    """Each wanted school's time zone by id (a school without one is left out)."""
-    return {
-        school: zone_of[index[school]]
-        for school in wanted
-        if school in index and index[school] in zone_of
-    }
+def status_facts(
+    shown: Mapping[str, Mapping[date, Shown]],
+    opens: Collection[tuple[str, date]],
+    zones: Mapping[str, str],
+    now: datetime,
+) -> frozenset[str]:
+    """What the status rules read of the files, one text for each school-day ("ID DAY VALUE"):
+    the statuses and open statements on each school's local today and tomorrow. A pass whose
+    facts were all there at the last one has no new status to send."""
+    days: dict[str, tuple[date, date]] = {}
+    for zone in set(zones.values()):
+        today = now.astimezone(ZoneInfo(zone)).date()
+        days[zone] = (today, today + timedelta(days=1))
+    said = [
+        (school, day, status.value())
+        for school, by_day in shown.items()
+        for day, status in by_day.items()
+    ]
+    said += [(school, day, "open") for school, day in opens if day not in shown.get(school, {})]
+    return frozenset(
+        f"{school} {day:%Y%m%d} {value}"
+        for school, day, value in said
+        if school in zones and day in days[zones[school]]
+    )

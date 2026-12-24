@@ -38,6 +38,10 @@ row. Nothing is sent then, and nothing again if the same status comes back.
 A school-day gets at most 4 status notifications, so a status that flips
 between passes cannot keep sending.
 
+A status that changes, an "Open today" and a chance that rose take the place of
+the earlier notification on the phone and ring again. (The sender sends each only
+when it says something new; the first chance and the evening check come once.)
+
 A chance or evening notification is kept by the push service for 45 minutes
 only (a closing until the end of its day), so a phone that comes online later
 never shows a chance that later passes may have moved.
@@ -114,21 +118,35 @@ notifications, or moves them, without asking.
   with the keys as bound parameters; after that it keeps them ("kept"). The
   private key is never printed, and never served: only the sender reads it.
 - **Status notifications**: `live-ingest.yml`'s `notify` job, after the publish
-  job, on every run whose check finished. Its first step counts the browsers
-  that get notifications over the Cloudflare API; with none, no Cloudflare
+  job, on every run whose check finished. Its first step asks whether any
+  browser gets notifications over the Cloudflare API; with none, no Cloudflare
   secrets, or the tables not there yet, it says one line and stops before any
-  setup. Otherwise `snowlight notify status` reads the public
+  setup (a database that refuses to answer is a `::warning::`). Otherwise
+  `snowlight notify status` reads the public
   `v1/live/closings.json` and `opens.json` through GitHub's API, refuses a file
   older than 20 minutes or for another directory (nothing is sent), maps each
   row to its school with the deployed directory, and sends what is new or
-  changed, and what an open statement lifted. The job is `continue-on-error`
+  changed, and what an open statement lifted. A pass keeps what it saw on the map
+  (school, day and status: nothing about an account), and the schools with a
+  push left over, in one row of the database's `settings` table
+  (`notify_status_pass`), last of all: the next pass reads only the accounts that
+  saved a school with something new or left over, none when there is nothing. Before
+  its first push a pass adds the schools it will send for to that row, so when it stops
+  halfway the next one looks at them again, even if the map is back to what it
+  showed before. Every account is checked again within the
+  hour (at every pass while there are few, see Free plan use), which finds
+  whoever saved a school that already shows a status, turned notifications on or
+  changed a setting since. The job is `continue-on-error`
   and the command always exits 0 (a problem is one `::warning::` line with an
   error type or HTTP status), so a notification problem never turns the
   closings run red.
 - **Chance and evening notifications**: `predict.yml`'s loop
   (`snowlight predict run`), after every pass whose file is the one the site
   shows (published, or unchanged from it), on the live root only. Passes run at
-  :07 and :37 at least, so an 8 PM evening check goes out at 8:07 PM. A
+  :07 and :37 at least, so an 8 PM evening check goes out at 8:07 PM. The
+  loop keeps the accounts in its memory (never in a file or a cache: they hold
+  push keys) for up to an hour, works out who is due from them, and reads those
+  accounts again before it sends, so a browser that logged out gets nothing. A
   notification problem only warns; it never darkens a pass. Only the step that
   runs the loop gets the Cloudflare secrets, not the job's other steps.
 - **Sending** (`pipeline/snowlight/notify/`): reads the accounts with a
@@ -137,11 +155,24 @@ notifications, or moves them, without asking.
   the Cloudflare API with the existing `CLOUDFLARE_API_TOKEN` and
   `CLOUDFLARE_ACCOUNT_ID` secrets (no new secret); encrypts each message for
   each browser (RFC 8291, with `http_ece`), signs it with VAPID (RFC 8292), and
-  posts it to the browser's push service. A push is logged once a browser took
+  posts it to the browser's push service, up to 16 at once. News about today goes
+  before tomorrow's, and the accounts are in another order at each run, so nobody
+  is always last. A push is logged once a browser took
   it, so one that failed everywhere is sent again next time; the log is written
   as the run goes (every 16 rows), only for accounts that still exist, so an
   account deleted mid-run never fails the others' rows, and a database error
-  stops the run having lost at most 16 rows. A browser whose push service
+  stops the run having lost at most 16 rows. One row is written before the first
+  push: a database that takes no writes sends nothing, so nobody gets the same
+  push at every run. A push service has 5 seconds to answer; one that lets 3
+  browsers in a row wait for nothing is closed, so it holds back only its own
+  browsers. What they missed, and what a browser that failed missed, is tried again
+  in the same run: at the end, and every 30 seconds while a service is closed. One
+  browser asks a closed service first, up to 3 times at the end, and the rest follow
+  once it answers. If a service stays down past that, or the run's time is up, an
+  account whose only browsers are there is due again at the next run, but one that
+  another browser already told is not: its phone misses that notification and gets
+  the next new one. (A push that got no answer may still have been taken; the next
+  try then rings a second time.) A browser whose push service
   answers 404 or 410 is deleted; one that refuses (another 4xx, as after a
   VAPID key that no longer matches) 10 times in a row over more than a day is
   deleted too. A run stops sending after 4 minutes and leaves the rest for the
@@ -176,7 +207,25 @@ run **API** again (every browser then has to turn notifications on again).
 ## Free plan use
 
 Each live-ingest run with no browser costs two Cloudflare API calls (find the
-database, count). Each predictions pass costs the same, plus a few reads when
+database, ask for one browser). Each predictions pass costs the same, plus a few reads when
 someone gets notifications. Sent pushes cost the push services nothing. The
-D1 free plan allows 5 million rows read and 100,000 written a day; a log row is
-written per notification sent.
+D1 free plan allows 5 million rows read and 100,000 written a day, for the sender
+and the accounts together (docs/accounts.md). A log row, one for each notification
+sent, counts as 3 rows written.
+
+What the sender read on one UTC day of a made-up national storm (Jan 5, 2027, a
+status run every 5 minutes, chances every half hour), counted by a local D1:
+
+| Accounts | Browsers | Rows read | Rows written |
+|---|---|---|---|
+| 1,000 | 1,391 | 1.2 million | 11,000 |
+| 5,000 | 7,162 | 3.3 million | 49,000 |
+
+A status run with something new reads one row for each account (its saved
+schools), the log of the schools with something new, and the rows of the accounts
+that hear of it; one with nothing new reads about 10 rows. The checks of every
+account come round as often as `FULL_ROWS_A_DAY` (`notify/cli.py`) allows, and at
+least once an hour. Each line in the Actions log ends with the rows its run read.
+So the free plan holds about 6,000 accounts with notifications on such a day, with
+a million rows left for sign-ins and saved schools; past that, the sender needs a
+table of who saved which school, so that it need not walk every account.

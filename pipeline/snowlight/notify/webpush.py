@@ -39,7 +39,7 @@ SUBJECT: Final = "https://snowlightmap.com"
 JWT_HOURS: Final = 12
 MAX_PAYLOAD: Final = 3800
 """Under the 4096-byte record less the encryption's overhead, with room to spare."""
-TIMEOUT: Final = httpx.Timeout(15.0, connect=10.0)
+TIMEOUT: Final = httpx.Timeout(5.0)
 GONE: Final = frozenset({404, 410})
 TOO_MANY: Final = 429
 
@@ -144,7 +144,10 @@ class Delivery(StrEnum):
     the next pass, and deleted once refused :data:`~snowlight.notify.store.STRIKES` times in
     a row over more than a day."""
     FAILED = "failed"
-    """No answer, 429 or a 5xx: try again at the next pass."""
+    """No connection, 429 or a 5xx: try again at the next pass."""
+    NO_ANSWER = "no answer"
+    """Nothing within :data:`TIMEOUT`: as :attr:`FAILED`; a push service that does it again and
+    again is left out for the rest of the pass (:mod:`snowlight.notify.deliver`)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -193,6 +196,8 @@ def send(  # noqa: PLR0913, PLR0917 - the message, the browser and the transport
     }
     try:
         response = client.post(endpoint, content=body, headers=headers, timeout=TIMEOUT)
+    except httpx.TimeoutException:
+        return Delivery.NO_ANSWER
     except httpx.HTTPError:
         return Delivery.FAILED
     return answer(response.status_code)

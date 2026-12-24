@@ -10,6 +10,7 @@ import pytest
 
 from notify.fakes import (
     SECRETS,
+    SIGNED_IN_UNTIL,
     Browser,
     FakeD1,
     add_user,
@@ -20,7 +21,7 @@ from notify.fakes import (
 )
 from snowlight.notify import store
 from snowlight.notify.d1 import D1, D1Error, NoTablesError, Secrets
-from snowlight.notify.rules import Record, School, SentKey, Settings
+from snowlight.notify.rules import Kind, Record, School, SentKey, Settings
 
 
 def fake(*, with_0004: bool = True) -> FakeD1:
@@ -69,12 +70,13 @@ def test_asks_again_once_after_a_5xx_then_names_only_the_status() -> None:
 
 
 NOW_MS = 1_800_000_000_000
+KINDS: tuple[Kind, ...] = ("status", "chance", "night")
 
 
 def test_tables_not_there_yet() -> None:
     db = d1(fake(with_0004=False))
     with pytest.raises(NoTablesError):
-        store.subscription_count(db, NOW_MS)
+        store.anyone(db, NOW_MS)
 
 
 def test_reads_accounts_with_browsers_settings_and_schools() -> None:
@@ -107,9 +109,16 @@ def test_reads_accounts_with_browsers_settings_and_schools() -> None:
         signed_in_until=NOW_MS,
     )
     db = d1(world)
-    assert store.subscription_count(db, NOW_MS) == 3
+    assert store.anyone(db, NOW_MS)
+    assert not store.anyone(db, SIGNED_IN_UNTIL)
     accounts = {account.user_id: account for account in store.read_accounts(db, NOW_MS)}
     assert set(accounts) == {"u1", "u2"}, "not disabled, not signed out"
+    named = store.read_accounts(db, NOW_MS, {"u2", "u3", "u4", "u5", "u9"})
+    assert named == [accounts["u2"]]
+    assert store.read_accounts(db, NOW_MS, set()) == []
+    saved = store.read_saved(db)
+    assert set(saved) == {"u1", "u2", "u4", "u5"}
+    assert saved["u2"] == {"060000000002", "A0000005"}
     assert [s.endpoint for s in accounts["u1"].subscriptions] == [a.endpoint, b.endpoint]
     assert accounts["u1"].settings == Settings()
     assert accounts["u2"].settings == Settings(
@@ -158,6 +167,46 @@ def test_the_log_is_written_in_bound_batches_and_newer_values_replace_older() ->
     assert store.read_sent(db, date(2027, 1, 13)) == {}
     store.prune_sent(db, date(2027, 1, 13))
     assert world.rows("SELECT COUNT(*) FROM notify_sent") == [(0,)]
+
+
+def test_the_log_of_named_accounts_and_kinds() -> None:
+    world = fake()
+    db = d1(world)
+    day = date(2027, 1, 12)
+    school = "000000000001"
+    saved = {"u1": {school}, "u2": {school}}
+    rows = []
+    for user in ("u1", "u2", "u3"):
+        add_user(world, user, [])
+        for kind in KINDS:
+            for on in (day, date(2027, 1, 9)):
+                rows.append(Record(SentKey(user, school, kind, on), "1"))
+        rows.append(Record(SentKey(user, "000000000002", "status", day), "1"))
+    store.write_sent(db, rows, 1000)
+    since = date(2027, 1, 10)
+    of = store.read_sent_of(db, saved, since)
+    assert of == {SentKey(u, school, "status", day): "1" for u in ("u1", "u2")}
+    chances = store.read_sent_of(db, saved, since, chance=True)
+    assert {(key.user_id, key.kind) for key in chances} == {
+        (u, k) for u in ("u1", "u2") for k in ("chance", "night")
+    }
+
+
+def test_what_a_pass_had_seen_is_kept_and_read_back() -> None:
+    world = fake()
+    db = d1(world)
+    add_vapid(world)
+    assert store.read_vapid_and_seen(db)[1] is None
+    seen = store.Seen(frozenset({"a 20270112 closed", "b 20270112 open"}), frozenset({"a"}), 5, 9)
+    store.write_seen(db, seen)
+    vapid, found = store.read_vapid_and_seen(db)
+    assert vapid is not None
+    assert found == seen
+    none = store.Seen(frozenset(), frozenset(), 6, 9)
+    store.write_seen(db, none)
+    assert store.read_vapid_and_seen(db)[1] == none
+    for bad in ("", "x", "[]", '{"v": 2}', '{"v": 1, "facts": "AAAA"}'):
+        assert store.Seen.unpack(bad) is None
 
 
 def test_the_log_leaves_out_an_account_that_is_gone_and_keeps_the_rest() -> None:

@@ -326,8 +326,9 @@ def test_a_database_that_cannot_be_read_warns_and_never_fails_the_run(
     add_user(fake, "u1", [(IDS[0], "Lincoln High")], [phone])
     real = fake.handle
 
+    # The write before the first send (test_storm.py) went through.
     def no_writes(request: httpx.Request) -> httpx.Response:
-        if b"INSERT INTO notify_sent" in request.content:
+        if b"INSERT INTO notify_sent" in request.content and b"1970-01-01" not in request.content:
             return httpx.Response(400, json={"success": False, "errors": [{"code": 7500}]})
         return real(request)
 

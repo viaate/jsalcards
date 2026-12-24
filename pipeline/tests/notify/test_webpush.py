@@ -110,6 +110,8 @@ def _client(status: int | None, seen: list[httpx.Request]) -> httpx.Client:
         seen.append(request)
         if status is None:
             raise httpx.ConnectTimeout("no answer")
+        if status == 0:
+            raise httpx.ConnectError("refused")
         return httpx.Response(status)
 
     return httpx.Client(transport=httpx.MockTransport(handler))
@@ -128,7 +130,8 @@ def _client(status: int | None, seen: list[httpx.Request]) -> httpx.Client:
         (403, Delivery.REFUSED),
         (401, Delivery.REFUSED),
         (400, Delivery.REFUSED),
-        (None, Delivery.FAILED),
+        (None, Delivery.NO_ANSWER),
+        (0, Delivery.FAILED),
     ],
 )
 def test_reads_the_push_service_answer(status: int | None, delivery: Delivery) -> None:

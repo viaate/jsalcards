@@ -476,7 +476,7 @@ jobs:
       GITHUB_TOKEN: ${{ github.token }}
     steps:
       - id: count
-        name: Count the browsers that get notifications
+        name: Ask whether any browser gets notifications
         working-directory: .
         run: |
           set -euo pipefail
@@ -490,24 +490,33 @@ jobs:
           code=$(curl -sS --max-time 20 -o databases.json -w '%{http_code}' \
             -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$api?name=snowlight-accounts" 2>/dev/null || true)
           id=$(jq -r 'first(.result[]? | select(.name == "snowlight-accounts") | .uuid) // empty' databases.json 2>/dev/null || true)
-          if [ "$code" != "200" ] || ! [[ "$id" =~ ^[0-9a-f-]{36}$ ]]; then
-            echo "notify: the accounts database was not found (HTTP $code): nothing to send"
+          if [ "$code" != "200" ]; then
+            echo "::warning::notify: the accounts database cannot be looked up (HTTP $code): no notification is sent"
             exit 0
           fi
+          if ! [[ "$id" =~ ^[0-9a-f-]{36}$ ]]; then
+            echo "notify: the accounts database was not found: nothing to send"
+            exit 0
+          fi
+          # EXISTS stops at the first one: D1's free plan counts every row a query reads.
           code=$(curl -sS --max-time 20 -o count.json -w '%{http_code}' -X POST \
             -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json" \
-            --data '{"sql":"SELECT COUNT(*) AS n FROM push_subscriptions p JOIN users u ON u.id = p.user_id JOIN sessions s ON s.token_hash = p.session_hash AND s.expires_at > CAST(strftime('"'"'%s'"'"', '"'"'now'"'"') AS INTEGER) * 1000 WHERE u.disabled = 0","params":[]}' \
+            --data '{"sql":"SELECT EXISTS (SELECT 1 FROM push_subscriptions p JOIN users u ON u.id = p.user_id JOIN sessions s ON s.token_hash = p.session_hash AND s.expires_at > CAST(strftime('"'"'%s'"'"', '"'"'now'"'"') AS INTEGER) * 1000 WHERE u.disabled = 0) AS n","params":[]}' \
             "$api/$id/query" 2>/dev/null || true)
           n=$(jq -er '.result[0].results[0].n | numbers' count.json 2>/dev/null || true)
-          if [ "$code" != "200" ] || [ -z "$n" ]; then
+          if grep -q "no such table" count.json 2>/dev/null; then
             echo "notify: the notification tables cannot be read yet (HTTP $code; api.yml applies them): nothing to send"
+            exit 0
+          fi
+          if [ "$code" != "200" ] || [ -z "$n" ]; then
+            echo "::warning::notify: the notification tables cannot be read (HTTP $code): no notification is sent (D1's free rows for the day may be used up)"
             exit 0
           fi
           if [ "$n" = "0" ]; then
             echo "notify: no browser gets notifications: nothing to send"
             exit 0
           fi
-          echo "notify: $n browsers get notifications"
+          echo "notify: there are browsers that get notifications"
           send=true
 
       - if: steps.count.outputs.send == 'true'

@@ -16,9 +16,9 @@ loop, which only warns too.
 import argparse
 import os
 import sys
-from collections.abc import Callable, Mapping
-from dataclasses import dataclass, field
-from datetime import UTC, datetime, timedelta
+from collections.abc import Callable, Collection, Mapping
+from dataclasses import dataclass, field, replace
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Final
 
@@ -27,8 +27,24 @@ import httpx
 from snowlight.notify import store
 from snowlight.notify.d1 import D1, RETRY_PAUSE, D1Error, NoTablesError, Secrets
 from snowlight.notify.deliver import Clock, Report, Sender, deliver
-from snowlight.notify.rules import Account, chance_pushes, status_pushes
-from snowlight.notify.sources import fresh, open_days, outlooks, status_days, statuses, zones_for
+from snowlight.notify.rules import (
+    Account,
+    Push,
+    School,
+    SentKey,
+    Settings,
+    Shown,
+    chance_pushes,
+    status_pushes,
+)
+from snowlight.notify.sources import (
+    fresh,
+    open_days,
+    outlooks,
+    status_days,
+    status_facts,
+    statuses,
+)
 from snowlight.schemas.live import ClosingsFile, OpensFile
 
 if TYPE_CHECKING:
@@ -45,6 +61,18 @@ CLOSINGS: Final = f"{LIVE_ROOT}/live/closings.json"
 OPENS: Final = f"{LIVE_ROOT}/live/opens.json"
 SENT_DAYS: Final = 2
 """The log is read from this many UTC days back (every school's today is within them)."""
+FULL_ROWS_A_DAY: Final = 600_000
+"""What each of the two senders may spend a day on reading every account, of the 5 million rows
+D1's free plan reads a day (the accounts API needs its share): a full read comes round as
+often as that allows, at every pass while there are few accounts (:func:`full_pause`)."""
+FULL_AT_LEAST: Final = timedelta(hours=1)
+"""And never less often than this: whoever saved a school, turned notifications on or changed
+a setting since is found then, if nothing else led to them sooner."""
+
+
+def full_pause(rows: int) -> timedelta:
+    """How long after a read of every account that cost ``rows`` the next one is due."""
+    return min(FULL_AT_LEAST, timedelta(days=rows / FULL_ROWS_A_DAY))
 
 
 def _say(line: str) -> None:
@@ -138,13 +166,14 @@ class Ready:
 
     db: D1
     sender: Sender
-    accounts: list[Account]
+    seen: store.Seen | None
+    """What the last status pass that finished had seen."""
 
 
 def _ready(
     client: httpx.Client, secrets: Secrets, pause: float, loopback: bool, now: datetime
 ) -> Ready | str:
-    """The database, its accounts and the key, or the line that says why nothing is sent.
+    """The database and the key, or the line that says why nothing is sent.
 
     Raises:
         D1Error: the database could not be read.
@@ -152,17 +181,15 @@ def _ready(
     now_ms = int(now.timestamp() * 1000)
     try:
         db = D1.find(client, secrets, pause=pause)
-        count = store.subscription_count(db, now_ms)
+        found = store.anyone(db, now_ms)
     except NoTablesError:
         return "the notification tables are not there yet (api.yml applies 0004_notify.sql)"
-    if count == 0:
+    if not found:
         return "no browser gets notifications"
-    vapid = store.read_vapid(db)
+    vapid, seen = store.read_vapid_and_seen(db)
     if vapid is None:
         return "no VAPID key pair yet (api.yml makes it)"
-    return Ready(
-        db=db, sender=Sender(client, vapid, loopback), accounts=store.read_accounts(db, now_ms)
-    )
+    return Ready(db, Sender(client, vapid, loopback), seen)
 
 
 def run_status(args: argparse.Namespace, world: World | None = None) -> int:
@@ -186,25 +213,15 @@ def _status_run(args: argparse.Namespace, world: World, env: Env, secrets: Secre
         if isinstance(ready, str):
             _say(f"notify: {ready}: nothing to send")
             return 0
-        wanted = {
-            school.id
-            for account in ready.accounts
-            if account.settings.status
-            for school in account.schools
-        }
-        if not wanted:
-            _say("notify: no saved school with status notifications on: nothing to send")
-            return 0
-        return _status_pass(args, world, env, client, ready, wanted)
+        return _status_pass(args, world, env, client, ready)
 
 
-def _status_pass(  # noqa: PLR0911, PLR0913, PLR0917 - one pass's parts and its skips
+def _status_pass(  # noqa: PLR0911 - one pass's parts and its skips
     args: argparse.Namespace,
     world: World,
     env: Env,
     client: httpx.Client,
     ready: Ready,
-    wanted: set[str],
 ) -> int:
     from snowlight.live.cli import LiveConfig  # noqa: PLC0415 - the status pass only
 
@@ -243,28 +260,83 @@ def _status_pass(  # noqa: PLR0911, PLR0913, PLR0917 - one pass's parts and its 
             opens = found
     ids = schools.school_ids
     index = {school: position for position, school in enumerate(ids)}
-    own = {
-        index[school]: zone
-        for school in wanted
-        if school in index and (zone := schools.zone_of(index[school])) is not None
-    }
-    borrowed = schools.borrowed_zones(
-        index[s] for s in wanted if s in index and index[s] not in own
-    )
-    zones = zones_for(wanted, index, {**own, **borrowed})
-    sent = store.read_sent(ready.db, now.date() - timedelta(days=SENT_DAYS))
-    pushes = status_pushes(
-        ready.accounts,
-        statuses(closings, ids, wanted),
-        open_days(opens, ids, wanted),
+    shown = statuses(closings, ids, index)
+    open_on = open_days(opens, ids, index)
+    named = {index[school] for school in (*shown, *(school for school, _day in open_on))}
+    own = {place: zone for place in named if (zone := schools.zone_of(place)) is not None}
+    borrowed = schools.borrowed_zones(named - own.keys())
+    zones = {ids[place]: zone for place, zone in (*own.items(), *borrowed.items())}
+    _status_send(ready, shown, open_on, zones, now, world.deadline())
+    return 0
+
+
+def _status_send(  # noqa: PLR0913, PLR0917 - the files as read, and when
+    ready: Ready,
+    shown: Mapping[str, Mapping[date, Shown]],
+    open_on: frozenset[tuple[str, date]],
+    zones: Mapping[str, str],
+    now: datetime,
+    deadline: Clock,
+) -> None:
+    """Sends what is due. It reads only the accounts that saved a school with something new
+    since the last pass that finished, or with a push left over from it, and none when nothing
+    is; every account comes round at :func:`full_pause`. What this pass saw is kept last. Before
+    the first send, the schools it will send for are added to what the pass before kept: if this
+    one stops halfway, the next looks at them again, even if the map is back to what it was."""
+    db, unix = ready.db, int(now.timestamp())
+    facts = status_facts(shown, open_on, zones, now)
+    seen = ready.seen
+    full = seen is None or not 0 <= unix - seen.full_at < full_pause(seen.full_rows).total_seconds()
+    if seen is None or full:
+        schools = {fact.split(" ", 1)[0] for fact in facts}
+    else:
+        schools = {fact.split(" ", 1)[0] for fact in facts - seen.facts} | seen.again
+        if not schools:
+            _say("notify status: nothing new since the last pass")
+            return
+    before = db.rows_read
+    saved = {user: ids for user, ids in store.read_saved(db).items() if ids & schools}
+    sent = store.read_sent_of(db, saved, now.date() - timedelta(days=SENT_DAYS))
+    # First who has a school the log says they were not told of, then only those accounts.
+    untold = status_pushes(
+        (
+            Account(user, tuple(School(school, "") for school in ids), Settings(), ())
+            for user, ids in saved.items()
+        ),
+        shown,
+        open_on,
         zones,
         sent,
         now,
     )
-    report = deliver(ready.db, pushes, ready.accounts, ready.sender, now, world.deadline())
-    store.prune_sent(ready.db, now.date() - timedelta(days=store.KEEP_DAYS))
-    _say(f"notify status: {report.line()}")
-    return 0
+    users = {push.user_id for push in untold}
+    accounts = store.read_accounts(db, int(now.timestamp() * 1000), users)
+    rows = db.rows_read - before
+    pushes = status_pushes(accounts, shown, open_on, zones, sent, now)
+    if pushes:
+        before_it = seen or store.Seen(frozenset(), frozenset(), 0, 0)
+        going = before_it.again | {push.school.id for push in pushes}
+        store.write_seen(db, replace(before_it, again=going))
+    report = deliver(db, pushes, accounts, ready.sender, now, deadline)
+    store.prune_sent(db, now.date() - timedelta(days=store.KEEP_DAYS))
+    kept = store.Seen(
+        facts=facts,
+        again=frozenset(report.left),
+        full_at=unix if seen is None or full else seen.full_at,
+        full_rows=rows if seen is None or full else seen.full_rows,
+    )
+    store.write_seen(db, kept)
+    _say(f"notify status: {report.line()}; {db.rows_read} database rows read")
+
+
+@dataclass(slots=True)
+class Kept:
+    """The accounts and their log as the predictions loop keeps them between full reads: in
+    this process's memory only (they hold push keys)."""
+
+    accounts: dict[str, Account]
+    sent: dict[SentKey, str]
+    until: datetime
 
 
 @dataclass(slots=True)
@@ -283,11 +355,14 @@ class ChanceNotifier:
     pause: float = RETRY_PAUSE
     loopback: bool = False
     deadline: Callable[[], Clock] = Clock
+    _kept: Kept | None = field(init=False, default=None)
 
     def __call__(
         self, file: "PredictionsFile", directory: "DeployedDirectory", now: datetime
     ) -> str:
-        """One pass: the line it says (counts only).
+        """One pass: the line it says (counts only). Who is due is worked out on the accounts
+        kept from the last full read; those due are read again before anything is sent, so a
+        browser that logged out since gets nothing.
 
         Raises:
             D1Error: the database could not be read or written.
@@ -297,14 +372,6 @@ class ChanceNotifier:
         ready = _ready(self.client, self.secrets, self.pause, self.loopback, now)
         if isinstance(ready, str):
             return f"notify: {ready}: nothing to send"
-        wanted = {
-            school.id
-            for account in ready.accounts
-            if account.settings.chance or account.settings.night_before
-            for school in account.schools
-        }
-        if not wanted:
-            return "notify: no saved school with chance notifications on: nothing to send"
         ids = directory.school_ids
         if ids is None or file.directory != directory.stamp:
             return "notify: the pass names no school ids for its directory: nothing to send"
@@ -322,17 +389,46 @@ class ChanceNotifier:
                 f"; the closings file did not read ({type(error).__name__}): "
                 "no shown status is known"
             )
-        pushes = chance_pushes(
-            ready.accounts,
-            outlooks(file, ids, district_of, wanted),
-            status_days(shown, directory.stamp, ids, wanted, now),
-            store.read_sent(ready.db, now.date() - timedelta(days=SENT_DAYS)),
-            now,
-        )
+
+        def due(accounts: Collection[Account], sent: Mapping[SentKey, str]) -> list[Push]:
+            wanted = {school.id for account in accounts for school in account.schools}
+            return chance_pushes(
+                accounts,
+                outlooks(file, ids, district_of, wanted),
+                status_days(shown, directory.stamp, ids, wanted, now),
+                sent,
+                now,
+            )
+
+        db, now_ms = ready.db, int(now.timestamp() * 1000)
+        # Every school's tomorrow is the UTC date or later.
+        since = now.date()
+        # A pass that raises leaves nothing kept, so the next one reads every account.
+        kept, self._kept = self._kept, None
+        full = kept is None or now >= kept.until
+        if kept is None or full:
+            before = db.rows_read
+            everyone = {account.user_id: account for account in store.read_accounts(db, now_ms)}
+            log = store.read_sent(db, since)
+            kept = Kept(everyone, log, now + full_pause(db.rows_read - before))
+        pushes = due(kept.accounts.values(), kept.sent)
+        if pushes and not full:
+            users = {push.user_id for push in pushes}
+            accounts = store.read_accounts(db, now_ms, users)
+            for user in users:
+                del kept.accounts[user]
+            kept.accounts |= {account.user_id: account for account in accounts}
+            saved = {a.user_id: [school.id for school in a.schools] for a in accounts}
+            kept.sent |= store.read_sent_of(db, saved, since, chance=True)
+            pushes = due(accounts, kept.sent)
         report: Report = deliver(
-            ready.db, pushes, ready.accounts, ready.sender, now, self.deadline()
+            db, pushes, kept.accounts.values(), ready.sender, now, self.deadline()
         )
-        return f"notify chance: {report.line()}{unread}"
+        if pushes:
+            store.prune_sent(db, now.date() - timedelta(days=store.KEEP_DAYS))
+        kept.sent |= {record.key: record.value for record in report.logged}
+        self._kept = kept
+        return f"notify chance: {report.line()}; {db.rows_read} database rows read{unread}"
 
 
 def chance_notifier(

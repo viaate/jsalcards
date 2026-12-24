@@ -64,9 +64,10 @@ LOOP_FILES = {
 LOOPS = {"live-read.yml": "read", "flights-live.yml": "live"}
 QUIET = {"live-read.yml": 240, "flights-live.yml": 540}
 # sha256 of live-ingest.yml's canonical JSON before LIVE-INGEST-FREE (e91c726): its jobs, and
-# the whole workflow but its concurrency group
-INGEST_JOBS = "2b775e922c9a5ab36af69b45eea7d9038cf2d63b674e3ee8d9cafef6f8d4fd9d"
-INGEST_REST = "828263ff8114497db4c6892a2863e5bde84f6cb2e3274d23d315124313d250ea"
+# the whole workflow but its concurrency group; since then only the notify job's first step
+# changed (it asks for one browser instead of counting them all, test_live_workflows.py)
+INGEST_JOBS = "2f073f45e0d46b4a180a65254ba594635a194edb802dea1d2ba0adb2d317ca48"
+INGEST_REST = "b18335606c8184ce7792ad20640561bc3fd507dcf94706cad2d3d39b593a7a1f"
 
 
 @pytest.fixture

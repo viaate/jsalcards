@@ -1,14 +1,18 @@
 """What the sender reads from and writes to the accounts database (migration 0004).
 
 Reads: the VAPID key pair, the accounts that have a browser to send to (not disabled, the
-browser's sign-in still lasting, with their saved schools and settings), and the log.
-Writes: the log (only for accounts that still exist), the push services' refusals in a row,
-and the deletion of subscriptions a push service says are gone or kept refusing. Every value
-is a bound parameter.
+browser's sign-in still lasting, with their saved schools and settings), and the log; all of
+them, or only named accounts' (D1's free plan counts every row a statement reads).
+Writes: the log (only for accounts that still exist), what the last status pass had seen
+(:class:`Seen`), the push services' refusals in a row, and the deletion of subscriptions a
+push service says are gone or kept refusing. Every value is a bound parameter.
 """
 
+import base64
 import json
-from collections.abc import Iterable, Sequence
+import zlib
+from collections.abc import Collection, Iterable, Mapping, Sequence
+from dataclasses import dataclass
 from datetime import date, time
 from typing import Final
 
@@ -42,31 +46,133 @@ LIVE: Final = """FROM push_subscriptions p
 turned on in still lasts (logging out, a password change, an admin reset or disable and
 expiry all end it; docs/notify.md)."""
 
-COUNT_SQL: Final = f"SELECT COUNT(*) AS n {LIVE} WHERE u.disabled = 0"
+ANYONE_SQL: Final = f"SELECT EXISTS (SELECT 1 {LIVE} WHERE u.disabled = 0) AS n"
+"""Stops at the first browser it finds, where a count would read them all."""
 
-ACCOUNTS_SQL: Final = f"""SELECT u.id AS user_id, u.schools AS schools,
+_ACCOUNT: Final = """SELECT u.id AS user_id, u.schools AS schools,
   s.status AS status, s.chance AS chance, s.threshold AS threshold,
   s.night_before AS night_before, s.night_time AS night_time,
   s.quiet_from AS quiet_from, s.quiet_to AS quiet_to,
-  p.endpoint AS endpoint, p.p256dh AS p256dh, p.auth AS auth, p.failures AS failures
+  p.endpoint AS endpoint, p.p256dh AS p256dh, p.auth AS auth, p.failures AS failures"""
+
+ACCOUNTS_SQL: Final = f"""{_ACCOUNT}
   {LIVE}
   LEFT JOIN notify_settings s ON s.user_id = u.id
   WHERE u.disabled = 0
   ORDER BY u.id, p.created_at, p.endpoint"""
 
+ACCOUNTS_OF_SQL: Final = f"""{_ACCOUNT}
+  FROM json_each(?2) w
+  CROSS JOIN push_subscriptions p ON p.user_id = w.value
+  CROSS JOIN users u ON u.id = p.user_id
+  CROSS JOIN sessions se ON se.token_hash = p.session_hash AND se.expires_at > ?1
+  LEFT JOIN notify_settings s ON s.user_id = u.id
+  WHERE u.disabled = 0
+  ORDER BY u.id, p.created_at, p.endpoint"""
+"""The same for named accounts only, each found by its index (SQLite keeps a CROSS JOIN's
+order, so it never walks a whole table)."""
 
-def subscription_count(db: D1, now_ms: int) -> int:
-    """How many browsers get notifications (:data:`LIVE`)."""
-    rows = db.query(COUNT_SQL, (now_ms,))
-    return int(rows[0].get("n") or 0) if rows else 0
+SAVED_SQL: Final = "SELECT id, schools FROM users WHERE disabled = 0 AND schools <> '[]'"
+"""Who saved which schools: one row read an account, a fifth of what a full read costs."""
+
+_SENT_OF: Final = """SELECT n.user_id, n.school_id, n.kind, n.day, n.value
+  FROM json_each(?1) w
+  CROSS JOIN notify_sent n ON n.user_id = json_extract(w.value, '$[0]')
+    AND n.school_id = json_extract(w.value, '$[1]') AND n.day >= ?2 AND n.kind"""
+STATUS_SENT_OF_SQL: Final = f"{_SENT_OF} = 'status'"
+CHANCE_SENT_OF_SQL: Final = f"{_SENT_OF} IN ('chance', 'chance_rise', 'night')"
+
+NAMED: Final = 1000
+"""Accounts (or their schools) named in one statement."""
+
+PASS_ROW: Final = "notify_status_pass"  # noqa: S105 - a settings row's name
+"""The settings row that keeps :class:`Seen`."""
+SEEN_LIMIT: Final = 1_900_000
+"""D1 holds at most 2 MB in one row; a :class:`Seen` past this is not kept (the next pass
+reads every account)."""
+
+
+def anyone(db: D1, now_ms: int) -> bool:
+    """Whether any browser gets notifications (:data:`LIVE`)."""
+    rows = db.query(ANYONE_SQL, (now_ms,))
+    return bool(rows and rows[0].get("n"))
+
+
+@dataclass(frozen=True, slots=True)
+class Seen:
+    """What the last status pass that finished had seen. Public facts only: no account."""
+
+    facts: frozenset[str]
+    """Each status and open statement it saw on a school's today or tomorrow."""
+    again: frozenset[str]
+    """The schools with a push that was due and that no browser took."""
+    full_at: int
+    """When every account was last read (Unix seconds)."""
+    full_rows: int
+    """The rows that read."""
+
+    def pack(self) -> str:
+        facts = zlib.compress("\n".join(sorted(self.facts)).encode(), 9)
+        value = {
+            "v": 1,
+            "facts": base64.b64encode(facts).decode("ascii"),
+            "again": sorted(self.again),
+            "full_at": self.full_at,
+            "full_rows": self.full_rows,
+        }
+        return json.dumps(value, separators=(",", ":"))
+
+    @classmethod
+    def unpack(cls, text: str | None) -> "Seen | None":
+        """The kept row read back; ``None`` when there is none or it does not read."""
+        try:
+            value = json.loads(text or "")
+            if value["v"] != 1:
+                return None
+            facts = zlib.decompress(base64.b64decode(value["facts"], validate=True)).decode()
+            return cls(
+                facts=frozenset(facts.split("\n")) - {""},
+                again=frozenset(str(school) for school in value["again"]),
+                full_at=int(value["full_at"]),
+                full_rows=int(value["full_rows"]),
+            )
+        except (ValueError, KeyError, TypeError, zlib.error):
+            return None
+
+
+def write_seen(db: D1, seen: Seen) -> None:
+    """Keeps ``seen`` for the next status pass."""
+    value = seen.pack()
+    if len(value) > SEEN_LIMIT:
+        db.query("DELETE FROM settings WHERE name = ?1", (PASS_ROW,))
+        return
+    db.query(
+        "INSERT INTO settings (name, value) VALUES (?1, ?2)"
+        " ON CONFLICT (name) DO UPDATE SET value = excluded.value",
+        (PASS_ROW, value),
+    )
 
 
 def read_vapid(db: D1) -> Vapid | None:
     """The key pair api.yml made (``None`` until it made one, or when it is not a pair)."""
+    return _vapid(_settings(db, ""))
+
+
+def read_vapid_and_seen(db: D1) -> tuple[Vapid | None, Seen | None]:
+    """The key pair, and what the last status pass had seen, in one read."""
+    values = _settings(db, PASS_ROW)
+    return _vapid(values), Seen.unpack(values.get(PASS_ROW))
+
+
+def _settings(db: D1, also: str) -> dict[str, str]:
     rows = db.query(
-        "SELECT name, value FROM settings WHERE name IN ('vapid_public', 'vapid_private')"
+        "SELECT name, value FROM settings WHERE name IN ('vapid_public', 'vapid_private', ?1)",
+        (also,),
     )
-    values = {str(row.get("name")): str(row.get("value")) for row in rows}
+    return {str(row.get("name")): str(row.get("value")) for row in rows}
+
+
+def _vapid(values: Mapping[str, str]) -> Vapid | None:
     if "vapid_public" not in values or "vapid_private" not in values:
         return None
     try:
@@ -120,11 +226,35 @@ def schools_of(text: object) -> tuple[School, ...]:
     return tuple(found)
 
 
-def read_accounts(db: D1, now_ms: int) -> list[Account]:
-    """Every account with a browser that gets notifications (:data:`LIVE`), with its schools
-    and settings."""
+def read_saved(db: D1) -> dict[str, frozenset[str]]:
+    """Each account's saved schools, by account id (not only those with a browser)."""
+    return {
+        str(row.get("id")): frozenset(school.id for school in schools_of(row.get("schools")))
+        for row in db.query(SAVED_SQL)
+    }
+
+
+def _named(values: Sequence[object]) -> list[str]:
+    """``values`` as JSON lists of at most :data:`NAMED`, one for each statement."""
+    return [
+        json.dumps(values[start : start + NAMED], separators=(",", ":"))
+        for start in range(0, len(values), NAMED)
+    ]
+
+
+def read_accounts(db: D1, now_ms: int, only: Collection[str] | None = None) -> list[Account]:
+    """The accounts with a browser that gets notifications (:data:`LIVE`), with their schools
+    and settings: every one, or ``only`` these."""
+    if only is None:
+        found = db.query(ACCOUNTS_SQL, (now_ms,))
+    else:
+        found = [
+            row
+            for names in _named(sorted(only))
+            for row in db.query(ACCOUNTS_OF_SQL, (now_ms, names))
+        ]
     accounts: dict[str, Account] = {}
-    for row in db.query(ACCOUNTS_SQL, (now_ms,)):
+    for row in found:
         user_id = str(row.get("user_id"))
         failures = row.get("failures")
         subscription = Subscription(
@@ -157,6 +287,22 @@ def read_sent(db: D1, since: date) -> dict[SentKey, str]:
         "SELECT user_id, school_id, kind, day, value FROM notify_sent WHERE day >= ?1",
         (since.isoformat(),),
     )
+    return _sent(rows)
+
+
+def read_sent_of(
+    db: D1, saved: Mapping[str, Iterable[str]], since: date, *, chance: bool = False
+) -> dict[SentKey, str]:
+    """The log from ``since`` on for these schools of each account: the status rows, or the
+    ``chance`` and evening ones."""
+    pairs = [[user, school] for user, schools in saved.items() for school in sorted(schools)]
+    sql = CHANCE_SENT_OF_SQL if chance else STATUS_SENT_OF_SQL
+    return _sent(
+        [row for names in _named(pairs) for row in db.query(sql, (names, since.isoformat()))]
+    )
+
+
+def _sent(rows: Iterable[Row]) -> dict[SentKey, str]:
     sent: dict[SentKey, str] = {}
     for row in rows:
         kind = str(row.get("kind"))
@@ -215,6 +361,21 @@ def write_sent(db: D1, records: Iterable[Record], at_ms: int) -> int:
             params.append(at_ms)
         db.query(INSERT_HEAD + places + INSERT_TAIL, params)
     return len(rows)
+
+
+PROBE_DAY: Final = date(1970, 1, 1)
+
+
+def check_writes(db: D1, key: SentKey, at_ms: int) -> None:
+    """Writes one row to the log, on a day no pass reads (:func:`prune_sent` drops it): when
+    the database takes no writes, a pass stops here, before it sends what it could not log and
+    would send again at every pass.
+
+    Raises:
+        D1Error: the log cannot be written.
+    """
+    probe = SentKey(key.user_id, key.school_id, key.kind, PROBE_DAY)
+    write_sent(db, [Record(probe, str(at_ms))], at_ms)
 
 
 def delete_subscriptions(db: D1, endpoints: Sequence[str]) -> None:

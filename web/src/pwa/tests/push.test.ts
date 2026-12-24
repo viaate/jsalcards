@@ -179,6 +179,23 @@ describe('the notification', () => {
     expect(night.options.tag).toBe('night-170000000001-2027-01-12');
   });
 
+  it('rings again when a school’s status changes, never a silent swap', () => {
+    const delayed = show({ kind: 'status', status: 'delayed', shift: 120, clock: null });
+    const closed = show({ kind: 'status', status: 'closed', shift: null, clock: null });
+    const open = show({ kind: 'lifted', was: 'closed', open: true });
+    const rise = show({ kind: 'chance', percent: 82, rise: true });
+    // The same tag: each replaces the one still on the phone.
+    expect(closed.options.tag).toBe(delayed.options.tag);
+    expect(open.options.tag).toBe(delayed.options.tag);
+    for (const shown of [delayed, closed, open, rise]) expect(shown.options.renotify).toBe(true);
+    // Each of these comes once for a school and day, so there is nothing to ring again for.
+    for (const once of [
+      show({ kind: 'chance', percent: 62, rise: false }),
+      show({ kind: 'night', percent: 35 }),
+    ])
+      expect(once.options.renotify).toBe(false);
+  });
+
   it('shows a plain notification for a push that does not read', () => {
     const shown = notificationFor({ v: 9 }, SCOPE, ICON, MORNING);
     expect(shown.title).toBe('Snowlight');
