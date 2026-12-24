@@ -77,9 +77,11 @@ jobs:
 
   # The end-to-end suite runs in five jobs side by side: the desktop tests in four, by their files,
   # and the phone tests on their own (most phone tests skip themselves). The files are split by the
-  # time they take, not by their count: the first two parts share theirs by halves, and the last is
-  # every file the others leave, so a new spec is always in one. web/tests/ci-e2e.test.ts lists the
-  # parts and holds that every test is in exactly one of them. When a part grows well past the
+  # time they take, not by their count: the first two parts are app.spec.ts by halves, with a small
+  # file each, and the last is every file the others leave, so a new spec is always in one.
+  # Playwright hands out app.spec.ts in whole halves, in the files' order, so the files after it
+  # must hold fewer tests than the one before it. web/tests/ci-e2e.test.ts lists the parts and
+  # holds that, and that every test is in exactly one of them. When a part grows well past the
   # others, move a file (docs/checks.md says how to see the times).
   # Three tests run at once on a runner's four CPUs: the browser draws the map without a graphics
   # card, so a fourth gains little. A file or describe in mode 'default' or 'serial' runs whole on
@@ -95,13 +97,13 @@ jobs:
       matrix:
         include:
           - part: desktop app 1 of 2
-            args: --project=desktop --shard=1/2 'e2e/(accounts|app|area|shell)[.]'
+            args: --project=desktop --shard=1/2 'e2e/(accounts|app|first-visit)[.]'
           - part: desktop app 2 of 2
-            args: --project=desktop --shard=2/2 'e2e/(accounts|app|area|shell)[.]'
+            args: --project=desktop --shard=2/2 'e2e/(accounts|app|first-visit)[.]'
           - part: desktop flights
-            args: --project=desktop 'e2e/(first-visit|flights|live-origin)[.]'
+            args: --project=desktop 'e2e/(area|flights|shell)[.]'
           - part: desktop rest
-            args: --project=desktop 'e2e/(?!(accounts|app|area|shell|first-visit|flights|live-origin)[.])'
+            args: --project=desktop 'e2e/(?!(accounts|app|first-visit|area|flights|shell)[.])'
           - part: phone
             args: --project=phone
     defaults:

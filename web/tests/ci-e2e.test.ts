@@ -60,12 +60,19 @@ describe('the e2e parts of ci.yml', () => {
     expect(JOB).toContain('\n      fail-fast: false\n');
   });
 
-  it('hold every test once between them', () => {
-    const ran = parts.flatMap(({ part, args }) => {
+  it('hold every test once between them, the longest file in halves', () => {
+    const lists = parts.map(({ part, args }) => {
       const tests = listed(args);
       expect(tests.length, part).toBeGreaterThan(0);
       return tests;
     });
+    // Playwright gives a shard every group of tests that begins in it, whole, so a longer file
+    // after app.spec.ts than before it would put both halves in the first part.
+    const [first = 0, second = 0] = lists
+      .map((tests) => tests.filter((test) => test.startsWith('desktop app.spec.ts')).length)
+      .filter((count) => count > 0);
+    expect(Math.min(first, second)).toBeGreaterThan(0.4 * (first + second));
+    const ran = lists.flat();
     const whole = listed('');
     expect(whole.length).toBeGreaterThan(1000);
     expect(new Set(whole).size).toBe(whole.length);
