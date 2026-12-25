@@ -2714,7 +2714,7 @@ shape.
 | `next-chance` | `isSchoolDay` for every day of 28 years; `nextChance` for each day of two school years and, in the six after them, of the weeks round each break; `waitLine` for an outlook that waits, over every day of a school year, on each side of the school's midnight on seven clocks from Guam's to American Samoa's, and at both ends of the long breaks in seven years | 1,896 |
 | `school-share` (lead R39) | the text of the site's own share card (`app/share-card.ts` `cardModel`, `copy-share.ts` `alt`) for the panel as `school-chance` restates it, `factsOf`'s address and phone, `format.phone`, and the link (`state/url.ts` `shareHref` at `pages/render.ts` `SITE`), over the tour's My School fixtures and nine changed ones, five viewers and a day of moments | 341 |
 | `chance-view` (route, 1a) | `chanceView`'s `day`, `number`, `meaning` and `delay` over `schoolOutlook`, on the examples predictions file, the same file stamped two hours later, the golden file (another directory) and seven one-change mutations; 370 cases give a chance | 620 |
-| `chance-details` (R36) | `whyView`, `movedView` and `chanceView`'s night chart over `schoolOutlook`, with no names and no standing file, on the examples file with one day's parts replaced: every base, reason and forecast step the contract has, nine nights and four broken ones, the run before at eight distances, days a day ahead, and six days whose alert is over | 403 |
+| `chance-details` (R36) | `whyView`, `movedView` and `chanceView`'s night chart over `schoolOutlook`, with no names and no standing file, on the examples file with one day's parts replaced: every base, reason and forecast step the contract has, nine nights and four broken ones, a night's snow with nothing to compare it with, raising the chance and lowering it, school said to be on where the snow moved the chance more, the run before at eight distances, days a day ahead, and six days whose alert is over | 405 |
 | `late-alert` | `whyView` of a day that names a winter alert starting too late to count (`why.alert_from`), at any moment from the evening before it to the midnight it ends: every start on both sides of 9 AM and 4 PM, at noon and on the half hour; the six alerts of `LATE_ALERTS`; eleven clocks from Guam's to American Samoa's, on both sides of their midnights and of the alert's minute, for a reader there and one elsewhere; the Sundays the clocks change and their Mondays; every kind of day, raised by the forecast and not; 21 alerts that are refused and 12 days on what may stand beside one; and the pipeline's own `late_alert_predictions.json` | 419 |
 
 The generator also writes `SnowlightCore/Sources/SnowlightCore/Files/ZoneNames.swift`, the
@@ -2751,7 +2751,7 @@ note and fails nothing; the zone list is compared whole. Exit codes: 0 all match
 answer differs (it prints the family, the first differing case and the changed site files);
 2 the site's code could not be loaded; 3 Node too old or wrong usage; 4 a site file outside
 what the words watch covers. Then update the Swift port until its tests pass, and commit
-both together. The golden folder is 4,425,475 bytes in 38 files (the
+both together. The golden folder is 4,429,454 bytes in 38 files (the
 route's LR-15, as LEAD-RULINGS R26 accepted it, allowed 3,750,000 before
 R36's families came; no file over 700 KB), and making it takes about 4 seconds.
 The route's new families each have a cap of their own (LR-15), which the generator holds for
@@ -2761,7 +2761,8 @@ came to load the school calendar, one more file named in it), `school-chance` 40
 200,000, `written-names` 270,000 and `live-roots` 110,000; and `school-view` stays at its 600,000.
 
 The generator also writes `Fixtures/rules-version.json`, beside `golden/` and never in it:
-the app's rules version (24 today, raised by the words of an alert that starts too late to count) and
+the app's rules version (25 today, raised by the reason of a day school is said to be on and by the
+snow line beside a night chart) and
 the sha256 over every family's cases. `--check` fails when the sha256 differs; writing keeps the
 number while the sha256 holds and raises it by one when not, and `State/RulesVersion.swift` must
 say the same number (`RulesVersionTests`).

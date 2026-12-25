@@ -2731,6 +2731,7 @@ const FAMILIES = [
       nights.forEach((night, at) => plus(`night ${at}`, evening(night, stormy)));
       plus('night, a calm day', evening(NIGHT, { base: base('pooled', 2, { scope: 'state' }), reasons: [snow(4, { against: 'here' })] }));
       plus('night, no comparison', evening(NIGHT, { base: base('pooled', 2, { scope: 'state' }), reasons: [snow(4, { against: 'none' })] }));
+      plus('night, no comparison, less', evening(NIGHT, { base: own, reasons: [snow(-7, { against: 'none' })] }));
       plus('night, too old', evening(NIGHT, stormy, [[['night_at'], '2027-01-11T23:00:00Z']]));
       plus('no night time', evening(NIGHT, stormy, [[['night_at'], null]]));
 
@@ -2745,6 +2746,9 @@ const FAMILIES = [
         { base: own, reasons: [ice(6), { kind: 'sun', points: -3 }, { kind: 'cold', points: 4, feels_like: -8 }] },
       ];
       aheadSums.forEach((why, at) => plus(`ahead ${at}`, [...AHEAD, [TOMORROW, dayOf(why)]]));
+
+      // School said to be on, where the snow moved the chance more.
+      plus('said open', [[TODAY, dayOf({ base: storm, reasons: [snow(-30, { against: 'here' }), { kind: 'said_open', points: -14 }], snow: 1 })]]);
 
       const parsed = new Map([...files].map(([key, { raw }]) => [key, parsePredictions(copyOf(raw))]));
       const answers = answerTable();
@@ -2795,7 +2799,10 @@ const FAMILIES = [
       for (const key of files.keys()) {
         const units = key === 'examples' ? [[0, null], [1, null], [null, 4], [null, 5]] : [[0, null]];
         for (const unit of units) {
-          if (key.startsWith('night') || key === 'no night time') {
+          if (key === 'said open' || key.endsWith(', less')) {
+            // One moment says it: these hold a word, not a clock.
+            one(key, unit, key.endsWith(', less') ? EVENING[1] : MORNING, false, VIEWERS[0]);
+          } else if (key.startsWith('night') || key === 'no night time') {
             for (const now of EVENING) one(key, unit, now, false, VIEWERS[0]);
             one(key, unit, EVENING[1], false, VIEWERS[1]);
           } else if (key.startsWith('ahead')) {

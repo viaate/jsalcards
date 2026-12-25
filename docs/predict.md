@@ -4937,8 +4937,7 @@ so they were wrong together on 95 district-days and 31 private school days, at t
 tenth of a second to a pass.
 
 **The words** (`copy-chance.ts` `alertSaid`, the app's `ChanceWords.alertSaid`, held to each other
-by the golden family `chance-details`, but for the two changes of Dec 24, 2026 that the app does not
-have yet: "The app is behind", below): "A winter storm warning was out for Tuesday. It is over
+by the golden family `chance-details`): "A winter storm warning was out for Tuesday. It is over
 now, but it still sets this chance.", or "... It is over now. The parts below add up to this
 chance."; on a day counted from a record, "A winter advisory was out for Tuesday. It is over
 now. In Missouri, ...". Where the page's headline names another part, its start row says "This
@@ -5045,14 +5044,12 @@ and the page says it.
 - The words are `headline.late` and `build.startLate` in `web/src/copy-chance.ts`. The page's tests
   read this file's own golden day by day through to the words
   (`web/src/data/tests/predictions.contract.test.ts`). The app's are held to the page's code by
-  its golden family `late-alert` (`ios/tools/gen-golden.mjs`), but for the next point.
-- **The app is behind** in two places the site changed on Dec 24, 2026. Where the district or
-  private school said school is on, the site's line always says so; the app can still name the
-  alert, the day before or another part. Where a night chart shows and the snow reason has no
-  comparison, the site says "The forecast has snow by 1 PM. So the chance goes up."; the app gives
-  no reasons. The app changes in its own release, with new golden files. Until then
-  `gen-golden.mjs --check` fails (five answers of `chance-details`, one of `late-alert`), and so
-  does the app's own check on the next push that touches it.
+  its golden family `late-alert` (`ios/tools/gen-golden.mjs`).
+- **A copy of the app made before Dec 25, 2026** differs from the site in two places. Where the
+  district or private school said school is on, the site's line always says so; that copy can name
+  the alert, the day before or another part. Where a night chart shows and the snow reason has no
+  comparison, the site says "The forecast has snow by 1 PM. So the chance goes up."; that copy gives
+  no reasons. The app's next release says what the site says (its rules version 25).
 
 **What changed: the file says which alert, and when it starts.** On a day with `why.alert_out`,
 `why.alert_from: {alert, at}` (left out where there is none) names the winter alert out that starts

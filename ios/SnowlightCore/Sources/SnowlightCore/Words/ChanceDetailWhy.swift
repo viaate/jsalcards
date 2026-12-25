@@ -211,7 +211,9 @@ enum ChanceSum {
         guard let forecast = try forecastRows(why, day, context) else {
             return nil
         }
-        // The headline: the forecast's part that moved the chance most, the first of a tie.
+        // The headline: the forecast's part that moved the chance most, the first of a tie. The
+        // word that school is on always leaves 1%, so it is the reason whatever else moved more
+        // (`pickOf`).
         func sum(_ kind: String) -> Int {
             return why.reasons.reduce(0) { $0 + ($1.reason.kind == kind ? $1.points : 0) }
         }
@@ -221,10 +223,12 @@ enum ChanceSum {
         for (points, said) in [
             (sum("ice"), ChanceWords.iceHeadline),
             (sum("wind_chill"), ChanceWords.coldHeadline(day.on)),
-            (sum("said_open"), ChanceWords.saidOpenHeadline(district)),
         ] where abs(points) > abs(pick) {
             pick = points
             headline = said
+        }
+        if sum("said_open") != 0 {
+            headline = ChanceWords.saidOpenHeadline(district)
         }
         let whole = forecast.rows.contains { $0.moves }
             ? ChanceWords.partsHeadline(day.alert, day.weekday, over: why.alertOver)
@@ -388,7 +392,7 @@ enum ChanceSum {
         let own = ChanceWords.ordinaryOwn(context.district) + " "
         let share = try ChanceWords.ordinaryShare(points, own: false)
         let text: String
-        let headline: String?
+        var headline: String?
         var afterDay = false
         switch base.kind {
         case .alert, .similarDays:
@@ -425,6 +429,10 @@ enum ChanceSum {
             }
         case .stormClass:
             return nil
+        }
+        // The district's own word leaves 1%: no other reason may argue for more under it.
+        if why.reasons.contains(where: { $0.reason.kind == "said_open" }) {
+            headline = ChanceWords.saidOpenHeadline(context.district)
         }
         let title: String
         if let alert = named {
