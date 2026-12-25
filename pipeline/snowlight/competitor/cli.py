@@ -949,8 +949,8 @@ def levels_key(  # noqa: PLR0913, PLR0917 - the run's inputs, as the boards have
     lists: Callable[[], fair.Lists] = fair.Lists.load,
 ) -> Mapping[str, Any] | None:
     """:func:`levels_scored`, or the key as it was held when it fails (logged): nothing in it may
-    stop the board. It says whether the levels stay on every run, in one line, with a warning
-    where the rule sends them back, on the rows that decide or only on the others."""
+    stop the board. It says whether the levels stay on every run, in one line, a warning where the
+    rule sends them back, and warns in a second where the two choices of districts differ."""
     held = _held_key(published, "levels")
     try:
         found = levels_scored(held, days, directory, trialed, now, lists)
@@ -959,6 +959,8 @@ def levels_key(  # noqa: PLR0913, PLR0917 - the run's inputs, as the boards have
             return None
         warning = "::warning::" if levels_check.warns(found) else ""
         lines = [warning + "competitor: levels: " + levels_check.first_line(found)]
+        if (parted := levels_check.parted(found)) is not None:
+            lines.append("::warning::competitor: levels: " + parted)
         lines += ["competitor: levels: " + line for line in levels_check.more_lines(found)]
     except Exception as error:  # nothing in the check may stop the board
         _out(f"::warning::competitor: levels: not scored, left as they were held ({error!r})")

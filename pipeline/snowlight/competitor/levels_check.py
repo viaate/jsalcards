@@ -6,25 +6,25 @@ Each C file says two chances for every district under an alert: ``a``, as publis
 are scored on the same rows, one row a district and issue, each of weight 1. The rows are chosen in
 two ways:
 
-* ``board``, the rows of the trial with an outcome by the live boards' own truth: the choice of the
-  day the rule was written, so it decides (:data:`DECIDES`);
-* ``fair``, districts chosen before the day (:mod:`snowlight.competitor.fair`), beside it.
+* ``fair``, districts chosen before the day (:mod:`snowlight.competitor.fair`): it decides
+  (:data:`DECIDES`), by the lead's ruling of Dec 25, 2026, before any day counted here;
+* ``board``, the rows of the trial with an outcome by the live boards' own truth, the choice of the
+  day the rule was written: beside it, with a verdict of its own that decides nothing. It takes in
+  nearly every closing and few open days, so it favours any higher chance and leans toward ``stay``.
 
-**The verdict.** ``wait`` until there are :data:`NEED` storms, closings and open district-days.
-Then ``back`` when the 90% range by storm of the change in Brier score lies wholly above 0, or when
-fewer than :data:`SAID_SHARE` of :data:`SAID_MIN` or more rows said at 50% closed; else ``stay``.
-The rule's third reason, the plausibility check on a live build, is in the predict run's log and not
-here: every line says a person must look there. The first line also says what the same rule gives on
-the rows that do not decide (:func:`beside`), and a run warns where only those say to go back
-(:func:`warns`): the boards' rows take in nearly every closing and few open days, so they lean
-toward ``stay``.
+**The verdict** of each choice, on its own rows. ``wait`` until there are :data:`NEED` storms,
+closings and open district-days. Then ``back`` when the 90% range by storm of the change in Brier
+score lies wholly above 0, or when fewer than :data:`SAID_SHARE` of :data:`SAID_MIN` or more rows
+said at 50% closed; else ``stay``. The rule's third reason, the plausibility check on a live build,
+is in the predict run's log and not here: every line says a person must look there. The first line
+also says the other choice's verdict (:func:`beside`), and where the two differ a run warns of it in
+a line of its own (:func:`parted`).
 
 **Once a week.** The block (the scoreboard's ``levels`` key) is worked out once for each whole week,
 through a Sunday, and then stays as it is until the next; it ends at the 30th date with a closing or
-on Apr 1, 2027 (:func:`last_day`). While the rows that decide are short of a floor it says counts
-alone. It keeps the fair choice's sums by day and region (``days``: no district, school or ZIP
-code), as the host lets go of its days one by one; the board's rows are read again each week, from
-the kept rows.
+on Apr 1, 2027 (:func:`last_day`). A choice short of a floor says counts alone. The block keeps the
+fair choice's sums by day and region (``days``: no district, school or ZIP code), as the host lets
+go of its days one by one; the board's rows are read again each week, from the kept rows.
 
 It only says. No chance, no switch and no other key of the scoreboard reads it, and any failure
 leaves the key as it was held (:func:`snowlight.competitor.cli.levels_key`).
@@ -47,6 +47,7 @@ type CFiles = Mapping[tuple[date, str], CFile]
 type Day = dict[str, Any]
 """One day's sums by one choice (:func:`day_of`)."""
 type Choice = Literal["board", "fair"]
+type Verdict = Literal["wait", "stay", "back"]
 
 RULE: Final = 1
 """The sums' and the block's number: a block made by another is never read."""
@@ -58,9 +59,10 @@ LAST: Final = date(2027, 4, 1)
 """The last day counted, or before it..."""
 LAST_DATES: Final = 30
 """...the date that is this many with a closing."""
-DECIDES: Final[Choice] = "board"
-"""The rows the verdict is read on. ``fair`` only by the lead's ruling before Jan 4, 2027
-(docs/predict.md, "Going back: how it is counted", 6)."""
+DECIDES: Final[Choice] = "fair"
+"""The rows the verdict is read on: the lead's ruling of Dec 25, 2026, before any day counted here
+(docs/predict.md, "Going back: how it is counted", under its point 7). It is not changed once a day
+is counted."""
 NEED: Final[Mapping[str, int]] = {"storms": 3, "closed_days": 30, "open_days": 100}
 """The floors: storms with a scored row, and district-days closed and open."""
 SAID: Final = 0.5
@@ -307,7 +309,7 @@ def classes(
     return found
 
 
-def verdict(found: Mapping[str, Any]) -> tuple[str, list[str]]:
+def verdict(found: Mapping[str, Any]) -> tuple[Verdict, list[str]]:
     """The rule on one choice's :func:`scores`: ``wait``, ``stay`` or ``back``, and what sends the
     levels back (``brier``: the change's range is wholly above 0; ``said50``: too few of the rows
     said at 50% closed)."""
@@ -350,6 +352,11 @@ def last_day(days: Iterable[Day], through: date) -> date | None:
     return LAST if through >= LAST else None
 
 
+def other_than(decides: Choice) -> Choice:
+    """The choice of rows that decides nothing."""
+    return "board" if decides == "fair" else "fair"
+
+
 def stands(held: Mapping[str, Any] | None, through: date, decides: Choice = DECIDES) -> bool:
     """Whether the block held is this week's already, or the last one."""
     return (
@@ -387,7 +394,8 @@ def held_days(held: Mapping[str, Any] | None) -> dict[date, Day]:
 def block(
     by: Mapping[Choice, Sequence[Day]], through: date, decides: Choice = DECIDES
 ) -> dict[str, Any]:
-    """The scoreboard's ``levels`` key from each choice's days, through a Sunday."""
+    """The scoreboard's ``levels`` key from each choice's days, through a Sunday: the verdict of the
+    rows that decide, and beside it the other choice's (``beside``), each by its own floors."""
     end = last_day(by[decides], through)
     last = through if end is None else end
     days = {name: [d for d in some if d["day"] <= last.isoformat()] for name, some in by.items()}
@@ -397,9 +405,10 @@ def block(
     for item in both:
         alert.setdefault(item["day"], set()).update(item["alert"])
     storms = fair.storms_of([{"day": day, "alert": sorted(rs)} for day, rs in alert.items()])
-    decided = scores(days[decides], storms)
-    said, why = verdict(decided)
-    waits = said == "wait"
+    found: dict[str, dict[str, Any]] = {name: scores(d, storms) for name, d in days.items()}
+    said, why = verdict(found[decides])
+    other = other_than(decides)
+    also, reasons = verdict(found[other])
     late = {
         name: [d for d in some if d["day"] > FIRST_WEEK_ENDS.isoformat()]
         for name, some in days.items()
@@ -412,12 +421,14 @@ def block(
         "decides": decides,
         "verdict": said,
         "why": why,
+        "beside": {"rows": other, "verdict": also, "why": reasons},
         "need": dict(NEED),
-        **{name: scores(some, storms, counts_only=waits) for name, some in days.items()},
+        **found,
         "after_first_week": {
-            name: scores(some, storms, counts_only=waits) for name, some in late.items()
+            name: scores(some, storms, counts_only=bool(found[name]["missing"]))
+            for name, some in late.items()
         },
-        "classes": classes(days["fair"], storms, counts_only=waits),
+        "classes": classes(days["fair"], storms, counts_only=bool(found["fair"]["missing"])),
         "days": days["fair"],
     }
 
@@ -475,21 +486,15 @@ def _measures(found: Mapping[str, Any]) -> str:
     )
 
 
-def beside(found: Mapping[str, Any]) -> tuple[Choice, str, list[str]] | None:
-    """The choice of rows that decides nothing, and what the rule would say on it (:func:`verdict`),
-    read from the block as published. ``None`` while the rows that decide wait, as the block then
-    holds counts alone."""
-    if found["verdict"] == "wait":
-        return None
-    other: Choice = "fair" if found["decides"] == "board" else "board"
-    return other, *verdict(found[other])
+def beside(found: Mapping[str, Any]) -> tuple[Choice, Verdict, list[str]]:
+    """The choice of rows that decides nothing, and what the rule says on it by its own floors."""
+    other = found["beside"]
+    return other["rows"], other["verdict"], list(other["why"])
 
 
 def warns(found: Mapping[str, Any]) -> bool:
-    """Whether a run says the first line as a warning: the rule sends the levels back, on the rows
-    that decide or only on the others."""
-    other = beside(found)
-    return found["verdict"] == "back" or (other is not None and other[1] == "back")
+    """Whether a run says the first line as a warning: the rule sends the levels back."""
+    return bool(found["verdict"] == "back")
 
 
 REASONS: Final[Mapping[str, str]] = {
@@ -503,28 +508,50 @@ def _why(reasons: Iterable[str]) -> str:
     return " and ".join(REASONS[name] for name in reasons)
 
 
+ANSWERS: Final[Mapping[Verdict, str]] = {"wait": "WAIT", "stay": "STAY", "back": "GO BACK"}
+
+
+def _answer(said: Verdict, reasons: Sequence[str]) -> str:
+    return f"{ANSWERS[said]} ({_why(reasons)})" if reasons else ANSWERS[said]
+
+
 def _beside(found: Mapping[str, Any]) -> str:
     """The other rows' answer, right after the verdict and its weeks."""
-    other = beside(found)
-    if other is None:
-        return ""
-    name, said, reasons = other
-    if said == "wait":
-        return f"; by {NAMES[name]} too few rows to say"
+    name, said, reasons = beside(found)
     if said == found["verdict"]:
         return f", and by {NAMES[name]} too"
-    answer = "STAY" if said == "stay" else f"GO BACK ({_why(reasons)})"
-    return f", but by {NAMES[name]} {answer}, which decides nothing"
+    return f", but by {NAMES[name]} {_answer(said, reasons)}, which decides nothing"
+
+
+def _then(found: Mapping[str, Any]) -> str:
+    """What follows from the verdict of the rows that decide."""
+    if found["verdict"] == "back":
+        return "the levels go back"
+    if found["verdict"] == "stay" or found["final"]:
+        return "the levels stay"
+    return "nothing is decided yet"
+
+
+def parted(found: Mapping[str, Any]) -> str | None:
+    """The line a run warns with where the two choices of districts give another verdict, ``wait``
+    among them; ``None`` where they give the same."""
+    name, said, reasons = beside(found)
+    if said == found["verdict"]:
+        return None
+    return (
+        f"the two choices of districts differ: {NAMES[found['decides']]} "
+        f"{_answer(found['verdict'], found['why'])}, {NAMES[name]} {_answer(said, reasons)}. "
+        f"The first one decides: {_then(found)}"
+    )
 
 
 def first_line(found: Mapping[str, Any]) -> str:
-    """The one line that says whether the levels of Dec 22 stay, and whether the rows that do not
-    decide say the same."""
+    """The one line that says whether the levels of Dec 22 stay, and what the rows that do not
+    decide say."""
     decided = found[found["decides"]]
     of = f"{'the last time, ' if found['final'] else ''}through {found['through']}"
     if found["verdict"] == "wait":
-        then = "the levels stay" if found["final"] else "nothing is decided yet"
-        return f"WAIT ({of}): {_counts(decided)}; {then}; {LOOK}"
+        return f"WAIT ({of}){_beside(found)}: {_counts(decided)}; {_then(found)}; {LOOK}"
     if found["verdict"] == "stay":
         return f"STAY ({of}){_beside(found)}: {_measures(decided)}; {LOOK}"
     return (
@@ -535,7 +562,7 @@ def first_line(found: Mapping[str, Any]) -> str:
 
 def more_lines(found: Mapping[str, Any]) -> list[str]:
     """What stands beside the verdict and decides nothing."""
-    other = "fair" if found["decides"] == "board" else "board"
+    other, also, _ = beside(found)
     late = found["after_first_week"]
     said = []
     for name in CLASSES:
@@ -548,9 +575,9 @@ def more_lines(found: Mapping[str, Any]) -> list[str]:
             )
         said.append(text)
     lines = [
-        f"beside it, {NAMES[other]}: {_measures(found[other])}",
+        f"beside it, {NAMES[other]}, {ANSWERS[also]}: {_measures(found[other])}",
         f"beside it, without {found['from']} to {FIRST_WEEK_ENDS}: "
-        + "; ".join(f"{NAMES[name]}: {_measures(late[name])}" for name in ("board", "fair")),
+        + "; ".join(f"{NAMES[name]}: {_measures(late[name])}" for name in ("fair", "board")),
         f"beside it, by class on {NAMES['fair']}: {'; '.join(said)}",
     ]
     if left := found[found["decides"]]["left_out"]:

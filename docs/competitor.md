@@ -520,10 +520,12 @@ starts no run here (GitHub does not chain those); the schedule covers it. Each r
    **The scoreboard's `levels` key** (`levels_check.py`, since Dec 24, 2026) is the weekly check of
    the levels of Dec 22: whether they stay or go back (docs/predict.md, "Going back: how it is
    counted"). It is not there before the week of Jan 4, 2027 is over, moves once a week and ends by
-   Apr 1. It holds the verdict (`wait`, `stay` or `back`) with its reasons, the counts, the floors
-   still `missing`, both Brier scores with the change and its range, and the days said at 50% or
-   more, by the boards' own rows (`board`) and by the fair choice (`fair`). While a floor is not met
-   it says counts alone. The fair choice's sums by day and region stay in it (`days`: no district,
+   Apr 1. It holds the verdict (`wait`, `stay` or `back`) with its reasons, read on the fair choice of
+   districts (the lead's ruling of Dec 25, 2026: `decides` says so), and under `beside` the verdict of
+   the boards' own rows, which decides nothing. For each of the two (`fair`, `board`) it holds the
+   counts, the floors still `missing`, both Brier scores with the change and its range, and the days
+   said at 50% or more. A choice short of a floor says counts alone. Where the two verdicts differ the
+   log has a warning line. The fair choice's sums by day and region stay in it (`days`: no district,
    school or ZIP code), as the host lets go of its days. From those sums a score could be worked out
    by hand before the floors are met; nothing does, and nobody should. Nothing served, no switch and
    no other key reads it, a reader that does not know it reads the rest as before, and a failure
