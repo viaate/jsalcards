@@ -18,6 +18,19 @@ final class CardProof: XCTestCase {
         wait(for: [done], timeout: 90)
     }
 
+    /// What the server reads off the screen itself: "is/sheet", "is/ring".
+    private func says(_ path: String) -> Bool {
+        var found = false
+        let done = expectation(description: path)
+        URLSession.shared.dataTask(with: URL(string: "http://127.0.0.1:8123/" + path)!) { _, answer, _ in
+            found = (answer as? HTTPURLResponse)?.statusCode == 200
+            done.fulfill()
+        }.resume()
+        wait(for: [done], timeout: 90)
+        print("PROOF ask \(path): \(found)")
+        return found
+    }
+
     private func dump(_ name: String) {
         print("PROOF ---- \(name)\n\(messages.debugDescription)\nPROOF ---- end \(name)")
         ask("shot/\(name)")
@@ -106,29 +119,57 @@ final class CardProof: XCTestCase {
         print("PROOF not sent")
     }
 
-    /// The chat by itself, with no part of an app open under it.
+    /// The chat by itself, with no part of an app open under it. Messages is never ended: this simulator's chats are gone
+    /// when it starts again.
     private func closeOurs() {
-        messages.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.578)).press(forDuration: 0.1, thenDragTo: messages.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.98)))
-        sleep(3)
-        if messages.buttons["insert-live"].exists { afresh("564-8583") }
+        for _ in 1...3 {
+            messages.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.578)).press(forDuration: 0.1, thenDragTo: messages.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.98)))
+            sleep(3)
+            if !messages.buttons["insert-live"].exists { return }
+        }
     }
 
-    private func afresh(_ name: String) {
-        messages.terminate()
-        sleep(2)
-        messages.activate()
-        sleep(5)
+    private func again(_ name: String) {
+        back()
         openChat(name)
+        sleep(6)
+    }
+
+    /// Taps the sent card, which opens it over the chat, photographs that, and closes it. From then on the bubble itself is
+    /// live by the app's own doing; where it is not, the test tells it its message, and says so.
+    private func tapAndClose(_ name: String, at spot: Double = 0.42) {
+        for _ in 1...2 where !says("is/sheet") {
+            tapTheCard(spot)
+            sleep(6)
+        }
+        ask("shot/\(name)")
+        for turn in 1...5 where says("is/sheet") {
+            let from = turn % 2 == 1 ? 0.0905 : 0.12
+            messages.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: from)).press(forDuration: 0.1, thenDragTo: messages.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.98)))
+            sleep(3)
+        }
+        sleep(3)
+    }
+
+    private func tellIfNeeded(_ side: String) {
+        if says("is/ring") {
+            print("PROOF not told by the test: \(side)")
+        } else {
+            print("PROOF not live by itself, told by the test: \(side)")
+            ask("shot/told-before-\(side)")
+            ask("tell/now")
+            sleep(12)
+        }
     }
 
     /// The middle of the sent card.
-    private func tapTheCard() {
-        messages.coordinate(withNormalizedOffset: CGVector(dx: 0.66, dy: 0.3)).tap()
+    private func tapTheCard(_ height: Double = 0.42) {
+        messages.coordinate(withNormalizedOffset: CGVector(dx: 0.55, dy: height)).tap()
     }
 
-    /// One message, sent once. First what Messages does by itself: the sent bubble says to tap it, and it is tapped. Then the
-    /// one step the simulator leaves out is made by the test (`tell`: the bubble hears which message it is), and the same sent
-    /// bubble is photographed as the served files change: 41, 53, 64, closed, and the closing taken back.
+    /// One message, sent once. The sent bubble says to tap it; it is tapped, and closed again; and then the same sent bubble
+    /// is photographed as the served files change: 41, 53, 64, closed, and the closing taken back. Then large type, the tap
+    /// on the live card, and the side that got it.
     func testTheSameBubbleChanges() throws {
         ask("stage/41")
         messages.activate()
@@ -146,12 +187,8 @@ final class CardProof: XCTestCase {
         ask("shot/text-0-sent")
         closeOurs()
         ask("shot/text-1-not-told")
-        tapTheCard()
-        sleep(8)
-        dump("text-2-not-told-tapped")
-        if firstOf(plus, 2) == nil { afresh("564-8583") }
-        ask("tell/now")
-        sleep(14)
+        tapAndClose("text-2-opened-over-the-chat")
+        tellIfNeeded("sender")
         ask("shot/text-3-41")
         ask("stage/53")
         sleep(66)
@@ -169,52 +206,59 @@ final class CardProof: XCTestCase {
         ask("stage/41")
         sleep(68)
         ask("shot/text-8-taken-back")
-        ask("ui/content_size/accessibility-extra-extra-extra-large")
-        sleep(5)
-        ask("shot/text-9-largest")
-        afresh("564-8583")
-        sleep(12)
-        ask("shot/text-10-largest-opened-again")
-        ask("ui/content_size/large")
-        afresh("564-8583")
-        sleep(12)
-        dump("text-11-again")
-        // The tap on the sent card: it opens the school in the app.
+        // The tap on the live card opens the school in the app.
         tapTheCard()
+        let board = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        if board.buttons["Open"].waitForExistence(timeout: 3) { board.buttons["Open"].tap() }
         sleep(12)
-        let app = XCUIApplication()
-        print("PROOF tap on the sent card: the app is in front: \(app.state == .runningForeground)")
-        ask("shot/text-12-tapped")
-        afresh("555-1212")
-        sleep(8)
-        dump("text-13-received")
+        print("PROOF tap on the live card: the app is in front: \(XCUIApplication().state == .runningForeground)")
+        ask("shot/text-9-tapped")
+        messages.activate()
+        sleep(5)
+        ask("shot/text-10-back-in-the-chat")
+        // The side that got it.
+        again("555-1212")
+        ask("shot/text-11-received")
+        tapAndClose("text-12-received-opened", at: 0.42)
+        tellIfNeeded("received")
+        ask("shot/text-13-received-live")
+        // The largest type, in a chat opened with it.
+        ask("ui/content_size/accessibility-extra-extra-extra-large")
+        sleep(4)
+        again("564-8583")
+        ask("shot/text-14-largest")
+        tapAndClose("text-15-largest-opened")
+        ask("shot/text-16-largest-live")
+        ask("ui/content_size/large")
+        sleep(3)
+        // The part of the message that a phone without the app draws, sent by itself.
+        openOurs()
+        if tap("insert-still", [messages.buttons["insert-still"]], 40) {
+            sleep(4)
+            send()
+            sleep(3)
+            closeOurs()
+        }
+        ask("shot/text-17-the-picture-alone")
     }
 
-    /// The same chat on a phone that does not have the app.
+    /// The same chats on a phone that does not have the app.
     func testYWithoutTheApp() throws {
         ask("without/now")
         sleep(4)
-        messages.terminate()
-        sleep(1)
         messages.activate()
         sleep(5)
-        openChat("564-8583")
-        sleep(6)
-        dump("without-1-the-sender")
-        back()
-        ask("shot/without-2-the-chats")
-        openChat("555-1212")
-        sleep(6)
+        ask("shot/without-1-as-it-was")
+        again("564-8583")
+        dump("without-2-the-sender")
+        again("555-1212")
         dump("without-3-received")
-        // An answer, so that the sender is somebody known, as a friend is.
-        tap("field", [messages.textFields["messageBodyField"], messages.textViews["messageBodyField"], messages.textFields.firstMatch, messages.textViews.firstMatch])
+        messages.swipeDown()
         sleep(2)
-        messages.typeText("ok")
-        tap("send", [messages.buttons["sendButton"], messages.buttons["Send"]], 8)
-        sleep(4)
-        afresh("555-1212")
-        sleep(6)
-        ask("shot/without-4-received-answered")
+        ask("shot/without-4-received-first")
+        tap("field", [messages.textFields["messageBodyField"], messages.textViews["messageBodyField"], messages.textFields.firstMatch, messages.textViews.firstMatch])
+        sleep(3)
+        ask("shot/without-5-received-last")
     }
 
     /// The app's page with its button, and the app opened at a school by the address a tap on a card hands iOS. The
@@ -223,21 +267,32 @@ final class CardProof: XCTestCase {
     func testATheAppsButton() throws {
         ask("stage/64")
         let app = XCUIApplication()
+        let board = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        func opens(_ name: String) {
+            ask("opens/0")
+            if board.buttons["Open"].waitForExistence(timeout: 4) { board.buttons["Open"].tap() }
+            sleep(10)
+            ask("shot/\(name)")
+            print("PROOF ---- \(name)\n\(app.debugDescription)")
+        }
         app.launchArguments = ["-schools", "(\"000000000002\")"]
         app.launch()
         sleep(18)
-        print("PROOF ---- app\n\(app.debugDescription)")
         ask("shot/app-1-button")
+        app.terminate()
+        app.launchArguments = ["-schools", "(\"000000000011\")"]
+        app.launch()
+        sleep(10)
+        ask("shot/app-2-own-school")
+        opens("app-3-opened-over-the-own-school")
         app.terminate()
         app.launchArguments = []
         app.launch()
-        sleep(12)
-        ask("shot/app-2-own-school")
-        ask("opens/0")
-        let board = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        if board.buttons["Open"].waitForExistence(timeout: 4) { board.buttons["Open"].tap() }
-        sleep(10)
-        ask("shot/app-3-opened-at-the-cards-school")
-        print("PROOF ---- opened\n\(app.debugDescription)")
+        sleep(8)
+        opens("app-4-opened-with-no-school-picked")
+        app.terminate()
+        sleep(1)
+        opens("app-5-opened-from-nothing")
+        app.terminate()
     }
 }

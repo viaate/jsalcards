@@ -56,7 +56,7 @@
 // card's words opens it; for the home school each opens My School, whose page that is.
 //
 // A tap on a live update in Messages opens the app at that school (`CardLink.school(opened:)`), by the same page. While Pick
-// still lies over the tabs, since no school is picked on this phone, the page is under it.
+// still stands, since no school is picked on this phone, the page comes over it, and the live files are read for it.
 //
 // Every word on screen is a field of the shell's model: a view never names a word table
 // (they are not public, so the compiler refuses) and holds no text in quotes.
@@ -85,6 +85,8 @@ public struct RootView: View {
     @State private var selection: ScreenID
     /// Whether the country's map is seen behind Pick: on the open iPhone Duo alone.
     @State private var seesCountry = false
+    /// Whether this launch was asked for a school's page by a live update in Messages.
+    @State private var opensLink = false
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.horizontalSizeClass) private var sizeClass
     #if DEBUG
@@ -164,7 +166,7 @@ public struct RootView: View {
             }
             // Never the school with it: Pick may be back because the directory has lost all of them, the
             // first of which the live school would then look for anew, sooner than it should.
-            .onChange(of: seesCountry) {
+            .onChange(of: readsCountry) {
                 showCountry()
             }
             // The saved schools hear what the site's directory says of them: one that is lost makes way
@@ -189,6 +191,7 @@ public struct RootView: View {
             // The card of a live update was tapped in Messages.
             .onOpenURL { address in
                 if let school = CardLink.school(opened: address) {
+                    opensLink = true
                     openPage(school)
                 }
             }
@@ -311,6 +314,12 @@ public struct RootView: View {
         return schools.chosen.home == nil || schools.chosen.allLost
     }
 
+    /// Whether the live files are read with no school picked: for the country's map, or for the page a live update
+    /// opened, which the phone of somebody who has just got the app has over Pick.
+    private var readsCountry: Bool {
+        seesCountry || (opensLink && schools.chosen.home == nil)
+    }
+
     /// What the Pick screen's field holds at first: nothing, but for a picture of the tour.
     private var firstQuery: SearchQuery {
         #if DEBUG
@@ -412,10 +421,10 @@ public struct RootView: View {
         showCountry()
     }
 
-    /// Tells it whether the country's map is seen, and starts the maps once there is something to show.
+    /// Tells it whether the country's files are read with no school picked, and starts the maps once there is something to show.
     private func showCountry() {
-        live.country(RootView.readsLive && seesCountry)
-        if RootView.readsLive, schools.chosen.home != nil || seesCountry {
+        live.country(RootView.readsLive && readsCountry)
+        if RootView.readsLive, schools.chosen.home != nil || readsCountry {
             maps.start(site: site, school: live, atOnce: isOpen)
         }
         noteFront()
@@ -439,7 +448,7 @@ public struct RootView: View {
         live.front(scenePhase == ScenePhase.active)
         pick.front(scenePhase == ScenePhase.active)
         find.front(scenePhase == ScenePhase.active)
-        maps.front(scenePhase == ScenePhase.active && (schools.chosen.home != nil || seesCountry))
+        maps.front(scenePhase == ScenePhase.active && (schools.chosen.home != nil || readsCountry))
     }
 
     /// What the shell shows, for the appearance now chosen and, on an iPhone Duo, the

@@ -52,6 +52,42 @@ STILL = {
 }
 
 
+def screen(path):
+    """The screen's pixels: a function of two parts of the whole, and the size."""
+    subprocess.run(["sips", "-s", "format", "bmp", path, "--out", path + ".bmp"], capture_output=True, timeout=30)
+    return pixels(path + ".bmp")
+
+
+def pixels(path):
+    with open(path, "rb") as file:
+        data = file.read()
+    os.remove(path)
+    number = lambda at, size: int.from_bytes(data[at:at + size], "little", signed=True)
+    start, wide, high, deep = number(10, 4), number(18, 4), number(22, 4), number(28, 2) // 8
+    row = (wide * deep + 3) // 4 * 4
+
+    def color(x, y):
+        line = int(abs(high) * y)
+        at = start + (line if high < 0 else abs(high) - 1 - line) * row + int(wide * x) * deep
+        return data[at + 2], data[at + 1], data[at]
+    return color
+
+
+def is_sheet(color):
+    """A card opened over the chat darkens what is behind it."""
+    return sum(color(0.03, 0.012)) < 3 * 238
+
+
+def is_ring(color):
+    """The teal of the ring somewhere in the chat."""
+    for down in range(60, 180):
+        for across in range(20, 99):
+            red, green, blue = color(across / 100, down / 200)
+            if red < 70 and 125 < green < 200 and 110 < blue < 185:
+                return True
+    return False
+
+
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
@@ -79,6 +115,10 @@ class Handler(BaseHTTPRequestHandler):
                 except subprocess.TimeoutExpired:
                     pass
             return self.answer(200)
+        if parts[0] == "is":
+            subprocess.run(["xcrun", "simctl", "io", "booted", "screenshot", f"{OUT}/../is.png"], timeout=40)
+            color = screen(f"{OUT}/../is.png")
+            return self.answer(200 if {"sheet": is_sheet, "ring": is_ring}[parts[1]](color) else 404)
         if parts[0] == "tell":
             state.update(told=True)
             return self.answer(200)
