@@ -6,6 +6,8 @@
 // Not public: no code outside SnowlightCore can name this table.
 
 enum SeasonWords {
+    /// The line's key, which the season card is headed with.
+    static let key = ShownText("This school year")
     /// The site's words for the days of the last two statuses.
     static let remote = ShownText("remote")
     static let dismissedEarly = ShownText("dismissed early")
@@ -14,19 +16,8 @@ enum SeasonWords {
     /// closed 1 day." Each status with a day, in the order closed, delayed, remote,
     /// dismissed early; the first carries its unit. `since` is nil when counting began with
     /// the school year. It throws where the site's does: for a negative count, for no day at
-    /// all, and for a `since` that is not a calendar day. It is the three parts of `parts`,
-    /// one after the other.
+    /// all, and for a `since` that is not a calendar day.
     static func line(_ days: SeasonDays, since: String?) throws -> ShownText {
-        let cut = try parts(days, since: since)
-        return ShownText(cut.key.drawnString + cut.joiner.drawnString + cut.rest.drawnString)
-    }
-
-    /// The season line in the three parts the site builds it from (copy-season.ts `line`):
-    /// its key "This school year"; the joiner, ", " when a since is named and ": " when not;
-    /// and the rest, "since Oct 27: closed 2 days, delayed 1." or "closed 2 days, delayed
-    /// 1.". The cut is where the site joins them, not a search of the text. It throws where
-    /// `line` throws.
-    static func parts(_ days: SeasonDays, since: String?) throws -> (key: ShownText, joiner: ShownText, rest: ShownText) {
         let counts: [(count: Int, word: String)] = [
             (count: days.closed, word: "closed"),
             (count: days.delayed, word: "delayed"),
@@ -54,11 +45,10 @@ enum SeasonWords {
         var named = [first + (firstCount == 1 ? " day" : " days")]
         named.append(contentsOf: said.dropFirst())
         let list = named.joined(separator: ", ") + "."
-        let key = ShownText("This school year")
         guard let day = since else {
-            return (key: key, joiner: ShownText(": "), rest: ShownText(list))
+            return ShownText(key.drawnString + ": " + list)
         }
         let from = try SiteFormat.monthDay(day)
-        return (key: key, joiner: ShownText(", "), rest: ShownText("since " + from.drawnString + ": " + list))
+        return ShownText(key.drawnString + ", since " + from.drawnString + ": " + list)
     }
 }

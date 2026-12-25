@@ -52,16 +52,14 @@ final class AppFormatTests: XCTestCase {
         }
     }
 
-    /// For every case of season-line.json, as the lead ruled (RD-10): where the draft's form
-    /// holds (closed or delayed days, no remote and no early-dismissal day, and a since), its
-    /// numbers and its day are the site line's, in the site's order; everywhere else the card
-    /// is the site's line cut after its key; where the site throws there is no card.
+    /// For every case of season-line.json: the card says the site line's numbers, words and day, in the
+    /// site's order, each number before its word; where the site throws there is no card.
     func testTheSeasonCardAsTheSitesLine() throws {
         let file = try GoldenFile.family("season-line")
         let differences = Differences()
         var none = 0
-        var drawn = 0
-        var site = 0
+        var dated = 0
+        var alone = 0
         for value in file.cases {
             // [closed, delayed, remote, earlyDismissal, since, seasonFormat.line(days, since)]
             guard let entries = value.entries, entries.count == 6 else {
@@ -95,52 +93,45 @@ final class AppFormatTests: XCTestCase {
                 differences.note("\(counts): the site's line does not start with its key: \(line)")
                 continue
             }
-            let draftForm = days.remote == 0 && days.earlyDismissal == 0 && (days.closed > 0 || days.delayed > 0) && since != nil
-            switch card {
-            case .drawn(let cardKey, let cardCounts, let cardSince)?:
-                drawn += 1
-                guard draftForm else {
-                    differences.note("\(counts) since \(String(describing: since)): the draft's form, outside its case")
-                    continue
-                }
-                // Read the site's own line back: "This school year, since Oct 27: closed 2 days, delayed 1."
-                let after = String(line.dropFirst((key + joiner).count))
-                let halves = after.components(separatedBy: ": ")
-                guard halves.count == 2, halves[0].hasPrefix("since "), halves[1].hasSuffix(".") else {
-                    differences.note("\(counts): the site's line does not read back: \(line)")
-                    continue
-                }
-                var parts: [String] = []
-                for (index, part) in halves[1].dropLast().components(separatedBy: ", ").enumerated() {
-                    // "closed 2 days" or "delayed 1": the word, then the number, and the first's unit.
-                    var words = part.components(separatedBy: " ")
-                    if index == 0 {
-                        words = Array(words.dropLast())
-                    }
-                    guard words.count == 2 else {
-                        differences.note("\(counts): a part of the site's line does not read back: \(part)")
-                        continue
-                    }
-                    parts.append(words[1] + " " + words[0])
-                }
-                XCTAssertEqual(cardKey.drawnString, key)
-                if cardCounts.drawnString != parts.joined(separator: " · ") + " " || cardSince.drawnString != halves[0] {
-                    differences.note("\(counts): the site \(line), the app '\(cardCounts.drawnString)' '\(cardSince.drawnString)'")
-                }
-            case .site(let cardKey, let rest)?:
-                site += 1
-                if draftForm {
-                    differences.note("\(counts) since \(String(describing: since)): the site's form, in the draft's case")
-                }
-                if cardKey.drawnString != key || cardKey.drawnString + joiner + rest.drawnString != line {
-                    differences.note("\(counts): the site \(line), the app '\(cardKey.drawnString)' + '\(rest.drawnString)'")
-                }
-            case nil:
+            guard let shown = card else {
                 differences.note("\(counts): the site has a line, the app no card: \(line)")
+                continue
+            }
+            // Read the site's own line back: "This school year, since Oct 27: closed 2 days, delayed 1."
+            let after = String(line.dropFirst((key + joiner).count))
+            let halves = after.components(separatedBy: ": ")
+            guard halves.count == (since == nil ? 1 : 2), let list = halves.last, list.hasSuffix(".") else {
+                differences.note("\(counts): the site's line does not read back: \(line)")
+                continue
+            }
+            var parts: [String] = []
+            for (index, part) in list.dropLast().components(separatedBy: ", ").enumerated() {
+                // "closed 2 days" or "dismissed early 1": the words, then the number, and the first's unit.
+                var words = part.components(separatedBy: " ")
+                if index == 0 {
+                    words = Array(words.dropLast())
+                }
+                guard words.count > 1, let number = words.last else {
+                    differences.note("\(counts): a part of the site's line does not read back: \(part)")
+                    continue
+                }
+                parts.append(number + " " + words.dropLast().joined(separator: " "))
+            }
+            var said: String = parts.joined(separator: " · ")
+            var from: String?
+            if since == nil {
+                alone += 1
+            } else {
+                dated += 1
+                said += " "
+                from = halves[0]
+            }
+            if shown.key.drawnString != key || shown.counts.drawnString != said || shown.since?.drawnString != from {
+                differences.note("\(counts): the site \(line), the app \(shown)")
             }
         }
         differences.report("season-line, the season card")
-        XCTAssertEqual([none, drawn, site], [1, 45, 975], "season-paths-r4.out: 1 with no line, 45 in the draft's form, 975 in the site's")
+        XCTAssertEqual([none, dated, alone], [1, 765, 255], "season-line.json: no line, a since, no since")
     }
 
     /// The app's dot is the site's dot (`DOT`), character for character.
@@ -149,14 +140,33 @@ final class AppFormatTests: XCTestCase {
         XCTAssertEqual(Array(AppWords.dot.drawnString.unicodeScalars).map { $0.value }, [0x20, 0xB7, 0x20])
     }
 
-    /// One count above 0 gives one part and no dot, as ruled on SPEC r4; two give both, closed first.
+    /// Each count above 0 is a part, in the site's order, with a dot between two; a since after them has its space.
     func testTheSeasonCountsParts() throws {
-        XCTAssertEqual(try AppFormat.seasonCounts(SeasonDays(closed: 2, delayed: 0, remote: 0, earlyDismissal: 0)).drawnString, "2 closed ")
-        XCTAssertEqual(try AppFormat.seasonCounts(SeasonDays(closed: 0, delayed: 1, remote: 0, earlyDismissal: 0)).drawnString, "1 delayed ")
-        XCTAssertEqual(try AppFormat.seasonCounts(SeasonDays(closed: 2, delayed: 1, remote: 0, earlyDismissal: 0)).drawnString, "2 closed · 1 delayed ")
-        XCTAssertEqual(try AppFormat.seasonCounts(SeasonDays(closed: 1284, delayed: 0, remote: 0, earlyDismissal: 0)).drawnString, "1,284 closed ")
-        XCTAssertThrowsError(try AppFormat.seasonCounts(SeasonDays(closed: 0, delayed: 0, remote: 3, earlyDismissal: 0)))
-        XCTAssertThrowsError(try AppFormat.seasonCounts(SeasonDays(closed: -1, delayed: 2, remote: 0, earlyDismissal: 0)))
+        let written: [(SeasonDays, String)] = [
+            (SeasonDays(closed: 2, delayed: 0, remote: 0, earlyDismissal: 0), "2 closed"),
+            (SeasonDays(closed: 0, delayed: 1, remote: 0, earlyDismissal: 0), "1 delayed"),
+            (SeasonDays(closed: 2, delayed: 1, remote: 0, earlyDismissal: 0), "2 closed · 1 delayed"),
+            (SeasonDays(closed: 0, delayed: 0, remote: 3, earlyDismissal: 0), "3 remote"),
+            (SeasonDays(closed: 12, delayed: 10, remote: 3, earlyDismissal: 2), "12 closed · 10 delayed · 3 remote · 2 dismissed early"),
+            (SeasonDays(closed: 1284, delayed: 0, remote: 0, earlyDismissal: 0), "1,284 closed"),
+        ]
+        for (days, line) in written {
+            XCTAssertEqual(try AppFormat.seasonCounts(days, beforeSince: true).drawnString, line + " ")
+            XCTAssertEqual(try AppFormat.seasonCounts(days, beforeSince: false).drawnString, line)
+        }
+        XCTAssertThrowsError(try AppFormat.seasonCounts(SeasonDays(closed: 0, delayed: 0, remote: 0, earlyDismissal: 0), beforeSince: true))
+        XCTAssertThrowsError(try AppFormat.seasonCounts(SeasonDays(closed: -1, delayed: 2, remote: 0, earlyDismissal: 0), beforeSince: true))
         XCTAssertEqual(try AppFormat.seasonSince("2026-10-27").drawnString, "since Oct 27")
+    }
+
+    /// The form the card draws under the accessibility text sizes: a line breaks at a dot or before "since".
+    func testTheSeasonLineBreaksBetweenItsParts() {
+        XCTAssertEqual(
+            ShownText("12 closed · 2 dismissed early ").tight.drawnString,
+            "12\u{00A0}closed · 2\u{00A0}dismissed\u{00A0}early "
+        )
+        XCTAssertEqual(ShownText("since Oct 27").tight.drawnString, "since\u{00A0}Oct\u{00A0}27")
+        XCTAssertEqual(ShownText("2 closed").tight.loose, ShownText("2 closed"))
+        XCTAssertEqual(ShownText("").tight, ShownText(""))
     }
 }

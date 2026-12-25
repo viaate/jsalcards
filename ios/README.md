@@ -218,7 +218,7 @@ Each rule is held by a script, a test or the compiler, named beside it.
    the device's zone by mistake gives right answers. Each `swift test` step sets `TZ` and
    `SNOWLIGHT_EXPECT_ZONE` to the same odd zone (`workflow.zone`); no test may be skipped
    or kept from a platform (`tests.skip`); the count of tests in the source is the number
-   in `tools/test-count.txt` (`tests.count`, 750 today: 749 of XCTest's and one of Swift
+   in `tools/test-count.txt` (`tests.count`, 751 today: 750 of XCTest's and one of Swift
    Testing's, which `swift test` runs after them and which is written `@Test func test...()`,
    with no trait, so that it is counted and never left out; the UI tests have a count of their
    own, `tools/ui-test-count.txt`, 38 today, since they run on the `ui` job only). A test asks
@@ -1009,10 +1009,6 @@ a trace.
   there; route step 6). The lines of the other posted days, and a chance beside a status with its
   late start, were held until route step 12, and "Confirmed by our team", the reason and the
   campus until step 13; they are drawn from them ("My School's other states" below).
-- **The season card's site form** (`Season.site`, the site's own line under "This school
-  year", for counts with remote or early dismissal days or with no start day) was drawn in an
-  interim look until route step 14, and is drawn from it as sheet D's D7 draws it, which is that
-  look ("My School's other states" below).
 
 So with route step 14 every lead and every part of a day the site tells is drawn (the build
 spec's A12, as LEAD-RULINGS R36 holds it), each from a drawing the owner approved. What is still
@@ -1526,10 +1522,13 @@ the name, the season card, the update line) is that page's.
   line of their own, as on the site, which no drawing has together. The campus the site cuts off a
   school's name stands on a grey line straight under it (`Header.campus`), on every page with a
   name; the callout over the map has the name alone.
-- **D7, the season card's other form** (step 14): where the school has remote or early dismissal
-  days, or the file names no day it counts from, the card says the site's own season line cut after
-  "This school year" ("since Oct 27: closed 2 days, delayed 1, remote 1."), one run in the counts'
-  type in `ink`, wrapping (`d7-season-site-form`).
+- **The season card with remote or early dismissal days** (step 14). Every count takes the one form:
+  "2 closed · 1 delayed · 1 remote · 1 dismissed early since Oct 27", each count above 0 in the site's
+  order, and the counts alone where the file names no day it counts from. Sheet D's D7 had the site's own
+  sentence here ("since Oct 27: closed 2 days, delayed 1, remote 1."), as the lead ruled for M1 (RD-10);
+  since December 2026 the card has one way to say it. A line too long for the card breaks between its
+  parts (`ShownText.tight`), but at the accessibility text sizes, and VoiceOver reads it with plain
+  spaces.
 
 ### What the renders add to a status's page
 

@@ -189,6 +189,8 @@ enum AppWords {
     static let dot = ShownText(" · ")
     /// Approved: lead ruling of Nov 14 on SPEC r3, RD-6 (a): "Grades" is approved.
     static let grades = ShownText("Grades")
+    // The season card's words. RD-10 had them for closed and delayed days alone; since December 2026 every
+    // count is said this way, remote and early dismissal days in the season line's own words (SeasonWords).
     /// Approved: lead ruling of Nov 14 on SPEC r3, RD-10, as drawn (H:100).
     static let closed = ShownText("closed")
     /// Approved: lead ruling of Nov 14 on SPEC r3, RD-10, as drawn (H:100).

@@ -299,20 +299,24 @@ enum SchoolLines {
         return seasonCard(found.days, since: found.since)
     }
 
-    /// The season card for a school's days (M1 4.2a, RD-10 as the lead ruled): the draft's
-    /// form, "2 closed · 1 delayed " and "since Oct 27", when the school has closed or
-    /// delayed days, no remote and no early-dismissal day, and a since; for every other count
-    /// the site's own line, cut after its key "This school year"; nil where the site's
-    /// formatter refuses the counts, which gives the site no line.
+    /// The season card for a school's days: "This school year", then "2 closed · 1 delayed · 1 remote "
+    /// and "since Oct 27", each count above 0 in the site's order; the counts alone where no since is
+    /// named. The lead had ruled this form for closed and delayed days alone, and the site's own
+    /// sentence for every other count (RD-10, M1 4.2a); since December 2026 every count takes it. nil
+    /// where the site's formatter refuses the counts or the since, which gives the site no line.
     static func seasonCard(_ days: SeasonDays, since: String?) -> MySchoolModel.Season? {
-        guard let cut = try? SeasonWords.parts(days, since: since) else {
+        guard (try? SeasonWords.line(days, since: since)) != nil,
+              let counts = try? AppFormat.seasonCounts(days, beforeSince: since != nil) else {
             return nil
         }
-        if days.remote == 0, days.earlyDismissal == 0, days.closed > 0 || days.delayed > 0, let day = since,
-           let counts = try? AppFormat.seasonCounts(days), let from = try? AppFormat.seasonSince(day) {
-            return MySchoolModel.Season.drawn(key: cut.key, counts: counts, since: from)
+        var from: ShownText?
+        if let day = since {
+            guard let told = try? AppFormat.seasonSince(day) else {
+                return nil
+            }
+            from = told
         }
-        return MySchoolModel.Season.site(key: cut.key, rest: cut.rest)
+        return MySchoolModel.Season(key: SeasonWords.key, counts: counts, since: from)
     }
 
     // Names ----------------------------------------------------------------------------

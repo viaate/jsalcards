@@ -646,7 +646,7 @@ for mode in light dark; do
   shoot "$mode" "$mode-myschool-note" myschool diff -tour.fixture tour-note
 done
 status_bar_at "6:55"
-# The season card's other form, the site's own line (route step 14, sheet D's D7), light and dark.
+# The season card with a remote day, its line on two (route step 14), light and dark.
 for mode in light dark; do
   shoot "$mode" "$mode-myschool-season" myschool diff -tour.fixture tour-season
 done

@@ -373,12 +373,14 @@ public struct MySchoolModel: Equatable, Sendable {
         public let wait: ShownText?
     }
 
-    /// The season card: the draft's form, or the site's own line cut after its key.
-    public enum Season: Equatable, Sendable {
-        /// "This school year", "2 closed · 1 delayed ", "since Oct 27".
-        case drawn(key: ShownText, counts: ShownText, since: ShownText)
-        /// "This school year", then the rest of the site's line.
-        case site(key: ShownText, rest: ShownText)
+    /// The season card: how many of the school's days were posted, and since when they are counted.
+    public struct Season: Equatable, Sendable {
+        /// "This school year".
+        public let key: ShownText
+        /// "2 closed · 1 delayed · 1 remote ", with the space before `since`.
+        public let counts: ShownText
+        /// "since Oct 27"; nil where the days are counted from the school year's first.
+        public let since: ShownText?
     }
 
     /// Why nothing of the school's day is said: its page stands without a status (D3's, but for
