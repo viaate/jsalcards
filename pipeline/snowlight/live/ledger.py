@@ -32,7 +32,7 @@ Rules (spec 7.2):
   successor undated, :meth:`Ledger.reword`). When
   two absent keys of the listing tie as the latest, the predecessor is not known and
   the successor's ``lo`` is unknown. On a warm read a key absent for ``longest`` or more is
-  no predecessor of words that name their day (:func:`_names_a_day`): the listing was off the
+  no predecessor of words that name their day (:func:`names_a_day`): the listing was off the
   list that long, the last read included, so "Closed Monday" is dated from that read as any new
   listing is, whatever last week's line said and though the list showed nothing new in between.
   Bare words ("Closed due to snow") keep their predecessor, as they may be the old line back;
@@ -452,7 +452,7 @@ def _keys_digest(keys: Iterable[bytes]) -> str:
     return digest.hexdigest()
 
 
-def _names_a_day(row: SeenRow) -> bool:
+def names_a_day(row: SeenRow) -> bool:
     """Whether a row's status words name a weekday or a date as the day they are for."""
     return states_a_date(row.text, row.name) or bool(named_weekdays(row.text, row.name))
 
@@ -838,7 +838,7 @@ class Ledger:
                 recent = [
                     row for row in replaced if not (warm and self._long_absent(row, fetched_at))
                 ]
-                pred, tied = _predecessor(recent if _names_a_day(keys[key]) else replaced)
+                pred, tied = _predecessor(recent if names_a_day(keys[key]) else replaced)
                 seen_before.extend(replaced)  # a successor may re-render the listing's words
             ambiguous += tied
             if pred is not None:

@@ -149,7 +149,9 @@ When it reads the same either way and gives only days after every day the predec
 new too, put up since the old ones were last seen, and it is dated from then: a line changed to
 the next day each evening of a storm never outgrows the 36 hours an interval may span. Words
 that were on the list themselves less than 36 hours before
-(:attr:`~snowlight.live.ledger.LedgerRow.maybe_old_copy`) are not new.
+(:attr:`~snowlight.live.ledger.LedgerRow.maybe_old_copy`) are not new, and when they name
+their day and give it another status than the words they replaced (:func:`_takes_back`), they
+are left undated (``REWORDED``, below).
 Otherwise it may be new words posted now or the old posting re-rendered (a station
 rewording its whole list overnight, "Closed" to "Closed due to snow", or "Closed"
 re-worded on Tuesday to "Closed tomorrow"), and its reading depends on which: it is
@@ -233,7 +235,7 @@ from snowlight.live.guards import (
     opens_for_others,
     wording_reason,
 )
-from snowlight.live.ledger import Darkens, Ledger, LedgerRow, SeenRow, Start
+from snowlight.live.ledger import Darkens, Ledger, LedgerRow, SeenRow, Start, names_a_day
 from snowlight.live.parts import NamePart, grades_of, name_part
 from snowlight.live.provenance import (
     BOARD_ROW_DATES,
@@ -988,6 +990,18 @@ def _moved_on(now: Derived, before: Derived) -> bool:
     return min(claim.day for claim in now.claims) > max(claim.day for claim in old)
 
 
+def _takes_back(now: Derived, before: Derived) -> bool:
+    """Whether a row gives a day another status, or another length of it, than the row it
+    replaced gave that day."""
+
+    def statuses(claims: Iterable[DayClaim]) -> set[tuple[date, str, int | None, int | None]]:
+        return {(c.day, c.kind, c.shift_minutes, c.clock_minute) for c in claims}
+
+    said, old = statuses(now.claims), statuses(before.claims or before.repeats)
+    shared = {day for day, *_ in said} & {day for day, *_ in old}
+    return any(day in shared for day, *_ in said ^ old)
+
+
 def _said(claims: Iterable[DayClaim]) -> frozenset[DayClaim]:
     """``claims`` without their reasons: rewording why a school is closed changes no day."""
     return frozenset(replace(claim, reason=None) for claim in claims)
@@ -1388,7 +1402,8 @@ class Resolver:
         statement or a dissent: a change no re-render makes). Otherwise it is left undated
         (``REWORDED``): "Closed" re-worded on Tuesday to "Closed tomorrow" reads Wednesday
         if posted Tuesday and Tuesday if it re-renders Monday's posting, and nothing tells
-        which, so it lights neither.
+        which, so it lights neither. So is one an old copy may have brought back, when it names
+        a day its predecessor gave another status (:func:`_takes_back`).
         """
         pred_key = entry.pred
         pred = None if pred_key is None else self.ledger.row(pred_key)
@@ -1404,13 +1419,14 @@ class Resolver:
         before = self.derive(station, as_before, seen)
         same = _same_reading(own, before)
         earlier = self._said_earlier(station, pred_key, counts, version)
+        old_copy = False
         if same and _own_date(station, seen) is None:
-            if (
-                own_entry.lo is not None
-                and not entry.maybe_old_copy
-                and earlier is not None
-                and _moved_on(own, earlier)
-            ):
+            if earlier is not None and entry.maybe_old_copy:
+                # "Closed Tuesday" back after "2 Hour Delay Tuesday" may be the page from before
+                # the delay, which was the later word. Words that name no day are each morning's
+                # own ("Closed", "2 Hour Delay", "Closed").
+                old_copy = names_a_day(seen) and _takes_back(own, earlier)
+            elif own_entry.lo is not None and earlier is not None and _moved_on(own, earlier):
                 # New words, put up since the old ones were last seen. That is the last read,
                 # or earlier when the line left the list for some hours: a read without it may
                 # have been a slip, and a word another source posted meanwhile the newer one.
@@ -1420,7 +1436,7 @@ class Resolver:
                 return since, self.derive(station, since, seen)
             earlier = None
         changed = earlier is not None and _named_changed(own.kinds, earlier.kinds)
-        if same and not changed:
+        if same and not changed and not old_copy:
             # The reading holds either way, but when it was posted does not: merge orders
             # rows by their posting intervals, so it is dated from the earliest its
             # predecessor can have been posted to its own first sighting. A word another
@@ -1434,8 +1450,9 @@ class Resolver:
             self.ledger.settle(entry.key)
             counts["successor:changed"] += 1
             return own_entry, own
-        # New words posted now, or the old posting re-rendered, and the reading depends on
-        # which: left undated, it lights nothing and only darkens, under every version.
+        # New words posted now, or an old posting re-rendered, and the reading (or whether it
+        # is still the last word) depends on which: left undated, it lights nothing and only
+        # darkens, under every version.
         self.ledger.reword(entry.key)
         counts["successor:reworded"] += 1
         undated = own_entry._replace(lo=None, start=Start.REWORDED, row_stamp=None)

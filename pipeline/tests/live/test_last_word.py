@@ -817,6 +817,79 @@ def test_a_line_back_after_an_old_copy_is_no_newer_than_what_was_said_meanwhile(
     assert lists.rest_of(THU) == {status}
 
 
+@pytest.mark.parametrize(
+    "said",
+    [
+        [(MON, "17:00", "Closed Tuesday"), (MON, "21:00", "2 Hour Delay Tuesday")],
+        [
+            (MON, "5:00", "Closed Monday"),  # the storm's second day
+            (MON, "17:00", "Closed Tuesday"),
+            (MON, "21:00", "2 Hour Delay Tuesday"),
+        ],
+        [(MON, "17:00", "2 Hour Delay Tuesday"), (MON, "21:00", "3 Hour Delay Tuesday")],
+    ],
+)
+def test_an_old_copy_does_not_take_back_another_status_of_the_day_it_names(
+    said: Sequence[Say],
+) -> None:
+    lists = Lists(start=t(MON, "4:00"))
+    for day, clock, text in said:
+        lists.say(t(day, clock), text)
+    assert set(lists.shown()) == {TUE}
+    lists.say(t(TUE, "5:30"), said[-2][2])
+    assert lists.rest_of(TUE) == {None}
+
+
+@pytest.mark.parametrize(
+    ("said", "day", "status"),
+    [
+        # words that name no day are each morning's own
+        (
+            [(TUE, "5:30", "Closed"), (TUE, "21:00", "2 Hour Delay"), (WED, "5:30", "Closed")],
+            WED,
+            "CLOSED",
+        ),
+        (
+            [(MON, "5:30", "2 Hour Delay"), (TUE, "5:30", "Closed"), (WED, "5:30", "2 Hour Delay")],
+            WED,
+            "DELAYED",
+        ),
+        # every wording closes the day they share, whatever else they say
+        (
+            [
+                (MON, "17:00", "Closed Tuesday"),
+                (MON, "20:00", "Closed Tuesday and Wednesday"),
+                (TUE, "5:30", "Closed Tuesday"),
+            ],
+            TUE,
+            "CLOSED",
+        ),
+        (
+            [
+                (MON, "17:00", "Closed Tuesday"),
+                (MON, "20:00", "Closed until further notice"),
+                (TUE, "5:30", "Closed Tuesday"),
+            ],
+            TUE,
+            "CLOSED",
+        ),
+        # words the line never had are no old copy
+        (
+            [(MON, "17:00", "2 Hour Delay Tuesday"), (TUE, "5:30", "Closed Tuesday")],
+            TUE,
+            "CLOSED",
+        ),
+    ],
+)
+def test_words_back_on_the_line_light_when_nothing_of_their_day_was_taken_back(
+    said: Sequence[Say], day: date, status: str
+) -> None:
+    lists = Lists(start=t(MON, "4:00"))
+    for when, clock, text in said:
+        lists.say(t(when, clock), text)
+    assert lists.rest_of(day) == {status}
+
+
 # --- what a kept closing shows, and how it is counted ------------------------------------------
 
 
