@@ -9,7 +9,8 @@
 // (SnowlightCore's ListTries). One task does it, started when the screen opens, and every question
 // waits for that one, so typing with no connection never asks for the list more often.
 //
-// A name typed finds the schools around a place first: where the phone is, once "Use my location" was
+// A name typed finds the schools around a place first: where the phone is, once "Use my location", or
+// Search's "Schools near you", was
 // answered and for as long as the screen is open, or around the home school (`home`). The phone's
 // place is held here in memory, handed to the search on the phone and to nothing else, and gone when
 // the screen closes.
@@ -127,7 +128,7 @@ import SnowlightCore
         // What was found for a name says nothing of the phone's place, which can take the system
         // some seconds: it goes at once, with the school tapped among it.
         state.withdraw()
-        let number = state.ask()
+        let number = state.ask(nearPhone: true)
         let ready = loading
         let phone = self.phone
         asking = Task { [weak self] in
@@ -158,6 +159,17 @@ import SnowlightCore
             }
             self?.state.answer(found, to: number)
         }
+    }
+
+    /// What was asked of the phone's place, and what it brought, goes: Search has its own page again. A name
+    /// typed next is still looked for around that place first.
+    func leavePlace() {
+        guard list != nil else {
+            return
+        }
+        asksPlace = false
+        asking?.cancel()
+        state.withdraw()
     }
 
     /// The one reading; on a UI test's launch that asks for it, a phone that refuses.

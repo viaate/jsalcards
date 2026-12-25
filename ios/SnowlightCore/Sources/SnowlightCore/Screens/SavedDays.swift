@@ -1,7 +1,7 @@
 // Every saved school's day at a glance: a row for each, its name and under it what is known of its day,
 // in the drawn "Saved schools" sheet of the Map tab (premium/d3t/map-light.html), in the panel that
 // floats on the open iPhone Duo (duo/html/land-map-light.html), and, the home school left out, at My
-// School's foot (lead ruling R39).
+// School's foot (lead ruling R39). Search has the same rows while nothing is typed (Screens/SearchStart.swift).
 //
 // What a row says is what the school's own page would lead with at that moment, by the very functions
 // that make it (`mySchoolModel`, and MapCard.swift's rule for what may be said yet), so a row, a light, a
@@ -69,6 +69,22 @@ public struct SavedDays: Equatable, Sendable {
     /// (premium/d3t/map-full-light.html): its day is My School's.
     public var hasSheet: Bool {
         return rows.count > 1
+    }
+}
+
+/// The rows while nothing is known of the days: each school's name, and its town, or that it is no longer
+/// listed.
+func savedRows(_ schools: ChosenSchools) -> [SavedDayRow] {
+    return schools.all.map { school -> SavedDayRow in
+        let said = schools.said(of: school)
+        let isLost = schools.isLost(school)
+        let line: ShownText? = isLost ? AppWords.noLongerListed : said.flatMap { PickLines.kept($0.place) }
+        return SavedDayRow(
+            school: school,
+            name: said.flatMap { PickLines.kept($0.name) },
+            day: line.map { SavedDayRow.Day.line($0) } ?? SavedDayRow.Day.none,
+            isHome: school == schools.home && !isLost
+        )
     }
 }
 

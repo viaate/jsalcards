@@ -507,6 +507,13 @@ if [ "$TOUR_SET" = map ]; then
   check_country light-myschool-open-town 424 645
   shoot dark dark-search-open-found search diff -tour.find found -tour.room open -tour.lights storm
   check_country dark-search-open-found 424 581 562
+  # Search with nothing typed: the storm's three schools saved, and three of the made-up list opened from it
+  # before (-tour.recent shown, Tour/TourSchools.swift), in both looks and in the open Duo's panel.
+  for mode in light dark; do
+    shoot "$mode" "$mode-search-saved" search diff -tour.schools storm -tour.recent shown
+  done
+  shoot light light-search-open-saved search diff -tour.schools storm -tour.recent shown -tour.room open -tour.lights storm
+  check_country light-search-open-saved 424 581 562
   exit $FAILED
 fi
 

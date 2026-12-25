@@ -218,10 +218,10 @@ Each rule is held by a script, a test or the compiler, named beside it.
    the device's zone by mistake gives right answers. Each `swift test` step sets `TZ` and
    `SNOWLIGHT_EXPECT_ZONE` to the same odd zone (`workflow.zone`); no test may be skipped
    or kept from a platform (`tests.skip`); the count of tests in the source is the number
-   in `tools/test-count.txt` (`tests.count`, 750 today: 749 of XCTest's and one of Swift
+   in `tools/test-count.txt` (`tests.count`, 757 today: 756 of XCTest's and one of Swift
    Testing's, which `swift test` runs after them and which is written `@Test func test...()`,
    with no trait, so that it is counted and never left out; the UI tests have a count of their
-   own, `tools/ui-test-count.txt`, 38 today, since they run on the `ui` job only). A test asks
+   own, `tools/ui-test-count.txt`, 39 today, since they run on the `ui` job only). A test asks
    which platform it runs on in one place, the one `#if` in `JSONReadTestsAppleStops.swift`
    (check-ios holds its five lines to their one form): a Bool that says whether the judge is
    Apple's, and so in which process it is handed those seven numbers. No other test file may
@@ -451,8 +451,8 @@ for a generic iPhone (`generic/platform=iOS`, `CODE_SIGNING_ALLOWED=NO`, no team
 code only a real phone runs (`ThisPhone`'s `hw.machine`) is compiled; on the macos-26 job,
 the phone script's dry run under the Mac's own `/bin/bash` and the proof of the settings
 file's path (M6); every tour screen says
-it is ready; the words of 110 iPhone pictures equal
-`tools/tour-words/`, 81 on the app jobs (82 pictures with the probe, whose file is printed only) and 29
+it is ready; the words of 113 iPhone pictures equal
+`tools/tour-words/`, 81 on the app jobs (82 pictures with the probe, whose file is printed only) and 32
 on the `map` job, which takes every picture that came with version 4, and the two of a town typed; the pixel
 lines; and, on the `ui` job, the UI tests. The tour also prints, and never judges, the
 measure of route step 3 (`measure-parse`, "The live files and the phone's clocks" below). The words file of a picture is **the words its
@@ -510,6 +510,8 @@ left and the top:
 | `light-map-card` (the `map` job: a tapped school's card) | 9%, 85%; across y 45% from x 61% to 63% | the card's first button, `solid`, within 8, so the two stand side by side; the ring round the school's light, in ink, at least 150 from the map |
 | `<look>-map-saved` (the `map` job: the saved schools' days, R39) | 97%, 86%; 50%, 54%; across x 5% to 50% at y 63%, 70%, 77% and 85%; the boxes from 5%, 64% and 71% to 7%, 2% lower; the box from 16%, 91% to 24%, 92%; down x 70% from 25% to 28% | `sheet` within 8, over the tab bar; the grabber within 16; each row's name and "Add a school", and the first two's status shapes, at least 60 from `sheet`; the tab bar's glass within 14 of `sheet` all over, so no row shows through it; the lights over the sheet at least 60 from `mapBg` |
 | `light-map-saved-open` (the same in the open Duo's room) | 47%, 60% and 21%, 62%; down x 44% and 90% from y 42% to 62%; the boxes from x 3% to 25% at y 38%, 41% and 44%, 1% high | the map beside the panel and under its foot, `mapBg` within 8; the bare map all the way, within 16, so the country keeps clear of the panel and of the side controls; each row's words at least 60 from it |
+| `<look>-search-saved` (the `map` job: Search with nothing typed and schools saved) | down x 97% from 20% to 80%; the boxes from x 5% to 50% in each fifth from y 12% to 72% | the page beside the rows, within 8; the rows' words, at least 60 from it |
+| `light-search-open-saved` (the same in the open Duo's room) | 47%, 56%; the box from 60%, 35% to 74%, 36%; the boxes from x 3% to 20% in each fifth from y 38% to 58% | the map beside the panel, `mapBg` within 8; the pill's words; the rows in the panel, at least 60 from it |
 | `light-school-page`, `dark-school-page-chance` (the `map` job: any school's page, R39) | down x 98% from 20% to 90%; across y 12% from x 5% to 50%; 76%, 12% and 87%, 12%; the boxes from x 5% to 50%, y 16% to 17% and 24% to 25% | `sheet` within 8 all the way; the district line in the top row; in the same row the share button and Close, `fill` within 8; the school's name, and the day's big word or number, at least 60 from `sheet` |
 | the same `duo-closed` pictures | 38%, 13% (38%, 12% with details); 6%, 54%; 41%, 22% / 18% / 21%; 50%, 21% on B only | the marker's core within 12 (with details in dark, `#6fbae1`, the approved picture's own colour under the draft's panel shadow, R23 M1); the season card's `fill` within 8; the grabber's `grab` within 16, centred on the content left of the column; on B, `sheet` within 8 where a grabber centred on the whole panel would be. No page title line (My School draws none) |
 | `<look>-myschool-chance{,-delay}` (route step 6, D1 and D1b), `<look>-myschool-night` and `light-myschool-calm` (the chance's details) | 3%, 75% (the panel's margin: the rows run under the chance); the four tab points at 94%; 5%, 23%; 50%, 34% | as on `-closed`: `sheet`, the tab points held to `sheet`, `mapBg` within 8, the grabber `grab` within 16 (the panel at 288) |
@@ -764,7 +766,7 @@ map view, the one that later stands behind My School, over the whole display. Se
 - **In free room, never under anything, and in the larger of two.** While nothing is found the panel
   is short, and the country takes the width of the display under it (x 24 to 851 of the 951): half as
   wide again as it would be beside the panel on Pick, and near twice on Search, so no part of the
-  display is left empty. As the schools found make the panel longer the country moves beside it, as
+  display is left empty. As the schools found, or in Search the saved ones, make the panel longer the country moves beside it, as
   wide as the room between the panel and the side controls (x 424 to 851). It keeps 16 pt clear of the
   panel, the side controls, the lines at the top and the key at its foot; so does the Map tab's country of its own
   panel and the side controls (`mapTabLayout`). The wordmark and the pill
@@ -1133,7 +1135,7 @@ ground, the marker, the stem and the clock are decoration. Under the chance (rou
 the callout (the name, then the chance's chip, "62%"; the pie is decoration), the district line, the
 name, and the chance as one element: "62%" (the site's own reading of the number and its sign,
 `ui/ChanceSection.svelte:129-133`; the sign itself is not read), the chance's line and, under D1b,
-the late start, then the line under it ("Not posted yet · Live · 6:50 AM") as one more. The number of UI tests run must equal `tools/ui-test-count.txt` (38: the six of S1
+the late start, then the line under it ("Not posted yet · Live · 6:50 AM") as one more. The number of UI tests run must equal `tools/ui-test-count.txt` (39: the six of S1
 to S3, the chance's four, step 8's six, the map's UI test of M3, Call it's two, the ten on Pick,
 Search, the saved schools and the next day's Why, the five on the map and the four that drag the panels). Under
 step 8's loading the tab bar's names, "Loading" and the grabber are read (the bones draw no word;
@@ -1609,7 +1611,8 @@ Until a school is picked, and again where the site's directory no longer has any
 app opens to "Pick your school", drawn from approved draft 3
 (`onboarding-pick-light.html`; the dark look by the tokens): a sheet over the map's plain ground
 with the search field, "Use my location", the schools found and Continue. Continue makes the
-picked school the home school. The Search tab shows the same rows under its own field, and
+picked school the home school. The Search tab shows the same rows under its own field, with nothing typed
+a page of its own ("Search with nothing typed" below), and
 Settings lists the saved schools (`settings-light.html`).
 
 **The search is the site's.** The site's own index (`search-index.bin`, about 2.5 MB, named by
@@ -1654,7 +1657,7 @@ file out of form is refused whole and asked for again.
   name also where only the app's further questions, or a typo, found it; and a town's name means the
   one there, with its own largest schools first. A place with nothing near it that matches changes
   nothing. On Pick the place is where the phone is, once "Use my location" was answered and until the
-  screen closes; in Search it is the home school's, found in the list by its id
+  screen closes; in Search it is the phone's after "Schools near you", and else the home school's, found in the list by its id
   (`SchoolFinder.place(of:)`). Over 31,000 texts made from the site's index, with a place 3 km from
   the school meant, a short name has it among the first five rows 99 times in 100, and 78 without one.
 - The count beside "Results" stands only over a whole list: every school that was found, and none
@@ -1708,10 +1711,20 @@ file out of form is refused whole and asked for again.
 - While the first try for the list is on its way and nothing is typed, no
   line is drawn, and VoiceOver reads "Loading schools" where the line would be, which takes no room
   (lead ruling R36d).
+- **Search with nothing typed** (`Screens/SearchStart.swift`, `Shell/SearchStartList.swift`; no drawing has
+  it) is a page as in Apple's own apps, from the top: "Saved schools", each with its day in the rows of the
+  Map tab's sheet; "Recently searched", the schools last opened from what Search found, newest first, five at
+  most, none of them a saved one, with "Clear" beside the heading; and "Schools near you", Pick's row for the
+  phone's place with "Never sent to us" (`Pick/PlaceRow.swift`). A heading with nothing under it is not
+  there, so a new user has that row alone, under the page's title. The title stands only where the field is the
+  system's, at the window's foot. A line that the list did not come stands over all of it, and the page is
+  still there to be used. A tap on "Schools near you" puts what comes of it in the page's place, under the
+  same words, with "Clear" to go back; a letter typed and taken away again, and leaving the tab, go back too
+  (`PickState.isAtRest`, `isNear`; `RecentSchoolsTests`).
 - "Use my location" takes what a name found off the screen at once, with the school tapped in it.
 - **Location** is asked for in one file, `Pick/PhoneLocation.swift`, once, after a tap on "Use my
-  location": one permission (while the app is in use), one reading to about a kilometre a tap. It is
-  handed to the ranking on the phone and kept in memory while Pick is open (`Pick/SchoolSearch.swift`),
+  location" or on Search's "Schools near you": one permission (while the app is in use), one reading to about a kilometre a tap. It is
+  handed to the ranking on the phone and kept in memory while Pick or Search is open (`Pick/SchoolSearch.swift`),
   so that a name typed after it finds the schools near the person first; the next tap or the closing
   screen drops it. It is never written down, and no request ever carries it. `map.location` holds the file to
   those forms, refuses CoreLocation's asking types everywhere else, and holds the one sentence iOS
@@ -1729,6 +1742,10 @@ file out of form is refused whole and asked for again.
   places the first time the map has it, so that the map behind My School need not wait for that file
   (`State/ChosenSchools.swift`). It is the school's place, never the phone's. No status or chance is ever
   kept there.
+- Beside them are kept the schools last opened from what Search found, five at most, each one's id, name, town
+  and place on the map, so that a tap opens its page again (`State/RecentSchools.swift`, the key
+  `schools.recent`): never what was typed, never when, and not a school that is saved already. "Clear" leaves
+  nothing of it. What does not read is had as none. It is on this phone alone, and nothing sends it.
 
 **How it differs from the drawings**: no map picture and no pins behind the sheet but on the open Duo,
 where the map is the whole country ("The country behind Pick and Search" above), no school logos, no
@@ -1786,12 +1803,16 @@ room, `light-myschool-open-town` (`-tour.pick town`: a town of that index typed,
 on to the schools near it, has no count and is longer than its panel, and the first school, the one picked, has a
 name of two lines; both on the `map` job), `light-pick-first` and `dark-pick-first`
 (`-tour.pick first`: the screen a new user meets, nothing typed and Continue waiting), and `light-settings-saved`
-(`-tour.schools two`: two of its schools saved); no tour launch reads the site's list.
+(`-tour.schools two`: two of its schools saved); of Search, `light-search` and `dark-search`, a new user's
+page, and on the `map` job `light-search-saved`, `dark-search-saved` and, in the open Duo's room,
+`light-search-open-saved` (`-tour.schools storm -tour.recent shown`: three schools saved, with their days, and three
+opened before); no tour launch reads the site's list.
 
-**The UI tests** (`UITests/SchoolsTapTests.swift`, nine, on the `ui` job, in the map's group, which
+**The UI tests** (`UITests/SchoolsTapTests.swift`, ten, on the `ui` job, in the map's group, which
 has the time for them) do it by hand: Pick opens, a made-up name is typed, its school tapped,
 Continue lands on My School and Settings lists it as home; in Search a tap opens a school's page, which
-offers it as home or saved, then, saved, as home only, and changes nothing when it is closed; and
+offers it as home or saved, then, saved, as home only, and changes nothing when it is closed; with the field emptied again the school opened
+is under "Recently searched", opens its page from there and goes with "Clear"; and
 Settings lists three, opens the page of one, which says its day and leaves the home school as it was, makes
 it home by the page's button and removes one by a swipe and Delete; on a phone that keeps its place to itself (`-tour.location refused`, which asks
 the phone nothing) a tap on "Use my location" says so and offers the page in Settings, and the search
@@ -2902,7 +2923,7 @@ opens the Map tab. No picture shows the real tiles: only a phone does.
 schools" over the tab bar (`d3t/map-light.html`): a row for each, with its name and its day under it,
 "Closed today · Posted 5:42 AM", so a parent of three sees three answers with no tap. With one, the map
 stays full, as `d3t/map-full-light.html` has it. The open Duo's panel has the same rows
-(`duo/html/land-map-light.html`), from one school on. The other saved schools' rows stand at My School's
+(`duo/html/land-map-light.html`), from one school on. Search has the same rows while nothing is typed. The other saved schools' rows stand at My School's
 foot too, over its update line, and under the line that its data cannot be reached, there only those whose
 day can be told, since a row that says the same line again hides the one that knows
 (`OtherSchoolDays`; no drawing has them there, lead ruling R39): that page is the one that opens at 5:30
@@ -2955,7 +2976,7 @@ beside the panel would be read as the other school's, and a fold can cover the s
   record had is read no more in that run of the app but for a new edition of the directory. At most four
   more shards for saved schools, and one for each school whose page is opened; the same files at the same
   addresses as My School's own record, so no request says which school was meant. Only while My School,
-  the Map tab or a page is shown, one read at a time, and only in front. A try that brings nothing is made
+  the Map tab, Search or a page is shown, one read at a time, and only in front. A try that brings nothing is made
   again after 1 s, then twice as long each time, at most 30 s; for a newer edition the site does not serve
   yet, after a minute, then twice as long, at most ten. A shard that does not come holds back only its own
   schools: the others' are read before the next try. A saved school's record is kept on the phone, and

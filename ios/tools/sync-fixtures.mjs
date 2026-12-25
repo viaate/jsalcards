@@ -73,6 +73,8 @@ const TOUR_WORDS = [
   'light-myschool-why-late.txt',
   'light-pick-first.txt',
   'light-pick-town.txt',
+  'light-search-saved.txt',
+  'light-search.txt',
 ];
 
 function say(line) {

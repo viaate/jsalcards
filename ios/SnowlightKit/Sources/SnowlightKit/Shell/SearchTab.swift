@@ -3,6 +3,12 @@
 // A tap on a school opens its page (Schools/SchoolPageSheet.swift), which offers what the app can do with
 // it: make it the home school, or save it while there is room; a tap on the home school opens My School.
 //
+// With nothing typed the page is not empty: it has the saved schools with their days, the schools last opened
+// from here, and "Schools near you" (Shell/SearchStartList.swift). A tap on that one asks where the phone is,
+// for the first time; what comes of it takes the page's place under the same words, with "Clear" to go back.
+// So do a letter typed and taken away again, and leaving the tab. Where the phone cannot say where it is, the
+// page is as it was and the field takes the keyboard, as on Pick: the other way to find a school.
+//
 // Whose field it is, is a matter of the phone and never of how it is held (`ownsField`), so that no
 // fold can ever leave two on the screen. On every iPhone but the Duo the system draws it, with its
 // glass and its button, and there is no other. An iPhone Duo has none of the system's, open or
@@ -23,48 +29,77 @@ import SwiftUI
 struct SearchTab: View {
     let model: SearchModel
     @ObservedObject var search: SchoolSearch
-    let schools: ChosenSchools
+    /// The saved schools, those last opened from here, and what is known of the saved ones' days.
+    let schools: ChosenSchools?
+    let recent: RecentSchools
+    @ObservedObject var days: SchoolDays
     /// The country's map behind the panel on the open iPhone Duo, once there is one, and what the
     /// live files put on it.
     let country: MapHost?
     let live: MapLive
-    /// Called with a school to open its page, or My School for the home school.
+    /// Called with a school found to open its page, or My School for the home school.
     let open: (PickRow) -> Void
+    /// The same with a saved school, or one opened from here before.
+    let reopen: (HomeSchool) -> Void
+    /// Forgets the schools opened from here before.
+    let clearRecent: () -> Void
 
     /// What has been typed.
     @State private var query: SearchQuery
-    /// Whether our own field has the keyboard.
+    /// Whether the field has the keyboard, ours or the system's.
     @FocusState private var typing: Bool
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.outsideScreen) private var outsideScreen
+    @Environment(\.scenePhase) private var scenePhase
     /// How far what is found is scrolled, kept over a fold, and the height of what it holds, once
     /// it is laid out.
     @State private var kept = KeptScroll()
     @State private var holds: CGFloat?
+    /// Counts the times the page is another one, and is seen from its top.
+    @State private var starts = 0
 
     /// `query` is what the field holds at first: nothing, but for a picture of the tour.
     init(
         model: SearchModel,
         search: SchoolSearch,
         query: SearchQuery = SearchQuery(),
-        schools: ChosenSchools,
+        schools: ChosenSchools?,
+        recent: RecentSchools,
+        days: SchoolDays,
         country: MapHost?,
         live: MapLive,
-        open: @escaping (PickRow) -> Void
+        open: @escaping (PickRow) -> Void,
+        reopen: @escaping (HomeSchool) -> Void,
+        clearRecent: @escaping () -> Void
     ) {
         self.model = model
         self.search = search
         self.schools = schools
+        self.recent = recent
+        self.days = days
         self.country = country
         self.live = live
         self.open = open
+        self.reopen = reopen
+        self.clearRecent = clearRecent
         _query = State(initialValue: query)
     }
 
     var body: some View {
         page
+            .environment(\.pageStart, starts)
             .onChange(of: query) {
                 search.ask(query)
+            }
+            .onChange(of: search.state.isAtRest) {
+                if kept.offset > 0 {
+                    starts += 1
+                }
+            }
+            .onChange(of: scenePhase) {
+                if scenePhase == ScenePhase.active {
+                    search.lookAgain()
+                }
             }
             .onAppear {
                 search.open()
@@ -147,14 +182,39 @@ struct SearchTab: View {
         .animation(.easeOut(duration: 0.25), value: typing)
     }
 
+    // What is under the field, wherever that is --------------------------------------------------
+
+    /// What is found, or the one line; and while nothing is asked, the page's own schools under it.
     private var results: some View {
-        PickResultsList(
-            results: PickResults(search.state),
-            isOn: { row in
-                schools.holds(row.school)
-            },
-            tap: PickTap.opens(open)
-        )
+        VStack(alignment: .leading, spacing: 0) {
+            if search.state.isNear {
+                ClearHeading(title: start.near, clear: { search.leavePlace() })
+            }
+            PickResultsList(
+                results: PickResults(search.state),
+                isOn: { row in
+                    schools?.holds(row.school) == true
+                },
+                tap: PickTap.opens(open),
+                hasHeading: !search.state.isNear
+            )
+            if search.state.isAtRest {
+                SearchStartList(start: start, open: reopen, clear: clearRecent, askPlace: { askPlace() })
+            }
+        }
+    }
+
+    private var start: SearchStart {
+        SearchStart(schools: schools, days: days.days, recent: recent)
+    }
+
+    /// "Schools near you": the one tap that asks where the phone is.
+    private func askPlace() {
+        typing = false
+        search.askPlace {
+            typing = true
+        }
+        query = SearchQuery()
     }
 
     // The closed iPhone Duo's page --------------------------------------------------------------
@@ -187,29 +247,34 @@ struct SearchTab: View {
 
     // The page as on any other phone ------------------------------------------------------------
 
+    /// Its title stands over the page while nothing is asked, as over every other tab's: the field is at the
+    /// window's foot. What is found has the room to itself.
     private var system: some View {
         NavigationStack {
-            Color.token(.page)
-                .ignoresSafeArea()
-                .overlay(alignment: .top) {
-                    found
-                }
-                .searchable(text: $query.typed, prompt: model.prompt.text)
-                // A school's name is no word of the dictionary's: it is searched as typed, as on Pick.
-                .autocorrectionDisabled()
-        }
-    }
-
-    /// The schools found, or the one line; nothing at all while nothing is asked.
-    @ViewBuilder private var found: some View {
-        if PickResults(search.state) != PickResults.nothing {
             ScrollView(.vertical) {
-                results
-                    .padding(.horizontal, 20)
-                    .padding(.bottom, 20)
-                    .readableColumn()
+                VStack(alignment: .leading, spacing: 0) {
+                    if search.state.isAtRest {
+                        PageTitle(start.title)
+                    }
+                    results
+                        .padding(.horizontal, 20)
+                        .padding(.bottom, 20)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .readableColumn()
             }
+            .scrollBounceBehavior(.basedOnSize)
+            .modifier(KeepsScroll(kept))
             .scrollDismissesKeyboard(.immediately)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background {
+                Color.token(.page)
+                    .ignoresSafeArea()
+            }
+            .searchable(text: $query.typed, prompt: model.prompt.text)
+            .searchFocused($typing)
+            // A school's name is no word of the dictionary's: it is searched as typed, as on Pick.
+            .autocorrectionDisabled()
         }
     }
 }

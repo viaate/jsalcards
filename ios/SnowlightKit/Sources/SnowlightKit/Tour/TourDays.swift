@@ -98,6 +98,16 @@ extension Tour {
         return shownTexts(in: days).map { $0.drawnString }
     }
 
+    /// The words of Search with nothing typed: its saved schools and their days, those opened from it before
+    /// and the row that asks where the phone is. None where a name is typed.
+    @MainActor static var searchLines: [String] {
+        guard TourPlan.ofThisLaunch?.screen == ScreenID.search, !Tour.showsFind else {
+            return []
+        }
+        let start = SearchStart(schools: TourSchools.kept, days: Tour.days?.days, recent: TourSchools.recent)
+        return shownTexts(in: start).map { $0.drawnString }
+    }
+
     /// The words of the other saved schools' days at My School's foot; none where it has none.
     @MainActor static var otherDayLines: [String] {
         guard TourSchools.isStorm, let days = Tour.days?.days, !days.others.isEmpty else {
