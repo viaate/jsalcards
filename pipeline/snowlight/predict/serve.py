@@ -4782,12 +4782,13 @@ def closed_districts(  # noqa: PLR0913 - the timeline, the model, the share and 
     if classes is not None and len(classes) != len(model.eligible):
         raise ValueError("a class is needed for each deployed district")
     found: set[int] = set()
+    either = closed | unreasoned  # made once: a storm day's sets hold thousands of schools
     for index, schools in enumerate(model.eligible):
         known = classes[index] if classes is not None else None
         under = _alerted(known)
         if not schools.size or (alerted and not _alerted(known, winter=True)):
             continue
-        counted = closed | unreasoned if under else closed
+        counted = either if under else closed
         if sum(1 for s in schools.tolist() if s in counted) >= share * schools.size:
             found.add(index)
     return frozenset(found)

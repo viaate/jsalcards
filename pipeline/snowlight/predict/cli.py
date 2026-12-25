@@ -4858,21 +4858,32 @@ def _adjust_reader(
 def _high_reader(config: PredictConfig) -> ReadHighs | None:
     """Reads the forecast highs of the days right after a winter closing from AWS
     (:class:`~snowlight.predict.forecast_high.HighReader`), with the forecast adjustment's short
-    request limits and few tries, every request inside the pass's :data:`~snowlight.predict.
-    forecast_high.HIGH_SECONDS`; ``None`` where ``model.day_after_high`` is off."""
+    request limits and few tries, inside the pass's :data:`~snowlight.predict.forecast_high.
+    HIGH_SECONDS`: every lookup, connect, TLS handshake, socket read and wait ends by then
+    (:func:`snowlight.predict.nbm.bounded_client`), so a host that is silent, drips its answer or
+    never takes the connection holds a pass no longer. ``None`` where ``model.day_after_high`` is
+    off."""
     by_high = config.model.day_after_high
     if by_high is None or by_high.serve != "on":
         return None
-    http = forecast_history._client()
     budget = Budget(seconds=HIGH_SECONDS)
+    http = nbm.bounded_client(
+        budget.remaining,
+        headers={"User-Agent": inputs.USER_AGENT},
+        verify=inputs.verify(),
+        proxy=nbm.env_proxy(ndfd.AWS_ROOT),
+    )
 
     def before() -> None:
         """No request starts past the time, and a silent host gets only what is left of it."""
         budget.check()
         http.timeout = budget.timeout()
 
+    def sleep(seconds: float) -> None:
+        time.sleep(min(seconds, max(budget.remaining(), 0.0)))
+
     fetcher = forecast_history.Fetcher(
-        http, attempts=READ_ATTEMPTS, before=before, left=budget.remaining
+        http, attempts=READ_ATTEMPTS, before=before, left=budget.remaining, sleep=sleep
     )
     return HighReader(fetcher.get, fetcher.opener(), config.weather.covered_share, budget)
 

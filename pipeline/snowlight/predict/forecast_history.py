@@ -639,18 +639,23 @@ class Fetcher:
     ``before``: called before every request and every wait between tries; it raises
     :class:`~snowlight.predict.ndfd.NdfdError` to stop (the serving outlook's time limit).
     ``left``: the seconds left in that limit; with it, each answer is read as it arrives and
-    stopped once they are up, so a host that drips bytes (each gap under the read timeout)
-    holds a read no longer than the limit and one gap (S-R2-4)."""
+    stopped once they are up, so a host that drips the body's bytes (each gap under the read
+    timeout) holds a read no longer than the limit and one gap (S-R2-4). The headers and the
+    connecting end by it only with a client that does it (:func:`snowlight.predict.nbm.
+    bounded_client`). ``sleep``: the waits between tries (``time.sleep``)."""
 
-    def __init__(
+    def __init__(  # noqa: PLR0913 - the client, its tries and its limits
         self,
         client: httpx.Client,
         attempts: int = 6,
         range_attempts: int = ndfd.RANGE_ATTEMPTS,
         before: Callable[[], None] | None = None,
         left: Callable[[], float] | None = None,
+        *,
+        sleep: Callable[[float], None] | None = None,
     ) -> None:
         self.client = client
+        self.sleep = sleep
         self.left = left
         self.attempts = attempts
         self.range_attempts = range_attempts
@@ -679,8 +684,7 @@ class Fetcher:
                     return response
                 error = RuntimeError(f"HTTP {response.status_code} for {url}")
             if attempt + 1 < self.attempts:
-                self._check()
-                clock.sleep(min(60.0, 2.0**attempt))
+                self._sleep(min(60.0, 2.0**attempt))
         raise ndfd.NdfdError(f"{url}: {error}")
 
     def _answer(self, url: str, headers: Mapping[str, str] | None) -> httpx.Response:
@@ -732,9 +736,9 @@ class Fetcher:
 
         return ndfd.steady_reader(fetch, self.range_attempts, self._sleep)
 
-    def _sleep(self, seconds: float) -> None:  # pragma: no cover - the network
+    def _sleep(self, seconds: float) -> None:
         self._check()
-        clock.sleep(seconds)
+        (self.sleep or clock.sleep)(seconds)
 
     def opener(self) -> Opener:  # pragma: no cover - the network
         """Opens a listed file."""

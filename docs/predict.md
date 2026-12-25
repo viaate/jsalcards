@@ -787,8 +787,11 @@ at the same snow is higher than these tables say.
 (`outlook_live.settled_reader` over `forecast_reader`): 10 s per request (5 s to connect), 2
 tries, the day listings once a pass (`Listings(again=False)`), and every request inside the
 pass's 60 s (`ADJUST_SECONDS`, a `Budget` started each pass), each answer read as it arrives
-and stopped once the 60 s are up, so a host that drips bytes holds a pass no longer than its
-60 s and one 10 s gap (S-R2-4). A day is read at each zone's fixed 9 PM snapshot, so a run's
+and stopped once the 60 s are up, so a host that drips an answer's body holds a pass no longer
+than its 60 s and one 10 s gap (S-R2-4). **Known limit:** the time is checked between requests and
+as a body arrives, not while connecting or while the headers arrive. A host that drips its headers
+holds a pass without end, and one whose addresses never connect holds it 5 s an address on each try.
+The forecast high's read has no such gap ("The day after a winter closing, by the forecast high"). A day is read at each zone's fixed 9 PM snapshot, so a run's
 values are kept until the day they were read for has passed everywhere (`prune_days`), not
 4 hours as the outlook keeps them: round 2 dropped them after 4 hours and re-read every zone's
 run on every pass from about 1 to 4 AM local on, the passes that matter most (S-R2-2, on the
@@ -815,7 +818,7 @@ chances counts only district-days read without error. Round 3 kept such a run as
 district code 13, no line), so on the real feed a 4 s budget swung all 18,227 adjusted
 district-days to their class level with "Down from N%" until the day was over. The outlook
 (S7-F) reads through the same function, so a partly read run is a skipped sample there, never
-one recorded as unknown. A host that stalls costs a pass at most its 60 s
+one recorded as unknown. A host that takes requests and never answers costs a pass at most its 60 s
 and one request under way (a test with a stalled fake host: under 72 s simulated, then the
 class levels with no previous chance), never the 14 minutes the history's reader (30 s limits,
 6 tries, listings again on every read) would take, so the chances never fall behind the
@@ -7188,8 +7191,9 @@ makes an "Up from" line: a new rule is not a change in the weather.
 - *What it costs.* A pass asks only for the days and districts right after a winter closing, so on most
   passes nothing. A first read took 1.0 to 2.5 s and 14 requests, about 4 MB, for every district in the
   country, and the next pass 0.1 s and 2 requests (six days between Nov 3, 2025 and Dec 25, 2026). It has
-  15 seconds a pass (a host that never answered held it 15.3 s, and one that dripped bytes 16.2 s), and
-  any failure is a warning in the log.
+  15 seconds a pass, and every lookup, connect, read and wait ends by then
+  (`nbm.bounded_client`). A host that never answered, one that dripped its headers or its body and one
+  whose eight addresses never connected each held it 15.0 s. Any failure is a warning in the log.
 - *A high that is not read* is never taken as warm or cold. The day keeps the last good read of that same
   day's high, from this job's memory or the last published file. With none it says 32% at Missouri's
   level and 8% elsewhere, and its base has no `high`. A first high after that makes no "Up from" line.
@@ -7294,6 +7298,11 @@ Tried on made-up winters with Missouri's spread between dates, at 8 dates: a tru
 that almost never close 88%. A state's own record, counted and checked, also replaces the level, for that
 state.
 
+The two changes for the other states are one number in the config, `lower`. The two for Missouri and
+Kentucky need a change of code: `L` is 0 there with no number of its own, and `serve: "off"` takes the
+rule from every state. No line of the table raises Missouri and Kentucky, though Kentucky's thaws are most
+likely too low.
+
 **The why.** The base is a kind of its own, `after_high`: `points`, `high` (left out where it was not
 read), `lower` (the state starts lower) and, on an alert day it holds up, that day's `alert` or
 `weather`. The panel and the school pages say:
@@ -7349,6 +7358,47 @@ never a sentence that is not true of it.
 **Tests.** `test_after_high.py` (the table, the switch, the count, what a pass serves),
 `test_forecast_high.py` (the reader), `test_drill.py` (the story's day after), and in the site
 `forecast-detail.test.ts`, `steps.test.ts`, `copy-chance.test.ts` and `day-after-switch.test.ts`.
+
+### Landing it and going back
+
+This is for "The day after a winter closing, by the forecast high", above.
+
+**One ordinary push, live before Mon Jan 4, 2027, is enough.** The site has to know the base `after_high`
+before a file holds it, and until then no file can. A file holds today and tomorrow by Pacific time. A
+day is right after a closing only by `day_after.closed_day`, at most 4 days back. Jan 1 to 3 are days off,
+and Jan 4 has 16 days off before it, so none of them has a day before. The first day that can be right
+after a closing is Tue Jan 5. It enters the file at midnight Pacific on Jan 4 (3 AM Eastern) and takes the
+rule only if a closing for Jan 4 was read. The storms kept by `days_off` change none of this: that
+switch is off, and it serves no first day back from a break.
+
+**What a push does.** It starts the site's deploy (`preview.yml`; a push of docs alone does not). It does
+not touch the predict run under way, which keeps its code and its `predict.yaml` for up to 320 minutes.
+The run after it takes the new ones. To have them sooner, cancel the run: a new one starts within
+minutes ("To stop the chances").
+
+**If it lands later than Jan 3:**
+
+1. Push it with `day_after_high.serve: "off"` and `day_after_lent: "on"`, which is what was served before.
+2. Wait until the `deploy` job of its Preview run, or of a newer one, has ended well.
+3. Push the two lines as they are now, `"on"` and `"alert_days"`.
+
+**Going back.** Every line but the trial's is in `config/predict.yaml` and counts from the next predict
+run. The site's own words follow with its deploy, so the two can differ for up to 320 minutes. The table
+near the top of this page and the tests that hold a setting have to say the new one in the same commit.
+
+| To take back | Do this | What is said then |
+|---|---|---|
+| The rule by the high, to the one before it | Both lines: `day_after_high.serve: "off"` and `day_after_lent: "on"` | 32% in every state |
+| The rule by the high alone | `day_after_high.serve: "off"` | 32% in Missouri, about 1% in every other state, Kentucky too |
+| Kentucky's level alone | `full: [mo]`, and take the two sentences on Kentucky out of `nextDayCopy.by_high` (`web/src/copy-how.ts`) | Kentucky: 1% to 14% |
+| A storm over the days off, once it is on | `days_off.mo.serve: "off"` | as today |
+| The trial | `serve: off` in `config/trial.yaml`, read at the branch head on each pass | the chance without it, from the next pass |
+| The code | First the lines of the first row. Wait until a file with no `after_high` is up. Then the older code | as the first row |
+| All chances | "To stop the chances" | none |
+
+The numbers are a day's with no alert, before the forecast's snow. The code goes last because the older code
+refuses a file with `after_high` in it. If one is still up, its first pass has no last file to compare with
+and shows no "Up from" line.
 
 ### The day after a winter closing in Missouri (Dec 14, 2026: the lead's ruling; since Dec 25 the high decides)
 

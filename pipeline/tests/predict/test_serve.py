@@ -1,5 +1,6 @@
 """One serving pass over the synthetic world."""
 
+import itertools
 import re
 from collections.abc import Callable
 from dataclasses import replace
@@ -630,6 +631,28 @@ def test_a_closing_under_a_tropical_class_is_not_a_winter_closing() -> None:
     assert closed_districts(timeline, built, 0.5, tropical) == frozenset({1, 3})
     assert closed_districts(timeline, built, 0.5, tropical, alerted=True) == frozenset()
     assert closed_districts(timeline, built, 0.5, advisory, alerted=True) == frozenset({3})
+
+
+def test_each_district_is_counted_by_its_own_class_whatever_the_others_are() -> None:
+    """SYNTHETIC: every mix of a calm and an advisory day over the five districts, with some
+    schools closed for snow and some with no reason named, gives the districts the rule names one
+    at a time: no reason named counts in a district under an alert, and in no other."""
+    built = model()
+    schools = sorted({s for part in built.eligible for s in part.tolist()})
+    snow, bare = set(schools[::3]), set(schools[1::3])
+    timeline = world.changes_timeline({
+        s: ((300, Status.CLOSED, Reason.WINTER_STORM if s in snow else None),)
+        for s in sorted(snow | bare)
+    })  # fmt: skip
+    for mix in itertools.product((WeatherClass.NONE, WeatherClass.ADVISORY), repeat=5):
+        for alerted in (False, True):
+            expected = set()
+            for index, part in enumerate(built.eligible):
+                under = mix[index] is WeatherClass.ADVISORY
+                shut = [s in snow or (under and s in bare) for s in part.tolist()]
+                if shut and (under or not alerted) and sum(shut) >= 0.5 * len(shut):
+                    expected.add(index)
+            assert closed_districts(timeline, built, 0.5, mix, alerted=alerted) == expected
 
 
 def test_an_after_base_counts_a_state_s_record_only() -> None:

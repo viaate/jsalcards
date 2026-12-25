@@ -13,7 +13,7 @@ import pytest
 
 from predict import world
 from snowlight.live.publishers import PublishError, blob_etag
-from snowlight.predict import cli, forecast_history, frozen, learn, ndfd, parts
+from snowlight.predict import cli, frozen, learn, nbm, ndfd, parts
 from snowlight.predict.alerts_live import UgcIndex
 from snowlight.predict.config import PredictConfig
 from snowlight.predict.forecast_high import HighReader, ReadHighs
@@ -612,8 +612,8 @@ def test_a_silent_host_holds_the_read_of_the_highs_no_longer_than_its_seconds(
         raise httpx.ReadTimeout("silent", request=request)
 
     client = httpx.Client(transport=httpx.MockTransport(silent))
-    monkeypatch.setattr(forecast_history, "_client", lambda: client)
-    monkeypatch.setattr("snowlight.predict.forecast_history.clock.sleep", lambda _: None)
+    monkeypatch.setattr(nbm, "bounded_client", lambda *_, **__: client)
+    monkeypatch.setattr(time, "sleep", lambda _: None)
     read = cli._high_reader(world.day_after_high(world.CONFIG))
     assert isinstance(read, HighReader)
     read.budget.clock = lambda: clock[0]
@@ -623,6 +623,35 @@ def test_a_silent_host_holds_the_read_of_the_highs_no_longer_than_its_seconds(
     with pytest.raises(ndfd.NdfdError, match="15 s of forecast reads are up"):
         read.get("https://example.com/")
     assert waits == [10.0, 5.0]
+
+
+def test_the_waits_between_the_tries_for_a_high_end_with_its_seconds(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A host that answers 503 half a second before the time is up is waited on for that half
+    second, not for the whole second between two tries, and is not asked again."""
+    clock, slept, asked = [0.0], list[float](), list[str]()
+
+    def busy(request: httpx.Request) -> httpx.Response:
+        asked.append(str(request.url))
+        clock[0] += 14.5
+        return httpx.Response(503)
+
+    def sleep(seconds: float) -> None:
+        slept.append(seconds)
+        clock[0] += seconds
+
+    client = httpx.Client(transport=httpx.MockTransport(busy))
+    monkeypatch.setattr(nbm, "bounded_client", lambda *_, **__: client)
+    monkeypatch.setattr(time, "sleep", sleep)
+    read = cli._high_reader(world.day_after_high(world.CONFIG))
+    assert isinstance(read, HighReader)
+    read.budget.clock = lambda: clock[0]
+    read.budget.start()
+    with pytest.raises(ndfd.NdfdError, match="15 s of forecast reads are up"):
+        read.get("https://example.com/")
+    assert slept == [0.5]
+    assert len(asked) == 1
 
 
 def test_a_pass_counts_a_closing_the_morning_saw_though_its_line_went_dark(
