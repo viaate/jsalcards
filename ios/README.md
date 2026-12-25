@@ -2108,12 +2108,44 @@ can be sent in for the App Store. What goes is `project.yml`'s app: no widget an
 the script's own steps run against stand-ins (`tools/store-dry.sh`). The signing and the sending are not
 proven until the first real upload: no account was there to try them with.
 
-**What the owner does first, in this order** (Apple's own pages, read December 25, 2026):
+**Who does what.** Apple calls the person who enrolled the **Account Holder**. That can be the app's owner, who then
+does every step below. Or another adult holds the account and invites the owner as **Admin** in App Store Connect
+(Users and Access, People, the plus sign; the invitation ends after 3 days). Then:
+
+| Step | Who may do it | Apple's page |
+|---|---|---|
+| Accept agreements, renew the membership | the Account Holder alone | [Roles][ap-roles] |
+| Ask once for access to the App Store Connect API | the Account Holder alone | [API][ap-api] |
+| Register identifiers and app groups | the Account Holder; an Admin only if the membership is an organization's | [App ID][ap-id], [app group][ap-group], [users][ap-users] |
+| Make the Team Key | the Account Holder or an Admin | [API][ap-api] |
+| Make the app's page | the Account Holder or an Admin | [New app][ap-app] |
+| Add testers | the Account Holder or an Admin | [Internal testers][ap-test] |
+| Send in for review | the Account Holder or an Admin | [Submit][ap-submit] |
+| Release | the Account Holder or an Admin | [Release][ap-release] |
+
+**An individual's or an organization's membership** makes the one difference. People invited to an individual's
+account get App Store Connect only: they are not on its team, and Certificates, Identifiers & Profiles stays closed
+to them, an Admin too. In an organization's team an Admin has it from the start. "Enrolled as", under Membership
+details at developer.apple.com/account, says which one it is.
+
+[ap-roles]: https://developer.apple.com/help/account/access/roles/
+[ap-api]: https://developer.apple.com/help/app-store-connect/get-started/app-store-connect-api/
+[ap-id]: https://developer.apple.com/help/account/identifiers/register-an-app-id/
+[ap-group]: https://developer.apple.com/help/account/identifiers/register-an-app-group/
+[ap-users]: https://developer.apple.com/help/app-store-connect/manage-your-team/add-and-edit-users/
+[ap-app]: https://developer.apple.com/help/app-store-connect/create-an-app-record/add-a-new-app/
+[ap-test]: https://developer.apple.com/help/app-store-connect/test-a-beta-version/add-internal-testers/
+[ap-submit]: https://developer.apple.com/help/app-store-connect/manage-submissions-to-app-review/submit-an-app/
+[ap-release]: https://developer.apple.com/help/app-store-connect/manage-your-apps-availability/select-an-app-store-version-release-option/
+
+**What is done first, in this order** (Apple's own pages, read December 25, 2026):
 
 1. The membership is active, and the Account Holder has agreed to what Apple asks at
    developer.apple.com/account and in App Store Connect under Business. Without that no app can be added.
+   If the Account Holder is another adult, they invite the owner as Admin now.
 2. Register the identifier `com.snowlightmap.app` (developer.apple.com/account, Certificates, Identifiers &
-   Profiles, Identifiers, the plus sign, App IDs, App, "Explicit"), with no capability ticked.
+   Profiles, Identifiers, the plus sign, App IDs, App, "Explicit"), with no capability ticked. Under
+   an individual's membership the Account Holder does this.
 3. Make the app in App Store Connect (Apps, the plus sign, New App). Apple takes no build for an app that is
    not there. Platforms: iOS. Name: `Snowlight: School Closings`. Primary Language: English (U.S.). Bundle ID:
    `com.snowlightmap.app`. SKU: `snowlight-ios` (nobody else sees it). User Access: Full Access. Then Create.
@@ -2127,13 +2159,14 @@ proven until the first real upload: no account was there to try them with.
    repository: whoever may push a branch to it could write a workflow that reads them. So nobody but the
    owner and the lead gets the right to push. The day another person does, move the four into a GitHub
    environment that only `release/ios` may use, name it in both jobs of `ios-store.yml`, and revoke the old key.
+   An Account Holder who is not the owner needs no access to this repository.
 
 | Secret | What it is | Where it is read |
 |---|---|---|
 | `APP_STORE_KEY_ID` | the key's id, 10 characters | beside the key in the list of Team Keys |
 | `APP_STORE_ISSUER_ID` | the account's issuer id, 36 characters | above that list |
 | `APP_STORE_KEY_P8` | the whole text of the `.p8` file | the file, opened as text (on an iPhone: below) |
-| `APPLE_TEAM_ID` | the Team ID, 10 characters | developer.apple.com/account, Membership details |
+| `APPLE_TEAM_ID` | the Team ID, 10 characters | developer.apple.com/account, Membership details (the Account Holder can read it there) |
 
 **The `.p8` file on an iPhone** (not tried yet: try it with a made-up text file first). Safari puts the file in
 Files, under Downloads. The iPhone knows no app for `.p8`, so give it a name it can open: in Files, tap More
@@ -2174,8 +2207,8 @@ identity (`-`); **that is not tried**, and one public report of such an archive 
 named in the export's options) says Xcode refused it with "No Team Found in Archive". So try the export on a Mac
 first, before anything is built on it, and then change the check at the top of `archive` to look for the app
 group. (2) Each extension needs its own identifier
-registered in step 2, and the app group. (3) Each needs its own `PrivacyInfo.xcprivacy`; settings shared
-through a group are Apple's reason `1C8F.1`.
+registered in step 2, and the app group, by whoever may do step 2. (3) Each needs its own
+`PrivacyInfo.xcprivacy`; settings shared through a group are Apple's reason `1C8F.1`.
 
 **What the App Store looks at in the app.** `App/PrivacyInfo.xcprivacy`: no tracking, nothing collected, and
 the two kinds of system call Apple wants a reason for, the app's own settings (`CA92.1`) and the time since the
