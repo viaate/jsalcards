@@ -2,6 +2,7 @@
 school once a day under the status its day ended on, by NCES id across directory editions,
 within the school year. Every school, status and day here is SYNTHETIC."""
 
+import json
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
@@ -11,10 +12,18 @@ import pytest
 from pydantic import ValidationError
 
 from live.world import ALPHA, ALPHA_SCHOOL, EASTERN, PACIFIC, World, at, directory, row
+from snowlight.live import publish
 from snowlight.live.edition import EditionState, EditionVerdict
 from snowlight.live.history import Change, Event, Shown, content_of, timeline
 from snowlight.live.merge import AdminStatus, Merged, with_overrides
-from snowlight.live.publish import Exit, LivePublisher, Memory, Mode, blank_files
+from snowlight.live.publish import (
+    Exit,
+    LivePublisher,
+    Memory,
+    Mode,
+    blank_files,
+    season_marks,
+)
 from snowlight.live.publishers import DirPublisher, PublishError
 from snowlight.live.resolve import LiveDirectory, LiveSchool
 from snowlight.live.season import (
@@ -28,6 +37,7 @@ from snowlight.live.season import (
     school_year,
     season_file,
 )
+from snowlight.live.versions import live_files
 from snowlight.schemas.directory import DirectoryStamp
 from snowlight.schemas.live import DayTimeline, SeasonFile
 from snowlight.schemas.vocab import Status
@@ -648,3 +658,121 @@ def test_a_day_published_final_before_the_ledger_is_counted_without_going_up_aga
     assert season is not None
     assert (season.since, season.rows()) == (DAY, {0: (1, 0, 0, 0), 7: (0, 1, 0, 0)})
     assert SeasonLedger.load(rig.state / LEDGER).days == {DAY: {ALPHA[0]: CLOSED, PACIFIC: DELAYED}}
+
+
+# The days behind the counts ------------------------------------------------------------
+
+
+def _marked(days: Mapping[date, Mapping[str, Status]], since: date, through: date) -> SeasonFile:
+    made = season_file(days, since=since, through=through, directory=WORLD, stamp=STAMP)
+    assert made is not None
+    marked = season_marks(made, days, IDS)
+    assert marked.rows() == made.rows()
+    assert marked.model_copy(update={"marks": ()}).to_json_bytes() == made.to_json_bytes()
+    return marked
+
+
+def test_the_marks_are_the_ledger_days_school_by_school_and_only_those_counted() -> None:
+    since = date(2026, 10, 27)
+    days = {
+        date(2026, 11, 17): {PACIFIC: DELAYED, ALPHA[0]: CLOSED, "990000000001": CLOSED},
+        date(2026, 10, 26): {ALPHA[0]: CLOSED},  # before counting began
+        since: {ALPHA[0]: EARLY},
+        date(2026, 11, 18): {ALPHA[0]: CLOSED},  # not over yet
+    }
+    marked = _marked(days, since, date(2026, 11, 17))
+    assert marked.marks == (3, 84, 85)
+    again = _marked(dict(reversed(days.items())), since, date(2026, 11, 17))
+    assert again.to_json_bytes() == marked.to_json_bytes()
+    assert SeasonFile.from_json_bytes(marked.to_json_bytes()) == marked
+
+
+@pytest.mark.parametrize(
+    "marks",
+    [
+        [84, 3, 85],  # not rising
+        [3, 84],  # one too few
+        [3, 84, 85, 86],  # one too many
+        [3, 85, 84],  # a delay for the closing, and the closing for the delay
+        [3, 88, 85],  # a day after the last
+        [2, 3, 85],  # two of one day
+        [84, 85, 3],  # the schools in another order
+        [-1, 84, 85],
+    ],
+)
+def test_marks_that_are_not_the_days_counted_are_refused(marks: list[int]) -> None:
+    since = date(2026, 10, 27)
+    days = {
+        since: {ALPHA[0]: EARLY},
+        date(2026, 11, 17): {PACIFIC: DELAYED, ALPHA[0]: CLOSED},
+    }
+    value = _marked(days, since, date(2026, 11, 17)).to_json_value()
+    assert isinstance(value, dict)
+    SeasonFile.model_validate_json(json.dumps(value))
+    with pytest.raises(ValidationError):
+        SeasonFile.model_validate_json(json.dumps({**value, "marks": marks}))
+
+
+def test_a_mark_counts_calendar_days_from_july_1_over_both_clock_changes() -> None:
+    days = {
+        date(2026, 6, 30): {ALPHA[0]: CLOSED},
+        date(2026, 7, 1): {ALPHA[0]: CLOSED},
+        date(2026, 11, 2): {ALPHA[0]: DELAYED},  # the clocks went back the day before
+        date(2027, 3, 15): {ALPHA[0]: REMOTE},  # and forward the day before
+        date(2027, 6, 30): {ALPHA[0]: EARLY},
+    }
+    marked = _marked(days, date(2026, 6, 1), date(2027, 6, 30))
+    assert marked.since == date(2026, 7, 1)
+    assert marked.marks == (0, 124 * 4 + 1, 257 * 4 + 2, 364 * 4 + 3)
+
+
+def test_days_that_do_not_make_the_counts_are_left_out_whole_and_the_counts_stay(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    days = {DAY: {PACIFIC: DELAYED, ALPHA[0]: CLOSED}}
+    made = season_file(days, since=DAY, through=DAY, directory=WORLD, stamp=STAMP)
+    assert made is not None
+    for wrong in ({DAY: {PACIFIC: CLOSED, ALPHA[0]: CLOSED}}, {DAY: {ALPHA[0]: CLOSED}}):
+        caplog.clear()
+        assert season_marks(made, wrong, IDS) is made
+        assert "its days are left out" in caplog.text
+    assert season_marks(made, days, {}) is made
+    assert b"marks" not in made.to_json_bytes()
+
+
+def test_the_first_pass_fills_the_marks_from_the_kept_ledger_and_going_back_drops_them(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def without(season: SeasonFile, *_: object) -> SeasonFile:
+        return season
+
+    with monkeypatch.context() as before:
+        before.setattr(publish, "season_marks", without)
+        publisher = rig.publisher()
+        publisher.publish(storm(rig.world), now=MORNING, healthy_share=1.0, edition=equal(MORNING))
+        over(rig, publisher)
+    plain = rig.host.file(SEASON)
+    ledger = (rig.state / LEDGER).read_bytes()
+    assert plain is not None
+    assert b"marks" not in plain
+    # A new process on the new code, with the old file, the old ledger and the old memory.
+    assert f"{SHADOW}/{SEASON}" in over(rig, rig.publisher(), OVER + timedelta(minutes=10))
+    season = rig.season()
+    assert season is not None
+    assert season.marks == (0, 1)
+    assert (rig.state / LEDGER).read_bytes() == ledger
+    assert f"{SHADOW}/{SEASON}" not in over(rig, rig.publisher(), OVER + timedelta(minutes=20))
+    # The old code again: the old file, byte for byte.
+    with monkeypatch.context() as after:
+        after.setattr(publish, "season_marks", without)
+        assert f"{SHADOW}/{SEASON}" in over(rig, rig.publisher(), OVER + timedelta(minutes=30))
+    assert rig.host.file(SEASON) == plain
+    rig.publisher().blank(now=OVER + timedelta(minutes=35), stamp=None)
+    assert b"marks" not in (rig.host.file(SEASON) or b"")
+
+
+def test_the_marks_are_made_where_a_change_keeps_the_stored_readings() -> None:
+    """The version the carry is held to reads ``live/season.py``, and not ``live/publish.py``."""
+    names = {path.name for path in live_files()}
+    assert "season.py" in names
+    assert "publish.py" not in names
