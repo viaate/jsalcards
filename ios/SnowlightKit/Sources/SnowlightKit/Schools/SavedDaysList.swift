@@ -73,6 +73,7 @@ private struct MeasuresPart: ViewModifier {
 private struct SavedDayLabel: View {
     let row: SavedDayRow
 
+    @Environment(\.dynamicTypeSize) private var textSize
     /// A row's height as drawn, which grows with the text.
     @ScaledMetric(relativeTo: .headline) private var height: CGFloat = CGFloat(MapSheetPlace.row)
     /// The line box of the day's first line, which its mark is centred on.
@@ -82,10 +83,10 @@ private struct SavedDayLabel: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .center, spacing: 6) {
                 if let name = row.name {
-                    // One line, as drawn, where it fits.
+                    // One line, as drawn, where it fits; the whole name at the accessibility text sizes.
                     ShownLabel(name)
                         .typeStyle(.textStrong)
-                        .lineLimit(2)
+                        .lineLimit(textSize.isAccessibilitySize ? nil : 2)
                 }
                 if row.isHome {
                     GlyphName.schoolFill.decorative

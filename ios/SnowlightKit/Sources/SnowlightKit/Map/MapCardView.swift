@@ -175,6 +175,7 @@ private struct MapCardView: View {
     let card: MapCard
     let desk: MapCardDesk
 
+    @Environment(\.dynamicTypeSize) private var textSize
     /// Whether VoiceOver stands on the card's words.
     @AccessibilityFocusState private var isRead: Bool
 
@@ -331,6 +332,12 @@ private struct MapCardView: View {
                         .typeStyle(.schoolName)
                         .foregroundStyle(Color.token(.ink))
                         .fixedSize()
+                    if !textSize.isAccessibilitySize {
+                        strong(chance.meaning)
+                    }
+                }
+                // Beside the number its line would have room for half a word at the accessibility text sizes.
+                if textSize.isAccessibilitySize {
                     strong(chance.meaning)
                 }
                 if let delay = chance.delay {

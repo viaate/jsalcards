@@ -57,6 +57,8 @@ struct PickScreen: View {
     /// Whether the sheet was taken up by hand, and where a finger has its top edge; nil while none does.
     @State private var isUp = false
     @State private var dragged: CGFloat?
+    /// How tall Continue is with its fade: 102 as drawn, taller where its word is.
+    @State private var goOnHeight: CGFloat = 102
     /// How far the results are scrolled, kept over a fold.
     @State private var kept = KeptScroll()
     /// The safe area's top on an iPhone Duo, without the navigation stack's own bar.
@@ -304,7 +306,7 @@ struct PickScreen: View {
         if typing {
             return 16
         }
-        return hasSideControls ? 16 + foot : 116
+        return hasSideControls ? 16 + foot : goOnHeight + 14
     }
 
     private func sheet(_ model: PickModel, foot: CGFloat, heights: PanelHeights) -> some View {
@@ -333,6 +335,11 @@ struct PickScreen: View {
         .overlay(alignment: .bottom) {
             if !typing && !hasSideControls {
                 goOn(model)
+                    .onGeometryChange(for: CGFloat.self) { room in
+                        room.size.height
+                    } action: { tall in
+                        goOnHeight = tall
+                    }
             }
         }
         // At the side Continue leaves the sheet's foot free, so the rows run on to the window's.
@@ -449,6 +456,7 @@ struct PickScreen: View {
             ShownLabel(model.goOn)
                 .typeStyle(.textStrong)
                 .foregroundStyle(Color.token(word))
+                .padding(.vertical, 6)
                 .frame(maxWidth: .infinity)
                 .frame(minHeight: 56)
                 .background {

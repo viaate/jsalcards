@@ -338,6 +338,8 @@ private struct MapCreditList: View {
         }
         .padding(16)
         .frame(width: 280, alignment: .leading)
+        // The popover does not scroll, so its words stop growing where all four still fit a phone.
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
     }
 
     @ViewBuilder private func line(_ words: ShownText, _ link: String) -> some View {

@@ -36,10 +36,17 @@ struct SavedSchoolsList: View {
     @ScaledMetric(relativeTo: .headline) private var drawnHeight: CGFloat = 58
     @Environment(\.dynamicTypeSize) private var textSize
 
-    /// A row's height now: half as high again at the accessibility text sizes, where the name and
-    /// the line under it take two lines each (SavedSchoolLabel).
-    private var rowHeight: CGFloat {
-        textSize.isAccessibilitySize ? drawnHeight * 1.5 : drawnHeight
+    /// How tall each school's words are, as the accessibility text sizes lay them out.
+    @State private var words: [HomeSchool: CGFloat] = [:]
+
+    /// A row's height now: as drawn, or at the accessibility text sizes, where the name and the line under
+    /// it take all the lines they need (SavedSchoolLabel), what they take and 8 over and under them. The list
+    /// does not scroll, so its own height is the sum. Half as high again until they are laid out.
+    private func height(of row: SavedSchoolRow) -> CGFloat {
+        guard textSize.isAccessibilitySize else {
+            return drawnHeight
+        }
+        return max(drawnHeight, words[row.school].map { tall in tall + 16 } ?? drawnHeight * 1.5)
     }
 
     var body: some View {
@@ -51,7 +58,12 @@ struct SavedSchoolsList: View {
                         actions.open(row.school)
                     } label: {
                         SavedSchoolLabel(row: row)
-                            .frame(height: rowHeight)
+                            .onGeometryChange(for: CGFloat.self) { room in
+                                room.size.height
+                            } action: { tall in
+                                words[row.school] = tall
+                            }
+                            .frame(height: height(of: row))
                     }
                     .buttonStyle(.plain)
                     .accessibilityAddTraits(row.isHome ? .isSelected : [])
@@ -79,7 +91,7 @@ struct SavedSchoolsList: View {
             .scrollContentBackground(Visibility.hidden)
             .scrollDisabled(true)
             .environment(\.defaultMinListRowHeight, 1)
-            .frame(height: rowHeight * CGFloat(section.rows.count))
+            .frame(height: section.rows.reduce(0) { sum, row in sum + height(of: row) })
             if let title = section.add {
                 AddSchoolRow(title: title, left: section.left, height: 52, add: actions.add)
                     .padding(.horizontal, 20)
@@ -152,11 +164,12 @@ struct SavedSchoolLabel: View {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(alignment: .center, spacing: 6) {
                     if let name = row.name {
-                        // One line, as drawn; two at the accessibility text sizes, whose rows
-                        // have the height for them, as the line under it.
+                        // One line, as drawn; all of it at the accessibility text sizes, whose rows
+                        // are as high as it is, as the line under it.
                         ShownLabel(name)
                             .typeStyle(.textStrong)
-                            .lineLimit(textSize.isAccessibilitySize ? 2 : 1)
+                            .lineLimit(textSize.isAccessibilitySize ? nil : 1)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                     if row.isHome {
                         GlyphName.schoolFill.decorative
@@ -170,7 +183,8 @@ struct SavedSchoolLabel: View {
                     ShownLabel(line)
                         .typeStyle(.sub)
                         .foregroundStyle(Color.token(.ink2))
-                        .lineLimit(textSize.isAccessibilitySize ? 2 : 1)
+                        .lineLimit(textSize.isAccessibilitySize ? nil : 1)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
             Spacer(minLength: 0)

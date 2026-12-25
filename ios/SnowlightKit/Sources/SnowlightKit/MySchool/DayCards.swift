@@ -132,6 +132,7 @@ struct OtherChanceCard: View {
                     .typeStyle(.cardNote)
                     .foregroundStyle(Color.token(.ink2))
                     .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityLabel(under[index].aloud.text)
             }
         }
     }
