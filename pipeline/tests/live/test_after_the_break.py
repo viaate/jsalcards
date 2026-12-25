@@ -13,12 +13,13 @@ from live.onelist import CLOCK, SOURCE, OneList, closed, local
 from live.test_ingest import A, _ingest, _published, _world
 from live.world import ALPHA_SCHOOL, at, row
 from snowlight.live.ingest import SourceRead
-from snowlight.live.ledger import SCHEMA_VERSION, Ledger, Outcome, Start
+from snowlight.live.ledger import SCHEMA_VERSION, Ledger, Outcome, SeenRow, Start
 from snowlight.live.publish import Exit
 
 STORM = closed("D0", "D1", "D2", "D3")
 BACK = "2027-01-06 05:00"  # a Wednesday
-WEDNESDAY, MONDAY = date(2027, 1, 6), date(2027, 1, 4)
+WEDNESDAY, MONDAY, TUESDAY = date(2027, 1, 6), date(2027, 1, 4), date(2027, 1, 5)
+MINUTES = timedelta(minutes=5)
 
 
 def _clock(moment: datetime) -> str:
@@ -256,6 +257,75 @@ def test_half_a_list_moved_to_another_section_that_morning_shows_no_new_listing(
     one.world.read(local("2027-01-04 04:45"), [*rows, row("SYNTHETIC N0")])
     # The moved rows keep their words, so each is the row it was under the old heading.
     assert one.lit() == {*names[:6], "N0"}
+
+
+def _listed(*names: str, text: str = "Closed", section: str | None = None) -> list[SeenRow]:
+    return [row(f"SYNTHETIC {name}", text, section=section) for name in names]
+
+
+def test_a_known_row_under_another_heading_is_no_new_listing() -> None:
+    """Known listings alone may be an old copy, and two of them moved are still known ones."""
+    one = _december(back="2027-01-04 04:35")
+    one.read("2027-01-04 04:35", closed(*TWELVE[:6]))
+    moved = [*_listed(*TWELVE[:4]), *_listed(*TWELVE[4:6], section="Schools")]
+    for when in ("2027-01-04 04:40", "2027-01-04 04:45"):
+        one.world.read(local(when), moved)
+        assert one.lit() == set()
+    one.world.read(local("2027-01-04 04:50"), [*moved, *_listed("N0")])
+    assert one.lit() == {*TWELVE[:6], "N0"}
+
+
+@pytest.mark.parametrize(
+    "trial",
+    [
+        _listed("N0", text="Closed (TEST)"),
+        _listed("N0", section="Testing"),
+        _listed("Test School"),
+    ],
+)
+def test_a_station_trying_its_list_out_is_no_storm(trial: list[SeenRow]) -> None:
+    for known in (TWELVE[:2], TWELVE):  # the second is the whole old list put back
+        one = _december()
+        one.read(EARLY, closed(*known))
+        one.world.read(local("2027-01-04 05:05"), [*_listed(*known), *trial])
+        assert one.lit() == set()
+    one = _december()  # the test stands on the old list from its first read on
+    one.world.read(local(EARLY), [*_listed(*TWELVE), *trial])
+    one.world.read(local("2027-01-04 05:05"), [*_listed(*TWELVE, "N1"), *trial])
+    assert one.lit() == {"N1"}
+
+
+@pytest.mark.parametrize("change", [{"section": "Schools"}, {"text": "Closed due to snow"}])
+@pytest.mark.parametrize(
+    ("back", "live", "lit"),
+    [
+        ("2027-01-04 04:35", "2027-01-04 05:30", {"D0": [MONDAY], "D1": [MONDAY], "N0": [MONDAY]}),
+        # In a list since 11 AM it is for Monday; what goes up at 4:50 PM is for Tuesday.
+        ("2027-01-04 11:00", "2027-01-04 16:50", {"D1": [MONDAY], "N0": [TUESDAY]}),
+    ],
+)
+def test_a_held_row_that_changes_as_the_storm_shows_is_no_newer_than_it_was(
+    change: dict[str, str], back: str, live: str, lit: dict[str, list[date]]
+) -> None:
+    one = _december(back=back)
+    one.read(back, closed("D0", "D1"))
+    one.stands(back[:-2] + "45", _clock(datetime.fromisoformat(live) - MINUTES), closed("D0", "D1"))
+    assert one.lit() == set()
+    one.world.read(local(live), [*_listed("D0", **change), *_listed("D1", "N0")])
+    days = {name: [day for day, _ in claims] for name, claims in one.shown().items() if claims}
+    assert days == lit
+
+
+def test_names_never_seen_after_a_cut_list_stay_held_when_a_new_one_joins_them() -> None:
+    """Nine known rows, then one of them, then that one with three other names (churn): the
+    three may be an old copy's rows under new names, so the next new district dates none."""
+    one = _december()
+    one.read(EARLY, closed(*TWELVE[:9]))
+    assert one.read("2027-01-04 05:05", closed("D0")) is Outcome.PARTIAL
+    assert one.read("2027-01-04 05:10", closed("D0", "N1", "N2", "N3")) is Outcome.OK
+    assert (one.lit(), one.entry("N1").start) == (set(), Start.CHURN)
+    one.read("2027-01-04 05:15", closed("D0", "N1", "N2", "N3", "N4"))
+    assert one.lit() == {"D0", "N4"}
 
 
 TWELVE = tuple(f"D{number}" for number in range(12))

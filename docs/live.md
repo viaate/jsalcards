@@ -1726,8 +1726,10 @@ has no key of, gone ones included, says the list is live. Every row that read ad
 words, is then dated as new from the last good read, with no predecessor. Rows the list had shown
 since the spell ended, held until then, are dated from the last empty read, if that was no more
 than 6 hours before (`SAME_STORM`) and they still stand. So "Closed" put up again at 4:35 AM is
-held, and lights at 4:45 with the first district the list did not have before the break. What
-stays held:
+held, and lights at 4:45 with the first district the list did not have before the break. A held row
+that gets new words or another heading in the very read that shows the list is live is dated from
+the last empty read too, so "Closed" up since 11 AM is not taken for a 5 PM closing of the next day.
+What stays held:
 
 - **A list of known listings alone**, however long the spell (up to the 14 days the ledger keeps
   a key): it may be an old copy. The rows of the list's last three days (`LAST_DAYS`) are forgotten
@@ -1740,6 +1742,12 @@ stays held:
   one row more, one less or in other words is a new storm; so is a list of one or two rows. A small
   list whose same few districts close again, all put up between two reads and in the same words,
   stays dark too, as it does within the 14 days.
+- **Known listings beside what only looks new.** A row that moved to another heading in the same
+  words is the row it was, and a row that says it is a test (by its words, its heading or its name,
+  "Test School") is a station trying its list out. Neither says that the list is live.
+- **Rows a churn read added**, whatever comes after them: they may be an old copy's under other
+  names. So are those a list shows new beside a second short read (below), while rows are held since
+  a quiet spell; at any other time the day in their words can date them.
 - **Rows back after less than 36 hours**, new district or not: one night, or the next day's storm,
   reads as it always did.
 - **The old list, or nearly that, with a few new rows on it.** The list was hidden and put back, or

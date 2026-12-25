@@ -51,10 +51,14 @@ Rules (spec 7.2):
 * a list back after a **quiet spell** (at least ``QUIET``, 36 hours, of good reads that were
   all empty, none judged from old rows still on the page and none more than ``longest`` after
   the one before) is live when it shows a listing the ledger has no key of, gone ones
-  included: an old copy holds only listings it had. Every key such a read adds is then dated
-  as new from the last good read, back or in new words, with no predecessor, and so is what
-  the list has shown since the spell ended, from the last empty read, when the listing comes
-  within ``SAME_STORM`` (6 hours) of that read. While every listing is known the rows stay
+  included: an old copy holds only listings it had. A row that only moved to another heading
+  is no such listing, nor is one that says it is a test (:func:`_tries_out`). Every key such a
+  read adds is then dated as new from the last good read, back or in new words, with no
+  predecessor, and so is what the list has shown since the spell ended, from the last empty
+  read, when the listing comes within ``SAME_STORM`` (6 hours) of that read: a row that gets a
+  new key at that very read (new words, another heading) from the last empty read too, and
+  the keys a churn read added not at all, since they may be an old copy's under new names.
+  While every listing is known the rows stay
   held, as after one quiet night. So they do, for good, when the read that ends the spell is
   an old list put back, with a new row on it or not (:func:`_put_back`): the last list before
   the spell (at least ``OLD_LIST``, 3 keys, all of them and no other known listing) with fewer
@@ -90,7 +94,8 @@ Rules (spec 7.2):
   read before or brings dropped ones back, so it stays partial. A new
   row whose listing that short read lacked is new or an old one under a new heading, and
   nothing tells which: where churn leaves its ``lo`` unknown it is kept as a cold start, not
-  as churn, so only the weekday or date its words name can date it (from ``earliest``);
+  as churn, so only the weekday or date its words name can date it (from ``earliest``); it is
+  kept as churn while rows are held since a quiet spell, so no later row dates it with them;
 * a ``not_modified`` read without its rows confirms the last good read: it refreshes
   the rows present and the hold, and changes no presence;
 * a list read at **another address** than its last good read was starts anew, whatever the
@@ -124,7 +129,7 @@ import secrets
 import sqlite3
 import unicodedata
 from collections import Counter
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
 from enum import StrEnum
@@ -134,6 +139,7 @@ from zoneinfo import ZoneInfo
 
 from snowlight.listed.evidence import section_of
 from snowlight.listed.located import Places, stated_places
+from snowlight.live.guards import TEST_ROW, TEST_SECTION
 from snowlight.live.provenance import BOARD_ROW_DATES, BOARD_ROW_DISTRICTS
 from snowlight.replays.rows import detail_of, posted_stamp, reader_text
 from snowlight.sources.stations.model import RawRow
@@ -209,6 +215,8 @@ DAY_HEADING: Final = re.compile(
     re.IGNORECASE,
 )
 """A heading that may say which day its rows are for."""
+TEST_NAME: Final = re.compile(r"\b(?:test(?:ing)?|sample|demo)\b", re.IGNORECASE)
+"""A listing a station may have made up to try its list out ("Test School")."""
 
 
 def norm(text: str) -> str:
@@ -595,6 +603,15 @@ class _Woken(NamedTuple):
     """The read is the last list before the spell, key for key: an old copy."""
 
 
+def _tries_out(row: SeenRow) -> bool:
+    """Whether a row says that a station is trying its list out: no sign of a storm."""
+    return bool(
+        TEST_ROW.search(row.text)
+        or TEST_SECTION.fullmatch(row.section or "")
+        or TEST_NAME.search(row.name)
+    )
+
+
 def _last_list(every: Sequence[LedgerRow]) -> set[bytes]:
     """The keys of a source's last read that held any."""
     latest = max((entry.last_seen for entry in every), default=None)
@@ -622,19 +639,18 @@ def _nearly(rows: set[bytes], old: set[bytes]) -> bool:
     return shared >= NEAR_LIST and shared >= NEAR_SHARE * max(len(rows), len(old))
 
 
-def _put_back(every: Sequence[LedgerRow], idents: Mapping[bytes, bytes], fresh: set[bytes]) -> bool:
-    """Whether a read is an old list of the source put back, by what it holds beside listings
-    never seen (``fresh``).
+def _put_back(every: Sequence[LedgerRow], returning: set[bytes], fresh: int) -> bool:
+    """Whether a read is an old list of the source put back, by the keys of the listings it
+    had before (``returning``) and how many listings never seen stand beside them (``fresh``).
 
     It is when that is the last list, key for key (at least ``OLD_LIST``), and the new listings
     are fewer; or nearly the last list or the fullest of its last days (:func:`_nearly`), and
     they are few (``FEW_NEW``). A storm that brings back a part of the list, other known
     listings too, or the same ones in new words, is no such list."""
-    returning = {key for key, ident in idents.items() if ident not in fresh}
     last = _last_list(every)
-    if returning == last and len(last) >= OLD_LIST and len(fresh) < len(last):
+    if returning == last and len(last) >= OLD_LIST and fresh < len(last):
         return True
-    if len(fresh) >= FEW_NEW * len(returning):
+    if fresh >= FEW_NEW * len(returning):
         return False
     return _nearly(returning, last) or _nearly(returning, _fullest_list(every))
 
@@ -969,12 +985,15 @@ class Ledger:
         *,
         broken: bool,
         churned: bool,
+        no_sign: Collection[bytes],
     ) -> _Woken:
         """What this read says of the source's quiet spell (the module's rules).
 
         ``broken``: no spell runs on through this read (a new address, or an empty read judged
-        from old rows). A spell is void when a row was seen since it began: code from before
-        these columns, run in between, kept none."""
+        from old rows). ``no_sign``: listings that are no sign of a storm though the ledger may
+        have no key of them (a known row under a new heading, a test). A spell is void when a
+        row was seen since it began: code from before these columns, run in between, kept
+        none."""
         quiet_text, woke_text, shown = self._db.execute(
             "SELECT quiet_since, woke_from, shown FROM sources WHERE source_id = ?", (source_id,)
         ).fetchone() or (None, None, None)
@@ -992,7 +1011,8 @@ class Ledger:
         if last is None or (quiet is None and woke is None):
             return _Woken(_Spell(shown=shown))
         every = self.rows(source_id)
-        fresh = set(idents.values()) - {entry.ident for entry in every}
+        had = {entry.ident for entry in every}
+        fresh = set(idents.values()) - had - set(no_sign)
         if (
             quiet is not None
             and last - quiet >= QUIET
@@ -1000,7 +1020,8 @@ class Ledger:
         ):
             if shown is not None and shown == self._digest(idents):
                 return _Woken(_Spell(shown=shown), old=True)
-            woke = None if _put_back(every, idents, fresh) else last
+            returning = {key for key, ident in idents.items() if ident in had}
+            woke = None if _put_back(every, returning, len(fresh)) else last
         elif woke is not None and fetched_at - woke > SAME_STORM:
             woke = None
         if woke is None or not fresh or churned:
@@ -1142,6 +1163,11 @@ class Ledger:
             known.values(),
             broken=moved or stale,
             churned=churn or key_churn,
+            no_sign={
+                idents[key]
+                for key, row in keys.items()
+                if plain.get(key) in refiled or _tries_out(row)
+            },
         )
         undated = moved or old  # nothing tells when what this read adds went up
         warm = last is not None and fetched_at - last <= self.longest and not moved
@@ -1179,6 +1205,7 @@ class Ledger:
         for key in [*new, *reappeared]:
             pred: bytes | None = None
             tied = over = False  # over: linked over a new heading, by its words alone
+            since = last
             earlier = known.get(key) or gone_before.get(key)
             seen_before = [] if earlier is None else [earlier]
             if key in new and not undated:
@@ -1188,20 +1215,23 @@ class Ledger:
                     # all in its own words, so any of them dates it: the one posted first
                     pred, over = min(replaced, key=lambda entry: (entry.hi, entry.key)).key, True
                 seen_before.extend(replaced)  # a successor may re-render the listing's words
+                if live_from is not None and any(entry.hi > live_from for entry in replaced):
+                    since = live_from  # held since the spell ended, now under another key
             ambiguous += tied
             if pred is not None:
                 successors.append(key)
             if undated or (key in reappeared and not known[key].lapsed and not live):
                 lo = None
             elif warm and not tied and (pred is not None or not (churn or key_churn)):
-                lo = last
+                lo = since
             else:
                 lo = None
             if lo is not None:
                 start = Start.WARM
-            elif short is not None and idents[key] not in short_listed:
+            elif short is not None and idents[key] not in short_listed and spell.woke is None:
                 # the short read lacked it: new, or an old row under a new key, so it has no
-                # time, but it may be dated by the day its words name
+                # time, but it may be dated by the day its words name. With rows held since a
+                # quiet spell it stays churn: the row that dates them must not date it too
                 start = Start.COLD
             elif warm and (churn or key_churn) and not tied and key not in reappeared:
                 start = Start.CHURN
