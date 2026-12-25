@@ -22,7 +22,7 @@ func cardMessage(_ text: LiveText) -> MSMessage {
 
 @MainActor
 private func cardPicture(_ card: LiveCard) -> UIImage? {
-    let drawing = LiveCardView(card: card)
+    let drawing = LiveCardView(card: card, isPicture: true)
         .frame(width: LiveCardView.width, height: LiveCardView.height)
         .environment(\.colorScheme, .light)
         .dynamicTypeSize(.large)

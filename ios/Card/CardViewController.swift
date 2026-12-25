@@ -25,6 +25,7 @@ final class CardViewController: MSMessagesAppViewController {
     private func again() {
         DispatchQueue.main.asyncAfter(deadline: .now() + 15) { [weak self] in
             self?.trace("still here")
+            if let me = self { Watch.state(me) }
             self?.again()
         }
     }

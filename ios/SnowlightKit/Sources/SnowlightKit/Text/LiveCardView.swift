@@ -1,6 +1,10 @@
 // The live update's card, as the bubble in Messages holds it and as the picture that is sent with it shows it: the
-// app's icon and name with the school's under them, the ring with its number, what the number is of, and the quiet
-// line that says how fresh it is; or the posted status with its day and when it was posted; or one plain line.
+// app's name with the school's under it, the ring with its number, what the number is of, and the quiet line that says
+// how fresh it is; or the posted status with its day and when it was posted; or one plain line.
+//
+// Messages lays the app's icon on the top left corner of every bubble an app fills, over what the app drew there. So
+// the card leaves that corner to it and sets the names beside it. The picture has the icon drawn in the same place, a
+// hair smaller, for whatever shows it without Messages' own.
 //
 // The card keeps one height through all of them, for the text size the phone is set to: Messages asks for its size
 // once, when the chat opens, and a bubble must not jump as its words change. The ring and its number grow with the
@@ -20,6 +24,8 @@ import SwiftUI
 
 struct LiveCardView: View {
     let card: LiveCard
+    /// The picture that is sent with the message, which must stand without Messages' icon on it.
+    var isPicture = false
 
     @Environment(\.accessibilityReduceMotion) private var isStill
     @ScaledMetric(relativeTo: .subheadline) private var scale: CGFloat = 1
@@ -47,9 +53,14 @@ struct LiveCardView: View {
             foot
         }
         .padding(.horizontal, 14)
-        .padding(.top, 14)
+        .padding(.top, 10)
         .padding(.bottom, 12)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .overlay(alignment: .topLeading) {
+            if isPicture {
+                icon
+            }
+        }
         .background(Color.token(.fill))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(card.spoken.text)
@@ -94,26 +105,33 @@ struct LiveCardView: View {
 
     // The parts -----------------------------------------------------------------------------------
 
+    /// Beside Messages' icon, which ends 36 points from the edge at every text size.
     private var header: some View {
-        HStack(alignment: .center, spacing: 8) {
-            GlyphName.appIcon.decorative
-                .resizable()
-                .frame(width: 28 * grown, height: 28 * grown)
-                .clipShape(RoundedRectangle(cornerRadius: 6.5 * grown, style: .continuous))
-            VStack(alignment: .leading, spacing: 0) {
-                ShownLabel(LiveCard.app)
-                    .font(.system(.footnote, weight: .semibold))
-                    .foregroundStyle(Color.token(.ink))
-                if let name = card.school {
-                    ShownLabel(name)
-                        .font(.system(.caption))
-                        .foregroundStyle(Color.token(.ink2))
-                }
+        VStack(alignment: .leading, spacing: 0) {
+            ShownLabel(LiveCard.app)
+                .font(.system(.footnote, weight: .semibold))
+                .foregroundStyle(Color.token(.ink))
+            if let name = card.school {
+                ShownLabel(name)
+                    .font(.system(.caption))
+                    .foregroundStyle(Color.token(.ink2))
             }
-            .lineLimit(1)
-            .minimumScaleFactor(0.7)
-            Spacer(minLength: 0)
         }
+        .lineLimit(1)
+        .minimumScaleFactor(0.7)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.leading, 44 - 14)
+    }
+
+    /// Under Messages' own icon, which is 31 by 24 points at 5 and 6.
+    private var icon: some View {
+        GlyphName.appIcon.decorative
+            .resizable()
+            .scaledToFill()
+            .frame(width: 29, height: 22)
+            .clipShape(Capsule(style: .continuous))
+            .padding(.leading, 6)
+            .padding(.top, 7)
     }
 
     @ViewBuilder private func middle(_ shown: Drawn) -> some View {
@@ -214,7 +232,7 @@ struct LiveCardView: View {
         }
     }
 
-    /// How much the ring and the icon grow with the text: no further than the bubble's breadth lets them.
+    /// How much the ring grows with the text: no further than the bubble's breadth lets them.
     private var grown: CGFloat {
         min(max(scale, 0.9), 1.45)
     }

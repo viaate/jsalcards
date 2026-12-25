@@ -8,6 +8,17 @@ import ObjectiveC
 enum Watch {
     private static var isOn = false
 
+    static func state(_ controller: MSMessagesAppViewController) {
+        func get(_ from: AnyObject?, _ key: String) -> AnyObject? {
+            guard let from, from.responds(to: NSSelectorFromString(key)) else { return nil }
+            return from.perform(NSSelectorFromString(key))?.takeUnretainedValue()
+        }
+        let context = get(controller, "appContext")
+        for held in [context, controller.extensionContext, get(context, "containingContext")] {
+            NSLog("%@", "PROOFTRACE state \(String(describing: held)) chat \(String(describing: get(held, "activeConversation"))) host \(String(describing: get(held, "hostContext"))) shows \(String(describing: get(held, "viewController")))")
+        }
+    }
+
     static func start(_ controller: MSMessagesAppViewController) {
         guard !isOn else { return }
         isOn = true

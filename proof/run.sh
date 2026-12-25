@@ -1,6 +1,8 @@
 #!/bin/bash
 set -uo pipefail
 mkdir -p out/shots
+# A Mac has no `timeout` of its own.
+timeout() { perl -e 'alarm shift; exec @ARGV or die "no such command: $ARGV[0]\n"' "$@"; }
 sudo systemsetup -settimezone America/New_York >/dev/null 2>&1
 sudo systemsetup -setusingnetworktime off >/dev/null 2>&1
 bash ios/tools/get-xcodegen.sh || exit 1
@@ -49,8 +51,12 @@ ROOT=$(xcrun simctl getenv "$UDID" SIMULATOR_ROOT)
 ls "$ROOT/System/Library/Messages/iMessageBalloons" > out/balloons.txt 2>&1
 timeout 60 xcrun simctl spawn "$UDID" "$RUNNER_TEMP/classes" /System/Library/PrivateFrameworks/ChatKit.framework/ChatKit /System/Library/Frameworks/Messages.framework/Messages $(cd "$ROOT" && ls -d System/Library/Messages/iMessageBalloons/*.bundle | sed 's|^|/|; s|$|&|' | while read -r B; do N=$(basename "$B" .bundle); echo "$B/$N"; done) > out/classes.txt 2>&1
 CHAT=$(pgrep -x MobileSMS | head -1)
-timeout 150 sudo lldb --batch -p "$CHAT" -o "image lookup -rn becomeActiveWithConversation" -o "image lookup -rn BecomeReadyForDisplay" -o "image lookup -rn conversationStateForMessage" \
-  -o "disassemble -r -n _becomeActiveWithConversationState:presentationState:" > out/lldb.txt 2>&1
+timeout 100 sudo lldb --batch -p "$CHAT" -o "image lookup -r -s becomeActiveWithConversation" -o "image lookup -r -s BecomeReadyForDisplay" \
+  -o "image lookup -r -s [Cc]onversationState" -o "image lookup -r -s MSMessage.*Live" -o "image lookup -r -s Live.*[Pp]lugin" > out/lldb-names.txt 2>&1
+grep -oE '[-+]\[[A-Za-z_]+(\([A-Za-z_ ]*\))? [A-Za-z_:]+\]' out/lldb-names.txt | sort -u | head -160 > out/names.txt
+grep -vE 'dealloc|cxx_destruct|debugDescription|encodeWithCoder|initWithCoder' out/names.txt | sed 's/.*/disassemble -n "&"/' > "$RUNNER_TEMP/look.lldb"
+timeout 120 sudo lldb --batch -p "$CHAT" -s "$RUNNER_TEMP/look.lldb" > out/lldb-code.txt 2>&1
+wc -c out/lldb*.txt out/names.txt out/classes.txt
 # The same app with a storyboard for its way in, as Apple's own template has it.
 xcrun ibtool --compile "$CARD/Main.storyboardc" proof/Main.storyboard --target-device iphone --minimum-deployment-target 26.0 --module SnowlightCard || echo "no storyboard"
 plutil -remove NSExtension.NSExtensionPrincipalClass "$CARD/Info.plist"
