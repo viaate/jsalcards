@@ -129,6 +129,10 @@ final class LiveCardTests: XCTestCase {
         XCTAssertEqual(words(closed).first, "Closed")
         let back = try card("2027-01-12T02:15:00Z", try closings("2027-01-12T02:14:00Z"), try evening(0.58, made: "2027-01-12T02:10:00Z"), memory: closed.memory)
         XCTAssertEqual(words(back).first, "58")
+        // Opened again it does not say Closed until the chances have come too.
+        let early = try card("2027-01-12T02:15:00Z", try closings("2027-01-12T02:14:00Z"), nil, memory: closed.memory, settled: false)
+        XCTAssertEqual(words(early).first, "No closing or delay on file")
+        XCTAssertEqual(early.memory?.word.kind, .nothing)
         // Also where no chance can be read beside it.
         let bare = try card("2027-01-12T02:15:00Z", try closings("2027-01-12T02:14:00Z"), nil, memory: closed.memory)
         XCTAssertEqual(words(bare).first, "No closing or delay on file")

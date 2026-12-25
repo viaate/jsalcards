@@ -231,12 +231,15 @@ private struct LiveBubble: View {
     let isBubble: Bool
     let open: () -> Void
 
+    /// The phone's own text size, as `LiveCardView` has it.
+    @ScaledMetric(relativeTo: .subheadline) var setting: CGFloat = 100
+
     var body: some View {
         if isBubble {
             CardInBubble(card: store.card, open: open)
         } else {
             GeometryReader { room in
-                let own: CGSize = LiveCardView.size(in: min(room.size.width - 48, CGFloat(CardPlan.usualWidth * CardPlan.broadest)), grown: CGFloat(CardPlan.broadest))
+                let own: CGSize = LiveCardView.size(in: min(room.size.width - 48, CGFloat(CardPlan.usualWidth * CardPlan.broadest)), grown: max(CGFloat(CardPlan.broadest), setting / 100))
                 CardInBubble(card: store.card, hasIcon: true, open: open)
                     .frame(width: own.width, height: min(own.height, max(room.size.height - 48, 0)))
                     .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))

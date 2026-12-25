@@ -162,6 +162,8 @@ final class CardHillTests: XCTestCase {
         }
         // VoiceOver still hears the last number and its time, since that is what the card knows.
         XCTAssertTrue(plain(try teller("2027-01-11T23:32:01Z").last(kept, isWaiting: false).spoken).contains("41% at 5:02 PM"))
+        // Also where the phone's clock was set back, by the clock that only moves forward.
+        XCTAssertEqual(says(try teller("2027-01-11T22:03:00Z").last(kept, isWaiting: false, chanceIsOver: true).hill), ["No update", "Since 5:02 PM"])
         // The next morning the time has its day.
         XCTAssertEqual(says(try teller("2027-01-12T11:00:00Z").last(kept, isWaiting: false).hill), ["No update", "Since Mon 5:02 PM"])
     }
@@ -176,9 +178,14 @@ final class CardHillTests: XCTestCase {
         XCTAssertNil(alone.memory)
         let old = now.new(memory, closings: try at("2027-01-11T20:00:00Z"), update: nil, turn: nil)
         XCTAssertEqual(says(old.hill), ["No update", "Since 3:00 PM"])
+        // Opened again with no network it does not say the number as if it were new.
+        XCTAssertEqual(says(now.last(try XCTUnwrap(old.memory), isWaiting: false).hill), ["No update", "Since 3:00 PM"])
+        // VoiceOver hears the time too.
+        let update = (state: try XCTUnwrap(try updateState(generatedAt: "2027-01-11T20:00:00Z", online: true, zone: eastern, now: now.now, heldMs: 0)), turn: Int64?.none)
+        XCTAssertTrue(plain(now.new(memory, closings: try at("2027-01-11T20:00:00Z"), update: update, turn: nil).spoken).contains("3:00 PM"))
         let fresh = now.new(memory, closings: try at("2027-01-11T21:00:00Z"), update: nil, turn: nil)
         XCTAssertEqual(says(fresh.hill).first, "41%")
-        XCTAssertEqual(fresh.memory, memory)
+        XCTAssertEqual(fresh.memory?.word, try word(.chance(0.41), "2027-01-11T21:00:00Z"))
         // It turns by the clock alone when that file is too old.
         XCTAssertEqual(fresh.nextChange, try at("2027-01-11T22:30:00Z") + 1)
     }
@@ -220,7 +227,12 @@ final class CardHillTests: XCTestCase {
         XCTAssertEqual(try over(try row(.closed)).light, CardPlan.closing)
         XCTAssertEqual(says(try over(try row(.delayed, shift: 120, clock: 600))), ["Delayed", "Tue, Jan 12 · Starts at 10:00 AM"])
         XCTAssertEqual(says(try over(.chance(0.64))), ["64%", "Tue, Jan 12", "That day is over."])
-        XCTAssertEqual(says(try over(.nothing)), ["Not posted", "Tue, Jan 12 · Over"])
+        // Nobody read the closings once that day was under way: one may have been posted.
+        for kind in [CardWord.Kind.nothing, .waiting] {
+            XCTAssertEqual(says(try over(kind)), ["Over", "Tue, Jan 12"])
+            let late = CardMemory(word: try word(kind, "2027-01-12T18:00:00Z"), name: nil, campus: nil, zone: eastern)
+            XCTAssertEqual(says(after.over(late).hill), ["Not posted", "Tue, Jan 12 · Over"])
+        }
         XCTAssertEqual(says(try over(nil)), ["Over", "Tue, Jan 12"])
         for kind in [CardWord.Kind.chance(0.64), .nothing, .waiting, nil] {
             XCTAssertEqual(try over(kind).light, .out)
@@ -237,6 +249,7 @@ final class CardHillTests: XCTestCase {
         let chance = now.sent(try word(.chance(0.41), "2027-01-11T22:02:00Z"), at: time)
         XCTAssertEqual([chance.word, chance.day].compactMap { $0 }.map(plain), ["41", "Tue, Jan 12"])
         XCTAssertEqual(rows(chance), ["Chance of no school", "As of 5:02 PM"])
+        XCTAssertTrue(plain(now.still(try word(.chance(0.41), "2027-01-11T22:02:00Z"), when: time, isPosted: false).spoken).hasSuffix("As of 5:02 PM."))
         let late = now.sent(try word(try row(.delayed, shift: 120, clock: 600), "2027-01-12T10:49:00Z"), at: ShownText("Posted 5:42 AM"))
         XCTAssertEqual(rows(late), ["Tue, Jan 12 · Starts at 10:00 AM", "Posted 5:42 AM"])
         XCTAssertEqual(rows(now.sent(try word(.waiting, "2027-01-11T22:02:00Z"), at: time)), ["Tue, Jan 12 · No closing on file", "As of 5:02 PM"])
@@ -287,6 +300,16 @@ final class CardHillTests: XCTestCase {
             XCTAssertEqual(now.turned ?? 1, step == 100 ? 1 : (now.level - 0.41) / 0.23, accuracy: 1e-9)
             last = now
         }
+    }
+
+    /// From a card that knew nothing of the school no light runs to a closing.
+    func testNoLightRunsWhereNothingWasKnown() throws {
+        let closed = try XCTUnwrap(try faces()["closed"])
+        let now = try teller("2027-01-12T10:50:00Z")
+        let turn = CardMove(from: now.waits, to: closed, isStill: false).seconds
+        XCTAssertEqual(CardMove(from: now.noData, to: closed, isStill: false).seconds, turn)
+        XCTAssertEqual(CardMove(from: LiveCard.unreadable.hill, to: closed, isStill: false).seconds, turn)
+        XCTAssertGreaterThan(CardMove(from: now.old(since: now.now), to: closed, isStill: false).seconds, 3)
     }
 
     func testAClosingFillsItAndThenSaysSo() throws {

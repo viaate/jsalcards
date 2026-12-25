@@ -81,7 +81,8 @@ final class CardReads {
             predictions: live?.predictions,
             zone: DeviceClock.zone(),
             now: DeviceClock.wall(),
-            settled: live?.filesSettled ?? false,
+            // With no record yet nothing can be said of the school, whatever the files have: it is still on its way.
+            settled: live.map { $0.record == nil ? $0.settled : $0.filesSettled } ?? false,
             saysNothing: !(live?.isFromBefore ?? false),
             kept: live?.keptPages,
             forward: DeviceClock.forward(),

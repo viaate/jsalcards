@@ -222,7 +222,7 @@ Each rule is held by a script, a test or the compiler, named beside it.
    the device's zone by mistake gives right answers. Each `swift test` step sets `TZ` and
    `SNOWLIGHT_EXPECT_ZONE` to the same odd zone (`workflow.zone`); no test may be skipped
    or kept from a platform (`tests.skip`); the count of tests in the source is the number
-   in `tools/test-count.txt` (`tests.count`, 943 today: 942 of XCTest's and one of Swift
+   in `tools/test-count.txt` (`tests.count`, 944 today: 943 of XCTest's and one of Swift
    Testing's, which `swift test` runs after them and which is written `@Test func test...()`,
    with no trait, so that it is counted and never left out; the UI tests have a count of their
    own, `tools/ui-test-count.txt`, 46 today, since they run on the `ui` job only). A test asks
@@ -2862,7 +2862,7 @@ and the chances read for it, and Pick is there again when it is closed.
 posted status taken back, and then the chance again; nothing posted; and, while it cannot read, what it last
 said, a chance for no longer than 90 minutes after its file was made: then all light goes out and the card says "No update, Since 5:02 PM". What it last said is kept on the phone for the 50 newest cards (`State/CardMemory.swift`): the
 kind, the number and the time, under the school and the day. Once the day is over it stays at its last true word with
-the day, and reads no more. No chance is ever drawn as full: only a posted closing fills the snowflake, and a chance of
+the day, and reads no more; that nothing was posted it says only where that was read once the day was under way, else no more than "Over". No chance is ever drawn as full: only a posted closing fills the snowflake, and a chance of
 95% or more leaves its tip dark.
 
 **The words on it** (`Screens/CardHill.swift`) are few: the number and the day over "Chance of no school", or "Closed" over "Today · Posted

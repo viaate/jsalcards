@@ -29,6 +29,10 @@ final class CardStore: ObservableObject {
 
     /// The card is on the screen.
     func start() {
+        // The phone's clock may have been wrong when the day was called over.
+        if link != nil, number == nil, card.isOver {
+            look()
+        }
         guard let link, number == nil, !card.isOver else {
             return
         }

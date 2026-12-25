@@ -54,8 +54,8 @@ public struct LiveCard: Equatable, Sendable {
         public let meaning: ShownText
         /// 0 to 1, drawn as an amount and never as words.
         public let fraction: Double
-        /// Whether it is what the card last said, with nothing newer had yet, or could not be held against the posted
-        /// closings: it is then told with its time.
+        /// Whether it is what the card last said, with nothing newer had yet, or could not be held against new posted
+        /// closings, or is the picture that is sent: it is then told with its time.
         public let isOld: Bool
     }
 
@@ -84,7 +84,7 @@ public struct LiveCard: Equatable, Sendable {
 
     private static func line(_ line: ShownText, lit: Double) -> LiveCard {
         return LiveCard(
-            school: nil, says: Says.plain(line, about: nil), foot: nil, hill: CardHill(.plain, level: lit, name: nil, sentence: line), spoken: CardLines.spoken([line]), isOver: true, nextChange: nil, memory: nil
+            school: nil, says: Says.plain(line, about: nil), foot: nil, hill: CardHill(.plain, level: lit, name: nil, sentence: line, isTold: false), spoken: CardLines.spoken([line]), isOver: true, nextChange: nil, memory: nil
         )
     }
 }
@@ -108,11 +108,11 @@ public func liveCard(_ link: CardLink, record: SchoolRecord?, isMissing: Bool, m
             let line = PickLines.noLongerListed(name)
             return teller.plain(line, teller.sentence(line))
         }
-        return teller.last(memory, isWaiting: !files.settled)
+        return teller.last(memory, isWaiting: !files.settled, chanceIsOver: files.chanceIsOver)
     }
     let read = cardRead(on: link.day, input.reading(record))
     guard let word = read.word, !teller.stands(memory, against: read.closings), teller.maySay(word, files, knowsChance: read.knowsChance, memory: memory) else {
-        return teller.last(memory, isWaiting: !files.settled)
+        return teller.last(memory, isWaiting: !files.settled, chanceIsOver: files.chanceIsOver)
     }
     let kept = CardMemory(word: word, name: known?.name.drawnString, campus: known?.campus?.drawnString, zone: zone)
     return teller.new(kept, closings: read.closings?.generatedAtMs, update: read.update(input, viewer: files.viewerZone), turn: read.turn)
@@ -205,7 +205,8 @@ struct CardTeller {
     }
 
     /// Whether a word of the files may be said yet, as on My School: before the first reads have ended only a posted
-    /// row is; that nothing is on file not while what is held is of before a long time away; and not in the
+    /// row is, and that nothing is on file where this card gave a posted status, which the closings file has taken back
+    /// (`stands`); that nothing is on file not while what is held is of before a long time away; and not in the
     /// place of a chance this card gave, where only the chances could not be read.
     func maySay(_ word: CardWord, _ files: MapCardInput, knowsChance: Bool, memory: CardMemory?) -> Bool {
         switch word.kind {
@@ -216,6 +217,9 @@ struct CardTeller {
         case .nothing, .waiting:
             if !knowsChance, let last = memory, case .chance = last.word.kind, !hasBegun {
                 return false
+            }
+            if let last = memory, case .posted = last.word.kind {
+                return files.saysNothing
             }
             return files.settled && files.saysNothing
         }
@@ -228,13 +232,13 @@ struct CardTeller {
 
     /// The card of what the files say now.
     func new(_ memory: CardMemory, closings: Int64?, update: (state: UpdateState, turn: Int64?)?, turn: Int64?) -> LiveCard {
-        let says = self.says(memory.word, isOld: closings == nil)
+        let isNew = closings.map { isFresh($0) } ?? false
+        let says = self.says(memory.word, isOld: !isNew)
         var foot = closings != nil ? update?.state.text : updated(memory.word)
         if case .posted = says, update?.state.live == true {
             // When it was posted says enough.
             foot = nil
         }
-        let isNew = closings.map { isFresh($0) } ?? false
         let hill: CardHill
         if case .posted = says {
             hill = self.hill(memory.word, last: isNew ? nil : memory.word.made)
@@ -243,21 +247,25 @@ struct CardTeller {
             hill = isNew ? self.hill(memory.word) : old(since: closings ?? memory.word.made)
         }
         let stale = closings.map { $0 + predictionsFreshMs + 1 }.flatMap { $0 > now ? $0 : nil }
-        // A chance that could not be held against the closings is not kept: the card would open with it as if it had been.
-        var isKept = true
+        // A chance that could not be held against the closings is not kept, and one that was is kept as no newer than they are: the
+        // card would open with it as if it had been.
+        var kept: CardMemory? = memory
         if case .chance = says {
-            isKept = closings != nil
+            kept = closings.map { file in
+                CardMemory(word: CardWord(kind: memory.word.kind, made: min(memory.word.made, file)), name: memory.name, campus: memory.campus, zone: memory.zone)
+            }
         }
-        return card(says, foot: foot, hill: hill, nextChange: earlier(earlier(turn, update?.turn), earlier(stale, midnight)), memory: isKept ? memory : nil)
+        return card(says, foot: foot, hill: hill, nextChange: earlier(earlier(turn, update?.turn), earlier(stale, midnight)), memory: kept)
     }
 
-    /// The card of what it last said, with its time: `isWaiting` while the files are on their way.
-    func last(_ memory: CardMemory?, isWaiting: Bool) -> LiveCard {
+    /// The card of what it last said, with its time: `isWaiting` while the files are on their way, `chanceIsOver` where the
+    /// clock that only moves forward says that no chance read stands any more.
+    func last(_ memory: CardMemory?, isWaiting: Bool, chanceIsOver: Bool = false) -> LiveCard {
         guard let kept = memory else {
             return isWaiting ? card(LiveCard.Says.loading, foot: nil, hill: waits) : plain(AppWords.cantReach, noData)
         }
         let stale = kept.word.made + predictionsFreshMs + 1
-        if case .chance = kept.word.kind, !isWaiting, now >= stale || hasBegun {
+        if case .chance = kept.word.kind, !isWaiting, now >= stale || hasBegun || chanceIsOver {
             return card(past(kept.word), foot: online ? AppWords.cantReach : SiteWords.liveOffline, hill: old(since: kept.word.made), nextChange: midnight)
         }
         let isNew = isFresh(kept.word.made)
@@ -277,8 +285,17 @@ struct CardTeller {
 
     /// The card of a day that is over: its last word, with the day.
     func over(_ memory: CardMemory?) -> LiveCard {
-        let hill = past(memory?.word)
-        guard let kept = memory else {
+        // That nothing was posted is said of a day only by a file made once it was under way: a closing may have come after an older one.
+        let isKnown: Bool
+        switch memory?.word.kind {
+        case .nothing, .waiting:
+            isKnown = zone.map { underWay(link.day, now: memory?.word.made ?? now, zone: $0, buses: nil) } ?? false
+        case .chance, .posted, nil:
+            isKnown = true
+        }
+        let told = isKnown ? memory : nil
+        let hill = past(told?.word)
+        guard let kept = told else {
             return LiveCard(over: card(LiveCard.Says.plain(day, about: nil), foot: AppWords.dayIsOver, hill: hill))
         }
         switch kept.word.kind {
@@ -300,7 +317,7 @@ struct CardTeller {
         if case .waiting = word.kind {
             return card(LiveCard.Says.plain(AppWords.nothingPosted, about: day), foot: foot, hill: hill)
         }
-        return card(says(word, isOld: false), foot: foot, hill: hill)
+        return card(says(word, isOld: true), foot: foot, hill: hill)
     }
 
     func plain(_ line: ShownText, _ hill: CardHill) -> LiveCard {

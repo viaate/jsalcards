@@ -8,6 +8,8 @@
 //   - this folder is the site's words, proven against the site's own code, plus the
 //     short list of words only the app has.
 
+import Foundation
+
 /// A piece of text the app may show.
 public struct ShownText: Equatable, Hashable, Sendable {
     /// The characters to draw.
@@ -40,6 +42,16 @@ public struct ShownText: Equatable, Hashable, Sendable {
     public struct Figure: Equatable, Sendable {
         public let own: ShownText
         public let upTo: ShownText
+    }
+
+    /// Its parts between the site's dots, each to stand on a line of its own; one part where it has no dot.
+    public var parts: [ShownText] {
+        return drawnString.components(separatedBy: SiteFormat.dot).map { ShownText($0) }
+    }
+
+    /// The same text with a line break for each of the site's dots: a dot at the end of a line has nothing to part.
+    public var stacked: ShownText {
+        return ShownText(parts.map { $0.drawnString }.joined(separator: "\n"))
     }
 
     /// The same text with a no-break space at its end, which nobody sees: for a word drawn big with its letters

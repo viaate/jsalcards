@@ -172,7 +172,7 @@ private struct MovingHill: View, Animatable {
     /// Beside Messages' icon, in up to two lines.
     private func name(_ frame: CardFrame) -> some View {
         let own: TokenColor = CardPlan.name(frame.under ?? frame.light).turned(to: CardPlan.name(frame.light), frame.shown)
-        return ShownLabel(move.next.name)
+        return ShownLabel(named)
             .font(Font.system(size: CGFloat(plan.nameSize), weight: Font.Weight.medium))
             .foregroundStyle(Color.fixed(own.turned(to: CardPlan.name(CardPlan.closing), frame.closing)))
             .lineLimit(2)
@@ -184,6 +184,15 @@ private struct MovingHill: View, Animatable {
             .frame(minHeight: CGFloat(2 * plan.nameAt), maxHeight: CGFloat(plan.nameRoom))
             .fixedSize(horizontal: false, vertical: true)
             .padding(.leading, CGFloat(plan.nameFrom))
+    }
+
+    /// The school and its campus one under the other where they do not fit beside each other.
+    private var named: ShownText {
+        let font: UIFont = UIFont.systemFont(ofSize: CGFloat(plan.nameSize), weight: UIFont.Weight.medium)
+        let room: CGFloat = CGFloat(plan.nameTo - plan.nameFrom)
+        let own: ShownText = move.next.name
+        let isBroken: Bool = own.width(in: font, tracking: 0) > room && own.parts.count == 2 && own.parts.allSatisfy { $0.width(in: font, tracking: 0) <= room }
+        return isBroken ? own.stacked : own
     }
 
     @ViewBuilder private func words(_ frame: CardFrame) -> some View {
@@ -340,7 +349,8 @@ private struct CardText {
             // All of it is as broad as its size, so what one point of it needs says how large it can be.
             let digits: CGFloat = CardText.width(word, usual, isBold: true, tracking: tight) / usual - 0.03
             let whole: CGFloat = digits + 0.02 + CardText.width(sign, usual, isBold: true) * 0.46 / usual
-            let beside: ShownText? = plan.hasRows ? nil : hill.day
+            // The picture that is sent has two rows and the day here all the same: it is the only place that says which day it is.
+            let beside: ShownText? = plan.hasRows && !hill.isTwoRows ? nil : hill.day
             var size: CGFloat = min(usual, (edge - side) / whole)
             if let day = beside {
                 let full: CGFloat = CGFloat(plan.daySize)

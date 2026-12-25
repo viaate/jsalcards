@@ -30,10 +30,12 @@ public struct CardHill: Equatable, Sendable {
     public let rows: [[ShownText]]
     /// "Tap to see this.", in the big thing's place.
     public let sentence: ShownText?
+    /// Whether it says something of the school; not where nothing is known of it.
+    let isTold: Bool
 
     init(
         _ light: Night.Light, level: Double = 0, name: ShownText?, word: ShownText? = nil, sign: ShownText? = nil, day: ShownText? = nil, line: [ShownText] = [],
-        rows: [[ShownText]] = [], sentence: ShownText? = nil
+        rows: [[ShownText]] = [], sentence: ShownText? = nil, isTold: Bool = true
     ) {
         self.light = light
         self.level = light == .posted(.closed, isNew: true) ? 1 : level
@@ -44,6 +46,7 @@ public struct CardHill: Equatable, Sendable {
         self.line = line
         self.rows = rows
         self.sentence = sentence
+        self.isTold = isTold
     }
 
     /// Whether it has its words in two rows alone, at every text size: the picture that is sent.
@@ -71,7 +74,7 @@ public struct CardHill: Equatable, Sendable {
         case .chance:
             return isChance
         case .plain, .out:
-            return level == 0
+            return level == 0 && isTold
         case .posted, .pick:
             return false
         }
@@ -124,7 +127,7 @@ extension CardTeller {
 
     /// "No data", "Tap to open".
     var noData: CardHill {
-        return CardHill(.out, name: name, word: AppWords.noData, line: [AppWords.tapToOpen], rows: [[AppWords.tapToOpen]])
+        return CardHill(.out, name: name, word: AppWords.noData, line: [AppWords.tapToOpen], rows: [[AppWords.tapToOpen]], isTold: false)
     }
 
     /// The hill with nothing lit yet.
@@ -133,7 +136,7 @@ extension CardTeller {
     }
 
     func sentence(_ words: ShownText) -> CardHill {
-        return CardHill(.out, name: name, sentence: words)
+        return CardHill(.out, name: name, sentence: words, isTold: false)
     }
 
     /// The face of a day that is over: the last word there was, with the date. A posted status keeps its light; a chance
