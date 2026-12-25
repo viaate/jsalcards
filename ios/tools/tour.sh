@@ -168,6 +168,23 @@ start_app() {  # start_app <picture name> <screen> [more launch arguments]; 0 wh
   xcrun simctl launch --terminate-running-process "$UDID" "$BUNDLE" \
     -tour.screen "$screen" -tour.name "$name" ${1+"$@"}
 }
+# settle <picture> <picture name>: takes it again until two in a row are the same, five times at most. A map says it is
+# idle once its last frame is made, and that frame can reach a slow hosted simulator's screen seconds later: on December
+# 25, 2026 the first map of a run was taken 2 s after it was idle with half of its streets not there yet. A map that
+# stays half drawn comes out the same twice, and its pixel line fails as before.
+settle() {
+  local shot=$1 name=$2 again=0
+  while [ $again -lt 5 ]; do
+    again=$((again + 1))
+    sleep 1
+    if ! xcrun simctl io "$UDID" screenshot --type=png "$shot.next"; then rm -f "$shot.next"; return 0; fi
+    if cmp -s "$shot" "$shot.next"; then rm -f "$shot.next"; return 0; fi
+    mv "$shot.next" "$shot"
+    echo "The map in '$name' was still being drawn: taken again ($again)."
+  done
+  echo "::warning::The picture '$name' was not the same twice in $again tries: the last one is kept."
+}
+
 shoot() {  # shoot <light|dark> <picture name> <screen> <diff|nodiff> [more launch arguments]
   local mode=$1 name=$2 screen=$3 check=$4; shift 4
   local limit=120 tries=0 i ready=""
@@ -214,6 +231,9 @@ shoot() {  # shoot <light|dark> <picture name> <screen> <diff|nodiff> [more laun
     sleep 2
     xcrun simctl io "$UDID" screenshot --type=png "$OUT/full/$mode/$name.png" \
       || { echo "::error::No picture of '$name' could be taken."; FAILED=1; }
+  fi
+  if [ -f "$DATA/Documents/tour/$name.facts.txt" ] && [ -f "$OUT/full/$mode/$name.png" ]; then
+    settle "$OUT/full/$mode/$name.png" "$name"
   fi
   cp "$ready" "$OUT/words/$name.txt"
   echo "[$SECONDS s] --- $name"; cat "$OUT/words/$name.txt"

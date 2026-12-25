@@ -729,6 +729,8 @@ stood 19 pt higher than in the others. In three of the nine the view behind a Pi
 no bar stands there, and nothing moved. The app's line tells the two places apart, the tour says which it was, and
 any other fails it. What only an open Duo shows: the system's side controls and time
 there, the glass over the town's live map, a real fold, and the step from Pick to My School.
+Every picture with a map is taken until two in a row are the same: a slow simulator can show a map's last
+frame seconds after the map says it is idle (run 51761092669 had half of a town's streets).
 
 **How it differs from the drawings.** The crests and the snowfall are not in the app yet on any phone, nor the
 layers button; the weather is the day's forecast, never a temperature ("What the renders add to a status's
