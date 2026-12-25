@@ -11,6 +11,7 @@ final class TourWordsTests: XCTestCase {
     private static let town = ["light-pick-town.txt"]
     private static let openTown = ["light-myschool-open-town.txt"]
     private static let late = ["light-myschool-late.txt", "dark-myschool-late.txt", "light-myschool-why-late.txt"]
+    private static let after = ["light-myschool-why-after.txt", "dark-myschool-why-after.txt"]
     private static let why = ["duo/light-myschool-why.txt"]
     private static let cold = ["light-myschool-closed-cold.txt"]
     /// Call it's, by the states of `-tour.callit`.
@@ -89,6 +90,21 @@ final class TourWordsTests: XCTestCase {
         let said = try GoldenFile.family("late-alert").cases.compactMap { kindOf($0) }.filter { $0.kind == "said" }
         XCTAssertTrue(said.contains { $0.entries.last?.text == sentence }, "the site never says it")
         try hold(Self.late, to: model)
+    }
+
+    /// tour-after: the morning right after a winter closing, whose chance follows the day's forecast high, with
+    /// a storm watch out for the day. The longest reason the Why page can give, one the site itself gives.
+    func testTheDayRightAfterAClosing() throws {
+        let model = try live("tour-after")
+        XCTAssertEqual(model.lead, MySchoolModel.Lead.chance)
+        let details = try XCTUnwrap(model.chance?.details)
+        XCTAssertEqual(details.rows.map { $0.title.drawnString }, ["Right after a day with no school"])
+        let page = try XCTUnwrap(details.why)
+        XCTAssertNil(page.alert)
+        XCTAssertEqual(page.total.value.drawnString, "14%")
+        XCTAssertEqual(page.sentence?.drawnString.hasPrefix("School was off the day before, and it stays below freezing."), true)
+        XCTAssertEqual(page.sentence?.drawnString.hasSuffix("If the watch turns into a warning, this chance goes up."), true)
+        try hold(Self.after, to: model)
     }
 
     /// The Why page on tour-chance: the words the model offers, with the alert's card over the panel.
@@ -245,7 +261,7 @@ final class TourWordsTests: XCTestCase {
     func testEveryCopyIsHeld() throws {
         let folder = try XCTUnwrap(GoldenFile.folder()).deletingLastPathComponent().appendingPathComponent("tour-words", isDirectory: true)
         let found = try XCTUnwrap(FileManager.default.enumerator(atPath: folder.path)).compactMap { $0 as? String }
-        let known = Self.first + Self.town + Self.openTown + Self.late + Self.why + Self.cold + Self.slow + Self.cantReach
+        let known = Self.first + Self.town + Self.openTown + Self.late + Self.after + Self.why + Self.cold + Self.slow + Self.cantReach
             + Self.cut + Self.search + Self.searchSaved + Self.callIt.values.flatMap { $0 }
         XCTAssertEqual(found.filter { $0.hasSuffix(".txt") }.sorted(), known.sorted())
     }

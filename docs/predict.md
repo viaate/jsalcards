@@ -5529,7 +5529,7 @@ The page as it was before the field says the same words from the contract file b
 without it, at every unit of that file. The pipeline's own reader forbids keys it does not know: a
 run from before this change that reads a newer file as its last file takes it as none for that pass.
 A field the page cannot read (another alert, a start at 9 AM or later) is left out and the rest of
-the reasons stand. The iPhone app does not say it yet.
+the reasons stand. The iPhone app says it in the page's words (`ChanceDetailWhy.swift`).
 
 **Tests.** `tests/predict/test_watch.py`, on made-up watches: files made with and without the field
 are the same byte for byte once it is taken out, and so are the memory and the digest that wakes a
@@ -7443,12 +7443,9 @@ the alert day's own) and the high as `hi` (`null` where it was not read; `Frozen
 and the competitor job read such a day as they read one from Missouri's record: an alert day it holds up
 as an alert day, any other as a day with no alert.
 
-**The iPhone app needs words of its own**, and nothing waits for them: a base it does not know reads as no
-sum (`ChanceDetailFile.swift`, `chanceBase`), so it shows the right chance and no reason. It needs the
-kind `after_high` with its `high`, `lower`, `alert` and `weather`; the five headlines above; the start
-row's title and sentences (`row.ordHigh`, `row.ordHighLower`, `row.ordLent`, `row.ordHighFloor` in
-`web/src/copy-chance.ts`); "on Friday" for "the day before" over days off (`closedWhen`, same file), which
-every line it has already needs too; and the base's sentence (`afterHigh`, same file).
+**The iPhone app says the same words** (`ChanceDetailFile.swift`, `ChanceDetailWhy.swift`; the golden
+family `chance-details` holds them to the page's). An app from before it knew the base reads it as no sum,
+so it shows the right chance and no reason.
 
 **Old web clients.** The site that reads `after_high` must be live before a pass sends it (the rule in
 "Old web clients" above): a client from before reads it as no base and shows the chance with no words,
@@ -7771,8 +7768,8 @@ was made.
 
 *The iPhone app* follows the file, not the lines. It has no words for a day with no alert right after a
 closing whose chance is counted over a wider place's days (a `borrowed` pooled base): with the forecast
-high off and the line at `"alert_days"` it would show the number and its rows with no headline there,
-until it has the site's rule (`steps.ts`, `other`).
+high off and the line at `"alert_days"` it would show the number and its rows with no headline there.
+Then `node ios/tools/gen-golden.mjs --check` fails, as the page says a headline (`steps.ts`, `other`).
 
 *What would raise a day with no alert there.* A pass of the question `next_day` in the test on other
 states' files ("No alert, right after a storm", `state-test`), and then a ruling, or a state's own
@@ -8603,8 +8600,8 @@ at 15%.
 - A pass that did not read the district's alerts at 9 PM before each day off says 1%, as with the switch
   off, never a guess.
 
-**Before it is turned on:** the site that knows the base has to be live. A page from before it, and the
-iPhone app until it learns the base, shows the chance with no words of why. The words: "A winter storm
+**Before it is turned on:** the site that knows the base has to be live. A page or an iPhone
+app from before it shows the chance with no words of why. The words: "A winter storm
 warning was out over the days off. In Missouri, more than 2 in 5 districts have no school the first day
 back." The day's log line then ends `; N from a state's record of a storm over the days off`.
 

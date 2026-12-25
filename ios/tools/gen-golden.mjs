@@ -2571,7 +2571,7 @@ const FAMILIES = [
     // and the ways each is refused. The kinds of case:
     // ["directory", stamp]; ["file", key, path, base, changes]; ["answer", index, answer], as in
     //   chance-view; ["viewers", zone, zone]: the readers' zones, once for all the cases;
-    // ["case", file, district, school, now, decidedToday, viewer's place in "viewers", answer]: null where the site
+    // ["case", file, district, school, now, decidedToday, viewer's place in "viewers", answer, state]: null where the site
     //   gives no chance, else [moved, night, why]: moved a text or null; night null, or [start,
     //   end, least, low, high, first, last, the chart's summary, its key's texts, until, the
     //   countdown to its end]; why null, or [title, headline, rows, still, total's label,
@@ -2581,7 +2581,8 @@ const FAMILIES = [
     minCases: 350,
     // 250,000 until the site's chance.ts came to load its school calendar: one more file named in
     // `made_from`, with no case added, took it 60 bytes past that.
-    maxBytes: 255_000,
+    // 420,000 with the day after a winter closing by its forecast high, the watches, and the days after days off.
+    maxBytes: 420_000,
     modules: ['app/chance.ts', 'data/school-day.ts', 'data/map-day.ts', 'data/night.ts', 'copy-chance.ts'],
     cases: (site) => {
       const { chanceView, headlineDay, movedView, whyView, NOTHING_SAID } = site['app/chance.ts'];
@@ -2608,6 +2609,7 @@ const FAMILIES = [
       const ice = (points, inches = 0.2) => ({ kind: 'ice', points, inches, at: '2027-01-12T06:00:00Z' });
       const ALERTS = ['winter_storm_warning', 'winter_weather_advisory', 'ice_storm_warning', 'blizzard_warning', 'extreme_cold_warning'];
       const WEATHERS = ['advisory', 'cold', 'lake_snow', 'tropical'];
+      const DAY_AFTER_ALERTS = ['winter_storm_warning', 'ice_storm_warning', 'blizzard_warning'];
       const sums = [];
       for (const alert of ALERTS) sums.push({ base: base('alert', 41, { alert }) }, { base: base('class', 45, { alert }) });
       for (const weather of WEATHERS) sums.push({ base: base('similar_days', 12, { weather }) }, { base: base('class', 30, { weather }) });
@@ -2689,6 +2691,9 @@ const FAMILIES = [
       line(snow(7, { low: 6, high: 5 }));
       line(chill(7, null));
       line(chill(-7));
+      line(chill(7, 1));
+      line(chill(7, -1));
+      line(ice(7, 0.04));
       line(ice(7, null));
       line({ kind: 'ice', points: 7, inches: 1 });
       line({ kind: 'cold', points: 7, feels_like: 12 });
@@ -2777,12 +2782,103 @@ const FAMILIES = [
       // School said to be on, where the snow moved the chance more.
       plus('said open', [[TODAY, dayOf({ base: storm, reasons: [snow(-30, { against: 'here' }), { kind: 'said_open', points: -14 }], snow: 1 })]]);
 
+      // The day right after a winter closing by its forecast high, a watch, and the first day back
+      // after a storm over the days off: on a Tuesday, the day after a school day. Each with the
+      // moment it is asked at, and the school's state where it is not Georgia.
+      const asked = new Map();
+      const TUESDAY = Date.parse('2027-01-12T11:05:00Z');
+      const tuesday = (why, state) => {
+        const key = `next ${asked.size}`;
+        plus(key, [[TODAY, dayOf(why)]]);
+        asked.set(key, [TUESDAY, state]);
+      };
+      const high = (points, degrees, more = {}) => base('after_high', points, { high: degrees, ...more });
+      const watch = (alert, at = '2027-01-12T06:00:00Z') => ({ alert, at });
+      const late = (at) => ({ alert_out: true, alert_from: { alert: 'advisory', at } });
+      const SO_WARM = [[49, -12], [49, -1], [49, 1], [49, 0], [49, 31], [49, 32], [46, 33], [11, 44], [8, 45], [8, 60]];
+      for (const [points, degrees] of SO_WARM) {
+        tuesday({ base: high(points, degrees) });
+        tuesday({ base: high(points, degrees, { alert: 'winter_storm_warning' }) }, 'MO');
+      }
+      for (const lower of [false, true]) {
+        tuesday({ base: base('after_high', lower ? 8 : 32, { lower }) });
+        tuesday({ base: base('after_high', lower ? 8 : 32, { lower }), reasons: [ice(4)] }, 'MO');
+        tuesday({ base: high(14, 30, { lower }) });
+        for (const degrees of [30, 40, 50]) tuesday({ base: high(14, degrees, { lower }), reasons: [snow(6, { against: 'none' })] });
+        tuesday({ base: high(14, 30, { lower }), alert_out: true });
+        tuesday({ base: high(14, 40, { lower }), ...late('2027-01-12T16:00:00Z') });
+        tuesday({ base: high(14, 40, { lower }), ...late('2027-01-12T16:00:00Z'), reasons: [snow(6, { against: 'none' })] });
+      }
+      tuesday({ base: high(49, 20) }, 'MO');
+      tuesday({ base: base('after_high', 32), ...late('2027-01-12T16:00:00Z') });
+      for (const [k, named] of [...DAY_AFTER_ALERTS.map((alert) => ({ alert })), ...WEATHERS.map((weather) => ({ weather }))].entries()) {
+        for (const over of [false, true]) tuesday({ base: high(33, [32, 25, 40, 50][k % 4], { ...named, lower: k % 2 === 0 }), ...(over ? { alert_over: true } : {}) });
+      }
+      const heldUp = high(33, 25, { weather: 'advisory' });
+      tuesday({ base: heldUp, reasons: [{ kind: 'trial', points: 5, state: 'MO', days: 3 }] }, 'MO');
+      tuesday({ base: heldUp, reasons: [snow(9, { against: 'advisory' })] });
+      tuesday({ base: high(49, 25), reasons: [{ kind: 'said_open', points: -48 }] });
+      // What the page refuses of one: then the chance has no why.
+      for (const more of [
+        { high: 136 }, { high: -71 }, { high: 30.5 }, { high: '30' }, { high: 30, lower: 'yes' }, { high: 30, borrowed: true }, { high: 30, live: true },
+        { alert: 'winter_storm_warning' }, { weather: 'cold' }, { high: 30, alert: 'extreme_cold_warning' }, { high: 30, alert: 'blizzard_warning', weather: 'cold' },
+      ]) tuesday({ base: base('after_high', 33, more) });
+      tuesday({ base: high(33, 25), reasons: [{ kind: 'trial', points: 5, state: 'MO', days: 3 }] });
+      tuesday({ base: high(33, 25), alert_over: true });
+      // A watch on every kind of day it can stand on, as it is and with the forecast raising the day.
+      const WATCHES = ['winter_storm_watch', 'extreme_cold_watch'];
+      const watched = [
+        base('similar_days', 4), base('pooled', 2, { scope: 'state' }), base('pooled', 7, { scope: 'state', borrowed: true }), base('day_after', 4), base('state_record', 32, { state: 'MO' }),
+        base('state_record', 32, { state: 'MO', borrowed: true }), high(49, 20), high(31, 36), high(14, 20, { lower: true }), base('after_high', 32), base('days_off', 42, { state: 'MO', storm: 'advisory' }),
+      ];
+      for (const of of watched) {
+        for (const alert of WATCHES) for (const reasons of [[], [snow(4, { against: 'none' })]]) tuesday({ base: of, reasons, watch: watch(alert) });
+      }
+      tuesday({ base: watched[0], watch: watch(WATCHES[0]), alert_out: true });
+      tuesday({ base: watched[0], watch: watch(WATCHES[0]), ...late('2027-01-12T16:00:00Z') });
+      tuesday({ base: watched[4], watch: watch(WATCHES[0]), ...late('2027-01-12T16:00:00Z') });
+      tuesday({ base: watched[0], watch: watch(WATCHES[0]), reasons: [{ kind: 'said_open', points: -3 }] });
+      tuesday({ base: watched[0], watch: watch(WATCHES[1], '2027-01-12T14:59:59Z') });
+      // A watch the page refuses leaves the rest: it starts too late, is one it does not know, or
+      // stands on a day whose base names an alert.
+      for (const refused of [watch(WATCHES[0], '2027-01-12T15:00:00Z'), watch(WATCHES[0], '2027-01-13T06:00:00Z'), watch('flood_watch'), watch(WATCHES[0], null), true]) {
+        tuesday({ base: watched[0], watch: refused });
+      }
+      for (const of of [storm, heldUp, base('similar_days', 12, { weather: 'advisory' })]) tuesday({ base: of, watch: watch(WATCHES[0]) });
+      // Counted over other places' days and not the day's own: nothing is said of the day before.
+      tuesday({ base: base('pooled', 7, { scope: 'state', borrowed: true }) });
+      for (const storm of ['advisory', ...DAY_AFTER_ALERTS]) tuesday({ base: base('days_off', 42, { state: 'MO', storm }) }, 'MO');
+      tuesday({ base: base('days_off', 42, { state: 'MO', storm: 'advisory' }), ...late('2027-01-12T16:00:00Z') }, 'MO');
+      for (const more of [{ state: 'KY', storm: 'advisory' }, { state: 'MO', storm: 'cold' }, { state: 'MO', storm: 'advisory', borrowed: true }]) tuesday({ base: base('days_off', 42, more) });
+      // Right after days off: a Monday, and the Tuesday after a holiday Monday, in January and in
+      // February; and the Tuesdays on both sides, whose day before is a school day.
+      const afterDaysOff = [
+        { base: base('day_after', 4) }, { base: base('day_after', 25) }, { base: base('day_after', 25), reasons: [ice(3)] }, { base: base('day_after', 25), alert_out: true },
+        { base: base('day_after', 25), alert_out: true, reasons: [ice(3)] }, { base: base('state_record', 32, { state: 'MO' }) }, { base: base('state_record', 32, { state: 'MO', borrowed: true }) },
+        { base: base('state_record', 39, { state: 'MO', alert: 'winter_storm_warning', after: true }) }, { base: base('state_record', 61, { state: 'MO', alert: 'blizzard_warning', floor: 'advisory', after: true }) },
+        { base: base('state_record', 32, { state: 'MO', weather: 'lake_snow', floor: 'day_after', borrowed: true }) }, { base: high(49, 20) }, { base: high(40, 38) }, { base: high(8, 50) },
+        { base: base('after_high', 32) }, { base: heldUp }, { base: high(49, 20), watch: watch(WATCHES[0], '2027-01-10T06:00:00Z') },
+      ];
+      const onDay = (day, why) => {
+        const key = `${day} ${asked.size}`;
+        plus(key, [[['generated_at'], `${day}T11:00:00Z`], [['days'], [day, addDays(day, 1)]], [TODAY, dayOf(why)]]);
+        asked.set(key, [Date.parse(`${day}T11:05:00Z`), undefined]);
+      };
+      // The pipeline's own evening of watches, as it made it, for the app's directory.
+      const PIPELINES = 'predict/golden/watch_predictions.json';
+      const watches = fixture(PIPELINES);
+      files.set('watches', { line: [PIPELINES, null, []], raw: watches });
+      const oneDirectory = [[['directory'], TOUR_DIRECTORY]];
+      files.set('its watches', { line: [null, 'watches', oneDirectory], raw: withChanges(watches, oneDirectory) });
+      for (const why of afterDaysOff) onDay('2027-01-11', why);
+      for (const day of ['2027-01-19', '2027-02-16', '2027-02-09', '2027-02-23', '2027-03-16', '2028-01-18']) onDay(day, { base: high(49, 20) });
+
       const parsed = new Map([...files].map(([key, { raw }]) => [key, parsePredictions(copyOf(raw))]));
       const answers = answerTable();
       const caseLines = [];
       const seen = { why: 0, night: 0, moved: 0, none: 0 };
       const NAMES = ['Synthetic District One', 'Synthetic District Two'];
-      const one = (key, [district, school], now, decidedToday, viewer) => {
+      const one = (key, [district, school], now, decidedToday, viewer, state = 'GA') => {
         const file = parsed.get(key);
         if (file === null) throw new Stop(EXIT_CANNOT_LOAD, `chance-details: the site refuses the ${key} file`);
         const at = new Date(now);
@@ -2791,15 +2887,15 @@ const FAMILIES = [
         const forecast = headlineDay(outlook, decided, at);
         let shown = null;
         if (forecast !== null) {
-          const name = district === null ? 'Synthetic Private School' : NAMES[district];
+          const name = district === null ? 'Synthetic Private School' : (NAMES[district] ?? 'Synthetic Private School');
           const zones = { school: outlook.timeZone, viewer };
           const { detail, noSchool: chance, day } = forecast;
-          const view = chanceView({ outlook, decided, status: [], district: name, state: null, closings: null, names: null, now: at, timeZone: viewer, steps: null });
+          const view = chanceView({ outlook, decided, status: [], district: name, state, closings: null, names: null, now: at, timeZone: viewer, steps: null });
           const night = detail.night !== null && nightShows(detail.night, at) ? detail.night : null;
           const chart = view.chart?.night === true ? view.chart : null;
           if ((night === null) !== (chart === null)) throw new Stop(EXIT_DIFFERS, `chance-details: ${key}: the night shows and its chart does not`);
           const why = whyView({
-            detail, chance, day, district: name, nameOf: () => null, now: at, zones, state: null, steps: null,
+            detail, chance, day, district: name, nameOf: () => null, now: at, zones, state, steps: null,
             said: night === null ? NOTHING_SAID : { ...NOTHING_SAID, snow: { low: night.range.low, high: night.range.high }, night: true },
           });
           shown = [
@@ -2817,16 +2913,23 @@ const FAMILIES = [
           seen.night += shown[1] === null ? 0 : 1;
           seen.why += shown[2] === null ? 0 : 1;
         } else seen.none += 1;
-        caseLines.push(['case', key, district, school, now, decidedToday, VIEWERS.indexOf(viewer), answers.index(shown)]);
+        caseLines.push(['case', key, district, school, now, decidedToday, VIEWERS.indexOf(viewer), answers.index(shown), state]);
       };
       const at = (text) => Date.parse(text);
       const VIEWERS = ['America/Chicago', 'America/New_York'];
       const MORNING = at('2027-01-12T11:05:00Z');
       const EVENING = [at('2027-01-12T01:40:00Z'), at('2027-01-12T02:14:30Z'), at('2027-01-12T02:59:59.999Z'), at('2027-01-12T03:00:00Z')];
+      for (const unit of [[0, null], [1, null], [2, null], [3, null], [4, null], [null, 7], [null, 8], [null, 9]]) {
+        for (const decided of [false, true]) one('its watches', unit, at('2026-01-07T13:05:00Z'), decided, VIEWERS[0]);
+      }
       for (const key of files.keys()) {
+        if (key.endsWith('watches')) continue;
         const units = key === 'examples' ? [[0, null], [1, null], [null, 4], [null, 5]] : [[0, null]];
         for (const unit of units) {
-          if (key === 'said open' || key.endsWith(', less')) {
+          if (asked.has(key)) {
+            const [now, state] = asked.get(key);
+            one(key, unit, now, false, VIEWERS[0], state);
+          } else if (key === 'said open' || key.endsWith(', less')) {
             // One moment says it: these hold a word, not a clock.
             one(key, unit, key.endsWith(', less') ? EVENING[1] : MORNING, false, VIEWERS[0]);
           } else if (key.startsWith('night') || key === 'no night time') {
@@ -2846,6 +2949,14 @@ const FAMILIES = [
       }
       // A night beside a status posted for the day before it: the same section, chart and why.
       for (const key of ['night 0', 'night 2']) one(key, [0, null], EVENING[1], true, VIEWERS[0]);
+      const headlines = answers.lines().map((entry) => entry[2]?.[2]?.[1] ?? '');
+      const wants = [
+        'was off on Friday, and it stays below freezing.', 'it does not get above freezing', 'it warms up to', 'no forecast high for Tuesday', 'degrees below zero', ' 1 degree.', '1 degree below zero.', 'is out too.',
+        'weather on Friday. In Missouri', 'no school the next school day.', 'winter storm watch is out for', 'cold watch is out for', 'this chance goes up.', 'this chance can go up.', 'it can go up more.', 'over the days off.',
+        'on Friday. A', 'right after a day off.',
+      ];
+      const missing = wants.filter((want) => !headlines.some((headline) => headline?.includes(want)));
+      if (missing.length > 0) throw new Stop(EXIT_DIFFERS, `chance-details: no headline says ${missing.map((want) => `'${want}'`).join(', ')}`);
       if (seen.why < 300 || seen.night < 20 || seen.moved < 20) throw new Stop(EXIT_DIFFERS, `chance-details: too few answers: ${JSON.stringify(seen)}`);
       say(`chance-details: ${caseLines.length} cases, ${JSON.stringify(seen)}, ${answers.size} distinct answers, ${files.size} files`);
       return [
@@ -2877,7 +2988,7 @@ const FAMILIES = [
     // ["case", file, district, school, day, now, viewer, said, sum].
     family: 'late-alert',
     minCases: 650,
-    maxBytes: 105_000,
+    maxBytes: 115_000,
     modules: ['app/chance.ts', 'data/school-day.ts', 'data/map-day.ts', 'data/forecast-detail.ts'],
     cases: (site) => {
       const { whyView, NOTHING_SAID } = site['app/chance.ts'];
@@ -2918,7 +3029,7 @@ const FAMILIES = [
         if (forecast === undefined) throw new Stop(EXIT_CANNOT_LOAD, `late-alert: the ${key} file has no forecast for ${day}`);
         const why = whyView({
           detail: forecast.detail, chance: forecast.noSchool, day, district: district === null ? 'Synthetic Private School' : 'Synthetic District', nameOf: () => null,
-          now: new Date(now), zones: { school: outlook.timeZone, viewer }, state: null, steps: null, said: NOTHING_SAID,
+          now: new Date(now), zones: { school: outlook.timeZone, viewer }, state: 'GA', steps: null, said: NOTHING_SAID,
         });
         raised += why?.headline?.includes(' does raise it.') === true ? 1 : 0;
         caseLines.push([
@@ -2986,6 +3097,7 @@ const FAMILIES = [
         base('similar_days', 4), base('similar_days', 9, { borrowed: true, live: true }), base('pooled', 2, { scope: 'state' }), base('pooled', 3, { scope: 'nearby', borrowed: true }),
         base('day_after', 4), base('state_record', 32, { state: 'MO' }), base('state_record', 32, { state: 'MO', borrowed: true }),
         base('pooled', 7, { scope: 'state', of: 'private_schools' }), base('pooled', 7, { scope: 'nation', of: 'private_schools', borrowed: true }),
+        base('after_high', 49, { high: 20 }), base('after_high', 8, { lower: true }), base('days_off', 42, { state: 'MO', storm: 'advisory' }),
       ];
       const whys = kinds.flatMap((of) => [[], [snow(4)], [ice]].map((reasons) => ({ base: of, reasons })));
       const own = base('similar_days', 40);
@@ -4041,6 +4153,11 @@ function fileText(made) {
  * @returns {Promise<Array<{ family: string, minCases: number, madeFrom: Array<{ path: string, sha256: string }>, caseLines: string[] }>>}
  */
 async function makeAll() {
+  // The site is built with the forecast's own setting for the day after a winter closing
+  // (web/vite.config.ts), which its code reads as a global: without it the site's panel would say
+  // here what no visitor reads. Before the hooks below, which take every load for the site's.
+  const { dayAfterLent } = await import('../../web/tools/day-after-switch.ts');
+  globalThis.__DAY_AFTER_LENT__ = dayAfterLent();
   const { reported, siteRoot } = await import('./node-register.mjs');
   /** @type {Map<string, Set<string>>} which site file imports which */
   const imports = new Map();

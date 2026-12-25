@@ -694,6 +694,11 @@ for mode in light dark; do
   shoot "$mode" "$mode-myschool-late" myschool diff -tour.fixture tour-late -tour.read live
 done
 shoot light light-myschool-why-late myschool diff -tour.fixture tour-late -tour.read live -tour.why open
+# The Why page of a day right after a winter closing, by its forecast high, with a storm watch out for it
+# (tour-after): the longest reason the page can give.
+for mode in light dark; do
+  shoot "$mode" "$mode-myschool-why-after" myschool diff -tour.fixture tour-after -tour.read live -tour.why open
+done
 # The chance's details (R36, lane CHANCE), at the drafts' 8:14: a storm night (tour-night: the
 # badge, the cold, the countdown, the night's bars and the rows) and its Why page (-tour.why
 # open), light and dark; and a calm day (tour-calm: a small chance, no alert, no snow) and its

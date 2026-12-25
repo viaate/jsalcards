@@ -136,7 +136,7 @@ enum AppWords {
     static let callItOn = ShownText("on")
     /// Approved: lead, Dec 24 2026, on that day itself, as the site's wait line has it.
     static let callItLater = ShownText("later today")
-    /// Approved: lead, Dec 24 2026, where no day can be named, as the site's own fallback ends.
+    /// Approved: lead, Dec 24 2026, where no day can be named, as the site's own fallback ended then.
     static let callItBeforeSchool = ShownText("the day before school")
     /// Approved: lead R36, over the last picks, where the drawing has "Friends".
     static let callItList = ShownText("Your picks")

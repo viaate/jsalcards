@@ -222,7 +222,7 @@ Each rule is held by a script, a test or the compiler, named beside it.
    the device's zone by mistake gives right answers. Each `swift test` step sets `TZ` and
    `SNOWLIGHT_EXPECT_ZONE` to the same odd zone (`workflow.zone`); no test may be skipped
    or kept from a platform (`tests.skip`); the count of tests in the source is the number
-   in `tools/test-count.txt` (`tests.count`, 887 today: 886 of XCTest's and one of Swift
+   in `tools/test-count.txt` (`tests.count`, 890 today: 889 of XCTest's and one of Swift
    Testing's, which `swift test` runs after them and which is written `@Test func test...()`,
    with no trait, so that it is counted and never left out; the UI tests have a count of their
    own, `tools/ui-test-count.txt`, 46 today, since they run on the `ui` job only). A test asks
@@ -458,7 +458,7 @@ code only a real phone runs (`ThisPhone`'s `hw.machine`) is compiled; on the mac
 the phone script's dry run under the Mac's own `/bin/bash` and the proof of the settings
 file's path (M6); every tour screen says
 it is ready; the words of 154 pictures equal
-`tools/tour-words/`, 90 on the app jobs (91 pictures with the probe, whose file is printed only) and 64
+`tools/tour-words/`, 92 on the app jobs (93 pictures with the probe, whose file is printed only) and 64
 on the `map` job: every picture that came with version 4, the two of a town typed, 13 at the largest text
 size, and 17 on an iPad, these last two kinds held to the words file of the same screen's ordinary picture; the pixel
 lines; and, on the `ui` job, the UI tests. The tour also prints, and never judges, the
@@ -529,7 +529,7 @@ left and the top:
 | the same | 43%, 17%; 46%, 18%; 40%, 17% | the chance marker's dot (`ink` `#0d0e12` / white) within 12; its ring's arc (`#12a594` / `#5fe3cc`; on `-calm`, 2%, the track there) within 16; its track (`#e6e6e7` / `#404040`: at night the track, `#333333`, under the dot's glow, the draft's own pixel there) within 12 |
 | `<look>-myschool-chance{,-delay}`, `<look>-myschool-night` | across y 63%, x 5% to 45% (66% on `-delay`, one line lower) | some point at least 60 from `sheet`: the line under the chance drawn ("Not posted yet · Live · 6:50 AM") |
 | `<look>-myschool-late` (an alert that starts too late to count) | `light-myschool-calm`'s points; across y 60%, x 5% to 45%; across y 70%, x 13% to 60% | as on `-calm`; some point of each at least 60 from `sheet`: the line under the chance, and the row that says no alert starts before school |
-| `<look>-myschool-why`, `light-myschool-why-calm`, `light-myschool-why-late` (the Why page) | 5%, 4%; 3%, 75%; 3%, 94%; 90%, 15% (on `<look>-myschool-why` only: the others have no card) | `mapBg`; `sheet` twice, so no tab bar; the alert's card in `sheet`: each within 8 |
+| `<look>-myschool-why`, `light-myschool-why-calm`, `light-myschool-why-late`, `<look>-myschool-why-after` (the Why page) | 5%, 4%; 3%, 75%; 3%, 94%; 90%, 15% (on `<look>-myschool-why` only: the others have no card) | `mapBg`; `sheet` twice, so no tab bar; the alert's card in `sheet`: each within 8 |
 | `<look>-myschool-chance{,-delay}` | the district line; on `-delay` the late start's line; the number, its sign and the chance's line printed only | each line's ink against the draft's own, as M1's ink lines; the three new styles' lines printed until fitted |
 | `duo-closed-<look>-myschool-chance{,-under,-delay}` (route step 6) | M1's Duo My School points but the season card's, the panel's ground at 2%, 75%; 38%, 13%; 39%, 15% (A) or 40%, 14% (B) | as on `-closed` and `-closed-under`; the chance marker's dot within 12; its ring's arc printed |
 | `<look>-myschool-{loading,cant-reach}` (route step 8, D5) | 50%, 75%; the four tab points at 94%; 5%, 23%; 43%, 17%; 50%, 11%; 50%, 31% | `sheet`, the tab points held to `sheet`, `mapBg` within 8, and `mapBg` within 8 where the marker and the callout would be (none is drawn), the grabber `grab` within 16 (the panel at 260) |
@@ -1009,7 +1009,8 @@ reads in no golden family (its answers are `tour-chance`'s but the late start,
 `MySchoolChanceTests`). `tour-late.json` is `tour-chance` at 6:55 AM of its Tuesday, with that district's two
 days taken from the pipeline's late-alert file (`late_alert_predictions.json`): a chance of 1% that leads,
 and an advisory from 10 AM; its sentence is one the `late-alert` golden family has
-(`TourWordsTests`). `tools/sync-fixtures.mjs` writes them into
+(`TourWordsTests`). `tour-after.json` is `tour-late` with that day right after a winter closing instead: a
+forecast high of 20 degrees, a chance of 14% and a storm watch out. `tools/sync-fixtures.mjs` writes them into
 `Tour/TourFixtures.swift`, each as one base64 string inside `#if DEBUG`, and `--check` fails
 on any difference; `tools/build.sh` fails when the Release app holds any fixture's whole
 base64 text or its name. `-tour.fixture <name>` (and `-tour.zone <IANA name>`, the viewer's
@@ -1292,6 +1293,23 @@ minute: `ChanceDetails.nextChange` holds both moments. The panel leaves a day at
 site's does, before any such alert starts, so today "started" is said by the model's tests alone.
 `LateAlertTests` holds the words, the turns and My School's page to it.
 
+**The day right after a winter closing.** It follows the day's forecast high (the base `after_high`,
+`docs/predict.md`): highest at 32 degrees or less, lowest at 45 or more. The Why page says that
+school was off, how warm the day gets and what that does: "School was off the day before, and it stays
+below freezing. The forecast high is 20 degrees. On cold days like this, more schools stay closed."
+Its first part says whose list the number comes from, and that another state starts lower or that the
+list is lent, which takes the school's own state. Over days off the closing was "on Friday", on a
+Monday and on the Tuesday after a holiday Monday (`schoolDayBefore`), and so in every other sentence
+of the day after. An older file has the bases it had, and the app says the site's words for those
+too. The first day back after a storm over the days off (`days_off`) has its words as well; the
+forecast does not use it yet.
+
+**A watch.** It moves no chance and has no row or card under it. Where a winter storm watch or a cold watch
+is out for a day with no alert that counts (`why.watch`), the Why page says so: "A winter storm watch
+is out for Tuesday. The National Weather Service is watching for a big storm. If the watch turns into a
+warning, this chance goes up." The page's first part and the row under the chance then read "No
+warning or advisory for this day". Beside an alert that starts too late, that alert is said alone.
+
 How it differs from the drawing: no "Bus hour" (no bus time is known; the chart ends at 7 AM as
 the site's does); no "Nights like this" (the site says it from its standing file, which the app
 does not read) and in its place on the Why page the sum itself; the forecast's time is never said
@@ -1543,7 +1561,7 @@ the name, the season card, the update line) is that page's.
   when no school is off yet, "Snow day chances are back Sunday, Jan 3, after winter break."; and
   from the midnight before it shows, "later today". The day comes from the calendar the chances are
   made by, ported from the site's (`Days/SchoolCalendar.swift`). Where the file has tomorrow off and
-  that calendar does not, no day is named: "The next chance shows up here the day before school."
+  that calendar does not, no day is named: "The chance of no school shows up here the day before each school day."
   (`chanceCopy.waitLine`). The line is told by the school's own day, so it turns at the school's
   midnight, which is one of the panel's turns (`MySchoolModel.nextChange`; `NextChanceTests`). It
   wraps to as many lines as it takes, and the panel is not measured by it: the panel stands at its
@@ -3560,8 +3578,8 @@ shape.
 | `next-chance` | `isSchoolDay` for every day of 28 years; `nextChance` for each day of two school years and, in the six after them, of the weeks round each break; `waitLine` for an outlook that waits, over every day of a school year, on each side of the school's midnight on seven clocks from Guam's to American Samoa's, and at both ends of the long breaks in seven years | 1,896 |
 | `school-share` (lead R39) | the text of the site's own share card (`app/share-card.ts` `cardModel`, `copy-share.ts` `alt`) for the panel as `school-chance` restates it, `factsOf`'s address and phone, `format.phone`, and the link (`state/url.ts` `shareHref` at `pages/render.ts` `SITE`), over the tour's My School fixtures and nine changed ones, five viewers and a day of moments | 341 |
 | `chance-view` (route, 1a) | `chanceView`'s `day`, `number`, `meaning` and `delay` over `schoolOutlook`, on the examples predictions file, the same file stamped two hours later, the golden file (another directory) and seven one-change mutations; 370 cases give a chance | 620 |
-| `chance-details` (R36) | `whyView`, `movedView` and `chanceView`'s night chart over `schoolOutlook`, with no names and no standing file, on the examples file with one day's parts replaced: every base, reason and forecast step the contract has, nine nights and four broken ones, a night's snow with nothing to compare it with, raising the chance and lowering it, school said to be on where the snow moved the chance more, the run before at eight distances, days a day ahead, a night from the morning before it and two more beside a posted day, and six days whose alert is over | 410 |
-| `late-alert` | `whyView` of a day that names a winter alert starting too late to count (`why.alert_from`), at any moment from the evening before it to the midnight it ends: every start on both sides of 9 AM and 4 PM, at noon and on the half hour; the six alerts of `LATE_ALERTS`; eleven clocks from Guam's to American Samoa's, on both sides of their midnights and of the alert's minute, for a reader there and one elsewhere; the Sundays the clocks change and their Mondays; every kind of day, raised by the forecast and not; 21 alerts that are refused and 12 days on what may stand beside one; and the pipeline's own `late_alert_predictions.json` | 419 |
+| `chance-details` (R36) | `whyView`, `movedView` and `chanceView`'s night chart over `schoolOutlook`, with no names and no standing file, on the examples file with one day's parts replaced: every base, reason and forecast step the contract has, nine nights and four broken ones, a night's snow with nothing to compare it with, raising the chance and lowering it, school said to be on where the snow moved the chance more, the run before at eight distances, days a day ahead, a night from the morning before it and two more beside a posted day, six days whose alert is over, the day right after a closing by its forecast high (every edge of the high, each alert, what is refused), a watch on every kind of day, the first day back after a storm, a Monday and the Tuesdays after a holiday, and the pipeline's own `watch_predictions.json` | 588 |
+| `late-alert` | `whyView` of a day that names a winter alert starting too late to count (`why.alert_from`), at any moment from the evening before it to the midnight it ends: every start on both sides of 9 AM and 4 PM, at noon and on the half hour; the six alerts of `LATE_ALERTS`; eleven clocks from Guam's to American Samoa's, on both sides of their midnights and of the alert's minute, for a reader there and one elsewhere; the Sundays the clocks change and their Mondays; every kind of day, raised by the forecast and not; 21 alerts that are refused and 12 days on what may stand beside one; and the pipeline's own `late_alert_predictions.json` | 428 |
 
 The generator also writes `SnowlightCore/Sources/SnowlightCore/Files/ZoneNames.swift`, the
 app's list of time zone names (421 today): Node's own names, `UTC` and the long US
@@ -3600,17 +3618,17 @@ note and fails nothing; the zone list is compared whole. Exit codes: 0 all match
 answer differs (it prints the family, the first differing case and the changed site files);
 2 the site's code could not be loaded; 3 Node too old or wrong usage; 4 a site file outside
 what the words watch covers. Then update the Swift port until its tests pass, and commit
-both together. The golden folder is 4,430,921 bytes in 38 files (the
+both together. The golden folder is 4,580,938 bytes in 38 files (the
 route's LR-15, as LEAD-RULINGS R26 accepted it, allowed 3,750,000 before
 R36's families came; no file over 700 KB), and making it takes about 4 seconds.
 The route's new families each have a cap of their own (LR-15), which the generator holds for
-each family it writes: `chance-view` 60,000, `chance-details` 255,000 (250,000 until the site's `app/chance.ts`
-came to load the school calendar, one more file named in it), `school-chance` 40,000,
-`school-states` 60,000, `next-chance` 135,000, `late-alert` 105,000, `newer` 15,000, `details-shards` 25,000, `map-lights` 60,000, `map-tap` 70,000, `school-share` 60,000, `search`
+each family it writes: `chance-view` 60,000, `chance-details` 420,000 (255,000 until it had the day after a
+closing by its forecast high, the watches and the days after days off), `school-chance` 40,000,
+`school-states` 60,000, `next-chance` 135,000, `late-alert` 115,000, `newer` 15,000, `details-shards` 25,000, `map-lights` 60,000, `map-tap` 70,000, `school-share` 60,000, `search`
 200,000, `written-names` 270,000 and `live-roots` 110,000; and `school-view` stays at its 600,000.
 
 The generator also writes `Fixtures/rules-version.json`, beside `golden/` and never in it:
-the app's rules version (29 today, raised by the two pages the app links to, by the search that reads a text again without "in" or "school", by the reason of a day school is said to be on, by the
+the app's rules version (30 today, raised by the day after a closing by its forecast high and the site's plainer words, by the two pages the app links to, by the search that reads a text again without "in" or "school", by the reason of a day school is said to be on, by the
 snow line beside a night chart, by the clocks of the schools nearby, and by the night beside a posted day and the season file's days) and
 the sha256 over every family's cases. `--check` fails when the sha256 differs; writing keeps the
 number while the sha256 holds and raises it by one when not, and `State/RulesVersion.swift` must

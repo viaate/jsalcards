@@ -55,6 +55,7 @@ const FILES = [
   'schemas/examples/synthetic-directory-edition.json',
   'live/golden/*',
   'predict/golden/late_alert_predictions.json',
+  'predict/golden/watch_predictions.json',
   'predict/golden/synthetic_predictions.json',
 ];
 
@@ -75,6 +76,8 @@ const TOUR_WORDS = [
   'light-myschool-open-town.txt',
   'light-myschool-slow.txt',
   'light-myschool-why-late.txt',
+  'light-myschool-why-after.txt',
+  'dark-myschool-why-after.txt',
   'light-pick-first.txt',
   'light-pick-town.txt',
   // Call it's, every state of -tour.callit.

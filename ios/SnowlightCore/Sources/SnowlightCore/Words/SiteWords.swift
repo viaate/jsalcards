@@ -141,17 +141,17 @@ enum SiteWords {
     /// school day ahead yet (`waitsForNextDay`, Days/ChanceDay.swift) and its days are not the
     /// ones the calendar gives, so no day can be named (`ChanceLines.waitLine`).
     /// `SiteFormat.waiting` says it with the day.
-    static let chanceWaitLine = ShownText("The next chance shows up here the day before school.")
+    static let chanceWaitLine = ShownText("The chance of no school shows up here the day before each school day.")
 
     /// `detailsCopy.said.*` (copy-details.ts), one sentence per detail code, in code order
     /// (the generated `Detail` codes 0 to 21).
     static let detailSentences: [ShownText] = [
         // 0 students_and_staff
-        ShownText("Students and staff."),
+        ShownText("For students and staff."),
         // 1 staff_report
-        ShownText("Staff report, students stay home."),
+        ShownText("Staff go in, students stay home."),
         // 2 staff_late
-        ShownText("Staff report late."),
+        ShownText("Staff start late too."),
         // 3 buses_snow_routes
         ShownText("Buses run snow routes."),
         // 4 buses_emergency_routes

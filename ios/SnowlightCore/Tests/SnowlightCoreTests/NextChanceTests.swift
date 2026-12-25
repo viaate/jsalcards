@@ -7,6 +7,21 @@ import XCTest
 /// next-chance.json; the same rules by hand; and My School's line turning at the school's own
 /// midnight, on clocks from Guam's to Honolulu's, by the model and by the run that draws it.
 final class NextChanceTests: XCTestCase {
+    /// The closing before a day right after one: over a weekend and over a holiday Monday it was on the
+    /// Friday, and on every other day the day before (`schoolDayBefore`).
+    func testTheSchoolDayBefore() {
+        let asked = [
+            ("2027-01-11", "2027-01-08"), ("2027-01-12", "2027-01-11"), ("2027-01-15", "2027-01-14"), ("2027-01-18", "2027-01-15"),
+            ("2027-01-19", "2027-01-15"), ("2027-01-20", "2027-01-19"), ("2027-01-26", "2027-01-25"), ("2027-02-09", "2027-02-08"),
+            ("2027-02-16", "2027-02-12"), ("2027-02-23", "2027-02-22"), ("2028-02-22", "2028-02-18"), ("2028-01-18", "2028-01-14"),
+            ("2027-03-01", "2027-02-26"), ("2027-03-16", "2027-03-15"), ("2027-01-01", "2026-12-31"),
+        ]
+        for (day, before) in asked {
+            XCTAssertEqual(schoolDayBefore(day), before, day)
+        }
+        XCTAssertNil(schoolDayBefore("Tuesday"))
+    }
+
     /// The cases of one kind.
     private func cases(_ kind: String) throws -> [[GoldenValue]] {
         let found = try GoldenFile.family("next-chance").cases.compactMap { kindOf($0) }.filter { $0.kind == kind }.map { $0.entries }

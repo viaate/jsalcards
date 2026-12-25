@@ -54,7 +54,7 @@ Wind chill at the bus stop
 9 degrees
 7 AM
 Winter advisory
-A winter advisory is out for Wednesday. For Synthetic District One, days like that start at 25%. That number already counts how often these alerts come here.
+A winter advisory is out for Wednesday. For Synthetic District One, days like that start at 25%. That number counts how often these alerts come here, too.
 25%
 Snow
 The forecast has more snow by 1 PM Wednesday than most storms. So the chance goes up.

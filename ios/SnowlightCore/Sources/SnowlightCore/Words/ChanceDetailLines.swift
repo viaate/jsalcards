@@ -53,7 +53,7 @@ enum ChanceDetailLines {
         let named = SchoolLines.schoolName(input.record)?.name
         let who = input.record.district == nil ? named : SchoolLines.districtName(input.record)
         return details(
-            headline, detail, school: named, district: who, zones: ChanceZones(school: zone, viewer: input.viewerZone),
+            headline, detail, school: named, district: who, state: input.record.state, zones: ChanceZones(school: zone, viewer: input.viewerZone),
             now: input.now, notPosted: notPosted
         )
     }
@@ -63,13 +63,13 @@ enum ChanceDetailLines {
     /// `notPosted`: a live closings file of the school's own directory has no row for the day, so its
     /// call can be said not to be posted yet.
     static func details(
-        _ headline: ChanceHeadline, _ detail: ForecastDetail, school: ShownText?, district: ShownText?, zones: ChanceZones, now: Int64, notPosted: Bool
+        _ headline: ChanceHeadline, _ detail: ForecastDetail, school: ShownText?, district: ShownText?, state: String?, zones: ChanceZones, now: Int64, notPosted: Bool
     ) -> ChanceDetails {
         let night = detail.night.flatMap { nightShows($0, now: now) ? $0 : nil }
         var why: PlainWhy?
         if let name = district {
             why = ChanceSum.why(chance: headline.noSchool, ChanceWords.LineContext(
-                detail: detail, day: headline.day, district: name.drawnString, now: now, zones: zones, night: night != nil
+                detail: detail, day: headline.day, district: name.drawnString, state: state, now: now, zones: zones, night: night != nil
             ))
         }
         let feels = coldOf(detail)
@@ -331,11 +331,11 @@ enum ChanceDetailLines {
     /// chance is counted over other days than the day's own, whose sentence claims no alert today.
     private static func dayAlert(_ base: ChanceBase) -> NamedAlert? {
         switch base.kind {
-        case .stormClass, .stateRecord:
+        case .stormClass, .stateRecord, .afterHigh:
             return ChanceSum.namedAlert(base)
         case .alert, .similarDays, .pooled:
             return base.borrowed ? nil : ChanceSum.namedAlert(base)
-        case .dayAfter:
+        case .dayAfter, .daysOff:
             return nil
         }
     }

@@ -303,7 +303,7 @@ func mySchoolPoints(look dark: Bool, variant: String) -> [NamedPoint] {
             runTo: 70, run: .someAwayFrom(sheet, 60), runAcrossTo: 60
         )]
     }
-    if variant == "why" || variant == "why-calm" || variant == "why-late" {
+    if variant == "why" || variant == "why-calm" || variant == "why-late" || variant == "why-after" {
         return whyPagePoints(look: dark, alert: variant == "why")
     }
     if variant == "loading" || variant == "cant-reach" {
@@ -777,7 +777,7 @@ func mySchoolChancePoints(look dark: Bool, calm: Bool = false, line: Int? = nil)
 }
 
 /// The points of the Why page's pictures (R36, lane CHANCE: <look>-myschool-why over a storm
-/// night, -why-calm, and -why-late, whose alert starts too late to count and so has no card), in
+/// night, -why-calm, -why-late, whose alert starts too late to count and so has no card, and -why-after), in
 /// its look: the map's ground at the window's top (5%, 4%: 20.1, 35.0 pt,
 /// left of the clock); the panel's ground in its margin at 75%, and at 94%, where the page has no
 /// tab bar; and on a day with an alert, its card at 90%, 15% (361.8, 131.1 pt: inside the card's

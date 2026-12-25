@@ -56,6 +56,8 @@ final class SchoolFinderTests: XCTestCase {
         }
         index.school("Dellmarsh High", in: "Wrackby, MN", at: (45.0, -94.0), pupils: 40)
         index.school("Dellmarsh High School of Art", in: "Wrackby, MN", at: (45.01, -94.01), pupils: 900)
+        index.school("Pellwick Christian Schools", in: "Wrackby, MN", at: (45.03, -94.03), pupils: 30)
+        index.school("Oxfell Christian", in: "Pellwick, OH", at: (40.0, -82.0), pupils: 900)
         index.school("Corvane High", in: "Wrackby, MN", at: (45.02, -94.02), pupils: 1500)
         index.school("Corvane High School", in: "Hollinmere, MN", at: (45.9, -95.0), pupils: 30)
         return index.bytes
@@ -252,6 +254,9 @@ final class SchoolFinderTests: XCTestCase {
         let finder = try twoTowns()
         XCTAssertEqual(names(found("dellmarsh high school", by: finder)), ["Dellmarsh High", "Dellmarsh High School of Art"])
         XCTAssertEqual(names(found("corvane high school", by: finder)), ["Corvane High School", "Corvane High"])
+        // "Schools" in a name is no worse a match for the "school" typed: the name goes before a school
+        // that only stands in a town of the name (web/src/search/tests/school-word.test.ts).
+        XCTAssertEqual(names(found("pellwick christian school", by: finder)), ["Pellwick Christian Schools", "Oxfell Christian"])
     }
 
     /// Another word for the level: while there are few rows, the text is asked without it.

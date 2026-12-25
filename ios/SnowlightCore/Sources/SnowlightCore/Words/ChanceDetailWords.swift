@@ -172,9 +172,10 @@ enum ChanceWords {
         return said == "1" ? "inch" : "inches"
     }
 
-    /// "12 degrees", "5 degrees below zero" (`degreesSaid`).
+    /// "12 degrees", "1 degree", "5 degrees below zero" (`degreesSaid`).
     static func degreesSaid(_ feels: Int) -> String {
-        return feels < 0 ? "\(-feels) degrees below zero" : "\(feels) degrees"
+        let count = abs(feels) == 1 ? "1 degree" : "\(abs(feels)) degrees"
+        return feels < 0 ? "\(count) below zero" : count
     }
 
     /// Whole points with their sign: "+16", "−3", "0" (`rowPoints`).
@@ -218,17 +219,18 @@ enum ChanceWords {
         return found.more ? "more than \(share)" : share
     }
 
-    /// How many of the past days had no school, as a sentence's start (`shareStart`).
-    private static func shareStart(_ points: Int) throws -> String {
+    /// How many of the past days had no school, inside a sentence: "fewer than 1 in 20", "half",
+    /// "more than 3 in 10" (`shareWords`).
+    private static func shareWords(_ points: Int) throws -> String {
         if points <= 1 {
-            return "Fewer than 1 in 20"
+            return "fewer than 1 in 20"
         }
         if points >= 99 {
-            return "More than 19 in 20"
+            return "more than 19 in 20"
         }
         let found = try shareOf(points)
         let share = found.some == 1 && found.of == 2 ? "half" : "\(found.some) in \(found.of)"
-        return capital(found.more ? "more than \(share)" : share)
+        return found.more ? "more than \(share)" : share
     }
 
     // Times -----------------------------------------------------------------------------
@@ -410,7 +412,11 @@ enum ChanceWords {
     static let startCalmOut = "No winter alert for this day"
     /// The same, where the alert out starts on the day itself, too late to count for it.
     static let startLate = "No winter alert before school"
+    /// The same, where a watch is out for the day.
+    static let startWatch = "No warning or advisory for this day"
     static let startAfter = "Right after a day with no school"
+    /// The first school day after days off that a winter storm was out over.
+    static let startDaysOff = "First day back after a storm"
     /// The weather service, as every sentence of the site names it.
     static let weatherService = "National Weather Service"
 
@@ -478,23 +484,47 @@ enum ChanceWords {
     /// The quiet line for the snow that did not move the chance, and what joined it (`still`,
     /// with no place said and no usual known).
     static func still(ice: Bool, cold: Bool) -> String {
-        let snow = "the National Weather Service forecast’s snow"
+        let snow = "The National Weather Service forecast’s snow"
         let what = ice && cold ? "\(snow), ice or cold" : ice ? "\(snow) or ice" : cold ? "\(snow) or cold" : snow
-        return "No change from \(what)."
+        return "\(what) does not change the chance."
     }
 
     // The headline: the one plain reason --------------------------------------------------
 
-    private static func recordStart(_ after: Bool) -> String {
-        return after ? "School was off the day before. " : ""
+    /// When the closing before `day` was, on a day right after one: "the day before", or "on
+    /// Friday" for a Monday and for the Tuesday after a holiday Monday (`closedWhen`).
+    private static func closedWhen(_ day: String) throws -> String {
+        guard let closed = schoolDayBefore(day) else {
+            throw SiteRefusal()
+        }
+        return try overDaysOff(day) ? "on \(SiteFormat.weekday(closed).drawnString)" : "the day before"
+    }
+
+    /// Whether days off lie between such a day and its closing.
+    private static func overDaysOff(_ day: String) throws -> Bool {
+        guard let closed = schoolDayBefore(day) else {
+            throw SiteRefusal()
+        }
+        return try parseLocalDate(day) - parseLocalDate(closed) != dayMs
+    }
+
+    /// What such a day is to its closing: "the next day too", or over days off "the next school
+    /// day" (`nextDaySaid`).
+    private static func nextDaySaid(_ day: String) throws -> String {
+        return try overDaysOff(day) ? "the next school day" : "the next day too"
+    }
+
+    /// "School was off the day before", "School was off on Friday".
+    private static func wasOff(_ day: String) throws -> String {
+        return try "School was off \(closedWhen(day))"
     }
 
     static func moreOwn(_ district: String, _ storm: StormClass) -> String {
-        return "\(district) gets more \(storm.alerts) than a typical district. Places like that close less often on each one."
+        return "\(district) gets more \(storm.alerts) than a typical district. Places like that close less often when one comes."
     }
 
     static func fewerOwn(_ district: String, _ storm: StormClass) -> String {
-        return "\(district) gets fewer \(storm.alerts) than a typical district. Places like that close more on each one."
+        return "\(district) gets fewer \(storm.alerts) than a typical district. Places like that close more when one comes."
     }
 
     static func snowHeadline(_ up: Bool) -> String {
@@ -536,13 +566,16 @@ enum ChanceWords {
         return "\(alertSaid(alert, day, was: over ? day : nil)) The parts below add up to this chance."
     }
 
+    /// The snow or ice that raised a day with no alert of its own.
+    static let snowOrIce = "The forecast has snow or ice, so the chance goes up."
+
     /// A day with no winter alert (`calm`; `calmOut` while one is out now).
     static func calm(_ points: Int, snowy: Bool, out: Bool) -> String? {
         if out {
-            return snowy ? "The forecast has snow or ice, so the chance goes up." : nil
+            return snowy ? snowOrIce : nil
         }
         if snowy {
-            return "No winter warning or advisory is out. The forecast has snow or ice, so the chance goes up."
+            return "No winter warning or advisory is out. \(snowOrIce)"
         }
         return points <= 5
             ? "No winter warning or advisory is out, so the chance is low. Floods, thunderstorms, wind and fog do not change it."
@@ -550,18 +583,17 @@ enum ChanceWords {
     }
 
     /// The day after a day off (`after`; `afterOut` while an alert is out now).
-    static func after(_ points: Int, snowy: Bool, out: Bool) -> String {
+    static func after(_ day: String, _ points: Int, snowy: Bool, out: Bool) throws -> String {
+        let off = try wasOff(day)
         if out {
-            return snowy
-                ? "School was off the day before. The forecast has snow or ice, so the chance goes up."
-                : "School was off the day before."
+            return snowy ? "\(off). \(snowOrIce)" : "\(off)."
         }
         if snowy {
-            return "School was off the day before. No winter warning or advisory is out now. The forecast has snow or ice, so the chance goes up."
+            return "\(off). No winter warning or advisory is out now. \(snowOrIce)"
         }
         return points <= 5
-            ? "School was off the day before. No winter warning or advisory is out now, so the chance is low."
-            : "School was off the day before. No winter warning or advisory is out now."
+            ? "\(off). No winter warning or advisory is out now, so the chance is low."
+            : "\(off). No winter warning or advisory is out now."
     }
 
     /// From this minute on the school's clock, 4 PM, most schools are out: an alert that starts then
@@ -579,6 +611,38 @@ enum ChanceWords {
         let said = try "\(NamedAlert(from.alert).sentenceStart) \(now >= from.at ? "started" : "starts") at \(plainClock(from.at, zones))\(on). "
             + "\(why), so it does not raise this chance."
         return snowy ? said + " The snow or ice in the forecast does raise it." : said
+    }
+
+    /// What a warning would do to a day with a watch out: raise it everywhere, or nearly so
+    /// (`goes`, `can`).
+    enum Rise {
+        case goes
+        case can
+    }
+
+    /// A day with no alert that counts, for which a watch is out (`watch`): which one, for which day,
+    /// what it is about, and what the chance does if it turns into a warning; nothing of that where a
+    /// warning would not raise the day. `snowy`: the forecast's snow or ice raised it already.
+    static func watch(_ watch: WatchOut, _ day: String, rise: Rise?, snowy: Bool) throws -> String {
+        let name: String
+        let of: String
+        switch watch.alert {
+        case .winterStormWatch:
+            name = "winter storm watch"
+            of = "a big storm"
+        case .extremeColdWatch:
+            name = "cold watch"
+            of = "very cold air"
+        }
+        var said = try ["A \(name) is out for \(SiteFormat.weekday(day).drawnString). The \(weatherService) is watching for \(of)."]
+        if snowy {
+            said.append(snowOrIce)
+        }
+        if let does = rise {
+            let up = does == Rise.can ? "can go up" : "goes up"
+            said.append("If the watch turns into a warning, \(snowy ? "it \(up) more" : "this chance \(up)").")
+        }
+        return said.joined(separator: " ")
     }
 
     static func alertDays(_ alert: NamedAlert, _ points: Int, was: String?) -> String {
@@ -601,23 +665,83 @@ enum ChanceWords {
 
     /// The day after a winter closing, from Missouri's own school records (`afterRecord`), and
     /// the same with an alert out (`afterFloor`).
-    static func afterRecord(_ points: Int, borrowed: Bool, alert: NamedAlert?, was: String?) throws -> String {
-        let before = "School was closed or remote for winter weather the day before."
+    static func afterRecord(_ day: String, _ points: Int, borrowed: Bool, alert: NamedAlert?, was: String?) throws -> String {
+        let before = try "School was closed or remote for winter weather \(closedWhen(day))."
         let lent = borrowed ? " We use Missouri’s number here." : ""
-        let share = try levelShare(points)
+        let next = try "In Missouri, \(levelShare(points)) districts have no school \(nextDaySaid(day))."
         if let named = alert {
-            return "\(before) \(alertSaid(named, nil, was: was)) The chance starts no lower than with no alert. In Missouri, \(share) districts have no school the next day.\(lent)"
+            return "\(before) \(alertSaid(named, nil, was: was)) \(next) The chance starts at least that high.\(lent)"
         }
-        return "\(before) In Missouri, \(share) districts have no school the next day too.\(lent)"
+        return "\(before) \(next)\(lent)"
+    }
+
+    /// Water freezes at this (F): the day after a winter closing is at its highest chance from this
+    /// high down (`FREEZING`).
+    private static let freezing = 32
+    /// From this high on it is at its lowest (`THAW`).
+    private static let thaw = 45
+    private static let coldDays = "On cold days like this, more schools stay closed."
+    /// Only where a colder day has a higher chance: over 32 and under 45 degrees.
+    private static let colder = "The colder it stays, the higher the chance."
+
+    private static func freezingSaid(_ high: Int) -> String {
+        return high < freezing ? "and it stays below freezing" : "and it does not get above freezing"
+    }
+
+    /// The day after a winter closing by its forecast high (`afterHigh`): that school was off, how
+    /// warm the day gets, and what that does. `snowy`: the forecast's snow or ice raised the day to
+    /// a number of its own, where a degree colder need not add.
+    static func afterHigh(_ day: String, _ high: Int?, snowy: Bool) throws -> String {
+        let off = try wasOff(day)
+        guard let most = high else {
+            return try "\(off). We have no forecast high for \(SiteFormat.weekday(day).drawnString). So the chance starts at a set number."
+        }
+        if most <= freezing {
+            return "\(off), \(freezingSaid(most)). The forecast high is \(degreesSaid(most)). \(coldDays)"
+        }
+        if most >= thaw {
+            return "\(off), but it warms up to \(degreesSaid(most)). On days this warm, most schools open again."
+        }
+        let said = "\(off). The forecast high is \(degreesSaid(most))."
+        return snowy ? said : "\(said) \(colder)"
+    }
+
+    /// An alert day right after a winter closing, held up by the chance of its forecast high
+    /// (`highFloor`): the closing and the cold, and the alert.
+    static func highFloor(_ day: String, _ high: Int, _ named: NamedAlert, was: String?) throws -> String {
+        let off = try wasOff(day)
+        let alert = was == nil ? "\(named.sentenceStart) is out too." : alertSaid(named, nil, was: was)
+        if high <= freezing {
+            return "\(off), \(freezingSaid(high)). \(alert) \(coldDays)"
+        }
+        let said = "\(off). The forecast high is \(degreesSaid(high)). \(alert)"
+        return high < thaw ? "\(said) \(colder)" : said
+    }
+
+    private static func stormName(_ storm: DaysOffStorm) -> NamedAlert {
+        switch storm {
+        case .advisory:
+            return NamedAlert(DayWeather.advisory)
+        case .winterStormWarning:
+            return NamedAlert(DayAlert.winterStormWarning)
+        case .iceStormWarning:
+            return NamedAlert(DayAlert.iceStormWarning)
+        case .blizzardWarning:
+            return NamedAlert(DayAlert.blizzardWarning)
+        }
+    }
+
+    /// The first school day after days off that a winter storm was out over (`daysOff`).
+    static func daysOff(_ storm: DaysOffStorm, _ points: Int) throws -> String {
+        return try "\(stormName(storm).sentenceStart) was out over the days off. In Missouri, \(levelShare(points)) districts have no school the first day back."
     }
 
     /// An alert day from Missouri's own school records (`alertRecord`, `floorRecord`).
-    static func alertRecord(_ alert: NamedAlert, after: Bool, floor: Bool, _ points: Int, was: String?) throws -> String {
+    static func alertRecord(_ day: String, _ alert: NamedAlert, after: Bool, floor: Bool, _ points: Int, was: String?) throws -> String {
         let share = try levelShare(points)
-        let start = "\(recordStart(after))\(alertSaid(alert, nil, was: was))"
-        let lower = was == nil ? "It starts no lower than" : "The chance starts no lower than on"
+        let start = try "\(after ? "\(wasOff(day)). " : "")\(alertSaid(alert, nil, was: was))"
         return floor
-            ? "\(start) \(lower) a winter advisory day like this. In Missouri, \(share) districts have no school on those days."
+            ? "\(start) We look at winter advisory days\(after ? " right after a day off" : ""). In Missouri, \(share) districts have no school on them. The chance starts at least that high."
             : "\(start) In Missouri, \(share) districts have no school on days like this."
     }
 
@@ -626,14 +750,14 @@ enum ChanceWords {
     /// The start of a storm-class day, as the file gives it (`fallbackStart`, with where the
     /// district stands or `fallbackPlace`).
     static func classStart(_ alert: NamedAlert, day: String, who: String, points: Int, standing: String?, over: Bool) -> String {
-        let place = standing ?? "That number already counts how often these alerts come here."
+        let place = standing ?? "That number counts how often these alerts come here, too."
         return "\(alertSaid(alert, day, was: over ? day : nil)) For \(who), days like that start at \(points)%. \(place)"
     }
 
     static let high = "Each extra inch adds a little less."
-    static let low = "That is as low as the National Weather Service forecast can take it here."
+    static let low = "The National Weather Service forecast can lower the chance only this far."
     static let capped = "Days like this never go higher than storm warning days with this forecast."
-    static let floorSnow = "The National Weather Service forecast’s snow cannot lower it more than this here."
+    static let floorSnow = "The National Weather Service forecast’s snow can lower the chance only this far."
     static let iceSmall = "The ice adds less than 1%."
     static let iceAdds = "Ice adds to the chance."
     static let coldSmall = "The cold adds less than 1%."
@@ -653,7 +777,7 @@ enum ChanceWords {
 
     static func lowNoChange(ice: Bool, cold: Bool) -> String {
         let what = ice && cold ? "ice and cold do" : ice ? "ice does" : "cold does"
-        return "The National Weather Service forecast cannot lower it more here. So the \(what) not change it."
+        return "\(low) The \(what) not bring it back up."
     }
 
     /// Why the forecast is not in a storm-class day's chance (`fc`, and the days it never is).
@@ -666,7 +790,7 @@ enum ChanceWords {
         case 2, 3:
             return "The National Weather Service forecast did not come in this time. So it is not in this chance."
         case 4, 5:
-            return "The National Weather Service forecast is left out of this chance. That keeps days off in one winter in a normal range."
+            return "The National Weather Service forecast is left out of this chance. With it, a winter would have too many days off."
         case 8, 9:
             return "We have no usual snow to compare with here. So the National Weather Service forecast is left out."
         default:
@@ -684,13 +808,13 @@ enum ChanceWords {
         let who: String
         switch scope {
         case .nearby:
-            who = privateSchools ? "private schools near it" : "districts near \(district)"
+            who = privateSchools ? "private schools near here" : "districts near \(district)"
         case .county:
-            who = privateSchools ? "private schools in its county" : "districts in its county"
+            who = privateSchools ? "private schools in this county" : "districts in this county"
         case .state:
-            who = privateSchools ? "private schools in its state" : "districts in its state"
+            who = privateSchools ? "private schools in this state" : "districts in this state"
         case .region:
-            who = privateSchools ? "private schools in its part of the country" : "districts in its part of the country"
+            who = privateSchools ? "private schools in this part of the country" : "districts in this part of the country"
         case .nation:
             who = privateSchools ? "private schools across the country" : "districts across the country"
         }
@@ -704,16 +828,52 @@ enum ChanceWords {
     static let ordinaryAfter = "Those are days right after a day with no school for snow."
 
     static func ordinaryShare(_ points: Int, own: Bool) throws -> String {
-        return try "\(shareStart(points)) of \(own ? "them" : "those days") had no school."
+        return try "\(capital(shareWords(points))) of \(own ? "them" : "those days") had no school."
     }
+
+    /// How many of the days Missouri's list counts had no school (`ordRecordShare`). `again`: they
+    /// are days right after a day off.
+    static func recordShare(_ points: Int, again: Bool) throws -> String {
+        return try "School was off \(again ? "again " : "")on \(shareWords(points)) of them."
+    }
+
+    private static let recordList = "This chance comes from Missouri’s list of school days lost to weather."
+    private static let recordAfterDays = recordList + " We look at the school day after a day off for winter weather."
 
     /// The day after a winter closing, from Missouri's own school records (`ordRecord`). `late`: a
     /// winter alert starts on this day too late to count, and the page names it, so the days are not
-    /// said to have none at all.
-    static func recordAfter(late: Bool) -> String {
-        return "This chance comes from Missouri’s list of school days lost to weather. " + (late
-            ? "Those are days right after a winter day with no school. They had no winter alert before school."
-            : "Those are days with no winter alert, right after a winter day with no school.")
+    /// said to have none at all; `watch`: the same where the page names a watch.
+    static func recordAfter(late: Bool, watch: Bool) -> String {
+        return "\(recordAfterDays) No winter \(watch && !late ? "warning or advisory" : "alert") was out \(late ? "before school " : "")on those days."
+    }
+
+    /// The day after a winter closing by its forecast high (`ordHigh`). A high not read starts at the
+    /// share of all those days; `lower`: a state that starts lower.
+    static func highStart(_ points: Int, _ high: Int?, lower: Bool, late: Bool, watch: Bool) throws -> String {
+        var said = [recordAfterDays]
+        if high != nil {
+            said.append("The chance is highest when the day’s high is \(freezing) degrees or less. It is lowest at \(thaw) degrees or more.")
+        } else if !lower {
+            said = try [recordAfter(late: late, watch: watch), recordShare(points, again: true)]
+        }
+        if lower {
+            said.append("In most other states, fewer schools stay closed a second day, so we start lower.")
+        }
+        return said.joined(separator: " ")
+    }
+
+    /// `ordHighFloor`: what an alert day at the chance of its forecast high is held to.
+    static func highStartFloor(_ alert: NamedAlert, _ points: Int) -> String {
+        return "With no alert, this day starts at \(points)%. \(startsThatHigh(alert))"
+    }
+
+    /// `ordDaysOff`: first days back after days off a storm was out over, in Missouri's list.
+    static func daysOffStart(_ storm: DaysOffStorm, late: Bool, watch: Bool) -> String {
+        let was = storm == DaysOffStorm.advisory ? stormName(storm).withArticle : "a winter storm, ice storm or blizzard warning"
+        let none = late
+            ? "They had no winter alert before school."
+            : watch ? "They had no winter warning or advisory." : "They had no winter alert."
+        return "\(recordList) Those are first days back after \(was). \(none)"
     }
 
     static let recordLent = "We use Missouri’s list in other states too."
@@ -723,7 +883,7 @@ enum ChanceWords {
         let days: String
         switch alert.name {
         case "winter storm warning":
-            days = "days with a winter storm warning"
+            days = "winter storm warning days"
         case "winter advisory":
             days = "winter advisory days"
         case "cold warning":
@@ -732,15 +892,12 @@ enum ChanceWords {
             throw SiteRefusal()
         }
         let tail = after ? ", right after a day with no school" : ""
-        return "This chance comes from Missouri’s own list of school days lost to weather. Those are \(days)\(tail)."
+        return "This chance comes from Missouri’s own list of school days lost to weather. We look at \(days)\(tail)."
     }
 
-    static func recordFloor(_ alert: NamedAlert) -> String {
-        return "A day with \(alert.withArticle) starts no lower."
-    }
-
-    static func recordAfterFloor(_ alert: NamedAlert) -> String {
-        return "With \(alert.withArticle), this day starts no lower."
+    /// That an alert's day starts at the share just said or higher (`startsThatHigh`).
+    static func startsThatHigh(_ alert: NamedAlert) -> String {
+        return "With \(alert.withArticle), the chance starts at least that high."
     }
 
     // One line in plain words (`lineSaid`) --------------------------------------------------
@@ -798,6 +955,8 @@ enum ChanceWords {
         let detail: ForecastDetail
         let day: String
         let district: String
+        /// The school's state, "MO", or nil where it is not known.
+        let state: String?
         let now: Int64
         let zones: ChanceZones
         /// The night's chart shows: the snow line then says its comparison alone, or with none
@@ -931,7 +1090,8 @@ enum ChanceWords {
                 ? try "The forecast has freezing rain by \(plainClock(until, zones))\(ahead(until, now: now, zones))."
                 : "The forecast has freezing rain.")
             if let amount = inches {
-                said.append("It leaves \(inchesOf(amount)) of ice.")
+                // Under a twentieth of an inch the amount reads 0, and it does leave ice.
+                said.append(tenths(amount) == "0" ? "It leaves a little ice." : "It leaves \(inchesOf(amount)) of ice.")
             }
         case .saidOpen:
             said.append("\(context.district) said school is on.")
