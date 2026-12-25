@@ -48,6 +48,9 @@ import SnowlightCore
 final class MapFeed: ObservableObject {
     /// What the live files put on the map now.
     @Published private(set) var live: MapLive = MapLive.empty
+    /// How long the schools' places may take, in seconds: 1.5 MB, which a phone slowed down by its plan needs more than
+    /// the usual minute for. It would be cut off and begun again for ever (Pick/SchoolList.swift).
+    private static let longest = 180.0
     /// The Map tab's map, and the one behind My School and Call it; nil until they can be made.
     @Published private(set) var tab: MapHost?
     @Published private(set) var panel: MapHost?
@@ -336,7 +339,7 @@ final class MapFeed: ObservableObject {
         if let held = points, held.areFor(files) {
             return !wantsPlaces
         }
-        guard let name = files.points, let data = await site.read(name) else {
+        guard let name = files.points, let data = await site.read(name, within: MapFeed.longest) else {
             return false
         }
         let task = Task<SchoolPoints?, Never>.detached(priority: .userInitiated) {

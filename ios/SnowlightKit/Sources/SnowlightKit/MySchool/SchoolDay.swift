@@ -55,6 +55,12 @@ struct SchoolDay: View {
                 if let header = model.header {
                     SchoolHeader(header: header, share: corner == nil ? model.share : nil, corner: corner ?? 0)
                 }
+                if let line = model.unposted {
+                    ShownLabel(line)
+                        .typeStyle(.dayBand)
+                        .foregroundStyle(Color.token(.ink2))
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 ForEach(model.bands.indices, id: \.self) { index in
                     OtherDayBand(band: model.bands[index])
                 }

@@ -67,6 +67,9 @@ public struct CallItModel: Equatable, Sendable {
     public let asks: Ask?
     /// How the school's last pick went; nil when there is none to tell, and while the person is asked about a day.
     public let result: Result?
+    /// Under them: that a pick at another school waits for the person's word, where this school's has nothing to ask;
+    /// nil for none.
+    public var elsewhere: ShownText? = nil
     /// "Synthetic Middle School B · Wednesday"; with no question, the name alone.
     public let school: ShownText?
     public let question: Question?
@@ -416,6 +419,15 @@ public func callItModel(_ book: CallItBook, _ reads: CallItReads) -> CallItModel
     )
 }
 
+/// My School's callout over the page, with no chip where that is another day's chance than the one the page asks
+/// about: from 7:30 AM until the pick is told, the one percent there would be the next day's.
+private func callout(_ page: MySchoolModel, about day: String?) -> MySchoolModel.Callout? {
+    guard let shown = page.callout, let asked = day, case .chance = shown.form, shown.day != .dated(asked) else {
+        return page.callout
+    }
+    return MySchoolModel.Callout(name: shown.name, chip: nil, form: .unlit)
+}
+
 /// The Call it model for the game kept and a screen's input, at its moment. `keepsResult` is whether the
 /// result on the screen stays there though the next pick has been made since (`CallItBook.told`), and `answered` the
 /// question the person has answered on it: how that day went stands in its place for as long as this is given, and until
@@ -477,6 +489,9 @@ public func callItModel(_ book: CallItBook, _ input: MySchoolInput, keepsResult:
         wait = stands
     }
 
+    // Flakes on a pick at another school, which only that school's page asks about.
+    let elsewhere = asked == nil && answer == nil && book.asksElsewhere(input) ? AppWords.callItAsksElsewhere : nil
+
     var line: ShownText?
     var next: CallItNext?
     if question == nil, !isAsking, input.reads?.settled ?? true {
@@ -493,12 +508,13 @@ public func callItModel(_ book: CallItBook, _ input: MySchoolInput, keepsResult:
 
     return CallItModel(
         tabs: mySchool.tabs,
-        callout: mySchool.callout,
+        callout: callout(mySchool, about: question == nil ? nil : shownDay),
         title: AppWords.callIt,
         flakes: count(book.flakes, CallItLines.flakes),
         streak: count(book.streak, CallItLines.streak),
         asks: asked.flatMap(ask),
         result: told.flatMap { shown in result(shown, streak: book.streak) },
+        elsewhere: elsewhere,
         school: CallItLines.school(name, day: question == nil ? nil : shownDay),
         question: question,
         line: line,

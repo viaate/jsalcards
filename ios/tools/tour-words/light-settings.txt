@@ -4,7 +4,7 @@ Call it
 Settings
 Settings
 Appearance
-Follows your iPhone
+Follows your device
 System
 Light
 Dark

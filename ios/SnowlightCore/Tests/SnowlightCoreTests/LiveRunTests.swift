@@ -795,6 +795,14 @@ final class LiveRunTests: XCTestCase {
         return false
     }
 
+    /// The line under "No closing or delay on file"; nil for none.
+    private func waits(_ model: MySchoolModel?) -> String? {
+        guard case .nothing(let said)? = model?.lead else {
+            return nil
+        }
+        return said.wait?.drawnString
+    }
+
     /// A status posted for the day is on the screen as soon as the closings file and the record
     /// are, however long the predictions file takes; what that one brings is put beside it and under it. Every
     /// other lead waits for both, and so does a posted status in the hours when the day is not
@@ -832,6 +840,11 @@ final class LiveRunTests: XCTestCase {
         XCTAssertEqual(nothing.step.model?.lead, .loading)
         nothing.run(until: 60_000)
         XCTAssertTrue(isNothing(nothing.step.model))
+        // The chance is not had: the page does not look like that of a school with none.
+        XCTAssertEqual(waits(nothing.step.model), "Still loading. This is taking longer than usual.")
+        nothing.replies["predictions"] = Reply(says: .file(bytes(try tour("tour-chance", "predictions"))))
+        nothing.run(until: 420_000)
+        XCTAssertNotEqual(waits(nothing.step.model), "Still loading. This is taking longer than usual.")
 
         // 4 PM in New York and 3 PM in Chicago: whose day it is waits for the school's clock.
         let afternoon = try closedWorld()

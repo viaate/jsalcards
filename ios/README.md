@@ -222,7 +222,7 @@ Each rule is held by a script, a test or the compiler, named beside it.
    the device's zone by mistake gives right answers. Each `swift test` step sets `TZ` and
    `SNOWLIGHT_EXPECT_ZONE` to the same odd zone (`workflow.zone`); no test may be skipped
    or kept from a platform (`tests.skip`); the count of tests in the source is the number
-   in `tools/test-count.txt` (`tests.count`, 886 today: 885 of XCTest's and one of Swift
+   in `tools/test-count.txt` (`tests.count`, 887 today: 886 of XCTest's and one of Swift
    Testing's, which `swift test` runs after them and which is written `@Test func test...()`,
    with no trait, so that it is counted and never left out; the UI tests have a count of their
    own, `tools/ui-test-count.txt`, 46 today, since they run on the `ui` job only). A test asks
@@ -1379,7 +1379,9 @@ debug tour hands the screen a fixture at a point of its reads (`-tour.read`).
   VoiceOver, which would find an empty page, says "Loading" (`MySchoolModel.loading`, R36d). Shapes that
   have stood for 8 s get one line under them, "Still loading. This is taking longer than usual."
   (`MySchoolModel.slow`, `LiveRun.slowAfter`): both live roots have had their 4 s by then. Live,
-  one page does not wait: a status posted for the day ("My School, live" below).
+  one page does not wait: a status posted for the day ("My School, live" below). A page that says that nothing is on
+  file while the chances were not had says the same line, so that it is not taken for a school with no chance
+  (`stillWaits`; My School's and any other school's).
   `LiveHold` keeps the files the reads brought (only a newer closings or predictions file,
   `newerClosings`, `newerPredictions`), when the closings file shown was first taken on both
   clocks (the site's `heldSince`, `heldFor`, `state/freshness.ts:102-128`), and which first
@@ -1502,6 +1504,10 @@ it (`design/app/sheet-d/html/`; LEAD-RULINGS R28). Every one is a copy of the ap
 chance page with its status block or its cards changed; the rest of the page (the district line,
 the name, the season card, the update line) is that page's.
 
+- **A school day with no row, under the next day's chance**: from 7:30 AM to 3:30 PM the page leads with the next day,
+  and said nothing of today. While its closings file is live it says "Nothing posted today" where a day's posted line
+  would stand (`MySchoolModel.unposted`, `GlanceLines.nothingToday`, the widget's words). Not on a day with no school, and
+  never by an old file.
 - **D2, a delay, remote learning, an early dismissal** (`d2-delayed`, `d2-remote`, `d2-early`):
   the status's word in the big word's place and type, in the status's own ink (the draft gives a
   hero tint to a closing alone; `MySchool/StatusLook.swift`); under it, for a late start and an
@@ -2038,6 +2044,11 @@ tab left open and no new file, at 9 PM, at 3:30 PM and at the midnight that ends
 soon as the next day's question is up, the pick is a row, with "Waiting" where the others have what they brought.
 VoiceOver reads the fine print right after the two tiles, so a tile that can't be tapped is followed by the reason.
 
+**What stands over and under it.** From 7:30 AM My School's percent is the next day's, while the pick for today still
+waits: the callout then names the school alone, so that no percent stands over a question about another day
+(`callout(_:about:)`). A pick whose closings could not be told asks its person at its own school only; at any other
+school the page says "Your pick at another school is waiting for your answer." (`asksElsewhere`).
+
 **Settling.** By the closings found, never by the phone's clock:
 
 1. a closings file made on the day or later with the school closed or remote that day (what the
@@ -2441,6 +2452,10 @@ Store never says that it stops opening.
 iPad every screen has been seen and each tab tapped on a simulator ("On an iPad" above); a reviewer may open an iPhone app
 on one, where the row that calls a school may do nothing. And
 `?support` and `?app-privacy` must be live on the site, with the owner's yes to their words.
+Apple's questions about the age rating ask of simulated gambling: Call it lets people put flakes on a pick, so the answer
+says what it is. The notes for the reviewer say that flakes are free, cannot be bought and have no cash value, that a pick
+can be made only from 3:30 PM to 9 PM at the school before a school day, and that nobody signs in. And the build for review
+is the one with `STORE_CARD: without`, until two iPhones have shown the card ("The live card in a text").
 
 ## On your iPhone (M6)
 
@@ -2831,7 +2846,9 @@ has no entitlement and asks for no permission. A tap opens its own school in the
 - **The bubble behind it.** After the tap the log has the same bubble draw 41% and then 53% by what the opened card
   handed on. It was behind the opened card then, so there is no picture of it.
 - **The address.** The app opened by a card's own address shows that school with its live number, over another home school and
-  with no school picked. The tap that should open that address from a live card was not reached.
+  with no school picked. A tap on the opened card does it too: the app came to the front at the card's school.
+- **Both sides.** The bubble not tapped yet says "Tap to see this." on the sender's side and on the side that got it, at once
+  and later. Tapped there, it showed 41% and kept it in the chat.
 - **Room and memory.** Every face fits the card's height at four text sizes, up to the second accessibility size, and
   no words are smaller than iOS's caption, 12 points at the standard size. One school's card took 25 MB, ten cards of ten
   schools 25 MB, and 63 MB with a predictions file as large as the whole country's; the ten read each shared file once.
@@ -3180,6 +3197,11 @@ Call it's. It draws approved draft 3's map (`d3t/map-full-light.html`).
   one day every contiguous clock agrees on; while they differ, no light and no pill.
 - The key counts the schools the map lights, and gives no count while it lights none, as the site
   does. A status with none beside others that have some is drawn quietly.
+- An empty map says why. While the pill says "Live", the places are had and no school is lit, the key is the one
+  line "No closings on the map now." (`Key.none`): four statuses with no count read as a map that did not load. While
+  the closings or the places are not had, "Still loading. This is taking longer than usual." takes the pill's place
+  after 8 s, or, on a phone with no network, "You’re offline. This page comes back by itself." (`MapLive.waits`, `MapNote`). The places, 1.5 MB, get 180 s for a read: on a slow line the 60 s of the
+  other files never ended with an answer (`MapFeed.longest`).
 - The pill names the day the map shows and when the closings file was made. Where the map shows two
   days (after 3:30 PM in the East), it says the site's line ("Wednesday in ET · Tuesday in CT, MT
   and PT"). "Live" ends twenty minutes after the file, by itself.
@@ -3965,7 +3987,7 @@ iOS app 42946510032.
 - **P12, Dark back to System at once:** yes, no fallback (run 42898061415, and every run
   since): started on a stored Dark with the simulator light and switched to System in
   code after the first frame, the picture is light ("light-settings-dark-then-system
-  50% 60% #ffffff ... ok"), System is chosen, and its words have "Follows your iPhone"
+  50% 60% #ffffff ... ok"), System is chosen, and its words have "Follows your device"
   back.
 - **P13, `simctl launch --stdout --stderr`:** yes on Xcode 26.6 (run 42880463735): the two
   files landed at exactly the host paths given, and the app's own lines were in the

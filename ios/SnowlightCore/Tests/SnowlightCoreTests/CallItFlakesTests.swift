@@ -600,6 +600,10 @@ final class CallItFlakesTests: XCTestCase {
         XCTAssertEqual(asking.asks(wednesday)?.pick.day, tuesday)
         let there = try made.day("2027-01-13", nothing: true, place: MadeEvening.Place(school: 3))
         XCTAssertNil(asking.asks(there))
+        // Its page says that another school's waits; the page that asks says it of none.
+        XCTAssertEqual(callItModel(asking, there).elsewhere?.drawnString, "Your pick at another school is waiting for your answer.")
+        XCTAssertNil(callItModel(asking, wednesday).elsewhere)
+        XCTAssertNil(callItModel(try on(), there).elsewhere, "a pick that waits for the closings alone")
         XCTAssertEqual(asking.answering(noSchool: true, in: there), asking)
         let next = asking.answering(noSchool: false, in: wednesday)
         XCTAssertEqual(next.past.map { $0.day }, [tuesday])

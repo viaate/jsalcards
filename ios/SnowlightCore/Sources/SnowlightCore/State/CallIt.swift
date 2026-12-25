@@ -994,6 +994,11 @@ public struct CallItBook: Equatable, Sendable {
         return CallItAsk(pick: pick, isNear: seen.map { abs($0.from) < 7 * dayMs } ?? false, turnsAt: seen?.turnsAt)
     }
 
+    /// Whether a pick with flakes on it at another school waits for the person's word: they come back alone after a week.
+    func asksElsewhere(_ input: MySchoolInput) -> Bool {
+        return open.contains { $0.school != input.record.id && $0.isOn && $0.isUnfound == true }
+    }
+
     /// The book once the person has said whether their school was closed or remote on the day asked about (`asks`): it
     /// settles the pick as a file would, flakes, streak and record. `question` is what the button they tapped stood under.
     /// The same book where that is not what is asked any more: a second tap, or one as the page turned, tells no other day.

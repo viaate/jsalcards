@@ -66,29 +66,6 @@ gallery() { # <phone>
   xcrun simctl uninstall "$1" com.snowlightmap.app.gallery
   echo "[$SECONDS s] gallery"
 }
-never() { # <phone>: its chats on a phone just made, which never had the app
-  local new data
-  data="$HOME/Library/Developer/CoreSimulator/Devices/$1/data/Library/SMS"
-  ls -la "$data" > out/never.txt 2>&1
-  xcrun simctl spawn "$1" log show --last 1m --style compact --predicate 'process == "imagent"' 2>/dev/null | tail -5 >> out/never.txt
-  sqlite3 "$data/sms.db" 'select count(*), count(balloon_bundle_id), max(length(payload_data)) from message' >> out/never.txt 2>&1
-  new=$(xcrun simctl create never "iPhone 17 Pro") || return 0
-  xcrun simctl boot "$new"; xcrun simctl bootstatus "$new" -b > /dev/null
-  timeout 60 xcrun simctl launch "$new" com.apple.MobileSMS; sleep 15
-  xcrun simctl shutdown "$new"
-  sqlite3 "$data/sms.db" 'pragma wal_checkpoint(full)' >> out/never.txt 2>&1
-  rm -rf "$HOME/Library/Developer/CoreSimulator/Devices/$new/data/Library/SMS"
-  cp -R "$data" "$HOME/Library/Developer/CoreSimulator/Devices/$new/data/Library/SMS"
-  xcrun simctl boot "$new"; xcrun simctl bootstatus "$new" -b > /dev/null
-  timeout 60 xcrun simctl launch "$new" com.apple.MobileSMS; sleep 20
-  xcrun simctl io "$new" screenshot out/shots/never-1-the-chats.png
-  timeout 60 xcrun simctl openurl "$new" "sms:555-1212"; sleep 12
-  xcrun simctl io "$new" screenshot out/shots/never-2-the-chat.png
-  sqlite3 "$HOME/Library/Developer/CoreSimulator/Devices/$new/data/Library/SMS/sms.db" 'select count(*), count(balloon_bundle_id) from message' >> out/never.txt 2>&1
-  cat out/never.txt
-  xcrun simctl shutdown "$new"; xcrun simctl delete "$new"
-  echo "[$SECONDS s] never"
-}
 look() { # <phone> <name> [short]
   echo "[$SECONDS s] $2"
   xcrun simctl boot "$1" 2>/dev/null; xcrun simctl bootstatus "$1" -b > /dev/null
@@ -102,7 +79,6 @@ look() { # <phone> <name> [short]
   FILM=$!
   try "$1" "$2" testTheSameBubbleChanges 960
   kill -INT $FILM; ( sleep 40; kill -9 $FILM 2>/dev/null ) & wait $FILM
-  never "$1"
   try "$1" "$2" testYWithoutTheApp 200
   mkdir -p "out/$2"; mv out/shots/*.png "out/$2/" 2>/dev/null
   xcrun simctl spawn "$1" log show --last 24m --info --debug --style compact --predicate 'eventMessage CONTAINS "PROOFTRACE"' > "out/$2/trace.log" 2>/dev/null

@@ -20,7 +20,7 @@ approved	owner request, Nov 10 2026: the look can be changed in Settings	Appeara
 approved	owner request, Nov 10 2026: follow the phone by default	System
 approved	owner request, Nov 10 2026: Settings offers System, Light and Dark	Light
 approved	owner request, Nov 10 2026: Settings offers System, Light and Dark	Dark
-pending	PENDING OWNER: from the unfinished light and dark pictures	Follows your iPhone
+pending	PENDING OWNER: from the unfinished light and dark pictures	Follows your device
 approved	owner, Nov 12 2026, on the drawn Settings row of the iPhone Duo: I like the wording	Outside screen
 approved	owner, Nov 12 2026, on the drawn Settings row of the iPhone Duo: I like the wording	When your iPhone is closed
 approved	owner, Nov 12 2026, on the drawn Settings row of the iPhone Duo: I like the wording	Beside the map
@@ -223,3 +223,5 @@ pending	the Lock Screen's widgets: the same	Less than
 pending	the Lock Screen's widgets: the same	More than
 pending	the Lock Screen's widgets: the widgets' name in the picker	Snow day
 pending	the Lock Screen's widgets: what the picker says of them	The chance of no school, and the closing once it is posted.
+pending	PENDING LEAD: lane app-one, on Call it	Your pick at another school is waiting for your answer.
+pending	PENDING LEAD: lane app-one, in the map's key	No closings on the map now.

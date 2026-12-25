@@ -57,7 +57,10 @@ public struct SchoolPageInput: Sendable {
             }
             return waitingModel(record, settled: false, read: early)
         case .nothing:
-            return files.saysNothing ? model : waitingModel(record, settled: false)
+            guard files.saysNothing else {
+                return waitingModel(record, settled: false)
+            }
+            return files.chances == nil && online ? model.stillWaits : model
         case .cantReach:
             // Its record of the new directory is on its way.
             let isStale = files.closings.map { !sameStamp($0.directory, record.directory) } ?? false

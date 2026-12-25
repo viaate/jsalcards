@@ -167,7 +167,7 @@ def weigh():
                 if line.endswith("SnowlightCard"):
                     pid, rss, _ = line.split(None, 2)
                     told.write("%s %s big=%s pid %s resident %.0f MB\n" % (time.strftime("%H:%M:%S"), state["stage"], bool(state.get("big")), pid, int(rss) / 1024))
-                    if state.get("big"):
+                    if state.get("big") or int(time.time()) % 5 == 0:
                         said = subprocess.run(["footprint", pid], capture_output=True, text=True).stdout
                         told.write("  " + " | ".join(row.strip() for row in said.splitlines() if "ootprint" in row) + "\n")
             told.flush()

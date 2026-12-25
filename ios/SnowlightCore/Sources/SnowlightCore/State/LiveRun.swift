@@ -1250,7 +1250,11 @@ public struct LiveRun {
         case .nothing:
             // What is held is of before the app was away: it says nothing of the day yet.
             let isRead = !heldFromBefore.contains(.closings)
-            return heldFromBefore.isEmpty ? model : waitingModel(record, settled: false, read: isRead ? model : nil)
+            guard heldFromBefore.isEmpty else {
+                return waitingModel(record, settled: false, read: isRead ? model : nil)
+            }
+            // The chance's file has not come in its minute: the page would look like one whose school has no chance.
+            return hold.predictions == nil && input.reads?.online != false ? model.stillWaits : model
         case .cantReach:
             // Or the record of the new directory is on its way for the first time.
             return waitingModel(record, settled: !(stale && recordFailures == 0))

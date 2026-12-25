@@ -234,6 +234,48 @@ final class CallItWaitTests: XCTestCase {
         XCTAssertEqual(Heard.page(callItModel(book.seen(sooner), sooner)).first, "You got Tuesday right.", "a closing settles sooner")
     }
 
+    /// From 7:30 AM My School's percent is Wednesday's, while Tuesday's pick is still asked about: over the game's page
+    /// the callout then names the school alone. My School itself says of its day that nothing is posted, until 3:30 PM,
+    /// and only by a file known to be new.
+    func testTheMorningOfTheDay() throws {
+        let place = Place()
+        let book = try picked()
+        func page(_ hour: Int64, _ minutes: Int64 = 0, files: Int64 = 0, closed: [String] = [], held: Int64 = 0) throws -> (game: CallItModel, school: MySchoolModel) {
+            let input = try look(place, moment("2027-01-12", hour, minutes), 0.3, files: files, closed: closed)
+                .reading(LiveReads(settled: true, online: true, closingsHeldMs: held * minute))
+            return (callItModel(book.seen(input), input), mySchoolModel(input))
+        }
+        let early = try page(7, 29)
+        XCTAssertEqual(early.game.callout, early.school.callout, "Tuesday's percent, Tuesday's question")
+        XCTAssertNotNil(early.game.callout?.chip)
+        XCTAssertNil(early.school.unposted, "Tuesday's chance leads")
+        for (hour, minutes) in [(7, 30), (10, 0), (15, 29)] as [(Int64, Int64)] {
+            let shown = try page(hour, minutes)
+            XCTAssertEqual(shown.school.chance?.day, "2027-01-13")
+            XCTAssertNotNil(shown.school.callout?.chip)
+            XCTAssertEqual(shown.game.question?.asks.drawnString, "Closed or open Tuesday?")
+            XCTAssertNil(shown.game.callout?.chip, "\(hour):\(minutes)")
+            XCTAssertEqual(shown.game.callout?.form, .unlit)
+            XCTAssertEqual(shown.game.callout?.name, shown.school.callout?.name)
+            XCTAssertEqual(shown.school.unposted?.drawnString, "Nothing posted today", "\(hour):\(minutes)")
+            XCTAssertTrue(shown.school.bands.isEmpty)
+        }
+        // With no question the callout is My School's own.
+        let none = try look(place, moment("2027-01-12", 10), 0.3)
+        XCTAssertNotNil(callItModel(CallItBook(), none).callout?.chip)
+        // Nothing is said of the day in the evening, by an old file, or by one held too long; and not where a row is.
+        XCTAssertNil(try page(15, 30).school.unposted)
+        XCTAssertNil(try page(10, files: 21).school.unposted)
+        XCTAssertNil(try page(10, held: 21).school.unposted)
+        XCTAssertNil(try page(10, closed: ["2027-01-12"]).school.unposted)
+        // The page is made again when the line has to go.
+        XCTAssertEqual(try page(15, 29).school.nextChange, try moment("2027-01-12", 15, 30))
+        // Sunday: no school day to say it of.
+        let sunday = try look(place, moment("2027-01-10", 10), 0.3).reading(LiveReads(settled: true, online: true, closingsHeldMs: 0))
+        XCTAssertNil(mySchoolModel(sunday).unposted)
+        XCTAssertEqual(mySchoolModel(sunday).lead, .chance)
+    }
+
     /// The same days with no pick made. For the three hours from 9 PM to midnight the line says what has closed.
     func testAnEveningWithoutAPick() throws {
         let place = Place()

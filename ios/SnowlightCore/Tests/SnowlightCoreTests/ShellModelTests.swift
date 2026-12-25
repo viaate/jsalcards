@@ -1,7 +1,7 @@
 import XCTest
 @testable import SnowlightCore
 
-/// The shell's model: tab order and titles; "Follows your iPhone" only on System; and the
+/// The shell's model: tab order and titles; "Follows your device" only on System; and the
 /// words of each of the five screens, read off the model, in order. Written cases.
 final class ShellModelTests: XCTestCase {
     private let bar = ["My School", "Map", "Call it", "Settings"]
@@ -32,7 +32,7 @@ final class ShellModelTests: XCTestCase {
 
     func testFollowsYourPhoneShowsOnlyOnSystem() {
         XCTAssertEqual(ShellModel(appearance: .system).settings.followsPhone, AppWords.followsYourPhone)
-        XCTAssertEqual(ShellModel(appearance: .system).settings.followsPhone?.drawnString, "Follows your iPhone")
+        XCTAssertEqual(ShellModel(appearance: .system).settings.followsPhone?.drawnString, "Follows your device")
         XCTAssertNil(ShellModel(appearance: .light).settings.followsPhone)
         XCTAssertNil(ShellModel(appearance: .dark).settings.followsPhone)
     }
@@ -62,7 +62,7 @@ final class ShellModelTests: XCTestCase {
     func testTheWordsOfSettings() {
         XCTAssertEqual(
             words(of: .settings, appearance: .system),
-            bar + ["Settings", "Appearance", "Follows your iPhone", "System", "Light", "Dark"]
+            bar + ["Settings", "Appearance", "Follows your device", "System", "Light", "Dark"]
         )
         XCTAssertEqual(
             words(of: .settings, appearance: .light),
@@ -101,7 +101,7 @@ final class ShellModelTests: XCTestCase {
         for kept in OutsideScreenChoice.allCases {
             XCTAssertEqual(
                 shownTexts(in: ShellModel(appearance: .system, outsideScreen: kept).screen(.settings)).map { $0.drawnString },
-                bar + ["Settings", "Appearance", "Follows your iPhone", "System", "Light", "Dark"] + row
+                bar + ["Settings", "Appearance", "Follows your device", "System", "Light", "Dark"] + row
             )
             XCTAssertEqual(
                 shownTexts(in: ShellModel(appearance: .dark, outsideScreen: kept).screen(.settings)).map { $0.drawnString },

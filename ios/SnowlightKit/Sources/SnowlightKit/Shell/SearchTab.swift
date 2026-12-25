@@ -51,6 +51,7 @@ struct SearchTab: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.outsideScreen) private var outsideScreen
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.dynamicTypeSize) private var textSize
     /// How far what is found is scrolled, kept over a fold, and the height of what it holds, once
     /// it is laid out.
     @State private var kept = KeptScroll()
@@ -280,7 +281,8 @@ struct SearchTab: View {
                     .ignoresSafeArea()
             }
             .navigationTitle(start.title.text)
-            .searchable(text: $query.typed, placement: place, prompt: model.prompt.text)
+            // The system's field has one line: at the largest sizes of text it asks with the page's own short word.
+            .searchable(text: $query.typed, placement: place, prompt: textSize.isAccessibilitySize ? start.title.text : model.prompt.text)
             .searchFocused($typing)
             // A school's name is no word of the dictionary's: it is searched as typed, as on Pick.
             .autocorrectionDisabled()

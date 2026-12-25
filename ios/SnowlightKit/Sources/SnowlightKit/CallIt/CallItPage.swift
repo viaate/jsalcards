@@ -183,6 +183,9 @@ struct CallItScreen: View {
                 CallItResult(result: result, sayClosed: sayClosed)
                     .padding(.top, CallItLength.schoolGap)
             }
+            if let line = model.elsewhere {
+                under(line)
+            }
             if let school = model.school {
                 ShownLabel(school)
                     .typeStyle(.panelLine)

@@ -52,6 +52,16 @@ struct Waiting: Equatable, Sendable {
 }
 
 extension MySchoolModel {
+    /// The page with nothing posted, saying that more is on its way, where the site's own line would stand.
+    var stillWaits: MySchoolModel {
+        guard case .nothing(let said) = lead, said.wait == nil else {
+            return self
+        }
+        var page = self
+        page.lead = .nothing(Nothing(line: said.line, day: said.day, wait: AppWords.stillLoading))
+        return page
+    }
+
     /// The page with what stands under its line, or under its shapes; any other page as it is.
     func waiting(_ reads: Waiting) -> MySchoolModel {
         var page = self

@@ -48,7 +48,8 @@ export const appPrivacyCopy: LegalDocument = /* @__PURE__ */ deepFreeze({
     section('Who sees what the app asks for', [
       'The app reads public files from three companies. GitHub hosts the closings, the chances and the list of schools. Cloudflare hands out the same files where that way is blocked. OpenFreeMap hosts the street map.',
       'Like any website, each of them sees the internet address your iPhone connects from and which file it asks for.',
-      'The details of schools come in files of 256 schools each. So the file asked for can show which group of 256 your school is in, but not which school it is.',
+      'The details of schools come in files of 256 schools each. The widgets and a live update in a text read files by themselves too, and one of those has the chances for a small group of districts.',
+      'So the files asked for can show about which school you look at, and sometimes exactly which one.',
       'The map comes in small squares, so the company that hosts it sees which part of the map you look at.',
       'We keep no list of this, and we do not use it to find out who you are.',
     ]),

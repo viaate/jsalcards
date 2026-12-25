@@ -58,6 +58,9 @@ enum GlanceLines {
         )
     }
 
+    /// "Nothing posted today", which My School says too over tomorrow's chance.
+    static let nothingToday = spaced(AppWords.nothingPostedShort, AppWords.today)
+
     /// "Nothing posted today", "Updated 8:10 AM", the school.
     static func nothing(day: String, which: PostedDay, school: HomeSchool, name: ShownText?, made: Int64, viewer: String?, now: Int64) -> Glance? {
         guard let tag = tag(day), let dayLine = try? AppFormat.dayLine(day) else {

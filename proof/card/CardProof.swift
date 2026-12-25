@@ -251,7 +251,7 @@ final class CardProof: XCTestCase {
         sleep(4)
         again("564-8583")
         ask("shot/text-14-largest")
-        tapAndClose("text-15-largest-opened")
+        tapAndClose("text-15-largest-opened", at: 0.64)
         ask("shot/text-16-largest-live")
         ask("ui/content_size/large")
         sleep(3)

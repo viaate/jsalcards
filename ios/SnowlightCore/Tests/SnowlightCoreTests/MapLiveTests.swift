@@ -155,7 +155,15 @@ final class MapLiveTests: XCTestCase {
             // The file is shown with nothing to light: its day and its time stand.
             XCTAssertEqual(shown.pill?.day?.drawnString, "Tuesday, January 12")
             XCTAssertEqual(try model(file, now: morning, points: false).pill, shown.pill)
+            XCTAssertFalse(shown.waits)
         }
+        // By a file known to be new, and with the places had, the map says that it is empty.
+        let made = try XCTUnwrap(parseInstant("2027-01-12T11:55:00Z")) + 60_000
+        XCTAssertEqual(try model("quiet", now: made).key.none?.drawnString, "No closings on the map now.")
+        XCTAssertNil(try model("quiet", now: morning).key.none, "an old file says nothing of now")
+        XCTAssertNil(try model("quiet", now: made, online: false).key.none)
+        XCTAssertNil(try model("quiet", now: made, points: false).key.none)
+        XCTAssertNil(try model("one", now: made).key.none)
     }
 
     func testTheUpdateLineIsTheSitesWhenItIsNotLive() throws {
@@ -187,6 +195,11 @@ final class MapLiveTests: XCTestCase {
         // No closings file yet.
         let none = mapLive(MapLiveInput(closings: nil, predictions: nil, points: nil, record: nil, zone: Data(), now: morning, online: true, heldMs: 0))
         XCTAssertEqual(none, MapLive.empty)
+        XCTAssertEqual(none.slow, AppWords.stillLoading)
+        let cut = mapLive(MapLiveInput(closings: nil, predictions: nil, points: nil, record: nil, zone: Data(), now: morning, online: false, heldMs: 0))
+        XCTAssertEqual(cut.slow, AppWords.phoneOffline)
+        XCTAssertTrue(try model("storm", now: morning, points: false).waits)
+        XCTAssertNil(try model("storm", now: morning).slow)
         // Rows to light and no places for them: no light, no count, and no time over them.
         for shown in [try model("storm", now: morning, points: false), try model("other", now: morning)] {
             XCTAssertEqual(shown.lights, [])

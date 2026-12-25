@@ -32,7 +32,7 @@ enum AppWords {
     /// Approved: owner request of Nov 10, 2026.
     static let dark = ShownText("Dark")
     /// PENDING OWNER: from the unfinished light and dark pictures, not yet approved.
-    static let followsYourPhone = ShownText("Follows your iPhone")
+    static let followsYourPhone = ShownText("Follows your device")
 
     // The Outside screen setting, shown only on an iPhone Duo.
 
@@ -163,6 +163,8 @@ enum AppWords {
     static let callItRowNoCount = ShownText("Doesn’t count")
     /// Approved: lead, Dec 25 2026 (lane callit2), in the same place on the row of a pick that waits.
     static let callItWaiting = ShownText("Waiting")
+    /// PENDING LEAD: lane app-one, over the page of a school with nothing to ask, while a pick with flakes at another waits.
+    static let callItAsksElsewhere = ShownText("Your pick at another school is waiting for your answer.")
     /// Approved: lead, Dec 25 2026 (lane callit2), the result of a right Closed, before its day ("You got Tuesday right. Won 156 flakes.").
     static let callItYouGot = ShownText("You got")
     /// Approved: lead, Dec 25 2026 (lane callit2), after that day.
@@ -302,6 +304,8 @@ enum AppWords {
     static let tryAgain = ShownText("Try again")
     /// PENDING OWNER: under the shapes of what is coming, once they have stood for 8 s.
     static let stillLoading = ShownText("Still loading. This is taking longer than usual.")
+    /// PENDING LEAD: lane app-one, in the place of the map key's statuses, where the files are read and no school is lit.
+    static let noClosingsNow = ShownText("No closings on the map now.")
     // My School with nothing posted (route step 9, sheet D's D3).
     /// Approved: the owner, R28 ("all yes"), owner question 2c's recommended line: what the app
     /// says where the closings file has no row for the school's day and no chance leads. Never

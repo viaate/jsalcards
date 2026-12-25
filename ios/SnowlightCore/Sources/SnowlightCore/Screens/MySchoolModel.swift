@@ -93,9 +93,12 @@ public struct MySchoolModel: Equatable, Sendable {
     public let header: Header?
     /// The lines of the other posted days, under the school's name, where the chance leads
     /// (sheet D's D4c), earliest first; empty under every other lead, which draws `cards`.
+    /// "Nothing posted today", over the other posted days' lines: tomorrow's chance leads from 7:30 AM, and until
+    /// 3:30 PM the page would say nothing of the day the school is in; nil where it does, or where that is not known.
+    public var unposted: ShownText? = nil
     public let bands: [DayBand]
     /// The big status, or why it is not drawn.
-    public let lead: Lead
+    public internal(set) var lead: Lead
     /// What stands under the line that the data cannot be reached (Screens/WaitingModel.swift); nil under every other
     /// lead.
     public internal(set) var retry: Retry? = nil
@@ -745,8 +748,14 @@ public func mySchoolModel(_ input: MySchoolInput) -> MySchoolModel {
     // holds that every line is drawn).
     var bands: [MySchoolModel.DayBand] = []
     var cards: [MySchoolModel.DayCard] = []
+    var unposted: ShownText?
     if lead == MySchoolModel.Lead.chance {
         bands = others.map { bandOf($0) }
+        // Only by a file known to be new, only on a day the forecast holds for a school day, and never "open".
+        if saysTheDay, isLive, status.today == nil, let day = chance?.day, let today = schoolToday(input.now, zone), day > today,
+           mapDay(input.now, zone) == today, case .some(.forecast) = outlook.map({ $0.today }) {
+            unposted = GlanceLines.nothingToday
+        }
     } else {
         cards = others.compactMap { try? cardOf($0) }
     }
@@ -799,6 +808,7 @@ public func mySchoolModel(_ input: MySchoolInput) -> MySchoolModel {
         tabs: tabs,
         callout: callout,
         header: header,
+        unposted: unposted,
         bands: bands,
         lead: lead,
         chance: chance,

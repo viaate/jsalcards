@@ -53,6 +53,8 @@ struct MapScreen: View {
     @State private var safe = CGRect.zero
     /// The window, in points: measured by a view that fills it.
     @State private var window = CGSize.zero
+    /// The lights have waited for 8 s for their files.
+    @State private var isSlow = false
     /// How far the list of the panel, or of the sheet, is scrolled.
     @State private var kept = KeptScroll()
     /// The heights of the sheet's title and of a row, as drawn, which grow with the text; and those that the
@@ -95,6 +97,13 @@ struct MapScreen: View {
             .allowsHitTesting(false)
             if let live = live {
                 controls(live)
+                    .task(id: live.waits) {
+                        isSlow = false
+                        guard live.waits, (try? await Task.sleep(for: .seconds(8))) != nil else {
+                            return
+                        }
+                        isSlow = true
+                    }
             }
             if let live = live, let saved = days.days, let place = sheet {
                 // In a reader, which takes the room it is given: the sheet's place counts from the window's
@@ -252,6 +261,8 @@ struct MapScreen: View {
                 ZStack {
                     if let pill = live.pill {
                         DayPill(pill: pill)
+                    } else if isSlow, let line = live.slow {
+                        MapNote(line: line)
                     }
                 }
                 .frame(minHeight: CGFloat(line))

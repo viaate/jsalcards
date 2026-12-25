@@ -129,13 +129,51 @@ private struct LiveDot: View {
     }
 }
 
+/// A line on the map's own glass, in the pill's place while the lights wait for their files.
+struct MapNote: View {
+    let line: ShownText
+
+    var body: some View {
+        ShownLabel(line)
+            .modifier(MapWordsStyle(size: 15, weight: Font.Weight.medium, growsWith: Font.TextStyle.subheadline))
+            .foregroundStyle(Color.token(.mapInk2))
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, CGFloat(MapBands.length(MapBand.pillTrailing)))
+            .padding(.vertical, CGFloat(MapBands.length(MapBand.pillTwoLinePadding)))
+            .frame(minHeight: CGFloat(MapBands.length(MapBand.pillHeight)))
+            .glassEffect(Glass.regular, in: RoundedRectangle(cornerRadius: CGFloat(MapBands.length(MapBand.pillCorner)), style: RoundedCornerStyle.circular))
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+    }
+}
+
 /// The key: the four statuses, each with its mark and how many schools the map lights in it, on
-/// one line where it fits, else on two of two.
+/// one line where it fits, else on two of two; on a quiet day, one line that says that no school is lit.
 struct MapKey: View {
     let key: MapLive.Key
 
     var body: some View {
         let outline = RoundedRectangle(cornerRadius: CGFloat(MapBands.length(MapBand.keyCorner)), style: RoundedCornerStyle.circular)
+        Group {
+            if let none = key.none {
+                ShownLabel(none)
+                    .modifier(MapWordsStyle(size: 13, weight: Font.Weight.semibold, growsWith: Font.TextStyle.footnote))
+                    .foregroundStyle(Color.token(.mapInk))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(minHeight: CGFloat(MapBands.length(MapBand.keyHeight)))
+            } else {
+                statuses
+            }
+        }
+        .padding(.horizontal, CGFloat(MapBands.length(MapBand.keySide)))
+        .glassEffect(Glass.regular, in: outline)
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(key.label.text)
+    }
+
+    /// The statuses on one line where it fits, else on two of two.
+    private var statuses: some View {
         ViewThatFits(in: Axis.Set.horizontal) {
             HStack(spacing: CGFloat(MapBands.length(MapBand.keyGap))) {
                 items(key.items.indices)
@@ -157,11 +195,6 @@ struct MapKey: View {
             .fixedSize()
             .padding(.vertical, CGFloat(MapBands.length(MapBand.pillTwoLinePadding)))
         }
-        .padding(.horizontal, CGFloat(MapBands.length(MapBand.keySide)))
-        .glassEffect(Glass.regular, in: outline)
-        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(key.label.text)
     }
 
     private func items(_ range: Range<Int>) -> some View {
