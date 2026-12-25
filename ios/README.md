@@ -1881,6 +1881,11 @@ untold a week on, or whose season count began again. So the game can be left for
 last month's days, and a pick whose day went by unseen is told by its file with the first look. A pick that the old way
 settled before stays as it is.
 
+*How it was proven* (December 25, 2026). `DayFile` read all 30 real days and gave, day by day, as many closed, delayed,
+remote, early and taken back as the pipeline's own code. The whole app was built and its tests run on GitHub's Macs with Apple Swift 6.3.3
+and 6.4 (run 51701761339), and every picture of the tab looked at. No picture shows the moment the file is on its way, and no
+Mac test reads a real day's file: that moment is held by `CallItDayFileTests` alone, on a fake network.
+
 *What no file tells.* Some schools are on no list that is read. Two rules soften it:
 
 - a closed or remote row for the day seen in a file made before the day began is kept with the pick
