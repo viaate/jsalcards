@@ -4756,12 +4756,37 @@ def _layout(
         ):
             return ([], False, False)
     if last is not None:
-        if tailed:
-            return None  # "In-person Monday, closed Tuesday, no activities"
-        if not last[0][0] and edges[0][1] == "w":
+        headed = (
+            not tailed and not last[0][0] and _headed(text, groups, mentions, edges, last[0][1])
+        )
+        if tailed or (headed and edges[0][1] != "w" == edges[1][0]):
+            # "In-person Monday, closed Tuesday, no activities", "Pine Hill - Monday - closed,
+            # open Tuesday"
+            return None
+        if headed:
             return ([], False, False)  # "Pine Hill - Monday closed - Tuesday"
         return (last[0], False, last[1])
     return None if first is None else (first[0], True, first[1])
+
+
+def _headed(
+    text: str,
+    groups: tuple[DateGroup, ...],
+    mentions: list[Mention],
+    edges: list[tuple[str, str]],
+    members: list[int],
+) -> bool:
+    """Whether the words before the first day are a heading, or may be, and not its entry, by
+    what stands between it and the second day, whose entry holds ``members``: "Pine Hill -
+    Monday closed - Tuesday", "Pine Hill - Monday - closed, open Tuesday". With a mark before
+    the second day too, the words after its last status say so ("... - closed and back to
+    school: Tuesday")."""
+    if edges[0][1] == "w":
+        return True
+    start = groups[0][GROUP_END]
+    if edges[1][0] != "w" and members:
+        start = mentions[members[-1]].start
+    return _two_entries(text, mentions, start, groups[1][GROUP_START])
 
 
 def _summed_up(mentions: list[Mention], slots: list[list[int]]) -> list[list[int]]:
@@ -4883,17 +4908,60 @@ def _slots(  # noqa: PLR0913 - the text's parts, and the layout
     else:
         starts = [opening, *starts[:-1]]
     stray = mentions[0].start < starts[0]
+    doubted = False
     slots: list[list[int]] = []
     for start, end in zip(starts, ends, strict=True):
         members = [index for index, mention in enumerate(mentions) if start <= mention.start < end]
         if not members and not _own_words(words(text, start, end)):
             return None
+        if days_first and len(slots) + 1 < len(groups):
+            # "Monday - in-person, closed Tuesday - teachers report" ends each entry with its
+            # day; "Monday - in-person, closed, Tuesday - teachers report" may do so.
+            beside = edges[len(slots) + 1][0]
+            if beside != "+" and _two_entries(text, mentions, start, end, status_last=True):
+                if beside == "w":
+                    return None
+                doubted = True
         if members and not days_first:
             own = _own_members(text, mentions, members, end)
             stray = stray or len(own) < len(members)
             members = own
         slots.append(members)
-    return (slots, stray)
+    return ([], False) if doubted else (slots, stray)
+
+
+def _two_entries(
+    text: str, mentions: list[Mention], start: int, end: int, *, status_last: bool = False
+) -> bool:
+    """Whether what stands between two days is an entry of each: a mark or an "and" parts a
+    status from words of its own, or from another status, after it ("closed, open"), or before
+    it with ``status_last`` ("in-person, closed"). A closure and how it is taught are one entry
+    ("closed, virtual learning"), and so is who it is for ("closed for students and staff")."""
+    status: str | None = None
+    earlier = False
+    low, joint = start, ""
+    parts = _ENTRY_MARK if status_last else _ENTRY_PART  # ("Offices and schools closed" is one)
+    for match in [*parts.finditer(text, start, end), None]:
+        stop = end if match is None else match.start()
+        kinds = {mention.kind for mention in mentions if low <= mention.start < stop}
+        said = words(text, low, stop)
+        if kinds:
+            taught = status == "closed" and kinds <= _COMBINED_KINDS
+            own = not taught and not kinds <= {status}
+        else:
+            own = _own_words(said) and not (joint == "and" and _WHO.issuperset(said))
+        statuses = kinds & _STATUS_KINDS
+        if status_last and statuses and (earlier or (status is not None and own)):
+            return True
+        if not status_last and status is not None and own:
+            return True
+        if statuses:
+            status = "closed" if "closed" in statuses else min(statuses)
+        else:
+            earlier = earlier or own
+        if match is not None:
+            low, joint = match.end(), match[0]
+    return False
 
 
 def _own_words(said: list[str]) -> bool:
@@ -4951,7 +5019,9 @@ _EDGE_MARKS = " ,:()-;/|.!+"
 _JOINT_MARKS = frozenset(";/|.!+")
 _ENTRY_JOINTS = frozenset({"and", "then", "but"})
 _DAY_LEADERS = _ENTRY_JOINTS | {"on", "for"}
-_ENTRY_MARK = re.compile(r" - |[,;:.|!/]", re.ASCII)
+_ENTRY_MARK = re.compile(r" --? |[,;:.|!/]", re.ASCII)
+_ENTRY_PART = re.compile(r" --? |[,;:.|!/]|\b(?:and|then|but)\b", re.ASCII)
+_WHO = _DAY_LEADERS | SCOPES.keys()  # ("closed for students and staff on Tuesday")
 _NO_JOINT = frozenset({"", "w", ":"})  # what never joins a day to the entry beside it
 _NO_MARK = frozenset({"", "+"})  # what never joins a day to its own entry
 _STAMPED = re.compile(r"\b(?:updated|posted|revised|issued)[ ,:-]*\Z", re.ASCII).search

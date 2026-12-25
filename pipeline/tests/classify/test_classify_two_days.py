@@ -497,3 +497,69 @@ def test_two_closed_days_with_details_between_them_stay_closed(text: str) -> Non
 def test_a_practice_s_day_beside_a_closing_is_not_closed() -> None:
     text = "Practice - 1/4 & closed for students and staff on 1/5"
     assert said(text) == {5: CLOSED}
+
+
+# What stands between two days can be the end of one entry and the start of the next -----
+
+AFTERWARDS = ["teachers report", "offices open", "district wide", "K-12", "check website"]
+
+
+@pytest.mark.parametrize("mark", [" - ", ", ", ": "])
+@pytest.mark.parametrize("days", PAIRS[:2])
+@pytest.mark.parametrize("first", ["in-person", "finals", "open", "school as usual"])
+@pytest.mark.parametrize("closing", ["closed ", "closed for students and staff on "])
+@pytest.mark.parametrize("note", AFTERWARDS)
+def test_a_note_after_the_last_day_leaves_the_closing_on_it(
+    mark: str, days: tuple[str, str], first: str, closing: str, note: str
+) -> None:
+    text = f"{days[0]}{mark}{first}, {closing}{days[1]}{mark}{note}"
+    # (A colon after the last day heads the note: with some notes nothing is lit.)
+    assert said(text) == {5: CLOSED} or (mark == ": " and not said(text)), text
+
+
+@pytest.mark.parametrize("mark", [" - ", ", "])
+@pytest.mark.parametrize("before", [" - ", ", "])
+@pytest.mark.parametrize("note", ["teachers report", "district wide"])
+def test_a_closing_with_a_mark_before_the_last_day_is_not_the_first_day_s(
+    mark: str, before: str, note: str
+) -> None:
+    text = f"Monday{mark}in-person; closed{before}Tuesday{mark}{note}"
+    assert said(text) in ({5: CLOSED}, {}), text
+
+
+HEADINGS = ["Foxmere Schools", "District", "Students", "K-12", "Both campuses"]
+
+
+@pytest.mark.parametrize("heading", HEADINGS)
+@pytest.mark.parametrize("mark", [" - ", ", "])
+@pytest.mark.parametrize("days", PAIRS[:2])
+@pytest.mark.parametrize("joint", [", ", " / ", " and ", " but "])
+@pytest.mark.parametrize("other", ["in-person", "classes resume", "finals", "see you"])
+def test_a_heading_before_the_first_day_is_not_its_entry(
+    heading: str, mark: str, days: tuple[str, str], joint: str, other: str
+) -> None:
+    text = f"{heading}{mark}{days[0]}{mark}closed{joint}{other} {days[1]}"
+    assert said(text) == {4: CLOSED}, text
+    text = f"{heading}{mark}{days[0]}{mark}closed and {other} - {days[1]}"
+    assert 5 not in said(text), text
+
+
+@pytest.mark.parametrize(
+    ("text", "posted", "days"),
+    [
+        ("Monday - 2 hour delay, closed Tuesday - staff report", SUNDAY, {4: DELAYED, 5: CLOSED}),
+        ("Today - open, 2 hour delay Tuesday - district wide", MONDAY, {5: DELAYED}),
+        ("Foxmere Schools - Monday - virtual, closed Tuesday", SUNDAY, {4: REMOTE, 5: CLOSED}),
+        ("Foxmere Schools - Today, closed due to weather and school as usual Tuesday", MONDAY, {}),
+        # One entry, whatever marks are in it.
+        ("Finals - Monday - closed Tuesday", SUNDAY, {5: CLOSED}),
+        ("Finals - Monday - closed - Tuesday", SUNDAY, {5: CLOSED}),
+        ("1/4 - Closed, virtual learning 1/5 - Open", SUNDAY, {4: REMOTE}),
+        ("Monday - Offices and schools closed Tuesday - in-person", SUNDAY, {4: CLOSED}),
+        ("Monday - Closed for students and staff Tuesday - finals", SUNDAY, {4: CLOSED}),
+    ],
+)  # fmt: skip
+def test_a_status_between_two_days_is_the_day_s_beside_it(
+    text: str, posted: datetime, days: dict[int, str]
+) -> None:
+    assert said(text, posted) == days
