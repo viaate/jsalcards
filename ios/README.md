@@ -1762,7 +1762,8 @@ then. Every pick counts for the streak and the record, with flakes on it, withou
 **Flakes on a pick** (`CallItBook.card`, `putting`, `selling`). A person starts with 1,000. While the chance shown is 20% to
 80%, both included, a card stands under the tiles of a pick made: "Put flakes on Closed?" and the amounts, 50, 100, 250 and
 500, as far as each is at most a quarter of what the person has. None is chosen beforehand: a tap on an amount shows on both tiles what
-a right pick would bring and, under the amounts, the one button that puts it on ("Put 100 on Closed"). It is once an evening, on one
+a right pick would bring and, under the amounts, the one button that puts it on ("Put 100 on Closed"); the page alone knows of it until then (`choosing`), and
+it is chosen no more once the side, the chance or the balance is another. It is once an evening, on one
 pick, over all schools, and on at most 12 evenings of a school year (July 1 to June 30; kept by the day the pick is for, so two
 schools in two time zones have one evening).
 
@@ -1960,9 +1961,9 @@ one for a later day is made at that school, and for 7 days after its day at most
 them, then its date ("Tue, Jan 12"), on the reader's clock. So no mark of having been seen is kept. Its row is in the
 list all the while.
 
-The tap that makes the next pick does not take the card away while the tab stays on the screen (`CallItStore.pick`,
-`keepsResult`): the tiles stand under it and would move under the finger. It goes when the tab is shown again, or when
-those picks close. One with the button stays until they close in any case, so that a person who picks first can still
+The tap that makes the next pick does not take the card away while the tab stays on the screen, nor does any other on the page
+(`CallItStore.tapped`, `keepsResult`): the tiles stand under it and would move under the finger. How an answered day went stays in the
+question's place the same way. It goes when the tab is shown again, or when those picks close. One with the button stays until they close in any case, so that a person who picks first can still
 say it.
 
 **Send to a friend** (`PickShare`, `CallItLines.asking` and `telling`; the owner's yes to the Friends pictures, December 25,
@@ -2051,8 +2052,20 @@ A pick says what the person called and what it brought, never what a school will
 says what was posted or not found, and the fine print, while picks are open, that it is settled by the
 closings found. It names a number of flakes only once the person has chosen or put on an amount.
 
+**The card with the flakes, as drawn** (`CallItFlakes`, `CallIt/CallItParts.swift`; the pictures of December 25, 2026). It has a tile's fill
+and corners and stands 10 under the tiles, so that they stay where they are as it comes, grows and goes. The amounts are grey
+capsules of one width; the chosen one is the panel's own color with a ring of ink, so the one filled thing on the card is its button. With flakes on,
+the name of the side not picked is drawn at 45% and "Sell to switch" under it at full strength. The button that puts them on and the one that
+sells them stand at different heights, so a second tap in the same place does not sell what the first put on.
+
+*Seen whole.* The page ends at the tab bar's top edge (`endsAtBar`, `Panel/PanelStage.swift`; My School's runs on behind the glass): under
+it lies the panel's own ground, into which the page fades over the bar's first 16 pt, so no button and no number is half read there. With
+the last result's card still over the question the flakes card would end under the bar. So a tap on a tile, and one on an amount, which makes the card
+longer, take the page up until all of it stands over the bar (`pageShows`, `KeepsScroll`; at once with less motion), and do nothing where it
+does already, as on all the pictures.
+
 **At the largest text sizes** the chips go under the title, the result's mark over its words, its two buttons one
-under the other (at any size where they do not fit side by side), the bar's two shares and the tiles over each other, and what a past pick brought under its day (My School's own rows do the same).
+under the other (at any size where they do not fit side by side), the bar's two shares and the tiles over each other, the amounts two in a row where they do not fit in one, and what a past pick brought under its day (My School's own rows do the same).
 
 **How it differs from the drawing** (draft 3's `callit-light.html`): no Friends, no other players on the map or in the
 fine print ("not other players" is cut), the school's last five picks in the Friends rows' place with the record over
@@ -2060,7 +2073,7 @@ them (its lines push the rows down by some 28 pt each, so the last row stands lo
 before the first of them; the result's card under the title while there is one (a tile's fill and corners, the mark of
 the side picked); "Send to a friend", as the Friends pictures draw it; no crest; the map's window, marker and callout are My School's own, and the panel rests where the
 chance's page does (288, drawn at 302); no shadow under the picked tile. The tiles are read, not tapped, once picks
-close. The words the drawing has none for are the lead's (`tools/app-words.txt`): nine marked "R36 lane CALLIT", and those
+close. The card with the flakes and the second line in the tiles are the later pictures'. The words the drawing has none for are the lead's (`tools/app-words.txt`): nine marked "R36 lane CALLIT", and those
 marked "lane callit2", approved on December 25, 2026: "Settled by the closings we find.", the result's
 and its button's, the record's, and those from the tap to the answer (the table above, and "Waiting"). Those of the flakes that the pictures
 of them show have the owner's yes to those pictures, the same day (marked "lane callit4"), and with it the drawing's "Each pick is 100 flakes." and "Payouts

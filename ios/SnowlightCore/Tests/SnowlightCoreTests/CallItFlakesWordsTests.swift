@@ -268,6 +268,10 @@ final class CallItFlakesWordsTests: XCTestCase {
             let both = asking.picking(.open, in: day)
             XCTAssertEqual(Heard.page(callItModel(both, day)).prefix(3), asks[...])
             XCTAssertEqual(callItModel(both, day).rows.map { $0.end?.drawnString }, ["Waiting"])
+            // Answered then, how that day went stays in the question's place until the tab is left, as the store asks for it.
+            let answered = both.answering(noSchool: noSchool, in: day)
+            XCTAssertEqual(callItModel(answered, day, keepsResult: true).result?.words.drawnString, words[0])
+            XCTAssertNil(callItModel(answered, day).result)
             let told = asking.answering(noSchool: noSchool, in: day)
             XCTAssertNil(callItModel(told, day).asks)
             XCTAssertEqual(Heard.page(callItModel(told, day)), words.dropLast() + next + [row + words[2]])

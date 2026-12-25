@@ -3,12 +3,17 @@
 // with the title, the flakes and the streak, the question with its chance and its two tiles,
 // and the school's last picks where the draft has Friends. The other players on the map and
 // the crest are left out. Ours are the card under the title that says how the last pick went, while it
-// is news, the record, one or two grey lines between the list's title and its rows, and How it works, four
-// lines in the list's place until a person's first pick has settled, and "Send to a friend" (the Friends
+// is news, or asks the person about a day nothing was found for, the record, one or two grey lines between
+// the list's title and its rows, and How it works, six lines in the list's place until a person's first pick
+// has settled, and "Send to a friend" (the Friends
 // pictures the owner said yes to): a row under the fine print once a pick is made, and a small button on that
 // card. Both open the phone's own share sheet; the app sends nothing itself. Without them the page is as drawn. A
-// tap on a tile leaves that card where it is until the tab is left (`CallItStore.open`), so the tiles stay
+// tap on the page leaves that card where it is until the tab is left (`CallItStore.open`), so the tiles stay
 // under the finger.
+//
+// On an evening when flakes can go on a pick a second card stands under the tiles once a side is picked (`CallItFlakes`,
+// the pictures with flakes of December 25, 2026). It comes and grows with a tap, so where it would then end under the tab
+// bar the page goes up until all of it is seen (`pageShows`), and the page as a whole ends at the bar's top edge.
 //
 // The panel, the map's window and the school's marker and callout are My School's own
 // (Panel/PanelStage.swift, MySchool/MapWindow.swift), placed as under the chance (PanelPlace; the
@@ -26,13 +31,19 @@ struct CallItPage: View {
     @ObservedObject var game: CallItStore
     /// The plain tab, shown with no school.
     let plain: PlainScreenModel
+    /// The amount of flakes chosen as the page opens: a picture of the tour's alone has one.
+    let chosen: Int?
 
     var body: some View {
         if let model = game.model {
             CallItScreen(
                 model: model,
                 plain: plain,
+                chosen: chosen,
                 pick: { side in game.pick(side) },
+                put: { amount in game.put(amount.flakes, for: amount.wins) },
+                sell: { sale in game.sell(for: sale.price) },
+                answer: { noSchool in game.answer(noSchool: noSchool) },
                 sayClosed: { game.sayClosed() }
             )
             // Looked at again each time the tab is shown: the wait below runs only while it is,
@@ -40,7 +51,8 @@ struct CallItPage: View {
             .onAppear {
                 game.open()
             }
-            // Shown again when the clock alone may change it: picks open at 3:30 PM and close at 9 PM.
+            // Shown again when the clock alone may change it: picks open at 3:30 PM and close at 9 PM, and a price
+            // stands for no longer than its file is live.
             .task(id: model.nextLook) {
                 while let wait = game.model?.nextLook {
                     do {
@@ -58,17 +70,47 @@ struct CallItPage: View {
 }
 
 struct CallItScreen: View {
-    let model: CallItModel
-    let plain: PlainScreenModel
+    private let model: CallItModel
+    private let plain: PlainScreenModel
     /// Called with the tile that was tapped.
-    let pick: (CallSide) -> Void
+    private let pick: (CallSide) -> Void
+    /// Called with the amount on the card's button, and with the price on the one that sells.
+    private let put: (CallItModel.Put) -> Void
+    private let sell: (CallItModel.Sale) -> Void
+    /// Called with what the person said of the day they were asked about: closed or remote, or not.
+    private let answer: (Bool) -> Void
     /// Called when the button under a wrong Closed was tapped.
-    let sayClosed: () -> Void
+    private let sayClosed: () -> Void
 
     @Environment(\.outsideScreen) private var outsideScreen
     @Environment(\.horizontalSizeClass) private var sizeClass
     /// How far the page is scrolled, kept over a fold.
     @State private var kept = KeptScroll()
+    /// The amount of flakes chosen and not put on: the page's own, which the game never hears of. What it changes on the
+    /// page is SnowlightCore's (`CallItModel.choosing`).
+    @State private var chosen: Int?
+    /// Counts the taps that bring the card with the flakes, or make it longer: it is to be seen whole over the tab bar.
+    @State private var shows = 0
+
+    init(
+        model: CallItModel,
+        plain: PlainScreenModel,
+        chosen: Int?,
+        pick: @escaping (CallSide) -> Void,
+        put: @escaping (CallItModel.Put) -> Void,
+        sell: @escaping (CallItModel.Sale) -> Void,
+        answer: @escaping (Bool) -> Void,
+        sayClosed: @escaping () -> Void
+    ) {
+        self.model = model
+        self.plain = plain
+        self.pick = pick
+        self.put = put
+        self.sell = sell
+        self.answer = answer
+        self.sayClosed = sayClosed
+        _chosen = State(initialValue: chosen)
+    }
 
     var body: some View {
         WindowRoom { size, insets in
@@ -82,14 +124,23 @@ struct CallItScreen: View {
                     callout: model.callout,
                     marker: model.callout?.form,
                     kept: kept,
-                    foot: CallItLength.foot
+                    foot: CallItLength.foot,
+                    endsAtBar: true
                 ) {
-                    content
+                    content(model.choosing(chosen))
                 }
             } else {
                 EmptyTab(model: plain)
                     .safeAreaPadding(insets)
             }
+        }
+        .environment(\.pageShows, shows)
+        // An amount is chosen for one side, at one chance and with so many flakes: with another it is chosen no more.
+        .onChange(of: model.question?.card?.amounts) {
+            chosen = nil
+        }
+        .onChange(of: model.flakes) {
+            chosen = nil
         }
     }
 
@@ -111,10 +162,14 @@ struct CallItScreen: View {
         sizeClass == .regular ? WidthClass.regular : WidthClass.compact
     }
 
-    private var content: some View {
+    /// The page, with the amount chosen on it.
+    private func content(_ model: CallItModel) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             CallItHead(model: model)
-            if let result = model.result {
+            if let asks = model.asks {
+                CallItAsks(asks: asks, answer: answer)
+                    .padding(.top, CallItLength.schoolGap)
+            } else if let result = model.result {
                 CallItResult(result: result, sayClosed: sayClosed)
                     .padding(.top, CallItLength.schoolGap)
             }
@@ -127,7 +182,20 @@ struct CallItScreen: View {
                     .padding(.top, CallItLength.schoolGap)
             }
             if let question = model.question {
-                CallItQuestion(question: question, pick: pick)
+                CallItQuestion(
+                    question: question,
+                    kept: kept,
+                    pick: { side in
+                        pick(side)
+                        shows += 1
+                    },
+                    choose: { amount in
+                        chosen = amount.flakes
+                        shows += 1
+                    },
+                    put: put,
+                    sell: sell
+                )
             } else if let line = model.line {
                 ShownLabel(line)
                     .typeStyle(.day)
@@ -164,7 +232,7 @@ struct CallItScreen: View {
             .padding(.top, CallItLength.listGap)
     }
 
-    /// A line under a title: the record's, and How it works' four.
+    /// A line under a title: the record's, and How it works' six.
     private func under(_ line: ShownText) -> some View {
         ShownLabel(line)
             .typeStyle(.panelLine)
@@ -221,6 +289,20 @@ enum CallItLength {
     /// C:46 .pick.on .ck { width: 24px }, its tick 15 (C:49).
     static let tick: CGFloat = 24
     static let tickMark: CGFloat = 11
+    /// The next are the pictures' with flakes (December 25, 2026). A tile that can't be picked now but says how it can.
+    static let outOpacity: Double = 0.45
+    /// The card with the flakes: 13 over and under what is in it; its amounts 40 high, 8 apart and 9 under its title, the
+    /// chosen one's ring 2; its button 46 high, 10 under what is over it, and the line under that 8 down.
+    static let cardSide: CGFloat = 13
+    static let amount: CGFloat = 40
+    static let amountCut: CGFloat = 8
+    static let amountsGap: CGFloat = 9
+    static let ring: CGFloat = 2
+    static let go: CGFloat = 46
+    static let goGap: CGFloat = 10
+    static let losesGap: CGFloat = 8
+    /// The least "Yes" and "No" are wide (ours, no picture has them).
+    static let answer: CGFloat = 64
     /// C:50 .fine { margin-top: 9px }
     static let fineGap: CGFloat = 9
     /// C:52 .fh { margin-top: 18px }
