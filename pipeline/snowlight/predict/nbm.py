@@ -180,7 +180,7 @@ class _DeadlineStream(httpcore.NetworkStream):
     def _limit(self, timeout: float | None, error: type[Exception]) -> float:
         left = self._left()
         if left <= 0:
-            raise error("the blend's reads are out of time")
+            raise error("the time for these reads is up")
         return left if timeout is None else min(timeout, left)
 
     def read(self, max_bytes: int, timeout: float | None = None) -> bytes:
@@ -222,7 +222,7 @@ class _DeadlineBackend(httpcore.NetworkBackend):
     def _limit(self, timeout: float | None) -> float:
         left = self._left()
         if left <= 0:
-            raise httpcore.ConnectTimeout("the blend's reads are out of time")
+            raise httpcore.ConnectTimeout("the time for these reads is up")
         return left if timeout is None else min(timeout, left)
 
     def _addresses(self, host: str, port: int, limit: float) -> list[str]:
@@ -287,7 +287,7 @@ def env_proxy(url: str = BUCKET_ROOT) -> str | None:
 
 
 def bounded_client(
-    budget: Budget,
+    budget: Budget | Callable[[], float],
     *,
     headers: Mapping[str, str] | None = None,
     verify: Any = True,
@@ -295,14 +295,16 @@ def bounded_client(
     lookup: Lookup = _lookup,
 ) -> httpx.Client:
     """The blend's client: every DNS lookup, connect, TLS handshake, socket read and write ends
-    at ``budget``'s deadline (:class:`_DeadlineBackend`), so a host that trickles bytes and then
+    at ``budget``'s deadline (a :class:`Budget`, or the seconds left of another one, asked at each
+    socket call: :class:`_DeadlineBackend`), so a host that trickles bytes and then
     stalls, or never answers, holds a pass back by at most the budget, never one more read
     timeout (chart-shadow critic B1). ``proxy`` is the one to use (:func:`env_proxy` for the
     environment's); the client never reads proxies from the environment itself, so none
     bypasses the deadline."""
+    left = budget.left if isinstance(budget, Budget) else budget
     transport = httpx.HTTPTransport(verify=verify, proxy=proxy)
     pool = transport._pool  # httpx has no hook for httpcore's network backend
-    pool._network_backend = _DeadlineBackend(pool._network_backend, budget.left, lookup)
+    pool._network_backend = _DeadlineBackend(pool._network_backend, left, lookup)
     return httpx.Client(
         headers=dict(headers or {}),
         timeout=READ_TIMEOUT,

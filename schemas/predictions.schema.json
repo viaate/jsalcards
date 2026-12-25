@@ -1,6 +1,64 @@
 {
   "$comment": "Generated from pipeline/snowlight/schemas by `uv run python -m snowlight.schemas`. Do not edit.",
   "$defs": {
+    "AfterHighBase": {
+      "additionalProperties": false,
+      "description": "A district's day right after a day it had no school under a winter alert, whose chance\nfollows that day's forecast high (``config/predict.yaml`` ``model.day_after_high``): about\n``points`` in 100, less the warmer the day gets. ``high`` is the high the chance was worked\nout from; with none, it was not read, and the words say so rather than that it is warm or\ncold. ``lower``: the district is in a state whose days start lower than the one the rule was\ncounted in. With ``alert`` or ``weather``: a day of that alert class right after such a day,\nwhich starts no lower than this chance.\nA kind of its own, so a reader that does not know it shows the chance with no words for\nit.",
+      "properties": {
+        "alert": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AlertKind"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The alert of the day itself, whose day starts no lower than this chance."
+        },
+        "high": {
+          "anyOf": [
+            {
+              "maximum": 135,
+              "minimum": -70,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The day's forecast high the chance follows (whole degrees F, National Weather Service); absent where it was not read."
+        },
+        "kind": {
+          "const": "after_high",
+          "type": "string"
+        },
+        "lower": {
+          "description": "The district's state starts lower than the state records the rule was counted from.",
+          "type": "boolean"
+        },
+        "points": {
+          "$ref": "#/$defs/Percent"
+        },
+        "weather": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CountedWeather"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The same, for a class whose alerts mix codes or have no published kind."
+        }
+      },
+      "required": [
+        "kind",
+        "points"
+      ],
+      "title": "AfterHighBase",
+      "type": "object"
+    },
     "AlertBase": {
       "additionalProperties": false,
       "description": "The district's own record: it closed or went remote on about ``points`` in 100 of its\nrecorded days with ``alert`` (the days the archive read, never every alert issued).",
@@ -66,9 +124,11 @@
       "description": "Where the chance starts, before any reason.",
       "discriminator": {
         "mapping": {
+          "after_high": "#/$defs/AfterHighBase",
           "alert": "#/$defs/AlertBase",
           "class": "#/$defs/ClassBase",
           "day_after": "#/$defs/DayAfterBase",
+          "days_off": "#/$defs/DaysOffBase",
           "pooled": "#/$defs/PooledBase",
           "similar_days": "#/$defs/SimilarDaysBase",
           "state_record": "#/$defs/StateRecordBase"
@@ -93,6 +153,12 @@
         },
         {
           "$ref": "#/$defs/StateRecordBase"
+        },
+        {
+          "$ref": "#/$defs/DaysOffBase"
+        },
+        {
+          "$ref": "#/$defs/AfterHighBase"
         }
       ]
     },
@@ -253,6 +319,63 @@
           "$ref": "#/$defs/NoThreat"
         }
       ]
+    },
+    "DayWatch": {
+      "additionalProperties": false,
+      "description": "The watch out for a day with no alert class: which one, and when it starts, as its newest\nmessage says (a watch under way gives the time of its last update). It overlaps the day's own\nhours, 6 PM the evening before to 9:00 that morning, on the school's own clock.",
+      "properties": {
+        "alert": {
+          "$ref": "#/$defs/WatchKind"
+        },
+        "at": {
+          "$ref": "#/$defs/UtcInstant",
+          "description": "When it starts: before 9:00 on the day, in the unit's time zone."
+        }
+      },
+      "required": [
+        "alert",
+        "at"
+      ],
+      "title": "DayWatch",
+      "type": "object"
+    },
+    "DaysOffBase": {
+      "additionalProperties": false,
+      "description": "A district's first school day after days off that a winter storm was out over, with no\nalert class of its own, whose chance starts from ``state``'s own school records: districts\nstayed closed or went remote on about ``points`` in 100 of such days\n(``config/predict.yaml`` ``model.days_off``, off until its switch is on). ``storm`` names what\nwas out over the days off, never an alert of the day itself: the day has none.\nA kind of its own, so a reader that does not know it shows the chance with no words for\nit.",
+      "properties": {
+        "kind": {
+          "const": "days_off",
+          "type": "string"
+        },
+        "points": {
+          "$ref": "#/$defs/Percent"
+        },
+        "state": {
+          "$ref": "#/$defs/RecordState",
+          "description": "The state whose own school records the days are (MO: Missouri's)."
+        },
+        "storm": {
+          "$ref": "#/$defs/DaysOffStorm",
+          "description": "The strongest winter alert out over the days off just before the day: an advisory, or a winter storm, ice storm or blizzard warning."
+        }
+      },
+      "required": [
+        "kind",
+        "points",
+        "state",
+        "storm"
+      ],
+      "title": "DaysOffBase",
+      "type": "object"
+    },
+    "DaysOffStorm": {
+      "enum": [
+        "advisory",
+        "winter_storm_warning",
+        "ice_storm_warning",
+        "blizzard_warning"
+      ],
+      "type": "string"
     },
     "DirectoryStamp": {
       "additionalProperties": false,
@@ -1582,6 +1705,14 @@
       "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$",
       "type": "string"
     },
+    "WatchKind": {
+      "description": "A watch: the weather service says a winter storm, or very dangerous cold, may come.",
+      "enum": [
+        "winter_storm_watch",
+        "extreme_cold_watch"
+      ],
+      "type": "string"
+    },
     "WeatherEvent": {
       "description": "Weather that already happened, with its time.",
       "discriminator": {
@@ -1687,6 +1818,17 @@
             }
           ],
           "description": "Read: the snow from 9 PM the evening before to the window's end at half the deciding schools, floored to tenths."
+        },
+        "watch": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DayWatch"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "On a school day with no alert class, a winter storm watch or an extreme cold watch that is out now for the day's own hours, for at least half a district's schools (or for the private school itself): the storm watch before the cold one, and its earliest start that reaches them. Absent where none is, where the district or private school said that school is on, or where the file has no room for it. It moves no chance. Only with a base that names no alert or weather, so never with alert_over."
         }
       },
       "required": [

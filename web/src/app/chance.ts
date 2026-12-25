@@ -1497,6 +1497,7 @@ export function whyView(input: {
     chance,
     day,
     district,
+    state,
     zones,
     source: input.steps ?? null,
     lines,

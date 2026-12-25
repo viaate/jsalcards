@@ -17,8 +17,9 @@
 import { copy } from './copy.ts';
 import { format } from './copy-format.ts';
 import type { StatusKey } from './copy.ts';
+import { schoolDayBefore } from './data/school-calendar.ts';
 import { STATES } from './search/states.ts';
-import type { CountedWeather as SchemaWeather } from './types/generated/index.ts';
+import type { CountedWeather as SchemaWeather, WatchKind } from './types/generated/index.ts';
 
 const { checkInstant, checkKey, clockText, dateTimeFormat, localDay, parseLocalDate, part } =
   format;
@@ -219,6 +220,9 @@ export type RecordWeather = 'advisory' | 'cold';
 /** The alerts whose days start no lower than a state record's advisory days (the class order). */
 export type FloorAlert = 'ice_storm_warning' | 'blizzard_warning';
 
+/** What was out over the days off before a first school day back (a `days_off` base). */
+export type DaysOffStorm = 'advisory' | 'winter_storm_warning' | FloorAlert;
+
 function recordName(state: RecordState): string {
   return RECORD_STATE_NAMES[checkKey(RECORD_STATE_NAMES, state, 'state')];
 }
@@ -317,6 +321,33 @@ export type BaseInput =
       readonly weather?: CountedWeather;
       readonly floor: 'day_after';
       readonly borrowed: boolean;
+      readonly live: false;
+    }
+  | {
+      /**
+       * The day after a winter closing by its forecast high (`high`, whole degrees F; null: not
+       * read), a rule counted from Missouri's own school records. `lower`: the district's state
+       * starts lower. With an alert or a weather: a day of it, which starts no lower.
+       */
+      readonly kind: 'after_high';
+      readonly points: number;
+      readonly high: number | null;
+      readonly lower: boolean;
+      readonly alert?: AlertKind;
+      readonly weather?: CountedWeather;
+      readonly borrowed: false;
+      readonly live: false;
+    }
+  | {
+      /**
+       * Counted over this state's own school records: the first school day after days off that a
+       * winter storm was out over (`storm`), with no alert class of its own.
+       */
+      readonly kind: 'days_off';
+      readonly points: number;
+      readonly state: RecordState;
+      readonly storm: DaysOffStorm;
+      readonly borrowed: false;
       readonly live: false;
     }
   | {
@@ -544,6 +575,27 @@ export function localHour(instant: Date, timeZone: string): number {
 function weekday(localDate: string): string {
   weekdayFormat ??= new Intl.DateTimeFormat('en-US', { weekday: 'long', timeZone: 'UTC' });
   return weekdayFormat.format(parseLocalDate(localDate));
+}
+
+/** The calendar days from the school day before `localDate` to it, on a day right after a closing. */
+function daysSince(closed: string, localDate: string): number {
+  return (parseLocalDate(localDate).getTime() - parseLocalDate(closed).getTime()) / 86_400_000;
+}
+
+/**
+ * When the closing before `localDate` was, on a day right after one: "the day before", or "on
+ * Friday" for a Monday and for the Tuesday after a holiday Monday.
+ */
+function closedWhen(localDate: string): string {
+  const closed = schoolDayBefore(localDate);
+  return daysSince(closed, localDate) === 1 ? 'the day before' : `on ${weekday(closed)}`;
+}
+
+/** What such a day is to its closing: "the next day" (with `too`, "the next day too"), or over days
+ * off "the next school day", which leaves no room for the word. */
+function nextDaySaid(localDate: string, too = false): string {
+  if (daysSince(schoolDayBefore(localDate), localDate) !== 1) return 'the next school day';
+  return too ? 'the next day too' : 'the next day';
 }
 
 /** "Chance of no school Tuesday", for a calendar day. */
@@ -992,6 +1044,10 @@ function baseReason(input: BaseInput, district: string): string {
         ? floorRecord(input.state, input.after === true, percent)
         : alertRecord(input.state, input.after === true, percent);
     }
+    case 'after_high':
+      return afterHigh(input.high, input.lower, (input.alert ?? input.weather ?? null) !== null);
+    case 'days_off':
+      return daysOffRecord(input.state, input.storm, percent);
     case 'pooled': {
       const pools = input.of === 'private_schools' ? PRIVATE_POOLS : POOLS;
       const who = pools[checkKey(pools, input.scope, 'pool')](district);
@@ -1012,6 +1068,30 @@ function afterRecord(state: RecordState, percent: number, borrowed: boolean): st
   const name = RECORD_STATE_NAMES[checkKey(RECORD_STATE_NAMES, state, 'state')];
   const said = `In ${name}, ${levelShare(percent)} districts had no school the next day.`;
   return borrowed ? `${said} ${row.ordLent(state)}` : said;
+}
+
+/**
+ * The day after a winter closing by its forecast high: "This day comes right after a day with no
+ * school. The forecast high is 25 degrees, and the chance follows it." It is not told which day it
+ * is of, so it names none. `floor`: an alert day, which starts no lower.
+ */
+function afterHigh(high: number | null, lower: boolean, floor: boolean): string {
+  return [
+    ...(floor ? ['It starts no lower than if no alert were out.'] : []),
+    high === null
+      ? 'This day comes right after a day with no school. We have no forecast high for it. So the chance starts at a set number.'
+      : `This day comes right after a day with no school. The forecast high is ${degreesSaid(high)}, and the chance follows it.`,
+    ...(lower ? [row.ordHighLower] : []),
+  ].join(' ');
+}
+
+/**
+ * The first school day after days off that a winter storm was out over, from a state's own school
+ * records: "A winter storm warning was out over the days off. In Missouri, more than 2 in 5
+ * districts had no school the first day back." True to the whole percent (:func:`levelShare`).
+ */
+function daysOffRecord(state: RecordState, storm: DaysOffStorm, percent: number): string {
+  return `${stormOver(storm)} In ${recordName(state)}, ${levelShare(percent)} districts had no school the first day back.`;
 }
 
 /**
@@ -1594,6 +1674,12 @@ const STEP_ALERTS = {
 
 export type StepAlert = keyof typeof STEP_ALERTS;
 
+/** A watch, as the panel names it, and what the weather service watches for. */
+const WATCH_WORDS = {
+  winter_storm_watch: { name: 'winter storm watch', of: 'a big storm' },
+  extreme_cold_watch: { name: 'cold watch', of: 'very cold air' },
+} as const satisfies Record<WatchKind, Record<'name' | 'of', string>>;
+
 /** A class's words: one alert, many, one day, many days. */
 const CLASS_WORDS = {
   warning: {
@@ -1658,11 +1744,28 @@ function inchesSaid(value: number): string {
   return said === '1' ? '1 inch' : `${said} inches`;
 }
 
+/** Water freezes at this (F): a day with a lower high stays below freezing. The day after a winter
+ * closing is at its highest chance from this high down (`cold` of `model.day_after_high` in
+ * pipeline/config/predict.yaml). */
+const FREEZING = 32;
+/** The day after a winter closing is at its lowest chance from this high on (F): `warm` of
+ * `model.day_after_high` in pipeline/config/predict.yaml. */
+const THAW = 45;
+
 /** The 7 AM feel: "12 degrees", "5 degrees below zero". */
 function degreesSaid(feels: number): string {
   if (!Number.isInteger(feels)) throw new RangeError('copy: a feel is whole degrees');
-  return feels < 0 ? `${String(-feels)} degrees below zero` : `${String(feels)} degrees`;
+  const said = `${String(Math.abs(feels))} ${Math.abs(feels) === 1 ? 'degree' : 'degrees'}`;
+  return feels < 0 ? `${said} below zero` : said;
 }
+
+/** How a day with a high of 32 degrees or less stays: at 32 itself it is not below freezing. */
+function freezingSaid(high: number): string {
+  return high < FREEZING ? 'and it stays below freezing' : 'and it does not get above freezing';
+}
+const COLD_DAYS = 'On cold days like this, more schools stay closed.';
+/** Only where a colder day has a higher chance: over 32 and under 45 degrees. */
+const COLDER = 'The colder it stays, the higher the chance.';
 
 /**
  * How many of the past days had no school, as a sentence's start, true to the published whole
@@ -1728,6 +1831,12 @@ function alertSaid(alert: string, day: string | null, was: string | null): strin
     : `${named} was out for ${was}. It is over now.`;
 }
 
+/** What was out over the days off before a first school day back: "A winter advisory was out over
+ * the days off." */
+function stormOver(storm: DaysOffStorm): string {
+  return `${anAlert(alertOf(storm))} was out over the days off.`;
+}
+
 /** From this hour on the school's clock most schools are out: an alert that starts then is too late
  * for the day whenever they decide. */
 const SCHOOL_OUT_HOUR = 16;
@@ -1779,24 +1888,25 @@ const headline = {
   /** The day after a day off (``none_after``: with ``serve.anchor`` on, an advisory day after a
    * day off is a class day, so only a no-alert day takes this base), with no claim of how often
    * schools stay closed (the record holds 1 such day of 2). */
-  after: (p: number, snowy = false) =>
+  after: (day: string, p: number, snowy = false) =>
     snowy
-      ? 'School was off the day before. No winter warning or advisory is out now. The forecast has snow or ice, so the chance goes up.'
+      ? `School was off ${closedWhen(day)}. No winter warning or advisory is out now. The forecast has snow or ice, so the chance goes up.`
       : p <= LOW_POINTS
-        ? 'School was off the day before. No winter warning or advisory is out now, so the chance is low.'
-        : 'School was off the day before. No winter warning or advisory is out now.',
+        ? `School was off ${closedWhen(day)}. No winter warning or advisory is out now, so the chance is low.`
+        : `School was off ${closedWhen(day)}. No winter warning or advisory is out now.`,
   alertDays: (alert: string, p: number, was: string | null = null) =>
     `${alertSaid(alert, null, was)} Schools here ${oftenWords(p)[0]} on days like this.`,
   /** A day with no alert of its own while a winter alert is out now (it ends before the day or
    * starts too late to count): never "No winter warning or advisory is out". Only the forecast's
-   * raise is said; with none, no headline. */
+   * raise is said; with none, no headline. The day after a winter closing by its forecast high says
+   * its snow or ice this way too, where no watch or late alert has. */
   calmOut: (snowy = false) =>
     snowy ? 'The forecast has snow or ice, so the chance goes up.' : null,
   /** The day after a day off (``day_after``) while a winter alert is out now. */
-  afterOut: (snowy = false) =>
+  afterOut: (day: string, snowy = false) =>
     snowy
-      ? 'School was off the day before. The forecast has snow or ice, so the chance goes up.'
-      : 'School was off the day before.',
+      ? `School was off ${closedWhen(day)}. The forecast has snow or ice, so the chance goes up.`
+      : `School was off ${closedWhen(day)}.`,
   /** A day with no alert of its own on which a winter alert starts too late to count (at 9 AM or
    * later): which, when, and that the chance leaves it out, as most schools have decided by then
    * or, from SCHOOL_OUT_HOUR on, are out ("decide before then" is an odd reason for 9 PM).
@@ -1818,48 +1928,105 @@ const headline = {
       ...(snowy ? ['The snow or ice in the forecast does raise it.'] : []),
     ].join(' ');
   },
+  /** A day with no alert that counts, for which a watch is out: which one, for which day (always
+   * its weekday, never "today"), what it is about, and what the chance does if it turns into a
+   * warning. `rise`: it goes up in every district (`goes`), or in nearly every one (`can`); null:
+   * a warning would not raise the day, and then nothing is said of it.
+   * `snowy`: the forecast's snow or ice raised the day already. The words claim nothing they
+   * hedge: the house style has no "may". */
+  watch: (alert: WatchKind, day: string, rise: 'goes' | 'can' | null, snowy = false) => {
+    const { name, of } = WATCH_WORDS[checkKey(WATCH_WORDS, alert, 'watch')];
+    const up = rise === 'can' ? 'can go up' : 'goes up';
+    return [
+      `${anAlert(name)} is out for ${day}. The National Weather Service is watching for ${of}.`,
+      ...(snowy ? ['The forecast has snow or ice, so the chance goes up.'] : []),
+      ...(rise === null
+        ? []
+        : [`If the watch turns into a warning, ${snowy ? `it ${up} more` : `this chance ${up}`}.`]),
+    ].join(' ');
+  },
   /** The day after a winter closing, from a state's own school records (a ``state_record``
-   * base): what happened the day before, and how often that state's districts stay closed
+   * base): what happened the school day before, and how often that state's districts stay closed
    * the next day ("more than 3 in 10" at 32%, true to the whole percent). `borrowed`: a
    * district of another state, told plainly that the number is that state's record. */
-  afterRecord: (state: RecordState, p: number, borrowed = false) =>
+  afterRecord: (day: string, state: RecordState, p: number, borrowed = false) =>
     borrowed
-      ? `School was closed or remote for winter weather the day before. In ${recordName(state)}, ${levelShare(p)} districts have no school the next day too. We use ${recordName(state)}’s number here.`
-      : `School was closed or remote for winter weather the day before. In ${RECORD_STATE_NAMES[checkKey(RECORD_STATE_NAMES, state, 'state')]}, ${levelShare(p)} districts have no school the next day too.`,
+      ? `School was closed or remote for winter weather ${closedWhen(day)}. In ${recordName(state)}, ${levelShare(p)} districts have no school ${nextDaySaid(day, true)}. We use ${recordName(state)}’s number here.`
+      : `School was closed or remote for winter weather ${closedWhen(day)}. In ${RECORD_STATE_NAMES[checkKey(RECORD_STATE_NAMES, state, 'state')]}, ${levelShare(p)} districts have no school ${nextDaySaid(day, true)}.`,
+  /** The day after a winter closing by its forecast high (an ``after_high`` base): that school was
+   * off, how warm the day gets, and what that does. At 32 degrees or less the chance is at its
+   * highest, so colder does not raise it; from 45 degrees on it is at its lowest (pipeline
+   * ``model.day_after_high``); only in between does each degree move it. Null: no high was read,
+   * as on every such day in Alaska and Hawaii, so the words promise none. `snowy`: the forecast's
+   * snow or ice raised the day. It raises to a number of its own whatever the high, so there a
+   * degree colder need not add and the high is said alone. */
+  afterHigh: (day: string, high: number | null, snowy = false) => {
+    const off = `School was off ${closedWhen(day)}`;
+    if (high === null) {
+      return `${off}. We have no forecast high for ${weekday(day)}. So the chance starts at a set number.`;
+    }
+    if (high <= FREEZING) {
+      return `${off}, ${freezingSaid(high)}. The forecast high is ${degreesSaid(high)}. ${COLD_DAYS}`;
+    }
+    if (high >= THAW) {
+      return `${off}, but it warms up to ${degreesSaid(high)}. On days this warm, most schools open again.`;
+    }
+    const said = `${off}. The forecast high is ${degreesSaid(high)}.`;
+    return snowy ? said : `${said} ${COLDER}`;
+  },
+  /** An alert day right after a winter closing at the chance of its forecast high, which it
+   * starts no lower than: the closing and the cold, which set the chance, and the alert. The rule
+   * holds up no day as warm as 45 degrees, so such a high is said alone. `was`: as alertSaid's. */
+  highFloor: (day: string, high: number, named: string, was: string | null = null) => {
+    const off = `School was off ${closedWhen(day)}`;
+    const alert =
+      was === null ? `${anAlert(alertOf(named))} is out too.` : alertSaid(named, null, was);
+    if (high <= FREEZING) return `${off}, ${freezingSaid(high)}. ${alert} ${COLD_DAYS}`;
+    const said = `${off}. The forecast high is ${degreesSaid(high)}. ${alert}`;
+    return high < THAW ? `${said} ${COLDER}` : said;
+  },
+  /** The first school day after days off that a winter storm was out over, from a state's own
+   * school records (a ``days_off`` base): what was out, and how often that state's districts have
+   * no school on such a day ("more than 2 in 5" at 42%, true to the whole percent). */
+  daysOff: (state: RecordState, storm: DaysOffStorm, p: number) =>
+    `${stormOver(storm)} In ${recordName(state)}, ${levelShare(p)} districts have no school the first day back.`,
   /** An alert day from a state's own school records (a ``state_record`` base with an alert or
    * a weather): the alert, and how often that state's districts have no school on such days
    * ("more than 1 in 3" at 39%, true to the whole percent). */
   alertRecord: (
+    day: string,
     state: RecordState,
     named: RecordAlert | RecordWeather,
     after: boolean,
     p: number,
     was: string | null = null,
   ) =>
-    `${after ? 'School was off the day before. ' : ''}${alertSaid(named, null, was)} In ${recordName(state)}, ${levelShare(p)} districts have no school on days like this.`,
+    `${after ? `School was off ${closedWhen(day)}. ` : ''}${alertSaid(named, null, was)} In ${recordName(state)}, ${levelShare(p)} districts have no school on days like this.`,
   /** An alert day right after a winter closing at a state's record of the day after (its
-   * ``floor`` of ``day_after``): what happened the day before, the alert, that the day starts no
-   * lower than with none, and how often that state's districts stay closed the next day.
+   * ``floor`` of ``day_after``): what happened the school day before, the alert, that the day
+   * starts no lower than with none, and how often that state's districts stay closed the next day.
    * `borrowed`: a district of another state, told plainly that the number is that state's. */
   afterFloor: (
+    day: string,
     state: RecordState,
     named: string,
     p: number,
     borrowed: boolean,
     was: string | null = null,
   ) =>
-    `School was closed or remote for winter weather the day before. ${alertSaid(named, null, was)} The chance starts no lower than with no alert. In ${recordName(state)}, ${levelShare(p)} districts have no school the next day.${borrowed ? ` We use ${recordName(state)}’s number here.` : ''}`,
+    `School was closed or remote for winter weather ${closedWhen(day)}. ${alertSaid(named, null, was)} The chance starts no lower than with no alert. In ${recordName(state)}, ${levelShare(p)} districts have no school ${nextDaySaid(day)}.${borrowed ? ` We use ${recordName(state)}’s number here.` : ''}`,
   /** An ice storm or blizzard warning day at a state record's advisory days' share (its
    * ``floor``): the alert, how often that state's districts have no school on advisory days like
    * it, and that this day starts no lower. */
   floorRecord: (
+    day: string,
     state: RecordState,
     alert: FloorAlert,
     after: boolean,
     p: number,
     was: string | null = null,
   ) =>
-    `${after ? 'School was off the day before. ' : ''}${alertSaid(alert, null, was)} ${was === null ? 'It starts no lower than' : 'The chance starts no lower than on'} a winter advisory day like this. In ${recordName(state)}, ${levelShare(p)} districts have no school on those days.`,
+    `${after ? `School was off ${closedWhen(day)}. ` : ''}${alertSaid(alert, null, was)} ${was === null ? 'It starts no lower than' : 'The chance starts no lower than on'} a winter advisory day like this. In ${recordName(state)}, ${levelShare(p)} districts have no school on those days.`,
 };
 
 /** The rows' sentences (WHY-PLAIN 3d), `{end}` filled by the caller's clock. */
@@ -1971,15 +2138,47 @@ const row = {
   ordAfter: 'Those are days right after a day with no school for snow.',
   /** The day after a winter closing, from a state's own school records. `late`: a winter alert
    * starts on this day too late to count, and the panel names it, so the days are not said to have
-   * none at all. */
-  ordRecord: (state: RecordState, late = false) =>
+   * none at all. `watch`: the same where the panel names a watch, which those days may have had. */
+  ordRecord: (state: RecordState, late = false, watch = false) =>
     `This chance comes from ${RECORD_STATE_NAMES[checkKey(RECORD_STATE_NAMES, state, 'state')]}’s list of school days lost to weather. ${
       late
         ? 'Those are days right after a winter day with no school. They had no winter alert before school.'
-        : 'Those are days with no winter alert, right after a winter day with no school.'
+        : watch
+          ? 'Those are days right after a winter day with no school. They had no winter warning or advisory.'
+          : 'Those are days with no winter alert, right after a winter day with no school.'
     }`,
   /** A state's record of the day after, lent to a district of another state. */
   ordLent: (state: RecordState) => `We use ${recordName(state)}’s list in other states too.`,
+  /** The day after a winter closing by its forecast high, from Missouri's own school records. A
+   * high not read starts at the share of all those days, said as :func:`ordRecord` says it. `lower`:
+   * a state that starts lower. A state at Missouri's level but Missouri says :func:`ordLent` too. */
+  ordHigh: (p: number, high: number | null, lower: boolean, late = false, watch = false) =>
+    [
+      high === null && !lower
+        ? `${row.ordRecord('MO', late, watch)} ${row.ordShare(p, false)}`
+        : 'This chance comes from Missouri’s list of school days lost to weather. Those are days right after a winter day with no school.',
+      ...(high === null ? [] : [row.ordHighEnds]),
+      ...(lower ? [row.ordHighLower] : []),
+    ].join(' '),
+  /** The two highs the chance stops at: it moves only between them. */
+  ordHighEnds: `The chance is highest at ${String(FREEZING)} degrees or less. It is lowest at ${String(THAW)} degrees or more.`,
+  ordHighLower: 'In most other states, fewer schools stay closed a second day, so we start lower.',
+  /** The first school day after days off that a winter storm was out over, from a state's own
+   * school records: where the chance comes from, and which days. The record counts the days after
+   * any of the three storm warnings as one. `late` and `watch`: as :func:`ordRecord`'s. */
+  ordDaysOff: (state: RecordState, storm: DaysOffStorm, late = false, watch = false) => {
+    const was =
+      storm === 'advisory'
+        ? withArticle(alertOf(storm))
+        : 'a winter storm, ice storm or blizzard warning';
+    return `This chance comes from ${recordName(state)}’s list of school days lost to weather. Those are first days back after ${was}. ${
+      late
+        ? 'They had no winter alert before school.'
+        : watch
+          ? 'They had no winter warning or advisory.'
+          : 'They had no winter alert.'
+    }`;
+  },
   /** An alert day from a state's own school records: where the chance comes from, and which
    * days ("Those are winter advisory days, right after a day with no school."). */
   ordRecordAlert: (state: RecordState, named: RecordAlert | RecordWeather, after: boolean) =>
@@ -2507,7 +2706,11 @@ const build = {
   startCalmOut: 'No winter alert for this day',
   /** The same, where the alert out starts on the day itself, too late to count for it. */
   startLate: 'No winter alert before school',
+  /** The same, where a watch is out for the day. */
+  startWatch: 'No warning or advisory for this day',
   startAfter: 'Right after a day with no school',
+  /** The first school day after days off that a winter storm was out over. */
+  startDaysOff: 'First day back after a storm',
   /** The rule's "Every {one} day starts here." where it reads at grade 6 or under; "Every winter
    * advisory day starts here." reads 10.4, so the advisory's says "Each day with a". */
   startLine: (k: StepClass) =>

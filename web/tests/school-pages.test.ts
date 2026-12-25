@@ -6,7 +6,7 @@ import { pathToFileURL } from 'node:url';
 import { runInNewContext } from 'node:vm';
 import { gzipSync } from 'node:zlib';
 
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { chanceView } from '../src/app/chance';
 import type { WhyView } from '../src/app/chance';
@@ -44,10 +44,11 @@ import {
   schoolPath,
   slugOf,
 } from '../src/pages/slug';
+import { dayAfterLent } from '../tools/day-after-switch';
 import { PAGE_PATHS, schoolPages, siteOpen } from '../tools/school-pages';
 import type { SiteOpenInput } from '../tools/school-pages';
 import { cssPath, standingStamp } from '../tools/school-pages-writer';
-import type { PagesBuilder } from '../tools/school-pages-writer';
+import type { PagesBuilder, PagesJob } from '../tools/school-pages-writer';
 import {
   BELINDER,
   BORDER_STAR,
@@ -516,6 +517,78 @@ function panelReason(why: unknown, chance: number): string | null {
   return (view?.bare ?? view)?.why?.headline ?? null;
 }
 
+describe('the day after a closing that Missouri’s number does not reach (tools/day-after-switch.ts)', () => {
+  /** Such a day outside a lent record: a private school's, or after a closing with no alert. */
+  const BORROWED = { base: { kind: 'pooled', points: 1, scope: 'region', borrowed: true } };
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('is said on a page as the panel says it, by the forecast’s own setting', () => {
+    const said: Record<string, string | null> = {};
+    for (const to of ['by_high', 'on', 'alert_days', 'off']) {
+      vi.stubGlobal('__DAY_AFTER_LENT__', to);
+      said[to] = panelReason(BORROWED, 0.01);
+    }
+    const sentence =
+      'School was off the day before. No winter warning or advisory is out now, so the chance is low.';
+    expect(said).toEqual({ by_high: null, on: null, alert_days: sentence, off: sentence });
+
+    // The writer as the build runs it: a Node process, which reads the setting itself.
+    const root = mkdtempSync(path.join(tmpdir(), 'school-pages-setting-'));
+    try {
+      const write = (file: string, value: unknown): void => {
+        const target = path.join(root, file);
+        mkdirSync(path.dirname(target), { recursive: true });
+        writeFileSync(target, JSON.stringify(value));
+      };
+      write('data/schools/meta.json', meta());
+      write('data/schools/details/index.json', detailsIndex());
+      write('data/schools/details/0.json', shard());
+      write('live/live/closings.json', closings('2026-12-01T11:50:00Z', {}));
+      write(
+        'live/predictions/latest.json',
+        predictions(
+          '2026-12-01T11:30:00Z',
+          ['2026-12-01', '2026-12-02'],
+          [0.01, 0, 0.01, 0],
+          [BORROWED, BORROWED],
+        ),
+      );
+      const job: PagesJob = {
+        root: WEB,
+        dataDir: path.join(root, 'data'),
+        staged: { meta: 'schools/meta.json', detailsIndex: 'schools/details/index.json' },
+        liveDir: path.join(root, 'live'),
+        builtAt: MORNING,
+        outDir: path.join(root, 'out'),
+      };
+      execFileSync(
+        process.execPath,
+        [path.join(WEB, 'tools', 'school-pages-writer.ts'), JSON.stringify(job)],
+        { stdio: 'pipe' },
+      );
+      const page = readFileSync(
+        path.join(
+          root,
+          'out',
+          'schools',
+          'ks',
+          `belinder-elementary-${ROWS[BELINDER]?.[0] ?? ''}`,
+          'index.html',
+        ),
+        'utf8',
+      );
+      expect(visible(page)).toContain('Chance of no school on Tue, Dec 1: 1%');
+      const reason = /<p class="reason">(.*?)<\/p>/u.exec(page)?.[1] ?? null;
+      expect(reason).toBe(said[dayAfterLent()]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
+
 describe('the e2e build’s live files (fixtures liveFiles, e2e/school-pages.spec.ts)', () => {
   // A build at any time of day gives the page the e2e checks: noon, and the minutes either side
   // of Kansas City's midnight (6:00Z in winter, 5:00Z in summer), on a winter night, on the CI
@@ -639,6 +712,20 @@ describe('what a chance is for, and why (the AI reader’s three gaps, Nov 30)',
       'Chance of no school on Tue, Dec 1: 1% · Delayed start: <1% A winter storm warning starts',
     );
     expect(visible(withWhy(late, 0.01))).not.toMatch(/\b(?:today|tomorrow)\b/iu);
+    // A watch is out for that day, which has no alert that counts: both name it, by its weekday.
+    const watched = {
+      ...CALM,
+      watch: { alert: 'winter_storm_watch', at: '2026-12-01T00:00:00Z' },
+    };
+    const said =
+      'A winter storm watch is out for Tuesday. The National Weather Service is watching for a big storm. If the watch turns into a warning, this chance goes up.';
+    expect(panelReason(watched, 0.01)).toBe(said);
+    expect(withWhy(watched, 0.01)).toContain(`<p class="reason">${said}</p>`);
+    expect(visible(withWhy(watched, 0.01))).not.toMatch(
+      /\b(?:today|tomorrow)\b|No winter warning or advisory is out/iu,
+    );
+    // Beside an alert that starts too late, that one's line stands alone.
+    expect(panelReason({ ...late, watch: watched.watch }, 0.01)).toBe(starts);
     // A why whose parts do not add up to the chance: the panel shows none, nor does the page.
     expect(panelReason(CALM, 0.3)).toBeNull();
     expect(withWhy(CALM, 0.3)).not.toContain('class="reason"');

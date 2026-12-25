@@ -29,7 +29,7 @@ as a class row is, and makes no class of them (:func:`school_day_winds`).
 import csv
 import io
 from collections import defaultdict
-from collections.abc import Collection, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from typing import Final
@@ -46,6 +46,7 @@ from snowlight.predict.situations import (
     Event,
     WeatherClass,
     Window,
+    counts,
     in_effect,
     issued_counts,
     school_class,
@@ -195,29 +196,56 @@ def _close_tropical(item: tuple[HistoryRow, str], ends: Mapping[str, datetime]) 
     )  # fmt: skip
 
 
-def days_touched(row: HistoryRow, zone: str) -> list[date]:
+def no_school_day(day: date) -> bool:
+    """A day that is no school day (a weekend, a holiday, the summer)."""
+    return not is_school_day(day)
+
+
+def days_touched(
+    row: HistoryRow, zone: str, days: Callable[[date], bool] = is_school_day
+) -> list[date]:
     """The school days ``row`` can count for in ``zone`` (a superset: :func:`school_class`
-    decides)."""
+    decides); with ``days`` another kind of day (:func:`no_school_day`)."""
     tz = ZoneInfo(zone)
     last_moment = row.final_end if row.end is None else max(row.end, row.final_end)
     end_local = last_moment.astimezone(tz)
     day = row.start.astimezone(tz).date()
     found: list[date] = []
     while day <= end_local.date() + _ONE_DAY:
-        if is_school_day(day):
+        if days(day):
             found.append(day)
         day += _ONE_DAY
     return found
 
 
-def row_classes(row: HistoryRow, zone: str, window: Window) -> list[tuple[date, WeatherClass]]:
+def row_classes(
+    row: HistoryRow, zone: str, window: Window, days: Callable[[date], bool] = is_school_day
+) -> list[tuple[date, WeatherClass]]:
     """The days ``row`` counts for in ``zone`` at each day's snapshot, with its class."""
     found: list[tuple[date, WeatherClass]] = []
-    for day in days_touched(row, zone):
+    for day in days_touched(row, zone, days):
         as_of = window.snapshot(day, zone)
         weather = school_class([row.event(as_of)], day, zone, window, as_of)
         if weather is not WeatherClass.NONE:
             found.append((day, weather))
+    return found
+
+
+def row_left_days(row: HistoryRow, zone: str, window: Window) -> list[date]:
+    """The school days a winter alert ``row`` would have counted for in ``zone`` by its first
+    product, and no longer did at the day's snapshot: called off, upgraded or ended early by
+    then. Such a day's class says nothing of the alert. Tropical warnings are left out: their
+    first product gives no end."""
+    if row.code in TROPICAL:
+        return []
+    first = Event(row.code, row.issued, row.start, row.end)
+    found: list[date] = []
+    for day in days_touched(row, zone):
+        as_of = window.snapshot(day, zone)
+        if counts(first, day, zone, window, as_of) and not counts(
+            row.event(as_of), day, zone, window, as_of
+        ):
+            found.append(day)
     return found
 
 
@@ -265,10 +293,12 @@ def school_day_classes(
     reach: Reach,
     zone_of_school: Sequence[str | None],
     window: Window,
+    days: Callable[[date], bool] = is_school_day,
 ) -> HistoryClasses:
     """Every (school, day) whose class is above ``none``, at the day's snapshot.
 
-    ``zone_of_school`` gives each directory index its IANA zone (``None``: left out).
+    ``zone_of_school`` gives each directory index its IANA zone (``None``: left out); ``days``
+    the days asked for (:func:`days_touched`).
     """
     zones = np.array([zone or "" for zone in zone_of_school], dtype=object)
     schools_out: list[npt.NDArray[np.int64]] = []
@@ -290,7 +320,7 @@ def school_day_classes(
         row_zones = zones[reached]
         for zone in sorted(set(row_zones.tolist()) - {""}):
             group = reached[row_zones == zone]
-            for day, weather in row_classes(row, zone, window):
+            for day, weather in row_classes(row, zone, window, days):
                 schools_out.append(group)
                 days_out.append(np.full(group.size, (day - epoch).days, dtype=np.int32))
                 class_out.append(np.full(group.size, int(weather), dtype=np.int8))
@@ -311,6 +341,27 @@ def school_day_classes(
     else:
         frame = pl.DataFrame(schema={"school": pl.Int64, "day": pl.Date, "weather": pl.Int8})
     return HistoryClasses(frame, counted, unresolved, dict(sorted(by_code.items())))
+
+
+def school_left_days(
+    rows: Iterable[HistoryRow],
+    reach: Reach,
+    zone_of_school: Sequence[str | None],
+    window: Window,
+) -> pl.DataFrame:
+    """Every (school, day) a winter alert left before the day's snapshot (:func:`row_left_days`),
+    whatever else was out: ``school`` (directory index) and ``day``, each pair once."""
+    zones = np.array([zone or "" for zone in zone_of_school], dtype=object)
+    found: set[tuple[int, date]] = set()
+    for row in rows:
+        reached = reach.schools(row)
+        if reached is None or not reached.size:
+            continue
+        row_zones = zones[reached]
+        for zone in sorted(set(row_zones.tolist()) - {""}):
+            group = reached[row_zones == zone].tolist()
+            found.update((s, day) for day in row_left_days(row, zone, window) for s in group)
+    return pl.DataFrame(sorted(found), schema={"school": pl.Int64, "day": pl.Date}, orient="row")
 
 
 WIND_FLAGS: Final = {"HW.W": "hw", "WI.Y": "wi"}

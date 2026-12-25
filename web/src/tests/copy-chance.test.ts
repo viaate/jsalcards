@@ -1,12 +1,14 @@
 // @vitest-environment node
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { bannedIn, measure, unnamedDenials, unscopedOrders } from '../app/tests/plain-reading';
 import { chanceCopy, chanceFormat, trialSaid } from '../copy-chance';
 import type { OutlookInput, ReasonInput, StepClass } from '../copy-chance';
-import { howCopy } from '../copy-how';
+import { PREDICT_CONFIG } from '../../tools/days-off-switch';
+import { daysOffCopy, howCopy, nextDayCopy } from '../copy-how';
 
 // The house style lives in scripts/check-copy.mjs, a plain Node module (see src/copy.test.ts).
 const checkCopy = path.resolve(
@@ -35,6 +37,8 @@ const ALERTS = [
   'tropical',
 ] as const;
 const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'] as const;
+/** The watches a day can name. */
+const WATCHES = ['winter_storm_watch', 'extreme_cold_watch'] as const;
 /** The alerts a day can name as starting too late for it, in Kansas City on Tue, Jan 12, 2027. */
 const LATE_ALERTS = [
   'winter_storm_warning',
@@ -57,8 +61,11 @@ const LATE_TIMES: readonly (readonly [Date, readonly Date[]])[] = [15, 16.5, 18,
 const END = '10 AM';
 const NBSP = '\u00a0';
 
+/** A midweek day, a Monday and the Tuesday after a holiday Monday, each right after a closing. */
+const AFTERS = ['2027-01-13', '2027-01-11', '2027-01-19'] as const;
+
 /** Every panel template in every form, joined as the panel shows it. */
-function forms(): string[] {
+function forms(AFTER: string): string[] {
   const out: string[] = [
     chanceCopy.fold,
     ...Object.values(plain.part),
@@ -87,9 +94,9 @@ function forms(): string[] {
     );
   }
   for (const p of [1, 12, 30, 50, 75, 99]) {
-    out.push(headline.calm(p), headline.calm(p, true), headline.after(p));
+    out.push(headline.calm(p), headline.calm(p, true), headline.after(AFTER, p));
   }
-  out.push(headline.calmOut(true) ?? '', headline.afterOut(), headline.afterOut(true));
+  out.push(headline.calmOut(true) ?? '', headline.afterOut(AFTER), headline.afterOut(AFTER, true));
   // An alert that starts too late to count: every one, before its day, on it and once it is on.
   for (const a of LATE_ALERTS) {
     for (const [at, nows] of LATE_TIMES) {
@@ -101,12 +108,32 @@ function forms(): string[] {
       }
     }
   }
+  // A watch out for the day: each, on every weekday, whatever a warning would do.
+  for (const alert of WATCHES) {
+    for (const w of WEEKDAYS) {
+      for (const rise of ['goes', 'can', null] as const) {
+        for (const snowy of [false, true]) {
+          const said = headline.watch(alert, w, rise, snowy);
+          out.push(
+            said,
+            `${headline.after(AFTER, 1)} ${said}`,
+            `${headline.afterOut(AFTER)} ${said}`,
+          );
+          out.push(`${headline.afterRecord(AFTER, 'MO', 32, true)} ${said}`);
+        }
+      }
+    }
+  }
   for (const p of [12, 32, 33, 50, 75]) {
-    out.push(headline.afterRecord('MO', p), `${row.ordRecord('MO')} ${row.ordShare(p, false)}`);
+    out.push(
+      headline.afterRecord(AFTER, 'MO', p),
+      `${row.ordRecord('MO')} ${row.ordShare(p, false)}`,
+    );
     out.push(`${row.ordRecord('MO', true)} ${row.ordShare(p, false)}`);
+    out.push(`${row.ordRecord('MO', false, true)} ${row.ordShare(p, false)}`);
     // Lent to a district of another state.
     out.push(
-      headline.afterRecord('MO', p, true),
+      headline.afterRecord(AFTER, 'MO', p, true),
       `${row.ordRecord('MO')} ${row.ordShare(p, false)} ${row.ordLent('MO')}`,
     );
     for (const borrowed of [false, true]) {
@@ -123,8 +150,8 @@ function forms(): string[] {
     for (const named of ['advisory', 'cold', 'lake_snow', 'tropical'] as const) {
       for (const borrowed of [false, true]) {
         out.push(
-          headline.afterFloor('MO', named, p, borrowed),
-          headline.afterFloor('MO', named, p, borrowed, 'Wednesday'),
+          headline.afterFloor(AFTER, 'MO', named, p, borrowed),
+          headline.afterFloor(AFTER, 'MO', named, p, borrowed, 'Wednesday'),
           `${row.ordRecord('MO')} ${row.ordShare(p, false)} ${row.ordAfterFloor(named)}${borrowed ? ` ${row.ordLent('MO')}` : ''}`,
           chanceFormat.baseReason(
             {
@@ -146,8 +173,60 @@ function forms(): string[] {
       'ice_storm_warning',
       'blizzard_warning',
     ] as const) {
-      out.push(headline.afterFloor('MO', alert, p, true), row.ordAfterFloor(alert));
-      out.push(headline.afterFloor('MO', alert, p, true, 'Wednesday'));
+      out.push(headline.afterFloor(AFTER, 'MO', alert, p, true), row.ordAfterFloor(alert));
+      out.push(headline.afterFloor(AFTER, 'MO', alert, p, true, 'Wednesday'));
+    }
+  }
+  // The day after a winter closing by its forecast high: each side of freezing and of the lowest
+  // chance, below zero, and not read; and an alert day it holds up.
+  for (const high of [null, -5, 0, 25, 31, 32, 38, 44, 45, 52]) {
+    for (const lower of [false, true]) {
+      const p = lower ? 8 : 32;
+      const base = {
+        kind: 'after_high',
+        points: p,
+        high,
+        lower,
+        borrowed: false,
+        live: false,
+      } as const;
+      out.push(headline.afterHigh(AFTER, high), chanceFormat.baseReason(base, 'Riverside'));
+      for (const [late, watch] of [
+        [false, false],
+        [true, false],
+        [false, true],
+      ] as const) {
+        out.push(row.ordHigh(p, high, lower, late, watch));
+      }
+      if (high === null) continue;
+      for (const named of ['advisory', 'cold', 'lake_snow', 'tropical'] as const) {
+        out.push(
+          headline.highFloor(AFTER, high, named),
+          headline.highFloor(AFTER, high, named, 'Wednesday'),
+          `${row.ordHigh(p, high, lower)} ${row.ordAfterFloor(named)}`,
+          chanceFormat.baseReason({ ...base, weather: named }, 'Riverside'),
+        );
+      }
+    }
+  }
+  // The first day back after days off a storm was out over, from Missouri's own record.
+  for (const p of [1, 21, 42, 57]) {
+    for (const storm of [
+      'advisory',
+      'winter_storm_warning',
+      'ice_storm_warning',
+      'blizzard_warning',
+    ] as const) {
+      out.push(
+        headline.daysOff('MO', storm, p),
+        `${row.ordDaysOff('MO', storm)} ${row.ordShare(p, false)}`,
+        `${row.ordDaysOff('MO', storm, true)} ${row.ordShare(p, false)}`,
+        `${row.ordDaysOff('MO', storm, false, true)} ${row.ordShare(p, false)}`,
+        chanceFormat.baseReason(
+          { kind: 'days_off', points: p, state: 'MO', storm, borrowed: false, live: false },
+          'Riverside',
+        ),
+      );
     }
   }
   // Missouri's alert days from its own record: every class it serves, first and later days.
@@ -155,8 +234,8 @@ function forms(): string[] {
     for (const named of ['advisory', 'cold', 'winter_storm_warning'] as const) {
       for (const after of [false, true]) {
         out.push(
-          headline.alertRecord('MO', named, after, p),
-          headline.alertRecord('MO', named, after, p, 'Wednesday'),
+          headline.alertRecord(AFTER, 'MO', named, after, p),
+          headline.alertRecord(AFTER, 'MO', named, after, p, 'Wednesday'),
           `${row.ordRecordAlert('MO', named, after)} ${row.ordShare(p, false)}`,
           chanceFormat.baseReason(
             {
@@ -179,8 +258,8 @@ function forms(): string[] {
     for (const alert of ['ice_storm_warning', 'blizzard_warning'] as const) {
       for (const after of [false, true]) {
         out.push(
-          headline.floorRecord('MO', alert, after, p),
-          headline.floorRecord('MO', alert, after, p, 'Wednesday'),
+          headline.floorRecord(AFTER, 'MO', alert, after, p),
+          headline.floorRecord(AFTER, 'MO', alert, after, p, 'Wednesday'),
           `${row.ordRecordAlert('MO', 'advisory', after)} ${row.ordShare(p, false)} ${row.ordFloor(alert)}`,
           chanceFormat.baseReason(
             {
@@ -199,7 +278,7 @@ function forms(): string[] {
       }
     }
   }
-  out.push(build.startCalmOut);
+  out.push(build.startCalmOut, build.startWatch);
   for (const text of [row.offAll, row.unread, row.limit, row.noPast, row.coldDay, row.blizzard]) {
     out.push(text);
   }
@@ -1039,7 +1118,7 @@ describe('a winter alert that starts too late to count for the day', () => {
 });
 
 describe('the plain why reads at grade 6', () => {
-  const all = [...new Set([...forms(), ...lineForms()])];
+  const all = [...new Set([...AFTERS.flatMap(forms), ...lineForms()])];
 
   it('fills thousands of forms', () => {
     expect(all.length).toBeGreaterThan(3000);
@@ -1070,6 +1149,68 @@ describe('the plain why reads at grade 6', () => {
     expect(plain.shareStart(50)).toBe('Half');
     expect(plain.shareStart(62)).toBe('More than 3 in 5');
     expect(row.ordShare(25, true)).toBe('1 in 4 of them had no school.');
+  });
+});
+
+describe('a storm over the days off', () => {
+  // The counts the forecast starts at, from its own settings: the words are true to them.
+  const config = readFileSync(PREDICT_CONFIG, 'utf8');
+  const block = config.slice(config.indexOf('\n  days_off:\n'));
+  const share = (kind: string): number => {
+    const found = new RegExp(`\\n {6}${kind}: \\{closed: (\\d+), days: (\\d+)\\}`, 'u').exec(block);
+    return Math.round((100 * Number(found?.[1])) / Number(found?.[2]));
+  };
+
+  it('says what was out, never as out now, and how often Missouri had no school after it', () => {
+    expect([share('advisory'), share('warning')]).toEqual([21, 42]);
+    expect(headline.daysOff('MO', 'advisory', share('advisory'))).toBe(
+      'A winter advisory was out over the days off. In Missouri, more than 1 in 5 districts have no school the first day back.',
+    );
+    expect(headline.daysOff('MO', 'winter_storm_warning', share('warning'))).toBe(
+      'A winter storm warning was out over the days off. In Missouri, more than 2 in 5 districts have no school the first day back.',
+    );
+    expect(headline.daysOff('MO', 'ice_storm_warning', share('warning'))).toBe(
+      'An ice storm warning was out over the days off. In Missouri, more than 2 in 5 districts have no school the first day back.',
+    );
+  });
+
+  it('says whose days they are in the start row, any of the three storm warnings as one', () => {
+    expect(`${row.ordDaysOff('MO', 'advisory')} ${row.ordShare(21, false)}`).toBe(
+      'This chance comes from Missouri’s list of school days lost to weather. Those are first days back after a winter advisory. They had no winter alert. More than 1 in 5 of those days had no school.',
+    );
+    expect(row.ordDaysOff('MO', 'blizzard_warning')).toBe(
+      row.ordDaysOff('MO', 'ice_storm_warning'),
+    );
+    expect(row.ordDaysOff('MO', 'blizzard_warning')).toContain(
+      'first days back after a winter storm, ice storm or blizzard warning.',
+    );
+  });
+
+  it('is told of on the page How Snowlight guesses only while the forecast uses it', async () => {
+    // The tests read the page as it is with the switch off; a build says where the switch is.
+    expect(JSON.stringify(howCopy)).not.toContain('over the days off');
+    vi.stubGlobal('__DAYS_OFF__', true);
+    vi.resetModules();
+    const { howCopy: told } = await import('../copy-how');
+    vi.unstubAllGlobals();
+    const quiet = (page: typeof howCopy): readonly string[] =>
+      page.sections
+        .filter((section) => section.heading === 'Days with no storm alert')
+        .flatMap((section) => section.blocks)
+        .flatMap((block) => ('p' in block ? [block.p] : []));
+    const plain = quiet(howCopy);
+    const after =
+      plain.findIndex((text) => text.startsWith('The next school day after school was off')) + 1;
+    expect(quiet(told)).toEqual([
+      ...plain.slice(0, after),
+      daysOffCopy.line,
+      ...plain.slice(after),
+    ]);
+    const { grade, longest } = measure(daysOffCopy.line, []);
+    expect([grade === null || grade <= 8.5, longest <= 20]).toEqual([true, true]);
+    expect(problems(daysOffCopy.line, 'src/copy-how.ts')).toEqual([]);
+    expect(unnamedDenials(daysOffCopy.line)).toEqual([]);
+    expect(unscopedOrders(daysOffCopy.line)).toEqual([]);
   });
 });
 
@@ -1188,8 +1329,67 @@ describe('the page How Snowlight guesses', () => {
     const page = paragraphs.join(' ');
     expect(page).not.toContain('can start higher than an advisory day');
     expect(page).toContain(
-      'We use that number in every state. We use it when school was off under a winter alert. If the next day has no alert, it starts at that number. If it has an alert, it starts no lower.',
+      'We use it when school was off under a winter alert. If the next day has no alert, it starts at that number. If it has an alert, it starts no lower.',
     );
+  });
+
+  it('says where Missouri’s number for the next day is used, as the forecast’s switch is', async () => {
+    // The tests read the page with the number used in Missouri only; a build says where the switch is.
+    const page = paragraphs.join(' ');
+    expect(page).toContain(
+      `It starts lower than a day with a winter advisory there. ${nextDayCopy.off}`,
+    );
+    expect(nextDayCopy.off).toContain('We use that number only in Missouri.');
+    for (const elsewhere of [nextDayCopy.off, nextDayCopy.alert_days]) {
+      expect(elsewhere).toContain(
+        'In other states, the next day with no alert starts low, like other days with no alert.',
+      );
+    }
+    expect(page).not.toContain('in every state');
+    const next =
+      'The next school day after school was off for a storm is different. Missouri sent us its list of school days lost to weather in five past school years. From that list, we know how often schools stayed closed the next school day. ';
+    const lowest = 'It starts lower than a day with a winter advisory there. ';
+    const start = `${next}${lowest}`;
+    for (const [to, said] of [
+      // The day follows its forecast high, in every state. A freezing one starts higher than some
+      // days with an advisory, so the page does not say it starts lower.
+      [
+        'by_high',
+        'They stayed closed more often when it stayed cold. So the chance follows the next day’s forecast high. It is highest at 32 degrees or less, and lowest at 45 degrees or more. Kentucky’s own school calendars show much the same on cold days. So a day like this starts at the same chance there. In most other states, fewer schools stay closed a second day, so the chance starts lower there. We use this when school was off under a winter alert and the next day has none. If the next day has an alert, it never starts lower than about 1 in 3, in any state. It also never starts lower than the same day would with no alert. If we have no forecast high for that day, the chance starts at a set number.',
+      ],
+      // The page as it was before the switch.
+      [
+        'on',
+        'We use that number in every state. We use it when school was off under a winter alert. If the next day has no alert, it starts at that number. If it has an alert, it starts no lower.',
+      ],
+      // Other states take it only on a day with an alert.
+      [
+        'alert_days',
+        'We use that number when school was off under a winter alert. If the next day has an alert, it starts no lower than that number, in every state. If it has no alert, it starts at that number only in Missouri. In other states, the next day with no alert starts low, like other days with no alert.',
+      ],
+    ] as const) {
+      vi.stubGlobal('__DAY_AFTER_LENT__', to);
+      vi.resetModules();
+      const { howCopy: told } = await import('../copy-how');
+      vi.unstubAllGlobals();
+      // One paragraph differs.
+      expect(JSON.stringify(told)).toBe(
+        JSON.stringify(howCopy).replace(
+          to === 'by_high' ? `${lowest}${nextDayCopy.off}` : nextDayCopy.off,
+          nextDayCopy[to],
+        ),
+      );
+      const found = told.sections
+        .flatMap((section) => section.blocks)
+        .flatMap((block) => ('p' in block ? [block.p] : []))
+        .filter((text) => text.includes(nextDayCopy[to]));
+      expect(found).toEqual([`${to === 'by_high' ? next : start}${said}`]);
+      for (const text of found) {
+        const { grade, longest } = measure(text, []);
+        expect([grade === null || grade <= 8.5, longest <= 20]).toEqual([true, true]);
+        expect(problems(text, 'src/copy-how.ts')).toEqual([]);
+      }
+    }
   });
 });
 
@@ -1219,8 +1419,8 @@ describe('the copy guard of the test step (P-B4, DECISIONS2 S4)', () => {
         section.blocks.flatMap((block) => ('p' in block ? [block.p] : [])).join(' '),
       ),
     ];
-    const failing = [...new Set([...forms(), ...buildForms(), ...sections])].flatMap((block) =>
-      unnamedDenials(block).map((clause) => `${clause} | ${block}`),
+    const failing = [...new Set([...AFTERS.flatMap(forms), ...buildForms(), ...sections])].flatMap(
+      (block) => unnamedDenials(block).map((clause) => `${clause} | ${block}`),
     );
     expect(failing).toEqual([]);
   });
@@ -1246,8 +1446,8 @@ describe('the copy guard of the test step (P-B4, DECISIONS2 S4)', () => {
     const sections = howCopy.sections.map((section) =>
       section.blocks.flatMap((block) => ('p' in block ? [block.p] : [])).join(' '),
     );
-    const failing = [...new Set([...forms(), ...buildForms(), ...sections])].flatMap((block) =>
-      unscopedOrders(block).map((sentence) => `${sentence} | ${block}`),
+    const failing = [...new Set([...AFTERS.flatMap(forms), ...buildForms(), ...sections])].flatMap(
+      (block) => unscopedOrders(block).map((sentence) => `${sentence} | ${block}`),
     );
     expect(failing).toEqual([]);
     // A raise from the forecast, not the chance: a Missouri day after a winter closing starts

@@ -1985,6 +1985,35 @@ const LATE_MOMENTS = [
   },
 ] as const;
 
+/**
+ * SYNTHETIC: Monday 9 PM's chances with a watch out for Tuesday, which has no alert that counts
+ * (why.watch): at Shawnee Mission a winter storm watch, its chance at the least; at Olathe the
+ * same, its chance raised by the forecast's snow; at Wrenwood Hill, a private school, a cold
+ * watch. Monday has none.
+ */
+function watchPredictions(generatedAt: string, days: readonly [string, string]): string {
+  const found = JSON.parse(latePredictions(generatedAt, days)) as {
+    districts: { days: { why: Record<string, unknown> }[] }[];
+    outlooks: { why: Record<string, unknown> }[];
+  };
+  const named = (day: { why: Record<string, unknown> } | undefined, alert: string | null): void => {
+    if (day === undefined) return;
+    const { base, reasons } = day.why;
+    const at = '2026-01-13T00:00:00Z';
+    // A part that is not there is left out of the file, as the pipeline leaves it.
+    day.why = { base, reasons, ...(alert === null ? {} : { watch: { alert, at } }) };
+  };
+  for (const [days, alert] of [
+    ...found.districts.map((entry) => [entry.days, 'winter_storm_watch'] as const),
+    [found.outlooks, 'extreme_cold_watch'] as const,
+  ]) {
+    days.forEach((day, at) => {
+      named(day, at === 1 ? alert : null);
+    });
+  }
+  return JSON.stringify(found);
+}
+
 /** SYNTHETIC: the standing file's stamp the step-by-step chances name (WHY-TRANSPARENT). */
 const STEPS_STAMP = '0123456789ab';
 
@@ -5641,6 +5670,88 @@ test.describe('with data staged', () => {
         expect(problems).toEqual([]);
         await context.close();
       }
+    }
+  });
+
+  test('a watch out for the day is named, with what a warning would do to the chance, at 1440 and 390 px', async ({
+    browser,
+  }) => {
+    // With SNOWLIGHT_WATCH_SHOTS set, each panel as shown, for the owner to see.
+    test.setTimeout(480_000);
+    const shots = process.env.SNOWLIGHT_WATCH_SHOTS ?? '';
+    const STORM =
+      'A winter storm watch is out for Tuesday. The National Weather Service is watching for a big storm.';
+    const COLD =
+      'A cold watch is out for Tuesday. The National Weather Service is watching for very cold air.';
+    const GOES = 'If the watch turns into a warning, this chance goes up.';
+    const TITLE = 'No warning or advisory for this day';
+    for (const phone of [false, true]) {
+      const context = await browser.newContext({
+        viewport: phone ? { width: 390, height: 844 } : { width: 1440, height: 900 },
+        deviceScaleFactor: 2,
+        ...(phone ? { isMobile: true, hasTouch: true } : {}),
+        timezoneId: ZONE,
+        serviceWorkers: 'block',
+      });
+      const page = await context.newPage();
+      await fixDate(page, EVENING);
+      const { problems } = watch(page);
+      await page.route('**/data/predictions/latest.json*', (route) =>
+        route.fulfill({
+          contentType: 'application/json',
+          body: watchPredictions('2026-01-13T03:00:00Z', ['2026-01-12', '2026-01-13']),
+        }),
+      );
+      await page.route('**/data/live/closings.json*', (route) =>
+        route.fulfill({ contentType: 'application/json', body: quietClosings(EVENING) }),
+      );
+      const panel = page.locator('aside.detail');
+      const section = panel.locator('.chance');
+      const names = section.locator('.why .sum > li .name');
+      for (const [at, query, number, reason, titles] of [
+        ['school', `school=${SHAWNEE_MISSION_EAST}`, '1%', `${STORM} ${GOES}`, [TITLE]],
+        [
+          'raised',
+          'school=201014000137',
+          '7%',
+          `${STORM} The forecast has snow or ice, so the chance goes up. If the watch turns into a warning, it can go up more.`,
+          [TITLE, 'Snow'],
+        ],
+        ['private', `school=${WRENWOOD_HILL}`, '1%', `${COLD} ${GOES}`, [TITLE]],
+        ['district', 'district=2011640', '1%', `${STORM} ${GOES}`, [TITLE]],
+      ] as const) {
+        await page.goto(`${site}?${query}`);
+        await expect(section.locator('.number')).toHaveText(number, { timeout: 60_000 });
+        await expect(section.locator('.meaning')).toContainText(
+          chanceFormat.chanceOn('2026-01-13'),
+        );
+        await expect(section.locator('.reason')).toHaveText(reason);
+        await expect(names).toHaveText([...titles]);
+        // Nothing on the panel says that the day has no alert at all.
+        await expect(panel).not.toContainText('No winter warning or advisory is out');
+        await expect(panel).not.toContainText('No winter alert');
+        // The line is whole, inside the panel, and under the number.
+        const said = await section.locator('.reason').boundingBox();
+        const top = await section.locator('.number').boundingBox();
+        const frame = await panel.boundingBox();
+        expect(said).not.toBeNull();
+        expect(said?.x ?? 0).toBeGreaterThanOrEqual((frame?.x ?? 0) + 16);
+        expect((said?.x ?? 0) + (said?.width ?? 0)).toBeLessThanOrEqual(
+          (frame?.x ?? 0) + (frame?.width ?? 0) - 16 + 0.5,
+        );
+        expect(said?.y ?? 0).toBeGreaterThanOrEqual((top?.y ?? 0) + (top?.height ?? 0));
+        if (shots !== '') {
+          mkdirSync(shots, { recursive: true });
+          // The sheet at full height on a phone, so the why shows too.
+          if (phone) await panel.locator('button.grip').tap();
+          await page.waitForTimeout(900);
+          await page.screenshot({
+            path: path.join(shots, `watch-${phone ? 'phone' : 'desktop'}-${at}.png`),
+          });
+        }
+      }
+      expect(problems).toEqual([]);
+      await context.close();
     }
   });
 
