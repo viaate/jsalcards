@@ -114,7 +114,7 @@ final class MySchoolModelTests: XCTestCase {
         var cards = 0
         var nothings = 0
         var unsaid = 0
-        var seasons = 0
+        var seasonCards = 0
         // ["case", closings, school, schoolZone, viewerZone, now, season, record, answer]
         for entries in read.cases {
             differences.compared()
@@ -342,7 +342,7 @@ final class MySchoolModelTests: XCTestCase {
 
             // (5) The season card's one form (AppFormatTests holds its words) and the ruled district line.
             if let card = model.season, let found = caseDays {
-                seasons += 1
+                seasonCards += 1
                 if card != SchoolLines.seasonCard(found.days, since: found.since) {
                     differences.note("\(here): the season card \(card) is not the one of the school's own days")
                 }
@@ -366,7 +366,7 @@ final class MySchoolModelTests: XCTestCase {
         XCTAssertGreaterThan(cards, 100, "the other days have cards in many cases")
         XCTAssertGreaterThan(nothings, 100, "the model says that nothing is posted in many cases")
         XCTAssertGreaterThan(unsaid, 0, "a day that cannot be told is somewhere")
-        XCTAssertGreaterThan(seasons, 100, "the model draws a season card in many cases")
+        XCTAssertGreaterThan(seasonCards, 100, "the model draws a season card in many cases")
     }
 
     private func status(of key: StatusKey) -> ClosingStatus {
