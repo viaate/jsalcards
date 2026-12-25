@@ -118,8 +118,8 @@ without_space() {
 # write_key <file>: the .p8 file from APP_STORE_KEY_P8, however it was pasted: whole, with its line
 # ends lost or written as \n, only its middle, or the whole file in base64.
 write_key() {
-  local text=${APP_STORE_KEY_P8//\\n/$'\n'} body="" inner=""
-  body=$(without_space "$text")
+  local body="" inner=""
+  body=$(without_space "${APP_STORE_KEY_P8//\\n/}")
   case "$body" in
     *BEGINPRIVATEKEY*) ;;
     *)
