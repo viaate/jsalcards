@@ -37,7 +37,7 @@ they go on changing there. The table only sums up: the section named in a row ho
 | Alerts that were called off ("The alert is over") | off: whether one still counts depends on when the passes ran, as before | A new rule. Two were tried on Dec 22 and neither passed; no other is registered | the lead, by a new registered test | none set |
 | The test named LATE | off, not scored | Its own words, which are not in these docs. They are put here word for word before West Virginia's or New Mexico's file is opened, or it is closed unscored | the lead | before Jan 11, 2027, when West Virginia's file is due |
 | A higher start on a watch day ("A watch is out") | off, not built | From Jan 4, 2027: 100 district-days with a watch named, on 5 storms, 3 of them closed (none yet) | its registered test, one look | the first Monday the floors are met, Apr 1, 2027 at the latest |
-| No alert, right after a storm, in other states ("No alert, right after a storm") | off: a test, nothing scored | The files of West Virginia (due Jan 11) and New Mexico (due Jan 19), and 100 district-days on 5 dates for each question | its registered test, scored once | when both files are in; from Jan 26, 2027 with those that are; closed after Mar 31, 2027 |
+| No alert, right after a storm, in other states ("No alert, right after a storm") | off: a test, nothing scored | The files of West Virginia (due Jan 11) and New Mexico (due Jan 19), and 100 district-days on 5 dates for each question, the two added on Dec 25 about the forecast high included | its registered test, scored once | when both files are in; from Jan 26, 2027 with those that are; closed after Mar 31, 2027 |
 | The day after a closing by its forecast high, in every state ("The day after a winter closing, by the forecast high") | on: a day with no alert says 8% to 49% in Missouri and Kentucky and 1% to 14% in every other state, less the warmer it gets. One line takes it back (`serve: "off"` under `day_after_high`) | School days to judge it by: 8 dates with 10 or more districts in each of two groups of states (none yet) | the measure written in its section, then a ruling | the day a group's 8th such date is in, Mar 31, 2027 at the latest |
 | Kentucky's days at Missouri's level by the forecast high (same section) | on: a day with no alert says 8% to 49% there. One word takes it back (`ky` in `full`) | The same 8 dates as the row above, Kentucky's days judged with Missouri's as one group. Not proven yet: that it beats a flat 32% there, and its thaws | the lead, Dec 25, 2026 | with the row above. It can first show on Tue Jan 5, 2027 |
 | Missouri's number for the day after a closing, in other states, on a day with no alert ("The day after a winter closing in every state") | off: the forecast high took its place. 3 of 264 such days had no school where it said 32% | Nothing: the project's owner asked for a lower number there | the owner, Dec 25, 2026 | none |
@@ -4585,7 +4585,8 @@ cause 6 below, or a write whose answer was lost after the commit), 1 an error.
 | `uv run snowlight predict day-after-level --weather out/internal/predict/weather.parquet [--check]` | Counts Missouri's record of the day after a winter closing (`model.day_after`) from the committed `mo-days-ed1.csv.gz` and the labels run's class history, prints the held-out check by school year and the config's lines; `--check` exits 1 when the config differs (see "The day after a winter closing in Missouri"). Counts by school year only. |
 | `uv run snowlight predict day-after-high --weather out/internal/predict/weather.parquet [--check]` | Counts the two constants of the day after a winter closing by its forecast high (`model.day_after_high`) from the committed `mo-days-ed1.csv.gz` and `mo-highs.csv.gz` and Missouri's class history, prints the scores held out by storm and by school year beside the flat numbers, the chance at each high and the config's lines; exits 1 when the rule is not better held out than every flat number, and with `--check` when the config or a file's digest differs (see "The day after a winter closing, by the forecast high"). Totals only. |
 | `uv run snowlight predict state-history --state MO --out DIR [--site-data DIR] [--weights-cache DIR]` | Makes one state's alert-class history again from public data: the deployed school directory (or `meta.json` and `points.bin` in `--site-data`), the alert archive's rows of the state's own weather offices, the zone outlines and the rules of `predict labels`. Writes `weather.parquet`, `weather-charter.parquet`, `weather-off.parquet` (the days that are no school days), `weather-left.parquet` (the school days an alert left before the 9 PM snapshot) and `history.json` (the counts behind them) into DIR, which must be outside the repository or under `out/internal/`: none is ever committed. `day-after-level` and `alert-levels` read the first without `--check` (see "One state's alert history, rebuilt from public data"). Prints counts by class and school year only. |
-| `uv run snowlight predict state-test --state WV --days FILE --weather DIR/weather.parquet --state NM --days FILE --weather DIR/weather.parquet` | Scores Missouri's numbers for a school day with no alert right after a storm, once, on other states' files (see "No alert, right after a storm: the test on other states' files"). Refuses a changed rule file, a state or file scored before, Missouri, North Dakota, Illinois and every other state read before the rule, and any day the rule does not allow. Writes its receipt to `~/.snowlight/state-test` before it says a result. Counts by state, question and school year only. |
+| `uv run snowlight predict state-highs --state WV --weather DIR/weather.parquet --out DIR [--accept-gaps] [--site-data DIR]` | Reads the forecast highs `state-test` needs from the public forecast archive, before any closing is read: for each district with a winter alert on one school day and none on the next, the next day's high as of 9 PM the evening before. Writes `highs.parquet` and `highs.json` (its SHA-256, and why a day has no high) into DIR, outside the repository or under `out/internal/`. At most one request a second; a run that was stopped goes on where it was. Prints counts by school year only. |
+| `uv run snowlight predict state-test --state WV --days FILE --weather DIR/weather.parquet --highs DIR/highs.parquet --state NM --days FILE --weather DIR/weather.parquet --highs DIR/highs.parquet` | Scores Missouri's numbers for a school day with no alert right after a storm, and the rule by the forecast high, once, on other states' files (see "No alert, right after a storm: the test on other states' files"). `--without-highs` in place of the `--highs` leaves that rule unjudged. Refuses a changed rule file, a state or file scored before, Missouri, North Dakota, Illinois and every other state read before the rule, and any day the rule does not allow. Writes its receipt to `~/.snowlight/state-test` before it says a result. Counts by state, question and school year only. |
 | `uv run snowlight predict state-test-levels --weather DIR/weather.parquet [--check]` | Counts the four numbers that test asks about from Missouri's committed record and its rebuilt alert history, with the held-out check by school year; `--check` exits 1 when the frozen rule file (`pipeline/data/predict/state-test.json`) says something else. |
 | `uv run snowlight predict exposure --work out/internal/predict` | Builds `data/predict/exposure.json.gz` (each district's storm-class days a winter, county medians, national references, the archive's region tallies) from the labels folder (see "The storm-class levels"). Codes and counts only. |
 | `uv run snowlight predict learn` | Labels the live-read days not yet labeled and swaps in a refit only when the held-out live days find it no worse (see "The model learns on its own"). Exit 0 swapped, reset (a served file counted an excluded day) or nothing to change, 4 kept the model served because the refit was worse, 1 an error: before or in its write (nothing written that the step knows of), or after it, when a file written did not read back as written or its read failed (the file went up; see "Swap or keep"). The workflow runs it before the passes. |
@@ -8209,7 +8210,126 @@ stands as written, 34% against 1%, and does not judge that rule. A pass would sa
 other states is too low, and that level then needs a new ruling. The ruling of that day advises adding
 the rule itself as a question, at Missouri's level and at the other states', against 1%, before West
 Virginia's file is due on Jan 11, 2027: a state is scored once, so it would have to go in the same run.
-Whether the registered test allows it is the lead's to say. Nothing is added here.
+Whether the registered test allows it is the lead's to say, and the next note has the answer.
+
+**Added Dec 25, 2026: the rule by the forecast high is asked too.** The lead's decision, before any day of
+West Virginia's or New Mexico's files was here. The registered words say that they are never edited and
+that what comes later is added below, and nothing in them closes the list of questions. So the rule
+above, its four questions, their numbers and limits and `state-test.json` stay as they are, byte for byte,
+and their answers come out the same with this or without it (a test holds that). The limits below were
+written, and frozen, before any outcome of either state was here.
+
+*The rows* are the registered rows of `next_day` and `after_off` together: a school day with no alert right
+after a no-school day under a winter alert, the days this rule serves. Each takes its district's forecast
+high as the grid of 9 PM the evening before said it, read as a pass reads it. A row with no high is left
+out and counted, by state and school year, and never guessed. `next_day` and `after_off` still count it.
+
+*The questions*, each against 1%, with what is said by the high, 32 F or less to 45 F or more:
+
+| Question | 32 or less | 33 | 34 | 35 | 36 | 37 | 38 | 39 | 40 | 41 | 42 | 43 | 44 | 45 or more |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| `high_full` | 49% | 44% | 40% | 36% | 32% | 28% | 24% | 21% | 18% | 15% | 13% | 11% | 10% | 8% |
+| `high_lower` | 14% | 12% | 10% | 9% | 7% | 6% | 5% | 4% | 4% | 3% | 3% | 2% | 2% | 1% |
+
+`high_full` is the level of Missouri's record, `high_lower` that of every other state. It is the rule's own
+number: what the forecast's snow adds to it on a pass is not in the test.
+
+*When one passes.* The registered limits, on a number that differs from day to day. The change is the mean
+over a state's rows of the squared miss of what the rule says less that of 1%; below 0 is better.
+
+1. At least 100 district-days with a high on 5 dates, by a state itself. With fewer everywhere it is "not
+   judged".
+2. The whole 90% range of the change is below 0, from 2,000 draws of whole dates, the 100th lowest to the
+   100th highest, with a seed of its own.
+3. No state alone is above 0, one with too few rows included.
+4. What was said on average is at most 10 points over the share that closed, each state with the same weight.
+
+*What an answer allows.*
+
+| Answer | Then |
+|---|---|
+| `high_full` passes (also when both do) | Each scored state with rows enough takes the full level (`full: [mo, wv, nm]`, once `config.py` lets that list hold them). The level of the other states needs a new ruling |
+| Only `high_lower` passes | The lower level stays |
+| Neither passes | 1% may be served there, only by a new ruling |
+| Not judged | Nothing. What is served stays |
+
+*What is hidden.* A registered question that is not judged shows none of its closings. These two hold its
+rows, so when `next_day` or `after_off` is not judged in the same run and these are, only YES or NO and the
+names of the limits missed are said and kept.
+
+*The run.* The same run and the same receipt, in a part of its own (`after_high`) with the SHA-256 of the
+frozen file, of the code and of the highs. A state is scored once: one in a run where any question was
+judged, these two included, is never scored again. A question judged is not asked again.
+
+*What must close for a pass.* On frozen days alone, 32 F or less, the full level passes from 39% closed (better
+than 1% from 25%, but limit 4 asks 39%) and the lower one from about 8%; both need more when the closings
+sit on few dates. Over every day that can be a row the full level says 25% on
+average in West Virginia and 18% in New Mexico, and the lower one 6% and 4%. There the full level needs about
+13% to 20% closed in West Virginia and 10% to 16% in New Mexico, and the lower one 3% to 7% and 2% to 6%: the
+smaller number when the cold days close more, as the rule says, the larger when every day closes alike. Limit
+4 asks about 12% of the two together at the full level.
+
+*The frozen file* is `pipeline/data/predict/state-test-high.json`: the constants, the table above, how the
+high is read and the limits. Its SHA-256, which the scorer checks, is
+`beb3326d571a1f671f929e57bb2bf25386009606e56adb95c2fce348f827f54e`. A later change to `config/predict.yaml`
+does not change what is asked.
+
+*How far back the highs go* (asked of the archives on Dec 25, 2026). NCEI's archive of the grid begins in
+June 2018 and the AWS bucket in April 2020, so the three winters from 2015-16 to 2017-18 have none and their
+rows are left out here. The days below are those that can be a row, told by the alerts alone:
+
+| School year | West Virginia: days with a high | New Mexico: days with a high | From |
+|---|---|---|---|
+| 2015-16 | 0 of 183 | 0 of 317 | none |
+| 2016-17 | 0 of 167 | 0 of 241 | none |
+| 2017-18 | 0 of 288 | 0 of 92 | none |
+| 2018-19 | 283 of 297 | 256 of 375 | NCEI |
+| 2019-20, to February | 170 of 170 | 122 of 275 | NCEI |
+| 2021-22 | 196 of 196 | 241 of 241 | AWS |
+| 2022-23 | 151 of 151 | 256 of 256 | AWS |
+| 2023-24 | 144 of 144 | 177 of 177 | AWS |
+| 2024-25 | 222 of 222 | 246 of 246 | AWS |
+| 2025-26 | 346 of 346 | 80 of 80 | AWS |
+| All | 1,512 of 2,164, on 104 of 158 dates | 1,378 of 2,300, on 96 of 158 dates | |
+
+NCEI's folders have holes: on 17 evenings of New Mexico and one of West Virginia no file from the three
+hours before 9 PM was kept, on one more the folder is missing, and on one the files did not read. Those days
+have no high, as a pass would say of them; an older file never stands in. No airport's forecast stands in for
+the grid either, as it did on 11 of Missouri's dates.
+
+**What to run for it** (from `pipeline/`; it goes between the two commands of "What to run when a file
+arrives", and adds to the second):
+
+1. `uv run snowlight predict state-highs --state WV --weather DIR/WV/weather.parquet --out DIR/WV`, and the
+   same for NM, before the day file is opened. It is given no closing: it asks for every district-day
+   that would be a row if the district had closed. It sends at most one request a second and picks up where
+   it stopped. If the archive does not answer for some evening it writes nothing and says so; run it again.
+   Only where that goes on for days, `--accept-gaps` writes those evenings as having no high.
+2. `uv run snowlight predict state-test --state WV --days WV.csv --weather DIR/WV/weather.parquet --highs
+   DIR/WV/highs.parquet --state NM --days NM.csv --weather DIR/NM/weather.parquet --highs
+   DIR/NM/highs.parquet`: the score, once, with all six questions. Without `--highs` it is refused. If the
+   archive cannot be read at all, `--without-highs` scores the registered four alone, and these two are
+   then never judged on those states.
+
+It refuses highs that were changed, or read for another state, alert history or frozen file.
+
+**Rehearsed** (Dec 25, 2026), with both states' real alert histories, their real highs and made-up closings,
+and a receipt folder of its own. No closing of either state was read. The highs took 36 minutes for West
+Virginia, stopped once and picked up, and 30 minutes, 450 requests and 350 MB for New Mexico; NCEI takes
+half a minute or more to list one day. The score took 4 seconds. Without `--highs` it was refused, West
+Virginia alone was refused, and so was a second run. The new lines read, on closings that a coin made:
+
+```
+predict state-test: WV: 351 rows left out of the questions by the forecast high, with no high read (2015-16 105, 2016-17 85, 2017-18 154, 2018-19 7)
+  high_full, WV: 817 district-days on 97 dates, 341 closed, 25.2% said on average
+predict state-test: high_full: YES: 21.6% on average against 1%, on NM and WV: change -0.0967 (90% range -0.1100 to -0.0845); 41.8% closed
+predict state-test: high_lower: YES: 5.1% on average against 1%, on NM and WV: change -0.0286 (90% range -0.0345 to -0.0229); 41.8% closed
+predict state-test: NM and WV take the level of Missouri's record; the level of the other states needs a new ruling
+```
+
+`tests/predict/test_state_test_high.py` and `test_state_highs.py` hold the rest on made-up states: each
+answer, too few rows, highs that are missing, numbers that stay hidden, changed files, a stopped fetch, and
+the registered answers alike with this and without.
 
 ### A storm over the days off (Dec 24, 2026: the pass keeps them; a Missouri chance from them is built, switched off)
 

@@ -488,6 +488,8 @@ class Bench:
     root: Path
     monkeypatch: pytest.MonkeyPatch
     capsys: pytest.CaptureFixture[str]
+    more: tuple[str, ...] = ("--without-highs",)
+    """The registered questions alone; ``test_state_test_high.py`` has the two added below them."""
 
     def at(self, day: date) -> None:
         now = datetime(day.year, day.month, day.day, 15, tzinfo=UTC)
@@ -507,7 +509,7 @@ class Bench:
             for state in states
             for arg in (state.write(self.root) if isinstance(state, State) else state)
         ]
-        code = main(["predict", "state-test", *args])
+        code = main(["predict", "state-test", *args, *self.more])
         said = self.capsys.readouterr()
         return code, said.out, said.err
 
@@ -842,6 +844,11 @@ def test_no_pass_reads_the_test() -> None:
         and path.name != "after_storm.py"
         and "flights" not in (path.stem, path.parent.name)  # its own words for a day after a storm
     ]
-    assert readers == ["snowlight/predict/cli.py", "snowlight/predict/state_history.py"]
+    assert readers == [
+        "snowlight/predict/cli.py",
+        "snowlight/predict/state_highs.py",
+        "snowlight/predict/state_history.py",
+        "snowlight/predict/state_test_high.py",
+    ]
     cli = (PIPELINE_ROOT / "snowlight" / "predict" / "cli.py").read_text("utf-8")
     assert cli.count("after_storm") == 2  # its import and its place among the commands

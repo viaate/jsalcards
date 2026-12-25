@@ -12,6 +12,11 @@ refuses a state the rule names, a file it has scored before, a state that was in
 early and a day too late. It writes the receipt (:data:`RECEIPTS`, outside the repository) before it
 says a result, so there is no result without one.
 
+The same run then asks the rule by the forecast high of the same rows, two questions added below the
+registered ones before any file came (:mod:`snowlight.predict.state_test_high`). They need each
+state's ``--highs``, read beforehand by ``predict state-highs``, or ``--without-highs``. They change
+no registered row, number or answer.
+
 **A row** is one district on one regular school day with no alert class (:func:`rows_of`), and is in
 one question at most (:data:`QUESTIONS`):
 
@@ -522,6 +527,7 @@ class Before:
     files: frozenset[str] = frozenset()
     states: frozenset[str] = frozenset()
     questions: frozenset[str] = frozenset()
+    """The registered questions' names, and the added ones'."""
 
 
 def read_receipts(folder: Path) -> Before:
@@ -536,7 +542,8 @@ def read_receipts(folder: Path) -> Before:
     for path in sorted(folder.glob("*.json")):
         try:
             kept = json.loads(path.read_text(encoding="utf-8"))
-            verdicts = {name: one["verdict"] for name, one in kept["questions"].items()}
+            asked = kept["questions"] | kept.get("after_high", {"questions": {}})["questions"]
+            verdicts = {name: one["verdict"] for name, one in asked.items()}
             files |= {one["sha256"]["days"] for one in kept["states"].values()}
             named = set(kept["states"])
         except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
@@ -547,14 +554,18 @@ def read_receipts(folder: Path) -> Before:
     return Before(frozenset(files), frozenset(states), frozenset(questions))
 
 
-def may_run(states: Sequence[str], today: date, rule: Rule, before: Before) -> None:
-    """Refuse a run the rule does not allow, before any day file is opened.
+def may_run(
+    states: Sequence[str], today: date, rule: Rule, before: Before, *, more: bool = False
+) -> None:
+    """Refuse a run the rule does not allow, before any day file is opened. ``more``: a question
+    added below the registered ones is still to be judged, and this run asks it.
 
     Raises:
         StateTestError: with the reason.
     """
     limits = rule.limits
-    if all(name in before.questions for name, level in rule.levels.items() if level.is_set):
+    asked = [name for name, level in rule.levels.items() if level.is_set]
+    if not more and all(name in before.questions for name in asked):
         raise StateTestError("every question was judged before, and none is asked twice")
     for state in states:
         if state in limits.never:
@@ -737,6 +748,20 @@ def register(actions: "argparse._SubParsersAction[argparse.ArgumentParser]") -> 
         ("--weather", "its weather.parquet (state-history)"),
     ):
         test.add_argument(name, action="append", required=True, help=text)
+    highs = test.add_mutually_exclusive_group()
+    highs.add_argument(
+        "--highs",
+        action="append",
+        default=[],
+        type=Path,
+        help="its highs.parquet (state-highs), once a state, for the rule by the forecast high",
+    )
+    highs.add_argument(
+        "--without-highs",
+        action="store_true",
+        help="the forecast archive could not be read: that rule is not judged, now or later, on"
+        " these states",
+    )
     test.set_defaults(handler=run_test)
 
 
@@ -799,27 +824,43 @@ def clock() -> datetime:
 
 def run_test(args: argparse.Namespace) -> int:
     """Run ``predict state-test``: nothing is said of a result before its receipt is written."""
+    from snowlight.predict import state_test_high as by_high  # noqa: PLC0415 - it reads this module
+
     states = [str(state).upper() for state in args.state]
     now = clock()
     try:
         if not len(states) == len(args.days) == len(args.weather):
             raise StateTestError("each --state needs its own --days and --weather")
         rule = read_rule(RULE_PATH, RULE_SHA256)
+        high_rule = by_high.read_rule(by_high.RULE_PATH, by_high.RULE_SHA256)
         before = read_receipts(RECEIPTS)
-        may_run(states, now.date(), rule, before)
+        high_open = not before.questions.issuperset(by_high.QUESTIONS)
+        if high_open and not args.without_highs and len(args.highs) != len(states):
+            raise StateTestError(
+                "each --state needs its own --highs (predict state-highs), or --without-highs once"
+                " for all when the forecast archive could not be read"
+            )
+        may_run(states, now.date(), rule, before, more=high_open and not args.without_highs)
         files = [
             read_state(state, Path(days), Path(weather))
             for state, days, weather in zip(states, args.days, args.weather, strict=True)
         ]
+        highs = {
+            state: by_high.read_highs(path, state)
+            for state, path in zip(states, args.highs, strict=False)
+        }
         found, judged = score(files, rule, before)
+        added = by_high.score(found, judged, highs or None, high_rule, before)
         RECEIPTS.mkdir(parents=True, exist_ok=True)
         path = RECEIPTS / f"{'-'.join(found)}-{now:%Y%m%dT%H%M%SZ}.json"
         with path.open("xb") as out:
-            out.write(dumps_json(receipt(found, judged, now)))
+            kept = receipt(found, judged, now) | {"after_high": by_high.receipt(added)}
+            out.write(dumps_json(kept))
     except (StateTestError, state_history.StateHistoryError, OSError) as error:
         sys.stderr.write(f"predict state-test: nothing was scored: {error}\n")
         return 1
     said = score_lines(found, judged, rule.limits)
+    said += by_high.score_lines(added, high_rule.limits)
     said.append(f"predict state-test: the receipt is {path}; write the result into {DOCS}")
     sys.stdout.write("\n".join(said) + "\n")
     return 0
