@@ -110,6 +110,7 @@ function input(why: WhyDetail, chance: number, source: Partial<StepsSource> = {}
     day: '2026-11-19',
     district: 'Tahoe-Truckee',
     zones: ZONES,
+    state: 'MO',
     source: { file: FILE, unit: { kind: 'district', index: 0 }, forecastCheck: [], ...source },
     lines: why.reasons.map(() => null),
   };
@@ -1433,6 +1434,110 @@ describe('the why in plain words', () => {
       );
       const over = seen({ high: 25, weather: 'advisory' }, 49, { alertOver: true });
       expect(over.headline).toContain('It is over now');
+    });
+  });
+
+  it('says that Missouri’s list is lent where another state is at its level', () => {
+    const LENT = 'We use Missouri’s list in other states too.';
+    const text = (base: object, points: number, state: string | null): string => {
+      const why = {
+        base: { kind: 'after_high', points, borrowed: false, live: false, ...base },
+        reasons: [],
+      } as unknown as WhyDetail;
+      const view = stepsView({ ...input(why, points / 100), state });
+      if (view === null) throw new Error('no why');
+      readsPlain(view);
+      return view.rows[0]?.text ?? '';
+    };
+    for (const [base, points] of [
+      [{ high: 25, lower: false }, 49],
+      [{ high: null, lower: false }, 32],
+      [{ high: 25, lower: false, weather: 'advisory' }, 49],
+    ] as const) {
+      const own = text(base, points, 'MO');
+      expect(own).not.toContain('other states');
+      expect(text(base, points, 'KY')).toBe(`${own} ${LENT}`);
+      expect(text(base, points, null)).toBe(`${own} ${LENT}`);
+    }
+    // A state that starts lower says why, and nothing more.
+    const lower = text({ high: 25, lower: true }, 14, 'OH');
+    expect(lower).not.toContain(LENT);
+    expect(lower).toBe(text({ high: 25, lower: true }, 14, null));
+  });
+
+  describe('the day a closing was on', () => {
+    const LATE = {
+      alert: 'winter_weather_advisory',
+      at: new Date('2027-01-19T16:00:00Z'),
+    };
+    const WATCH = { alert: 'winter_storm_watch' };
+    const said = (day: string, base: object, points: number, why: object = {}): string => {
+      const view = stepsView({
+        ...input(
+          { base: { live: false, ...base }, reasons: [], ...why } as unknown as WhyDetail,
+          points / 100,
+        ),
+        day,
+      });
+      if (view === null) throw new Error('no why');
+      readsPlain(view);
+      return view.headline ?? '';
+    };
+    const high = { kind: 'after_high', points: 24, high: 38, lower: false };
+    const mo = { kind: 'state_record', points: 32, state: 'MO', borrowed: false };
+    /** Each kind of day right after a closing: how its line starts, before when it was. */
+    const kinds: readonly (readonly [object, number, object, string])[] = [
+      [high, 24, {}, 'School was off'],
+      [{ ...high, high: 25 }, 24, {}, 'School was off'],
+      [{ ...high, high: 52 }, 24, {}, 'School was off'],
+      [{ ...high, high: null }, 24, {}, 'School was off'],
+      [{ ...high, weather: 'advisory' }, 24, {}, 'School was off'],
+      [high, 24, { alertOut: true, alertFrom: LATE }, 'School was off'],
+      [high, 24, { watch: WATCH }, 'School was off'],
+      [{ kind: 'day_after', points: 1 }, 1, {}, 'School was off'],
+      [{ kind: 'day_after', points: 9 }, 9, {}, 'School was off'],
+      [{ kind: 'day_after', points: 1 }, 1, { alertOut: true }, 'School was off'],
+      [{ kind: 'day_after', points: 1 }, 1, { alertOut: true, alertFrom: LATE }, 'School was off'],
+      [{ kind: 'day_after', points: 1 }, 1, { watch: WATCH }, 'School was off'],
+      [{ kind: 'pooled', points: 1, scope: 'region', borrowed: true }, 1, {}, 'School was off'],
+      [{ ...mo, points: 66, weather: 'advisory', after: true }, 66, {}, 'School was off'],
+      [
+        { ...mo, points: 66, alert: 'ice_storm_warning', after: true, floor: 'advisory' },
+        66,
+        {},
+        'School was off',
+      ],
+      [mo, 32, {}, 'School was closed or remote for winter weather'],
+      [
+        { ...mo, weather: 'advisory', floor: 'day_after', borrowed: true },
+        32,
+        {},
+        'School was closed or remote for winter weather',
+      ],
+    ];
+
+    it.each([
+      ['midweek', '2027-01-13', 'the day before'],
+      ['a Friday', '2027-01-15', 'the day before'],
+      ['a Tuesday after a school Monday', '2027-01-12', 'the day before'],
+      ['a Monday', '2027-01-11', 'on Friday'],
+      ['the Tuesday after Martin Luther King Jr. Day', '2027-01-19', 'on Friday'],
+      ['the Tuesday after Presidents’ Day', '2027-02-16', 'on Friday'],
+    ])('is said truly on %s', (_name, day, when) => {
+      for (const [base, points, why, start] of kinds) {
+        const line = said(day, base, points, why);
+        expect(line.startsWith(`${start} ${when}`), line).toBe(true);
+        if (when !== 'the day before') expect(line).not.toMatch(/the day before|the next day/u);
+      }
+    });
+
+    it('says the whole line of a Monday after a Friday closing', () => {
+      expect(said('2027-01-11', { ...high, high: 25 }, 24)).toBe(
+        'School was off on Friday, and it stays below freezing. The forecast high is 25 degrees. On days this cold, more schools stay closed.',
+      );
+      expect(said('2027-01-11', mo, 32)).toBe(
+        'School was closed or remote for winter weather on Friday. In Missouri, more than 3 in 10 districts have no school the next school day.',
+      );
     });
   });
 

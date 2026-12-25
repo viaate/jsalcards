@@ -98,15 +98,16 @@ model:
   # site is built (web/tools/day-after-switch.ts).
   # The chance is 1 / (1 + exp(-(at_warm + cooling * c - L))): c is 0 at a high of 45 F or more, 1 at
   # 32 F or less and in a straight line between; L is 0 in the states of full, lower in every other.
-  # So 8% to 49% in Missouri and 1% to 14% elsewhere. A high not read yet: the last good read of that
-  # day's high, else day_after's share at the state's own level (32%, or 8%).
+  # So 8% to 49% in Missouri and Kentucky and 1% to 14% elsewhere. A high not read yet: the last good
+  # read of that day's high, else day_after's share at the state's own level (32%, or 8%).
   # Not typed in: `uv run snowlight predict day-after-high --weather <labels>/weather.parquet` counts
   # at_warm and cooling from the record, data/predict/mo-highs.csv.gz (its SHA-256 below) and the
   # class history, prints the held-out scores by storm and by school year, and with --check fails
-  # when these numbers differ. lower is a ruling: no other state's record counts its open days.
-  # Kentucky at Missouri's level is ruled too, but waits for the lead's yes, as its file is not a
-  # full record: full: [mo, ky] then. docs/predict.md, "The day after a winter closing, by the
-  # forecast high", has the scores, and what January 2027 may change here and when.
+  # when these numbers differ. lower and full are rulings: no other state's record counts its open
+  # days. Kentucky takes Missouri's level: its own calendar files, never in the fit, bear that level
+  # out on cold days, and say far more stayed closed than the other states' level would.
+  # docs/predict.md, "The day after a winter closing, by the forecast high", has the scores, what
+  # stays unproven, and what January 2027 may change here and when.
   day_after_high:
     serve: "on"  # on | off. Keep the quotes
     warm: 45
@@ -114,7 +115,7 @@ model:
     at_warm: -2.436
     cooling: 2.397
     lower: 1.75
-    full: [mo]
+    full: [mo, ky]
     highs_sha256: cad9b5b5b5a0ce4136dd2038d19b32f64829bbc7c6f86d43457072a0b28eafbc
     weather_sha256: 43dd6732a73c7649a44c98622913e127564e7de8260cc9986463f6a317fb77d0
   # Missouri's alert days (the lead's ruling of 2026-12-15; it overrules LR-9 and the region

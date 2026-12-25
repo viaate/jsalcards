@@ -32,7 +32,7 @@ ROWS: Final = {
     "A higher start on a watch day": "off",
     "No alert, right after a storm, in other states": "off",
     "The day after a closing by its forecast high, in every state": "on",
-    "Kentucky's days at Missouri's level by the forecast high": "off",
+    "Kentucky's days at Missouri's level by the forecast high": "on",
     "Missouri's number for the day after a closing, in other states, on a day with no alert": "off",
     "The same number as the floor of a day with an alert, in other states": "on",
     "Missouri's own number on the first day back after a weekend or a day off": "on",

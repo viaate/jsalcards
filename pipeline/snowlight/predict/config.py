@@ -151,7 +151,8 @@ class DayAfterHigh(_Settings):
     cooling: float = Field(ge=0, le=10)
     lower: float = Field(ge=0, le=10)
     full: tuple[Literal["mo", "ky"], ...]
-    """The states (postal codes, small letters) at the level Missouri's record gives."""
+    """The states (postal codes, small letters) at the level Missouri's record gives: Missouri, and
+    Kentucky by the ruling of 2026-12-25."""
     highs_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
     weather_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
 

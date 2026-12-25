@@ -29,7 +29,8 @@ pass served before. One pooled level: splitting it by D's class did worse held o
 
 With the config's ``model.day_after_high`` on, a day with no alert follows its forecast high in
 every state (:mod:`snowlight.predict.after_high`, counted from these same pairs). This level is then
-what Missouri's day says while its high is not read, and the floor of a day with an alert.
+what the day says while its high is not read, in Missouri and in a state at its level
+(``model.day_after_high.full``), and the floor of a day with an alert.
 
 What a district of every other state takes of it, until its state has a record of its own, is the
 config's ``model.day_after_lent`` (``serve.after_records``, its base ``borrowed``). ``"on"``: the

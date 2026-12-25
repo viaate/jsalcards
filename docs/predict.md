@@ -38,8 +38,8 @@ they go on changing there. The table only sums up: the section named in a row ho
 | The test named LATE | off, not scored | Its own words, which are not in these docs. They are put here word for word before West Virginia's or New Mexico's file is opened, or it is closed unscored | the lead | before Jan 11, 2027, when West Virginia's file is due |
 | A higher start on a watch day ("A watch is out") | off, not built | From Jan 4, 2027: 100 district-days with a watch named, on 5 storms, 3 of them closed (none yet) | its registered test, one look | the first Monday the floors are met, Apr 1, 2027 at the latest |
 | No alert, right after a storm, in other states ("No alert, right after a storm") | off: a test, nothing scored | The files of West Virginia (due Jan 11) and New Mexico (due Jan 19), and 100 district-days on 5 dates for each question | its registered test, scored once | when both files are in; from Jan 26, 2027 with those that are; closed after Mar 31, 2027 |
-| The day after a closing by its forecast high, in every state ("The day after a winter closing, by the forecast high") | on: a day with no alert says 8% to 49% in Missouri and 1% to 14% in every other state, less the warmer it gets. One line takes it back (`serve: "off"` under `day_after_high`) | School days to judge it by: 8 dates with 10 or more districts in each of two groups of states (none yet) | the measure written in its section, then a ruling | the day a group's 8th such date is in, Mar 31, 2027 at the latest |
-| Kentucky's days at Missouri's level by the forecast high (same section) | off: it says the other states' numbers, which its own files say are too low | A yes to counting on a file that is not a full record. It is one word, `ky` in `full` | the lead | before Tue Jan 5, 2027, the first day it can show |
+| The day after a closing by its forecast high, in every state ("The day after a winter closing, by the forecast high") | on: a day with no alert says 8% to 49% in Missouri and Kentucky and 1% to 14% in every other state, less the warmer it gets. One line takes it back (`serve: "off"` under `day_after_high`) | School days to judge it by: 8 dates with 10 or more districts in each of two groups of states (none yet) | the measure written in its section, then a ruling | the day a group's 8th such date is in, Mar 31, 2027 at the latest |
+| Kentucky's days at Missouri's level by the forecast high (same section) | on: a day with no alert says 8% to 49% there. One word takes it back (`ky` in `full`) | The same 8 dates as the row above, Kentucky's days judged with Missouri's as one group. Not proven yet: that it beats a flat 32% there, and its thaws | the lead, Dec 25, 2026 | with the row above. It can first show on Tue Jan 5, 2027 |
 | Missouri's number for the day after a closing, in other states, on a day with no alert ("The day after a winter closing in every state") | off: the forecast high took its place. 3 of 264 such days had no school where it said 32% | Nothing: the project's owner asked for a lower number there | the owner, Dec 25, 2026 | none |
 | The same number as the floor of a day with an alert, in other states ("The day after a winter closing in every state") | on, as since Dec 19, 2026: such a day starts no lower than 32%. One line takes it away (`day_after_lent: "off"`) | Days to judge it by: 17 so far, 1 closed, 13 of them one state's on one day, none under a cold alert | the lead | none set |
 | Missouri's own number on the first day back after a weekend or a day off ("The day after a winter closing in Missouri", "One number for two kinds of day") | on: the forecast high's chance, as on any day right after a closing. It said 36% on average there and 140 of 849 closed (16.5%), but with every date alike 32% and 31% | The records of West Virginia and New Mexico, scored. Until then the two kinds of day keep one rule (the lead's ruling of Dec 25, 2026): the split was seen before any rule, so no test can pass it on Missouri's record | the lead | when the state test is scored, Jan 26, 2027 or sooner if both files are in. It can first show on Mon Jan 11, after a closing on Fri Jan 8 |
@@ -2648,7 +2648,8 @@ closing starts no lower than 32% ("The day after a winter closing in every state
 built from that one setting, so where the levels of either are under it `a` and `a_read` both say
 32%: such a row moves the change toward 0, and an advisory day so held is counted as cold (point 7
 above). Turned off (`day_after_lent: "off"`), the floor would go from both together. The forecast
-high's own floor ("The day after a winter closing, by the forecast high") is in both the same way.
+high's own floor ("The day after a winter closing, by the forecast high"), up to 49% in Kentucky, is in
+both the same way.
 
 **Proof.** The code as committed, run by its own pass (`cli._pass_file`, nothing patched) on the
 stored inputs of four issues, two evenings and two mornings (Dec 11, 14, 15 and 17, 2026), beside
@@ -3049,7 +3050,8 @@ chart, so the chart never pushes the why down. The words are web/src/copy-chance
   never how often schools close: "No winter warning or advisory is out, so the chance is low.
   Floods, thunderstorms, wind and fog do not change it." ("so the chance is low" only at 5% or
   under). The day after a day off says "School was off the day before. No winter warning or advisory
-  is out now, so the chance is low." Where its chance is counted over other days than its own
+  is out now, so the chance is low." (over a weekend or a holiday
+  Monday, here and in every line below, "on Friday" for "the day before"). Where its chance is counted over other days than its own
   (`borrowed`), it says so only where no rule of its own gives every state's day after a closing its
   start: now the forecast high does ("The day after a winter closing, by the forecast high"), so the
   few that rule does not reach have no headline. The record counts a closing that names no
@@ -5256,7 +5258,7 @@ and the page says it.
 | On its day, from that hour on | A winter advisory started at 10 AM. Most schools decide before then, so it does not raise this chance. |
 | It starts at 4 PM or later | A winter advisory starts at 9 PM on Tuesday. Most schools are out by then, so it does not raise this chance. |
 | The forecast's snow or ice raised the day | The same, then: The snow or ice in the forecast does raise it. |
-| The day after a day off | School was off the day before. Then the same. |
+| The day after a day off | School was off the day before (over a weekend or a holiday Monday: on Friday). Then the same. |
 | The district or private school said school is on | Riverside said school is on, so the chance is low. |
 | The day after a winter closing, by its forecast high | How warm it gets and what that does, as on such a day with no alert out, then the same. |
 
@@ -7130,15 +7132,16 @@ evening before.
 
 - `c` is `(45 - H) / 13`, held between 0 and 1: 0 at 45 F or more, 1 at 32 F or less.
 - The chance is `1 / (1 + exp(2.436 - 2.397 c + L))`, in whole percent.
-- `L` is 0 at the level of Missouri's record, and 1.75 in every other state.
+- `L` is 0 at the level of Missouri's record, which Missouri and Kentucky have (`full: [mo, ky]`), and
+  1.75 in every other state.
 
 | Forecast high | 45+ | 43 | 41 | 40 | 39 | 38 | 37 | 36 | 35 | 34 | 33 | 32 or less | not read |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| Missouri | 8% | 11% | 15% | 18% | 21% | 24% | 28% | 32% | 36% | 40% | 44% | 49% | 32% |
+| Missouri and Kentucky | 8% | 11% | 15% | 18% | 21% | 24% | 28% | 32% | 36% | 40% | 44% | 49% | 32% |
 | Every other state | 1% | 2% | 3% | 4% | 4% | 5% | 6% | 7% | 9% | 10% | 12% | 14% | 8% |
 
 Drawing whole storms again, 90% of the draws give 5% to 11% at the warm end and 36% to 59% at the cold
-end in Missouri.
+end, at Missouri's level.
 
 **Which days.** Exactly the days that took the 32%: "The rule" of the next section. No alert class of
 its own, right after a no-school day under a winter alert class, by the record's calendar, at most 4 days
@@ -7151,13 +7154,18 @@ day from this number as it did from 32%, under the same cap, the district's own 
 **A day with an alert right after a closing** starts no lower than the larger of 32% and this rule's
 number for the day (`serve._high_floor`). In Missouri that is rare: such a day starts at 66% or more, and
 the forecast takes an advisory down to about half its odds at most. Where that is under the high's
-number, 49% at most, the day says the high's. In a state that starts lower the rule never passes 14%, so
-its floor is 32%, as before.
+number, 49% at most, the day says the high's. In Kentucky it is common: it has no record of its alert
+days, so an advisory day starts at its class's level (about 25%) and a cold day at about 10%. Right
+after a closing neither starts under the high's number at 32% or more (49% at most), nor under 32%
+where the day is warmer or its high was not read. In a state that starts lower the rule never passes
+14%, so its floor is 32%, as before.
 
 **One line takes it back.** `serve: "off"` in that block. The days with no alert then go by
 `day_after` and `day_after_lent` alone: 32% in Missouri and, with `day_after_lent` at `"alert_days"`,
-the chain's 1% in other states ("The day after a winter closing in every state" has every pair of
-settings). Neither turn makes an "Up from" line: a new rule is not a change in the weather.
+the chain's 1% in other states, Kentucky with them ("The day after a winter closing in every state"
+has every pair of settings). To take back Kentucky alone: `full: [mo]`, and the page How Snowlight
+guesses then has to stop naming it (`nextDayCopy.by_high`; a test holds the two together). No such turn
+makes an "Up from" line: a new rule is not a change in the weather.
 
 **The reading** (`snowlight/predict/forecast_high.py`).
 
@@ -7206,13 +7214,25 @@ by dates, where 32% scores 0.107 and 0.114 and a flat 1% scores 0.011 and 0.030.
 what was served and not better than 1%. It still said too much: about 26 closings, where 3 happened, 2 of
 them in Kentucky. A flat 1% would say the same of a freeze and a thaw, and those 262 are 7 dates, most of
 them one storm.
+All of this was counted with Kentucky at the lower level, before its ruling (below): 30 of the 262 days
+are Kentucky's.
 
-**Kentucky takes the other states' level, and its own files say that is too low.** On 490 days of 24
-dates, never in the fit, Missouri's level said 49% and 48% closed at 32 F or less, and 34% and 36% at 33 to
-39 F; at the lower level it would say about 10% where 39% closed. By date it scores 0.210 there against
-0.226 for a flat 32%, which is not proven. Its files are not a full record of open days, so counting
-on them needs the lead's yes. That yes is one word: `full: [mo, ky]`. Its days then say 8% to 49%, and its
-days with an alert right after a closing start no lower than that.
+**Kentucky takes Missouri's level** (the lead's decision of Dec 25, 2026; `full: [mo, ky]`). It was never
+in the fit. Its own public calendar files say what stayed closed on 490 days right after a closing, on 24
+dates:
+
+| Forecast high | Closed | Missouri's level says |
+|---|---|---|
+| 32 F or less | 48% | 49% |
+| 33 to 39 F | 36% | 34% |
+| A thaw | 24% | 8% |
+
+- *Against the other states' level.* That level would have said about 10% where 39% stayed closed.
+- *What its files cannot say.* They are not a full record of open days: they cannot tell an open day from
+  one of school at home. That can only hide days with no school, so the true share is no lower than theirs.
+- *Not proven: its gain over a flat 32%.* By date it scores 0.210 against 0.226, and the range of the
+  difference runs from -0.050 to +0.017.
+- *Not proven: thaws.* It says 8% there and 24% stayed closed, so on a warm day it is most likely too low.
 
 **The count.** `uv run snowlight predict day-after-high --weather <the class history>/weather.parquet
 [--check]` counts `at_warm` and `cooling` again from the committed record, the committed highs and
@@ -7239,8 +7259,9 @@ with a rule tried earlier).
   2026 it said 41% and all did. With nearly bare ground it said 49% and 27% closed.
 - Not all of it was blind: the range of highs, 45 to 32 F, and the weaker prior were picked after seeing
   scores. Picking the shape again inside every fold costs little (0.1876).
-- It is most likely too low in Ohio and in the states next to Missouri with no record of their own, and
-  too high in Michigan, Indiana, Illinois, New York and the northern plains.
+- It is most likely too low on a thaw in Kentucky, and at any high in Ohio and in the other states next
+  to Missouri with no record of their own. It is most likely too high in Michigan, Indiana, Illinois,
+  New York and the northern plains.
 
 **How January will judge it** (written before any January day). The numbers do not move after one
 storm: 130 districts on one morning are one date.
@@ -7249,7 +7270,8 @@ storm: 130 districts on one morning are one date.
   file (the frozen record's `pr`, and `hi`, its high).
 - *Truth.* The boards' own. A district counts as open only if its list was read that morning. The count
   with silent lists as open is shown beside it and decides nothing.
-- *Two groups.* Missouri with Kentucky, and all other states. `S` is the average said and `T` the share
+- *Two groups.* Missouri with Kentucky, both at Missouri's level, as one, and all other states.
+  `S` is the average said and `T` the share
   that closed, every date with 10 or more districts weighing the same.
 - *When.* Once a group, at its 8th such date, or on Mar 31 with at least 5. Fewer is no verdict.
 
@@ -7264,7 +7286,7 @@ storm: 130 districts on one morning are one date.
 Tried on made-up winters with Missouri's spread between dates, at 8 dates: a true level is wrongly lowered
 4% of the time and wrongly raised 7%; states really like Missouri are found 82% of the time, and states
 that almost never close 88%. A state's own record, counted and checked, also replaces the level, for that
-state. While Kentucky has the other states' level its `S` is that level's.
+state.
 
 **The why.** The base is a kind of its own, `after_high`: `points`, `high` (left out where it was not
 read), `lower` (the state starts lower) and, on an alert day it holds up, that day's `alert` or
@@ -7279,10 +7301,20 @@ read), `lower` (the state starts lower) and, on an alert day it holds up, that d
 | An alert day it holds up | "School was off the day before. A winter advisory is out. The forecast high is 25 degrees. The chance starts no lower than with no alert." |
 
 "The day before" and never "yesterday": the day shown is most often tomorrow, and a school page is read
-later than it is written. The start row is "Right after a day with no school" and says that the chance
-comes from Missouri's list, that a warmer day has a lower chance and, where a state starts lower, that in
-most other states fewer schools stay closed a second day. How Snowlight guesses tells the same rule
-(`nextDayCopy.by_high`), when the site is built with the switch on (`web/tools/day-after-switch.ts`).
+later than it is written. **Over days off the line names the day**: "School was off on Friday." on a Monday,
+and on the Tuesday after Martin Luther King Jr. Day or Presidents' Day. The day named is the school day the
+rule reads (`day_after.closed_day`). No file has to say it: on every day the rule serves it is the day
+before, or that Friday, so the site works it out from the day shown (`schoolDayBefore` in
+`web/src/data/school-calendar.ts`), and `test_day_after.py` holds the two to each other over forty years.
+It is so in every line that says when school was off: the day after a day off, Missouri's records, the
+floors, and each of them before a late alert or a watch. There "the next day" is "the next school day".
+
+The start row is "Right after a day with no school" and says that the chance comes from Missouri's list,
+that a warmer day has a lower chance and, where a state starts lower, that in most other states fewer
+schools stay closed a second day. In Kentucky, which has Missouri's level but not its list, it adds "We use
+Missouri's list in other states too." How Snowlight guesses tells the same rule
+(`nextDayCopy.by_high`), and that Kentucky's own school calendars show much the same on cold days, when
+the site is built with the switch on (`web/tools/day-after-switch.ts`).
 
 **The frozen record** keeps the chance before rounding as `pr`, the situation as it was (`none_after`, or
 the alert day's own) and the high as `hi` (`null` where it was not read; `FrozenRow.high`). The trial
@@ -7292,8 +7324,9 @@ as an alert day, any other as a day with no alert.
 **The iPhone app needs words of its own**, and nothing waits for them: a base it does not know reads as no
 sum (`ChanceDetailFile.swift`, `chanceBase`), so it shows the right chance and no reason. It needs the
 kind `after_high` with its `high`, `lower`, `alert` and `weather`; the five headlines above; the start
-row's title and sentences (`row.ordHigh`, `row.ordHighLower`, `row.ordAfterFloor` in
-`web/src/copy-chance.ts`); and the base's sentence (`afterHigh`, same file).
+row's title and sentences (`row.ordHigh`, `row.ordHighLower`, `row.ordLent`, `row.ordAfterFloor` in
+`web/src/copy-chance.ts`); "on Friday" for "the day before" over days off (`closedWhen`, same file), which
+every line it has already needs too; and the base's sentence (`afterHigh`, same file).
 
 **Old web clients.** The site that reads `after_high` must be live before a pass sends it (the rule in
 "Old web clients" above): a client from before reads it as no base and shows the chance with no words,
@@ -7490,13 +7523,14 @@ out" on such a day until it updates. A pass started before the deploy keeps its 
 
 **What is served.** Right after a winter closing Missouri's number, 32%, is lent to every state with no
 record of its own as the floor of a day with an alert. A day with no alert follows its forecast high
-("The day after a winter closing, by the forecast high", above) and takes nothing from here. Two lines
-of `config/predict.yaml` say it, `model.day_after_high.serve` and `model.day_after_lent`:
+("The day after a winter closing, by the forecast high", above) and takes nothing from here. Kentucky is at
+Missouri's level there. Two lines of `config/predict.yaml` say it, `model.day_after_high.serve` and
+`model.day_after_lent`:
 
 | `day_after_high` | `day_after_lent` | A day with no alert | A day with an alert of its own |
 |---|---|---|---|
-| `"on"` (now) | `"alert_days"` (now) | the forecast high's: 1% to 14% | starts no lower than 32% |
-| `"on"` | `"off"` | the forecast high's: 1% to 14% | its class's level: about 25% on an advisory day, 10% on a cold day |
+| `"on"` (now) | `"alert_days"` (now) | the forecast high's: 1% to 14%, in Kentucky 8% to 49% | starts no lower than 32%, in Kentucky than its high's number where that is more |
+| `"on"` | `"off"` | the forecast high's, as above | its class's level: about 25% on an advisory day, 10% on a cold day |
 | `"off"` | `"on"` (as served from Dec 19 to Dec 25, 2026) | starts at 32% | starts no lower than 32% |
 | `"off"` | `"alert_days"` | the chain's (`none_after`, 1%) | starts no lower than 32% |
 | `"off"` | `"off"` | the chain's (`none_after`, 1%) | its class's level, as above |
@@ -8169,7 +8203,8 @@ of notes hold as they were written. If the owner takes the number away before th
 note of Dec 24 holds from that day.
 
 **Answered Dec 25, 2026: other states follow the day's forecast high** ("The day after a winter closing,
-by the forecast high"), 1% to 14%, and neither the 32% nor a flat 1%. The registered question `next_day`
+by the forecast high"), 1% to 14% (Kentucky, at Missouri's level, 8% to 49%), and neither the 32% nor a
+flat 1%. The registered question `next_day`
 stands as written, 34% against 1%, and does not judge that rule. A pass would say that the level of
 other states is too low, and that level then needs a new ruling. The ruling of that day advises adding
 the rule itself as a question, at Missouri's level and at the other states', against 1%, before West

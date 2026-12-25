@@ -34,7 +34,7 @@ from snowlight.predict.serve import (
     forecast_file,
 )
 from snowlight.predict.situations import Situation, WeatherClass
-from snowlight.predict.why import after_high_base
+from snowlight.predict.why import after_high_base, percent
 from snowlight.schemas.predictions import (
     AfterHighBase,
     ClassBase,
@@ -100,9 +100,11 @@ def day_of(made: PredictionsFile, index: int, d: int = 0) -> Forecast:
 
 def test_the_shipped_rule_gives_the_chances_of_its_ruling() -> None:
     """The ruling of Dec 25, 2026: 8% at 45 F or more to 49% at 32 F or less at the level of
-    Missouri's record, and 1% to 14% in every other state; a high not read is 32% and 8%."""
+    Missouri's record, which Kentucky takes too, and 1% to 14% in every other state; a high not
+    read is 32% and 8%."""
     rule = settings()
     assert rule.serve == "on"
+    assert rule.full == ("mo", "ky")
 
     def said(full: bool) -> list[int]:
         return [round(100 * after_high.level(rule, h, full=full)) for h in after_high.SHOWN]
@@ -138,11 +140,11 @@ def test_the_switch_is_one_line_and_its_words_are_checked(tmp_path: Path) -> Non
     for put in ("    serve: off\n", "    serve: on\n", '    serve: "maybe"\n', ""):
         with pytest.raises(ValidationError, match="day_after_high"):
             with_line(put)
-    # Kentucky at the record's level is one more word on one line.
-    path.write_text(text.replace("    full: [mo]\n", "    full: [mo, ky]\n"))
+    # Kentucky at the other states' level is one word less on one line.
+    assert text.count("    full: [mo, ky]\n") == 1
+    path.write_text(text.replace("    full: [mo, ky]\n", "    full: [mo]\n"))
     found = PredictConfig.load(path).model.day_after_high
-    assert found is not None
-    assert found.full == ("mo", "ky")
+    assert found == settings().model_copy(update={"full": ("mo",)})
 
 
 def test_a_rule_that_cannot_be_is_refused() -> None:
@@ -536,6 +538,53 @@ def test_an_alert_day_starts_no_lower_than_the_larger_of_the_two_numbers() -> No
     hard = day_of(file(built, highs(dict.fromkeys(EVERYBODY, 45)), classes=warned), 1)
     if hard.p_no_school > 0.32:
         assert isinstance(hard.why.base, ClassBase)
+
+
+def test_kentucky_takes_missouri_s_level_and_nothing_else_moves(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """SYNTHETIC world, its first district's LEAID made a Kentucky one (21...). At the record's
+    level it says what a Missouri district says on the same day: on a day with no alert, at each
+    high and with none read; its snow raises it from there under its own advisory day; its alert day
+    is held at the larger of the flat 32% (lent, Missouri's record) and the high's number. Every
+    other district's day and every private school's is the same whatever Kentucky's level is."""
+    monkeypatch.setattr(world, "DISTRICTS", ("2100004", *world.DISTRICTS[1:]))
+    monkeypatch.setitem(world.ZONES, "2100004", world.ZONES["2000004"])
+    both = world.day_after_high(world.CONFIG, "mo", "ky")
+    advisory = classes(*((i, WeatherClass.ADVISORY) for i in EVERYBODY))
+    snowy = Forecasts({WEDNESDAY: {i: forecast(8.0) for i in EVERYBODY}})
+    for make in (model, classed, adjusting):
+        full, lower = make(both), make(ON)
+        assert full.after_high is not None
+        assert full.after_high.full[0]
+        for high in (25, 38, 52, None):
+            read = Highs() if high is None else highs(dict.fromkeys(EVERYBODY, high))
+            for given in (
+                {},
+                {"classes": advisory},
+                {"adjust": True, "forecasts": snowy},
+                {"adjust": True, "forecasts": snowy, "classes": advisory},
+            ):
+                if "adjust" in given and make is not adjusting:
+                    continue
+                one, other = file(full, read, **given), file(lower, read, **given)
+                assert one.districts[1:] == other.districts[1:]
+                assert one.districts[0].days[1] == other.districts[0].days[1]
+                assert (one.schools, one.outlooks) == (other.schools, other.outlooks)
+                here, missouri = day_of(one, 0), day_of(one, 1)
+                if not given:
+                    assert here.why.base == missouri.why.base
+                    assert here.p_no_school == missouri.p_no_school
+                assert here.p_no_school >= day_of(other, 0).p_no_school
+                if "classes" in given:
+                    start = percent(full.after_high.start(0, high).p)
+                    held = 32 if high is None else max(32, start)
+                    assert percent(here.p_no_school) >= held
+                    if isinstance(here.why.base, AfterHighBase):
+                        assert (here.why.base.points, here.why.base.weather) == (held, "advisory")
+                        assert not here.why.base.lower
+                    if isinstance(here.why.base, StateRecordBase):
+                        assert here.why.base.borrowed
 
 
 def test_the_frozen_record_keeps_the_rule_s_unrounded_chance() -> None:

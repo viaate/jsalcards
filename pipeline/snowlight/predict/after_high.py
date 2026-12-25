@@ -9,9 +9,9 @@ their own, the chance follows ``H``, the day's high in the Weather Service's gri
     c = (warm - H) / (warm - cold), held between 0 and 1
     chance = 1 / (1 + exp(-(at_warm + cooling * c - L)))
 
-``L`` is 0 in the states of ``full`` and ``lower`` in every other. A high not read is never taken
-as a warm or a cold one: the day starts at the record's flat share (``model.day_after``), less the
-same ``L`` (:func:`unread_level`).
+``L`` is 0 in the states of ``full`` (Missouri, and Kentucky, whose own files were never in the fit)
+and ``lower`` in every other. A high not read is never taken as a warm or a cold one: the day starts
+at the record's flat share (``model.day_after``), less the same ``L`` (:func:`unread_level`).
 
 ``snowlight predict day-after-high`` counts ``at_warm`` and ``cooling`` from Missouri's committed
 school record (:func:`snowlight.predict.day_after.pairs`), the forecast highs of its 52 dates
@@ -313,7 +313,7 @@ def lines(found: Counted, settings: DayAfterHigh, weather_sha256: str) -> list[s
             for item in found.scores
         ),
         f"  {'better than' if found.better else 'NOT better than'} every flat number held out",
-        f"  at the record's level: {said(True)}",
+        f"  at the record's level, in {', '.join(counted.full)}: {said(True)}",
         f"  {counted.lower} lower, in every other state: {said(False)}",
         "config/predict.yaml model.day_after_high:",
         f"    at_warm: {counted.at_warm}",

@@ -338,6 +338,8 @@ export interface StepsInput {
   /** The district's short name, or the private school's own. */
   readonly district: string;
   readonly zones: Zones;
+  /** The district's state ("KY"), or null where it is not known. */
+  readonly state: string | null;
   /** The standing file and whose it is; null where it is not read or does not match. */
   readonly source: StepsSource | null;
   /** Each of the why's lines in plain words (chanceFormat.plain.line), in its order (null: one
@@ -1167,8 +1169,11 @@ function ordinaryView(input: StepsInput): PlainWhyView | null {
   // The day after a day off, with no alert of its own.
   const afterOff = (): string | null =>
     late !== null
-      ? `${headline.afterOut()} ${late}`
-      : joined(out ? headline.afterOut(snowy) : headline.after(p, snowy), watched(false));
+      ? `${headline.afterOut(input.day)} ${late}`
+      : joined(
+          out ? headline.afterOut(input.day, snowy) : headline.after(input.day, p, snowy),
+          watched(false),
+        );
   // A chance counted over other days than the day's own that name no alert is such a day: the
   // pipeline borrows days with no alert for no other (why.py, sayable). Where every such day has a
   // start of its own, the few that rule does not reach say nothing of it.
@@ -1222,7 +1227,7 @@ function ordinaryView(input: StepsInput): PlainWhyView | null {
         if (named === null) return null;
         const lent = base.borrowed ? ` ${row.ordLent(base.state)}` : '';
         text = `${row.ordRecord(base.state)} ${row.ordShare(p, false)} ${row.ordAfterFloor(named)}${lent}`;
-        reason = headline.afterFloor(base.state, named, p, base.borrowed, was);
+        reason = headline.afterFloor(input.day, base.state, named, p, base.borrowed, was);
         break;
       }
       const after = base.after === true;
@@ -1231,7 +1236,7 @@ function ordinaryView(input: StepsInput): PlainWhyView | null {
         (base.alert === 'ice_storm_warning' || base.alert === 'blizzard_warning')
       ) {
         text = `${row.ordRecordAlert(base.state, 'advisory', after)} ${row.ordShare(p, false)} ${row.ordFloor(base.alert)}`;
-        reason = headline.floorRecord(base.state, base.alert, after, p, was);
+        reason = headline.floorRecord(input.day, base.state, base.alert, after, p, was);
         break;
       }
       const day = base.alert ?? base.weather ?? null;
@@ -1244,21 +1249,29 @@ function ordinaryView(input: StepsInput): PlainWhyView | null {
           : `${row.ordRecordAlert(base.state, day, after)} ${row.ordShare(p, false)}`;
       reason =
         day === null
-          ? joined(headline.afterRecord(base.state, p, base.borrowed), late ?? watched(snowy))
-          : headline.alertRecord(base.state, day, after, p, was);
+          ? joined(
+              headline.afterRecord(input.day, base.state, p, base.borrowed),
+              late ?? watched(snowy),
+            )
+          : headline.alertRecord(input.day, base.state, day, after, p, was);
       break;
     }
-    case 'after_high':
+    case 'after_high': {
       // The day after a winter closing by its forecast high; an alert day starts no lower.
+      // The list is Missouri's, so another state at its level says that it is lent; one that starts
+      // lower says why it does.
       text = row.ordHigh(p, base.high, base.lower, late !== null, watch !== undefined);
+      const lent = base.lower || input.state === 'MO' ? '' : ` ${row.ordLent('MO')}`;
       if (named === null) {
-        reason = joined(headline.afterHigh(base.high), late ?? watched(snowy));
+        text = `${text}${lent}`;
+        reason = joined(headline.afterHigh(input.day, base.high), late ?? watched(snowy));
         break;
       }
       if (base.high === null) return null;
-      text = `${text} ${row.ordAfterFloor(named)}`;
-      reason = headline.highFloor(base.high, named, was);
+      text = `${text} ${row.ordAfterFloor(named)}${lent}`;
+      reason = headline.highFloor(input.day, base.high, named, was);
       break;
+    }
     case 'days_off':
       // The state's own school records too: first days back after days off a storm was out over.
       text = `${row.ordDaysOff(base.state, base.storm, late !== null, watch !== undefined)} ${row.ordShare(p, false)}`;

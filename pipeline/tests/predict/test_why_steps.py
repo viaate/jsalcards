@@ -807,6 +807,8 @@ NEXT_DAY_BY_HIGH = (
     "They stayed closed more often when it stayed cold.",
     "So the chance follows the next day\u2019s forecast high.",
     "It is highest at {cold} degrees or less, and lowest at {warm} degrees or more.",
+    "Kentucky\u2019s own school calendars show much the same on cold days.",
+    "So a day like this starts at the same chance there.",
     "In most other states, fewer schools stay closed a second day, so the chance starts lower"
     " there.",
     "We use this when school was off under a winter alert and the next day has none.",
@@ -856,12 +858,14 @@ def test_the_how_page_says_where_missouri_s_next_day_number_is_used() -> None:
 
 def test_the_how_page_says_how_the_next_day_follows_its_forecast_high() -> None:
     """The words shown while the forecast high decides, each held to the committed rule: the two
-    highs it stops at, the lower level of other states, and the floor of a day with an alert."""
+    highs it stops at, the two states at the record's level, the lower level of the others, and the
+    floor of a day with an alert."""
     words = (WEB / "copy-how.ts").read_text()
     said = re.search(r"^  by_high:\s+'(.*)',$", words, re.MULTILINE)
     rule = CONFIG.model.day_after_high
     assert said is not None
     assert rule is not None
+    assert rule.full == ("mo", "ky")  # the states the page names
     cold, warm = int(rule.cold), int(rule.warm)
     assert said[1] == " ".join(NEXT_DAY_BY_HIGH).format(cold=cold, warm=warm)
     full, lower = ([level(rule, high, full=at) for high in range(20, 56)] for at in (True, False))
@@ -915,7 +919,7 @@ CALM_LABEL_RULE = (
 """The How page's words on the label rule of a no-alert day (labels.weather_positive)."""
 SNOW_ICE_COLD = frozenset({Reason.WINTER_STORM, Reason.ICE, Reason.EXTREME_COLD})
 """The reasons the How page's "snow, ice or cold" names."""
-DAY_AFTER_CALM = "School was off the day before. No winter warning or advisory is out now"
+DAY_AFTER_CALM = "School was off ${closedWhen(day)}. No winter warning or advisory is out now"
 """The panel's step on the day after a day off (web/src/copy-chance.ts, ``after``)."""
 HAZARD_CODES = ("FF.W", "FA.W", "FL.W", "FA.Y", "FL.Y", "SV.W", "TO.W", "HW.W", "WI.Y", "FG.Y")
 """The flood, thunderstorm, tornado, high wind and fog alerts the How page names."""
