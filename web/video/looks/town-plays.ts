@@ -3,6 +3,7 @@ import { bobcat } from './town-bobcat.ts';
 import { chickens } from './town-chickens.ts';
 import { cookies } from './town-cookies.ts';
 import { lion } from './town-lion.ts';
+import { quake } from './town-quake.ts';
 import { sink } from './town-sink.ts';
 import { bears } from './town-bears.ts';
 import { sunny } from './town-sunny.ts';
@@ -14,6 +15,7 @@ export const TOWN_PLAYS: Readonly<Record<string, (set: TownSet) => TownPlay>> = 
   'mountain-lion-pescadero-ca-2022': lion,
   'sink-left-running-mukwonago-wi-2025': sink,
   'bears-bridger-mt-2026': bears,
+  'earthquake-prediction-new-madrid-mo-1990': quake,
   'chickens-philadelphia-pa-2008': chickens,
   'sunshine-bellingham-wa-2013': sunny,
 };

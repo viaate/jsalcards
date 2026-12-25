@@ -34,6 +34,7 @@ import {
   drawDust,
   drawHardHat,
   drawLetterBoard,
+  drawLowTown,
   drawNeighbor,
   drawQuakeSchool,
   drawSlice,
@@ -120,6 +121,28 @@ export function coinAt(f: number): { turn: number; up: number } {
   // It slows down towards the side it will not fall on, and shows each face for a moment.
   const goes = EDGED * (1 - (1 - c) ** 1.45);
   return { turn: goes - 0.36 * Math.sin(2 * goes) * (1 - c ** 3), up: 1 - c ** 2.4 };
+}
+
+/** How wide the board at our name is, and where its ten letters hang, from its middle. */
+const BOARD = 530;
+const LETTERS = [-216, -170, -121, -73, -24, 24, 73, 121, 170, 216] as const;
+/**
+ * Where a letter is `age` seconds after it let go: a small hop off the board to its side, and down past
+ * the words, not over them. What it passes is in the middle of the picture; it falls near the edge.
+ */
+export function leapAt(age: number, from: number, way: -1 | 1, i: number): Omit<Tile, 'letter'> {
+  const [HOP, PULL, OVER] = [460, 2900, 0.38];
+  const x = ((way < 0 ? -478 : 497) - from) * (1 - (1 - clamp(age / OVER)) ** 1.25);
+  const y = PULL * 0.5 * age * age - HOP * age;
+  const out = smooth((Math.abs(from + x) - BOARD / 2 + 34) / 30);
+  return {
+    x,
+    y,
+    turn: way * (2.6 + 2.2 * chance(i, 71)) * age,
+    grown: 1 - smooth((age - 0.58) / 0.18),
+    // Dark on the lit board, and a light of its own in the night beside it.
+    color: rgb([mix(33, 255, out), mix(19, 214, out), mix(12, 140, out)]),
+  };
 }
 
 type Who = Omit<Block, 'x' | 'y' | 'size'> & { readonly tall: number };
@@ -328,7 +351,7 @@ export const quake = ({ hub, meter, places, clock }: TownSet): TownPlay => {
       on: hub,
       x: 180,
       y: mix(mix(400, 352, bend), 446, town),
-      zoom: mix(4.7 + 0.25 * since, 10.75, bend) + (14.95 - 10.75) * town + 0.045 * held,
+      zoom: mix(4.7 + 0.25 * since, 10.75, bend) + (15.7 - 10.75) * town + 0.045 * held,
       pitch: 18 * bend + 43 * town,
       bearing: 24 * bend + (SOUTH - 24) * glide((since - 1.1) / 1.2) + 1.6 * held,
     };
@@ -356,7 +379,8 @@ export const quake = ({ hub, meter, places, clock }: TownSet): TownPlay => {
   return {
     0: {
       seat: ({ since }) => above(since),
-      captions: 0.386,
+      // Above the roof, however high the school hops.
+      captions: 0.369,
       sign: { x: 180, y: 173 },
       draw: (frame, { t }) => {
         river(frame, loop, 900, 0.8);
@@ -678,11 +702,13 @@ export const quake = ({ hub, meter, places, clock }: TownSet): TownPlay => {
 
     // The burger in the street.
     8: {
-      stage: ({ since }) => stage({ y: 474, scale: 43 * near(since), pitch: 76, bearing: 1.5 - 1.5 * since, town: 1 }), // prettier-ignore
+      stage: ({ since }) => stage({ y: 474, scale: 43 * near(since), pitch: 76, bearing: 1.5 - 1.5 * since }), // prettier-ignore
       captions: 0.235,
       draw: (frame, { t, since }) => {
         const { g, room } = frame;
         const on = place(frame);
+        // It is a small town: low houses, and no more of them than that.
+        drawLowTown(g, 1.5 - 1.5 * since);
         const lands = at.burgers + 0.02;
         const age = t - lands;
         const falls = clamp((age + 0.42) / 0.42);
@@ -860,21 +886,19 @@ export const quake = ({ hub, meter, places, clock }: TownSet): TownPlay => {
         }
         if (leaves < 1 && aside <= 0) {
           const falls = clamp((t - shot.from + 0.1) / 0.24) ** 2;
-          const drops = (n: number): number => at.quakes + 0.04 + 0.085 * n;
+          const drops = (n: number): number => at.quakes + 0.04 + 0.072 * n;
           const count = 10;
           // Each letter that lets go gives it a small push, and so does the snow day.
-          const pushed = [shot.from + 0.14, drops(3), at.snow].reduce((sum, from, i) => {
+          const pushed = [shot.from + 0.14, drops(4), at.snow].reduce((sum, from, i) => {
             const age = t - from;
             return age <= 0 ? sum : sum + ([0.022, -0.016, 0.02][i] ?? 0) * Math.exp(-age * 1.7) * Math.sin(age * 7.5); // prettier-ignore
           }, 0);
-          const top = 626 - 420 * (1 - falls) - 560 * leaves * leaves;
+          const top = 622 - 420 * (1 - falls) - 560 * leaves * leaves;
           const quakes = tilesOf('EARTHQUAKE').map((one, i): Tile => {
-            // One after the other lets go, tips over and falls through the night.
-            const age = t - drops((i * 7) % count);
-            if (age <= 0) return one;
-            const side_ = chance(i, 71) - 0.5;
-            const y = 1500 * age * age - 40 * age;
-            return { ...one, x: 170 * side_ * age, y, turn: 6 * side_ * age, grown: 1 - smooth((age - 0.4) / 0.2), color: y > 46 ? 'rgb(255 214 140)' : '#21130c' }; // prettier-ignore
+            // From both ends inward, one after the other lets go.
+            const left_ = i < count / 2;
+            const age = t - drops(left_ ? 2 * i : 2 * (count - 1 - i) + 1);
+            return age <= 0 ? one : { ...one, ...leapAt(age, LETTERS[i] ?? 0, left_ ? -1 : 1, i) };
           });
           const snows = tilesOf('SNOW DAY').map((one, i): Tile => {
             const age = t - at.snow + 0.04 - 0.04 * i;
@@ -891,10 +915,10 @@ export const quake = ({ hub, meter, places, clock }: TownSet): TownPlay => {
             ink.clip();
             // Two short chains hold it.
             ink.strokeStyle = 'rgb(255 224 172)';
-            for (const x of top > 566 ? [-150, 150] : []) {
+            for (const x of top > 566 ? [-142, 142] : []) {
               draft(ink, [[540 + x, 566], [540 + x - pushed * 74, top + 6 + x * pushed]], 6); // prettier-ignore
             }
-            drawLetterBoard(ink, { x: 540 - pushed * 74, top, wide: 566, turn: pushed, head: false, rows: [{ row: 0, tiles: tilesOf('MONDAY:') }, { row: 1, tiles: quakes }, { row: 1, tiles: snows }] }); // prettier-ignore
+            drawLetterBoard(ink, { x: 540 - pushed * 74, top, wide: BOARD, turn: pushed, head: false, rows: [{ row: 0, tiles: tilesOf('MONDAY:') }, { row: 1, tiles: quakes }, { row: 1, tiles: snows }] }); // prettier-ignore
             ink.restore();
           });
           g.restore();
@@ -934,13 +958,14 @@ export const quake = ({ hub, meter, places, clock }: TownSet): TownPlay => {
     },
   };
 
-  /** The kitchen of the pizza: a wall, a window with the night in it, a lamp over the table. */
+  /** The kitchen of the pizza: a wall, a window with the noon in it, a lamp over the table. */
   function kitchen(g: CanvasRenderingContext2D, on: Place): void {
     const back = -1.25;
     lit(g, 0.36, () => {
       wall(ink, on, back, on.p(0.1, back, 1.5), 0.46);
-      pane(ink, on, [[-1.24, back, 1.04], [-0.54, back, 1.04], [-0.54, back, 1.74], [-1.24, back, 1.74]], LAMP, { holds: 0.05, fat: 1.3 }); // prettier-ignore
-      ink.strokeStyle = rgb(LAMP, 0.8);
+      // It is noon out there: the clock says so too.
+      pane(ink, on, [[-1.24, back, 1.04], [-0.54, back, 1.04], [-0.54, back, 1.74], [-1.24, back, 1.74]], [250, 236, 208], { holds: 0.62, fat: 1.3 }); // prettier-ignore
+      ink.strokeStyle = 'rgb(134 98 64)';
       draft(ink, [on.p(-0.89, back, 1.04), on.p(-0.89, back, 1.74)], 5);
       draft(ink, [on.p(-1.24, back, 1.39), on.p(-0.54, back, 1.39)], 5);
       // A clock that has time.

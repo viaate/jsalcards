@@ -11,7 +11,7 @@ import { LOOP, RIVER } from '../video/looks/quake-river.ts';
 import { hopAt, pressAt } from '../video/looks/quake-things.ts';
 import { sightOf } from '../video/looks/town-ground.ts';
 import type { TownPlay } from '../video/looks/town-play.ts';
-import { DAY, closes, coinAt, momentsOf, quake } from '../video/looks/town-quake.ts';
+import { DAY, closes, coinAt, leapAt, momentsOf, quake } from '../video/looks/town-quake.ts';
 import { phrases } from '../video/phrases.ts';
 import { rehearsal } from '../video/spoken-voice.ts';
 import { readTales } from '../video/stories.ts';
@@ -256,6 +256,23 @@ describe('what stands in the picture to be read', () => {
     expect(board(at.sticks + 0.3)).toBe('MONDAY:');
     // Before the last half second, which is the first picture's again.
     expect(board(Math.min(at.snow + 0.5, seconds - 0.51))).toBe('MONDAY:SNOWDAY');
+  });
+
+  it('lets no letter fall over her words or the count under them', () => {
+    // Her words and the line of the count reach 370 from the middle of the picture at their widest.
+    for (const [way, froms] of [
+      [-1, [-216, -121, -24]],
+      [1, [24, 121, 216]],
+    ] as const) {
+      for (const from of froms) {
+        for (let age = 0.02; age < 0.82; age += 0.02) {
+          const { x = 0, y = 0 } = leapAt(age, from, way, 3);
+          // From the board's lower row down to where the words begin there is room for all of it.
+          if (y > 60) expect(Math.abs(from + x), `${String(from)} at ${age.toFixed(2)} s`).toBeGreaterThan(430); // prettier-ignore
+          expect(Math.abs(from + x)).toBeLessThan(500);
+        }
+      }
+    }
   });
 });
 

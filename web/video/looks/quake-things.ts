@@ -137,6 +137,45 @@ export function drawNeighbor(g: Pen, put: Put, seed: number, line: number): void
   lit(-0.2, 0.2, 0.9, 1.16, seed % 3 === 0);
 }
 
+/**
+ * The far end of a small town behind a stage: two rows of low houses with some light in them, and the
+ * poles of its one street. It slides by as the camera turns (`bearing`, in degrees).
+ */
+export function drawLowTown(g: Pen, bearing: number): void {
+  for (const [row, { foot, half, wide, slide, clear }] of [
+    { foot: 742, half: 47, wide: 142, slide: 17, clear: 0.5 },
+    { foot: 806, half: 66, wide: 206, slide: 24, clear: 0.9 },
+  ].entries()) {
+    const shift = bearing * slide + 5000;
+    const first = Math.floor(shift / wide) - 1;
+    const all = Array.from({ length: Math.ceil(1080 / wide) + 3 }, (_, k) => first + k);
+    g.save();
+    g.globalAlpha *= clear;
+    if (row === 1) {
+      // The poles stand behind the near row, and their wires hang from one to the next.
+      const top = foot - 150;
+      const at = (i: number): number => i * wide - shift - 16;
+      g.strokeStyle = 'rgb(150 130 108 / 0.55)';
+      for (const i of all) {
+        draft(g, [[at(i), foot - 6], [at(i), top]], 5); // prettier-ignore
+        draft(g, [[at(i) - 20, top + 14], [at(i) + 20, top + 14]], 4); // prettier-ignore
+        g.lineWidth = 2;
+        g.beginPath();
+        g.moveTo(at(i), top + 13);
+        g.quadraticCurveTo(at(i) + wide / 2, top + 36, at(i + 1), top + 13);
+        g.stroke();
+      }
+    }
+    for (const i of all) {
+      const s = half * (0.86 + 0.28 * chance(i, row + 21));
+      const x = i * wide - shift + wide * (0.5 + 0.16 * (chance(i, row + 23) - 0.5));
+      const put: Put = (right, down, up) => [x + right * s + down * s * 0.1, foot + down * s * 0.16 - up * s]; // prettier-ignore
+      drawNeighbor(g, put, Math.floor(chance(i, row + 25) * 60), 2.4);
+    }
+    g.restore();
+  }
+}
+
 /** The ball on the lawn, `r` pixels wide around `at`, turned by `spin`. */
 export function drawBall(g: Pen, [x, y]: V2, r: number, spin: number, press = 0): void {
   g.save();
@@ -145,15 +184,21 @@ export function drawBall(g: Pen, [x, y]: V2, r: number, spin: number, press = 0)
   g.beginPath();
   g.arc(0, 0, r, 0, 7);
   const lit = g.createRadialGradient(-r * 0.35, -r * 0.4, 0, 0, 0, r * 1.2);
-  lit.addColorStop(0, 'rgb(255 158 112)');
-  lit.addColorStop(1, 'rgb(188 58 38)');
+  lit.addColorStop(0, 'rgb(255 176 104)');
+  lit.addColorStop(1, 'rgb(206 98 34)');
   g.fillStyle = lit;
   g.fill();
   g.save();
   g.clip();
   g.rotate(spin);
-  g.fillStyle = 'rgb(255 238 206)';
-  g.fillRect(-r * 1.2, -r * 0.2, r * 2.4, r * 0.4);
+  // Two seams that bow away from each other: a straight bar on red would be a road sign.
+  g.strokeStyle = 'rgb(255 238 206)';
+  g.lineWidth = r * 0.17;
+  for (const way of [-1, 1]) {
+    g.beginPath();
+    g.arc(way * r * 1.16, 0, r * 0.86, 0, 7);
+    g.stroke();
+  }
   g.restore();
   g.strokeStyle = EDGE;
   g.lineWidth = Math.max(2, r * 0.11);
