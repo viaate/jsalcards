@@ -77,8 +77,9 @@ final class CardProof: XCTestCase {
         sleep(3)
     }
 
-    /// Why a bubble stays empty: one message sent plainly, one with a session, both sides looked at.
-    func testWhy() throws {
+    /// What a bubble shows when Messages does not say which message it is: the line that says to tap it, the card over
+    /// the chat after the tap, and the bubble after that.
+    func testTheTap() throws {
         ask("stage/41")
         messages.activate()
         if !messages.wait(for: .runningForeground, timeout: 60) { messages.activate() }
@@ -88,39 +89,36 @@ final class CardProof: XCTestCase {
         }
         openChat("564-8583")
         openOurs()
-        for (at, how) in ["insert-live", "insert-nopicture", "insert-bare"].enumerated() {
-            tap(how, [messages.buttons[how]], 25)
-            sleep(5)
-            send()
-            sleep(9)
-            ask("shot/why-\(at + 1)-\(how)")
-        }
+        tap("insert-live", [messages.buttons["insert-live"]], 25)
+        sleep(4)
+        send()
+        sleep(7)
+        ask("shot/tap-1-sent")
+        XCUIDevice.shared.press(.home)
+        sleep(3)
+        messages.activate()
+        sleep(9)
+        ask("shot/tap-2-came-back")
         back()
         openChat("555-1212")
-        sleep(12)
-        dump("why-4-received")
-    }
-
-    /// Opens what was sent: the card over the chat, which changes there by itself.
-    func testTheOpenedCardChanges() throws {
-        ask("stage/41")
-        messages.activate()
-        sleep(3)
-        if !messages.cells.firstMatch.exists { openChat("555-1212") }
-        sleep(8)
-        ask("shot/open-1-bubble")
-        for (at, down) in [0.55, 0.7, 0.4].enumerated() {
-            messages.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: down)).tap()
-            sleep(6)
-            dump("open-2-tapped-\(at)")
-            if messages.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS '41%'")).firstMatch.exists { break }
-        }
-        for stage in ["53", "64", "closed"] {
-            ask("stage/" + stage)
-            sleep(74)
-            ask("shot/open-3-" + stage)
-        }
-        dump("open-4-end")
+        sleep(9)
+        ask("shot/tap-3-received")
+        messages.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.42)).tap()
+        sleep(9)
+        dump("tap-4-opened")
+        if ProcessInfo.processInfo.environment["HOW"] == "short" { return }
+        ask("stage/53")
+        sleep(72)
+        ask("shot/tap-5-opened-53")
+        messages.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.09)).press(forDuration: 0.1, thenDragTo: messages.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.97)))
+        sleep(5)
+        dump("tap-6-down")
+        ask("stage/64")
+        sleep(72)
+        ask("shot/tap-7-bubble-64")
+        ask("stage/closed")
+        sleep(74)
+        ask("shot/tap-8-bubble-closed")
     }
 
     func testTheSameBubbleChanges() throws {

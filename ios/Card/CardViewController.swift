@@ -4,7 +4,8 @@
 // In a bubble it draws the card of the message's address and keeps it told for as long as it is on the screen
 // (CardStore.swift). It is never told of a new message and never sends one: the message stays the one that was sent.
 // A tap opens the site's page of the school. Where iOS has shown the bubble and not said which message it is, the card
-// says to tap it, and the tap opens this same part over the chat, where iOS does say: the live card is drawn there.
+// says to tap it, and the tap opens this same part over the chat, where iOS does say: the live card is drawn there, and
+// from then on in the bubble that was tapped.
 // Opened from Messages' own list of apps, where there is no message, it says where a live update is sent from.
 //
 // It asks for nothing of the phone's or the person's: it never reads who is in the chat, and iOS does not say.
@@ -23,6 +24,8 @@ final class CardViewController: MSMessagesAppViewController {
     private var hasDrawn = false
     private var isInFront = false
     private var wait: Task<Void, Never>?
+    /// The bubble that was tapped to learn which message it is, until the card opened over the chat can say.
+    private static weak var asking: CardViewController?
 
     /// How long a bubble may stand with nothing in it before it says to tap it.
     private static let patience = Duration.seconds(3)
@@ -81,6 +84,7 @@ final class CardViewController: MSMessagesAppViewController {
     private func come(_ conversation: MSConversation?) {
         if let held = conversation {
             draw(held)
+            answer(held)
         }
         isInFront = true
         store?.start()
@@ -113,8 +117,22 @@ final class CardViewController: MSMessagesAppViewController {
             return
         }
         show(UIHostingController(rootView: CardInBubble(card: LiveCard.untold) { [weak self] in
-            self?.requestPresentationStyle(.expanded)
+            self?.ask()
         }))
+    }
+
+    private func ask() {
+        CardViewController.asking = self
+        requestPresentationStyle(.expanded)
+    }
+
+    /// Opened over the chat by a bubble that did not know its message: this is the message it was opened with.
+    private func answer(_ conversation: MSConversation) {
+        guard presentationStyle != .transcript, conversation.selectedMessage != nil, let bubble = CardViewController.asking else {
+            return
+        }
+        CardViewController.asking = nil
+        bubble.draw(conversation)
     }
 
     @objc private func left() {
@@ -141,24 +159,27 @@ final class CardViewController: MSMessagesAppViewController {
     private func draw(_ conversation: MSConversation) {
         trace("private func draw _ conv")
         let message: URL? = conversation.selectedMessage?.url
-        let isCard: Bool = presentationStyle == .transcript || message != nil
-        guard !hasDrawn || message != address else {
+        let isBubble: Bool = presentationStyle == .transcript
+        // A bubble whose message has not come yet has nothing to draw (`waitForTheMessage`).
+        guard !hasDrawn || message != address, message != nil || !isBubble else {
             return
         }
         hasDrawn = true
         address = message
         store?.stop()
         store = nil
-        guard isCard else {
+        guard message != nil else {
             show(UIHostingController(rootView: HowToText { [weak self] message in self?.activeConversation?.insert(message) { error in print(error as Any) } }))
             return
         }
         let made = CardStore(address: message)
         store = made
-        let isBubble: Bool = presentationStyle == .transcript
         show(UIHostingController(rootView: LiveBubble(store: made, isBubble: isBubble) { [weak self] in
             self?.open()
         }))
+        if isInFront {
+            made.start()
+        }
     }
 
     /// The site's page of the school.
