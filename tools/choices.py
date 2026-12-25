@@ -1,6 +1,6 @@
 """The sheet with the choices: for each one the evening before (41%) over the morning it is closed, both cut
 from its full phone screens, and a plain number under it. usage: choices.py <out.png> <numbers.png> <evening.png> <morning.png> ... (two for each)"""
-import sys
+import os, sys
 from PIL import Image, ImageDraw
 out, numbers, *files = sys.argv[1:]
 K, INK = 3, (0, 0, 0)
@@ -13,7 +13,7 @@ def cut(f, box, r=34):
     return im, m.resize(im.size, Image.LANCZOS)
 rows = [pairs[i:i + 2] for i in range(0, len(pairs), 2)]
 BOX = {"lock": (8, 72, 394, 352), "home": (8, 74, 394, 484)}
-def kind(row): return "lock" if "phone-1-" in row[0][0] or "phone-2-" in row[0][0] or "lock" in row[0][0] else "home"
+def kind(row): return "lock" if "lock" in os.path.basename(row[0][0]) else "home"
 hs = [BOX[kind(r)][3] - BOX[kind(r)][1] for r in rows]
 size = (2 * W + GAP + 2 * M, M + sum(2 * h + IN + NUM for h in hs) + 6)
 sheet = Image.new("RGB", (size[0] * K, size[1] * K), "white"); y = M; n = 0
