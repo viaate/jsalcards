@@ -33,11 +33,15 @@ import { FLAT_FIELD_TONES } from '../../map/glow/curves';
 import { OPEN_ALPHA } from '../../map/glow/shaders';
 import { THEME_IDS, contrast, mix, roadTiers, themeOf, type ThemeTokens } from '../themes';
 
-/** The account sheet's reds for the rows that undo something: every theme's, and Daylight's. */
-const [UNDO = '', UNDO_DAYLIGHT = ''] = ((sheet) => [
-  /--destructive: var\(--undo, (#[0-9a-f]{6})\);/.exec(sheet)?.[1],
-  /data-theme='daylight'\]\) \.sheet \{\s*--destructive: (#[0-9a-f]{6});/.exec(sheet)?.[1],
-])(
+/** The account sheet's red for the rows that undo something, in each theme. */
+const undoOf = ((sheet) => {
+  const every = /\.sheet \{[^}]*--destructive: (#[0-9a-f]{6});/.exec(sheet)?.[1] ?? '';
+  const own = [
+    ...sheet.matchAll(/:global\(([^{]*)\) \.sheet \{\s*--destructive: (#[0-9a-f]{6});/g),
+  ];
+  return (id: string): string =>
+    own.find(([, themes]) => themes?.includes(`[data-theme='${id}']`))?.[2] ?? every;
+})(
   readFileSync(
     path.resolve(
       path.dirname(fileURLToPath(import.meta.url)),
@@ -168,7 +172,7 @@ describe.each(THEME_IDS)('the %s theme', (id) => {
   });
 
   it('sets the rows that undo something at AA on their card', () => {
-    const red = id === 'daylight' ? UNDO_DAYLIGHT : (t.undo ?? UNDO);
+    const red = undoOf(id);
     expect(contrast(red, t.surface2)).toBeGreaterThanOrEqual(4.5);
     // Lit, under a pointer or the keyboard's focus: 4% of the words' color over the card.
     expect(contrast(red, mix(t.surface2, t.text1, 0.04))).toBeGreaterThanOrEqual(4.5);

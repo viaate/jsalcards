@@ -83,12 +83,6 @@ export interface ThemeTokens {
   /** Text and marks on a closed school's fill. */
   readonly onClosed: string;
   /**
-   * The rows that undo something (Delete account, Turn off everywhere), where Midnight's red
-   * (ui/account/AccountSheet.svelte) does not read at AA on this theme's cards. Daylight's is
-   * written there, not here: the page carries Daylight's tokens and has no bytes to spare.
-   */
-  readonly undo?: string;
-  /**
    * The map's names and its dim names (water, parks, neighbourhoods, side
    * streets), where text-2 and text-3 do not read at AA on every ground the
    * map sets them on; text-2 and text-3 where left out.
@@ -338,7 +332,6 @@ const SNOWBALL: Theme = {
     remote: '#b79cff',
     early: '#6bffb0',
     onClosed: '#071a33',
-    undo: '#ff9a94',
     open: '#a3bbd9',
     chance: '#f4f9ff',
     // The dim names, a step lighter than text-3, so a name inside school grounds reads at AA.
@@ -435,7 +428,6 @@ export const THEMES: Readonly<
     accent: '#e2f2ff',
     open: '#8aa2b5',
     chance: '#f3f9fe',
-    undo: '#ff9a94',
     land: '#0c1823',
     water: '#0e2436',
     park: '#0f1e29',

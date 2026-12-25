@@ -71,7 +71,6 @@ export function themeProperties(theme: Theme): readonly (readonly [string, strin
     ['--glow-outline-width', String(theme.glow.outlineWidth)],
     ['--glow-burst', theme.glow.burst ? 'on' : 'off'],
   ];
-  if (t.undo !== undefined) props.push(['--undo', t.undo]);
   if (theme.labelHalo !== undefined) props.push(['--map-label-halo', theme.labelHalo]);
   if (theme.toon !== undefined) {
     const toon = theme.toon;
