@@ -15,7 +15,7 @@ final class CardProof: XCTestCase {
             if let error { print("PROOF ask \(path): \(error)") }
             done.fulfill()
         }.resume()
-        wait(for: [done], timeout: 40)
+        wait(for: [done], timeout: 90)
     }
 
     private func dump(_ name: String) {
@@ -122,6 +122,31 @@ final class CardProof: XCTestCase {
         ask("shot/text-8-taken-back-dark")
         ask("ui/appearance/light")
         dump("probe-end")
+        ask("ui/content_size/accessibility-extra-large")
+        sleep(3)
+        back()
+        openChat("564-8583")
+        sleep(8)
+        ask("shot/text-9-large")
+        ask("ui/content_size/large")
+        sleep(2)
+        back()
+        openChat("564-8583")
+        sleep(3)
+        // The still picture, as a phone without the app has it.
+        openOurs()
+        if tap("still", [messages.buttons["insert-still"]], 25) {
+            send()
+            back()
+            openChat("555-1212")
+            sleep(5)
+            ask("shot/text-10-still")
+        }
+        // A tap on the live card.
+        let bubble = messages.cells.matching(NSPredicate(format: "label CONTAINS 'iMessage' OR label CONTAINS 'Snowlight'")).firstMatch
+        if bubble.exists { bubble.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5)).tap() }
+        sleep(5)
+        dump("probe-tapped")
     }
 
     /// The app's page with its button. The simulator says it cannot send messages, so the copy under test passes over

@@ -36,6 +36,7 @@ CODE=$?
 kill -INT $FILM; sleep 6
 grep -E "PROOF (not|tapped|ask)|error:|Test Case|\*\* TEST" out/test.log | cut -c1-300 | head -80
 xcrun simctl spawn "$UDID" log show --last 20m --predicate 'process == "SnowlightCard" OR eventMessage CONTAINS "SnowlightCard"' --style compact 2>/dev/null | tail -400 > out/card.log
+xcrun simctl spawn "$UDID" log show --last 25m --predicate 'eventMessage CONTAINS "PROOFTRACE"' --style compact 2>/dev/null > out/trace.log
 ls ~/Library/Logs/DiagnosticReports 2>/dev/null | head; cp ~/Library/Logs/DiagnosticReports/*Snowlight* out/ 2>/dev/null
 kill $SERVER
 sudo sntp -sS time.apple.com > /dev/null 2>&1; date

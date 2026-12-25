@@ -22,8 +22,17 @@ final class CardViewController: MSMessagesAppViewController {
     private var hasDrawn = false
     private var isInFront = false
 
+    private func again() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 15) { [weak self] in
+            self?.trace("still here")
+            self?.again()
+        }
+    }
+
     override func viewDidLoad() {
+        defer { again() }
         super.viewDidLoad()
+        trace("viewDidLoad")
         view.backgroundColor = UIColor.token(.fill)
         let center = NotificationCenter.default
         center.addObserver(self, selector: #selector(left), name: .NSExtensionHostDidEnterBackground, object: nil)
@@ -32,28 +41,44 @@ final class CardViewController: MSMessagesAppViewController {
 
     override func willBecomeActive(with conversation: MSConversation) {
         super.willBecomeActive(with: conversation)
-        draw(conversation)
-        isInFront = true
-        store?.start()
+        trace("willBecomeActive with co")
+        come(conversation)
+    }
+
+    override func didBecomeActive(with conversation: MSConversation) {
+        super.didBecomeActive(with: conversation)
+        trace("didBecomeActive with con")
+        come(conversation)
     }
 
     override func didResignActive(with conversation: MSConversation) {
         super.didResignActive(with: conversation)
-        isInFront = false
-        store?.stop()
+        trace("didResignActive with con")
+        go()
     }
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
-        if let conversation = activeConversation {
-            draw(conversation)
+        trace("viewDidAppear animated")
+        come(activeConversation)
+    }
+
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        trace("viewDidDisappear animate")
+        go()
+    }
+
+    /// In front: whichever of iOS's calls says so first.
+    private func come(_ conversation: MSConversation?) {
+        if let held = conversation {
+            draw(held)
         }
         isInFront = true
         store?.start()
     }
 
-    override func viewDidDisappear(_ animated: Bool) {
-        super.viewDidDisappear(animated)
+    private func go() {
         isInFront = false
         store?.stop()
     }
@@ -70,12 +95,17 @@ final class CardViewController: MSMessagesAppViewController {
 
     /// One size through all the card says, for the text size the phone is set to.
     override func contentSizeThatFits(_ size: CGSize) -> CGSize {
+        trace("override func contentSiz")
+        if let held = activeConversation {
+            draw(held)
+        }
         let grown = UIFontMetrics(forTextStyle: .subheadline).scaledValue(for: 1, compatibleWith: traitCollection)
         let width = min(LiveCardView.width * min(max(grown, 1), 1.35), size.width)
         return CGSize(width: width, height: LiveCardView.height * min(max(grown, 1), 1.45))
     }
 
     private func draw(_ conversation: MSConversation) {
+        trace("private func draw _ conv")
         let message: URL? = conversation.selectedMessage?.url
         let isCard: Bool = presentationStyle == .transcript || message != nil
         guard !hasDrawn || message != address else {
@@ -102,6 +132,11 @@ final class CardViewController: MSMessagesAppViewController {
             return
         }
         extensionContext?.open(address)
+    }
+
+    private func trace(_ what: String) {
+        let c = activeConversation
+        NSLog("%@", "PROOFTRACE \(ObjectIdentifier(self).hashValue % 9973) \(what) style \(presentationStyle.rawValue) chat \(c != nil) message \(c?.selectedMessage != nil) url \(c?.selectedMessage?.url?.absoluteString ?? "-") view \(viewIfLoaded?.frame ?? .zero) window \(viewIfLoaded?.window != nil) drawn \(hasDrawn) shown \(shown?.view.frame ?? .zero) says \(store.map { String(describing: $0.card.says) } ?? "-")")
     }
 
     private func show(_ next: UIViewController) {

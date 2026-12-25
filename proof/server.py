@@ -64,7 +64,12 @@ class Handler(BaseHTTPRequestHandler):
             return self.answer(200)
         if parts[0] == "shot":
             name = "".join(c for c in parts[1] if c.isalnum() or c == "-")
-            subprocess.run(["xcrun", "simctl", "io", "booted", "screenshot", f"{OUT}/{name}.png"], timeout=30)
+            for _ in range(3):
+                try:
+                    subprocess.run(["xcrun", "simctl", "io", "booted", "screenshot", f"{OUT}/{name}.png"], timeout=25)
+                    break
+                except subprocess.TimeoutExpired:
+                    pass
             return self.answer(200)
         if parts[0] == "ui" and parts[1] in ("appearance", "content_size", "increase_contrast") and parts[2].replace("-", "").isalpha():
             subprocess.run(["xcrun", "simctl", "ui", "booted", parts[1], parts[2]], timeout=30)
