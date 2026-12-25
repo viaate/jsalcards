@@ -5,6 +5,10 @@
  * The words follow the chance posts' own rules (docs/social.md, "Chance posts"): the number is a
  * chance, never a promise ("will", "likely", "closed"), no amount, no advice but where the National
  * Weather Service's alerts are. Whose number it is stands on the picture (looks/ready.ts).
+ *
+ * Her last sentence says what Snowlight does that night, true of any evening a video is made on:
+ * the closing lists are read around the clock (docs/live.md, "The reader"), and no video is made
+ * while closings are not shown (ready.py). It promises no closing and no list of every school.
  */
 import { LONGEST } from './phrases.ts';
 import { ADDRESS, clockLetters } from './words.ts';
@@ -108,6 +112,7 @@ export interface ReadyScript {
   /** The line each area is told in, in the order of inOrder. */
   readonly areaLines: readonly number[];
   readonly weatherLine: number;
+  /** The last one, which names Snowlight. */
   readonly endLine: number;
 }
 
@@ -142,13 +147,23 @@ export function readyScript(ready: Ready): ReadyScript {
         ? `${weather.coming} is in the forecast.`
         : `${weather.coming} is in the forecast, / the heaviest from {${hours.replace(' to ', '–')}|${hours}}.`,
     ) - 1;
+  // Three areas, each with what its number is the chance of: every word more would be one too many.
+  const full = areas.length > 2 && one === null;
   // One of these and no more: there is no time for two of them.
   if (weather.alert !== null) {
     lines.push(`There's ${/^[aeiou]/.test(weather.alert) ? 'an' : 'a'} / ${weather.alert} out.`);
   } else if (weather.cold && areas.length < 3) {
     lines.push('It may feel like zero or colder / around 7 AM.');
-  } else lines.push('For alerts, check / the National Weather Service.');
-  const endLine = lines.push('Each district decides, / so keep your fingers crossed.') - 1;
+  } else if (!full) lines.push('For alerts, check / the National Weather Service.');
+  if (areas.length < 3) {
+    lines.push('Each district decides, / so keep your fingers crossed.');
+    lines.push('Snowlight checks for closings / all night while you sleep.');
+  } else {
+    lines.push(
+      `Each district decides, / and Snowlight checks ${full ? '' : 'for closings / '}all night.`,
+    );
+  }
+  const endLine = lines.length - 1;
   return { lines, areaLines, weatherLine, endLine };
 }
 

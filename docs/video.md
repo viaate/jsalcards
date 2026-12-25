@@ -209,7 +209,7 @@ npm run video -- --kind why --story KEY            # the video, from the voice t
 - **`ready`** says, the evening before winter weather, where there may be no school tomorrow: up
   to three areas and the chance in each, and what is coming.
 
-Each is 1080x1920, H.264 with AAC sound, 30 frames a second, 12 to 22 s, under 20 MB. She starts on
+Each is 1080x1920, H.264 with AAC sound, 30 frames a second, 12 to 26 s, under 20 MB. She starts on
 the first frame, and the video ends about 0.2 s after her last word. There is no music and no
 other sound in the file. Beside `name.mp4` the command leaves `name.jpg`, a frame of every caption,
 and `name.json`: her words, the post's words, what was measured, and for `ready` the facts and the
@@ -237,7 +237,11 @@ Nobody looks at these before they go out, so no word in them is written by a mac
 same rules, not a copy. It adds a few facts of its own, each only when most of the area's schools
 have it: snow or ice, the National Weather Service's warning by name, cold, and the heaviest
 hours. `web/video/ready-words.ts` puts those values into fixed sentences, and says of the weather
-only what is true of every area told. No amounts, no promise, no advice.
+only what is true of every area told. No amounts, no promise, no advice. Her last sentence says that
+Snowlight checks for closings all night: true of any evening, for the reader of the closing lists
+runs around the clock ([live.md](live.md), "The reader"), and nothing is made while closings are off
+in `social/facts.md`. It does not say that a school will close, nor that every school is on a list.
+The more areas there are, the fewer words are left for the rest, so that every evening fits.
 
 - With nothing to tell (a calm evening, an old file, the switches in `social/facts.md`) it prints
   `no video: ...` with the reason, writes nothing and exits 0.
@@ -254,12 +258,17 @@ NOTE.json` (the note beside the video). It reads the site's files again and exit
 It needs [uv](https://docs.astral.sh/uv/) for the pipeline's code.
 
 **`why`** reads `web/video/stories.json`: every story with its script, each fact the script uses,
-and the sources that say it. There are 39. Each has at least two that are independent
+and the sources that say it. There are 34. Each has at least two that are independent
 (two news outlets, or one and the district's own words). One agent found it, another checked it from the sources alone, and
 a third held the finished script against them; any doubt left the story out. So did any death,
 injury, illness, violence, threat, crime, lawsuit, or joke at the cost of a person or a school.
 `share` is a guess at how much a stranger would want to send it on. To add a story, do the same,
 and run `npx vitest run tests/spoken-video.test.ts`: it refuses one that is not whole.
+
+A script says what happened first, then where and when in the short way ("Philadelphia, 2008."), then
+two or three things that make the story, then the sentence with Snowlight in it. The school's
+own name is not said: it stands in the post's words. A story leaves the list when there is nothing in
+it to see, or when its one odd detail is at somebody's cost.
 
 `how` says whether the school closed or only sent its students home early, and the first line must
 say the same. The light is on the school's own place in the school directory (`schools` holds its
@@ -274,12 +283,18 @@ from the text; `voice-times.ts` finds her words in them; `voice-mix.ts` lays her
 -14 LUFS. The captions and the picture follow those times. Keep the folder of voices between runs,
 or the same words are paid for again. The key is the network's to add, or `ELEVENLABS_API_KEY`.
 
-**She tells the story, or the weather, and nothing else.** `web/video/spoken-voice.ts` refuses, before a
-letter is paid for:
+**She tells the story, or the weather, and one sentence brings it back to Snowlight.** That is the last
+one, and only there does she say the name: "Snowlight can't predict chickens, only snow days." It
+grows out of the story or the evening and calls nobody to anything: the address stands on the picture.
+`web/video/spoken-voice.ts` refuses, before a letter is paid for:
 
+- a last sentence without the name Snowlight, or the name in any other;
 - the address, or any call to look something up;
 - a last sentence of one or two words, or a mark before the last word: she would wait there;
-- a text that would take her less than 12 or more than 22 seconds.
+- a text that would take her less than 12 or more than 26 seconds.
+
+Changing one sign of a text means paying for all of it again: a story whose voice is kept keeps its
+words (`chickens-philadelphia-pa-2008`).
 
 Once she has said it, a pause over 0.8 s stops the video and one over 0.5 s is told: change the text
 there. `--silent` puts the same words on her pace (right within 2% for the four takes it was
@@ -299,12 +314,52 @@ Close to the ground the map is OpenStreetMap's data, so `why` carries **OpenFree
 OpenMapTiles © OpenStreetMap contributors** in the picture for as long as the map is there. Do
 not crop it out. `ready` stays as far out as a storm video, where none is due.
 
+Its tiles are fetched once and kept in `web/video/out/cache/tiles` (`tiles.ts`), for every browser
+of a film and for the next film of the same place: an edition's tile never changes.
+
 **`why`** (`web/video/looks/why.ts`): the headline over the real school, lit, with its town. As the
 voice says where it is, the camera jumps out to the whole country and dives back. The school is
 dark then but for one point of light, until the turn of the story, when the light runs through it.
-While she tells the end, the camera leaves for good, and it is one light among every school on the
-map. snowlightmap.com stands small under her words from the first scene on, and large over the
-country. The walls are at least 9 m high: the map data rarely says.
+While she tells the end, the camera leaves for good, to every school on the map, gray-white.
+snowlightmap.com stands small under her words from the first scene on. The walls are at least 9 m
+high: the map data rarely says.
+
+**The ending** is the same for every story, and a stranger must learn there what Snowlight is. As the
+country comes under the picture, the address goes down once and the name comes in large where it
+was, with "The chance of a snow day at your school" under it. Both stand for two seconds, below both
+rows of her last words, so nothing moves again. Only then comes the small line about the closings.
+Snow falls, fainter over the land, where a white speck would look like one more school.
+
+Blue means closed, there as on the site. So the end lights in blue only the schools that did close
+on one real day, each by itself, in the order they closed: `web/video/closings.ts` has the day and
+the number beside each other and reads them from the same record as the storm videos. If the record
+no longer has that number, the video stops. A small line says what they are ("928 schools closed
+Tue, Dec 15"). Each has only a small glow: with more, a hundred of them are one cloud, and the open
+schools between them look closed.
+
+The camera flies through ten steps of the zoom in under a second, so nothing on the map may come or go
+within less than a whole step: the site's own fades are too short here, and `why.ts` sets longer ones
+for the roads, the coasts and the houses. No frame is without a caption: the headline goes in the very
+frame the next words come.
+
+A story may be acted out on that map: `web/video/looks/plays.ts` names those that are. A play has
+its own camera and draws on the streets with lines of light; every shape is this project's own
+code, and every frame depends on nothing but its time. `chickens.ts` is the first. Its figures
+stand in the same room as the map and are right from every side: `hen.ts`, `person.ts` and
+`truck.ts`, with the lines they share in `strokes.ts`. Every hen counts: twelve in the ring,
+seventy-three more, and all eighty-five go through the two doors, the last one late. At the end each
+egg becomes the lights of real schools, none of them one that turns blue.
+
+To have a story acted out:
+
+1. Write its play in a file of its own beside `chickens.ts`: a function that is given the school,
+   the way its building lies, the schools, and `said("word")`, the moment she says a word; it
+   answers with the parts of `Play` (`play.ts`). Take every time from `said`, so that the picture
+   follows her voice, and every number from the story's facts.
+2. Name it in `plays.ts` under the story's key. If something stands where the map has houses, name
+   that place in `PLAYS_CLEAR`.
+3. Rehearse it: `--silent --stills 0,90,180`, then the whole of it. Look at the frames one by one where
+   something comes, turns or goes: a figure is there whole or not at all, and things come one by one.
 
 **`ready`** (`web/video/looks/ready.ts`): the question, the chance as one huge number, and the area
 glowing under it, brighter where the chance is higher. The camera flies from area to area, then
@@ -319,3 +374,107 @@ was told a second time over an empty map: so the jump to the country, and only t
 headline. For
 `ready` three of four picked this one (6, 7, 7, and 6.5 from the fourth), and those three asked for the same
 repair: no number may count through chances that are no one's. They are not real viewers.
+
+# The "In this town" videos
+
+```sh
+npm run video -- --kind town --story KEY --times --silent       # her lines on the bars, and every cut
+npm run video -- --kind town --story KEY --silent --stills 0,90 # pictures, before a letter is paid for
+npm run video -- --kind town --story KEY --speak                # she says it, once
+npm run video -- --kind town --story KEY --song SONG.m4a        # the video, and one with the song under her
+```
+
+The same stories told dry over a song, 10 or 12 bars of it: 25.60 or 30.70 s, 768 or 921 frames. It
+starts at the song's own start, so where an app plays that song under the plain video, the cuts lie
+on its beats. The song is nobody's in this repository: its path is given, and nothing of it is kept.
+`NAME.mp4` has her voice alone, `NAME-with-song.mp4` the song under it. Beside them stand
+`NAME.jpg` (a frame of every caption), `NAME.json` (what was measured), `NAME-caption.txt` and
+`NAME-thumbnail.png`.
+
+| Option                                   | What it does                                                                                         |
+| ---------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `--times`                                | Only prints the bars, the cuts, when each line is said and its captions. With `--silent` it is free. |
+| `--silent`, `--speak`                    | As for the other spoken videos.                                                                      |
+| `--song FILE`                            | Also makes `NAME-with-song.mp4`.                                                                     |
+| `--mix VIDEO.mp4`                        | Only that, for a video that is there: with `--song`.                                                 |
+| `--thumbnail "a / *b*"`, `--at SECONDS`  | Only the thumbnail, from the picture of that second.                                                 |
+| `--block FILE.json`                      | The words of this file instead of the story's own, to try some.                                      |
+| `--voices`, `--out`, `--stills` and more | As above. A rehearsal's name must say `SILENT`.                                                      |
+
+## Its words
+
+A story's block is `inThisTown` in `web/video/stories.json` (`web/video/town-words.ts`):
+
+```json
+{
+  "bars": 12,
+  "lines": [
+    {
+      "bar": 0,
+      "say": "In this town, the *chickens* go to school.",
+      "shot": "what is seen",
+      "fact": "deadpan, no claim"
+    }
+  ],
+  "caption": "In this town, the chickens go to school. Would you go to class with them?",
+  "thumbnail": { "words": "School closed by / *85* / *chickens*", "at": 11.7 }
+}
+```
+
+- `bar` is where the line's shot is cut, from 0; a quarter is a beat. With `"stay": true` the line
+  goes on in the shot before it.
+- `fact` is one of the story's facts or a part of one, word for word, or a list of them. A line that
+  claims nothing says `deadpan` first.
+- `*word*` is yellow, `/` ends a caption, and `{85|eighty-five}` shows the first and says the second.
+- The first line stands on the town, "This one is real" on the real place, the last on the ending;
+  the others are the story's own. `"scene"` (`town`, `real`, `end`, `play`) says so where that is wrong.
+- `caption` may leave the hashtags out: they are added.
+
+It is refused unless its first words are "In this town,", one line says that the town is real, she
+names the town and the year, the last sentence and no other names Snowlight, and it has at most
+480 letters. She never says the address or the school's name. The caption asks something. The
+thumbnail has at most five words.
+
+## Her lines on the bars
+
+She says the whole text in one take (`web/video/town-voice.ts`). It is cut only in the silences between
+two lines, never in a word, and each line is put on its bar. If a line would run into the next shot,
+the whole take is read faster, evenly, by at most 8%. A pause over 0.8 s stops the video, and so do a
+last word more than 0.6 s before the end and lines that do not fit at all: the text or the bars change
+then, not she. In these she reads more evenly than in the others, so a text is never the same purchase
+as one of theirs. She says about 2.6 words a second: 12 bars hold 62 to 72 words.
+
+## Its picture
+
+`web/video/looks/town-look.ts` gives every story the same frame:
+
+- **The opening**: the real town at night from above, its own streets and houses with lit windows,
+  cars on the roads and a sign of light with its name. It is whole in the first frame.
+- **The cuts**: hard, on a beat, with a push of a few pixels that is over in three frames.
+- **"This one is real"**: a drop from the region onto the real school, in 1.3 s.
+- **The ending**: the country, the name, what it is, and the schools that closed on one real day.
+- **The captions**: one to three words, 105 to 130 px, in the middle at 46% of the height, from their own
+  first letter to the next one's. The address stands at one place at the top, the map's credit at the
+  bottom wherever the street map is seen.
+
+The school is lit in a warm light, never in blue: these schools did not close for snow. Its name stands
+nowhere. The map's data knows few houses in some towns, and sometimes not the school's building. There
+`town-ground.ts` puts plain toy houses along the small streets and one plain block at the school's
+point. They are a stand-in for a town, not a picture of these streets: say nothing about them.
+
+**A play** is what the story itself draws (`town-play.ts` has its types). It is named by the story's
+key in `town-plays.ts`, and has a shot for every line with the scene `play`, by the line's number from 0. A
+shot stands either on the real map (`seat`) or on a dark floor measured in meters (`stage`), and draws
+from the frame and from `now` alone: seconds since the cut and to the next, the share that is over, beats, and
+`pulse`, which is 1 on each beat of the song. `clock.said("twelve")` is the moment she says a word.
+A shot may lift the captions (`captions`), and draw over our name at the end (`over`; `name` says where it
+stands). Figures for the `why` stories fit in as they are: both draw in the same room. `town-chickens.ts`
+is a small one to start from; its words are the test's (`tests/fixtures/video/town-chickens.json`).
+
+Keep y 270 to 330 px free for the address, and y 810 to 950 for the captions: no face and nothing the line is about stands there.
+
+**The people** are of blocks (`block.ts`), our own shapes, and one model from every side. They
+stand, walk, run, sit, turn the head, point, throw the arms up, shrug and carry a thing; there are
+grown-ups and children of any size, told apart by hat, scarf, bag, vest and hair. `someone(7, 'child')` is
+always the same child, `pose(t, from)` moves into a pose and out of it, and `strideOf` keeps the feet
+from sliding.

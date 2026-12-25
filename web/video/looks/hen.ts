@@ -9,6 +9,7 @@
  * Pure: the same pose from the same place gives the same lines, whichever browser asks.
  */
 import { clamp, smooth } from './look.ts';
+import { joined, pen, through } from './strokes.ts';
 
 /**
  * The room a hen stands in, in pixels of the ground seen straight down, turned as the camera is:
@@ -56,23 +57,23 @@ const mix = (a: number, b: number, t: number): number => a + (b - a) * t;
  * underside, and half her width there. Her feet are at 0, her crown at 1.
  */
 const SIDE: readonly (readonly [number, number, number, number, number])[] = [
-  [-0.475, 0.795, -0.535, 0.7, 0.02],
-  [-0.425, 0.785, -0.535, 0.6, 0.052],
-  [-0.36, 0.748, -0.515, 0.495, 0.1],
-  [-0.275, 0.706, -0.455, 0.395, 0.155],
-  [-0.17, 0.68, -0.33, 0.312, 0.202],
-  [-0.05, 0.674, -0.13, 0.264, 0.226],
-  [0.06, 0.692, 0.09, 0.258, 0.228],
-  [0.137, 0.738, 0.268, 0.308, 0.207],
-  [0.189, 0.8, 0.374, 0.412, 0.17],
-  [0.226, 0.845, 0.41, 0.535, 0.127],
-  [0.248, 0.898, 0.4, 0.645, 0.095],
-  [0.27, 0.945, 0.385, 0.735, 0.075],
-  [0.3, 0.982, 0.386, 0.797, 0.066],
-  [0.342, 1.002, 0.402, 0.842, 0.064],
-  [0.388, 0.996, 0.428, 0.868, 0.056],
-  [0.427, 0.968, 0.45, 0.888, 0.04],
-  [0.45, 0.942, 0.457, 0.91, 0.014],
+  [-0.475, 0.795, -0.535, 0.7, 0.03],
+  [-0.425, 0.785, -0.535, 0.6, 0.078],
+  [-0.36, 0.748, -0.515, 0.495, 0.128],
+  [-0.275, 0.706, -0.455, 0.395, 0.176],
+  [-0.17, 0.68, -0.33, 0.312, 0.21],
+  [-0.05, 0.674, -0.13, 0.264, 0.23],
+  [0.06, 0.692, 0.09, 0.258, 0.232],
+  [0.137, 0.738, 0.268, 0.308, 0.217],
+  [0.189, 0.8, 0.374, 0.412, 0.186],
+  [0.226, 0.845, 0.41, 0.535, 0.15],
+  [0.248, 0.898, 0.4, 0.645, 0.12],
+  [0.27, 0.945, 0.385, 0.735, 0.097],
+  [0.3, 0.982, 0.386, 0.797, 0.084],
+  [0.342, 1.002, 0.402, 0.842, 0.076],
+  [0.388, 0.996, 0.428, 0.868, 0.064],
+  [0.427, 0.968, 0.45, 0.888, 0.045],
+  [0.45, 0.942, 0.457, 0.91, 0.016],
 ];
 const LAST = SIDE.length - 1;
 /** Rings along her, and points around each. */
@@ -143,17 +144,27 @@ const HACKLE: readonly Along[] = [
   [[10.1, -0.36], [9.2, -0.4], [8.35, -0.38]],
 ]; // prettier-ignore
 
-/** In her side view, by the head at rest: the tips of her comb, sharp, and the dips between. */
-const COMB: readonly V2[] = [
-  [0.29, 0.958], [0.252, 0.968], [0.212, 1.004], [0.258, 1.024], [0.25, 1.082], [0.303, 1.046],
-  [0.316, 1.124], [0.357, 1.058], [0.38, 1.128], [0.405, 1.052], [0.436, 1.094], [0.441, 1.026],
-  [0.473, 1.03], [0.458, 0.972], [0.425, 0.965], [0.35, 0.985],
+/**
+ * Her comb in her side view, by the head at rest: each tooth from the two ends of its foot to its
+ * tip, and how far the tip leans to her left. A comb has a thickness, and its teeth do not stand in
+ * one line, so from straight in front it is still a comb.
+ */
+const TEETH: readonly (readonly [
+  back: number, front: number, foot: number, x: number, z: number, lean: number,
+])[] = [
+  [0.262, 0.312, 0.968, 0.212, 1.022, 0.05],
+  [0.28, 0.335, 0.99, 0.25, 1.082, -0.056],
+  [0.308, 0.37, 0.998, 0.308, 1.12, 0.012],
+  [0.345, 0.405, 0.994, 0.374, 1.122, -0.018],
+  [0.385, 0.438, 0.98, 0.43, 1.088, 0.05],
+  [0.418, 0.456, 0.96, 0.472, 1.034, -0.03],
 ]; // prettier-ignore
-/** Which of those are tips. */
-const TIPS = new Set([2, 4, 6, 8, 10, 12]);
-const WATTLE: readonly V2[] = [
-  [0.43, 0.884], [0.45, 0.868], [0.461, 0.835], [0.452, 0.8], [0.43, 0.79], [0.412, 0.808],
-  [0.41, 0.85],
+/** The marks on her breast: rows of feathers, each a small bow: how far along her, how far aside. */
+const BREAST: readonly V2[] = [
+  [9.45, -0.5], [9.45, 0.5],
+  [9.0, -0.95], [9.0, 0], [9.0, 0.95],
+  [8.5, -0.5], [8.5, 0.5],
+  [8.05, 0],
 ]; // prettier-ignore
 
 /** Her tail's feathers, the lowest first: where each starts, its slant, its length. */
@@ -164,25 +175,19 @@ const TAIL: readonly (readonly [x: number, z: number, slant: number, long: numbe
   [-0.3, 0.63, 49, 0.41],
   [-0.265, 0.65, 59, 0.38],
 ];
-/**
- * The outline of a tail feather, from near its root around its tip and back: a point of its shaft
- * in her side view, and how far across the feather from there.
- */
-function plume([x, z, slant, long]: (typeof TAIL)[number]): { at: V2; over: V2; u: number }[] {
-  const edge = (u: number, side: number): { at: V2; over: V2; u: number } => {
-    const a = ((slant - 20 * u * u) * Math.PI) / 180;
-    const wide =
+/** The outline of a feather, from near its root around its tip and back: how far along, how wide. */
+const VANE: readonly { readonly u: number; readonly wide: number }[] = ((): {
+  u: number;
+  wide: number;
+}[] => {
+  const us = Array.from({ length: 13 }, (_, i) => 0.06 + 0.94 * (1 - (1 - i / 12) ** 1.8));
+  const edge = (u: number, side: number): { u: number; wide: number } => ({
+    u,
+    wide:
+      side *
       0.066 *
-      (u < 0.7
-        ? 0.55 + 0.45 * smooth(u / 0.7)
-        : Math.sqrt(Math.max(0, 1 - ((u - 0.7) / 0.3) ** 2)));
-    return {
-      at: [x - long * u * Math.cos(a), z + long * u * Math.sin(a)],
-      over: [side * wide * Math.sin(a), side * wide * Math.cos(a)],
-      u,
-    };
-  };
-  const us = Array.from({ length: 12 }, (_, i) => 0.3 + 0.7 * (1 - (1 - i / 11) ** 2));
+      (u < 0.7 ? smooth(u / 0.7) ** 0.5 : Math.sqrt(Math.max(0, 1 - ((u - 0.7) / 0.3) ** 2))),
+  });
   return [
     ...us.map((u) => edge(u, -1)),
     ...us
@@ -190,109 +195,11 @@ function plume([x, z, slant, long]: (typeof TAIL)[number]): { at: V2; over: V2; 
       .reverse()
       .map((u) => edge(u, 1)),
   ];
-}
+})();
 /** The fan is a tent: the lowest feathers lean farthest out, to both sides, and the top one stands. */
-const PLUMES = TAIL.flatMap((one, i) => {
-  const out = 0.16 - 0.04 * i;
-  return (i === TAIL.length - 1 ? [0] : [1, -1]).map((side) => ({
-    points: plume(one),
-    lean: side * out,
-    i,
-  }));
-});
-
-/** A smooth line through `points`: closed, or from the first to the last. */
-export function through(points: readonly V2[], closed: boolean, steps = 6): V2[] {
-  const n = points.length;
-  const at = (i: number): V2 =>
-    (closed ? points[(i + n) % n] : points[Math.min(n - 1, Math.max(0, i))]) ?? [0, 0];
-  const out: V2[] = [];
-  for (let i = 0; i < (closed ? n : n - 1); i++) {
-    const [a, b, c, d] = [at(i - 1), at(i), at(i + 1), at(i + 2)];
-    for (let k = 0; k < steps; k++) {
-      const f = k / steps;
-      const one = (j: 0 | 1): number =>
-        b[j] +
-        0.5 *
-          f *
-          (c[j] -
-            a[j] +
-            f * (2 * a[j] - 5 * b[j] + 4 * c[j] - d[j] + f * (3 * (b[j] - c[j]) + d[j] - a[j])));
-      out.push([one(0), one(1)]);
-    }
-  }
-  if (!closed) out.push(at(n - 1));
-  return out;
-}
-
-/**
- * Lays a line as a pen of light would: thick where it runs one way, fine where it runs across,
- * and thin at its ends. `from` and `to` are the part of it that is drawn.
- */
-export function pen(
-  g: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D,
-  points: readonly V2[],
-  width: number,
-  { from = 0, to = 1, ends = 0.16, even = false } = {},
-): void {
-  if (to <= from || points.length < 2) return;
-  const far = [0];
-  points.forEach(([x, y], i) => {
-    const last = points[i - 1];
-    if (last !== undefined) far.push((far.at(-1) ?? 0) + Math.hypot(x - last[0], y - last[1]));
-  });
-  const all = far.at(-1) ?? 0;
-  if (all < 0.5) return;
-  const [a, b] = [from * all, to * all];
-  const left: V2[] = [];
-  const right: V2[] = [];
-  const fade = Math.min(all * ends, width * 9);
-  const put = (x: number, y: number, dx: number, dy: number, s: number): void => {
-    const long = Math.hypot(dx, dy) || 1;
-    // The pen is held at a slant.
-    const slant = even ? 1 : 0.7 + 0.42 * Math.abs((dx * 0.86 + dy * 0.5) / long);
-    const end = fade > 0 ? Math.min(1, 0.24 + (0.76 * Math.min(s - a, b - s)) / fade) : 1;
-    const w = (width * slant * Math.max(0.2, end)) / 2;
-    left.push([x - (dy / long) * w, y + (dx / long) * w]);
-    right.push([x + (dy / long) * w, y - (dx / long) * w]);
-  };
-  for (let i = 0; i < points.length; i++) {
-    const s = far[i] ?? 0;
-    const [x, y] = points[i] ?? [0, 0];
-    const [px, py] = points[Math.max(0, i - 1)] ?? [x, y];
-    const [nx, ny] = points[Math.min(points.length - 1, i + 1)] ?? [x, y];
-    const next = far[i + 1] ?? s;
-    if (s >= a && s <= b) put(x, y, nx - px, ny - py, s);
-    for (const cut of [a, b]) {
-      if (cut > s && cut < next) {
-        const f = (cut - s) / (next - s);
-        put(mix(x, nx, f), mix(y, ny, f), nx - x, ny - y, cut);
-      }
-    }
-  }
-  const tip = left[0];
-  if (tip === undefined) return;
-  g.beginPath();
-  g.moveTo(tip[0], tip[1]);
-  for (const [x, y] of left) g.lineTo(x, y);
-  for (const [x, y] of right.reverse()) g.lineTo(x, y);
-  g.closePath();
-  g.fill();
-}
-
-/** A closed line through `points` that is sharp at the `tips` and round between them. */
-function pointed(points: readonly V2[], tips: ReadonlySet<number>): V2[] {
-  const n = points.length;
-  const corners = [...tips].sort((a, b) => a - b);
-  return corners.flatMap((from, k) => {
-    const to = corners[k + 1] ?? (corners[0] ?? 0) + n;
-    const part = Array.from(
-      { length: to - from + 1 },
-      (_, i) => points[(from + i) % n] ?? ([0, 0] as V2),
-    );
-    return through(part, false, 4).slice(0, -1);
-  });
-}
+const PLUMES = TAIL.flatMap((_, i) =>
+  (i === TAIL.length - 1 ? [0] : [1, -1]).map((side) => ({ i, lean: side * (0.16 - 0.04 * i) })),
+);
 
 const add = (a: V3, b: V3, k = 1): V3 => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
 const dot = (a: V3, b: V3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -551,31 +458,57 @@ export function drawHen(
     loops.push(line);
   }
 
-  /** Whether something of her stands before a point of her outline. */
   const small = tall < 170;
+  // Her skin in upright strips of the picture, so a point is asked of the few faces over it.
+  const xs = flat.map(([x]) => x);
+  const [west, east] = [Math.min(...xs), Math.max(...xs)];
+  const STRIPS = 40;
+  const strip = (x: number): number =>
+    Math.min(STRIPS - 1, Math.max(0, Math.floor(((x - west) / (east - west || 1)) * STRIPS)));
+  type Spot = readonly [number, number, number];
+  interface Face {
+    readonly p: readonly [Spot, Spot, Spot, Spot];
+    readonly deep: number;
+    readonly top: number;
+    readonly low: number;
+  }
+  const strips: Face[][] = Array.from({ length: STRIPS }, () => []);
+  for (let i = 0; i < LONG - 1; i++) {
+    for (let j = 0; j < ROUND; j++) {
+      const [a, b, c, d] = [
+        flat[id(i, j)],
+        flat[id(i + 1, j)],
+        flat[id(i + 1, j + 1)],
+        flat[id(i, j + 1)],
+      ];
+      if (a === undefined || b === undefined || c === undefined || d === undefined) continue;
+      const face: Face = {
+        p: [a, b, c, d],
+        deep: Math.min(a[2], c[2]),
+        top: Math.min(a[1], b[1], c[1], d[1]),
+        low: Math.max(a[1], b[1], c[1], d[1]),
+      };
+      const last = strip(Math.max(a[0], b[0], c[0], d[0]));
+      for (let k = strip(Math.min(a[0], b[0], c[0], d[0])); k <= last; k++) strips[k]?.push(face);
+    }
+  }
+  /** Whether something of her stands before a point of her outline. */
   const hidden = ([x, y]: V2, far: number): boolean => {
     const near = far - size * 0.05;
-    for (let i = 0; i < LONG - 1; i += 1) {
-      for (let j = 0; j < ROUND; j++) {
-        const a = flat[id(i, j)];
-        const c = flat[id(i + 1, j + 1)];
-        const b = flat[id(i + 1, j)];
-        const d = flat[id(i, j + 1)];
-        if (a === undefined || b === undefined || c === undefined || d === undefined) continue;
-        if (a[2] > near && c[2] > near) continue;
-        if (Math.max(a[0], b[0], c[0], d[0]) < x || Math.min(a[0], b[0], c[0], d[0]) > x) continue;
-        if (Math.max(a[1], b[1], c[1], d[1]) < y || Math.min(a[1], b[1], c[1], d[1]) > y) continue;
-        for (const [p, q, r] of [
-          [a, b, c],
-          [a, c, d],
-        ] as const) {
-          const det = (q[0] - p[0]) * (r[1] - p[1]) - (r[0] - p[0]) * (q[1] - p[1]);
-          if (Math.abs(det) < 1e-6) continue;
-          const u = ((x - p[0]) * (r[1] - p[1]) - (r[0] - p[0]) * (y - p[1])) / det;
-          const v = ((q[0] - p[0]) * (y - p[1]) - (x - p[0]) * (q[1] - p[1])) / det;
-          if (u < 0 || v < 0 || u + v > 1) continue;
-          if (p[2] + (q[2] - p[2]) * u + (r[2] - p[2]) * v < near) return true;
-        }
+    if (x < west || x > east) return false;
+    for (const { p, deep: first, top: high, low: under } of strips[strip(x)] ?? []) {
+      if (first > near || high > y || under < y) continue;
+      const [a, b, c, d] = p;
+      for (const [o, q, r] of [
+        [a, b, c],
+        [a, c, d],
+      ] as const) {
+        const det = (q[0] - o[0]) * (r[1] - o[1]) - (r[0] - o[0]) * (q[1] - o[1]);
+        if (Math.abs(det) < 1e-6) continue;
+        const u = ((x - o[0]) * (r[1] - o[1]) - (r[0] - o[0]) * (y - o[1])) / det;
+        const v = ((q[0] - o[0]) * (y - o[1]) - (x - o[0]) * (q[1] - o[1])) / det;
+        if (u < 0 || v < 0 || u + v > 1) continue;
+        if (o[2] + (q[2] - o[2]) * u + (r[2] - o[2]) * v < near) return true;
       }
     }
     return false;
@@ -688,6 +621,10 @@ export function drawHen(
   const tailward: V3 = rump === undefined ? [-1, 0, 0] : [-rump.on[0], 0, -rump.on[2]];
   const leaving = dot(unit(tailward), toEye(rump?.m ?? [0, 0, 0])) > -0.3;
   const [lean0, lean1] = [Math.cos(0.42 * peck + 0.2 * run), Math.sin(0.42 * peck + 0.2 * run)];
+  /** How far we stand behind her: her tail stands up then. From behind and from before it opens. */
+  const alongUs = dot([-1, 0, 0], toEye([0, 0, 0.5]));
+  const behind = smooth((alongUs - 0.2) / 0.55);
+  const open_ = smooth((Math.abs(alongUs) - 0.3) / 0.5);
   const plumes = (): void => {
     const base = body[KEEL];
     const root = RIBS[KEEL];
@@ -697,26 +634,35 @@ export function drawHen(
     const order = [...PLUMES].sort(
       (a, b) => Math.sign(a.lean) * near - Math.sign(b.lean) * near || a.i - b.i,
     );
-    const last = order.findIndex(({ lean }) => lean === 0);
     // From the side the top one is the middle one; from behind all of them are in sight.
+    const last = order.findIndex(({ lean }) => lean === 0);
     if (last >= 0) order.push(...order.splice(last, 1));
-    for (const { points, lean, i } of order) {
-      const line = points.map(({ at: [x, z], over: [ox, oz], u }): V2 => {
-        const flatly = 1 - Math.abs(lean) * 1.6;
-        const [dx, dz] = [x + ox * flatly - root.m[0], z + oz * flatly - root.m[1]];
-        const across = Math.hypot(ox, oz) * Math.sign(oz);
-        const out = lean * (0.18 + u) - across * (Math.sign(lean) * 0.35 + lean * 2);
-        const [px, py] = cast([
+    if (behind > 0.5) order.sort((a, b) => a.i - b.i);
+    for (const { lean, i } of order) {
+      const [x, z, slant, long] = TAIL[i] ?? [0, 0, 0, 0];
+      /** The feather's shaft, where it is `u` of its length. */
+      const shaft = (u: number): V3 => {
+        const a = ((mix(slant, 66 + 8 * i, behind) - 20 * u * u) * Math.PI) / 180;
+        const [dx, dz] = [
+          x - long * u * Math.cos(a) - root.m[0],
+          z + long * u * Math.sin(a) - root.m[1],
+        ];
+        return [
           base.m[0] + dx * lean0 + dz * lean1,
-          out,
+          lean * (0.18 + u) * (1 + 0.6 * open_ + 0.12 * behind),
           base.m[2] - dx * lean1 + dz * lean0,
-        ]);
+        ];
+      };
+      // Its flat side is turned to us, whichever way she stands.
+      const over = unit(cross(add(shaft(1), shaft(0.4), -1), toEye(shaft(0.7))));
+      const line = VANE.map(({ u, wide }): V2 => {
+        const [px, py] = cast(add(shaft(u), over, wide * (1 + 0.15 * behind)));
         return [px, py];
       });
       g.beginPath();
-      line.forEach(([x, y], k) => {
-        if (k === 0) g.moveTo(x, y);
-        else g.lineTo(x, y);
+      line.forEach(([px, py], k) => {
+        if (k === 0) g.moveTo(px, py);
+        else g.lineTo(px, py);
       });
       g.closePath();
       g.fillStyle = `rgb(6 4 5 / ${share(0.1).toFixed(3)})`;
@@ -724,7 +670,7 @@ export function drawHen(
       g.fillStyle = rgb([190, 60, 24], 0.2 * light * share(0.1));
       g.fill();
       g.fillStyle = tailInk;
-      const shown = line.filter((_, k) => (points[k]?.u ?? 0) > 0.4);
+      const shown = line.filter((_, k) => (VANE[k]?.u ?? 0) > 0.4);
       pen(g, shown, fat * 0.85, { to: share(0.04 * i, 0.35), ends: 0.3 });
     }
   };
@@ -745,59 +691,104 @@ export function drawHen(
     return add(add(add(hoop.m, upNow, u), hoop.on, f), hoop.side, y);
   };
   const facing = dot(hoop.on, toEye(hoop.m));
-  const shape = (
-    points: readonly V3[],
+  /** Picture pixels for her whole height, seen square on. */
+  const whole = ((): number => {
+    const at = put(hoop.m);
+    const [dx, dy] = [eye[0] - at[0], eye[1] - at[1]];
+    const long = Math.hypot(dx, dy) || 1;
+    const [ax, ay] = room.cast(...at);
+    const [bx, by] = room.cast(at[0] - (dy / long) * size, at[1] + (dx / long) * size, at[2]);
+    return Math.hypot(bx - ax, by - ay);
+  })();
+  const dotOf = (p: V3): V2 => {
+    const [x, y] = cast(p);
+    return [x, y];
+  };
+  /** A round thing of `radius` at a point of her: the points around it in the picture. */
+  const ball = (p: V3, radius: number): V2[] => {
+    const [x, y] = cast(p);
+    return Array.from({ length: 12 }, (_, k): V2 => {
+      const a = (k / 12) * Math.PI * 2;
+      return [x + Math.cos(a) * radius * whole, y + Math.sin(a) * radius * whole];
+    });
+  };
+  /** Things grown together, each the band around its points: one line around all of them. */
+  const grown = (
+    parts: readonly (readonly V2[])[],
     fill: readonly [number, number, number],
     alpha: number,
     width: number,
     from: number,
-    tips?: ReadonlySet<number>,
   ): void => {
-    const spotsAt = points.map((p) => {
-      const [x, y] = cast(p);
-      return [x, y] as const;
+    const seenNow = share(from);
+    if (seenNow <= 0) return;
+    joined(g, parts, {
+      line: rgb(fill, light * seenNow),
+      width: width * 1.7,
+      dark: `rgb(5 4 5 / ${seenNow.toFixed(3)})`,
+      tint: rgb(fill, alpha * light * seenNow),
     });
-    const line = tips === undefined ? through(spotsAt, true, 5) : pointed(spotsAt, tips);
-    const start = line[0];
-    if (start === undefined) return;
-    g.beginPath();
-    g.moveTo(start[0], start[1]);
-    for (const [x, y] of line) g.lineTo(x, y);
-    g.closePath();
-    g.fillStyle = `rgb(5 4 5 / ${(0.9 * share(from)).toFixed(3)})`;
-    g.fill();
-    g.fillStyle = rgb(fill, alpha * light * share(from));
-    g.fill();
-    g.fillStyle = rgb(fill, light);
-    pen(g, [...line, start], width, { to: share(from), ends: 0 });
   };
   const face = (): void => {
+    // The red skin about her eyes.
+    if (tall > 60) {
+      for (const left of [1, -1]) {
+        const at = head(0.41, 0.934, left * 0.055);
+        const out = dot(unit(add(hoop.side.map((v) => v * left) as V3, hoop.on, 0.5)), toEye(at));
+        if (out < 0.15) continue;
+        g.beginPath();
+        ball(at, 0.044 * smooth((out - 0.1) / 0.5)).forEach(([x, y], k) => {
+          if (k === 0) g.moveTo(x, y);
+          else g.lineTo(x, y);
+        });
+        g.closePath();
+        g.fillStyle = rgb(INK.comb, 0.34 * light * share(0.5));
+        g.fill();
+      }
+    }
     const sides = dot(hoop.side, toEye(hoop.m)) > 0 ? [-1, 1] : [1, -1];
     for (const left of sides) {
-      shape(
-        WATTLE.map(([x, z]) => head(x, z, left * 0.03)),
+      grown(
+        [
+          [
+            ...ball(head(0.432, 0.872, left * 0.026), 0.012),
+            ...ball(head(0.436, 0.818, left * 0.031), 0.0235),
+          ],
+        ],
         INK.comb,
         0.5,
         fat * 0.7,
         0.6,
       );
     }
-    const beak = [
-      head(0.436, 0.958, 0.024),
-      head(0.436, 0.958, -0.024),
-      head(0.525, 0.902),
-      head(0.448, 0.888, -0.02),
-      head(0.448, 0.888, 0.02),
-    ];
-    const [a, b, tip, c, d] = beak as [V3, V3, V3, V3, V3];
-    const near = dot(hoop.side, toEye(hoop.m)) > 0;
-    shape(
-      [near ? a : b, head(0.5, 0.945), tip, head(0.495, 0.9), near ? d : c],
+    // Her beak: a cone with a ridge, and the line of her mouth.
+    const [ridge, tip, chin] = [head(0.436, 0.962), head(0.532, 0.898), head(0.445, 0.884)];
+    const corners = [head(0.44, 0.918, 0.034), head(0.44, 0.918, -0.034)] as const;
+    grown(
+      [
+        [ridge, head(0.495, 0.944, 0.008), head(0.495, 0.944, -0.008), tip, chin, ...corners].map(
+          dotOf,
+        ),
+      ],
       INK.leg,
       0.55,
       fat * 0.75,
       0.55,
     );
+    if (tall > 110) {
+      g.fillStyle = rgb(INK.leg, light * 0.8 * share(0.6));
+      for (const corner of corners) {
+        if (
+          dot(
+            unit(
+              add(hoop.side.map((v) => v * (corner === corners[0] ? 1 : -1)) as V3, hoop.on, 0.7),
+            ),
+            toEye(corner),
+          ) > 0.1
+        )
+          pen(g, [corner, tip].map(dotOf), fat * 0.4, { ends: 0 });
+      }
+    }
   };
   // Seen from behind, her own head stands before her beak.
   const turnedAway = facing < -0.2;
@@ -932,15 +923,51 @@ export function drawHen(
       lay();
     }
   };
-  if (leaving) plumes();
   g.fillStyle = feather;
   onSkin(WING, true, fat * 0.8, 0.45);
   if (tall > 60) for (const line of FEATHERS) onSkin(line, false, fat * 0.6, 0.62);
   if (tall > 110) for (const line of HACKLE) onSkin(line, false, fat * 0.55, 0.66);
+  if (leaving) plumes();
 
-  // Her comb leans a little from side to side, so it has a width from the front too.
-  const comb = COMB.map(([x, z], i) => head(x, z, z < 1 ? 0 : 0.016 * Math.sin(i * 1.57)));
-  shape(comb, INK.comb, 0.42, fat * 0.8, 0.5, TIPS);
+  // The feathers of her breast: a few bows, where it faces us.
+  if (tall > 95) {
+    for (const [along, aside] of BREAST) {
+      const bow = Array.from({ length: 7 }, (_, k): V2 => {
+        const u = k / 3 - 1;
+        const a = Math.PI + aside + u * 0.24;
+        return [along - 0.32 * (1 - u * u), a];
+      });
+      const at = (s: number, a: number): V3 => skin(s, Math.cos(a), Math.sin(a) >= 0 ? 1 : -1).p;
+      const spotsOn = bow.map(([s, a]) => {
+        const p = at(s, a);
+        const n = unit(
+          cross(add(at(s + 0.2, a), at(s - 0.2, a), -1), add(at(s, a + 0.1), at(s, a - 0.1), -1)),
+        );
+        const [x, y, far] = cast(p);
+        return { at: [x, y] as const, ok: dot(n, toEye(p)) > 0.35 && !hidden([x, y], far) };
+      });
+      if (spotsOn.every(({ ok }) => ok))
+        pen(
+          g,
+          spotsOn.map(({ at }) => at),
+          fat * 0.6,
+          { to: share(0.66), ends: 0.45 },
+        );
+    }
+  }
+
+  const comb = [...TEETH].sort((a, b) => (facing > 0 ? a[3] - b[3] : b[3] - a[3]));
+  grown(
+    comb.map(([back, front, foot, x, z, lean]) => [
+      ...ball(head(back, foot, lean * 0.3), 0.017),
+      ...ball(head(front, foot, lean * 0.3), 0.017),
+      ...ball(head(x, z, lean), 0.004),
+    ]),
+    INK.comb,
+    0.42,
+    fat * 0.8,
+    0.5,
+  );
   if (!turnedAway) face();
   for (const left of [1, -1]) {
     const p = head(0.398, 0.945, left * 0.06);

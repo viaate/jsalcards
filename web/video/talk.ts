@@ -9,6 +9,7 @@ import { HEIGHT, WIDTH } from './camera.ts';
 import { element, frames, loadType } from './ground.ts';
 import type { Paint } from './looks/look.ts';
 import { look as ready } from './looks/ready.ts';
+import { look as town } from './looks/town-look.ts';
 import { look as why } from './looks/why.ts';
 import type { TalkJob } from './spoken-job.ts';
 import { FPS } from './story.ts';
@@ -25,7 +26,9 @@ const stage = {
     if (g === null) throw new Error('no 2d canvas');
     g.imageSmoothingQuality = 'high';
     const canvases = { g, words: element('words') };
-    paint = job.kind === 'why' ? await why(job, canvases) : await ready(job, canvases);
+    if (job.kind === 'why') paint = await why(job, canvases);
+    else if (job.kind === 'town') paint = await town(job, canvases);
+    else paint = await ready(job, canvases);
     return Math.round(job.seconds * FPS);
   },
   async draw(frame: number): Promise<void> {
