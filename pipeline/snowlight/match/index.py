@@ -1661,7 +1661,8 @@ class NameIndex:
         stands there, so its point and county are wrong (``"HARRISON AVENUE
         ELEMENTARY SCHOOL"`` of South Glens Falls, which NCES places in Harrison,
         256 km off). Two such schools are campuses of a network whose records
-        give its office's town.
+        give its office's town, and beside a single school inside nothing tells
+        which of the two is recorded wrong.
         """
         schools = self.schools_of(index)
         inside: list[int] = []
@@ -1683,7 +1684,7 @@ class NameIndex:
                     and all(haversine_km(point, anchor) > reach_km for anchor in anchors)
                 ):
                     beyond.append(position)
-        if len(beyond) == 1:
+        if len(beyond) == 1 and len(inside) > 1:
             town = self.city_of(beyond[0])
             if town is not None and town in {self.city_of(position) for position in inside}:
                 beyond.clear()

@@ -1923,6 +1923,20 @@ def test_a_school_recorded_in_its_town_with_a_far_point_is_no_stray() -> None:
     assert _linmere(_small_district(*two)) == (None, False)
 
 
+def test_one_school_in_the_county_does_not_say_that_the_other_s_point_is_wrong() -> None:
+    """Two schools of one town, one in the list's county and one far off: either may be the one
+    recorded wrong, so the list's county does not hold the district for sure."""
+    district = _place(
+        "SYN-L", "LINMERE COUNTY SD 4", "89005", _HOME, kind="district", city="KESTON"
+    )
+    here = _place("SYN-LF", "HARROW FAMILY SCHOOL", "89005", _HOME, district="SYN-L", city="KESTON")
+    real = _place("SYN-LK", "KESTON EL", "89002", _EAST, district="SYN-L", city="KESTON")
+    matcher = Matcher(Directory((district, here, real)))
+    assert matcher.index.reach(matcher.index.index_of("SYN-L"), {"89005"}).beyond
+    for name in ("Linmere County", "Linmere County Schools"):
+        assert matcher.match(name, states=["TX"], counties=["89005"]).target is None
+
+
 @pytest.mark.parametrize("name", ["MOCA AT LINMERE", "MOCA-S", "NORTHWEST ALLPREP"])
 def test_an_online_program_across_the_state_leaves_a_small_district_whole(name: str) -> None:
     online = _place("SYN-LO", name, "89002", _EAST, district="SYN-L", city="KESTON")
