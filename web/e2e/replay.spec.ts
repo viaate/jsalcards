@@ -845,34 +845,39 @@ test('a pressed day lights the map within a second on a throttled phone', async 
     // The clock stops as the day's lights reach the glow layer, the last step the page takes:
     // the frame that draws them is the GPU's, here SwiftShader's in software on a shared
     // machine, which times the machine rather than the page.
-    const took = await row.evaluate(
-      (element, { id, count }) =>
-        new Promise<number>((resolve, reject) => {
-          const layer = window.snowlightMap?.getLayer(id) as unknown as
-            | {
-                implementation: {
-                  setData: (points: unknown) => void;
-                  stats: { count: number };
-                };
-              }
-            | undefined;
-          if (layer === undefined) {
-            reject(new Error('no glow layer'));
-            return;
-          }
-          const glow = layer.implementation;
-          const setData = glow.setData.bind(glow);
-          const started = performance.now();
-          glow.setData = (points) => {
-            setData(points);
-            if (glow.stats.count !== count) return;
-            Reflect.deleteProperty(glow, 'setData');
-            resolve(performance.now() - started);
-          };
-          (element as HTMLElement).click();
-        }),
+    // The page writes the time down and short reads fetch it: one call left waiting on a promise
+    // of the page for as long as a slow machine takes can be dropped by the browser (Chromium
+    // 141 does so to a promise nothing holds), and says then that the page went elsewhere.
+    await row.evaluate(
+      (element, { id, count }) => {
+        const page = window as unknown as { tapToLit?: number };
+        delete page.tapToLit;
+        const layer = window.snowlightMap?.getLayer(id) as unknown as
+          | {
+              implementation: {
+                setData: (points: unknown) => void;
+                stats: { count: number };
+              };
+            }
+          | undefined;
+        if (layer === undefined) throw new Error('no glow layer');
+        const glow = layer.implementation;
+        const setData = glow.setData.bind(glow);
+        const started = performance.now();
+        glow.setData = (points) => {
+          setData(points);
+          if (glow.stats.count !== count) return;
+          Reflect.deleteProperty(glow, 'setData');
+          page.tapToLit = performance.now() - started;
+        };
+        (element as HTMLElement).click();
+      },
       { id: GLOW_LAYER, count: REPLAY_ROWS.length },
     );
+    const tapToLit = () =>
+      page.evaluate(() => (window as unknown as { tapToLit?: number }).tapToLit ?? null);
+    await expect.poll(tapToLit, { timeout: 30_000 }).not.toBeNull();
+    const took = (await tapToLit()) ?? Number.POSITIVE_INFINITY;
     times.push(took);
     await waitForLit(page, REPLAY_ROWS.length);
     await page.locator(`${BAR} button`).click();
