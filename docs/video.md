@@ -532,7 +532,11 @@ npm run video -- --kind town --story bears-bridger-mt-2026 --silent # the whole 
 ```
 
 A silent one checks the pictures, not the voice: her real words may fall a little earlier or later, and
-what a shot does on a word moves with them. So look at the frames again once she has spoken.
+what a shot does on a word moves with them. So look at the frames again once she has spoken. Once `bar`
+and `after` are set to her take, `--times --silent` may call the same bars wrong: then `--times` alone counts.
+
+`snowfall.ts` lets the snow fall in front of everything in a room or a town. Where a sign or a date must be
+read, give `drawSnowfall` its place as `boards`: the flakes pass behind it.
 
 Keep y 270 to 330 px free for the address, and y 810 to 950 for the captions: no face and nothing the line is about stands there.
 Below y 1536 and right of x 960 (from y 850 down) the app lays its own words and buttons: no face stands there.
