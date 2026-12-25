@@ -20,6 +20,8 @@ import pytest
 
 from snowlight.live.ledger import Outcome
 from snowlight.live.pool import (
+    BLOX_HOSTS,
+    BLOX_KEY,
     LIVE_ATTEMPTS,
     HostPacer,
     Pool,
@@ -44,7 +46,7 @@ from snowlight.sources.stations.http import (
     Timing,
 )
 from snowlight.sources.stations.model import HealthStatus, SourceHealth
-from snowlight.sources.stations.registry import Station
+from snowlight.sources.stations.registry import Station, load_registry
 from snowlight.sources.stations.robots import Robots, RobotsState
 
 SCALE = 0.01
@@ -232,6 +234,40 @@ def test_pace_key_splits_s3_path_style_buckets_only() -> None:
     assert pace_key("https://company-wide-tickers.s3.us-west-2.amazonaws.com/a/b") == (
         "company-wide-tickers.s3.us-west-2.amazonaws.com"
     )
+
+
+def test_every_blox_site_is_paced_under_one_key() -> None:
+    assert pace_key("https://WWW.komu.com/app/closings.xml") == BLOX_KEY
+    assert pace_key("https://www.komu.com/robots.txt") == BLOX_KEY
+    registry = [item for item in load_registry().stations.values() if item.poll_url]
+    blox = [item.poll_url or "" for item in registry if item.platform == "blox"]
+    assert len(blox) >= 11
+    assert {pace_key(url) for url in blox} == {BLOX_KEY}
+    assert BLOX_KEY not in {urlsplit(item.poll_url or "").hostname for item in registry}
+
+
+def test_the_blox_sites_are_asked_one_at_a_time(tmp_path: Path) -> None:
+    hosts = sorted(BLOX_HOSTS)[:6]
+    stations = [station(f"synthetic-{n}", f"https://{host}/c") for n, host in enumerate(hosts)]
+    stations.append(station("synthetic-other", "https://other.example.test/c"))
+    server = Server()
+    log = RequestLog()
+    result = make_pool(tmp_path, server, log=log).run_pass(stations, read)
+    assert result.counts() == {"empty": 7}
+    assert result.lanes == 2
+    assert server.overlaps == []
+    assert violations(log.entries) == []
+    starts = sorted(entry.start for entry in log.entries if entry.key == BLOX_KEY)
+    assert len(starts) == 12  # a robots.txt and a page of each
+    assert all(after - before >= FLOOR for before, after in pairwise(starts))
+
+
+def test_the_robots_files_of_one_key_keep_one_worker(tmp_path: Path) -> None:
+    hosts = [*sorted(BLOX_HOSTS), "a.example.test", "b.example.test"]
+    stations = [station(f"synthetic-{n:02d}", f"https://{host}/c") for n, host in enumerate(hosts)]
+    pool = make_pool(tmp_path, Server())
+    grouped = pool._unread_origins(stations, datetime.now(UTC))
+    assert sorted(len(urls) for urls in grouped) == [1, 1, len(BLOX_HOSTS)]
 
 
 def test_t18_pool_keeps_every_key_paced_and_single_flight(tmp_path: Path) -> None:
@@ -895,8 +931,7 @@ def test_a_stopped_robots_read_leaves_the_worker_free_for_the_next_origin(
 
     pool = Pool(client=client, robots=store, workers=1, clock=ticker.clock)
     end = time.monotonic() + 5.0
-    pool._robots_first(WAIT_PAGE, end)
-    pool._robots_first(f"{other}/closings", end)
+    pool._robots_first([WAIT_PAGE, f"{other}/closings"], end)
     assert hits == ["waiting.example.test/robots.txt", "zeta.example.test/robots.txt"]
     assert store.fresh(other, ticker.clock())
     assert pool._worker_client().stopped is None
