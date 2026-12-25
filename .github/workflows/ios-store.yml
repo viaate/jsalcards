@@ -87,6 +87,8 @@ jobs:
       - name: Build for the App Store, unsigned, and look at it
         env:
           STORE_BUILD_NUMBER: ${{ github.run_number }}.${{ github.run_attempt }}
+          # The switch: whether this build has the live card in Messages, with or without.
+          STORE_CARD: with
         run: bash ios/tools/store.sh archive
       - name: Sign it and send it to Apple
         timeout-minutes: 25

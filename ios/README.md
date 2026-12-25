@@ -2303,7 +2303,10 @@ window, a finger high and over no other. None opens the share sheet, whose parts
 `.github/workflows/ios-store.yml` builds the app on one of GitHub's Macs, signs it for the App Store and
 sends it to Apple. From there it goes to TestFlight, which puts it on the owner's phone, and the same build
 can be sent in for the App Store. What goes is `project-widget.yml`'s app: with the Lock Screen's widgets and the
-live card in Messages. To send it without the card, take the line `- project-card.yml` out of that file.
+live card in Messages. **The switch for the card** is one line of `ios-store.yml`, `STORE_CARD: with`: with `without`
+there, the build has no card and no button for one, and nothing else of it changes. `tools/store.sh` then builds from a
+copy of that file without the line `- project-card.yml`; the project itself, and so the app on the owner's phone, keeps
+the card. `tools/store-dry.sh` runs both ways on every push.
 **What of it is proven:** the unsigned build and every look at it run on every push (`tools/build.sh`), and
 the script's own steps run against stand-ins (`tools/store-dry.sh`). The signing and the sending are not
 proven until the first real upload: no account was there to try them with.
@@ -2820,8 +2823,8 @@ has no entitlement and asks for no permission. A tap opens its own school in the
 Not seen in any run of these words: the message on a phone without the app, and the button's own sheet, since the
 simulator cannot send a message from an app. Only two iPhones can show whether iOS hands a bubble its message there:
 developers have written to Apple that live layouts stay empty on real iPhones since iOS 17. The build for the App Store has
-the card all the same, so that TestFlight can show it on two. Until they have shown it, take the line
-`- project-card.yml` out of `project-widget.yml` before a build is sent in for review: that build has no card and no button.
+the card all the same, so that TestFlight can show it on two. Until they have shown it, a build for review is sent with
+`STORE_CARD: without` in `ios-store.yml` ("To the App Store" above): that build has no card and no button.
 
 ## My School, live (route steps 7 and 11)
 

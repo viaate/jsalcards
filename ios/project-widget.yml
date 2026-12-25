@@ -4,7 +4,8 @@
 # on a card or a widget opens a school in it. XcodeGen makes ios/SnowlightWithWidget.xcodeproj of it, beside
 # project.yml's own ios/Snowlight.xcodeproj, which it does not touch.
 #
-# To build it without the card in Messages, take the one line "- project-card.yml" out below.
+# To build it without the card in Messages, take the one line "- project-card.yml" out below; for the App Store alone,
+# STORE_CARD in .github/workflows/ios-store.yml does it.
 #
 # project.yml never names this file, the extensions or the group, so the app everyone builds is the
 # same with it and without it: it looks for the card inside itself, and for the shared folder. tools/phone.sh tries this

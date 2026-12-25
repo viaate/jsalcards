@@ -50,7 +50,7 @@ if [ "$1" = archive ]; then
   # Its parts, as project-widget.yml has them.
   for part in SnowlightWidget:widget:Widget SnowlightCard:card:Card; do
     name=${part%%:*}; end=${part#*:}; folder=${end#*:}; end=${end%%:*}
-    if [ "$end" = card ] && ! grep -qx '  - project-card.yml' ios/project-widget.yml; then continue; fi
+    if [ "$end" = card ] && ! grep -qx '  - project-card.yml' "$SPEC_MADE"; then continue; fi
     if [ "$end" = widget ] && [ "${STAND_BREAK:-}" = part ]; then continue; fi
     mkdir -p "$app/PlugIns/$name.appex"
     [ "${STAND_BREAK:-}" = partid ] && end=other
@@ -96,7 +96,13 @@ if [ "$4" = --entitlements ] && [ "${STAND_BREAK:-}" != group ]; then cp "$5" "$
 X
 cat > "$RUNNER_TEMP/xcodegen/bin/xcodegen" <<'X'
 #!/bin/bash
-[ "$*" = "generate --spec ios/project-widget.yml" ]
+case "$*" in
+  "generate --spec ios/project-widget.yml") ;;
+  # The copy without the card is the project whole but for that one line.
+  "generate --spec ios/project-store.yml") [ "$(diff ios/project-widget.yml ios/project-store.yml | grep '^[<>]')" = "$(grep -x '  - project-card.yml' ios/project-widget.yml | sed 's/^/< /')" ] || exit 9 ;;
+  *) exit 9 ;;
+esac
+cp "$3" "$SPEC_MADE"
 X
 chmod +x "$RUNNER_TEMP/xcodegen/bin/xcodegen"
 mkdir -p "$WORK/signed"
@@ -106,7 +112,7 @@ echo "$PIN_COMMIT"
 X
 chmod +x "$WORK/bin/"*
 STAND_VERSION=$(sed -n 's/^    MARKETING_VERSION: "\(.*\)"$/\1/p' ios/project.yml)
-export PIN_COMMIT PIN_CHECKSUM STAND_VERSION STAND_NOTES="$WORK/notes" SIGNED="$WORK/signed" PATH="$WORK/bin:$PATH"
+export PIN_COMMIT PIN_CHECKSUM STAND_VERSION STAND_NOTES="$WORK/notes" SPEC_MADE="$WORK/spec" SIGNED="$WORK/signed" PATH="$WORK/bin:$PATH"
 # The pinned commit is read from the checkout's git data.
 mkdir -p "$RUNNER_TEMP/dd/SourcePackages/checkouts/maplibre-gl-native-distribution/.git"
 
@@ -154,12 +160,30 @@ run "a right build passes" 0 "build 12.1." archive
 # Each part before the app they are in, whose signature covers them; and the card, which shares no folder, asks for nothing.
 [ "$(tr '\n' ' ' < "$SIGNED/order")" = "SnowlightWidget.appex SnowlightCard.appex Snowlight.app " ] || wrong "the parts were signed in another order: $(tr '\n' ' ' < "$SIGNED/order")"
 [ ! -s "$SIGNED/SnowlightCard.appex" ] || wrong "the live card is allowed something"
-# And without the live card, by the one line that takes it out.
+# no_card <what>: what holds after a build without the live card.
+no_card() {
+  [ "$(tr '\n' ' ' < "$SIGNED/order")" = "SnowlightWidget.appex Snowlight.app " ] || wrong "$1: the parts were signed in another order: $(tr '\n' ' ' < "$SIGNED/order")"
+  if grep -q SnowlightCard "$WORK/log"; then wrong "$1: it looks for a card"; fi
+  grep -qxF "This build has no live card in Messages." "$WORK/log" || wrong "$1: it does not say so"
+  [ ! -e ios/project-store.yml ] || wrong "$1: the project's copy is still there"
+}
+# The switch, on the project as it is: with the card, without it, and a word that is neither.
+rm -f "$SIGNED/order"
+STORE_CARD=with run "the switch set to with builds the live card" 0 "This build has the live card in Messages." archive
+grep -qx SnowlightCard.appex "$SIGNED/order" || wrong "the switch set to with left the card out"
+rm -f "$SIGNED/order"
+STORE_CARD=without run "the switch set to without leaves the live card out" 0 "build 12.1." archive
+no_card "the switch set to without"
+STORE_CARD=no run "a switch set to another word stops" 1 "not 'with' or 'without'" archive
+# And without the live card, by the one line taken out of the project itself.
 cd "$WORK/without"
 rm -f "$SIGNED/order"
 run "a build without the live card passes" 0 "build 12.1." archive
-[ "$(tr '\n' ' ' < "$SIGNED/order")" = "SnowlightWidget.appex Snowlight.app " ] || wrong "without the card the parts were signed in another order: $(tr '\n' ' ' < "$SIGNED/order")"
-if grep -q SnowlightCard "$WORK/log"; then wrong "the build without the live card looks for one"; fi
+no_card "a build without the live card"
+rm -f "$SIGNED/order"
+STORE_CARD=without run "the switch set to without, on a project with no card, passes" 0 "build 12.1." archive
+no_card "the switch on a project with no card"
+STORE_CARD=with run "the switch set to with, on a project with no card, stops" 1 "does not name the live card" archive
 cd "$HERE"
 
 openssl ecparam -name prime256v1 -genkey -noout 2>/dev/null | openssl pkcs8 -topk8 -nocrypt > "$WORK/key.p8" 2>/dev/null
@@ -274,6 +298,7 @@ after "clean"
 run "another word is refused" 1 "needs one word" sign
 
 # The Xcode and the XcodeGen every push is built with are the ones the App Store's build is made with.
+grep -qxE "          STORE_CARD: (with|without)" .github/workflows/ios-store.yml || wrong "ios-store.yml does not say whether the live card goes with the build (STORE_CARD: with or without)"
 for pin in DEVELOPER_DIR XCODEGEN_VERSION XCODEGEN_SHA256; do
   pinned=$(grep -hoE "^ +$pin: .*" .github/workflows/ios-app.yml .github/workflows/ios-store.yml | sed 's/^ *//' | sort -u)
   if [ "$(printf '%s\n' "$pinned" | wc -l)" -ne 1 ]; then wrong "ios-app.yml and ios-store.yml do not pin the same $pin: $pinned"; fi
