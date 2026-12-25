@@ -25,6 +25,7 @@
     "build:mask": "node scripts/build-us-mask.mjs",
     "bench:glow": "tsc -p bench/tsconfig.json && vitest run --dir src/map/glow && vitest run --dir bench && playwright test -c bench/playwright.config.ts",
     "perf": "node perf/lighthouse.mjs",
+    "perf:open": "node perf/open/measure.mjs",
     "perf:waitlist": "node perf/lighthouse.mjs --waitlist && node perf/lighthouse.mjs --waitlist --chrome",
     "bench:search": "tsc -p bench/search/tsconfig.json && vitest run --dir src/search && playwright test -c bench/search/playwright.config.ts",
     "build:search": "node scripts/build-search-index.mjs",

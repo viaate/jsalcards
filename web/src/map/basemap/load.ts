@@ -35,6 +35,7 @@
  */
 import MAPLIBRE_URL from 'virtual:snowlight/maplibre-url';
 
+import { askAgain } from './ask-again';
 import type { Basemap, BasemapOptions } from './index';
 import { yieldToMain } from './steps';
 import type { UsLinesData } from './style';
@@ -48,33 +49,6 @@ export interface BasemapFactory {
 /** URL of a file in public/, resolved against the site base so it works under a GitHub Pages path. */
 export function publicUrl(path: string): string {
   return new URL(`${import.meta.env.BASE_URL}${path}`, document.baseURI).href;
-}
-
-/**
- * Tells the page's head that a part of the site did not come, as Vite does for a failed import
- * and nothing does for a fetched file (index.html): another mode's mark comes off, so Schools
- * shows whole meanwhile.
- */
-export function tellLost(): void {
-  dispatchEvent(new Event('vite:preloadError'));
-}
-
-/**
- * What `ask` brings, asked again up to `left` times while it fails: after a second, then two, and
- * so on, the head told each time (tellLost). A browser that keeps a module whose request failed
- * failed for as long as the page is open fails each later try at once, asking for nothing
- * (src/app/map-lost.ts).
- */
-export async function askAgain<T>(ask: () => Promise<T>, left = 5): Promise<T> {
-  for (let wait = 1_000; left > 0; left -= 1, wait *= 2) {
-    try {
-      return await ask();
-    } catch {
-      tellLost();
-      await new Promise((resolve) => setTimeout(resolve, wait));
-    }
-  }
-  return ask();
 }
 
 /** Fetches and parses the bundled lines' city and state names. */
@@ -116,8 +90,12 @@ function isUsLines(data: unknown): data is UsLinesData {
  * Starts every download the map needs and resolves once all have arrived, the
  * modules have run and MapLibre's workers are starting. Rejects if any
  * download fails every time it is asked for (askAgain); the still then stays.
+ * For a link whose place is on its way (`aim`), the bundled lines, drawn only
+ * further out, are left for later: the map asks for them once it shows
+ * (index.ts), or they come now where the place turns out not to be known, and
+ * the map opens on the country.
  */
-export async function loadBasemap(): Promise<BasemapFactory> {
+export async function loadBasemap(aim?: Promise<unknown>): Promise<BasemapFactory> {
   // MapLibre's two modules download together but run one after the other, each in a task of
   // its own: imported together, they arrive together and run in one long task. The page module
   // is preloaded (fetched and compiled, not run) and imported once the shared one has run.
@@ -137,7 +115,7 @@ export async function loadBasemap(): Promise<BasemapFactory> {
     askAgain(() => import('./street-tiles')),
     askAgain(() => import('./school-tiles')),
     askAgain(fetchUsNames),
-    askAgain(fetchUsLines),
+    (aim ?? Promise.resolve(null)).then((known) => known ?? askAgain(fetchUsLines)),
   ]);
   // Held until they are awaited below: a download that fails at once is not left unhandled.
   rest.catch(() => undefined);
@@ -164,6 +142,7 @@ export async function loadBasemap(): Promise<BasemapFactory> {
         usNames,
         // MapLibre's workers read the lines and the names themselves: the page never hands
         // them over, a property at a time, on its main thread.
+        fetchLines: fetchUsLines,
         usLinesUrls: { lines: publicUrl(US_LINES_FILE), names: publicUrl(US_NAMES_FILE) },
         schools,
         stateAreas: publicUrl(US_STATES_FILE),

@@ -18,7 +18,7 @@ from pydantic import ValidationError
 
 from predict import world
 from predict.test_publish import NOW, MemoryHost, feed, make_pass
-from snowlight.predict import cli, nbm, ndfd, night_chart, night_serve, serve
+from snowlight.predict import cli, nbm, ndfd, night_chart, night_serve, parts, serve
 from snowlight.predict.config import PredictConfig
 from snowlight.predict.night_chart import NightInputs
 from snowlight.predict.night_serve import (
@@ -34,6 +34,7 @@ from snowlight.schemas.predictions import NightSnow, PredictionsFile
 
 KEY = "v1/predictions/latest.json"
 STAMP = "v1/predictions/stamp.json"  # goes up beside the file in every upload (docs/status.md)
+PART_KEYS = [f"v1/predictions/{name}" for name in parts.NAMES]  # its parts, in the same commit
 CYCLE = datetime(2026, 1, 7, 0, tzinfo=UTC)  # 120 min before the pass
 DAY = date(2026, 1, 7)
 
@@ -755,7 +756,7 @@ def test_the_summary_goes_up_beside_the_file_in_the_same_write() -> None:
     run, host, _calls = _pass("shadow", fault="rotate")
     assert cli.one_pass(run) == 0
     # Nothing recorded yet when the first file went up: the file and its stamp, no summary.
-    assert set(host.files) == {KEY, STAMP}
+    assert set(host.files) == {KEY, STAMP, *PART_KEYS}
     writes = host.writes
     run.state.uploaded_at = NOW - timedelta(hours=1)  # the heartbeat is due
     assert cli.one_pass(run) == 0
@@ -775,7 +776,7 @@ def test_no_summary_and_no_records_unless_shadow(chart: str) -> None:
     assert cli.one_pass(run) == 0
     run.state.uploaded_at = NOW - timedelta(hours=1)
     assert cli.one_pass(run) == 0
-    assert set(host.files) == {KEY, STAMP}  # the file and its stamp: no summary
+    assert set(host.files) == {KEY, STAMP, *PART_KEYS}  # as every upload: no summary
     assert run.state.chart_shadow == []
     assert "chart_shadow" not in run.state.as_json()
 
@@ -793,7 +794,7 @@ def test_a_broken_summary_never_touches_the_pass(
     assert cli.one_pass(run) == 0
     run.state.uploaded_at = NOW - timedelta(hours=1)
     assert cli.one_pass(run) == 0
-    assert set(host.files) == {KEY, STAMP}  # the file and its stamp: no summary
+    assert set(host.files) == {KEY, STAMP, *PART_KEYS}  # as every upload: no summary
     assert host.files[KEY] == _off()
     assert "no summary this pass (ZeroDivisionError)" in capsys.readouterr().err
 

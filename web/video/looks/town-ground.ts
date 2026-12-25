@@ -117,8 +117,10 @@ export function readCity(map: Street['map'], school: { lon: number; lat: number 
   const away = ([x, y]: Point): number => Math.hypot(x - heart[0], y - heart[1]) / meter;
   const seen = new Set<string>();
   /** Tiles repeat what lies on their edges. A school's ground and its building may be one shape. */
+  const keyOf = (layer: string, points: readonly Point[]): string =>
+    layer + points.map(([x, y]) => `${x.toFixed(8)} ${y.toFixed(8)}`).join();
   const once = (layer: string, points: readonly Point[]): boolean => {
-    const key = layer + points.map(([x, y]) => `${x.toFixed(8)} ${y.toFixed(8)}`).join();
+    const key = keyOf(layer, points);
     if (points.length === 0 || seen.has(key)) return false;
     seen.add(key);
     return true;
@@ -151,7 +153,7 @@ export function readCity(map: Street['map'], school: { lon: number; lat: number 
     );
   const houses = areas('building')
     .filter(({ rings }) => area(rings[0] ?? []) > 18)
-    .map(({ rings, props }): House => {
+    .flatMap(({ rings, props }): House[] => {
       const ring = rings[0] ?? [];
       const mid = middle(ring);
       const near = inside(heart, ring) || edgeAway(ring) < 12;
@@ -161,7 +163,10 @@ export function readCity(map: Street['map'], school: { lon: number; lat: number 
           ? away(mid) < 400 && grounds.some((ground) => inside(mid, ground))
           : away(mid) < 30);
       const told = Number(props.render_height ?? 0);
-      return { rings, mid, school, height: Math.max(school ? 9 : 5.5, told) };
+      // One with the very outline of a piece of ground is the school's own, or none is drawn: which
+      // windows are lit goes by a house's number, and one more house would change all after it.
+      if (!school && seen.has(keyOf('landuse', ring))) return [];
+      return [{ rings, mid, school, height: Math.max(school ? 9 : 5.5, told) }];
     });
   const roads = map
     .querySourceFeatures('openfreemap', { sourceLayer: 'transportation' })

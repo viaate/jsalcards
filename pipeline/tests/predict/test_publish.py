@@ -12,7 +12,7 @@ import pytest
 
 from predict import world
 from snowlight.live.publishers import PublishError, blob_etag
-from snowlight.predict import cli, learn
+from snowlight.predict import cli, learn, parts
 from snowlight.predict.alerts_live import UgcIndex
 from snowlight.predict.config import PredictConfig
 from snowlight.predict.inputs import directory_from_files, read_local
@@ -523,7 +523,9 @@ def test_an_upload_gives_the_host_the_file_and_its_stamp_in_one_write() -> None:
     run = make_pass(host, directory=world.directory())
     assert cli.one_pass(run) == 0
     assert host.writes == 1
-    assert set(host.files) == {key, beside_it}
+    # The parts of the file go up with it (test_parts.py).
+    parts_up = {f"v1/predictions/{name}" for name in parts.NAMES}
+    assert set(host.files) == {key, beside_it, *parts_up}
     assert host.files[beside_it] == stamp_file(host.files[key])
     first = json.loads(host.files[beside_it])
     assert first == {"districts": 5, "generated_at": "2026-01-07T02:00:00Z", "schema_version": 1}
@@ -558,7 +560,9 @@ def test_a_stamp_that_cannot_be_made_never_touches_the_pass(
     monkeypatch.setattr(cli, "stamp_file", broken)
     host = MemoryHost()
     assert cli.one_pass(make_pass(host, directory=world.directory())) == 0
-    assert set(host.files) == {"v1/predictions/latest.json"}  # the file went up, with no stamp
-    assert host.files == {"v1/predictions/latest.json": plain.files["v1/predictions/latest.json"]}
+    # The file and its parts went up, with no stamp.
+    del plain.files["v1/predictions/stamp.json"]
+    assert len(plain.files) == 1 + len(parts.NAMES)
+    assert host.files == plain.files
     assert host.writes == 1
     assert capsys.readouterr().err.count("no stamp this pass (ZeroDivisionError)") == 1
