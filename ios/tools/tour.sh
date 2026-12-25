@@ -65,12 +65,13 @@ fi
 # the Duo's that fails (a screen that never comes up, its words, its tab bar on the right)
 # fails the tour.
 # With DUO=0 (the xcode-27 job from M3's cut (3)) this leg is skipped: the duo job runs
-# tools/duo.sh alone with the same 1100 s, and the iPhone's tour here still stops at 1450 s.
+# tools/duo.sh alone with 1600 s, and the iPhone's tour here stops at the job's TOUR_SECONDS, 1900.
+# Both had less (1100 and 1450) until run 51789551537, whose slow Macs took 25 of 32 pictures and all but 11.
 DUO_FAILED=0
 DEADLINE=""
 if [ "$SIM_OS_PREFIX" = "iOS 27." ] && [ -z "$TOUR_SET" ]; then
   if [ "$DUO" = 0 ]; then
-    echo "[$SECONDS s] DUO=0: no Duo leg here (the duo job takes it); the iPhone's tour has what is left of 1450 s"
+    echo "[$SECONDS s] DUO=0: no Duo leg here (the duo job takes it); the iPhone's tour has what is left of ${TOUR_SECONDS:-1450} s"
   else
     echo "[$SECONDS s] the iPhone Duo's tour (tools/duo.sh)"
     if ! DUO_BUDGET=1100 bash ios/tools/duo.sh; then
@@ -79,7 +80,7 @@ if [ "$SIM_OS_PREFIX" = "iOS 27." ] && [ -z "$TOUR_SET" ]; then
     fi
     echo "[$SECONDS s] the iPhone Duo's tour is done; the iPhone's tour has what is left of 1450 s"
   fi
-  DEADLINE=1450
+  DEADLINE=${TOUR_SECONDS:-1450}
 fi
 if [ -n "$DEADLINE" ] && [ $((DEADLINE - SECONDS)) -lt 400 ]; then
   echo "::warning::No time left on this leg for the iPhone's tour ($SECONDS s of $DEADLINE): skipped."

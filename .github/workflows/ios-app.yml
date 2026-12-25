@@ -284,7 +284,7 @@ jobs:
     # the core tests, and 19 the pictures, which this image's simulator draws slowly.
     runs-on: xcode-27
     continue-on-error: true
-    timeout-minutes: 40
+    timeout-minutes: 50
     env:
       SIM_OS_PREFIX: "iOS 27."
       SIM_DEVICE: "iPhone 18 Pro"
@@ -315,7 +315,7 @@ jobs:
         run: bash ios/tools/build.sh
       - name: Picture tour, without the iPhone Duo's leg
         run: |
-          DUO=0 bash ios/tools/tour.sh
+          DUO=0 TOUR_SECONDS=1900 bash ios/tools/tour.sh
       - name: Colors at named points in the pictures
         if: always()
         run: |
@@ -342,13 +342,13 @@ jobs:
   duo:
     name: duo (xcode-27, may fail)
     # The iPhone Duo's tour (tools/duo.sh), closed, on the newer image with its default
-    # Xcode and an iOS 27 runtime that makes the Duo, from a Debug build alone, given 1100
+    # Xcode and an iOS 27 runtime that makes the Duo, from a Debug build alone, given 1600
     # seconds of its own (M3 cut (3): moved here out of the job above), and after it that job's
     # core tests on Apple's Foundation. Also a standard runner, free for this public repository,
     # and allowed to fail as the job above is.
     runs-on: xcode-27
     continue-on-error: true
-    timeout-minutes: 30
+    timeout-minutes: 40
     env:
       SIM_OS_PREFIX: "iOS 27."
     steps:
@@ -365,7 +365,7 @@ jobs:
           BUILD_SET=debug bash ios/tools/build.sh
       - name: The iPhone Duo's tour
         run: |
-          DUO_BUDGET=1100 bash ios/tools/duo.sh
+          DUO_BUDGET=1600 bash ios/tools/duo.sh
       - name: Colors at named points in the pictures
         if: always()
         run: |

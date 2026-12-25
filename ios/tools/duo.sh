@@ -1,7 +1,7 @@
 #!/bin/bash
 # The picture tour on the iPhone Duo. tour.sh runs this on the iOS 27 leg only, after its
 # own tour, with the tour's phone shut down, and gives it DUO_BUDGET: the seconds it may
-# take before the job's 30 minutes are in danger. Each stage starts only if the budget
+# take before the job's 40 minutes are in danger. Each stage starts only if the budget
 # still holds it.
 #
 # What the measuring runs found (iOS app runs 43129256570 to 43166875190):
