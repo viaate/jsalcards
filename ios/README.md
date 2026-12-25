@@ -211,7 +211,7 @@ Each rule is held by a script, a test or the compiler, named beside it.
    the device's zone by mistake gives right answers. Each `swift test` step sets `TZ` and
    `SNOWLIGHT_EXPECT_ZONE` to the same odd zone (`workflow.zone`); no test may be skipped
    or kept from a platform (`tests.skip`); the count of tests in the source is the number
-   in `tools/test-count.txt` (`tests.count`, 750 today: 749 of XCTest's and one of Swift
+   in `tools/test-count.txt` (`tests.count`, 751 today: 750 of XCTest's and one of Swift
    Testing's, which `swift test` runs after them and which is written `@Test func test...()`,
    with no trait, so that it is counted and never left out; the UI tests have a count of their
    own, `tools/ui-test-count.txt`, 37 today, since they run on the `ui` job only). A test asks
@@ -437,8 +437,8 @@ for a generic iPhone (`generic/platform=iOS`, `CODE_SIGNING_ALLOWED=NO`, no team
 code only a real phone runs (`ThisPhone`'s `hw.machine`) is compiled; on the macos-26 job,
 the phone script's dry run under the Mac's own `/bin/bash` and the proof of the settings
 file's path (M6); every tour screen says
-it is ready; the words of 97 iPhone pictures equal
-`tools/tour-words/`, 73 on the app jobs (74 pictures with the probe, whose file is printed only) and 24
+it is ready; the words of 106 iPhone pictures equal
+`tools/tour-words/`, 82 on the app jobs (83 pictures with the probe, whose file is printed only) and 24
 on the `map` job, which takes every picture that came with version 4; the pixel
 lines; and, on the `ui` job, the UI tests. The tour also prints, and never judges, the
 measure of route step 3 (`measure-parse`, "The live files and the phone's clocks" below). The words file of a picture is **the words its
@@ -505,6 +505,7 @@ left and the top:
 | `light-myschool-named` (the `map` job, lead ruling R39: the name over the first reads' shapes) | the points of `-loading` but its bones; 37%, 43% and 15%, 47%; 85%, 43% and 40%, 47%; the district line | the two shapes under the name, `fill` within 8, and right of each `sheet`; the line's ink as on `-closed` |
 | `light-myschool-kept` (the `map` job, R39: no network, the page told from the phone's copies) | `-live`'s points and `-closed`'s four ink lines | as on `-live`: its line reads "Offline · Updated 6:50 AM" |
 | `<look>-myschool-{delayed,remote,early,nothing,beside,days,evening,early-posted,note,season}` (route steps 9 and 12 to 14: D2, D3, D1c, D4, D8, D7) | 50%, 75% (3% where a card lies there); the four tab points at 94%; 5%, 23%; 43%, 17%; 50%, 31% (34% under the chance, none on `-note`); 8% at each card; 6% at the big word | as on `-closed`; the marker's core within 12, each in its own color; on `-delayed`, `-remote` and `-early` across y 12%, x 30% to 70%, some point at least 60 from `mapBg`: the callout drawn; the big word's own ink within 12; on `-evening` across y 69%, x 5% to 45%, some point at least 60 from `sheet`: the line that says how new its files are, which moves what follows it down to there |
+| `<look>-callit-{picked,chosen,on}`, `light-callit-{free,sold,won,closed,waits,told,asks,first}` (R36) | 5%, 23%; 43%, 17%; 50%, 34%; the four tab points at 94%; and what the state draws: the tiles at 6%, 58% and 93%, 58%; the amounts at 15%, 70% and 42%, 70%; the card's button at 10%, 76% (`-chosen`) or 10%, 73% (`-on`); the card at 93%, 66% (`-sold`); the card over the question at 93%, 45% (`-won`, `-told`, `-asks`); 50%, 86% (`-waits`) | as on `-chance`, the closed marker's dot on `-waits` and `-won`; the bar over the `sheet`, since this page ends at its top edge; the picked tile's and the card's button's `solid`, the other tile's and the cards' `fill`, an amount's `fill2`, and `sheet` inside the ring of the one chosen, each within 8. The two `-ax5`: the first two points alone |
 | `duo-closed-<look>-myschool-{loading,cant-reach}` (route step 8; taken in light only until route step 2, R35) | M1's Duo My School points but the season card's and the marker's; 38%, 13%; on `-loading` 15%, 26%, 40%, 32% and 32%, 26% | as on `-closed`; `mapBg` within 8 where the marker would be; the bones' `fill` within 8, and `sheet` right of the district line's |
 | `duo-closed-<look>-myschool-live` (route step 8; not taken until route step 2, R35) | `-closed`'s points; across y 67%, x 30% to 52% | as on `-closed`; some point at least 60 from `sheet`: the update line drawn |
 | every `duo-closed-*` but `-myschool-pick-first` and `-myschool-why` (their own rows) | x 90%, some point from 58% to 96% | at least 60 from the ground: the system's side controls drawn (tab icons, search glyph) |
@@ -2081,24 +2082,29 @@ follow the 64% forecast." went; the rest of them, and the five lines of How it w
 owner's yes to the Friends pictures, and "There was no school.", which neither the pictures nor the lead's first sentences have,
 with the lead's of December 25, 2026.
 
-**Pictures.** `-tour.callit picked`, `closed`, `waits`, `told` and `first` (`Tour/TourCallIt.swift`) show it on made-up
-books: `light-` and `dark-callit-picked`, `light-callit-closed`, the same pick at 9:05 PM at the school (the fixture
-`tour-callit-night`), `light-callit-waits`, `light-callit-told`, Monday's wrong Closed with its two buttons, and
-`light-callit-first`, a new player's first evening with How it works under the question. All but `first` have the
-record, filled from their books' rows, and `-told` its second line too, as its streak is over; `-waits` shows four rows
-under it that end above the tab bar. The closed
-Duo's tour takes the first one too (`duo-closed-light-callit-picked`). "Send to a friend" is in five of them: the row on
-the three `-picked` and on `-closed`, the card's button on `-told`. What it hands over is not drawn, so no words file has it.
-`light-callit-first-ax5` is the same at the largest text size, the tab's longest page: its map and dot are judged by
-their points, the rest by eye (nothing cut, nothing overlapping, the page scrolls). Without the key the tab of a
+**Pictures.** `-tour.callit <state>` (`Tour/TourCallIt.swift`) shows it on made-up books, every tap made in code through the page's own calls.
+Six states are one story, as the pictures with flakes tell it:
+
+| State | Pictures | When, and the chance shown | What it shows |
+|---|---|---|---|
+| `free` | `light-callit-free` | Sunday 8:20 PM, 3% (the fixture `tour-callit-calm`) | nothing picked, and no flakes to put on |
+| `picked` | `light-`, `dark-callit-picked`, `duo-closed-light-callit-picked` | Monday 5:10 PM, 64% (`tour-callit-storm`) | Closed picked, and the amounts |
+| `chosen` | `light-`, `dark-callit-chosen`, `light-callit-chosen-ax5` | the same | 100 chosen, and its button |
+| `on` | `light-`, `dark-callit-on` | 8:20 PM, 79% (`tour-callit-rise`) | the 100 put on, and their price now |
+| `sold` | `light-callit-sold` | the same | the same after they were sold |
+| `won` | `light-callit-won` | Tuesday 7:05 AM (`tour-callit-after`) | the school posted closed: what the pick won, with "Send to a friend", and when the next one shows |
+
+The others are light only, on another week of it: `light-callit-closed`, a pick at 9:05 PM at the school, once picks have closed (the fixture
+`tour-callit-night`); `light-callit-waits`, a school closed today with no chance on file, whose four rows end above the tab bar; `light-callit-told`, Monday's wrong
+Closed with its two buttons and the record's second line, as its streak is over; `light-callit-asks`, the question to the person; and
+`light-callit-first`, a new player's first evening with How it works under the question. `light-callit-first-ax5` is the same at the largest text size,
+the tab's longest page: its map and dot, and those of `-chosen-ax5`, are judged by their points, the rest by eye (nothing cut, nothing overlapping, the page
+scrolls). "Send to a friend" stands on all but `-free`, `-waits`, `-asks` and the two `-first`: the row once a pick is made, the card's button on `-told` and
+`-won`. What it hands over is not drawn, so no words file has it. `TourWordsTests` plays every state in SnowlightCore, with the same books, and
+holds the words files to it. Without the key the tab of a
 tour launch is the plain one, as it is with no school chosen. The root view tells the game what
 the live school's reads bring (`CallItReads`), whichever tab is shown, and the tab looks at the
-clock again each time it is shown, so tiles that 9 PM has closed are never drawn as open. Three UI
-tests (`UITests/CallItTapTests.swift`): one starts the first picture and taps the other tile, and the pick
-moves there and the flakes stay; one starts `-told`, picks for Tuesday, which leaves Monday's card and the tiles where
-they are, and taps "My school was closed", which gives the 100 back; and one starts both at the largest text size and
-measures "Send to a friend" there: inside the window, a finger high, over nothing else. None opens the share sheet, whose
-parts are iOS's own.
+clock again each time it is shown, so tiles that 9 PM has closed are never drawn as open.
 
 ## On your iPhone (M6)
 

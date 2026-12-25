@@ -77,7 +77,7 @@
 #      code through the tiles' own call (duo-closed-light-settings-chose-under), then the
 #      app stopped and started again without the tour touching the kept layout
 #      (duo-closed-light-settings-kept);
-#   6b. and the last, light only, with the status bar at 8:20 as on the iPhone's: Call it with the
+#   6b. and the last, light only, with the status bar at 5:10 as on the iPhone's: Call it with the
 #      game, Beside the map (-tour.callit picked: duo-closed-light-callit-picked), 31 pictures in all;
 #   7. pictures the inner screen once with the app running, to say what it holds, and prints what
 #      this Xcode's devicectl says of a fold (Apple documents only Device Hub's buttons for it).
@@ -572,7 +572,7 @@ say "with the kept choice: $TAKEN of 30 pictures"
 
 echo "=== Call it with the game (R36), a side picked, Beside the map, light"
 if [ "$STOPPED" = no ]; then
-  status_bar_at "8:20"
+  status_bar_at "5:10"
   if ! closed light callit picked; then STOPPED=yes; fi
 fi
 say "Call it: $TAKEN of $TOTAL pictures"

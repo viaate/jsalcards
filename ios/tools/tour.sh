@@ -593,21 +593,34 @@ done
 for mode in light dark; do
   shoot "$mode" "$mode-pick-first" myschool diff -tour.pick first
 done
-# Call it (R36): the game on a made-up book (Tour/TourCallIt.swift), with the status bar at the
-# draft's 8:20: Closed picked for Tuesday at 64%, light and dark; the same pick at 9:05 PM at the
-# school, once picks have closed (10:05 on the reader's clock), light; a school closed today with no
-# chance on file, so no pick can be made, light; Monday's wrong Closed told, light; and a person's
-# first evening, How it works under the question, light, and once more at the largest text size (the
-# system's own key, as for light-myschool-closed-ax5 below): the tab's longest page.
+# Call it (R36): the game on a made-up book (Tour/TourCallIt.swift). First one story, as its pictures with flakes tell it:
+# an ordinary evening at 3%, light, with the status bar at the draft's 8:20; the next day at 5:10, the chance at 64%,
+# Closed picked with the amounts of flakes to choose from, both looks, and 100 chosen, both looks and once at the largest
+# text size (the system's own key, as for light-myschool-closed-ax5 below); at 8:20 the 100 put on and the chance up, both
+# looks, and the same after they were sold, light; and the morning after, won, light. Then what else the page can be, all
+# light: a school closed today with no chance on file, so no pick can be made; Monday's wrong Closed told; the question to
+# the person where nothing was found; a person's first evening, How it works under the question, and once more at the largest
+# text size: the tab's longest page; and a pick at 9:05 PM at the school, once picks have closed (10:05 on the reader's clock).
 status_bar_at "8:20"
+shoot light light-callit-free callit diff -tour.callit free
+status_bar_at "5:10"
 for mode in light dark; do
   shoot "$mode" "$mode-callit-picked" callit diff -tour.callit picked
+  shoot "$mode" "$mode-callit-chosen" callit diff -tour.callit chosen
 done
-shoot light light-callit-waits callit diff -tour.callit waits
-shoot light light-callit-told callit diff -tour.callit told
-shoot light light-callit-first callit diff -tour.callit first
+shoot light light-callit-chosen-ax5 callit diff -tour.callit chosen \
+  -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXXXL
+status_bar_at "8:20"
+for mode in light dark; do
+  shoot "$mode" "$mode-callit-on" callit diff -tour.callit on
+done
+for state in sold waits told asks first; do
+  shoot light "light-callit-$state" callit diff -tour.callit "$state"
+done
 shoot light light-callit-first-ax5 callit diff -tour.callit first \
   -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXXXL
+status_bar_at "7:05"
+shoot light light-callit-won callit diff -tour.callit won
 status_bar_at "10:05"
 shoot light light-callit-closed callit diff -tour.callit closed
 status_bar_at "6:55"
