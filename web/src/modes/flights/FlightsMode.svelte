@@ -780,9 +780,11 @@
       now = Date.now();
       // The waivers file only once a panel shows a waiver line (W8), never at the first view.
       if (view.kind !== 'airport' && view.kind !== 'flight' && view.kind !== 'trips') return;
-      const read = await files.waivers();
-      if (stopped()) return;
-      waivers = read;
+      // Not waited on: a waivers file slow to answer, or that never does, would hold back the next
+      // read of the chances after one that failed, and the airports on the map, by its whole wait.
+      void files.waivers().then((read) => {
+        if (!stopped()) waivers = read;
+      });
     };
     let stopReadingAgain = (): void => undefined;
     // A read that brought nothing, with none or only an old one to show (the first read, or the one

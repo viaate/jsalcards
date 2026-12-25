@@ -900,13 +900,73 @@ const REFERENCE_SAMPLES = 3;
  */
 const REFERENCE_MS = 300;
 
+/** The trace categories ownTimes reads: the page's tasks, and its measures. */
+const OWN_TIME_TRACE = ['disabled-by-default-devtools.timeline', 'blink.user_timing'];
+
+/** One event of Chrome's trace, as far as ownTimes reads it; its times are in microseconds. */
+interface TraceEvent {
+  readonly name: string;
+  readonly ph: string;
+  readonly pid: number;
+  readonly tid: number;
+  readonly ts: number;
+  readonly dur?: number;
+  /** How long the thread itself ran of `dur`. */
+  readonly tdur?: number;
+  readonly args?: { readonly name?: string };
+}
+
+/**
+ * How long each of the page's measures took by the page's own time, in milliseconds, by name and
+ * in turn, from Chrome's trace of it (OWN_TIME_TRACE): from its start to its end, less what the
+ * machine took from the page in the middle of its tasks to run something else (another test's
+ * browser, or this one's own drawing, which has no graphics card here). A wait of the page's own,
+ * with no task of it running, counts in full. On a machine with nothing else to do it is the time
+ * on the clock.
+ */
+function ownTimes(trace: Buffer): Map<string, number[]> {
+  const { traceEvents } = JSON.parse(trace.toString()) as { traceEvents: TraceEvent[] };
+  const main = new Set(
+    traceEvents
+      .filter((event) => event.name === 'thread_name' && event.args?.name === 'CrRendererMain')
+      .map(({ pid, tid }) => `${String(pid)} ${String(tid)}`),
+  );
+  const tasks = traceEvents.filter(
+    ({ name, ph, pid, tid }) =>
+      name === 'RunTask' && ph === 'X' && main.has(`${String(pid)} ${String(tid)}`),
+  );
+  const times = new Map<string, number[]>();
+  const begun = new Map<string, number>();
+  const marks = traceEvents
+    .filter(({ ph }) => ph === 'b' || ph === 'e')
+    .sort((a, b) => a.ts - b.ts);
+  for (const { name, ph, pid, ts: end } of marks) {
+    if (ph === 'b') {
+      begun.set(name, end);
+      continue;
+    }
+    const start = begun.get(name);
+    if (start === undefined) continue;
+    let taken = 0;
+    for (const { pid: page, ts, dur = 0, tdur = dur } of tasks) {
+      const inside = Math.min(end, ts + dur) - Math.max(start, ts);
+      if (page === pid && inside > 0) taken += (inside / dur) * Math.max(0, dur - tdur);
+    }
+    times.set(name, [...(times.get(name) ?? []), (end - start - taken) / 1000]);
+  }
+  return times;
+}
+
+/** What the reference picture's measure is called on the page's performance timeline. */
+const REFERENCE_MEASURE = 'reference picture';
+
 /**
  * A reference picture, made in the page and timed: a Story's size, a glow over the whole of
  * it and a few hundred bars, encoded to a PNG as a card is. It never changes, so its time says
  * how fast the page runs at that moment: on a slower runner, or one busy with the test beside
- * this one, it takes longer by as much as a card does.
+ * this one, it takes longer by as much as a card does. Its time is measured as `name`.
  */
-function referencePicture(): Promise<number> {
+function referencePicture(name: string): Promise<number> {
   const started = performance.now();
   const canvas = document.createElement('canvas');
   canvas.width = 1080;
@@ -940,7 +1000,7 @@ function referencePicture(): Promise<number> {
   return new Promise<number>((resolve, reject) => {
     canvas.toBlob((blob) => {
       if (blob === null) reject(new Error('no PNG'));
-      else resolve(performance.now() - started);
+      else resolve(performance.measure(name, { start: started, end: performance.now() }).duration);
     }, 'image/png');
   });
 }
@@ -4605,7 +4665,15 @@ test.describe('with data staged', () => {
     // each Story's time is read as the mid phone's: scaled by how the reference picture fared
     // beside it, on the same phone, against its time on the machine the 500 ms was set on. The
     // median of those is held to the 500 ms, so what slowed one phone counts against it alone.
-    const makes: { story: number; post: number; references: number[] }[] = [];
+    // Both are read by the page's own time (ownTimes): a busy machine takes the page's processor
+    // away for hundreds of milliseconds during one of them and not the other, and the picture,
+    // made a moment later, then says nothing of what the card lost.
+    const makes: {
+      story: number;
+      post: number;
+      references: number[];
+      own: { story: number; references: number[] };
+    }[] = [];
     let phone = await openPhone();
     for (;;) {
       const { context, page } = phone;
@@ -4639,10 +4707,36 @@ test.describe('with data staged', () => {
               .map((entry) => [entry.name.slice('share-card '.length), entry.duration]),
           ),
         );
+      // Share is pressed by a finger's own touch, and the page then left alone until it has made
+      // the Story, as it is while it makes the reference picture. A press by Playwright here puts
+      // its scripts, and with a trace kept its copies of the whole page, among the page's own
+      // work: up to a third of a Story's time on a busy machine was the test's.
+      const share = panel.locator('.action').nth(1);
+      await share.scrollIntoViewIfNeeded();
+      const button = await share.boundingBox();
+      if (button === null) throw new Error('no Share button on the screen');
+      await page.evaluate(() => {
+        const made = new Promise<void>((resolve) => {
+          new PerformanceObserver((list, observer) => {
+            if (list.getEntriesByName('share-card story').length === 0) return;
+            observer.disconnect();
+            resolve();
+          }).observe({ type: 'measure' });
+        });
+        Object.assign(window, { __storyMade: () => made });
+      });
+      await browser.startTracing(page, { categories: OWN_TIME_TRACE });
       // A mid phone: the CPU at a quarter of its speed while the cards are made.
       const cdp = await context.newCDPSession(page);
       await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
-      await panel.locator('.action').nth(1).click();
+      await cdp.send('Input.dispatchTouchEvent', {
+        type: 'touchStart',
+        touchPoints: [{ x: button.x + button.width / 2, y: button.y + button.height / 2 }],
+      });
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await page.evaluate(() =>
+        (window as unknown as { __storyMade: () => Promise<void> }).__storyMade(),
+      );
       await panel.locator('.option[data-card="story"]').click();
       await expect
         .poll(() =>
@@ -4654,10 +4748,18 @@ test.describe('with data staged', () => {
       const { story = Infinity, post = Infinity } = await cardTimes();
       const references: number[] = [];
       for (let sample = 0; sample < REFERENCE_SAMPLES; sample++) {
-        references.push(await page.evaluate(referencePicture));
+        references.push(await page.evaluate(referencePicture, REFERENCE_MEASURE));
       }
       await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
-      makes.push({ story, post, references });
+      const own = ownTimes(await browser.stopTracing());
+      const ownReferences = own.get(REFERENCE_MEASURE) ?? [];
+      expect(ownReferences).toHaveLength(REFERENCE_SAMPLES);
+      makes.push({
+        story,
+        post,
+        references,
+        own: { story: own.get('share-card story')?.[0] ?? Infinity, references: ownReferences },
+      });
       // The last phone stays open: what its sheet was handed is read below.
       if (makes.length === CARD_MAKES) break;
       expect(phone.problems).toEqual([]);
@@ -4671,14 +4773,14 @@ test.describe('with data staged', () => {
       [...times].sort((a, b) => a - b)[Math.floor(times.length / 2)] ?? Infinity;
     const stories = makes.map((make) => make.story);
     const onMidPhone = median(
-      makes.map((make) => (make.story * REFERENCE_MS) / median(make.references)),
+      makes.map(({ own }) => (own.story * REFERENCE_MS) / median(own.references)),
     );
     test.info().annotations.push({
       type: 'share card ms (CPU / 4)',
       description: JSON.stringify({ onMidPhone, makes }),
     });
     console.warn(
-      `share card story on a mid phone: ${onMidPhone.toFixed(0)} ms; as timed, in turn: story ${ms(stories)}; post ${ms(makes.map((make) => make.post))}; reference picture ${ms(makes.flatMap((make) => make.references))}`,
+      `share card story on a mid phone: ${onMidPhone.toFixed(0)} ms; by the page's own time, in turn: story ${ms(makes.map(({ own }) => own.story))}; reference picture ${ms(makes.flatMap(({ own }) => own.references))}; on the clock: story ${ms(stories)}; post ${ms(makes.map((make) => make.post))}; reference picture ${ms(makes.flatMap((make) => make.references))}`,
     );
     expect(onMidPhone).toBeLessThan(500);
     const [sheet] = (await page.evaluate(
