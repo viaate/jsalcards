@@ -203,7 +203,7 @@ final class CallItRecordTests: XCTestCase {
     func testADayGivenBackCountsForNeither() throws {
         let back = try play([("2027-01-11", 0.6, .closed, .gone)])
         let monday = try afternoon("2027-01-11")
-        XCTAssertTrue(words(back, monday).contains("100 back"))
+        XCTAssertTrue(words(back, monday).contains("Doesn’t count"))
         XCTAssertEqual(record(back, monday), [])
         let more = try play([("2027-01-12", 0.6, .closed, .closed), ("2027-01-13", 0.6, .open, .gone), ("2027-01-14", 0.2, .open, .open)], from: back)
         XCTAssertEqual(record(more, try afternoon("2027-01-14")), ["Right this year: you 2 of 2, the forecast 2 of 2.", "Best streak 2"])
@@ -253,13 +253,13 @@ final class CallItRecordTests: XCTestCase {
         let fourth = try play([("2027-01-08", 0.3, .closed, .open)], from: played)
         XCTAssertNil(button(fourth, after))
         XCTAssertEqual(fourth.sayingClosed(in: after), fourth)
-        XCTAssertEqual(fourth.flakes, flakes - CallIt.stake)
+        XCTAssertEqual(fourth.flakes, flakes)
         XCTAssertEqual(record(fourth, after), ["Right this year: you 1 of 2, the forecast 2 of 2.", "Best streak 1"])
         // The next school year's first.
         let autumn = try play([("2027-09-08", 0.3, .closed, .open)], from: fourth)
         let day = try afternoon("2027-09-08")
         XCTAssertEqual(button(autumn, day), "My school was closed")
-        XCTAssertEqual(autumn.sayingClosed(in: day).flakes, autumn.flakes + CallIt.stake)
+        XCTAssertEqual(autumn.sayingClosed(in: day).flakes, autumn.flakes)
         XCTAssertEqual(autumn.sayingClosed(in: day).year?.aside, 1)
         // More than three, or fewer than none, is no number of ours: the year's counts are made from the rows then.
         let text = String(decoding: try XCTUnwrap(fourth.stored()), as: UTF8.self)

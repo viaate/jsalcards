@@ -914,7 +914,7 @@ final class KeptRunTests: XCTestCase {
             closings: world.run.closings, predictions: world.run.predictions, season: world.run.season, record: world.run.record, settled: world.run.settled,
             chanceIsOver: world.run.chanceIsOver, days: world.run.dayWords
         )
-        return callItModel(CallItBook(), try XCTUnwrap(reads.input(phoneZone: world.zone, now: world.moment.wall)))
+        return callItModel(CallItBook(), try XCTUnwrap(reads.input(phoneZone: world.zone, now: world.moment.wall, closingsHeldMs: world.run.closingsHeld(at: world.moment))))
     }
 
     /// While My School is told from a copy and a read of this launch is still on its way, the rest of the app is

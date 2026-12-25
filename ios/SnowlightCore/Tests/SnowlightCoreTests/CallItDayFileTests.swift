@@ -263,8 +263,8 @@ final class CallItDayFileTests: XCTestCase {
 
     // What is kept ----------------------------------------------------------------------------
 
-    /// The text a phone keeps today, a pick waiting in it and one that the old way settled: it reads as it did, is written
-    /// again the same, and the pick is told by its day's file. The settled one stays as it is.
+    /// The text a phone kept before flakes were chosen, a pick waiting in it and one that the old way settled: it reads as it
+    /// did, is written again with the 100 on each and nothing more, and the pick is told by its day's file. The settled one stays as it is.
     func testAGameKeptBefore() throws {
         let text = #"{"version":1,"flakes":800,"streak":0,"best":3,"year":{"from":2026,"told":1,"yours":0,"forecasts":0,"aside":0},"open":[{"school":"000000000002","day":"2027-01-12","closed":true,"percent":64,"zone":"America/Chicago","index":1,"directory":{"generatedOn":"2026-09-24","schools":6,"districts":2},"before":{"season":"2026-2027","since":"2026-10-27","through":"2027-01-10","noSchool":2},"eve":false,"posted":true}],"past":[{"school":"000000000002","day":"2027-01-11","closed":true,"percent":58,"right":false,"ended":3}]}"#
         let book = try XCTUnwrap(CallItBook.decode(Data(text.utf8)))
@@ -272,7 +272,9 @@ final class CallItDayFileTests: XCTestCase {
         func object(_ data: Data?) throws -> NSDictionary {
             return try XCTUnwrap(JSONSerialization.jsonObject(with: XCTUnwrap(data)) as? NSDictionary)
         }
-        XCTAssertEqual(try object(book.stored()), try object(Data(text.utf8)), "nothing more is kept")
+        let written = text.replacingOccurrences(of: #""percent":64,"#, with: #""percent":64,"flakes":100,"#)
+            .replacingOccurrences(of: #""percent":58,"#, with: #""percent":58,"flakes":100,"#)
+        XCTAssertEqual(try object(book.stored()), try object(Data(written.utf8)), "nothing more is kept")
         let told = try afternoon(book, file([(-300, 0), (660, nil)])).book
         XCTAssertEqual(told.past.map { $0.end }, [.won, .lost])
         XCTAssertEqual(told.past.last, book.past.first, "a pick settled the old way stays as it is")
@@ -288,21 +290,21 @@ final class CallItDayFileTests: XCTestCase {
         XCTAssertTrue(asking.book.isAsking(asking.input))
         let waits = callItModel(asking.book, asking.input)
         XCTAssertEqual(waits.question?.asks.drawnString, "Closed or open Tuesday?")
-        XCTAssertEqual(waits.question?.fine.drawnString, "Picks for Tuesday are locked. Still waiting for Tuesday’s closings. Flakes have no cash value.")
-        XCTAssertEqual(waits.question?.canPick, false)
+        XCTAssertEqual(waits.question?.fine.drawnString, "Picks for Tuesday are locked. Still waiting for Tuesday’s closings.")
+        XCTAssertEqual(waits.question?.tiles.map { $0.canTap }, [false, false])
         XCTAssertNil(waits.result)
         XCTAssertEqual(asking.book.picking(.open, in: asking.input), asking.book, "no next pick can be made")
 
         let failed = try afternoon(picked(), .failed(isGivenUp: false))
         let next = callItModel(failed.book, failed.input)
         XCTAssertEqual(next.question?.asks.drawnString, "Closed or open Wednesday?")
-        XCTAssertEqual(next.question?.canPick, true)
+        XCTAssertEqual(next.question?.tiles.map { $0.canTap }, [true, true])
         XCTAssertEqual(next.rows.map { $0.end?.drawnString }, ["Waiting"])
         XCTAssertNotNil(failed.book.picking(.open, in: failed.input).pick(for: "000000000002", day: "2027-01-13"))
 
         let told = try afternoon(picked(), file([(340, 0), (660, nil)]))
         let model = callItModel(told.book, told.input)
-        XCTAssertEqual(model.result?.words.drawnString, "You got Tuesday right. Won 156 flakes.")
+        XCTAssertEqual(model.result?.words.drawnString, "You got Tuesday right.")
         XCTAssertEqual(model.question?.asks.drawnString, "Closed or open Wednesday?")
         // The day after, nothing is said in the question's place for the moment the read takes.
         let later = try afternoon(picked(), nil, now: "2027-01-13T14:00:00Z", closings: "2027-01-13T13:59:00Z")
@@ -338,7 +340,7 @@ final class CallItDayFileTests: XCTestCase {
                 closings: world.run.closings, predictions: world.run.predictions, season: world.run.season, record: world.run.record,
                 settled: world.run.settled, chanceIsOver: world.run.chanceIsOver, days: world.run.dayWords
             )
-            return reads.input(phoneZone: world.zone, now: world.moment.wall)
+            return reads.input(phoneZone: world.zone, now: world.moment.wall, closingsHeldMs: world.run.closingsHeld(at: world.moment))
         }
 
         func see() {

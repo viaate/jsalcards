@@ -1,7 +1,7 @@
 import Foundation
 
 // Call it's record (lane callit2): what a person has got right, which no storm sets back to nothing. In most
-// places nearly every evening stands at 1%, so a pick brings one flake, and one wrong pick ends the streak.
+// places nearly every evening stands at 1%, so a pick is free and brings no flakes, and one wrong pick ends the streak.
 //
 // Two things are kept, both the person's, over all their schools, as the flakes are:
 //   - the best streak there has been;
