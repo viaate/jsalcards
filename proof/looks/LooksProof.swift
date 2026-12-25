@@ -260,8 +260,16 @@ final class LooksProof: XCTestCase {
         return ours().first { ($0.frame.width > 250) == wide && $0.frame.height < 250 && mark($0).look == look }
     }
 
+    /// The medium ones of the second page, from its top: a widget stays in its place, whatever look it takes.
+    private func row(_ at: Int) -> XCUIElement? {
+        go(2)
+        let all = ours().filter { $0.frame.width > 250 && $0.frame.height < 250 }.sorted { $0.frame.minY < $1.frame.minY }
+        return at < all.count ? all[at] : nil
+    }
+
     /// The widget's own editor: what it shows as it opens, then another value for one of its two questions.
-    private func edit(_ one: XCUIElement?, _ name: String, _ changes: [(ask: String, now: String, next: String)]) {
+    /// It is left by the Home button, or by a tap beside it.
+    private func edit(_ one: XCUIElement?, _ name: String, _ changes: [(ask: String, now: String, next: String)], aside: Bool = false) {
         guard let one else {
             print("PROOF not found: the widget to edit, \(name)")
             shot("fail-editor-\(name)")
@@ -301,6 +309,11 @@ final class LooksProof: XCTestCase {
                 print("PROOF not in the editor's list: \(next)")
             }
             shot("editor-\(name)-\(ask.lowercased())-chosen")
+        }
+        if aside {
+            at(0.5, 0.09).tap()
+            sleep(2)
+            print("PROOF editor \(name): \(any("label == %@", "School").firstMatch.exists ? "still open" : "closed") by a tap beside it")
         }
         XCUIDevice.shared.press(.home)
         sleep(2)
@@ -413,11 +426,15 @@ final class LooksProof: XCTestCase {
             print("PROOF tap \(look): the app is in front: \(XCUIApplication().state == .runningForeground)")
         }
         // The editor: each opens with the look it was added with; another school, then another look, which keeps it.
-        edit(widget("night", on: 2, wide: true), "night", [("School", "Home school", "Lakeside"), ("Look", "Night map", "Snow hill")])
-        show("20-look-changed", "Lakeside")
-        edit(widget("beams", on: 2, wide: true), "beams-to-night", [("Look", "Light beams", "Night map")])
-        show("21-look-changed-again", "Lakeside")
-        edit(widget("night", on: 2, wide: true), "and-back", [("Look", "Night map", "Light beams")])
+        // Each is opened again to read what it kept.
+        edit(row(0), "night", [("School", "Home school", "Lakeside"), ("Look", "Night map", "Snow hill")], aside: true)
+        show("30-look-changed", "Lakeside")
+        edit(row(0), "night-kept", [("School", "Lakeside", "Lakeside"), ("Look", "Snow hill", "Snow hill")], aside: true)
+        edit(row(2), "beams-to-night", [("Look", "Light beams", "Night map")])
+        show("31-look-changed-again", "Lakeside")
+        edit(row(2), "beams-kept", [("School", "Home school", "Home school"), ("Look", "Night map", "Night map")])
+        edit(row(0), "and-beams", [("Look", "Snow hill", "Light beams")], aside: true)
+        show("32-look-changed-to-beams", "Lakeside")
         open(all, 40)
         ask("ui/appearance/dark")
         sleep(3)

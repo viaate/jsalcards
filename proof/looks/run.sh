@@ -5,6 +5,7 @@ PHONE="iPhone 17 Pro"; TEST=testTheLooks
 [ "${1:-}" = ipad ] && { PHONE="iPad Pro 11-inch"; TEST=testTheIPad; }
 [ "${1:-}" = picking ] && TEST=testThePicking
 [ "${1:-}" = dress ] && TEST=testTheDress
+[ "${1:-}" = entity ] && TEST=testThePicking
 mkdir -p out
 OUT="$PWD/out"
 timeout() { perl -e 'alarm shift; exec @ARGV or die "no such command: $ARGV[0]\n"' "$@"; }
@@ -28,6 +29,11 @@ BEFORE_SHA=698704b5c690c090403678dc383df0706e61b419
 if [ "${1:-}" = ipad ]; then
   git fetch -q --depth 1 https://github.com/viaate/jsalcards.git "$BEFORE_SHA" && git worktree add -q "$RUNNER_TEMP/before" FETCH_HEAD || exit 1
 fi
+# The looks while the editor's school was still an entity of App Intents: the same test on it says what became of the choices.
+ENTITY_SHA=ebc586991e4cd3b22202ca31fdcab5f5f1b1b525
+if [ "${1:-}" = entity ]; then
+  git fetch -q --depth 1 https://github.com/viaate/jsalcards.git "$ENTITY_SHA" && git worktree add -q "$RUNNER_TEMP/entity" FETCH_HEAD || exit 1
+fi
 UDID=$(xcrun simctl list devices available -j | PHONE="$PHONE" python3 -c 'import json,os,sys
 d=json.load(sys.stdin)["devices"]
 print([x["udid"] for k in sorted(d) for x in d[k] if x["name"] == os.environ["PHONE"] or "iPad" in x["name"] and x["name"].startswith(os.environ["PHONE"])][-1])')
@@ -47,7 +53,14 @@ build() {
     sed -i '' -e 's/"look-Home"/"look-night"/' -e 's/"look-Hill"/"look-hill"/' -e 's/"look-Beam"/"look-beams"/' "$tree/ios/Widget/HomeLooks.swift"
     [ "$(grep -c '"look-[nhb]' "$tree/ios/Widget/HomeLooks.swift")" = 3 ] || { echo "::error::the looks have no marks"; return 1; }
   fi
-  mkdir -p "$tree/proof/looks" && cp -n proof/looks/LooksProof.swift proof/looks/Test.plist "$tree/proof/looks/" 2> /dev/null
+  # A widget writes down what iOS told it its owner chose, for asked.txt.
+  if grep -q 'func timeline(for choice' "$tree/ios/Widget/HomeWidget.swift"; then
+    sed -i '' 's/^    func timeline(for choice.*{$/&\
+        ProofLog.say("\\(Choice.self) \\(size(context)) look \\(choice.look) school \\(String(describing: choice.school))")/' "$tree/ios/Widget/HomeWidget.swift"
+    cat proof/looks/ProofLog.txt >> "$tree/ios/Widget/HomeWidget.swift"
+    grep -A1 'func timeline(for choice' "$tree/ios/Widget/HomeWidget.swift"
+  fi
+  mkdir -p "$tree/proof/looks" && cp -f proof/looks/LooksProof.swift proof/looks/Test.plist "$tree/proof/looks/" 2> /dev/null
   cp proof/looks/project-looks.yml "$tree/ios/"
   (cd "$tree/ios" && "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate --spec project-looks.yml) || return 1
   if ! xcodebuild build-for-testing -project "$tree/ios/SnowlightLooks.xcodeproj" -scheme LooksProof -destination "id=$UDID" -configuration Release \
@@ -68,7 +81,9 @@ prove() {
   grep -E "PROOF|error:|Test Case" "$OUT/$3.log" | cut -c1-900
   return "$ended"
 }
-build "$PWD" "$RUNNER_TEMP/new" || exit 1
+NEW=$PWD
+[ "${1:-}" = entity ] && NEW="$RUNNER_TEMP/entity"
+build "$NEW" "$RUNNER_TEMP/new" || exit 1
 if [ "${1:-}" = ipad ]; then build "$RUNNER_TEMP/before" "$RUNNER_TEMP/old" || exit 1; fi
 sudo date 011120272027.00; SECONDS=0
 date
@@ -79,13 +94,14 @@ xcrun simctl ui "$UDID" appearance light
 xcrun simctl status_bar "$UDID" override --batteryState charged --batteryLevel 100 --wifiBars 3 --cellularBars 4
 calm
 if [ "${1:-}" = ipad ]; then prove "$RUNNER_TEMP/old" "$RUNNER_TEMP/before" testBefore 500; fi
-prove "$RUNNER_TEMP/new" "$PWD" "$TEST" 3900
+prove "$RUNNER_TEMP/new" "$NEW" "$TEST" 3900
 ENDED=$?
 timeout 60 xcrun simctl spawn "$UDID" log show --last 2h --style compact --predicate 'process == "SnowlightWidget" AND (messageType == error OR messageType == fault)' 2>/dev/null | head -200 > out/widget-errors.txt
 find "$HOME/Library/Logs/DiagnosticReports" -name "Snowlight*" -print -exec cp {} out/ \;
 kill $SERVER
 # What the app and its widgets keep in their shared folder: the pictures, how large each is, and which look is in use.
-for at in $(xcrun simctl get_app_container "$UDID" com.snowlightmap.app groups | awk '{print $2}'); do (cd "$at" && find . -type f -not -path "./Library/*" -exec ls -l {} + | awk '{print $5, $9}'; cat *ooks* 2> /dev/null; echo); done > out/shared-folder.txt 2>&1
+for at in $(xcrun simctl get_app_container "$UDID" com.snowlightmap.app groups | awk '{print $2}'); do (cd "$at" && find . -type f -not -path "./Library/*" -exec ls -l {} + | awk '{print $5, $9}'; cat beams picked asked.txt 2> /dev/null; echo); done > out/shared-folder.txt 2>&1
+grep "Choice" out/shared-folder.txt | tail -40
 sort -t';' -k1 out/memory.txt | tail -3; echo "most: $(grep -oE 'resident [0-9]+' out/memory.txt | sort -k2 -n | tail -1)"
 ls -la out | head -60
 sudo sntp -sS time.apple.com > /dev/null 2>&1; date

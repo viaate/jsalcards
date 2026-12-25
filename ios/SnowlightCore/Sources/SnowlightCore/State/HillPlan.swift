@@ -36,8 +36,10 @@ public struct HillPlan: Sendable {
     public let only: Line
     /// On the small one, words too long for its one line stand in two, and the big word is smaller over them.
     public let two: (word: Line, first: Line, second: Line)?
-    /// Smaller than this nobody reads a line: then it is set in two.
-    public static let least: Double = 9.6
+    /// Smaller than this, in points of the phone, nobody reads a line: then it is set in two.
+    public static let least: Double = 10.4
+    /// A few plain words in the sky are lower than "Closed", so they come to where the snowflake is widest: they end this much earlier.
+    public static let earlier: Double = 9
     /// The day beside the small one's number.
     public let day: Double
     /// The school's name in the sky; none on the small one.

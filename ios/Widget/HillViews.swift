@@ -299,8 +299,10 @@ private struct HillPlain: View {
                     .clipShape(hill.flake)
                     .widgetAccentable()
             } else if hill.isLit {
-                hill.flake.fill(Color.white)
+                // Without its blue only this tells a closing from a high chance: it alone is all white, and shines.
+                hill.flake.fill(Color.white.opacity(isSure ? 1 : 0.78))
                     .clipShape(Below(level: hill.level))
+                    .shadow(color: Color.white.opacity(isSure ? 0.55 : 0), radius: 10 * hill.unit)
                     .widgetAccentable()
             }
             if light == Night.Light.pick {
@@ -309,6 +311,13 @@ private struct HillPlain: View {
             Image(uiImage: snow)
                 .resizable()
         }
+    }
+
+    private var isSure: Bool {
+        if case .chance = light {
+            return false
+        }
+        return true
     }
 
     private static let pane: UIImage = {
@@ -387,7 +396,7 @@ private struct HillText {
         } else {
             let forms: [ShownText] = plan.second == nil ? night.foot(isWide: !isInSnow) : night.wide.first
             let only = fitting(forms, plan.only)
-            if night.sign == nil, let two = plan.two, let one = only, one.size < CGFloat(HillPlan.least), let under = fitting(night.small.second, two.second) {
+            if night.sign == nil, let two = plan.two, let one = only, one.size * hill.unit < CGFloat(HillPlan.least), let under = fitting(night.small.second, two.second) {
                 all += [line(fitting(night.small.first, two.first), at: CGFloat(two.first.at)), line(under, at: CGFloat(two.second.at))].compactMap { $0 }
                 all.append(word(CGFloat(plan.word.size), most: CGFloat(two.word.size), room: CGFloat(two.word.room), at: CGFloat(two.word.at), color, isInSnow: true))
                 return all
@@ -410,7 +419,7 @@ private struct HillText {
             }
         } else {
             let place: HillPlan.Line = plan.word
-            all.append(word(CGFloat(place.size), most: CGFloat(place.size) - 1.42 * up, room: CGFloat(place.room), at: CGFloat(place.at) - up, color, isInSnow: isInSnow))
+            all.append(word(CGFloat(place.size), most: CGFloat(place.size) - 1.42 * up, room: CGFloat(place.room - (isInSnow || isPosted ? 0 : HillPlan.earlier)), at: CGFloat(place.at) - up, color, isInSnow: isInSnow))
         }
         // A long name is set smaller, so that on the medium one it ends before the snowflake's top.
         if let above = plan.name, let rows {
@@ -500,6 +509,13 @@ private struct HillText {
         let wanted: CGFloat = min(usual * wordShare, most)
         let size: CGFloat = min(wanted, wanted * room / max(width(night.word, wanted, isBold: true, tracking: tight), 1))
         return line(night.word, size, x: side - size * 0.03, at: at, color, isBold: true, tracking: tight, isInSnow: isInSnow)
+    }
+
+    private var isPosted: Bool {
+        if case .posted = night.light {
+            return true
+        }
+        return false
     }
 
     private var wordShare: CGFloat {

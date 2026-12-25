@@ -38,6 +38,21 @@ public struct BeamView: Sendable {
     let name: NightSpot?
 }
 
+/// Where one line of words stands on the picture.
+public struct BeamLine: Sendable {
+    let left: Double
+    let right: Double
+    let top: Double
+    let bottom: Double
+
+    public init(left: Double, right: Double, top: Double, bottom: Double) {
+        self.left = left
+        self.right = right
+        self.top = top
+        self.bottom = bottom
+    }
+}
+
 extension NightSize {
     public var beams: BeamView {
         switch self {
@@ -92,6 +107,27 @@ extension BeamView {
     public func rise(_ x: Double, _ y: Double) -> Double {
         let whole = beam * near(y)
         return x < wordsEnd ? min(whole, max(0, y - words)) : whole
+    }
+
+    /// The view for "Pick a school", whose plus is larger than a school's mark: it stands away from the picture's right edge.
+    public var picking: BeamView {
+        let inside = NightSpot(x: min(home.x, width - 34), y: home.y)
+        return BeamView(
+            width: width, height: height, home: inside, tall: tall, far: far, clear: clear, shades: shades, mark: mark, farthest: farthest, beam: beam, most: most,
+            words: words, wordsEnd: wordsEnd, name: name
+        )
+    }
+
+    /// How much of a light shows there, 0 to 1, with these lines of words over the picture: none on a line or within a few points of one.
+    public static func clear(_ x: Double, _ y: Double, of lines: [BeamLine]) -> Double {
+        let away = lines.map { hypot(max($0.left - x, x - $0.right, 0), max($0.top - y, y - $0.bottom, 0)) }.min() ?? Double.infinity
+        return min(1, max(0, (away - 4) / 8))
+    }
+
+    /// How high the light of another school goes that stands under a line of words: it ends below that.
+    public func rise(_ x: Double, _ y: Double, under lines: [BeamLine]) -> Double {
+        let over = lines.filter { $0.left - 5 < x && x < $0.right + 5 && $0.bottom <= y }.map { $0.bottom }.max()
+        return min(rise(x, y), over.map { max(0, y - $0 - 4) } ?? Double.infinity)
     }
 
     /// Where a place on the ground is seen, by its way from the school in points of the middle, to the right and toward the camera.

@@ -31,7 +31,7 @@ public struct HillInk: Equatable, Sendable {
             )
         case .posted(.closed, isNew: true):
             return HillInk(
-                sky: [TokenColor(0x1184CE), TokenColor(0x1791DC)], dim: TokenColor(0x0D80CA), light: [TokenColor(0xFFFFFF), TokenColor(0xFFFFFF)], snow: white,
+                sky: [TokenColor(0x0A6EB2), TokenColor(0x1791DC)], dim: TokenColor(0x0D80CA), light: [TokenColor(0xFFFFFF), TokenColor(0xFFFFFF)], snow: white,
                 big: TokenColor(0xFFFFFF), name: TokenColor(0xFFFFFF), ink: TokenColor(0x0B84CC), small: TokenColor(0x095A92)
             )
         case .posted(.closed, isNew: false):

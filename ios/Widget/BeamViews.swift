@@ -44,6 +44,8 @@ struct BeamFace: View {
     @Environment(\.widgetRenderingMode) private var mode
     @Environment(\.showsWidgetContainerBackground) private var hasGround
     @Environment(\.widgetContentMargins) private var margins
+    /// How much larger than usual the person has text: 1 at the usual setting.
+    @ScaledMetric(relativeTo: .footnote) private var setting: CGFloat = 1
     let entry: HomeEntry
     let scene: BeamScene
 
@@ -61,7 +63,7 @@ struct BeamFace: View {
 
     private func stage(_ room: CGSize) -> some View {
         let night: Night = entry.glance.night
-        let view: BeamView = scene.size.beams
+        let view: BeamView = night.light == Night.Light.pick ? scene.size.beams.picking : scene.size.beams
         let share: CGFloat = room.width / NightLook.usual(scene.size)
         let isSmall: Bool = share < 0.94
         let scale: CGFloat = isSmall ? share : max(1, max(room.width / CGFloat(view.width), room.height / CGFloat(view.height)))
@@ -70,10 +72,21 @@ struct BeamFace: View {
         // The words end this far before where the light really stands: a narrow phone cuts the picture at both sides.
         let light: CGFloat = room.width / 2 + CGFloat(view.home.x - view.width / 2) * scale
         let free: CGFloat = (light - max(16 * words, margins.leading)) / words - (scene.size == NightSize.small ? 9 : 12)
+        let written = BeamWords(
+            night: night, lines: night.beamLines(scene.size), look: BeamLook.of(scene.size, isNumber: night.sign != nil, isNameLong: isNameLong, free: free, height: room.height / words),
+            name: entry.glance.school, size: scene.size, room: room, scale: words, isPlain: isPlain, setting: setting, margin: margins.leading
+        )
+        // Where the words stand on the picture.
+        let lines: [BeamLine] = written.places.map { place in
+            BeamLine(
+                left: Double((place.minX - room.width / 2) / scale) + view.width / 2, right: Double((place.maxX - room.width / 2) / scale) + view.width / 2,
+                top: Double((place.minY - room.height / 2) / scale) + view.height / 2, bottom: Double((place.maxY - room.height / 2) / scale) + view.height / 2
+            )
+        }
         return ZStack {
             ZStack {
                 BeamGroundView(map: scene.map, view: view, strength: isDim(night.light) ? 0.7 : 1, isPlain: isPlain)
-                TownLights(night: night, scene: scene, view: view, isDim: isDim(night.light), isPlain: isPlain)
+                TownLights(night: night, scene: scene, view: view, lines: lines, isDim: isDim(night.light), isPlain: isPlain)
                     .blendMode(isPlain ? BlendMode.normal : BlendMode.screen)
                 HomeBeam(light: night.light, view: view, isPlain: isPlain)
                     .mask {
@@ -96,10 +109,7 @@ struct BeamFace: View {
                     Rectangle()
                 }
             }
-            BeamWords(
-                night: night, lines: night.beamLines(scene.size), look: BeamLook.of(scene.size, isNumber: night.sign != nil, isNameLong: isNameLong, free: free, height: room.height / words),
-                name: entry.glance.school, size: scene.size, room: room, scale: words, isPlain: isPlain
-            )
+            written
         }
         .frame(width: room.width, height: room.height)
     }
@@ -164,6 +174,12 @@ private struct BeamLook {
             look = BeamLook(
                 number: 80, word: 58, first: 15, second: 13, wordAt: isNumber ? 72 : 62, firstAt: isNumber ? 94 : 85, secondAt: isNumber ? 112 : 103, name: 13, nameAt: height - 17
             )
+            // Where the widget is lower, as on an iPad, the words come closer together, so that the name stands apart from them.
+            let lack: CGFloat = min(12, max(0, look.secondAt + 13 - (look.nameAt - (isNameLong ? 27 : 10))))
+            look = BeamLook(
+                number: look.number - 1.42 * lack, word: look.word - 0.8 * lack, first: look.first, second: look.second,
+                wordAt: look.wordAt - lack, firstAt: look.firstAt - lack, secondAt: look.secondAt - lack, name: look.name, nameAt: look.nameAt
+            )
             look.room = 226
             look.most = isNameLong ? 1.03 : 1.25
         case .large:
@@ -181,9 +197,6 @@ private struct BeamLook {
 
 /// The words hang from the widget's top, the name stands at its foot, and all of them end before the light.
 private struct BeamWords: View {
-    @Environment(\.widgetContentMargins) var margins
-    /// How much larger than usual the person has text: 1 at the usual setting.
-    @ScaledMetric(relativeTo: .footnote) var setting: CGFloat = 1
     let night: Night
     let lines: Night.Lines
     let look: BeamLook
@@ -192,6 +205,8 @@ private struct BeamWords: View {
     let room: CGSize
     let scale: CGFloat
     let isPlain: Bool
+    let setting: CGFloat
+    let margin: CGFloat
 
     /// The lines grow by this; the number and the big word are large at every setting.
     private var grown: CGFloat {
@@ -199,21 +214,56 @@ private struct BeamWords: View {
     }
 
     private var side: CGFloat {
-        max(16 * scale, margins.leading)
+        max(16 * scale, margin)
     }
 
     private var wide: CGFloat {
         min(room.width - 2 * side, look.room * scale)
     }
 
+    // Larger lines take their room from under them: the number never moves.
+    private var firstAt: CGFloat {
+        look.wordAt + (look.firstAt - look.wordAt) * grown
+    }
+
+    private var secondAt: CGFloat {
+        firstAt + (look.secondAt - look.firstAt) * grown
+    }
+
+    private var first: (words: ShownText, size: CGFloat)? {
+        fitting(lines.first, look.first * scale, UIFont.Weight.semibold)
+    }
+
+    /// Where each line stands in the widget, so that no other school's light comes too near.
+    var places: [CGRect] {
+        func place(_ words: ShownText, _ size: CGFloat, _ weight: UIFont.Weight, _ at: CGFloat, more: CGFloat = 0) -> CGRect {
+            let width: CGFloat = words.width(in: UIFont.systemFont(ofSize: size, weight: weight), tracking: 0) + more
+            return CGRect(x: side, y: at - 0.75 * size, width: width, height: 0.98 * size)
+        }
+        let large: CGFloat
+        let raised: CGFloat
+        if let sign = night.sign {
+            large = numberSize(sign, look.number * scale)
+            raised = sign.width(in: UIFont.systemFont(ofSize: large * 0.46, weight: UIFont.Weight.bold), tracking: 0)
+        } else {
+            large = wordSize(look.word * wordShare * scale)
+            raised = 0
+        }
+        var all: [CGRect] = [place(night.word, large, UIFont.Weight.bold, look.wordAt * scale, more: raised)]
+        if let first {
+            all.append(place(first.words, first.size, UIFont.Weight.semibold, firstAt * scale))
+        }
+        if let second {
+            all.append(place(second.words, second.size, UIFont.Weight.medium, secondAt * scale))
+        }
+        return all
+    }
+
     var body: some View {
-        // Larger lines take their room from under them: the number never moves.
-        let firstAt: CGFloat = look.wordAt + (look.firstAt - look.wordAt) * grown
-        let secondAt: CGFloat = firstAt + (look.secondAt - look.firstAt) * grown
         ZStack {
             big
                 .hung(at: look.wordAt * scale)
-            line(fitting(lines.first, look.first * scale, UIFont.Weight.semibold), Font.Weight.semibold, isOut ? 0.8 : 0.95)
+            line(first, Font.Weight.semibold, isOut ? 0.8 : 0.95)
                 .hung(at: firstAt * scale)
             line(second, Font.Weight.medium, isOut ? 0.6 : 0.68)
                 .hung(at: secondAt * scale)
@@ -264,10 +314,14 @@ private struct BeamWords: View {
         .offset(x: -size * 0.03)
     }
 
+    private func wordSize(_ most: CGFloat) -> CGFloat {
+        let needs: CGFloat = night.word.width(in: UIFont.systemFont(ofSize: most, weight: UIFont.Weight.bold), tracking: -most * 0.034)
+        return min(most, most * wide / max(needs, 1))
+    }
+
     private func word(_ most: CGFloat) -> some View {
         let tight: CGFloat = -0.034
-        let needs: CGFloat = night.word.width(in: UIFont.systemFont(ofSize: most, weight: UIFont.Weight.bold), tracking: most * tight)
-        let size: CGFloat = min(most, most * wide / max(needs, 1))
+        let size: CGFloat = wordSize(most)
         return ShownLabel(night.word)
             .font(Font.system(size: size, weight: Font.Weight.bold))
             .tracking(size * tight)
@@ -300,8 +354,8 @@ private struct BeamWords: View {
 
     /// The second line, never larger than the first.
     private var second: (words: ShownText, size: CGFloat)? {
-        let first: CGFloat = fitting(lines.first, look.first * scale, UIFont.Weight.semibold)?.size ?? CGFloat.infinity
-        return fitting(lines.second, look.second * scale, UIFont.Weight.medium).map { (words: $0.words, size: min($0.size, first)) }
+        let most: CGFloat = first?.size ?? CGFloat.infinity
+        return fitting(lines.second, look.second * scale, UIFont.Weight.medium).map { (words: $0.words, size: min($0.size, most)) }
     }
 
     @ViewBuilder private func line(_ fits: (words: ShownText, size: CGFloat)?, _ weight: Font.Weight, _ strength: Double) -> some View {
@@ -419,6 +473,8 @@ private struct TownLights: View {
     let night: Night
     let scene: BeamScene
     let view: BeamView
+    /// The words over it: no light stands on a line or touches one.
+    let lines: [BeamLine]
     let isDim: Bool
     let isPlain: Bool
 
@@ -428,13 +484,13 @@ private struct TownLights: View {
             layer.blendMode = GraphicsContext.BlendMode.screen
             for dot in scene.dots {
                 let at = CGPoint(x: dot.x, y: dot.y)
-                let seen: Double = view.seen(dot.x, dot.y)
+                let seen: Double = view.seen(dot.x, dot.y) * BeamView.clear(dot.x, dot.y, of: lines)
                 let near = CGFloat(view.near(dot.y))
                 if night.closed.contains(dot.school) {
-                    lit(layer, at, near, seen, NightColors.of(StatusKey.closed), CGFloat(view.rise(dot.x, dot.y)))
+                    lit(layer, at, near, seen, NightColors.of(StatusKey.closed), CGFloat(view.rise(dot.x, dot.y, under: lines)))
                 } else if night.delayed.contains(dot.school) {
                     // A late start is no closing: its light goes less high.
-                    lit(layer, at, near, seen, NightColors.of(StatusKey.delayed), CGFloat(view.rise(dot.x, dot.y)) * 0.6)
+                    lit(layer, at, near, seen, NightColors.of(StatusKey.delayed), CGFloat(view.rise(dot.x, dot.y, under: lines)) * 0.6)
                 } else {
                     layer.fill(disc(at, 0.95 * near), with: .color((isPlain ? Color.white : NightColors.dot).opacity((isDim ? 0.35 : 0.85) * seen)))
                 }
@@ -571,22 +627,22 @@ private struct HomeMark: View {
             case .out:
                 outline(NightColors.gone)
             case .pick:
-                flat(30)
+                flat(28, 0.7)
                 SymbolName.plus.image
                     .font(Font.system(size: 13 * scale, weight: Font.Weight.heavy))
                     .foregroundStyle(Color.black)
-                    .scaleEffect(x: 1, y: 0.52)
+                    .scaleEffect(x: 1, y: 0.75)
                     .blendMode(isPlain ? BlendMode.destinationOut : BlendMode.normal)
             }
         }
         .compositingGroup()
-        .frame(width: 32 * scale, height: 18 * scale)
+        .frame(width: 32 * scale, height: 22 * scale)
     }
 
-    private func flat(_ width: CGFloat) -> some View {
+    private func flat(_ width: CGFloat, _ part: CGFloat = 0.52) -> some View {
         Ellipse()
             .fill(Color.white)
-            .frame(width: width * scale, height: width * 0.52 * scale)
+            .frame(width: width * scale, height: width * part * scale)
             .widgetAccentable()
     }
 
