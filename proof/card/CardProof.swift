@@ -349,6 +349,16 @@ final class CardProof: XCTestCase {
         again("564-8583")
         sleep(14)
         ask("shot/other-7-largest")
+        // Messages keeps the height a bubble once had: a card sent with the largest type has its own.
+        if putCard() {
+            closeOurs()
+            ask("shot/other-9-sent-with-the-largest")
+            tapAndClose("other-10-largest-over-the-chat", at: 0.6)
+            tellIfNeeded("largest")
+            ask("shot/other-11-sent-with-the-largest-live")
+            turn("closed", "other-12-sent-with-the-largest-closed")
+            turn("41", "other-13-taken-back")
+        }
         ask("ui/content_size/large")
         sleep(3)
         dump("other-8-end")
