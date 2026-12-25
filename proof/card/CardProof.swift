@@ -83,17 +83,21 @@ final class CardProof: XCTestCase {
 
     private func openOurs() {
         let ours = NSPredicate(format: "label BEGINSWITH 'Snowlight'")
-        let list = [messages.descendants(matching: .any).matching(ours).firstMatch, messages.buttons["More"], messages.cells["More"], messages.staticTexts["More"]]
-        // A first tap on the plus can go nowhere too.
-        for _ in 1...4 {
+        let own = messages.descendants(matching: .any).matching(ours).firstMatch
+        // The list is not among the elements until it is moved, and the app is at its end. A second tap on the plus would open what lies there by
+        // then, so there is one to a try. On an iPad the list is small, and a swipe beside it closes it.
+        for at in isPad ? [0.52, 0.48, 0.58] : [0] {
             tap("plus", plus)
-            if firstOf(list, 6) != nil { break }
-        }
-        if !list[0].exists {
-            tap("more", [messages.buttons["More"], messages.cells["More"], messages.staticTexts["More"]])
+            sleep(2)
+            if firstOf([own], 3) != nil { break }
+            if isPad {
+                let foot = messages.coordinate(withNormalizedOffset: CGVector(dx: at, dy: 0.88))
+                foot.press(forDuration: 0.05, thenDragTo: messages.coordinate(withNormalizedOffset: CGVector(dx: at, dy: 0.5)))
+            } else {
+                messages.swipeUp()
+            }
             sleep(1)
-            messages.swipeUp()
-            sleep(1)
+            if firstOf([own], 4) != nil { break }
             dump("probe-more")
         }
         tap("Snowlight", [messages.buttons.matching(ours).firstMatch, messages.cells.matching(ours).firstMatch, messages.descendants(matching: .any).matching(ours).firstMatch])

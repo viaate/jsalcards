@@ -298,12 +298,12 @@ private struct TurningNumber: View {
         } else {
             if let one = place.old, part < 0.5 {
                 HillWords(line: one)
-                    .offset(y: -up * one.size * 0.24 * part / 0.5)
+                    .offset(y: -up * one.size * 0.12 * part / 0.5)
                     .opacity(1 - Double(part / 0.5))
             }
             if let two = place.new, part > 0.5 {
                 HillWords(line: two)
-                    .offset(y: up * two.size * 0.24 * (1 - part) / 0.5)
+                    .offset(y: up * two.size * 0.12 * (1 - part) / 0.5)
                     .opacity(Double((part - 0.5) / 0.5))
             }
         }
