@@ -31,6 +31,7 @@ import {
 } from './openfreemap';
 import { CENTER_BOUNDS, MAX_ZOOM, wrapLongitude } from './bounds';
 import type { MapView } from './bounds';
+import { askAgain } from './ask-again';
 import { constrainView, viewLimits, wayAllowed } from './limits';
 import type { Insets, MapReach, Place, Size, ViewLimits } from './limits';
 import {
@@ -56,7 +57,6 @@ import {
 import type { HoldVerdict, LoadedTile } from './flight';
 import type { Opening } from '../../app/opening';
 import { failedTiles, healTiles, styleOf } from './heal';
-import { askAgain } from './load';
 import { backoffDelay, sleep } from './retry';
 import { heldFrame } from './held-frame';
 import { maskFeed as createMaskFeed } from './mask/feed';

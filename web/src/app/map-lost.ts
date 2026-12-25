@@ -1,6 +1,6 @@
 /**
  * The last step for a map that did not come however often its code and its
- * bundled files were asked for (map/basemap/load.ts askAgain). A browser may
+ * bundled files were asked for (map/basemap/ask-again.ts). A browser may
  * keep a module that failed failed for as long as the page is open, and an
  * older build's files may be gone: a new page has them, so the page loads
  * again, not twice in a row (index.html snowlightLost; the ten minutes are

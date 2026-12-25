@@ -28,7 +28,8 @@
   import { STATUS_KEYS, copy, shellFormat } from './copy';
   import type { Opening } from './app/opening';
   import type { Basemap, MapView, Place } from './map/basemap';
-  import { askAgain, loadBasemap, tellLost } from './map/basemap/load';
+  import { askAgain, tellLost } from './map/basemap/ask-again';
+  import { loadBasemap } from './map/basemap/load';
   import type { Glow } from './map/glow-mount';
   import { markStep, yieldToMain } from './map/basemap/steps';
   import { afterFirstPaint } from './shell/paint';

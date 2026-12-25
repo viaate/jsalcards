@@ -7332,7 +7332,7 @@ test.describe('with data staged', () => {
   }
 
   // Flights hides Schools' controls from the first paint, and needs the map. Vite tells the page of
-  // a failed import, and nothing but the map's loader of a failed file (load.ts tellLost).
+  // a failed import, and nothing but the map's loader of a failed file (ask-again.ts tellLost).
   for (const [what, matching] of [
     ['the bundled lines', /\/geo\/us-lines\.[\w-]+\.json(?:\?|$)/u],
     ['the bundled names', /\/geo\/us-names\.[\w-]+\.json(?:\?|$)/u],
