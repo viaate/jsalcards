@@ -61,6 +61,7 @@ final class HomeProof: XCTestCase {
         sleep(2)
         for _ in 0..<4 {
             if isHere(large: large) { return true }
+            if board.searchFields["App Library"].exists { break }
             board.swipeLeft()
             sleep(2)
         }
@@ -224,10 +225,10 @@ final class HomeProof: XCTestCase {
         // No school picked, and a widget nobody ever told anything.
         ask("say/up=true/posted=null/chance=0.41/points=false")
         open([], 6)
+        // The app is left to the page its own icon is on, which has room.
         XCUIDevice.shared.press(.home)
-        sleep(2)
-        board.swipeLeft()
-        sleep(2)
+        sleep(3)
+        shot("00-page")
         let there = ["Small", "Medium", "Large"].map { add($0) }
         XCTAssertEqual(there, [true, true, true], "all three are on the Home Screen")
         guard there.contains(true) else { return }
@@ -323,10 +324,10 @@ final class HomeProof: XCTestCase {
         ask("say/up=true/posted=null/chance=0.41/points=true")
         open([HomeProof.town, HomeProof.sea], 60)
         shot("ipad-app")
+        // The app is left to the page its own icon is on, which has room.
         XCUIDevice.shared.press(.home)
-        sleep(2)
-        board.swipeLeft()
-        sleep(2)
+        sleep(3)
+        shot("00-page")
         let there = ["Small", "Medium", "Large"].map { add($0) }
         print("PROOF iPad: \(there)")
         shot("ipad-chance-41")
