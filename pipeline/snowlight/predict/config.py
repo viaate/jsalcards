@@ -236,6 +236,9 @@ class ServeSettings(_Settings):
     sits outside ``live_score``, so the scoring rules' sha256 does not move."""
     neighbors_max_age_minutes: int = Field(default=60, ge=1)
     """A closings file older than this says nothing of the districts next door."""
+    feels_7am: bool = False
+    """How cold it feels at 7 AM on a district's day that a school of it is closed on
+    (:mod:`snowlight.predict.feels`). Off, no day says it. It moves no chance."""
     forecast_stale: Literal["identity", "dark"] = "identity"
     """S7-F with the outlook on: a district whose zone has no forecast run under 3 hours old
     gets the issued-alerts-only chance (``identity``, the lead's decision of 2026-10-20: every

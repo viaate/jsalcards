@@ -4988,7 +4988,8 @@ words must be read again for an alert that ran out and for one that was called o
 **The size.** The flag is 18 bytes a day (`"alert_over":true,`), which the least worst case has no
 room for on every district-day ("Size", 16,326,296 bytes against 16,500,000). So it never costs
 the file anything: a file over a limit (the budget, or the night charts' own cap) is tried again
-with no late alert named (`why.alert_from`, below), then with no alert said to be over, before the
+with no day saying how cold it feels at 7 AM (`feels_7am`, below), then with no late alert named
+(`why.alert_from`, below), then with no alert said to be over, before the
 next step of `serve.Fit` (`cli._sized`, `predictions.without_alert_over`), and the pass warns
 `published it with none said to be over`.
 Where the flag alone overflows the private schools' table, the table is made again without it: the
@@ -5173,8 +5174,8 @@ hourly forecast read (this machine has none of those days).
   are in `tests/predict/test_alert_from.py`, on made-up alerts.
 
 **The size.** At most 80 bytes a day; in those files at most 34 KB raw and 2 KB gzip. Like the flag
-above it never costs the file anything: over a limit, the file is tried again with no late alert
-named, first of all, and the pass warns `published it with none named`. The day then says only that
+above it never costs the file anything: over a limit, the file is tried again with no day
+saying how cold it feels (`feels_7am`, below), then with no late alert named, and the pass warns `published it with none named`. The day then says only that
 an alert is out. The trial's size projection leaves its bytes out, as it does the flag's. Where it
 alone overflows the private schools' table (a start can be any minute, so
 `serve.possible_outlooks` does not count it), the table is made again without it, then without
@@ -5188,6 +5189,73 @@ that reads a newer file as its last file takes it as none for that pass, as it d
 flags, and drops `alert_starts` from the state (the next pass of this code starts again from what
 the kept events tell). The contract file `tests/predict/golden/late_alert_predictions.json` is a SYNTHETIC morning
 with two such alerts, for the page's test and the app's (`ios/tools/sync-fixtures.mjs` copies it).
+
+### How cold it feels at 7 AM (`feels_7am`, Dec 25, 2026)
+
+**What it is.** The app's page of a closed school says the weather of its day. Snow and ice it reads
+from the chance's own lines. How cold it is stood nowhere it could read, unless the cold itself had
+moved the chance: a day of extreme cold takes no forecast term, so a school closed for the cold
+showed no temperature at all. A day in the file may now say `feels_7am`: how cold the weather
+service's forecast says it feels at 7 AM that day, in whole degrees F. It is the pass's own read
+(`DistrictForecast.feels`: NDFD apparent temperature at 7 AM on the district's clock, the coldest
+that at least half its deciding schools reach), the number the cold term reads and the frozen
+record keeps. It is a forecast, never a measurement.
+
+**Which days say it** (`predict/feels.py`):
+
+- a **district's** day on which `live/closings.json` shows at least one school of the district as
+  closed, matched by the closing's own date. A district with only delayed, remote or early
+  schools says nothing. The number is the district's, so where one school is closed and another
+  delayed, the app shows it on both pages: it is true of both;
+- only where every deciding school was read and each is within 3 degrees of the number
+  (`feels.APART`), since each school's page says it. That holds for 94 in 100 district-days. A
+  charter or virtual school does not decide where the district has other schools, so it is not
+  among those read: a charter far from them may feel another cold than its page says. The day's
+  snow and ice have the same limit;
+- never a private school with no district (nothing is read at its point, and the schema refuses it on
+  their shared outlooks), never a day off, never a day past.
+
+A pass reads the closings once, just before it makes the file. A district that closes after that says
+it from the next pass on, up to about 40 minutes later. Until then, and wherever it is missing, the
+page shows the snow, the ice or nothing, as before. With `PREDICT_OUTLOOK` on no pass reads this
+forecast, so no day says it.
+
+**Why not every district.** Measured on a school-day file made from the real forecasts of Dec 22 and
+23, 2026 (8,531,797 bytes, 621,191 gzip), the closed districts made up:
+
+| Who says it | Raw | Gzip |
+|---|---|---|
+| every district with the read, both days | +6.0% | +7.3% |
+| 200 closed districts | +0.03% | +0.1% to 0.4% |
+| 1,500 closed districts | +0.3% | +0.4% to 1.0% |
+| 4,000 closed districts | +0.7% | +0.8% to 1.8% |
+
+**It moves nothing else.** It is put on a file already made, so no chance, reason, previous chance or
+night can read it, and:
+
+- **the size:** a file over a limit is tried again without it before anything else is left out
+  (`cli._sized`, `predictions.without_feels`), and the pass warns `published it with none said`;
+- **the uploads:** it is not in the file's digest (`publish.content_digest`). A closing is no reason
+  of its own to upload a file, so the times "Up from" names stay as they were. The number goes up
+  with the next file: the next grid pass, or the one after it where a file went up less than
+  `heartbeat_skip_minutes` (4) before;
+- **the trial:** its bytes, raw and gzip, are taken off the size the trial's projection reads;
+- **a failure:** closings that cannot be read, or any error in this step, cost the number and one
+  warning, never the pass.
+
+`tests/predict/test_feels.py` holds each of these. A night and a morning of passes, with the trial
+serving A and serving C, are made with it on and off: with the key taken out every file is byte for
+byte the other's, and so are the frozen records and the state. No page of the site, no card and no
+notice reads it.
+
+**Old readers.** The site and the app pass over keys they do not know. The pipeline's own reader
+forbids them: a run from before this change that reads a newer file as its last file takes it as none
+for that pass, as it did for `alert_out`.
+
+**To take it back,** set `serve.feels_7am: false` in `config/predict.yaml`: from the next run on no
+day says it, and the file is byte for byte the one from before. A run keeps the config it started
+with, so the change comes with the next predict run. Take the code out only after a file without the
+key is up, or one pass loses its last file, and with it that pass's "Up from".
 
 ## The storm drill (predict-next STORM-DRILL)
 

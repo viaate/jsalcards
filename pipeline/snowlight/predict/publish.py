@@ -140,9 +140,15 @@ class DarkError(RuntimeError):
 
 def content_digest(data: bytes) -> str:
     """SHA-256 of a file's content with ``generated_at`` left out (and ``previous`` times kept):
-    equal digests mean nothing a reader sees changed."""
+    equal digests mean no chance and no word of one changed. How cold it feels at 7 AM
+    (``feels_7am``) is left out too: a school closing is no reason of its own to upload the file,
+    so when a file goes up, and the times its previous chances name, are as they were without it.
+    It goes up with the next file, as a rule the next pass on the grid."""
     document = json.loads(data)
     document.pop("generated_at", None)
+    for entry in document.get("districts", ()):
+        for day in entry["days"]:
+            day.pop("feels_7am", None)
     return hashlib.sha256(json.dumps(document, sort_keys=True).encode()).hexdigest()
 
 

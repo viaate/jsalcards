@@ -150,6 +150,7 @@ serve:
   announces: false            # a district's usual posting time is its forecasts' announces_at
   reasons_gate_override: ""   # names the lead who signed off on serving terms whose backtest v2 gate failed; empty: refused
   neighbors_max_age_minutes: 60  # a closings file older than this says nothing of the districts next door
+  feels_7am: true             # how cold it feels at 7 AM, only on days a school of the district is closed; moves no chance. Off: no day says it (docs/predict.md, "How cold it feels at 7 AM")
   # predict-next LIVE-READS (docs/predict.md, "The live proof"): after each pass, the shipped
   # morning record's proofs per district of a class morning, shadow only (one counts line per new
   # version and mark; nothing served or frozen reads them). Off: no view, no request.

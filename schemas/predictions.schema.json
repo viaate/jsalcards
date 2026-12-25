@@ -354,6 +354,17 @@
           "maxItems": 4,
           "type": "array"
         },
+        "feels_7am": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Fahrenheit"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How cold the National Weather Service's forecast says it feels at 7 AM that day, on the district's own clock. Only on a district's day that a school of it is closed on, and only where every school that decides for the district reads within 3 degrees of it. It moves no chance and no reason."
+        },
         "hours": {
           "anyOf": [
             {
