@@ -234,6 +234,12 @@ final class MapLiveTests: XCTestCase {
             "Tuesday, January 12", "Live 6:55\u{00A0}AM", " \u{00B7} Live 6:55\u{00A0}AM",
             "Legend", "Closed", "216", "Delayed", "43", "Remote", "18", "Early", "14",
         ])
+        let quiet = mapLive(try XCTUnwrap(MapLiveInput.decode(try Data(contentsOf: folder.appendingPathComponent("tour-map-quiet.json", isDirectory: false)))))
+        XCTAssertEqual(shownTexts(in: quiet).map { $0.drawnString }, [
+            "Tuesday, January 12", "Live 6:55\u{00A0}AM", " \u{00B7} Live 6:55\u{00A0}AM", "Legend", "Closed", "Delayed", "Remote", "Early",
+            "No closings on the map now.",
+        ])
+        XCTAssertEqual(quiet.lights.count, 0)
         XCTAssertEqual(shown.school?.status, .closed)
         XCTAssertEqual(shown.school?.place.lon ?? 0, -84.3076, accuracy: 1e-9)
         XCTAssertEqual(shown.school?.place.lat ?? 0, 41.654144, accuracy: 1e-9)

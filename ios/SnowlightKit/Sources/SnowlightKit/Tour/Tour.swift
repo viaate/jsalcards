@@ -72,6 +72,7 @@
 //                                 the key, the pill and the buttons (Tour/TourMap.swift); with
 //                                 -tour.room open and no camera: make the map behind Pick or
 //                                 Search instead, the whole country with the same lights
+//     -tour.lights quiet          the same on a day with no school lit
 //     -tour.lights town           with -tour.fixture and no camera: make the map behind My School's
 //                                 panel, a made-up town round the fixture's school (Tour/TourMap.swift)
 //     -tour.camera state          the same, then set by the tour to zoom 6 with Kansas's

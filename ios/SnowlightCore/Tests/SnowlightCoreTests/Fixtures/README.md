@@ -18,7 +18,7 @@ Beside them:
   the examples predictions file too; those of My School's other states, route step 9 on, are
   copies of `tour-closed` changed; `tour-late.json` is `tour-chance.json` at 6:55 AM of its
   day, with the two days of the pipeline's late-alert file, an advisory from 10 AM; `tour-after.json` is that one with the day right after a
-  winter closing, a forecast high of 20 degrees and a storm watch) and the source from then on; the school-view, school-chance and
+  winter closing, a forecast high of 20 degrees and a storm watch; `tour-map-quiet.json` is `tour-map-lights.json` with one school and no closing) and the source from then on; the school-view, school-chance and
   school-states families read them. `tour-closed-next.json`, `tour-closed-friday.json` and
   `tour-closed-first.json` are the closed page as the renders have it, over a made-up directory of 20
   schools whose places are `tour-map-town.json`, and `tour-delayed-next.json` is the first of them with a

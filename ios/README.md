@@ -457,8 +457,8 @@ for a generic iPhone (`generic/platform=iOS`, `CODE_SIGNING_ALLOWED=NO`, no team
 code only a real phone runs (`ThisPhone`'s `hw.machine`) is compiled; on the macos-26 job,
 the phone script's dry run under the Mac's own `/bin/bash` and the proof of the settings
 file's path (M6); every tour screen says
-it is ready; the words of 154 pictures equal
-`tools/tour-words/`, 92 on the app jobs (93 pictures with the probe, whose file is printed only) and 64
+it is ready; the words of 158 pictures equal
+`tools/tour-words/`, 92 on the app jobs (93 pictures with the probe, whose file is printed only) and 66
 on the `map` job: every picture that came with version 4, the two of a town typed, 13 at the largest text
 size, and 17 on an iPad, these last two kinds held to the words file of the same screen's ordinary picture; the pixel
 lines; and, on the `ui` job, the UI tests. The tour also prints, and never judges, the
@@ -3345,7 +3345,8 @@ card's words, but over Pick, opens the school's whole page ("Every saved school'
 `<look>-map-lights`: the lights of a made-up storm of 291 schools with the key, the pill, the buttons
 and the marker, from the fixture `tour-map-lights`, with no request (`-tour.lights storm`), whose
 words are held to `tools/tour-words/` and whose marker is held to the closed color where the home
-view puts it. A third, `light-map-card`, has the card of one of the storm's schools open
+view puts it. `<look>-map-quiet` is the same map on a day with no school lit (`tour-map-quiet`, `-tour.lights quiet`),
+whose key says "No closings on the map now." A third, `light-map-card`, has the card of one of the storm's schools open
 (`-tour.card <latitude>,<longitude>`; its record is the fixture `tour-map-shard`'s), and
 `UITests/MapTapTests.swift`, three of its five tests on the `ui` job, taps that light by hand, saves the school,
 makes it home, taps between several lights and then the one school the map has come closer to, closes
