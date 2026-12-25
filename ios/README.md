@@ -2181,7 +2181,8 @@ the app group would be missing without a word. So once the archive has been look
 it a signature of nobody (`codesign --sign -`), which needs no account: the app and the widgets with the app group from
 `Widget/AppGroup.entitlements`, the card with nothing. It reads the group back from both and stops where it is not
 there. The upload puts the real signature in its place. That Apple takes the result is **not proven** until the first
-real upload. The version, the build number and the lowest iOS must be the app's in each part, and each has its own
+real upload: one public report of an archive signed by nobody (a Mac app's export, with the team named in the export's
+options) says Xcode refused it with "No Team Found in Archive". The version, the build number and the lowest iOS must be the app's in each part, and each has its own
 `PrivacyInfo.xcprivacy`. What the app and the widgets share is files, not settings, so Apple's reason `1C8F.1` is not
 needed.
 
