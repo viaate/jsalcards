@@ -63,6 +63,12 @@ enum ChanceLines {
         return ChanceHeadline(day: forecast.day, number: number, meaning: meaning, delay: delay, spoken: spoken, noSchool: forecast.noSchool)
     }
 
+    /// The same line for the card beside a posted status (`waitsBeside`), only where it names a day.
+    static func namedWait(_ outlook: Outlook?, now: Int64) -> ShownText? {
+        let line = waitLine(outlook, now: now)
+        return line == SiteWords.chanceWaitLine ? nil : line
+    }
+
     /// The line in the chance's place while the outlook waits (`waitsForNextDay`): when the next
     /// chance shows, and for which day, by the calendar the chances are made by (chance.ts
     /// `waitLine` for one outlook; the site asks it for several only in its area panel, which the

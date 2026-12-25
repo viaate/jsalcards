@@ -6,6 +6,7 @@
 //     -tour.schools lost   the same two, the first of which the directory no longer has
 //     -tour.schools five   those two and three more, the most that can be saved
 //     -tour.schools storm  three of the made-up storm's own schools, whose days are known (TourDays.swift)
+//     -tour.recent shown   with one of those: three schools of the made-up list were opened from Search before
 //
 // The screens work as on any launch, and only what they stand on is made up: the schools are kept
 // in a settings store of the tour's own, emptied and filled again at each launch, so the app's
@@ -34,6 +35,11 @@ enum TourSchools {
     /// The schools as they are now kept, for the words of a picture; nil on every other launch.
     static var kept: ChosenSchools? {
         TourSchools.store.map { store in ChosenSchools.kept(in: store) }
+    }
+
+    /// The schools opened from Search before, the same way; none on every other launch.
+    static var recent: RecentSchools {
+        TourSchools.store.map { store in RecentSchools.kept(in: store) } ?? RecentSchools()
     }
 
     /// Whether the schools saved are the storm's.
@@ -84,6 +90,15 @@ enum TourSchools {
                 schools.hear(DirectoryWord(lost: schools.home))
             }
             schools.keep(in: store)
+        }
+        if UserDefaults.standard.string(forKey: "tour.recent") == "shown" {
+            var recent = RecentSchools()
+            var query = SearchQuery()
+            query.typed = "brackenfell"
+            for row in finder.schools(for: query).rows.prefix(3).reversed() {
+                recent.note(row)
+            }
+            recent.keep(in: store)
         }
         Tour.note("the schools saved on this launch are the tour's own, " + state + ", for " + plan.name)
         return store

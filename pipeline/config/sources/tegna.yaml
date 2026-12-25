@@ -1172,8 +1172,9 @@ stations:
     source: 'DMA county list: alex-patton/US-TVDMA-BY-COUNTY usa-tvdma-county.csv at commit 7f254b8c1843c62ec976a71c40d366d45f6f29cd
       (sha256 2e2cd00265a8d704...), names resolved to FIPS with the Census 2025 county Gazetteer; Connecticut
       via the Census county-to-town crosswalk (snowlight.sources.stations.dma); market ''Portland - Auburn,
-      ME - NH - VT DMA'''
-    fips: ['23001', '23005', '23007', '23011', '23013', '23015', '23017', '23023', '23031', '33003', '33007']
+      ME - NH - VT DMA'', and, as the page is WLBZ''s too, market ''Bangor, ME DMA'''
+    fips: ['23001', '23005', '23007', '23009', '23011', '23013', '23015', '23017', '23019', '23021', '23023',
+      '23025', '23027', '23029', '23031', '33003', '33007']
   page_url: https://www.newscentermaine.com/closings
   data_url: null
   export_url: null
@@ -1185,13 +1186,19 @@ stations:
     record WCSH): site https://www.newscentermaine.com. Closings page https://www.newscentermaine.com/closings
     (HTTP 200) holds the TEGNA closings module rendered on the server; the poller reads the page itself.
     page data-market ''Portland, ME''. Empty-state text: ''No delays or closings.''. Market: ''Portland-Auburn
-    and Bangor'' (first-hand record) is the crosswalk''s ''Portland - Auburn, ME - NH - VT DMA''. WLBZ
-    serves the Bangor, ME DMA from the same site; only the Portland - Auburn market is listed here.'
+    and Bangor'' (first-hand record) is the crosswalk''s ''Portland - Auburn, ME - NH - VT DMA''. The
+    page is WLBZ''s (Bangor) too: its own description reads ''School and business closings and delays
+    from NEWSCENTER Maine in WCSH 6 Portland and WLBZ 2 Bangor'' (live read 2026-12-24T21:00:21Z: HTTP
+    200, 137287 bytes, tegna-closings-module, 9 rows, one of them of an organization in the Bangor market).
+    So the 6 counties of the crosswalk''s ''Bangor, ME DMA'' were added on 2026-12-24 to the 11 of Portland''s.
+    Matched with the 11 and with all 17, the 249 rows of the page archived 2020-03-26T23:16:41Z give the
+    same school for each of the 52 that matched before and 8 matches more, all in the 6 counties; none
+    came to match another school or two at once.'
   list_files: []
   page_check: null
   robots:
   - url: https://www.newscentermaine.com/closings
-    checked_at: '2026-09-26T23:06:04Z'
+    checked_at: '2026-12-24T21:00:21Z'
     state: parsed
     allowed: true
     rule: no rule matches

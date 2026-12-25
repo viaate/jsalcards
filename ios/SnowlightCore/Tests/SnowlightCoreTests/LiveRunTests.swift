@@ -186,6 +186,10 @@ final class LiveRunTests: XCTestCase {
                 return "predictions"
             case .live(.season):
                 return "season"
+            case .live(.day(let day)):
+                return "day " + day.text
+            case .live(.part(let part)):
+                return "part " + String(part.number)
             case .list:
                 return ask.source == LiveSource.files(again: true) ? "list again" : "list"
             case .index:
@@ -217,7 +221,7 @@ final class LiveRunTests: XCTestCase {
                 run.handed(record)
             }
             if let next = school, next != shown, let phone = phone {
-                let items = LiveRunTests.kept(next, isFirst: shown == nil)
+                let items = [KeptItem.record(next)] + (shown == nil ? run.copies : [])
                 run.opens(items, at: moment)
                 opening += items.map { (now + phone.opens, $0) }
             }
@@ -262,12 +266,12 @@ final class LiveRunTests: XCTestCase {
                 switch reply.says {
                 case .file(let data):
                     body = data
-                    end = ask.decode(data).map { LiveEnd.brought($0) } ?? LiveEnd.failed
+                    end = request.end(of: data)
                 case .fresh(var object):
                     object["generated_at"] = World.instant(moment.wall - 60_000)
                     let data = (try? JSONSerialization.data(withJSONObject: object)) ?? Data()
                     body = data
-                    end = ask.decode(data).map { LiveEnd.brought($0) } ?? LiveEnd.failed
+                    end = request.end(of: data)
                 case .unchanged:
                     end = LiveEnd.unchanged
                 case .tooMany:
@@ -791,8 +795,16 @@ final class LiveRunTests: XCTestCase {
         return false
     }
 
+    /// The line under "No closing or delay on file"; nil for none.
+    private func waits(_ model: MySchoolModel?) -> String? {
+        guard case .nothing(let said)? = model?.lead else {
+            return nil
+        }
+        return said.wait?.drawnString
+    }
+
     /// A status posted for the day is on the screen as soon as the closings file and the record
-    /// are, however long the predictions file takes; what that one brings is put under it. Every
+    /// are, however long the predictions file takes; what that one brings is put beside it and under it. Every
     /// other lead waits for both, and so does a posted status in the hours when the day is not
     /// the same on every clock of the contiguous US.
     func testAPostedStatusDoesNotWaitForThePredictions() throws {
@@ -809,7 +821,13 @@ final class LiveRunTests: XCTestCase {
         XCTAssertEqual(world.step.model?.update?.drawnString.hasPrefix("Live"), true)
         let early = world.step.model?.posted
         world.run(until: 45_000)
-        XCTAssertEqual(world.step.model?.posted, early)
+        // The status is the same word for word; the day's weather comes to stand beside it.
+        XCTAssertNil(early?.weather)
+        let late = try XCTUnwrap(world.step.model?.posted)
+        let weather = try XCTUnwrap(late.weather)
+        XCTAssertEqual(weather.title.drawnString, "Snow forecast")
+        XCTAssertEqual(shownTexts(in: late).filter { !shownTexts(in: weather).contains($0) }, early.map { shownTexts(in: $0) })
+        XCTAssertEqual(late.status, early?.status)
         XCTAssertNotNil(world.step.model?.chanceCard, "tomorrow's chance, when it comes")
 
         // Nothing on file: that waits for the chance, and is said when its minute is up.
@@ -822,6 +840,11 @@ final class LiveRunTests: XCTestCase {
         XCTAssertEqual(nothing.step.model?.lead, .loading)
         nothing.run(until: 60_000)
         XCTAssertTrue(isNothing(nothing.step.model))
+        // The chance is not had: the page does not look like that of a school with none.
+        XCTAssertEqual(waits(nothing.step.model), "Still loading. This is taking longer than usual.")
+        nothing.replies["predictions"] = Reply(says: .file(bytes(try tour("tour-chance", "predictions"))))
+        nothing.run(until: 420_000)
+        XCTAssertNotEqual(waits(nothing.step.model), "Still loading. This is taking longer than usual.")
 
         // 4 PM in New York and 3 PM in Chicago: whose day it is waits for the school's clock.
         let afternoon = try closedWorld()

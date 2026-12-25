@@ -27,15 +27,17 @@ enum AppFormat {
         return joined([district, AppWords.dot, AppWords.grades, ShownText(SiteFormat.noBreakSpace), grades])
     }
 
-    /// The counts of the season card: "2 closed · 1 delayed ", or with one count above 0
-    /// "2 closed ". Closed and delayed, each above 0, in that order (the site's order, which
-    /// leaves out a 0), joined by the dot, and one space after them, which the draft draws
-    /// in the counts' own weight. It throws for a count the site's number refuses, and for
-    /// no count above 0.
-    static func seasonCounts(_ days: SeasonDays) throws -> ShownText {
+    /// The counts of the season card: "2 closed · 1 delayed · 1 remote · 1 dismissed early ". Each count
+    /// above 0, in the site's order, which leaves out a 0, joined by the dot. Remote and dismissed early
+    /// are the season line's own words. Where a since follows, one space ends them, which the draft draws
+    /// in the counts' own weight. It throws for a count the site's number refuses, and for no count
+    /// above 0.
+    static func seasonCounts(_ days: SeasonDays, beforeSince: Bool) throws -> ShownText {
         let counts: [(count: Int, word: ShownText)] = [
             (count: days.closed, word: AppWords.closed),
             (count: days.delayed, word: AppWords.delayed),
+            (count: days.remote, word: SeasonWords.remote),
+            (count: days.earlyDismissal, word: SeasonWords.dismissedEarly),
         ]
         var parts: [ShownText] = []
         for entry in counts where entry.count != 0 {
@@ -46,7 +48,32 @@ enum AppFormat {
             throw SiteRefusal()
         }
         let said = parts.map { $0.drawnString }.joined(separator: AppWords.dot.drawnString)
-        return ShownText(said + AppWords.space.drawnString)
+        return beforeSince ? ShownText(said + AppWords.space.drawnString) : ShownText(said)
+    }
+
+    /// The counts of the card of the schools around: "11 closed · 3 delayed ", each status with its
+    /// number, joined as `seasonCounts` and ended with its space. Remote and early are the season line's own words.
+    /// It throws for a count the site's number refuses, and for no status at all.
+    static func nearbyCounts(_ counts: [(status: StatusKey, count: Int)]) throws -> ShownText {
+        var parts: [ShownText] = []
+        for entry in counts {
+            let word: ShownText
+            switch entry.status {
+            case .closed:
+                word = AppWords.closed
+            case .delayed:
+                word = AppWords.delayed
+            case .remote:
+                word = SeasonWords.remote
+            case .earlyDismissal:
+                word = SeasonWords.dismissedEarly
+            }
+            parts.append(joined([try SiteFormat.number(Double(entry.count)), AppWords.space, word]))
+        }
+        guard parts.isEmpty == false else {
+            throw SiteRefusal()
+        }
+        return ShownText(parts.map { $0.drawnString }.joined(separator: AppWords.dot.drawnString) + AppWords.space.drawnString)
     }
 
     /// The day counting began, as the season card says it: "since Oct 27". The day is the

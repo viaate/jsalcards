@@ -27,7 +27,9 @@ import { postCopy } from './copy-post';
 import { laterCopy, laterFormat } from './copy-later';
 import { legalCopy } from './copy-legal';
 import { mapLocale } from './map/basemap/locale';
-import { howCopy } from './copy-how';
+import { daysOffCopy, howCopy, nextDayCopy } from './copy-how';
+import { supportCopy } from './copy-support';
+import { appPrivacyCopy } from './copy-app-privacy';
 import { legalLinksCopy } from './copy-legal-links';
 import { waitlistCopy } from './copy-waitlist';
 import { oldNames } from './admin/tests/names';
@@ -3103,6 +3105,24 @@ describe('account copy (src/copy-account.ts)', () => {
     expect(allProblems(copyLeaves(adminCopy).map(([, text]) => text))).toEqual([]);
   });
 
+  it('says who sees a username, names both numbers a join number, and how to pin a school', () => {
+    expect(accountCopy.sheet.usernameHint).toBe(
+      '3 to 20 letters, numbers or underscores. Other people can see it.',
+    );
+    expect(accountCopy.username.intro).toBe(
+      'Your account needs a username. Other people can see it.',
+    );
+    // "Your number" reads as a phone number: the account's own is its join number, as the
+    // privacy policy calls it.
+    expect(accountCopy.settings.privacy).toContain('your username and join number');
+    // A school is pinned from its open panel (copy.actions.pin): there is no Save button.
+    expect(accountCopy.schools.empty).toBe(
+      'Open a school on the map and pin it. It shows here, on every device you log in on.',
+    );
+    expect(notifyCopy.settings.noSchools).toBe('Pin a school first');
+    expect(tripsCopy.notify.noSchools).toBe('School alerts start when you pin a school.');
+  });
+
   it('says Snowlight, Competitor and the test version’s name in the admin view, never a letter', () => {
     // The three have the same names in every tab, under one legend.
     const { trial, fair } = adminCopy.competitor;
@@ -4610,7 +4630,8 @@ ${aliases}
     // (src/copy-share.ts), the getsnowlight landing's (src/copy-get.ts), the later days'
     // key line's (src/copy-later.ts), the privacy policy's and terms' (src/copy-legal.ts) and
     // the links to them (src/copy-legal-links.ts), and the page How Snowlight guesses
-    // (src/copy-how.ts), and the mode switch's (src/copy-modes.ts), Flights mode's (src/copy-flights.ts)
+    // (src/copy-how.ts), the Support page's (src/copy-support.ts), the iPhone app's privacy policy's
+    // (src/copy-app-privacy.ts), and the mode switch's (src/copy-modes.ts), Flights mode's (src/copy-flights.ts)
     // and Flights trips' (src/copy-trips.ts), the school pages' (src/copy-pages.ts), and the
     // owner's post page's (src/copy-post.ts).
     expect(scanned.strings).toBe(
@@ -4630,6 +4651,10 @@ ${aliases}
         copyLeaves(legalCopy).length +
         copyLeaves(legalLinksCopy).length +
         copyLeaves(howCopy).length +
+        copyLeaves(supportCopy).length +
+        copyLeaves(appPrivacyCopy).length +
+        copyLeaves(daysOffCopy).length +
+        copyLeaves(nextDayCopy).length +
         copyLeaves(modesCopy).length +
         copyLeaves(flightsCopy).length +
         copyLeaves(tripsCopy).length +

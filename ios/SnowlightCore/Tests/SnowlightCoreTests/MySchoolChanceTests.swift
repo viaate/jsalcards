@@ -184,7 +184,11 @@ final class MySchoolChanceTests: XCTestCase {
             let leads = model.lead == MySchoolModel.Lead.chance
             var card: MySchoolModel.ChanceCard?
             if let chance = model.chance, !leads {
-                card = MySchoolModel.ChanceCard(weekday: ShownText((try? SiteFormat.weekday(chance.day).drawnString) ?? "none"), line: SiteWords.chanceNoSchool)
+                // Its reason and its night are held by ChanceDetailsTests.
+                card = MySchoolModel.ChanceCard(
+                    weekday: ShownText((try? SiteFormat.weekday(chance.day).drawnString) ?? "none"), line: SiteWords.chanceNoSchool,
+                    reason: model.chanceCard?.reason, night: model.chanceCard?.night
+                )
             }
             if model.chanceCard != card {
                 differences.note("\(here): the chance's card is \(String(describing: model.chanceCard)), the model has a chance \(model.chance != nil), it leads \(leads)")
@@ -272,28 +276,37 @@ final class MySchoolChanceTests: XCTestCase {
                 differences.note("\(here): the panel's next turn \(entries[7]), the app's \(String(describing: model.nextChange))")
             }
 
-            // (6) The words: the same as with no predictions file, and the chance's two.
+            // (6) The words: the same as with no predictions file, and those of its chance and its weather.
             let without = MySchoolInput(closings: input.closings, predictions: nil, season: input.season, school: input.school, record: input.record, schoolZone: input.schoolZone, viewerZone: input.viewerZone, now: input.now)
             let withoutModel = mySchoolModel(without)
             var words = shownTexts(in: model).map { $0.drawnString }
+            // Each part's words stand together, and are taken out as one run: a name in the chance's
+            // Why page is the header's too.
+            var runs: [[ShownText]] = []
             if let chance = model.chance {
-                var theirs = [chance.number, chance.percent, chance.meaning] + (chance.delay.map { [$0] } ?? []) + [chance.spoken]
+                // The details' words are held to the site's by ChanceDetailsTests.
+                runs.append([chance.number, chance.percent, chance.meaning] + (chance.delay.map { [$0] } ?? []) + [chance.spoken]
+                    + (chance.details.map { shownTexts(in: $0) } ?? []))
                 if let card = model.chanceCard {
-                    theirs += [card.weekday, card.line]
+                    runs.append(shownTexts(in: card))
                 }
                 if model.lead == MySchoolModel.Lead.chance, let callout = model.callout {
-                    theirs += [callout.name] + (callout.chip.map { [$0] } ?? [])
+                    runs.append([callout.name] + (callout.chip.map { [$0] } ?? []))
                 }
-                // The details' words are held to the site's by ChanceDetailsTests.
-                if let details = chance.details {
-                    theirs += shownTexts(in: details)
-                }
-                for word in theirs.map({ $0.drawnString }) {
-                    if let at = words.firstIndex(of: word) {
-                        words.remove(at: at)
-                    } else {
-                        differences.note("\(here): the chance's '\(word)' is not among the model's words")
-                    }
+            }
+            // The predictions file's other words beside a status: that day's own weather
+            // (DayWeatherTests) and when the next chance shows (NextChanceTests).
+            if case .posted(let posted) = model.lead, let weather = posted.weather {
+                runs.append(shownTexts(in: weather))
+            }
+            if let wait = model.waitCard {
+                runs.append(shownTexts(in: wait))
+            }
+            for run in runs.map({ $0.map { $0.drawnString } }) {
+                if let at = words.indices.first(where: { words[$0...].starts(with: run) }) {
+                    words.removeSubrange(at..<(at + run.count))
+                } else {
+                    differences.note("\(here): \(run) is not among the model's words")
                 }
             }
             var withoutWords = shownTexts(in: withoutModel).map { $0.drawnString }
@@ -488,7 +501,8 @@ final class MySchoolChanceTests: XCTestCase {
     /// route step 12): tour-closed (closed on Tuesday) by the examples predictions file with the district's
     /// chance of a delay on Wednesday at 0, at 6:55 AM in New York. The status leads; the chance
     /// is Wednesday's 22%, with no late start, as the site gives it; it does not lead, so it stands
-    /// in its card. Every word but the chance's is tour-closed's own, under the zone the file tells.
+    /// in its card. Every word but the chance's and the weather's is tour-closed's own, under the zone
+    /// the file tells.
     func testAChanceBesideAStatusStandsInItsCard() throws {
         var fields = try XCTUnwrap(FixtureFile.json("tour/tour-closed.json").fields)
         let examples = try XCTUnwrap(FixtureFile.json("tour/tour-chance.json").fields?["predictions"])
@@ -512,7 +526,17 @@ final class MySchoolChanceTests: XCTestCase {
         XCTAssertEqual(chance.meaning.drawnString, "Chance of no school Wednesday")
         XCTAssertNil(chance.delay, "a chance of a delay of 0 gives no late start")
         XCTAssertEqual(model.held, [], "nothing of it is held")
-        XCTAssertEqual(model.chanceCard, MySchoolModel.ChanceCard(weekday: ShownText("Wednesday"), line: ShownText("Chance of no school")))
+        XCTAssertEqual(model.chanceCard, MySchoolModel.ChanceCard(
+            weekday: ShownText("Wednesday"), line: ShownText("Chance of no school"), reason: ShownText("Right after a day with no school"), night: nil
+        ))
+        // Its details are the ones it has where it leads, for the Why page its card opens.
+        let details = try XCTUnwrap(chance.details)
+        XCTAssertEqual(details.why?.link.drawnString, "Why 22%")
+        XCTAssertEqual(details.why?.total.value.drawnString, "22%")
+        // Tuesday's own forecast stands beside its status.
+        XCTAssertEqual(posted.weather, MySchoolModel.Weather(
+            kind: .snow, value: ShownText("6 to 9\u{00A0}in"), title: ShownText("Snow forecast"), spoken: ShownText("6 to 9 inches")
+        ))
         XCTAssertEqual(model.cards, [], "no other day is posted")
         XCTAssertEqual(model.rest, .statusOnly)
         XCTAssertEqual(model.callout?.form, .status(.closed))
@@ -525,14 +549,26 @@ final class MySchoolChanceTests: XCTestCase {
         let ownWords = shownTexts(in: mySchoolModel(try XCTUnwrap(MySchoolInput.decode(try FixtureFile.data("tour/tour-closed.json"), viewerZone: nil)))).map { $0.drawnString }
         // The chance's words come before the season card's, in the model's order.
         XCTAssertEqual(ownWords.suffix(3), ["This school year", "2 closed · 1 delayed ", "since Oct 27"])
-        XCTAssertEqual(shownTexts(in: model).map { $0.drawnString }, ownWords.dropLast(3) + ["22", "%", "Chance of no school Wednesday", "22%", "Wednesday", "Chance of no school"] + ownWords.suffix(3))
+        // The weather's stand after the big word, and the details between the chance's own and its card's.
+        let weather = ["6 to 9\u{00A0}in", "Snow forecast", "6 to 9 inches"]
+        let head = ownWords.dropLast(3)
+        XCTAssertEqual(head[8], "Closed")
+        var words: [String] = Array(head[..<9])
+        words += weather
+        words += head[9...]
+        words += ["22", "%", "Chance of no school Wednesday", "22%"]
+        words += shownTexts(in: details).map { $0.drawnString }
+        words += ["Wednesday", "Chance of no school", "Right after a day with no school"]
+        words += ownWords.suffix(3)
+        XCTAssertEqual(shownTexts(in: model).map { $0.drawnString }, words)
     }
 
     /// That nothing is posted yet is said exactly where it is known (lead R39): over every case the
     /// site gives an answer for, its files just read, the closings file made at the case's own moment
     /// or as the fixture has it. Where it is said the chance leads, the line calls the file live and
     /// the file has no row for the chance's day; where the chance leads and a file so new can say the
-    /// day, it is said; and the Why page says it in the very same cases.
+    /// day, it is said; and the Why page says it in the very same cases, and beside a status, where the
+    /// file is live.
     func testNotPostedYetIsSaidExactlyWhereItIsKnown() throws {
         let read = try family()
         let differences = Differences()
@@ -552,10 +588,13 @@ final class MySchoolChanceTests: XCTestCase {
                     schoolZone: input.schoolZone, viewerZone: input.viewerZone, now: input.now
                 ).reading(LiveReads(settled: true, online: true, closingsHeldMs: 0)))
                 let calls = model.chance?.details?.why.map { $0.moments.contains { $0.kind == ChanceDetails.MomentKind.call } }
-                if let onTheWhyPage = calls, onTheWhyPage != (model.posting != nil) {
+                let live = model.update?.drawnString.hasPrefix("Live · ") == true
+                // Beside a status the screen has the status and no such line; the Why page is of the
+                // chance's own day, which has no row, and says so of it.
+                let expected = model.lead == MySchoolModel.Lead.chance ? model.posting != nil : live
+                if let onTheWhyPage = calls, onTheWhyPage != expected {
                     differences.note("\(entries): My School and its Why page do not say the same of the day")
                 }
-                let live = model.update?.drawnString.hasPrefix("Live · ") == true
                 guard model.posting != nil else {
                     unsaid += 1
                     if model.lead == MySchoolModel.Lead.chance, live, schoolToday(input.now, input.schoolZone) != nil {

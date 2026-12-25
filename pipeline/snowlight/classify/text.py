@@ -228,6 +228,29 @@ _CENTURY = 2000
 _TWO_DIGITS = 100
 type Written = tuple[int, int, int | None, int, int]
 """When a listing says it was written: month, day, year (if given), hour and minute."""
+_MONTH_NUMBER = r"(?:0?[1-9]|1[0-2])"
+_DAY_NUMBER = r"(?:0?[1-9]|[12]\d|3[01])"
+# A year that ends a date in figures, not a count of hours or minutes ("10-2-30 minute delay").
+_COUNTED = r"(?:hours?|hrs?|h|minutes?|mins?|m|am|pm|a|p|days?|weeks?)\b"
+_YEAR_NUMBER = rf"(?:20)?[23]\d(?!\d|\s?-?\s?{_COUNTED})"
+# A date in figures with its year, spaced out: "1 - 5 - 27" (a quick look, then the date).
+_SPACED_FIGURE = re.compile(r"\d(?: -|- )", re.ASCII).search
+_SPACED_DATE = re.compile(
+    rf"(?<![\d/.:-])(?<!\d\s-\s)\b({_MONTH_NUMBER})\s?-\s?({_DAY_NUMBER})\s?-\s?({_YEAR_NUMBER})"
+    r"(?![\w/]|[.:]\d|-\s?\d)",
+    re.ASCII,
+)
+# After "until", three numbers side by side are a date ("until 1 5 27"), and so is a pair spaced
+# around its hyphen that ends the phrase and cannot be hours: "until 1 - 5", "until 12 - 31" (not
+# "until 10 - 2", which can be, nor "until 10 - 2 hour delay").
+_UNTIL_DATE = re.compile(
+    r"\b(?P<until>(?:until|till|til)(?: (?:mon|tue|wed|thu|fri)[a-z]*,?)?) "
+    rf"(?:(?P<month>{_MONTH_NUMBER}) (?P<day>{_DAY_NUMBER}) (?P<year>{_YEAR_NUMBER})"
+    r"(?![\w/]|[.:]\d|-\s?\d)"
+    rf"|(?P<pair>0?1\s?-\s?{_DAY_NUMBER}|{_MONTH_NUMBER}\s?-\s?(?:1[3-9]|2\d|3[01]))"
+    rf"(?=\s?(?:[,;.!?|(]|$|-\s?(?!{_COUNTED})[a-z])|\s(?:due|because|for|at|and)\b))",
+    re.ASCII,
+)
 _SPACE = re.compile(r"\s+", re.ASCII)
 _WORD = re.compile(r"[a-z0-9]+(?:['/-][a-z0-9]+)*", re.ASCII)
 WORD = _WORD
@@ -323,6 +346,7 @@ def normalize_stamped(text: str) -> tuple[str, bool]:  # noqa: PLR0912, PLR0915 
         # (Every character str.split takes for a space, but the space, is not printable: a
         # printable text with no space at either end and none doubled is split already.)
         text = " ".join(text.split())
+    text = tight_dates(text)
     if "as of" in text:
         text = _AS_OF_STAMP.sub("", text)
         stamped = True
@@ -341,6 +365,24 @@ def normalize_stamped(text: str) -> tuple[str, bool]:  # noqa: PLR0912, PLR0915 
     if ",," in text:
         text = _COMMAS.sub(",", text)
     return text, stamped
+
+
+def tight_dates(text: str) -> str:
+    """Write each date in figures that ``text`` spaces out as the date patterns read one:
+    "closed 1 - 5 - 27" and "closed until 1 5 27" as "closed 1-5-27" and "closed until
+    1-5-27", whose first number would be read as an hour or not at all. "Until 1 - 5" becomes
+    "until 1-5": a month and day, or a grade span or hours, that states no day the parser can
+    trust (see :func:`snowlight.classify.dates.find_unreadable`)."""
+    if "-" in text and _SPACED_FIGURE(text) is not None:
+        text = _SPACED_DATE.sub(r"\1-\2-\3", text)
+    if "til" in text:  # ("until", "till", "til")
+        text = _UNTIL_DATE.sub(_until_date, text)
+    return text
+
+
+def _until_date(match: re.Match[str]) -> str:
+    until, month, day, year, pair = match.group("until", "month", "day", "year", "pair")
+    return f"{until} {month}-{day}-{year}" if pair is None else f"{until} {pair.replace(' ', '')}"
 
 
 # A number word restated in figures in brackets: "Two (2) hour delay". The figures say the
@@ -856,12 +898,14 @@ def joined_alone(text: str, joined: str) -> bool:
 
     The steps of normalize that read across stretches must find nothing: a text
     read in part (longer than :data:`MAX_CHARS`), a comma that ends the text (dropped), an "as of"
-    heading, and "after school" (joined into one word). Such a text holds no word
+    heading, a date spaced out ("1 - 5 - 27": see :func:`tight_dates`), and "after school"
+    (joined into one word). Such a text holds no word
     of a stamp, so :func:`written_at` finds none in it.
     """
     return len(text) <= MAX_CHARS and not (
         joined[-1:] == ","
         or "as of" in joined
+        or tight_dates(joined) != joined
         or (" school" in joined and ("after" in joined or "before" in joined))
     )
 
@@ -1073,12 +1117,14 @@ CLOCK_STRICT = (
 )
 """A clock time that cannot be a bare number: ``10:00``, ``1 pm``, ``9a``, ``noon``."""
 CLOCK = (
+    rf"(?!\d{{1,2}}-\d{{1,2}}-{_YEAR_NUMBER})"
     r"(?:(?:12\s*)?noon|midday|\d{1,2}(?::\d{2}|\.[0-5][05])?(?:\s*[ap]m\b|[ap]\b)?)"
     r"(?![\d/]|\.\d|(?:st|nd|rd|th)\b)"
 )
 """A clock time that may be a bare hour, for use after ``at``: ``1``, ``10:30``, ``10.30``,
-``9a``. A day of the month ("11th") is none, and nor is a number with a full stop whose
-minutes are not a multiple of five ("3.11" is a date the patterns do not read)."""
+``9a``. A day of the month ("11th") is none, nor is a number with a full stop whose minutes
+are not a multiple of five ("3.11" is a date the patterns do not read), nor the month of a
+date written with hyphens ("until 1-5-27", "until 12-31-26")."""
 
 _CLOCK_PARTS = re.compile(r"(\d{1,2})(?:[:.](\d{2}))?\s*(?:([ap])m?)?", re.ASCII)
 _NOON = time(12, 0)

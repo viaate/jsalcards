@@ -60,9 +60,9 @@ public struct MapCardInput: Sendable {
         self.chanceIsOver = chanceIsOver
     }
 
-    /// The predictions file a chance may be told from.
+    /// The predictions file a chance may be told from: none while no closings file has come (`LiveHold.input`).
     var chances: PredictionsFile? {
-        return chanceIsOver ? nil : predictions
+        return chanceIsOver || closings == nil ? nil : predictions
     }
 
     /// The school's own clock, from the predictions file read or, where there is none of its directory, the
@@ -102,6 +102,11 @@ public struct MapCardInput: Sendable {
     /// What the phone's copies say of a school now, and when that changes by the clock alone.
     func copy(of record: SchoolRecord) -> (page: MySchoolModel?, turn: Int64?) {
         return kept?.said(of: record, viewerZone: viewerZone, at: LiveMoment(wall: now, monotonic: forward)) ?? (page: nil, turn: nil)
+    }
+
+    /// When Snowlight last got through, as far as the phone's copy of the closings file says.
+    var lastTime: ShownText? {
+        return kept?.lastTime(viewerZone: viewerZone, at: LiveMoment(wall: now, monotonic: forward))
     }
 
     /// A school's day, as a row or a card tells it.

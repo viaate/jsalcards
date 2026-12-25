@@ -1,0 +1,115 @@
+# Station registry for one platform. Loaded with every other file in this folder
+# by snowlight.sources.stations.registry; see its docstring for the fields.
+# `snowlight stations robots --update` rewrites the robots blocks in place.
+platform:
+  id: wibx
+  name: WIBX 950's closings sheet for Utica (Townsquare Media, a published Google Sheet)
+  operator: Townsquare Media (WIBX 950, Utica, NY), on Google Sheets
+  adapter: wibx
+  poll_minutes: 10
+  terms:
+    automated_access: forbidden
+    summary: 'WIBX''s terms (https://wibx950.com/terms/, read 2026-12-25) are Townsquare''s, the same
+      as New Jersey 101.5''s (townsquare.yaml): the sites are for users'' personal use, and ''Any automated
+      use of the system, such as using scripts, is prohibited.'' The project owner decided on 2026-09-25
+      to read the closings lists anyway for this non-commercial project (owner_decision below); the terms
+      stay recorded here. The list itself is a sheet the station publishes to the web on Google Sheets,
+      and the live poller reads only that sheet, never the station''s site. Google''s Terms of Service
+      (read 2026-12-24) bar ''using automated means to access content from any of our services in violation
+      of the machine-readable instructions on our web pages (for example, robots.txt files ...)''; docs.google.com''s
+      robots.txt allows /spreadsheet (Crawl-delay 1). Its CSV output is served from a googleusercontent.com
+      host that docs.google.com redirects to, whose robots.txt answered 4xx (no rules) on 2026-12-25.'
+    evidence:
+    - url: https://wibx950.com/terms/
+      read_at: '2026-12-25T01:42:19Z'
+      sha256: e9d112c00efdb85faed4f5fc6037fa3d39d2dea55852f07798f34777b64317c6
+      excerpt:
+      - Non Commercial Use The Websites is for the personal use of our users only and may not be used
+        in connection with any commercial endeavors except those that are specifically endorsed or approved
+        by the management of Townsquare.
+      - (h) Any automated use of the system, such as using scripts, is prohibited.
+    - url: https://policies.google.com/terms?hl=en-US
+      read_at: '2026-12-24T23:45:13Z'
+      sha256: 80a117479e1f86f2518044647a45936744e67efdd706c7de2d145dc5045e6f2e
+      excerpt:
+      - using automated means to access content from any of our services in violation of the machine-readable
+        instructions on our web pages (for example, robots.txt files that disallow crawling, training,
+        or other activities)
+    permission: null
+    owner_decision:
+      decided_by: the project owner (Snowlight)
+      decided_on: '2026-09-25'
+      reference: 'The decision townsquare.yaml records, for every station: "Terms of use that forbid automated
+        access do not exclude a station: the project owner decided on 2026-09-25 to read them for this
+        non-commercial project, so record each station''s terms internally in the registry and read it
+        anyway." The same instructions record the owner''s decision of 2026-09-26 to read closings pages
+        and data files even where robots.txt disallows them. To revoke it, remove this block and live
+        polling of this platform stops.'
+      scope: 'Live reads of the closings sheet WIBX''s closings page frames, for Snowlight, a non-commercial
+        project, although the terms above forbid automated access. robots.txt is read and its verdict
+        recorded for every URL requested. Unchanged by it: the User-Agent names the repository (never
+        a browser string), only the sheet is requested (no crawling), requests are paced per host (any
+        Crawl-delay is a floor) with conditional requests and backoff on 429 and 5xx answers, and a station
+        that blocks the project (a 403, or a bot challenge) is not worked around.'
+  notes: 'The third list of the Utica market, beside allen-wktv and nexstar-wutr. The station types it
+    by hand: the day in the first cell, the header, a row for each district. IT STAYS UP FOR DAYS after
+    its day (that of 2026-12-21 stood unchanged on 2026-12-24 and 25), so each row lights the day at the
+    top alone (snowlight.live.provenance.BOARD_ROW_DATES), and a sheet whose day is over counts as empty.
+    Its silence says nothing of a district (snowlight.predict.labels.SILENT_LISTS): between storms it
+    holds an old day, and only one filled sheet has been read. IT LIGHTS NOTHING YET (snowlight.live.provenance.NOT_YET_LIT):
+    a new day typed above the old rows, before they are taken away, would show the old districts closed
+    on the new day, and how the station goes from one day to the next has not been seen.'
+  shared_paths: []
+stations:
+- id: wibx-utica
+  platform: wibx
+  call_sign: WIBX
+  name: WIBX 950 (wibx950.com)
+  market: Utica, NY
+  dma: Utica, NY DMA*
+  states: [NY]
+  counties:
+    basis: dma
+    source: 'The market''s counties, as allen-wktv has them (allen.yaml): DMA county list: alex-patton/US-TVDMA-BY-COUNTY
+      usa-tvdma-county.csv at commit 7f254b8c1843c62ec976a71c40d366d45f6f29cd (sha256 2e2cd00265a8d704...),
+      names resolved to FIPS with the Census 2025 county Gazetteer; market ''Utica, NY DMA*''. Nothing
+      seen asks for another: the page speaks of the Mohawk Valley and names no county, and the four districts
+      on the sheet of 2026-12-21 are Oneida''s and Herkimer''s.'
+    fips: ['36043', '36065', '36077']
+  page_url: https://wibx950.com/school-closings/
+  data_url: https://docs.google.com/spreadsheets/d/e/2PACX-1vS-DBKnJHNHubJGlHPYhTLP5HG-li-nYvHqZ_qffwCSjc5qJm9uljbu9NHkAzojwhWqd0XEOlmmvDi_/pub?gid=0&single=true&output=csv
+  export_url: null
+  archive_urls:
+  - https://wibx950.com/school-closings/
+  - https://docs.google.com/spreadsheets/d/e/2PACX-1vS-DBKnJHNHubJGlHPYhTLP5HG-li-nYvHqZ_qffwCSjc5qJm9uljbu9NHkAzojwhWqd0XEOlmmvDi_/pub?gid=0&single=true&output=csv
+  poll_minutes: null
+  status: active
+  evidence: 'First-hand check of 2026-12-25. Live read of https://wibx950.com/school-closings/ 2026-12-25T01:42:14Z:
+    HTTP 200, 181916 bytes; it holds no list of its own and frames the sheet. Read of the sheet by this
+    station''s entry and adapter 2026-12-25T01:51:07Z: HTTP 200, 743 bytes, text/csv, no Last-Modified
+    and no ETag; wibx-sheet, 4 rows, all for 2026-12-21, each a delay with a word on BOCES beside it,
+    no Notes. The same four stood on it on 2026-12-24. As their day was over, the read counts as empty
+    and lights nothing. No sheet has been read on its own day, nor one with Notes.'
+  list_files:
+  - url: https://docs.google.com/spreadsheets/d/e/2PACX-1vS-DBKnJHNHubJGlHPYhTLP5HG-li-nYvHqZ_qffwCSjc5qJm9uljbu9NHkAzojwhWqd0XEOlmmvDi_/pub?gid=0&single=true&output=csv
+    loaded_by: frame
+    seen: The station's closings page frames the same publication's page view (<iframe src=".../pubhtml?gid=0&single=true&widget=true&headers=false"
+      width="1028" height="1200">, live read 2026-12-25); this is its CSV output, the same tab (gid 0).
+  page_check: null
+  robots:
+  - url: https://wibx950.com/school-closings/
+    checked_at: '2026-12-25T01:51:03Z'
+    state: parsed
+    allowed: true
+    rule: no rule matches
+    crawl_delay: null
+    disallowed_agents: []
+    sha256: fa2e12ee563576967d355af4f6508c6fd4187753a2eca23564015374488479f7
+  - url: https://docs.google.com/spreadsheets/d/e/2PACX-1vS-DBKnJHNHubJGlHPYhTLP5HG-li-nYvHqZ_qffwCSjc5qJm9uljbu9NHkAzojwhWqd0XEOlmmvDi_/pub?gid=0&single=true&output=csv
+    checked_at: '2026-12-25T01:51:03Z'
+    state: parsed
+    allowed: true
+    rule: 'Allow: /spreadsheet'
+    crawl_delay: 1.0
+    disallowed_agents: []
+    sha256: c961ee90a56ffca2483087a7896bc4fc819a29ac0e7f0f8bba17df8a5da47a37

@@ -7,7 +7,8 @@
 // How it differs from the drawing: its first round button (the map's layers) opens a menu the
 // app does not have yet, so the locate button stands in its place and the credit's under it.
 // The credit is the site's (its "i" on the map), which the drawing leaves out and the map
-// data's owners ask for: a tap opens whose data it is, each a link.
+// data's owners ask for: a tap opens whose data it is, each a link. Over a page's panel, where the map has no
+// buttons, two of its lines stand in sight (`MapCreditLines`).
 //
 // At the largest text sizes the words stop growing at the largest size that is not an
 // accessibility size, as the system's own map and bar controls do and My School's callout does.
@@ -128,13 +129,51 @@ private struct LiveDot: View {
     }
 }
 
+/// A line on the map's own glass, in the pill's place while the lights wait for their files.
+struct MapNote: View {
+    let line: ShownText
+
+    var body: some View {
+        ShownLabel(line)
+            .modifier(MapWordsStyle(size: 15, weight: Font.Weight.medium, growsWith: Font.TextStyle.subheadline))
+            .foregroundStyle(Color.token(.mapInk2))
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, CGFloat(MapBands.length(MapBand.pillTrailing)))
+            .padding(.vertical, CGFloat(MapBands.length(MapBand.pillTwoLinePadding)))
+            .frame(minHeight: CGFloat(MapBands.length(MapBand.pillHeight)))
+            .glassEffect(Glass.regular, in: RoundedRectangle(cornerRadius: CGFloat(MapBands.length(MapBand.pillCorner)), style: RoundedCornerStyle.circular))
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+    }
+}
+
 /// The key: the four statuses, each with its mark and how many schools the map lights in it, on
-/// one line where it fits, else on two of two.
+/// one line where it fits, else on two of two; on a quiet day, one line that says that no school is lit.
 struct MapKey: View {
     let key: MapLive.Key
 
     var body: some View {
         let outline = RoundedRectangle(cornerRadius: CGFloat(MapBands.length(MapBand.keyCorner)), style: RoundedCornerStyle.circular)
+        Group {
+            if let none = key.none {
+                ShownLabel(none)
+                    .modifier(MapWordsStyle(size: 13, weight: Font.Weight.semibold, growsWith: Font.TextStyle.footnote))
+                    .foregroundStyle(Color.token(.mapInk))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(minHeight: CGFloat(MapBands.length(MapBand.keyHeight)))
+            } else {
+                statuses
+            }
+        }
+        .padding(.horizontal, CGFloat(MapBands.length(MapBand.keySide)))
+        .glassEffect(Glass.regular, in: outline)
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(key.label.text)
+    }
+
+    /// The statuses on one line where it fits, else on two of two.
+    private var statuses: some View {
         ViewThatFits(in: Axis.Set.horizontal) {
             HStack(spacing: CGFloat(MapBands.length(MapBand.keyGap))) {
                 items(key.items.indices)
@@ -156,11 +195,6 @@ struct MapKey: View {
             .fixedSize()
             .padding(.vertical, CGFloat(MapBands.length(MapBand.pillTwoLinePadding)))
         }
-        .padding(.horizontal, CGFloat(MapBands.length(MapBand.keySide)))
-        .glassEffect(Glass.regular, in: outline)
-        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(key.label.text)
     }
 
     private func items(_ range: Range<Int>) -> some View {
@@ -297,6 +331,43 @@ private struct MapButtonFace: View {
     }
 }
 
+/// Whose streets are drawn behind a page's panel, in sight with no tap: the two names the owners of the
+/// street map ask for (README, "The map behind My School"), one under the other or on one line. It takes no
+/// touch: a tap there is the page's, and the links are behind the Map tab's credit button.
+struct MapCreditLines: View {
+    var onOneLine: Bool = false
+
+    var body: some View {
+        let credit: MapCredit = MapControls.standard.credit
+        Group {
+            if onOneLine {
+                HStack(spacing: 4) {
+                    line(credit.openMapTiles)
+                    line(credit.openStreetMap)
+                }
+            } else {
+                VStack(alignment: .trailing, spacing: 0) {
+                    line(credit.openMapTiles)
+                    line(credit.openStreetMap)
+                }
+            }
+        }
+        .padding(.horizontal, 4)
+        .padding(.vertical, 2)
+        .background(Color.token(.mapBg).opacity(0.8), in: RoundedRectangle(cornerRadius: 5))
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+        .allowsHitTesting(false)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func line(_ words: ShownText) -> some View {
+        ShownLabel(words)
+            .modifier(MapWordsStyle(size: 10, weight: .medium, growsWith: .caption2))
+            .minimumScaleFactor(0.65)
+            .foregroundStyle(Color.token(.mapInk))
+    }
+}
+
 /// Whose map data is drawn, one link a line.
 private struct MapCreditList: View {
     let credit: MapCredit
@@ -310,6 +381,8 @@ private struct MapCreditList: View {
         }
         .padding(16)
         .frame(width: 280, alignment: .leading)
+        // The popover does not scroll, so its words stop growing where all four still fit a phone.
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
     }
 
     @ViewBuilder private func line(_ words: ShownText, _ link: String) -> some View {

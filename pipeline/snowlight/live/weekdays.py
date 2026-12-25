@@ -1951,6 +1951,18 @@ def names_date(text: str, day: date, name: str = "") -> bool:
     return False
 
 
+_HYPHENS: Final = re.compile(
+    r"(?<![\w/.-])(\d{1,2})-(\d{1,2})-(20[23]\d|[23]\d)(?![\w/-])", re.ASCII
+)
+
+
+def slashed(text: str) -> str:
+    """``text`` with each date in figures written with hyphens and its year ("1-4-27") written
+    with slashes ("1/4/27"), the form :func:`names_date` reads. With no year ("1-4") the figures
+    may be hours or grades, and stay as they are."""
+    return _HYPHENS.sub(r"\1/\2/\3", text)
+
+
 _STAMP_WORD: Final = re.compile(STAMP_PHRASE.pattern.removesuffix(r"[^.;|]*"), re.IGNORECASE)
 """The words that start a stamp in the row's words (:data:`STAMP_PHRASE`'s)."""
 _STAMP_OTHER: Final = re.compile(r"[^\W\d_]+|[^.;|]")

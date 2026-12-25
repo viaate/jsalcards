@@ -137,6 +137,46 @@ final class SchoolsTapTests: XCTestCase {
         app.terminate()
     }
 
+    /// Search with nothing typed: the saved schools, and the one last opened from what was found, which opens
+    /// its page again until it is cleared.
+    @MainActor
+    func testSearchKeepsWhatWasOpened() throws {
+        let app = start("ui-schools-recent", screen: "search", schools: "two")
+        let heading = saying("Recently searched", in: app)
+        let school = row("Brackenfell East Elementary", in: app)
+        let asHome = button("Make this my home school", in: app)
+        let close = button("Close", in: app)
+        expect(row("Brackenfell Middle", in: app), State.tappable, "with nothing typed the saved schools are there")
+        expect(row("Schools near you", in: app), State.tappable, "and the row that asks where the phone is")
+        XCTAssertFalse(heading.exists, "no school was opened from here yet")
+
+        fill(app.searchFields.firstMatch, with: "brackenfell", in: app)
+        expect(school, State.tappable, "the name typed finds a school that is not saved")
+        expect(row("Schools near you", in: app), State.gone, "and has the page to itself")
+        school.tap()
+        expect(asHome, State.tappable, "a tap opens its page")
+        close.tap()
+        expect(asHome, State.gone, "which closes")
+
+        let field = app.searchFields.firstMatch
+        field.tap()
+        app.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: "brackenfell".count))
+        expect(heading, State.there, "with the field emptied, the school opened is listed")
+        expect(school, State.tappable, "by its name")
+        school.tap()
+        expect(asHome, State.tappable, "a tap opens its page again")
+        close.tap()
+        expect(asHome, State.gone, "which closes")
+
+        let clear = button("Clear Recently searched", in: app)
+        expect(clear, State.tappable, "the list can be cleared")
+        clear.tap()
+        expect(heading, State.gone, "and is gone")
+        XCTAssertFalse(school.exists, "with its school")
+        expect(row("Brackenfell Middle", in: app), State.there, "the saved ones stay")
+        app.terminate()
+    }
+
     /// Five schools saved, and a sixth made the home school: the last one makes room for it, and My School
     /// says which until it is left. Only to be saved, the sixth is not offered. The app opens to My School,
     /// for the fixture that page is drawn from here (the tour reads one with no other screen), and Search
@@ -314,6 +354,24 @@ final class SchoolsTapTests: XCTestCase {
         expect(close, State.gone, "the page closes")
         expect(why, State.there, "for My School")
         XCTAssertFalse(alert.exists, "with its Why closed")
+        app.terminate()
+    }
+
+    /// The next day's Why, from its card under a closed day: the card is one element, and the link is over it.
+    @MainActor
+    func testTheWhyInTheNextDaysCard() throws {
+        let app = start("ui-why-in-card", screen: "myschool", schools: "two", more: ["-tour.fixture", "tour-closed-next"])
+        let why = button("Why 41%", in: app)
+        let sentence = saying(containing: "School was off the day before", in: app)
+        let back = button("Back", in: app)
+        expect(saying(startingWith: "Closed today", in: app), State.there, "a closed day leads")
+        expect(why, State.tappable, "and the next day's card has its Why")
+        why.tap()
+        expect(sentence, State.there, "a tap opens it")
+        expect(back, State.tappable, "with the way back")
+        back.tap()
+        expect(sentence, State.gone, "which closes it")
+        expect(why, State.tappable, "and the card is there again")
         app.terminate()
     }
 

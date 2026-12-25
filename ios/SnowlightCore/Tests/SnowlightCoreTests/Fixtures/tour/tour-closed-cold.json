@@ -1,0 +1,123 @@
+{
+  "now": "2027-01-12T11:55:00Z",
+  "school": 1,
+  "school_zone": "America/New_York",
+  "viewer_zone": "America/New_York",
+  "record": {
+    "row": [
+      "000000000002",
+      "Synthetic Middle School B",
+      0,
+      0,
+      "0000001",
+      "Synthetic District One",
+      null,
+      null,
+      "GA",
+      null,
+      null,
+      "06",
+      "08",
+      null,
+      null,
+      []
+    ],
+    "shown": "Synthetic Middle School B",
+    "district_shown": "Synthetic District One"
+  },
+  "closings": {
+    "schema_version": 1,
+    "generated_at": "2027-01-12T11:50:00Z",
+    "directory": {
+      "generated_on": "2026-09-24",
+      "schools": 20,
+      "districts": 2
+    },
+    "days": [
+      {
+        "day": "2027-01-12",
+        "gaps": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+        "statuses": [0, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0],
+        "announced": [71, 68, 85, 92, 99, 71, 78, 85, 92, 99, 71, 78, 85, 92, 99, 71, 78],
+        "reasons": [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null],
+        "shifts": [120, 120, 120],
+        "clocks": [null, null, null],
+        "manual": [],
+        "details": []
+      }
+    ]
+  },
+  "season": {
+    "schema_version": 1,
+    "season": "2026-2027",
+    "since": "2026-10-27",
+    "through": "2027-01-11",
+    "directory": {
+      "generated_on": "2026-09-24",
+      "schools": 20,
+      "districts": 2
+    },
+    "content_sha256": "5555555555555555555555555555555555555555555555555555555555555555",
+    "gaps": [2, 2],
+    "closed": [0, 1],
+    "delayed": [0, 0],
+    "remote": [0, 1],
+    "early_dismissal": [1, 0],
+    "marks": [175, 220, 290]
+  },
+  "predictions": {
+    "schema_version": 1,
+    "generated_at": "2027-01-12T11:45:00Z",
+    "directory": {
+      "generated_on": "2026-09-24",
+      "schools": 20,
+      "districts": 2
+    },
+    "days": ["2027-01-12", "2027-01-13"],
+    "districts": [
+      {
+        "district": 0,
+        "time_zone": "America/New_York",
+        "neighbors": [1],
+        "days": [
+          {
+            "state": "forecast",
+            "p_no_school": 0.45,
+            "p_delay": 0,
+            "reasons": [2],
+            "previous": {
+              "p_no_school": 0.41,
+              "at": "2027-01-12T03:00:00Z"
+            },
+            "feels_7am": -8,
+            "why": {
+              "base": {
+                "kind": "class",
+                "points": 45,
+                "alert": "extreme_cold_warning"
+              },
+              "reasons": []
+            }
+          },
+          {
+            "state": "forecast",
+            "p_no_school": 0.01,
+            "p_delay": 0,
+            "reasons": [],
+            "why": {
+              "base": {
+                "kind": "pooled",
+                "scope": "state",
+                "points": 1
+              },
+              "reasons": []
+            }
+          }
+        ]
+      }
+    ],
+    "schools": [],
+    "outlooks": [],
+    "zones": []
+  }
+}

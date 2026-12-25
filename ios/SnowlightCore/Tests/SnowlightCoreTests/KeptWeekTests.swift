@@ -249,9 +249,11 @@ final class KeptWeekTests: XCTestCase {
         /// The page at a moment, whether its line may say "Live", and which closings file the line is of.
         func page(_ now: LiveMoment) -> (page: Page, isLive: Bool, line: Given?) {
             let isSettled = self.isSettled(now)
+            // Where the data cannot be reached, how old the phone's copy is, until a file has come.
+            let last = self.closings.flatMap { !$0.isFresh && maySpeak($0, now) ? $0 : nil }
             guard let edition = record else {
                 let isTried = isRecordTried || recordOver.map { now.monotonic >= $0 } ?? false
-                return (isTried && isSettled ? .cantReach : .waiting, false, nil)
+                return isTried && isSettled ? (.cantReach, false, last) : (.waiting, false, nil)
             }
             var closings = self.closings.flatMap { maySpeak($0, now) ? $0 : nil }
             // While the directory changes, the last file that has the school's place, told as a copy is.
@@ -330,7 +332,7 @@ final class KeptWeekTests: XCTestCase {
             if !isSettled || (isStale && !hasRecordFailed) {
                 return (.waiting, false, nil)
             }
-            return (.cantReach, false, nil)
+            return (.cantReach, false, last)
         }
     }
 
@@ -488,7 +490,7 @@ final class KeptWeekTests: XCTestCase {
             case "season":
                 break
             default:
-                if end == .failed {
+                if end == .failed || end == .wrong {
                     oracle.isRecordTried = true
                     oracle.hasRecordFailed = true
                 }
@@ -564,7 +566,7 @@ final class KeptWeekTests: XCTestCase {
                 if oracle[keyPath: path]?.made == next.made {
                     pending[path == \Oracle.closings ? .live(.closings) : .live(.predictions)] = (next, nil)
                 }
-            case .tooMany, .failed:
+            case .tooMany, .failed, .wrong:
                 break
             }
         }
@@ -577,7 +579,7 @@ final class KeptWeekTests: XCTestCase {
                 oracle.kept.predictions = pending[item]?.0
             case .record:
                 oracle.kept.record = pending[item]?.1
-            case .live(.season):
+            case .live(.season), .live(.day), .live(.part):
                 break
             }
         }
@@ -652,7 +654,7 @@ final class KeptWeekTests: XCTestCase {
             }
             var what = "\(page)"
             what = String(what.prefix(while: { $0 != "(" }))
-            let isCopy = (should.line.map { !$0.isFresh } ?? false) || (page == .chance(-1))
+            let isCopy = (page != .cantReach && should.line.map { !$0.isFresh } ?? false) || (page == .chance(-1))
             // Told by the last file that has the school's place, while the newest one is of another directory.
             let isBetween = isCopy && oracle.closings?.isFresh == true && oracle.closings?.edition != oracle.record
             seen[what + (isBetween ? " between" : isCopy ? " copy" : ""), default: 0] += 1

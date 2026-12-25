@@ -6,7 +6,7 @@ import Foundation
 // gave it and the root that host is. Nothing of the person: no list of schools, no place, and no time
 // but the one above.
 //
-//   - A copy is one of the three live files, or the details shard a saved school's record is in, kept
+//   - A copy is one of the three live files read for every school, or the details shard a saved school's record is in, kept
 //     by that school's id: the shard's bytes as they came, 256 schools, read again by the one reader
 //     of shards (Files/DetailsFiles.swift), so a kept record is checked as a read one is.
 //   - The copy ends with nothing of its own and begins with a few short lines. The second of them is a
@@ -19,7 +19,8 @@ import Foundation
 
 /// What the phone may keep a copy of.
 public enum KeptItem: Hashable, Sendable {
-    /// One of the three live files.
+    /// One of the three live files read for every school. A day's own file is never kept: it is read once, and what
+    /// it says is kept as a settled pick.
     case live(LiveFile)
     /// The record of a saved school.
     case record(HomeSchool)
@@ -28,6 +29,7 @@ public enum KeptItem: Hashable, Sendable {
     public static let files: [KeptItem] = [KeptItem.live(.closings), KeptItem.live(.season), KeptItem.live(.predictions)]
 
     private static let recordStart = "record-"
+    private static let partStart = "part-"
 
     /// The copy's name.
     var name: String {
@@ -38,6 +40,10 @@ public enum KeptItem: Hashable, Sendable {
             return "predictions"
         case .live(.season):
             return "season"
+        case .live(.day(let day)):
+            return "day-" + day.text
+        case .live(.part(let part)):
+            return KeptItem.partStart + String(part.number)
         case .record(let school):
             return KeptItem.recordStart + school.id
         }
@@ -56,8 +62,13 @@ public enum KeptItem: Hashable, Sendable {
     /// The copy a file of the folder is; nil for a file that is none.
     public init?(file: URL) {
         let name = file.lastPathComponent
-        if let known = LiveFile.allCases.first(where: { KeptItem.live($0).name == name }) {
+        if let known = LiveFile.always.first(where: { KeptItem.live($0).name == name }) {
             self = KeptItem.live(known)
+            return
+        }
+        if name.hasPrefix(KeptItem.partStart), let part = Int(name.dropFirst(KeptItem.partStart.count)).flatMap({ LivePart(number: $0) }),
+           KeptItem.live(.part(part)).name == name {
+            self = KeptItem.live(.part(part))
             return
         }
         guard name.hasPrefix(KeptItem.recordStart),
@@ -79,6 +90,11 @@ public struct KeptCopy: Equatable, Sendable {
     /// The tag its host gave it, and the root that host is; nil where it gave none.
     let tag: KeptTag?
     let body: Data
+
+    /// The same copy as one of another item: a part of the predictions file is that file to the run of the reads.
+    func named(_ other: KeptItem) -> KeptCopy {
+        return KeptCopy(item: other, held: held, made: made, tag: tag, body: body)
+    }
 
     /// The bytes to write.
     public func sealed() -> Data {
@@ -123,6 +139,10 @@ public struct KeptCopy: Equatable, Sendable {
             return PredictionsFile.decode(body).map { KeptBrought(copy: self, what: .predictions($0)) }
         case .live(.season):
             return SeasonFile.decode(body).map { KeptBrought(copy: self, what: .season($0)) }
+        case .live(.part(let part)):
+            return PredictionsFile.decode(body).flatMap { part.holds($0) ? KeptBrought(copy: self, what: .predictions($0)) : nil }
+        case .live(.day):
+            return nil
         case .record(let school):
             return parseShard(JSONValue.read(body))?.record(of: school.id).map { KeptBrought(copy: self, what: .record($0)) }
         }

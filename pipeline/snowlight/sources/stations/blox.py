@@ -17,13 +17,15 @@ closings with BLOX's own tools. Variants this adapter reads:
     WSMV's) and this adapter reads them to the same names.)
 
 ``blox-newsticker-xml``
-    NewsTicker's XML export at ``/app/closings/closings.xml``, the other form a BLOX
-    site's closings application serves (Gray's KAKE served it there; part 1's
-    fixtures hold KAKE's and WGGB's with 251 and 228 rows, which this adapter reads
-    to the same names): ``<DATA>`` with ``NUM_CLOSINGS`` and one ``RECORD`` per
-    organization; ``FORCED_ORGANIZATION_NAME`` is the name, ``FORCED_STATUS_NAME``
-    the status, ``UPDATED`` the update text, and every other field goes in
-    ``raw_extra`` in lower case. ``NUM_CLOSINGS`` must equal the records read.
+    NewsTicker's XML export, the other form a BLOX site's closings application
+    serves (KOMU: ``/app/closings.xml``; Gray's KAKE served it at
+    ``/app/closings/closings.xml``; part 1's fixtures hold KAKE's and WGGB's with
+    251 and 228 rows, which this adapter reads to the same names): ``<DATA>`` with
+    ``NUM_CLOSINGS`` and one ``RECORD`` per organization;
+    ``FORCED_ORGANIZATION_NAME`` is the name, ``FORCED_STATUS_NAME`` the status,
+    ``UPDATED`` the update text, and every other field goes in ``raw_extra`` in
+    lower case (KOMU's page shows ``COMPLETE_STATUS``, which is the status with its
+    comment after it). ``NUM_CLOSINGS`` must equal the records read.
     (KXLY's page reads ``/app/closings/closings.xml``; its one capture, of
     2023-05-23, is the ``File`` form above, empty.)
 

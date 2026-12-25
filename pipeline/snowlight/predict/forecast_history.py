@@ -639,18 +639,23 @@ class Fetcher:
     ``before``: called before every request and every wait between tries; it raises
     :class:`~snowlight.predict.ndfd.NdfdError` to stop (the serving outlook's time limit).
     ``left``: the seconds left in that limit; with it, each answer is read as it arrives and
-    stopped once they are up, so a host that drips bytes (each gap under the read timeout)
-    holds a read no longer than the limit and one gap (S-R2-4)."""
+    stopped once they are up, so a host that drips the body's bytes (each gap under the read
+    timeout) holds a read no longer than the limit and one gap (S-R2-4). The headers and the
+    connecting end by it only with a client that does it (:func:`snowlight.predict.nbm.
+    bounded_client`). ``sleep``: the waits between tries (``time.sleep``)."""
 
-    def __init__(
+    def __init__(  # noqa: PLR0913 - the client, its tries and its limits
         self,
         client: httpx.Client,
         attempts: int = 6,
         range_attempts: int = ndfd.RANGE_ATTEMPTS,
         before: Callable[[], None] | None = None,
         left: Callable[[], float] | None = None,
+        *,
+        sleep: Callable[[float], None] | None = None,
     ) -> None:
         self.client = client
+        self.sleep = sleep
         self.left = left
         self.attempts = attempts
         self.range_attempts = range_attempts
@@ -679,8 +684,7 @@ class Fetcher:
                     return response
                 error = RuntimeError(f"HTTP {response.status_code} for {url}")
             if attempt + 1 < self.attempts:
-                self._check()
-                clock.sleep(min(60.0, 2.0**attempt))
+                self._sleep(min(60.0, 2.0**attempt))
         raise ndfd.NdfdError(f"{url}: {error}")
 
     def _answer(self, url: str, headers: Mapping[str, str] | None) -> httpx.Response:
@@ -732,9 +736,9 @@ class Fetcher:
 
         return ndfd.steady_reader(fetch, self.range_attempts, self._sleep)
 
-    def _sleep(self, seconds: float) -> None:  # pragma: no cover - the network
+    def _sleep(self, seconds: float) -> None:
         self._check()
-        clock.sleep(seconds)
+        (self.sleep or clock.sleep)(seconds)
 
     def opener(self) -> Opener:  # pragma: no cover - the network
         """Opens a listed file."""
@@ -752,8 +756,11 @@ def range_answer(  # noqa: PLR0913, PLR0917 - one response's parts
     nothing past the file's end.
 
     Raises:
+        ndfd.NotFoundError: the host has no such file (a 404).
         ndfd.NdfdError: another status (after :class:`Fetcher`'s retries).
     """
+    if status == httpx.codes.NOT_FOUND:
+        raise ndfd.NotFoundError(f"HTTP {status} for a range of {url}")
     if status == httpx.codes.REQUESTED_RANGE_NOT_SATISFIABLE:
         said = (content_range or "").strip()
         total = int(said[8:]) if said.startswith("bytes */") and said[8:].isdigit() else None
@@ -785,15 +792,22 @@ def list_day(fetch: Callable[[str], bytes], day: date) -> list[Listed]:
     """
     if host_for(day) is Host.NCEI:
         return ndfd.parse_ncei_catalog(fetch(ndfd.ncei_catalog_url(day)))
+    return [item for element in ndfd.ELEMENTS for item in list_element(fetch, element, day)]
+
+
+def list_element(fetch: Callable[[str], bytes], element: Element, day: date) -> list[Listed]:
+    """Every file of one element of one UTC day on AWS.
+
+    Raises:
+        ndfd.NdfdError: a listing does not read.
+    """
     found: list[Listed] = []
-    for element in ndfd.ELEMENTS:
-        token: str | None = None
-        while True:
-            page, token = ndfd.parse_aws_listing(fetch(ndfd.aws_listing_url(element, day, token)))
-            found.extend(page)
-            if token is None:
-                break
-    return found
+    token: str | None = None
+    while True:
+        page, token = ndfd.parse_aws_listing(fetch(ndfd.aws_listing_url(element, day, token)))
+        found.extend(page)
+        if token is None:
+            return found
 
 
 @dataclass(frozen=True, slots=True)

@@ -456,15 +456,11 @@
       />
     {:else if answer.kind === 'usual'}
       {@const each = usualEach(grid, answer.cancelShare === 'none')}
-      <!-- Wholly usual cells beside part-usual ones are said as "wholly or in part", never as
-           "in part" alone, which would understate them. -->
+      <!-- Wholly usual cells beside part-usual ones: the note says "all or part of each", never
+           "part of" alone, which would understate them. -->
       <Hero
         number={null}
-        meaning={answer.cancelShare === 'all'
-          ? flightsCopy.route.allUsual
-          : each && answer.cancelShare === 'part'
-            ? flightsCopy.route.eachUsual
-            : flightsCopy.route.partUsual}
+        meaning={flightsCopy.route.allUsual}
         sentences
         rows={[
           ...faaNow,

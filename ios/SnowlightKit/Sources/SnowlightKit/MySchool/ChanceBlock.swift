@@ -12,6 +12,7 @@
 // - the chance's line and, where the site gives one, the chance of a late start (D1B:67);
 // - "Not posted yet · Live · 5:50 AM" (lead R39: D6's update line, moved up from the page's foot to
 //   where a small phone shows it at once), or the update line alone where the first is not known;
+// - "Text a live update", in the form of the app that can (Text/TextUpdate.swift);
 // - the line with "Why 64%" at its end (HC:63): "Snow forecast in 4h 46m" while the night's
 //   snow is ahead, else what the chance was at the run before, else Why alone, leading;
 // - the night's chart (ChanceChart.swift) and the rows (ChanceRow).
@@ -21,8 +22,8 @@
 // Why opens the Why page (WhyPage.swift): My School's screen shows it, over the whole screen or, on
 // the open iPhone Duo, inside the panel that floats over the map.
 //
-// VoiceOver reads the line under the chance as an element of its own, and the hero as one element, "62%" (the site's own reading of the number and its
-// sign, ui/ChanceSection.svelte:129-133) in place of the two; then the line, Why, the chart in
+// VoiceOver reads the line under the chance as an element of its own, and the hero as one element, "62% chance of no school Tuesday" (`Chance.said`)
+// in place of the number, its sign and the line under them, which stand apart when read one by one; then the line, Why, the chart in
 // the site's own sentence, and each row as one. Every word is the model's (MySchoolModel.Chance,
 // ChanceDetails), every length a band of SnowlightCore's Bands.swift and ChanceBands.swift.
 
@@ -33,6 +34,8 @@ struct ChanceBlock: View {
     let chance: MySchoolModel.Chance
     /// "Not posted yet · Live · 5:50 AM", or the update line alone; nil for neither.
     let freshness: ShownText?
+    /// The live update that can be texted of it (Text/TextUpdate.swift); nil for none.
+    var text: LiveText?
     /// Called when "Why 64%" is tapped.
     let openWhy: () -> Void
 
@@ -45,6 +48,10 @@ struct ChanceBlock: View {
                     .foregroundStyle(Color.token(.ink2))
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, CGFloat(chance.delay == nil ? Bands.length(Band.delayGap) : ChanceBands.freshnessGap))
+            }
+            if TextUpdateButton.isOffered(text) {
+                TextUpdateButton(text: text)
+                    .padding(.top, CGFloat(Bands.length(Band.cardGap)))
             }
             if let details = chance.details {
                 status(details)
@@ -86,6 +93,8 @@ struct ChanceBlock: View {
                 .foregroundStyle(Color.token(.ink))
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, CGFloat(Bands.length(Band.chanceLineGap)))
+                // Read with the number.
+                .accessibilityHidden(true)
             if let delay = chance.delay {
                 ShownLabel(delay)
                     .typeStyle(.panelLine)
@@ -106,12 +115,12 @@ struct ChanceBlock: View {
                     .frame(minHeight: CGFloat(Bands.length(Band.chancePillRow)))
             }
             HStack(alignment: .top, spacing: 0) {
-                // Read as "62%", the number and its sign as one (the site's reading), as the
-                // status word is read as its line (StatusBlock); the sign itself is not read.
+                // Read with its sign and its line as one, "62% chance of no school Tuesday", as the
+                // status word is read as its line (StatusBlock); neither of the two is read again.
                 ShownLabel(chance.number)
                     .typeStyle(.chanceNumber)
                     .fixedSize()
-                    .accessibilityLabel(chance.spoken.text)
+                    .accessibilityLabel(chance.said.text)
                 ShownLabel(chance.percent)
                     .typeStyle(.chancePercent)
                     .fixedSize()
@@ -157,7 +166,7 @@ struct ChanceBlock: View {
                         Spacer(minLength: CGFloat(ChanceBands.coldRoom))
                     }
                     if let why = details.why {
-                        whyLink(why)
+                        WhyLink(why: why, open: openWhy)
                     }
                 }
                 VStack(alignment: .leading, spacing: CGFloat(ChanceBands.statusGap)) {
@@ -165,7 +174,7 @@ struct ChanceBlock: View {
                         quiet(said)
                     }
                     if let why = details.why {
-                        whyLink(why)
+                        WhyLink(why: why, open: openWhy)
                     }
                 }
             }
@@ -183,32 +192,12 @@ struct ChanceBlock: View {
     /// "Snow forecast in 4h 46m", its time in the chance's color, or what the chance was before.
     private func statusLine(_ details: ChanceDetails) -> Text? {
         if let countdown = details.countdown {
+            // "4h 46m" is read as "4 hours 46 minutes".
             return countdown.lead.text
                 + countdown.time.text.fontWeight(.bold).foregroundStyle(Color.token(.chanceInk))
+                .accessibilityLabel(countdown.time.aloud.text)
         }
         return details.moved?.text
-    }
-
-    private func whyLink(_ why: ChanceDetails.Why) -> some View {
-        Button {
-            openWhy()
-        } label: {
-            HStack(alignment: .center, spacing: CGFloat(ChanceBands.whyGap)) {
-                why.link.text
-                    .fontWeight(.semibold)
-                    .typeStyle(.panelLine)
-                SymbolName.onward.image
-                    .font(.system(size: 12, weight: .bold))
-                    .accessibilityHidden(true)
-            }
-            .foregroundStyle(Color.token(.chanceInk))
-            .padding(.vertical, CGFloat(ChanceBands.whyReach))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        // The tap reaches past the line's own height; the line keeps its place.
-        .padding(.vertical, -CGFloat(ChanceBands.whyReach))
-        .fixedSize()
     }
 
     // The rows -------------------------------------------------------------------------------
@@ -225,6 +214,44 @@ struct ChanceBlock: View {
             }
         }
         .padding(.top, CGFloat(ChanceBands.rowsGap))
+    }
+}
+
+/// "Why 64%", which opens the Why page: at the end of the line under a chance that leads, and of the key of
+/// one in a card (MySchool/DayCards.swift).
+struct WhyLink: View {
+    let why: ChanceDetails.Why
+    let open: () -> Void
+
+    var body: some View {
+        Button {
+            open()
+        } label: {
+            Onward(words: why.link)
+                .padding(.vertical, CGFloat(ChanceBands.whyReach))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        // The tap reaches past the line's own height; the line keeps its place.
+        .padding(.vertical, -CGFloat(ChanceBands.whyReach))
+        .fixedSize()
+    }
+}
+
+/// The words of a way onward and its arrow, in the chance's ink, as the renders draw each.
+struct Onward: View {
+    let words: ShownText
+
+    var body: some View {
+        HStack(alignment: .center, spacing: CGFloat(ChanceBands.whyGap)) {
+            words.text
+                .fontWeight(.semibold)
+                .typeStyle(.panelLine)
+            SymbolName.onward.image
+                .font(.system(size: 12, weight: .bold))
+                .accessibilityHidden(true)
+        }
+        .foregroundStyle(Color.token(.chanceInk))
     }
 }
 
@@ -344,6 +371,7 @@ private struct ChanceRow: View {
             said.text
                 .fontWeight(.bold)
                 .typeStyle(.panelLine)
+                .accessibilityLabel(said.aloud.text)
                 .foregroundStyle(row.icon == ChanceDetails.Icon.alert ? Color.token(.alertInk) : Color.token(.chanceInk))
         }
     }

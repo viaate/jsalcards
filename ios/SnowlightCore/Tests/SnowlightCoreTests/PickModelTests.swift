@@ -292,7 +292,7 @@ final class PickModelTests: XCTestCase {
         XCTAssertEqual(shownTexts(in: model).map { $0.drawnString }, [
             "My School", "Map", "Call it", "Settings", "Settings",
             "Saved schools", "2 of 5", "Brackenfell Middle", "Home school, opens first", "Brackenfell Elementary", "Tarnby, MO",
-            "Add a school", "3 left", "Appearance", "Follows your iPhone", "System", "Light", "Dark",
+            "Add a school", "3 left", "Appearance", "Follows your device", "System", "Light", "Dark",
         ])
     }
 }

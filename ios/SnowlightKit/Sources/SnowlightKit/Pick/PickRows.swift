@@ -27,6 +27,8 @@ struct PickResultsList: View {
     let isOn: (PickRow) -> Bool
     /// What a tap on a row does.
     let tap: PickTap
+    /// Whether the heading over the schools is drawn: not under one that stands over all of this already.
+    var hasHeading: Bool = true
 
     var body: some View {
         switch results {
@@ -55,9 +57,11 @@ struct PickResultsList: View {
                 .padding(.top, 18)
         case .found(let heading, let count, let rows):
             VStack(alignment: .leading, spacing: 0) {
-                SectionHeading(title: heading, aside: count)
-                    .padding(.top, 14)
-                    .padding(.bottom, 4)
+                if hasHeading {
+                    SectionHeading(title: heading, aside: count)
+                        .padding(.top, 14)
+                        .padding(.bottom, 4)
+                }
                 ForEach(rows, id: \.school) { row in
                     PickRowButton(row: row, isOn: isOn(row), hasLine: hasLine(row, in: rows), tap: tap)
                 }

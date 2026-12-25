@@ -2,8 +2,10 @@
   import { onMount } from 'svelte';
 
   import { copy } from '../copy';
+  import { appPrivacyCopy } from '../copy-app-privacy';
   import { howCopy } from '../copy-how';
   import { legalCopy, type LegalPageName } from '../copy-legal';
+  import { supportCopy } from '../copy-support';
   import LegalBlocks from './LegalBlocks.svelte';
 
   interface Props {
@@ -13,7 +15,13 @@
 
   let { page, onclose }: Props = $props();
 
-  const doc = $derived(page === 'how' ? howCopy : legalCopy.pages[page]);
+  const docs = {
+    ...legalCopy.pages,
+    how: howCopy,
+    support: supportCopy,
+    'app-privacy': appPrivacyCopy,
+  };
+  const doc = $derived(docs[page]);
   let heading = $state<HTMLElement>();
   let element = $state<HTMLElement>();
 
@@ -46,8 +54,9 @@
 
 <!--
   The privacy policy or the terms of use (app/legal.ts, at ?privacy or ?terms): the owner's
-  approved words (copy-legal.ts); or "How Snowlight guesses" (?how, copy-how.ts); full screen over the app in the theme's own colors, its code
-  loaded only when the address asks for it.
+  approved words (copy-legal.ts); or "How Snowlight guesses" (?how, copy-how.ts), Support (?support,
+  copy-support.ts), or the iPhone app's privacy policy (?app-privacy, copy-app-privacy.ts); full
+  screen over the app in the theme's own colors, its code loaded only when the address asks for it.
 -->
 <div
   class="legal"

@@ -28,7 +28,7 @@ from typing import Final
 
 from snowlight.live.ledger import Outcome
 from snowlight.live.pool import SourceResult
-from snowlight.sources.stations.model import HealthStatus
+from snowlight.sources.stations.model import FIRST_FILLED, HealthStatus
 
 DARK_DAYS: Final = 45
 """A list with no good read in this many days is dark (the call time term's required days)."""
@@ -53,12 +53,17 @@ class Cause(StrEnum):
     """The pass's deadline (``late``)."""
     DEFERRED = "deferred"
     PARTIAL = "partial"
+    FIRST_FILLED = "first_filled"
+    """A list only ever seen empty said something, in a form its adapter does not know yet
+    (:data:`~snowlight.sources.stations.model.FIRST_FILLED`): a person must read it."""
     ERROR = "error"
 
 
 ORDER: Final = tuple(Cause)
 _REFUSED: Final = {401: Cause.REFUSED_401, 403: Cause.REFUSED_403, 429: Cause.REFUSED_429}
 
+_FIRST_FILLED: Final = f"unrecognized shape: {FIRST_FILLED}"
+"""How the health record of such a read begins (:mod:`snowlight.sources.stations.fetch`)."""
 
 _BY_OUTCOME: Final = {
     Outcome.OK: Cause.OK,
@@ -86,6 +91,8 @@ def cause_of(item: SourceResult) -> Cause:
         return Cause.REFUSED_403
     if item.outcome is Outcome.DEFERRED:
         return Cause.DEFERRED
+    if last is not None and (last.reason or "").startswith(_FIRST_FILLED):
+        return Cause.FIRST_FILLED
     return _failed(last.status if last is not None else None, status)
 
 

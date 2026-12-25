@@ -1,6 +1,7 @@
 // The chance's details, as values (R36, lane CHANCE): what approved draft 3's chance page and
 // its Why page (design/app/premium/d3t/myschool-chance-light.html, why-chance-light.html) show
-// beside the big number, wherever the site itself gives the fact today. A part the site has no
+// beside the big number, wherever the site itself gives the fact today. A chance beside a posted
+// status has them too: its Why page is the same one, and its card draws a shorter night. A part the site has no
 // fact for is nil or left out, never filled in, so a calm day's page holds one row and its why.
 //
 // Every word comes from Words/ChanceDetailLines.swift, which makes this model; this file holds
@@ -54,6 +55,22 @@ public struct ChanceDetails: Equatable, Sendable {
         /// An hour of new snow a bar: how much the site's chart grows in that hour.
         public let bars: [Bar]
         /// The chart in a sentence, for VoiceOver (`chanceFormat.nightSummary`).
+        public let spoken: ShownText
+    }
+
+    /// The night in the card of a chance beside a posted status (`MySchoolModel.ChanceCard`): from two
+    /// hours before the snow starts, or from now where that is later, at 0, to 7 AM on the day, at 1.
+    public struct CardNight: Equatable, Sendable {
+        /// "9 PM", where the snow starts; nil where it has started.
+        public let snow: Mark?
+        /// "2 AM", halfway from there, or from now, to the end; nil with fewer than four hours to go.
+        /// It is drawn where it touches neither of the other two.
+        public let middle: Mark?
+        /// "7 AM", at the end.
+        public let end: ShownText
+        /// An hour of new snow a bar, as `Night.bars`: its height is against the whole night's tallest.
+        public let bars: [Bar]
+        /// The night in a sentence, for VoiceOver (`chanceFormat.nightSummary`).
         public let spoken: ShownText
     }
 

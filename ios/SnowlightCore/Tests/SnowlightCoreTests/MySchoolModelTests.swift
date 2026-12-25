@@ -89,15 +89,6 @@ final class MySchoolModelTests: XCTestCase {
         }
     }
 
-    /// The site's season line cut at its key: the key and the rest after its joiner.
-    private func cutSeason(_ line: String) -> (key: String, rest: String)? {
-        let key = "This school year"
-        for joiner in [", ", ": "] where line.hasPrefix(key + joiner) {
-            return (key, String(line.dropFirst((key + joiner).count)))
-        }
-        return nil
-    }
-
     /// The record's row with its own name and district name as S3's shown names.
     private func record(_ row: JSONValue, school: Int, directory: DirectoryStamp) -> SchoolRecord? {
         let items = row.items ?? []
@@ -123,7 +114,7 @@ final class MySchoolModelTests: XCTestCase {
         var cards = 0
         var nothings = 0
         var unsaid = 0
-        var drawnSeasons = 0
+        var seasonCards = 0
         // ["case", closings, school, schoolZone, viewerZone, now, season, record, answer]
         for entries in read.cases {
             differences.compared()
@@ -197,9 +188,8 @@ final class MySchoolModelTests: XCTestCase {
                 }
             }
             allowed.insert(kind)
-            if let line = siteSeason, let cut = cutSeason(line) {
-                allowed.insert(cut.key)
-                allowed.insert(cut.rest)
+            if siteSeason != nil {
+                allowed.insert("This school year")
             }
             for status in [ClosingStatus.closed, .delayed, .remote, .earlyDismissal] {
                 allowed.insert(SiteWords.status(status).drawnString)
@@ -238,7 +228,7 @@ final class MySchoolModelTests: XCTestCase {
                 caseDays = try? schoolSeason(file, school: school, directory: made.directory, now: now)
             }
             if let found = caseDays {
-                if let counts = try? AppFormat.seasonCounts(found.days) {
+                if let counts = try? AppFormat.seasonCounts(found.days, beforeSince: found.since != nil) {
                     allowed.insert(counts.drawnString)
                 }
                 if let since = found.since, let from = try? AppFormat.seasonSince(since) {
@@ -350,20 +340,11 @@ final class MySchoolModelTests: XCTestCase {
                 differences.note("\(here): the rest does not follow the lines under the day")
             }
 
-            // (5) The ruled forms of the season card and the district line.
-            if let card = model.season, let found = caseDays, let line = siteSeason, let cut = cutSeason(line) {
-                let days = found.days
-                let draftForm = days.remote == 0 && days.earlyDismissal == 0 && (days.closed > 0 || days.delayed > 0) && found.since != nil
-                switch card {
-                case .drawn(let cardKey, _, _):
-                    drawnSeasons += 1
-                    if draftForm == false || cardKey.drawnString != cut.key {
-                        differences.note("\(here): the draft's season form outside its case")
-                    }
-                case .site(let cardKey, let rest):
-                    if draftForm || cardKey.drawnString != cut.key || rest.drawnString != cut.rest {
-                        differences.note("\(here): the site's season form, wrongly cut or in the draft's case")
-                    }
+            // (5) The season card's one form (AppFormatTests holds its words) and the ruled district line.
+            if let card = model.season, let found = caseDays {
+                seasonCards += 1
+                if card != SchoolLines.seasonCard(found.days, since: found.since) {
+                    differences.note("\(here): the season card \(card) is not the one of the school's own days")
                 }
             }
             let isPublic = made.isPrivate == false && made.charter == false && made.virtual == false
@@ -385,7 +366,7 @@ final class MySchoolModelTests: XCTestCase {
         XCTAssertGreaterThan(cards, 100, "the other days have cards in many cases")
         XCTAssertGreaterThan(nothings, 100, "the model says that nothing is posted in many cases")
         XCTAssertGreaterThan(unsaid, 0, "a day that cannot be told is somewhere")
-        XCTAssertGreaterThan(drawnSeasons, 100, "the model draws the draft's season form in many cases")
+        XCTAssertGreaterThan(seasonCards, 100, "the model draws a season card in many cases")
     }
 
     private func status(of key: StatusKey) -> ClosingStatus {
@@ -432,10 +413,6 @@ final class MySchoolModelTests: XCTestCase {
                 continue
             }
             XCTAssertEqual(shown.status, .closed)
-            guard case .drawn = model.season else {
-                XCTFail("a tour fixture's season card is not in the draft's form")
-                continue
-            }
         }
     }
 

@@ -117,6 +117,54 @@ class AlertLevels(_Settings):
         return {name: record for name, record in found.items() if record is not None}
 
 
+class DaysOffRecord(_Settings):
+    """A state's own school record of the first school day after days off that a winter alert was
+    out over (``model.days_off``), behind a switch of its own (``serve``): of ``days`` such days
+    with no alert class themselves, ``closed`` had no school, after a winter advisory and after a
+    winter storm, ice storm or blizzard warning apart. ``predict state-test-levels`` counts both
+    from the committed record and the two histories whose SHA-256 are kept here (its groups
+    ``off_advisory`` and ``off_warning``)."""
+
+    serve: Literal["off", "on"]
+    advisory: RecordCount
+    warning: RecordCount
+    weather_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    """The class history's (``weather.parquet``)."""
+    weather_off_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    """The same for the days off (``weather-off.parquet``)."""
+
+
+class DayAfterHigh(_Settings):
+    """The school day right after a winter closing, by that day's forecast high
+    (``model.day_after_high``; the ruling of 2026-12-25), behind a switch of its own
+    (``serve``). The chance's log odds are ``at_warm`` at ``warm`` degrees or more, ``cooling``
+    more at ``cold`` or less, and in a straight line between; in every state not in ``full`` they
+    are ``lower`` less. ``predict day-after-high`` counts ``at_warm`` and ``cooling`` from
+    Missouri's committed record, the committed forecast highs (``highs_sha256``, of the file's
+    uncompressed bytes) and the class history (``weather_sha256``); ``full`` and ``lower`` are
+    rulings."""
+
+    serve: Literal["off", "on"]
+    warm: int = Field(ge=33, le=60)
+    cold: int = Field(ge=0, le=40)
+    at_warm: float = Field(ge=-10, le=0)
+    cooling: float = Field(ge=0, le=10)
+    lower: float = Field(ge=0, le=10)
+    full: tuple[Literal["mo", "ky"], ...]
+    """The states (postal codes, small letters) at the level Missouri's record gives: Missouri, and
+    Kentucky by the ruling of 2026-12-25."""
+    highs_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    weather_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+
+    @model_validator(mode="after")
+    def _check(self) -> "DayAfterHigh":
+        if self.cold >= self.warm:
+            raise ValueError("model.day_after_high: cold is under warm")
+        if len(set(self.full)) != len(self.full) or "mo" not in self.full:
+            raise ValueError("model.day_after_high: full names Missouri, and each state once")
+        return self
+
+
 class ModelSettings(_Settings):
     """The pooled rates (spec c.1)."""
 
@@ -135,9 +183,21 @@ class ModelSettings(_Settings):
     day_after: dict[str, DayAfterRecord] = Field(default_factory=dict)
     """By state (``mo``): the record a district of that state takes on a day with no alert
     class right after a day it had no school under a winter alert class (the lead's ruling of
-    2026-12-14; :mod:`snowlight.predict.day_after`). A district of a state with no record of its
-    own takes Missouri's on such a day (the lead's ruling of 2026-12-15). Every other day after
-    keeps the ``none_after`` fallback."""
+    2026-12-14; :mod:`snowlight.predict.day_after`). Every other day after keeps the
+    ``none_after`` fallback, and so does every other state unless ``day_after_lent`` is on."""
+
+    day_after_lent: Literal["off", "alert_days", "on"]
+    """What a district of a state with no record in ``day_after`` takes of Missouri's, right after
+    such a closing: the number on a day with no alert class and the floor under a day with one
+    (``"on"``: the lead's rulings of 2026-12-15 and 19), the floor alone (``"alert_days"``: a day
+    with no alert keeps its chain's ``none_after``), or neither (``"off"``). No default: a file
+    that does not say it is refused."""
+
+    day_after_high: DayAfterHigh | None = None
+    """The chance of a school day right after a winter closing by that day's forecast high, in
+    every state (:mod:`snowlight.predict.after_high`). With its switch on it takes the place of
+    ``day_after``'s flat share on a day with no alert class, and is the floor of a day with one
+    where it says more; ``None`` or off: ``day_after`` and ``day_after_lent`` alone."""
 
     alert_levels: dict[str, AlertLevels] = Field(default_factory=dict)
     """By state (``mo``): the record a district of that state takes on a day of a served alert
@@ -147,14 +207,26 @@ class ModelSettings(_Settings):
     warning day never under the record's advisory level for the same day), and so does every
     other state."""
 
+    days_off: dict[str, DaysOffRecord] = Field(default_factory=dict)
+    """By state (``mo``): the record a district of that state takes, with its switch on, on a
+    school day with no alert class whose days off just before it had a winter advisory or warning
+    (:mod:`snowlight.predict.days_off`). No other state takes it, and no private school."""
+
     @model_validator(mode="after")
     def _check_day_after(self) -> "ModelSettings":
-        for name, block in (("day_after", self.day_after), ("alert_levels", self.alert_levels)):
+        for name, block in (
+            ("day_after", self.day_after),
+            ("alert_levels", self.alert_levels),
+            ("days_off", self.days_off),
+        ):
             unknown = sorted(set(block) - {"mo"})
             if unknown:
                 raise ValueError(
                     f"model.{name}: only Missouri's record counts its open days, not {unknown}"
                 )
+        by_high = self.day_after_high
+        if by_high is not None and by_high.serve == "on" and "mo" not in self.day_after:
+            raise ValueError("model.day_after_high: a high not read needs model.day_after's share")
         return self
 
     def private(self) -> "ModelSettings":
@@ -236,6 +308,9 @@ class ServeSettings(_Settings):
     sits outside ``live_score``, so the scoring rules' sha256 does not move."""
     neighbors_max_age_minutes: int = Field(default=60, ge=1)
     """A closings file older than this says nothing of the districts next door."""
+    feels_7am: bool = False
+    """How cold it feels at 7 AM on a district's day that a school of it is closed on
+    (:mod:`snowlight.predict.feels`). Off, no day says it. It moves no chance."""
     forecast_stale: Literal["identity", "dark"] = "identity"
     """S7-F with the outlook on: a district whose zone has no forecast run under 3 hours old
     gets the issued-alerts-only chance (``identity``, the lead's decision of 2026-10-20: every

@@ -66,6 +66,8 @@ from snowlight.live.publishers import (
 )
 from snowlight.output import write_bytes_atomic, write_json
 from snowlight.predict import (
+    after_high,
+    after_storm,
     alert_levels,
     anchor_cli,
     backtest,
@@ -73,7 +75,9 @@ from snowlight.predict import (
     chart_evidence,
     dark_reads,
     day_after,
+    days_off,
     drill,
+    feels,
     forecast_adjust,
     forecast_adjust_cli,
     forecast_history,
@@ -91,6 +95,8 @@ from snowlight.predict import (
     pool,
     read_cli,
     record,
+    state_highs,
+    state_history,
     terms_cli,
     terms_file,
     train,
@@ -107,6 +113,7 @@ from snowlight.predict.alerts_live import (
     ProductLog,
     UgcIndex,
     alerts_digest,
+    heads_ups_out,
     live_events,
     live_heads_ups,
     memory_digest,
@@ -132,7 +139,8 @@ from snowlight.predict.config import (
     ServeSettings,
     live_score_sha256,
 )
-from snowlight.predict.forecast_values import NO_FORECASTS, Forecasts
+from snowlight.predict.forecast_high import HIGH_SECONDS, HighReader, ReadHighs
+from snowlight.predict.forecast_values import NO_FORECASTS, NO_HIGHS, Forecasts, Highs
 from snowlight.predict.frozen import EsArms
 from snowlight.predict.heights import (
     Loaded,
@@ -214,12 +222,14 @@ from snowlight.predict.serve import (
     NO_ALERTS_FROM,
     NO_ALERTS_OUT,
     NO_ALERTS_OVER,
+    NO_WATCHES,
     DeployedDirectory,
     EarlierModelError,
     Fit,
     Noted,
     ServeError,
     ServeModel,
+    StormsOff,
     TableError,
     TrialLast,
     TrialReads,
@@ -228,6 +238,7 @@ from snowlight.predict.serve import (
     alerts_out,
     alerts_over,
     build_model,
+    closed_before,
     closed_districts,
     closed_private,
     district_classes,
@@ -238,6 +249,7 @@ from snowlight.predict.serve import (
     reached_by,
     school_classes,
     unit_classes,
+    watches_on,
     with_terms,
 )
 from snowlight.predict.situations import CLASS_BY_CODE, WeatherClass, Window
@@ -245,15 +257,19 @@ from snowlight.predict.standing import full_records_read as standing_full_record
 from snowlight.predict.standing import guard as standing_guard
 from snowlight.predict.standing import path_of as standing_path
 from snowlight.schemas.live import DayTimeline
-from snowlight.schemas.predictions import Forecast as ServedForecast
 from snowlight.schemas.predictions import (
+    AfterHighBase,
+    DaysOffBase,
     PredictionsFile,
     StateRecordBase,
     Why,
     trial_line,
     without_alert_from,
     without_alert_over,
+    without_feels,
+    without_watch,
 )
+from snowlight.schemas.predictions import Forecast as ServedForecast
 from snowlight.sources.nws.alerts import NwsAlert
 
 if TYPE_CHECKING:
@@ -406,7 +422,11 @@ def register(subparsers: "argparse._SubParsersAction[argparse.ArgumentParser]") 
                 anchor_cli,
                 forecast_adjust_cli,
                 day_after,
+                after_high,
                 alert_levels,
+                state_history,
+                state_highs,
+                after_storm,
             )
         ),
     ):
@@ -1398,6 +1418,9 @@ class Pass:
     """The NDFD forecast read for each day, from the first pass whose file holds it: the newest
     run before its class snapshot, the snapshot's from then on
     (:mod:`snowlight.predict.forecast_live`)."""
+    highs: ReadHighs | None = None
+    """The forecast highs of the days right after a winter closing (``model.day_after_high``,
+    :mod:`snowlight.predict.forecast_high`); ``None``: its switch is off, or a test's pass."""
     adjust_reads: dict[datetime, frozenset[tuple[int, date]]] = field(default_factory=dict)
     standing_sent: str | None = None
     """The stamp of the standing file this process last put up (WHY-TRANSPARENT): a file
@@ -2014,6 +2037,16 @@ def _serve_pass(run: Pass, *, grid: bool) -> int:  # noqa: PLR0915 - the pass's 
             window=window,
             kept=known,
         )
+        run.state.days_off = days_off.record_days_off(
+            run.state.days_off,
+            content=content,
+            zones=model.time_zone,
+            classes=whole_zones,
+            days=days,
+            now=now,
+            window=window,
+        )
+        _days_off_note(run, model)
         run.state.tables = pending_tables(
             run.state.tables,
             run.state.snapshots,
@@ -2384,11 +2417,17 @@ def _trial_published(run: Pass, built: _Made) -> None:
 
     def keep() -> None:
         trial_run.last = TrialLast(built.made.generated_at, regime)
-        # Less the words of the alerts that are over or start late, which give way first
-        # (_sized): they never cost C.
-        over = len(ALERT_OVER) * built.data.count(ALERT_OVER)
-        late = sum(map(len, ALERT_FROM.findall(built.data)))
-        trial_run.sizes = (len(built.data) - over - late, built.packed)
+        # Less the words of the alerts that are over or start late and of the watches, which give
+        # way first (_sized): they never cost C.
+        # So does how cold it feels at 7 AM, whose gzip size is left out too: no school's closing
+        # moves the trial.
+        plain, packed = built.data, built.packed
+        if FEELS.search(plain):
+            plain = FEELS.sub(b"", plain)
+            packed = len(gzip.compress(plain, mtime=0))
+        over = len(ALERT_OVER) * plain.count(ALERT_OVER)
+        named = sum(len(said) for part in (ALERT_FROM, WATCH) for said in part.findall(plain))
+        trial_run.sizes = (len(plain) - over - named, packed)
 
     trial_run.guarded("the regime", keep, None)
 
@@ -2842,7 +2881,8 @@ def _pass_file(  # noqa: PLR0913, PLR0915, PLR0917 - the pass, its model, days a
     :func:`snowlight.predict.serve.alerts_over`, and the alert that starts on a day too late to
     count, :func:`snowlight.predict.serve.alerts_from`, whose start ``run.state.alert_starts``
     holds); ``feed``: the feed the pass read, for the alerts about to run out, which only the days
-    whose alert is over read."""
+    whose alert is over read, and for the watches, which only the words of a day with no alert
+    class read (:func:`snowlight.predict.serve.watches_on`)."""
     last = _last_file(run)
     timelines: dict[date, DayTimeline | None] = {}
     closed_on = _closed_on(run, model, timelines)
@@ -2895,16 +2935,27 @@ def _pass_file(  # noqa: PLR0913, PLR0915, PLR0917 - the pass, its model, days a
         if events
         else NO_ALERTS_FROM
     )
+    watches = (
+        NO_WATCHES
+        if feed is None
+        else watches_on(
+            model,
+            heads_ups_out(feed),
+            run.ugc_index(model.directory),
+            days,
+            now,
+            _window(run),
+            run.config.weather.covered_share,
+            run.school_heights(model.directory),
+            run.config.serve.elevation_margin_feet,
+        )
+    )
     said = _said_open(run, model, now)
     serve = run.config.serve
     forecasts: Forecasts = NO_FORECASTS
     posted: Neighbors = UNREAD
-    after = {
-        day: (closed_on(previous_school_day(day)) or frozenset())
-        if is_school_day(day)
-        else frozenset()
-        for day in days
-    }
+    after = {day: closed_before(closed_on, day) for day in days}
+    storms_off = _storms_off(run, model)
     chances: Chances | None = None
     forecast_at: datetime | None = None
     noted: dict[tuple[int, date], Noted] = {}
@@ -2942,6 +2993,9 @@ def _pass_file(  # noqa: PLR0913, PLR0915, PLR0917 - the pass, its model, days a
         posted = _neighbors(run, model, days, now)
     elif adjust:
         forecasts = _forecasts(run, model, days, now)
+    highs = _highs(run, model, closed_alerted, days, now)
+
+    cold = _feels(run, model, days, forecasts)
 
     def make_with(  # noqa: PLR0913, PLR0917 - the step, the nights, the plan and what it notes
         fit: Fit,
@@ -2985,9 +3039,12 @@ def _pass_file(  # noqa: PLR0913, PLR0915, PLR0917 - the pass, its model, days a
                 trial_a=kept,
                 trial_reads=read_a,
                 closed_alerted=closed_alerted,
+                highs=highs,
+                storms_off=storms_off,
                 alert_out=alert_now,
                 alert_over=over,
                 alert_from=late,
+                watches=watches,
             )
 
         try:
@@ -3003,7 +3060,7 @@ def _pass_file(  # noqa: PLR0913, PLR0915, PLR0917 - the pass, its model, days a
         kept: dict[tuple[int, date], ServedForecast] = {}
         used = current[0]
         reads = TrialReads(kept=kept_reads) if reading else None
-        found = make_with(fit, nights, used, noted, out, kept, reads)
+        found = _with_feels(make_with(fit, nights, used, noted, out, kept, reads), cold)
         if model.earlier_error is not None:
             used, reads = None, None  # the A that C reads is not known: no trial in this file
         fits[id(found)] = fit
@@ -3012,9 +3069,14 @@ def _pass_file(  # noqa: PLR0913, PLR0915, PLR0917 - the pass, its model, days a
 
     def lighter(made: PredictionsFile) -> PredictionsFile | None:
         """The file's next lighter copy, for a budget only that one fits (:func:`_sized`): with no
-        late alert named, then with no alert said to be over either (``None``: it says neither).
-        What this pass notes of the one is true of the other."""
-        found = without_alert_from(made)
+        day saying how cold it feels at 7 AM, so the file as it was before that was said, then with
+        no watch named, then with no late alert named either, then with no alert said to be over
+        (``None``: it says none of them). What this pass notes of the one is true of the other."""
+        found = without_feels(made)
+        if found is made:
+            found = without_watch(made)
+        if found is made:
+            found = without_alert_from(made)
         if found is made:
             found = without_alert_over(made)
         if found is made:
@@ -3078,6 +3140,7 @@ def _pass_file(  # noqa: PLR0913, PLR0915, PLR0917 - the pass, its model, days a
         _follow_note(made, adjust and not reasons, model, forecasts)
         _over_note(made)
         _late_note(made)
+        _watch_note(made)
         _day_after_note(run, model, made, after, timelines)
         _keep_reads(run, made, forecasts if adjust and not reasons else NO_FORECASTS)
         built_ms = round((time.monotonic() - started) * 1000)
@@ -3092,6 +3155,7 @@ def _pass_file(  # noqa: PLR0913, PLR0915, PLR0917 - the pass, its model, days a
     _follow_note(made, adjust and not reasons, model, forecasts)
     _over_note(made)
     _late_note(made)
+    _watch_note(made)
     _day_after_note(run, model, made, after, timelines)
     _keep_reads(run, made, forecasts if adjust and not reasons else NO_FORECASTS)
     shadow = None
@@ -3171,10 +3235,15 @@ ALERT_OVER: Final = b'"alert_over":true,'
 """``why.alert_over`` in a file's bytes (its keys are sorted, so the base always follows it)."""
 ALERT_FROM: Final = re.compile(rb'"alert_from":\{[^{}]*\},')
 """``why.alert_from`` in a file's bytes (``alert_out`` always follows it)."""
+WATCH: Final = re.compile(rb',"watch":\{[^{}]*\}')
+"""``why.watch`` in a file's bytes (the last of the why's keys: the base always comes before it)."""
+
+FEELS: Final = re.compile(rb'"feels_7am":-?[0-9]+,')
+"""A day's ``feels_7am`` in a file's bytes (its keys are sorted, so another always follows it)."""
 
 type Lighter = Callable[[PredictionsFile], PredictionsFile | None]
-"""A made file's own next lighter copy: no late alert named, then no alert said to be over
-(``None``: it says neither)."""
+"""A made file's own next lighter copy: no day saying how cold it feels at 7 AM, then no watch
+named, then no late alert named, then no alert said to be over (``None``: it says none of them)."""
 
 
 def _ladder(  # noqa: PLR0913, PLR0917 - the pass, its plan, the maker, the settings and nights
@@ -3532,6 +3601,38 @@ def _forecasts(run: Pass, model: ServeModel, days: tuple[date, ...], now: dateti
     return found
 
 
+def _highs(
+    run: Pass,
+    model: ServeModel,
+    closed_alerted: Callable[[date], frozenset[int] | None],
+    days: tuple[date, ...],
+    now: datetime,
+) -> Highs:
+    """The forecast high of each district's day right after a day it had no school under a winter
+    alert (:func:`snowlight.predict.day_after.closed_day`), and of no other: a pass with no such
+    district asks for nothing. Any failure of the read is no high: the last file's stands, else
+    the day says it was not read (:func:`snowlight.predict.serve.forecast_file`). It never stops a
+    pass."""
+    if run.highs is None or model.after_high is None:
+        return NO_HIGHS
+    wanted: dict[date, frozenset[int]] = {}
+    for day in days:
+        closed = day_after.closed_day(day) if is_school_day(day) else None
+        rows = closed_alerted(closed) if closed is not None else None
+        if rows:
+            wanted[day] = rows
+    if not wanted:
+        return NO_HIGHS
+    try:
+        found = run.highs(model, wanted, now)
+    except Exception as error:  # any failure of the read: the last file's highs stand
+        _warn(f"day after: {type(error).__name__}: no forecast high read this pass")
+        return NO_HIGHS
+    for problem in found.problems[:5]:
+        _warn(f"day after: {problem}")
+    return found
+
+
 def _neighbors(run: Pass, model: ServeModel, days: tuple[date, ...], now: datetime) -> Neighbors:
     """The districts next door that posted (:mod:`snowlight.predict.nowcast`), from
     ``live/closings.json`` on the host; unreadable or invalid: unknown (no neighbors line)."""
@@ -3557,6 +3658,42 @@ def _neighbors(run: Pass, model: ServeModel, days: tuple[date, ...], now: dateti
     )
 
 
+def _feels(
+    run: Pass, model: ServeModel, days: tuple[date, ...], forecasts: Forecasts
+) -> dict[tuple[int, date], int]:
+    """How cold it feels at 7 AM on each district's day that a school of it is closed on
+    (:mod:`snowlight.predict.feels`), from ``live/closings.json`` on the host and the forecast the
+    pass read. None with ``serve.feels_7am`` off, with no forecast read, or where the closings
+    cannot be read: it is words beside the chance, so nothing here stops a pass."""
+    key = run.mode.key
+    if not run.config.serve.feels_7am or not forecasts.by_day or key is None or run.host is None:
+        return {}
+    path = f"{key.split('/', 1)[0]}/live/closings.json"
+    try:
+        data = run.host.read(path)
+        if not data:
+            return {}
+        closed = feels.closed_days(
+            host_files.closings(data, where=path), model.directory.stamp, model.directory.points
+        )
+        found = feels.at_seven(closed, forecasts, days)
+    except Exception as error:  # never the pass
+        _warn(f"feels at 7 AM: {type(error).__name__}: no day says it this pass")
+        return {}
+    if closed:
+        _out(f"predict: feels at 7 AM: {len(found):,} of {len(closed):,} closed district-days")
+    return found
+
+
+def _with_feels(made: PredictionsFile, cold: Mapping[tuple[int, date], int]) -> PredictionsFile:
+    """The pass's file with those degrees on its days; the file as it was where that fails."""
+    try:
+        return feels.with_feels(made, cold)
+    except Exception as error:  # never the pass
+        _warn(f"feels at 7 AM: {type(error).__name__}: no day says it this pass")
+        return made
+
+
 def fitted(
     make: Callable[[Fit, Nights], PredictionsFile],
     settings: ServeSettings,
@@ -3578,8 +3715,9 @@ def fitted(
     ``night_max_raw_bytes`` takes the next fit. A :class:`TableError` (the private schools'
     outlooks, which nights never touch) skips :attr:`Fit.NO_NIGHTS`. ``shadow``: the file is
     built in memory and never published, and its lines say so. ``lighter``: a fit's file with
-    no late alert named, then with no alert said to be over, tried before the next fit
-    (:func:`_sized`), so those words never cost the file anything else.
+    no day saying how cold it feels at 7 AM, then with no watch named, then with no late alert
+    named, then with no alert said to be over, tried before the next fit (:func:`_sized`), so those
+    words never cost the file anything else.
 
     Raises:
         DarkError: over the budget even with the least it may hold (``size``).
@@ -3643,10 +3781,12 @@ def _sized(  # noqa: PLR0913 - the file, the settings, its nights and its lighte
 ) -> tuple[PredictionsFile, bytes, int] | None:
     """The file within the size budget (``nights``: it carries them, so it must be under their
     raw cap first), its bytes and its gzip size; ``None`` where it is over the night cap. A file
-    over either is tried again with no late alert named (``why.alert_from``, at most 80 bytes a
-    day), then with no alert said to be over either (``why.alert_over``, 18), so those words never
-    cost the file a step of the ladder: not a chance, a record day, a previous chance or a night.
-    The page then says only that the late alert is out, and last that an alert that is over is, as
+    over either is tried again with no day saying how cold it feels at 7 AM (``feels_7am``, at most
+    16 bytes a day: the file before it), then with no watch named (``why.watch``, at most 67 bytes a
+    day), then with no late alert named either (``why.alert_from``, at most 80), then with no alert
+    said to be over (``why.alert_over``, 18), so those words never cost the file a step of the
+    ladder: not a chance, a record day, a previous chance or a night. The page then says nothing of
+    the watch, then only that the late alert is out, and last that an alert that is over is, as
     before each, and the pass warns (``quiet``: not for a file never published).
 
     Raises:
@@ -3686,9 +3826,15 @@ def _left_unsaid(whole: bytes, thin: bytes) -> str:
     """The warning for a file published as a lighter copy of itself: the words it leaves out."""
     said: list[str] = []
     unsaid: list[str] = []
+    if FEELS.search(whole) and not FEELS.search(thin):
+        said.append("how cold it feels said")
+        unsaid.append("none said")
+    if WATCH.search(whole) and not WATCH.search(thin):
+        said.append("the watches named")
+        unsaid.append("no watch named")
     if ALERT_FROM.search(whole) and not ALERT_FROM.search(thin):
         said.append("the late alerts named")
-        unsaid.append("none named")
+        unsaid.append("no late alert named" if unsaid else "none named")
     if ALERT_OVER in whole and ALERT_OVER not in thin:
         said.append("the alerts that are over said so")
         unsaid.append("none said to be over")
@@ -3885,6 +4031,17 @@ def _late_note(made: PredictionsFile) -> None:
         )
 
 
+def _watch_note(made: PredictionsFile) -> None:
+    """The pass's line on the days its file names a watch for (``why.watch``), as the file has
+    them. No such day, no line."""
+    districts, schools = _saying(made, lambda why: why.watch is not None)
+    if districts or schools:
+        _out(
+            f"predict: watch: {districts:,} district-days and {schools:,} private school days "
+            "name a watch and have no alert that counts for them"
+        )
+
+
 def _day_after_note(
     run: Pass,
     model: ServeModel,
@@ -3893,12 +4050,16 @@ def _day_after_note(
     timelines: Mapping[date, DayTimeline | None],
 ) -> None:
     """The pass's note of the day after a closing, one line: for each school day of the file,
-    the districts counted closed for weather the school day before, how many of them by a
-    closing that names a weather reason, for how many districts that day's class was known (0:
-    no snapshot record holds the day, so only a closing that names a reason counts), and the
-    district-days served from a state's record of the day after, and of an alert class (and how
-    many of those are later days). No line where no unit had the days before off (no day
-    timeline) and no day is served from a record."""
+    the districts counted closed for weather the school day before (or that there is none: a day
+    the record has off, or the first after a longer break,
+    :func:`snowlight.predict.serve.closed_before`), how many of them by a closing that names a
+    weather reason, for how many districts that day's class was known (0: no snapshot record holds
+    the day, so only a closing that names a reason counts), and the district-days served from a
+    state's record of the day after, and of an alert class (and how many of those are later days),
+    and, where there are any, by the day's forecast high (and how many of those had none read) and
+    from its record of a storm over the days off. No
+    line where no unit had the days before off (no day timeline) and no day is served from a
+    record."""
     share = run.config.weather.covered_share
     morning = morning_minute(run.config.labels)
     parts: list[str] = []
@@ -3906,37 +4067,95 @@ def _day_after_note(
     for d, day in enumerate(made.days):
         if not is_school_day(day):
             continue
-        before = previous_school_day(day)
-        timeline = timelines.get(before)
-        said = said or timeline is not None
-        try:
-            named = (
-                len(closed_districts(timeline, model, share, morning=morning))
-                if timeline is not None
-                else 0
+        before = day_after.closed_day(day)
+        counted = "no school day just before it"
+        if before is not None:
+            timeline = timelines.get(before)
+            said = said or timeline is not None
+            try:
+                named = (
+                    len(closed_districts(timeline, model, share, morning=morning))
+                    if timeline is not None
+                    else 0
+                )
+            except ServeError:
+                named = 0
+            known = sum(
+                1 for found in _district_classes_on(run, model, before) if found is not None
             )
-        except ServeError:
-            named = 0
-        known = sum(1 for found in _district_classes_on(run, model, before) if found is not None)
+            counted = (
+                f"{len(after.get(day, ())):,} closed {before} ({named:,} naming a reason;"
+                f" classes known for {known:,} of {len(model.time_zone):,})"
+            )
         bases = [
             item.why.base
             for entry in made.districts
             if isinstance(item := entry.days[d], ServedForecast)
             and isinstance(item.why.base, StateRecordBase)
         ]
+        by_high = [
+            item.why.base
+            for entry in made.districts
+            if isinstance(item := entry.days[d], ServedForecast)
+            and isinstance(item.why.base, AfterHighBase)
+        ]
+        calm = [base for base in by_high if base.alert is None and base.weather is None]
+        unread = sum(1 for base in calm if base.high is None)
         record = sum(1 for base in bases if base.alert is None and base.weather is None)
         floored = sum(1 for base in bases if base.floor == "day_after")
         alert_days = len(bases) - record - floored
         later = sum(1 for base in bases if base.after)
-        said = said or len(bases) > 0
+        off = sum(
+            1
+            for entry in made.districts
+            if isinstance(item := entry.days[d], ServedForecast)
+            and isinstance(item.why.base, DaysOffBase)
+        )
+        said = said or len(bases) > 0 or len(by_high) > 0 or off > 0
         parts.append(
-            f"{day}: {len(after.get(day, ())):,} closed {before} ({named:,} naming a reason;"
-            f" classes known for {known:,} of {len(model.time_zone):,}), {record:,} from a"
-            f" state's record; {alert_days:,} alert days from a state's record ({later:,} after"
-            f" a day with no school); {floored:,} alert days at the day after's floor"
+            f"{day}: {counted}, {record:,} from a state's record; {alert_days:,} alert days from"
+            f" a state's record ({later:,} after a day with no school); {floored:,} alert days at"
+            " the day after's floor"
+            + (
+                f"; {len(calm):,} by the day's forecast high ({unread:,} not read) and"
+                f" {len(by_high) - len(calm):,} alert days held up by it"
+                if by_high
+                else ""
+            )
+            + (f"; {off:,} from a state's record of a storm over the days off" if off else "")
         )
     if said:
         _out("predict: day after: " + "; ".join(parts))
+
+
+def _storms_off(run: Pass, model: ServeModel) -> StormsOff | None:
+    """Each district's strongest winter class over the days off just before a school day, from the
+    days off the state holds (:func:`snowlight.predict.days_off.strongest_before`); ``None`` where
+    no state's record of them is switched on: nothing then reads the days off."""
+    if not model.days_off_record:
+        return None
+    return lambda day: days_off.strongest_before(
+        run.state.days_off,
+        day,
+        content=learn.content_key(model.directory),
+        zones=model.time_zone,
+        window=_window(run),
+        slack=timedelta(minutes=run.config.learn.snapshot_slack_minutes),
+    )
+
+
+def _days_off_note(run: Pass, model: ServeModel) -> None:
+    """The pass's line on the days off its state holds (:func:`snowlight.predict.days_off.line`).
+    None held, no line."""
+    said = days_off.line(
+        run.state.days_off,
+        content=learn.content_key(model.directory),
+        zones=model.time_zone,
+        window=_window(run),
+        slack=timedelta(minutes=run.config.learn.snapshot_slack_minutes),
+    )
+    if said is not None:
+        _out(said)
 
 
 def _said_open(run: Pass, model: ServeModel, now: datetime) -> SaidOpen:
@@ -4170,6 +4389,7 @@ def make_pass(  # pragma: no cover
         else _adjust_reader(config)
         if config.serve.anchor and config.serve.forecast_adjust == "on"
         else None,
+        highs=_high_reader(config),
         night=_live_night(config) if config.serve.chart != "off" else None,
         frozen=frozen.FOLDER,
         es=shadow_or_none(lambda: _make_shadow(config, env)) if serving else None,
@@ -4690,6 +4910,39 @@ def _adjust_reader(
     return settled_reader(
         forecast_reader(fetcher, config.weather.covered_share, prune_reads), budget
     )
+
+
+def _high_reader(config: PredictConfig) -> ReadHighs | None:
+    """Reads the forecast highs of the days right after a winter closing from AWS
+    (:class:`~snowlight.predict.forecast_high.HighReader`), with the forecast adjustment's short
+    request limits and few tries, inside the pass's :data:`~snowlight.predict.forecast_high.
+    HIGH_SECONDS`: every lookup, connect, TLS handshake, socket read and wait ends by then
+    (:func:`snowlight.predict.nbm.bounded_client`), so a host that is silent, drips its answer or
+    never takes the connection holds a pass no longer. ``None`` where ``model.day_after_high`` is
+    off."""
+    by_high = config.model.day_after_high
+    if by_high is None or by_high.serve != "on":
+        return None
+    budget = Budget(seconds=HIGH_SECONDS)
+    http = nbm.bounded_client(
+        budget.remaining,
+        headers={"User-Agent": inputs.USER_AGENT},
+        verify=inputs.verify(),
+        proxy=nbm.env_proxy(ndfd.AWS_ROOT),
+    )
+
+    def before() -> None:
+        """No request starts past the time, and a silent host gets only what is left of it."""
+        budget.check()
+        http.timeout = budget.timeout()
+
+    def sleep(seconds: float) -> None:
+        time.sleep(min(seconds, max(budget.remaining(), 0.0)))
+
+    fetcher = forecast_history.Fetcher(
+        http, attempts=READ_ATTEMPTS, before=before, left=budget.remaining, sleep=sleep
+    )
+    return HighReader(fetcher.get, fetcher.opener(), config.weather.covered_share, budget)
 
 
 def _outlook_newest() -> Callable[[datetime], datetime | None]:  # pragma: no cover - AWS

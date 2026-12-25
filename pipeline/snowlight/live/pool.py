@@ -9,7 +9,9 @@ while staying exactly as polite as one careful reader:
   key until its answer has been read. The key is the host (:func:`pace_key`), except
   that each of Gray's list files, path-style on ``s3.amazonaws.com``, is paced under
   its own bucket: the same as reading the bucket's documented virtual-host address
-  (owner decision Q3, 2026-10-13), with no URL or robots.txt changed.
+  (owner decision Q3, 2026-10-13), with no URL or robots.txt changed. The BLOX sites
+  (:data:`BLOX_HOSTS`) are the other way round: many hosts on two servers of one company,
+  which answers 429 when it is asked too fast, so all of them share one key.
 * **robots.txt once per origin per day.** :class:`RobotsStore` keeps every client's
   verdicts: one read per origin at a time (single flight), kept for 24 hours in
   ``robots.json`` across runs. A verdict is still a record and never a gate (the
@@ -28,13 +30,20 @@ while staying exactly as polite as one careful reader:
   read up front or a source) starts and ends with the client unstopped, so one source's
   stop never makes the worker skip the next task's requests.
 * **Lanes.** The sources are grouped by the pace key of their address, and a worker
-  reads one lane's sources in turn, longest lane first; within a lane, sources in an
-  alert area go first. Before the lanes, each origin whose robots.txt is not kept is
-  read once (so a first pass does not wait 5 s between each robots.txt and its page).
+  reads one lane's sources in turn, longest lane first; within a lane, the sources the
+  pass before left ``late`` go first, the one asked longest ago at their head, then those in
+  an alert area. Before the lanes, each origin whose robots.txt is not kept is
+  read once (so a first pass does not wait 5 s between each robots.txt and its page),
+  those of one key by one worker.
 * **Deadlines.** A source gets 60 s (all attempts and follows), and nothing starts
   after the pass's 240 s: a source not finished is ``late``. Live reads make two
   attempts. A ``Retry-After`` longer than the source's time left ends that source as
   ``deferred`` (due again only after it), and no other source waits for it.
+* **The BLOX lane ends sooner.** A pass gives its lists only when its last lane is done, and
+  this lane is one company's: were its servers down, twelve lists of 60 s each would hold
+  back every other list of the country. So nothing starts in it, robots.txt reads included,
+  after :data:`BLOX_DEADLINE`, and one of its sources gets :data:`BLOX_SOURCE_DEADLINE`. Those
+  it did not reach are ``late`` and go first in the next pass, so each has its turn.
 * **The pass cap.** A pass is cut :data:`PASS_CAP_GRACE` (30 s) after its deadline,
   whatever its workers are doing: the executor is shut down without waiting (queued
   lanes cancelled), every source not finished is ``late``, and a result that arrives
@@ -71,6 +80,7 @@ from datetime import UTC, datetime, timedelta
 from http import HTTPStatus
 from itertools import pairwise
 from pathlib import Path
+from types import MappingProxyType
 from typing import Final
 from urllib.parse import urlsplit
 
@@ -92,6 +102,32 @@ SOURCE_DEADLINE: Final = 60.0
 LIVE_ATTEMPTS: Final = 2
 BLOCKED_FOR: Final = timedelta(hours=24)
 S3_PATH_HOST: Final = "s3.amazonaws.com"
+BLOX_KEY: Final = "blox"
+"""What every host in :data:`BLOX_HOSTS` is paced under."""
+BLOX_HOSTS: Final = frozenset(
+    {
+        "local3news.com",
+        "www.channel3000.com",
+        "www.coasttv.com",
+        "www.foxillinois.com",
+        "www.kake.com",
+        "www.khqa.com",
+        "www.koamnewsnow.com",
+        "www.komu.com",
+        "www.kxly.com",
+        "www.local3news.com",
+        "www.newschannel20.com",
+        "www.news8000.com",
+        "www.wboc.com",
+    }
+)
+"""The sites of TownNews' BLOX whose lists are read: they stand on its servers
+192.104.182.109 and 192.104.183.109 (DNS, 2026-12-25), so a request to one is a request to all."""
+BLOX_DEADLINE: Final = 90.0
+"""Seconds after a pass starts when no request to a BLOX site starts: its 12 lists take about
+65 s when all is well, so a longer lane needs a longer time here."""
+BLOX_SOURCE_DEADLINE: Final = 30.0
+"""Seconds one BLOX source may take: with one site hanging the others still have their turn."""
 PASS_CAP_GRACE: Final = 30.0
 """Seconds after the pass deadline when the pass is cut, finished or not."""
 MAX_ABANDONED: Final = 8
@@ -112,15 +148,22 @@ type ReadOne = Callable[[Station, PoliteClient], RunResult]
 
 
 def pace_key(url: str) -> str:
-    """The key ``url`` is paced under: its host, or ``s3.amazonaws.com/<bucket>`` for a
-    path-style Amazon S3 address (each Gray list file's own bucket, owner Q3)."""
+    """The key ``url`` is paced under: its host, ``s3.amazonaws.com/<bucket>`` for a
+    path-style Amazon S3 address (each Gray list file's own bucket, owner Q3), or
+    :data:`BLOX_KEY` for a BLOX site."""
     parts = urlsplit(url)
     host = (parts.hostname or "").lower()
+    if host in BLOX_HOSTS:
+        return BLOX_KEY
     if host == S3_PATH_HOST:
         bucket = parts.path.lstrip("/").split("/", 1)[0]
         if bucket and bucket != "robots.txt":
             return f"{host}/{bucket}"
     return host
+
+
+def _is_blox(url: str | None) -> bool:
+    return url is not None and pace_key(url) == BLOX_KEY
 
 
 # Request log ---------------------------------------------------------------------------
@@ -526,16 +569,21 @@ class PassResult:
 
 
 def lanes_of(
-    due: Iterable[Station], alerted: Callable[[Station], bool] = lambda _station: False
+    due: Iterable[Station],
+    alerted: Callable[[Station], bool] = lambda _station: False,
+    waited: Mapping[str, float] = MappingProxyType({}),
 ) -> list[list[Station]]:
     """The due sources grouped by the pace key of their address: longest lane first (then
-    by key), and within a lane the sources in an alert area first (then by id)."""
+    by key), and within a lane those of ``waited`` first, by when each was last asked, then
+    the sources in an alert area (then by id)."""
     grouped: dict[str, list[Station]] = defaultdict(list)
     for station in due:
         if station.poll_url is not None:
             grouped[pace_key(station.poll_url)].append(station)
     for stations in grouped.values():
-        stations.sort(key=lambda item: (not alerted(item), item.id))
+        stations.sort(
+            key=lambda item: (waited.get(item.id, float("inf")), not alerted(item), item.id)
+        )
     return [grouped[key] for key in sorted(grouped, key=lambda key: (-len(grouped[key]), key))]
 
 
@@ -606,6 +654,13 @@ class Pool:
     """The workers' shared pacer, when it is kept in ``pacer.json`` (:meth:`save_pacer`)."""
     pacer_path: Path | None = None
     cap_grace: float = PASS_CAP_GRACE
+    blox_deadline: float = BLOX_DEADLINE
+    blox_source_deadline: float = BLOX_SOURCE_DEADLINE
+    _begun: dict[str, float] = field(default_factory=dict)
+    """When each source was last begun (``monotonic``)."""
+    _waited: dict[str, float] = field(default_factory=dict)
+    """The sources the last pass left ``late``, by when each was begun before (``-inf``:
+    never): they go first in the next one."""
     _local: threading.local = field(default_factory=threading.local)
     _abandoned: list[threading.Thread] = field(default_factory=list)
 
@@ -644,22 +699,30 @@ class Pool:
         started = self.clock()
         origin = self.monotonic()
         end = origin + self.pass_deadline
-        lanes = lanes_of(due, alerted)
+        blox_end = min(end, origin + self.blox_deadline)
+        lanes = lanes_of(due, alerted, self._waited)
         run = _PassRun()
         shared = PassReads()
 
         def run_lane(lane: list[Station]) -> None:
+            last = blox_end if _is_blox(lane[0].poll_url) else end
             for station in lane:
                 if run.closed.is_set():
                     return
-                run.keep(self._read_one(station, read, origin, end, shared))
+                run.keep(self._read_one(station, read, origin, last, shared))
 
         pool = ThreadPoolExecutor(max_workers=self.workers, thread_name_prefix="live-pool")
         pending: set[Future[None]] = set()
         try:
             pending = {
-                pool.submit(run.tracked(lambda url=url: self._robots_first(url, end)))  # type: ignore[misc]
-                for url in self._unread_origins(due, started)
+                pool.submit(
+                    run.tracked(
+                        lambda urls=urls: self._robots_first(  # type: ignore[misc]
+                            urls, blox_end if _is_blox(urls[0]) else end
+                        )
+                    )
+                )
+                for urls in self._unread_origins(due, started)
             }
             pending |= {
                 pool.submit(run.tracked(lambda lane=lane: run_lane(lane)))  # type: ignore[misc]
@@ -674,6 +737,11 @@ class Pool:
         if pending:
             LOG.warning("pass cut at its cap: %d lanes unfinished", len(pending))
             kept.extend(self._unfinished(lanes, kept, self.monotonic() - origin))
+        self._waited = {
+            item.source_id: self._begun.get(item.source_id, float("-inf"))
+            for item in kept
+            if item.outcome is Outcome.LATE
+        }
         if self.robots is not None:
             self.robots.flush()
         self.save_pacer()
@@ -708,8 +776,9 @@ class Pool:
             if station.id not in finished
         ]
 
-    def _unread_origins(self, due: Sequence[Station], now: datetime) -> list[str]:
-        """One address per origin whose robots.txt is not kept fresh (none without a store)."""
+    def _unread_origins(self, due: Sequence[Station], now: datetime) -> list[list[str]]:
+        """One address per origin whose robots.txt is not kept fresh (none without a store),
+        those of one pace key together: they are read in turn."""
         if self.robots is None:
             return []
         seen: dict[str, str] = {}
@@ -721,9 +790,16 @@ class Pool:
             origin = f"{parts.scheme}://{parts.netloc}".lower()
             if origin not in seen and not self.robots.fresh(origin, now):
                 seen[origin] = url
-        return [seen[origin] for origin in sorted(seen)]
+        grouped: dict[str, list[str]] = defaultdict(list)
+        for origin in sorted(seen):
+            grouped[pace_key(f"{origin}/robots.txt")].append(seen[origin])
+        return list(grouped.values())
 
-    def _robots_first(self, url: str, end: float) -> None:
+    def _robots_first(self, urls: Sequence[str], end: float) -> None:
+        for url in urls:
+            self._robots_of(url, end)
+
+    def _robots_of(self, url: str, end: float) -> None:
         client = self._worker_client()
         client.deadline = end
         client.stopped = None  # a task never inherits the stop of the one before it
@@ -746,8 +822,10 @@ class Pool:
         begin = self.monotonic()
         if begin >= end:
             return SourceResult(station.id, Outcome.LATE, 0.0, begin - origin)
+        self._begun[station.id] = begin
+        most = self.blox_source_deadline if _is_blox(station.poll_url) else self.source_deadline
         client = self._worker_client()
-        client.deadline = min(begin + self.source_deadline, end)
+        client.deadline = min(begin + most, end)
         client.stopped = None
         client.shared = shared
         result: RunResult | None = None

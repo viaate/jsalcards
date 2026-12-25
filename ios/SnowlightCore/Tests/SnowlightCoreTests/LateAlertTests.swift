@@ -78,13 +78,13 @@ final class LateAlertTests: XCTestCase {
 
         var why: PlainWhy? {
             return ChanceSum.why(chance: headline.noSchool, ChanceWords.LineContext(
-                detail: detail, day: headline.day, district: district, now: now, zones: zones, night: false
+                detail: detail, day: headline.day, district: district, state: "GA", now: now, zones: zones, night: false, moved: nil
             ))
         }
 
         /// The details as the screen gets them, at `now`.
         func model(_ now: Int64) -> ChanceDetails {
-            return ChanceDetailLines.details(headline, detail, school: nil, district: ShownText(district), zones: zones, now: now, notPosted: true)
+            return ChanceDetailLines.details(headline, detail, school: nil, district: ShownText(district), state: "GA", zones: zones, now: now, notPosted: true)
         }
     }
 
@@ -256,7 +256,7 @@ final class LateAlertTests: XCTestCase {
                 XCTAssertFalse(page.sentence?.drawnString.contains(wrong) ?? true, "\(entries)")
             }
         }
-        XCTAssertEqual(titles, ["No winter alert before school", "Right after a day with no school"])
+        XCTAssertEqual(titles, ["No winter alert before school", "Right after a day with no school", "First day back after a storm"])
     }
 
     /// The model changes by itself at each turn of the words, to the millisecond, and no word changes
@@ -418,7 +418,7 @@ final class LateAlertTests: XCTestCase {
             }
             return ChanceSum.why(chance: headline.noSchool, ChanceWords.LineContext(
                 detail: try XCTUnwrap(forecastDetail(district: district, school: school, day: headline.day, zone: outlook.timeZone, file: file)),
-                day: headline.day, district: "Riverside", now: moment, zones: ChanceZones(school: outlook.timeZone, viewer: outlook.timeZone), night: false
+                day: headline.day, district: "Riverside", state: "GA", now: moment, zones: ChanceZones(school: outlook.timeZone, viewer: outlook.timeZone), night: false, moved: nil
             ))
         }
         let morning = "2026-01-07T13:05:00Z"

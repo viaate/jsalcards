@@ -13,6 +13,8 @@ final class ChanceDetailsTests: XCTestCase {
         var raw: [String: JSONValue] = [:]
         var answers: [Int: GoldenValue] = [:]
         var cases: [[GoldenValue]] = []
+        /// The readers' zones, which a case names by their place in the list.
+        var viewers: [String] = []
     }
 
     private func family() throws -> Family {
@@ -27,6 +29,8 @@ final class ChanceDetailsTests: XCTestCase {
             switch found.kind {
             case "directory":
                 read.directory = parseStamp(element(entries, 1)?.json)
+            case "viewers":
+                read.viewers = try entries.dropFirst().map { try XCTUnwrap($0.text) }
             case "file":
                 let key = try XCTUnwrap(entries[1].text)
                 var json: JSONValue?
@@ -55,6 +59,7 @@ final class ChanceDetailsTests: XCTestCase {
         let headline: ChanceHeadline
         let detail: ForecastDetail
         let district: String
+        let state: String
         let zones: ChanceZones
         let now: Int64
     }
@@ -66,7 +71,7 @@ final class ChanceDetailsTests: XCTestCase {
         let school = entries[3].numeric.flatMap { Int(exactly: $0) }
         let now = try XCTUnwrap(inputInstant(entries[4]))
         let decided = try XCTUnwrap(entries[5].flag)
-        let viewer = try XCTUnwrap(entries[6].text)
+        let viewer = try XCTUnwrap(entries[6].numeric.flatMap { Int(exactly: $0) }.flatMap { element(family.viewers, $0) })
         let directory = try XCTUnwrap(family.directory)
         guard let outlook = schoolOutlook(district: district, school: school, directory: directory, shipped: true, predictions: file, now: now),
               let headline = ChanceLines.headline(outlook, decidedToday: decided, decidedTomorrow: false, now: now) else {
@@ -76,7 +81,7 @@ final class ChanceDetailsTests: XCTestCase {
         let names = ["Synthetic District One", "Synthetic District Two"]
         return Case(
             headline: headline, detail: detail, district: district.flatMap { element(names, $0) } ?? "Synthetic Private School",
-            zones: ChanceZones(school: outlook.timeZone, viewer: viewer), now: now
+            state: try XCTUnwrap(entries[8].text), zones: ChanceZones(school: outlook.timeZone, viewer: viewer), now: now
         )
     }
 
@@ -100,7 +105,8 @@ final class ChanceDetailsTests: XCTestCase {
             ])
         }
         let why = ChanceSum.why(chance: one.headline.noSchool, ChanceWords.LineContext(
-            detail: one.detail, day: one.headline.day, district: one.district, now: one.now, zones: one.zones, night: night != nil
+            detail: one.detail, day: one.headline.day, district: one.district, state: one.state, now: one.now, zones: one.zones, night: night != nil,
+            moved: moved == nil ? nil : one.detail.previous.flatMap { ChanceWords.way($0, current: one.headline.noSchool) }
         ))
         let sum: GoldenValue = why.map { found in
             .array([
@@ -109,6 +115,47 @@ final class ChanceDetailsTests: XCTestCase {
             ])
         } ?? .null
         return .array([golden(moved), chart, sum])
+    }
+
+    /// The day right after a winter closing by its forecast high, a watch and the first day back after a
+    /// storm: the row under the chance is the sum's own first line, and an alert has its card only where
+    /// one counts for the day. A watch is no alert that counts, and is only ever said on the Why page.
+    func testTheRowsOfADayAfterAClosingAndOfAWatch() throws {
+        let family = try family()
+        var seen: [String: Int] = [:]
+        for entries in family.cases {
+            guard let one = try read(entries, family), let why = one.detail.why else {
+                continue
+            }
+            var kind = why.watch == nil ? nil : "watch"
+            switch why.base.kind {
+            case .afterHigh:
+                kind = "high"
+            case .daysOff:
+                kind = "days off"
+            case .alert, .dayAfter, .similarDays, .pooled, .stateRecord, .stormClass:
+                break
+            }
+            guard let of = kind else {
+                continue
+            }
+            let model = ChanceDetailLines.details(one.headline, one.detail, school: nil, district: ShownText(one.district), state: one.state, zones: one.zones, now: one.now, notPosted: true)
+            let page = try XCTUnwrap(model.why, "\(entries): this day has no why")
+            let first = try XCTUnwrap(page.parts.first?.title, "\(entries)")
+            XCTAssertNotNil(page.sentence, "\(entries)")
+            if why.base.alert != nil || why.base.weather != nil {
+                XCTAssertEqual(model.rows.first { $0.icon == ChanceDetails.Icon.alert }?.title, first, "\(entries)")
+                XCTAssertEqual(page.alert == nil, why.alertOver, "\(entries)")
+            } else {
+                XCTAssertEqual(model.rows.first { $0.icon == ChanceDetails.Icon.calm }?.title, first, "\(entries)")
+                XCTAssertNil(page.alert, "\(entries)")
+                XCTAssertFalse(model.rows.contains { $0.icon == ChanceDetails.Icon.alert }, "\(entries)")
+            }
+            seen[of, default: 0] += 1
+        }
+        for kind in ["high", "watch", "days off"] {
+            XCTAssertGreaterThan(seen[kind] ?? 0, 5, kind)
+        }
     }
 
     func testEveryCaseAsTheSite() throws {
@@ -137,7 +184,7 @@ final class ChanceDetailsTests: XCTestCase {
             guard let one = try read(entries, family) else {
                 continue
             }
-            let model = ChanceDetailLines.details(one.headline, one.detail, school: ShownText("Synthetic Middle School B"), district: ShownText(one.district), zones: one.zones, now: one.now, notPosted: true)
+            let model = ChanceDetailLines.details(one.headline, one.detail, school: ShownText("Synthetic Middle School B"), district: ShownText(one.district), state: one.state, zones: one.zones, now: one.now, notPosted: true)
             XCTAssertEqual(model.badge?.drawnString, one.headline.noSchool >= 0.5 ? "High chance" : nil, "\(entries)")
             if let why = model.why {
                 whys += 1
@@ -167,6 +214,28 @@ final class ChanceDetailsTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(whys, 300)
     }
 
+    /// The Home Screen's widget says the night's snow by the same row, without its hour.
+    func testTheWidgetsSnowOfEveryCase() throws {
+        let family = try family()
+        var said = 0
+        for entries in family.cases {
+            guard let one = try read(entries, family) else {
+                continue
+            }
+            let model = ChanceDetailLines.details(one.headline, one.detail, school: nil, district: ShownText(one.district), state: one.state, zones: one.zones, now: one.now, notPosted: true)
+            let value = model.rows.first { $0.icon == ChanceDetails.Icon.snow && $0.value != nil }?.value?.drawnString
+            guard let snow = NightLines.snow(model)?.drawnString else {
+                XCTAssertNil(value, "\(entries)")
+                continue
+            }
+            said += 1
+            let words = snow.replacingOccurrences(of: "\u{a0}", with: " ")
+            XCTAssertNotNil(words.range(of: #"^[0-9.]+( to [0-9.]+)? in of snow$"#, options: .regularExpression), words)
+            XCTAssertEqual(value?.hasPrefix(String(snow.dropLast(" of snow".count))), true, words)
+        }
+        XCTAssertGreaterThan(said, 0)
+    }
+
     /// The approved drawing's storm night in the app's words, from the family's own file: the
     /// countdown, the rows, the page and its timeline.
     func testAStormNight() throws {
@@ -183,7 +252,7 @@ final class ChanceDetailsTests: XCTestCase {
             "Now, 8:14 PM", "Snow forecast to start", "In 46m", "9 PM", "Heaviest snow", "4 to 6 in by 7 AM", "10 PM to 2 AM",
             "Tuesday’s call", "Synthetic District One", "Not posted yet",
             "Winter storm warning",
-            "A winter storm warning is out for Tuesday. For Synthetic District One, days like that start at 45%. That number already counts how often these alerts come here.",
+            "A winter storm warning is out for Tuesday. For Synthetic District One, days like that start at 45%. That number counts how often these alerts come here, too.",
             "45%",
             "About 5.6 inches of snow by noon", "The forecast has more snow than usual here, so the chance goes up.", "+12",
             "All together", "57%",
@@ -223,7 +292,7 @@ final class ChanceDetailsTests: XCTestCase {
                 return try XCTUnwrap(forecastDetail(district: 0, school: nil, day: one.headline.day, zone: one.zones.school, file: flagged(key, value)))
             }
             func model(_ detail: ForecastDetail) -> ChanceDetails {
-                return ChanceDetailLines.details(one.headline, detail, school: nil, district: ShownText(one.district), zones: one.zones, now: one.now, notPosted: true)
+                return ChanceDetailLines.details(one.headline, detail, school: nil, district: ShownText(one.district), state: one.state, zones: one.zones, now: one.now, notPosted: true)
             }
             XCTAssertFalse(why.alertOver, key)
             XCTAssertEqual(try detail(.bool(false)), one.detail, key)
@@ -267,8 +336,9 @@ final class ChanceDetailsTests: XCTestCase {
     /// Most days: a small chance, no alert and no snow. One row, one plain reason, one part.
     func testACalmDay() throws {
         let family = try family()
-        let key = try XCTUnwrap(family.files.keys.first(where: { key in
-            guard let made = try? model(key, family) else {
+        // The keys in their order, so that each run asks the same; and none that has too few cases for `model`.
+        let key = try XCTUnwrap(family.files.keys.sorted().first(where: { key in
+            guard family.cases.filter({ $0[1].text == key }).count > (key.hasPrefix("night") ? 1 : 0), let made = try? model(key, family) else {
                 return false
             }
             return made.rows.map { $0.title.drawnString } == ["No winter alert"] && made.why?.parts.count == 1
@@ -307,6 +377,114 @@ final class ChanceDetailsTests: XCTestCase {
         XCTAssertEqual(calm.chance?.details?.why?.sentence?.drawnString, "No winter warning or advisory is out, so the chance is low. Floods, thunderstorms, wind and fog do not change it.")
     }
 
+    // The card beside a status --------------------------------------------------------------------
+
+    /// The card's shorter night, for every night of the family that shows: it begins two hours before the
+    /// snow or now, its bars are the chart's own hours, its marks stand on it in order, and it is there
+    /// exactly where the chart is.
+    func testTheCardsNightOfEveryCase() throws {
+        let family = try family()
+        var nights = 0
+        var middles = 0
+        for entries in family.cases {
+            guard let one = try read(entries, family), let night = one.detail.night, nightShows(night, now: one.now) else {
+                continue
+            }
+            let chart = ChanceDetailLines.details(one.headline, one.detail, school: nil, district: ShownText(one.district), state: one.state, zones: one.zones, now: one.now, notPosted: true).night
+            guard let card = try ChanceDetailLines.cardNight(night, now: one.now, one.zones) else {
+                XCTAssertTrue(chart?.bars.isEmpty ?? true, "\(entries)")
+                continue
+            }
+            nights += 1
+            XCTAssertEqual(card.bars.map { $0.height }, chart?.bars.map { $0.height }, "\(entries)")
+            XCTAssertEqual(card.end, chart?.end, "\(entries)")
+            XCTAssertEqual(card.spoken, chart?.spoken, "\(entries)")
+            XCTAssertEqual(card.snow?.label, chart?.snow?.label, "\(entries)")
+            for bar in card.bars {
+                XCTAssertTrue(bar.from >= 0 && bar.from < bar.to && bar.to <= 1, "\(entries)")
+            }
+            // Never longer than the chart, so its bars are never thinner.
+            let widest = card.bars.map { $0.to - $0.from }.max() ?? 0
+            XCTAssertGreaterThanOrEqual(widest, (chart?.bars.map { $0.to - $0.from }.max() ?? 1) - 1e-9, "\(entries)")
+            if let middle = card.middle {
+                middles += 1
+                XCTAssertTrue(middle.place > (card.snow?.place ?? 0) && middle.place < 1, "\(entries)")
+            }
+        }
+        XCTAssertGreaterThanOrEqual(nights, 20)
+        XCTAssertGreaterThan(middles, 10)
+    }
+
+    /// The Closed picture's next day (tour-closed-next): 41%, the reason of a night that shows, bars from
+    /// 7 PM, two hours before the snow, to 7 AM, and the Why page of a leading chance.
+    func testTheNextDaysCard() throws {
+        let model = mySchoolModel(try XCTUnwrap(MySchoolInput.decode(try FixtureFile.data("tour/tour-closed-next.json"), viewerZone: nil)))
+        guard case .posted(let posted) = model.lead else {
+            XCTFail("no status leads")
+            return
+        }
+        XCTAssertEqual(posted.status, .closed)
+        let card = try XCTUnwrap(model.chanceCard)
+        XCTAssertEqual([card.weekday, card.line, card.reason ?? ShownText("")].map { $0.drawnString }, ["Wednesday", "Chance of no school", "Snow forecast overnight"])
+        XCTAssertEqual(model.chance?.number.drawnString, "41")
+        XCTAssertEqual(model.chance?.details?.why?.link.drawnString, "Why 41%")
+        let night = try XCTUnwrap(card.night)
+        XCTAssertEqual(night.bars.count, 10)
+        XCTAssertEqual(night.snow?.label.drawnString, "9\u{00A0}PM")
+        XCTAssertEqual(night.snow?.place ?? 0, 2.0 / 12, accuracy: 1e-9)
+        XCTAssertEqual(night.middle?.label.drawnString, "2\u{00A0}AM")
+        XCTAssertEqual(night.middle?.place ?? 0, 7.0 / 12, accuracy: 1e-9)
+        XCTAssertEqual(night.end.drawnString, "7\u{00A0}AM")
+        XCTAssertNil(model.waitCard)
+        // Its words turn with the clock, so the screen is made again at the next minute.
+        XCTAssertEqual(model.nextChange, parseInstant("2027-01-12T13:15:00Z"))
+    }
+
+    /// The reason in the card where no night shows: the first row that gives one, with its amount.
+    func testTheCardsReason() throws {
+        func reason(_ name: String, _ changes: String = "[]") throws -> String? {
+            let list = try JSONDecoder().decode(GoldenValue.self, from: Data(changes.utf8))
+            let file = try XCTUnwrap(withChanges(try FixtureFile.json("tour/\(name).json"), list), name)
+            let model = mySchoolModel(try XCTUnwrap(MySchoolInput.decode(read: file, viewerZone: nil), name))
+            XCTAssertNil(model.chanceCard?.night)
+            return model.chanceCard?.reason?.drawnString.replacingOccurrences(of: "\u{00A0}", with: " ")
+        }
+        let day = "\"predictions\", \"districts\", 0, \"days\", 1"
+        XCTAssertEqual(try reason("tour-closed-first"), "No winter alert")
+        // With the night's forecast gone, the next day's own snow, then what the day before was. A
+        // chance is explained only where its parts make it, so each is the sum of its own.
+        func chance(_ sum: Double) -> String {
+            return "[[\(day), \"p_no_school\"], \(sum)]"
+        }
+        let none = "[[\(day), \"night\"], null]"
+        XCTAssertEqual(try reason("tour-closed-next", "[\(none)]"), "Snow 2 to 4 in")
+        XCTAssertEqual(try reason("tour-closed-next", "[\(none), \(chance(0.25)), [[\(day), \"why\", \"reasons\"], []]]"), "Right after a day with no school")
+        // A warning, by its name; the snow with no amount is passed over.
+        let bare = "{\"kind\": \"snow_total\", \"points\": 13, \"overnight\": false, \"against\": \"storms\", \"at\": \"2027-01-12T12:00:00Z\"}"
+        let alert = "[[\(day), \"why\", \"base\"], {\"kind\": \"class\", \"points\": 25, \"alert\": \"winter_weather_advisory\"}]"
+        XCTAssertEqual(try reason("tour-closed-next", "[\(none), \(chance(0.38)), \(alert), [[\(day), \"why\", \"reasons\"], [\(bare)]]]"), "Winter advisory")
+        XCTAssertEqual(
+            try reason("tour-closed-next", "[\(none), \(chance(0.38)), \(alert), [[\(day), \"why\", \"reasons\"], [\(bare)]], [[\(day), \"why\", \"alert_over\"], true]]"),
+            "Winter advisory \u{00B7} Over"
+        )
+    }
+
+    /// Where the district said school is on, that is the card's reason, whatever moved the chance more, with the
+    /// night beside it and without.
+    func testTheCardOfADaySaidToBeOn() throws {
+        let day = "\"predictions\", \"districts\", 0, \"days\", 1"
+        let snow = "{\"kind\": \"snow_total\", \"points\": 13, \"overnight\": false, \"against\": \"storms\", \"at\": \"2027-01-12T12:00:00Z\"}"
+        let said = "[[\(day), \"p_no_school\"], 0.24], [[\(day), \"why\", \"reasons\"], [\(snow), {\"kind\": \"said_open\", \"points\": -14}]]"
+        for (changes, showsNight) in [("[\(said)]", true), ("[\(said), [[\(day), \"night\"], null]]", false)] {
+            let list = try JSONDecoder().decode(GoldenValue.self, from: Data(changes.utf8))
+            let file = try XCTUnwrap(withChanges(try FixtureFile.json("tour/tour-closed-next.json"), list))
+            let model = mySchoolModel(try XCTUnwrap(MySchoolInput.decode(read: file, viewerZone: nil)))
+            let card = try XCTUnwrap(model.chanceCard)
+            XCTAssertEqual(card.night != nil, showsNight)
+            XCTAssertEqual(card.reason?.drawnString, "Synthetic District One said school is on")
+        }
+    }
+
     /// The model says the same, word for word, until its next change, and the screen is made again
     /// at it: read every ten minutes over fourteen hours, and a moment before each change, for
     /// every file of the family, each line of the why the contract has among them (the snow that
@@ -322,7 +500,7 @@ final class ChanceDetailsTests: XCTestCase {
             }
             seen.insert(key)
             func made(_ now: Int64) -> (words: [ShownText], turn: Int64) {
-                let model = ChanceDetailLines.details(one.headline, one.detail, school: nil, district: ShownText(one.district), zones: one.zones, now: now, notPosted: true)
+                let model = ChanceDetailLines.details(one.headline, one.detail, school: nil, district: ShownText(one.district), state: one.state, zones: one.zones, now: now, notPosted: true)
                 return (shownTexts(in: model), model.nextChange ?? Int64.max)
             }
             let end = one.now + 14 * hourMs
@@ -350,9 +528,9 @@ final class ChanceDetailsTests: XCTestCase {
         let family = try family()
         let entries = try XCTUnwrap(family.cases.first(where: { $0[1].text == "night 0" }))
         let one = try XCTUnwrap(read(entries, family))
-        let bare = ChanceDetailLines.details(one.headline, one.detail, school: ShownText("Synthetic Middle School B"), district: ShownText(one.district), zones: one.zones, now: one.now, notPosted: false)
+        let bare = ChanceDetailLines.details(one.headline, one.detail, school: ShownText("Synthetic Middle School B"), district: ShownText(one.district), state: one.state, zones: one.zones, now: one.now, notPosted: false)
         XCTAssertFalse(try XCTUnwrap(bare.why).moments.contains { $0.kind == ChanceDetails.MomentKind.call })
-        let unnamed = ChanceDetailLines.details(one.headline, one.detail, school: nil, district: nil, zones: one.zones, now: one.now, notPosted: true)
+        let unnamed = ChanceDetailLines.details(one.headline, one.detail, school: nil, district: nil, state: one.state, zones: one.zones, now: one.now, notPosted: true)
         XCTAssertNil(unnamed.why)
         XCTAssertNotNil(unnamed.night)
 
@@ -378,6 +556,6 @@ final class ChanceDetailsTests: XCTestCase {
         let cases = family.cases.filter { $0[1].text == key }
         let entries = try XCTUnwrap(element(cases, key.hasPrefix("night") ? 1 : 0), "no case of \(key)")
         let one = try XCTUnwrap(read(entries, family))
-        return ChanceDetailLines.details(one.headline, one.detail, school: ShownText("Synthetic Middle School B"), district: ShownText(one.district), zones: one.zones, now: one.now, notPosted: true)
+        return ChanceDetailLines.details(one.headline, one.detail, school: ShownText("Synthetic Middle School B"), district: ShownText(one.district), state: one.state, zones: one.zones, now: one.now, notPosted: true)
     }
 }

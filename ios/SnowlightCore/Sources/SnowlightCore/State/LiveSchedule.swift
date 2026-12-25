@@ -23,7 +23,7 @@ enum LivePace {
     /// How often the season file is read while the screen is in front: the site's
     /// `SEASON_READ_MS` (data/season.ts:36), the time one read of it serves every panel opened
     /// after it (`readSeason`). The site itself reads the file only as a panel opens
-    /// (app/school.ts:1301-1303) and never again while it is open: reading it again at this
+    /// (app/school.ts:1499-1504) and never again while it is open: reading it again at this
     /// pace, with the closings file's timeout (`timeout(_:)`), is the app's rule (the route's
     /// "season 10 min"), as the back-off below is.
     static let seasonEvery: Int64 = 600_000
@@ -99,14 +99,23 @@ public struct LiveMoment: Equatable, Sendable {
     }
 }
 
-/// A file the screen reads.
-public enum LiveFile: Equatable, Hashable, CaseIterable, Sendable {
+/// A live file the app reads: three it reads again and again, and the fourth, one day's, only while a pick of the
+/// game waits for that day (State/DayRun.swift).
+public enum LiveFile: Equatable, Hashable, Sendable {
     /// live/closings.json
     case closings
     /// predictions/latest.json
     case predictions
     /// live/season.json
     case season
+    /// live/days/<day>.json
+    case day(LiveDay)
+    /// predictions/parts/<number>.json: a school's own part of the predictions file, read in its place by a widget
+    /// (State/RootedRun.swift). To the run of the reads it is the predictions file.
+    case part(LivePart)
+
+    /// The three read for every school, in the order the screen asks for them. A day's is never one of them.
+    static let always: [LiveFile] = [.closings, .predictions, .season]
 }
 
 /// How a read of a file ended.
@@ -141,20 +150,23 @@ struct LiveSchedule: Equatable {
         switch file {
         case .closings:
             return LivePace.closingsEvery
-        case .predictions:
+        case .predictions, .part:
+            return LivePace.chancesEvery
+        case .day:
+            // The live run writes a day's file again about every five minutes.
             return LivePace.chancesEvery
         case .season:
             return LivePace.seasonEvery
         }
     }
 
-    /// How long one read of a file may take; the season file's is the closings file's (the
+    /// How long one read of a file may take; the season file's and a day's are the closings file's (the
     /// app's rule: the site's season read has no timeout of its own).
     static func timeout(_ file: LiveFile) -> Int64 {
         switch file {
-        case .closings, .season:
+        case .closings, .season, .day:
             return LivePace.closingsTimeout
-        case .predictions:
+        case .predictions, .part:
             return LivePace.chancesTimeout
         }
     }
@@ -184,7 +196,7 @@ struct LiveSchedule: Equatable {
 
     /// The files to read at `now`, in the order the screen asks for them.
     func reads(at now: LiveMoment) -> [LiveFile] {
-        return LiveFile.allCases.filter { untilDue($0, at: now) == 0 }
+        return LiveFile.always.filter { untilDue($0, at: now) == 0 }
     }
 
     /// A read of a file began.
@@ -208,7 +220,7 @@ struct LiveSchedule: Equatable {
     /// through it (`closingsReader`'s `renew`, :574-581, which also gives up a read of it on its
     /// way: that is the caller's to do). The predictions file keeps its own pace: the site's
     /// read on coming back passes the panel's five-minute gate and the reader's own
-    /// (app/school.ts:1256-1272, data/live.ts:715-719), which coming back opens neither of. The
+    /// (app/school.ts:1380-1404, data/live.ts:715-719), which coming back opens neither of. The
     /// season file keeps its own too: the site reads it only as a panel opens. A run of "too
     /// many" is kept: a 429 again stretches the closings file's period further.
     mutating func online() {
@@ -227,7 +239,7 @@ struct LiveSchedule: Equatable {
     /// again too, as the site's poll does.
     func nextWake(nextChange: Int64?, now: LiveMoment) -> Int64 {
         var first: Int64?
-        for file in LiveFile.allCases {
+        for file in LiveFile.always {
             let left = untilDue(file, at: now)
             if first.map({ left < $0 }) ?? true {
                 first = left

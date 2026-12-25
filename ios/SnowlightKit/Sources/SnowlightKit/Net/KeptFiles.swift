@@ -4,7 +4,8 @@
 // (State/KeptFile.swift).
 //
 //   - The copies are in one folder of the app's own, below Application Support, which is left out of the
-//     phone's backup.
+//     phone's backup. A widget's are in one like it in the folder the two share (Net/SharedPlace.swift): the app
+//     writes no copy there, so none is written by two at once.
 //   - A copy is written whole or not at all, to a file beside it that then takes its place. Where it
 //     cannot be written the old one goes: what is no longer the newest had is not kept.
 //   - One that does not read is deleted, and is as none. So is a file of the folder that is no copy, when the
@@ -25,15 +26,37 @@ import SnowlightCore
 
 @MainActor
 final class KeptFiles {
-    /// The last thing asked for: the next waits for it.
-    private var last: Task<Void, Never>?
+    /// Whose folder it is: the app's own, or the one it shares with its widgets, where a widget alone keeps copies.
+    enum Place: Sendable {
+        case own
+        case shared
+    }
+
+    private let place: Place
+
+    init(in place: Place = Place.own) {
+        self.place = place
+    }
+
+    /// The last thing asked for of each folder: the next waits for it, whichever keeper asks (each card in Messages has
+    /// one, and all of them the one folder).
+    private static var lasts: [Place: Task<Void, Never>] = [:]
+    private var last: Task<Void, Never>? {
+        get {
+            KeptFiles.lasts[place]
+        }
+        set {
+            KeptFiles.lasts[place] = newValue
+        }
+    }
 
     /// Reads a copy, checked; nil where there is none that reads.
     func read(_ item: KeptItem) -> Task<KeptBrought?, Never> {
         let before: Task<Void, Never>? = last
+        let place: Place = self.place
         let reading = Task<KeptBrought?, Never>.detached(priority: .userInitiated) {
             await before?.value
-            return KeptFiles.taken(item)
+            return KeptFiles.taken(item, in: place)
         }
         last = Task<Void, Never>.detached(priority: .userInitiated) {
             _ = await reading.value
@@ -43,23 +66,31 @@ final class KeptFiles {
 
     /// Keeps a copy, in the place of the one before it.
     func write(_ copy: KeptCopy) {
+        let place: Place = self.place
         next {
-            KeptFiles.put(copy)
+            KeptFiles.put(copy, in: place)
         }
     }
 
     /// Deletes a copy, where there is one.
     func erase(_ item: KeptItem) {
+        let place: Place = self.place
         next {
-            KeptFiles.drop([item])
+            KeptFiles.drop([item], in: place)
         }
     }
 
     /// Deletes the records of the schools no longer saved, and what is no copy.
     func keepOnly(_ saved: [HomeSchool]) {
+        let place: Place = self.place
         next {
-            KeptFiles.drop(keptLeftOver(KeptFiles.onPhone(), saved: saved))
+            KeptFiles.drop(keptLeftOver(KeptFiles.onPhone(in: place), saved: saved), in: place)
         }
+    }
+
+    /// Waits until all that was asked for is done: iOS may stop a widget's part of the app as soon as it has its faces.
+    func finished() async {
+        await last?.value
     }
 
     private func next(_ work: @escaping @Sendable () -> Void) {
@@ -72,24 +103,27 @@ final class KeptFiles {
 
     // The disk, off the main thread ---------------------------------------------------------------
 
-    private nonisolated static func folder() -> URL? {
+    private nonisolated static func folder(_ place: Place) -> URL? {
+        if place == Place.shared {
+            return SharedPlace.folder().map { KeptItem.folder(in: $0) }
+        }
         let supports: [URL] = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)
         return supports.first.map { KeptItem.folder(in: $0) }
     }
 
-    private nonisolated static func taken(_ item: KeptItem) -> KeptBrought? {
-        guard let folder = KeptFiles.folder(), let data = try? Data(contentsOf: item.file(in: folder)) else {
+    private nonisolated static func taken(_ item: KeptItem, in place: Place) -> KeptBrought? {
+        guard let folder = KeptFiles.folder(place), let data = try? Data(contentsOf: item.file(in: folder)) else {
             return nil
         }
         guard let brought = KeptCopy.open(data, as: item)?.decode() else {
-            KeptFiles.drop([item])
+            KeptFiles.drop([item], in: place)
             return nil
         }
         return brought
     }
 
-    private nonisolated static func put(_ copy: KeptCopy) {
-        guard var folder = KeptFiles.folder() else {
+    private nonisolated static func put(_ copy: KeptCopy, in place: Place) {
+        guard var folder = KeptFiles.folder(place) else {
             return
         }
         do {
@@ -99,12 +133,12 @@ final class KeptFiles {
             try folder.setResourceValues(values)
             try copy.sealed().write(to: copy.item.file(in: folder), options: .atomic)
         } catch {
-            KeptFiles.drop([copy.item])
+            KeptFiles.drop([copy.item], in: place)
         }
     }
 
-    private nonisolated static func drop(_ items: [KeptItem]) {
-        guard let folder = KeptFiles.folder() else {
+    private nonisolated static func drop(_ items: [KeptItem], in place: Place) {
+        guard let folder = KeptFiles.folder(place) else {
             return
         }
         for item in items {
@@ -114,8 +148,8 @@ final class KeptFiles {
 
     /// The copies in the folder. A file there that is none is a part of one, left by an app ended as it wrote:
     /// none is being written now, one thing being done after another, so it is deleted.
-    private nonisolated static func onPhone() -> [KeptItem] {
-        guard let folder = KeptFiles.folder(),
+    private nonisolated static func onPhone(in place: Place) -> [KeptItem] {
+        guard let folder = KeptFiles.folder(place),
               let files = try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil) else {
             return []
         }

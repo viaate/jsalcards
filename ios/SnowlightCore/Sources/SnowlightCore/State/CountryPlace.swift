@@ -7,6 +7,8 @@
 // the width under it, so that the display is never left empty below a short panel. Either way it
 // stands under the line or lines at the top (the wordmark on Pick, then the day pill), which are
 // always beside the panel, and over the key at the foot, on the middle of the country's own room.
+// Under the key, in the room it keeps from the window's foot or the keyboard, stands the map's credit, at the
+// trailing end of the room beside the panel: no pin, no name, no card and no panel ever comes there.
 // The lines' and the key's heights are the drawing's of the open Duo's Map tab
 // (duo/html/land-map-light.html).
 //
@@ -31,6 +33,11 @@ public struct CountryPlace: Equatable, Sendable {
     /// The window, and as its insets everything around the room the country is fitted into.
     public let layout: MapLayout
 
+    /// The top of the map's credit, `creditHeight` high: as far under the key as over what is below it.
+    public var creditTop: Double {
+        return foot + CountryPlace.creditGap
+    }
+
     /// The room's trailing edge.
     public var trailing: Double {
         leading + width
@@ -40,6 +47,9 @@ public struct CountryPlace: Equatable, Sendable {
     /// pill from y 14 and the key down to 645 of 669).
     public static let lineTop: Double = 14.0
     public static let keyFoot: Double = 24.0
+    /// The room under the key that the map's credit has, and what it keeps clear of over and under it.
+    static let creditGap = 2.0
+    public static let creditHeight: Double = keyFoot - 2 * creditGap
     /// The wordmark's line, the drawing's 30 (onboarding-pick-light.html `.brand`), and the room
     /// under it before the pill.
     public static let wordmark: Double = 30.0

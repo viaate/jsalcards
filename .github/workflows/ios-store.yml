@@ -1,0 +1,103 @@
+name: iOS store
+
+# The iPhone app, signed and sent to Apple for TestFlight and the App Store. It runs on one thing alone:
+# a push to the branch release/ios of this repository. A copy of the repository, a pull request and every
+# other branch never start it, and it has no button. ios/README.md, "To the App Store", says who
+# does what first and how a build is sent.
+#
+# It needs four secrets of this repository: APP_STORE_KEY_ID, APP_STORE_ISSUER_ID, APP_STORE_KEY_P8 and
+# APPLE_TEAM_ID. While one is missing it says so in one line and ends green, and no Mac starts. One step
+# alone gets their values, the one that signs; tools/check-ios.mjs holds this file to that (workflow.store).
+#
+# The build's number is this workflow's run number and attempt, so each run has a larger one than the
+# run before. Renaming this file would begin them again at 1, and Apple would refuse the build.
+on:
+  push:
+    branches:
+      - release/ios
+
+permissions:
+  contents: read
+
+# One upload at a time, and none is stopped halfway.
+concurrency:
+  group: ios-store
+  cancel-in-progress: false
+
+jobs:
+  look:
+    name: are the four values there
+    if: github.repository == 'viaate/jsalcards' && github.ref == 'refs/heads/release/ios'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      ready: ${{ steps.values.outputs.ready }}
+    steps:
+      # Only whether each has a value: yes or no, never the value.
+      - id: values
+        env:
+          HAS_APP_STORE_KEY_ID: ${{ secrets.APP_STORE_KEY_ID != '' }}
+          HAS_APP_STORE_ISSUER_ID: ${{ secrets.APP_STORE_ISSUER_ID != '' }}
+          HAS_APP_STORE_KEY_P8: ${{ secrets.APP_STORE_KEY_P8 != '' }}
+          HAS_APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID != '' }}
+        run: |
+          set -euo pipefail
+          missing=""
+          for name in APP_STORE_KEY_ID APP_STORE_ISSUER_ID APP_STORE_KEY_P8 APPLE_TEAM_ID; do
+            has="HAS_$name"
+            if [ "${!has}" != true ]; then missing="$missing $name"; fi
+          done
+          if [ -n "$missing" ]; then
+            echo "Nothing was sent to Apple. Not set in this repository's secrets yet:$missing."
+            echo "ready=no" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=yes" >> "$GITHUB_OUTPUT"
+          fi
+
+  upload:
+    needs: look
+    if: needs.look.outputs.ready == 'yes'
+    name: build, sign and send (macos-26, Xcode 26.6)
+    # A standard runner: free for this public repository. The limit only ends a job that hangs.
+    runs-on: macos-26
+    timeout-minutes: 45
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+      XCODEGEN_VERSION: "2.46.0"
+      XCODEGEN_SHA256: "4d9e34b62172d645eed6457cac13fc222569974098ef4ee9c3368bedf0196806"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: What this machine has
+        run: |
+          set -euo pipefail
+          if [ ! -d "$DEVELOPER_DIR" ]; then
+            echo "::error::The pinned Xcode is gone from this image. Bump DEVELOPER_DIR in this workflow (ios/README.md says how)."
+            ls /Applications | grep -i xcode || true
+            exit 1
+          fi
+          sw_vers
+          xcodebuild -version
+      - name: XcodeGen, pinned and checked
+        run: bash ios/tools/get-xcodegen.sh
+      - name: Generate the project
+        run: |
+          "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate --spec ios/project.yml
+      - name: Build for the App Store, unsigned, and look at it
+        env:
+          STORE_BUILD_NUMBER: ${{ github.run_number }}.${{ github.run_attempt }}
+          # The switch: whether this build has the live card in Messages, with or without.
+          STORE_CARD: with
+        run: bash ios/tools/store.sh archive
+      - name: Sign it and send it to Apple
+        timeout-minutes: 25
+        env:
+          APP_STORE_KEY_ID: ${{ secrets.APP_STORE_KEY_ID }}
+          APP_STORE_ISSUER_ID: ${{ secrets.APP_STORE_ISSUER_ID }}
+          APP_STORE_KEY_P8: ${{ secrets.APP_STORE_KEY_P8 }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: bash ios/tools/store.sh upload
+      - name: Remove the key's folder
+        if: always()
+        run: bash ios/tools/store.sh clean

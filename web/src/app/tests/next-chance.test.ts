@@ -257,7 +257,9 @@ const NOTHING = { today: false, tomorrow: false };
 
 describe('a school panel with no chance for now says when the next one shows', () => {
   it('takes its words from the copy', () => {
-    expect(chanceCopy.waitLine).toBe('The next chance shows up here the day before school.');
+    expect(chanceCopy.waitLine).toBe(
+      'The chance of no school shows up here the day before each school day.',
+    );
     // Never "no chance", which reads as 0%, nor a day off as if it were this school's own.
     for (const line of [chanceCopy.waitLine, LINE, LATER]) {
       expect(line).not.toMatch(/no chance|no school (?:today|tomorrow|monday)/iu);

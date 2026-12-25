@@ -1,7 +1,9 @@
-{"family": "pages", "min_cases": 2, "made_from": [
-{"path": "web/src/copy-how.ts", "sha256": "37d93c26a0add5186089181a2e0345f980b28351a4adf428f784381dd9e4f86f"},
-{"path": "web/src/copy-legal.ts", "sha256": "a2db99646894edc83d2e82e597b084791a6667361b3f37ef88a1929732a5f5ca"}
+{"family": "pages", "min_cases": 3, "made_from": [
+{"path": "web/src/copy-app-privacy.ts", "sha256": "755e1e143e7d0abeea2866daab87135b1bb36376386b59f46da1c52e94dc327e"},
+{"path": "web/src/copy-how.ts", "sha256": "965cdf652d128ed46b639cef508850ebbc1e941c909cde9123ad23c8d01e9fd6"},
+{"path": "web/src/copy-support.ts", "sha256": "c3e9266a0aa9f370b8593d8247c857ea5cb0759df79c684701646e31bd4dcb3b"}
 ], "cases": [
 {"page":"how","title":"How Snowlight guesses"},
-{"page":"privacy","title":"Privacy policy"}
+{"page":"app-privacy","title":"Privacy policy"},
+{"page":"support","title":"Support"}
 ]}

@@ -151,6 +151,8 @@ public struct RecordRun: Sendable {
     private var passed: Set<String> = []
     /// Whether a record of the directory the live files are of now was looked for, and none came.
     private var looked = false
+    /// Whether a try asked for by hand (`tryAgain`) is on its way.
+    public private(set) var isTrying: Bool = false
 
     /// The saved schools, whose records the phone keeps.
     private var saved: Set<String> = []
@@ -333,6 +335,14 @@ public struct RecordRun: Sendable {
         startAgain()
     }
 
+    /// A person asks for what is not had: the next try is made at once, and one on its way is that try. What it
+    /// brings counts as any try's, so the waits after it are what they would have been.
+    public mutating func tryAgain() {
+        isTrying = true
+        next = nil
+        nextLook = nil
+    }
+
     private mutating func startAgain() {
         failures = 0
         next = nil
@@ -408,6 +418,7 @@ public struct RecordRun: Sendable {
             // What is read next is for a school asked for later: these are kept from before then.
             isAnew = false
             passed = []
+            isTrying = false
             return (ask: nil, wake: nil)
         }
         if needed.contains(where: { passed.contains($0) }), nextPart(needed) == nil {
@@ -544,6 +555,7 @@ public struct RecordRun: Sendable {
         }
         failed = true
         looked = true
+        isTrying = false
         next = Wait(since: now, ms: RecordRun.doubled(RecordRun.wait, failures, most: RecordRun.waitMost))
         nextLook = Wait(since: now, ms: RecordRun.doubled(RecordRun.editionWait, looks, most: RecordRun.editionWaitMost))
         failures += 1
@@ -552,6 +564,7 @@ public struct RecordRun: Sendable {
     private mutating func waitForEdition(at now: LiveMoment) {
         startOver()
         looked = true
+        isTrying = false
         nextLook = Wait(since: now, ms: RecordRun.doubled(RecordRun.editionWait, looks, most: RecordRun.editionWaitMost))
         looks += 1
     }

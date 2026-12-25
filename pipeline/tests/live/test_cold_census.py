@@ -51,7 +51,7 @@ def test_the_cold_census_counts_rows_and_never_raises(tmp_path: Path) -> None:
         "ledger cold census: 6 rows present with lo unknown from a cold start and no row stamp "
         "dating them (unknown_start) (5 with no good read of their source in the 36 h before: a "
         "first read or a gap; 1 with one: back after 3 h on a later day, a tied successor, "
-        "or new as a cleared list was taken; 0 "
+        "a new address, or new as a cleared list was taken; 0 "
         "before what good_reads keeps) in 3 sources; by first-seen UTC day: 2026-01-14 4, "
         "2026-01-15 1, 2026-01-16 1"
     )

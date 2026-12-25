@@ -20,9 +20,9 @@
 // (d1c-closed-with-chance-card-light.html, the approved page's own card; d4a-today-and-tomorrow-light.html
 // "D4", d4c-evening-after-closed-light.html "D4C"). The draft's full content heights are summed from those
 // lines by the build spec's bands.mjs (bands.out). Only what M1 draws is here: the parts
-// the build spec leaves out (the map picture, the snowfall, the weather, the crests, the
-// share button, the chance card, the season strip) bring their lengths when they are
-// drawn. Type sizes and tracking are the kit's type styles; a line's height (its CSS line
+// the build spec leaves out (the map picture, the snowfall, the crests) bring their lengths when
+// they are drawn; those of the weather, the next day's night, the season strip and the schools
+// around are in ClosedBands.swift, the share button's in ChanceBands.swift. Type sizes and tracking are the kit's type styles; a line's height (its CSS line
 // box) is here, since the bands are stacked from it. The shadows' lengths stay with the
 // shadows, in Shadows.swift.
 

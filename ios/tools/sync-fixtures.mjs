@@ -55,6 +55,7 @@ const FILES = [
   'schemas/examples/synthetic-directory-edition.json',
   'live/golden/*',
   'predict/golden/late_alert_predictions.json',
+  'predict/golden/watch_predictions.json',
   'predict/golden/synthetic_predictions.json',
 ];
 
@@ -63,13 +64,42 @@ const WORDS_SOURCE = join(REPO, 'ios', 'tools', 'tour-words');
 const WORDS_TARGET = join(REPO, 'ios', 'SnowlightCore', 'Tests', 'SnowlightCoreTests', 'Fixtures', 'tour-words');
 /** Those word files, named from ios/tools/tour-words/. TourWordsTests.swift names each. */
 const TOUR_WORDS = [
+  'dark-myschool-cant-reach.txt',
   'dark-myschool-late.txt',
   'dark-pick-first.txt',
   'duo/light-myschool-pick-first.txt',
   'duo/light-myschool-why.txt',
+  'light-myschool-cant-reach-named.txt',
+  'light-myschool-cant-reach.txt',
+  'light-myschool-closed-cold.txt',
   'light-myschool-late.txt',
+  'light-myschool-open-town.txt',
+  'light-myschool-slow.txt',
   'light-myschool-why-late.txt',
+  'light-myschool-why-after.txt',
+  'dark-myschool-why-after.txt',
   'light-pick-first.txt',
+  'light-pick-town.txt',
+  // Call it's, every state of -tour.callit.
+  'light-callit-free.txt',
+  'light-callit-picked.txt',
+  'dark-callit-picked.txt',
+  'duo/light-callit-picked.txt',
+  'light-callit-chosen.txt',
+  'dark-callit-chosen.txt',
+  'light-callit-chosen-ax5.txt',
+  'light-callit-on.txt',
+  'dark-callit-on.txt',
+  'light-callit-sold.txt',
+  'light-callit-won.txt',
+  'light-callit-closed.txt',
+  'light-callit-waits.txt',
+  'light-callit-told.txt',
+  'light-callit-asks.txt',
+  'light-callit-first.txt',
+  'light-callit-first-ax5.txt',
+  'light-search-saved.txt',
+  'light-search.txt',
 ];
 
 function say(line) {

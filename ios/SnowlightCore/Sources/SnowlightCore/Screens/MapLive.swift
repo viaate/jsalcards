@@ -61,6 +61,14 @@ public struct MapLive: Equatable, Sendable {
     /// The next instant the model changes with no new file: a clock's 3:30 PM or midnight, or
     /// the moment the closings file stops being called live; nil where there is none.
     public let nextChange: Int64?
+    /// Whether a file the lights need is still to come: the closings, or the schools' places.
+    public var waits: Bool = false
+    /// Whether it waits on a phone that is on no network.
+    public var isOffline: Bool = false
+    /// What stands in the pill's place once the lights have waited for 8 s.
+    public var slow: ShownText? {
+        return waits ? (isOffline ? AppWords.phoneOffline : AppWords.stillLoading) : nil
+    }
 
     /// The schools of one status.
     public struct Lights: Equatable, Sendable {
@@ -88,6 +96,8 @@ public struct MapLive: Equatable, Sendable {
         public let label: ShownText
         /// Closed, Delayed, Remote, Early.
         public let items: [Item]
+        /// "No closings on the map now.", where the files are read and light no school; nil elsewhere.
+        public var none: ShownText? = nil
 
         public struct Item: Equatable, Sendable {
             public let status: StatusKey
@@ -102,6 +112,7 @@ public struct MapLive: Equatable, Sendable {
 
     /// The chosen school on the map.
     public struct School: Equatable, Sendable {
+        let id: String
         /// Its position in the directory.
         let index: Int
         public let place: MapPlace
@@ -110,7 +121,7 @@ public struct MapLive: Equatable, Sendable {
     }
 
     /// The map with no live file yet: no light, no pill, the key's names alone.
-    public static let empty: MapLive = MapLive(lights: [], pill: nil, key: mapKey(nil), school: nil, directory: nil, nextChange: nil)
+    public static let empty: MapLive = MapLive(lights: [], pill: nil, key: mapKey(nil), school: nil, directory: nil, nextChange: nil, waits: true)
 }
 
 /// The words of the two buttons over the map, and the credit the second one opens. They are the
@@ -306,11 +317,11 @@ public func mapLive(_ input: MapLiveInput) -> MapLive {
     if let record = input.record, let held = input.points, sameStamp(held.directory, record.directory), let place = held.place(of: record.index) {
         let zone = schoolZone(told, school: record.index, district: record.district?.index ?? -1, lon: place.lon, lat: place.lat)
         let status = litStatus(input.closings, directory: record.directory, school: record.index, zone: zone, now: now)
-        school = MapLive.School(index: record.index, place: place, status: status.map(lightKey))
+        school = MapLive.School(id: record.id, index: record.index, place: place, status: status.map(lightKey))
     }
 
     guard let closings = input.closings else {
-        return MapLive(lights: [], pill: nil, key: mapKey(nil), school: school, directory: input.points?.directory, nextChange: nil)
+        return MapLive(lights: [], pill: nil, key: mapKey(nil), school: school, directory: input.points?.directory, nextChange: nil, waits: true, isOffline: !input.online)
     }
 
     // The days the map shows, and whether the file is shown over them.
@@ -345,14 +356,9 @@ public func mapLive(_ input: MapLiveInput) -> MapLive {
     if let pill = pill, pill.live {
         next = earlier(next, liveEnds(generatedAt: closings.generatedAtMs, heldMs: input.heldMs, now: now))
     }
-    return MapLive(lights: groups, pill: pill, key: mapKey(lit.counts), school: school, directory: input.points?.directory, nextChange: next)
-}
-
-/// The moment a file called live stops being called so, one millisecond on, as the site's
-/// UpdateTime sets its timers: twenty minutes after it was made, or after the app took it,
-/// whichever comes first.
-private func liveEnds(generatedAt: Int64, heldMs: Int64, now: Int64) -> Int64 {
-    let byHold = now + max(0, liveFreshMs - heldMs) + 1
-    let byAge = generatedAt + liveFreshMs + 1
-    return byAge > now ? min(byHold, byAge) : byHold
+    var key = mapKey(lit.counts)
+    if points != nil, pill?.live == true, groups.isEmpty {
+        key.none = AppWords.noClosingsNow
+    }
+    return MapLive(lights: groups, pill: pill, key: key, school: school, directory: input.points?.directory, nextChange: next, waits: lights && points == nil, isOffline: !input.online)
 }

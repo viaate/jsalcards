@@ -10,7 +10,7 @@ import XCTest
 ///   (1) the school's zone, its map day and its light are the site's;
 ///   (2) every site line is drawn once, whole (its headline, its fact, its note and its
 ///       details), by what leads, by a card or by a line under the name, and nothing else is;
-///   (3) the chance is the site's, and the season card, in the form D7 draws, its season line; the
+///   (3) the chance is the site's, and a season card stands where the site has its season line; the
 ///       line of the next chance is drawn exactly where the site gives it, in its words, and only
 ///       where nothing is posted (every day's words: NextChanceTests).
 /// And each fixture's words, as the picture tour's words files hold them.
@@ -69,7 +69,6 @@ final class MySchoolStatesTests: XCTestCase {
         var cards = 0
         var bands = 0
         var chanceCards = 0
-        var siteSeasons = 0
         for (variant, now, number) in read.cases {
             differences.compared()
             let here = "\(variant) at \(now)"
@@ -151,17 +150,9 @@ final class MySchoolStatesTests: XCTestCase {
             } else if model.chanceCard != nil {
                 differences.note("\(here): a chance's card with no chance beside a status")
             }
-            // The season card: where the site has a season line, but under a leading chance (held);
-            // in its other form (D7) the site's own line, cut after its key.
+            // The season card: where the site has a season line, but under a leading chance (held).
             if (model.season != nil || model.held.contains(.season)) != (answer[4] != .null) {
                 differences.note("\(here): the site's season line \(answer[4]), the app's card \(String(describing: model.season))")
-            }
-            if case .site(let key, let rest) = model.season {
-                siteSeasons += 1
-                let line = answer[4].text
-                if line != key.drawnString + ", " + rest.drawnString, line != key.drawnString + ": " + rest.drawnString {
-                    differences.note("\(here): the season card says '\(key.drawnString)' and '\(rest.drawnString)', the site \(answer[4])")
-                }
             }
             var wait: ShownText?
             if case .nothing(let shown) = model.lead {
@@ -187,7 +178,6 @@ final class MySchoolStatesTests: XCTestCase {
         XCTAssertGreaterThan(cards, 0, "another day has a card somewhere (D4a, D4b)")
         XCTAssertGreaterThan(bands, 0, "another day has a line under the name somewhere (D4c)")
         XCTAssertGreaterThan(chanceCards, 0, "a chance stands in its card somewhere (D1c)")
-        XCTAssertGreaterThan(siteSeasons, 0, "the season card takes the site's own line somewhere (D7)")
     }
 
     private func words(_ name: String) throws -> [String] {
@@ -212,7 +202,13 @@ final class MySchoolStatesTests: XCTestCase {
     /// Step 12's fixtures (sheet D's D1c and D4), word for word.
     func testStepTwelvesFixturesWords() throws {
         let closed = tabs + [school, "Closed", district, school, "Closed", "Tuesday, January 12", "Posted 5:42\u{00A0}AM", "Closed today"]
-        XCTAssertEqual(try words("tour-beside"), closed + ["41", "%", "Chance of no school Wednesday", "23% chance of a late start instead", "41%", "Wednesday", "Chance of no school"] + season)
+        // Its file has the closed day's snow, and the next day's cold and the run before; its sum is not
+        // the chance's, so there is no why, and no reason in the card.
+        let weather = ["6 to 9\u{00A0}in", "Snow forecast", "6 to 9 inches"]
+        XCTAssertEqual(try words("tour-beside"), Array(closed[..<9]) + weather + Array(closed[9...]) + [
+            "41", "%", "Chance of no school Wednesday", "23% chance of a late start instead", "41%",
+            "\u{2212}8°", "Cold at the bus stop", "8 degrees below zero", "Up from 30% last night", "Wednesday", "Chance of no school",
+        ] + season)
         XCTAssertEqual(try words("tour-days"), closed + ["Wednesday", "Closed tomorrow", "Posted 6:02\u{00A0}AM", "Thursday", "Delayed start Thu, Jan 14", "2-hour delay · Starts at 10:00\u{00A0}AM", "Winter storm · Posted 6:02\u{00A0}AM"] + season)
         XCTAssertEqual(try words("tour-evening"), tabs + [school, "64%", district, school, "Closed today", " · Posted 5:42\u{00A0}AM", "64", "%", "Chance of no school Wednesday", "64%", "High chance", "−8°", "Cold at the bus stop", "8 degrees below zero", "Up from 30% last night"])
         XCTAssertEqual(try words("tour-early-posted"), tabs + [school, district, school, "Closed tomorrow", "Wednesday, January 13", "Posted 12:58\u{00A0}PM"] + season)
@@ -227,8 +223,8 @@ final class MySchoolStatesTests: XCTestCase {
         XCTAssertEqual(model.held, [])
     }
 
-    /// Step 14's fixture (sheet D's D7: the season card's other form), word for word.
+    /// Step 14's fixture (the season card with a remote day), word for word.
     func testStepFourteensFixtureWords() throws {
-        XCTAssertEqual(try words("tour-season"), tabs + [school, "Closed", district, school, "Closed", "Tuesday, January 12", "Posted 5:42\u{00A0}AM", "Closed today", "This school year", "since Oct 27: closed 2 days, delayed 1, remote 1."])
+        XCTAssertEqual(try words("tour-season"), tabs + [school, "Closed", district, school, "Closed", "Tuesday, January 12", "Posted 5:42\u{00A0}AM", "Closed today", "This school year", "2 closed · 1 delayed · 1 remote ", "since Oct 27"])
     }
 }

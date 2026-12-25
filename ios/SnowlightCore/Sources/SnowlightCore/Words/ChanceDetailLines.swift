@@ -13,10 +13,14 @@ import Foundation
 //   (`said.night`): two forecasts' amounts are never said side by side.
 // - "Snow forecast in 4h 46m" counts to the start of the first hour in which every public school
 //   of the district has new snow.
-// - The cold is the wind chill the chance's own sum states, never a temperature: the site
-//   gives none.
+// - The cold is the wind chill the chance's own sum states and nothing else. How cold it feels at
+//   7 AM (`feels_7am`) is no part of a chance: it is said beside a posted day's word alone
+//   (Words/DayWeatherLines.swift).
 // - The approved drawing's "Nights like this" waits: the site says it from its standing file,
 //   which the app does not read.
+//
+// A chance beside a posted status has the same details, for its Why page, and its card says two
+// things of them (`beside`): one reason, and the night in fewer hours.
 //
 // Not public: no code outside SnowlightCore can name this table.
 
@@ -25,20 +29,31 @@ enum ChanceDetailLines {
     /// is whether the day is known to have no row yet (MySchoolModel's `posting`): the Why page says
     /// it in the very cases My School does.
     static func details(_ headline: ChanceHeadline, zone: String, input: MySchoolInput, notPosted: Bool) -> ChanceDetails? {
-        guard let file = input.predictions, let detail = forecastDetail(
-            district: input.record.district?.index,
-            school: input.record.district == nil ? input.record.index : nil,
-            day: headline.day,
-            zone: zone,
-            file: file
-        ) else {
+        guard let file = input.predictions, let found = detail(headline.day, zone: zone, input: input, file: file) else {
             return nil
         }
+        return details(headline, found, zone: zone, input: input, notPosted: notPosted)
+    }
+
+    /// The forecast of a day, for the input's school: its district's, or a private school's own.
+    static func detail(_ day: String, zone: String, input: MySchoolInput, file: PredictionsFile) -> ForecastDetail? {
+        return forecastDetail(
+            district: input.record.district?.index,
+            school: input.record.district == nil ? input.record.index : nil,
+            day: day,
+            zone: zone,
+            file: file
+        )
+    }
+
+    private static func details(
+        _ headline: ChanceHeadline, _ detail: ForecastDetail, zone: String, input: MySchoolInput, notPosted: Bool
+    ) -> ChanceDetails {
         // The school's district, named whole as the header names it; a school with none, itself.
         let named = SchoolLines.schoolName(input.record)?.name
         let who = input.record.district == nil ? named : SchoolLines.districtName(input.record)
         return details(
-            headline, detail, school: named, district: who, zones: ChanceZones(school: zone, viewer: input.viewerZone),
+            headline, detail, school: named, district: who, state: input.record.state, zones: ChanceZones(school: zone, viewer: input.viewerZone),
             now: input.now, notPosted: notPosted
         )
     }
@@ -48,41 +63,48 @@ enum ChanceDetailLines {
     /// `notPosted`: a live closings file of the school's own directory has no row for the day, so its
     /// call can be said not to be posted yet.
     static func details(
-        _ headline: ChanceHeadline, _ detail: ForecastDetail, school: ShownText?, district: ShownText?, zones: ChanceZones, now: Int64, notPosted: Bool
+        _ headline: ChanceHeadline, _ detail: ForecastDetail, school: ShownText?, district: ShownText?, state: String?, zones: ChanceZones, now: Int64, notPosted: Bool
     ) -> ChanceDetails {
         let night = detail.night.flatMap { nightShows($0, now: now) ? $0 : nil }
+        let moved: String? = detail.previous.flatMap { run in
+            (try? ChanceWords.moved(run, current: headline.noSchool, now: now, zones)).flatMap { $0 }
+        }
         var why: PlainWhy?
         if let name = district {
             why = ChanceSum.why(chance: headline.noSchool, ChanceWords.LineContext(
-                detail: detail, day: headline.day, district: name.drawnString, now: now, zones: zones, night: night != nil
+                detail: detail, day: headline.day, district: name.drawnString, state: state, now: now, zones: zones, night: night != nil,
+                moved: moved == nil ? nil : detail.previous.flatMap { ChanceWords.way($0, current: headline.noSchool) }
             ))
         }
-        let cold = coldOf(detail)
+        let feels = coldOf(detail)
         let high = siteRound(headline.noSchool * 100) >= 50
         return ChanceDetails(
             badge: high ? AppWords.highChance : nil,
-            cold: cold.map { feels in
-                ChanceDetails.Cold(
-                    value: degrees(feels.value),
-                    title: ShownText(feels.title),
-                    spoken: ShownText(ChanceWords.degreesSaid(feels.value))
-                )
-            },
+            cold: cold(detail),
             countdown: night.flatMap { countdown($0, now: now) },
-            moved: detail.previous.flatMap { run in
-                (try? ChanceWords.moved(run, current: headline.noSchool, now: now, zones)).flatMap { $0 }.map { ShownText($0) }
-            },
+            moved: moved.map { ShownText($0) },
             night: night.flatMap { try? nightOf($0, now: now, zones) },
             rows: rows(detail, why, night: night, day: headline.day, zones),
             why: why.flatMap { sum in
-                try? whyPage(sum, detail, headline: headline, night: night, cold: cold, school: school, district: district, zones, now: now, notPosted: notPosted)
+                try? whyPage(sum, detail, headline: headline, night: night, cold: feels, school: school, district: district, zones, now: now, notPosted: notPosted)
             },
             nextChange: nextChange(detail, why, night: night, day: headline.day, zones, now: now)
         )
     }
 
+    /// How cold it feels at the bus stop, where the chance's sum states it.
+    static func cold(_ detail: ForecastDetail) -> ChanceDetails.Cold? {
+        return coldOf(detail).map { feels in
+            ChanceDetails.Cold(
+                value: degrees(feels.value),
+                title: ShownText(feels.title),
+                spoken: ShownText(ChanceWords.degreesSaid(feels.value))
+            )
+        }
+    }
+
     /// "12°", "−8°": the drawing's degrees, with the site's minus.
-    private static func degrees(_ value: Int) -> ShownText {
+    static func degrees(_ value: Int) -> ShownText {
         return ShownText("\(value < 0 ? ChanceWords.minus : "")\(abs(value))\(AppWords.degree.drawnString)")
     }
 
@@ -126,31 +148,118 @@ enum ChanceDetailLines {
         return ChanceDetails.Countdown(lead: ShownText(AppWords.snowForecastIn.drawnString + AppWords.space.drawnString), time: ShownText(left))
     }
 
-    private static func nightOf(_ night: NightSnow, now: Int64, _ zones: ChanceZones) throws -> ChanceDetails.Night {
-        let length = Double(night.end - now)
-        let place: (Int64) -> Double = { at in
-            min(1, max(0, Double(at - now) / length))
-        }
+    /// Where an instant stands on a chart from `from`, at 0, to the night's end, at 1.
+    private static func place(_ at: Int64, _ night: NightSnow, from: Int64) -> Double {
+        return min(1, max(0, Double(at - from) / Double(night.end - from)))
+    }
+
+    /// The hours with new snow that are not over at `from`, where the chart begins.
+    private static func bars(_ night: NightSnow, from: Int64) -> [ChanceDetails.Bar] {
         let grown = growth(night)
         let most = grown.max() ?? 0
         var bars: [ChanceDetails.Bar] = []
         for (hour, amount) in grown.enumerated() where amount > 0 {
-            let from = night.start + Int64(hour) * hourMs
-            if from + hourMs > now {
-                bars.append(ChanceDetails.Bar(from: place(from), to: place(from + hourMs), height: amount / most))
+            let start = night.start + Int64(hour) * hourMs
+            if start + hourMs > from {
+                bars.append(ChanceDetails.Bar(
+                    from: place(start, night, from: from), to: place(start + hourMs, night, from: from), height: amount / most
+                ))
             }
         }
+        return bars
+    }
+
+    /// An hour under a chart that begins at `from`: "1 AM".
+    private static func mark(_ at: Int64, _ night: NightSnow, from: Int64, _ zones: ChanceZones) throws -> ChanceDetails.Mark {
+        return try ChanceDetails.Mark(label: ShownText(ChanceWords.clock(at, zones)), place: place(at, night, from: from))
+    }
+
+    private static func nightOf(_ night: NightSnow, now: Int64, _ zones: ChanceZones) throws -> ChanceDetails.Night {
         var snow: ChanceDetails.Mark?
         if let start = snowStart(night), start > now {
-            snow = try ChanceDetails.Mark(label: ShownText(ChanceWords.clock(start, zones)), place: place(start))
+            snow = try mark(start, night, from: now, zones)
         }
         return try ChanceDetails.Night(
             now: ShownText(ChanceWords.minuteTime(now, zones)),
             snow: snow,
             end: ShownText(ChanceWords.clock(night.end, zones)),
-            bars: bars,
+            bars: bars(night, from: now),
             spoken: ShownText(ChanceWords.nightSummary(night, zones))
         )
+    }
+
+    // The card beside a status --------------------------------------------------------------
+
+    /// What a chance beside a posted status draws: its details, for the Why page, and what its card
+    /// says of them.
+    struct Beside {
+        let details: ChanceDetails
+        let reason: ShownText?
+        let night: ChanceDetails.CardNight?
+    }
+
+    /// The same for the headline's day; nil where the file holds no forecast for it.
+    static func beside(_ headline: ChanceHeadline, zone: String, input: MySchoolInput, notPosted: Bool) -> Beside? {
+        guard let file = input.predictions, let found = detail(headline.day, zone: zone, input: input, file: file) else {
+            return nil
+        }
+        let whole = details(headline, found, zone: zone, input: input, notPosted: notPosted)
+        var night: ChanceDetails.CardNight?
+        if whole.night != nil, let shown = found.night {
+            night = (try? cardNight(shown, now: input.now, ChanceZones(school: zone, viewer: input.viewerZone))).flatMap { $0 }
+        }
+        // The district's word that school is on is the reason, whatever moved the chance more, as the
+        // site's headline of the day has it (copy-chance.ts `saidOpen`), and beside a night that shows too.
+        let saidOn = whole.rows.first { $0.icon == ChanceDetails.Icon.saidOpen }.map { $0.title }
+        return Beside(details: whole, reason: saidOn ?? (night == nil ? reason(whole.rows, found) : AppWords.snowForecastOvernight), night: night)
+    }
+
+    /// The card's night: it begins two hours before the snow does, or now where that is later, so
+    /// the bars fill the card. Under it stand the hour the snow starts, the hour halfway from there
+    /// to the end, and the end. Nil where no hour ahead has new snow.
+    static func cardNight(_ night: NightSnow, now: Int64, _ zones: ChanceZones) throws -> ChanceDetails.CardNight? {
+        guard let start = snowStart(night) else {
+            return nil
+        }
+        let from = max(now, start - 2 * hourMs)
+        let ahead = bars(night, from: from)
+        if ahead.isEmpty {
+            return nil
+        }
+        // The first whole hour of the snow that is still ahead.
+        let gone = max(0, floorDivide(now - night.start + hourMs - 1, hourMs))
+        let first = max(start, night.start + gone * hourMs)
+        let hours = (night.end - first) / hourMs
+        return try ChanceDetails.CardNight(
+            snow: start > now ? mark(start, night, from: from, zones) : nil,
+            middle: hours >= 4 ? mark(first + hours / 2 * hourMs, night, from: from, zones) : nil,
+            end: ShownText(ChanceWords.clock(night.end, zones)),
+            bars: ahead,
+            spoken: ShownText(ChanceWords.nightSummary(night, zones))
+        )
+    }
+
+    /// The card's one reason where no night shows: the first of the details' rows, its amount after
+    /// it ("Snow 1 to 2 in"), an alert by its name alone, or with "Over" where it is ("Winter
+    /// advisory · Over"). A row that gives no reason is passed over: the snow or the ice with no
+    /// amount to say, and a forecast of no snow.
+    private static func reason(_ rows: [ChanceDetails.Row], _ detail: ForecastDetail) -> ShownText? {
+        let bare = [ShownText(ChanceWords.snow), ShownText(ChanceWords.partIce)]
+        let noSnow = detail.why?.read?.snow == 0
+        let giving = rows.first { row in
+            !(row.value == nil && (bare.contains(row.title) || (noSnow && row.icon == ChanceDetails.Icon.snow)))
+        }
+        guard let row = giving else {
+            return nil
+        }
+        switch row.icon {
+        case .snow, .ice:
+            return row.value.map { ShownText(row.title.drawnString + AppWords.space.drawnString + $0.drawnString) } ?? row.title
+        case .alert:
+            return row.value == AppWords.over ? AppFormat.oneLine([row.title, AppWords.over]) : row.title
+        case .calm, .saidOpen:
+            return row.title
+        }
     }
 
     /// The heaviest hours, "2 to 5 AM", or nil.
@@ -224,11 +333,11 @@ enum ChanceDetailLines {
     /// chance is counted over other days than the day's own, whose sentence claims no alert today.
     private static func dayAlert(_ base: ChanceBase) -> NamedAlert? {
         switch base.kind {
-        case .stormClass, .stateRecord:
+        case .stormClass, .stateRecord, .afterHigh:
             return ChanceSum.namedAlert(base)
         case .alert, .similarDays, .pooled:
             return base.borrowed ? nil : ChanceSum.namedAlert(base)
-        case .dayAfter:
+        case .dayAfter, .daysOff:
             return nil
         }
     }

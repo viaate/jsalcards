@@ -1,50 +1,267 @@
-// The Call it tiles, tapped (R36, lane CALLIT). The picture tour makes its pick through the
-// store's own call; this test makes one with a finger's tap, as a person does.
+// The Call it tab's buttons, tapped (R36, lane CALLIT). The picture tour makes its taps through the
+// store's own calls; these tests tap with a finger, as a person does, on the tour's own states
+// (Tour/TourCallIt.swift: made-up books at made-up moments).
 //
-// It starts the app once with light-callit-picked's launch arguments (Tour/TourCallIt.swift: a
-// made-up book, Closed picked for Tuesday), taps the other tile and reads off the screen that
-// the pick moved there, that the first tile let it go and that the flakes are as they were: a
-// side changes for nothing more. Which tile is picked is its "selected" trait, as VoiceOver
-// says it. What it finds is printed, starting "ui-read".
+//   - A tap on the other tile moves the pick there, lets the first one go and costs no flakes. Which tile is picked is
+//     its "selected" trait, as VoiceOver says it.
+//   - Flakes: an amount chosen brings the button that puts it on, by its name; put on, they leave the number at the top,
+//     the other tile is no button any more, and the price is; sold, they are back, and so is the tile.
+//   - Monday's Closed called wrong (1,240 flakes): a pick for Tuesday leaves Monday's card with its button and the tiles
+//     where they are, and "My school was closed" brings the 100 back and says so in Monday's row.
+//   - The question where nothing was found for a day with flakes on it: "Yes" settles it, in the same place.
+//   - With Monday's card still there, the card with the flakes stands lower than drawn: an amount chosen, its button is
+//     seen whole over the tab bar.
+//   - The tab with no school picked: its button opens Pick.
+//   - Every button of the page at the largest text size: inside the window, a finger high, over none of the others.
+//
+// On the way they read where "Send to a friend" stands: under the fine print once a pick is made, and on a card until its
+// pick counts for nothing. None opens the share sheet, whose parts are iOS's own. What they find is
+// printed, starting "ui-read".
 
 import XCTest
 
 final class CallItTapTests: XCTestCase {
-    /// How many times the screen is read before the test gives up on a tile: once a second.
+    /// How many times the screen is read before a test gives up on what it waits for: once a second.
     private static let tries = 60
 
     @MainActor
     func testATapMovesThePick() throws {
-        XCUIDevice.shared.appearance = XCUIDevice.Appearance.light
-        let app = XCUIApplication()
-        app.launchArguments = ["-tour.screen", "callit", "-tour.name", "light-callit-picked", "-tour.callit", "picked"]
-        app.launch()
-
+        let app = CallItTapTests.start("picked")
         let closed = CallItTapTests.tile("Closed", in: app)
         let open = CallItTapTests.tile("Open", in: app)
-        for _ in 1...CallItTapTests.tries {
-            if open.exists && closed.exists {
-                break
-            }
-            Thread.sleep(forTimeInterval: 1)
-        }
+        CallItTapTests.wait { open.exists && closed.exists }
         XCTAssertTrue(open.exists && closed.exists, "the two tiles are not buttons on the screen")
         XCTAssertTrue(closed.isSelected, "Closed is the tour's pick")
         XCTAssertFalse(open.isSelected)
+        XCTAssertEqual(CallItTapTests.sends(in: app).count, 1, "a pick is made: the row under the fine print")
 
         open.tap()
-        for _ in 1...CallItTapTests.tries {
-            if open.isSelected {
-                break
-            }
-            Thread.sleep(forTimeInterval: 1)
-        }
+        CallItTapTests.wait { open.isSelected }
         print("ui-read\tcallit tapped\tOpen selected \(open.isSelected)\tClosed selected \(closed.isSelected)")
         XCTAssertTrue(open.isSelected, "a tap on Open picks it")
         XCTAssertFalse(closed.isSelected, "and lets Closed go")
-        let flakes = app.descendants(matching: XCUIElement.ElementType.any).matching(NSPredicate(format: "label == %@", "1,240 flakes"))
-        XCTAssertGreaterThan(flakes.count, 0, "for no more flakes")
+        XCTAssertTrue(CallItTapTests.says("1,240 flakes", in: app), "for no flakes")
         app.terminate()
+    }
+
+    @MainActor
+    func testFlakesGoOnAndAreSoldAgain() throws {
+        let app = CallItTapTests.start("picked")
+        let amount = app.buttons["100 flakes"]
+        CallItTapTests.wait { amount.exists }
+        XCTAssertTrue(amount.exists, "the amounts are not buttons on the screen")
+        XCTAssertFalse(amount.isSelected, "none is chosen for the person")
+        XCTAssertTrue(CallItTapTests.says("Put flakes on Closed?", in: app))
+
+        let put = app.buttons["Put 100 on Closed"]
+        XCTAssertFalse(put.exists, "no button before an amount is chosen")
+        amount.tap()
+        CallItTapTests.wait { put.exists }
+        XCTAssertTrue(put.exists, "an amount chosen has its button")
+        XCTAssertTrue(amount.isSelected)
+        XCTAssertTrue(CallItTapTests.tile("Open, Win 278 flakes", in: app).exists, "and both tiles say what they win")
+        XCTAssertTrue(CallItTapTests.says("1,240 flakes", in: app), "nothing is put on yet")
+
+        put.tap()
+        let sell = app.buttons["Sell for 100"]
+        CallItTapTests.wait { sell.exists }
+        XCTAssertTrue(sell.exists, "the chance has not moved: they sell for as many")
+        XCTAssertFalse(put.exists)
+        XCTAssertFalse(amount.exists, "once an evening")
+        XCTAssertTrue(CallItTapTests.says("1,140 flakes", in: app))
+        XCTAssertFalse(CallItTapTests.tile("Open", in: app).exists, "the side stands while flakes are on it")
+        XCTAssertTrue(CallItTapTests.says("Sell to switch", in: app) || CallItTapTests.says("Open, Sell to switch", in: app))
+
+        sell.tap()
+        CallItTapTests.wait { !sell.exists }
+        let isFree = CallItTapTests.tile("Open", in: app).exists
+        print("ui-read\tcallit sold\tthe button left \(sell.exists)\tthe other tile is a button \(isFree)")
+        XCTAssertFalse(sell.exists, "sold once")
+        XCTAssertTrue(CallItTapTests.says("1,240 flakes", in: app), "the flakes are back")
+        XCTAssertTrue(CallItTapTests.says("Sold for 100 flakes. Your pick still counts.", in: app))
+        XCTAssertTrue(isFree, "and the side can change again")
+        XCTAssertFalse(amount.exists, "none go on a second time")
+        app.terminate()
+    }
+
+    @MainActor
+    func testMySchoolWasClosedGivesTheFlakesBack() throws {
+        let app = CallItTapTests.start("told")
+        let closed = app.buttons["My school was closed"]
+        let open = CallItTapTests.tile("Open", in: app)
+        CallItTapTests.wait { closed.exists && open.exists }
+        XCTAssertTrue(closed.exists, "the button under Monday's result is not on the screen")
+        XCTAssertTrue(open.exists, "the Open tile is not on the screen")
+        XCTAssertTrue(CallItTapTests.says("1,240 flakes", in: app))
+        XCTAssertTrue(CallItTapTests.monday("Lost 100", in: app).exists, "Monday's row says Lost 100")
+        let sends = CallItTapTests.sends(in: app)
+        XCTAssertEqual(sends.count, 1, "Monday's card sends how it went; no pick is made for Tuesday")
+
+        // Tuesday's pick first: the card stays, and the tiles keep their place under it.
+        let under = Double(open.frame.minY - closed.frame.minY)
+        open.tap()
+        CallItTapTests.wait { open.isSelected }
+        XCTAssertTrue(open.isSelected, "a tap on Open picks it")
+        XCTAssertTrue(CallItTapTests.says("1,240 flakes", in: app), "a pick is free")
+        XCTAssertTrue(closed.exists, "the pick took the button away")
+        CallItTapTests.wait { sends.count == 2 }
+        XCTAssertEqual(sends.count, 2, "Tuesday's pick has its row too")
+        XCTAssertEqual(Double(open.frame.minY - closed.frame.minY), under, accuracy: 1, "the pick moved the tiles")
+
+        closed.tap()
+        CallItTapTests.wait { !closed.exists }
+        let isBack = CallItTapTests.monday("Got back 100", in: app).exists
+        print("ui-read\tcallit set aside\tbutton left \(closed.exists)\tGot back 100 in Monday's row \(isBack)")
+        XCTAssertFalse(closed.exists, "tapped once, the button is gone")
+        XCTAssertEqual(sends.count, 1, "a pick that does not count is not sent: Tuesday's row alone")
+        XCTAssertTrue(CallItTapTests.says("1,340 flakes", in: app), "the 100 flakes are back")
+        XCTAssertTrue(isBack, "and Monday's row says so")
+        app.terminate()
+    }
+
+    @MainActor
+    func testWithNoSchoolTheButtonOpensPick() throws {
+        XCUIDevice.shared.appearance = XCUIDevice.Appearance.light
+        let app = XCUIApplication()
+        app.launchArguments = ["-tour.screen", "callit", "-tour.name", "light-callit"]
+        app.launch()
+
+        let pick = app.buttons["Pick your school"]
+        // Pick's own button and field, which no tab has.
+        let goOn = app.buttons["Continue"]
+        CallItTapTests.wait { pick.exists && pick.isHittable }
+        XCTAssertTrue(pick.exists, "the button is not on the screen")
+        XCTAssertTrue(CallItTapTests.says("Guess if your school will close, and see if you\u{2019}re right.", in: app), "over it, what the tab will show")
+        XCTAssertFalse(goOn.exists, "Pick is not open yet")
+
+        pick.tap()
+        CallItTapTests.wait { goOn.exists && app.textFields.count > 0 }
+        print("ui-read\tcallit no school\tPick open \(goOn.exists)")
+        XCTAssertTrue(goOn.exists, "the button opens Pick")
+        XCTAssertTrue(app.textFields.firstMatch.exists, "with its field")
+        app.terminate()
+    }
+
+    @MainActor
+    func testTheQuestionIsAnswered() throws {
+        let app = CallItTapTests.start("asks")
+        let yes = app.buttons["Yes"]
+        CallItTapTests.wait { yes.exists }
+        XCTAssertTrue(yes.exists && app.buttons["No"].exists, "the question's two buttons are not on the screen")
+        XCTAssertTrue(CallItTapTests.says("No closing was up for Monday when we checked. Was your school closed or remote?", in: app))
+        XCTAssertTrue(CallItTapTests.monday("Waiting", in: app).exists, "Monday's row waits for the answer")
+
+        yes.tap()
+        CallItTapTests.wait { !yes.exists }
+        let isWon = CallItTapTests.monday("Won 172", in: app).exists
+        print("ui-read\tcallit answered\tbutton left \(yes.exists)\tWon 172 in Monday's row \(isWon)")
+        XCTAssertFalse(yes.exists || app.buttons["No"].exists, "it is asked once")
+        XCTAssertTrue(CallItTapTests.says("You got Monday right. Won 172 flakes.", in: app), "how it went stands in its place")
+        XCTAssertTrue(CallItTapTests.says("1,412 flakes", in: app))
+        XCTAssertTrue(isWon)
+        app.terminate()
+    }
+
+    @MainActor
+    func testTheCardIsSeenWholeOverTheTabBar() throws {
+        let app = CallItTapTests.start("told")
+        let closed = CallItTapTests.tile("Closed", in: app)
+        CallItTapTests.wait { closed.exists }
+        XCTAssertTrue(closed.exists, "the Closed tile is not on the screen")
+        let bar = app.buttons["Map"].firstMatch.frame
+        closed.tap()
+        let amount = app.buttons["250 flakes"]
+        CallItTapTests.wait { amount.exists && amount.frame.maxY <= bar.minY }
+        XCTAssertTrue(amount.exists, "a pick on this evening brings the amounts")
+        XCTAssertLessThanOrEqual(Double(amount.frame.maxY), Double(bar.minY), "the amounts stand over the tab bar")
+
+        amount.tap()
+        let put = app.buttons["Put 250 on Closed"]
+        let under = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "A wrong pick loses them.")).firstMatch
+        CallItTapTests.wait { put.exists && under.exists && under.frame.maxY <= bar.minY }
+        XCTAssertTrue(put.exists && under.exists, "the amount has its button and the line under it")
+        print("ui-read\tcallit card\tthe button at \(put.frame), its line at \(under.frame), the tab bar's buttons at \(bar)")
+        XCTAssertLessThanOrEqual(Double(put.frame.maxY), Double(bar.minY), "the button is under the tab bar")
+        XCTAssertLessThanOrEqual(Double(under.frame.maxY), Double(bar.minY), "the line under it is under the tab bar")
+        XCTAssertTrue(put.isHittable)
+        XCTAssertTrue(closed.exists && app.frame.contains(closed.frame), "the tiles are still on the screen")
+        app.terminate()
+    }
+
+    @MainActor
+    func testTheButtonsAtTheLargestText() throws {
+        let states = [
+            ("picked", ["Send to a friend"]),
+            ("chosen", ["50 flakes", "100 flakes", "250 flakes", "Put 100 on Closed"]),
+            ("on", ["Sell for 123"]),
+            ("told", ["Send to a friend", "My school was closed"]),
+            ("asks", ["Yes", "No"]),
+        ]
+        for (state, labels) in states {
+            let app = CallItTapTests.start(state, [
+                "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL",
+            ])
+            let first = app.buttons[labels[0]].firstMatch
+            CallItTapTests.wait { first.exists }
+            let window = app.windows.firstMatch.frame
+            var places: [CGRect] = []
+            for label in labels {
+                let button = app.buttons[label].firstMatch
+                XCTAssertTrue(button.exists, label + " is not a button on the screen, " + state)
+                guard button.exists else {
+                    continue
+                }
+                let place = button.frame
+                print("ui-read\tcallit largest\t\(state)\t\(label)\t\(place) in a window of \(window)")
+                XCTAssertGreaterThanOrEqual(Double(place.height), 44, "a finger high: " + label)
+                XCTAssertGreaterThanOrEqual(Double(place.minX), Double(window.minX), "cut on the left: " + label)
+                XCTAssertLessThanOrEqual(Double(place.maxX), Double(window.maxX), "cut on the right: " + label)
+                XCTAssertFalse(places.contains { other in other.intersects(place) }, "lies over another button: " + label)
+                places.append(place)
+            }
+            app.terminate()
+        }
+    }
+
+    /// The app on a state of the tour's Call it, in the light look.
+    @MainActor
+    private static func start(_ state: String, _ more: [String] = []) -> XCUIApplication {
+        XCUIDevice.shared.appearance = XCUIDevice.Appearance.light
+        let app = XCUIApplication()
+        app.launchArguments = ["-tour.screen", "callit", "-tour.name", "light-callit-" + state, "-tour.callit", state] + more
+        app.launch()
+        return app
+    }
+
+    /// The buttons "Send to a friend" on the screen: the row under the fine print, the one on the result's card.
+    @MainActor
+    private static func sends(in app: XCUIApplication) -> XCUIElementQuery {
+        app.buttons.matching(NSPredicate(format: "label == %@", "Send to a friend"))
+    }
+
+    /// Reads the screen once a second until something holds, or the tries are up.
+    @MainActor
+    private static func wait(until holds: () -> Bool) {
+        for _ in 1...tries {
+            if holds() {
+                return
+            }
+            Thread.sleep(forTimeInterval: 1)
+        }
+    }
+
+    /// Whether an element of the screen has this label.
+    @MainActor
+    private static func says(_ label: String, in app: XCUIApplication) -> Bool {
+        app.descendants(matching: XCUIElement.ElementType.any).matching(NSPredicate(format: "label == %@", label)).count > 0
+    }
+
+    /// The row of Monday, January 11, with what it brought: one element, its words joined.
+    @MainActor
+    private static func monday(_ end: String, in app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: XCUIElement.ElementType.any)
+            .matching(NSPredicate(format: "label BEGINSWITH %@ AND label ENDSWITH %@", "Mon, Jan 11", end))
+            .firstMatch
     }
 
     /// A side's tile: the button whose label starts with the side's word ("Open, Win 278 flakes").

@@ -1,7 +1,7 @@
 #!/bin/bash
 # The picture tour on the iPhone Duo. tour.sh runs this on the iOS 27 leg only, after its
 # own tour, with the tour's phone shut down, and gives it DUO_BUDGET: the seconds it may
-# take before the job's 30 minutes are in danger. Each stage starts only if the budget
+# take before the job's 40 minutes are in danger. Each stage starts only if the budget
 # still holds it.
 #
 # What the measuring runs found (iOS app runs 43129256570 to 43166875190):
@@ -47,9 +47,8 @@
 #      start's line under the chance) Beside the map, light only
 #      (duo-closed-light-myschool-chance-delay), as the route's LR-11 counts them: 5 pictures;
 #      and then the Why page over that chance (-tour.why open: duo-closed-light-myschool-why), light
-#      only, the first picture of that page on the Duo: 1 picture. It covers the tabs, and where the
-#      system stands its bar's button there is not known until this picture is taken, so the app's
-#      geometry line is printed and not judged;
+#      only: 1 picture. It covers the tabs, and the system stands its bar's button under the clock (iOS app
+#      run 51689163344), so the app's geometry line is printed and not judged;
 #   4b. then the first read on My School (route step 8, sheet D's D5), tour-closed at a point
 #      of its reads (-tour.read), Beside the map, light only, at 6:55, as the route's LR-11
 #      counts them: the first reads on their way (duo-closed-light-myschool-loading) and ended
@@ -76,7 +75,11 @@
 #   6. that a choice made in Settings is kept across a launch: Under the controls chosen in
 #      code through the tiles' own call (duo-closed-light-settings-chose-under), then the
 #      app stopped and started again without the tour touching the kept layout
-#      (duo-closed-light-settings-kept), 30 pictures in all;
+#      (duo-closed-light-settings-kept);
+#   6b. then, light only, with the status bar at 5:10 as on the iPhone's: Call it with the
+#      game, Beside the map (-tour.callit picked: duo-closed-light-callit-picked);
+#   6c. and the last, light, with the status bar at 8:14: My School on a closed day with all that can stand under it, Beside the map (the
+#      fixture tour-closed-next: duo-closed-light-myschool-closed-next), 32 pictures in all;
 #   7. pictures the inner screen once with the app running, to say what it holds, and prints what
 #      this Xcode's devicectl says of a fold (Apple documents only Device Hub's buttons for it).
 #      The open layout is pictured on the map job's iPhone instead (tour.sh, -tour.room open);
@@ -102,7 +105,7 @@
 # be pictured, a picture's words changed, the app not knowing it is on a Duo, or a tab
 # screen's tab bar not on the right; and, once this image has the Duo's device type and a
 # runtime that makes it, when the Duo does not boot, the app cannot be installed, or fewer
-# than all 30 pictures were taken (out of time included). Only an image with no Duo device
+# than all 32 pictures were taken (out of time included). Only an image with no Duo device
 # type, or no runtime that makes one, is said and ends with 0.
 #
 # Bash 3.2 on macOS: no associative arrays, no mapfile.
@@ -138,7 +141,7 @@ say() { echo "[duo $SECONDS s] $*"; }
 FAILED=0
 fail() { echo "::error::$*"; FAILED=1; }
 # The pictures the tour must take, once the Duo exists.
-TOTAL=30
+TOTAL=32
 # give_up <why>: a failure that ends the Duo's tour here.
 give_up() { fail "$*"; say "the Duo's tour stops: status 1"; exit 1; }
 
@@ -257,12 +260,17 @@ launch() {
   done
   return $got
 }
+# The look the simulator was last set to.
+LOOK=none
 launch_once() {
   local mode=$1 name=$2 screen=$3 i=0 halves=180
   shift 3
   LAUNCHES=$((LAUNCHES + 1))
   if [ $LAUNCHES -eq 1 ]; then halves=300; fi
   xcrun simctl ui "$UDID" appearance "$mode" || echo "the simulator's look could not be set to $mode"
+  # An app started while the look is changing can keep the one before it: in run 51765914996 the first
+  # dark picture was drawn light.
+  if [ "$mode" != "$LOOK" ]; then LOOK=$mode; sleep 3; fi
   if [ -n "$DATA" ]; then rm -f "$DATA/Documents/tour/$name.txt"; fi
   if ! limit 150 xcrun simctl launch --terminate-running-process \
       --stdout="$LOGS/$name.out" --stderr="$LOGS/$name.err" "$UDID" "$BUNDLE" \
@@ -378,7 +386,8 @@ again() {
 # tour fixture it is drawn from: none (a fresh install's, Beside the map), under (Under the
 # controls), chose-under and kept (Settings: chosen in code, then kept across a launch);
 # My School's closed (tour-closed, Beside the map), details (tour-details, Beside the
-# map) and closed-under (tour-closed, Under the controls), M1 5.4; the chance's chance
+# map) and closed-under (tour-closed, Under the controls), M1 5.4, and closed-next (tour-closed-next,
+# Beside the map: the forecast, the next day's card, the strip and the schools around); the chance's chance
 # (tour-chance-no-delay, Beside the map), chance-under (the same, Under the controls) and
 # chance-delay (tour-chance, Beside the map), route step 6, each with its files just read
 # (-tour.read live: "Not posted yet" is said only then), and why (the Why page over
@@ -386,8 +395,9 @@ again() {
 # cant-reach and live (tour-closed at a point of its reads, -tour.read, Beside the map),
 # route step 8, of which the tour takes the first two in light only until route step 2 (R35);
 # pick (Pick your school, a name typed and the first school picked) and pick-first (the same with
-# nothing typed); the Map tab's saved (the storm's
-# lights and three of its schools saved); and Settings' page (a school's page over it).
+# nothing typed); the Map tab's saved (the storm's lights and three of its schools saved);
+# Settings' page (a school's page over it); and Call it's picked (the tour's own game, a side
+# picked, Beside the map).
 # 1 when the tour must
 # stop: no time left (said, not a failure), or two screens in a row that never came up or
 # could not be pictured (a failure, as on the iPhone's tour).
@@ -398,6 +408,7 @@ closed() {
   case "$variant" in
     under) set -- -tour.outside under ;;
     closed) set -- -tour.outside beside -tour.fixture tour-closed ;;
+    closed-next) set -- -tour.outside beside -tour.fixture tour-closed-next ;;
     details) set -- -tour.outside beside -tour.fixture tour-details ;;
     closed-under) set -- -tour.outside under -tour.fixture tour-closed ;;
     chance) set -- -tour.outside beside -tour.fixture tour-chance-no-delay -tour.read live ;;
@@ -411,6 +422,7 @@ closed() {
     pick-first) set -- -tour.outside beside -tour.pick first ;;
     saved) set -- -tour.outside beside -tour.camera national -tour.lights storm -tour.schools storm ;;
     page) set -- -tour.outside beside -tour.page tour-details ;;
+    picked) set -- -tour.outside beside -tour.callit picked ;;
     chose-under) set -- -tour.outsideThen under ;;
     kept) set -- -tour.outside kept ;;
   esac
@@ -564,7 +576,21 @@ if [ "$STOPPED" = no ]; then
     if ! closed light $pair; then STOPPED=yes; break; fi
   done
 fi
-say "with the kept choice: $TAKEN of $TOTAL pictures"
+say "with the kept choice: $TAKEN of 30 pictures"
+
+echo "=== Call it with the game (R36), a side picked, Beside the map, light"
+if [ "$STOPPED" = no ]; then
+  status_bar_at "5:10"
+  if ! closed light callit picked; then STOPPED=yes; fi
+fi
+say "Call it: $TAKEN of $TOTAL pictures"
+
+echo "=== My School on a closed day with all that can stand under it, Beside the map, light"
+if [ "$STOPPED" = no ]; then
+  status_bar_at "8:14"
+  if ! closed light myschool closed-next; then STOPPED=yes; fi
+fi
+say "a closed day whole: $TAKEN of $TOTAL pictures"
 
 echo "=== Open (the inner screen)"
 if [ $TAKEN -gt 0 ] && room 30 "the picture of the inner screen"; then

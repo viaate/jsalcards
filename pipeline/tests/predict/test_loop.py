@@ -30,6 +30,7 @@ from snowlight.schemas.predictions import (
     MAX_OUTLOOKS,
     MAX_SCHOOL_NEIGHBORS,
     MAX_ZONES,
+    AfterHighBase,
     AlertBase,
     DistrictForecast,
     Forecast,
@@ -586,6 +587,20 @@ def test_no_day_the_pass_can_make_is_longer_than_the_worst_case() -> None:
             assert size <= plain_private, found
             if not isinstance(base, PooledBase) or base.of == "districts":
                 assert size <= plain, found
+
+
+def test_a_day_after_a_closing_by_its_forecast_high_is_no_longer_than_the_worst_case() -> None:
+    """Its longest day, an alert day it holds up in a state that starts lower, against the pooled
+    worst day the worst-case file is made of."""
+    at = datetime(2026, 1, 7, 1, 30, tzinfo=UTC)
+    worst = _worst_day(at, own=False)
+    longest = AfterHighBase(
+        kind="after_high", points=57, high=-70, lower=True, alert=LONGEST_ALERT
+    )  # fmt: skip
+    assert worst.why is not None
+    day = worst.model_copy(update={"why": worst.why.model_copy(update={"base": longest})})
+    assert b'"after_high"' in day.to_json_bytes()
+    assert len(day.to_json_bytes()) <= len(worst.to_json_bytes())
 
 
 @functools.cache

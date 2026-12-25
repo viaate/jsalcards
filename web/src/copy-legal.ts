@@ -40,8 +40,11 @@ export interface LegalDocument {
 /** The two pages, by the name the address gives them (?privacy, ?terms). */
 export type LegalDocName = 'privacy' | 'terms';
 
-/** Every page the shell shows, by its address: the two above and ?how (copy-how.ts). */
-export type LegalPageName = LegalDocName | 'how';
+/**
+ * Every page the shell shows, by its address: the two above, ?how (copy-how.ts), ?support
+ * (copy-support.ts) and ?app-privacy, the iPhone app's own policy (copy-app-privacy.ts).
+ */
+export type LegalPageName = LegalDocName | 'how' | 'support' | 'app-privacy';
 
 /** Recursively freezes an object graph so no string can be changed at runtime. */
 function deepFreeze<T>(value: T): T {
@@ -259,7 +262,7 @@ const terms: LegalDocument = {
         {
           list: [
             {
-              text: 'Flakes are points for fun. They have no cash value and can’t be bought, sold, traded or exchanged for money, prizes or anything else.',
+              text: 'Flakes are points for fun in the Call it game. They have no cash value and can’t be bought. You can’t sell, trade or exchange them for money, prizes or anything else outside the game.',
             },
             {
               text: 'The odds in Call it come from the forecast, not from other players. Calls never change a school’s chance or status.',

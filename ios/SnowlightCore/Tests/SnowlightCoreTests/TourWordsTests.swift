@@ -1,19 +1,42 @@
 import XCTest
 @testable import SnowlightCore
 
-/// The word files of the tour's pictures of the first screen, of a day with a late winter alert and of
-/// the Why page on the closed Duo. On the Mac the tour holds what the app wrote to these files, letter
-/// for letter; here each is held to the same model on the same fixture, so that a wrong file fails
+/// The word files of the tour's pictures of the first screen, of a town typed there, of a day with a late
+/// winter alert, of a slow network and of none, of the Why page on the closed Duo, of a closed day that is only cold,
+/// of Search with nothing typed and of Call it. On the Mac the tour holds what the app wrote to these files, letter for letter; here each is held to the same model on the same fixture, so that a wrong file fails
 /// before a Mac runs. What is read is Fixtures/tour-words/, the copies ios/tools/sync-fixtures.mjs makes
 /// of ios/tools/tour-words/ and its `--check` holds to them.
 final class TourWordsTests: XCTestCase {
     private static let first = ["light-pick-first.txt", "dark-pick-first.txt", "duo/light-myschool-pick-first.txt"]
+    private static let town = ["light-pick-town.txt"]
+    private static let openTown = ["light-myschool-open-town.txt"]
     private static let late = ["light-myschool-late.txt", "dark-myschool-late.txt", "light-myschool-why-late.txt"]
+    private static let after = ["light-myschool-why-after.txt", "dark-myschool-why-after.txt"]
     private static let why = ["duo/light-myschool-why.txt"]
+    private static let cold = ["light-myschool-closed-cold.txt"]
+    /// Call it's, by the states of `-tour.callit`.
+    private static let callIt = [
+        "free": ["light-callit-free.txt"],
+        "picked": ["light-callit-picked.txt", "dark-callit-picked.txt", "duo/light-callit-picked.txt"],
+        "chosen": ["light-callit-chosen.txt", "dark-callit-chosen.txt", "light-callit-chosen-ax5.txt"],
+        "on": ["light-callit-on.txt", "dark-callit-on.txt"],
+        "sold": ["light-callit-sold.txt"],
+        "won": ["light-callit-won.txt"],
+        "closed": ["light-callit-closed.txt"],
+        "waits": ["light-callit-waits.txt"],
+        "told": ["light-callit-told.txt"],
+        "asks": ["light-callit-asks.txt"],
+        "first": ["light-callit-first.txt", "light-callit-first-ax5.txt"],
+    ]
+    private static let slow = ["light-myschool-slow.txt"]
+    private static let cantReach = ["light-myschool-cant-reach.txt", "dark-myschool-cant-reach.txt"]
+    private static let cut = ["light-myschool-cant-reach-named.txt"]
+    private static let search = ["light-search.txt"]
+    private static let searchSaved = ["light-search-saved.txt"]
 
-    /// Each file is the model's words, one to a line, and nothing else.
-    private func hold(_ files: [String], to model: Any, line: UInt = #line) throws {
-        let words = shownTexts(in: model).map { $0.drawnString + "\n" }.joined()
+    /// Each file is the models' words, one to a line, and nothing else.
+    private func hold(_ files: [String], to models: Any..., line: UInt = #line) throws {
+        let words = models.flatMap { shownTexts(in: $0) }.map { $0.drawnString + "\n" }.joined()
         XCTAssertFalse(words.isEmpty, line: line)
         for file in files {
             XCTAssertEqual(String(decoding: try FixtureFile.data("tour-words/" + file), as: UTF8.self), words, file, line: line)
@@ -29,6 +52,24 @@ final class TourWordsTests: XCTestCase {
     /// `-tour.pick first`: Pick as a new user meets it, with nothing typed.
     func testTheFirstScreen() throws {
         try hold(Self.first, to: PickModel(PickState()))
+    }
+
+    /// `-tour.pick town`: a town typed in the tour's made-up list, whose first school is picked. The list goes
+    /// on to the schools near the town, so its heading has no count, and it is far longer than the panel of
+    /// the open Duo, where the same screen stands over the made-up storm's map, whose words are in the file too.
+    func testTheTownTyped() throws {
+        var query = SearchQuery()
+        query.typed = "foxmere"
+        let found = try XCTUnwrap(SchoolFinder(index: try FixtureFile.data("tour/tour-search.bin"))).schools(for: query)
+        XCTAssertFalse(found.isWhole)
+        XCTAssertEqual(found.rows.count, 28)
+        XCTAssertEqual(found.rows.first?.whole.drawnString, "Foxmere County Public Schools Virtual School K-12")
+        var state = PickState()
+        state.answer(found, to: state.ask())
+        state.choose(try XCTUnwrap(found.rows.first))
+        try hold(Self.town, to: PickModel(state))
+        let storm = try XCTUnwrap(MapLiveInput.decode(try FixtureFile.data("tour/tour-map-lights.json")))
+        try hold(Self.openTown, to: PickModel(state), mapLive(storm))
     }
 
     /// tour-late: 6:55 on a school morning, with a winter advisory from 10 AM on the school's clock. The
@@ -51,6 +92,21 @@ final class TourWordsTests: XCTestCase {
         try hold(Self.late, to: model)
     }
 
+    /// tour-after: the morning right after a winter closing, whose chance follows the day's forecast high, with
+    /// a storm watch out for the day. The longest reason the Why page can give, one the site itself gives.
+    func testTheDayRightAfterAClosing() throws {
+        let model = try live("tour-after")
+        XCTAssertEqual(model.lead, MySchoolModel.Lead.chance)
+        let details = try XCTUnwrap(model.chance?.details)
+        XCTAssertEqual(details.rows.map { $0.title.drawnString }, ["Right after a day with no school"])
+        let page = try XCTUnwrap(details.why)
+        XCTAssertNil(page.alert)
+        XCTAssertEqual(page.total.value.drawnString, "14%")
+        XCTAssertEqual(page.sentence?.drawnString.hasPrefix("School was off the day before, and it stays below freezing."), true)
+        XCTAssertEqual(page.sentence?.drawnString.hasSuffix("If the watch turns into a warning, this chance goes up."), true)
+        try hold(Self.after, to: model)
+    }
+
     /// The Why page on tour-chance: the words the model offers, with the alert's card over the panel.
     func testTheClosedDuosWhyPage() throws {
         let model = try live("tour-chance")
@@ -59,10 +115,154 @@ final class TourWordsTests: XCTestCase {
         try hold(Self.why, to: model)
     }
 
+    /// tour-closed-cold: a closed day with no snow and no ice in its forecast, only how cold it feels at 7 AM.
+    /// The words of the schools around come after the page's own, as the tour writes them.
+    func testTheClosedDayThatIsOnlyCold() throws {
+        let input = try XCTUnwrap(MySchoolInput.decode(try FixtureFile.data("tour/tour-closed-cold.json"), viewerZone: nil))
+        let model = mySchoolModel(input)
+        guard case .posted(let posted) = model.lead else {
+            return XCTFail("no status leads")
+        }
+        let weather = try XCTUnwrap(posted.weather)
+        XCTAssertEqual([weather.value, weather.title, weather.spoken].map { $0.drawnString }, ["\u{2212}8\u{00B0}", "Feels like at 7\u{00A0}AM", "8 degrees below zero"])
+        let live = try XCTUnwrap(MapLiveInput.around(input, town: try FixtureFile.data("tour/tour-map-town.json")))
+        try hold(Self.cold, to: model, try XCTUnwrap(nearby(mapLive(live), under: model)))
+    }
+
+
+    /// Call it, played as Tour/TourCallIt.swift plays each state: its books, its fixtures and its taps. A book or a tap
+    /// changed there alone fails on the Mac, on the words the app then writes.
+    func testCallIt() throws {
+        for (state, files) in Self.callIt {
+            try hold(files, to: try played(state))
+        }
+    }
+
+    /// What each of those pictures is there to show.
+    func testWhatCallItsPicturesShow() throws {
+        let free = try played("free")
+        XCTAssertEqual(free.question?.split?.closed.drawnString, "3% chance of no school")
+        XCTAssertEqual(free.question?.tiles.map { $0.isPicked }, [false, false])
+        XCTAssertEqual(try played("picked").question?.card?.amounts.map { $0.flakes }, [50, 100, 250])
+        XCTAssertNil(try played("picked").question?.card?.put)
+        let chosen = try played("chosen")
+        XCTAssertEqual(chosen.question?.card?.put?.button.drawnString, "Put 100 on Closed")
+        XCTAssertEqual(chosen.question?.tiles.map { $0.pays?.drawnString }, ["Win 156 flakes", "Win 278 flakes"])
+        let on = try played("on")
+        XCTAssertEqual(on.question?.card?.line?.drawnString, "The chance went from 64% to 79%.")
+        XCTAssertEqual(on.question?.card?.sale?.button.drawnString, "Sell for 123")
+        XCTAssertEqual(on.question?.tiles.map { $0.pays?.drawnString }, ["Win 156 flakes", "Sell to switch"])
+        XCTAssertEqual(on.flakes?.number.drawnString, "1,140")
+        XCTAssertEqual(try played("sold").question?.card?.line?.drawnString, "Sold for 123 flakes. Your pick still counts.")
+        let won = try played("won")
+        XCTAssertEqual(won.result?.words.drawnString, "You got Tuesday right. Won 156 flakes.")
+        XCTAssertNotNil(won.result?.send)
+        XCTAssertEqual(won.flakes?.number.drawnString, "1,296")
+        XCTAssertEqual(try played("closed").question?.tiles.map { $0.canTap }, [false, false])
+        XCTAssertNil(try played("waits").question)
+        XCTAssertNotNil(try played("told").result?.saysClosed)
+        XCTAssertNotNil(try played("asks").asks)
+        XCTAssertNotNil(try played("first").howItWorks)
+    }
+
+    private func played(_ state: String) throws -> CallItModel {
+        func input(_ name: String) throws -> MySchoolInput {
+            return try XCTUnwrap(MySchoolInput.decode(try FixtureFile.data("tour/\(name).json"), viewerZone: nil), name)
+        }
+        let story = ["picked", "chosen", "on", "sold", "won"].contains(state)
+        var book = try XCTUnwrap(CallItBook.decode(Data(try XCTUnwrap(Self.books[state], state).utf8)), state)
+        var at = try input(story ? "tour-callit-storm" : state == "free" ? "tour-callit-calm" : state == "waits" ? "tour-closed" : "tour-callit")
+        book = book.seen(at)
+        if story || state == "closed" {
+            book = book.picking(.closed, in: at)
+        }
+        if ["on", "sold", "won"].contains(state) {
+            book = book.putting(100, for: 156, in: at)
+        }
+        if let later = ["on": "tour-callit-rise", "sold": "tour-callit-rise", "won": "tour-callit-after", "closed": "tour-callit-night"][state] {
+            at = try input(later)
+            book = book.seen(at)
+        }
+        if state == "sold" {
+            book = book.selling(for: 123, in: at)
+        }
+        return callItModel(book, at).choosing(state == "chosen" ? 100 : nil)
+    }
+
+    /// The books of Tour/TourCallIt.swift.
+    private static let books: [String: String] = {
+        let school = #"{"school":"000000000002","day":"#
+        let december = school + #""2026-12-17","closed":false,"percent":12,"flakes":0,"right":true},"#
+            + school + #""2026-12-16","closed":true,"percent":71,"flakes":100,"right":true},"#
+            + school + #""2026-12-15","closed":true,"percent":40,"flakes":0,"right":false}]}"#
+        let used = #""evenings":{"from":2026,"days":["2026-12-16"]},"open":[],"past":["#
+        let calm = #"{"version":1,"flakes":1240,"streak":2,"best":6,"year":{"from":2026,"told":15,"yours":12,"forecasts":13},"# + used + december
+        let storm = #"{"version":1,"flakes":1240,"streak":3,"best":6,"year":{"from":2026,"told":16,"yours":13,"forecasts":14},"# + used
+            + school + #""2027-01-04","closed":false,"percent":3,"flakes":0,"right":true},"# + december
+        let four = school + #""2027-01-08","closed":false,"percent":12,"right":true},"#
+            + school + #""2027-01-07","closed":true,"percent":71,"right":true},"#
+            + school + #""2027-01-06","closed":true,"percent":55},"#
+            + school + #""2027-01-05","closed":true,"percent":40,"right":false}]}"#
+        let monday = school + #""2027-01-11","closed":true,"percent":58,"zone":"America/Chicago","index":1,"#
+            + #""directory":{"generatedOn":"2026-09-24","schools":6,"districts":2},"flakes":100}"#
+        let old = school + #""2026-12-17","closed":false,"percent":12,"right":true},"#
+            + school + #""2026-12-16","closed":true,"percent":71,"right":true},"#
+            + school + #""2026-12-15","closed":true,"percent":55},"#
+            + school + #""2026-12-14","closed":true,"percent":40,"right":false}]}"#
+        return [
+            "free": calm, "picked": storm, "chosen": storm, "on": storm, "sold": storm, "won": storm,
+            "closed": #"{"version":1,"flakes":1340,"streak":2,"open":[],"past":["# + four,
+            // From before the winter break: a result shows for a week.
+            "waits": #"{"version":1,"flakes":1340,"streak":2,"open":[],"past":["# + old,
+            "told": #"{"version":1,"flakes":1240,"streak":0,"open":[],"past":["#
+                + school + #""2027-01-11","closed":true,"percent":58,"right":false,"ended":2},"# + four,
+            "asks": #"{"version":1,"flakes":1240,"streak":2,"open":["# + monday + #"],"past":["# + four,
+            "first": #"{"version":1,"flakes":1000,"streak":0,"open":[],"past":[]}"#,
+        ]
+    }()
+
+    /// `-tour.read` slow, unreached and cut, by the models Tour/Tour.swift makes of them.
+    func testTheSlowNetworkAndNone() throws {
+        let input = try XCTUnwrap(MySchoolInput.decode(try FixtureFile.data("tour/tour-closed.json"), viewerZone: nil))
+        func reads(settled: Bool, online: Bool) -> MySchoolInput {
+            return input.reading(LiveReads(settled: settled, online: online, closingsHeldMs: 0))
+        }
+        try hold(Self.slow, to: waitingModel(reads(settled: false, online: true), named: false, settled: false, isSlow: true))
+        try hold(Self.cantReach, to: waitingModel(input.withNoLiveFile().reading(LiveReads(settled: true, online: true, closingsHeldMs: 0)), named: false, settled: true))
+        try hold(Self.cut, to: waitingModel(reads(settled: true, online: false), settled: true))
+    }
+
+    /// Search with nothing typed: a new user's; and `-tour.schools storm -tour.recent shown`, the storm's three
+    /// schools saved with their days, and the first three schools of a made-up name opened before.
+    func testSearchWithNothingTyped() throws {
+        let page = ShellModel(appearance: .system).screen(.search)
+        try hold(Self.search, to: page, SearchStart(schools: nil, days: nil, recent: RecentSchools()))
+        let storm = try XCTUnwrap(MapLiveInput.decode(try FixtureFile.data("tour/tour-map-lights.json")))
+        var schools = ChosenSchools()
+        var records: [HomeSchool: SchoolRecord] = [:]
+        for one in SchoolRecord.made(in: try FixtureFile.data("tour/tour-map-shard.json"), at: [0, 49, 10]) {
+            schools.add(one.row.school)
+            schools.learn(one.row)
+            records[one.row.school] = one.record
+        }
+        XCTAssertEqual(records.count, 3)
+        let days = try XCTUnwrap(savedDays(schools, records: records, isOut: { _ in false }, storm.forCard))
+        var query = SearchQuery()
+        query.typed = "brackenfell"
+        let found = try XCTUnwrap(SchoolFinder(index: try FixtureFile.data("tour/tour-search.bin"))).schools(for: query).rows
+        var recent = RecentSchools()
+        for row in found.prefix(3).reversed() {
+            recent.note(row)
+        }
+        try hold(Self.searchSaved, to: page, SearchStart(schools: schools, days: days, recent: recent))
+    }
+
     /// Every copy is held by a test above, so a file added to the copies needs one too.
     func testEveryCopyIsHeld() throws {
         let folder = try XCTUnwrap(GoldenFile.folder()).deletingLastPathComponent().appendingPathComponent("tour-words", isDirectory: true)
         let found = try XCTUnwrap(FileManager.default.enumerator(atPath: folder.path)).compactMap { $0 as? String }
-        XCTAssertEqual(found.filter { $0.hasSuffix(".txt") }.sorted(), (Self.first + Self.late + Self.why).sorted())
+        let known = Self.first + Self.town + Self.openTown + Self.late + Self.after + Self.why + Self.cold + Self.slow + Self.cantReach
+            + Self.cut + Self.search + Self.searchSaved + Self.callIt.values.flatMap { $0 }
+        XCTAssertEqual(found.filter { $0.hasSuffix(".txt") }.sorted(), known.sorted())
     }
 }

@@ -479,6 +479,7 @@ final class KeptRunTests: XCTestCase {
         world.run(until: 120_000)
         XCTAssertTrue(isCantReach(world.step.model))
         XCTAssertEqual(name(world), "Synthetic Middle School B")
+        XCTAssertEqual(world.step.model?.age, "Updated 6:55 AM", "when Snowlight last got through")
         for page in pages.models {
             if case .nothing = page.model?.lead {
                 XCTFail("nothing posted, at \(page.at)")
@@ -543,6 +544,7 @@ final class KeptRunTests: XCTestCase {
         world.run(until: 60_000)
         XCTAssertNil(pages.firstPosted)
         XCTAssertTrue(isCantReach(world.step.model))
+        XCTAssertNil(world.step.model?.update)
         // Set back while the page stands.
         let open = try launch(phone, later: 60_000)
         open.replies = [:]
@@ -912,9 +914,9 @@ final class KeptRunTests: XCTestCase {
     private func game(_ world: World) throws -> CallItModel {
         let reads = CallItReads(
             closings: world.run.closings, predictions: world.run.predictions, season: world.run.season, record: world.run.record, settled: world.run.settled,
-            chanceIsOver: world.run.chanceIsOver
+            chanceIsOver: world.run.chanceIsOver, days: world.run.dayWords
         )
-        return callItModel(CallItBook(), try XCTUnwrap(reads.input(phoneZone: world.zone, now: world.moment.wall)))
+        return callItModel(CallItBook(), try XCTUnwrap(reads.input(phoneZone: world.zone, now: world.moment.wall, closingsHeldMs: world.run.closingsHeld(at: world.moment))))
     }
 
     /// While My School is told from a copy and a read of this launch is still on its way, the rest of the app is

@@ -63,8 +63,22 @@ final class CallItStore: ObservableObject {
 
     private var book: CallItBook
     private var reads: CallItReads?
+    /// How long the phone has had the closings file of those reads, in milliseconds: it grows with no read, so it is
+    /// asked for at each look.
+    private var heldMs: () -> Int64 = { 0 }
+    /// The closings file whose age is waited for, by when it was made, the waits (`CallItReads.ages`), which go on while
+    /// the phone sleeps, and the longest that has ended.
+    private var agingMade: Int64?
+    private var aging: [Task<Void, Never>] = []
+    private var agedMs: Int64 = 0
     /// The debug tour's fixture, which stands at a moment of its own.
     private var fixture: MySchoolInput?
+    /// Whether the last pick's result, on the screen when something on the page was tapped, stays there until
+    /// the tab is left.
+    private var keepsResult = false
+    /// The question the person has answered since the tab was shown: how that day went stands in its place until the tab
+    /// is left.
+    private var answered: CallItAsked?
     private let store: UserDefaults
 
     init(store: UserDefaults = .standard) {
@@ -72,9 +86,42 @@ final class CallItStore: ObservableObject {
         book = CallItBook.kept(in: store)
     }
 
-    /// What the live school's reads have brought, or nil with no school.
-    func see(_ next: CallItReads?) {
+    /// What the live school's reads have brought, or nil with no school, and how to ask how long the closings file of
+    /// theirs has been held.
+    func see(_ next: CallItReads?, heldMs held: @escaping () -> Int64) {
         reads = next
+        heldMs = held
+        if let made = next?.closingsMade, made != agingMade {
+            age(made)
+        }
+        look()
+    }
+
+    /// Waits for the closings file just had to grow old: a phone that slept, its clock set back since, is told so.
+    private func age(_ made: Int64) {
+        agingMade = made
+        agedMs = 0
+        for wait in aging {
+            wait.cancel()
+        }
+        aging = []
+        for age in CallItReads.ages {
+            aging.append(Task { @MainActor [weak self] in
+                do {
+                    try await Task.sleep(for: Duration.milliseconds(age))
+                } catch {
+                    return
+                }
+                self?.aged(age, made)
+            })
+        }
+    }
+
+    private func aged(_ age: Int64, _ made: Int64) {
+        guard made == agingMade else {
+            return
+        }
+        agedMs = max(agedMs, age)
         look()
     }
 
@@ -84,6 +131,19 @@ final class CallItStore: ObservableObject {
         look()
     }
 
+    /// The tab is shown, or the app put away with it: a look, and a result that stayed after the next pick was made goes, as
+    /// does an answered day's.
+    func open() {
+        keepsResult = false
+        answered = nil
+        look()
+    }
+
+    /// The days whose own files the picks wait for now, once `see` has been told of the reads; none for a fixture.
+    var days: [LiveDay] {
+        fixture == nil ? input.map { book.days($0) } ?? [] : []
+    }
+
     /// Settles what the files tell and shows the game, at this moment.
     func look() {
         guard let seen = input else {
@@ -91,22 +151,53 @@ final class CallItStore: ObservableObject {
             return
         }
         take(book.seen(seen))
-        show(callItModel(book, seen))
+        show(callItModel(book, seen, keepsResult: keepsResult, answered: answered))
     }
 
     /// Picks a side for the day shown. The one call that does: the tiles make it, and so does
-    /// the debug tour. Once picks have closed it changes nothing.
+    /// the debug tour. Once picks have closed it changes nothing, nor while flakes are on the pick.
     func pick(_ side: CallSide) {
+        tapped { game, seen in game.picking(side, in: seen) }
+    }
+
+    /// Puts flakes on the pick of the day shown, for what the page said a right one wins. The one call that does, made by
+    /// the card's button. Where that is no longer so it changes nothing, and the page says what is.
+    func put(_ flakes: Int, for wins: Int) {
+        tapped { game, seen in game.putting(flakes, for: wins, in: seen) }
+    }
+
+    /// Sells them for what the button said, or nothing, the same way.
+    func sell(for price: Int) {
+        tapped { game, seen in game.selling(for: price, in: seen) }
+    }
+
+    /// What the person says of the day they were asked about: their school was closed or remote, or was not. The one call
+    /// that does, made by the question's two buttons, with the question they stand under.
+    func answer(noSchool: Bool, for asks: CallItModel.Ask) {
+        answered = asks.about
+        tapped { game, seen in game.answering(noSchool: noSchool, for: asks.about, in: seen) }
+    }
+
+    /// Sets the shown result aside: the school was closed, whatever the files had. The one call that does,
+    /// made by the button under a wrong Closed. With no such result it changes nothing.
+    func sayClosed() {
+        tapped { game, seen in game.sayingClosed(in: seen) }
+    }
+
+    /// What a tap changes, kept on the phone before the page shows it.
+    private func tapped(_ change: (CallItBook, MySchoolInput) -> CallItBook) {
         guard let seen = input else {
             return
         }
-        take(book.picking(side, in: seen))
-        show(callItModel(book, seen))
+        // The card with the last pick's result stands over all else: gone at once, the rest would move under the finger.
+        keepsResult = model?.result != nil
+        take(change(book, seen))
+        show(callItModel(book, seen, keepsResult: keepsResult, answered: answered))
     }
 
     /// The screen's input at this moment, on the phone's own clock and zone.
     private var input: MySchoolInput? {
-        fixture ?? reads?.input(phoneZone: DeviceClock.zone(), now: DeviceClock.wall())
+        fixture ?? reads?.input(phoneZone: DeviceClock.zone(), now: DeviceClock.wall(), closingsHeldMs: max(agedMs, heldMs()))
     }
 
     private func take(_ next: CallItBook) {

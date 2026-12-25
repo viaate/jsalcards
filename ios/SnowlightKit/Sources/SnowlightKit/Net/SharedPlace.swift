@@ -1,0 +1,92 @@
+// The folder the app shares with its widgets: the app group's (ios/Widget/AppGroup.entitlements). In it stand the home
+// school's id and the list of the saved schools, which the app writes (Shell/LockWidgets.swift), the night map's pictures,
+// which it draws (Net/NightFiles.swift), and the copies a widget keeps of the public files it read (Net/KeptFiles.swift),
+// and nothing else.
+//
+// The group's name is in the Info.plist of the app and of the widgets alike, made from the app's own identifier, which
+// is another one on a phone with a free Apple account. An app built without the widgets has no such line there, and so
+// no shared folder: it then writes nothing of this and tells no widget anything.
+
+import Foundation
+import SnowlightCore
+
+enum SharedPlace {
+    /// Nil where the app was built, or signed, without the group.
+    static func folder() -> URL? {
+        guard let group = Bundle.main.object(forInfoDictionaryKey: "SnowlightGroup") as? String else {
+            return nil
+        }
+        return FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group)
+    }
+
+    /// The home school, as a widget finds it.
+    static func home() -> SharedHome {
+        guard let folder = SharedPlace.folder() else {
+            return SharedHome.unreadable
+        }
+        let file: URL = SharedHome.file(in: folder)
+        return SharedHome(try? Data(contentsOf: file), isThere: FileManager.default.fileExists(atPath: file.path))
+    }
+
+    /// Writes it, or takes it away with none picked; whether that was a change.
+    static func put(_ home: HomeSchool?) -> Bool {
+        guard let folder = SharedPlace.folder() else {
+            return false
+        }
+        let next: SharedHome = home.map { SharedHome.school($0) } ?? SharedHome.nobody
+        guard SharedPlace.home() != next else {
+            return false
+        }
+        let file: URL = SharedHome.file(in: folder)
+        if let school = home {
+            try? SharedHome.bytes(of: school).write(to: file, options: .atomic)
+        } else {
+            try? FileManager.default.removeItem(at: file)
+        }
+        return true
+    }
+
+    /// The saved schools, for the editor of the Home Screen's widget.
+    static func schools() -> [SharedSchool] {
+        guard let folder = SharedPlace.folder() else {
+            return []
+        }
+        return SharedSchools.read(try? Data(contentsOf: SharedSchools.file(in: folder)))
+    }
+
+    /// The schools a widget was asked for in the last week, saved or not.
+    static func asked() -> [HomeSchool] {
+        guard let folder = SharedPlace.folder() else {
+            return []
+        }
+        return SharedAsked.read(try? Data(contentsOf: SharedAsked.file(in: folder)), at: DeviceClock.wall())
+    }
+
+    /// The schools whose copies stay as a widget reads this one: it, those saved and those asked for. Nil where that cannot
+    /// be read, as before a phone just started is unlocked: then none goes.
+    static func kept(with school: HomeSchool) -> [HomeSchool]? {
+        guard let folder = SharedPlace.folder() else {
+            return nil
+        }
+        let files: [URL] = [SharedSchools.file(in: folder), SharedAsked.file(in: folder)]
+        let read: [Data?] = files.map { try? Data(contentsOf: $0) }
+        guard !zip(files, read).contains(where: { $1 == nil && FileManager.default.fileExists(atPath: $0.path) }) else {
+            return nil
+        }
+        let now: Int64 = DeviceClock.wall()
+        try? SharedAsked.bytes(read[1], with: school, at: now)?.write(to: files[1], options: .atomic)
+        return SharedSchools.read(read[0]).map { $0.school } + SharedAsked.read(read[1], at: now) + [school]
+    }
+
+    /// Writes them, where they are others than those there.
+    static func put(_ chosen: ChosenSchools) {
+        guard let folder = SharedPlace.folder() else {
+            return
+        }
+        let file: URL = SharedSchools.file(in: folder)
+        let next: Data = SharedSchools.bytes(of: chosen)
+        if (try? Data(contentsOf: file)) != next {
+            try? next.write(to: file, options: .atomic)
+        }
+    }
+}

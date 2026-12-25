@@ -1,0 +1,167 @@
+{
+  "now": "2027-01-12T13:14:00Z",
+  "school": 1,
+  "school_zone": "America/New_York",
+  "viewer_zone": "America/New_York",
+  "record": {
+    "row": [
+      "000000000002",
+      "Synthetic Middle School B",
+      0,
+      0,
+      "0000001",
+      "Synthetic District One",
+      null,
+      null,
+      "GA",
+      null,
+      null,
+      "06",
+      "08",
+      null,
+      null,
+      []
+    ],
+    "shown": "Synthetic Middle School B",
+    "district_shown": "Synthetic District One"
+  },
+  "closings": {
+    "schema_version": 1,
+    "generated_at": "2027-01-12T13:10:00Z",
+    "directory": {
+      "generated_on": "2026-09-24",
+      "schools": 20,
+      "districts": 2
+    },
+    "days": [
+      {
+        "day": "2027-01-12",
+        "gaps": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+        "statuses": [0, 1, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0],
+        "announced": [151, 148, 165, 172, 179, 151, 158, 165, 172, 179, 151, 158, 165, 172, 179, 151, 158],
+        "reasons": [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null],
+        "shifts": [120, 120, 120, 120],
+        "clocks": [null, null, null, null],
+        "manual": [],
+        "details": []
+      }
+    ]
+  },
+  "season": {
+    "schema_version": 1,
+    "season": "2026-2027",
+    "since": "2026-10-27",
+    "through": "2027-01-11",
+    "directory": {
+      "generated_on": "2026-09-24",
+      "schools": 20,
+      "districts": 2
+    },
+    "content_sha256": "5555555555555555555555555555555555555555555555555555555555555555",
+    "gaps": [1, 0, 2],
+    "closed": [2, 0, 1],
+    "delayed": [1, 0, 0],
+    "remote": [0, 0, 1],
+    "early_dismissal": [0, 1, 0],
+    "marks": [173, 220, 288, 175, 220, 290]
+  },
+  "predictions": {
+    "schema_version": 1,
+    "generated_at": "2027-01-12T13:05:00Z",
+    "directory": {
+      "generated_on": "2026-09-24",
+      "schools": 20,
+      "districts": 2
+    },
+    "days": ["2027-01-12", "2027-01-13"],
+    "districts": [
+      {
+        "district": 0,
+        "time_zone": "America/New_York",
+        "neighbors": [1],
+        "days": [
+          {
+            "state": "forecast",
+            "p_no_school": 0.64,
+            "p_delay": 0,
+            "reasons": [0],
+            "previous": {
+              "p_no_school": 0.41,
+              "at": "2027-01-12T03:00:00Z"
+            },
+            "why": {
+              "base": {
+                "kind": "class",
+                "points": 45,
+                "alert": "winter_storm_warning"
+              },
+              "reasons": [
+                {
+                  "kind": "snow_total",
+                  "points": 16,
+                  "low": 5,
+                  "high": 8,
+                  "overnight": false,
+                  "against": "here",
+                  "at": "2027-01-12T03:00:00Z"
+                },
+                {
+                  "kind": "wind_chill",
+                  "points": 3,
+                  "feels_like": 4,
+                  "at": "2027-01-12T03:00:00Z"
+                }
+              ],
+              "snow": 5.6,
+              "feels": 4
+            }
+          },
+          {
+            "state": "forecast",
+            "p_no_school": 0.41,
+            "p_delay": 0,
+            "reasons": [0],
+            "previous": {
+              "p_no_school": 0.3,
+              "at": "2027-01-12T03:00:00Z"
+            },
+            "why": {
+              "base": {
+                "kind": "class",
+                "points": 25,
+                "alert": "winter_weather_advisory"
+              },
+              "reasons": [
+                {
+                  "kind": "snow_total",
+                  "points": 13,
+                  "low": 2,
+                  "high": 4,
+                  "overnight": true,
+                  "against": "storms",
+                  "at": "2027-01-12T12:00:00Z"
+                },
+                {
+                  "kind": "wind_chill",
+                  "points": 3,
+                  "feels_like": 9,
+                  "at": "2027-01-12T12:00:00Z"
+                }
+              ]
+            },
+            "night": {
+              "least": [0, 0, 0, 0.1, 0.3, 0.6, 1.0, 1.5, 2.0, 2.4, 2.7, 2.9, 3.0],
+              "low": 2,
+              "high": 4,
+              "heavy": [6, 10]
+            }
+          }
+        ]
+      }
+    ],
+    "schools": [],
+    "outlooks": [],
+    "zones": [],
+    "night_at": "2027-01-12T12:00:00Z"
+  }
+}

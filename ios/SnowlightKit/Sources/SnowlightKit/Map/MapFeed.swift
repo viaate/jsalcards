@@ -24,13 +24,21 @@
 // is no longer true (a clock's 3:30 PM or midnight, the end of "Live"), or the phone's clock was set anew. The
 // rows, a school's page and a card are made again at every step of the live school's, as My School is.
 //
-// The two map views are made once the list says where the school archive is, so that the map
-// loads its style once; after two seconds without it they are made with no school dots, and
-// the style is loaded again when it comes. On the open iPhone Duo, where the map is most of what is
-// seen, they are made at once, so the bundled outline of the country is what the app opens on there,
-// whatever the network does; and the feed starts with no school, behind Pick your school
-// (Pick/CountryMap.swift). Only the view behind the panels is then shown; the Map tab's is made when
-// that tab is.
+// The map behind the panels waits for nothing. It is only the strip of map around one school, so it is
+// made at once, without the archive that holds the dots of every school there is, and it stands at the
+// school from the first page on: where that is, is kept with the school from the time it was picked
+// (`expect`). Its lights come when the files have. Only on the open iPhone Duo, where the map is most of
+// what is seen and a dot on it can be tapped, does it read the archive too, once the list says where that
+// is (`opened`); the bundled outline of the country is what the app opens on there, whatever the network
+// does, and the feed starts with no school, behind Pick your school (Pick/CountryMap.swift).
+//
+// The Map tab's is the whole map. It is made once the list says where the archive is, so that it loads its
+// style once; after two seconds without it, and on the open Duo at once, it is made with no school dots,
+// and the style is loaded again when the archive's address comes. Its view is made when that tab is
+// opened, and never for My School.
+//
+// The schools around the home school (SnowlightCore's Nearby) are counted here from the same lights, off
+// the main thread, when the lights or the home school's page change.
 
 import Combine
 import Foundation
@@ -40,24 +48,44 @@ import SnowlightCore
 final class MapFeed: ObservableObject {
     /// What the live files put on the map now.
     @Published private(set) var live: MapLive = MapLive.empty
+    /// How long the schools' places may take, in seconds: 1.5 MB, which a phone slowed down by its plan needs more than
+    /// the usual minute for. It would be cut off and begun again for ever (Pick/SchoolList.swift).
+    private static let longest = 180.0
     /// The Map tab's map, and the one behind My School and Call it; nil until they can be made.
     @Published private(set) var tab: MapHost?
     @Published private(set) var panel: MapHost?
-    /// The school just picked over the country's map, whose place the map behind the panels has
-    /// from its row until the school's record brings it.
+    /// The home school, whose place the map behind the panels has from the phone until the school's
+    /// record brings it.
     @Published private(set) var expected: HomeSchool?
+    /// The schools around the home school, for My School's card of them; nil for none to tell of.
+    @Published private(set) var around: Nearby?
     /// The card a tap on either map opens.
     let cards = MapCards()
     /// The saved schools' days, and the page of any school.
     let days = SchoolDays()
     /// The records of the schools besides the home school.
     private let records = SchoolRecords()
+    /// The pictures under the Home Screen's widget, and the saved schools they are of, home first.
+    private let pictures = NightPictures()
+    private var saved: [HomeSchool] = []
+    private var dots = 3
 
     private var site: SiteFetcher?
     private var school: LiveSchool?
     private var hasStarted = false
     private var reading: Task<Void, Never>?
+    /// Whether that task waits between two tries, with no read on its way.
+    private var isResting = false
     private var making: Task<Void, Never>?
+    private var counting: Task<Void, Never>?
+    /// The page the schools around were last counted for.
+    private var countedFor: MySchoolModel?
+    /// Where the school archive is, once the site's list has said it.
+    private var sources = MapSources(schools: nil, tiles: nil)
+    /// Whether the app is on the open iPhone Duo.
+    private var isOpened = false
+    /// The home school the map was last told of.
+    private var standsFor: HomeSchool?
     /// When the model was last asked for, on the phone's two clocks.
     private var madeAt: LiveMoment?
     private var waking: Task<Void, Never>?
@@ -87,7 +115,8 @@ final class MapFeed: ObservableObject {
 
     /// The app has a school to show, or on the open iPhone Duo the country behind Pick: from here
     /// on the maps are kept. The root view calls it on every launch but the picture tour's, and only
-    /// then is anything read (rule map.host). `atOnce` makes the maps before the site's list is had.
+    /// then is anything read (rule map.host). `atOnce` makes the Map tab's map before the site's list is
+    /// had, as the one behind the panels always is.
     func start(site: SiteFetcher, school: LiveSchool, atOnce: Bool) {
         guard !hasStarted else {
             return
@@ -108,24 +137,55 @@ final class MapFeed: ObservableObject {
         serveDays()
         records.start(site: site)
         records.front(inFront)
+        pictures.front(inFront)
         if inFront {
             sayLater()
         }
+        makePanel()
         if atOnce {
-            makeMaps(nil)
+            makeTab()
         }
         hear()
         read()
     }
 
-    /// A school was picked on a row that knows its place, with the country's map behind it: the map
-    /// goes there with the next page, and does not wait for the school's record.
-    func expect(_ row: PickRow) {
-        guard let spot = row.spot, let panel = panel else {
+    /// The home school, and where the phone keeps that it stands: the map behind the panels goes there now,
+    /// or with the next page that shows it, and does not wait for the school's record. Once for each time a
+    /// school is made home, so that a place the record has told since is not taken back.
+    func expect(_ school: HomeSchool?, at spot: MapPlace?) {
+        guard school != standsFor else {
             return
         }
-        expected = row.school
+        standsFor = school
+        guard let school = school, let spot = spot, let panel = panel else {
+            return
+        }
+        expected = school
         panel.expect(spot)
+    }
+
+    /// The saved schools, whose maps the Home Screen's widget may show, on a phone with this many dots a point.
+    func saved(_ chosen: ChosenSchools, scale: CGFloat) {
+        saved = chosen.listed
+        dots = max(2, min(3, Int(scale.rounded())))
+        picture()
+    }
+
+    /// Hands the pictures what they are drawn by.
+    private func picture() {
+        guard hasStarted else {
+            return
+        }
+        pictures.see(saved.compactMap { records.run.record(of: $0) }, of: saved, points: points, scale: dots, online: online)
+    }
+
+    /// The app is on the open iPhone Duo, or is not: there the map behind the panels fills the display and
+    /// has every school's dot. Folded, it keeps what it has read.
+    func opened(_ now: Bool) {
+        isOpened = now
+        if now {
+            panel?.use(sources)
+        }
     }
 
     /// The scene is active or not; and on a screen with neither a school nor the country's map, as
@@ -140,6 +200,7 @@ final class MapFeed: ObservableObject {
             return
         }
         records.front(now)
+        pictures.front(now)
         cards.front(now)
         saying?.cancel()
         saying = nil
@@ -156,6 +217,20 @@ final class MapFeed: ObservableObject {
             waking = nil
             days.rest()
         }
+    }
+
+    /// A person taps "Try again" on a page whose data cannot be reached, which the live school has taken: the records
+    /// of the other schools and the schools' places that are not had are asked for with its files.
+    func again() {
+        guard hasStarted, inFront else {
+            return
+        }
+        records.again()
+        if isResting {
+            reading?.cancel()
+            reading = nil
+        }
+        read(again: true)
     }
 
     // What is heard -----------------------------------------------------------------------
@@ -197,12 +272,16 @@ final class MapFeed: ObservableObject {
             season = school.season
             before.hold(closings: closings, predictions: predictions)
             records.hear(closings: closings, predictions: predictions, home: record)
+            picture()
         }
         if isNew || inFront {
             // At every step, as My School is made at every one: a wait for a time of day counts on the clock
             // that only moves forward, and with the phone's clock set anew it would end too late.
             cards.renew(over: live)
             days.renew()
+        }
+        if school.model != countedFor {
+            count()
         }
         guard changed else {
             if inFront, let then = madeAt, MapFeed.moment().isSetAnew(since: then) {
@@ -248,7 +327,7 @@ final class MapFeed: ObservableObject {
         if tab == nil {
             Task { [weak self] in
                 try? await Task.sleep(for: .seconds(2))
-                self?.makeMaps(nil)
+                self?.makeTab()
             }
         }
     }
@@ -256,12 +335,18 @@ final class MapFeed: ObservableObject {
     private func readOn(again first: Bool) async {
         var wait: Double = 5
         var again = first
+        isResting = false
         while !Task.isCancelled {
             if await readOnce(again: again) || Task.isCancelled {
                 return
             }
             again = true
+            isResting = true
             try? await Task.sleep(for: .seconds(wait))
+            guard !Task.isCancelled else {
+                return
+            }
+            isResting = false
             wait = min(wait * 2, 240)
         }
     }
@@ -272,11 +357,11 @@ final class MapFeed: ObservableObject {
         guard let site = site, let files = await site.files(again: again) else {
             return false
         }
-        makeMaps(files)
+        give(MapSources(schools: files.schoolTiles?.address.absoluteString, tiles: nil))
         if let held = points, held.areFor(files) {
             return !wantsPlaces
         }
-        guard let name = files.points, let data = await site.read(name) else {
+        guard let name = files.points, let data = await site.read(name, within: MapFeed.longest) else {
             return false
         }
         let task = Task<SchoolPoints?, Never>.detached(priority: .userInitiated) {
@@ -286,33 +371,47 @@ final class MapFeed: ObservableObject {
             return false
         }
         points = read
+        picture()
         make()
         return !wantsPlaces
     }
 
-    /// Makes the two map views, the first time; after that, gives them the archive's address.
-    private func makeMaps(_ files: SiteFiles?) {
-        let sources = MapSources(schools: files?.schoolTiles?.address.absoluteString, tiles: nil)
-        if let tab = tab, let panel = panel {
-            if files != nil {
-                tab.use(sources)
-                panel.use(sources)
-            }
+    /// The archive's address: the Map tab's map is made with it, or is given it, and so is the one behind
+    /// the panels where the app is open.
+    private func give(_ found: MapSources) {
+        sources = found
+        makeTab()
+        tab?.use(found)
+        if isOpened {
+            panel?.use(found)
+        }
+    }
+
+    /// Makes the Map tab's map, once.
+    private func makeTab() {
+        guard tab == nil else {
             return
         }
-        let forTab = MapHost(sources: sources, place: MapHost.Place.tab)
-        let behind = MapHost(sources: sources, place: MapHost.Place.panel)
-        forTab.show(live)
-        behind.show(live)
-        forTab.tapped = { [weak self] spot, zoom, model in
+        let host = MapHost(sources: sources, place: MapHost.Place.tab)
+        host.show(live)
+        host.tapped = { [weak self] spot, zoom, model in
             self?.tap(at: spot, zoom: zoom, model: model, on: MapHost.Place.tab)
         }
-        behind.tapped = { [weak self] spot, zoom, model in
+        tab = host
+    }
+
+    /// Makes the one behind the panels, once.
+    private func makePanel() {
+        guard panel == nil else {
+            return
+        }
+        let host = MapHost(sources: sources, place: MapHost.Place.panel)
+        host.show(live)
+        host.tapped = { [weak self] spot, zoom, model in
             self?.tap(at: spot, zoom: zoom, model: model, on: MapHost.Place.panel)
         }
-        cards.watch(behind)
-        tab = forTab
-        panel = behind
+        cards.watch(host)
+        panel = host
     }
 
     // A tap -------------------------------------------------------------------------------
@@ -362,6 +461,7 @@ final class MapFeed: ObservableObject {
         }
         records.changed = { [weak self] in
             self?.days.renew()
+            self?.picture()
         }
         // The saved schools' records are kept on the phone by the live school's one keeper.
         records.openCopy = { [weak self] one in
@@ -406,7 +506,8 @@ final class MapFeed: ObservableObject {
             files: files,
             season: season,
             online: online,
-            heldMs: school?.closingsHeldMs ?? 0
+            heldMs: school?.closingsHeldMs ?? 0,
+            isTrying: records.run.isTrying || (school?.isTrying ?? false)
         )
     }
 
@@ -462,11 +563,33 @@ final class MapFeed: ObservableObject {
         }
     }
 
+    /// Counts the schools around the home school, for its page as it is now.
+    private func count() {
+        let model: MySchoolModel? = school?.model
+        countedFor = model
+        counting?.cancel()
+        guard let page = model else {
+            around = nil
+            return
+        }
+        let lights = live
+        counting = Task { [weak self] in
+            let task = Task<Nearby?, Never>.detached(priority: .userInitiated) {
+                nearby(lights, under: page)
+            }
+            let found = await task.value
+            if !Task.isCancelled, let feed = self, found != feed.around {
+                feed.around = found
+            }
+        }
+    }
+
     private func take(_ made: MapLive) {
         if made != live {
             live = made
             tab?.show(made)
             panel?.show(made)
+            count()
         }
         cards.renew(over: made)
         if expected != nil && made.school != nil && school?.record != nil {

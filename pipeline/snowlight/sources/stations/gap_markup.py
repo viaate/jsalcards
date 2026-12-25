@@ -4,9 +4,12 @@ The adapters of the sources that reach the counties TV-group lists leave out
 (:mod:`~snowlight.sources.stations.cowles` and
 :mod:`~snowlight.sources.stations.flathead`) read bodies the same way: text is kept
 as the page shows it, with runs of whitespace (non-breaking spaces too) made one
-space. Nothing here knows a platform, classifies a status or matches a name.
+space. A published Google Sheet's CSV output is read here too (:func:`csv_rows`), for
+every adapter of one. Nothing here knows a platform, classifies a status or matches a name.
 """
 
+import csv
+import io
 import re
 
 from selectolax.parser import Node
@@ -20,6 +23,7 @@ from snowlight.sources.stations.model import (
     Listing,
     ListingState,
     ParsedRow,
+    ShapeError,
 )
 
 _SPACE = re.compile(r"\s+")
@@ -48,6 +52,22 @@ def html_text(body: bytes) -> str:
         return raw.decode("utf-8")
     except UnicodeDecodeError:
         return raw.decode("cp1252", errors="replace")
+
+
+def csv_rows(text: str) -> list[list[str]]:
+    """Return the rows of a published sheet's CSV output, each cell collapsed.
+
+    Raises:
+        ShapeError: the text is no CSV, holds no row, or its rows are not all the same width
+            (Google writes every row as wide as the sheet).
+    """
+    try:
+        rows = list(csv.reader(io.StringIO(text)))
+    except csv.Error as error:
+        raise ShapeError(f"not a sheet's CSV: {error}") from error
+    if not rows or len({len(row) for row in rows}) != 1:
+        raise ShapeError("a closure sheet's CSV rows are not all the same width")
+    return [[collapse(cell) for cell in row] for row in rows]
 
 
 def clip(text: str, limit: int = MAX_EXTRA_TEXT) -> str:

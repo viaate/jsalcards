@@ -225,11 +225,11 @@ describe('Settings > Notifications', () => {
     expect(target.querySelector('[role="radiogroup"]')?.getAttribute('aria-label')).toBe(
       'Alert when the chance reaches',
     );
-    // Quiet hours: what they hold back as the label, the range as the value, not a sentence.
+    // Quiet hours: what does not come in them as the label, the range as the value.
     const quiet = [...target.querySelectorAll<HTMLSelectElement>('select')];
     expect(quiet.map((s) => s.value)).toEqual(['22:00', '05:00']);
     const quietRow = at(quiet, 0).closest('.row');
-    expect(quietRow?.querySelector('.label')?.textContent).toBe('Chance alerts only');
+    expect(quietRow?.querySelector('.label')?.textContent).toBe('No chance alerts');
     expect(quietRow?.lastElementChild?.contains(at(quiet, 1))).toBe(true);
     at(segments, 2).click();
     await settle();
@@ -259,7 +259,7 @@ describe('Settings > Notifications', () => {
       { night_time: '19:30' },
       { quiet_from: '00:00', quiet_to: '00:00' },
     ]);
-    expect(target.textContent).not.toContain('Chance alerts only');
+    expect(target.textContent).not.toContain('No chance alerts');
     expect(target.querySelector('[role="status"]')?.textContent.trim()).toBe('Saved');
   });
 
@@ -276,7 +276,7 @@ describe('Settings > Notifications', () => {
 
   it('says so when there is no saved school', async () => {
     const target = await show(fakeClient().client, 'supported', 0);
-    expect(target.textContent).toContain('Save a school first');
+    expect(target.textContent).toContain('Pin a school first');
   });
 
   it('puts a threshold and a time back when they do not save', async () => {

@@ -265,10 +265,17 @@ async function layoutShifts(page: Page): Promise<string[]> {
             list.getEntries().map((entry) => {
               const { value, sources } = entry as unknown as {
                 value: number;
-                sources: { node?: Node | null }[];
+                sources: { node?: Node | null; previousRect: DOMRect; currentRect: DOMRect }[];
               };
-              const moved = sources.map((source) => source.node?.textContent?.trim() ?? '?');
-              return `${String(value)} ${moved.join(' | ')}`;
+              const box = ({ x, y, width, height }: DOMRect): string =>
+                [x, y, width, height].join(',');
+              // What moved may be gone from the page by now: then where it was, and went, tells.
+              const moved = sources.map(
+                ({ node, previousRect, currentRect }) =>
+                  node?.textContent?.trim() ?? `? ${box(previousRect)} > ${box(currentRect)}`,
+              );
+              const at = Math.round(entry.startTime);
+              return `${String(value)} at ${String(at)} ms ${moved.join(' | ')}`;
             }),
           );
         });
@@ -1984,6 +1991,35 @@ const LATE_MOMENTS = [
     },
   },
 ] as const;
+
+/**
+ * SYNTHETIC: Monday 9 PM's chances with a watch out for Tuesday, which has no alert that counts
+ * (why.watch): at Shawnee Mission a winter storm watch, its chance at the least; at Olathe the
+ * same, its chance raised by the forecast's snow; at Wrenwood Hill, a private school, a cold
+ * watch. Monday has none.
+ */
+function watchPredictions(generatedAt: string, days: readonly [string, string]): string {
+  const found = JSON.parse(latePredictions(generatedAt, days)) as {
+    districts: { days: { why: Record<string, unknown> }[] }[];
+    outlooks: { why: Record<string, unknown> }[];
+  };
+  const named = (day: { why: Record<string, unknown> } | undefined, alert: string | null): void => {
+    if (day === undefined) return;
+    const { base, reasons } = day.why;
+    const at = '2026-01-13T00:00:00Z';
+    // A part that is not there is left out of the file, as the pipeline leaves it.
+    day.why = { base, reasons, ...(alert === null ? {} : { watch: { alert, at } }) };
+  };
+  for (const [days, alert] of [
+    ...found.districts.map((entry) => [entry.days, 'winter_storm_watch'] as const),
+    [found.outlooks, 'extreme_cold_watch'] as const,
+  ]) {
+    days.forEach((day, at) => {
+      named(day, at === 1 ? alert : null);
+    });
+  }
+  return JSON.stringify(found);
+}
 
 /** SYNTHETIC: the standing file's stamp the step-by-step chances name (WHY-TRANSPARENT). */
 const STEPS_STAMP = '0123456789ab';
@@ -5644,6 +5680,88 @@ test.describe('with data staged', () => {
     }
   });
 
+  test('a watch out for the day is named, with what a warning would do to the chance, at 1440 and 390 px', async ({
+    browser,
+  }) => {
+    // With SNOWLIGHT_WATCH_SHOTS set, each panel as shown, for the owner to see.
+    test.setTimeout(480_000);
+    const shots = process.env.SNOWLIGHT_WATCH_SHOTS ?? '';
+    const STORM =
+      'A winter storm watch is out for Tuesday. The National Weather Service is watching for a big storm.';
+    const COLD =
+      'A cold watch is out for Tuesday. The National Weather Service is watching for very cold air.';
+    const GOES = 'If the watch turns into a warning, this chance goes up.';
+    const TITLE = 'No warning or advisory for this day';
+    for (const phone of [false, true]) {
+      const context = await browser.newContext({
+        viewport: phone ? { width: 390, height: 844 } : { width: 1440, height: 900 },
+        deviceScaleFactor: 2,
+        ...(phone ? { isMobile: true, hasTouch: true } : {}),
+        timezoneId: ZONE,
+        serviceWorkers: 'block',
+      });
+      const page = await context.newPage();
+      await fixDate(page, EVENING);
+      const { problems } = watch(page);
+      await page.route('**/data/predictions/latest.json*', (route) =>
+        route.fulfill({
+          contentType: 'application/json',
+          body: watchPredictions('2026-01-13T03:00:00Z', ['2026-01-12', '2026-01-13']),
+        }),
+      );
+      await page.route('**/data/live/closings.json*', (route) =>
+        route.fulfill({ contentType: 'application/json', body: quietClosings(EVENING) }),
+      );
+      const panel = page.locator('aside.detail');
+      const section = panel.locator('.chance');
+      const names = section.locator('.why .sum > li .name');
+      for (const [at, query, number, reason, titles] of [
+        ['school', `school=${SHAWNEE_MISSION_EAST}`, '1%', `${STORM} ${GOES}`, [TITLE]],
+        [
+          'raised',
+          'school=201014000137',
+          '7%',
+          `${STORM} The forecast has snow or ice, so the chance goes up. If the watch turns into a warning, it can go up more.`,
+          [TITLE, 'Snow'],
+        ],
+        ['private', `school=${WRENWOOD_HILL}`, '1%', `${COLD} ${GOES}`, [TITLE]],
+        ['district', 'district=2011640', '1%', `${STORM} ${GOES}`, [TITLE]],
+      ] as const) {
+        await page.goto(`${site}?${query}`);
+        await expect(section.locator('.number')).toHaveText(number, { timeout: 60_000 });
+        await expect(section.locator('.meaning')).toContainText(
+          chanceFormat.chanceOn('2026-01-13'),
+        );
+        await expect(section.locator('.reason')).toHaveText(reason);
+        await expect(names).toHaveText([...titles]);
+        // Nothing on the panel says that the day has no alert at all.
+        await expect(panel).not.toContainText('No winter warning or advisory is out');
+        await expect(panel).not.toContainText('No winter alert');
+        // The line is whole, inside the panel, and under the number.
+        const said = await section.locator('.reason').boundingBox();
+        const top = await section.locator('.number').boundingBox();
+        const frame = await panel.boundingBox();
+        expect(said).not.toBeNull();
+        expect(said?.x ?? 0).toBeGreaterThanOrEqual((frame?.x ?? 0) + 16);
+        expect((said?.x ?? 0) + (said?.width ?? 0)).toBeLessThanOrEqual(
+          (frame?.x ?? 0) + (frame?.width ?? 0) - 16 + 0.5,
+        );
+        expect(said?.y ?? 0).toBeGreaterThanOrEqual((top?.y ?? 0) + (top?.height ?? 0));
+        if (shots !== '') {
+          mkdirSync(shots, { recursive: true });
+          // The sheet at full height on a phone, so the why shows too.
+          if (phone) await panel.locator('button.grip').tap();
+          await page.waitForTimeout(900);
+          await page.screenshot({
+            path: path.join(shots, `watch-${phone ? 'phone' : 'desktop'}-${at}.png`),
+          });
+        }
+      }
+      expect(problems).toEqual([]);
+      await context.close();
+    }
+  });
+
   test('a storm-class chance says how it is got: a standing district’s, a usual one’s and a private school’s, at 1440 and 390 px', async ({
     browser,
   }) => {
@@ -5689,7 +5807,7 @@ test.describe('with data staged', () => {
           // Tuesday's chance, before 7:30 AM Tuesday in Kansas City: today.
           day: null,
           words:
-            /For Shawnee Mission, days like that start at 7%\. Shawnee Mission gets more winter advisories than a typical district\. Places like that close less often on each one\.$/u,
+            /For Shawnee Mission, days like that start at 7%\. Shawnee Mission gets more winter advisories than a typical district\. Places like that close less often when one comes\.$/u,
         },
         {
           id: '201014000137',
@@ -5698,7 +5816,7 @@ test.describe('with data staged', () => {
           // Olathe's chance is Wednesday's (the hero says "Chance of no school Wednesday").
           day: 'Wednesday',
           words:
-            /days like that start at 10%\. That number already counts how often these alerts come here\.$/u,
+            /days like that start at 10%\. That number counts how often these alerts come here, too\.$/u,
         },
         {
           id: WRENWOOD_HILL,
@@ -5706,7 +5824,7 @@ test.describe('with data staged', () => {
           chance: 0.12,
           day: null,
           words:
-            /For this school, days like that start at 12%\. That number already counts how often these alerts come here\.$/u,
+            /For this school, days like that start at 12%\. That number counts how often these alerts come here, too\.$/u,
         },
       ] as const;
       for (const [i, item] of cases.entries()) {
@@ -5815,7 +5933,9 @@ test.describe('with data staged', () => {
       'School 6',
     ]);
     await expect(section.locator('.habit-text')).toHaveText('No school on 7 of 13.');
-    await expect(section.locator('.habit-end')).toHaveText('This does not change today’s 10% yet.');
+    await expect(section.locator('.habit-end')).toHaveText(
+      'These past days do not change today’s 10%.',
+    );
     await expect(section).not.toContainText('like most');
     await expect(section).not.toContainText('closing lists');
     await expect(section.locator('.number')).toHaveText('10%');
@@ -5891,7 +6011,7 @@ test.describe('with data staged', () => {
     await expect(section.locator('.number')).toHaveText('64%', { timeout: 60_000 });
     await expect(section.locator('.meaning')).toContainText(chanceFormat.chanceOn('2026-01-13'));
     await expect(section.locator('.habit-end')).toHaveText(
-      'This does not change Tuesday’s 64% yet.',
+      'These past days do not change Tuesday’s 64%.',
     );
     await expect(section).not.toContainText(/today’s|Today’s/u);
     expect(
@@ -5967,7 +6087,7 @@ test.describe('with data staged', () => {
         full: null,
         lists: [3, 4, 1, 9],
         lead: null,
-        text: 'Closed on 4 of 9 in past closing lists. Those lists show mostly days off.',
+        text: 'Past closing lists show 9 of these days. Kansas City closed on 4 of them. Those lists show mostly days off.',
         marks: 0,
       },
     ];
@@ -6049,7 +6169,7 @@ test.describe('with data staged', () => {
         );
         // The ending, on the day the chance is for (today here).
         await expect(habit.locator('.habit-end')).toHaveText(
-          'This does not change today’s 10% yet.',
+          'These past days do not change today’s 10%.',
         );
         // A remote day is never called closed.
         if (one.full !== null && (one.full[2] ?? 0) > 0) {
@@ -6183,9 +6303,9 @@ test.describe('with data staged', () => {
       'Winter advisories come more often here',
     ]);
     await expect(rows.locator('.says')).toHaveText([
-      'Each day with a winter advisory starts here.',
+      'The chance starts at 10% on a winter advisory day.',
       // The hero says why already, so the row does not.
-      'About 6 a winter. It is 4 in a typical district.',
+      'About 6 school days a winter. That is more than the 4 a typical district gets.',
     ]);
     // Each bar on one 0 to 100 track: the start's 10, then the 3 it takes away, struck through.
     const segs = async (n: number) =>
@@ -6206,15 +6326,17 @@ test.describe('with data staged', () => {
     ]);
     await expect(section.locator('.total')).toHaveText('All together 7%');
     await expect(section.locator('.quiet')).toHaveText(
-      'No change from the National Weather Service forecast’s snow.',
+      'The National Weather Service forecast’s snow does not change the chance.',
     );
     await expect(section.locator('.habit-title')).toHaveText(
       'Shawnee Mission’s past winter advisory days',
     );
     await expect(section.locator('.habit-text')).toHaveText(
-      'Closed on 1 of 2 in past closing lists. Those lists show mostly days off.',
+      'Past closing lists show 2 of these days. Shawnee Mission closed on 1 of them. Those lists show mostly days off.',
     );
-    await expect(section.locator('.habit-end')).toHaveText('This does not change today’s 7% yet.');
+    await expect(section.locator('.habit-end')).toHaveText(
+      'These past days do not change today’s 7%.',
+    );
     // The past days come after the rows, and the How link last.
     const order = await section.evaluate((node) =>
       ['.why-title', '.build', '.total', '.quiet', '.habit', '.how'].map(
@@ -6310,10 +6432,10 @@ test.describe('with data staged', () => {
         // 9 storm warning days in the lists: a closings-only record is never judged (records-mo
         // MO-4: its open days are mostly unseen), so the box says what the lists show.
         await expect(section.locator('.habit-text')).toHaveText(
-          'Closed on 6 of 9 in past closing lists. Those lists show mostly days off.',
+          'Past closing lists show 9 of these days. Shawnee Mission closed on 6 of them. Those lists show mostly days off.',
         );
         await expect(section.locator('.habit-end')).toHaveText(
-          'This does not change today’s 58% yet.',
+          'These past days do not change today’s 58%.',
         );
         await expect(rows.nth(2).locator('.name')).toContainText('About 3.9 inches of snow by');
         await expect(rows.nth(2).locator('.says')).toContainText(
@@ -6334,11 +6456,11 @@ test.describe('with data staged', () => {
           'Winter advisories come more often here',
         );
         await expect(rows.nth(1).locator('.says')).toHaveText(
-          'About 5 a winter. It is 4 in a typical district. Districts with more of them close less often on each one.',
+          'About 5 school days a winter. That is more than the 4 a typical district gets. Districts that get more of these alerts close less often when one comes.',
         );
-        await expect(rows.nth(2).locator('.name')).toHaveText('Its part of the country');
+        await expect(rows.nth(2).locator('.name')).toHaveText('This part of the country');
         await expect(rows.nth(2).locator('.says')).toHaveText(
-          'Districts in its part of the country close more on these days.',
+          'Districts here close more on days like this.',
         );
         await expect(section).not.toContainText('But districts');
         // Read at 7:29 AM the day before: today's noon comes first, so the title names the day, and
@@ -6349,7 +6471,7 @@ test.describe('with data staged', () => {
         await expect(section.locator('.status')).toBeVisible();
         // A chance for a later day names that day, never "today’s" (WHY-V2 V3).
         await expect(section.locator('.habit-end')).toHaveText(
-          'This does not change Wednesday’s 19% yet.',
+          'These past days do not change Wednesday’s 19%.',
         );
       }
       if (shape === 'private') {
@@ -6624,7 +6746,7 @@ test.describe('with data staged', () => {
       );
       const quiet = section.locator('.quiet');
       await expect(quiet).toHaveText(
-        'No change from how often winter advisories come here. No change from the National Weather Service forecast’s snow, ice or cold. The snow is about usual here.',
+        'How often winter advisories come here does not change the chance. The National Weather Service forecast’s snow, ice or cold does not change it. The snow is about usual here.',
       );
       await expect(section.locator('button.fold')).toHaveCount(0);
       // Whole: it wraps inside the card, nothing clipped or spilling onto the past days.

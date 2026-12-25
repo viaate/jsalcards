@@ -157,6 +157,11 @@ enum SiteFormat {
         return "\(weekday), \(month) \(parts.day)"
     }
 
+    /// A calendar day's month alone, as every dated line of the site writes it: "Jan".
+    static func month(_ localDate: String) throws -> ShownText {
+        return try ShownText(monthName(partsOf(localDate).month))
+    }
+
     /// A calendar day without its weekday: "Jan 12" (`monthDay`).
     static func monthDay(_ localDate: String) throws -> ShownText {
         let parts = try partsOf(localDate)
@@ -309,7 +314,7 @@ enum SiteFormat {
     }
 
     /// A shift as a noun: "1 hour", "90 minutes", "2½ hours" (`durationNoun`).
-    private static func durationNoun(_ minutes: Int) throws -> String {
+    static func durationNoun(_ minutes: Int) throws -> String {
         let hours = minutes / 60
         if minutes < 60 {
             return try plural(minutes, "minute", "minutes")

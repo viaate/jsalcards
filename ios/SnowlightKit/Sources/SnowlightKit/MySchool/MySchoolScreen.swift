@@ -1,9 +1,14 @@
 // My School: the school's panel over the map, as approved draft 3 draws "My School, closed"
 // (design/app/premium/d3t/myschool-closed-light.html and its details form), band for band.
 // Each length is a band of SnowlightCore's Bands.swift, each color a token or a line of its
-// Shadows.swift, each word a ShownText of the screen's model (MySchoolModel). The parts the
-// app cannot draw yet are left out, each as the lead ruled it (M1 section 3): the snowfall, the
-// weather, the crests and the season card's strip.
+// Shadows.swift, each word a ShownText of the screen's model (MySchoolModel). What stands beside the big
+// word, in the next day's card, under the season's counts and under them all is the Closed screen's renders'
+// (Dec 25, 2026), each with a true value the app's own files hold, or not drawn at all. Left out are the
+// crests and the snowfall (M1 section 3).
+//
+// The map behind the panel is the one map view made for it (Map/MapHost.swift), at the school's own streets and
+// nothing further. The whole country is the Map tab's, and that map is made when the tab is opened. A tap on
+// this one, or on the card of the schools around, opens that tab: there is no other page of a school's map.
 //
 // The screen is laid out from the room the window gives and nothing about the device
 // (README rule 10). From that room, the kept Outside screen choice and the width class,
@@ -13,7 +18,7 @@
 // open iPhone Duo on its side), floating at the left. The places are from the window's top
 // leading corner, so the screen lays itself out over the whole window (Panel/WindowRoom.swift).
 //
-// The chance's Why page opens over the whole screen, and on the wide window inside the panel; a
+// The chance's Why page, of a chance that leads and of one in its card, opens over the whole screen, and on the wide window inside the panel; a
 // fold while it is open moves it from the one to the other. It closes by itself where the day has
 // no why any more.
 //
@@ -27,7 +32,7 @@
 // MySchool/NothingBlock.swift), the other of today and tomorrow where only it is posted (step 12,
 // D4d: MySchool/OtherDayBlock.swift), or the chance (route step 6, sheet D's D1 and D1b: ChanceBlock, under the chance's own marker and
 // chip, with no season card, as the approved chance page draws none, R27 Q2 (b): the model
-// hands none there). The other days stand in cards under what leads, tomorrow's chance first
+// hands none there). The other days stand in cards under what leads, a posted one before a chance
 // (step 12, D1c, D4a and D4b), or as lines under the name where the chance leads (D4c:
 // MySchool/DayCards.swift). From route
 // step 8 it also draws the first read on its way and the line that says the data cannot be
@@ -44,6 +49,11 @@ struct MySchoolScreen: View {
     let model: MySchoolModel
     /// The plain tab, shown in a window the panel has no place in.
     let plain: PlainScreenModel
+    /// The schools around this one, from the map's own lights (SnowlightCore's Screens/Nearby.swift); nil where
+    /// there are none, and until the lights are there.
+    let nearby: Nearby?
+    /// Opens the Map tab.
+    let openMap: () -> Void
     /// The lines over the school, none on most days: when this copy of the app stops opening, in its last two
     /// days (Shell/ThisInstall.swift), and the names of the saved schools this one is shown in place of, which
     /// the site's directory no longer has (SnowlightCore's ChosenSchools).
@@ -104,8 +114,8 @@ struct MySchoolScreen: View {
                 sayAloud(line)
             }
         }
-        .onChange(of: model.leadingChance?.details?.why == nil) {
-            if model.leadingChance?.details?.why == nil {
+        .onChange(of: model.drawnChance?.details?.why == nil) {
+            if model.drawnChance?.details?.why == nil {
                 showsWhy = false
             }
         }
@@ -148,7 +158,7 @@ struct MySchoolScreen: View {
     }
 
     private func drawn(place: PanelPlace, shape: PanelShape, size: CGSize, insets: EdgeInsets) -> some View {
-        let why: ChanceDetails.Why? = showsWhy && !schoolPageIsOpen ? model.leadingChance?.details?.why : nil
+        let why: ChanceDetails.Why? = showsWhy && !schoolPageIsOpen ? model.drawnChance?.details?.why : nil
         let pushed: ChanceDetails.Why? = place.floating == nil ? nil : why
         return ZStack(alignment: .topLeading) {
             PanelStage(
@@ -158,19 +168,20 @@ struct MySchoolScreen: View {
                 insets: insets,
                 callout: model.callout,
                 marker: model.marker,
-                kept: pushed == nil ? kept : keptWhy
+                kept: pushed == nil ? kept : keptWhy,
+                tapped: openMap
             ) {
-                if let page = pushed, let chance = model.leadingChance {
+                if let page = pushed, let chance = model.drawnChance {
                     WhyPanel(why: page, chance: chance, close: { showsWhy = false })
                 } else {
-                    SchoolDay(model: model, lost: lines) {
+                    SchoolDay(model: model, lost: lines, nearby: nearby, openMap: openMap) {
                         keptWhy = KeptScroll()
                         whyMoves = false
                         showsWhy = true
                     }
                 }
             }
-            if let alert = pushed?.alert, let chance = model.leadingChance, let floating = place.floating {
+            if let alert = pushed?.alert, let chance = model.drawnChance, let floating = place.floating {
                 // On the map beside the panel, level with the panel's own top row.
                 let gap = CGFloat(FloatingPlace.beside)
                 WhyAlert(alert: alert, fraction: chance.fraction, onMap: true)
@@ -181,7 +192,7 @@ struct MySchoolScreen: View {
         }
         .fullScreenCover(isPresented: covers(floating: place.floating != nil)) {
             // Not `why`, which is gone the moment it is closed: the page is drawn until it is away.
-            if let chance = model.leadingChance, let page = chance.details?.why {
+            if let chance = model.drawnChance, let page = chance.details?.why {
                 WhyPage(why: page, chance: chance, kept: keptWhy, widened: { whyMoves = true }, close: { showsWhy = false })
             }
         }

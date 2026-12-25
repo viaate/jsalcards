@@ -3,6 +3,10 @@
 // says which drawing gives which part). It is what stands inside My School's panel, and what the
 // page of any other school stands on, so the two can never say or draw a day in two ways.
 //
+// The cards stand in one order on every page (the Closed screen's plan): the other posted days, the next
+// day's chance or when it shows, this school year, the schools around. The last is My School's alone, since a
+// tap on it opens the Map tab, which stands at the home school.
+//
 // It draws the model it is given and holds nothing: the panel, the scrolling, the map behind and
 // the chance's Why page belong to the screen it stands on, which `openWhy` asks for that page.
 
@@ -17,6 +21,10 @@ struct SchoolDay: View {
     /// The room kept free at the end of the top row, for the buttons that the page of a school in the system's
     /// sheet has there, the share button among them; nil where the day has the share button itself.
     var corner: CGFloat?
+    /// The schools around, on My School alone; nil where no light stands near.
+    var nearby: Nearby?
+    /// Opens the Map tab.
+    var openMap: () -> Void = {}
     /// Asks for the chance's Why page.
     let openWhy: () -> Void
 
@@ -38,10 +46,20 @@ struct SchoolDay: View {
                     // This school's day cannot be told; another's may be. A row that cannot tell its own either
                     // would only say this page's line again.
                     OtherSchoolDays(toldAlone: true)
+                    // When Snowlight last got through, where the phone keeps what came then.
+                    if let last = model.update {
+                        UpdateLine(line: last)
+                    }
                 }
             } else {
                 if let header = model.header {
                     SchoolHeader(header: header, share: corner == nil ? model.share : nil, corner: corner ?? 0)
+                }
+                if let line = model.unposted {
+                    ShownLabel(line)
+                        .typeStyle(.dayBand)
+                        .foregroundStyle(Color.token(.ink2))
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 ForEach(model.bands.indices, id: \.self) { index in
                     OtherDayBand(band: model.bands[index])
@@ -53,7 +71,12 @@ struct SchoolDay: View {
                 } else if let shown = nothing {
                     NothingBlock(nothing: shown)
                 } else if let chance = model.leadingChance {
-                    ChanceBlock(chance: chance, freshness: model.freshness, openWhy: openWhy)
+                    ChanceBlock(chance: chance, freshness: model.freshness, text: model.text, openWhy: openWhy)
+                }
+                // Under a status or the line that nothing is on file; the chance has it under its own lines.
+                if model.leadingChance == nil, TextUpdateButton.isOffered(model.text) {
+                    TextUpdateButton(text: model.text)
+                        .padding(.top, CGFloat(Bands.length(Band.cardGap)))
                 }
                 // At the accessibility text sizes the top row is the district's alone.
                 if let handed = model.share, corner == nil, textSize.isAccessibilitySize {
@@ -117,20 +140,25 @@ struct SchoolDay: View {
 
     /// True where the panel has a card under what leads.
     private var hasCards: Bool {
-        model.chanceCard != nil || !model.cards.isEmpty || model.season != nil
+        !model.cards.isEmpty || model.chanceCard != nil || model.waitCard != nil || model.season != nil || nearby != nil
     }
 
-    /// The panel's cards, 10 apart (H:37): tomorrow's chance, the other posted days, the season.
+    /// The panel's cards, 10 apart (H:37).
     private var cards: some View {
         VStack(alignment: .leading, spacing: CGFloat(Bands.length(Band.draftCardToCard))) {
-            if let card = model.chanceCard, let chance = model.chance {
-                OtherChanceCard(card: card, chance: chance)
-            }
             ForEach(model.cards.indices, id: \.self) { index in
                 OtherDayCard(card: model.cards[index])
             }
+            if let card = model.chanceCard, let chance = model.chance {
+                OtherChanceCard(card: card, chance: chance, openWhy: openWhy)
+            } else if let card = model.waitCard {
+                WaitingChanceCard(card: card)
+            }
             if let season = model.season {
-                SeasonCard(season: season)
+                SeasonCard(season: season, strip: model.strip)
+            }
+            if let around = nearby {
+                NearbyCard(nearby: around, openMap: openMap)
             }
         }
     }
@@ -147,5 +175,10 @@ extension MySchoolModel {
     /// The chance where it leads the page (route step 6), or nil.
     var leadingChance: MySchoolModel.Chance? {
         lead == MySchoolModel.Lead.chance ? chance : nil
+    }
+
+    /// The chance the page draws, where it leads or in its card, or nil: the one whose Why can be opened.
+    var drawnChance: MySchoolModel.Chance? {
+        leadingChance ?? (chanceCard == nil ? nil : chance)
     }
 }

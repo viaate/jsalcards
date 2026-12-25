@@ -148,6 +148,9 @@ def test_a_ledger_of_the_code_before_opens_with_every_row_and_read(tmp_path: Pat
         db.execute("UPDATE sources SET pending = ? WHERE source_id LIKE '%-001'", ("0" * 64,))
     tables = ("meta", "rows", "sources", "derived", "darkens")
     before = {name: _table(path, name) for name in tables}
+    # The columns the sources got since are empty in every row of the old file.
+    added = [None for table, _, _ in ledger_module._ADDED_COLUMNS if table == "sources"]
+    before["sources"] = [(*row, *added) for row in before["sources"]]
     reads = [(source, str(when)[:13]) for source, when in _table(path, "good_reads")]
     for _ in range(2):  # opened again, nothing more changes
         ledger = Ledger(path)

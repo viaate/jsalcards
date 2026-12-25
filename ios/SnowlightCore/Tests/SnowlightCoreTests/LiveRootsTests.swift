@@ -216,7 +216,7 @@ final class LiveRootsTests: XCTestCase {
     /// (tools/check-ios.mjs holds the roots to .github/workflows/preview.yml).
     func testTheAddresses() {
         func parts(_ root: LiveRoot?) -> [String] {
-            return LiveFile.allCases.map { file in
+            return LiveFile.always.map { file in
                 let address = root.flatMap { LiveAddress(file, at: $0)?.address }
                 XCTAssertEqual(address?.scheme, "https")
                 XCTAssertNil(address?.query)

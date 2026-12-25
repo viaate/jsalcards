@@ -1,0 +1,3673 @@
+{
+  "stories": [
+    {
+      "key": "chickens-philadelphia-pa-2008",
+      "share": 10,
+      "reason": "85 chickens",
+      "school": "Northeast High School",
+      "town": "Philadelphia",
+      "state": "PA",
+      "date": "2008-02-11",
+      "how": "closed",
+      "schools": ["421899003855"],
+      "lines": [
+        "This school closed / because of 85 chickens.",
+        "Philadelphia, 2008. / The building engineer / turns on a light",
+        "and sees twelve chickens / in a circle.",
+        "And there are 73 more. / Workers herd them / into the bathrooms.",
+        "Classes are canceled. / And the hens go to a farm / and lay eggs.",
+        "Snowlight can't predict chickens, / only snow days."
+      ],
+      "facts": [
+        {
+          "fact": "On Monday, Feb. 11, 2008, 85 Rhode Island Red hens were found inside Northeast High School in Philadelphia before classes.",
+          "sources": [1, 2, 3]
+        },
+        {
+          "fact": "Classes were cancelled that day for the school's 3,600 students.",
+          "sources": [3, 4]
+        },
+        {
+          "fact": "The building engineer turned on the light and saw 12 chickens in a circle.",
+          "sources": [4]
+        },
+        {
+          "fact": "The hens were in the basement and on the first and second floors, and custodians corralled them into the bathrooms.",
+          "sources": [4]
+        },
+        {
+          "fact": "The hens were taken to Fox Chase Farm in Philadelphia and were laying eggs there.",
+          "sources": [2, 5]
+        }
+      ],
+      "sources": [
+        {
+          "url": "https://inquirer.com/philly/news/year-in-review/20080211_50_chickens_close_Phila__high_school.html",
+          "publisher": "The Philadelphia Inquirer",
+          "title": "85 hens close Phila. high school",
+          "date": "2008-02-11",
+          "says": "A prank closed the high school and cancelled classes for 3,600; 85 Rhode Island Reds; most students sent home at 9 a.m.; special-education students taken to another school; hens moved to Fox Chase Farm."
+        },
+        {
+          "url": "https://6abc.com/archive/5952805/",
+          "publisher": "6abc (WPVI)",
+          "title": "Search for chicken pranksters continues",
+          "date": "2008-02-11",
+          "says": "85 Rhode Island Red chickens put in Northeast High School; classes cancelled for the entire student body; chickens laying eggs Monday afternoon at Fox Chase Farm."
+        },
+        {
+          "url": "https://www.nbcnews.com/news/amp/wbna23148821",
+          "publisher": "NBC News / msnbc.com with WCAU-TV",
+          "title": "High school poultry pranksters caught on tape",
+          "date": "2008-02-13",
+          "says": "85 Rhode Island Reds found Monday; classes cancelled for 3,600 students; $5,000 cleanup; nobody identified."
+        },
+        {
+          "url": "https://www.inquirer.com/philly/news/local/20080212_Not_a_little_problem_at_school.html",
+          "publisher": "The Philadelphia Inquirer",
+          "title": "Not a little problem at school",
+          "date": "2008-02-12",
+          "says": "Building engineer's account: 12 chickens in a circle, 85 in all over the basement and two floors, corralled into bathrooms; school cancelled for 3,600."
+        },
+        {
+          "url": "https://www.inquirer.com/philly/hp/news_update/20080213_Students_get_no_egg-u-cation_after_high-school_chicken_prank.html",
+          "publisher": "The Philadelphia Inquirer / Daily News",
+          "title": "Students get no egg-u-cation after high-school chicken prank",
+          "date": "2008-02-13",
+          "says": "School shut Monday, classes resumed Tuesday, $5,000 cleanup, no employees hurt, hens doing fine and laying eggs."
+        }
+      ]
+    },
+    {
+      "key": "bobcat-housecat-scranton-pa-2021",
+      "share": 10,
+      "reason": "a \"bobcat\"",
+      "school": "West Scranton High School",
+      "town": "Scranton",
+      "state": "PA",
+      "date": "2021-06-01",
+      "how": "sent students home early",
+      "schools": ["422109002489"],
+      "lines": [
+        "This school sent everyone home / because of a bobcat.",
+        "Scranton, Pennsylvania, 2021. / A camera saw it / in the cafeteria.",
+        "The principal wrote / that experts agreed.",
+        "Then a shelter / found its microchip.",
+        "It was a house cat. / It went home too.",
+        "Snowlight can't predict cats / of any size, / only snow days."
+      ],
+      "inThisTown": {
+        "bars": 12,
+        "lines": [
+          {
+            "bar": 0,
+            "say": "In this town, / the *cat* / decides when / school ends.",
+            "shot": "The town at night with its sign. A giant orange cat lies around the school. It lifts its head, blinks once, and the children walk out in a line.",
+            "fact": "were sent home early because of an animal in the building"
+          },
+          {
+            "bar": 1.25,
+            "say": "You see, / the cat has / *no locker*.",
+            "shot": "A hallway. Children open their lockers one by one. The cat sits before the piece of wall that has none and looks at us.",
+            "fact": "deadpan, no claim"
+          },
+          {
+            "bar": 2.25,
+            "say": "It never does / *the reading*.",
+            "shot": "The cat lies down on an open book. A child beside it raises a hand, and takes it down again.",
+            "fact": "deadpan, no claim"
+          },
+          {
+            "bar": 3,
+            "say": "It only shows up / for *lunch*.",
+            "shot": "The cafeteria in plain light. The cat walks along the whole counter, and one head after another turns. It sits down and looks at us.",
+            "fact": "deadpan, no claim"
+          },
+          {
+            "bar": 4,
+            "say": "This one is *real*.",
+            "shot": "The dark country, one warm light with two ears on it, and the drop.",
+            "fact": "students at West Scranton High School in Scranton, Pennsylvania were sent home early because of an animal in the building."
+          },
+          {
+            "bar": 4.75,
+            "say": "Scranton, Pennsylvania, / 2021.",
+            "shot": "The drop lands on the real streets.",
+            "fact": "On Tuesday, June 1, 2021, students at West Scranton High School in Scranton, Pennsylvania",
+            "stay": true
+          },
+          {
+            "bar": 5.75,
+            "say": "It looked like / a *bobcat*.",
+            "shot": "Through the security camera: a huge shadow with pointed ears crosses the empty cafeteria.",
+            "fact": "Surveillance video showed what looked like a bobcat in the cafeteria."
+          },
+          {
+            "bar": 6.5,
+            "say": "The official / word was / *bobcat*.",
+            "shot": "A paper. One stamp lands, then the second.",
+            "fact": "animal control and the Game Commission had both identified it as a bobcat"
+          },
+          {
+            "bar": 7.5,
+            "say": "So everyone / went home / early.",
+            "shot": "The children run out along the street. The last one comes back for a backpack, and the school's light goes out.",
+            "fact": "that was when everyone was dismissed"
+          },
+          {
+            "bar": 8.5,
+            "say": "It was somebody's / *house cat*.",
+            "shot": "The large shadow on the wall, the scanner finds the chip, the shadow shrinks to a small cat's, and the stamp falls off.",
+            "fact": "It was really a pet house cat that had been missing for months."
+          },
+          {
+            "bar": 9.25,
+            "say": "It still / hasn't done / *the reading*.",
+            "shot": "The open door at home. Somebody kneels, the cat walks in, and lies down on the open book.",
+            "fact": "deadpan, no claim"
+          },
+          {
+            "bar": 10,
+            "say": "Snowlight / can't predict cats / of any size, / only *snow days*.",
+            "shot": "The country at night, the cat asleep on the name, the real closings one by one. Last it lifts its head.",
+            "fact": "deadpan, no claim about the story"
+          }
+        ],
+        "caption": "In this town, the cat decides when school ends.\nWhat's the weirdest animal that ever got into your school?\n#scranton #inthistown #school #snowday #snowlight",
+        "thumbnail": {
+          "words": "*THE CAT* / ENDED SCHOOL",
+          "at": 3.1
+        }
+      },
+      "facts": [
+        {
+          "fact": "On Tuesday, June 1, 2021, students at West Scranton High School in Scranton, Pennsylvania were sent home early because of an animal in the building.",
+          "sources": [1, 2, 3]
+        },
+        {
+          "fact": "Surveillance video showed what looked like a bobcat in the cafeteria.",
+          "sources": [2, 3]
+        },
+        {
+          "fact": "The principal wrote that animal control and the Game Commission had both identified it as a bobcat, and that was when everyone was dismissed.",
+          "sources": [3]
+        },
+        {
+          "fact": "It was really a pet house cat that had been missing for months.",
+          "sources": [1, 2]
+        },
+        {
+          "fact": "The cat had a microchip, found at Griffin Pond Animal Shelter.",
+          "sources": [2, 3]
+        },
+        {
+          "fact": "The cat was reunited with its family.",
+          "sources": [1, 2]
+        }
+      ],
+      "sources": [
+        {
+          "url": "https://cbsaustin.com/news/offbeat/west-scranton-high-school-dismisses-early-after-bobcat-gets-inside-building",
+          "publisher": "FOX56 WOLF-TV, carried by CBS Austin",
+          "title": "West Scranton High School cat visitor reunites with his family",
+          "date": "2021-06-01",
+          "says": "An animal got into the building and students were let out around 11 a.m.; it was a cat missing from a Scranton home for months, now reunited with its family."
+        },
+        {
+          "url": "https://6abc.com/west-scranton-high-school-bobcat-evacuated-district-pennsylvania/10732778/",
+          "publisher": "6abc / WPVI, using WNEP reporting",
+          "title": "'Bobcat' causes Pennsylvania high school evacuation, revealed to be missing house cat",
+          "date": "2021-06-02",
+          "says": "A supposed bobcat was seen on cafeteria video and students were sent home early Tuesday; it was a microchipped house cat missing three months, now back with its family."
+        },
+        {
+          "url": "https://www.wpxi.com/news/trending/missing-house-cat-mistaken-bobcat-prompts-evacuation-pennsylvania-high-school/KAE72HLN5JAM3INU6XKFC4EATU",
+          "publisher": "WPXI / Cox Media Group",
+          "title": "Missing house cat mistaken for bobcat, prompts evacuation of Pennsylvania high school",
+          "date": "2021-06-04",
+          "says": "Quotes the principal's own post that animal control and the Game Commission identified a bobcat and everyone was then dismissed; the cat was microchipped and reunited with its family."
+        }
+      ]
+    },
+    {
+      "key": "sunshine-bellingham-wa-2013",
+      "share": 10,
+      "reason": "nice weather",
+      "school": "Bellingham Christian School",
+      "town": "Bellingham",
+      "state": "WA",
+      "date": "2013-05-03",
+      "how": "closed",
+      "schools": [],
+      "place": [-122.45254, 48.774575],
+      "lines": [
+        "This school closed / because the weather was too nice.",
+        "Bellingham, Washington, 2013. / The school had no snow days / that year.",
+        "So it took a sun day. / The website said: / School canceled / due to great weather. / Wahooo.",
+        "Snowlight can't predict sun days, / only snow days."
+      ],
+      "inThisTown": {
+        "bars": 12,
+        "pace": 0.975,
+        "lines": [
+          {
+            "bar": 0,
+            "say": "In this town, school closes when it's *sunny*.",
+            "shot": "The town at night from above, its sign at the road, and a huge sun behind the houses. A school bus rolls up before the school, and parasols open on its roof and around it, one by one.",
+            "fact": "gave everyone the day off on Friday, May 3, 2013 because of nice weather"
+          },
+          {
+            "bar": 1.25,
+            "after": 0.46,
+            "say": "You see, kids here sleep in *sunglasses* and *sunscreen*.",
+            "shot": "A bedroom at night. A child asleep on the back under a blanket that rises and falls. Big sunglasses drop on the nose, and a hand with a tube puts a stripe of sunscreen on each cheek.",
+            "fact": "deadpan, no claim"
+          },
+          {
+            "bar": 2.75,
+            "after": 0.4,
+            "say": "One cloud, and there's a *math test*.",
+            "shot": "The school in the sun, all parasols open. One tiny cloud slides over the sun: the school goes gray, the parasols fold one after another, and a sheet of paper drops before a child.",
+            "fact": "deadpan, no claim"
+          },
+          {
+            "bar": 3.75,
+            "after": 0.7,
+            "say": "This one is *real*.",
+            "shot": "The dark country with one small sun burning on it, and the drop toward it.",
+            "fact": "Bellingham Christian School, a small private school in Bellingham, Washington, gave everyone the day off on Friday, May 3, 2013 because of nice weather."
+          },
+          {
+            "bar": 4.5,
+            "after": 0.4,
+            "say": "Bellingham, Washington, 2013.",
+            "stay": true,
+            "shot": "The drop lands on the real streets. Windows light up through the town, a child comes out of the school, and the day is hung under the sign.",
+            "fact": "in Bellingham, Washington, gave everyone the day off on Friday, May 3, 2013"
+          },
+          {
+            "bar": 5.5,
+            "after": 0.42,
+            "say": "One school had no snow days that year.",
+            "shot": "The cold school, and the cards of a week. One snowflake floats past all five and lands on none.",
+            "fact": "There had been no snow days that school year, which helped make the day off possible."
+          },
+          {
+            "bar": 6.75,
+            "after": 0.45,
+            "say": "So they took a *sun day*.",
+            "shot": "The sun comes up behind the houses, its light runs over the streets, and Friday's card turns over and is a sun.",
+            "fact": "It's a Sun Day today and everyone gets the day off from school."
+          },
+          {
+            "bar": 7.5,
+            "after": 0.48,
+            "say": "The website said, / canceled / due to / *great weather*.",
+            "shot": "A phone with the notice, typed letter by letter as the website wrote it. Children walk out beside it.",
+            "fact": "SCHOOL CANCELLED DUE TO GREAT WEATHER! WAHOOO!"
+          },
+          {
+            "bar": 8.75,
+            "after": 0.5,
+            "say": "Then it said, {*wahooo*|wahoo}.",
+            "shot": "The shout, large on the phone. The children throw their arms up one after another.",
+            "fact": "SCHOOL CANCELLED DUE TO GREAT WEATHER! WAHOOO!"
+          },
+          {
+            "bar": 9.75,
+            "after": 0.48,
+            "say": "There was *no* math test.",
+            "shot": "The same sheet of paper before the same child, now in sunglasses, who folds it into a plane and lets it go into the sun.",
+            "fact": "deadpan, no claim"
+          },
+          {
+            "bar": 10.5,
+            "after": 0.63,
+            "say": "Snowlight can't predict sun days, only *snow days*.",
+            "shot": "The sun goes down behind the edge of the map. The name, and the schools that really closed on December 15, one by one.",
+            "fact": "deadpan, no claim about the story"
+          }
+        ],
+        "caption": "In this town, school closes when it's sunny.\nSun day or snow day, which one are you taking?\n#bellingham #inthistown #school #snowday #snowlight",
+        "thumbnail": {
+          "words": "*Too sunny* / for school",
+          "at": 24.9
+        }
+      },
+      "facts": [
+        {
+          "fact": "Bellingham Christian School, a small private school in Bellingham, Washington, gave everyone the day off on Friday, May 3, 2013 because of nice weather.",
+          "sources": [1, 2]
+        },
+        {
+          "fact": "The school's website said: 'SCHOOL CANCELLED DUE TO GREAT WEATHER! WAHOOO!'",
+          "sources": [1]
+        },
+        {
+          "fact": "The website notice said: 'It's a Sun Day today and everyone gets the day off from school.'",
+          "sources": [1, 2]
+        },
+        {
+          "fact": "The school had 205 students, and its 22 staff members got the day off too.",
+          "sources": [1]
+        },
+        {
+          "fact": "There had been no snow days that school year, which helped make the day off possible.",
+          "sources": [1, 3]
+        },
+        {
+          "fact": "The principal asked students for pictures of themselves enjoying the sunny day off.",
+          "sources": [1, 2]
+        }
+      ],
+      "sources": [
+        {
+          "url": "https://www.heraldnet.com/news/bellingham-school-closes-because-of-nice-weather",
+          "publisher": "Associated Press, in The Daily Herald (HeraldNet)",
+          "title": "Bellingham school closes because of nice weather",
+          "date": "2013-05-03",
+          "says": "Friday is a 'sun day' for the 205 students; website notice; no snow days; 22 staff also off; principal asks for pictures"
+        },
+        {
+          "url": "https://www.nhpr.org/npr-blogs/2013-05-03/for-washington-school-good-weather-means-schools-canceled",
+          "publisher": "NPR (via New Hampshire Public Radio)",
+          "title": "For Washington School, Good Weather Means Class Is Canceled",
+          "date": "2013-05-03",
+          "says": "Quotes the website notice that everyone gets the day off; forecast high of 70; also done in 2010"
+        },
+        {
+          "url": "https://www.fox13seattle.com/2013/05/02/school-canceled-due-to-good-weather/",
+          "publisher": "FOX 13 Seattle",
+          "title": "School canceled due to 'good weather'",
+          "date": "2013-05-02",
+          "says": "The day before: the school plans to cancel Friday for nice weather; prints the full letter with the 63-degree test, no snow days, childcare provided"
+        }
+      ]
+    },
+    {
+      "key": "mountain-lion-pescadero-ca-2022",
+      "share": 9,
+      "reason": "a mountain lion",
+      "school": "Pescadero High School",
+      "town": "Pescadero",
+      "state": "CA",
+      "date": "2022-06-01",
+      "how": "sent students home early",
+      "schools": ["062022002423"],
+      "lines": [
+        "This school sent everyone home / because a mountain lion walked / into an English classroom.",
+        "Pescadero, California, 2022. / At first, the superintendent / thought it was a senior prank.",
+        "But it was real, / under a teacher's desk.",
+        "They named it Sage.",
+        "Snowlight can't predict / who walks into class, / only snow days."
+      ],
+      "inThisTown": {
+        "bars": 12,
+        "pace": 0.95,
+        "lines": [
+          {
+            "bar": 0,
+            "say": "In this town, a *mountain lion* takes English.",
+            "shot": "Pescadero from above at night, dark hills, lit windows, the town sign PESCADERO. The school's roof is off one classroom: rows of block kids, and in the front row a young mountain lion, sitting straight, tail swaying behind the chair.",
+            "fact": "a young mountain lion walked into an English classroom at Pescadero High School"
+          },
+          {
+            "bar": 1.25,
+            "say": "You see, it never raises *its hand*.",
+            "shot": "The class from the front. Block hands go up one after another. The lion looks at them, then at us. Both paws stay on the desk.",
+            "fact": "deadpan, no claim"
+          },
+          {
+            "bar": 2.25,
+            "after": 0.42,
+            "say": "It has *no pencil*.",
+            "shot": "Close on two desks: pencil and paper on one, paper and one large paw on the other. In the pause the paw reaches over and pulls the neighbor's pencil to its own exam.",
+            "fact": "deadpan, no claim"
+          },
+          {
+            "bar": 3,
+            "after": 0.55,
+            "say": "It eats its own *homework*.",
+            "shot": "The lion chews slowly, a corner of lined paper hangs out of its mouth. In the pause the block kid beside it moves his own paper two inches away.",
+            "fact": "deadpan, no claim"
+          },
+          {
+            "bar": 4,
+            "after": 0.55,
+            "say": "This one is *real*.",
+            "shot": "Hard cut to the dark country, one warm light on the California coast. The drop begins.",
+            "fact": "On Wednesday, June 1, 2022, a young mountain lion walked into an English classroom at Pescadero High School in Pescadero, California."
+          },
+          {
+            "bar": 4.5,
+            "after": 0.3,
+            "say": "Pescadero, California, 2022.",
+            "shot": "The drop lands on the real coast, the hills, the real school building. The one camera flight of the video ends here.",
+            "fact": "On Wednesday, June 1, 2022, a young mountain lion walked into an English classroom at Pescadero High School in Pescadero, California.",
+            "stay": true
+          },
+          {
+            "bar": 5.75,
+            "say": "It walked in on *finals day*.",
+            "shot": "The classroom door from inside, a sign FINAL EXAM on it. The door opens a hand's width and the lion walks in like somebody who is late. The room is empty of people.",
+            "fact": "it interrupted final exams"
+          },
+          {
+            "bar": 6.5,
+            "after": 0.42,
+            "say": "The superintendent thought it was a senior *prank*.",
+            "shot": "A thought cloud over the school: two block students in one baggy lion suit, front and back out of step. At the end of the line the cloud pops.",
+            "fact": "honestly thought it was a senior prank at first"
+          },
+          {
+            "bar": 7.75,
+            "say": "The lion was *very calm*.",
+            "shot": "Floor level, dark. Two round eyes open under a teacher's desk, a lamp shows the whole cub. It yawns and puts its head down on an exam paper.",
+            "fact": "The cub was found under a teacher's desk and was calm, the Oakland Zoo said."
+          },
+          {
+            "bar": 8.5,
+            "after": 0.36,
+            "say": "Everyone else got *sent home*.",
+            "shot": "From above: block kids and teachers walk out of the far door one by one and off along the road, the school's light goes out. No blue: nobody says it was closed. The lion looks over the roof, both paws on the edge, and sees them off.",
+            "fact": "Students and staff were sent home for the rest of the day, before noon."
+          },
+          {
+            "bar": 9.25,
+            "after": 0.43,
+            "say": "It still owes one *English final*.",
+            "shot": "CALLBACK: the cub on a warm flat rock, a palm, a desert sun, a small tag SAGE. An exam paper floats down beside it, one pencil on top. It looks at the pencil, then at us, and takes a bite of the paper.",
+            "fact": "deadpan, no claim; the picture rests on the fact that the cub was named Sage and moved to the Living Desert Zoo"
+          },
+          {
+            "bar": 10.25,
+            "after": 0.42,
+            "say": "Snowlight can't predict who walks into class, only *snow days*.",
+            "shot": "The country at night, a small door standing on it opens and the lion looks round the edge. Then the name Snowlight, the closing lines, snowlightmap.com, the real closings of Tue, Dec 15 one by one, light snow. The door shuts, and in the last half second the classroom of the first picture comes up where it stood.",
+            "fact": "deadpan, no claim about the story; true of Snowlight, and the closings shown are the real record of Tue, Dec 15, 2026"
+          }
+        ],
+        "caption": "In this town, a mountain lion takes English.\nWould your teacher still make you finish the test?\n#pescadero #inthistown #school #snowday #snowlight",
+        "thumbnail": {
+          "words": "*THE LION* / TAKES ENGLISH",
+          "at": 2.95
+        }
+      },
+      "facts": [
+        {
+          "fact": "On Wednesday, June 1, 2022, a young mountain lion walked into an English classroom at Pescadero High School in Pescadero, California.",
+          "sources": [1, 2]
+        },
+        {
+          "fact": "It was found before the school day began; the sheriff's office was called at about 8:20 in the morning.",
+          "sources": [2, 4]
+        },
+        {
+          "fact": "The sheriff's office said a custodian shut the classroom door and kept it inside.",
+          "sources": [1, 2]
+        },
+        {
+          "fact": "Students and staff were sent home for the rest of the day, before noon.",
+          "sources": [1, 3]
+        },
+        {
+          "fact": "It was the day before the last day of school, and it interrupted final exams.",
+          "sources": [2, 4]
+        },
+        {
+          "fact": "The cub was found under a teacher's desk and was calm, the Oakland Zoo said.",
+          "sources": [1]
+        },
+        {
+          "fact": "Wildlife officers tranquilized it, removed it safely and sent it to the Oakland Zoo.",
+          "sources": [1, 4]
+        },
+        {
+          "fact": "The superintendent said she 'honestly thought it was a senior prank at first'.",
+          "sources": [4]
+        },
+        {
+          "fact": "The cub was named Sage and in September 2022 moved to the Living Desert Zoo in Palm Desert, California.",
+          "sources": [5, 6]
+        }
+      ],
+      "sources": [
+        {
+          "url": "https://www.nbcnews.com/news/us-news/mountain-lion-wanders-classroom-california-high-school-officials-say-rcna31484",
+          "publisher": "NBC News",
+          "title": "Mountain lion wanders into classroom at California high school, officials say",
+          "date": "2022-06-01",
+          "says": "Cub in an English classroom on Wednesday; custodian shut the door; students and staff sent home for the day as a precaution; found calm under a teacher's desk; tranquilized and taken to the Oakland Zoo."
+        },
+        {
+          "url": "https://www.ktvu.com/news/mountain-lion-safely-removed-after-hunkering-down-in-english-classroom-at-pescadero-high-school",
+          "publisher": "KTVU FOX 2",
+          "title": "Mountain lion safely removed from English classroom at Pescadero High School",
+          "date": "2022-06-01",
+          "says": "Own interviews with a teacher and a student; the sheriff's office was called at about 8:23 a.m.; finals and graduation rehearsal stopped; a school bus took students to the elementary school for early dismissal; the last day of school was Thursday."
+        },
+        {
+          "url": "https://localnewsmatters.org/2022/06/02/mountain-lion-disrupts-final-day-of-classes-at-pescadero-school-relocated-to-oakland-zoo/",
+          "publisher": "Local News Matters (Bay City News Foundation)",
+          "title": "Mountain lion disrupts final day of classes at Pescadero school, relocated to Oakland Zoo",
+          "date": "2022-06-02",
+          "says": "Students and staff were sent home before noon; no one was injured; finals and a ceremony were to be rescheduled for Thursday."
+        },
+        {
+          "url": "https://www.cbsnews.com/amp/sanfrancisco/news/pescadero-high-school-mountain-lion",
+          "publisher": "CBS San Francisco (KPIX)",
+          "title": "Mountain lion safely removed after wandering into classroom at Pescadero High School",
+          "date": "2022-06-01",
+          "says": "It walked in before the school day started at 8:20 a.m.; custodian shut the door; final exams interrupted; superintendent's senior prank quote; tranquilized and taken to the Oakland Zoo. Does not mention the sending home."
+        },
+        {
+          "url": "https://cbsnews.com/sanfrancisco/news/mountain-lion-trapped-in-pescadero-high-classroom-moved-to-southern-california-zoo",
+          "publisher": "CBS San Francisco (KPIX)",
+          "title": "Young mountain lion trapped in Pescadero High classroom moved to Southern California zoo",
+          "date": "2022-09-23",
+          "says": "The cub, named Sage, was moved with another cub, Rose, to the Living Desert Zoo near Palm Desert. Gives June 2, which same-day reports contradict."
+        },
+        {
+          "url": "https://kesq.com/?p=1284432",
+          "publisher": "KESQ News Channel 3",
+          "title": "Orphaned mountain lions thriving one year after being rescued by The Living Desert",
+          "date": "2023-10-04",
+          "says": "Sage, found in a Pescadero high school classroom, went to The Living Desert in September 2022 and was thriving a year later."
+        }
+      ]
+    },
+    {
+      "key": "bears-bridger-mt-2026",
+      "share": 9,
+      "reason": "three bears in a tree",
+      "school": "Bridger Public Schools",
+      "town": "Bridger",
+      "state": "MT",
+      "date": "2026-05-20",
+      "how": "closed",
+      "schools": ["300480000117", "300480000118", "300480000936"],
+      "lines": [
+        "This town's school closed / because of three bears.",
+        "Bridger, Montana, 2026. / A mother and her two young / were up a tree at school.",
+        "Public radio / called it a bear day.",
+        "The bears left that night. / The school wrote that they / had decided to move on.",
+        "Snowlight can't predict bear days, / only snow days."
+      ],
+      "inThisTown": {
+        "bars": 12,
+        "pace": 0.96,
+        "lines": [
+          {
+            "bar": 0,
+            "say": "In this town, school waits for the *bears*.",
+            "shot": "Bridger from above at night, few lit windows, the town sign BRIDGER. One big tree lit from below at the school's place, three bears in it: the large one on the thick branch, two smaller ones above. A line of block kids with backpacks stands far off on the road, waiting, as if at a bus stop.",
+            "fact": "The reason was a mother black bear and her two yearlings up a tree on school property."
+          },
+          {
+            "bar": 1.25,
+            "after": 0.5,
+            "say": "You see, you can't give bears *detention*.",
+            "shot": "A classroom with DETENTION on the board. One bear sits on a wooden school chair, its soles to us. The chair gives way slowly, and its feet go up. The clock ticks.",
+            "fact": "deadpan, no claim"
+          },
+          {
+            "bar": 2.25,
+            "after": 0.52,
+            "say": "You can't call *their mom*.",
+            "shot": "A block figure in a lit office holds a phone to its head. It rings. In the window behind it the leaves move, and as she says whom one cannot call, a large bear looks in.",
+            "fact": "deadpan, no claim"
+          },
+          {
+            "bar": 3,
+            "after": 0.52,
+            "say": "*Their mom* is in the tree too.",
+            "shot": "The tree close: the two young bears on their branch, then the big one leans into the picture from behind the leaves and looks at us. She stays there through the pause.",
+            "fact": "a mother black bear and her two yearlings up a tree on school property"
+          },
+          {
+            "bar": 4,
+            "after": 0.6,
+            "say": "This one is *real*.",
+            "shot": "Hard cut to the dark country, one warm light in Montana, very little around it. The drop begins.",
+            "fact": "The reason was a mother black bear and her two yearlings up a tree on school property."
+          },
+          {
+            "bar": 4.5,
+            "after": 0.32,
+            "say": "Bridger, Montana, 2026.",
+            "shot": "The drop lands on Bridger's real streets, the school's place a plain light on the ground beside the tree (the map has no building there).",
+            "fact": "Bridger Public Schools in Bridger, Montana canceled school for the day on Wednesday, May 20, 2026.",
+            "stay": true
+          },
+          {
+            "bar": 5.5,
+            "after": 0.5,
+            "say": "First, they called a *late start*.",
+            "shot": "A round school clock on the lawn, the hands jump to 10:00. The block kids sit down on their backpacks one by one.",
+            "fact": "The district first announced a delayed start until 10 a.m."
+          },
+          {
+            "bar": 6.5,
+            "after": 0.56,
+            "say": "The bears did *not move*.",
+            "shot": "The tree, all three bears exactly as before. Only one ear turns. One leaf falls.",
+            "fact": "The bears left on their own at about 8:30 that night"
+          },
+          {
+            "bar": 7.5,
+            "after": 0.62,
+            "say": "So the whole day got *canceled*.",
+            "shot": "The clock tips over into the grass. The school's light turns blue, the tag Closed comes up. The block kids throw their arms up one after another, from far away.",
+            "fact": "then canceled the day after consulting Montana Fish, Wildlife and Parks"
+          },
+          {
+            "bar": 8.5,
+            "after": 0.62,
+            "say": "That night, the bears decided to *move on*.",
+            "shot": "The last light of a May evening, 8:30 on the clock in the grass: in Bridger the sun sets a few minutes later. The bears climb down one after another and walk off past it, before the dark school, three round backs in a row.",
+            "fact": "the school's update said the family of bears 'decided to move on'"
+          },
+          {
+            "bar": 9.75,
+            "after": 0.62,
+            "say": "*Nobody* got detention.",
+            "shot": "CALLBACK: the detention room again, empty, the broken chair, the lamp swings a little.",
+            "fact": "deadpan, no claim"
+          },
+          {
+            "bar": 10.5,
+            "after": 0.64,
+            "say": "Snowlight can't predict bear days, only *snow days*.",
+            "shot": "The country at night. A small bear hugs the last letter of the name Snowlight, slides down it and hangs on, its feet looking for the ground. The closing lines, snowlightmap.com, the real closings of Tue, Dec 15 one by one, light snow. In the last half second the bear climbs up again, as in the first picture.",
+            "fact": "deadpan, no claim about the story; true of Snowlight, and the closings shown are the real record of Tue, Dec 15, 2026"
+          }
+        ],
+        "caption": "In this town, school waits for the bears.\nHow long would your school wait for three bears?\n#bridger #inthistown #school #snowday #snowlight",
+        "thumbnail": {
+          "words": "SCHOOL WAITS / *FOR BEARS*",
+          "at": 0.3
+        }
+      },
+      "facts": [
+        {
+          "fact": "Bridger Public Schools in Bridger, Montana canceled school for the day on Wednesday, May 20, 2026.",
+          "sources": [1, 2]
+        },
+        {
+          "fact": "The reason was a mother black bear and her two yearlings up a tree on school property.",
+          "sources": [1, 3]
+        },
+        {
+          "fact": "The district first announced a delayed start until 10 a.m., then canceled the day after consulting Montana Fish, Wildlife and Parks.",
+          "sources": [2, 4]
+        },
+        {
+          "fact": "The bears left on their own at about 8:30 that night; the school's update said the family of bears 'decided to move on'.",
+          "sources": [1, 3]
+        },
+        {
+          "fact": "Yellowstone Public Radio called it a 'bear day'.",
+          "sources": [3]
+        }
+      ],
+      "sources": [
+        {
+          "url": "https://www.ktvq.com/news/local-news/whats-going-on-at-the-school-black-bear-visit-shuts-down-bridger-schools",
+          "publisher": "KTVQ (Q2 News, Billings)",
+          "title": "'What's going on at the school?': Black bear visit shuts down Bridger Schools",
+          "date": "2026-05-20",
+          "says": "On-scene report: mother bear and two yearlings up a tree on school property, school canceled May 20, traps and tape set out; update that the bears moved on at about 8:30 p.m. and Thursday was a normal school day."
+        },
+        {
+          "url": "https://www.kulr8.com/news/bridger-public-schools-cancel-school-due-to-bears-in-tree/article_74bf74da-869b-44c4-ab82-3afd1ebb5042.html",
+          "publisher": "KULR-8 (NonStop Local Billings)",
+          "title": "Bridger Public Schools cancel school Wednesday due to bears in tree",
+          "date": "2026-05-20",
+          "says": "Delay to 10 a.m., then the day was canceled because of a bear and her cubs in a tree; the bears moved on Wednesday evening and school was held normally Thursday."
+        },
+        {
+          "url": "https://www.ypradio.org/regional-news/2026-05-21/its-not-a-snow-day-its-a-bear-day",
+          "publisher": "Yellowstone Public Radio",
+          "title": "Bridger School cancels school for a bear day",
+          "date": "2026-05-21",
+          "says": "School in Bridger was canceled Wednesday as a bear day; the mother and two year-old offspring left at about 8:30 p.m.; normal schedule Thursday."
+        },
+        {
+          "url": "https://www.ktvq.com/news/local-news/bears-on-campus-force-closure-of-bridger-schools-wednesday",
+          "publisher": "KTVQ (Q2 News, Billings)",
+          "title": "Bears on campus force closure of Bridger schools Wednesday",
+          "date": "2026-05-20",
+          "says": "First a delay until 10 a.m., then about an hour later classes were canceled for the day. Same outlet as source 1."
+        }
+      ]
+    },
+    {
+      "key": "olympics-lake-placid-ny-1980",
+      "share": 9,
+      "reason": "the Olympics",
+      "school": "Lake Placid High School",
+      "town": "Lake Placid",
+      "state": "NY",
+      "date": "1980-01-28",
+      "how": "closed",
+      "schools": ["361650001460"],
+      "lines": [
+        "This school closed for five weeks / because of the Olympics.",
+        "Lake Placid, New York, 1980. / It became the press center.",
+        "About 500 students out. / Over 3,000 reporters in.",
+        "The desks out, typewriters in, / from hoop to hoop.",
+        "Snowlight can't predict / reporters in your gym, / only snow days."
+      ],
+      "inThisTown": {
+        "bars": 10,
+        "pace": 0.98,
+        "lines": [
+          {
+            "bar": 0,
+            "say": "In this town, the *Olympics* took the school.",
+            "shot": "Lake Placid at night from above: the lake, the town sign, and a ski jump of light on the school's roof. A block skier is already in the air in the first frame, flies over the houses and lands on the road, and the next one starts down. A line of block kids with backpacks at the door turns all heads after them. No rings, no mascot, no official sign of the Games.",
+            "fact": "turned into the press center for the 1980 Winter Olympics"
+          },
+          {
+            "bar": 1.25,
+            "after": 0.36,
+            "say": "Recess is *downhill*.",
+            "shot": "A playground slide as tall as a mountain, with slalom gates on it. Block kids go down in a tuck one after another, scarves straight behind them. They are on their way when the shot begins.",
+            "fact": "deadpan, no claim"
+          },
+          {
+            "bar": 2,
+            "after": 0.38,
+            "say": "The hall pass is a *torch*.",
+            "shot": "A school hallway. A kid runs by with a burning torch, the lockers glow as it passes, and hands it to the next kid, who has been waiting with crossed legs and runs off at once.",
+            "fact": "deadpan, no claim"
+          },
+          {
+            "bar": 2.75,
+            "after": 0.33,
+            "say": "The janitor is *curling*.",
+            "shot": "A long shiny floor. The janitor sweeps hard and fast in front of a gliding mop bucket. It slides on alone and stops dead in the middle of a ring painted on the floor. One small nod.",
+            "fact": "deadpan, no claim"
+          },
+          {
+            "bar": 3.5,
+            "after": 0.38,
+            "say": "This one is *real*.",
+            "shot": "Hard cut to the dark country, one warm light in the mountains of northern New York. The drop begins.",
+            "fact": "turned into the press center for the 1980 Winter Olympics"
+          },
+          {
+            "bar": 4,
+            "after": 0.3,
+            "say": "Lake Placid, New York, 1980.",
+            "shot": "The drop lands on the real streets and the real high school. The one camera flight ends here.",
+            "fact": "turned into the press center for the 1980 Winter Olympics",
+            "stay": true
+          },
+          {
+            "bar": 5,
+            "after": 0.27,
+            "say": "Reporters got the *classrooms*.",
+            "shot": "The school with its roof off. Desks slide out of one door onto a truck; typewriters hop in at the other, onto the empty places, their keys already going. The sign over the room turns from ENGLISH to NEWS on \"classrooms\".",
+            "fact": [
+              "the school's classrooms had become the offices of news agencies",
+              "the desks and chairs were trucked away for storage"
+            ]
+          },
+          {
+            "bar": 6,
+            "after": 0.43,
+            "say": "Kids got *five weeks* off.",
+            "shot": "The high school turns blue. On the white field beside it one kid makes snow angels in a row, week 1 to week 5: the first lies there when the shot begins, the last is done on the cut.",
+            "fact": "The students were out of school for five weeks because of it."
+          },
+          {
+            "bar": 6.75,
+            "after": 0.3,
+            "say": "Christmas only got *two days*, / the paper said.",
+            "shot": "A kid sits by a lit tree with one present. On \"two days\" the tree is wheeled out of the frame; the kid still holds the bow. On \"the paper said\" the picture shrinks and is the photo on a newspaper page of light, dated Feb 16, 1980, with the paper's own words. No writer's name, no paper's name.",
+            "fact": "School was out for only two days at Christmas and two days at New Year's."
+          },
+          {
+            "bar": 8,
+            "after": 0.52,
+            "say": "The janitor got *gold*.",
+            "shot": "CALLBACK: a podium in the school's hallway, so it is plainly the joke's own world. The janitor stands on top with the broom held upright, and a plain gold medal drops around the neck on \"gold\". The mop bucket has silver.",
+            "fact": "deadpan, no claim"
+          },
+          {
+            "bar": 8.75,
+            "after": 0.38,
+            "say": "Snowlight can't predict medals, only *snow days*.",
+            "shot": "The country at night. The medal hangs by its ribbon under the middle of the name Snowlight. The closing lines, snowlightmap.com, the real closings of Tue, Dec 15 one by one, light snow. In the last half second the jump stands there again and the skier takes off from it, back into the first frame.",
+            "fact": "deadpan, no claim about the story; true of Snowlight, and the closings shown are the real record of Tue, Dec 15, 2026"
+          }
+        ],
+        "caption": "In this town, the Olympics took the school.\nWho at your school deserves a gold medal?\n#lakeplacid #inthistown #school #snowday #snowlight",
+        "thumbnail": { "words": "*OLYMPICS* / TOOK THE SCHOOL", "at": 0.1 }
+      },
+      "facts": [
+        {
+          "fact": "Lake Placid High School in Lake Placid, New York was turned into the press center for the 1980 Winter Olympics.",
+          "sources": [1, 2, 3]
+        },
+        {
+          "fact": "The students were out of school for five weeks because of it.",
+          "sources": [1, 2]
+        },
+        {
+          "fact": "Students were let out at noon on January 25, 1980, and school was due to resume on March 3.",
+          "sources": [1]
+        },
+        {
+          "fact": "The school normally had about 500 students; as the press center it was trying to serve more than 3,000 journalists.",
+          "sources": [1]
+        },
+        {
+          "fact": "Students cleaned out their lockers, and the desks and chairs were trucked away for storage.",
+          "sources": [1]
+        },
+        {
+          "fact": "Long rows of typewriters stretched across the gym from one basketball goal to the other.",
+          "sources": [3]
+        },
+        {
+          "fact": "The time off was almost completely made up with shorter holidays: two days off at Christmas, two at New Year's and only Good Friday at Easter.",
+          "sources": [1]
+        },
+        {
+          "fact": "During the Games the school's classrooms had become the offices of news agencies; the signs outside the rooms said so instead of English, history or biology.",
+          "sources": [1, 3, 4]
+        },
+        {
+          "fact": "One paper wrote on February 16, 1980: \"School was out for only two days at Christmas and two days at New Year's.\"",
+          "sources": [1]
+        }
+      ],
+      "sources": [
+        {
+          "url": "https://www.chautauquasportshalloffame.org/jimriggs1980a.php",
+          "publisher": "The Post-Journal, Jamestown NY (reprinted by Chautauqua Sports Hall of Fame)",
+          "title": "School Out, Press Is In",
+          "date": "1980-02-16",
+          "says": "Reporter's visit to the school, quoting the superintendent's secretary: school out since January 25, not resuming until March 3, building used as the press center, furniture trucked away, holidays shortened, teachers paid."
+        },
+        {
+          "url": "https://www.skimag.com/adventure/whiteface-ny-2/?scope=anon",
+          "publisher": "SKI Magazine",
+          "title": "Whiteface N.Y.",
+          "date": "2006-08-08",
+          "says": "Names Lake Placid High School and says local kids had been sent home for five weeks while their school was converted into a high-tech press center for the 1980 Games."
+        },
+        {
+          "url": "https://www.csmonitor.com/1980/0220/022033.html",
+          "publisher": "The Christian Science Monitor",
+          "title": "A writer covering Olympics finds tough sledding",
+          "date": "1980-02-20",
+          "says": "Lake Placid High School was converted into the Olympic Press Center, with press agencies in classrooms and long rows of typewriters in the gym. Does not mention the students being off."
+        },
+        {
+          "url": "https://truthout.org/articles/chaos-in-the-competition-zone-olympic-excess-from-lake-placid-to-sochi/",
+          "publisher": "Truthout",
+          "title": "Chaos in the Competition Zone: Olympic Excess From Lake Placid to Sochi",
+          "date": "2014-02-07",
+          "says": "The press center was a converted high school: the classrooms of its upper levels housed wire service offices, and its gym filled with writers at typewriters. Of the students, 200 spent the Games at a sponsor's own school, mostly at events and exhibits."
+        }
+      ]
+    },
+    {
+      "key": "eclipse-hopkinsville-ky-2017",
+      "share": 9,
+      "reason": "a solar eclipse",
+      "school": "Christian County Public Schools",
+      "town": "Hopkinsville",
+      "state": "KY",
+      "date": "2017-08-21",
+      "how": "closed",
+      "schools": [
+        "210115000220",
+        "210115000221",
+        "210115000222",
+        "210115000223",
+        "210115000224",
+        "210115000225",
+        "210115000229",
+        "210115000231",
+        "210115000232",
+        "210115000233",
+        "210115000234",
+        "210115001402",
+        "210115001912",
+        "210115001938",
+        "210115002330",
+        "210115002415",
+        "210115002524"
+      ],
+      "visit": "210115000220",
+      "lines": [
+        "These schools closed / because of an eclipse.",
+        "Hopkinsville, Kentucky, 2017. / A town of about 30,000 / expected 50,000 visitors.",
+        "The worry was traffic.",
+        "The sun was fully covered / for under 3 minutes. / School was closed two days.",
+        "An eclipse is always on time. / Snowlight is for snow days, / and those are not."
+      ],
+      "facts": [
+        {
+          "fact": "Christian County Public Schools closed on Monday, August 21, and Tuesday, August 22, 2017.",
+          "sources": [1, 2, 3]
+        },
+        {
+          "fact": "The reason was the total solar eclipse on August 21; the superintendent cited the expected influx of visitors and traffic congestion.",
+          "sources": [2, 4]
+        },
+        {
+          "fact": "Hopkinsville was nicknamed 'Eclipseville'.",
+          "sources": [3, 5]
+        },
+        {
+          "fact": "About 50,000 visitors were expected in a town of just over 30,000 people.",
+          "sources": [5, 6]
+        },
+        {
+          "fact": "Totality in Hopkinsville lasted about 2 minutes and 40 seconds.",
+          "sources": [5, 6]
+        }
+      ],
+      "sources": [
+        {
+          "url": "https://www.kentuckynewera.com/eclipse/article_2ccbc65c-84a4-11e7-9eee-0b22da828b1b.html",
+          "publisher": "Kentucky New Era (Hopkinsville)",
+          "title": "Solar eclipse closings",
+          "date": "2017-08-19",
+          "says": "Local list of eclipse closings, including 'Christian County Public Schools (Monday and Tuesday)'."
+        },
+        {
+          "url": "https://www.ksba.org/Downloads/August%2020173.pdf",
+          "publisher": "Kentucky School Boards Association newsletter, quoting the district superintendent",
+          "title": "2017 Solar Eclipse . . . impact on energy",
+          "date": "2017-08",
+          "says": "Superintendent says the schools are closed on August 21 and 22 because of the expected influx of visitors and traffic. The district has four viewing sites with spaces sold online."
+        },
+        {
+          "url": "https://womiowensboro.com/area-schools-closing-for-solar-eclipse/",
+          "publisher": "WOMI Owensboro (radio)",
+          "title": "Area Schools Closing For Solar Eclipse",
+          "date": "2017-07-30",
+          "says": "Schools in the region are off for the eclipse on Monday, August 21. Christian County also takes Tuesday 8/22 off, approved unanimously by the board. Hopkinsville re-branded 'Eclipseville'."
+        },
+        {
+          "url": "https://www.newschannel5.com/news/eclipse/schools-close-for-total-solar-eclipse",
+          "publisher": "NewsChannel 5 Nashville (WTVF)",
+          "title": "Schools Close For Total Solar Eclipse",
+          "date": "2017-08",
+          "says": "Lists Christian County Schools among districts that decided not to have class on eclipse day."
+        },
+        {
+          "url": "https://www.wkms.org/science/2017-07-20/total-solar-eclipse-giving-small-town-hopkinsville-big-expectations",
+          "publisher": "WKMS / WKU Public Radio",
+          "title": "Total Solar Eclipse Giving Small Town Hopkinsville Big Expectations",
+          "date": "2017-07-20",
+          "says": "At least 50,000 visitors expected in a town of just over 30,000; dubbed Eclipseville; schools will close; two minutes and 40 seconds of totality."
+        },
+        {
+          "url": "https://lpm.org/news/2017-08-21/thousands-gather-in-hopkinsville-for-total-solar-eclipse",
+          "publisher": "Louisville Public Media (WFPL)",
+          "title": "Thousands Gather In Hopkinsville For Total Solar Eclipse",
+          "date": "2017-08-21",
+          "says": "Same-day report: the city expects 50,000 visitors; totality lasts about 2 minutes and 40 seconds in Hopkinsville. Says nothing about schools."
+        }
+      ]
+    },
+    {
+      "key": "cookie-bribe-duluth-mn-2024",
+      "share": 9,
+      "reason": "snow (not cookies)",
+      "school": "Duluth Public Schools",
+      "town": "Duluth",
+      "state": "MN",
+      "date": "2024-03-26",
+      "how": "closed",
+      "schools": [
+        "271104000459",
+        "271104000460",
+        "271104000461",
+        "271104000466",
+        "271104000471",
+        "271104000472",
+        "271104000475",
+        "271104000476",
+        "271104000479",
+        "271104000482",
+        "271104000485",
+        "271104000489",
+        "271104001562",
+        "271104001574",
+        "271104001577",
+        "271104001589",
+        "271104001595",
+        "271104001600",
+        "271104002237",
+        "271104002554",
+        "271104002788",
+        "271104004328",
+        "271104004777",
+        "271104005225",
+        "271104005459",
+        "271104012918",
+        "271104012919",
+        "271104012920",
+        "271104012921"
+      ],
+      "lines": [
+        "A sixth grader sent cookies / to whoever calls snow days.",
+        "Duluth, Minnesota, 2024. / The note said / only the superintendent knew: / a thank-you for today, / or a bribe for tomorrow?",
+        "Next day, / school was off again.",
+        "The district said the cookies / in no way influenced this.",
+        "Snowlight doesn't take cookies, / it only predicts snow days."
+      ],
+      "inThisTown": {
+        "bars": 12,
+        "pace": 0.975,
+        "lines": [
+          {
+            "bar": 0,
+            "say": "In this town, a snow day costs *cookies*.",
+            "shot": "Duluth at the big lake from above at night, thick snow, lit windows, the town sign DULUTH. A plate of cookies as wide as a city block stands on it, steam rising.",
+            "fact": "deadpan, no claim"
+          },
+          {
+            "bar": 1.25,
+            "after": 0.4,
+            "say": "You see, a late start is *two cookies*.",
+            "shot": "A shop counter of light. A block kid puts down one cookie, waits, puts down a second. A wall clock behind jumps two hours on.",
+            "fact": "deadpan, no claim"
+          },
+          {
+            "bar": 2.5,
+            "after": 0.43,
+            "say": "Summer break is a *wedding cake*.",
+            "shot": "The same counter: three block kids push in a wedding cake taller than the door. Tier after tier comes up into the picture, a small sun on the top instead of the couple.",
+            "fact": "deadpan, no claim"
+          },
+          {
+            "bar": 3.5,
+            "after": 0.59,
+            "say": "This one is *real*.",
+            "shot": "Hard cut to the dark country, one warm light at the tip of the big lake. The drop begins.",
+            "fact": "A sixth-grader sent the superintendent cookies and a note thanking him for that day's snow day."
+          },
+          {
+            "bar": 4,
+            "after": 0.4,
+            "say": "Duluth, Minnesota, 2024.",
+            "shot": "The drop lands on real Duluth in heavy snow. The city's schools are already blue, small type: Mon, Mar 25, 2024, snow day. This must be read: it is why the next day is 'again'. The one camera flight ends here.",
+            "fact": "There was no school in Duluth, Minnesota on Tuesday, March 26, 2024, after a spring snowstorm.",
+            "stay": true
+          },
+          {
+            "bar": 5,
+            "after": 0.58,
+            "say": "A sixth grader sent the superintendent *cookies*.",
+            "shot": "A small block figure ties a bow on a box, the box slides along a snowy street to the one office window with a lamp on. In the pause the door under the lamp opens a crack and the box goes in.",
+            "fact": "A sixth-grader sent the superintendent cookies and a note thanking him for that day's snow day."
+          },
+          {
+            "bar": 6.25,
+            "after": 0.6,
+            "say": "The note said they could be a *bribe*.",
+            "shot": "The box opens under the lamp, the note unfolds. Handwriting, the real words: a thank-you for today / or a bribe for tomorrow. One cookie rolls over to the second half by itself.",
+            "fact": "are a thank-you for today or a bribe for tomorrow"
+          },
+          {
+            "bar": 7.25,
+            "after": 0.56,
+            "say": "The next day, *no school* again.",
+            "shot": "Night to morning over the snowy roofs, still snowing hard. The schools light up blue again, one after another. Small type, as on the day before: Tue, Mar 26, 2024, snow day.",
+            "fact": "There was no school in Duluth, Minnesota on Tuesday, March 26, 2024, after a spring snowstorm."
+          },
+          {
+            "bar": 8.25,
+            "after": 0.55,
+            "say": "The district said it wasn't the *cookies*.",
+            "shot": "An old balance scale: a mountain of snow on the left, down to the floor. On the right the cookies, high in the air, hopping. Nothing moves.",
+            "fact": "The cookies in no way influenced this decision but also did not hurt it either."
+          },
+          {
+            "bar": 9.25,
+            "after": 0.55,
+            "say": "But they / did not hurt / either.",
+            "shot": "The box again, close, all nine in it. The lid falls shut once and stays shut for a moment. When it is up again, one is left, with a bite out of it. Crumbs. No person is seen eating.",
+            "fact": "The cookies in no way influenced this decision but also did not hurt it either."
+          },
+          {
+            "bar": 10.25,
+            "after": 0.61,
+            "say": "Snowlight doesn't take cookies, it only predicts *snow days*.",
+            "shot": "The country at night. The plate slides toward the name Snowlight, the name slides it back. Then the wedding cake tries, and is slid back too. The closing lines, snowlightmap.com, the real closings of Tue, Dec 15 one by one. The plate slides out to the north, where the first picture has it.",
+            "fact": "deadpan, no claim about the story; true of Snowlight, and the closings shown are the real record of Tue, Dec 15, 2026"
+          }
+        ],
+        "caption": "In this town, a snow day costs cookies.\nWhat would you send for a whole week off?\n#duluth #inthistown #school #snowday #snowlight",
+        "thumbnail": {
+          "words": "SNOW DAYS / *COST COOKIES*",
+          "at": 1.0
+        }
+      },
+      "facts": [
+        {
+          "fact": "There was no school in Duluth, Minnesota on Tuesday, March 26, 2024, after a spring snowstorm.",
+          "sources": [1, 2]
+        },
+        {
+          "fact": "Monday, March 25 was already a snow day, the first of the school year in Duluth.",
+          "sources": [3]
+        },
+        {
+          "fact": "A sixth-grader sent the superintendent cookies and a note thanking him for that day's snow day.",
+          "sources": [1, 2]
+        },
+        {
+          "fact": "The note said only the superintendent could know whether the cookies 'are a thank-you for today or a bribe for tomorrow'.",
+          "sources": [1, 2]
+        },
+        {
+          "fact": "The district said: 'The cookies in no way influenced this decision but also did not hurt it either.'",
+          "sources": [1]
+        }
+      ],
+      "sources": [
+        {
+          "url": "https://www.fox9.com/news/duluth-snow-day-cookies-bribe",
+          "publisher": "FOX 9 Minneapolis-St. Paul",
+          "title": "No school in Duluth Tuesday after 6th-grader sends superintendent cookies asking for another snow day",
+          "date": "2024-03-26",
+          "says": "No school in Duluth on Tuesday after a spring snowstorm. Gives the full note, the district's posts and its remark that the cookies did not influence the decision."
+        },
+        {
+          "url": "https://kool1017.com/ixp/164/p/duluth-student-hilariously-bribes-superintendent-with-cookies-for-extra-snow-day/",
+          "publisher": "KOOL 101.7 (Duluth radio)",
+          "title": "Duluth Student Hilariously Bribes Superintendent with Cookies for Extra Snow Day",
+          "date": "2024-03-26",
+          "says": "The week's snowstorm brought a snow day. Prints the letter and says Duluth Public Schools decided on one more snow day on Tuesday, March 26."
+        },
+        {
+          "url": "https://www.mprnews.org/story/2024/03/25/snow-minnesotas-north-country-celebrates-march-storm",
+          "publisher": "MPR News",
+          "title": "Finally, snow! Minnesota's north country celebrates March storm",
+          "date": "2024-03-25",
+          "says": "The storm hit Duluth on Monday and closed schools; it was the first snow day of the school year in Duluth. Does not mention the cookies or Tuesday."
+        }
+      ]
+    },
+    {
+      "key": "boa-brentwood-mo-2018",
+      "share": 9,
+      "reason": "a lost snake",
+      "school": "Brentwood High School",
+      "town": "Brentwood",
+      "state": "MO",
+      "date": "2018-02-02",
+      "how": "sent students home early",
+      "schools": ["290588000131", "290588001113"],
+      "lines": [
+        "This school sent students home / because its snake got out.",
+        "Brentwood, Missouri, 2018. / It was the school's own boa, / and nobody could find it.",
+        "Animal control / had a heat camera. / Part of the floor was torn up.",
+        "And there it was, by a pipe.",
+        "Snowlight can't find a lost snake, / only snow days."
+      ],
+      "facts": [
+        {
+          "fact": "On Friday, Feb. 2, 2018, students of Brentwood High School and Brentwood Middle School in Brentwood, Missouri, were sent home early because the school's boa constrictor had escaped from her enclosure.",
+          "sources": [1, 2, 3]
+        },
+        {
+          "fact": "The escaped snake could not be found, so students were released early.",
+          "sources": [3]
+        },
+        {
+          "fact": "About 400 students were sent home.",
+          "sources": [1, 4]
+        },
+        {
+          "fact": "The snake was found under the floor by a pipe.",
+          "sources": [2, 3, 4]
+        },
+        {
+          "fact": "The superintendent said animal control had a thermal imaging camera, and part of the floor was torn up to get to the snake.",
+          "sources": [2]
+        },
+        {
+          "fact": "The snake's name was Boe.",
+          "sources": [1, 3]
+        }
+      ],
+      "sources": [
+        {
+          "url": "https://www.stltoday.com/news/local/crime-and-courts/students-sent-home-after-9-foot-snake-escapes-at-brentwood-school/article_bc921c47-6f62-5302-ba44-26edae40ff5b.html",
+          "publisher": "St. Louis Post-Dispatch",
+          "title": "Students sent home after 9-foot snake escapes at Brentwood school",
+          "date": "2018-02-03",
+          "says": "Free opening part: the schools' boa constrictor Boe escaped on Friday, Feb. 2, 2018, and at least 400 students were sent home while a search began."
+        },
+        {
+          "url": "https://digital-release.nbc4i.com/?p=60255",
+          "publisher": "WCMH NBC4",
+          "title": "School's pet snake escapes, prompting early dismissal",
+          "date": "2018-02-03",
+          "says": "Middle and high school students were sent home Friday after the boa escaped; the superintendent explains the decision, the thermal camera and the torn-up floor; found wrapped around a pipe."
+        },
+        {
+          "url": "https://40southnews.com/?p=100439",
+          "publisher": "40 South News",
+          "title": "Missing snake forces early closure at Brentwood schools",
+          "date": "2018-02-02",
+          "says": "High and middle school students were released early Friday because the escaped boa could not be found; embeds KSDK reporter posts on the dismissal and on the snake being found under a floorboard by a pipe."
+        },
+        {
+          "url": "https://www.kmbc.com/article/9-foot-long-snakes-escape-leads-to-school-early-dismissal/16561387",
+          "publisher": "KMBC (AP, crediting the Post-Dispatch)",
+          "title": "9-foot-long snake's escape leads to school early dismissal",
+          "date": "2018-02-03",
+          "says": "Not independent of source 1: around 400 students got part of Friday off; the snake was found beneath the floor wrapped around pipes."
+        }
+      ]
+    },
+    {
+      "key": "build-a-snowman-jefferson-county-wv-2020",
+      "share": 8,
+      "reason": "the first snow day",
+      "school": "Jefferson County Schools",
+      "town": "Jefferson County",
+      "state": "WV",
+      "date": "2020-12-16",
+      "how": "closed",
+      "schools": [
+        "540057000057",
+        "540057000340",
+        "540057000341",
+        "540057000342",
+        "540057000343",
+        "540057000344",
+        "540057000345",
+        "540057000346",
+        "540057000347",
+        "540057000348",
+        "540057000349",
+        "540057000350",
+        "540057000351",
+        "540057001463",
+        "540057001464",
+        "540057001478"
+      ],
+      "lines": [
+        "These schools were online, / and still got a snow day.",
+        "Jefferson County, / West Virginia, 2020.",
+        "The letter said: / closed for students, / closed for virtual, / closed for staff.",
+        "Growing up could wait a day. / Go build a snowman, it said.",
+        "Snowlight can't build the snowman, / only predict the snow day."
+      ],
+      "inThisTown": {
+        "bars": 10,
+        "lines": [
+          {
+            "bar": 0,
+            "say": "In this town, homework is a *snowman*.",
+            "shot": "Jefferson County from above at night, snow falling, the real streets, the town sign JEFFERSON COUNTY. A snowman as tall as the school stands before it, a school backpack on its back and a paper tag HOMEWORK on one arm. Block kids on a ladder set the last button. It has no nose yet.",
+            "fact": "deadpan, no claim"
+          },
+          {
+            "bar": 1,
+            "after": 0.44,
+            "say": "A carrot is *extra credit*.",
+            "shot": "Three small snowmen on three school desks, a block kid behind each. One kid pushes in a carrot and +5 pops up. The kid beside it looks, and pushes in two.",
+            "fact": "deadpan, no claim"
+          },
+          {
+            "bar": 2,
+            "after": 0.38,
+            "say": "Late work *melts*.",
+            "shot": "A kid runs in through the classroom door with a snowman in both arms, the clock past eight. It is a head shorter on the first word; on 'melts' only the hat is left in the kid's hands.",
+            "fact": "deadpan, no claim"
+          },
+          {
+            "bar": 2.75,
+            "after": 0.33,
+            "say": "One kid turned in a *puddle*.",
+            "shot": "The teacher's desk, close. A puddle on a tray, two buttons and a carrot floating in it. The kid behind it stands very straight and proud. One drop falls off the desk.",
+            "fact": "deadpan, no claim"
+          },
+          {
+            "bar": 3.5,
+            "after": 0.43,
+            "say": "This one is *real*.",
+            "shot": "Hard cut to the dark country, one warm light at the eastern tip of West Virginia, there on the first frame. The drop begins.",
+            "fact": "Jefferson County Schools in West Virginia was completely closed on Wednesday, December 16, 2020"
+          },
+          {
+            "bar": 3.75,
+            "after": 0.3,
+            "say": "Jefferson County, West Virginia, 2020.",
+            "shot": "The drop lands on the real county between its rivers. A small plate reads Wed, Dec 16, 2020. The one camera flight of the video ends here.",
+            "fact": "Jefferson County Schools in West Virginia was completely closed on Wednesday, December 16, 2020",
+            "stay": true
+          },
+          {
+            "bar": 5.25,
+            "after": 0.42,
+            "say": "Online school got a *snow day*.",
+            "shot": "A kid at a kitchen table before a laptop with a grid of block faces. Face after face leaves its square, then on 'snow day' the laptop folds itself shut. In the dark window behind, the county's 16 schools turn blue one by one.",
+            "fact": [
+              "The schools were open only for remote learning at the time.",
+              "closed for virtual"
+            ]
+          },
+          {
+            "bar": 6,
+            "after": 0.34,
+            "say": "The letter said, go build a *snowman*.",
+            "shot": "The letter of light with its real last words, 'for tomorrow...go build a snowman.' The three dots roll off the paper, grow, and stack themselves into a snowman. No name and no signature on the letter.",
+            "fact": "but for tomorrow…go build a snowman."
+          },
+          {
+            "bar": 7,
+            "after": 0.38,
+            "say": "Growing up can *wait*.",
+            "shot": "A door frame with pencil marks for a kid's height, one mark a year. The kid stands against it under a hat far too large, then runs out through the door into the snow. The pencil is left swinging on its string.",
+            "fact": "We will return to the serious and urgent business of growing up on Thursday"
+          },
+          {
+            "bar": 7.75,
+            "after": 0.45,
+            "say": "The puddle got an *A*.",
+            "shot": "CALLBACK: the puddle again on the teacher's desk, the kid as straight as before. A small paper flag with a red A is planted in it on 'A'. The carrot turns round once.",
+            "fact": "deadpan, no claim"
+          },
+          {
+            "bar": 8.5,
+            "after": 0.52,
+            "say": "Snowlight can't grade puddles, only predict *snow days*.",
+            "shot": "The country at night, snow. The big snowman leans on the last letter of the name Snowlight, without a nose. The real closings of Tue, Dec 15 light one by one. In the last half second it stands in the first picture again, still without its carrot.",
+            "fact": "deadpan, no claim about the story; true of Snowlight, and the closings shown are the real record of Tue, Dec 15, 2026"
+          }
+        ],
+        "caption": "In this town, homework is a snowman.\nWould your teacher accept a puddle?\n#jeffersoncounty #inthistown #school #snowday #snowlight",
+        "thumbnail": {
+          "words": "HOMEWORK: / *ONE SNOWMAN*",
+          "at": 1.6
+        }
+      },
+      "facts": [
+        {
+          "fact": "Jefferson County Schools in West Virginia was completely closed on Wednesday, December 16, 2020: 'Closed for students… closed for virtual… closed for staff.'",
+          "sources": [1, 2]
+        },
+        {
+          "fact": "The schools were open only for remote learning at the time.",
+          "sources": [2]
+        },
+        {
+          "fact": "The letter said the closing was 'in honor of the 1st snow day of the year'.",
+          "sources": [1]
+        },
+        {
+          "fact": "The call was made in anticipation of a winter storm.",
+          "sources": [2]
+        },
+        {
+          "fact": "The letter ended: 'We will return to the serious and urgent business of growing up on Thursday, but for tomorrow…go build a snowman.'",
+          "sources": [1, 2]
+        }
+      ],
+      "sources": [
+        {
+          "url": "https://www.nbcwashington.com/news/local/go-build-a-snowman-school-district-declares-snow-day-to-help-families-at-tough-time/2510948/",
+          "publisher": "NBC4 Washington",
+          "title": "'Go Build a Snowman': School District Declares Snow Day to Help Families at Tough Time",
+          "date": "2020-12-16",
+          "says": "The district declared a snow day Wednesday. Prints the full letter: completely closed December 16 for students, virtual and staff. Notes the winter storm warning."
+        },
+        {
+          "url": "https://www.cbsnews.com/news/snow-day-superintendent-letter-west-virginia-school",
+          "publisher": "CBS News",
+          "title": "\"Go build a snowman\": Superintendent announces snow day despite remote learning with heartfelt letter",
+          "date": "2020-12-16",
+          "says": "The district was remote only, yet closed Wednesday for all students and staff, even virtually, ahead of a winter storm. Quotes the letter, gives the share count and says remote learning resumes Thursday."
+        }
+      ]
+    },
+    {
+      "key": "skunk-fitchburg-ma-2025",
+      "share": 8,
+      "reason": "a skunk",
+      "school": "McKay Elementary School",
+      "town": "Fitchburg",
+      "state": "MA",
+      "date": "2025-09-19",
+      "how": "closed",
+      "schools": ["250489002775"],
+      "lines": [
+        "This school closed / because of a skunk.",
+        "Fitchburg, Massachusetts, 2025. / It came in at night / through an open door.",
+        "It sprayed one room.",
+        "The kids got Friday off, / and an extra day in June.",
+        "The mayor wrote: / sometimes life skunks us.",
+        "Snowlight can't predict / when life skunks you, / only snow days."
+      ],
+      "facts": [
+        {
+          "fact": "McKay Elementary School in Fitchburg, Massachusetts canceled school on Friday, Sept. 19, 2025 because of a skunk.",
+          "sources": [1, 2, 3]
+        },
+        {
+          "fact": "The skunk got in overnight; the alert came around 1:30 a.m.",
+          "sources": [1, 4]
+        },
+        {
+          "fact": "It was confined to one classroom, and it had sprayed.",
+          "sources": [1, 2]
+        },
+        {
+          "fact": "It came in through an open door and its entrance was caught on camera.",
+          "sources": [3]
+        },
+        {
+          "fact": "The mayor wrote on Facebook: \"sometimes life skunks us\".",
+          "sources": [1]
+        },
+        {
+          "fact": "School officials said the missed day would have to be made up in June.",
+          "sources": [2, 4]
+        }
+      ],
+      "sources": [
+        {
+          "url": "https://www.boston25news.com/news/local/an-odorly-disruption-skunk-enters-worcester-county-school-sprays-causing-closure/OPF2OM4OORB37BQ47EIP3SCAKY/",
+          "publisher": "Boston 25 News",
+          "title": "An odorly disruption: Skunk enters Worcester County school and sprays, causing closure",
+          "date": "2025-09-19",
+          "says": "Quotes the district canceling school that day after a skunk sprayed one classroom around 1:30 a.m., and the mayor's Facebook post."
+        },
+        {
+          "url": "https://www.wcvb.com/article/skunk-in-mass-school-causes-class-cancellations-for-the-day/67965392",
+          "publisher": "WCVB",
+          "title": "Skunk in Mass. school causes class cancellations for the day",
+          "date": "2025-09-19",
+          "says": "Classes canceled for the day; one classroom sprayed; quotes the superintendent's letter; day to be made up in June."
+        },
+        {
+          "url": "https://whdh.com/news/fitchburg-elementary-school-closes-after-skunk-breaks-in-makes-a-mess/",
+          "publisher": "WHDH 7News",
+          "title": "Fitchburg elementary school closes after skunk breaks in, makes a mess",
+          "date": "2025-09-19",
+          "says": "The skunk came through an open door, on camera; school closed Friday for cleaning; animal control handled it."
+        },
+        {
+          "url": "https://www.cbsnews.com/boston/news/fitchburg-massachusetts-skunk-classroom-school",
+          "publisher": "CBS Boston",
+          "title": "School stinks! Skunk sprays classroom giving hundreds of kids a day off in Massachusetts",
+          "date": "2025-09-19",
+          "says": "Day off Friday after a skunk sprayed one room; cleaning team; expected to open Monday; makeup day in June."
+        }
+      ]
+    },
+    {
+      "key": "earthquake-prediction-new-madrid-mo-1990",
+      "share": 8,
+      "reason": "an earthquake that never came",
+      "school": "New Madrid County schools",
+      "town": "New Madrid",
+      "state": "MO",
+      "date": "1990-12-03",
+      "how": "closed",
+      "schools": [
+        "290000401482",
+        "290000401484",
+        "290000401486",
+        "290000401488",
+        "290000401492",
+        "290000401991"
+      ],
+      "visit": "290000401484",
+      "lines": [
+        "These schools closed for / an earthquake that never came.",
+        "New Madrid, Missouri, 1990. / A man gave it / a 50 percent chance.",
+        "Many scientists / called it nonsense.",
+        "Schools closed two days. / Nothing happened.",
+        "A T-shirt said: / It's Our Fault.",
+        "Snowlight can't predict / earthquakes, only snow days."
+      ],
+      "facts": [
+        {
+          "fact": "Iben Browning predicted a 50 percent chance of a major earthquake around December 3, 1990, give or take a couple of days.",
+          "sources": [1, 2, 3]
+        },
+        {
+          "fact": "The New Madrid County school district closed its schools on Monday and Tuesday, December 3 and 4, 1990, because of the prediction.",
+          "sources": [2]
+        },
+        {
+          "fact": "Schools in New Madrid, Missouri were closed on Monday, December 3, 1990.",
+          "sources": [1, 2]
+        },
+        {
+          "fact": "The children went back to class on Wednesday, December 5, 1990.",
+          "sources": [2]
+        },
+        {
+          "fact": "The predicted earthquake never came.",
+          "sources": [1, 2]
+        },
+        {
+          "fact": "Many scientists said the theory was nonsense.",
+          "sources": [3]
+        },
+        {
+          "fact": "People bought T-shirts saying 'It's Our Fault' and 'The Biggest Earthquake That Never Happened'.",
+          "sources": [3]
+        },
+        {
+          "fact": "A restaurant in New Madrid sold 'quakeburgers' that day.",
+          "sources": [1, 2]
+        },
+        {
+          "fact": "Many scientists said that no one can predict earthquakes accurately.",
+          "sources": [2, 3]
+        }
+      ],
+      "sources": [
+        {
+          "url": "https://www.buzzfeednews.com/article/tgounley/the-day-the-earth-stood-still",
+          "publisher": "BuzzFeed News",
+          "title": "25 Years After The Great Missouri Earthquake That Never Happened",
+          "date": "2015-12-05",
+          "says": "Schools in New Madrid were closed on Monday, December 3, 1990 because of Browning's prediction; news crews filled the town; one restaurant served 'quakeburgers', their top bun and patty jaggedly torn; the town's name is said MAD-rid; nothing happened."
+        },
+        {
+          "url": "https://pubs.usgs.gov/circ/1993/1083/report.pdf",
+          "publisher": "St. Louis Post-Dispatch (5 Dec 1990) and USA Today (29 Nov 1990), reprinted in U.S. Geological Survey Circular 1083",
+          "title": "Responses to Iben Browning's Prediction of a 1990 New Madrid, Missouri, Earthquake",
+          "date": "1993",
+          "says": "Post-Dispatch: the forecast cost New Madrid County pupils two days of school; the district's business manager discusses the decision to close the county's schools Monday and Tuesday; children return Wednesday. USA Today: the superintendent says school is cancelled Monday and Tuesday in reaction to the community's wishes. The report itself: a local restaurant featured 'quakeburgers', and no one can predict when an earthquake will strike."
+        },
+        {
+          "url": "https://www.deseret.com/1990/12/3/18894314/quake-forecast-closes-schools-br/",
+          "publisher": "Deseret News",
+          "title": "Quake Forecast Closes Schools",
+          "date": "1990-12-03",
+          "says": "Same-day report: a forecast of a 50-50 chance for a major earthquake that week; more than a dozen districts in Arkansas and Missouri closed Monday and Tuesday; describes New Madrid's media crowds and T-shirts; many scientists called the theory nonsense and said that no one can predict earthquakes accurately. It does not name New Madrid's schools."
+        }
+      ],
+      "inThisTown": {
+        "bars": 10,
+        "pace": 0.97,
+        "lines": [
+          {
+            "bar": 0,
+            "say": "In this town, school has an *earthquake* on Monday.",
+            "shot": "New Madrid from above at night, the town sign. Before the school a letter board, whole in the first frame: MONDAY: EARTHQUAKE. On every beat the school alone gives one soft hop, like a washing machine, its flag and a ball on the lawn with it. The houses next door stand perfectly still.",
+            "fact": "deadpan, no claim"
+          },
+          {
+            "bar": 1.25,
+            "after": 0.4,
+            "say": "And *Tuesday*.",
+            "shot": "A block kid at the front door with a backpack puts on a hard hat in the pause. A second hard hat drops on top of the first. The kid looks at us.",
+            "fact": "deadpan, no claim"
+          },
+          {
+            "bar": 1.75,
+            "say": "Wednesday is *pizza*.",
+            "shot": "The same kid at a table takes both hats off at once and lays them down. A slice slides in from the right, its cheese still stretching back out of the picture.",
+            "fact": "deadpan, no claim"
+          },
+          {
+            "bar": 2.5,
+            "after": 0.45,
+            "say": "This one is *real*.",
+            "shot": "Hard cut to the dark country, one warm light on the Mississippi. The drop begins.",
+            "fact": "closed its schools on Monday and Tuesday, December 3 and 4, 1990, because of the prediction"
+          },
+          {
+            "bar": 3,
+            "say": "New {Madrid|Maddrid}, Missouri, 1990.",
+            "shot": "The drop lands on the real streets at the river's bend. A small plate under the sign reads Mon, Dec 3, 1990. The one camera flight ends here.",
+            "fact": "closed its schools on Monday and Tuesday, December 3 and 4, 1990, because of the prediction",
+            "stay": true
+          },
+          {
+            "bar": 4,
+            "say": "A man said a big quake was {*50-50*|fifty-fifty}.",
+            "shot": "A big coin of light spins over the roofs: one face a house, the other the same house with one crack. It lands on its edge and stays there, and 50-50 lights up on the rim. The man is not shown.",
+            "fact": "predicted a 50 percent chance of a major earthquake around December 3, 1990"
+          },
+          {
+            "bar": 5.25,
+            "after": 0.4,
+            "say": "So school closed *both days*.",
+            "shot": "From above, the county's six schools turn blue one by one at their real places. Two small plates, Mon and Tue, click on. A last block kid skips off the lawn.",
+            "fact": "closed its schools on Monday and Tuesday, December 3 and 4, 1990, because of the prediction"
+          },
+          {
+            "bar": 6,
+            "say": "The quake was *absent*.",
+            "shot": "Close on an earthquake recorder. The paper rolls, the needle draws a perfectly straight line. The needle itself writes the word absent in neat handwriting and goes on straight.",
+            "fact": "The predicted earthquake never came."
+          },
+          {
+            "bar": 6.75,
+            "say": "One place sold *quakeburgers*.",
+            "shot": "A burger of light as wide as the street drops onto a plate. Its top bun and patty are torn in a jagged zigzag, as the real one was. The sesame seeds hop once and settle. Behind it the low houses of a small town. No restaurant's name.",
+            "fact": "A restaurant in New Madrid sold 'quakeburgers' that day."
+          },
+          {
+            "bar": 7.5,
+            "after": 0.25,
+            "say": "Close enough to *pizza*.",
+            "shot": "The kid from the pizza shot, both hats on again, pulls a wedge out of the burger as if it were a slice, cheese stretching. Looks at it, shrugs, bites.",
+            "fact": "deadpan, no claim"
+          },
+          {
+            "bar": 8.25,
+            "after": 0.4,
+            "say": "Nobody can predict quakes. Snowlight sticks to *snow days*.",
+            "shot": "The country at night. The letter board stands by the name Snowlight. EARTHQUAKE leaves letter by letter, to both sides and down past her words, and SNOW DAY clicks in, in blue. The real closings of Tue, Dec 15 light one by one, light snow falls. In the last half second the first board is back, which leads to the first frame.",
+            "fact": [
+              "no one can predict earthquakes accurately",
+              "deadpan, no claim about the story; true of Snowlight, and the closings shown are the real record of Tue, Dec 15, 2026"
+            ]
+          }
+        ],
+        "caption": "In this town, school has an earthquake on Monday.\nWednesday is pizza. What should Thursday be?\n#newmadrid #inthistown #school #snowday #snowlight",
+        "thumbnail": {
+          "words": "*EARTHQUAKE* / ON MONDAY",
+          "at": 1.0
+        }
+      }
+    },
+    {
+      "key": "bats-st-marys-ga-2026",
+      "share": 9,
+      "reason": "bats",
+      "school": "St. Marys Elementary School",
+      "town": "St. Marys",
+      "state": "GA",
+      "date": "2026-01-12",
+      "how": "closed",
+      "schools": ["130078000313"],
+      "lines": [
+        "This school closed / because of bats.",
+        "Georgia, 2026. / Over 200 were caught on day one.",
+        "Bats are protected there, / so they were moved gently.",
+        "Then over 600 kids / went to college.",
+        "Really: their classes / moved to a college campus.",
+        "Snowlight can't get you / into college, it only / predicts snow days."
+      ],
+      "facts": [
+        {
+          "fact": "St. Marys Elementary School in St. Marys, Georgia closed on Monday, Jan. 12, 2026, because bats were found in the building.",
+          "sources": [1, 2, 3]
+        },
+        {
+          "fact": "Classes were also cancelled on Tuesday, Jan. 13.",
+          "sources": [1, 2, 3]
+        },
+        {
+          "fact": "More than 200 bats were trapped on the first day, the superintendent said.",
+          "sources": [3]
+        },
+        {
+          "fact": "The school, with more than 600 students, then held classes at the College of Coastal Georgia in Kingsland.",
+          "sources": [3, 4]
+        },
+        {
+          "fact": "Breakfast, lunch and recess continued at the college.",
+          "sources": [3, 4]
+        },
+        {
+          "fact": "The district called the work a humane removal, and officials later said the bats are protected by state law and cannot be killed.",
+          "sources": [1, 5]
+        }
+      ],
+      "sources": [
+        {
+          "url": "https://www.news4jax.com/news/local/2026/01/12/st-marys-elementary-cancels-school-after-bats-were-found-inside-the-building-officials-say",
+          "publisher": "News4JAX (WJXT)",
+          "title": "St. Marys Elementary to remain closed Tuesday as crews remove bats found inside building, school officials say",
+          "date": "2026-01-12",
+          "says": "School closed Monday and Tuesday because of bats; humane removal; no sign of direct contact with students."
+        },
+        {
+          "url": "https://www.actionnewsjax.com/news/local/camden-county-school-canceled-due-bats/ITGZNPZ7A5CHBMHP6MBE5Z7X5A/",
+          "publisher": "Action News Jax",
+          "title": "Camden County school cancels classes due to bats",
+          "date": "2026-01-12",
+          "says": "Classes cancelled Monday because of bats in the building, and also Tuesday; quotes the notice to parents."
+        },
+        {
+          "url": "https://www.tribune-georgian.com/local-news-newsletter/200-plus-bats-found-st-marys-elementary-school",
+          "publisher": "Tribune & Georgian (St. Marys)",
+          "title": "200-plus bats found at St. Marys Elementary School",
+          "date": "2026-01",
+          "says": "Superintendent interview: more than 200 bats trapped the first day; school cancelled Monday and Tuesday; 600-plus students; classes at the college in Kingsland; recess not cancelled."
+        },
+        {
+          "url": "https://smes.camden.k12.ga.us/o/smes/article/2650151",
+          "publisher": "Camden County Schools (district's own words)",
+          "title": "Important Update for St. Marys Elementary School Families",
+          "date": "2026-01-22",
+          "says": "School continues at the College of Coastal Georgia because of the bat infestation; breakfast, lunch and recess continue."
+        },
+        {
+          "url": "https://www.actionnewsjax.com/news/local/bat-removal-continues-st-marys-elementary-students-will-remain-college-coastal-georgia/OH7JFZ6NOFCCJDNWZDUORNO5DY/",
+          "publisher": "Action News Jax",
+          "title": "Bat removal continues at St. Marys Elementary, students will remain at College of Coastal Georgia",
+          "date": "2026-01-26",
+          "says": "Bats are protected and cannot be killed; most left through one-way devices, the rest were captured by hand; no reported bites or direct exposures."
+        }
+      ]
+    },
+    {
+      "key": "bear-tualatin-or-2011",
+      "share": 8,
+      "reason": "a bear",
+      "school": "Tualatin Elementary School",
+      "town": "Tualatin",
+      "state": "OR",
+      "date": "2011-06-01",
+      "how": "closed",
+      "schools": ["411224001195"],
+      "lines": [
+        "This school canceled class / because of a bear.",
+        "Tualatin, Oregon, 2011. / It weighed 200 pounds, / and it was on the sports field.",
+        "Some kids were already inside. / So they studied / a bear curriculum.",
+        "The bear was let go / the next day.",
+        "Snowlight can't predict / the bear curriculum, / only snow days."
+      ],
+      "facts": [
+        {
+          "fact": "On Wednesday, June 1, 2011, a black bear went onto the athletic field of Tualatin Elementary School in Tualatin, Oregon.",
+          "sources": [1, 2]
+        },
+        {
+          "fact": "Classes were canceled because of the bear; the state wildlife agency calls it a 'school lock-in and closure'.",
+          "sources": [1, 2, 3]
+        },
+        {
+          "fact": "Some students were already in the building and stayed indoors; most were told to stay home.",
+          "sources": [2, 3]
+        },
+        {
+          "fact": "The students inside studied what officials described as a 'bear curriculum'.",
+          "sources": [2]
+        },
+        {
+          "fact": "The male bear weighed about 200 pounds.",
+          "sources": [2, 4]
+        },
+        {
+          "fact": "It was tranquilized in a tree in the neighborhood across the street, did not fall into the waiting net, and was lowered to the ground by rescuers.",
+          "sources": [1, 2]
+        },
+        {
+          "fact": "It was released the next day in the Oregon Coast Range, a little groggy but in good condition.",
+          "sources": [4]
+        }
+      ],
+      "sources": [
+        {
+          "url": "https://www.dfw.state.or.us/news/2011/june/060111.asp",
+          "publisher": "Oregon Department of Fish and Wildlife",
+          "title": "Black bear removed from Tualatin Elementary",
+          "date": "2011-06-01",
+          "says": "Reported at 5:45 a.m.; bear on the school's athletic field prompted a school lock-in and closure; darted in a tree, did not fall into the net, brought down safely."
+        },
+        {
+          "url": "https://www.foxnews.com/us/bear-caught-near-oregon-elementary-school",
+          "publisher": "Associated Press (on Fox News)",
+          "title": "Bear caught near Oregon elementary school",
+          "date": "2011-06-02",
+          "says": "The 200-pound bear prompted the cancellation of classes Wednesday; students who arrived earlier stayed indoors with a 'bear curriculum'; a firefighter rigged a harness and the bear was lowered 60 feet."
+        },
+        {
+          "url": "https://katu.com/archive/bear-tranquilized-after-running-around-elementary-school-for-hours",
+          "publisher": "KATU (Portland)",
+          "title": "Bear tranquilized after running around elementary school for hours",
+          "date": "2011-06 (archive page is stamped 2013-03-14)",
+          "says": "Bear on the field for several hours on Wednesday; some students got into school but most were told to stay home; classes canceled for those not in the building; bear lowered by ropes."
+        },
+        {
+          "url": "https://www.dfw.state.or.us/news/2011/june/060211e.asp",
+          "publisher": "Oregon Department of Fish and Wildlife",
+          "title": "ODFW relocates Tualatin bear in Oregon Coast Range",
+          "date": "2011-06-02",
+          "says": "200-pound male bear released Thursday west of Carlton, a little groggy but in good condition; repeats the school lock-in and closure."
+        }
+      ]
+    },
+    {
+      "key": "sink-left-running-mukwonago-wi-2025",
+      "share": 8,
+      "reason": "one sink",
+      "school": "Mukwonago Area School District",
+      "town": "Mukwonago",
+      "state": "WI",
+      "date": "2025-05-30",
+      "how": "closed",
+      "schools": [
+        "551006001315",
+        "551006001316",
+        "551006001319",
+        "551006001320",
+        "551006001321",
+        "551006002251",
+        "551006002307",
+        "551006003354"
+      ],
+      "lines": [
+        "Every school in this district / closed because of one sink.",
+        "Mukwonago, Wisconsin, 2025. / A lab sink overflowed, / and nobody noticed / for almost an hour.",
+        "Right under that lab / was the server room.",
+        "Email, phones, heating, / all went out.",
+        "Snowlight can't turn off a sink, / it only predicts snow days."
+      ],
+      "inThisTown": {
+        "bars": 12,
+        "lines": [
+          {
+            "bar": 0,
+            "say": "In this town, *one sink* can cancel school.",
+            "shot": "Mukwonago from above at night, lit windows, the town sign MUKWONAGO. One bright steel sink as large as the school's roof stands on the school, the tap running. It fills and runs over, down the roof and into the street; the school bus floats away in the pause. The school stays warm: it is still open.",
+            "fact": "All Mukwonago Area School District schools were closed on Friday, May 30, 2025"
+          },
+          {
+            "bar": 1.25,
+            "say": "You see, other towns need a *blizzard*.",
+            "shot": "Another small town of light, half buried. A small storm cloud with two dots and a line for a face works very hard, snow pouring out of it.",
+            "fact": "deadpan, no claim"
+          },
+          {
+            "bar": 2.25,
+            "after": 0.48,
+            "say": "Or at least a *goose*.",
+            "shot": "A school's front door, a line of block kids with backpacks before it. One goose stands in the doorway. Nobody goes in. In the pause the whole line takes one step back.",
+            "fact": "deadpan, no claim"
+          },
+          {
+            "bar": 3,
+            "say": "This one is *real*.",
+            "shot": "Hard cut to the dark country, one light in Wisconsin with one drop hanging from it. The drop falls and the camera falls with it.",
+            "fact": "A science lab sink at Mukwonago High School overflowed at about 1:30 p.m. on Thursday, May 29, 2025"
+          },
+          {
+            "bar": 3.5,
+            "after": 0.3,
+            "say": "Mukwonago, Wisconsin, 2025.",
+            "shot": "Down on the real streets and the real high school. The one camera flight of the video ends here.",
+            "fact": "All Mukwonago Area School District schools were closed on Friday, May 30, 2025",
+            "stay": true
+          },
+          {
+            "bar": 4.75,
+            "say": "A *sink* in a science lab overflowed.",
+            "shot": "The lab, roof off: benches, flasks, one lamp over one sink. The basin fills to the rim, bulges, goes over in a smooth curtain. Nobody is in the room, and no hand is seen on the tap.",
+            "fact": "A science lab sink at Mukwonago High School overflowed"
+          },
+          {
+            "bar": 5.75,
+            "say": "Nobody noticed for almost *an hour*.",
+            "shot": "The same empty room, the wall clock's hand goes nearly once round. The water covers the floor and a rubber duck floats through the picture from left to right.",
+            "fact": "Nobody noticed for nearly an hour"
+          },
+          {
+            "bar": 6.75,
+            "after": 0.45,
+            "say": "Right below it was the *server room*.",
+            "shot": "Cut through the floor: the lab above, the dark room below, tall racks with rows of small green lights. A wet spot grows on the ceiling, one drop hangs.",
+            "fact": "Water seeped through the lab floor into the district's server room directly below"
+          },
+          {
+            "bar": 7.75,
+            "after": 0.35,
+            "say": "Email, phones, heating, *all gone*.",
+            "shot": "Three signs of light, each goes out on its own word: an envelope, a phone, a flame. On 'all gone' the green lights die rack by rack from left to right.",
+            "fact": "it lost all its internet-based systems, including email, phones, HVAC, data and security"
+          },
+          {
+            "bar": 9,
+            "say": "The next day, the whole district *closed*.",
+            "shot": "The district from above in the morning, the real places of its schools turn blue one after another. Block kids stand at the first one, one does a small jump.",
+            "fact": "All Mukwonago Area School District schools were closed on Friday, May 30, 2025"
+          },
+          {
+            "bar": 10,
+            "after": 0.43,
+            "say": "No *goose* was involved.",
+            "shot": "CALLBACK: the goose from bar 2.25 stands beside the dripping sink, looks at it, looks at us, and walks out of the picture.",
+            "fact": "deadpan, no claim"
+          },
+          {
+            "bar": 10.75,
+            "after": 0.5,
+            "say": "Snowlight / can't predict sinks, / only *snow days*.",
+            "shot": "The country at night. The name Snowlight, the closing lines, snowlightmap.com, the real closings of Tue, Dec 15 one by one, light snow; the first ones may light in the pause before her line. At the very end one drop falls from the last letter, which leads back to the running tap.",
+            "fact": "deadpan, no claim about the story; true of Snowlight, and the closings shown are the real record of Tue, Dec 15, 2026"
+          }
+        ],
+        "caption": "In this town, one sink can cancel school.\nWhat's the weirdest reason your school ever closed?\n#mukwonago #inthistown #school #snowday #snowlight",
+        "thumbnail": {
+          "words": "*ONE SINK.* / NO SCHOOL.",
+          "at": 2.4
+        }
+      },
+      "facts": [
+        {
+          "fact": "A science lab sink at Mukwonago High School overflowed at about 1:30 p.m. on Thursday, May 29, 2025",
+          "sources": [1, 2]
+        },
+        {
+          "fact": "Nobody noticed for nearly an hour",
+          "sources": [1, 2, 3]
+        },
+        {
+          "fact": "Water seeped through the lab floor into the district's server room directly below",
+          "sources": [1, 2, 3]
+        },
+        {
+          "fact": "The district said it lost all its internet-based systems, including email, phones, HVAC, data and security",
+          "sources": [1, 2, 3]
+        },
+        {
+          "fact": "All Mukwonago Area School District schools were closed on Friday, May 30, 2025",
+          "sources": [1, 2, 3]
+        }
+      ],
+      "sources": [
+        {
+          "url": "https://www.gmtoday.com/the_freeman/news/water-leak-causes-catastrophic-damage-to-mukwonago-district-servers/article_265af38e-6d76-4c11-866a-78bd87e32d28.html",
+          "publisher": "The Freeman (GMToday)",
+          "title": "Water leak causes catastrophic damage to Mukwonago District servers",
+          "date": "2025-05-31",
+          "says": "Sink overflowed Thursday 1:30 p.m., unnoticed for nearly an hour, server room directly beneath, no school Friday in any district building, 4K sites normal, classes planned for Monday."
+        },
+        {
+          "url": "https://www.yahoo.com/news/water-leak-closes-mukwonago-area-172145006.html",
+          "publisher": "Milwaukee Journal Sentinel (via Yahoo)",
+          "title": "Water leak closes Mukwonago Area School District",
+          "date": "2025-05-30",
+          "says": "Overflow about 1:30 p.m. May 29, unnoticed almost an hour, server room below, systems lost, schools closed, 4K sites open, lab unoccupied, maintenance staff found it, cause being investigated, classes expected June 2."
+        },
+        {
+          "url": "https://www.tmj4.com/news/waukesha-county/water-leak-causes-catastrophic-damage-at-mukwonago-high-school",
+          "publisher": "TMJ4",
+          "title": "Water leak causes 'catastrophic damage' at Mukwonago High School",
+          "date": "2025-05-30",
+          "says": "School canceled Friday for all district schools; sink overflowed unnoticed for nearly an hour into the server room below."
+        }
+      ]
+    },
+    {
+      "key": "urinal-flood-lake-worth-tx-2022",
+      "share": 8,
+      "reason": "a urinal",
+      "school": "Lake Worth High School",
+      "town": "Lake Worth",
+      "state": "TX",
+      "date": "2022-02-07",
+      "how": "closed",
+      "schools": ["482649002978"],
+      "lines": [
+        "This school closed for a week / because of a urinal.",
+        "Lake Worth, Texas, 2022. / A band director found the water.",
+        "It got into the offices, / the entrance and classrooms.",
+        "The gym was fine.",
+        "Students got five days off, / then four make-up days.",
+        "Snowlight can't predict urinals, / only snow days."
+      ],
+      "facts": [
+        {
+          "fact": "Water from a urinal flooded part of Lake Worth High School in Lake Worth, Texas",
+          "sources": [1, 2]
+        },
+        {
+          "fact": "A band director found the water on a Friday afternoon",
+          "sources": [1, 2]
+        },
+        {
+          "fact": "High school classes were canceled for the whole week starting Monday, February 7, 2022, five school days, with classes out until February 14",
+          "sources": [1, 2, 3]
+        },
+        {
+          "fact": "The water hit the main entrance, front offices and classrooms",
+          "sources": [1]
+        },
+        {
+          "fact": "The second floor, auditorium and gym were not damaged",
+          "sources": [1]
+        },
+        {
+          "fact": "High school students were given make-up days: February 18, February 21, March 21 and May 27",
+          "sources": [1]
+        }
+      ],
+      "sources": [
+        {
+          "url": "https://www.cbsnews.com/dfw/news/water-from-bathroom-urinal-floods-lake-worth-high-school-classes-out-until-feb-14/",
+          "publisher": "CBS Texas",
+          "title": "Water From Bathroom Urinal Floods Lake Worth High School, Classes Out Until Feb. 14",
+          "date": "2022-02-07",
+          "says": "Urinal water flooded the school; found by a band director Friday afternoon; entrance, front offices and classrooms hit; school canceled until February 14; make-up dates listed; cause not clear."
+        },
+        {
+          "url": "https://www.fox4news.com/news/lake-worth-high-school-closed-due-to-flooding",
+          "publisher": "FOX 4 Dallas-Fort Worth",
+          "title": "Lake Worth High School closed due to flooding",
+          "date": "2022-02-07",
+          "says": "A broken urinal in a boys' bathroom flooded the newest wing; a band director found it; classes canceled this week, five days lost; all other schools open; days to be made up."
+        },
+        {
+          "url": "https://nbcdfw.com/news/local/flooding-closes-lake-worth-high-school-through-the-week/2881291",
+          "publisher": "NBC 5 Dallas-Fort Worth",
+          "title": "Flooding Closes Lake Worth High School Through the Week",
+          "date": "2022-02-06",
+          "says": "High school closed the next week because of flooding in the main building; PK-8 returns Monday; days to be made up. Does not mention the urinal."
+        }
+      ]
+    },
+    {
+      "key": "pigeons-new-prague-mn-2017",
+      "share": 8,
+      "reason": "pigeons",
+      "school": "New Prague High School",
+      "town": "New Prague",
+      "state": "MN",
+      "date": "2017-05-19",
+      "how": "closed",
+      "schools": ["272343001146"],
+      "lines": [
+        "This school closed / because of pigeons.",
+        "New Prague, Minnesota, 2017. / A dozen or more / were let loose inside.",
+        "They flew around the building / and gathered by the skylight.",
+        "It officially became / a digital learning day.",
+        "Snowlight can't predict / pigeons at a skylight, / only snow days."
+      ],
+      "facts": [
+        {
+          "fact": "New Prague High School in New Prague, Minnesota was closed on Friday, May 19, 2017, because pigeons had been released inside as a prank.",
+          "sources": [1, 2]
+        },
+        {
+          "fact": "The superintendent told KARE 11 that 12 to 14 pigeons were released.",
+          "sources": [1]
+        },
+        {
+          "fact": "Pigeons were flying around inside and gathering near the skylight over the lockers.",
+          "sources": [2]
+        },
+        {
+          "fact": "The day was declared a digital learning day.",
+          "sources": [1, 2]
+        },
+        {
+          "fact": "It was supposed to be the last regular class day of the year, with finals starting Monday.",
+          "sources": [1]
+        }
+      ],
+      "sources": [
+        {
+          "url": "https://www.valleynewslive.com/content/news/Pigeon-prank-shuts-down-New-Prague-HS-423197154.html",
+          "publisher": "KARE 11 report carried by Valley News Live",
+          "title": "Pigeon prank shuts down New Prague H.S.",
+          "date": "2017-05-19",
+          "says": "High school shut for the day Friday after pigeons were released; superintendent confirmed it and declared a Digital Learning Day; 12 to 14 pigeons; last regular class day before finals."
+        },
+        {
+          "url": "https://www.southernminn.com/lonsdale_area_news_review/news/four-students-found-responsible-for-high-school-pigeon-prank/article_5e6708dd-8e64-5e9c-816a-2df100a4ad4d.html",
+          "publisher": "Lonsdale Area News-Review (southernminn.com)",
+          "title": "Four students found responsible for high school pigeon prank",
+          "date": "2017-05-22",
+          "says": "School closed Friday; pigeons near the skylight; students sent across the street and then the day cancelled; district statement that four students were responsible and all pigeons were captured."
+        }
+      ]
+    },
+    {
+      "key": "squirrel-beaufort-sc-2026",
+      "share": 8,
+      "reason": "a squirrel",
+      "school": "Beaufort Middle School",
+      "town": "Beaufort",
+      "state": "SC",
+      "date": "2026-11-20",
+      "how": "sent students home early",
+      "schools": ["450111000547"],
+      "lines": [
+        "This school let out early / because of a squirrel.",
+        "Beaufort, South Carolina, 2026. / It chewed through / a power line.",
+        "The school phones went out too.",
+        "The repairs would take hours. / So at 12:15, / the students went home.",
+        "Snowlight can't predict / what a squirrel will chew, / only snow days."
+      ],
+      "facts": [
+        {
+          "fact": "Beaufort Middle School in Beaufort, South Carolina, sent students home early at 12:15 p.m. on Friday, Nov. 20, 2026, after a squirrel chewed through a power line.",
+          "sources": [1, 2, 3]
+        },
+        {
+          "fact": "The power company told the school that repairs would take hours.",
+          "sources": [1]
+        },
+        {
+          "fact": "The outage also knocked out the school's regular phone lines.",
+          "sources": [1]
+        }
+      ],
+      "sources": [
+        {
+          "url": "https://yourislandnews.com/squirrel-knocks-out-power-at-beaufort-middle-school/",
+          "publisher": "The Island News",
+          "title": "Squirrel knocks out power at Beaufort Middle School",
+          "date": "2026-11-20",
+          "says": "From the notice to families: students dismissed at 12:15 p.m. Friday, Nov. 20, after a squirrel chewed through a power line; repairs to take hours; phone lines out."
+        },
+        {
+          "url": "https://wtoc.com/2026/11/20/beaufort-middle-goes-nuts-after-squirrel-encounter",
+          "publisher": "WTOC",
+          "title": "Beaufort Middle goes nuts after squirrel encounter",
+          "date": "2026-11-20",
+          "says": "Officials say a squirrel ate through a power line at the middle school, causing an outage; students dismissed early at 12:15 p.m."
+        },
+        {
+          "url": "https://www.yahoo.com/news/articles/squirrel-causes-power-outage-beaufort-053505852.html",
+          "publisher": "Parade via Yahoo",
+          "title": "Squirrel Causes Power Outage at Beaufort Middle School, Students Dismissed Early",
+          "date": "2026-11-23",
+          "says": "Not independent, it cites sources 1 and 2; places the school in Beaufort, South Carolina."
+        }
+      ]
+    },
+    {
+      "key": "bus-fuel-turned-to-gel-trumbull-ct-2026",
+      "share": 8,
+      "reason": "bus fuel that turned to gel",
+      "school": "Trumbull Public Schools",
+      "town": "Trumbull",
+      "state": "CT",
+      "date": "2026-02-09",
+      "how": "closed",
+      "schools": [
+        "090462000927",
+        "090462000929",
+        "090462000930",
+        "090462000931",
+        "090462000933",
+        "090462000934",
+        "090462000936",
+        "090462000937",
+        "090462001469"
+      ],
+      "lines": [
+        "These schools closed because / the bus fuel turned to gel.",
+        "Trumbull, Connecticut, 2026. / Buses quit on the road.",
+        "The high school's first bell / had already rung / when the email came.",
+        "One student heard the news / over the speaker, / and everybody cheering.",
+        "Snowlight can't predict / gel in the fuel tank, / only snow days."
+      ],
+      "inThisTown": {
+        "bars": 10,
+        "lines": [
+          {
+            "bar": 0,
+            "say": "In this town, the school bus / runs on *jelly*.",
+            "shot": "Trumbull on a winter night from above, the town sign. A yellow school bus as long as the block stands before the school. A huge tipped jar pours purple jelly slowly into its tank, already in the first picture, and the whole bus wobbles like pudding, the kids in its windows half a beat later.",
+            "fact": "deadpan, no claim"
+          },
+          {
+            "bar": 1,
+            "say": "Big buses / take *grape*.",
+            "after": 0.28,
+            "shot": "A filling station of light, the pump says GRAPE. Its hose bulges, a long bus swells purple from its tail to its nose, and hiccups one bubble.",
+            "fact": "deadpan, no claim"
+          },
+          {
+            "bar": 1.75,
+            "say": "Small buses / take *cherry*.",
+            "after": 0.3,
+            "shot": "The next pump says CHERRY. A very short bus fills red in one gulp and bounces off the ground once.",
+            "fact": "deadpan, no claim"
+          },
+          {
+            "bar": 2.5,
+            "say": "The driver / has the *toast*.",
+            "after": 0.34,
+            "shot": "The door of the parked bus folds open. The driver, in a cap, sits at the wheel with a toaster on the lap. On 'toast' two slices pop up, are caught, and the driver waits.",
+            "fact": "deadpan, no claim"
+          },
+          {
+            "bar": 3.25,
+            "say": "This one is *real*.",
+            "after": 0.42,
+            "shot": "Hard cut to the dark country, one warm light in Connecticut. The drop begins.",
+            "fact": "deadpan, no claim"
+          },
+          {
+            "bar": 3.75,
+            "say": "Trumbull, Connecticut, 2026.",
+            "after": 0.26,
+            "shot": "The drop lands on the real streets. Frost grows in from the edges of the picture, a small plate under the sign has the day: Mon, Feb 9, 2026. The one camera flight ends here.",
+            "fact": "Trumbull Public Schools in Trumbull, Connecticut closed on Monday, February 9, 2026.",
+            "stay": true
+          },
+          {
+            "bar": 4.75,
+            "say": "The cold / turned the fuel / to *gel*.",
+            "after": 0.34,
+            "shot": "The side of a bus is open like a drawing in a book. Fuel, amber, runs along the pipe in quick drops, then slower, then as one thick blob that stops just before the engine and wobbles on 'gel'. The thermometer beside it sinks.",
+            "fact": "The cold made the school buses' diesel fuel gel."
+          },
+          {
+            "bar": 5.75,
+            "say": "Buses / got *stuck*.",
+            "after": 0.32,
+            "shot": "The real roads from above. Small yellow buses with their lights on stop one after another, and the white cloud behind each one ends with its engine. Another bus pulls up beside the first and the kids step across.",
+            "fact": "Many buses started normally and then had fuel trouble out on the road."
+          },
+          {
+            "bar": 6.25,
+            "say": "So school / *closed*.",
+            "after": 0.3,
+            "shot": "All nine public schools of the town, at their real places, turn blue one by one.",
+            "fact": "All public schools in the town closed."
+          },
+          {
+            "bar": 7,
+            "say": "One kid said / everybody / *cheered*.",
+            "after": 0.36,
+            "shot": "The school with its roof off, a speaker on the wall sends out rings. Backpacks fly up out of room after room like popcorn. One kid in the hall, just in, coat and boots still on, looks at us.",
+            "fact": "A high school freshman said it was announced over the PA system and that everybody could be heard cheering."
+          },
+          {
+            "bar": 8,
+            "say": "The *toast* / did not.",
+            "after": 0.4,
+            "shot": "A hard cut to stillness: the toaster on the step of the parked bus in the snow, frost on its two slices. One last backpack flies by behind. On 'did not' one slice sinks back into the toaster.",
+            "fact": "deadpan, no claim"
+          },
+          {
+            "bar": 8.75,
+            "say": "Snowlight can't / predict jelly, only *snow days*.",
+            "after": 0.44,
+            "shot": "The country at night. A blob of grape jelly slides down the last letter of the name and wobbles at its foot. The real closings of Tue, Dec 15 light one by one, light snow falls. In the last half second the jar tips again, as in the first picture.",
+            "fact": "deadpan, no claim about the story; true of Snowlight, and the closings shown are the real record of Tue, Dec 15, 2026"
+          }
+        ],
+        "caption": "In this town, the school bus runs on jelly.\nIs your bus grape or cherry?\n#trumbull #inthistown #school #snowday #snowlight",
+        "thumbnail": {
+          "words": "SCHOOL BUS / *RUNS ON JELLY*",
+          "at": 1.6
+        }
+      },
+      "facts": [
+        {
+          "fact": "Trumbull Public Schools in Trumbull, Connecticut closed on Monday, February 9, 2026.",
+          "sources": [1, 2]
+        },
+        {
+          "fact": "All public schools in the town closed.",
+          "sources": [2]
+        },
+        {
+          "fact": "The cold made the school buses' diesel fuel gel.",
+          "sources": [1, 2]
+        },
+        {
+          "fact": "Many buses started normally and then had fuel trouble out on the road.",
+          "sources": [1, 2]
+        },
+        {
+          "fact": "The closing email went out at 7:35 a.m., 10 minutes after Trumbull High School's first bell.",
+          "sources": [2]
+        },
+        {
+          "fact": "A high school freshman said it was announced over the PA system and that everybody could be heard cheering.",
+          "sources": [2]
+        }
+      ],
+      "sources": [
+        {
+          "url": "https://www.nbcconnecticut.com/news/local/trumbull-schools-close-after-buses-experience-fuel-issues-mid-route/3698643/?amp=1",
+          "publisher": "NBC Connecticut",
+          "title": "Trumbull schools close after buses experience fuel issues mid-route",
+          "date": "2026-02-09",
+          "says": "Trumbull Public Schools closed Monday after many buses could not start or got stuck mid-route because the cold gelled their diesel; gives the 6:30 and 7:20 a.m. notices and the additive used on Friday."
+        },
+        {
+          "url": "https://bronx.news12.com/extreme-cold-forces-closure-of-trumbull-public-schools-and-activities",
+          "publisher": "News 12",
+          "title": "All public schools in Trumbull closed Monday due to cold weather and 'massive bus failure'",
+          "date": "2026-02-09",
+          "says": "All public schools in Trumbull closed Monday; the superintendent's email blames fuel gelling; announced at 7:35 a.m.; a student describes the PA announcement and cheering; the bus company says service resumes Tuesday."
+        }
+      ]
+    },
+    {
+      "key": "basketball-fish-creek-wi-2022",
+      "share": 7,
+      "reason": "a basketball game",
+      "school": "Gibraltar Area Schools",
+      "town": "Fish Creek",
+      "state": "WI",
+      "date": "2022-03-18",
+      "how": "closed",
+      "schools": ["550522000561", "550522002245", "550522001456"],
+      "lines": [
+        "This school closed / for a basketball game.",
+        "Fish Creek, Wisconsin, 2022. / The team had made it to state / for the first time.",
+        "The fan buses were set / to leave at 4:30 in the morning.",
+        "They lost, 61 to 28. / But over 1,000 fans were there.",
+        "Snowlight can't predict / who makes it to state, / only snow days."
+      ],
+      "facts": [
+        {
+          "fact": "The school board gave permission to cancel school on Friday, March 18, 2022, so students, staff and community could go to the game.",
+          "sources": [1, 2]
+        },
+        {
+          "fact": "There was no school for any students, K-12.",
+          "sources": [2]
+        },
+        {
+          "fact": "It was the boys basketball team's first trip to the state tournament in school history.",
+          "sources": [1, 2]
+        },
+        {
+          "fact": "The game was against Randolph at the Kohl Center in Madison at 9:05 a.m.",
+          "sources": [1, 2]
+        },
+        {
+          "fact": "Two fan buses were set to leave the school at 4:30 a.m.",
+          "sources": [1, 2]
+        },
+        {
+          "fact": "The school requested 1,000 tickets for its fan section.",
+          "sources": [1, 2]
+        },
+        {
+          "fact": "Randolph won 61-28, with more than 1,000 Gibraltar fans in blue and gold there.",
+          "sources": [3]
+        }
+      ],
+      "sources": [
+        {
+          "url": "https://www.wbay.com/2022/03/15/gibraltar-celebrating-boys-basketball-teams-first-ever-trip-state/",
+          "publisher": "WBAY",
+          "title": "Gibraltar celebrating boys basketball team's first ever trip to State",
+          "date": "2022-03-15",
+          "says": "Board granted permission to cancel school on Friday so students, staff and community could attend; first state trip in school history; 1,000 tickets; two fan buses at 4:30 a.m.; fire and rescue escort."
+        },
+        {
+          "url": "https://doorcountydailynews.com/news/624420",
+          "publisher": "Door County Daily News",
+          "title": "Gibraltar cancels school Friday",
+          "date": "2022-03",
+          "says": "Board allowed classes to be canceled; prints the school's letter: no school for any students K-12 on Friday, March 18th; 1,000 tickets requested; buses at 4:30 a.m.; game at 9:05 a.m.; escort out of Fish Creek. Page shows no exact date."
+        },
+        {
+          "url": "https://doorcountydailynews.com/sports/625085",
+          "publisher": "Door County Daily News",
+          "title": "Gibraltar's season ends against Randolph on 105.1 The GOAT",
+          "date": "2022-03",
+          "says": "Randolph won 61-28 on Friday morning at the Kohl Center; more than 1,000 blue and gold clad fans. Does not mention the closure."
+        }
+      ]
+    },
+    {
+      "key": "skunk-mooresville-nc-2021",
+      "share": 8,
+      "reason": "a skunk",
+      "school": "Lake Norman High School",
+      "town": "Mooresville",
+      "state": "NC",
+      "date": "2021-09-24",
+      "how": "sent students home early",
+      "schools": ["370231002633"],
+      "lines": [
+        "This school sent everyone home / because of a skunk.",
+        "Mooresville, / North Carolina, 2021. / It snuck in the back door, / ran down the hall / and sprayed.",
+        "Over 1,800 people left.",
+        "The statement said: / There is a skunk in the building.",
+        "Snowlight can't predict / who comes in the back door, / only snow days."
+      ],
+      "facts": [
+        {
+          "fact": "On Friday, Sept. 24, 2021, Lake Norman High School near Mooresville, North Carolina dismissed everyone early because of a skunk in the building.",
+          "sources": [1, 2, 3, 4]
+        },
+        {
+          "fact": "The skunk sprayed inside the school and the smell spread through the building.",
+          "sources": [1, 2]
+        },
+        {
+          "fact": "The district spokeswoman said the skunk snuck in the back door.",
+          "sources": [1]
+        },
+        {
+          "fact": "The school's statement said: \"There is a skunk in the building.\"",
+          "sources": [2]
+        },
+        {
+          "fact": "More than 1,800 students and staff left after about three hours of class.",
+          "sources": [2]
+        },
+        {
+          "fact": "The skunk was spotted running through the hallway.",
+          "sources": [2]
+        }
+      ],
+      "sources": [
+        {
+          "url": "https://news.yahoo.com/skunk-loose-school-nc-high-172726943.html",
+          "publisher": "Yahoo News (syndicated newspaper report by Joe Marusak)",
+          "title": "'SKUNK loose in the school': NC high school forced to evacuate thanks to a visitor",
+          "date": "2021-09-24",
+          "says": "Everyone left for the day; dismissal times; school statement; the district spokeswoman says it came in the back door."
+        },
+        {
+          "url": "https://www.wccbcharlotte.com/?p=1004829",
+          "publisher": "WCCB Charlotte",
+          "title": "Lake Norman High School Leaders Dismiss Class Early After Skunk Sprays Worker",
+          "date": "2021-09-24",
+          "says": "Class dismissed for the day at 10:55 a.m. after a skunk was seen in the hallway; more than 1,800 students and staff left; quotes the school statement."
+        },
+        {
+          "url": "https://www.wsoctv.com/news/local/stinky-situation-skunk-forces-local-high-school-dismiss-early/WS6ZL5RQHFEHZI7R46NWN3NFPY/",
+          "publisher": "WSOC-TV",
+          "title": "Stinky situation: Skunk forces local high school to dismiss early",
+          "date": "2021-09-24",
+          "says": "All students and staff went home Friday because of a skunk on the loose; animal control responded."
+        },
+        {
+          "url": "https://www.wbtv.com/2021/09/24/skunk-leads-early-dismissal-lake-norman-high-school/",
+          "publisher": "WBTV",
+          "title": "Skunk leads to early dismissal at Lake Norman High School",
+          "date": "2021-09-24",
+          "says": "District staff said the school was dismissed early Friday because a skunk got into the building."
+        }
+      ]
+    },
+    {
+      "key": "flying-ants-hummelstown-pa-2023",
+      "share": 8,
+      "reason": "flying ants",
+      "school": "Lower Dauphin High School",
+      "town": "Hummelstown",
+      "state": "PA",
+      "date": "2023-05-12",
+      "how": "sent students home early",
+      "schools": ["421410001776"],
+      "lines": [
+        "This school sent students home / because of flying ants.",
+        "Hummelstown, Pennsylvania, 2023. / The ants were in the cafeteria.",
+        "So the school / could not serve lunch.",
+        "No lunch, no school. / At 10:30, students went home.",
+        "Snowlight can't predict ant days, / only snow days."
+      ],
+      "facts": [
+        {
+          "fact": "Lower Dauphin High School in Hummelstown, Pennsylvania dismissed early on Friday, May 12, 2023, because of flying ants.",
+          "sources": [1, 2]
+        },
+        {
+          "fact": "The dismissal was at 10:30 a.m.",
+          "sources": [2]
+        },
+        {
+          "fact": "The ants were in the cafeteria, so students could not be served lunch.",
+          "sources": [1, 2]
+        },
+        {
+          "fact": "All other schools were to stay open as normal.",
+          "sources": [2]
+        }
+      ],
+      "sources": [
+        {
+          "url": "https://www.wgal.com/article/lower-dauphin-high-school-dismisses-early-due-to-flying-ants/43877011",
+          "publisher": "WGAL News 8",
+          "title": "Flying ants force early dismissal at Lower Dauphin High School",
+          "date": "2023-05-12",
+          "says": "Hummelstown dateline; flying ants in the cafeteria forced early dismissal Friday; no lunch possible; exterminator to work on it; classes expected to resume Monday."
+        },
+        {
+          "url": "https://local21news.com/news/local/flying-ants-invade-lower-dauphin-high-school-leads-to-early-dismissal-schools-dismiss-prevented-from-eating-lunch",
+          "publisher": "WHP Local 21 News",
+          "title": "Flying ants invade Lower Dauphin High School, leads to early dismissal",
+          "date": "2023-05-12",
+          "says": "Dismissed at 10:30 a.m. Friday because of flying ants in the cafeteria preventing lunch; all other schools open as normal."
+        }
+      ]
+    },
+    {
+      "key": "clogged-toilets-daly-city-ca-2016",
+      "share": 7,
+      "reason": "clogged toilets",
+      "school": "Westlake Elementary School",
+      "town": "Daly City",
+      "state": "CA",
+      "date": "2016-08-30",
+      "how": "closed",
+      "schools": ["061887002291"],
+      "lines": [
+        "This school closed / because its toilets backed up.",
+        "Daly City, California, 2016. / It was every bathroom.",
+        "The superintendent blamed / things like paper towels / and flushable wipes.",
+        "Which, the superintendent said, / we are learning / are not really flushable.",
+        "Snowlight can't unclog a toilet, / it only predicts snow days."
+      ],
+      "facts": [
+        {
+          "fact": "All classes at Westlake Elementary School in Daly City, California were canceled on Tuesday, August 30, 2016",
+          "sources": [1, 2]
+        },
+        {
+          "fact": "The sewer backed up into the school's bathrooms",
+          "sources": [1, 2]
+        },
+        {
+          "fact": "The superintendent blamed too many paper towels, feminine hygiene products and 'flushable' wipes going down the toilets, and said of the wipes: 'which we are learning are not really flushable'",
+          "sources": [1]
+        },
+        {
+          "fact": "The problem affected all of the school's bathrooms",
+          "sources": [2]
+        },
+        {
+          "fact": "School was canceled only for that one Tuesday, with the school due to open on Wednesday",
+          "sources": [1, 3]
+        }
+      ],
+      "sources": [
+        {
+          "url": "https://www.ktvu.com/news/daly-city-school-closes-after-sewage-backs-into-restroom",
+          "publisher": "KTVU FOX 2",
+          "title": "Daly City school closes after sewage backs into restroom",
+          "date": "2016-08-30",
+          "says": "All classes canceled at Westlake Elementary; superintendent blames paper towels, feminine hygiene products and 'flushable' wipes; sewer backed up into restrooms only; repairs done, open Wednesday."
+        },
+        {
+          "url": "http://www.nbcbayarea.com/news/local/Sewage-Problem-at-Daly-City-Elementary-School-Keeps-Hundreds-of-Students-Home-391815931.html",
+          "publisher": "NBC Bay Area",
+          "title": "Sewage Problem at Daly City Elementary School Keeps Hundreds of Students Home",
+          "date": "2016-08-30",
+          "says": "Classes and after-school programs canceled Tuesday after sewage backed up into the bathrooms; all bathrooms affected; hundreds of students home; plumbers unclogged and disinfected. Does not name wipes or paper towels."
+        },
+        {
+          "url": "https://www.wateronline.com/doc/sewage-flood-chases-kids-from-california-classrooms-0001",
+          "publisher": "Water Online",
+          "title": "Sewage Flood Chases Kids From California Classrooms",
+          "date": "2016-09-07",
+          "says": "Quotes the school's statement that school was canceled only for Tuesday, August 30; otherwise repeats KTVU and NBC, so it is not an independent source."
+        }
+      ]
+    },
+    {
+      "key": "no-road-salt-norfolk-ct-2025",
+      "share": 7,
+      "reason": "no road salt",
+      "school": "Botelle Elementary School",
+      "town": "Norfolk",
+      "state": "CT",
+      "date": "2025-02-18",
+      "how": "closed",
+      "schools": ["090294000618"],
+      "lines": [
+        "This school closed because / its town ran out of salt.",
+        "Norfolk, Connecticut, 2025. / There was ice / on every road in town.",
+        "More salt was ordered. / It did not come in time.",
+        "The nickname of this town? / The Icebox of Connecticut.",
+        "Snowlight can't bring the salt, / it only predicts snow days."
+      ],
+      "facts": [
+        {
+          "fact": "School in Norfolk, Connecticut was canceled on Tuesday, February 18, 2025 because the roads were icy and the town had run out of road salt",
+          "sources": [1, 2, 3]
+        },
+        {
+          "fact": "The school that closed was Botelle School (Botelle Elementary School)",
+          "sources": [1, 3]
+        },
+        {
+          "fact": "Norfolk is known as the 'Icebox of Connecticut'",
+          "sources": [1, 3]
+        },
+        {
+          "fact": "The town had ordered more salt, but it had not been delivered in time",
+          "sources": [1, 2, 3]
+        },
+        {
+          "fact": "The town's public works director said there was 'glare ice on every road in town'",
+          "sources": [2]
+        }
+      ],
+      "sources": [
+        {
+          "url": "https://www.yahoo.com/news/norfolk-cancels-school-running-salt-173328278.html",
+          "publisher": "WTNH News 8 (via Yahoo News)",
+          "title": "Norfolk cancels school after running out of salt for icy roads",
+          "date": "2025-02-18",
+          "says": "The 'Icebox of Connecticut' canceled school Tuesday over icy roads after running out of salt; Botelle Elementary closed; ordered salt never delivered."
+        },
+        {
+          "url": "https://nbcconnecticut.com/news/local/norfolk-cancels-school-lack-of-road-salt-many-stores-sold-out-ice-melt/3501777",
+          "publisher": "NBC Connecticut",
+          "title": "Norfolk cancels school over lack of road salt, many stores out of ice melt",
+          "date": "2025-02-17",
+          "says": "Norfolk ran out of road salt and canceled school Tuesday; public works director describes glare ice on every road, an undelivered order, and the decision with the superintendent to close for the day. Does not name the school."
+        },
+        {
+          "url": "https://norfolkct.org/delivery-failure-leaves-norfolk-without-salt/",
+          "publisher": "Town of Norfolk, Connecticut",
+          "title": "Delivery Failure Leaves Norfolk Without Salt",
+          "date": "2025-02-27",
+          "says": "Lack of salt forced the closure of Botelle School on February 18; salt was ordered but not delivered; supply not replenished until February 18; town known as the Icebox of Connecticut."
+        }
+      ]
+    },
+    {
+      "key": "luke-bryan-concert-edgefield-sc-2018",
+      "share": 7,
+      "reason": "a country concert",
+      "school": "Edgefield County schools",
+      "town": "Edgefield County",
+      "state": "SC",
+      "date": "2018-10-05",
+      "how": "closed",
+      "schools": [
+        "450207000037",
+        "450207000038",
+        "450207000408",
+        "450207000410",
+        "450207000411",
+        "450207000412",
+        "450207000413",
+        "450207001417"
+      ],
+      "lines": [
+        "These schools closed / for a country concert.",
+        "Edgefield County, / South Carolina, 2018. / Luke Bryan was playing on a farm.",
+        "The roads to the show / were also the school bus roads.",
+        "The kids paid in December: / a day off became a half day.",
+        "Snowlight can't predict / country concerts, / only snow days."
+      ],
+      "facts": [
+        {
+          "fact": "Edgefield County schools in South Carolina closed on Friday, October 5, 2018, because of expected traffic and road closures from a Luke Bryan concert.",
+          "sources": [1]
+        },
+        {
+          "fact": "The district canceled class at all its schools that day.",
+          "sources": [2]
+        },
+        {
+          "fact": "The concert was a stop of Luke Bryan's 2018 Farm Tour at Misty Morning Farms in Edgefield County, and it took place that Friday evening.",
+          "sources": [1, 2, 3]
+        },
+        {
+          "fact": "The roads expected to get the most traffic were also school bus routes.",
+          "sources": [1]
+        },
+        {
+          "fact": "To make up the day, December 14 was changed from a half day to a full day and December 17 from a day off to a half day.",
+          "sources": [1, 2]
+        }
+      ],
+      "sources": [
+        {
+          "url": "https://www.wrdw.com/content/news/No-school-for-Edgefield-Co-during-Luke-Bryan-concert--494052881.html",
+          "publisher": "WRDW News 12",
+          "title": "UPDATE | Luke Bryan school cancellation due to increase in traffic in bus areas",
+          "date": "2018-09-22 (updated 2018-09-24)",
+          "says": "Edgefield County Schools will close Oct. 5 due to expected traffic and road closures from the concert; district statement, spokesman, bus routes, make-up days, farm in the family for 100 years."
+        },
+        {
+          "url": "https://www.postandcourier.com/aikenstandard/news/luke-bryan-tour-to-stop-in-north-augusta-benefit-local-charity/article_b7fa9bca-eb6d-555b-9712-5f17c71437c1.html",
+          "publisher": "Aiken Standard",
+          "title": "Luke Bryan tour to stop in North Augusta, benefit local charity",
+          "date": "2018-09-25",
+          "says": "The district has canceled class at all schools on Oct. 5, the day of the concert, per its public information officer; made up with a full day Dec. 14 and a half day Dec. 17."
+        },
+        {
+          "url": "https://edgefieldadvertiser.com/?p=19851",
+          "publisher": "The Edgefield Advertiser",
+          "title": "Over 10,000 visit Edgefield County to hear Luke Bryan!",
+          "date": "2018-10-08",
+          "says": "The concert took place on Friday evening, October 5, 2018, at Misty Morning Farms; written by the farm's operator. Does not mention schools."
+        }
+      ]
+    },
+    {
+      "key": "astros-parade-houston-tx-2017",
+      "share": 7,
+      "reason": "the World Series",
+      "school": "Houston Independent School District",
+      "town": "Houston",
+      "state": "TX",
+      "date": "2017-11-03",
+      "how": "closed",
+      "schools": [
+        "482364001271",
+        "482364001308",
+        "482364001316",
+        "482364001322",
+        "482364001348",
+        "482364001373",
+        "482364001389",
+        "482364001432",
+        "482364002385",
+        "482364002387",
+        "482364002388",
+        "482364002389",
+        "482364002390",
+        "482364002391",
+        "482364002392",
+        "482364002393",
+        "482364002394",
+        "482364002395",
+        "482364002396",
+        "482364002397",
+        "482364002398",
+        "482364002399",
+        "482364002400",
+        "482364002401",
+        "482364002402",
+        "482364002403",
+        "482364002404",
+        "482364002405",
+        "482364002406",
+        "482364002407",
+        "482364002409",
+        "482364002410",
+        "482364002411",
+        "482364002412",
+        "482364002413",
+        "482364002414",
+        "482364002415",
+        "482364002417",
+        "482364002420",
+        "482364002423",
+        "482364002428",
+        "482364002429",
+        "482364002431",
+        "482364002432",
+        "482364002433",
+        "482364002434",
+        "482364002435",
+        "482364002436",
+        "482364002437",
+        "482364002439",
+        "482364002442",
+        "482364002444",
+        "482364002445",
+        "482364002447",
+        "482364002449",
+        "482364002450",
+        "482364002451",
+        "482364002453",
+        "482364002454",
+        "482364002455",
+        "482364002456",
+        "482364002457",
+        "482364002458",
+        "482364002459",
+        "482364002460",
+        "482364002461",
+        "482364002462",
+        "482364002463",
+        "482364002464",
+        "482364002466",
+        "482364002469",
+        "482364002472",
+        "482364002474",
+        "482364002478",
+        "482364002479",
+        "482364002480",
+        "482364002481",
+        "482364002482",
+        "482364002483",
+        "482364002484",
+        "482364002485",
+        "482364002486",
+        "482364002487",
+        "482364002488",
+        "482364002489",
+        "482364002490",
+        "482364002491",
+        "482364002494",
+        "482364002495",
+        "482364002497",
+        "482364002498",
+        "482364002499",
+        "482364002500",
+        "482364002501",
+        "482364002503",
+        "482364002505",
+        "482364002506",
+        "482364002507",
+        "482364002508",
+        "482364002509",
+        "482364002510",
+        "482364002512",
+        "482364002514",
+        "482364002515",
+        "482364002516",
+        "482364002518",
+        "482364002519",
+        "482364002521",
+        "482364002522",
+        "482364002523",
+        "482364002524",
+        "482364002525",
+        "482364002526",
+        "482364002528",
+        "482364002529",
+        "482364002530",
+        "482364002531",
+        "482364002533",
+        "482364002534",
+        "482364002536",
+        "482364002537",
+        "482364002539",
+        "482364002541",
+        "482364002543",
+        "482364002544",
+        "482364002545",
+        "482364002547",
+        "482364002548",
+        "482364002549",
+        "482364002550",
+        "482364002551",
+        "482364002552",
+        "482364002553",
+        "482364002554",
+        "482364002555",
+        "482364002556",
+        "482364002558",
+        "482364002559",
+        "482364002560",
+        "482364002561",
+        "482364002562",
+        "482364002563",
+        "482364002564",
+        "482364002566",
+        "482364002567",
+        "482364002568",
+        "482364002571",
+        "482364002572",
+        "482364002573",
+        "482364002574",
+        "482364002579",
+        "482364002580",
+        "482364002582",
+        "482364002583",
+        "482364002584",
+        "482364002585",
+        "482364002586",
+        "482364002587",
+        "482364002589",
+        "482364002590",
+        "482364002591",
+        "482364002592",
+        "482364002593",
+        "482364002595",
+        "482364002596",
+        "482364002598",
+        "482364002599",
+        "482364002601",
+        "482364002602",
+        "482364002603",
+        "482364002604",
+        "482364002605",
+        "482364002607",
+        "482364002608",
+        "482364002609",
+        "482364002610",
+        "482364002611",
+        "482364002612",
+        "482364002613",
+        "482364002614",
+        "482364002615",
+        "482364002616",
+        "482364002617",
+        "482364002619",
+        "482364002620",
+        "482364004586",
+        "482364004587",
+        "482364004598",
+        "482364005494",
+        "482364005495",
+        "482364005496",
+        "482364005497",
+        "482364005500",
+        "482364005501",
+        "482364005745",
+        "482364005999",
+        "482364006119",
+        "482364006270",
+        "482364006272",
+        "482364006864",
+        "482364006983",
+        "482364006985",
+        "482364007018",
+        "482364007321",
+        "482364007322",
+        "482364007324",
+        "482364007928",
+        "482364007934",
+        "482364007940",
+        "482364007943",
+        "482364008608",
+        "482364008610",
+        "482364008611",
+        "482364008612",
+        "482364008613",
+        "482364008614",
+        "482364008815",
+        "482364008816",
+        "482364009271",
+        "482364009272",
+        "482364009273",
+        "482364009274",
+        "482364009275",
+        "482364009278",
+        "482364009279",
+        "482364009609",
+        "482364010741",
+        "482364010743",
+        "482364010744",
+        "482364010745",
+        "482364010746",
+        "482364010747",
+        "482364010748",
+        "482364010749",
+        "482364010750",
+        "482364010751",
+        "482364010752",
+        "482364011262",
+        "482364011263",
+        "482364011265",
+        "482364012085",
+        "482364012088",
+        "482364012203",
+        "482364012211",
+        "482364012243",
+        "482364012246",
+        "482364012363",
+        "482364012383",
+        "482364012602",
+        "482364012618",
+        "482364012621",
+        "482364012655",
+        "482364012656",
+        "482364012659",
+        "482364012912",
+        "482364012945",
+        "482364012966",
+        "482364012972",
+        "482364012992",
+        "482364013015",
+        "482364013022",
+        "482364013032",
+        "482364013046",
+        "482364013060",
+        "482364013067",
+        "482364013076",
+        "482364013165",
+        "482364013180",
+        "482364016978",
+        "482364016982",
+        "482364017019",
+        "482364021036"
+      ],
+      "lines": [
+        "These schools closed / because the Astros won it all.",
+        "Houston, Texas, 2017. / It was their first / World Series title ever.",
+        "Almost 1,000 school workers / asked for one afternoon off.",
+        "Over 200,000 students / got the whole day.",
+        "Snowlight can't predict / the World Series, / only snow days."
+      ],
+      "facts": [
+        {
+          "fact": "Houston Independent School District closed all its schools and offices on Friday, November 3, 2017, for the Astros' World Series victory parade.",
+          "sources": [1, 2]
+        },
+        {
+          "fact": "Class was cancelled for over 200,000 students.",
+          "sources": [2]
+        },
+        {
+          "fact": "It was the Astros' first World Series title.",
+          "sources": [1, 2]
+        },
+        {
+          "fact": "Students did not have to make up the day.",
+          "sources": [1, 2]
+        },
+        {
+          "fact": "Almost 1,000 district employees had asked for Friday afternoon off after the parade was announced.",
+          "sources": [2]
+        }
+      ],
+      "sources": [
+        {
+          "url": "https://www.click2houston.com/news/2017/11/02/hisd-closes-schools-offices-friday-for-astros-parade/",
+          "publisher": "KPRC 2 Houston",
+          "title": "HISD closes schools, offices Friday for Astros parade",
+          "date": "2017-11-02",
+          "says": "Houston ISD schools and offices closed Friday for the parade; superintendent's statement; first title in franchise history; no make-up day."
+        },
+        {
+          "url": "https://www.houstonpublicmedia.org/articles/news/2017/11/02/248037/hisd-schools-offices-closed-friday-for-astros-world-series-victory-celebration/",
+          "publisher": "Houston Public Media",
+          "title": "HISD Employees Request Friday Off To Celebrate Astros World Championship",
+          "date": "2017-11-02",
+          "says": "Class cancelled Friday, Nov. 3, for over 200,000 students; almost 1,000 employees asked for the afternoon off; a trustee called that a major reason; traffic concerns; no make-up day."
+        }
+      ]
+    },
+    {
+      "key": "state-tournaments-virginia-mn-2024",
+      "share": 7,
+      "reason": "three teams at state",
+      "school": "Rock Ridge Public Schools",
+      "town": "Virginia",
+      "state": "MN",
+      "date": "2024-03-13",
+      "how": "closed",
+      "schools": ["270046605297", "270046605301", "270046605302", "270046605507", "270046612936"],
+      "lines": [
+        "These schools closed for 3 days / because the local teams / were too good.",
+        "Virginia, Minnesota, 2024. / Three teams made it to state.",
+        "The vote was unanimous. / People cheered.",
+        "One student on the board said: / Oh, thank goodness.",
+        "Snowlight can't predict / when teams get too good, / only snow days."
+      ],
+      "facts": [
+        {
+          "fact": "The Rock Ridge School Board canceled school for all grades Wednesday through Friday, March 13-15, 2024.",
+          "sources": [1, 2]
+        },
+        {
+          "fact": "The vote was unanimous.",
+          "sources": [2]
+        },
+        {
+          "fact": "The girls basketball team had reached the state tournament for the first time in school history.",
+          "sources": [2]
+        },
+        {
+          "fact": "Two youth hockey teams had also reached their state tournaments.",
+          "sources": [1, 2]
+        },
+        {
+          "fact": "Trouble finding substitute teachers was also a reason.",
+          "sources": [1, 2]
+        },
+        {
+          "fact": "People at the meeting clapped and cheered, and a student board member said, 'Oh, thank goodness.'",
+          "sources": [1]
+        }
+      ],
+      "sources": [
+        {
+          "url": "https://www.kaxe.org/local-news/2024-03-13/rock-ridge-cancels-school-for-basketball-hockey-state-tournaments",
+          "publisher": "KAXE",
+          "title": "Rock Ridge cancels school for basketball, youth hockey state tourneys",
+          "date": "2024-03-13",
+          "says": "School canceled for all grades March 13-15 for the state tournaments; cheering; student board member's quote; substitute shortage; parents' concerns; day care."
+        },
+        {
+          "url": "https://www.mesabitribune.com/news/local/rock-ridge-closes-school-for-girls-basketball-state-tournament/article_5a5afee2-e093-11ee-b140-53e50cfb6c9d.html",
+          "publisher": "Mesabi Tribune",
+          "title": "Rock Ridge closes school for Girls' Basketball State Tournament",
+          "date": "2024-03-12",
+          "says": "Unanimous board vote to close Wednesday through Friday; girls team at state for the first time in school history; Junior Gold and Bantam B1 hockey teams also at state; hard to find substitutes."
+        }
+      ]
+    },
+    {
+      "key": "basketball-maple-park-il-2026",
+      "share": 7,
+      "reason": "a basketball game",
+      "school": "Kaneland District 302",
+      "town": "Maple Park",
+      "state": "IL",
+      "date": "2026-03-13",
+      "how": "closed",
+      "schools": [
+        "172448002655",
+        "172448002910",
+        "172448005035",
+        "172448005036",
+        "172448005617",
+        "172448005618",
+        "172448006900"
+      ],
+      "lines": [
+        "This district closed / because of a basketball game.",
+        "Maple Park, Illinois, 2026. / The team was {35-0|35 and 0}.",
+        "The state semifinal / was at 10 AM on a Friday.",
+        "The district expected / too many kids to be absent.",
+        "The day had to be made up in May.",
+        "Snowlight can't predict / basketball, only snow days."
+      ],
+      "facts": [
+        {
+          "fact": "Kaneland District 302 had no school on Friday, March 13, 2026 for all elementary, middle and high school students.",
+          "sources": [1, 2]
+        },
+        {
+          "fact": "The district expected so many absences that it could not run normal school.",
+          "sources": [1, 2]
+        },
+        {
+          "fact": "The boys basketball state semifinal against Deerfield was set for 10 a.m. that Friday in Champaign.",
+          "sources": [2]
+        },
+        {
+          "fact": "The team was unbeaten, 35-0, going into the state finals.",
+          "sources": [1]
+        },
+        {
+          "fact": "The day was to be made up in May.",
+          "sources": [1, 2]
+        },
+        {
+          "fact": "Kaneland lost the semifinal to Deerfield in overtime.",
+          "sources": [3, 4]
+        },
+        {
+          "fact": "The team then finished third in the state tournament.",
+          "sources": [4]
+        }
+      ],
+      "sources": [
+        {
+          "url": "https://new.express.adobe.com/webpage/7rqJDY9xPgkML",
+          "publisher": "Kaneland CUSD 302 (district newsletter, Knightly News)",
+          "title": "Knightly News 69th Edition 3-12-26",
+          "date": "2026-03-12",
+          "says": "The district's own words: no school Friday, March 13, 2026 at any level because of projected non-attendance; made up in May; the team is 35-0."
+        },
+        {
+          "url": "https://www.shawlocal.com/kane-county-chronicle/2026/03/12/no-classes-friday-in-kaneland-district-302-as-boys-basketball-heads-to-state/",
+          "publisher": "Shaw Local / Kane County Chronicle",
+          "title": "No classes Friday in Kaneland District 302 as boys basketball heads to state",
+          "date": "2026-03-12",
+          "says": "All classes cancelled Friday because of absences expected during the team's morning semifinal; 10 a.m. tip-off against Deerfield; watch parties planned in the East Gym; day made up in May."
+        },
+        {
+          "url": "https://www.shawlocal.com/gallery/2026/03/13/photos-kaneland-falls-to-deerfield-in-overtime-in-the-ihsa-class-3a-state-semifinal-game/",
+          "publisher": "Shaw Local / Daily Herald",
+          "title": "Photos: Kaneland falls to Deerfield in overtime in the IHSA Class 3A state semifinal game",
+          "date": "2026-03-13",
+          "says": "Result only: Kaneland lost to Deerfield in overtime on Friday, March 13, 2026 in Champaign."
+        },
+        {
+          "url": "https://www.northernpublicradio.org/wnij-news/2026-03-18/kaneland-basketball-team-finishes-a-season-to-remember",
+          "publisher": "WNIJ Northern Public Radio",
+          "title": "Kaneland basketball team finishes a season to remember",
+          "date": "2026-03-18",
+          "says": "Afterwards: students got the day off from school to travel and support the team; last unbeaten team in Illinois; overtime loss to Deerfield; third place."
+        }
+      ]
+    },
+    {
+      "key": "sinkhole-in-front-of-school-germantown-md-2026",
+      "share": 7,
+      "reason": "a sinkhole",
+      "school": "Germantown Elementary School",
+      "town": "Germantown",
+      "state": "MD",
+      "date": "2026-03-19",
+      "how": "closed",
+      "schools": ["240048000843"],
+      "lines": [
+        "This school closed because / a hole opened out front.",
+        "Germantown, Maryland, 2026. / A big sewer pipe / under it had collapsed.",
+        "That was a Thursday. / And Friday was already / a day without classes.",
+        "One hole. / A four-day weekend.",
+        "Snowlight can't predict / holes in the ground, / only snow days."
+      ],
+      "facts": [
+        {
+          "fact": "Germantown Elementary School in Germantown, Maryland was closed on Thursday, March 19, 2026.",
+          "sources": [1, 2]
+        },
+        {
+          "fact": "The reason was a sinkhole by the school, caused by a collapsed sewer main.",
+          "sources": [1, 2]
+        },
+        {
+          "fact": "The sinkhole emerged in front of the school just after 6:30 a.m.",
+          "sources": [2]
+        },
+        {
+          "fact": "The broken sewer main was 30 inches in diameter.",
+          "sources": [2, 3]
+        },
+        {
+          "fact": "Friday was already a day without classes, so students got a four-day weekend.",
+          "sources": [2]
+        }
+      ],
+      "sources": [
+        {
+          "url": "https://www.fox5dc.com/news/gas-leak-sinkhole-cause-road-closures-germantown",
+          "publisher": "FOX 5 DC",
+          "title": "Gas leak and sinkhole cause road closures in Germantown",
+          "date": "2026-03-19",
+          "says": "A sinkhole from a collapsed sewer pipe triggered a gas leak near Germantown Elementary; the school was closed and classes canceled; no injuries reported."
+        },
+        {
+          "url": "https://patch.com/maryland/germantown/repairs-underway-sewer-main-collapses-near-school",
+          "publisher": "Patch (Germantown, MD)",
+          "title": "Repairs Underway As Sewer Main Collapses Near School",
+          "date": "2026-03-20",
+          "says": "The sinkhole emerged in front of the school just after 6:30 a.m. Thursday; classes were canceled Thursday, making a four-day weekend because Friday was a non-instructional day."
+        },
+        {
+          "url": "https://www.wsscwater.com/news/2026/march/1115-am-update-wssc-water-crews-continue-around-clock-repairs-collapsed-sewer-main",
+          "publisher": "WSSC Water (the water utility)",
+          "title": "11:15 A.M. UPDATE: WSSC Water Crews Continue Around the Clock Repairs to Collapsed Sewer Main in Germantown",
+          "date": "2026-03-21",
+          "says": "The 30-inch main collapse was reported Thursday, March 19 at 6:31 a.m.; a bypass of about 1,000 feet of pipe is running; the school will be able to open on Monday."
+        }
+      ]
+    },
+    {
+      "key": "fireside-snow-day-mendon-ma-2020",
+      "share": 6,
+      "reason": "snow, with a song",
+      "school": "Mendon-Upton schools",
+      "town": "Mendon",
+      "state": "MA",
+      "date": "2020-12-17",
+      "how": "closed",
+      "schools": ["250768001200", "250768001202", "250768001277", "250768001279"],
+      "lines": [
+        "These schools closed for snow, / and the superintendent sang.",
+        "Mendon, Massachusetts, 2020. / He made a video / by a fireplace, with cocoa.",
+        "He said it was a real snow day, / none of this / remote learning stuff.",
+        "Then he sang / The Christmas Song.",
+        "Snowlight can't sing, / it only predicts snow days."
+      ],
+      "facts": [
+        {
+          "fact": "The Mendon-Upton Regional School District in Massachusetts had a full snow day on Thursday, December 17, 2020, during a nor'easter.",
+          "sources": [1, 2]
+        },
+        {
+          "fact": "The superintendent announced it in a YouTube video posted Wednesday night.",
+          "sources": [2]
+        },
+        {
+          "fact": "He sat by a fireplace with hot cocoa.",
+          "sources": [1, 2]
+        },
+        {
+          "fact": "He said it was 'a real snow day. None of this remote learning stuff.'",
+          "sources": [1]
+        },
+        {
+          "fact": "He said everyone needed a bit of a break from the screens and some fun in the snow.",
+          "sources": [1, 2]
+        },
+        {
+          "fact": "After sipping his hot chocolate he sang 'The Christmas Song' in the video.",
+          "sources": [2]
+        }
+      ],
+      "sources": [
+        {
+          "url": "https://www.cbsnews.com/boston/news/mendon-upton-school-district-joseph-maruszczak-snow-day/",
+          "publisher": "CBS Boston (WBZ-TV)",
+          "title": "'Kids Need To Be Kids': Mass. Superintendent Uses Fireside Chat To Announce Break From Remote Learning",
+          "date": "2020-12-17",
+          "says": "Full snow day on Thursday during the nor'easter, announced by the fire with cocoa, with no remote learning. He also told WBZ-TV why."
+        },
+        {
+          "url": "https://whdh.com/news/we-all-need-a-break-superintendent-announces-real-snow-day-with-fireside-serenade/",
+          "publisher": "WHDH 7News Boston",
+          "title": "'We all need a break': Superintendent announces 'real' snow day with fireside serenade",
+          "date": "2020-12-17",
+          "says": "Video posted Wednesday night calling a 'real' snow day on Thursday, ending with the superintendent singing 'The Christmas Song'."
+        }
+      ]
+    },
+    {
+      "key": "football-traffic-morgantown-wv-2024",
+      "share": 6,
+      "reason": "football traffic",
+      "school": "Monongalia County Schools",
+      "town": "Morgantown",
+      "state": "WV",
+      "date": "2024-08-30",
+      "how": "closed",
+      "schools": [
+        "540093000073",
+        "540093000078",
+        "540093000655",
+        "540093000750",
+        "540093000755",
+        "540093000762",
+        "540093000763",
+        "540093000769",
+        "540093000786",
+        "540093000801",
+        "540093000802",
+        "540093000803",
+        "540093000804",
+        "540093001220",
+        "540093001224",
+        "540093001291",
+        "540093001299",
+        "540093001490",
+        "540093001620"
+      ],
+      "lines": [
+        "These schools closed / because of football traffic.",
+        "Morgantown, West Virginia, 2024. / The game was on Saturday. / The schools closed on Friday.",
+        "The district did not want kids / on buses for hours.",
+        "Staff still had to work.",
+        "Snowlight can't predict / football traffic, / only snow days."
+      ],
+      "facts": [
+        {
+          "fact": "Monongalia County Schools closed for students on Friday, August 30, 2024.",
+          "sources": [1, 2]
+        },
+        {
+          "fact": "The district's stated reason was anticipated traffic congestion and possible delays to its buses.",
+          "sources": [3, 4]
+        },
+        {
+          "fact": "The traffic was expected for the West Virginia University home opener against Penn State in Morgantown.",
+          "sources": [2, 4]
+        },
+        {
+          "fact": "The game was on Saturday, the day after the closure.",
+          "sources": [2, 3]
+        },
+        {
+          "fact": "The deputy superintendent said: 'With all the gridlock expected, we don't want our kids on buses for hours, if they don't have to be.'",
+          "sources": [2]
+        },
+        {
+          "fact": "Staff still had to report that Friday.",
+          "sources": [2]
+        },
+        {
+          "fact": "Schools were also closed on Monday, September 2, for Labor Day, so students got a four-day weekend.",
+          "sources": [3, 4]
+        }
+      ],
+      "sources": [
+        {
+          "url": "https://www.foxnews.com/sports/west-virginia-schools-cancel-classes-pat-mcafee-set-host-show-campus-ahead-wvu-penn-state-game",
+          "publisher": "Fox News",
+          "title": "West Virginia schools cancel classes as Pat McAfee set to host show on campus ahead of WVU-Penn State game",
+          "date": "2024-08-29",
+          "says": "Prints the district's statement: closed for students Friday, August 30, due to anticipated traffic congestion and bus delays."
+        },
+        {
+          "url": "https://www.dominionpost.com/?p=354002",
+          "publisher": "The Dominion Post (Morgantown)",
+          "title": "Mon students are off Friday due to WVU-Penn State",
+          "date": "2024-08-28",
+          "says": "The district is canceling Friday classes because of the expected traffic crush for Saturday's game. Quotes Deputy Superintendent; staff still report."
+        },
+        {
+          "url": "https://www.cbsnews.com/pittsburgh/news/monongalia-county-west-virginia-schools-closed-pat-mcafee/",
+          "publisher": "CBS Pittsburgh (KDKA)",
+          "title": "Monongalia County, West Virginia, schools closed Friday due to \"anticipated traffic congestion\"",
+          "date": "2024-08-28",
+          "says": "Schools closed Friday for anticipated traffic and bus delays, per the district's post. The game is Saturday, the McAfee show is Friday noon to 3 p.m., and Labor Day is also off. Notes that the post did not name the events."
+        },
+        {
+          "url": "https://wvmetronews.com/2024/08/29/monongalia-county-schools-to-close-friday-for-mountaineer-gameday-hoopla/",
+          "publisher": "WV MetroNews",
+          "title": "Monongalia County Schools to close Friday for Mountaineer gameday hoopla",
+          "date": "2024-08-29",
+          "says": "Closed Friday due to anticipated traffic associated with WVU's home opener against Penn State; four-day weekend."
+        }
+      ]
+    },
+    {
+      "key": "football-buses-waycross-ga-2024",
+      "share": 6,
+      "reason": "a faraway football game",
+      "school": "Ware County Schools",
+      "town": "Waycross",
+      "state": "GA",
+      "date": "2024-11-22",
+      "how": "closed",
+      "schools": [
+        "130543001393",
+        "130543001395",
+        "130543001403",
+        "130543001774",
+        "130543001775",
+        "130543001776",
+        "130543001777",
+        "130543001779",
+        "130543002204"
+      ],
+      "visit": "130543001776",
+      "lines": [
+        "These schools closed / because of one long bus trip.",
+        "Waycross, Georgia, 2024. / The football team had a game / about five hours away.",
+        "The plan took 13 school buses.",
+        "There were not enough drivers / to take kids home too.",
+        "Snowlight can't predict / a five-hour road trip, / only snow days."
+      ],
+      "facts": [
+        {
+          "fact": "The district announced that all Ware County schools and the central office would be closed on Friday, November 22, 2024.",
+          "sources": [1, 2, 3]
+        },
+        {
+          "fact": "The football team, band and cheerleaders were going to a playoff game about five hours away each way.",
+          "sources": [1, 4]
+        },
+        {
+          "fact": "The district said it was short of drivers, buses and subs and could not run the regular afternoon routes and the playoff trip at the same time.",
+          "sources": [1, 4]
+        },
+        {
+          "fact": "A district spokesperson said 13 of its 90 buses would be used for the trip.",
+          "sources": [2]
+        },
+        {
+          "fact": "The game was played that Friday night and Ware County lost 35-6.",
+          "sources": [5]
+        }
+      ],
+      "sources": [
+        {
+          "url": "https://www.ware.k12.ga.us/article/1880935",
+          "publisher": "Ware County Schools (district website)",
+          "title": "WCS Announces Calendar Change: Schools Closed Friday, November 22, 2024",
+          "date": "2024-11-18",
+          "says": "The superintendent's own notice: all schools and the central office closed on Friday, November 22, 2024, because the playoff trip and the regular afternoon routes could not both be run with the shortage of drivers, buses and subs."
+        },
+        {
+          "url": "https://actionnewsjax.com/news/local/all-ware-county-schools-closed-friday-district-cites-high-school-football-game-staffing-shortages/GXY2Y72S3VCWZJFDAXR7F7BRLA",
+          "publisher": "Action News Jax",
+          "title": "All Ware County Schools closed Friday, district cites high school football game and staffing shortages",
+          "date": "2024-11-18",
+          "says": "Own interview with a Waycross parent; spokesperson says 13 of 90 buses will be used; prints the district's message. Its dateline wrongly says Fla."
+        },
+        {
+          "url": "https://www.theblacksheartimes.com/article/3666,boe-to-close-schools-friday",
+          "publisher": "The Blackshear Times / Waycross Journal-Herald",
+          "title": "BOE to close schools Friday",
+          "date": "2024-11-20",
+          "says": "Schools to close Friday, November 22, because of a shortage of drivers, buses and substitutes tied to the playoff game at North Oconee in Bogart."
+        },
+        {
+          "url": "https://www.news4jax.com/news/georgia/2024/11/18/all-ware-county-schools-closed-on-friday-due-to-football-playoffs-creating-a-logistical-challenge",
+          "publisher": "News4JAX (WJXT)",
+          "title": "All Ware County schools closed on Friday due to football playoffs creating a 'logistical challenge'",
+          "date": "2024-11-18",
+          "says": "All schools closed Friday; superintendent's statement; opponent North Oconee in Bogart, about five hours each way."
+        },
+        {
+          "url": "https://theblacksheartimes.com/article/3725,gators-bounced-by-no-3-north-oconee",
+          "publisher": "The Blackshear Times / Waycross Journal-Herald",
+          "title": "Gators bounced by No. 3 North Oconee",
+          "date": "2024-11-27",
+          "says": "The game was played Friday night in Bogart; North Oconee won 35-6. Does not mention the closure."
+        }
+      ]
+    },
+    {
+      "key": "bees-mifflinburg-pa-2024",
+      "share": 6,
+      "reason": "bees",
+      "school": "Mifflinburg Elementary School",
+      "town": "Mifflinburg",
+      "state": "PA",
+      "date": "2024-09-13",
+      "how": "closed",
+      "schools": ["422601006360"],
+      "lines": [
+        "This school closed / because of bees.",
+        "Mifflinburg, Pennsylvania, 2024. / Bees were in the building.",
+        "A pest company tried to help / with the kids there. / It was not working.",
+        "So about 450 kids stayed home.",
+        "The date? / Friday the 13th.",
+        "Snowlight can't predict / bees or bad luck, / only snow days."
+      ],
+      "facts": [
+        {
+          "fact": "Mifflinburg Elementary School in Mifflinburg, Pennsylvania, was closed on Friday, Sept. 13, 2024, because of bees.",
+          "sources": [1, 2, 3]
+        },
+        {
+          "fact": "The bees were in the building, and the closure was meant to let the district treat the problem more extensively.",
+          "sources": [1]
+        },
+        {
+          "fact": "The other school buildings in the district were to stay open as usual.",
+          "sources": [1]
+        },
+        {
+          "fact": "A pest control company had tried \"less intrusive ways\" that week, but its efforts with students in the building were not working.",
+          "sources": [2]
+        },
+        {
+          "fact": "The school had about 450 students in kindergarten through second grade.",
+          "sources": [2]
+        }
+      ],
+      "sources": [
+        {
+          "url": "https://fox56.com/news/local/mifflinburg-elementary-closed-friday-for-bee-treatment",
+          "publisher": "FOX56 (WOLF)",
+          "title": "Mifflinburg Elementary closed Friday for bee treatment",
+          "date": "2024-09-12",
+          "says": "The school will be closed Friday, Sept. 13, for bees in the building, per the superintendent's post; other buildings open; reopens Monday, Sept. 16."
+        },
+        {
+          "url": "https://www.dailyitem.com/news/mifflinburg-elementary-students-expected-to-return-to-class-monday-after-bee-issue/article_06438668-7200-11ef-b96f-bf43ddf0fd2a.html",
+          "publisher": "The Daily Item",
+          "title": "Mifflinburg elementary students expected to return to class Monday after 'bee issue'",
+          "date": "2024-09-13",
+          "says": "Free part: a bee issue caused the closure of the elementary school on Friday; gentler efforts with students in the building were not working; about 450 K-2 students; return expected Monday."
+        },
+        {
+          "url": "https://www.dailyitem.com/news/mifflinburg-elementary-school-closed-friday-due-to-bees/article_d16f5620-7168-11ef-a830-1fd923e787b6.html",
+          "publisher": "The Daily Item",
+          "title": "Mifflinburg Elementary School closed Friday due to bees",
+          "date": "2024-09-12",
+          "says": "The school is closed because of a bee issue, according to the district's Thursday night alert."
+        }
+      ]
+    },
+    {
+      "key": "brewers-parade-wauwatosa-wi-2026",
+      "share": 6,
+      "reason": "the World Series",
+      "school": "Wauwatosa School District",
+      "town": "Wauwatosa",
+      "state": "WI",
+      "date": "2026-10-30",
+      "how": "closed",
+      "schools": [
+        "551599002077",
+        "551599002078",
+        "551599002081",
+        "551599002082",
+        "551599002083",
+        "551599002086",
+        "551599002087",
+        "551599002088",
+        "551599002089",
+        "551599002091",
+        "551599002092",
+        "551599002093",
+        "551599002349",
+        "551599002728",
+        "551599002884",
+        "551599002921"
+      ],
+      "lines": [
+        "These schools closed because / the Brewers won / the World Series.",
+        "Wauwatosa, Wisconsin, 2026. / It was their first title ever.",
+        "The parade was on a Friday. / The district spent one of its / built-in calendar days / on baseball.",
+        "Snowlight can't predict / a parade on a Friday, / only snow days."
+      ],
+      "facts": [
+        {
+          "fact": "Wauwatosa School District in Wisconsin was closed on Friday, Oct 30, 2026, with all classes cancelled.",
+          "sources": [1, 2]
+        },
+        {
+          "fact": "The reason was the Milwaukee Brewers' World Series championship and the parade that day.",
+          "sources": [1, 2]
+        },
+        {
+          "fact": "It was the first World Series title in Brewers history.",
+          "sources": [2]
+        },
+        {
+          "fact": "The district told families by email in the early afternoon of the day before, Oct 29.",
+          "sources": [1]
+        },
+        {
+          "fact": "The district said it would use 'one of our built-in calendar days'.",
+          "sources": [1]
+        },
+        {
+          "fact": "Before- and after-school activities, including athletics, were to continue as scheduled.",
+          "sources": [1, 2]
+        }
+      ],
+      "sources": [
+        {
+          "url": "https://www.tosanews.com/tosa-schools-cancel-classes-as-brewers-fans-are-expected-to-flood-world-series-parade/",
+          "publisher": "Tosa Forward News",
+          "title": "Tosa schools cancel classes as Brewers fans are expected to flood to World Series parade",
+          "date": "2026-10-29",
+          "says": "Quotes the district's email: closed Friday, Oct. 30 in recognition of the championship and parade; uses a built-in calendar day; before- and after-school activities continue. The end of the article is for subscribers only."
+        },
+        {
+          "url": "https://www.wisn.com/article/world-series-parade-2026-brewers-school-close-mps/74263800",
+          "publisher": "WISN 12 News",
+          "title": "FULL LIST: School closures for Brewers 2026 World Series parade",
+          "date": "2026-10-30",
+          "says": "Wauwatosa School District closed Friday, Oct. 30, all classes cancelled, before- and after-school programs and athletics as scheduled; first World Series title in franchise history."
+        }
+      ]
+    }
+  ]
+}

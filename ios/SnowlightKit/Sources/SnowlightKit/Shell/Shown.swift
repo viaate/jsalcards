@@ -1,14 +1,16 @@
 // The one place that turns a ShownText into drawn text.
 //
-// Every string the app draws, says or shares goes through one of the seven things in this file. It is the
+// Every string the app draws, says or shares goes through one of the things in this file. It is the
 // only file in SnowlightKit or the app that makes a text view, and the only one that
 // reads a ShownText's characters, so no other view can draw words of its own or hand
 // characters to a control that takes a plain string: controls are given the text view
 // below, or a label built from ShownLabel, and a UIKit view is given its VoiceOver label
 // by a function (the map view's, M3 2.4). One more says one aloud (sayAloud), one hands one to the
-// system's share sheet (ShareSchool), and the last gives the app's one notice its words
-// (Shell/ThisInstall.swift).
+// system's share sheet (ShareSheetButton), one gives the app's one notice its words (Shell/ThisInstall.swift), one gives a live
+// update's message the words under its picture (Text/CardMessage.swift), and one lists the saved schools in the
+// Home Screen widget's editor.
 
+import Messages
 import SnowlightCore
 import SwiftUI
 import UIKit
@@ -32,6 +34,18 @@ extension ShownText {
     /// a tab's label, an accessibility label, value or hint.
     var text: Text {
         Text(verbatim: drawnString)
+    }
+}
+
+extension ShownText {
+    /// How wide one line of it is, for the one view that sets its words by their width (ios/Widget/HomeViews.swift).
+    func width(in font: UIFont, tracking: CGFloat) -> CGFloat {
+        NSAttributedString(string: drawnString, attributes: [.font: font, .kern: tracking]).size().width
+    }
+
+    /// For the system's own editor of a widget, which draws a list of schools by itself (ios/Widget/HomeWidget.swift).
+    var resource: LocalizedStringResource {
+        LocalizedStringResource(stringLiteral: drawnString)
     }
 }
 
@@ -62,14 +76,27 @@ struct NameLabel: View {
     }
 }
 
-/// A button that opens the system's share sheet over a school's message and link (SnowlightCore's
-/// `SchoolShare`), one plain text: whatever app a person picks gets both, and the sheet asks no network for
-/// a picture of a link. The app sends nothing itself, and hears nothing of what was picked.
-struct ShareSchool<Label: View>: View {
-    private let share: SchoolShare
+/// What the app hands to the system's share sheet, made whole by SnowlightCore: a school's message and link
+/// (`SchoolShare`), or a pick of the Call it game with no link and no title (`PickShare`).
+protocol SharedWords {
+    var title: ShownText? { get }
+    var text: ShownText { get }
+}
+
+extension SchoolShare: SharedWords {}
+
+extension PickShare: SharedWords {
+    var title: ShownText? { nil }
+}
+
+/// A button that opens the system's share sheet over one of those, one plain text: whatever app a person
+/// picks gets all of it, and the sheet asks no network for a picture of a link. The app sends nothing itself,
+/// and hears nothing of what was picked.
+struct ShareSheetButton<Label: View>: View {
+    private let share: any SharedWords
     private let label: Label
 
-    init(_ share: SchoolShare, @ViewBuilder label: () -> Label) {
+    init(_ share: any SharedWords, @ViewBuilder label: () -> Label) {
         self.share = share
         self.label = label()
     }
@@ -99,4 +126,13 @@ func giveVoiceOverLabel(to view: UIView, from text: ShownText) {
 /// stops opening tomorrow (Shell/ThisInstall.swift). iOS writes the app's name over it.
 func giveNoticeWords(to content: UNMutableNotificationContent, from text: ShownText) {
     content.body = text.drawnString
+}
+
+/// Gives a live update's message the words of a `LiveText`: under the picture, the school with what is true of the day,
+/// then when it was so and where the latest is; in the list of chats, the same; and for VoiceOver, the card's own line.
+func giveCardWords(to message: MSMessage, _ layout: MSMessageTemplateLayout, from text: LiveText) {
+    layout.caption = text.line.drawnString
+    layout.subcaption = text.latest.drawnString
+    message.summaryText = text.summary.drawnString
+    message.accessibilityLabel = text.card.spoken.drawnString
 }

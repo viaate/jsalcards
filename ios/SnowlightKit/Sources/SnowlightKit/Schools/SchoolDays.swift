@@ -2,7 +2,7 @@
 // (Screens/SavedDays.swift, Screens/SchoolPage.swift) from the files the home school's reads have brought
 // and the schools' own records, and this object makes them again whenever one of those, the list of saved
 // schools or a clock has changed. It says which schools' records are to be had: the open page's, and the
-// other saved schools' while a screen that lists them is shown (My School and the Map tab), from two
+// other saved schools' while a screen that lists them is shown (My School, the Map tab and Search), from two
 // saved schools on.
 //
 // One page is open at a time. Opening it changes no saved school, no tab and nothing of the home school's.
@@ -55,6 +55,8 @@ final class SchoolDays: ObservableObject {
     private var opened: HomeSchool?
     private var row: PickRow?
     private var waking: Task<Void, Never>?
+    /// Since when the open page has been only shapes, on the clock that only moves forward.
+    private var shapesSince: Int64?
 
     // What the app tells it ---------------------------------------------------------------------
 
@@ -88,6 +90,7 @@ final class SchoolDays: ObservableObject {
             lookAgain?(school)
         }
         page = nil
+        shapesSince = nil
         renew()
         isOpen = true
     }
@@ -119,7 +122,7 @@ final class SchoolDays: ObservableObject {
 
     /// The day's Why, where the page's is open and there is one.
     var why: (page: ChanceDetails.Why, chance: MySchoolModel.Chance)? {
-        guard showsWhy, let chance = page?.model?.leadingChance, let why = chance.details?.why else {
+        guard showsWhy, let chance = page?.model?.drawnChance, let why = chance.details?.why else {
             return nil
         }
         return (page: why, chance: chance)
@@ -133,7 +136,7 @@ final class SchoolDays: ObservableObject {
         if let school = opened {
             wanted.append(school)
         }
-        if let schools = schools, schools.all.count > 1, tab == ScreenID.mySchool || tab == ScreenID.map {
+        if let schools = schools, schools.all.count > 1, tab == ScreenID.mySchool || tab == ScreenID.map || tab == ScreenID.search {
             wanted += schools.all.filter { school in
                 school != schools.home && !schools.isLost(school) && school != opened
             }
@@ -155,6 +158,8 @@ final class SchoolDays: ObservableObject {
             self.days = days
         }
         if let school = opened {
+            let forward: Int64 = DeviceClock.forward()
+            let since: Int64 = shapesSince ?? forward
             let next = schoolPage(
                 school,
                 row: row,
@@ -162,8 +167,10 @@ final class SchoolDays: ObservableObject {
                 isMissing: known.isMissing(school),
                 isOut: known.isOut(school),
                 in: schools,
+                shapesFor: forward - since,
                 files
             )
+            shapesSince = next.model?.lead == MySchoolModel.Lead.loading ? since : nil
             if next != page {
                 page = next
             }
@@ -191,6 +198,7 @@ final class SchoolDays: ObservableObject {
     func rest() {
         waking?.cancel()
         waking = nil
+        shapesSince = nil
     }
 
     private func earliest(_ one: Int64?, _ other: Int64?) -> Int64? {

@@ -5,6 +5,9 @@ then stalls kept a request open one read timeout (10 s) past the budget. These t
 :func:`snowlight.predict.nbm.bounded_client` against a local server that does exactly that, or
 never answers, or whose name never resolves, and check the read ends with ``nbm_slow`` within
 the budget and a little slack (far under the 10 s an unbounded read would take).
+
+The reader of the forecast highs (``cli._high_reader``) is on the same client, with a time of its
+own: the tests at the end run a whole pass's read of it against such a host.
 """
 
 import socket
@@ -13,12 +16,15 @@ import threading
 import time
 from collections.abc import Callable, Iterable, Iterator
 from contextlib import contextmanager
+from datetime import date
 
 import httpcore
 import httpx
 import pytest
 
-from snowlight.predict import nbm
+from predict import world
+from snowlight.predict import cli, nbm, ndfd, outlook_live
+from snowlight.predict.serve import build_model
 
 READ_S = 4.0
 """The per-read timeout in these tests (10 s live), so they run in seconds."""
@@ -278,3 +284,112 @@ def test_the_wait_between_tries_never_sleeps_past_the_budget() -> None:
     http._wait(1.0)
     http.client.close()
     assert slept == [pytest.approx(0.4)]
+
+
+# --- the forecast highs, on the same client -----------------------------------------------------
+
+HIGHS_S = 1.5
+"""The highs' time in these tests (15 s live)."""
+HIGHS_END_S = 4.0
+"""A read of the highs that ends at its time ends by here on a loaded machine too."""
+EMPTY = b"<ListBucketResult><IsTruncated>false</IsTruncated></ListBucketResult>"
+
+
+def _headers_drip(conn: socket.socket, stop: threading.Event) -> None:
+    """A byte of the answer's headers every 0.2 s, never the whole head."""
+    conn.sendall(b"HTTP/1.1 200 OK\r\nX-Slow: ")
+    while not stop.wait(0.2):
+        conn.sendall(b"x")
+
+
+def _body_drips(conn: socket.socket, stop: threading.Event) -> None:
+    conn.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: 1000000\r\n\r\n")
+    while not stop.wait(0.2):
+        conn.sendall(b"x")
+
+
+def _nothing(conn: socket.socket, stop: threading.Event) -> None:
+    del conn
+    stop.wait(30)
+
+
+@pytest.fixture
+def read_highs(monkeypatch: pytest.MonkeyPatch) -> Callable[[str], tuple[float, tuple[str, ...]]]:
+    """One pass's read of the highs from the host at an address: how long it was held, and what
+    it says of the highs it did not read. The reader is made once, as a run makes it."""
+    for name in ("http_proxy", "https_proxy", "all_proxy"):
+        monkeypatch.delenv(name, raising=False)
+        monkeypatch.delenv(name.upper(), raising=False)
+    monkeypatch.setattr(cli, "HIGH_SECONDS", HIGHS_S)
+    reader = cli._high_reader(world.day_after_high(world.CONFIG))
+    assert reader is not None
+    model = build_model(world.directory(), world.model(), world.CONFIG, lambda _lon, _lat: None)
+    now = world.utc("2026-01-07T03:30:00")
+
+    def read(base: str) -> tuple[float, tuple[str, ...]]:
+        monkeypatch.setattr(ndfd, "AWS_ROOT", base)
+        started = time.monotonic()
+        found = reader(model, {date(2026, 1, 7): {1, 3}}, now)
+        held = time.monotonic() - started
+        assert found.get(date(2026, 1, 7), 1) is None
+        return held, found.problems
+
+    return read
+
+
+@pytest.mark.parametrize("slow", [_nothing, _headers_drip, _body_drips])
+def test_a_slow_host_holds_the_highs_no_longer_than_their_time_and_the_next_pass_reads(
+    slow: Serve, read_highs: Callable[[str], tuple[float, tuple[str, ...]]]
+) -> None:
+    asked: list[bytes] = []
+    well = threading.Event()
+
+    def serve(conn: socket.socket, stop: threading.Event) -> None:
+        conn.settimeout(5)
+        asked.append(conn.recv(65536))
+        try:
+            if not well.is_set():
+                slow(conn, stop)
+                return
+            head = f"HTTP/1.1 200 OK\r\nContent-Length: {len(EMPTY)}\r\nConnection: close\r\n\r\n"
+            conn.sendall(head.encode() + EMPTY)
+        except OSError:  # the reader hung up, as it should
+            return
+
+    with _server(serve) as base:
+        held, problems = read_highs(base)
+        assert HIGHS_S - 0.1 <= held < HIGHS_END_S
+        assert len(problems) == 1  # a warning for the pass's log, never an error
+        # The time is each pass's own: the next one reads the host, well again, in full.
+        well.set()
+        held, problems = read_highs(base)
+        assert held < HIGHS_S
+        assert [text.rpartition(": ")[2] for text in problems] == ["no file counts"]
+    assert all(b"snowlight-predict/" in request for request in asked)
+
+
+def test_addresses_that_never_connect_hold_the_highs_no_longer_than_their_time(
+    monkeypatch: pytest.MonkeyPatch,
+    read_highs: Callable[[str], tuple[float, tuple[str, ...]]],
+) -> None:
+    """Eight addresses, each given its whole time to connect, are over twice the highs' time."""
+    limits: list[float] = []
+
+    def eight(_host: str, port: int, **_kinds: object) -> list[object]:
+        kind = (socket.AF_INET, socket.SOCK_STREAM, 6, "")
+        return [(*kind, (f"192.0.2.{k}", port)) for k in range(8)]
+
+    def hangs(
+        _self: object, _host: str, _port: int, timeout: float, *_rest: object
+    ) -> httpcore.NetworkStream:
+        limits.append(timeout)
+        time.sleep(timeout)
+        raise httpcore.ConnectTimeout("timed out")
+
+    monkeypatch.setattr(outlook_live, "_CONNECT_S", 0.4)
+    monkeypatch.setattr(socket, "getaddrinfo", eight)
+    monkeypatch.setattr(httpcore.SyncBackend, "connect_tcp", hangs)
+    held, problems = read_highs("http://highs.test")
+    assert held < HIGHS_END_S
+    assert sum(limits) <= HIGHS_S
+    assert len(problems) == 1

@@ -116,7 +116,7 @@ def capture_time(stamp: str) -> datetime:
     return datetime.strptime(stamp, "%Y%m%d%H%M%S").replace(tzinfo=UTC)
 
 
-KEY_QUERY = frozenset({"regionid", "region", "media_id", "siteid"})
+KEY_QUERY = frozenset({"regionid", "region", "media_id", "siteid", "station"})
 """Query parameters that name a different list at one address, kept in :func:`url_key`.
 
 FlashAlert serves every region's report from one script, told apart only by its
@@ -126,6 +126,8 @@ serves each outlet's list from one script, told apart by ``media_id``
 (``viewClosings.php?media_id=ntv``); a Web Community Manager district serves the
 on-screen alerts of each of its sites (the district's and each school's) from one
 page, told apart by ``SiteID`` (``OnScreenAlertDialogListWrapper.aspx?SiteID=4``).
+Sinclair's Ross-Flow writer serves each station's list from one script, told apart by
+``station`` (``closings-output.php?station=WSTM``).
 Every other query (cache-busting counters, ``arc-site``, WeatherThreat's ``t`` and
 ``server``, the on-screen alert's cookie) is dropped.
 """

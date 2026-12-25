@@ -29,6 +29,8 @@ import { legalPages } from './tools/legal-pages.ts';
 import { flightsSwitch } from './tools/flights-switch.ts';
 import { openFiles } from './tools/open-files.ts';
 import { opener } from './tools/opener.ts';
+import { dayAfterLent } from './tools/day-after-switch.ts';
+import { daysOffServed } from './tools/days-off-switch.ts';
 import { schoolPages } from './tools/school-pages.ts';
 
 const isVitest = process.env.VITEST !== undefined;
@@ -79,6 +81,13 @@ export default defineConfig(({ mode }) => {
           __FLIGHTS__: JSON.stringify(
             flightsSwitch(loadEnv(mode, import.meta.dirname, 'VITE_FLIGHTS')) === 'on',
           ),
+          // Whether the forecast uses a storm over the days off, for the page How Snowlight guesses
+          // (tools/days-off-switch.ts; src/copy-how.ts).
+          __DAYS_OFF__: JSON.stringify(daysOffServed()),
+          // What the day after a closing starts at, the chance of its forecast high or Missouri's
+          // number, for the same page and the school panel (tools/day-after-switch.ts; src/copy-how.ts,
+          // src/app/steps.ts).
+          __DAY_AFTER_LENT__: JSON.stringify(dayAfterLent()),
         },
     // One static page and no client-side routes: unknown paths 404, as on GitHub Pages.
     appType: 'mpa',
@@ -95,7 +104,7 @@ export default defineConfig(({ mode }) => {
       // waiting for the owner's approval, unless VITE_THEMES_PREVIEW names it.
       themes(themesPreview),
       waitlistPost(waitlistOn, import.meta.dirname),
-      // Without the waitlist (the site since go-live): privacy.html and terms.html, each sending
+      // Without the waitlist (the site since go-live): privacy.html, terms.html and support.html, each sending
       // to the map's own page for it, so an older link still answers (tools/legal-pages.ts).
       legalPages(waitlistOn === null),
       // Lists the data files staged in public/data/, so the page asks only for files that exist.

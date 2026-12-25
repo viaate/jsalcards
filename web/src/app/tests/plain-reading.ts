@@ -214,10 +214,15 @@ const BACK = /\b(?:this|its|that) (?:forecast|snow)\b/iu;
 export function unnamedDenials(block: string): string[] {
   const found: string[] = [];
   let named = false;
+  let last = '';
   for (const sentence of block.split(/(?<=[.?])\s+/u)) {
     named ||= sentence.includes('National Weather Service');
     // "Before that, ..." denies the forecast the sentence before it named (a time, 9 PM).
-    const before = /^before that\b/iu.test(sentence);
+    // "So it does not change ..." denies what the sentence before it was about.
+    const before =
+      /^before that\b/iu.test(sentence) ||
+      (/^so it\b/iu.test(sentence) && ABOUT_A_FORECAST.test(last));
+    last = sentence;
     // "No change from A, or from B" denies each thing it lists.
     const none = /^no change\b/iu.test(sentence);
     for (const clause of sentence.split(/,\s*(?:so\s+|and\s+|but\s+)?/u)) {

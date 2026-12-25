@@ -389,7 +389,20 @@ def test_r2_q2_a_whole_list_re_rendered_overnight_is_dark_on_tuesday() -> None:
             assert lit(world.publish(at("2026-11-17 15:00"))) == {}, (label, after)
 
 
-def test_r2_q2_a_repeat_closing_a_week_later_and_a_cold_upgrade() -> None:
+@pytest.mark.parametrize(
+    ("beside", "expected"),
+    [
+        ([], {}),  # the same row alone may be an old copy of the list
+        # a listing the list never had: it is live, and both rows went up in these 5 minutes
+        (
+            [row(ALPHA_DISTRICT, "2 hour delay")],
+            {(0, "2026-11-23"): "CLOSED", (1, "2026-11-23"): "DELAYED"},
+        ),
+    ],
+)
+def test_r2_q2_a_repeat_closing_a_week_later(
+    beside: list[SeenRow], expected: dict[tuple[int, str], str]
+) -> None:
     world = World()
     world.read(at("2026-11-13 15:00"), [])
     world.read(at("2026-11-16 09:55"), [])
@@ -402,8 +415,11 @@ def test_r2_q2_a_repeat_closing_a_week_later_and_a_cold_upgrade() -> None:
         world.read(moment, [])
         moment += timedelta(hours=2)
     world.read(at("2026-11-23 10:55"), [])
-    world.read(at("2026-11-23 11:00"), [row(ALPHA_SCHOOL), row(ALPHA_DISTRICT, "2 hour delay")])
-    assert lit(world.publish(at("2026-11-23 11:05"))) == {(1, "2026-11-23"): "DELAYED"}
+    world.read(at("2026-11-23 11:00"), [row(ALPHA_SCHOOL), *beside])
+    assert lit(world.publish(at("2026-11-23 11:05"))) == expected
+
+
+def test_r2_q2_a_cold_upgrade() -> None:
     cold = World()
     cold.read(at("2026-11-16 10:00"), [row(ALPHA_SCHOOL, "2 hour delay")])
     cold.read(at("2026-11-16 10:55"), [row(ALPHA_SCHOOL, "2 hour delay")])

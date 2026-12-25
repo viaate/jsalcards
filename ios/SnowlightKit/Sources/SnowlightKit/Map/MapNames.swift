@@ -26,6 +26,8 @@ enum MapNames {
     static let darkStyle = "Styles/dark.json"
     /// The pale map's style (the site's Daylight), below Map/.
     static let lightStyle = "Styles/light.json"
+    /// The night map of the Home Screen's widget, a picture's (Map/NightPictures.swift), below Map/.
+    static let nightStyle = "Styles/night.json"
     /// An archive of no school, below Map/: what the style names until the site's list of files
     /// gives the real one.
     static let noSchools = "Styles/no-schools.pmtiles"

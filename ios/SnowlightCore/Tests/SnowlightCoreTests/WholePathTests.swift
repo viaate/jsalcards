@@ -23,7 +23,9 @@ final class WholePathTests: XCTestCase {
     ]
     private static let edition: Object = ["generated_on": "2026-09-24", "schools": 6, "districts": 2]
     private static let tabs = ["My School", "Map", "Call it", "Settings"]
-    private static let cantReach = "Snowlight can’t reach its data right now."
+    private static let cantReach = [
+        "Snowlight can’t reach its data right now.", "You’re offline. This page comes back by itself.", "Try again",
+    ]
 
     private func bytes(_ file: Object) throws -> Data {
         return try JSONSerialization.data(withJSONObject: file)
@@ -143,7 +145,7 @@ final class WholePathTests: XCTestCase {
             case .loading:
                 XCTAssertEqual(words(model), WholePathTests.tabs)
             case .cantReach:
-                XCTAssertEqual(words(model), WholePathTests.tabs + [WholePathTests.cantReach])
+                XCTAssertEqual(words(model), WholePathTests.tabs + WholePathTests.cantReach)
             case .posted, .other, .nothing, .chance, .held:
                 XCTAssertEqual(model.header?.name?.drawnString, name, "at \(at) ms")
                 XCTAssertNotNil(model.update, "at \(at) ms")
@@ -171,15 +173,24 @@ final class WholePathTests: XCTestCase {
         XCTAssertEqual(world.step.model?.lead, .loading)
         XCTAssertEqual(words(world.step.model), WholePathTests.tabs)
         try run(world, until: 1_000, name: "Brackenfell Middle")
-        XCTAssertEqual(words(world.step.model), WholePathTests.tabs + [
+        // The chance's details, whose Why page (its words are ChanceDetailsTests') opens from the card.
+        let details = shownTexts(in: try XCTUnwrap(world.step.model?.chance?.details)).map { $0.drawnString }
+        XCTAssertEqual(Array(details.prefix(6)), [
+            "\u{2212}8°", "Cold at the bus stop", "8 degrees below zero", "Down from 30% last night", "Right after a day with no school", "Why 22%",
+        ])
+        let top = [
             "Brackenfell Middle", "Closed",
             "Synthetic District One · Grades\u{00A0}6–8", "Brackenfell Middle",
-            "Closed", "Tuesday, January 12", "Posted 5:46\u{00A0}AM", "Closed today",
-            "22", "%", "Chance of no school Wednesday", "31% chance of a late start instead", "22%", "Wednesday", "Chance of no school",
+            "Closed", "6 to 9\u{00A0}in", "Snow forecast", "6 to 9 inches", "Tuesday, January 12", "Posted 5:46\u{00A0}AM", "Closed today",
+            "22", "%", "Chance of no school Wednesday", "31% chance of a late start instead", "22%",
+        ]
+        let rest = [
+            "Wednesday", "Chance of no school", "Right after a day with no school",
             "This school year", "2 closed · 1 delayed ", "since Oct 27",
             "Address", "Tarnby, MO",
             "Live · 6:54\u{00A0}AM",
-        ])
+        ]
+        XCTAssertEqual(words(world.step.model), WholePathTests.tabs + top + details + rest)
         // The record's reads came one after the other, each named by the one before.
         XCTAssertEqual(world.asked.map { $0.name }, ["closings", "predictions", "season", "list", "index", "shard 290000000403"])
     }
@@ -217,7 +228,7 @@ final class WholePathTests: XCTestCase {
         try run(world, until: 600_000, name: "Brackenfell Middle") { model in
             XCTAssertNil(model.header)
         }
-        XCTAssertEqual(words(world.step.model), WholePathTests.tabs + [WholePathTests.cantReach])
+        XCTAssertEqual(words(world.step.model), WholePathTests.tabs + WholePathTests.cantReach)
         world.replies = try network()
         world.run.online(true)
         try run(world, until: 601_000, name: "Brackenfell Middle")

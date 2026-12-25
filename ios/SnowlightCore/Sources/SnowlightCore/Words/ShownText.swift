@@ -29,10 +29,35 @@ public struct ShownText: Equatable, Hashable, Sendable {
         return drawnString.split(separator: " ").map { ShownText(String($0)) }
     }
 
+    /// The same text with a no-break space at its end, which nobody sees: for a word drawn big with its letters
+    /// set close, whose last letter iOS would else cut at the right by as much as they are ("Remote").
+    public var whole: ShownText {
+        return ShownText(drawnString + SiteFormat.noBreakSpace)
+    }
+
     /// The same text with every space one that a line may break at: for the text sizes at which what no-break
     /// spaces hold together is wider than its room, where iOS would break inside a word.
     public var loose: ShownText {
         return ShownText(String(drawnString.map { String($0) == SiteFormat.noBreakSpace ? " " : $0 }))
+    }
+
+    /// The same text with every space a no-break one, but after the site's dot and at either end: a line of
+    /// parts ("2 closed · 1 delayed · 1 remote ") then breaks between its parts, never inside one, and
+    /// never starts with a dot.
+    public var tight: ShownText {
+        let characters: [Character] = Array(drawnString)
+        let mark: String = SiteFormat.dot.filter { $0 != " " }
+        var held = ""
+        for (index, character) in characters.enumerated() {
+            let isEnd: Bool = index == 0 || index == characters.count - 1
+            let isAfterDot: Bool = index > 0 && String(characters[index - 1]) == mark
+            if character == " ", isEnd == false, isAfterDot == false {
+                held += SiteFormat.noBreakSpace
+            } else {
+                held.append(character)
+            }
+        }
+        return ShownText(held)
     }
 }
 

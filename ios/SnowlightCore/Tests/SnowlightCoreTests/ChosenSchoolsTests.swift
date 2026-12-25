@@ -174,6 +174,54 @@ final class ChosenSchoolsTests: XCTestCase {
         XCTAssertEqual(ChosenSchools.kept(in: store), ChosenSchools())
     }
 
+    /// Where a saved school stands: from the row it was picked by, and from the map that has found it.
+    func testWhereEachStandsIsKept() throws {
+        let store = try self.store()
+        let first = MapPlace(lat: 42.5, lon: -84.25)
+        let moved = MapPlace(lat: 42.625, lon: -84.5)
+        func found(_ at: Int, _ place: MapPlace) -> MapLive.School {
+            return MapLive.School(id: ids[at], index: at, place: place, status: nil)
+        }
+        var schools = saved(2)
+        XCTAssertNil(schools.spot(of: school(0)), "its row told none")
+        schools.learn(PickRow(school: school(0), name: row(0).name, place: nil, spot: first))
+        schools.learn(found(1, first))
+        XCTAssertEqual(schools.spot(of: school(0)), first)
+        XCTAssertEqual(schools.spot(of: school(1)), first)
+        // A row that tells no place takes none away; the map's own word is the newest.
+        schools.learn(row(0))
+        XCTAssertEqual(schools.spot(of: school(0)), first)
+        schools.learn(found(0, moved))
+        XCTAssertEqual(schools.spot(of: school(0)), moved)
+        // One that is not saved, and a place that is none, are not kept.
+        schools.learn(found(2, first))
+        XCTAssertNil(schools.spot(of: school(2)))
+        for none in [MapPlace(lat: .nan, lon: 0), MapPlace(lat: 90.5, lon: 0), MapPlace(lat: 0, lon: -.infinity)] {
+            schools.learn(found(0, none))
+            XCTAssertEqual(schools.spot(of: school(0)), moved)
+        }
+        // Kept with the schools, whatever their order, and forgotten with them.
+        schools.keep(in: store)
+        XCTAssertEqual(ChosenSchools.kept(in: store), schools)
+        schools.makeHome(school(1))
+        XCTAssertEqual(schools.spot(of: school(0)), moved)
+        schools.remove(school(0))
+        XCTAssertNil(schools.spot(of: school(0)))
+        schools.keep(in: store)
+        XCTAssertNil(ChosenSchools.kept(in: store).spot(of: school(0)))
+        // The one that makes room for a sixth goes with its place.
+        var full = saved(5)
+        full.learn(found(4, first))
+        full.choose(school(5))
+        XCTAssertNil(full.spot(of: school(4)))
+        // What is kept and is no place, or no saved school's, is left out.
+        store.set([ids[1]: [42.5], ids[0]: [42.5, -84.25], "x": 3], forKey: "schools.spot")
+        XCTAssertNil(ChosenSchools.kept(in: store).spot(of: school(1)))
+        XCTAssertNil(ChosenSchools.kept(in: store).spot(of: school(0)))
+        store.set("text", forKey: "schools.spot")
+        XCTAssertEqual(ChosenSchools.kept(in: store).all, [school(1)])
+    }
+
     func testSettingsListsThem() throws {
         XCTAssertNil(ShellModel(appearance: .system).settings.savedSchools)
         XCTAssertNil(ShellModel(appearance: .system, schools: ChosenSchools()).settings.savedSchools)

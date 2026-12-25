@@ -272,6 +272,16 @@ def test_url_keys_ignore_scheme_www_slash_and_query() -> None:
     assert archive.url_key("kmbc.com/weather/closings") == "kmbc.com/weather/closings"
 
 
+def test_url_keys_keep_the_query_that_names_the_list() -> None:
+    # One script writes each Sinclair station's list, told apart by "station"; a key its
+    # answer's address may carry is dropped with the rest of the query.
+    script = "https://sbgcg.com/TickCore/Ross-Flow/closings-output.php"
+    keys = {archive.url_key(f"{script}?station={name}&file=x") for name in ("WSTM", "KRCG")}
+    base = "sbgcg.com/TickCore/Ross-Flow/closings-output.php"
+    assert keys == {f"{base}?station=WSTM", f"{base}?station=KRCG"}
+    assert archive.url_key(f"{script}?api_key=not-a-real-key") == base
+
+
 def test_capture_time_rejects_short_stamps() -> None:
     assert archive.capture_time("20240117203333") == datetime(2024, 1, 17, 20, 33, 33, tzinfo=UTC)
     with pytest.raises(archive.ArchiveError):

@@ -26,12 +26,12 @@ and show the same days. Variants this adapter reads:
           <p class="last_updated"><label>Posted </label>Tue, 01-7-25, 3:58pm</p></dd>
 
     Each ``dd.closing`` is a row: the ``h3`` is the name, the first
-    ``p.status`` without its "Status:" label the status, with the day the closing is
-    for behind it ("Closed on Wednesday, January 8, 2025"), and the
-    ``p.last_updated`` text without its "Posted" label the update text
-    (``raw_extra["updated_scope"]`` is ``"row"``); that day again (``closure_date``,
-    ``2025-01-08``), the status as the widget writes it (``status``), the day label (``day``), the
-    category (``category``), the date range (``dates``, "01-08-2025 through
+    ``p.status`` without its "Status:" label the status, under the day the closing is
+    for ("Wednesday, January 8, 2025: Closed"; the details may narrow the status, so
+    nothing stands between the two), and the ``p.last_updated`` text without its "Posted"
+    label the update text (``raw_extra["updated_scope"]`` is ``"row"``); that day again
+    (``closure_date``, ``2025-01-08``), the status as the widget writes it (``status``), the
+    day label (``day``), the category (``category``), the date range (``dates``, "01-08-2025 through
     01-08-2025"), the details (``details``, when any) and the widget's time zone
     (``timezone``, its ``p.timezone-label``, "America/New_York") go in
     ``raw_extra``.
@@ -84,10 +84,10 @@ from snowlight.sources.stations.regional import (
     collapse,
     deferred,
     document,
+    for_day,
     html_text,
     listing,
     node_text,
-    on_day,
     row,
 )
 
@@ -185,7 +185,7 @@ def _closing(entry: Node, day: str, category: str | None, zone: str | None) -> P
             extra["closure_date"] = own.isoformat()
             if status:
                 extra["status"] = status
-                status = f"{status.rstrip(' .;,')} {on_day(own)}"
+                status = for_day(own, status)
     if details and node_text(details[0]):
         extra["details"] = node_text(details[0])
     updated = _labelled(posted[0], POSTED_LABEL) or None

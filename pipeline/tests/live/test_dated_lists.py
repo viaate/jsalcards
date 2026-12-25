@@ -21,15 +21,22 @@ from live.lists import (
     BIRCH,
     MONDAY,
     TUESDAY,
+    TV,
     WEDNESDAY,
     Lists,
     Where,
     both,
 )
+from snowlight.live import resolve
 from snowlight.live.guards import Withheld
 from snowlight.live.ledger import Outcome
 from snowlight.live.morning import named_of
-from snowlight.live.provenance import BOARD_ROW_DATES, PLATFORM_TYPES, SourceType
+from snowlight.live.provenance import (
+    BOARD_ROW_DATES,
+    NOT_YET_LIT,
+    PLATFORM_TYPES,
+    SourceType,
+)
 from snowlight.predict.labels import SILENT_LISTS, audiences
 from snowlight.sources.stations import alsde, gohsep
 from snowlight.sources.stations.registry import load_registry
@@ -333,7 +340,39 @@ def table_body(_now: datetime, saids: Sequence[Said]) -> bytes:
 
 TABLE = Shape("gohsep-parish-schools", LOUISIANA, table_body, "{} Parish")
 
-SHAPES = [WDEL, FEED, PRIVATE, CHARTER, GRID, TABLE]
+# --- WIBX's sheet (Utica, New York): typed by hand, one day at its top, a row for each district ---
+
+UTICA = Where("NY", "36", "36065", "America/New_York")
+UTICA_WORDS = {
+    "CLOSED": "Closed",
+    "REMOTE": "Remote Learning",
+    "DELAYED": "2 Hour Delay, No AM BOCES",
+    "EARLY_DISMISSAL": "Early Dismissal",
+}
+
+
+def sheet(day: str, *rows: str, blank: int = 4) -> bytes:
+    """The sheet as Google writes its CSV: the day, the header, the rows, and blank rows."""
+    return "\r\n".join((f"{day},,", "SCHOOL,STATUS,Notes", *rows, *[",,"] * blank)).encode()
+
+
+def slashed(day: date, year: str = "%y") -> str:
+    """A day as the sheet writes it: "1/12/27"."""
+    return f"{day.month}/{day.day}/{day:{year}}"
+
+
+def typed(said: Said, words: str | None = None, note: str = "") -> str:
+    return f'SYNTHETIC {said.district},"{words or UTICA_WORDS[said.status]}",{note}'
+
+
+def sheet_body(now: datetime, saids: Sequence[Said]) -> bytes:
+    day = max((said.day for said in saids), default=now.date())
+    return sheet(slashed(day), *(typed(said) for said in saids if said.day == day))
+
+
+SHEET = Shape("wibx-utica", UTICA, sheet_body, "{}", one_day=True)
+
+SHAPES = [WDEL, FEED, PRIVATE, CHARTER, GRID, TABLE, SHEET]
 
 
 @pytest.fixture(autouse=True)
@@ -349,6 +388,8 @@ def _made_up_districts(monkeypatch: pytest.MonkeyPatch) -> None:
     }
     monkeypatch.setattr(alsde, "SYSTEMS", systems)
     monkeypatch.setattr(gohsep, "PARISHES", parishes)
+    # WIBX's sheet lights nothing yet: what its rows would light is held here for when it may.
+    monkeypatch.setattr(resolve, "NOT_YET_LIT", frozenset())
 
 
 every_list = pytest.mark.parametrize("shape", SHAPES, ids=lambda shape: shape.source)
@@ -526,9 +567,11 @@ def test_two_words_that_may_have_been_posted_together_light_neither(
     assert merged.withheld["conflict"] == 2
 
 
-# --- a day's rows gone from a list that still shows them that morning (West Virginia, WDEL) -------
+# --- a day's rows gone from a list that still shows them that morning -----------------------------
 
-SAME_DAY = pytest.mark.parametrize("shape", [WDEL, FEED, PRIVATE], ids=lambda one: one.source)
+SAME_DAY = pytest.mark.parametrize(
+    "shape", [WDEL, FEED, PRIVATE, SHEET], ids=lambda one: one.source
+)
 
 
 def closed_since(folder: Path, shape: Shape, reads: Sequence[str]) -> Lists:
@@ -679,6 +722,75 @@ def test_wdels_two_days_light_each_its_own(tmp_path: Path) -> None:
     assert lists.lit("2027-01-11 05:11") == shown
 
 
+# --- WDEL's and Utica's: words of their own beside the status -------------------------------------
+
+
+def beside(shape: Shape, words: str, note: str) -> bytes:
+    """The list with one closing for Tuesday, in ``words``, and ``note`` beside it."""
+    if shape is SHEET:
+        return sheet(slashed(TUESDAY), typed(Said(), words, note))
+    empty = '<p class="details"></p>'
+    closing = filed(Said(), words=words)
+    assert empty in closing
+    return widget(MONDAY, {TUESDAY: closing.replace(empty, f'<p class="details">{note}</p>')})
+
+
+TYPED = pytest.mark.parametrize("shape", [WDEL, SHEET], ids=lambda one: one.source)
+
+
+@TYPED
+@pytest.mark.parametrize("words", ["Closed", "2 Hour Delay"])
+@pytest.mark.parametrize(
+    "note",
+    [
+        "elementary only",
+        "High School only",
+        "Grades 9-12 only",
+        "Pre-K only",
+        "seniors only",
+        "BOCES only",
+        "Staff only",
+        "after school activities only",
+    ],
+)
+def test_a_note_that_keeps_a_status_to_a_part_is_read_with_it(
+    tmp_path: Path, shape: Shape, words: str, note: str
+) -> None:
+    # As on a TV list: the row is no status of the district, for any reader of it. (The map
+    # refuses a row with "only" in it too, whatever the status reader makes of the two.)
+    lists = shape.lists(tmp_path)
+    lists.warm("2027-01-11 18:00", {shape.source: shape.body(local("2027-01-11 18:00"), ())})
+    body = beside(shape, words, note)
+    for when in ("2027-01-11 18:10", "2027-01-12 05:40"):
+        lists.read(shape.source, when, body)
+        lists.tv(when, alder=f"{words}. {note}")
+        assert lists.lit(when) == {}
+        assert lists.held_back(shape.source) == lists.held_back(TV)
+        assert lists.held_back(TV) in ([Withheld.NOTE.value], [Withheld.NOT_STATUS.value])
+
+
+@TYPED
+@pytest.mark.parametrize(
+    ("words", "note", "status"),
+    [
+        ("Closed", "", "CLOSED"),
+        ("Closed.", "staff report", "CLOSED"),
+        ("Closed", "Offices open", "CLOSED"),
+        ("Closed", "Remote", "REMOTE"),
+        ("2 Hour Delay", "Buses at 10", "DELAYED"),
+        ("2 Hour Delay", "Remote", "REMOTE"),
+    ],
+)
+def test_a_note_that_goes_with_the_whole_district_leaves_its_status(
+    tmp_path: Path, shape: Shape, words: str, note: str, status: str
+) -> None:
+    lists = shape.lists(tmp_path)
+    lists.warm("2027-01-11 18:00", {shape.source: shape.body(local("2027-01-11 18:00"), ())})
+    for when in ("2027-01-11 18:10", "2027-01-12 05:40"):
+        lists.read(shape.source, when, beside(shape, words, note))
+        assert lists.lit(when) == both(ALDER, TUESDAY, status)
+
+
 # --- West Virginia's own --------------------------------------------------------------------------
 
 
@@ -815,7 +927,175 @@ def test_the_state_lists_silence_never_carries_a_district() -> None:
         for station in stations.values()
         if PLATFORM_TYPES[station.platform] is SourceType.STATE_BOARD
     }
-    assert state_lists >= SILENT_LISTS
+    # Two are stations' own: no filled document of KVRR's has been read yet, and WIBX's sheet is
+    # typed by hand and stays at its last day.
+    assert SILENT_LISTS - state_lists == {"kvrr-fargo", "wibx-utica"}
+    assert set(stations) >= SILENT_LISTS
+
+
+# --- Utica's own ----------------------------------------------------------------------------------
+
+
+def utica(folder: Path, when: str = "2027-01-11 18:00") -> Lists:
+    """WIBX's sheet, standing at the day of its last storm until ``when``."""
+    lists = SHEET.lists(folder)
+    lists.warm(when, {SHEET.source: LAST_STORM})
+    return lists
+
+
+LAST_STORM = sheet("12/21/26", typed(Said(status="DELAYED")), typed(Said(district="Birch")))
+
+
+def test_uticas_sheet_left_standing_over_the_break_lights_nothing_on_the_first_school_day(
+    tmp_path: Path,
+) -> None:
+    # Up since Dec 21, first read by a new ledger after the break, on Sunday evening and all of
+    # Monday, Jan 4: every row says a bare "Closed" or a delay, none of it is for this day.
+    lists = SHEET.lists(tmp_path)
+    for when in (
+        "2027-01-03 18:00",
+        "2027-01-03 21:00",
+        "2027-01-04 05:10",
+        "2027-01-04 06:40",
+        "2027-01-04 09:30",
+        "2027-01-04 21:00",
+    ):
+        assert lists.read(SHEET.source, when, LAST_STORM) is Outcome.EMPTY
+        merged = lists.shows(when)
+        assert (merged.closings, merged.opens) == ((), ())
+
+
+@pytest.mark.parametrize("year", ["%y", "%Y"])
+@pytest.mark.parametrize(
+    ("days", "lights"), [(-3, False), (-1, False), (0, True), (1, True), (365, False)]
+)
+def test_uticas_rows_light_the_day_at_the_top_and_no_other(
+    tmp_path: Path, days: int, lights: bool, year: str
+) -> None:
+    lists = utica(tmp_path, "2027-01-12 05:00")
+    day = TUESDAY + timedelta(days=days)
+    body = sheet(slashed(day, year), typed(Said()), typed(Said(district="Birch", status="DELAYED")))
+    lists.read(SHEET.source, "2027-01-12 05:10", body)
+    shown = both(ALDER, day, "CLOSED") | both(BIRCH, day, "DELAYED")
+    assert lists.lit("2027-01-12 05:11") == (shown if lights else {})
+    assert lists.shows("2027-01-12 05:11").opens == ()
+
+
+@pytest.mark.parametrize("day", ["", "Tuesday", "1/12", "1/12/27 - 1/13/27", "13/12/27"])
+def test_uticas_sheet_with_no_one_day_at_its_top_lights_nothing(tmp_path: Path, day: str) -> None:
+    lists = utica(tmp_path)
+    for when in ("2027-01-11 18:10", "2027-01-12 05:10"):
+        assert lists.read(SHEET.source, when, sheet(day, typed(Said()))) is Outcome.ERROR
+        assert lists.lit(when) == {}
+
+
+def test_uticas_sheet_whose_day_changes_while_its_rows_stay_lights_the_new_day_alone(
+    tmp_path: Path,
+) -> None:
+    lists = utica(tmp_path)
+    rows = typed(Said()), typed(Said(district="Birch"))
+    # Typed for Monday by mistake on Monday evening, corrected to Tuesday ten minutes later.
+    lists.read(SHEET.source, "2027-01-11 18:10", sheet("1/11/27", *rows))
+    lists.read(SHEET.source, "2027-01-11 18:20", sheet("1/12/27", *rows))
+    tuesday = both(ALDER, TUESDAY, "CLOSED") | both(BIRCH, TUESDAY, "CLOSED")
+    shown = lists.lit("2027-01-11 18:21")
+    assert {place: said for place, said in shown.items() if place[1] == TUESDAY} == tuesday
+    # Early on Tuesday it is moved on to Wednesday: Tuesday goes dark, and is not open.
+    lists.read(SHEET.source, "2027-01-12 05:10", sheet("1/12/27", *rows))
+    assert lists.lit("2027-01-12 05:11") == tuesday
+    wednesday = both(ALDER, WEDNESDAY, "CLOSED") | both(BIRCH, WEDNESDAY, "CLOSED")
+    for when in ("2027-01-12 05:40", "2027-01-12 07:30"):
+        lists.read(SHEET.source, when, sheet("1/13/27", *rows))
+        assert lists.lit(when) == wednesday
+        assert lists.shows(when).opens == ()
+
+
+def test_uticas_sheet_lights_nothing_and_takes_nothing_away_until_it_may(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The day is typed anew above the last storm's rows, which are typed over one by one: no
+    old row may show its district closed on the new day."""
+    monkeypatch.setattr(resolve, "NOT_YET_LIT", NOT_YET_LIT)
+    lists = utica(tmp_path)
+    old = [typed(Said(status="DELAYED")), typed(Said(district="Birch"))]
+    evening = {
+        "2027-01-11 18:10": sheet("1/12/27", *old),
+        "2027-01-11 18:20": sheet("1/12/27", typed(Said()), old[1]),
+        "2027-01-11 18:30": sheet("1/12/27", typed(Said())),
+        "2027-01-11 18:40": sheet("1/12/27", typed(Said())),
+    }
+    for when, body in evening.items():
+        lists.read(SHEET.source, when, body)
+        assert lists.lit(when) == {}
+        assert lists.shows(when).opens == ()
+        assert set(lists.held_back(SHEET.source)) == {Withheld.EXCLUDED_PLATFORM.value}
+    # Another list's delay stands beside the sheet's "Closed" for the same district and day.
+    lists.tv("2027-01-11 18:50", alder="2 Hour Delay Tuesday")
+    lists.read(SHEET.source, "2027-01-11 18:50", evening["2027-01-11 18:40"])
+    assert lists.lit("2027-01-11 18:50") == both(ALDER, TUESDAY, "DELAYED")
+
+
+def test_uticas_sheet_moved_on_that_evening_keeps_the_day_that_was_closed(tmp_path: Path) -> None:
+    lists = utica(tmp_path)
+    for when in ("2027-01-11 18:10", "2027-01-12 05:10", "2027-01-12 12:10"):
+        lists.read(SHEET.source, when, sheet("1/12/27", typed(Said())))
+    lists.read(SHEET.source, "2027-01-12 18:10", sheet("1/13/27", typed(Said(district="Birch"))))
+    shown = both(ALDER, TUESDAY, "CLOSED") | both(BIRCH, WEDNESDAY, "CLOSED")
+    assert lists.lit("2027-01-12 18:11") == shown
+
+
+def test_a_district_taken_off_uticas_sheet_goes_dark_and_the_others_stay(tmp_path: Path) -> None:
+    lists = utica(tmp_path)
+    alder, birch = typed(Said()), typed(Said(district="Birch"))
+    others = [typed(Said(district=f"Other {number}")) for number in range(3)]
+    lists.read(SHEET.source, "2027-01-12 05:10", sheet("1/12/27", alder, birch, *others))
+    shown = both(ALDER, TUESDAY, "CLOSED") | both(BIRCH, TUESDAY, "CLOSED")
+    assert lists.lit("2027-01-12 05:11") == shown
+    lists.read(SHEET.source, "2027-01-12 05:40", sheet("1/12/27", birch, *others))
+    assert lists.lit("2027-01-12 05:41") == both(BIRCH, TUESDAY, "CLOSED")
+    assert lists.shows("2027-01-12 05:41").opens == ()
+
+
+@pytest.mark.parametrize(
+    ("words", "note", "status"),
+    [
+        ("2 Hour Delay, No AM BOCES", "", "DELAYED"),
+        ("2 Hour Delay", "No AM BOCES", "DELAYED"),
+        ("2 Hour Delay", "", "DELAYED"),
+        ("Closed", "No BOCES", "CLOSED"),
+        ("CLOSED", "", "CLOSED"),
+        ("Closed Tuesday", "", "CLOSED"),
+        ("Closed until further notice", "", "CLOSED"),
+        ("Remote Learning", "", "REMOTE"),
+        ("Early Dismissal, No PM BOCES", "", "EARLY_DISMISSAL"),
+        # Words of another day, in either cell, stand against the day at the top: neither lights.
+        ("Closed Wednesday", "", None),
+        ("Closed", "Closed Wednesday", None),
+        ("", "", None),
+        ("No AM BOCES", "", None),
+        # Part of a program is read as on every list: it says too little of the district.
+        ("2 Hour Delay, No AM Pre-K", "", None),
+        ("Closed", "Grades 9-12", None),
+    ],
+)
+def test_uticas_status_is_read_as_it_is_written_and_its_note_beside_it(
+    tmp_path: Path, words: str, note: str, status: str | None
+) -> None:
+    lists = utica(tmp_path)
+    row = f'SYNTHETIC Alder,"{words}","{note}"'
+    lists.read(SHEET.source, "2027-01-11 18:10", sheet("1/12/27", row))
+    shown = {} if status is None else both(ALDER, TUESDAY, status)
+    assert lists.lit("2027-01-11 18:11") == shown
+    assert lists.shows("2027-01-11 18:11").opens == ()
+
+
+@pytest.mark.parametrize("words", ["2 Hour Delay, No AM BOCES", "No AM BOCES"])
+def test_uticas_words_about_boces_take_no_other_lists_word_away(tmp_path: Path, words: str) -> None:
+    lists = utica(tmp_path)
+    for when in ("2027-01-11 18:10", "2027-01-11 18:40"):
+        lists.read(SHEET.source, when, sheet("1/12/27", typed(Said(), words)))
+        lists.tv(when, alder="2 Hour Delay Tuesday")
+        assert lists.lit(when) == both(ALDER, TUESDAY, "DELAYED")
 
 
 # --- Alabama's own --------------------------------------------------------------------------------

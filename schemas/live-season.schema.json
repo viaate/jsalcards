@@ -61,11 +61,17 @@
       "description": "A school year, July to June, as YYYY-YYYY (2026-2027).",
       "pattern": "^\\d{4}-\\d{4}$",
       "type": "string"
+    },
+    "SeasonMark": {
+      "description": "One day counted for one school: the days since the first day counted, times 4, plus the status (0 closed, 1 delayed, 2 remote, 3 early dismissal).",
+      "maximum": 1463,
+      "minimum": 0,
+      "type": "integer"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
-  "description": "live/season.json: each school's closed, delayed, remote and early-dismissal days this\nschool year.\n\nCounted from the final day timelines (``live/days/<day>.json`` with ``final`` true) of\nevery day from ``since`` through ``through``: each school is counted once a day, under\nthe status its timeline ended the day on; a status taken back by then counts nowhere.\nOne row per school with at least one such day, in school order: ``gaps`` as in\nclosings.json, and ``closed[i]``, ``delayed[i]``, ``remote[i]`` and\n``early_dismissal[i]`` are the i-th school's days.",
+  "description": "live/season.json: each school's closed, delayed, remote and early-dismissal days this\nschool year.\n\nCounted from the final day timelines (``live/days/<day>.json`` with ``final`` true) of\nevery day from ``since`` through ``through``: each school is counted once a day, under\nthe status its timeline ended the day on; a status taken back by then counts nowhere.\nOne row per school with at least one such day, in school order: ``gaps`` as in\nclosings.json, and ``closed[i]``, ``delayed[i]``, ``remote[i]`` and\n``early_dismissal[i]`` are the i-th school's days. ``marks`` says which days those are.",
   "properties": {
     "closed": {
       "items": {
@@ -103,6 +109,13 @@
       "description": "Each school, as a gap from the previous school's index.",
       "items": {
         "$ref": "#/$defs/SchoolGap"
+      },
+      "type": "array"
+    },
+    "marks": {
+      "description": "The days counted, school by school in the file's order, each school's rising: as many of each status as its counts. Left out of a file that does not say them.",
+      "items": {
+        "$ref": "#/$defs/SeasonMark"
       },
       "type": "array"
     },

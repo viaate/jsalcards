@@ -8,8 +8,8 @@
  * page is shown and then every 5 minutes while it is. Until both files are read, and while either
  * is for another directory than the page's, the page stays as it was built: each line on it is
  * dated. A section whose file is the one the page was built from, and still fresh, stays as built
- * too; one from a newer file says its lines and time, and the sentence under the chance (what the
- * forecast is for), but not the chance's plain reason: that needs the panel's whole why and the
+ * too; one from a newer file says its lines and time, and the sentence under a chance (which
+ * school it is for), but not the chance's plain reason: that needs the panel's whole why and the
  * standing file, which stay on the live map.
  */
 
@@ -36,21 +36,45 @@ export interface LiveFiles {
   readonly predictions: unknown;
 }
 
+/** A fact the page's About the school gives, its lines joined into one; null where it has none. */
+function factOf(main: Element, label: string): string | null {
+  for (const term of main.querySelectorAll('dt')) {
+    if (term.textContent !== label) continue;
+    const lines = [...(term.nextElementSibling?.childNodes ?? [])].map((line) => line.textContent);
+    return lines.filter((line) => line !== null && line !== '').join(', ');
+  }
+  return null;
+}
+
+/** The sentence under a chance, as the build writes it (render.ts schoolPage), from the page. */
+function chanceFor(main: Element): string {
+  return pagesFormat.forecastFor(
+    main.querySelector('h1')?.textContent ?? '',
+    factOf(main, pagesCopy.grades),
+    factOf(main, pagesCopy.address),
+  );
+}
+
 /**
  * Puts `block` in the section headed `heading`, as render.ts blockSection writes it (its lines,
- * then "Updated" and its time; or the words pointing to the live map), made as elements whose
- * text comes from the copy modules. The heading and the sentence under the section stay; a
- * section built from the same file, which `block` still is, is left as is.
+ * then "Updated" and its time, then `after`; or the words pointing to the live map alone), made
+ * as elements whose text comes from the copy modules. The heading stays; a section built from the
+ * same file, which `block` still is, is left as is.
  */
-function replace(main: Element, heading: string, block: Block | null, missing: string): void {
+function replace(
+  main: Element,
+  heading: string,
+  block: Block | null,
+  missing: string,
+  after: string | null = null,
+): void {
   for (const section of main.querySelectorAll('section')) {
     if (section.querySelector('h2')?.textContent !== heading) continue;
     const built = section.querySelector('time')?.getAttribute('datetime') ?? null;
     if (block !== null && built === isoOf(block.at)) return;
     const doc = section.ownerDocument;
-    const after = section.querySelector(':scope > p.for');
     for (const child of [...section.children]) {
-      if (child.tagName !== 'H2' && child !== after) child.remove();
+      if (child.tagName !== 'H2') child.remove();
     }
     const parts: Element[] = [];
     if (block === null) {
@@ -71,9 +95,14 @@ function replace(main: Element, heading: string, block: Block | null, missing: s
       at.className = 'at';
       at.append(pagesFormat.updatedLead(), ' ', time);
       parts.push(list, at);
+      if (after !== null) {
+        const sentence = doc.createElement('p');
+        sentence.className = 'for';
+        sentence.textContent = after;
+        parts.push(sentence);
+      }
     }
-    if (after === null) section.append(...parts);
-    else after.before(...parts);
+    section.append(...parts);
     return;
   }
 }
@@ -105,7 +134,7 @@ export function refresh(
   const status = statusBlock(context, school, district);
   const chance = chanceBlock(context, school, district);
   replace(main, pagesCopy.latestStatus, status, pagesCopy.statusMissing);
-  replace(main, pagesCopy.chance, chance, pagesCopy.chanceMissing);
+  replace(main, pagesCopy.chance, chance, pagesCopy.chanceMissing, chanceFor(main));
   return true;
 }
 

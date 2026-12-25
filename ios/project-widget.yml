@@ -1,14 +1,21 @@
-# The app with the proof of a widget in it (lead R39, V4 item 7): project.yml whole, and what the
-# proof needs on top of it, the extension (Widget/) and one app group for it and the app. XcodeGen
-# makes ios/SnowlightWithWidget.xcodeproj of it, beside project.yml's own ios/Snowlight.xcodeproj,
-# which it does not touch.
+# The app with its two parts for other places in it: the widgets of the Lock Screen and the Home Screen (Widget/) and the live card in Messages
+# (Card/, project-card.yml). It is project.yml whole, and what the two need on top of it: two extensions, one app group
+# in which the app leaves the saved schools and their maps for the widgets, and the app's own address (Card/Opens.plist), by which a tap
+# on a card or a widget opens a school in it. XcodeGen makes ios/SnowlightWithWidget.xcodeproj of it, beside
+# project.yml's own ios/Snowlight.xcodeproj, which it does not touch.
 #
-# project.yml never names this file, the extension or the group, so the app everyone builds is the
-# same with it and without it. tools/phone.sh tries this one first and puts the app on the phone
-# without it where Apple does not sign it; CI builds both, unsigned (tools/widget-check.sh), and
-# checks that nothing else of the app differs.
+# To build it without the card in Messages, take the one line "- project-card.yml" out below; for the App Store alone,
+# STORE_CARD in .github/workflows/ios-store.yml does it.
+#
+# project.yml never names this file, the extensions or the group, so the app everyone builds is the
+# same with it and without it: it looks for the card inside itself, and for the shared folder. tools/phone.sh tries this
+# one first and puts the app on the phone without it where Apple does not sign it; tools/store.sh sends this one to
+# Apple; CI builds both, unsigned (tools/widget-check.sh), and checks that nothing else of the app differs.
+#
+# The widgets compile the kit's own files that read the live files, each named below, and not the kit.
 include:
   - project.yml
+  - project-card.yml
 name: SnowlightWithWidget
 targets:
   Snowlight:
@@ -17,11 +24,29 @@ targets:
     settings:
       base:
         CODE_SIGN_ENTITLEMENTS: Widget/AppGroup.entitlements
+        INFOPLIST_FILE: Card/Opens.plist
   SnowlightWidget:
     type: app-extension
     platform: iOS
     sources:
-      - path: Widget/SnowlightWidget.swift
+      - path: Widget
+        excludes:
+          - Info.plist
+          - AppGroup.entitlements
+      - path: Card/Pictures.swift
+      - path: SnowlightKit/Sources/SnowlightKit/Net/DeviceClock.swift
+      - path: SnowlightKit/Sources/SnowlightKit/Net/KeptFiles.swift
+      - path: SnowlightKit/Sources/SnowlightKit/Net/LiveFetcher.swift
+      - path: SnowlightKit/Sources/SnowlightKit/Net/LiveSchool.swift
+      - path: SnowlightKit/Sources/SnowlightKit/Net/NightFiles.swift
+      - path: SnowlightKit/Sources/SnowlightKit/Net/PhoneOnline.swift
+      - path: SnowlightKit/Sources/SnowlightKit/Net/SharedPlace.swift
+      - path: SnowlightKit/Sources/SnowlightKit/Net/SiteFetcher.swift
+      - path: SnowlightKit/Sources/SnowlightKit/Shell/Names.swift
+      - path: SnowlightKit/Sources/SnowlightKit/Shell/Shown.swift
+      - path: SnowlightKit/Sources/SnowlightKit/Tokens/Colors.swift
+    dependencies:
+      - package: SnowlightCore
     configFiles:
       Debug: App.xcconfig
       Release: App.xcconfig

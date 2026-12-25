@@ -191,3 +191,22 @@ func waitsForNextDay(_ outlook: Outlook?, decidedToday: Bool, decidedTomorrow: B
     }
     return true
 }
+
+/// Whether the file holds no school day ahead beside a status posted for today, so that no chance
+/// can show yet and the day the next one shows can be told: the app's own rule, for its card beside a
+/// status. The site's (`waitsForNextDay`) speaks only where neither day is decided, since there the
+/// line stands in the place of a page that is empty. Here today is decided, tomorrow is not, and
+/// tomorrow is no school day in the file, or not in it yet on the file's second day.
+func waitsBeside(_ outlook: Outlook?, decidedToday: Bool, decidedTomorrow: Bool, now: Int64) -> Bool {
+    guard let found = outlook, decidedToday, !decidedTomorrow, localDay(now, found.timeZone) != nil else {
+        return false
+    }
+    switch found.tomorrow {
+    case .none:
+        return found.fileDay > 0
+    case .some(.noThreat):
+        return true
+    case .some(.forecast):
+        return false
+    }
+}

@@ -3,7 +3,7 @@
 {"path": "web/src/data/live-roots.ts", "sha256": "431102361bfd3956aba95b31ca6f04bb9a441177f02a28cb49b5c5005f714330"},
 {"path": "web/src/data/paths.ts", "sha256": "8dc84209b7c9ee1c8a9125650f10681b313919b044c92803d2d77a7426e99d55"},
 {"path": "web/src/pwa/config.ts", "sha256": "ac7bf1b60783416476eb03032b53635e96462121084aef8f88f5f94abf46c520"},
-{"path": "web/src/types/generated/index.ts", "sha256": "45724437184be0de5dfd0067946592db84052f3538588d6fd1183e2fecc7309f"}
+{"path": "web/src/types/generated/index.ts", "sha256": "13ddce1f20459d2705a4b5ba6694e1bdab22fa54bb904d082378b5a9f1c18adb"}
 ], "cases": [
 ["times",600000,180000,4000],
 ["root","https://viaate.github.io/snowlight-live/v1/","https://viaate.github.io/snowlight-live/v1/"],
