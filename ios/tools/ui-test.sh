@@ -264,7 +264,9 @@ fi
 take_pictures() {
   local to="$LOGS/ipad" file name
   rm -rf "$to"
-  if ! xcrun xcresulttool export attachments --path "$RESULT" --output-path "$to"; then
+  # A second try with the folder made first, should this xcresulttool want it there.
+  if ! xcrun xcresulttool export attachments --path "$RESULT" --output-path "$to" \
+    && ! { mkdir -p "$to" && xcrun xcresulttool export attachments --path "$RESULT" --output-path "$to"; }; then
     echo "::warning::The iPad's pictures could not be taken out of the result bundle."
     return 0
   fi

@@ -77,11 +77,13 @@ final class IPadTests: XCTestCase {
     @MainActor
     private func check(_ screen: TourScreen, in app: XCUIApplication, way: String) {
         let what = "ipad-\(way)-\(screen.name)"
-        let title = app.descendants(matching: XCUIElement.ElementType.any)
-            .matching(NSPredicate(format: "label BEGINSWITH %@", screen.title)).firstMatch
-        let isThere = title.waitForExistence(timeout: IPadTests.patience)
+        let said = app.descendants(matching: XCUIElement.ElementType.any)
+            .matching(NSPredicate(format: "label BEGINSWITH %@", screen.title))
+        let isThere = said.firstMatch.waitForExistence(timeout: IPadTests.patience)
         // The turn, and the screen's own first movement, are over by then.
         Thread.sleep(forTimeInterval: 2)
+        // The highest of them: Settings' title says what its tab at the foot says.
+        let title = said.allElementsBoundByIndex.min { one, other in one.frame.minY < other.frame.minY } ?? said.firstMatch
 
         let picture = XCUIScreen.main.screenshot()
         let kept = XCTAttachment(screenshot: picture)
@@ -100,19 +102,20 @@ final class IPadTests: XCTestCase {
         }
         let place: CGRect = title.frame
         print("ui-read\t\(what)\t\(screen.title) at \(place)")
+        XCTAssertNotEqual(title.elementType, XCUIElement.ElementType.button, "\(what): '\(screen.title)' is said by a button alone, and by no title")
         XCTAssertTrue(room.contains(place), "\(what): the title at \(place) is not all inside the window \(window)")
-        for said in screen.buttons {
+        for name in screen.buttons {
             // Whole, or with a second line after it, which iOS joins with a comma.
-            let button = app.buttons.matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@", said, said + ", ")).firstMatch
+            let button = app.buttons.matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@", name, name + ", ")).firstMatch
             guard button.exists else {
-                app.tell(what, [(said, button)])
-                XCTFail("\(what): no button '\(said)'")
+                app.tell(what, [(name, button)])
+                XCTFail("\(what): no button '\(name)'")
                 continue
             }
             let spot: CGRect = button.frame
-            print("ui-read\t\(what)\t\(said) at \(spot), tappable \(button.isHittable)")
-            XCTAssertTrue(room.contains(spot), "\(what): \(said) at \(spot) is not all inside the window \(window)")
-            XCTAssertTrue(button.isHittable, "\(what): \(said) cannot be tapped")
+            print("ui-read\t\(what)\t\(name) at \(spot), tappable \(button.isHittable)")
+            XCTAssertTrue(room.contains(spot), "\(what): \(name) at \(spot) is not all inside the window \(window)")
+            XCTAssertTrue(button.isHittable, "\(what): \(name) cannot be tapped")
         }
     }
 }

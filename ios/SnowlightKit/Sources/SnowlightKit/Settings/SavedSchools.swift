@@ -91,7 +91,7 @@ struct SavedSchoolsList: View {
             .scrollContentBackground(Visibility.hidden)
             .scrollDisabled(true)
             .environment(\.defaultMinListRowHeight, 1)
-            .frame(height: section.rows.reduce(0) { sum, row in sum + height(of: row) })
+            .frame(height: section.rows.reduce(CGFloat(0)) { sum, row in sum + height(of: row) })
             if let title = section.add {
                 AddSchoolRow(title: title, left: section.left, height: 52, add: actions.add)
                     .padding(.horizontal, 20)

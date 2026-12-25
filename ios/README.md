@@ -452,7 +452,7 @@ for a generic iPhone (`generic/platform=iOS`, `CODE_SIGNING_ALLOWED=NO`, no team
 code only a real phone runs (`ThisPhone`'s `hw.machine`) is compiled; on the macos-26 job,
 the phone script's dry run under the Mac's own `/bin/bash` and the proof of the settings
 file's path (M6); every tour screen says
-it is ready; the words of 110 iPhone pictures equal
+it is ready; the words of 140 pictures equal
 `tools/tour-words/`, 81 on the app jobs (82 pictures with the probe, whose file is printed only) and 59
 on the `map` job: every picture that came with version 4, the two of a town typed, 13 at the largest text
 size, and 17 on an iPad, these last two kinds held to the words file of the same screen's ordinary picture; the pixel
@@ -1602,15 +1602,6 @@ number goes under it (`Map/MapCardView.swift`, `MySchool/WhyPage.swift`); the ro
 high as Continue is (`Pick/PickScreen.swift`); and the words of the map's attribution, in a popover that does
 not scroll, stop growing at the first accessibility size, as Settings' tiles do.
 
-### On an iPad
-
-The app is an iPhone app and stands upright alone (`project.yml`), and an iPad can install it: iPadOS runs it
-in a window of a phone's size. The `map` job's second list (`TOUR_SET=ipad`, `tools/tour.sh`) takes every
-screen once on an iPad held upright, `ipad-light-<screen>`, and four of them dark, and prints the window and
-the insets the app was given. `UITests/IPadTests.swift`, the `ui` job's last group, starts five screens with
-the iPad upright and five with it on its side, then turns it back with the app open: on each the title and the
-tab bar must be inside the window, and each of the bar's buttons must take a tap. `tools/ipad.sh` says which iPad.
-
 Made-up fixtures draw them (`Fixtures/tour/tour-delayed.json`, `tour-remote`, `tour-early`,
 `tour-nothing`, from step 12 `tour-beside`, `tour-days`, `tour-evening` and
 `tour-early-posted`, from step 13 `tour-note` and from step 14 `tour-season`: `tour-closed` with
@@ -1624,6 +1615,15 @@ the status bar at the drafts' times. No Duo picture takes them, since that job h
 (R35), and no UI test reads them yet. The five new type styles (`dayBand`, `cardLine`, `cardNote`,
 `cardNumber`, `cardPercent`) take a measured style's tracking where size, weight and CSS agree and
 an estimate where not, until those pictures fit them; no ink line judges them.
+
+### On an iPad
+
+The app is an iPhone app and stands upright alone (`project.yml`), and an iPad can install it: iPadOS runs it
+in a window of a phone's size. The `map` job's second list (`TOUR_SET=ipad`, `tools/tour.sh`) takes every
+screen once on an iPad held upright, `ipad-light-<screen>`, and four of them dark, and prints the window and
+the insets the app was given. `UITests/IPadTests.swift`, the `ui` job's last group, starts five screens with
+the iPad upright and five with it on its side, then turns it back with the app open: on each the title and the
+tab bar must be inside the window, and each of the bar's buttons must take a tap. `tools/ipad.sh` says which iPad.
 
 ## Pick your school, Search and the saved schools (lane PICK, R36)
 
