@@ -124,6 +124,8 @@ public struct MySchoolModel: Equatable, Sendable {
     public let rest: PanelRest
     /// Every site line, note part or name part the screen does not draw.
     public let held: [HeldPart]
+    /// The school the page is of, in the edition of the directory its record is of (`nearby`).
+    var place: SchoolPlace? = nil
     /// The next instant the model can change on its own, the site's panel's next turn
     /// (`panelTurn`, school.ts watchSchool's `turn`): the earlier of the chance's turn (7:30 AM
     /// or the buses) and the map's (the school's next 3:30 PM or midnight); nil where no clock
@@ -671,6 +673,7 @@ public func mySchoolModel(_ input: MySchoolInput) -> MySchoolModel {
         rest: rest,
         held: held,
         // The line is shown again when it stops calling the file live, where it is handed.
+        place: record.place(in: record.directory),
         nextChange: earlier(
             earlier(
                 panelTurn(outlook, record: record, zone: zone, predictions: input.predictions, now: input.now),

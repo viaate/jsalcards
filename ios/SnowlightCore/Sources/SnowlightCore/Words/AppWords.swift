@@ -201,6 +201,10 @@ enum AppWords {
     /// (myschool-chance-light.html:54 `64<small>%</small>`; ui/ChanceSection.svelte:130); the
     /// owner approved D1 (R28).
     static let percent = ShownText("%")
+    /// PENDING OWNER: the key of the card that counts the schools around.
+    static let nearby = ShownText("Nearby")
+    /// PENDING OWNER: after those counts ("11 closed · 3 delayed within 10 miles").
+    static let withinTenMiles = ShownText("within 10 miles")
     // My School while it cannot reach the live files (route step 8, sheet D's D5).
     /// Approved: the owner, R28 ("all yes"), owner question 14's recommended line: what the app
     /// says when it cannot reach the live files and has nothing yet, with the site's apostrophe

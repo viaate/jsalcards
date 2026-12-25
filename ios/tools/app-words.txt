@@ -98,6 +98,8 @@ approved	lead ruling of Nov 14 on SPEC r3, RD-10, as drawn (H:100)	since
 approved	LR-10 (route-to-phone, accepted in R26), through the drawing the owner approved (D1, R28): after the big number, as drawn (myschool-chance-light.html:54)	%
 approved	owner, R28 (all yes): owner question 14, the line when the app cannot reach its data and has nothing yet (sheet D, D5)	Snowlight can’t reach its data right now.
 approved	owner, R28 (all yes): owner question 2c, the line when nothing is posted and there is no chance (sheet D, D3)	No closing or delay on file
+pending	PENDING OWNER: the key of the card that counts the schools around	Nearby
+pending	PENDING OWNER: after those counts	within 10 miles
 approved	the owner-approved draft 3, onboarding-pick-light.html (R36)	Pick your school
 approved	the owner-approved draft 3, onboarding-pick-light.html (R36)	Snowlight opens to it every time.
 approved	the owner-approved draft 3, onboarding-pick-light.html (R36)	Use my location

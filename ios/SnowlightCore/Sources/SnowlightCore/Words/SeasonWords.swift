@@ -6,6 +6,10 @@
 // Not public: no code outside SnowlightCore can name this table.
 
 enum SeasonWords {
+    /// The site's words for the days of the last two statuses.
+    static let remote = ShownText("remote")
+    static let dismissedEarly = ShownText("dismissed early")
+
     /// "This school year: closed 2 days, delayed 1.", or "This school year, since Oct 27:
     /// closed 1 day." Each status with a day, in the order closed, delayed, remote,
     /// dismissed early; the first carries its unit. `since` is nil when counting began with
@@ -26,8 +30,8 @@ enum SeasonWords {
         let counts: [(count: Int, word: String)] = [
             (count: days.closed, word: "closed"),
             (count: days.delayed, word: "delayed"),
-            (count: days.remote, word: "remote"),
-            (count: days.earlyDismissal, word: "dismissed early"),
+            (count: days.remote, word: remote.drawnString),
+            (count: days.earlyDismissal, word: dismissedEarly.drawnString),
         ]
         var said: [String] = []
         var unit: Int?
