@@ -283,6 +283,7 @@ struct HillGlow: View {
 
 struct SnowHillHome: View {
     @Environment(\.widgetRenderingMode) private var mode
+    @Environment(\.showsWidgetContainerBackground) private var grounded
     let face: Face
     /// For the table: show the tinted and clear look without the system.
     var flat: Bool?
@@ -292,6 +293,8 @@ struct SnowHillHome: View {
             let s = HillScene(words: face.hill(wide: wide), size: g.size, flat: one)
             ZStack(alignment: .topLeading) {
                 Color.clear
+                // The sky is the ground too, but the system lays a pale veil over a ground: here it keeps its color.
+                if !one, grounded, !Look.measuring { SnowHillSky(face: face) }
                 if Look.measuring { s.word.fill(Look.ink(.white)) } else if one { HillFlat(s: s) } else { HillFull(s: s) }
                 HillLines(s: s, flat: one)
             }
@@ -310,7 +313,7 @@ struct HillFull: View {
             LinearGradient(stops: Self.stops(c.back, 0.3), startPoint: UnitPoint(x: 0.5, y: top - 12 / Hill.height), endPoint: .bottom).clipShape(s.back)
             if p.schoolShows {
                 HillHouse(s: s, wall: hex(c.wall), gable: hex(c.gable), trim: hex(c.trim), lit: hex(c.lit), bars: true)
-                s.roofSnow.fill(hex(c.snow[0]))
+                HillSnow(path: s.roofSnow, color: hex(c.snow[0]))
                 HillPole(s: s).fill(hex(c.flake))
             }
             HillFlake.path(center: CGPoint(x: p.schoolX * s.u, y: p.flakeY * s.u), arm: p.arm * s.u).fill(hex(c.flake))
@@ -325,11 +328,35 @@ struct HillFull: View {
             .clipShape(s.front)
             // Under the snow the number goes on in the color the app has for it on white.
             s.word.fill(hex(c.under)).clipShape(s.front)
-            s.wordSnow.fill(.white).clipShape(s.above)
+            HillSnow(path: s.wordSnow, color: .white, within: s.above)
         }
     }
     static func stops(_ c: [UInt32], _ middle: CGFloat) -> [Gradient.Stop] {
         [.init(color: hex(c[0]), location: 0), .init(color: hex(c[1]), location: middle), .init(color: hex(c[2]), location: 1)]
+    }
+}
+
+/// The snow as a small picture made on the spot: these outlines have hundreds of short bends, and the Home Screen, which
+/// draws a widget from its own record of the shapes, frays them. A picture stays as it is.
+struct HillSnow: View {
+    @Environment(\.displayScale) private var scale
+    let path: Path, color: Color
+    var within: Path?
+    var body: some View {
+        let box = path.boundingRect.insetBy(dx: -1, dy: -1).integral
+        if !path.isEmpty, box.width < 1000, box.height < 1000 {
+            Image(uiImage: picture(box)).resizable().frame(width: box.width, height: box.height).offset(x: box.minX, y: box.minY)
+        }
+    }
+    private func picture(_ box: CGRect) -> UIImage {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = scale; format.opaque = false
+        return UIGraphicsImageRenderer(size: box.size, format: format).image { context in
+            let c = context.cgContext
+            c.translateBy(x: -box.minX, y: -box.minY)
+            if let within { c.addPath(within.cgPath); c.clip() }
+            c.setFillColor(UIColor(color).cgColor); c.addPath(path.cgPath); c.fillPath()
+        }
     }
 }
 
@@ -341,7 +368,7 @@ struct HillFlat: View {
         let p = s.plan
         ZStack(alignment: .topLeading) {
             ZStack(alignment: .topLeading) {
-                s.back.fill(.white.opacity(0.16))
+                s.back.fill(.white.opacity(0.09))
                 if p.schoolShows {
                     HillHouse(s: s, wall: .white.opacity(0.2), gable: .white.opacity(0.24), trim: .white.opacity(0.5), lit: .white, bars: false)
                     s.roofSnow.fill(.white)
@@ -350,7 +377,7 @@ struct HillFlat: View {
             }
             .clipShape(s.above)
             HillFlake.path(center: CGPoint(x: p.schoolX * s.u, y: p.flakeY * s.u), arm: p.arm * s.u).fill(.white).clipShape(s.above).widgetAccentable()
-            s.front.fill(.white.opacity(0.3))
+            s.front.fill(.white.opacity(0.15))
             s.crest.stroke(.white, lineWidth: 1.6 * s.u)
             (s.wordSnow.isEmpty ? s.word : s.word.subtracting(s.wordSnow.union(s.wordSnow.strokedPath(StrokeStyle(lineWidth: 1.8 * s.u, lineJoin: .round)))))
                 .fill(.white).widgetAccentable()

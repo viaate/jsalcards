@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds the mock-up app and takes every picture in tools/shots.txt from a real iPhone simulator.
+# Builds the mock-up app and takes the pictures in tools/shots.txt whose line fits $ONLY from a real iPhone simulator.
 set -euo pipefail
 OUT="$PWD/out"; mkdir -p "$OUT"; date +%s > "$RUNNER_TEMP/start"
 # The simulator takes minutes to start the first time, so it starts while the app is built.
@@ -29,5 +29,5 @@ while read -r NAME TIME REST; do
   sleep 0.7
   xcrun simctl io "$U" screenshot --type=png "$OUT/$NAME.png" > /dev/null 2>&1
   cp "$DATA/Documents/$NAME.json" "$OUT/" || echo "no facts for $NAME"
-done < tools/shots.txt
+done < <(grep -E "${ONLY:-.}" tools/shots.txt)
 echo "[$SECONDS s] $(ls "$OUT"/*.png | wc -l) pictures"

@@ -354,8 +354,13 @@ struct TonightPicture: View {
         } else if morning {
             ZStack {
                 glow(ink(state), [(0, 0.95), (6, 0.8), (11, 0.38), (18, 0.14), (30, 0)], one ? 0.5 : 1)
-                Circle().fill(.white).frame(width: 10.4, height: 10.4)
-                if !one { Circle().fill(hex(state)).frame(width: 7.8, height: 7.8) }
+                if one { // white in white would be one blob: a ring, a gap and the dot
+                    Circle().stroke(.white, lineWidth: 1.4).frame(width: 11, height: 11)
+                    Circle().fill(.white).frame(width: 6.4, height: 6.4)
+                } else {
+                    Circle().fill(.white).frame(width: 10.4, height: 10.4)
+                    Circle().fill(hex(state)).frame(width: 7.8, height: 7.8)
+                }
             }
             .position(place.home)
         } else {

@@ -88,6 +88,8 @@ struct NightMap: View {
                 }
                 .frame(width: place.size.width, height: place.size.height)
                 .scaleEffect(scale)
+                // The picture is a little larger than the widget; what follows must stand in the widget, not in the picture.
+                .frame(width: room.size.width, height: room.size.height)
                 .mask { if !one && !grounded { edge } else { Rectangle() } }
                 NightType(face: face, size: size, scale: scale, one: one)
             }
@@ -286,7 +288,7 @@ private struct NightType: View {
     private struct Sizes { let number, word, long, first, second, name: CGFloat; let up: (CGFloat, CGFloat, CGFloat); let top: CGFloat }
     private var sizes: Sizes {
         switch size {
-        case .small: return Sizes(number: 64, word: 41, long: 28.5, first: 12.5, second: 11.5, name: 0, up: (50, 32.5, 17), top: 0)
+        case .small: return Sizes(number: 64, word: 41, long: 26.5, first: 12.5, second: 11.5, name: 0, up: (50, 32.5, 17), top: 0)
         case .medium: return Sizes(number: 76, word: 54, long: 40, first: 13, second: 12, name: 12.5, up: (51, 33, 17.5), top: 27)
         case .large: return Sizes(number: 116, word: 84, long: 60, first: 17, second: 14, name: 15, up: (62, 40, 20), top: 27)
         }
@@ -300,9 +302,10 @@ private struct NightType: View {
             line(lines.0, s.first, .semibold, old ? 0.7 : 0.95).alignmentGuide(.bottom) { $0[.lastTextBaseline] + s.up.1 * scale }
             line(lines.1, s.second, .medium, old ? 0.5 : 0.72).alignmentGuide(.bottom) { $0[.lastTextBaseline] + s.up.2 * scale }
         }
-        .overlay(alignment: .topLeading) {
-            if size != .small {
-                line(face.school, s.name, .semibold, 0.72).alignmentGuide(.top) { $0[.firstTextBaseline] - s.top * scale }
+        .overlay {
+            ZStack(alignment: .topLeading) {
+                Color.clear
+                line(size == .small ? "" : face.school, s.name, .semibold, 0.72).alignmentGuide(.top) { $0[.firstTextBaseline] - s.top * scale }
             }
         }
         .padding(.horizontal, 16 * scale)

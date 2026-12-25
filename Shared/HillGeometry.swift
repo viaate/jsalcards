@@ -32,10 +32,10 @@ enum Hill {
         var p = Plan()
         let closed = mood == .closed, dead = mood == .off || mood == .old
         switch mood {
-        case .chance(let n): p.share = CGFloat(min(99, max(0, n))) / 100
+        // Under 8% the hill stays as it is: any lower and its edge would run through the words that stand on it.
+        case .chance(let n): p.share = CGFloat(min(99, max(8, n))) / 100
         case .delayed: p.share = 0.5
-        case .waiting: p.share = 0.08
-        case .off, .old: p.share = 0.03
+        case .waiting, .off, .old: p.share = 0.08
         case .closed: p.share = 1
         }
         p.schoolX = wide ? 252 : 126; p.schoolY = wide ? 142 : 138; p.schoolScale = wide ? 1.04 : 0.58
@@ -106,7 +106,9 @@ enum Hill {
     static func pillow(_ ledge: Ledge, thick: CGFloat, px: CGFloat, seed: CGFloat) -> [CGPoint] {
         let p = ledge.points, n = p.count, long = CGFloat(n) / px, one = Int(px.rounded())
         let y = smooth(p.map(\.y), Int((px * 0.7).rounded()))
-        let top = min(thick, long * 0.5, ledge.room * 0.5), bend = min(long / 2, max(top * 1.15, 1))
+        let top = min(thick, long * 0.5, ledge.room * 0.5)
+        guard top > 0.6 else { return [] } // a hair of snow in a tight corner reads as a scratch
+        let bend = min(long / 2, max(top * 1.15, 1))
         var t: [CGFloat] = p.indices.map { i in
             let end = min(CGFloat(i) + 0.5, CGFloat(n - i) - 0.5) / px
             let round = end >= bend ? 1 : (1 - pow(1 - end / bend, 2)).squareRoot()
