@@ -24,11 +24,11 @@ jobs:
           "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate
       - name: Build and take the pictures
         run: bash tools/shoot.sh
-        timeout-minutes: 20
+        timeout-minutes: 14
       - name: The simulator's own screens
         if: success()
         continue-on-error: true
-        timeout-minutes: 7
+        timeout-minutes: 14
         run: bash tools/probe.sh
       - uses: actions/upload-artifact@v7
         if: always()

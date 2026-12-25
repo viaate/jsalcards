@@ -3,7 +3,7 @@ import SwiftUI
 
 struct Cells: View {
     static let names = ["s41": "41% tomorrow", "s72": "72% tomorrow", "closed-today": "Closed today", "closed-tomorrow": "Closed tomorrow",
-                        "delayed": "Delayed start", "no-school": "No school that day", "old": "Can’t reach it, old data", "long-name": "Longest name, 38 letters"]
+                        "delayed": "Delayed start", "waiting": "Morning, nothing posted", "no-school": "No school that day", "old": "Can’t reach it, old data", "long-name": "Longest name, 38 letters"]
     struct Cell { let face: Face; let frame: CGRect }
     var way: Int { Args.way }
     var home: HomeWay { [4: .ring, 5: .color, 6: .map][way] ?? .ring }
@@ -11,15 +11,13 @@ struct Cells: View {
         switch way {
         case 1: return CGSize(width: Lock.circle, height: Lock.circle)
         case 2: return Lock.wide
-        case 3: return CGSize(width: Lock.circle + Lock.gap + Lock.wide.width, height: Lock.circle)
-        case 7: return CGSize(width: 342, height: 36)
         default: return Args.wide ? Phone.wide : Phone.small
         }
     }
-    var columns: Int { way == 1 || way == 2 || (way < 7 && way > 3 && !Args.wide) ? 2 : 1 }
+    var columns: Int { way < 4 || !Args.wide ? 2 : 1 }
     var cells: [Cell] {
         var faces = Face.all
-        if way > 3 && way < 7 && Args.wide { faces = Array(faces[(Args.page * 4)..<(Args.page * 4 + 4)]) }
+        if way > 3 { let k = Args.wide ? 4 : 6; faces = Array(faces[min(faces.count, Args.page * k)..<min(faces.count, Args.page * k + k)]) }
         let gapX: CGFloat = way == 1 ? 124 : way == 2 ? 36 : 21, stepY = size.height + (way < 4 ? 40 : 30)
         let left = (402 - CGFloat(columns) * size.width - CGFloat(columns - 1) * gapX) / 2
         return faces.enumerated().map { i, f in
@@ -29,7 +27,7 @@ struct Cells: View {
     }
     var body: some View {
         ZStack(alignment: .topLeading) {
-            if Look.measuring { Color.black } else if way < 4 || way == 7 {
+            if Look.measuring { Color.black } else if way < 4 {
                 LinearGradient(colors: Args.dark ? [hex(0x16233F), hex(0x31406A)] : [hex(0x3E6BA3), hex(0x6F93C4)], startPoint: .top, endPoint: .bottom)
             } else {
                 LinearGradient(colors: Args.dark ? [hex(0x16233F), hex(0x31406A)] : [hex(0x4F7BB0), hex(0x8FA6D0)], startPoint: .top, endPoint: .bottom)
@@ -52,9 +50,6 @@ struct Cells: View {
         switch way {
         case 1: RoundLock(face: f)
         case 2: WideLock(face: f)
-        case 3: HStack(spacing: Lock.gap) { RoundLock(face: f); WhyLock(face: f) }
-        case 7: HStack(spacing: 8) { Text(f.lockShort); LineLock(face: f).labelStyle(TightLabel()) }
-            .font(.system(size: 22, weight: .semibold)).foregroundStyle(Look.ink(.white)).lineLimit(1).fixedSize()
         default: HomeWidget(way: home, wide: Args.wide, face: f)
         }
     }

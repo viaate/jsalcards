@@ -8,27 +8,11 @@ struct LockScreen: View {
         ZStack(alignment: .top) {
             Wallpaper(dark: Args.dark)
             StatusLine(time: nil)
-            Group {
-                if Args.way == 7 {
-                    HStack(spacing: 8) { Text(face.lockShort); LineLock(face: face).labelStyle(TightLabel()) }
-                } else {
-                    Text(face.lockDate)
-                }
-            }
-            .font(.system(size: 22, weight: .semibold)).foregroundStyle(.white.opacity(0.92)).fixedSize().position(x: 201, y: 95)
+            Text(face.lockDate).font(.system(size: 22, weight: .semibold)).foregroundStyle(.white.opacity(0.92)).fixedSize().position(x: 201, y: 95)
             Text(face.clock).font(.system(size: 120, weight: .semibold)).tracking(-4)
                 .foregroundStyle(.white.opacity(0.92)).fixedSize().position(x: 201, y: 161)
-            HStack(spacing: Lock.gap) {
-                switch Args.way {
-                case 1: RoundLock(face: face)
-                case 2: WideLock(face: face)
-                case 3: RoundLock(face: face); WhyLock(face: face)
-                default: EmptyView()
-                }
-            }
-            // The row the system has under the clock: from 30 to 372 across, its middle at 297.
-            .padding(.horizontal, 7).frame(width: 342, alignment: Args.left ? .leading : .center)
-            .position(x: 201, y: 297)
+            // The row the system has under the clock: from 30 to 372 across, its middle at 297. One alone stands in its middle.
+            Group { if Args.way == 1 { RoundLock(face: face) } else { WideLock(face: face) } }.position(x: 201, y: 297)
             button("flashlight.off.fill").position(x: 75, y: 795)
             button("camera.fill").position(x: 327, y: 795)
         }
@@ -54,8 +38,4 @@ struct StatusLine: View {
         }
         .foregroundStyle(.white)
     }
-}
-
-struct TightLabel: LabelStyle {
-    func makeBody(configuration: Configuration) -> some View { HStack(spacing: 5) { configuration.icon; configuration.title } }
 }

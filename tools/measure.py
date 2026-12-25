@@ -7,7 +7,7 @@ from PIL import Image
 folder = sys.argv[1]
 K = 3
 worst, sizes, bad = {}, set(), 0
-NAMES = {"1": "ring", "2": "three lines", "3": "ring and why", "7": "line above the clock", "4": "ad ring", "5": "color", "6": "map"}
+NAMES = {"1": "ring", "2": "three lines", "4": "ad ring", "5": "color", "6": "map"}
 
 def corner_gap(x, y, w, h, r):
     """distance from points inside a w x h rounded box to its edge"""
@@ -31,18 +31,19 @@ for f in sorted(glob.glob(os.path.join(folder, "measure-*.png"))):
         stray[Y:Y2, X:X2] = False
         ii, rr = ink[Y:Y2, X:X2], ring[Y:Y2, X:X2]
         yy, xx = np.nonzero(ii); px, py = (xx + .5) / K, (yy + .5) / K
-        parts = [(0, w)] if way != "3" else [(0, 58), (90, w)]
+        parts = [(0, w)]
         out = []
         for p, (lo, hi) in enumerate(parts):
             m = (px >= lo) & (px < hi); qx, qy, W = px[m] - lo, py[m], hi - lo
             if not len(qx): continue
-            if way in "13" and W == 58:
+            if way == "1":
                 d = np.hypot(qx - 29, qy - 29).max(); ry, rx = np.nonzero(rr[:, int(lo * K):int(hi * K)])
                 inner = np.hypot((rx + .5) / K - 29, (ry + .5) / K - 29).min() if len(rx) else None
                 edge = inner if inner is not None else 29
                 gap = edge - d; out.append(f"circle: ink to {'ring' if inner else 'edge'} {gap:.1f}" + (f" (ring inner radius {inner:.1f}, outer {np.hypot((rx+.5)/K-29,(ry+.5)/K-29).max():.1f})" if inner else ""))
-                need = 3.5
-            elif way in "237":
+                r0 = inner if inner is not None else 29
+                out[-1] += f", air above {qy.min() - 29 + r0:.1f} below {29 + r0 - qy.max():.1f}"; need = 4 if inner is not None else 5
+            elif way == "2":
                 gap = min(W - qx.max(), qy.min(), h - qy.max()); out.append(f"text: right {W-qx.max():.1f} top {qy.min():.1f} bottom {h-qy.max():.1f} left {qx.min():.1f}"); need = 0
             else:
                 gap = corner_gap(qx, qy, w, h, 28).min(); need = 11

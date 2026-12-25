@@ -29,7 +29,8 @@ enum Ink {
     static let delayedText = pair(0x9A6200, 0xF6B84A)
     /// On the wallpaper: the system decides how strong it is from how bright it is.
     static let lock = Color.white
-    static let lockQuiet = Color.white.opacity(0.78)
+    /// Opaque, as Apple asks for: a see-through white fades out on a light wallpaper.
+    static let lockQuiet = Color(white: 0.93)
 }
 
 /// One line of text, never cut and never wrapped: it takes the room it needs, so where it did not

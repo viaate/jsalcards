@@ -2,9 +2,11 @@
 # Builds the mock-up app and takes every picture in tools/shots.txt from a real iPhone simulator.
 set -euo pipefail
 OUT="$PWD/out"; mkdir -p "$OUT"
-xcodebuild build-for-testing -project Mock.xcodeproj -scheme Mock -configuration Debug -sdk iphonesimulator \
+build() { xcodebuild build-for-testing -project Mock.xcodeproj -scheme Mock -configuration Debug -sdk iphonesimulator \
   -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/dd" ONLY_ACTIVE_ARCH=YES ARCHS=arm64 \
-  COMPILER_INDEX_STORE_ENABLE=NO > "$OUT/build.log" 2>&1 || { grep -E 'error:|\*\*' "$OUT/build.log" | sort -u | head -40; exit 1; }
+  COMPILER_INDEX_STORE_ENABLE=NO "$@" > "$OUT/build.log" 2>&1; }
+# Should this Xcode refuse the shared group without an account, build without it: the plain file does.
+build || { grep -E 'error:' "$OUT/build.log" | sort -u | head -20; build CODE_SIGN_ENTITLEMENTS=; } || { grep -E 'error:|\*\*' "$OUT/build.log" | sort -u | head -40; exit 1; }
 echo "[$SECONDS s] built"
 TYPE=$(xcrun simctl list devicetypes -j | jq -r --arg d "$SIM_DEVICE" '[.devicetypes[]|select(.name==$d)|.identifier]|first')
 RT=$(xcrun simctl list runtimes -j | jq -r '[.runtimes[]|select(.isAvailable and (.name|startswith("iOS 26.")))]|sort_by(.version|split(".")|map(tonumber))|last|.identifier')

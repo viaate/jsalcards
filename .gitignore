@@ -1,3 +1,4 @@
 out/
 *.xcodeproj/
 __pycache__/
+*.entitlements
