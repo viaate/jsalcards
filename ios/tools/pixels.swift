@@ -23,7 +23,7 @@
 //     (x 10%, 28%, 45%, 61%). The chosen tab's point is the system's capsule, at least 12
 //     away from the page color in some channel; the other three are the bar's glass, within
 //     10 of it, and on the dark Settings, where the glass is lighter over what scrolls, within 4 of
-//     the shade measured there (glassOverScrollDark). So a picture with no tab bar, or with the wrong tab
+//     the shade measured there (glassOverScrollDark), as on Call it's dark panel. So a picture with no tab bar, or with the wrong tab
 //     chosen, fails;
 //   - settings: a point on the Light tile (40%, 22%), white in either look, and one on the
 //     Dark tile (72%, 22%), the dark page color in either look; and a run down x 10% from
@@ -207,6 +207,9 @@ enum Wanted {
     /// here, the same at nine points of the bar and the round button (iOS app run 51257986225), and over My
     /// School's dark sheet, which scrolls too, #23252b. In light the glass is white over either.
     static let glassOverScrollDark = Shade(red: 0x1f, green: 0x21, blue: 0x26)
+    /// The same glass over Call it's dark panel with the flakes' card and its fine print scrolled up to it: #24262c
+    /// with an amount chosen and with the flakes on, #25262d before (iOS app run 51761092669).
+    static let glassOverCallItDark = Shade(red: 0x24, green: 0x26, blue: 0x2c)
     /// The dark map's ground (M3 2.5): the exported dark style's `background`, the site's
     /// Midnight `bg`; its land is the same (`us-land` is hidden).
     static let mapGroundDark = Shade(red: 0x00, green: 0x00, blue: 0x00)
@@ -833,6 +836,9 @@ func callItPoints(look dark: Bool, variant: String) -> [NamedPoint] {
         if tab.screen == "callit" {
             let what = "the chosen tab's capsule (" + tab.screen + "), at least 12 from the panel's sheet"
             points.append(NamedPoint(x: tab.x, y: tabBarY, expect: .awayFrom(sheet, 12), what: what, judged: placesMeasuredHere && !largest))
+        } else if dark {
+            let what = "the bar's glass over " + tab.screen + ", lighter over the panel that scrolls: " + Wanted.glassOverCallItDark.hex
+            points.append(NamedPoint(x: tab.x, y: tabBarY, expect: .near(Wanted.glassOverCallItDark, 4), what: what, judged: placesMeasuredHere && !largest))
         } else {
             let what = "the bar's glass over " + tab.screen + ", within 10 of the panel's sheet"
             points.append(NamedPoint(x: tab.x, y: tabBarY, expect: .near(sheet, 10), what: what, judged: placesMeasuredHere && !largest))
