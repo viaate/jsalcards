@@ -77,6 +77,14 @@ export const DISTRICT_LETTERS: readonly string[] = [
   'wsfcs: 3701500', // Winston-Salem, NC
 ];
 
+/**
+ * More ways to say a district whose name in use is not the directory's (copy-post.ts
+ * DISTRICT_NAMES), and its id there.
+ */
+export const DISTRICT_WORDS: readonly (readonly [words: string, id: string])[] = [
+  ['Washington DC', '1100030'],
+];
+
 /** A town's name, which the search finds it by, and its state's code. */
 export type Town = readonly [name: string, state: string];
 

@@ -5,7 +5,7 @@
  */
 import { LIST_ROWS, searchOptions } from '../app/search';
 import type { SearchOption } from '../app/search';
-import { townName } from '../copy-post';
+import { DISTRICT_NAMES, townName } from '../copy-post';
 import type { SchoolRecord } from '../data/details';
 import type { Directory } from '../data/directory';
 import type { SearchHit, SearchResults } from '../search';
@@ -17,7 +17,7 @@ import NUMBERS from './district-numbers.json';
 import { unitsOf } from './names';
 import { miles } from './place';
 import type { Spot } from './place';
-import { BOROUGHS, DISTRICT_LETTERS, TOWNS } from './short-names';
+import { BOROUGHS, DISTRICT_LETTERS, DISTRICT_WORDS, TOWNS } from './short-names';
 import type { Town } from './short-names';
 
 /** Where the rows are looked up. A null from `lookup` is a search given up for newer text. */
@@ -149,6 +149,34 @@ function byNumber(words: readonly string[], directory: Directory): Meant | null 
   return fit.length <= MANY ? { ids: fit, others } : null;
 }
 
+/** The words that say a text means a district, not its town. */
+const ABOUT_SCHOOLS = new Set([...PLAIN, 'district']);
+
+/**
+ * The district of a name in use that the directory does not have ("West Ada", "D.C. Public
+ * Schools"): its words, with or without those about schools and its state's name.
+ */
+function byName(
+  words: readonly string[],
+): { readonly id: string; readonly schools: boolean } | null {
+  const without = (all: readonly string[]): string =>
+    all.filter((word) => !ABOUT_SCHOOLS.has(word)).join(' ');
+  const said = without(words);
+  const schools = words.some((word) => ABOUT_SCHOOLS.has(word));
+  for (const [name, id] of [
+    ...Object.entries(DISTRICT_NAMES).map(([id, name]) => [name, id] as const),
+    ...DISTRICT_WORDS,
+  ]) {
+    const own = without(tokenize(name));
+    const state = stateOfId(id) ?? '';
+    const full = without(tokenize(stateNames.get(state) ?? ''));
+    if ([own, `${own} ${state.toLowerCase()}`, `${own} ${full}`].includes(said)) {
+      return { id, schools };
+    }
+  }
+  return null;
+}
+
 /** Whether `words` say `name` and nothing more than schools, or a state: its code, null for none. */
 function saysTown(words: readonly string[], name: string): { state: string | null } | null {
   const own = tokenize(name).join('');
@@ -199,15 +227,19 @@ function nearest(directory: Directory, spot: Spot): number[] {
   return found.map(({ school }) => school);
 }
 
-/** The search's rows for this page: no ZIP codes, and each town by the name in use. */
+/** A row's name: a town's and a district's are the ones in use ("West Ada School District"). */
+function shownName({ hit, name }: SearchOption): string {
+  if (hit.kind === 'city') return townName(name, hit.state);
+  const known = hit.kind === 'district' ? DISTRICT_NAMES[hit.id] : undefined;
+  if (known === undefined) return name;
+  return known.endsWith(' Schools') ? known : `${known} School District`;
+}
+
+/** The search's rows for this page: no ZIP codes, and each place by the name in use. */
 function rowsOf(results: SearchResults): SearchOption[] {
   return searchOptions(results, 'place')
     .filter(({ hit }) => hit.kind !== 'zip')
-    .map((option) =>
-      option.hit.kind === 'city'
-        ? { ...option, name: townName(option.name, option.hit.state) }
-        : option,
-    );
+    .map((option) => ({ ...option, name: shownName(option) }));
 }
 
 /** A row for a place the search index does not have. */
@@ -313,6 +345,13 @@ export async function rowsFor(text: string, find: Finder): Promise<SearchOption[
     for (const [name, state] of townsOf(words)) {
       const row = await townRow(name, state);
       if (row !== undefined) towns.push(row);
+    }
+    // "Denver" alone is the town. "Denver schools" is its district, as "West Ada" is, no town's name.
+    const named = byName(words);
+    if (named !== null && (named.schools || towns.length + plain.cities.length === 0)) {
+      const directory = await find.directory();
+      const meant = { ids: [named.id], others: [] };
+      return [...(directory === null ? [] : await districtRows(directory, meant, 1)), ...towns];
     }
     if (towns.length > 0) return towns;
     const letters = byLetters(words);

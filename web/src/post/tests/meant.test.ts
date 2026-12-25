@@ -92,6 +92,9 @@ const DISTRICTS: readonly (readonly [string, string, string, number])[] = [
     'Colorado Springs, CO',
     4,
   ],
+  ['0803360', 'School District No. 1 in the county of Denver and State of C', 'Denver, CO', 8],
+  ['1602100', 'JOINT SCHOOL DISTRICT NO. 2', 'Meridian, ID', 5],
+  ['1100030', 'District of Columbia Public Schools', 'Washington, DC', 6],
 ];
 /** Each district's first school's place, and what the rest are near. */
 const at = (district: number): { lat: number; lon: number } => ({
@@ -127,6 +130,7 @@ const engine = new SearchEngine(
       })),
       place('3651000', 'New York', 'New York', 'NY', 8_000_000, 40.66, -73.94),
       place('1150000', 'Washington', 'District of Columbia', 'DC', 680_000),
+      place('0820000', 'Denver', 'Colorado', 'CO', 720_000),
       place('4260000', 'Philadelphia', 'Pennsylvania', 'PA', 1_600_000),
       place('3458350', 'Phillipsburg', 'New Jersey', 'NJ', 15_000),
       place('2938000', 'Kansas City', 'Missouri', 'MO', 508_000),
@@ -226,6 +230,53 @@ describe('the letters of a district', () => {
     const without = { ...finder, directory: () => Promise.resolve(null) };
     expect(await rows('cps', without)).toEqual([]);
     expect((await rows('philly', without))[0]).toBe('Philadelphia / Pennsylvania');
+  });
+});
+
+describe('the name of a district the directory writes another way', () => {
+  const denver = 'Denver School District / Denver, CO';
+  const westAda = 'West Ada School District / Meridian, ID';
+  const dc = 'D.C. Public Schools / Washington, DC';
+  const washington = 'Washington, D.C. / District of Columbia';
+
+  it('finds it with any word for schools, before the town', async () => {
+    for (const text of [
+      'denver schools',
+      'Denver Public Schools',
+      'denver school district',
+      'denver public schools co',
+      'Denver schools, Colorado',
+    ]) {
+      expect((await rows(text))[0]).toBe(denver);
+    }
+    for (const text of ['west ada schools', 'West Ada School District', 'west ada idaho']) {
+      expect((await rows(text))[0]).toBe(westAda);
+    }
+    for (const text of ['dc schools', 'DC Public Schools', 'd.c. public schools']) {
+      expect((await rows(text)).slice(0, 2)).toEqual([dc, washington]);
+    }
+    expect((await rows('Washington, D.C. public schools'))[0]).toBe(dc);
+  });
+
+  it('alone finds it only where no town has it', async () => {
+    expect((await rows('west ada'))[0]).toBe(westAda);
+    expect((await rows('denver'))[0]).toBe('Denver / Colorado');
+    expect((await rows('dc'))[0]).toBe(washington);
+  });
+
+  it('is not it in another state, or with other words', async () => {
+    expect(await rows('denver schools pa')).not.toContain(denver);
+    expect(await rows('denver public library')).not.toContain(denver);
+  });
+
+  it('is how its row is named however it was found', async () => {
+    expect((await rows('joint school district no. 2'))[0]).toBe(westAda);
+    expect((await rows('dcps'))[0]).toBe(dc);
+  });
+
+  it('leaves the search as it is where the directory did not load', async () => {
+    const without = { ...finder, directory: () => Promise.resolve(null) };
+    expect((await rows('dc schools', without))[0]).toBe(washington);
   });
 });
 
