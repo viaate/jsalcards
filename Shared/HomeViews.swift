@@ -1,4 +1,4 @@
-// The Home Screen's widgets, small (162 x 162) and wide (344 x 162 on this phone): what stands inside
+// The Home Screen's widgets, small (164 x 164) and wide (350 x 164 on this phone): what stands inside
 // the system's 16 point margins, and the ground behind it.
 import SwiftUI
 
@@ -83,7 +83,6 @@ struct RingHome: View {
                     }.padding(.top, 12)
                     Name(face: face, size: 13, lines: 2).padding(.top, 2)
                 }
-                Spacer(minLength: 0)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         } else {

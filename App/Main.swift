@@ -19,6 +19,7 @@ struct MockApp: App {
                 if Args.scene == "cells" { Cells() } else if Args.way <= 3 || Args.way == 7 { LockScreen() } else { HomeScreen() }
             }
             .ignoresSafeArea()
+            .statusBarHidden()
             .persistentSystemOverlays(Args.way <= 3 || Args.way == 7 ? .visible : .hidden)
             .preferredColorScheme(Args.dark ? .dark : .light)
             .environment(\.dynamicTypeSize, .large)

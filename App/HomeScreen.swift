@@ -2,7 +2,8 @@
 import SwiftUI
 
 enum Phone {
-    static let small = CGSize(width: 162, height: 162), wide = CGSize(width: 344, height: 162)
+    /// What the system gives on this phone, written down by our widget.
+    static let small = CGSize(width: 164.33, height: 164.33), wide = CGSize(width: 349.67, height: 164.33)
     static let corner: CGFloat = 28
 }
 
@@ -31,54 +32,40 @@ struct HomeScreen: View {
         ("Skating", "snowflake", 0xBFE8FF, 0x6DBDEB), ("Drums", "music.note", 0xFF9BC4, 0xE85A97),
         ("Puzzle", "puzzlepiece.fill", 0x8FE3DA, 0x2FAFA3), ("Camp", "tent.fill", 0xD8B48A, 0xA97B4C),
     ]
+    // The simulator's own places: columns every 92.6, rows every 100.33, icons 64, the first at 30 and 90.
+    // A widget's top and bottom stand level with the icons beside it.
+    static let left: CGFloat = 30.2, top: CGFloat = 90, stepX: CGFloat = 92.57, stepY: CGFloat = 100.33
     var body: some View {
-        ZStack(alignment: .top) {
+        ZStack(alignment: .topLeading) {
             Wallpaper(dark: Args.dark)
-            VStack(spacing: 0) {
-                named { HomeWidget(way: way, wide: true, face: face) }
-                HStack(spacing: 20) {
-                    named { HomeWidget(way: way, wide: false, face: face) }
-                    VStack(spacing: 0) { row(0..<2, 162); row(2..<4, 162) }
-                }
-                .padding(.top, 12)
-                row(4..<8, 344)
-                row(8..<12, 344)
+            StatusLine(time: face.clock)
+            HomeWidget(way: way, wide: true, face: face).offset(x: 26.17, y: Self.top)
+            label("Snowlight", 201, Self.top + Phone.wide.height)
+            HomeWidget(way: way, wide: false, face: face).offset(x: 26.17, y: Self.top + 2 * Self.stepY)
+            label("Snowlight", 26.17 + Phone.small.width / 2, Self.top + 2 * Self.stepY + Phone.small.height)
+            ForEach(Self.apps.indices, id: \.self) { i in
+                let c = i < 4 ? i % 2 + 2 : i % 4, r = i < 4 ? i / 2 + 2 : i / 4 + 3
+                let x = Self.left + CGFloat(c) * Self.stepX, y = Self.top + CGFloat(r) * Self.stepY
+                tile(Self.apps[i]).offset(x: x, y: y)
+                label(Self.apps[i].0, x + 32, y + 64)
             }
-            .frame(width: 344).padding(.top, 78)
-            VStack(spacing: 14) {
-                Spacer()
-                HStack(spacing: 4) { Image(systemName: "magnifyingglass").font(.system(size: 11, weight: .semibold)); Text("Search").font(.system(size: 13, weight: .medium)) }
-                    .foregroundStyle(.white).padding(.horizontal, 12).frame(height: 30).glassEffect(.regular, in: .capsule)
-                HStack(spacing: 0) {
-                    ForEach([5, 2, 9, 6], id: \.self) { i in
-                        tile(Self.apps[i])
-                        if i != 6 { Spacer(minLength: 0) }
-                    }
-                }
-                .padding(.horizontal, 17).frame(width: 374, height: 96).glassEffect(.regular, in: .rect(cornerRadius: 40))
+            HStack(spacing: 4) { Image(systemName: "magnifyingglass").font(.system(size: 11, weight: .semibold)); Text("Search").font(.system(size: 13, weight: .medium)) }
+                .foregroundStyle(.white).frame(width: 78, height: 30).glassEffect(.clear, in: .capsule).environment(\.colorScheme, .dark)
+                .position(x: 201, y: 718.7)
+            Color.clear.frame(width: 366, height: 102).glassEffect(.regular, in: .rect(cornerRadius: 38)).position(x: 201, y: 807)
+            ForEach(Array([5, 2, 9, 6].enumerated()), id: \.offset) { c, i in
+                tile(Self.apps[i]).offset(x: Self.left + CGFloat(c) * Self.stepX, y: 775)
             }
-            .padding(.bottom, 14)
         }
     }
-    private func named<V: View>(@ViewBuilder _ v: () -> V) -> some View {
-        VStack(spacing: 5) { v(); Text("Snowlight").font(.system(size: 12, weight: .medium)).foregroundStyle(.white).frame(height: 15) }
+    private func label(_ s: String, _ x: CGFloat, _ y: CGFloat) -> some View {
+        Text(s).font(.system(size: 12, weight: .medium)).foregroundStyle(.white).shadow(color: .black.opacity(0.3), radius: 2, y: 0.5)
+            .fixedSize().position(x: x, y: y + 12)
     }
     private func tile(_ a: (String, String, UInt32, UInt32)) -> some View {
         Image(systemName: a.1).font(.system(size: 27, weight: .semibold)).foregroundStyle(.white)
             .frame(width: 64, height: 64)
             .background(LinearGradient(colors: [hex(a.2), hex(a.3)], startPoint: .top, endPoint: .bottom))
             .clipShape(RoundedRectangle(cornerRadius: 17, style: .continuous))
-    }
-    private func row(_ r: Range<Int>, _ width: CGFloat) -> some View {
-        HStack(spacing: 0) {
-            ForEach(Array(r), id: \.self) { i in
-                VStack(spacing: 5) {
-                    tile(Self.apps[i])
-                    Text(Self.apps[i].0).font(.system(size: 12, weight: .medium)).foregroundStyle(.white).lineLimit(1).fixedSize().frame(width: 64, height: 15)
-                }
-                if i != r.upperBound - 1 { Spacer(minLength: 0) }
-            }
-        }
-        .frame(width: width - 4, height: 98, alignment: .top)
     }
 }

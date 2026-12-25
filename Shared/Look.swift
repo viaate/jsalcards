@@ -40,12 +40,14 @@ struct T: View {
     var weight: Font.Weight = .regular
     var color: Color = Ink.main
     var tight: CGFloat = 0
-    init(_ text: String, _ size: CGFloat, _ weight: Font.Weight = .regular, _ color: Color = Ink.main, tight: CGFloat = 0) {
-        self.text = text; self.size = size; self.weight = weight; self.color = color; self.tight = tight
+    /// Apple's own condensed cut, for a word inside a small circle.
+    var narrow = false
+    init(_ text: String, _ size: CGFloat, _ weight: Font.Weight = .regular, _ color: Color = Ink.main, tight: CGFloat = 0, narrow: Bool = false) {
+        self.text = text; self.size = size; self.weight = weight; self.color = color; self.tight = tight; self.narrow = narrow
         Look.sizes.insert(size)
     }
     var body: some View {
-        Text(verbatim: text).font(.system(size: size, weight: weight)).tracking(tight)
+        Text(verbatim: text).font(.system(size: size, weight: weight).width(narrow ? .condensed : .standard)).tracking(tight)
             .foregroundStyle(Look.ink(color)).lineLimit(1).fixedSize()
     }
 }

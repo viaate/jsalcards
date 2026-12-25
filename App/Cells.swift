@@ -9,10 +9,10 @@ struct Cells: View {
     var home: HomeWay { [4: .ring, 5: .color, 6: .map][way] ?? .ring }
     var size: CGSize {
         switch way {
-        case 1: return CGSize(width: 72, height: 72)
-        case 2: return CGSize(width: 160, height: 72)
-        case 3: return CGSize(width: 244, height: 72)
-        case 7: return CGSize(width: 320, height: 26)
+        case 1: return CGSize(width: Lock.circle, height: Lock.circle)
+        case 2: return Lock.wide
+        case 3: return CGSize(width: Lock.circle + Lock.gap + Lock.wide.width, height: Lock.circle)
+        case 7: return CGSize(width: 342, height: 36)
         default: return Args.wide ? Phone.wide : Phone.small
         }
     }
@@ -20,7 +20,7 @@ struct Cells: View {
     var cells: [Cell] {
         var faces = Face.all
         if way > 3 && way < 7 && Args.wide { faces = Array(faces[(Args.page * 4)..<(Args.page * 4 + 4)]) }
-        let gapX: CGFloat = 20, stepY = size.height + (way == 3 || way == 7 ? 30 : 30)
+        let gapX: CGFloat = way == 1 ? 124 : way == 2 ? 36 : 21, stepY = size.height + (way < 4 ? 40 : 30)
         let left = (402 - CGFloat(columns) * size.width - CGFloat(columns - 1) * gapX) / 2
         return faces.enumerated().map { i, f in
             Cell(face: f, frame: CGRect(x: left + CGFloat(i % columns) * (size.width + gapX), y: 68 + CGFloat(i / columns) * stepY,
@@ -30,9 +30,9 @@ struct Cells: View {
     var body: some View {
         ZStack(alignment: .topLeading) {
             if Look.measuring { Color.black } else if way < 4 || way == 7 {
-                LinearGradient(colors: Args.dark ? [hex(0x16233F), hex(0x31406A)] : [hex(0x5E86B8), hex(0x8AA9D0)], startPoint: .top, endPoint: .bottom)
+                LinearGradient(colors: Args.dark ? [hex(0x16233F), hex(0x31406A)] : [hex(0x3E6BA3), hex(0x6F93C4)], startPoint: .top, endPoint: .bottom)
             } else {
-                LinearGradient(colors: Args.dark ? [hex(0x16233F), hex(0x31406A)] : [hex(0x7BA0CB), hex(0xC9D2E8)], startPoint: .top, endPoint: .bottom)
+                LinearGradient(colors: Args.dark ? [hex(0x16233F), hex(0x31406A)] : [hex(0x4F7BB0), hex(0x8FA6D0)], startPoint: .top, endPoint: .bottom)
             }
             ForEach(cells.indices, id: \.self) { i in
                 let c = cells[i]
@@ -52,7 +52,7 @@ struct Cells: View {
         switch way {
         case 1: RoundLock(face: f)
         case 2: WideLock(face: f)
-        case 3: HStack(spacing: 12) { RoundLock(face: f); WhyLock(face: f) }
+        case 3: HStack(spacing: Lock.gap) { RoundLock(face: f); WhyLock(face: f) }
         case 7: HStack(spacing: 8) { Text(f.lockShort); LineLock(face: f).labelStyle(TightLabel()) }
             .font(.system(size: 22, weight: .semibold)).foregroundStyle(Look.ink(.white)).lineLimit(1).fixedSize()
         default: HomeWidget(way: home, wide: Args.wide, face: f)

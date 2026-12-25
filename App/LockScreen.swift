@@ -1,4 +1,5 @@
-// A Lock Screen around the widgets: the date, a big clock in Apple's face, the two round buttons.
+// A Lock Screen around the widgets: the date, a big clock in Apple's face, the two round buttons. The
+// places are the ones measured on the simulator's own Lock Screen (date at 95, digits from 118 to 204).
 import SwiftUI
 
 struct LockScreen: View {
@@ -6,37 +7,50 @@ struct LockScreen: View {
     var body: some View {
         ZStack(alignment: .top) {
             Wallpaper(dark: Args.dark)
-            VStack(spacing: 0) {
-                Group {
-                    if Args.way == 7 {
-                        HStack(spacing: 8) { Text(face.lockShort); LineLock(face: face).labelStyle(TightLabel()) }
-                    } else {
-                        Text(face.lockDate)
-                    }
+            StatusLine(time: nil)
+            Group {
+                if Args.way == 7 {
+                    HStack(spacing: 8) { Text(face.lockShort); LineLock(face: face).labelStyle(TightLabel()) }
+                } else {
+                    Text(face.lockDate)
                 }
-                .font(.system(size: 22, weight: .semibold)).foregroundStyle(.white.opacity(0.92)).frame(height: 28)
-                Text(face.clock).font(.system(size: 112, weight: .semibold)).tracking(-3).monospacedDigit()
-                    .foregroundStyle(.white.opacity(0.92)).frame(height: 112)
-                HStack(spacing: 12) {
-                    switch Args.way {
-                    case 1: RoundLock(face: face)
-                    case 2: WideLock(face: face)
-                    case 3: RoundLock(face: face); WhyLock(face: face)
-                    default: EmptyView()
-                    }
+            }
+            .font(.system(size: 22, weight: .semibold)).foregroundStyle(.white.opacity(0.92)).fixedSize().position(x: 201, y: 95)
+            Text(face.clock).font(.system(size: 120, weight: .semibold)).tracking(-4)
+                .foregroundStyle(.white.opacity(0.92)).fixedSize().position(x: 201, y: 161)
+            HStack(spacing: Lock.gap) {
+                switch Args.way {
+                case 1: RoundLock(face: face)
+                case 2: WideLock(face: face)
+                case 3: RoundLock(face: face); WhyLock(face: face)
+                default: EmptyView()
                 }
-                .padding(.top, 14)
             }
-            .padding(.top, 82)
-            VStack {
-                Spacer()
-                HStack { button("flashlight.off.fill"); Spacer(); button("camera.fill") }.padding(.horizontal, 46).padding(.bottom, 48)
-            }
+            .position(x: 201, y: 257)
+            button("flashlight.off.fill").position(x: 72, y: 800)
+            button("camera.fill").position(x: 330, y: 800)
         }
     }
     private func button(_ name: String) -> some View {
         Image(systemName: name).font(.system(size: 20, weight: .medium)).foregroundStyle(.white)
-            .frame(width: 52, height: 52).glassEffect(.regular, in: .circle)
+            .frame(width: 52, height: 52).glassEffect(.clear, in: .circle).environment(\.colorScheme, .dark)
+    }
+}
+
+/// The row beside the island, in white as over any calm picture. A Lock Screen shows no time there.
+struct StatusLine: View {
+    let time: String?
+    var body: some View {
+        ZStack {
+            if let time { Text(time).font(.system(size: 17, weight: .semibold)).position(x: 73, y: 33) }
+            HStack(spacing: 6) {
+                Image(systemName: "cellularbars").font(.system(size: 16, weight: .medium))
+                Image(systemName: "wifi").font(.system(size: 16, weight: .medium))
+                Image(systemName: "battery.75percent").font(.system(size: 20, weight: .regular))
+            }
+            .position(x: 327, y: 33)
+        }
+        .foregroundStyle(.white)
     }
 }
 

@@ -13,19 +13,19 @@ struct Wallpaper: View {
                 LinearGradient(stops: dark
                     ? [.init(color: hex(0x0B1226), location: 0), .init(color: hex(0x16233F), location: 0.3),
                        .init(color: hex(0x31406A), location: 0.52), .init(color: hex(0x6B5F8A), location: 0.66), .init(color: hex(0xB98795), location: 0.74)]
-                    : [.init(color: hex(0x4F7BB0), location: 0), .init(color: hex(0x7BA0CB), location: 0.3),
-                       .init(color: hex(0xA9BEDD), location: 0.5), .init(color: hex(0xE3CBD3), location: 0.64), .init(color: hex(0xFFDDC4), location: 0.74)],
+                    : [.init(color: hex(0x3E6BA3), location: 0), .init(color: hex(0x5F8ABD), location: 0.3),
+                       .init(color: hex(0x829FCB), location: 0.5), .init(color: hex(0xAF9FC0), location: 0.64), .init(color: hex(0xDDA9A4), location: 0.74)],
                     startPoint: .top, endPoint: .bottom)
-                RadialGradient(colors: [(dark ? hex(0xE8A08A) : hex(0xFFF1DC)).opacity(dark ? 0.55 : 0.95), .clear],
+                RadialGradient(colors: [(dark ? hex(0xE8A08A) : hex(0xFFD9B4)).opacity(dark ? 0.55 : 0.6), .clear],
                                center: UnitPoint(x: 0.72, y: 0.71), startRadius: 0, endRadius: w * 0.75)
                 hill(w, h, base: 0.70, rise: 0.035, phase: 0.4, waves: 1.1)
-                    .fill(LinearGradient(colors: dark ? [hex(0x5A5E88), hex(0x3C4670)] : [hex(0xC9D2E8), hex(0xB4C4E0)], startPoint: .top, endPoint: .bottom))
+                    .fill(LinearGradient(colors: dark ? [hex(0x5A5E88), hex(0x3C4670)] : [hex(0x93A3CB), hex(0x7F96C2)], startPoint: .top, endPoint: .bottom))
                     .blur(radius: 5)
                 hill(w, h, base: 0.765, rise: 0.045, phase: 2.6, waves: 0.85)
-                    .fill(LinearGradient(colors: dark ? [hex(0x47517E), hex(0x232F55)] : [hex(0xE4E7F3), hex(0xBFD0E8)], startPoint: .top, endPoint: .bottom))
+                    .fill(LinearGradient(colors: dark ? [hex(0x47517E), hex(0x232F55)] : [hex(0xA9B8DA), hex(0x7E9AC6)], startPoint: .top, endPoint: .bottom))
                     .blur(radius: 2.5)
                 hill(w, h, base: 0.86, rise: 0.05, phase: 4.4, waves: 0.7)
-                    .fill(LinearGradient(colors: dark ? [hex(0x36426E), hex(0x111A35)] : [hex(0xFBF7F8), hex(0xCFDDF0)], startPoint: .top, endPoint: .bottom))
+                    .fill(LinearGradient(colors: dark ? [hex(0x36426E), hex(0x111A35)] : [hex(0xBECBE6), hex(0x86A3CD)], startPoint: .top, endPoint: .bottom))
                     .blur(radius: 1)
             }
         }

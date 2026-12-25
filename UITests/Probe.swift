@@ -29,6 +29,14 @@ final class Probe: XCTestCase {
                 let search = board.searchFields.firstMatch
                 if search.waitForExistence(timeout: 5) {
                     search.tap(); search.typeText("Mock"); sleep(3); shot("search"); tree("search")
+                    let mine = board.cells["Mock"].firstMatch
+                    if mine.exists {
+                        mine.tap(); sleep(4); shot("ours"); tree("ours")
+                        // The button's name starts with a space on some versions.
+                        let put = board.buttons.matching(NSPredicate(format: "label CONTAINS 'Add Widget'")).allElementsBoundByIndex.last { $0.isHittable }
+                        if let put { put.tap(); sleep(3); shot("placed"); XCUIDevice.shared.press(.home); sleep(3); shot("placed-done"); tree("placed") }
+                        else { print("PROBE no add button") }
+                    }
                 }
             }
         }
@@ -36,6 +44,17 @@ final class Probe: XCTestCase {
         if XCUIDevice.shared.responds(to: lock) {
             XCUIDevice.shared.press(.home); sleep(1); XCUIDevice.shared.press(.home); sleep(1)
             XCUIDevice.shared.perform(lock); sleep(3); XCUIDevice.shared.press(.home); sleep(3); shot("lock"); tree("lock")
+            // The Lock Screen's own editor, to see our widgets under a real clock.
+            board.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45)).press(forDuration: 2); sleep(3); shot("lock-held"); tree("lock-held")
+            func tap(_ words: String) -> Bool {
+                let q = board.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] %@", words))
+                guard let e = q.allElementsBoundByIndex.last(where: { $0.exists && $0.isHittable }) else { print("PROBE no \(words)"); return false }
+                e.tap(); sleep(3); shot("lock-" + words.lowercased().replacingOccurrences(of: " ", with: "-")); return true
+            }
+            if tap("Customize") {
+                _ = tap("Lock Screen"); tree("lock-custom")
+                if tap("Add Widgets") { tree("lock-add"); _ = tap("Mock"); tree("lock-mock") }
+            }
         } else { print("PROBE no pressLockButton") }
     }
 }

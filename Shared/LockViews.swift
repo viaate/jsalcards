@@ -1,11 +1,16 @@
-// The Lock Screen's widgets: the circle (72 x 72), the wide one (160 x 72) and the line above the clock.
+// The Lock Screen's widgets: the circle, the wide one and the line above the clock.
 import SwiftUI
 import WidgetKit
+
+/// The sizes the system itself gives on this phone (iPhone 17 Pro, iOS 26.5), written down by our widget.
+enum Lock {
+    static let circle: CGFloat = 58, wide = CGSize(width: 148, height: 58), gap: CGFloat = 14
+}
 
 /// The system's own closed gauge, filled to the edge of the circle a widget has.
 struct SystemRing: View {
     let value: Double
-    var side: CGFloat = 72
+    var side: CGFloat = Lock.circle
     @State private var natural: CGFloat = 0
     var body: some View {
         Gauge(value: value) { EmptyView() } currentValueLabel: { EmptyView() }
@@ -34,6 +39,13 @@ struct Disc: View {
     }
 }
 
+/// The full ring of a posted closing: the gauge's own thickness, without the seam it has at 100.
+struct FullRing: View {
+    var body: some View {
+        Circle().strokeBorder(Look.ring(Ink.lock), lineWidth: 5.8).frame(width: Lock.circle, height: Lock.circle)
+    }
+}
+
 struct RoundLock: View {
     let face: Face
     var body: some View {
@@ -41,37 +53,37 @@ struct RoundLock: View {
             switch face.kind {
             case .chance(let n):
                 SystemRing(value: Double(n) / 100)
-                VStack(spacing: -1) {
-                    T("\(n)%", 20, .semibold, Ink.lock)
+                VStack(spacing: -2) {
+                    T("\(n)%", 17, .semibold, Ink.lock, tight: -0.4)
                     T(face.tag, 11, .semibold, Ink.lockQuiet)
                 }
+                .offset(y: 1)
             case .closed:
-                SystemRing(value: 1)
-                VStack(spacing: 0) {
-                    T("Closed", 13, .semibold, Ink.lock)
-                    T(face.tag, 11, .semibold, Ink.lockQuiet)
-                }
+                FullRing()
+                word("Closed")
             case .delayed:
                 Disc()
-                VStack(spacing: 0) {
-                    T("Delayed", 13, .semibold, Ink.lock)
-                    T(face.tag, 11, .semibold, Ink.lockQuiet)
-                }
+                word("Delayed")
             case .off:
                 Disc()
-                VStack(spacing: 0) {
-                    T("No school", 11, .semibold, Ink.lock)
-                    T(face.tag, 11, .semibold, Ink.lockQuiet)
-                }
+                word("No school", 12)
             case .old:
                 Disc()
-                VStack(spacing: 2) {
-                    Sym(face.symbol, 18, .medium, Ink.lock)
-                    T("No update", 11, .medium, Ink.lock)
+                VStack(spacing: 1) {
+                    Sym(face.symbol, 17, .medium, Ink.lock)
+                    T("Offline", 11, .semibold, Ink.lock)
                 }
             }
         }
-        .frame(width: 72, height: 72)
+        .frame(width: Lock.circle, height: Lock.circle)
+    }
+    /// The word on the circle's middle, where it is widest, and the day under it.
+    private func word(_ w: String, _ size: CGFloat = 13) -> some View {
+        VStack(spacing: -2) {
+            T(w, size, .semibold, Ink.lock, narrow: true)
+            T(face.tag, 11, .semibold, Ink.lockQuiet)
+        }
+        .offset(y: 3)
     }
 }
 
@@ -79,20 +91,19 @@ struct RoundLock: View {
 struct WideLock: View {
     let face: Face
     var body: some View {
-        VStack(alignment: .leading, spacing: 1) {
+        VStack(alignment: .leading, spacing: 0) {
             ViewThatFits(in: .horizontal) {
-                HStack(spacing: 5) { Sym(face.symbol, 15, .semibold, Ink.lock); T(face.lines[0], 17, .semibold, Ink.lock) }
-                T(face.lines[0], 17, .semibold, Ink.lock)
+                HStack(spacing: 4) { Sym(face.symbol, 14, .semibold, Ink.lock); T(face.lines[0], 15, .semibold, Ink.lock) }
+                T(face.lines[0], 15, .semibold, Ink.lock)
             }
-            T(face.lines[1], 15, .regular, Ink.lock)
+            T(face.lines[1], 14, .regular, Ink.lock)
             // A name too long for the line is not cut: the date stands there instead.
             ViewThatFits(in: .horizontal) {
-                T(face.school, 15, .regular, Ink.lockQuiet)
-                T(face.school, 13, .regular, Ink.lockQuiet)
-                T(face.shortDate, 15, .regular, Ink.lockQuiet)
+                T(face.school, 14, .regular, Ink.lockQuiet)
+                T(face.shortDate, 14, .regular, Ink.lockQuiet)
             }
         }
-        .frame(width: 160, height: 72, alignment: .leading)
+        .frame(width: Lock.wide.width, height: Lock.wide.height, alignment: .leading)
     }
 }
 
@@ -120,22 +131,22 @@ struct WhyLock: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             if face.snow.isEmpty || face.kind == .delayed {
-                VStack(alignment: .leading, spacing: 1) {
-                    T(first, 17, .semibold, Ink.lock)
-                    T(next, 15, .regular, Ink.lock)
+                VStack(alignment: .leading, spacing: 0) {
+                    T(first, 15, .semibold, Ink.lock)
+                    T(next, 14, .regular, Ink.lock)
                     ViewThatFits(in: .horizontal) {
-                        T(face.school, 15, .regular, Ink.lockQuiet)
-                        T(face.shortDate, 15, .regular, Ink.lockQuiet)
+                        T(face.school, 14, .regular, Ink.lockQuiet)
+                        T(face.shortDate, 14, .regular, Ink.lockQuiet)
                     }
                 }
             } else {
-                HStack(spacing: 5) { Sym("snowflake", 13, .semibold, Ink.lock); T("Snow 5 to 8 in", 15, .semibold, Ink.lock) }
-                SnowBars(snow: face.snow, height: 27).padding(.top, 5)
+                HStack(spacing: 4) { Sym("snowflake", 13, .semibold, Ink.lock); T("Snow 5 to 8 in", 14, .semibold, Ink.lock) }
+                SnowBars(snow: face.snow, height: 20).padding(.top, 3)
                 HStack { T("1 AM", 11, .medium, Ink.lockQuiet); Spacer(minLength: 0); T("7 AM", 11, .medium, Ink.lockQuiet) }
-                    .padding(.top, 3)
+                    .padding(.top, 1)
             }
         }
-        .frame(width: 160, height: 72, alignment: .leading)
+        .frame(width: Lock.wide.width, height: Lock.wide.height, alignment: .leading)
     }
     var first: String {
         switch face.kind {

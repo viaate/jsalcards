@@ -55,7 +55,7 @@ struct Face {
              second: "Next chance Sunday", third: "for Monday", snow: [],
              clock: "9:20", lockDate: "Saturday, January 16", lockShort: "Sat 16"),
         Face(id: "old", kind: .old, tag: "TUE", when: "No update", shortDay: "Tue", longDate: "Tuesday, January 12",
-             shortDate: "Tue, Jan 12", lines: ["No update", "since 6:12 PM"], inline: "No update since 6:12 PM",
+             shortDate: "Tue, Jan 12", lines: ["No update", "since 6:12 PM"], inline: "No update",
              second: "since 6:12 PM", third: "Trying again", snow: [],
              clock: "10:41", lockDate: "Monday, January 11", lockShort: "Mon 11"),
         {
