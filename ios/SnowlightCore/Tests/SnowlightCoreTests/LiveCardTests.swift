@@ -67,9 +67,9 @@ final class LiveCardTests: XCTestCase {
         return (shownTexts(in: card.says) + [card.foot].compactMap { $0 }).map(plain)
     }
 
-    /// The site's times have a narrow space before AM and PM; here a plain one, to be read.
+    /// The words hold together with spaces of their own (no break, narrow); here plain ones, to be read.
     private func plain(_ text: ShownText) -> String {
-        return text.drawnString.replacingOccurrences(of: "\u{202f}", with: " ")
+        return text.drawnString.replacingOccurrences(of: "\u{202f}", with: " ").replacingOccurrences(of: "\u{a0}", with: " ")
     }
 
     private func evening(_ chance: Double, made: String = "2027-01-11T22:02:00Z") throws -> PredictionsFile {

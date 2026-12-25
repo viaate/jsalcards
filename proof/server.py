@@ -1,6 +1,6 @@
 """Made-up files for one made-up school, served on the Mac the simulator runs on: the chance of no school goes
 41, 53, 64, and then the school is closed. The test turns the stages; it can also ask for a picture of the screen."""
-import json, os, subprocess, sys, time
+import json, os, subprocess, sys, threading, time
 from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from zoneinfo import ZoneInfo
@@ -31,9 +31,13 @@ def closings():
 
 def predictions():
     chance = {"state": "forecast", "p_no_school": STAGES[state["stage"]], "p_delay": 0.1, "reasons": [0]}
+    districts = [{"district": 0, "time_zone": "America/New_York", "neighbors": [], "days": [{"state": "no_threat"}, chance]}]
+    if state.get("big"):
+        # As large as the real file on a stormy evening, to see what the extension needs for it.
+        districts += [{"district": at, "time_zone": "America/New_York", "neighbors": list(range(at + 1, at + 7)), "days": [chance, chance]} for at in range(1, 13000)]
     return {
         "schema_version": 1, "generated_at": stamp(state["since"]), "directory": DIRECTORY, "days": list(days()),
-        "districts": [{"district": 0, "time_zone": "America/New_York", "neighbors": [], "days": [{"state": "no_threat"}, chance]}],
+        "districts": districts,
         "schools": [], "outlooks": [], "zones": [],
     }
 
@@ -71,6 +75,9 @@ class Handler(BaseHTTPRequestHandler):
                 except subprocess.TimeoutExpired:
                     pass
             return self.answer(200)
+        if parts[0] == "big":
+            state.update(big=True, since=time.time())
+            return self.answer(200)
         if parts[0] == "ui" and parts[1] in ("appearance", "content_size", "increase_contrast") and parts[2].replace("-", "").isalpha():
             subprocess.run(["xcrun", "simctl", "ui", "booted", parts[1], parts[2]], timeout=30)
             return self.answer(200)
@@ -87,5 +94,21 @@ class Handler(BaseHTTPRequestHandler):
         sys.stderr.flush()
 
 
+def weigh():
+    """What the extension holds, every second, by the Mac's own count."""
+    with open(os.path.join(OUT, "..", "memory.txt"), "w") as told:
+        while True:
+            for line in subprocess.run(["ps", "-axo", "pid=,rss=,comm="], capture_output=True, text=True).stdout.splitlines():
+                if line.endswith("SnowlightCard"):
+                    pid, rss, _ = line.split(None, 2)
+                    told.write("%s %s big=%s pid %s resident %.0f MB\n" % (time.strftime("%H:%M:%S"), state["stage"], bool(state.get("big")), pid, int(rss) / 1024))
+                    if state.get("big"):
+                        said = subprocess.run(["footprint", pid], capture_output=True, text=True).stdout
+                        told.write("  " + " | ".join(row.strip() for row in said.splitlines() if "ootprint" in row) + "\n")
+            told.flush()
+            time.sleep(1)
+
+
 os.makedirs(OUT, exist_ok=True)
+threading.Thread(target=weigh, daemon=True).start()
 ThreadingHTTPServer(("127.0.0.1", 8123), Handler).serve_forever()

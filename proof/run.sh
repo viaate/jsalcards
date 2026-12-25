@@ -17,6 +17,7 @@ if ! xcodebuild build-for-testing -project SnowlightProof.xcodeproj -scheme Proo
   exit 1
 fi
 echo "[$SECONDS s] built"
+plutil -p "$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/Snowlight.app/PlugIns/SnowlightCard.appex/Info.plist" > ../out/card-plist.txt
 cd ..
 # The Mac's clock is the simulator's: a Monday evening in January, in New York.
 if [ "${KEEP_CLOCK:-}" = "" ]; then sudo date 0111170127.00; SECONDS=0; fi

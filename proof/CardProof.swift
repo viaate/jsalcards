@@ -134,6 +134,9 @@ final class CardProof: XCTestCase {
         back()
         openChat("564-8583")
         sleep(3)
+        ask("big/on")
+        sleep(80)
+        ask("shot/probe-big")
         // The still picture, as a phone without the app has it.
         openOurs()
         if tap("still", [messages.buttons["insert-still"]], 25) {
