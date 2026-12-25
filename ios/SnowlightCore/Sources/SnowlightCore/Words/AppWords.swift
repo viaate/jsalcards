@@ -275,6 +275,8 @@ enum AppWords {
     static let dayIsOver = ShownText("That day is over.")
     /// Pending: a card of a newer form than this copy of the app can read.
     static let updateToSee = ShownText("Update Snowlight to see this.")
+    /// Pending: a card in a bubble that iOS has not told which one it is.
+    static let tapToSee = ShownText("Tap to see this.")
     /// Pending: under the picture, for a phone without the app, whose picture stays as it was sent.
     static let latestAt = ShownText("Latest at snowlightmap.com")
     /// Pending: the app's place in Messages' own list of apps, where no school is picked.

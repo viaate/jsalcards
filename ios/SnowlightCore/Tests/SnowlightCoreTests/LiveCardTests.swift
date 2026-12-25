@@ -288,6 +288,10 @@ final class LiveCardTests: XCTestCase {
         }
         XCTAssertEqual(words(LiveCard.unreadable), ["Update Snowlight to see this."])
         XCTAssertTrue(LiveCard.unreadable.isOver)
+        // A bubble iOS never told of its message names no school and reads nothing.
+        XCTAssertEqual(words(LiveCard.untold), ["Tap to see this."])
+        XCTAssertTrue(LiveCard.untold.isOver)
+        XCTAssertNil(LiveCard.untold.school)
     }
 
     // The ring --------------------------------------------------------------------------------

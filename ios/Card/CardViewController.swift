@@ -3,8 +3,9 @@
 //
 // In a bubble it draws the card of the message's address and keeps it told for as long as it is on the screen
 // (CardStore.swift). It is never told of a new message and never sends one: the message stays the one that was sent.
-// A tap opens the site's page of the school. Opened from Messages' own list of apps, where there is no message, it
-// says where a live update is sent from.
+// A tap opens the site's page of the school. Where iOS has shown the bubble and not said which message it is, the card
+// says to tap it, and the tap opens this same part over the chat, where iOS does say: the live card is drawn there.
+// Opened from Messages' own list of apps, where there is no message, it says where a live update is sent from.
 //
 // It asks for nothing of the phone's or the person's: it never reads who is in the chat, and iOS does not say.
 
@@ -21,6 +22,10 @@ final class CardViewController: MSMessagesAppViewController {
     private var address: URL?
     private var hasDrawn = false
     private var isInFront = false
+    private var wait: Task<Void, Never>?
+
+    /// How long a bubble may stand with nothing in it before it says to tap it.
+    private static let patience = Duration.seconds(3)
 
     private func again() {
         DispatchQueue.main.asyncAfter(deadline: .now() + 15) { [weak self] in
@@ -63,6 +68,7 @@ final class CardViewController: MSMessagesAppViewController {
         super.viewDidAppear(animated)
         trace("viewDidAppear animated")
         come(activeConversation)
+        waitForTheMessage()
     }
 
     override func viewDidDisappear(_ animated: Bool) {
@@ -82,7 +88,33 @@ final class CardViewController: MSMessagesAppViewController {
 
     private func go() {
         isInFront = false
+        wait?.cancel()
         store?.stop()
+    }
+
+    /// A bubble is never left empty: iOS can show one and not hand its message over.
+    private func waitForTheMessage() {
+        guard presentationStyle == .transcript, !hasDrawn, shown == nil else {
+            return
+        }
+        wait?.cancel()
+        wait = Task { [weak self] in
+            do {
+                try await Task.sleep(for: CardViewController.patience)
+            } catch {
+                return
+            }
+            self?.sayToTap()
+        }
+    }
+
+    private func sayToTap() {
+        guard !hasDrawn, shown == nil else {
+            return
+        }
+        show(UIHostingController(rootView: CardInBubble(card: LiveCard.untold) { [weak self] in
+            self?.requestPresentationStyle(.expanded)
+        }))
     }
 
     @objc private func left() {
@@ -123,7 +155,8 @@ final class CardViewController: MSMessagesAppViewController {
         }
         let made = CardStore(address: message)
         store = made
-        show(UIHostingController(rootView: CardInBubble(store: made) { [weak self] in
+        let isBubble: Bool = presentationStyle == .transcript
+        show(UIHostingController(rootView: LiveBubble(store: made, isBubble: isBubble) { [weak self] in
             self?.open()
         }))
     }
@@ -138,7 +171,7 @@ final class CardViewController: MSMessagesAppViewController {
 
     private func trace(_ what: String) {
         let c = activeConversation
-        NSLog("%@", "PROOFTRACE \(ObjectIdentifier(self).hashValue % 9973) \(what) style \(presentationStyle.rawValue) chat \(c != nil) message \(c?.selectedMessage != nil) url \(c?.selectedMessage?.url?.absoluteString ?? "-") view \(viewIfLoaded?.frame ?? .zero) window \(viewIfLoaded?.window != nil) drawn \(hasDrawn) shown \(shown?.view.frame ?? .zero) says \(store.map { String(describing: $0.card.says) } ?? "-")")
+        NSLog("%@", "PROOFTRACE \(ObjectIdentifier(self).hashValue % 9973) \(what) style \(presentationStyle.rawValue) chat \(c != nil) message \(c?.selectedMessage != nil) summary \(c?.selectedMessage?.summaryText ?? "-") url \(c?.selectedMessage?.url?.absoluteString ?? "-") view \(viewIfLoaded?.frame ?? .zero) window \(viewIfLoaded?.window != nil) drawn \(hasDrawn) shown \(shown?.view.frame ?? .zero) says \(store.map { String(describing: $0.card.says) } ?? "-")")
     }
 
     private func show(_ next: UIViewController) {
@@ -162,13 +195,34 @@ final class CardViewController: MSMessagesAppViewController {
     }
 }
 
-/// The card in its bubble.
-private struct CardInBubble: View {
+/// The live card: in its bubble, or by itself over the chat, where Messages lays no icon on it.
+private struct LiveBubble: View {
     @ObservedObject var store: CardStore
+    let isBubble: Bool
     let open: () -> Void
 
     var body: some View {
-        LiveCardView(card: store.card)
+        if isBubble {
+            CardInBubble(card: store.card, open: open)
+        } else {
+            CardInBubble(card: store.card, hasIcon: true, open: open)
+                .frame(maxWidth: LiveCardView.width * 1.3, maxHeight: LiveCardView.height * 1.3)
+                .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                .padding(24)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(Color.token(.sheet))
+        }
+    }
+}
+
+/// A card that fills the room it is given and opens at a tap.
+private struct CardInBubble: View {
+    let card: LiveCard
+    var hasIcon = false
+    let open: () -> Void
+
+    var body: some View {
+        LiveCardView(card: card, isPicture: hasIcon)
             .ignoresSafeArea()
             .contentShape(Rectangle())
             .onTapGesture(perform: open)

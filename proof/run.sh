@@ -41,35 +41,31 @@ look() { # <phone> <name>
   grep -E "PROOF (not|tapped|ask)|error:|Test Case" "out/test-$2.log" | cut -c1-200 | head -30
   mkdir -p "out/$2"; mv out/shots/*.png "out/$2/" 2>/dev/null
   xcrun simctl spawn "$1" log show --last 6m --info --debug --style compact --predicate 'eventMessage CONTAINS "PROOFTRACE"' > "out/$2/trace.log" 2>/dev/null
-  xcrun simctl spawn "$1" log show --last 6m --info --debug --style compact --predicate '(process == "MobileSMS" OR process == "SnowlightCard") AND (subsystem CONTAINS[c] "essages" OR subsystem CONTAINS[c] "balloon" OR subsystem CONTAINS[c] "chatkit" OR subsystem CONTAINS[c] "IMShared" OR sender CONTAINS[c] "Balloon" OR sender CONTAINS[c] "Messages" OR sender CONTAINS[c] "ChatKit" OR subsystem CONTAINS "extensionkit") AND NOT eventMessage CONTAINS "PROOFTRACE"' 2>/dev/null | cut -c1-700 | head -9000 > "out/$2/messages.log"
+  xcrun simctl spawn "$1" log show --last 6m --info --debug --style compact --predicate '(process == "MobileSMS" OR process == "SnowlightCard") AND (subsystem CONTAINS "foundation" OR category CONTAINS[c] "xpc" OR eventMessage CONTAINS[c] "ecodin" OR subsystem CONTAINS[c] "essages" OR subsystem CONTAINS[c] "balloon" OR subsystem CONTAINS[c] "chatkit" OR subsystem CONTAINS[c] "IMShared" OR sender CONTAINS[c] "Balloon" OR sender CONTAINS[c] "Messages" OR sender CONTAINS[c] "ChatKit" OR subsystem CONTAINS "extensionkit") AND NOT eventMessage CONTAINS "PROOFTRACE" AND NOT category IN {"DaemonConnection", "IMHandleOffGridStateManager", "TranscriptItems", "CKChatController", "IMAccountController", "TextEffectCoordinator_entry_view"}' 2>/dev/null | cut -c1-700 | head -14000 > "out/$2/messages.log"
 }
 xcrun simctl boot "$UDID"; xcrun simctl bootstatus "$UDID" -b > /dev/null
 look "$UDID" plain
-# What the framework and Messages have between them, by name, and the code of the call that hands over the chat.
-xcrun --sdk iphonesimulator clang -arch arm64 -mios-simulator-version-min=26.0 -framework Foundation -o "$RUNNER_TEMP/classes" proof/classes.m && codesign -s - "$RUNNER_TEMP/classes"
-ROOT=$(xcrun simctl getenv "$UDID" SIMULATOR_ROOT)
-ls "$ROOT/System/Library/Messages/iMessageBalloons" > out/balloons.txt 2>&1
-timeout 60 xcrun simctl spawn "$UDID" "$RUNNER_TEMP/classes" /System/Library/PrivateFrameworks/ChatKit.framework/ChatKit /System/Library/Frameworks/Messages.framework/Messages $(cd "$ROOT" && ls -d System/Library/Messages/iMessageBalloons/*.bundle | sed 's|^|/|; s|$|&|' | while read -r B; do N=$(basename "$B" .bundle); echo "$B/$N"; done) > out/classes.txt 2>&1
+# The code by which Messages decides to hand the chat over.
 CHAT=$(pgrep -x MobileSMS | head -1)
-timeout 100 sudo lldb --batch -p "$CHAT" -o "image lookup -r -s becomeActiveWithConversation" -o "image lookup -r -s BecomeReadyForDisplay" \
-  -o "image lookup -r -s [Cc]onversationState" -o "image lookup -r -s MSMessage.*Live" -o "image lookup -r -s Live.*[Pp]lugin" > out/lldb-names.txt 2>&1
-grep -oE '[-+]\[[A-Za-z_]+(\([A-Za-z_ ]*\))? [A-Za-z_:]+\]' out/lldb-names.txt | sort -u | head -160 > out/names.txt
-grep -vE 'dealloc|cxx_destruct|debugDescription|encodeWithCoder|initWithCoder' out/names.txt | sed 's/.*/disassemble -n "&"/' > "$RUNNER_TEMP/look.lldb"
+: > "$RUNNER_TEMP/look.lldb"
+for NAME in sendDidBecomeActiveMessage remoteBalloonViewControllerDidLoad: viewDidAppear: viewWillAppear: conversationState refreshConversationState _remoteViewDidBecomeReadyForDisplay reloadRemoteViewIsResuming: _handleApplicationStateResumeFromInActive: _applicationStateIsBackground _isInShelf configureLiveViewForDisplay: requestSizeThatFits:presentationStyle:completionHandler: setNeedsResize:; do
+  echo "disassemble -n \"-[MSMessageExtensionBalloonLiveViewController $NAME]\"" >> "$RUNNER_TEMP/look.lldb"
+done
+echo 'image lookup -r -s "LiveViewController.*(sendDidBecomeActive|DidLoad)"' >> "$RUNNER_TEMP/look.lldb"
 timeout 120 sudo lldb --batch -p "$CHAT" -s "$RUNNER_TEMP/look.lldb" > out/lldb-code.txt 2>&1
-wc -c out/lldb*.txt out/names.txt out/classes.txt
-# The same app with a storyboard for its way in, as Apple's own template has it.
-xcrun ibtool --compile "$CARD/Main.storyboardc" proof/Main.storyboard --target-device iphone --minimum-deployment-target 26.0 --module SnowlightCard || echo "no storyboard"
-plutil -remove NSExtension.NSExtensionPrincipalClass "$CARD/Info.plist"
-plutil -insert NSExtension.NSExtensionMainStoryboard -string Main "$CARD/Info.plist"
-plutil -p "$CARD/Info.plist" | grep -A5 NSExtension
-codesign -f -s - --preserve-metadata=entitlements,identifier "$CARD" && codesign -f -s - --preserve-metadata=entitlements,identifier "$APP"
-look "$UDID" storyboard
-xcrun simctl shutdown "$UDID"
-OTHER=$(xcrun simctl list devices available -j | python3 -c 'import json,sys
-d=json.load(sys.stdin)["devices"]
-last=[k for k in sorted(d) if any(x["name"]=="iPhone 17 Pro" for x in d[k])]
-print(([x["udid"] for x in d[last[0]] if x["name"]=="iPhone 17 Pro"] if len(last)>1 else [""])[0])')
-if [ "$OTHER" != "" ] && [ "$SECONDS" -lt 780 ]; then look "$OTHER" older; fi
+wc -c out/lldb-code.txt
+grep -aE "willBecomeActive .*style 2" out/plain/trace.log | cut -c1-600 | head -5
+HOW=""
+if grep -aE "willBecomeActive .*style 2" out/plain/trace.log | grep -q "summary Maple"; then HOW=insert-live
+elif grep -aE "willBecomeActive .*style 2" out/plain/trace.log | grep -q "summary NOPICTURE"; then HOW=insert-nopicture
+elif grep -qaE "willBecomeActive .*style 2" out/plain/trace.log; then HOW=insert-bare; fi
+TEST=testTheSameBubbleChanges; if [ "$HOW" = "" ]; then TEST=testTheOpenedCardChanges; fi
+echo "[$SECONDS s] how: ${HOW:-none}, $TEST"
+xcrun simctl status_bar "$UDID" override --batteryState charged --batteryLevel 100 --wifiBars 3 --cellularBars 4
+TEST_RUNNER_HOW="$HOW" timeout 760 xcodebuild test-without-building -project ios/SnowlightProof.xcodeproj -scheme Proof -destination "id=$UDID" \
+  -derivedDataPath "$RUNNER_TEMP/dd" -only-testing:CardProof/CardProof/$TEST > out/test.log 2>&1
+grep -E "PROOF (not|tapped|ask)|error:|Test Case" out/test.log | cut -c1-200 | head -60
+xcrun simctl spawn "$UDID" log show --last 13m --info --debug --style compact --predicate 'eventMessage CONTAINS "PROOFTRACE"' > out/trace.log 2>/dev/null
 kill $SERVER
 sudo sntp -sS time.apple.com > /dev/null 2>&1; date
 echo "[$SECONDS s] done"

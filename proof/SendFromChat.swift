@@ -6,6 +6,18 @@ import Messages
 import SnowlightCore
 import SwiftUI
 
+/// Whether the message comes through the coding that Messages puts it through on its way to the bubble.
+private func tried(_ message: MSMessage) -> MSMessage {
+    do {
+        let data = try NSKeyedArchiver.archivedData(withRootObject: message, requiringSecureCoding: true)
+        let read = try NSKeyedUnarchiver.unarchivedObject(ofClass: MSMessage.self, from: data)
+        NSLog("%@", "PROOFTRACE coded \(data.count) bytes read \(String(describing: read)) layout \(String(describing: read?.layout)) url \(String(describing: read?.url))")
+    } catch {
+        NSLog("%@", "PROOFTRACE not coded \(error)")
+    }
+    return message
+}
+
 struct HowToText: View {
     let insert: (MSMessage) -> Void
     @StateObject private var live = LiveSchool(site: SiteFetcher())
@@ -16,22 +28,35 @@ struct HowToText: View {
                 .multilineTextAlignment(.center)
             if let text = live.model?.text {
                 Button {
-                    insert(cardMessage(text))
+                    insert(tried(cardMessage(text)))
                 } label: {
                     ShownLabel(LiveText.button)
                 }
                 .buttonStyle(.borderedProminent)
                 .accessibilityIdentifier("insert-live")
                 Button {
-                    let plain = cardMessage(text)
-                    let message = MSMessage(session: MSSession())
-                    message.url = plain.url
-                    message.layout = plain.layout
-                    insert(message)
+                    let message = cardMessage(text)
+                    message.summaryText = "NOPICTURE " + (message.summaryText ?? "")
+                    if let layout = (message.layout as? MSMessageLiveLayout)?.alternateLayout {
+                        layout.image = nil
+                        message.layout = MSMessageLiveLayout(alternateLayout: layout)
+                    }
+                    insert(tried(message))
                 } label: {
-                    Text(verbatim: "with a session")
+                    Text(verbatim: "without the picture")
                 }
-                .accessibilityIdentifier("insert-session")
+                .accessibilityIdentifier("insert-nopicture")
+                Button {
+                    let message = MSMessage()
+                    message.url = text.link.address
+                    let layout = MSMessageTemplateLayout()
+                    layout.caption = "Bare"
+                    message.layout = MSMessageLiveLayout(alternateLayout: layout)
+                    insert(tried(message))
+                } label: {
+                    Text(verbatim: "bare")
+                }
+                .accessibilityIdentifier("insert-bare")
                 Button {
                     let message = cardMessage(text)
                     if let layout = message.layout as? MSMessageLiveLayout {

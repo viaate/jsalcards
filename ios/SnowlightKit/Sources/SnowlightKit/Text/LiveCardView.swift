@@ -24,7 +24,8 @@ import SwiftUI
 
 struct LiveCardView: View {
     let card: LiveCard
-    /// The picture that is sent with the message, which must stand without Messages' icon on it.
+    /// Whether it stands where Messages lays no icon on it, and draws the icon itself: the picture that is sent with the
+    /// message, and the card opened over the chat.
     var isPicture = false
 
     @Environment(\.accessibilityReduceMotion) private var isStill

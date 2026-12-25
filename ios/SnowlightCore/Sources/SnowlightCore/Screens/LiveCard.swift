@@ -70,7 +70,15 @@ public struct LiveCard: Equatable, Sendable {
 
     /// The card of an address this build cannot read.
     public static var unreadable: LiveCard {
-        let line = AppWords.updateToSee
+        return line(AppWords.updateToSee)
+    }
+
+    /// The card of a bubble whose message iOS has not handed over: which school it is of is not known, and a tap opens it.
+    public static var untold: LiveCard {
+        return line(AppWords.tapToSee)
+    }
+
+    private static func line(_ line: ShownText) -> LiveCard {
         return LiveCard(
             school: nil, says: Says.plain(line, about: nil), foot: nil, spoken: CardLines.spoken([line]), isOver: true, nextChange: nil, memory: nil
         )

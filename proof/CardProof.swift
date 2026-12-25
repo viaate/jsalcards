@@ -88,21 +88,39 @@ final class CardProof: XCTestCase {
         }
         openChat("564-8583")
         openOurs()
-        tap("insert", [messages.buttons["insert-live"]], 25)
-        sleep(6)
-        send()
-        sleep(12)
-        ask("shot/why-1-sent")
-        tap("insert with a session", [messages.buttons["insert-session"]], 10)
-        sleep(4)
-        send()
-        sleep(12)
-        ask("shot/why-2-session")
+        for (at, how) in ["insert-live", "insert-nopicture", "insert-bare"].enumerated() {
+            tap(how, [messages.buttons[how]], 25)
+            sleep(5)
+            send()
+            sleep(9)
+            ask("shot/why-\(at + 1)-\(how)")
+        }
         back()
         openChat("555-1212")
         sleep(12)
-        ask("shot/why-3-received")
-        dump("why-4-end")
+        dump("why-4-received")
+    }
+
+    /// Opens what was sent: the card over the chat, which changes there by itself.
+    func testTheOpenedCardChanges() throws {
+        ask("stage/41")
+        messages.activate()
+        sleep(3)
+        if !messages.cells.firstMatch.exists { openChat("555-1212") }
+        sleep(8)
+        ask("shot/open-1-bubble")
+        for (at, down) in [0.55, 0.7, 0.4].enumerated() {
+            messages.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: down)).tap()
+            sleep(6)
+            dump("open-2-tapped-\(at)")
+            if messages.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS '41%'")).firstMatch.exists { break }
+        }
+        for stage in ["53", "64", "closed"] {
+            ask("stage/" + stage)
+            sleep(74)
+            ask("shot/open-3-" + stage)
+        }
+        dump("open-4-end")
     }
 
     func testTheSameBubbleChanges() throws {
@@ -117,7 +135,7 @@ final class CardProof: XCTestCase {
         openChat("564-8583")
         dump("probe-chat")
         openOurs()
-        guard tap("insert", [messages.buttons["insert-live"], messages.buttons["Text a live update"]], 25) else {
+        guard tap("insert", [messages.buttons[ProcessInfo.processInfo.environment["HOW"] ?? "insert-live"], messages.buttons["insert-live"]], 25) else {
             dump("probe-no-button")
             return XCTFail("the button is not there")
         }
@@ -159,12 +177,6 @@ final class CardProof: XCTestCase {
         ask("shot/text-9-large")
         ask("ui/content_size/large")
         sleep(2)
-        back()
-        openChat("564-8583")
-        sleep(3)
-        ask("big/on")
-        sleep(80)
-        ask("shot/probe-big")
         // The still picture, as a phone without the app has it.
         openOurs()
         if tap("still", [messages.buttons["insert-still"]], 25) {
