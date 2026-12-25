@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import MAPLIBRE_URL from 'virtual:snowlight/maplibre-url';
 
-import { askAgain, preloadModule } from '../load';
+import { askAgain } from '../ask-again';
+import { preloadModule } from '../load';
 
 afterEach(() => {
   for (const link of document.head.querySelectorAll('link[rel="modulepreload"]')) link.remove();
