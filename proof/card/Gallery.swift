@@ -108,9 +108,24 @@ private enum Gallery {
                 }
             }
         }
+        await low(root)
         await stuck(root)
         await many()
         say("DONE")
+    }
+
+    /// The largest text in a bubble whose height is from the standard one: nothing is cut off.
+    static func low(_ root: UIViewController) async {
+        let height = LiveCardView.heightOfAll(width: LiveCardView.width, size: .large)
+        for (kind, card) in faces + LiveCard.tallest.enumerated().map({ ("tallest-\($0.offset)", $0.element) }) {
+            let host = UIHostingController(rootView: LiveCardView(card: card).dynamicTypeSize(.accessibility5))
+            host.safeAreaRegions = []
+            host.view.frame = CGRect(x: 40, y: 120, width: LiveCardView.width, height: height)
+            root.view.addSubview(host.view)
+            try? await Task.sleep(for: .milliseconds(500))
+            keep(picture(host.view), "low-\(kind)")
+            host.view.removeFromSuperview()
+        }
     }
 
     /// The closing fills the ring for a second and more before its word is drawn: the card leaves the screen in the middle.

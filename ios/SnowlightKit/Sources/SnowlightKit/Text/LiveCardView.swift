@@ -8,9 +8,12 @@
 //
 // The card keeps one height through all of them, for the text size the phone is set to: Messages asks for its size
 // once, when the chat opens, and a bubble must not jump as its words change. That height is the most any of its faces
-// needs (`heightOfAll(width:size:)`, by SnowlightCore's `LiveCard.tallest`), so no word is ever drawn smaller for want of
-// height: every text here keeps the height it asks for, and what is left over is the two gaps'. The ring grows with the
-// text up to a point, and the text to iOS's second accessibility size: the bubble is no broader for a larger one.
+// needs (`heightOfAll(width:size:)`, by SnowlightCore's `LiveCard.tallest`): every text here keeps the height it asks
+// for, and what is left over is the two gaps'. The ring grows with the text up to a point, and the text to iOS's second
+// accessibility size: the bubble is no broader for a larger one.
+//
+// Messages keeps the height a bubble once had, so where the phone's text was made larger since, the bubble is too low
+// for it. There the card takes the largest text size that every face has room for, and nothing is cut off.
 //
 // How the ring moves is SnowlightCore's to say (State/CardRing.swift): this file draws the steps one after another.
 // With Reduce Motion there are none. The number turns into the next one where the figures differ, and no number
@@ -35,19 +38,49 @@ struct LiveCardView: View {
     static let height: CGFloat = 252
     private static let largest = DynamicTypeSize.accessibility2
 
+    @Environment(\.dynamicTypeSize) private var size
+    /// The largest text a bubble has room for; nil until its room is known, and wherever the card has the room it asks for.
+    @State private var fitting: DynamicTypeSize?
+
+    /// A bubble's room, and the text size it is to hold.
+    private struct Room: Equatable, Sendable {
+        let width: CGFloat
+        let height: CGFloat
+        let size: DynamicTypeSize
+    }
+
     var body: some View {
+        let asked: DynamicTypeSize = min(size, LiveCardView.largest)
         CardFace(card: card, isPicture: isPicture)
-            .dynamicTypeSize(...LiveCardView.largest)
+            .dynamicTypeSize(...(fitting ?? LiveCardView.largest))
+            // The bubble's own room, also where the face is higher than it: that is what is measured.
+            .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
+            .onGeometryChange(for: Room.self) { place in
+                Room(width: place.size.width, height: place.size.height, size: asked)
+            } action: { room in
+                fitting = isPicture ? nil : LiveCardView.sizeThatFits(room)
+            }
+    }
+
+    /// The largest text size, no larger than the phone's, at which every face has room.
+    @MainActor
+    private static func sizeThatFits(_ room: Room) -> DynamicTypeSize? {
+        guard room.width > 0, room.height > 0, room.size > .large else {
+            return nil
+        }
+        let sizes: [DynamicTypeSize] = DynamicTypeSize.allCases.filter { $0 > .large && $0 <= room.size }.sorted(by: >)
+        // A point to spare: Messages rounds the height it is given.
+        return sizes.first { heightOfAll(width: room.width, size: $0) <= room.height + 1 } ?? .large
     }
 
     /// The height that holds every face at a breadth and a text size.
     @MainActor
     static func heightOfAll(width: CGFloat, size: DynamicTypeSize) -> CGFloat {
         let needed: [CGFloat] = LiveCard.tallest.map { card in
-            let face = LiveCardView(card: card)
+            let face = CardFace(card: card, isPicture: false)
                 .frame(width: width)
                 .fixedSize(horizontal: false, vertical: true)
-                .dynamicTypeSize(size)
+                .dynamicTypeSize(min(size, largest))
             let host = UIHostingController(rootView: face)
             host.safeAreaRegions = []
             return host.sizeThatFits(in: CGSize(width: width, height: CGFloat.greatestFiniteMagnitude)).height

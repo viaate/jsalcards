@@ -66,10 +66,14 @@ enum ChanceDetailLines {
         _ headline: ChanceHeadline, _ detail: ForecastDetail, school: ShownText?, district: ShownText?, state: String?, zones: ChanceZones, now: Int64, notPosted: Bool
     ) -> ChanceDetails {
         let night = detail.night.flatMap { nightShows($0, now: now) ? $0 : nil }
+        let moved: String? = detail.previous.flatMap { run in
+            (try? ChanceWords.moved(run, current: headline.noSchool, now: now, zones)).flatMap { $0 }
+        }
         var why: PlainWhy?
         if let name = district {
             why = ChanceSum.why(chance: headline.noSchool, ChanceWords.LineContext(
-                detail: detail, day: headline.day, district: name.drawnString, state: state, now: now, zones: zones, night: night != nil
+                detail: detail, day: headline.day, district: name.drawnString, state: state, now: now, zones: zones, night: night != nil,
+                moved: moved == nil ? nil : detail.previous.flatMap { ChanceWords.way($0, current: headline.noSchool) }
             ))
         }
         let feels = coldOf(detail)
@@ -78,9 +82,7 @@ enum ChanceDetailLines {
             badge: high ? AppWords.highChance : nil,
             cold: cold(detail),
             countdown: night.flatMap { countdown($0, now: now) },
-            moved: detail.previous.flatMap { run in
-                (try? ChanceWords.moved(run, current: headline.noSchool, now: now, zones)).flatMap { $0 }.map { ShownText($0) }
-            },
+            moved: moved.map { ShownText($0) },
             night: night.flatMap { try? nightOf($0, now: now, zones) },
             rows: rows(detail, why, night: night, day: headline.day, zones),
             why: why.flatMap { sum in

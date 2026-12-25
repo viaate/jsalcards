@@ -2850,6 +2850,22 @@ const FAMILIES = [
       for (const storm of ['advisory', ...DAY_AFTER_ALERTS]) tuesday({ base: base('days_off', 42, { state: 'MO', storm }) }, 'MO');
       tuesday({ base: base('days_off', 42, { state: 'MO', storm: 'advisory' }), ...late('2027-01-12T16:00:00Z') }, 'MO');
       for (const more of [{ state: 'KY', storm: 'advisory' }, { state: 'MO', storm: 'cold' }, { state: 'MO', storm: 'advisory', borrowed: true }]) tuesday({ base: base('days_off', 42, more) });
+      // The line over the headline says which way the chance moved ("Down from 99% ..."): under it a
+      // part that goes the other way keeps the chance where it is, and never moves it.
+      const none = [snow(4, { against: 'none' })];
+      const pulled = [
+        { base: storm, reasons: [snow(12, { against: 'here' })], snow: 5.6 }, { base: storm, reasons: [snow(-12, { against: 'here' })], snow: 1 },
+        { base: storm, reasons: [ice(4)], snow: 1, ice: 0.1 }, { base: storm, reasons: [chill(5)], snow: 1, feels: -2 },
+        { base: watched[1], reasons: none }, { base: watched[1], reasons: none, alert_out: true }, { base: watched[3], reasons: none }, { base: watched[3], reasons: none, alert_out: true },
+        { base: high(14, 40, { lower: true }), reasons: none }, { base: watched[0], reasons: none, watch: watch(WATCHES[0]) }, { base: watched[1], reasons: none, ...late('2027-01-12T16:00:00Z') },
+      ];
+      for (const why of pulled) {
+        for (const before of [0.01, 0.99]) {
+          const key = `next ${asked.size}`;
+          plus(key, [[TODAY, dayOf(why, { previous: { p_no_school: before, at: '2027-01-11T23:00:00Z' } })]]);
+          asked.set(key, [TUESDAY, undefined]);
+        }
+      }
       // Right after days off: a Monday, and the Tuesday after a holiday Monday, in January and in
       // February; and the Tuesdays on both sides, whose day before is a school day.
       const afterDaysOff = [
@@ -2894,12 +2910,13 @@ const FAMILIES = [
           const night = detail.night !== null && nightShows(detail.night, at) ? detail.night : null;
           const chart = view.chart?.night === true ? view.chart : null;
           if ((night === null) !== (chart === null)) throw new Stop(EXIT_DIFFERS, `chance-details: ${key}: the night shows and its chart does not`);
+          const moved = movedView(chance, detail.previous, at, zones);
           const why = whyView({
-            detail, chance, day, district: name, nameOf: () => null, now: at, zones, state, steps: null,
+            detail, chance, day, district: name, nameOf: () => null, now: at, zones, state, steps: null, moved: moved?.direction ?? null,
             said: night === null ? NOTHING_SAID : { ...NOTHING_SAID, snow: { low: night.range.low, high: night.range.high }, night: true },
           });
           shown = [
-            movedView(chance, detail.previous, at, zones)?.text ?? null,
+            moved?.text ?? null,
             night === null
               ? null
               : [night.start.getTime(), night.end.getTime(), night.least, night.range.low, night.range.high, night.heavy?.first ?? null, night.heavy?.last ?? null,
