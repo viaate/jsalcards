@@ -1490,7 +1490,14 @@ func shadeBoxes(for picture: String) -> [ShadeBox] {
 ///   - Continue waits, grey on grey (Pick/PickScreen.swift): at its own point `fill2` within 8, so it
 ///     is there and at least 60 from `solid`, so it is not ready; and its word can be read, `ink3`
 ///     somewhere in the box x 42% to 58%, y 91% to 93%: paled as a whole, the word had been 1.1:1 on its ground.
-func pickPoints(look dark: Bool, first: Bool) -> [NamedPoint] {
+/// With a town typed (light-pick-town), whose first school, the one picked, has a name of two lines, all of the
+/// first four, and:
+///   - no count at the right of "Results", where light-pick has "4 schools" from 525 to 537: `sheet` within 8
+///     all over the box x 70% to 95%, y 60% to 61% (524 to 533 pt);
+///   - the picked row is a line higher: 73, down to 620, where a row of one line ends at 605. So at 4%, 69%
+///     (16.1, 603.1 pt) its `fill` within 8, where the round corner of the lower row leaves the sheet; and the
+///     town under the second line, ink in the box x 5% to 25%, y 69% to 70%, where the lower row has none.
+func pickPoints(look dark: Bool, first: Bool, town: Bool) -> [NamedPoint] {
     let pick = { (light: Shade, darkShade: Shade) -> Shade in dark ? darkShade : light }
     let mapBg = pick(Wanted.mapBgLight, Wanted.mapBgDark)
     let sheet = pick(Wanted.sheetLight, Wanted.sheetDark)
@@ -1513,10 +1520,20 @@ func pickPoints(look dark: Bool, first: Bool) -> [NamedPoint] {
                        runTo: 93, run: .someAwayFrom(waiting, 60), runAcrossTo: 58),
         ]
     }
-    return grounds + [
+    let picked = grounds + [
         NamedPoint(x: 3, y: 66, expect: .near(fill, 8), what: "the picked row's ground, fill " + fill.hex, judged: placesMeasuredHere),
         NamedPoint(x: 15, y: 92, expect: .near(solid, 8), what: "Continue, solid " + solid.hex, judged: placesMeasuredHere),
     ]
+    if town {
+        return picked + [
+            NamedPoint(x: 70, y: 60, expect: .near(sheet, 8), what: "no count beside Results: the sheet all over the box to 95%, 61%", judged: placesMeasuredHere,
+                       runTo: 61, run: .allNear(sheet, 8), runAcrossTo: 95),
+            NamedPoint(x: 4, y: 69, expect: .near(fill, 8), what: "the picked row, higher for its name's second line: fill " + fill.hex, judged: placesMeasuredHere),
+            NamedPoint(x: 5, y: 69, expect: .awayFrom(sheet, 60), what: "the town under that second line: ink somewhere in the box to 25%, 70%", judged: placesMeasuredHere,
+                       runTo: 70, run: .someAwayFrom(sheet, 60), runAcrossTo: 25),
+        ]
+    }
+    return picked
 }
 
 /// The points of the open iPhone Duo's layout, <look>-myschool-open-<fixture>: the open Duo's room,
@@ -1555,16 +1572,17 @@ func openPoints(look dark: Bool, chance: Bool, others: Bool) -> [NamedPoint] {
 }
 
 /// The points of the whole country behind a panel in the same room (Pick/CountryMap.swift):
-/// light-myschool-open-pick and dark-search-open-found, worked out from State/CountryPlace.swift; and
-/// light-myschool-open-first, Pick as the app first opens, whose country takes the width under the
-/// short panel, so a line of it is looked for there, where the others have the bare map.
-/// On Search the room's foot holds an iPhone's own search field, so the country stands a little higher
+/// light-myschool-open-pick, light-myschool-open-town and dark-search-open-found, worked out from
+/// State/CountryPlace.swift; and light-myschool-open-first, Pick as the app first opens, whose country
+/// takes the width under the short panel, so a line of it is looked for there, where the others have the
+/// bare map. On Search the room's foot holds an iPhone's own tab bar, so the country stands a little higher
 /// than on a Duo, and what depends on it is looked for down a run. Judged, as the others of this room:
 ///   - the map's ground at 47%, 56% (447, 459 of the room), off the country's south-west coast: 91 under
-///     its line on Pick, and on Search over the key wherever that stands. The key keeps 24 over this
-///     iPhone's search field, which comes to rest 19 lower while the tour makes its room, and iOS does not
-///     always lay the page out once more after that: the key's top is then at 525, not 544. The point was
-///     at 60% (541), 3 over the key, and in iOS app run 51689163344 on it;
+///     its line on Pick, and on Search over the key at either place that can have. That bar is 83 high
+///     until the tour has made its room, 64 in it; where the map view is made late, the country is laid out
+///     over the higher one alone and stays 19 up, the key's top at 525, not 544 (iOS app run 51689163344,
+///     where the point, then at 60%, was on the key). Which of the two it was tools/tour.sh reads from the
+///     app's own line (check_country), and it fails on any other;
 ///   - the first line over the map, in the box from 60%, 35% to 74%, 36% (24 to 45 of the room): on
 ///     Pick the wordmark, on Search the pill's words;
 ///   - down x 68% (648) from y 43% to 52%: the school found (339.9 of the room with no bar): on Pick
@@ -1572,8 +1590,14 @@ func openPoints(look dark: Bool, chance: Bool, others: Bool) -> [NamedPoint] {
 ///   - the panel's words, across from x 3% to 15%: on Pick its title (y 36%: 45 of the room), on
 ///     Search the results' heading (39%: 107);
 ///   - on Pick as it first opens, down x 21% (200) from y 47% to 58% (272 to 500 of the room): the
-///     country's lines under the panel.
-func countryPoints(look dark: Bool, pick: Bool, first: Bool) -> [NamedPoint] {
+///     country's lines under the panel;
+///   - on Pick with a town typed: no count at the right of "Results", where -open-pick has "4 schools" from
+///     393 to 398 pt (the panel's glass within 12 all over the box x 30% to 41%, y 45% to 46%); the town under
+///     the second line of the picked name, across y 49% (428.3 pt) from x 3% to 15%, between two rows where
+///     that name has one; rows down to the panel's own foot, 661 of the room (575 pt): ink in the box x 3% to
+///     20%, y 62% to 65%, where -open-pick has the map; and the picked school's name over the map, 252 down
+///     and some 390 wide up to 851 across: ink across y 46% from x 55% to 65%, darker than any line of the map.
+func countryPoints(look dark: Bool, pick: Bool, first: Bool, town: Bool) -> [NamedPoint] {
     let ground = dark ? Wanted.mapBgDark : Wanted.mapBgLight
     if first {
         return [
@@ -1585,7 +1609,7 @@ func countryPoints(look dark: Bool, pick: Bool, first: Bool) -> [NamedPoint] {
                        runTo: 36, run: .someAwayFrom(ground, 60), runAcrossTo: 15),
         ]
     }
-    return [
+    let points = [
         NamedPoint(x: 47, y: 56, expect: .near(ground, 8), what: "the map beside the panel, mapBg " + ground.hex, judged: placesMeasuredHere),
         NamedPoint(x: 60, y: 35, expect: .awayFrom(ground, 60), what: (pick ? "the wordmark" : "the pill's words") + " over the map: ink somewhere in the box to 74%, 36%",
                    judged: placesMeasuredHere, runTo: 36, run: .someAwayFrom(ground, 60), runAcrossTo: 74),
@@ -1594,6 +1618,20 @@ func countryPoints(look dark: Bool, pick: Bool, first: Bool) -> [NamedPoint] {
         NamedPoint(x: 3, y: pick ? 36 : 39, expect: .awayFrom(ground, 60), what: "the panel's words: ink somewhere across to x 15%", judged: placesMeasuredHere,
                    runTo: pick ? 36 : 39, run: .someAwayFrom(ground, 60), runAcrossTo: 15),
     ]
+    if town {
+        let glass = Wanted.panelGlassLight
+        return points + [
+            NamedPoint(x: 30, y: 45, expect: .near(glass, 12), what: "no count beside Results: the panel's glass all over the box to 41%, 46%", judged: placesMeasuredHere,
+                       runTo: 46, run: .allNear(glass, 12), runAcrossTo: 41),
+            NamedPoint(x: 3, y: 49, expect: .awayFrom(glass, 60), what: "the town under the second line of the picked name: ink somewhere across to x 15%", judged: placesMeasuredHere,
+                       runTo: 49, run: .someAwayFrom(glass, 60), runAcrossTo: 15),
+            NamedPoint(x: 3, y: 62, expect: .awayFrom(glass, 60), what: "rows down to the panel's foot: ink somewhere in the box to 20%, 65%", judged: placesMeasuredHere,
+                       runTo: 65, run: .someAwayFrom(glass, 60), runAcrossTo: 20),
+            NamedPoint(x: 55, y: 46, expect: .awayFrom(ground, 150), what: "the picked school's long name over the map: ink somewhere across to x 65%", judged: placesMeasuredHere,
+                       runTo: 46, run: .someAwayFrom(ground, 150), runAcrossTo: 65),
+        ]
+    }
+    return points
 }
 
 /// The points to read in a picture, by the picture's name.
@@ -1610,7 +1648,8 @@ func namedPoints(for picture: String) -> [NamedPoint] {
     let parts = picture.split(separator: "-").map { String($0) }
     let screen = parts.count > 1 ? parts[1] : ""
     if screen == "pick" {
-        return pickPoints(look: page.shade.hex == Wanted.pageDark.hex, first: parts.count > 2 && parts[2] == "first")
+        let state = parts.count > 2 ? parts[2] : ""
+        return pickPoints(look: page.shade.hex == Wanted.pageDark.hex, first: state == "first", town: state == "town")
     }
     if screen == "school" {
         return schoolPagePoints(look: page.shade.hex == Wanted.pageDark.hex)
@@ -1624,8 +1663,9 @@ func namedPoints(for picture: String) -> [NamedPoint] {
     if screen == "map" && parts.count > 2 {
         return mapPoints(for: picture, page: page.shade)
     }
-    if parts.count > 3 && parts[2] == "open" && ["pick", "found", "first"].contains(parts[3]) {
-        return countryPoints(look: page.shade.hex == Wanted.pageDark.hex, pick: parts[3] == "pick", first: parts[3] == "first")
+    if parts.count > 3 && parts[2] == "open" && ["pick", "town", "found", "first"].contains(parts[3]) {
+        let isTown = parts[3] == "town"
+        return countryPoints(look: page.shade.hex == Wanted.pageDark.hex, pick: parts[3] == "pick" || isTown, first: parts[3] == "first", town: isTown)
     }
     if screen == "myschool" && parts.count > 3 && parts[2] == "open" {
         return openPoints(look: page.shade.hex == Wanted.pageDark.hex, chance: parts[3] == "chance", others: parts[3] == "others")

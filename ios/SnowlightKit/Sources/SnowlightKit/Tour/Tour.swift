@@ -40,10 +40,11 @@
 //                                 and the page told from the phone's copies. Without it
 //                                 the fixture is handed as it is: settled, no update line
 //     -tour.pick <state>          the Pick screen over the tabs: found, a name typed and the
-//                                 first school found picked, over the made-up list of schools,
-//                                 or first, as the app first opens, with nothing typed
-//                                 (TourPick.swift); no other tour launch shows it, but
-//                                 -tour.schools none
+//                                 first school found picked, over the made-up list of schools;
+//                                 town, the same with a town typed, whose list goes on to the
+//                                 schools near it and has no count; or first, as the app first
+//                                 opens, with nothing typed (TourPick.swift); no other tour
+//                                 launch shows it, but -tour.schools none
 //     -tour.schools <state>       schools saved in a store of the tour's own, none, two, lost, five or
 //                                 storm, and Pick and Search over the made-up list
 //                                 (TourSchools.swift): the UI tests on them, one picture of Settings,
