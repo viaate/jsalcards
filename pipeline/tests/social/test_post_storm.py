@@ -17,7 +17,7 @@ from snowlight.social import post as post_module
 from snowlight.social import render as render_module
 from snowlight.social.cards import storm_alt
 from snowlight.social.cli import Output
-from snowlight.social.post import Deps, draft_mark, got_worse, outgrows, run
+from snowlight.social.post import Deps, draft_mark, got_worse, outgrows, part_rule, run
 from snowlight.social.report import Prev, write
 from snowlight.social.store import TABLES, Gave, Store, StoreError
 from snowlight.social.storm import Named, Story
@@ -615,6 +615,60 @@ EVENING = "storm-2026-12-02-e-m5-18"
 """The metro's report of the evening before (8:05 PM Eastern)."""
 
 
+NEAR = "storm-2026-12-02-e-d3.5-18"
+"""The evening's report of the big district near that metro's city."""
+
+
+@pytest.mark.parametrize(
+    ("evening", "parts", "said"),
+    [
+        # The area at night, its big district alone in the morning: the same closings, or fewer.
+        ([(EVENING, 0, 80)], {"kind": "d", "code": "3.5", "counts": (60, 0, 0), "total": 60}, None),
+        # The district at night, the area in the morning: more are closed, but they are not the
+        # count of the area that night, so there is no "up from".
+        ([(NEAR, 0, 60)], {"counts": (90, 0, 0)}, "\u2022 90 schools closed (40% of area schools)"),
+        ([(NEAR, 0, 60)], {"counts": (60, 0, 0)}, None),
+        # Another district near that city is news.
+        (
+            [("storm-2026-12-02-e-d4.5-18", 0, 80)],
+            {"kind": "d", "code": "3.5", "counts": (60, 0, 0), "total": 60},
+            "all 60 closed",
+        ),
+        # Delays for the area, then the district closed: the delays were taken back, so the
+        # morning's delays are told, with the same count or more, and not against them.
+        (
+            [(EVENING, 1, 90), (NEAR, 0, 60)],
+            {"counts": (0, 90, 0)},
+            "\u2022 90 schools delayed (40%",
+        ),
+        (
+            [(EVENING, 1, 90), (NEAR, 0, 60)],
+            {"counts": (0, 99, 0)},
+            "\u2022 99 schools delayed (45%",
+        ),
+    ],
+)
+def test_a_metro_and_its_big_district_are_one_place_overnight(
+    tmp_path: Path,
+    world: World,
+    evening: list[tuple[str, int, int]],
+    parts: dict[str, Any],
+    said: str | None,
+) -> None:
+    runner = go(tmp_path, world, story(**parts))
+    for n, (slot, lead, count) in enumerate(evening):
+        at = datetime(2026, 12, 2, 0, 5, tzinfo=UTC) + timedelta(hours=n)
+        runner.seed(slot, claimed=at)
+        runner.keep(slot, lead, count, 220, at)
+    assert runner() == 0
+    assert (world.x.posts == []) is (said is None)
+    if said is None:
+        assert "the count has not grown" in runner.log
+    else:
+        assert said in world.x.posts[0]["text"]
+        assert "last night" not in world.x.posts[0]["text"]
+
+
 def test_the_morning_after_the_evening_report_posts_only_a_grown_count(
     tmp_path: Path, world: World
 ) -> None:
@@ -859,7 +913,7 @@ def test_a_told_place_is_told_again_only_when_its_status_got_worse(
 
 
 def test_a_place_told_twice_never_got_worse_again() -> None:
-    """The cap of 2 a part holds a third report too; this rule holds whatever the cap is."""
+    """Whatever the cap is, and however many more schools the third report has."""
     closed = story(counts=(60, 0, 0))
     told = {closed.slot: Gave(1, 60)}
     assert got_worse(closed, told)
@@ -1713,3 +1767,24 @@ def test_the_storm_alt_text_says_the_storys_day_and_only_its_statuses() -> None:
         "file": "picture.png",
     }
     assert Taken.model_validate(old).slot is None
+
+
+def test_washington_is_one_place_whatever_its_report_counts() -> None:
+    """The city's own district delayed, then all but one of its schools closed (the city is then
+    told as a state is), or the area around it: the closings are told, and never the reverse."""
+    day = "storm-2026-12-02-m-"
+    district, city, area = (f"{day}{code}" for code in ("d9.1-11", "w11-11", "m1-11.24.51"))
+    closings = {
+        "d": story(kind="d", code="9.1", counts=(115, 0, 0), total=115, fips=("11",)),
+        "w": story(kind="w", code="11", counts=(114, 0, 0), total=234, fips=("11",)),
+        "m": story(kind="m", code="1", counts=(160, 0, 0), total=1487, fips=("11", "24", "51")),
+    }
+    for kind, slot in (("d", district), ("w", city), ("m", area)):
+        assert closings[kind].slot == slot
+        for other, late in closings.items():
+            if other != kind:
+                assert got_worse(late, {slot: Gave(1, 115)})
+                assert part_rule(late, {slot: Gave(1, 115)}) is None
+                mild = late.model_copy(update={"closed": 0, "delayed": 400, "total": 1487})
+                assert part_rule(mild, {slot: Gave(0, 115)}) is not None
+    assert not got_worse(closings["m"], {f"{day}s24-24": Gave(1, 115)})

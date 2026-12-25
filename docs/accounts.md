@@ -150,11 +150,13 @@ The admin view has six parts:
 Not in the admin view, and with no log in: `https://snowlightmap.com/post` writes the words, the
 picture and the link for a town, to send by hand (`web/src/post/`, built by
 `web/vite.post.config.ts`). Nothing links to it and it is `noindex`; it shows only public numbers.
-It calls towns and districts what the automatic posts do (`docs/social.md`), New York City's
-numbered districts as one, and a closings post names a district only when nearly every school of it
-has the status the post counts, and none has another. A town whose name is also a country, a word or
-a better known place gets its state's letters in its hashtag: every name on the automatic posts'
-list (`TWIN_CITIES` in `storm.py`) must be on the page's too, which a test checks.
+It calls towns what the automatic posts do (`docs/social.md`), New York City's numbered districts as
+one and a district with only a number "Joliet District 86", as they do; other districts keep more of
+their own name here ("Cleveland Municipal", there "Cleveland"). A closings post names a district
+only when nearly every school of it has the status the post counts, and none has another. A town
+whose name is also a country, a word or a better known place gets its state's letters in its
+hashtag: every name on the automatic posts' list (`TWIN_CITIES` in `storm.py`) must be on the page's
+too, which a test checks.
 
 Its search knows more than the map's, which stays as it is. These come above the map's own results,
 since Enter takes the first row (`web/src/post/meant.ts`, lists in `short-names.ts`):

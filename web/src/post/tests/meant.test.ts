@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { SchoolRecord } from '../../data/details';
 import { createDirectory } from '../../data/directory';
@@ -18,7 +18,7 @@ import type { SearchRecord } from '../../search/types';
 import { stateOfId } from '../../text/school-names';
 import type { SchoolDirectoryMeta } from '../../types/generated';
 import NUMBERS from '../district-numbers.json';
-import { rowsFor } from '../meant';
+import { rowsFor, untilFound } from '../meant';
 import type { Finder } from '../meant';
 import { BOROUGHS, DISTRICT_LETTERS, TOWNS } from '../short-names';
 
@@ -379,5 +379,46 @@ describe('a text', () => {
       expect(await rowsFor('cps', { ...finder, lookup })).toBeNull();
       expect(asked).toBe(last + 1);
     }
+  });
+});
+
+describe('a text with no rows', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('is asked for again, less and less often, until the search answers', async () => {
+    vi.useFakeTimers();
+    const got: unknown[] = [];
+    let asked = 0;
+    const ask = vi.fn(() => Promise.resolve(++asked < 3 ? null : []));
+    const done = untilFound(
+      ask,
+      () => true,
+      (rows) => got.push(rows),
+    );
+    await vi.advanceTimersByTimeAsync(999);
+    expect(got).toEqual([null]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(got).toEqual([null, null]);
+    await vi.advanceTimersByTimeAsync(2000);
+    await done;
+    expect(got).toEqual([null, null, []]);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(ask).toHaveBeenCalledTimes(3);
+  });
+
+  it('is asked for no more once a newer one is typed', async () => {
+    vi.useFakeTimers();
+    let current = true;
+    const ask = vi.fn(() => Promise.resolve(null));
+    const onRows = vi.fn();
+    const done = untilFound(ask, () => current, onRows);
+    await vi.advanceTimersByTimeAsync(10);
+    current = false;
+    await vi.advanceTimersByTimeAsync(5000);
+    await done;
+    expect(ask).toHaveBeenCalledTimes(1);
+    expect(onRows).toHaveBeenCalledTimes(1);
   });
 });

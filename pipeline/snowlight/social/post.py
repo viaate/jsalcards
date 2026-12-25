@@ -100,6 +100,7 @@ from snowlight.social.storm import (
     MILDEST_FIRST,
     Story,
     city_of,
+    in_washington,
     parse_slot,
     place_of,
     window_at,
@@ -302,10 +303,29 @@ def got_worse(story: Story, posted: Mapping[str, Gave | None]) -> bool:
 def _one_place(slot: str, other: str) -> bool:
     """Whether two reports of a part name one place in their first line: the same one, or a metro
     and a district near its city, whichever came first. Both say "Louisville area, Kentucky", so
-    one that says "school closings today" takes back the other's "school delays today"."""
-    if place_of(slot) == place_of(other):
+    one that says "school closings today" takes back the other's "school delays today". So do the
+    reports of Washington, its own district, its area and the city itself."""
+    mine, theirs = place_of(slot), place_of(other)
+    if mine is None or theirs is None:
+        return False
+    if mine == theirs:
         return True
+    if in_washington(slot) and in_washington(other):
+        return mine[:2] == theirs[:2]
     return city_of(slot) is not None and city_of(slot) == city_of(other)
+
+
+def same_news(slot: str, other: str) -> bool:
+    """Whether a morning report and one of the evening before, ``other``, tell one place
+    (:func:`_one_place`), so that the evening's count holds the morning's back. Two districts near
+    one city do not: the second one's closings are news."""
+    evening = slot.replace("-m-", "-e-", 1)
+    found, before = parse_slot(slot), parse_slot(other)
+    if found is None or before is None:
+        return False
+    if found[2] == before[2] == "d":
+        return place_of(evening) == place_of(other)
+    return _one_place(evening, other)
 
 
 def _worse(lead: int, than: int) -> bool:
@@ -855,7 +875,7 @@ class Run:
         if why is not None:
             self.say(f"social: {story.slot}: {why}: not posted")
             return None
-        prev = self.storm_prev(story)
+        prev, exact = self.storm_prev(story)
         same = prev is not None and prev.lead == story.lead
         if prev is not None and same and story.lead_count <= prev.count and not worse:
             self.say(
@@ -863,6 +883,8 @@ class Run:
                 f" {prev.count} {story.lead_word}, and the count has not grown: not posted"
             )
             return None
+        if not exact:  # "up from" compares a place's count with its own, never a district's
+            prev = None
         marks = (
             self.store.every_mark()
             | self.store.haiku_marks(EPOCH, "")
@@ -967,18 +989,19 @@ class Run:
             return f"a closings or chance post went out under {STORM_GAP.seconds // 60} minutes ago"
         return None
 
-    def storm_prev(self, story: Story) -> Prev | None:
+    def storm_prev(self, story: Story) -> tuple[Prev | None, bool]:
         """Our report of the same place the evening before that a morning story is compared with
-        (:func:`evening_word`), or ``None``: a state's whether it was statewide then or is now,
-        and a worse status told later that evening too. One the store cannot give back whole
-        is left out."""
+        (:func:`evening_word`), or ``None``, and whether it was of exactly that place: a state's
+        whether it was statewide then or is now, a metro's or a district's near its city either
+        way round (:func:`same_news`), and a worse status told later that evening too. One the
+        store cannot give back whole is left out."""
         if story.part != "m":
-            return None
-        day = story.day.isoformat()
-        place = place_of(story.slot.replace(f"storm-{day}-m-", f"storm-{day}-e-", 1))
+            return None, False
+        place = place_of(story.slot.replace("-m-", "-e-", 1))
         found: list[Prev] = []
-        for slot in self.store.storm_part(day, "e"):
-            row = self.store.storm_kept(slot) if place_of(slot) == place else None
+        exact: list[Prev] = []
+        for slot in self.store.storm_part(story.day.isoformat(), "e"):
+            row = self.store.storm_kept(slot) if same_news(story.slot, slot) else None
             if row is None:
                 continue
             with contextlib.suppress(ValidationError):
@@ -992,7 +1015,10 @@ class Run:
                         }
                     )
                 )
-        return evening_word(found, story.lead)
+                if place_of(slot) == place:
+                    exact.append(found[-1])
+        word = evening_word(found, story.lead)
+        return word, any(one is word for one in exact)
 
     def keep_told(self, pick: Pick) -> None:
         """Keep the claimed storm report's numbers for the next part (a failure is a

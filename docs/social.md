@@ -557,14 +557,15 @@ Which of them is told (`storm._ranked`): the place that tells the most families 
    storm there: Rhode Island is "Rhode Island", never "Providence area". On the school directory of
    Dec 2026 it is the only one (Providence's 25 miles hold 92% of its schools; next come Las Vegas with
    58% of Nevada's and Wilmington with 54% of Delaware's). Washington is a city, not a state: the
-   closings around it are the "Washington, D.C. area".
+   closings around it are the "Washington, D.C. area". When they are too few for that area and not
+   the whole of its own district, they are "Washington, D.C.", with a share "of the city's".
 2. **Two metros that overlap.** A metro that shares half or more of its counted schools with one
    that comes before it gives way (Aurora to Chicago, Lowell to Boston).
 3. **One big district.** Where one whole district holds 90% or more of a metro's or a state's count,
    the district's own report is told, not one of the area around it, whose other schools are open.
    When 90% of the public schools counted are in the District of Columbia, the report is of "D.C.
-   Public Schools", if every school of it has that status: it has only about half of the city's
-   public schools, so the others would hide it.
+   Public Schools", if every school of it has the status the area leads with: it has only about
+   half of the city's public schools, so the others would hide it.
    A district that is never named ("District names", above) or has a longer name leaves the area
    its report.
 4. **The order.** The most schools in the lead status first, a delayed or remote one counted as
@@ -573,13 +574,18 @@ Which of them is told (`storm._ranked`): the place that tells the most families 
    comes after the areas, the biggest first.
 
 A "today" story only from 05:30 to 09:30 on the area's clock, a "tomorrow" story (the closings
-already in for tomorrow) from 19:00 to 21:30. A state gives one story a run, its best. The tests in
+already in for tomorrow) from 19:00 to 21:30. A state gives one story a run, its best, and a place
+with half or more of its closed schools counted in a story before it gives none (a district of
+Indiana that the Chicago area's report counts). The tests in
 `pipeline/tests/social/test_storm_place.py` hold each of these rules on made-up places.
 
 The follow-up: a morning report of the place our report named the evening before, with the
 same lead status, posts only when the count grew, and then says so ("212 schools closed, up
 from 150 last night"). A state is the same place whether its slot said statewide or not (`w` and
-`s` in the slot). When the evening told the place twice, a report that a later one of a worse
+`s` in the slot), and so are a metro and a district near its city (`post.same_news`), though not two
+districts near one city: when the area was told at night and in the morning nearly all of it is one
+district, that district's report posts only with a bigger count. "Up from" is only ever said of the
+very same place. When the evening told the place twice, a report that a later one of a worse
 status took back (delays, then closings) is out; of the others one with the same lead status
 counts first, then the later (`post.evening_word`). With another status it is a plain first
 report. When this morning's own report of the place said a milder status than now, the evening's
@@ -631,7 +637,8 @@ with it ("Louisville area, Kentucky"). As delays turn into closings a run often 
 the other: the area is told as delayed and then its big district alone closes, or that district is
 told and then the whole area closes. Either way the closings are told, and never the milder status
 after the worse one. A state is not that place: when the closings spread so far that the run tells
-the state around a told metro instead, the rule above holds, twice the metro's count.
+the state around a told metro instead, the rule above holds, twice the metro's count. Washington is
+one place in all its reports: its own district, its area, and the city.
 
 A third report: the 2 of a part go to the first stories found, so two small early ones in the East
 would hold back a much bigger closing later. In the morning, never in the evening, a third may go

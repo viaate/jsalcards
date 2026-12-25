@@ -15,7 +15,7 @@ import { loadDirectory } from '../data/directory';
 import type { Directory } from '../data/directory';
 import { DATA_PATHS, createDataFiles, dataRootFor, withLiveRoot } from '../data/files';
 import { bestKnown, foundFor } from './find';
-import { rowsFor } from './meant';
+import { rowsFor, untilFound } from './meant';
 import { drawPicture, framing, mapPicture } from './picture';
 import { storiesFor } from './story';
 import type { Place, Stories, Told } from './story';
@@ -73,13 +73,16 @@ export function openServices(
   return {
     search(text) {
       const mine = ++turn;
-      void rowsFor(text, {
-        lookup: (each) => (mine === turn ? search.lookup(each) : Promise.resolve(null)),
-        directory: directoryOnce,
-        school: (id) => details.get(id),
-      }).then((rows) => {
-        if (mine === turn) onOptions(rows);
-      });
+      const current = (): boolean => mine === turn;
+      const ask = (): ReturnType<typeof rowsFor> =>
+        rowsFor(text, {
+          lookup: (each) => (current() ? search.lookup(each) : Promise.resolve(null)),
+          directory: directoryOnce,
+          school: (id) => details.get(id),
+        });
+      // An empty field has no rows to wait for, and a site without the index never has any.
+      if (text.trim() === '' || !files.has(DATA_PATHS.searchIndex)) onOptions(null);
+      else void untilFound(ask, current, onOptions);
     },
     async read(option) {
       const { hit } = option;

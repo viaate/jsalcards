@@ -13,7 +13,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from snowlight.social.post import STORM_GAP, evening_word, got_worse, part_rule
+from snowlight.social.post import STORM_GAP, evening_word, got_worse, part_rule, same_news
 from snowlight.social.render import directory_of
 from snowlight.social.report import Prev, check, write
 from snowlight.social.store import MAX_STORM_PER_DAY, Gave
@@ -27,7 +27,6 @@ from snowlight.social.storm import (
     find,
     framed,
     parse_slot,
-    place_of,
     state_shapes,
     watch_window,
     worse_slot,
@@ -50,8 +49,7 @@ class Posted:
         """The evening's newest report of the story's place (post.Run.storm_prev)."""
         if story.part != "m":
             return None
-        place = place_of(story.slot.replace(f"{story.day}-m-", f"{story.day}-e-", 1))
-        told = [self.kept[slot] for slot in self.slots if place_of(slot) == place]
+        told = [self.kept[slot] for slot in self.slots if same_news(story.slot, slot)]
         return evening_word(told, story.lead)
 
     def part(self, story: Story) -> dict[str, Gave | None]:
@@ -298,7 +296,8 @@ def test_a_morning_of_closings_that_turn_to_delays_is_told_once() -> None:
 
 
 def test_a_place_that_turns_after_another_state_was_told_is_no_third_report() -> None:
-    """Two reports a part: Indiana's delays, then Ohio's closings; Indiana's turn is no third."""
+    """Indiana's delays, then Ohio's closings; Indiana's turn is no third, since it closes no more
+    schools than were delayed (a third takes twice as many, post.outgrows)."""
     s = storm_world()
     day = date(2026, 12, 2)
     ohio = s.world.district("<District O> Schools", state="39")

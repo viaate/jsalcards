@@ -13,8 +13,9 @@ area. The post job takes the first one nothing holds back. Every count is of sch
 map lights on the day the post names (statuses closed, delayed and remote; early dismissals are
 not counted), on each school's own clock: "today" between 05:30 and 09:30 on the area's
 clock, "tomorrow" (the closings already in) between 19:00 and 21:30. Private schools count in
-a metro and are never named; the only names are public school districts' names as the
-directory writes them (no school of any kind is named).
+a metro and are never named; the only names are public school districts', short as
+people say them (:func:`short_names`, :data:`KNOWN_AS`), New York City's numbered ones as one (no
+school of any kind is named).
 
 The post job rebuilds and checks every line from the story (:mod:`snowlight.social.report`)
 and keeps the part rules, the caps and the duplicate guard (:mod:`snowlight.social.post`).
@@ -268,7 +269,7 @@ DC_SCHOOLS: Final = "1100030"
 KNOWN_AS: Final[Mapping[str, str]] = {
     "0803360": "Denver",
     "0806480": "Widefield",
-    DC_SCHOOLS: "D.C. Public Schools",
+    "1100030": "D.C. Public Schools",
     "1602100": "West Ada",
     "5000395": "Essex Westford",
 }
@@ -320,6 +321,7 @@ SPELLED: Final[tuple[tuple[re.Pattern[str], str], ...]] = (
     (re.compile(r"^Mo(?= )", re.IGNORECASE), "Missouri"),
     (re.compile(r"(?<=[a-z])(?=School District\b)"), " "),
     (re.compile(r"\bComm?\b(?= Sch\b| School\b)", re.IGNORECASE), "Community"),
+    (re.compile(r"\bComm Cons\b(?= SD\b)", re.IGNORECASE), "Community Consolidated"),
     (re.compile(r"\bSch\b\.?", re.IGNORECASE), "School"),
     (re.compile(r"\bCorp\b", re.IGNORECASE), "Corporation"),
     (re.compile(r"\bDist\b", re.IGNORECASE), "District"),
@@ -1369,6 +1371,13 @@ def place_of(slot: str) -> tuple[str, ...] | None:
     return day, part, "s" if kind == "w" else kind, code, fips
 
 
+def in_washington(slot: str) -> bool:
+    """Whether a storm slot is of Washington, D.C. or around it: the city's own district, its metro
+    or the city told as a state is; no other place has the District of Columbia among its states."""
+    found = parse_slot(slot)
+    return found is not None and FIPS_OF[DC] in found[3]
+
+
 def city_of(slot: str) -> tuple[str, str, str] | None:
     """The day, the part and the city (its rank) a storm slot is about: a metro's own, or the one a
     district is near; ``None`` for a state, a district near none and any other slot."""
@@ -1738,10 +1747,12 @@ def framed(  # noqa: PLR0913 - the live files, the places and the time
     now: datetime,
     cities: Sequence[Anchor] = (),
 ) -> tuple[Told, ...]:
-    """The run's stories, the best first (:func:`_ranked`), none of a state another one holds,
-    at most :data:`STORIES`, each with its counted schools (the picture frames them); empty on
-    a quiet day. ``predictions`` is the file the page was served: each school's clock, and the
-    cause; ``cities`` are the ones a district story may lead with (:func:`anchors`).
+    """The run's stories, the best first (:func:`_ranked`), none of a state another one holds
+    or with half or more of its schools counted by one before it (a district of Indiana in the
+    Chicago area), at most :data:`STORIES`, each with its counted schools (the picture frames
+    them); empty on a quiet day. ``predictions`` is the file the page was served: each school's
+    clock, and the cause; ``cities`` are the ones a district story may lead with
+    (:func:`anchors`).
 
     Raises:
         PictureError: a live file is malformed.
@@ -1764,7 +1775,9 @@ def framed(  # noqa: PLR0913 - the live files, the places and the time
     told: list[Told] = []
     states: set[str] = set()
     for pick, area in _ranked(areas, whole, lit, directory, zones, now, cities):
-        if states & set(pick.fips):
+        if states & set(pick.fips) or any(
+            2 * _share_in(pick.counted, one.schools) >= 1 for one in told
+        ):
             continue
         named: tuple[Named, ...]
         if area is None:
@@ -1815,7 +1828,9 @@ def _ranked(  # noqa: PLR0913, PLR0917 - the places and the live files
     placed: dict[tuple[Kind, str], _Placed] = {}
     for place, area in _apart(_state_or_metro(found)):
         one = district(_main_district(place, directory))
-        pick: _Placed = (place, area) if one is None else (one, None)
+        # The city's own district in D.C. may be delayed while the city's other schools are closed.
+        alone = one is not None and one.lead == place.lead
+        pick: _Placed = (one, None) if one is not None and alone else (place, area)
         placed.setdefault((pick[0].kind, pick[0].code), pick)
     yield from sorted(placed.values(), key=lambda pair: pair[0].key())
     others = [

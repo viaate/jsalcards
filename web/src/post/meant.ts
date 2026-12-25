@@ -3,7 +3,7 @@
  * a short name, a district's number or a ZIP code means, which that search does not know
  * (short-names.ts). The first row is what Enter takes, so it is the place most people mean.
  */
-import { LIST_ROWS, searchOptions } from '../app/search';
+import { LIST_ROWS, RETRY_TIMES, searchOptions } from '../app/search';
 import type { SearchOption } from '../app/search';
 import { DISTRICT_NAMES, townName } from '../copy-post';
 import type { SchoolRecord } from '../data/details';
@@ -375,5 +375,25 @@ export async function rowsFor(text: string, find: Finder): Promise<SearchOption[
   } catch (error) {
     if (error instanceof Stopped) return null;
     throw error;
+  }
+}
+
+/**
+ * Asks for a text's rows until there are some, while `current` holds: a search whose index did not
+ * load has none, and nothing on the page would say so. The waits are the map's own search's.
+ */
+export async function untilFound(
+  ask: () => Promise<SearchOption[] | null>,
+  current: () => boolean,
+  onRows: (rows: SearchOption[] | null) => void,
+): Promise<void> {
+  let wait: number = RETRY_TIMES.wait;
+  while (current()) {
+    const rows = await ask();
+    if (!current()) return;
+    onRows(rows);
+    if (rows !== null) return;
+    await new Promise((resolve) => setTimeout(resolve, wait));
+    wait = Math.min(wait * 2, RETRY_TIMES.longest);
   }
 }

@@ -419,9 +419,46 @@ def test_closings_around_washington_are_the_washington_dc_area(near: int) -> Non
 def test_washingtons_other_schools_closed_without_its_district_name_the_city() -> None:
     world, city, charters, _ = _capital()
     [found] = stories(world, closed([*city[:60], *charters]), cities=(CAPITAL,), shapes=AROUND)
-    assert found.kind in {"m", "w"}
-    assert found.place in {"Washington, D.C. area", "Washington, D.C."}
+    assert (found.kind, found.place, found.lead_count) == ("m", "Washington, D.C. area", 179)
     assert "D.C. Public Schools" not in write(found)
+
+
+def test_washington_is_told_as_the_city_when_the_area_is_under_its_floor() -> None:
+    """All but one of the city's own district, and the area too big for that to be a tenth."""
+    world, city, _, _ = _capital()
+    put(world, (CAPITAL.lat, CAPITAL.lon), 353, state="24", miles=15.0)
+    [found] = stories(world, closed(city[:114]), cities=(CAPITAL,), shapes=AROUND)
+    assert (found.kind, found.place, found.lead_count) == ("w", "Washington, D.C.", 114)
+    assert "114 public schools closed (48% of the city's)" in write(found)
+
+
+@pytest.mark.parametrize("status", [1, 2])
+def test_washingtons_closings_are_told_when_its_own_district_is_only_delayed(status: int) -> None:
+    world, city, charters, around = _capital()
+    lit = closed([*charters, *around[:9]]) | dict.fromkeys(city, status)
+    [found] = stories(world, lit, cities=(CAPITAL,), shapes=AROUND)
+    assert (found.kind, found.place, found.lead, found.lead_count) == (
+        "m",
+        "Washington, D.C. area",
+        0,
+        128,
+    )
+
+
+def test_a_district_across_the_line_is_no_story_beside_the_metro_that_counts_it() -> None:
+    """The metro's own states leave out one with under a tenth of its schools, so only the schools
+    themselves say that the metro's report has already told these."""
+    world = World()
+    near = put(world, (TOWN.lat, TOWN.lon), 200)
+    put(world, FAR, 1500)
+    across = put(world, (TOWN.lat, TOWN.lon), 12, state="39", each=12, name="<Alder> Schools")
+    away = put(world, (39.9, -82.0), 13, state="39", each=13, name="<Birch> Schools")
+    assert told(world, closed([*near[:100], *across])) == [("m", "Testville area, Indiana", 112)]
+    assert told(world, closed([*near[:100], *across, *away])) == [
+        ("m", "Testville area, Indiana", 112),
+        ("d", "<Birch>, Ohio", 13),
+    ]
+    assert told(world, closed(across)) == [("d", "<Alder>, Ohio", 12)]
 
 
 # -- two mornings of many small closings -----------------------------------------------------
