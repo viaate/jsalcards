@@ -312,6 +312,25 @@ final class NightTests: XCTestCase {
         XCTAssertEqual(SharedSchools.read(Data("no".utf8)), [])
     }
 
+    /// What was read of a school stays for a week after a widget last asked for it, and no clock makes it stay longer.
+    func testTheSchoolsAskedFor() throws {
+        let one = HomeSchool(id: "000000000002")
+        let other = HomeSchool(id: "A0100000")
+        let first = try XCTUnwrap(SharedAsked.bytes(nil, with: one, at: 1_000))
+        let both = try XCTUnwrap(SharedAsked.bytes(first, with: other, at: 1_000 + dayMs))
+        XCTAssertEqual(Set(SharedAsked.read(both, at: 1_000 + dayMs)), [one, other])
+        XCTAssertEqual(SharedAsked.read(both, at: 1_000 + 7 * dayMs), [other])
+        XCTAssertEqual(SharedAsked.read(both, at: 1_000 + 8 * dayMs), [])
+        let back = try XCTUnwrap(SharedAsked.bytes(both, with: one, at: 500))
+        XCTAssertEqual(SharedAsked.read(back, at: 500 + 7 * dayMs), [])
+        XCTAssertEqual(SharedAsked.read(Data("no".utf8), at: 0), [])
+    }
+
+    /// The gallery's face is not said to be loading.
+    func testTheExampleIsSaidAsItLooks() {
+        XCTAssertEqual(plain(Glance.example.nightSpoken), "41 percent chance of no school, Tomorrow")
+    }
+
     func testALongNameIsCutBetweenWords() {
         let rows = Night.names(ShownText("Maple Street Science School")).map { $0.map(plain) }
         XCTAssertEqual(rows, [["Maple Street Science School"], ["Maple", "Street Science School"], ["Maple Street", "Science School"], ["Maple Street Science", "School"]])

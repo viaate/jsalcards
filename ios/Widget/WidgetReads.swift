@@ -16,68 +16,68 @@ import SnowlightCore
 
 @MainActor
 final class WidgetReads {
+    /// What a widget draws: the faces, and the schools around that they were made on, whose lights they name.
+    struct Reading: Sendable {
+        let plan: GlancePlan
+        var ground: NightGround?
+    }
+
     private struct UnderWay {
         let time: Duration
         let number: Int
-        let plan: Task<GlancePlan, Never>
+        let plan: Task<Reading, Never>
     }
 
     private struct Ended {
         let time: Duration
-        let plan: GlancePlan
+        let read: Reading
     }
 
     private static var underWay: [HomeSchool: UnderWay] = [:]
     private static var ended: [HomeSchool: Ended] = [:]
-    private static var last: Task<GlancePlan, Never>?
+    private static var last: Task<Reading, Never>?
     private static var number = 0
 
     private let live = LiveSchool(site: SiteFetcher(), for: LiveReader.widget)
     private var waiting: CheckedContinuation<Void, Never>?
 
     /// The faces from now on, of the home school or of another.
-    static func plan(of chosen: HomeSchool? = nil, within time: Duration) async -> GlancePlan {
+    static func plan(of chosen: HomeSchool? = nil, within time: Duration) async -> Reading {
         let home: SharedHome = chosen.map { SharedHome.school($0) } ?? SharedPlace.home()
         guard case .school(let school) = home else {
-            return home.plan(at: DeviceClock.wall()) ?? GlancePlan.none
+            return Reading(plan: home.plan(at: DeviceClock.wall()) ?? GlancePlan.none)
         }
         // One that gives up sooner is not waited for.
         if let one = underWay[school], one.time >= time {
             return await one.plan.value
         }
-        if let one = ended[school], one.time >= time, one.plan.answers(at: DeviceClock.wall()) {
-            return one.plan
+        if let one = ended[school], one.time >= time, one.read.plan.answers(at: DeviceClock.wall()), one.read.ground == NightFiles.ground(of: school) {
+            return one.read
         }
         number += 1
         let own: Int = number
-        let before: Task<GlancePlan, Never>? = last
+        let before: Task<Reading, Never>? = last
         let start: Int64 = DeviceClock.forward()
         let plan = Task { @MainActor in
             _ = await before?.value
-            // What was spent waiting is taken off, but for enough to read the copies kept.
+            // What was spent waiting is taken off, but for enough that the copies kept may speak (KeptRules.wait).
             let left: Duration = time - Duration.milliseconds(DeviceClock.forward() - start)
-            return await WidgetReads().read(school, within: max(left, Duration.seconds(3)))
+            return await WidgetReads().read(school, within: max(left, Duration.seconds(5)))
         }
         last = plan
         underWay[school] = UnderWay(time: time, number: own, plan: plan)
-        let made: GlancePlan = await plan.value
+        let made: Reading = await plan.value
         if underWay[school]?.number == own {
             underWay[school] = nil
-            ended[school] = Ended(time: time, plan: made)
+            ended[school] = Ended(time: time, read: made)
         }
         return made
     }
 
-    /// The school a widget is of: the one chosen, else the home school; nil for none.
-    static func school(_ chosen: HomeSchool?) -> HomeSchool? {
-        if case .school(let home) = SharedPlace.home(), chosen == nil {
-            return home
+    private func read(_ school: HomeSchool, within time: Duration) async -> Reading {
+        if let kept = SharedPlace.kept(with: school) {
+            live.saved(kept)
         }
-        return chosen
-    }
-
-    private func read(_ school: HomeSchool, within time: Duration) async -> GlancePlan {
-        live.saved(SharedPlace.schools().map { $0.school } + [school])
         live.show(school)
         live.front(true)
         let clock = Task { [weak self] in
@@ -96,10 +96,11 @@ final class WidgetReads {
         }
         clock.cancel()
         live.stepped = nil
-        let plan: GlancePlan = live.glances(on: NightFiles.ground(of: school))
+        let ground: NightGround? = NightFiles.ground(of: school)
+        let read = Reading(plan: live.glances(on: ground), ground: ground)
         live.front(false)
         await live.finished()
-        return plan
+        return read
     }
 
     /// Goes on, once.

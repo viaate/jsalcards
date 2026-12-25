@@ -59,6 +59,7 @@ extension Glance {
     public static var example: Glance {
         var face = GlanceLines.loading
         face.night = NightLines.example
+        face.spoken = NightLines.exampleSpoken
         return face
     }
 }

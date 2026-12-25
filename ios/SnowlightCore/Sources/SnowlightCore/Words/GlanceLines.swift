@@ -233,7 +233,7 @@ enum GlanceLines {
     }
 
     /// "41 percent", "less than 1 percent", "more than 99 percent".
-    private static func percent(_ number: ShownText) -> ShownText {
+    static func percent(_ number: ShownText) -> ShownText {
         let said = number.drawnString
         let before = said.hasPrefix("<") ? AppWords.lessThan : said.hasPrefix(">") ? AppWords.moreThan : nil
         let digits = ShownText(before == nil ? said : String(said.dropFirst()))
@@ -241,7 +241,7 @@ enum GlanceLines {
     }
 
     /// Parts with a comma between them, for VoiceOver.
-    private static func spoken(_ parts: [ShownText?]) -> ShownText {
+    static func spoken(_ parts: [ShownText?]) -> ShownText {
         return ShownText(parts.compactMap { $0?.drawnString }.joined(separator: AppWords.dayComma.drawnString))
     }
 

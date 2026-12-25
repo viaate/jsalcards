@@ -34,7 +34,7 @@ enum NightLines {
         if let schools = count {
             wide = Night.Lines(first: [schools], second: [SiteFormat.dotted([day] + last), day].compactMap { $0 })
         }
-        return Night(light: .posted(status, isNew: !isOld), word: word, sign: nil, small: plain, wide: wide)
+        return Night(light: .posted(status, isNew: !isOld), word: word, sign: nil, small: plain, wide: wide, count: count)
     }
 
     /// "66 of 96 nearby schools"; nil where the school is the only one of them that is closed.
@@ -89,6 +89,13 @@ enum NightLines {
     static var example: Night {
         let lines = Night.Lines(first: [SiteWords.chanceNoSchool], second: [capital(AppWords.tomorrow)])
         return Night(light: .chance(0.41), word: (try? SiteFormat.number(41)) ?? AppWords.nightSchool, sign: AppWords.percent, small: lines, wide: lines)
+    }
+
+    /// The same, said.
+    static var exampleSpoken: ShownText {
+        let chance = SiteWords.chanceNoSchool.drawnString
+        let number = GlanceLines.percent(example.word)
+        return GlanceLines.spoken([spaced(number, ShownText(chance.prefix(1).lowercased() + chance.dropFirst())), example.small.second.first])
     }
 
     /// Shapes: the system draws them in the place of these.

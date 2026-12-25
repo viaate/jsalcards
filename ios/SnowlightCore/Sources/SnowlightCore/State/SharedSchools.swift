@@ -48,6 +48,33 @@ public enum SharedSchools {
     }
 }
 
+/// The schools the widgets were asked for lately, each with when: a widget keeps its school after the person takes that out of
+/// the app's list, so what it last read of it stays too, until nothing has asked for a week.
+public enum SharedAsked {
+    static let stays: Int64 = 7 * dayMs
+
+    public static func file(in shared: URL) -> URL {
+        return shared.appendingPathComponent("asked")
+    }
+
+    /// The schools in it, in no order; one asked for by a clock since set back counts as now.
+    public static func read(_ data: Data?, at now: Int64) -> [HomeSchool] {
+        return times(data, at: now).compactMap { HomeSchool.from(Data($0.key.utf8)) }
+    }
+
+    /// The same with one more, asked for now.
+    public static func bytes(_ data: Data?, with school: HomeSchool, at now: Int64) -> Data? {
+        var all = times(data, at: now)
+        all[school.id] = now
+        return try? JSONEncoder().encode(all)
+    }
+
+    private static func times(_ data: Data?, at now: Int64) -> [String: Int64] {
+        let all = data.flatMap { try? JSONDecoder().decode([String: Int64].self, from: $0) } ?? [:]
+        return all.mapValues { min($0, now) }.filter { now - $0.value < stays }
+    }
+}
+
 /// A school as one number, for iOS to keep with a widget: 1 to 13 digits, and the way back.
 extension HomeSchool {
     private static let letters = 36

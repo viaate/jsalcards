@@ -32,6 +32,8 @@ public struct Night: Equatable, Sendable {
     /// The two lines under it, each in its forms, the longest first: on the small one, and on the wide ones.
     public let small: Lines
     public let wide: Lines
+    /// "66 of 96 nearby schools", where it says so.
+    var count: ShownText?
     /// The schools around that are lit, by their positions in the directory.
     public internal(set) var closed: Set<Int> = []
     public internal(set) var delayed: Set<Int> = []

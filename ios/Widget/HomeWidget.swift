@@ -88,8 +88,7 @@ struct NightScene: Sendable {
     let map: UIImage?
 
     /// A school's own.
-    init(_ size: NightSize, of school: HomeSchool?) {
-        let ground: NightGround? = school.flatMap { NightFiles.ground(of: $0) }
+    init(_ size: NightSize, on ground: NightGround?) {
         let place: NightGround.Place? = ground?.place(size)
         self.size = size
         dots = place?.dots ?? []
@@ -124,22 +123,21 @@ struct HomeProvider: AppIntentTimelineProvider {
         guard !context.isPreview else {
             return HomeEntry(date: homeMoment(DeviceClock.wall()), glance: Glance.example, scene: NightScene(example: size(context), hasSchools: true))
         }
-        let plan: GlancePlan = await WidgetReads.plan(of: choice.school?.school, within: Duration.seconds(4))
-        return await entries(plan, choice, context).first ?? placeholder(in: context)
+        let read: WidgetReads.Reading = await WidgetReads.plan(of: choice.school?.school, within: Duration.seconds(4))
+        return entries(read, context).first ?? placeholder(in: context)
     }
 
     func timeline(for choice: NightChoice, in context: Context) async -> Timeline<HomeEntry> {
-        let plan: GlancePlan = await WidgetReads.plan(of: choice.school?.school, within: Duration.seconds(14))
-        let again: Date? = plan.askAgain.map { homeMoment($0) }
-        return Timeline(entries: await entries(plan, choice, context), policy: again.map { TimelineReloadPolicy.after($0) } ?? TimelineReloadPolicy.never)
+        let read: WidgetReads.Reading = await WidgetReads.plan(of: choice.school?.school, within: Duration.seconds(14))
+        let again: Date? = read.plan.askAgain.map { homeMoment($0) }
+        return Timeline(entries: entries(read, context), policy: again.map { TimelineReloadPolicy.after($0) } ?? TimelineReloadPolicy.never)
     }
 
     /// Every face SnowlightCore made, all over the one map.
-    private func entries(_ plan: GlancePlan, _ choice: NightChoice, _ context: Context) async -> [HomeEntry] {
-        let school: HomeSchool? = await WidgetReads.school(choice.school?.school)
-        let own = NightScene(size(context), of: school)
+    private func entries(_ read: WidgetReads.Reading, _ context: Context) -> [HomeEntry] {
+        let own = NightScene(size(context), on: read.ground)
         let none = NightScene(example: own.size, hasSchools: false)
-        return plan.entries.map { entry in
+        return read.plan.entries.map { entry in
             HomeEntry(date: homeMoment(entry.from), glance: entry.glance, scene: entry.glance.night.light == Night.Light.pick ? none : own)
         }
     }

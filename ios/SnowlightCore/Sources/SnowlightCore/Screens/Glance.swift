@@ -77,7 +77,7 @@ public struct Glance: Equatable, Sendable {
     public let round: Round
     public let lines: Lines
     /// What VoiceOver says, whole.
-    public let spoken: ShownText
+    public internal(set) var spoken: ShownText
     /// The school's name, and the day it is about, "Tuesday, January 12"; nil where not known.
     public let school: ShownText?
     public let day: ShownText?
@@ -105,6 +105,11 @@ public struct Glance: Equatable, Sendable {
     /// The Home Screen's, in the same place.
     public static var nightName: ShownText {
         return AppWords.yourSchool
+    }
+
+    /// What VoiceOver says of the Home Screen's: the same, and how many of the schools around are closed.
+    public var nightSpoken: ShownText {
+        return GlanceLines.spoken([spoken, night.count])
     }
 
     public static var nightAbout: ShownText {

@@ -54,6 +54,30 @@ enum SharedPlace {
         return SharedSchools.read(try? Data(contentsOf: SharedSchools.file(in: folder)))
     }
 
+    /// The schools a widget was asked for in the last week, saved or not.
+    static func asked() -> [HomeSchool] {
+        guard let folder = SharedPlace.folder() else {
+            return []
+        }
+        return SharedAsked.read(try? Data(contentsOf: SharedAsked.file(in: folder)), at: DeviceClock.wall())
+    }
+
+    /// The schools whose copies stay as a widget reads this one: it, those saved and those asked for. Nil where that cannot
+    /// be read, as before a phone just started is unlocked: then none goes.
+    static func kept(with school: HomeSchool) -> [HomeSchool]? {
+        guard let folder = SharedPlace.folder() else {
+            return nil
+        }
+        let files: [URL] = [SharedSchools.file(in: folder), SharedAsked.file(in: folder)]
+        let read: [Data?] = files.map { try? Data(contentsOf: $0) }
+        guard !zip(files, read).contains(where: { $1 == nil && FileManager.default.fileExists(atPath: $0.path) }) else {
+            return nil
+        }
+        let now: Int64 = DeviceClock.wall()
+        try? SharedAsked.bytes(read[1], with: school, at: now)?.write(to: files[1], options: .atomic)
+        return SharedSchools.read(read[0]).map { $0.school } + SharedAsked.read(read[1], at: now) + [school]
+    }
+
     /// Writes them, where they are others than those there.
     static func put(_ chosen: ChosenSchools) {
         guard let folder = SharedPlace.folder() else {

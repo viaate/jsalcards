@@ -56,14 +56,15 @@ enum NightFiles {
         }
     }
 
-    /// Deletes every file but those of these grounds.
+    /// Deletes every file but those of these grounds, and of a school no longer saved that a widget still shows.
     static func keepOnly(_ grounds: [NightGround], of schools: [HomeSchool], scale: Int) {
         guard let folder = NightFiles.folder(),
               let files = try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil) else {
             return
         }
-        let pictures: [URL] = grounds.flatMap { ground in NightSize.allCases.compactMap { ground.place($0) }.map { ground.picture($0, scale: scale, in: folder) } }
-        let kept = Set((pictures + schools.map { NightGround.file(of: $0, in: folder) }).map { $0.lastPathComponent })
+        let others: [HomeSchool] = SharedPlace.asked().filter { !schools.contains($0) }
+        let pictures: [URL] = (grounds + others.compactMap { NightFiles.ground(of: $0) }).flatMap { ground in NightSize.allCases.compactMap { ground.place($0) }.map { ground.picture($0, scale: scale, in: folder) } }
+        let kept = Set((pictures + (schools + others).map { NightGround.file(of: $0, in: folder) }).map { $0.lastPathComponent })
         for file in files where !kept.contains(file.lastPathComponent) {
             try? FileManager.default.removeItem(at: file)
         }

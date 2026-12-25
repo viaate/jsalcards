@@ -2780,7 +2780,7 @@ front and online, and leaves them in the shared folder with the dots' places (`N
 again only for another edition of the directory. Until it is there, the widget is black with faint rings around the school's light, and says the same words.
 
 **Whose school.** The widget's own editor lists "Home school" and each saved school. One taken out of the app's list stays the widget's school until
-another is chosen. The Lock Screen's have no such choice: they show the home school.
+another is chosen; its map and what was last read of it stay for a week after a widget last asked (`SharedAsked`). The Lock Screen's have no such choice: they show the home school.
 
 **In the gallery** it shows a made-up school's map (`Widget/Night.xcassets`) and says whose map it is, © OpenStreetMap contributors.
 

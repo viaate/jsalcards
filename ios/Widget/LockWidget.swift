@@ -55,14 +55,14 @@ struct LockProvider: TimelineProvider {
     /// The face in the picker, for which iOS waits only a moment.
     func getSnapshot(in context: Context, completion: @escaping (LockEntry) -> Void) {
         Task { @MainActor in
-            let plan: GlancePlan = await WidgetReads.plan(within: Duration.seconds(4))
+            let plan: GlancePlan = await WidgetReads.plan(within: Duration.seconds(4)).plan
             completion(plan.entries.first.map { LockEntry($0) } ?? placeholder(in: context))
         }
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<LockEntry>) -> Void) {
         Task { @MainActor in
-            let plan: GlancePlan = await WidgetReads.plan(within: Duration.seconds(14))
+            let plan: GlancePlan = await WidgetReads.plan(within: Duration.seconds(14)).plan
             let again: Date? = plan.askAgain.map { moment($0) }
             completion(Timeline(entries: plan.entries.map { LockEntry($0) }, policy: again.map { TimelineReloadPolicy.after($0) } ?? TimelineReloadPolicy.never))
         }

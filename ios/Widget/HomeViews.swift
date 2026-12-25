@@ -27,7 +27,7 @@ struct HomeFace: View {
             stage(room.size)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(entry.glance.spoken.text)
+        .accessibilityLabel(entry.glance.nightSpoken.text)
         .widgetURL(entry.glance.page)
         .containerBackground(for: .widget) {
             Color.black
@@ -44,7 +44,7 @@ struct HomeFace: View {
         let isPlain: Bool = mode != WidgetRenderingMode.fullColor
         return ZStack {
             ZStack {
-                NightGroundView(map: scene.map, field: field, home: scene.size.home, strength: groundStrength(night.light))
+                NightGroundView(map: scene.map, field: field, home: scene.size.home, strength: groundStrength(night.light), isPlain: isPlain)
                 NightLights(night: night, scene: scene, isPlain: isPlain)
                     .blendMode(isPlain ? BlendMode.normal : BlendMode.screen)
                 NightHome(light: night.light, isPlain: isPlain, scale: NightLook.mark(scene.size))
@@ -55,7 +55,7 @@ struct HomeFace: View {
             .frame(width: room.width, height: room.height)
             .mask {
                 // In StandBy there is no tile around a widget: the map fades into the black there.
-                if !isPlain && !hasGround {
+                if mode != WidgetRenderingMode.accented && !hasGround {
                     RoundedRectangle(cornerRadius: 40, style: .continuous)
                         .inset(by: 10)
                         .blur(radius: 12)
@@ -162,6 +162,7 @@ private struct NightGroundView: View {
     let field: CGSize
     let home: NightSpot
     let strength: Double
+    let isPlain: Bool
 
     var body: some View {
         if let picture = map {
@@ -172,7 +173,10 @@ private struct NightGroundView: View {
                 .opacity(strength)
         } else {
             ZStack {
-                Color.black
+                // Where the system gives every color its own, black would be a white tile under white words.
+                if !isPlain {
+                    Color.black
+                }
                 ForEach(1 ..< 9) { ring in
                     Circle()
                         .stroke(Color.white.opacity(0.17 * strength * exp(-0.24 * Double(ring))), lineWidth: 0.8)
