@@ -4,7 +4,7 @@
 # $RUNNER_TEMP/spm. ios/UITests/MySchoolTextTests.swift starts the app once for each of My
 # School's ten iPhone pictures and reads the label and value of every element on the
 # screen; ios/UITests/MapTextTests.swift (M3 step 3a2) does the same on the Map tab, and
-# ios/UITests/CallItTapTests.swift (R36) taps a tile of the Call it game, and
+# ios/UITests/CallItTapTests.swift (R36) plays the Call it game with a finger, and
 # ios/UITests/SchoolsTapTests.swift (R36d) picks, saves, crowds out and removes made-up schools on Pick,
 # Search and Settings, says that the location is refused, and folds the phone with Search open and with a
 # school's page open, one of them over the home school's Why;
@@ -14,8 +14,7 @@
 # (the first group only), runs the group's tests and checks how many ran.
 #
 #   ui-test.sh my-school   its own simulator; builds for testing; runs MySchoolTextTests
-#                          and CallItTapTests and writes the number run to
-#                          $RUNNER_TEMP/ui-ran.txt.
+#                          and writes the number run to $RUNNER_TEMP/ui-ran.txt.
 #   ui-test.sh map         its own simulator, without building (it runs what my-school
 #                          built); runs MapTextTests and SchoolsTapTests when
 #                          ios/UITests/MapTextTests.swift
@@ -24,8 +23,8 @@
 #                          simulator up for taps.
 #   ui-test.sh taps        on the map group's simulator, or one of its own when that
 #                          group failed (it runs then too, so that one run of the job
-#                          tells of every fault); runs MapTapTests and
-#                          PanelDragTests and adds their number: the sum must equal
+#                          tells of every fault); runs MapTapTests,
+#                          PanelDragTests and CallItTapTests and adds their number: the sum must equal
 #                          ui-test-count.txt. A group of its own since run 51193723981,
 #                          where the map group with these seven more was stopped at its 15
 #                          minutes; on the same simulator, because a new one takes 2
@@ -35,7 +34,8 @@
 # boot and the build), map 7:31, taps 4:10; in run 51257986225, on a slower machine, my-school 13:17, whose
 # limit is 18 since, and map 10:49. So a test of version 4 (lead R39) that types or folds
 # is one of SchoolsTapTests, in map, one that taps the map one of MapTapTests, in taps, and none is
-# in my-school.
+# in my-school. Call it's were there while they were three; with flakes they are six, one of which starts the app
+# five times, so they are in taps, which has the time.
 #
 # - The my-school group first checks the map engine's pin on the job's resolve (M3 2.1).
 # - Each simulator is made and booted as tools/tour.sh makes the tour's, and deleted on exit, but for
@@ -58,9 +58,9 @@
 set -euo pipefail
 GROUP=${1:-}
 case "$GROUP" in
-  my-school) CLASSES="MySchoolTextTests CallItTapTests" ;;
+  my-school) CLASSES="MySchoolTextTests" ;;
   map) CLASSES="MapTextTests SchoolsTapTests" ;;
-  taps) CLASSES="MapTapTests PanelDragTests" ;;
+  taps) CLASSES="MapTapTests PanelDragTests CallItTapTests" ;;
   *) echo "::error::ui-test.sh takes one group, my-school, map or taps, not '$GROUP'."; exit 1 ;;
 esac
 OUT=ios/out/ui

@@ -214,7 +214,7 @@ Each rule is held by a script, a test or the compiler, named beside it.
    in `tools/test-count.txt` (`tests.count`, 751 today: 750 of XCTest's and one of Swift
    Testing's, which `swift test` runs after them and which is written `@Test func test...()`,
    with no trait, so that it is counted and never left out; the UI tests have a count of their
-   own, `tools/ui-test-count.txt`, 37 today, since they run on the `ui` job only). A test asks
+   own, `tools/ui-test-count.txt`, 40 today, since they run on the `ui` job only). A test asks
    which platform it runs on in one place, the one `#if` in `JSONReadTestsAppleStops.swift`
    (check-ios holds its five lines to their one form): a Bool that says whether the judge is
    Apple's, and so in which process it is handed those seven numbers. No other test file may
@@ -330,7 +330,7 @@ change rarely.
   script's dry run and proves the path of its settings file, unsigned (M6). The map job, last, builds
   the app's other form, with the widget's proof in it, unsigned (`tools/widget-check.sh`). The UI tests
   run in a job of their own, `ui (macos-26, Xcode 26.6)`, on the same image and Xcode, since
-  086baf3 (`tools/ui-test.sh`, three groups, My School's, the map's, and the taps and drags, which go on with
+  086baf3 (`tools/ui-test.sh`, three groups, My School's, the map's, and the taps and drags, Call it's with them, which go on with
   the map's simulator, at most 15 minutes each and the first, which builds them, 18). On a simulator just made the app
   is started once before the tests, since XCTest gives a start 60 seconds and its very first there can take longer
   (run 51257986225).
@@ -1103,8 +1103,8 @@ ground, the marker, the stem and the clock are decoration. Under the chance (rou
 the callout (the name, then the chance's chip, "62%"; the pie is decoration), the district line, the
 name, and the chance as one element: "62%" (the site's own reading of the number and its sign,
 `ui/ChanceSection.svelte:129-133`; the sign itself is not read), the chance's line and, under D1b,
-the late start, then the line under it ("Not posted yet · Live · 6:50 AM") as one more. The number of UI tests run must equal `tools/ui-test-count.txt` (37: the six of S1
-to S3, the chance's four, step 8's six, the map's UI test of M3, Call it's three, the nine on Pick,
+the late start, then the line under it ("Not posted yet · Live · 6:50 AM") as one more. The number of UI tests run must equal `tools/ui-test-count.txt` (40: the six of S1
+to S3, the chance's four, step 8's six, the map's UI test of M3, Call it's six, the nine on Pick,
 Search and the saved schools, the four on the map and the four that drag the panels). Under
 step 8's loading the tab bar's names, "Loading" and the grabber are read (the bones draw no word;
 lead ruling R36d); under can't reach, the owner's line and the grabber alone; under the update line, the closed screen's elements and the
@@ -2105,6 +2105,12 @@ holds the words files to it. Without the key the tab of a
 tour launch is the plain one, as it is with no school chosen. The root view tells the game what
 the live school's reads bring (`CallItReads`), whichever tab is shown, and the tab looks at the
 clock again each time it is shown, so tiles that 9 PM has closed are never drawn as open.
+
+Six UI tests (`UITests/CallItTapTests.swift`) tap on those states with a finger: the other tile takes the pick and costs no flakes; an amount brings its button,
+100 go on Closed and leave the balance, the other tile is no button meanwhile, and sold they are back; Monday's wrong Closed keeps its card
+through Tuesday's pick, and "My school was closed" gives back the 100 that an old game had on it; "Yes" answers the question, and the win stands in its place;
+under Monday's card the card with the flakes, an amount chosen, ends over the tab bar; and at the largest text size every button of the page is inside the
+window, a finger high and over no other. None opens the share sheet, whose parts are iOS's own.
 
 ## On your iPhone (M6)
 
