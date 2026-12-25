@@ -47,9 +47,8 @@
 #      start's line under the chance) Beside the map, light only
 #      (duo-closed-light-myschool-chance-delay), as the route's LR-11 counts them: 5 pictures;
 #      and then the Why page over that chance (-tour.why open: duo-closed-light-myschool-why), light
-#      only, the first picture of that page on the Duo: 1 picture. It covers the tabs, and where the
-#      system stands its bar's button there is not known until this picture is taken, so the app's
-#      geometry line is printed and not judged;
+#      only: 1 picture. It covers the tabs, and the system stands its bar's button under the clock (iOS app
+#      run 51689163344), so the app's geometry line is printed and not judged;
 #   4b. then the first read on My School (route step 8, sheet D's D5), tour-closed at a point
 #      of its reads (-tour.read), Beside the map, light only, at 6:55, as the route's LR-11
 #      counts them: the first reads on their way (duo-closed-light-myschool-loading) and ended

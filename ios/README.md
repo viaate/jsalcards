@@ -467,8 +467,8 @@ left and the top:
 | `light-myschool-closed-ax5` (M1, the largest text size) | 5%, 23% and 43%, 17%; 87%, 12% | the map's ground and the marker's core, as on `-closed`, judged; `closedChip` (`#1791dc`) within 12 in the chip's trailing padding, so the callout's chip is whole on screen (LEAD-RULINGS R24 X2); the panel's ground and the tab points printed only; no card, grabber or ink line; "Tuesday," alone on its line over the tab bar: some point from x 5% to 40%, y 85% to 87%, at least 60 from `sheet`, and all of x 60% to 95% there within 8 of it. The rest of the picture is judged by eye: Posted under the day, nothing cut, nothing overlapping |
 | `duo-closed-<look>-myschool-{closed,details,closed-under}` (M1) | 40%, 75% and 25%, 94%; 90%, 40% | `sheet` within 8: the panel's ground, and no tab bar along the bottom; in the side column, the map's ground within 16 Beside the map (A), `sheet` within 16 Under the controls (B) |
 | `duo-closed-light-myschool-pick` (Pick your school) | 75%, 35%; 2%, 70%; 60%, 93%; and every Duo picture's run down x 90% | `sheet` within 8; the picked row's `fill` within 8; `sheet` within 8 where the wide Continue was; ink in the side column, where on this screen only Continue's chevron can be |
-| `duo-closed-light-myschool-pick-first` (the same, nothing typed) | 75%, 35%; 2%, 70%; 60%, 93%; down x 90% from y 58% to 96% | `sheet` within 8 at all three: no row is picked; some point at least 40 from the page: Continue's chevron, paler while it waits (84 away in `light-myschool-open-first` of run 51586208724; on this phone not measured yet) |
-| `duo-closed-light-myschool-why` (the Why page, Beside the map) | 0%, 75% and 0%, 97%; the box from 4%, 40% to 40%, 60%; 90%, 40% | `sheet` within 8, the panel's ground to the window's foot; some point at least 60 from it: the page's words; the map's ground within 16, so the panel stops at the side controls; the alert's card at 75%, 17% and the run down x 90% printed, until a first picture says where iOS stands the button there |
+| `duo-closed-light-myschool-pick-first` (the same, nothing typed) | 75%, 35%; 2%, 70%; 60%, 93%; down x 90% from y 58% to 96% | `sheet` within 8 at all three: no row is picked; some point at least 40 from the page: Continue's chevron, paler while it waits (`#a2a7ad`, 93 away, in run 51689163344) |
+| `duo-closed-light-myschool-why` (the Why page, Beside the map) | 0%, 75% and 0%, 97%; the box from 4%, 40% to 40%, 60%; 90%, 40% | `sheet` within 8, the panel's ground to the window's foot; some point at least 60 from it: the page's words; the map's ground within 16, so the panel stops at the side controls; the alert's card at 75%, 17% and the run down x 90% printed (run 51689163344: the card is there, and the run is empty, since iOS stands the button to go back under its clock, at y 29%) |
 | `<look>-pick` (Pick your school on the iPhone) | 90%, 23%; 97%, 40%; 3%, 66%; 15%, 92% | `mapBg`; `sheet`; the picked row's `fill`; Continue's `solid`: each within 8 |
 | `<look>-pick-first` (the same, nothing typed) | 90%, 23%; 97%, 40%; 3%, 66%; down x 50% from y 58% to 85%; 15%, 92%; the box x 42% to 58%, y 91% to 93% | `mapBg`; `sheet` at the next three, all the way down, so nothing is listed: each within 8; at the last, `fill2` within 8, at least 20 from `sheet` and at least 60 from `solid`: Continue is there and waits; and somewhere in the box a point at least 60 from `fill2`: its word can be read |
 | `duo-closed-light-map-saved` (the Map tab's sheet of saved schools) | x 41% from y 52% to 53%; the boxes from x 4% to 40% at y 64%, 73%, 82% and 93%, 1% high; x 80% from y 66% to 97%; the box from 4%, 98% to 80%, 99%; every Duo picture's run down x 90% | the grabber; each row's words, "Add a school" the last; `sheet` within 8 right of them and under them, so no row is cut at the foot; the map's ground at 90%, 40% printed only |
@@ -1239,12 +1239,13 @@ The lengths are in `State/ChanceBands.swift`; the four new type styles are not f
 Pictures: `<look>-myschool-night`, `<look>-myschool-why` (`tour-night`), `light-myschool-calm`
 and `light-myschool-why-calm` (`tour-calm`, with `-tour.why open`); `<look>-myschool-late` and
 `light-myschool-why-late` (`tour-late`: 6:55 AM on a school day, an advisory from 10 AM); and on the closed
-Duo `duo-closed-light-myschool-why` (`tour-chance`). The last four are in the scripts and wait for their
-first Mac run: `TourWordsTests` holds their words here, and nobody has seen them drawn yet.
+Duo `duo-closed-light-myschool-why` (`tour-chance`). The last four were first drawn in iOS app run
+51689163344 and looked at there; `TourWordsTests` holds their words on every machine.
 
 Under the Why page's bar the page asks for iOS's soft fade (`.scrollEdgeEffectStyle(.soft, for: .top)`).
 iOS 26 fades there by itself; iOS 27, left to itself, drew a flat band that ended in a line 115.7 pt down,
-on all three of its Why pictures. That the soft fade takes the line away there is not seen on a picture yet.
+on all three of its Why pictures. With the soft fade there is no line: on the three of iOS app run 51689163344
+the ground is one shade from over the bar's foot to under it, by day and at night.
 
 **Not posted yet, and how new that is** (lead R39). Right under the chance, and under its late start
 where it has one, stands "Not posted yet · Live · 5:50 AM": the update line, moved up from the foot of
@@ -1689,7 +1690,6 @@ the first school picked, over the golden family's made-up index), `light-pick-fi
 (`-tour.pick first`: the screen a new user meets, nothing typed and Continue waiting; in the scripts, not yet
 taken by a Mac run), and `light-settings-saved`
 (`-tour.schools two`: two of its schools saved); no tour launch reads the site's list.
-
 **The UI tests** (`UITests/SchoolsTapTests.swift`, nine, on the `ui` job, in the map's group, which
 has the time for them) do it by hand: Pick opens, a made-up name is typed, its school tapped,
 Continue lands on My School and Settings lists it as home; in Search a tap opens a school's page, which

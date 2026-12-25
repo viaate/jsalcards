@@ -363,8 +363,8 @@ func mySchoolPoints(look dark: Bool, variant: String) -> [NamedPoint] {
     if variant == "facts" {
         // Under the season card, whose foot is at 547: the phone's row from 561 to 617, its number at the
         // row's end across y 67% (585.6 pt), and the address's under it, its second line across y 77%
-        // (673.0 pt); each some point at least 60 from the panel's sheet. Worked out from the lengths,
-        // measured on no picture yet.
+        // (673.0 pt); each some point at least 60 from the panel's sheet. Worked out from the lengths, and
+        // so drawn (iOS app run 51689163344).
         points.append(NamedPoint(x: 62, y: 67, expect: .awayFrom(sheet, 60), what: "the phone's number drawn: ink somewhere across to x 95%", judged: placesMeasuredHere,
                                  runTo: 67, run: .someAwayFrom(sheet, 60), runAcrossTo: 95))
         points.append(NamedPoint(x: 13, y: 77, expect: .awayFrom(sheet, 60), what: "the address's second line drawn: ink somewhere across to x 40%", judged: placesMeasuredHere,
@@ -373,8 +373,8 @@ func mySchoolPoints(look dark: Bool, variant: String) -> [NamedPoint] {
     if variant == "others" {
         // Under the season card, whose foot is at 547 (lead R39): the heading of the other saved schools from
         // about 567, and their two rows, 62 high each, from about 597 and 659, each its name and its day under
-        // it: some point of each at least 60 from the panel's sheet. Worked out from the lengths, measured on no
-        // picture yet.
+        // it: some point of each at least 60 from the panel's sheet. Worked out from the lengths, and so drawn
+        // (iOS app run 51689163344).
         for (name, y, to) in [("heading of the other saved schools", 65, 68), ("first of them", 70, 74), ("second of them", 77, 81)] {
             points.append(NamedPoint(x: 5, y: y, expect: .awayFrom(sheet, 60), what: "the " + name + ": ink somewhere in the box to 50%, " + String(to) + "%", judged: placesMeasuredHere,
                                      runTo: to, run: .someAwayFrom(sheet, 60), runAcrossTo: 50))
@@ -671,8 +671,8 @@ func mySchoolChancePoints(look dark: Bool, calm: Bool = false, line: Int? = nil)
 /// its look: the map's ground at the window's top (5%, 4%: 20.1, 35.0 pt,
 /// left of the clock); the panel's ground in its margin at 75%, and at 94%, where the page has no
 /// tab bar; and on a day with an alert, its card at 90%, 15% (361.8, 131.1 pt: inside the card's
-/// corner, right of its words). Flat grounds, placed by the drawing: no picture of the page has
-/// been measured yet.
+/// corner, right of its words). Flat grounds, placed by the drawing, and so found (iOS app run
+/// 51689163344).
 func whyPagePoints(look dark: Bool, alert: Bool) -> [NamedPoint] {
     let sheet = dark ? Wanted.sheetDark : Wanted.sheetLight
     let mapBg = dark ? Wanted.mapBgDark : Wanted.mapBgLight
@@ -1091,8 +1091,7 @@ func duoChancePoints(look dark: Bool, under: Bool, page: Shade) -> [NamedPoint] 
 /// ink, and on this screen nothing else is there, since it covers the tabs.
 /// With nothing typed (-pick-first) no row is picked, so the sheet is at 2%, 70% too; and Continue waits,
 /// its chevron paler: some point at least 40 from the page down the same run, where the map's ground is 26
-/// away. The waiting chevron was 84 away on iOS 26.5 (light-myschool-open-first, iOS app run 51586208724);
-/// on this phone it is measured on no picture yet.
+/// away. The waiting chevron, #a2a7ad, is 93 away here (iOS app run 51689163344).
 func duoPickPoints(first: Bool) -> [NamedPoint] {
     let sheet = Wanted.sheetLight
     let fill = Wanted.fillLight
@@ -1112,14 +1111,15 @@ func duoPickPoints(first: Bool) -> [NamedPoint] {
 
 /// The Why page on the closed Duo, Beside the map (duo-closed-light-myschool-why), over tour-chance's day,
 /// worked out from MySchool/WhyPage.swift: the panel from the leading edge to the side controls at 382, the
-/// column beside it the map's own ground. Where the system stands the bar's button on this phone, and so how
-/// far down the alert's card and the panel begin, no picture has shown, so what is asked for holds at either place:
+/// column beside it the map's own ground. What is asked for holds wherever the system stands the bar's button on
+/// this phone, and so however far down the alert's card and the panel begin; on its first picture (iOS app run
+/// 51689163344) the button is in the column under the clock, at y 29%, the card starts at 13% and the panel at 36%:
 ///   - the panel's ground at its leading edge, at 0%, 75% and down at 97%: `sheet` within 8 (the day's call has
 ///     a ground of its own from 4 pt on, so no point stands further in);
 ///   - the page's words, some ink in the box from x 4%, y 40% to 40%, 60%;
 ///   - the column's ground at 90%, 40%: `mapBg` within 16, the panel stopping at the side controls.
 /// Printed: the alert's card at 75%, 17% (349.5, 115.3 pt, right of its words), and the run down x 90% of every
-/// Duo picture, in which the button may stand or not.
+/// Duo picture, which is empty here.
 func duoWhyPoints() -> [NamedPoint] {
     let sheet = Wanted.sheetLight
     let mapBg = Wanted.mapBgLight
@@ -1144,7 +1144,8 @@ func duoWhyPoints() -> [NamedPoint] {
 ///     to 83%, and "Add a school" 93% to 94%;
 ///   - the sheet right of its words, down x 80% (372.8 pt) from y 66% to 97%, and under the last row, in the box
 ///     from x 4%, 98% to 80%, 99%: `sheet` within 8 all over;
-///   - the map's ground in the side column, printed only: whether this simulator draws the map is not known yet.
+///   - the map's ground in the side column, printed only (this simulator does draw the map: iOS app run
+///     51689163344).
 func duoSavedPoints() -> [NamedPoint] {
     let sheet = Wanted.sheetLight
     var points = [
@@ -1163,9 +1164,9 @@ func duoSavedPoints() -> [NamedPoint] {
     return points
 }
 
-/// A school's page on the closed Duo, in the system's sheet over Settings (duo-closed-light-settings-page). Where
-/// iOS stands that sheet beside its side controls is not known until this picture is taken, so what is asked for
-/// is only that the page is there: its words, some ink in the box from x 4%, y 10% to 60%, 45%; and at 60%, 20%
+/// A school's page on the closed Duo, in the system's sheet over Settings (duo-closed-light-settings-page), which
+/// iOS runs on under its side controls (iOS app run 51689163344). What is asked for holds wherever it stands
+/// it: the page is there, its words, some ink in the box from x 4%, y 10% to 60%, 45%; and at 60%, 20%
 /// (279.6, 135.6 pt), where Settings has the middle of its Dark tile, nothing of that tile's color. Printed: the
 /// share button's and Close's `fill`, for a sheet that runs from the window's top to the side controls (their
 /// middles at 303 and 348, 40 down).
