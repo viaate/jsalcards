@@ -2,7 +2,7 @@ import Foundation
 import XCTest
 @testable import SnowlightCore
 
-/// The reads behind a widget (State/RootedRun.swift, `isSmall`), on the fake clock and network of LiveRunTests: a
+/// The reads behind a widget (State/RootedRun.swift, `LiveReader`), on the fake clock and network of LiveRunTests: a
 /// school's own part of the chances in the place of the country's file, no season file, the copies kept in the folder the
 /// app and the widget share, and what is said when a read fails.
 final class GlanceReadsTests: XCTestCase {
@@ -11,7 +11,7 @@ final class GlanceReadsTests: XCTestCase {
     /// The world of LiveRunTests, read for a widget: its predictions file answers as the school's part of it.
     private func world(_ phone: LiveRunTests.Phone? = nil) throws -> LiveRunTests.World {
         let world = try files.closedWorld()
-        world.run = RootedRun(pair: LiveRootPair(first: LiveRoot.first, second: nil), isSmall: true)
+        world.run = RootedRun(pair: LiveRootPair(first: LiveRoot.first, second: nil), for: .widget)
         world.phone = phone
         guard case .file(let whole)? = world.replies["predictions"]?.says else {
             throw NoFile()
@@ -72,11 +72,11 @@ final class GlanceReadsTests: XCTestCase {
         XCTAssertEqual(glance.school?.drawnString, "Synthetic Middle School B")
     }
 
-    /// The app asks for the whole files, the widget for the part.
+    /// The app asks for the whole files, the widget and the card for the part.
     func testTheFilesAsked() throws {
         let one = try home()
-        for isSmall in [true, false] {
-            var run = RootedRun(pair: LiveRootPair.built, isSmall: isSmall)
+        for reader in [LiveReader.widget, .card, .app] {
+            var run = RootedRun(pair: LiveRootPair.built, for: reader)
             run.show(one.school)
             run.front(true)
             let step = run.step(at: LiveMoment(wall: LiveRunTests.start, monotonic: 0), zone: LiveRunTests.newYork)
@@ -86,7 +86,7 @@ final class GlanceReadsTests: XCTestCase {
                 }
                 return nil
             }
-            XCTAssertEqual(asked, isSmall ? [.closings, .part(try XCTUnwrap(LivePart(number: one.number)))] : [.closings, .predictions, .season])
+            XCTAssertEqual(asked, reader == .app ? [.closings, .predictions, .season] : [.closings, .part(try XCTUnwrap(LivePart(number: one.number)))])
         }
     }
 
@@ -103,6 +103,92 @@ final class GlanceReadsTests: XCTestCase {
             try start(world)
             XCTAssertNil(world.run.predictions)
             XCTAssertNotNil(world.run.closings)
+        }
+    }
+
+    /// A card's world: what the chances file said to each request for it, and which file each request was for.
+    private func card(_ part: LiveRunTests.Reply.Says, phone: LiveRunTests.Phone? = nil) throws -> (world: LiveRunTests.World, files: () -> [LiveFile]) {
+        let whole = try files.closedWorld()
+        guard let all = whole.replies["predictions"] else {
+            throw NoFile()
+        }
+        let world = try world(phone)
+        world.run = RootedRun(pair: LiveRootPair(first: LiveRoot.first, second: nil), for: .card)
+        world.replies["predictions"]?.says = part
+        var asked: [LiveFile] = []
+        world.watch = { world in
+            for request in world.step.requests {
+                guard case .live(let file, _) = request.source, file != .closings else {
+                    continue
+                }
+                asked.append(file)
+                if file == .predictions {
+                    world.replies["predictions"] = all
+                }
+            }
+        }
+        return (world: world, files: { asked })
+    }
+
+    /// A card in Messages reads the school's part, again and again while it is on the screen, and nothing larger.
+    func testACardReadsItsSchoolsPart() throws {
+        guard case .file(let data)? = try world().replies["predictions"]?.says else {
+            return XCTFail("no file")
+        }
+        let own = LiveFile.part(try XCTUnwrap(LivePart(number: try home().number)))
+        let phone = LiveRunTests.Phone()
+        let card = try card(.file(data), phone: phone)
+        try start(card.world)
+        XCTAssertEqual(card.files(), [own])
+        XCTAssertNotNil(card.world.run.predictions)
+        XCTAssertEqual(Set(phone.files.keys), [.live(.closings), .live(own), .record(try home().school)])
+        card.world.run(until: 11 * minuteMs)
+        XCTAssertEqual(card.files(), [own, own, own])
+    }
+
+    /// Where the host has no such part, or the word that none could be cut, a card asks for the whole file at once and
+    /// goes by it from then on; it keeps no copy of it. A widget never does.
+    func testACardWithoutItsPart() throws {
+        let own = LiveFile.part(try XCTUnwrap(LivePart(number: try home().number)))
+        for says in [LiveRunTests.Reply.Says.error(404), .error(410), .file(Data(#"{"schema_version":1,"gone":true}"#.utf8))] {
+            let phone = LiveRunTests.Phone()
+            let card = try card(says, phone: phone)
+            try start(card.world)
+            XCTAssertEqual(card.files(), [own, .predictions])
+            XCTAssertNotNil(card.world.run.predictions)
+            XCTAssertTrue(card.world.run.filesSettled)
+            XCTAssertEqual(Set(phone.files.keys), [.live(.closings), .record(try home().school)])
+            card.world.run(until: 11 * minuteMs)
+            XCTAssertEqual(card.files(), [own, .predictions, .predictions, .predictions])
+            XCTAssertFalse(card.world.tagged.contains { $0.name == "predictions" && $0.at < 1_000 }, "the tag of one is not sent for the other")
+
+            let widget = try world()
+            widget.replies["predictions"]?.says = says
+            var asked: [String] = []
+            widget.watch = { world in
+                asked += world.step.requests.compactMap { request in
+                    guard case .live(let file, let address) = request.source, file != .closings else {
+                        return nil
+                    }
+                    return address.address.lastPathComponent
+                }
+            }
+            try start(widget)
+            XCTAssertFalse(asked.isEmpty)
+            XCTAssertFalse(asked.contains("latest.json"))
+        }
+    }
+
+    /// A read that fails on its way says nothing of the part: the part is asked for again, not the country's file.
+    func testACardWhoseReadFails() throws {
+        let own = LiveFile.part(try XCTUnwrap(LivePart(number: try home().number)))
+        for says in [LiveRunTests.Reply.Says.error(503), .tooMany, .nothing, .half, .blocked] {
+            let card = try card(says)
+            try start(card.world)
+            card.world.run(until: 11 * minuteMs)
+            XCTAssertGreaterThan(card.files().count, 1)
+            XCTAssertEqual(Set(card.files()), [own])
+            XCTAssertNil(card.world.run.predictions)
         }
     }
 

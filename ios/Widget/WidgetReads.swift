@@ -19,7 +19,7 @@ final class WidgetReads {
     private static var number = 0
     private static var ended: (school: HomeSchool, time: Duration, plan: GlancePlan)?
 
-    private let live = LiveSchool(site: SiteFetcher(), isWidgets: true)
+    private let live = LiveSchool(site: SiteFetcher(), for: LiveReader.widget)
     private var waiting: CheckedContinuation<Void, Never>?
 
     /// The faces from now on.

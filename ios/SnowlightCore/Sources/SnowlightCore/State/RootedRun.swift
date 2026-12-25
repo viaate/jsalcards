@@ -61,6 +61,11 @@ public struct LiveRequest: Equatable, Sendable {
         }
         return brought
     }
+
+    /// How its read ended, all its bytes having come.
+    public func end(of data: Data) -> LiveEnd {
+        return decode(data).map { LiveEnd.brought($0) } ?? LiveEnd.wrong
+    }
 }
 
 /// What there is to do at a moment.
@@ -89,11 +94,14 @@ public struct RootedRun {
     }
 
     private var run: LiveRun
-    /// Whether it reads for a widget: the school's own part of the predictions file in that file's place, which is
-    /// too large for a widget's memory, and no season file.
-    private let isSmall: Bool
-    /// That part; nil with no school, and for the app, which reads the whole file.
+    /// Who it reads for: for a widget and a card the school's own part of the predictions file stands in that file's
+    /// place, which is too large for a widget's memory and more than a card needs, and there is no season file.
+    private let reader: LiveReader
+    /// That part; nil with no school. The app reads the whole file.
     private var part: LivePart?
+    /// Whether a card goes by the whole file from here on: the host has answered that it has no such part, or has sent
+    /// something else in its place (the pipeline's word that none could be cut).
+    private var hasNoPart = false
     private var days = DayRun()
     private var roots: LiveRoots
     private var inFront = false
@@ -112,27 +120,26 @@ public struct RootedRun {
     /// that root and to no other (`KeptRules`, rule 11).
     private var copyFrom: [LiveFile: LiveRoot] = [:]
 
-    /// `isSmall` for a widget's reads.
-    public init(isSmall: Bool = false) {
-        self.isSmall = isSmall
-        run = LiveRun(isSmall: isSmall)
+    public init(for reader: LiveReader = LiveReader.app) {
+        self.reader = reader
+        run = LiveRun(for: reader)
         roots = LiveRoots()
     }
 
     /// A run over other roots, for the tests.
-    init(pair: LiveRootPair, isSmall: Bool = false) {
-        self.isSmall = isSmall
-        run = LiveRun(isSmall: isSmall)
+    init(pair: LiveRootPair, for reader: LiveReader = LiveReader.app) {
+        self.reader = reader
+        run = LiveRun(for: reader)
         roots = LiveRoots(pair: pair)
     }
 
-    /// A file as it is asked for: for a widget, the school's part in the place of the predictions file; nil where
-    /// the school has none.
+    /// A file as it is asked for: for a widget and a card, the school's part in the place of the predictions file; nil
+    /// where a widget's school has none.
     private func asked(_ file: LiveFile) -> LiveFile? {
-        guard isSmall, file == .predictions else {
+        guard reader != LiveReader.app, file == .predictions, !hasNoPart else {
             return file
         }
-        return part.map { LiveFile.part($0) }
+        return part.map { LiveFile.part($0) } ?? (reader == LiveReader.card ? file : nil)
     }
 
     /// A file as the run of the reads knows it.
@@ -145,7 +152,7 @@ public struct RootedRun {
 
     /// The phone's copies to read as the first school is shown.
     public var copies: [KeptItem] {
-        return isSmall ? [asked(.closings), asked(.predictions)].compactMap { $0.map { KeptItem.live($0) } } : KeptItem.files
+        return reader == LiveReader.app ? KeptItem.files : [asked(.closings), asked(.predictions)].compactMap { $0.map { KeptItem.live($0) } }
     }
 
     /// The newest closings file taken, for the map and the game; nil before one comes.
@@ -312,6 +319,10 @@ public struct RootedRun {
         guard case .live(let file, _) = request.source else {
             return copy
         }
+        // The country's whole file is the app's to keep: a card that had to read it asks for its part again next time.
+        guard reader == LiveReader.app || file != .predictions else {
+            return nil
+        }
         return copy?.named(KeptItem.live(file))
     }
 
@@ -388,6 +399,17 @@ public struct RootedRun {
             finish(at: now)
             return false
         }
+        if reader == LiveReader.card, case .part = asked, isAbsent || end == .wrong {
+            // The same read goes on with the whole file, which the next step asks for.
+            hasNoPart = true
+            heldFrom[file] = nil
+            copyFrom[file] = nil
+            roots.forget(id, isWhole: false)
+            reads[id]?.isAbsent = false
+            if roots.begin(id, file, at: now) == nil {
+                return false
+            }
+        }
         drop(id, isWhole: RootedRun.isWhole(end))
         return told(ended(request.ask, end, isAbsent: isAbsent, at: now), request, file)
     }
@@ -408,7 +430,7 @@ public struct RootedRun {
             return .file
         case .tooMany:
             return place == .first ? .own : .nothing
-        case .failed:
+        case .failed, .wrong:
             return .nothing
         }
     }
@@ -417,7 +439,7 @@ public struct RootedRun {
         switch end {
         case .brought, .unchanged:
             return true
-        case .tooMany, .failed:
+        case .tooMany, .failed, .wrong:
             return false
         }
     }

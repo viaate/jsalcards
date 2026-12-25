@@ -266,12 +266,12 @@ final class LiveRunTests: XCTestCase {
                 switch reply.says {
                 case .file(let data):
                     body = data
-                    end = request.decode(data).map { LiveEnd.brought($0) } ?? LiveEnd.failed
+                    end = request.end(of: data)
                 case .fresh(var object):
                     object["generated_at"] = World.instant(moment.wall - 60_000)
                     let data = (try? JSONSerialization.data(withJSONObject: object)) ?? Data()
                     body = data
-                    end = request.decode(data).map { LiveEnd.brought($0) } ?? LiveEnd.failed
+                    end = request.end(of: data)
                 case .unchanged:
                     end = LiveEnd.unchanged
                 case .tooMany:

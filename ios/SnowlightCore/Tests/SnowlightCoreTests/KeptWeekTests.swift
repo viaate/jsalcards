@@ -490,7 +490,7 @@ final class KeptWeekTests: XCTestCase {
             case "season":
                 break
             default:
-                if end == .failed {
+                if end == .failed || end == .wrong {
                     oracle.isRecordTried = true
                     oracle.hasRecordFailed = true
                 }
@@ -566,7 +566,7 @@ final class KeptWeekTests: XCTestCase {
                 if oracle[keyPath: path]?.made == next.made {
                     pending[path == \Oracle.closings ? .live(.closings) : .live(.predictions)] = (next, nil)
                 }
-            case .tooMany, .failed:
+            case .tooMany, .failed, .wrong:
                 break
             }
         }

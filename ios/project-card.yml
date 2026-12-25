@@ -21,7 +21,6 @@ targets:
       - path: SnowlightKit/Sources/SnowlightKit/Net/LiveFetcher.swift
       - path: SnowlightKit/Sources/SnowlightKit/Net/LiveSchool.swift
       - path: SnowlightKit/Sources/SnowlightKit/Net/PhoneOnline.swift
-      - path: SnowlightKit/Sources/SnowlightKit/Net/SchoolRecords.swift
       - path: SnowlightKit/Sources/SnowlightKit/Net/SharedPlace.swift
       - path: SnowlightKit/Sources/SnowlightKit/Net/SiteFetcher.swift
       - path: SnowlightKit/Sources/SnowlightKit/Text/LiveCardView.swift

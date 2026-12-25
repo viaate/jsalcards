@@ -12,7 +12,8 @@
 // back with the next read of that file. What the reads bring is kept on the phone too, with its tag, and
 // read from it as the first school is shown (Net/KeptFiles.swift, lead ruling R39).
 //
-// A widget has one of its own too, for as long as it takes to read (ios/Widget/WidgetReads.swift).
+// A widget has one of its own too, for as long as it takes to read (ios/Widget/WidgetReads.swift), and so has each
+// school a card in Messages is of, for as long as the card is on the screen (ios/Card/CardReads.swift).
 //
 // This is the one caller of the live fetcher (tools/check-ios.mjs, rule net.caller), and the
 // root view makes the one LiveSchool: with no school chosen, and on every launch of the picture
@@ -91,12 +92,12 @@ final class LiveSchool: ObservableObject {
         watching?.cancel()
     }
 
-    /// `isWidgets` for one a widget reads by (ios/Widget): it reads the small files alone, the school's own part of the
-    /// chances in the place of the country's, and keeps its copies in the folder shared with the app.
-    init(site: SiteFetcher, isWidgets: Bool = false) {
+    /// A widget (ios/Widget) and a card in Messages (ios/Card) read the small files alone, the school's own part of the
+    /// chances in the place of the country's. A widget keeps its copies in the folder shared with the app.
+    init(site: SiteFetcher, for reader: LiveReader = LiveReader.app) {
         self.site = site
-        run = RootedRun(isSmall: isWidgets)
-        phone = KeptFiles(in: isWidgets ? KeptFiles.Place.shared : KeptFiles.Place.own)
+        run = RootedRun(for: reader)
+        phone = KeptFiles(in: reader == LiveReader.widget ? KeptFiles.Place.shared : KeptFiles.Place.own)
     }
 
     /// A widget's faces from now on, by what is had.
@@ -411,10 +412,7 @@ final class LiveSchool: ObservableObject {
     /// A read's bytes read and checked, in a task of its own, never on the main thread.
     private nonisolated static func decoded(_ data: Data, for request: LiveRequest) async -> LiveEnd {
         let task = Task<LiveEnd, Never>.detached(priority: .userInitiated) {
-            guard let brought = request.decode(data) else {
-                return LiveEnd.failed
-            }
-            return LiveEnd.brought(brought)
+            request.end(of: data)
         }
         return await task.value
     }

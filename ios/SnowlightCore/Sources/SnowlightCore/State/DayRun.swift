@@ -191,7 +191,7 @@ struct DayRun {
             how = isAnswered(day) ? ReadEnd.unchanged : ReadEnd.failed
         case .tooMany:
             how = ReadEnd.tooMany
-        case .failed:
+        case .failed, .wrong:
             how = isAbsent ? ReadEnd.unchanged : ReadEnd.failed
         }
         close(day, how, isAbsent: isAbsent, at: now)
