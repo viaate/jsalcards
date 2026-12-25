@@ -176,16 +176,16 @@ final class GlanceTests: XCTestCase {
     /// The other statuses say so in the app's own words, and none fills the ring.
     func testTheOtherStatuses() throws {
         let want = [
-            1: "-|Delayed|TUE|Delayed start today|Today, 10:00 AM|Maple Street School",
+            1: "-|Delayed|TUE|Delayed start|Today, 10:00 AM|Maple Street School",
             2: "-|Remote|TUE|Remote learning today|Posted 5:42 AM|Maple Street School",
-            3: "-|Early|TUE|Early dismissal today|Today, 12:30 PM|Maple Street School",
+            3: "-|Early|TUE|Early dismissal|Today, 12:30 PM|Maple Street School",
         ]
         for (code, face) in want {
             XCTAssertEqual(try first("2027-01-12T10:55:00Z", input(closings("2027-01-12T10:52:00Z", tuesday, code), nil)), face)
         }
         XCTAssertEqual(
             try first("2027-01-12T10:55:00Z", input(closings("2027-01-12T10:52:00Z", tuesday, 1, clock: false), nil)),
-            "-|Delayed|TUE|Delayed start today|Today, 2-hour delay|Maple Street School"
+            "-|Delayed|TUE|Delayed start|Today, 2-hour delay|Maple Street School"
         )
         let shorter = try XCTUnwrap(glancePlan(try input(closings("2027-01-12T10:52:00Z", tuesday, 2), nil), now: try at("2027-01-12T10:55:00Z")).entries.first)
         XCTAssertEqual(shorter.glance.lines.first.map(plain), ["Remote learning today", "Remote today", "Remote Tue"])
@@ -356,6 +356,21 @@ final class GlanceTests: XCTestCase {
     }
 
     // When to ask again -----------------------------------------------------------------------------
+
+    /// iOS asks many times as a phone is locked: a plan just made will do, and no other.
+    func testAPlanJustMadeAnswers() throws {
+        let now = try at("2027-01-11T23:02:00Z")
+        let made = glancePlan(try input(closings("2027-01-11T23:00:00Z"), chances("2027-01-11T22:55:00Z", monday, nil, 0.41)), now: now)
+        XCTAssertTrue(made.answers(at: now))
+        XCTAssertTrue(made.answers(at: now + 2_999))
+        XCTAssertFalse(made.answers(at: now + 3_000))
+        XCTAssertFalse(made.answers(at: now + 60 * minuteMs))
+        // The clock was set back.
+        XCTAssertFalse(made.answers(at: now - 1))
+        // One that had nothing to say is asked again at once.
+        XCTAssertFalse(glancePlan(GlanceInput(school: school, isGone: false, page: nil, postedAlone: false, online: true), now: now).answers(at: now))
+        XCTAssertFalse(GlancePlan.none.answers(at: now))
+    }
 
     /// How often iOS is asked for new faces over a day, each time as soon as it was asked to: within what it gives.
     func testHowOftenItAsks() throws {

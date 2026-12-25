@@ -47,8 +47,8 @@ def part(number):
             "districts": districts, "schools": [], "outlooks": [], "zones": []}
 
 
-def run(*what):
-    return subprocess.run(what, capture_output=True, text=True, timeout=60)
+def run(*what, wait=60):
+    return subprocess.run(what, capture_output=True, text=True, timeout=wait)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -103,12 +103,16 @@ def weigh():
     """What the widgets' process holds, by the Mac's own count, whenever it is there."""
     with open(os.path.join(OUT, "memory.txt"), "w") as told:
         while True:
-            for line in run("ps", "-axo", "pid=,rss=,comm=").stdout.splitlines():
-                if line.endswith("SnowlightWidget"):
-                    pid, rss, _ = line.split(None, 2)
-                    said = run("footprint", pid).stdout
-                    held = " | ".join(row.strip() for row in said.splitlines() if "ootprint" in row)
-                    told.write("%s rows=%d pid %s resident %.0f MB; %s\n" % (datetime.now(NEW_YORK).strftime("%a %H:%M:%S"), state["rows"], pid, int(rss) / 1024, held))
+            # A busy Mac may leave one of these without an answer: the next round asks again.
+            try:
+                for line in run("ps", "-axo", "pid=,rss=,comm=", wait=10).stdout.splitlines():
+                    if line.strip().endswith("SnowlightWidget"):
+                        pid, rss, _ = line.split(None, 2)
+                        said = run("footprint", pid, wait=10).stdout
+                        held = " | ".join(row.strip() for row in said.splitlines() if "ootprint" in row)
+                        told.write("%s rows=%d pid %s resident %.0f MB; %s\n" % (datetime.now(NEW_YORK).strftime("%a %H:%M:%S"), state["rows"], pid, int(rss) / 1024, held))
+            except subprocess.TimeoutExpired as late:
+                told.write("no answer from %s\n" % late.cmd[0])
             told.flush()
             time.sleep(1)
 

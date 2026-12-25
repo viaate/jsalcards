@@ -5,8 +5,9 @@
 //
 // Each reading begins with the copies the last one kept, and ends as soon as each file has answered or failed, or
 // when its time is up; what is had by then is shown, with its own times. The two sizes ask at the same moment, so
-// both wait for the one reading that is under way. One that has ended is never handed on: it may have failed, and
-// iOS can keep this process asleep for an hour and then ask again.
+// both wait for the one reading that is under way; and iOS asks a dozen times within three seconds as a phone is
+// locked, for which one that has just ended will do, if it had something to say (`GlancePlan.answers`). No older one is ever handed on: iOS can
+// keep this process asleep for an hour and then ask again, so its age is by the wall clock, which goes on in a sleep.
 
 import Foundation
 import SnowlightCore
@@ -15,6 +16,7 @@ import SnowlightCore
 final class WidgetReads {
     private static var underWay: (school: HomeSchool, time: Duration, number: Int, plan: Task<GlancePlan, Never>)?
     private static var number = 0
+    private static var ended: (school: HomeSchool, time: Duration, plan: GlancePlan)?
 
     private let live = LiveSchool(site: SiteFetcher(), isWidgets: true)
     private var waiting: CheckedContinuation<Void, Never>?
@@ -29,6 +31,9 @@ final class WidgetReads {
         if let one = underWay, one.school == school, one.time >= time {
             return await one.plan.value
         }
+        if let one = ended, one.school == school, one.time >= time, one.plan.answers(at: DeviceClock.wall()) {
+            return one.plan
+        }
         number += 1
         let own: Int = number
         let plan = Task { @MainActor in
@@ -38,6 +43,7 @@ final class WidgetReads {
         let made: GlancePlan = await plan.value
         if underWay?.number == own {
             underWay = nil
+            ended = (school: school, time: time, plan: made)
         }
         return made
     }

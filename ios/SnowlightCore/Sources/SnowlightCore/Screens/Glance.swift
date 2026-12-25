@@ -119,7 +119,19 @@ public struct GlancePlan: Equatable, Sendable {
 
     /// No face at all.
     public static let none: GlancePlan = GlancePlan(entries: [], askAgain: nil)
+
+    /// Whether this one will do for whoever asks again at `now`: only if it had something to say, and was made less than
+    /// three seconds before.
+    public func answers(at now: Int64) -> Bool {
+        guard let first = entries.first, first.glance.kind != .old else {
+            return false
+        }
+        return (0 ..< glanceSharedMs).contains(now - first.from)
+    }
 }
+
+/// How long a plan answers for the next who ask. The app waits longer than this before it has the widgets drawn anew.
+private let glanceSharedMs: Int64 = 3_000
 
 /// How far ahead faces are made: iOS asks again long before.
 private let glanceAheadMs: Int64 = 30 * hourMs

@@ -40,8 +40,9 @@ enum GlanceLines {
             second = made.map { stamped(SiteWords.liveUpdated, $0, viewer: viewer, now: now) } ?? []
         } else if let when = starts(row) {
             second = [ShownText([capital(which).drawnString, when.drawnString].joined(separator: AppWords.dayComma.drawnString))]
-            // The day stands in the second line, so the first keeps the whole word: "Early tomorrow" would say another thing.
-            firsts = [line, SiteWords.status(row.status)]
+            // The day stands in the second line, so the first is the status alone, whole: "Early tomorrow" would say another
+            // thing, and the day twice would leave the sign no room.
+            firsts = [words.on]
         } else if let at = row.announcedAt {
             second = stamped(SiteWords.detailPosted, at, viewer: viewer, now: now)
         }
@@ -52,7 +53,7 @@ enum GlanceLines {
             kind: .posted(key, isOld: isOld),
             round: Glance.Round(ring: isClosed && !isOld ? 1 : nil, word: short, tag: tag),
             lines: Glance.Lines(first: firsts, second: second, third: third(name, day)),
-            spoken: spoken([line, second.first, name]),
+            spoken: spoken([firsts.first, second.first, name]),
             school: name, day: dayLine, made: made, opens: school
         )
     }
