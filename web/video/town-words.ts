@@ -324,7 +324,12 @@ export function wrongTown(tale: About, town: Town): string[] {
     bad('no one line says that the town is real');
   }
   const plain = wordsIn(text).join(' ');
-  if (!plain.includes(wordsIn(tale.town).join(' '))) bad(`she never says ${tale.town}`);
+  // A name she would say wrong is spelled for her ear: then it is the captions that hold it.
+  const shown = wordsIn(
+    told.script.pieces.flatMap(({ words }) => words.map(({ show }) => show)).join(' '),
+  ).join(' ');
+  const name = wordsIn(tale.town).join(' ');
+  if (![plain, shown].some((all) => all.includes(name))) bad(`she never says ${tale.town}`);
   if (!yearSaid(Number(tale.date.slice(0, 4))).some((year) => plain.includes(year))) {
     bad(`she never says ${tale.date.slice(0, 4)}`);
   }
