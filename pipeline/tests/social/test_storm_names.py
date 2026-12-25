@@ -322,6 +322,7 @@ def test_a_district_no_reader_knows_by_its_legal_name_is_called_what_everybody_c
     raw = {
         "0803360": "School District No. 1 in the county of Denver and State of C",
         "0806480": "School District No. 3 in the county of El Paso and State of",
+        "1100030": "District of Columbia Public Schools",
         "1602100": "JOINT SCHOOL DISTRICT NO. 2",
         "5000395": "Essex Westford Educational Community Unified Union SD #51",
     }
@@ -334,15 +335,16 @@ def test_a_district_no_reader_knows_by_its_legal_name_is_called_what_everybody_c
     # of it elsewhere do not change it.
     world.district("DENVER 1", state="08")
     directory = world.directory()
-    assert nameable(directory) == {0, 1, 2, 3}
+    assert nameable(directory) == {0, 1, 2, 3, 4}
     cities = (Anchor(City(1, "Denver", 39.7, -105.0), "Colorado"),)
-    assert short_names(directory, range(4), cities) == {
+    assert short_names(directory, range(5), cities) == {
         0: "Denver",
         1: "Widefield",
-        2: "West Ada",
-        3: "Essex Westford",
+        2: "D.C. Public Schools",
+        3: "West Ada",
+        4: "Essex Westford",
     }
-    assert [raw_name(directory, index) for index in (0, 4)] == ["Denver", "DENVER 1"]
+    assert [raw_name(directory, index) for index in (0, 5)] == ["Denver", "DENVER 1"]
 
 
 # -- the card's alt text -------------------------------------------------------------------

@@ -458,10 +458,12 @@ There is one wording for each kind of story, filled by code from fixed templates
   (`storm.ONE_SCHOOL`). A name that may be cut (58 characters or more), that
   lists places with a "/", or that is mostly abbreviations is never named, with one exception: a
   cut that falls in the legal tail loses no word, so what stands before it is the name ("Cherry
-  Creek School District No. 5 in the county of Arapah" is "Cherry Creek"; `storm.LEGAL_TAIL`). Four
-  districts whose directory name says no place, or buries it in legal words, have the name
-  everybody there calls them, by their id: Denver, Widefield, West Ada and Essex Westford
-  (`storm.KNOWN_AS`). A number nobody says goes ("Sioux Falls School District 49-5" is "Sioux
+  Creek School District No. 5 in the county of Arapah" is "Cherry Creek"; `storm.LEGAL_TAIL`). Five
+  districts whose directory name says no place, buries it in legal words or, cut short, reads as
+  the whole city have the name everybody there calls them, by their id: Denver, Widefield, West
+  Ada, Essex Westford and D.C. Public Schools (`storm.KNOWN_AS`; Washington has many public
+  schools outside that district, so "District of Columbia: all 115 schools closed" would say too
+  much). A number nobody says goes ("Sioux Falls School District 49-5" is "Sioux
   Falls"); one that tells two districts of a place apart stays, without the "#" that would make it
   a hashtag ("Laramie County School District 1").
   **New York City** is one name: its 32 numbered districts are never named, and the city is when

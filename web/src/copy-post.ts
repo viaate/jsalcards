@@ -169,10 +169,11 @@ function stateName(code: string): string {
 
 export const NEW_YORK_CITY = 'New York City';
 const WASHINGTON = 'Washington, D.C.';
+const DC_SCHOOLS = 'D.C. Public Schools';
 
-/** Whether a city's name needs no state after it (pipeline social/storm.py place_words). */
+/** Whether a place's name needs no state after it (pipeline social/storm.py place_words). */
 export function saysItsState(place: string): boolean {
-  return place === NEW_YORK_CITY || place === WASHINGTON;
+  return place === NEW_YORK_CITY || place === WASHINGTON || place === DC_SCHOOLS;
 }
 
 /** "Fort Wayne area, Indiana", "New York City area", "District of Columbia". */
@@ -254,10 +255,14 @@ export function clearDistrict(name: string, schools: number): string {
   return schools > 1 && ONE_SCHOOL.test(name) ? `${name} district` : name;
 }
 
-/** The districts whose name in the directory says no place, or buries it (pipeline social/storm.py KNOWN_AS). */
-const DISTRICT_NAMES: Readonly<Record<string, string>> = {
+/**
+ * The districts whose name in the directory says no place, buries it, or, cut short, reads as the
+ * whole city (pipeline social/storm.py KNOWN_AS).
+ */
+export const DISTRICT_NAMES: Readonly<Record<string, string>> = {
   '0803360': 'Denver',
   '0806480': 'Widefield',
+  '1100030': DC_SCHOOLS,
   '1602100': 'West Ada',
   '5000395': 'Essex Westford',
 };
@@ -290,9 +295,9 @@ export function inState(name: string, state: string): string {
   return `${name} (${stateName(state)})`;
 }
 
-/** A district within a sentence: "Fort Wayne district", "Joliet District 86". */
+/** A district within a sentence: "Fort Wayne district", "Joliet District 86", "D.C. Public Schools". */
 function asDistrict(name: string): string {
-  return /\bDistrict\b/u.test(name) ? name : `${name} district`;
+  return /\bDistrict\b|\bSchools$/u.test(name) ? name : `${name} district`;
 }
 
 /** The status most of the schools have; the first of equals. */

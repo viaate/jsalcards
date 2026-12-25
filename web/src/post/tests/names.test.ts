@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
+  DISTRICT_NAMES,
   districtName,
   pictureWords,
   postText,
@@ -454,6 +455,22 @@ describe('the name of a town', () => {
     expect(postText(picked)).toMatch(/^District of Columbia: 40% chance of a snow day tomorrow\n/u);
   });
 
+  it("is never the whole city for D.C.'s own schools", () => {
+    const name = 'District of Columbia Public Schools';
+    const own = { name, id: '1100030', schools: times(4, CLOSED) };
+    const story = closingsOf([own], MORNING, { name: 'Washington', state: 'DC' });
+    expect(postText(story)).toMatch(/^Washington, D\.C\.: school closings today\n/u);
+    expect(postText(story)).toContain('• D.C. Public Schools: all 4 schools closed\n');
+    expect(postText(story)).toContain('\n#DCwx #WashingtonDC #DCPublicSchools ');
+    expect(replyText(story)).toMatch(
+      /^Washington, D\.C\. \(D\.C\. Public Schools\): 4 schools closed/u,
+    );
+    expect(pictureWords(story).of).toBe('All of D.C. Public Schools');
+    // The district itself, picked in the search.
+    const picked = { ...story, place: 'D.C. Public Schools', district: null };
+    expect(postText(picked)).toMatch(/^D\.C\. Public Schools: school closings today\n/u);
+  });
+
   it('tells which town is the best known of its name', () => {
     const nashville = {
       id: '1',
@@ -501,7 +518,7 @@ describe('the name of a district', () => {
 
   it("is the automatic posts' own where the directory's says no place", () => {
     const pairs = [...table('KNOWN_AS', '}').matchAll(/"(\d{7})": "([^"]+)"/gu)];
-    expect(pairs.length).toBeGreaterThanOrEqual(4);
+    expect(Object.fromEntries(pairs.map(([, id, name]) => [id, name]))).toEqual(DISTRICT_NAMES);
     for (const [, id, name] of pairs) expect(districtName(id ?? '', 'Joint 2')).toBe(name);
   });
 });

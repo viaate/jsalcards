@@ -264,13 +264,15 @@ Joint District No. 28 of the counties of Adams and A", "... in the co")."""
 KNOWN_AS: Final[Mapping[str, str]] = {
     "0803360": "Denver",
     "0806480": "Widefield",
+    "1100030": "D.C. Public Schools",
     "1602100": "West Ada",
     "5000395": "Essex Westford",
 }
 """The districts whose name in the directory holds no place at all ("School District No. 1 in the
-county of Denver and State of C", "JOINT SCHOOL DISTRICT NO. 2") or buries it in legal words
-("Essex Westford Educational Community Unified Union SD #51"), by the directory's district id, and
-the name everybody there calls them."""
+county of Denver and State of C", "JOINT SCHOOL DISTRICT NO. 2"), buries it in legal words
+("Essex Westford Educational Community Unified Union SD #51") or, its schools' word cut, reads as
+the whole place ("District of Columbia Public Schools", one of the city's many), by the directory's
+district id, and the name everybody there calls them."""
 NUMBER_SIGN: Final = re.compile(r"\s*#\s*(?=\d)")
 """The "#" of a district's number: a post would make a hashtag of it."""
 SC_FIPS: Final = "45"

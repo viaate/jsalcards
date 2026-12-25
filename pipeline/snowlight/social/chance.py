@@ -312,7 +312,9 @@ class ChanceStory(BaseModel):
         name = self.named[0].name
         if not school_worded(name):
             name = f"{name} schools"
-        return f"{name}, {DC_SHOWN if self.state == DC else self.state}"
+        if self.state == DC:  # "D.C. Public Schools" says where it is.
+            return name if name.startswith("D.C. ") else f"{name}, {DC_SHOWN}"
+        return f"{name}, {self.state}"
 
     @property
     def place_tag(self) -> str:
