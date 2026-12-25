@@ -17,9 +17,9 @@ from snowlight.social import post as post_module
 from snowlight.social import render as render_module
 from snowlight.social.cards import storm_alt
 from snowlight.social.cli import Output
-from snowlight.social.post import Deps, draft_mark, run
+from snowlight.social.post import Deps, draft_mark, got_worse, run
 from snowlight.social.report import Prev, write
-from snowlight.social.store import TABLES, Store, StoreError
+from snowlight.social.store import TABLES, Gave, Store, StoreError
 from snowlight.social.storm import Named, Story
 from snowlight.social.xapi import XClient
 from social import fakes
@@ -46,8 +46,10 @@ def story(  # noqa: PLR0913 - a story's parts
     closings_at: datetime = NOW - timedelta(minutes=5),
     part: str = "m",
     day_word: str = "today",
+    state: str = "Indiana",
+    tag: str = "#INwx",
 ) -> Story:
-    where = {"m": "the <City> area", "d": "<District A> Schools"}.get(kind, "Indiana")
+    where = {"m": "the <City> area", "d": "<District A> Schools"}.get(kind, state)
     return Story.model_validate(
         {
             "kind": kind,
@@ -58,8 +60,8 @@ def story(  # noqa: PLR0913 - a story's parts
             "zone": "America/New_York",
             "where": where,
             "city": None if kind in {"s", "w"} else "<City>",
-            "state": "Indiana",
-            "tags": ("#INwx",),
+            "state": state,
+            "tags": (tag,),
             "fips": fips,
             "closed": counts[0],
             "delayed": counts[1],
@@ -73,37 +75,54 @@ def story(  # noqa: PLR0913 - a story's parts
     )
 
 
-def picture(tmp: Path, one: Story, *, slot: str | None = None, taken_at: datetime = NOW) -> Path:
-    """A storm render's folder: the picture naming the story's slot, the storm card, the story."""
+def ohio(**parts: Any) -> Story:
+    """The metro story of another state, smaller than :func:`story`'s."""
+    given = {"code": "7", "fips": ("39",), "counts": (30, 0, 0), "state": "Ohio", "tag": "#OHwx"}
+    return story(**(given | parts))
+
+
+def picture(
+    tmp: Path, *told: Story | None, slot: str | None = None, taken_at: datetime = NOW
+) -> Path:
+    """A storm render's folder: each story with its picture's note and its card, the best first
+    (``None``: a story whose card was not made, whose files are not there)."""
     folder = tmp / "picture"
     folder.mkdir(exist_ok=True)
     for stale in folder.iterdir():
         stale.unlink()
-    (folder / "picture.png").write_bytes(PNG + b"MAP")
-    (folder / "storm.png").write_bytes(PNG + b"STORM")
-    card = {
-        "post": "storm",
-        "style": "c",
-        "why": "SYNTHETIC: c-left is the first style that fits",
-        "alt": storm_alt(one),
-        "file": "storm.png",
-        "fallback": False,
-    }
-    (folder / "storm.json").write_text(json.dumps(card))
-    note = {
-        "kind": "closings",
-        "query": "?at=41.0000,-85.0000,8.5",
-        "shows": "SYNTHETIC storm picture of the closed and delayed schools of the <City> area",
-        "taken_at": taken_at.isoformat(),
-        "current": True,
-        "lit": one.lit,
-        "seen": {"lit": one.lit, "closings_read": True},
-        "file": "picture.png",
-        "slot": slot or one.slot,
-    }
-    (folder / "picture.json").write_text(json.dumps(note))
-    (folder / "story.json").write_text(one.model_dump_json())
+    for number, one in enumerate(told, 1):
+        if one is None:
+            continue
+        (folder / f"storm-{number}.png").write_bytes(PNG + f"STORM {number}".encode())
+        card = {
+            "post": "storm",
+            "style": "c",
+            "why": "SYNTHETIC: c-left is the first style that fits",
+            "alt": storm_alt(one),
+            "file": f"storm-{number}.png",
+            "fallback": False,
+        }
+        (folder / f"storm-{number}.json").write_text(json.dumps(card))
+        taken = {
+            "kind": "closings",
+            "query": "?at=41.0000,-85.0000,8.5",
+            "shows": "SYNTHETIC storm picture of the closed and delayed schools of the <City> area",
+            "taken_at": taken_at.isoformat(),
+            "current": True,
+            "lit": one.lit,
+            "seen": {"lit": one.lit, "closings_read": True},
+            "file": "picture.png",
+            "slot": slot or one.slot,
+        }
+        note = {"story": one.model_dump(mode="json"), "picture": taken}
+        (folder / f"story-{number}.json").write_text(json.dumps(note))
     return folder
+
+
+def edit(folder: Path, name: str, **changes: object) -> None:
+    """One of the render's JSON files with some of its keys set."""
+    path = folder / name
+    path.write_text(json.dumps(json.loads(path.read_text()) | changes))
 
 
 class Storm:
@@ -187,10 +206,9 @@ def world() -> World:
     return World()
 
 
-def go(tmp: Path, world: World, one: Story | None = None, **options: Any) -> Storm:
+def go(tmp: Path, world: World, *told: Story | None, **options: Any) -> Storm:
     runner = Storm(tmp, world, **options)
-    one = one or story()
-    runner.picture = picture(tmp, one)
+    runner.picture = picture(tmp, *(told or (story(),)))
     return runner
 
 
@@ -223,11 +241,13 @@ def _browserless(monkeypatch: pytest.MonkeyPatch, files: StormWorld, lit: int) -
             zones=files.predictions(days, stamp),
         )
 
-    def card(_browser: object, _taken: object, one: Story, _map: Path, out: Path, **_: Any) -> None:
+    def card(
+        _browser: object, _taken: object, one: Story, n: int, _map: Path, out: Path, **_: Any
+    ) -> None:
         drawn = {"post": "storm", "style": "c", "why": "SYNTHETIC", "alt": storm_alt(one)}
-        drawn |= {"file": "storm.png"}
-        (out / "storm.png").write_bytes(PNG + b"STORM")
-        (out / "storm.json").write_text(json.dumps({**drawn, "fallback": False}))
+        drawn |= {"file": f"storm-{n}.png"}
+        (out / f"storm-{n}.png").write_bytes(PNG + b"STORM")
+        (out / f"storm-{n}.json").write_text(json.dumps({**drawn, "fallback": False}))
 
     monkeypatch.setattr(render_module, "_open", opened)
     monkeypatch.setattr(render_module, "storm_card", card)
@@ -249,7 +269,7 @@ def test_a_storm_of_4000_closed_schools_goes_from_the_render_job_to_x(
 ) -> None:
     """The workflow's own steps (render, relay-out, relay-in, post): the note the render writes
     holds no school's place, so the biggest storm's fits the relay as the smallest's does."""
-    from snowlight.social.picture import Taken  # noqa: PLC0415
+    from snowlight.social.cards import StormNote  # noqa: PLC0415
     from snowlight.social.rules import parse_facts  # noqa: PLC0415
 
     files = StormWorld()
@@ -281,7 +301,7 @@ def test_a_storm_of_4000_closed_schools_goes_from_the_render_job_to_x(
     assert runner() == 0
     assert len(world.x.posts) == 1, runner.log
     assert "4,000 public schools closed (40% of the state's)" in world.x.posts[0]["text"]
-    note = Taken.model_validate_json((taken / "picture.json").read_text())
+    note = StormNote.model_validate_json((taken / "story-1.json").read_text()).picture
     assert (note.seen.marks, note.seen.spots, note.seen.lit) == ((), (), 4000)
 
 
@@ -319,14 +339,146 @@ def test_nothing_storm_posts_while_dormant(
 
 def test_no_story_or_another_slots_card_posts_nothing(tmp_path: Path, world: World) -> None:
     runner = go(tmp_path, world)
-    assert runner.picture is not None
-    (runner.picture / "story.json").unlink()
-    assert runner() == 0
-    assert "told no storm story" in runner.log
+    for folder in (None, tmp_path / "empty"):
+        runner.picture = folder
+        assert runner() == 0
+        assert "told no storm story" in runner.log
+        assert "::warning::" not in runner.log
     runner.picture = picture(tmp_path, story(), slot="storm-2026-12-02-m-m9-18")
     assert runner() == 0
-    assert "no fresh storm card of this story" in runner.log
+    assert "its picture is of something else" in runner.log
+    runner.picture = picture(tmp_path, story(), taken_at=NOW - timedelta(minutes=41))
+    assert runner() == 0
+    assert "its picture is not from this run" in runner.log
     assert world.x.posts == []
+
+
+CHANCE_WORDS = "Snowlight map of a 61% chance of no school"
+
+
+@pytest.mark.parametrize(
+    ("spoil", "why"),
+    [
+        (lambda f: (f / "storm-1.png").unlink(), "is malformed"),
+        (lambda f: (f / "storm-1.json").unlink(), "is malformed"),
+        (lambda f: (f / "storm-1.png").write_bytes(b"not a picture"), "is malformed"),
+        (lambda f: (f / "story-1.json").write_text("{}"), "is malformed"),
+        (lambda f: edit(f, "story-1.json", extra=1), "is malformed"),
+        (lambda f: edit(f, "storm-1.json", file="storm-2.png"), "its card is of something else"),
+        (lambda f: edit(f, "storm-1.json", post="snow-chance"), "its card is of something else"),
+        (lambda f: edit(f, "storm-1.json", fallback=True), "its card is not this run's"),
+        (
+            lambda f: edit(f, "storm-1.json", alt=storm_alt(ohio())),
+            "the alt text does not say the place",
+        ),
+        (lambda f: edit(f, "storm-1.json", alt=storm_alt(story()) + " @someone"), "holds a link"),
+        (lambda f: edit(f, "storm-1.json", alt=storm_alt(story()) + " x.com/a"), "holds a link"),
+        (lambda f: edit(f, "storm-1.json", alt=CHANCE_WORDS), "while chances are TESTING"),
+    ],
+)
+def test_a_storm_story_whose_files_are_not_its_own_gives_way_to_the_next(
+    tmp_path: Path, world: World, spoil: Any, why: str
+) -> None:
+    runner = go(tmp_path, world, story(), ohio())
+    assert runner.picture is not None
+    spoil(runner.picture)
+    assert runner() == 0
+    assert why in runner.log
+    assert "left out" in runner.log
+    assert [post["text"] for post in world.x.posts] == [write(ohio())]
+    assert b"STORM 2" in world.x.uploaded[0]
+
+
+def test_two_states_post_one_a_run_the_best_first(tmp_path: Path, world: World) -> None:
+    """Two states qualify all morning: one run posts the first alone, the next, 40 minutes
+    later, the second with its own card, and the one after it none (the part's two are out)."""
+    runner = go(tmp_path, world, story(), ohio())
+    assert runner() == 0
+    assert [post["text"] for post in world.x.posts] == [write(story())]
+    assert b"STORM 1" in world.x.uploaded[0]
+
+    def later(minutes: int, *more: Story) -> tuple[Story, ...]:
+        runner.now = NOW + timedelta(minutes=minutes)
+        fresh: dict[str, Any] = {"closings_at": runner.now - timedelta(minutes=5)}
+        both = (story(**fresh), ohio(**fresh), *(one.model_copy(update=fresh) for one in more))
+        runner.picture = picture(tmp_path, *both, taken_at=runner.now)
+        return both
+
+    # A run too soon after posts neither: the gap holds every story of the run.
+    later(20)
+    assert runner() == 0
+    assert "its slot is taken" in runner.log
+    assert "under 30 minutes ago" in runner.log
+    assert len(world.x.posts) == 1
+    _, second = later(40)
+    assert runner() == 0
+    assert f"claimed {ohio().slot}" in runner.log
+    assert [post["text"] for post in world.x.posts] == [write(story()), write(second)]
+    assert b"STORM 2" in world.x.uploaded[1]
+    later(80, story(code="9", fips=("26",), state="Michigan", tag="#MIwx"))
+    assert runner() == 0
+    assert "the part already has 2 storm reports" in runner.log
+    assert len(world.x.posts) == 2
+    kept = runner.rows("SELECT slot, state FROM social_posts ORDER BY claimed_at")
+    assert kept == [
+        {"slot": story().slot, "state": "posted"},
+        {"slot": ohio().slot, "state": "posted"},
+    ]
+
+
+def test_a_story_whose_card_was_not_made_lets_the_next_go(tmp_path: Path, world: World) -> None:
+    runner = go(tmp_path, world, None, ohio())
+    assert runner() == 0
+    assert "::warning::" not in runner.log
+    assert [post["text"] for post in world.x.posts] == [write(ohio())]
+    # The first story's slot is still free: the next run's card of it goes out.
+    runner.now = NOW + timedelta(minutes=40)
+    first = story(closings_at=runner.now - timedelta(minutes=5))
+    runner.picture = picture(tmp_path, first, taken_at=runner.now)
+    assert runner() == 0
+    assert [post["text"] for post in world.x.posts] == [write(ohio()), write(first)]
+
+
+def test_the_second_story_goes_when_the_first_has_not_grown_or_says_an_earlier_posts_words(
+    tmp_path: Path, world: World
+) -> None:
+    at = datetime(2026, 12, 2, 1, 5, tzinfo=UTC)
+    runner = go(tmp_path, world, story(), ohio())
+    runner.seed(EVENING, claimed=at)
+    runner.keep(EVENING, 0, 60, 220, at)
+    assert runner() == 0
+    assert "the count has not grown" in runner.log
+    assert [post["text"] for post in world.x.posts] == [write(ohio())]
+    world2 = World()
+    runner = go(tmp_path / "b", world2, story(), ohio())
+    runner.seed("queue:0900", kind="queue")
+    runner.world.d1.db.execute(
+        "INSERT INTO social_marks (slot, mark, at) VALUES ('queue:0900', ?, ?)",
+        (draft_mark(write(story())), NOW.isoformat()),
+    )
+    assert runner() == 0
+    assert "an earlier post says the same" in runner.log
+    assert [post["text"] for post in world2.x.posts] == [write(ohio())]
+
+
+def test_every_story_is_asked_its_own_clock_and_the_days_cap(tmp_path: Path, world: World) -> None:
+    # 9:35 AM Eastern: the first story's window is over, a Central one's is open.
+    at = NOW.replace(hour=14, minute=35)
+    fresh: dict[str, Any] = {"closings_at": at - timedelta(minutes=5)}
+    central = ohio(**fresh).model_copy(update={"zone": "America/Chicago"})
+    runner = go(tmp_path, world)
+    runner.now = at
+    runner.picture = picture(tmp_path, story(**fresh), central, taken_at=at)
+    assert runner() == 0
+    assert "out of its window" in runner.log
+    assert [post["text"] for post in world.x.posts] == [write(central)]
+    world2 = World()
+    runner = go(tmp_path / "b", world2, story(), ohio())
+    for n in range(4):
+        runner.seed(f"storm-2026-12-01-e-m{n}-3{n}", claimed=NOW - timedelta(hours=1 + n))
+    assert runner() == 0
+    assert runner.log.count("the day's cap of 4 storm reports") == 2
+    assert world2.x.posts == []
 
 
 def test_the_closings_must_still_be_current_and_the_clock_in_its_window(
@@ -370,15 +522,70 @@ def test_a_taken_slot_a_full_part_and_a_state_not_outranked_hold_it(
     assert world.x.posts == world2.x.posts == world3.x.posts == []
 
 
-def test_a_metro_then_its_state_posts_and_an_other_states_story_posts(
+TOLD = NOW - timedelta(hours=2)
+
+
+def _indiana(closed: int) -> Story:
+    return story(kind="w", code="18", counts=(closed, 0, 0), total=2000)
+
+
+@pytest.mark.parametrize(
+    ("closed", "kept", "posts"),
+    [(900, 60, True), (120, 60, True), (119, 60, False), (900, None, False)],
+)
+def test_a_state_follows_a_metro_of_it_only_with_twice_its_count(
+    tmp_path: Path, world: World, closed: int, kept: int | None, posts: bool
+) -> None:
+    """A state after "<City> area" with much the same closings tells nobody anything new; so does
+    one after a report whose count was not kept, for all we know."""
+    runner = go(tmp_path, world, _indiana(closed))
+    runner.seed(story().slot)  # the metro of the same state, two hours ago
+    if kept is not None:
+        runner.keep(story().slot, 0, kept, 220, TOLD)
+    assert runner() == 0
+    assert [post["text"].split("\n")[0] for post in world.x.posts] == (
+        ["Indiana: school closings today"] if posts else []
+    )
+    assert ("the count is not twice as big" in runner.log) is not posts
+
+
+def test_a_place_around_two_reports_must_double_each_of_them(tmp_path: Path, world: World) -> None:
+    """The report of a metro in two states holds back both states' stories of the same size."""
+    runner = go(tmp_path, world, _indiana(400))
+    line = story(code="4", fips=("18", "39"), counts=(210, 0, 0))
+    runner.seed(line.slot)
+    runner.keep(line.slot, 0, 210, 700, TOLD)
+    assert runner() == 0
+    assert "the count is not twice as big" in runner.log
+    assert world.x.posts == []
+
+
+def test_a_state_not_yet_told_goes_before_a_bigger_place_around_one_that_is(
     tmp_path: Path, world: World
 ) -> None:
-    state = story(kind="w", code="18", counts=(900, 0, 0), total=2000)
-    runner = go(tmp_path, world, state)
-    runner.seed(story().slot)  # the metro of the same state, two hours ago
+    """The run's best story is the whole state around a metro told 40 minutes ago: the other
+    state's small metro goes first, and the state in a run where it is alone."""
+    runner = go(tmp_path, world, _indiana(900), ohio())
+    runner.seed(story().slot, claimed=NOW - timedelta(minutes=40))
+    runner.keep(story().slot, 0, 60, 220, TOLD)
     assert runner() == 0
-    assert len(world.x.posts) == 1
-    assert "Indiana" in world.x.posts[0]["text"].split("\n")[0]
+    assert [post["text"] for post in world.x.posts] == [write(ohio())]
+    assert b"STORM 2" in world.x.uploaded[0]
+    # The part of the evening before is another part: its state counts as not told yet.
+    world2 = World()
+    runner = go(tmp_path / "b", world2, _indiana(900), ohio())
+    runner.seed("storm-2026-12-02-e-m9-18", claimed=NOW - timedelta(hours=9))
+    assert runner() == 0
+    assert [post["text"] for post in world2.x.posts] == [write(_indiana(900))]
+    # Held back by its own clock, the other state's leaves the run to the bigger place.
+    world3 = World()
+    late = ohio().model_copy(update={"zone": "America/Los_Angeles"})  # 4 AM there
+    runner = go(tmp_path / "c", world3, _indiana(900), late)
+    runner.seed(story().slot)
+    runner.keep(story().slot, 0, 60, 220, TOLD)
+    assert runner() == 0
+    assert "out of its window" in runner.log
+    assert [post["text"] for post in world3.x.posts] == [write(_indiana(900))]
 
 
 def test_the_gap_and_the_days_cap(tmp_path: Path, world: World) -> None:
@@ -532,6 +739,366 @@ def test_a_state_reported_twice_in_the_evening_is_compared_with_its_statewide_re
     assert runner() == 0
     assert "said 410 closed, and the count has not grown" in runner.log
     assert world.x.posts == []
+
+
+@pytest.mark.parametrize(
+    ("evening", "count", "morning", "closed", "up"),
+    [("s", 160, "w", 900, True), ("w", 450, "s", 390, False), ("w", 450, "w", 450, False)],
+)
+def test_a_state_is_the_same_place_the_next_morning_statewide_or_not(  # noqa: PLR0913, PLR0917
+    tmp_path: Path, world: World, evening: str, count: int, morning: str, closed: int, up: bool
+) -> None:
+    """A state at 8% of its schools the evening before and at 45% in the morning says what it is
+    up from; one whose closings went down says nothing."""
+    at = datetime(2026, 12, 2, 1, 5, tzinfo=UTC)
+    now = story(kind=morning, code="18", counts=(closed, 0, 0), total=2000)
+    runner = go(tmp_path, world, now)
+    slot = f"storm-2026-12-02-e-{evening}18-18"
+    runner.seed(slot, claimed=at)
+    runner.keep(slot, 0, count, 2000, at)
+    assert runner() == 0
+    before = Prev(lead=0, count=count, total=2000, at=at)
+    assert [post["text"] for post in world.x.posts] == ([write(now, before)] if up else [])
+    assert ("the count has not grown" in runner.log) is not up
+
+
+# -- a told place whose status got worse ------------------------------------------------------
+
+START = datetime(2026, 12, 2, 10, 39, tzinfo=UTC)
+"""5:39 AM Eastern: the morning's first storm run (they come every 40 minutes)."""
+
+
+def _runs(runner: Storm, tmp: Path, *runs: tuple[int, Story]) -> list[str]:
+    """The post job at each run (minutes after :data:`START`) with the run's one story, its
+    closings 4 minutes old; the first line of every post so far."""
+    for minutes, one in runs:
+        _at(runner, tmp, START + timedelta(minutes=minutes), one)
+        assert runner() == 0
+    return _heads(runner)
+
+
+def _at(runner: Storm, tmp: Path, now: datetime, *told: Story) -> tuple[Story, ...]:
+    """The runner's clock at ``now``, with a render's stories read 4 minutes before."""
+    runner.now = now
+    fresh = {"closings_at": now - timedelta(minutes=4)}
+    stories = tuple(one.model_copy(update=fresh) for one in told)
+    runner.picture = picture(tmp, *stories, taken_at=now)
+    return stories
+
+
+def _heads(runner: Storm) -> list[str]:
+    return [post["text"].split("\n")[0] for post in runner.world.x.posts]
+
+
+CITY = "<City> area, Indiana"
+DELAYS, CLOSINGS, REMOTE = (
+    f"{CITY}: {what} today" for what in ("school delays", "school closings", "remote learning")
+)
+
+
+def test_delays_that_turn_to_closings_are_told_once_more_and_never_a_third_time(
+    tmp_path: Path, world: World
+) -> None:
+    """Delays at 5:39 AM, all of them closings by 7:45: the account's last word on the place is
+    "school closings today", in the approved report's own words with the new count and time."""
+    runner = go(tmp_path, world)
+    delays, some = story(counts=(0, 60, 0)), story(counts=(20, 40, 0))
+    assert _runs(runner, tmp_path, (0, delays), (40, delays), (80, some)) == [DELAYS]
+    assert "its slot is taken" in runner.log
+    closed = story(counts=(60, 0, 0))
+    assert _runs(runner, tmp_path, (120, closed)) == [DELAYS, CLOSINGS]
+    assert world.x.posts[1]["text"] == (
+        f"{CLOSINGS}\n\n"
+        "\u2022 60 schools closed (27% of area schools)\n"
+        "\u2022 Includes <District B> Schools\n\n"
+        "Updated 7:35 AM ET, Wed, Dec 2\n"
+        "Map: snowlightmap.com\n"
+        "#INwx #City #SchoolClosings"
+    )
+    more = story(counts=(200, 0, 0))
+    assert _runs(runner, tmp_path, (160, more), (200, delays)) == [DELAYS, CLOSINGS]
+    slot = delays.slot
+    assert runner.rows("SELECT slot, state FROM social_posts ORDER BY claimed_at") == [
+        {"slot": slot, "state": "posted"},
+        {"slot": f"{slot}-closed", "state": "posted"},
+    ]
+    assert runner.rows("SELECT slot, lead, count FROM social_storms ORDER BY closings_at") == [
+        {"slot": slot, "lead": 1, "count": 60},
+        {"slot": f"{slot}-closed", "lead": 0, "count": 60},
+    ]
+
+
+@pytest.mark.parametrize(
+    ("first", "later", "heads"),
+    [
+        # Worse: delayed, then remote, then closed; told once, whatever comes after it.
+        ((0, 60, 0), [(0, 0, 60)], [DELAYS, REMOTE]),
+        ((0, 0, 60), [(60, 0, 0)], [REMOTE, CLOSINGS]),
+        ((0, 60, 0), [(0, 0, 60), (60, 0, 0)], [DELAYS, REMOTE]),
+        # Never the other way.
+        ((60, 0, 0), [(0, 60, 0), (0, 150, 0)], [CLOSINGS]),
+        ((60, 0, 0), [(0, 0, 150)], [CLOSINGS]),
+        ((0, 0, 60), [(0, 150, 0)], [REMOTE]),
+        # A count that only grew, and a tenth of the schools that changed.
+        ((0, 60, 0), [(0, 150, 0)], [DELAYS]),
+        ((0, 60, 0), [(6, 54, 0)], [DELAYS]),
+        # The other delays are gone: at least half as many closings as the delays we told.
+        ((0, 60, 0), [(29, 0, 0)], [DELAYS]),
+        ((0, 60, 0), [(30, 0, 0)], [DELAYS, CLOSINGS]),
+    ],
+)
+def test_a_told_place_is_told_again_only_when_its_status_got_worse(
+    tmp_path: Path,
+    world: World,
+    first: tuple[int, int, int],
+    later: list[tuple[int, int, int]],
+    heads: list[str],
+) -> None:
+    runs = [(40 * n, story(counts=counts)) for n, counts in enumerate([first, *later])]
+    assert _runs(go(tmp_path, world), tmp_path, *runs) == heads
+
+
+def test_a_place_told_twice_never_got_worse_again() -> None:
+    """The cap of 2 a part holds a third report too; this rule holds whatever the cap is."""
+    closed = story(counts=(60, 0, 0))
+    told = {closed.slot: Gave(1, 60)}
+    assert got_worse(closed, told)
+    assert not got_worse(closed, told | {f"{closed.slot}-remote": Gave(2, 60)})
+    assert not got_worse(closed, {closed.slot.replace("-m5-", "-m6-"): Gave(1, 60)})
+    assert not got_worse(closed, {closed.slot.replace("-m-m", "-e-m"): Gave(1, 60)})
+    # The part has told the whole state since: no metro of it goes after that.
+    assert not got_worse(closed, told | {"storm-2026-12-02-m-w18-18": Gave(0, 900)})
+    assert got_worse(closed, told | {"storm-2026-12-02-m-w39-39": Gave(0, 900)})
+
+
+def test_a_city_is_told_again_when_its_big_district_or_its_area_got_worse(
+    tmp_path: Path, world: World
+) -> None:
+    """The place a run tells turns from the city's area to its one big district, or back, as the
+    delays become closings: both reports lead with the city, so the second is not held back."""
+    delays = story(counts=(0, 100, 0))
+    alone = story(kind="d", code="3.5", counts=(60, 0, 0), total=60)
+    assert _runs(go(tmp_path, world), tmp_path, (0, delays), (40, alone), (80, alone)) == [
+        DELAYS,
+        CLOSINGS,
+    ]
+    assert "\u2022 <District A> Schools: all 60 closed" in world.x.posts[1]["text"]
+    late = story(kind="d", code="3.5", counts=(0, 60, 0), total=60)
+    area = story(counts=(100, 0, 0))
+    runner = go(tmp_path / "b", World())
+    assert _runs(runner, tmp_path / "b", (0, late), (40, area), (80, area)) == [DELAYS, CLOSINGS]
+    assert runner.rows("SELECT slot FROM social_posts ORDER BY claimed_at") == [
+        {"slot": "storm-2026-12-02-m-d3.5-18"},
+        {"slot": "storm-2026-12-02-m-m5-18-closed"},
+    ]
+
+
+@pytest.mark.parametrize(
+    ("first", "later"),
+    [
+        # Another city's area, a district near no city, and too few of the schools told.
+        (("m", "5", (0, 100, 0)), ("d", "3.6", (60, 0, 0))),
+        (("m", "5", (0, 100, 0)), ("d", "3", (60, 0, 0))),
+        (("m", "5", (0, 130, 0)), ("d", "3.5", (60, 0, 0))),
+        # Never the other way, however many more they are.
+        (("d", "3.5", (60, 0, 0)), ("m", "5", (60, 150, 0))),
+        (("m", "5", (100, 0, 0)), ("d", "3.5", (0, 60, 0))),
+    ],
+)
+def test_a_citys_second_report_is_of_that_city_worse_and_of_half_the_schools(
+    tmp_path: Path,
+    world: World,
+    first: tuple[str, str, tuple[int, int, int]],
+    later: tuple[str, str, tuple[int, int, int]],
+) -> None:
+    runs = [
+        (40 * n, story(kind=kind, code=code, counts=counts, total=220 if kind == "m" else 60))
+        for n, (kind, code, counts) in enumerate((first, later))
+    ]
+    assert len(_runs(go(tmp_path, world), tmp_path, *runs)) == 1
+
+
+def test_a_worse_status_counts_in_the_part_the_day_and_the_gap(
+    tmp_path: Path, world: World
+) -> None:
+    delays, closed = story(counts=(0, 60, 0)), story(counts=(60, 0, 0))
+    runner = go(tmp_path, world)
+    _runs(runner, tmp_path, (0, delays), (40, ohio()), (120, closed))
+    assert "the part already has 2 storm reports" in runner.log
+    assert _heads(runner) == [DELAYS, "<City> area, Ohio: school closings today"]
+    runner = go(tmp_path / "gap", World())
+    assert _runs(runner, tmp_path / "gap", (0, delays), (20, closed)) == [DELAYS]
+    assert "under 30 minutes ago" in runner.log
+    assert _runs(runner, tmp_path / "gap", (40, closed)) == [DELAYS, CLOSINGS]
+    runner = go(tmp_path / "day", World())
+    for n in range(3):
+        runner.seed(f"storm-2026-12-02-e-m{n}-3{n}", claimed=START - timedelta(hours=1 + n))
+    assert _runs(runner, tmp_path / "day", (0, delays), (120, closed)) == [DELAYS]
+    assert "the day's cap of 4 storm reports" in runner.log
+
+
+@pytest.mark.parametrize("first", [True, False])
+def test_a_worse_status_stands_where_the_run_put_its_story(
+    tmp_path: Path, world: World, first: bool
+) -> None:
+    """A state the part has not told does not go before it, nor it before the run's best story."""
+    runner = go(tmp_path, world)
+    _runs(runner, tmp_path, (0, story(counts=(0, 60, 0))))
+    told = (story(counts=(60, 0, 0)), ohio())
+    _at(runner, tmp_path, START + timedelta(minutes=40), *(told if first else told[::-1]))
+    assert runner() == 0
+    second = CLOSINGS if first else "<City> area, Ohio: school closings today"
+    assert _heads(runner) == [DELAYS, second]
+    assert b"STORM 1" in world.x.uploaded[1]
+
+
+def test_a_state_is_one_place_when_its_status_gets_worse_statewide_or_not(
+    tmp_path: Path, world: World
+) -> None:
+    def state(kind: str, *counts: int) -> Story:
+        return story(kind=kind, code="18", counts=(counts[0], counts[1], 0), total=2000)
+
+    runner = go(tmp_path, world)
+    runs = (0, state("s", 0, 300)), (40, state("w", 450, 0)), (80, state("s", 390, 0))
+    assert _runs(runner, tmp_path, *runs) == [
+        "Indiana: school delays today",
+        "Indiana: school closings today",
+    ]
+    assert runner.rows("SELECT slot FROM social_posts ORDER BY claimed_at") == [
+        {"slot": "storm-2026-12-02-m-s18-18"},
+        {"slot": "storm-2026-12-02-m-w18-18-closed"},
+    ]
+    runner = go(tmp_path / "b", World())
+    milder = (0, state("s", 160, 0)), (40, state("w", 0, 900))
+    assert _runs(runner, tmp_path / "b", *milder) == ["Indiana: school closings today"]
+    assert "the part told this place with a worse status" in runner.log
+
+
+def _evening(closed: int, delayed: int) -> Story:
+    return story(part="e", day_word="tomorrow", counts=(closed, delayed, 0))
+
+
+def test_a_status_that_got_worse_overnight_is_a_plain_morning_report(
+    tmp_path: Path, world: World
+) -> None:
+    runner = go(tmp_path, world)
+    _at(runner, tmp_path, datetime(2026, 12, 2, 0, 29, tzinfo=UTC), _evening(0, 60))
+    assert runner() == 0
+    closed = story(counts=(80, 0, 0))
+    assert _runs(runner, tmp_path, (0, closed), (40, closed)) == [
+        f"{CITY}: school delays tomorrow (Wed, Dec 2)",
+        CLOSINGS,
+    ]
+    assert "up from" not in world.x.posts[1]["text"]
+    assert runner.rows("SELECT slot FROM social_posts ORDER BY claimed_at") == [
+        {"slot": EVENING},
+        {"slot": closed.slot},
+    ]
+
+
+@pytest.mark.parametrize(("closed", "says"), [(80, None), (110, "up from 80 last night")])
+def test_the_follow_up_compares_with_the_newest_report_of_the_evening(
+    tmp_path: Path, world: World, closed: int, says: str | None
+) -> None:
+    """Delays at 7:29 PM, closings at 8:49: the morning says what it is up from the closings,
+    never from the delays, and says nothing when there are no more of them."""
+    runner = go(tmp_path, world)
+    evening = datetime(2026, 12, 2, 0, 29, tzinfo=UTC)
+    for minutes, one in ((0, _evening(0, 70)), (80, _evening(80, 0))):
+        _at(runner, tmp_path, evening + timedelta(minutes=minutes), one)
+        assert runner() == 0
+    assert _heads(runner) == [
+        f"{CITY}: school delays tomorrow (Wed, Dec 2)",
+        f"{CITY}: school closings tomorrow (Wed, Dec 2)",
+    ]
+    heads = _runs(runner, tmp_path, (0, story(counts=(closed, 0, 0))))
+    assert heads[2:] == ([CLOSINGS] if says else [])
+    assert (says or "said 80 closed, and the count has not grown") in (
+        world.x.posts[-1]["text"] if says else runner.log
+    )
+
+
+def test_delays_that_turned_to_closings_last_night_are_not_what_morning_delays_grew_from(
+    tmp_path: Path,
+) -> None:
+    """Last night's last word was closings: a morning of delays alone is news, a plain report,
+    neither held for last night's first delays nor "up from" them."""
+    for minutes, count in ((0, 60), (1, 90)):
+        runner = go(tmp_path / str(minutes), World())
+        at = datetime(2026, 12, 2, 0, 29, tzinfo=UTC)
+        for slot, lead, before, later in ((EVENING, 1, 70, 0), (f"{EVENING}-closed", 0, 80, 40)):
+            runner.seed(slot, claimed=at + timedelta(minutes=later))
+            runner.keep(slot, lead, before, 220, at + timedelta(minutes=later))
+        assert _runs(runner, tmp_path, (minutes, story(counts=(0, count, 0)))) == [DELAYS]
+        assert "up from" not in runner.world.x.posts[0]["text"]
+
+
+@pytest.mark.parametrize(("closed", "up"), [(110, "up from 100 last night"), (90, None)])
+def test_a_worse_status_after_last_nights_closings_keeps_the_evening_rules_words(
+    tmp_path: Path, world: World, closed: int, up: str | None
+) -> None:
+    """100 closings told the evening before, delays told at 5:39: closings again are told, or
+    the account's last word stays "delays"; "up from" only when more closed than last night."""
+    at = datetime(2026, 12, 2, 1, 5, tzinfo=UTC)
+    runner = go(tmp_path, world)
+    runner.seed(EVENING, claimed=at)
+    runner.keep(EVENING, 0, 100, 220, at)
+    runs = (0, story(counts=(20, 90, 0))), (40, story(counts=(closed, 0, 0)))
+    assert _runs(runner, tmp_path, *runs) == [DELAYS, CLOSINGS]
+    text = world.x.posts[1]["text"]
+    assert up in text if up else "up from" not in text
+
+
+def test_a_worse_status_whose_claim_was_released_leaves_no_trace(
+    tmp_path: Path, world: World
+) -> None:
+    runner = go(tmp_path, world)
+    delays, closed = story(counts=(0, 60, 0)), story(counts=(60, 0, 0))
+    _runs(runner, tmp_path, (0, delays))
+    tables = ("social_posts", "social_storms")
+    before = [runner.rows(f"SELECT * FROM {table}") for table in tables]  # noqa: S608
+    world.x.post_status = 429
+    _at(runner, tmp_path, START + timedelta(minutes=40), closed)
+    assert runner() == 1
+    assert [runner.rows(f"SELECT * FROM {table}") for table in tables] == before  # noqa: S608
+    world.x.post_status = 201
+    assert _runs(runner, tmp_path, (80, closed), (120, closed)) == [DELAYS, CLOSINGS]
+    # The delays' own claim released: nothing was told, so the closings are a first report.
+    runner = go(tmp_path / "b", World())
+    runner.world.x.post_status = 429
+    _at(runner, tmp_path / "b", START, delays)
+    assert runner() == 1
+    runner.world.x.post_status = 201
+    assert _runs(runner, tmp_path / "b", (40, closed)) == [CLOSINGS]
+    assert runner.rows("SELECT slot FROM social_posts") == [{"slot": closed.slot}]
+
+
+@pytest.mark.parametrize(("kept", "heads"), [(True, [CLOSINGS]), (False, [])])
+def test_a_report_from_before_the_change_is_followed_when_its_numbers_were_kept(
+    tmp_path: Path, world: World, kept: bool, heads: list[str]
+) -> None:
+    runner = go(tmp_path, world)
+    closed = story(counts=(60, 0, 0))
+    runner.seed("storm-2026-12-02-m-m5-18", claimed=START)
+    if kept:
+        runner.keep("storm-2026-12-02-m-m5-18", 1, 60, 220, START)
+    assert _runs(runner, tmp_path, (120, closed)) == heads
+
+
+def test_x_refusing_a_worse_status_skips_its_own_slot_alone(tmp_path: Path, world: World) -> None:
+    runner = go(tmp_path, world)
+    delays, closed = story(counts=(0, 60, 0)), story(counts=(60, 0, 0))
+    _runs(runner, tmp_path, (0, delays))
+    world.x.post_status = 403
+    _at(runner, tmp_path, START + timedelta(minutes=40), closed)
+    assert runner() == 1
+    assert f"X refused the storm report {closed.slot}-closed" in runner.log
+    world.x.post_status = 201
+    assert _runs(runner, tmp_path, (80, closed)) == [DELAYS]
+    assert runner.rows("SELECT slot, state FROM social_posts ORDER BY claimed_at") == [
+        {"slot": delays.slot, "state": "posted"},
+        {"slot": f"{delays.slot}-closed", "state": "skipped"},
+    ]
 
 
 def test_a_storm_403_skips_its_slot_and_never_holds_the_queue(tmp_path: Path, world: World) -> None:
@@ -820,6 +1387,33 @@ def test_a_refused_text_is_red_sends_nothing_and_skips_the_slot(
     assert world.x.posts == []
 
 
+def test_a_refused_text_ends_the_days_storm_reports_whatever_the_next_story(
+    tmp_path: Path, world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The first story's text is refused (a bug): the run is red, the second story, whose text
+    is fine, is not sent in that run nor in a later one of the same UTC day."""
+
+    def spoiled(one: Story, prev: Prev | None) -> str:
+        return write(one, prev) + ("\n@someone" if one.slot == story().slot else "")
+
+    runner = go(tmp_path, world, story(), ohio())
+    monkeypatch.setattr(post_module, "write", spoiled)
+    assert runner() == 1
+    assert "is refused" in runner.log
+    assert "a storm report was refused earlier this UTC day" in runner.log
+    assert runner.rows("SELECT slot, state FROM social_posts") == [
+        {"slot": story().slot, "state": "skipped"}
+    ]
+    monkeypatch.undo()
+    runner.now = NOW + timedelta(minutes=40)
+    fresh: dict[str, Any] = {"closings_at": runner.now - timedelta(minutes=5)}
+    runner.picture = picture(tmp_path, story(**fresh), ohio(**fresh), taken_at=runner.now)
+    assert runner() == 0
+    assert "a storm report was refused earlier this UTC day" in runner.log
+    assert world.x.posts == []
+    assert world.x.uploads == 0
+
+
 def test_the_duplicate_guard_posts_nothing_that_an_earlier_post_said(
     tmp_path: Path, world: World
 ) -> None:
@@ -895,10 +1489,20 @@ def test_claim_caps_each_family_apart_and_the_storm_queries(world: World) -> Non
     assert store.storm_today("2026-12-02") == 4
     assert store.storm_part("2026-12-02", "m") == [f"storm-2026-12-02-m-m{n}-18" for n in range(4)]
     assert store.storm_part("2026-12-02", "e") == []
+    store.keep_storm("storm-2026-12-02-m-m1-18", lead=1, count=31, total=99, closings_at=NOW)
+    store.keep_storm("storm-2026-12-02-e-m1-18", lead=1, count=30, total=99, closings_at=NOW)
+    assert store.storm_told("2026-12-02", "m") == {
+        "storm-2026-12-02-m-m0-18": None,
+        "storm-2026-12-02-m-m1-18": (1, 31),
+        "storm-2026-12-02-m-m2-18": None,
+        "storm-2026-12-02-m-m3-18": None,
+    }
+    assert store.storm_told("2026-12-02", "e") == {}
     last = store.last_storm()
     assert last is not None
     assert last["slot"].startswith("storm-2026-12-02-m-")
     store.skip_storm("storm-2026-12-03-m-m1-18", "r", NOW)
+    assert store.storm_told("2026-12-03", "m") == {}  # a skipped report went to no one
     store.skip_storm("storm-2026-12-02-m-m0-18", "r", NOW)  # a claimed slot stays claimed
     assert store.storm_today("2026-12-02") == 4
     assert "storm-2026-12-03-m-m1-18" in store.taken_slots()

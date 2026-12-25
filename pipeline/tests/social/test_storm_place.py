@@ -1,0 +1,345 @@
+"""Which places a closings run tells, and in which order (docs/social.md, "What makes a story"), on
+SYNTHETIC worlds (tests/social/storm_world.py): a state before its small metros, a big city under
+its own name, one big district as itself. No count here is a real day's."""
+
+from datetime import UTC, date, datetime
+
+import pytest
+
+from snowlight.social import storm
+from snowlight.social.report import check, write
+from snowlight.social.storm import City, Story, framed
+from social.storm_world import FAR, OHIO, SHAPES, STATE, TOWN, World, closings, ring
+
+DAY, NEXT = date(2026, 12, 2), date(2026, 12, 3)
+NOW = datetime(2026, 12, 2, 12, 0, tzinfo=UTC)
+"""07:00 Eastern standard time: inside the morning window."""
+STAMP = "2026-12-02T11:55:00Z"
+OVER = City(6, "Overline", 40.0, -83.0)
+"""A city of the next state, far from :data:`TOWN` (made up)."""
+
+
+def put(  # noqa: PLR0913 - the schools' place, number and owners
+    world: World,
+    spot: tuple[float, float],
+    count: int,
+    *,
+    state: str = STATE,
+    each: int = 5,
+    miles: float = 4.0,
+    name: str = "<D{}> Schools",
+) -> list[int]:
+    """``count`` public schools ``miles`` around ``spot``, in districts of ``each``: by default too
+    few schools for a report of their own."""
+    made: list[int] = []
+    for at in range(0, count, each):
+        owner = world.district(name.format(len(world.district_ids)), state=state)
+        places = ring(*spot, min(each, count - at), miles, turn=at)
+        made += world.schools(places, owner, state=state)
+    return made
+
+
+def stories(world: World, *lit: dict[int, int], cities: tuple[City, ...] = (TOWN,)) -> list[Story]:
+    """The run's stories, each with a report its own check passes."""
+    rows = {school: status for part in lit for school, status in part.items()}
+    told = framed(
+        closings=closings(world, {DAY: rows}, STAMP),
+        predictions=world.predictions((DAY, NEXT), STAMP),
+        directory=world.directory(),
+        areas=world.areas(cities),
+        now=NOW,
+        cities=storm.anchors(cities, SHAPES),
+    )
+    for one in told:
+        assert check(write(one.story), one.story) == []
+    return [one.story for one in told]
+
+
+def told(world: World, *lit: dict[int, int], cities: tuple[City, ...] = (TOWN,)) -> list[object]:
+    """The run's stories as (kind, place, lead count)."""
+    return [(one.kind, one.place, one.lead_count) for one in stories(world, *lit, cities=cities)]
+
+
+def closed(schools: list[int]) -> dict[int, int]:
+    return dict.fromkeys(schools, 0)
+
+
+def delayed(schools: list[int]) -> dict[int, int]:
+    return dict.fromkeys(schools, 1)
+
+
+def remote(schools: list[int]) -> dict[int, int]:
+    return dict.fromkeys(schools, 2)
+
+
+# -- 1. the state's floor -----------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("count", "total", "kind"),
+    [
+        (150, 3000, "s"),  # 5%
+        (150, 3001, None),
+        (149, 2900, None),
+        (600, 3000, "w"),  # 20%
+        (599, 3000, "s"),
+        (50, 333, "s"),  # a state of few schools: 50 at 15%
+        (50, 334, None),
+        (49, 240, None),  # 20%, but too few
+        (61, 303, "w"),
+        (60, 303, "s"),
+    ],
+)
+def test_a_state_needs_150_schools_at_5_percent_or_50_at_15(
+    count: int, total: int, kind: str | None
+) -> None:
+    world = World()
+    schools = put(world, FAR, total)
+    for status in range(3):
+        found = stories(world, dict.fromkeys(schools[:count], status))
+        assert [(one.kind, one.lead, one.lead_count) for one in found] == (
+            [] if kind is None else [(kind, status, count)]
+        )
+
+
+# -- 2. one whole district ----------------------------------------------------------------
+
+
+@pytest.mark.parametrize("status", [0, 1, 2])
+def test_a_district_that_is_nine_tenths_of_a_metros_closings_is_told_itself(status: int) -> None:
+    world = World()
+    big = put(world, (TOWN.lat, TOWN.lon), 63, each=63, name="<Big> County Schools")
+    rest = put(world, (TOWN.lat, TOWN.lon), 200)
+    lit = dict.fromkeys(big, status)
+    [story] = stories(world, lit, dict.fromkeys(rest[:7], status))  # 63 of 70
+    assert (story.kind, story.place, story.counts[status], story.total) == (
+        "d",
+        "Testville area, Indiana",
+        63,
+        63,
+    )
+    assert "\u2022 <Big> County: all 63 schools " in write(story)
+    [area] = stories(world, lit, dict.fromkeys(rest[:8], status))  # 63 of 71
+    assert (area.kind, area.place, area.lead_count, area.total) == (
+        "m",
+        "Testville area, Indiana",
+        71,
+        263,
+    )
+
+
+def test_a_big_district_that_is_not_whole_or_cannot_be_named_keeps_its_areas_report() -> None:
+    whole = "<Big> County Schools"
+    for name, short, kind in (
+        (whole, 0, "d"),
+        (whole, 1, "m"),  # one of its schools is open
+        ("<Big>-<Little>-<Upper>-<Lower>-<Western> Community School Di", 0, "m"),  # cut
+        ("<Big> County School District in the county of <Big> and the State", 0, "d"),  # its tail
+        ("<Big> <A> <B> <C> County Schools", 0, "m"),  # six words
+    ):
+        world = World()
+        big = put(world, (TOWN.lat, TOWN.lon), 60, each=60, name=name)
+        put(world, (TOWN.lat, TOWN.lon), 200)
+        [story] = stories(world, closed(big[short:]))
+        assert (story.kind, story.lead_count) == (kind, 60 - short), name
+
+
+def test_a_district_that_is_a_states_closings_is_told_itself_once_and_in_the_order() -> None:
+    """The district's every school counts, those outside the metro's circle too, and its report
+    stands among the areas by that count."""
+    world = World()
+    where = (TOWN.lat, TOWN.lon)
+    big = world.district("<Big> County Schools")
+    whole = world.schools(ring(*where, 160, 5.0) + ring(*where, 20, 40.0), big)
+    put(world, FAR, 620)
+    ohio = put(world, (OVER.lat, OVER.lon), 175, state=OHIO)
+    more = put(world, (OVER.lat, OVER.lon), 10, state=OHIO)
+    near = ("d", "Testville area, Indiana", 180)
+    over = ("m", "Overline area, Ohio", 175)
+    # 180 of the state's 800 public schools: it, its metro and the district all qualify.
+    assert told(world, closed(whole), closed(ohio), cities=(TOWN, OVER)) == [near, over]
+    assert told(world, closed(whole), closed(ohio + more), cities=(TOWN, OVER)) == [
+        ("m", "Overline area, Ohio", 185),
+        near,
+    ]
+
+
+def test_two_metros_whose_closings_are_one_districts_tell_it_once() -> None:
+    """A county between two cities closes alone: neither city's area is told for it."""
+    world = World()
+    north = City(8, "Northtown", TOWN.lat + 0.6, TOWN.lon)  # 41 miles
+    county = world.district("<Long> County Schools")
+    schools = world.schools(
+        ring(TOWN.lat, TOWN.lon, 40, 5.0) + ring(north.lat, north.lon, 30, 5.0), county
+    )
+    for city in (TOWN, north):
+        put(world, (city.lat, city.lon), 100)
+    found = stories(world, closed(schools), cities=(TOWN, north))
+    assert [(one.kind, one.lead_count) for one in found] == [("d", 70)]
+
+
+# -- 3. the state or its metro ------------------------------------------------------------
+
+
+def _state(near: int, away: int) -> tuple[World, list[int], list[int]]:
+    """A state of 1,000 public schools, 400 of them around its one city."""
+    world = World()
+    return (
+        world,
+        put(world, (TOWN.lat, TOWN.lon), 400)[:near],
+        put(world, FAR, 600)[:away],
+    )
+
+
+def test_a_state_goes_before_its_metro_unless_three_quarters_of_it_are_there() -> None:
+    world, near, away = _state(150, 51)
+    assert told(world, closed(near), closed(away)) == [("w", "Indiana", 201)]
+    assert told(world, closed(near), closed(away[:50])) == [("m", "Testville area, Indiana", 150)]
+    # The same way for delays and for a state that is not statewide.
+    assert told(world, delayed(near[:110]), delayed(away)) == [("s", "Indiana", 161)]
+    # The state does not qualify: its metro is told as before.
+    assert told(world, closed(near[:80]), closed(away[:49])) == [
+        ("m", "Testville area, Indiana", 80)
+    ]
+
+
+def test_a_metro_of_another_status_gives_no_way_and_takes_none() -> None:
+    world, near, away = _state(100, 199)
+    assert told(world, closed(near), delayed(away)) == [("m", "Testville area, Indiana", 100)]
+    world, near, away = _state(100, 201)
+    assert told(world, closed(near), delayed(away)) == [("w", "Indiana", 201)]
+
+
+def test_all_of_a_big_city_closed_is_told_as_the_city() -> None:
+    """A city of 32 districts, no one of them nearly all of it, closes alone: a third of its
+    state's schools, and all of them in the city."""
+    world = World()
+    city = put(world, (TOWN.lat, TOWN.lon), 480, each=15)
+    put(world, (TOWN.lat, TOWN.lon), 200, miles=12.0)
+    put(world, FAR, 800)
+    assert told(world, closed(city)) == [("m", "Testville area, Indiana", 480)]
+
+
+def test_a_states_closings_are_never_the_area_of_a_city_across_the_line() -> None:
+    """Most of the closings around a city are the next state's, whose own report says so: the
+    city's own schools are open."""
+    world = World()
+    line = City(5, "Linetown", 40.0, -84.7)  # in Ohio, 5 miles from Indiana
+    west = (40.0, -84.9)
+    near = put(world, west, 300)
+    put(world, FAR, 700)
+    home = put(world, (line.lat, line.lon), 300, state=OHIO)
+    put(world, (OVER.lat, OVER.lon), 700, state=OHIO)
+    private = world.schools(ring(*west, 60, 3.0), None)
+    lit = closed(near[:160]) | closed(private)
+    assert told(world, lit, cities=(line,)) == [("s", "Indiana", 160)]
+    # As many of the city's own: the area is the place.
+    assert told(world, lit, closed(home[:101]), cities=(line,)) == [
+        ("m", "Linetown area, Ohio", 321)
+    ]
+
+
+# -- 4. metros that overlap ---------------------------------------------------------------
+
+
+def test_a_metro_half_of_whose_schools_a_bigger_one_counts_gives_way() -> None:
+    """Two cities 30 miles apart, in two states, with the same private schools between them."""
+    world = World()
+    small = City(9, "Smallville", TOWN.lat, TOWN.lon + 0.575)
+    between = world.schools(ring(TOWN.lat, TOWN.lon + 0.2875, 40, 2.0), None)
+    big = put(world, (TOWN.lat, TOWN.lon), 200)
+    own = put(world, (small.lat, small.lon + 0.1), 200, state=OHIO)
+    lit = closed(between) | closed(big[:60])
+    first = ("m", "Testville area, Indiana", 100)
+    assert told(world, lit, closed(own[:40]), cities=(TOWN, small)) == [first]
+    assert told(world, lit, closed(own[:41]), cities=(TOWN, small)) == [
+        first,
+        ("m", "Smallville area, Ohio", 81),
+    ]
+
+
+# -- 5. the order -------------------------------------------------------------------------
+
+
+def _states(*counts: tuple[str, int, int, int]) -> list[object]:
+    """One run over states of so many schools: (state, status, lit, total)."""
+    world = World()
+    rows: dict[int, int] = {}
+    for at, (state, status, lit, total) in enumerate(counts):
+        schools = put(world, (36.0 + at, -100.0), total, state=state)
+        rows |= dict.fromkeys(schools[:lit], status)
+    return [(one.state, one.lead_word) for one in stories(world, rows)]
+
+
+def test_the_most_schools_come_first_a_delay_or_a_remote_day_counted_as_half() -> None:
+    assert _states(("17", 1, 318, 2000), ("26", 0, 160, 2000), ("55", 2, 322, 2000)) == [
+        ("Wisconsin", "remote"),
+        ("Michigan", "closed"),
+        ("Illinois", "delayed"),
+    ]
+    # The same: the higher share, then closed before delayed before remote, then the lower code.
+    assert _states(("17", 0, 160, 2000), ("26", 0, 160, 1999), ("55", 0, 161, 3000)) == [
+        ("Wisconsin", "closed"),
+        ("Michigan", "closed"),
+        ("Illinois", "closed"),
+    ]
+    assert _states(("17", 2, 320, 2000), ("26", 1, 320, 2000), ("55", 0, 160, 1000)) == [
+        ("Wisconsin", "closed"),
+        ("Michigan", "delayed"),
+        ("Illinois", "remote"),
+    ]
+    assert _states(("26", 0, 160, 2000), ("17", 0, 160, 2000)) == [
+        ("Illinois", "closed"),
+        ("Michigan", "closed"),
+    ]
+
+
+def test_only_the_lead_statuss_schools_are_weighed() -> None:
+    """A state of 160 closed goes before one of 200 not normal, 150 closed and 50 delayed."""
+    world = World()
+    one = put(world, (36.0, -100.0), 2000, state="17")
+    two = put(world, (37.0, -100.0), 2000, state="26")
+    lit = closed(one[:150]) | delayed(one[150:200]) | closed(two[:160])
+    assert told(world, lit) == [("s", "Michigan", 160), ("s", "Illinois", 150)]
+
+
+def test_a_single_district_comes_after_every_area_whatever_its_size() -> None:
+    world = World()
+    alone = put(world, (36.0, -100.0), 90, state="40", each=90, name="<Alder> Schools")
+    put(world, (36.0, -100.0), 2000, state="40")
+    metro = put(world, (TOWN.lat, TOWN.lon), 200)
+    assert told(world, closed(alone), closed(metro[:30])) == [
+        ("m", "Testville area, Indiana", 30),
+        ("d", "<Alder>, Oklahoma", 90),
+    ]
+
+
+# -- two mornings of many small closings -----------------------------------------------------
+
+
+def test_a_morning_of_remote_learning_leads_with_the_state_not_a_small_metros_delays() -> None:
+    """A state with an eighth of its schools remote and as many closed or delayed, one metro of it
+    with 30 delays, a state of few schools with a sixth of them delayed, and one district of 12
+    closed in a third."""
+    world = World()
+    near = put(world, (TOWN.lat, TOWN.lon), 200)
+    away = put(world, FAR, 1300)
+    few = put(world, (36.0, -100.0), 600, state="40")
+    alone = put(world, (37.5, -97.0), 12, state="20", each=12, name="<Alder> Schools")
+    lit = delayed(near[:30]) | remote(away[:185]) | closed(away[185:285]) | delayed(away[285:335])
+    assert told(world, lit, delayed(few[:100]), closed(alone)) == [
+        ("s", "Indiana", 185),
+        ("s", "Oklahoma", 100),
+        ("d", "<Alder>, Kansas", 12),
+    ]
+
+
+def test_a_state_with_many_small_districts_closed_goes_before_one_district_of_12() -> None:
+    world = World()
+    many = put(world, FAR, 2500)
+    alone = put(world, (37.5, -97.0), 12, state="20", each=12, name="<Alder> Schools")
+    others = put(world, (37.5, -97.0), 1200, state="20")
+    assert told(world, closed(many[:170]), closed(alone + others[:15])) == [
+        ("s", "Indiana", 170),
+        ("d", "<Alder>, Kansas", 12),
+    ]

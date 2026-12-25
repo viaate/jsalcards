@@ -150,6 +150,44 @@ The admin view has six parts:
 Not in the admin view, and with no log in: `https://snowlightmap.com/post` writes the words, the
 picture and the link for a town, to send by hand (`web/src/post/`, built by
 `web/vite.post.config.ts`). Nothing links to it and it is `noindex`; it shows only public numbers.
+It calls towns and districts what the automatic posts do (`docs/social.md`), New York City's
+numbered districts as one, and a closings post names a district only when nearly every school of it
+has the status the post counts, and none has another. A town whose name is also a country, a word or
+a better known place gets its state's letters in its hashtag: every name on the automatic posts'
+list (`TWIN_CITIES` in `storm.py`) must be on the page's too, which a test checks.
+
+Its search knows more than the map's, which stays as it is. These come above the map's own results,
+since Enter takes the first row (`web/src/post/meant.ts`, lists in `short-names.ts`):
+
+- **A district's letters** ("CPS", "JCPS"), about 65 of them, each checked in the directory's source
+  or on the district's own site. Where several big districts share them, all are shown with their
+  towns, the biggest first; a town or state typed after them ("fcps va") picks. To add one, add a
+  line with its NCES ids.
+- **A district by the name people use**, where the directory writes another ("Denver Public Schools",
+  "West Ada School District", "D.C. schools"): the five the automatic posts name that way
+  (`DISTRICT_NAMES` in `web/src/copy-post.ts`). With any word for schools it comes first; "Denver"
+  alone is the town. Its row says the name in use, never "Joint School District No. 2".
+- **A district's number**: "District 211", "D211", Kansas's "USD 259", Minnesota's "ISD 196". The
+  biggest five of that number, or none where more than 20 districts have it. Kansas, Minnesota and
+  Idaho do not write the number in the name, so `district-numbers.json` has theirs, from the state
+  ids in the NCES district file the directory is built from. Kansas's part must equal the closing
+  lists' own table (`pipeline/snowlight/match/numbers.py`), which a test checks.
+- **A town's short name** ("nyc", "dc", "philly", "slc", "okc", "kc", "indy"), and New York City's
+  five boroughs. "Brooklyn oh" and "Manhattan ks" are still the towns in those states.
+- **A ZIP code**, shown as its town: the town in the address of a school with that code, or of the
+  nearest school where none has it.
+
+What you change in the words is kept for each choice (closings or chance, reply or post) until you
+pick another place. Pick the same place again and it is still there, unless the numbers have changed
+since. Where fewer than three schools around a town are closed, delayed or remote, one line on the
+page says so, and why there is no closings post. When you pick a school, it says that school's own
+status too. That line is never in the words.
+
+Under the words it shows the X account of each district they name (at most four) and of the one you
+picked, where we are sure of it: one tap copies `@name`, and **See the account** opens it, so you
+can see it is still in use. Nothing is added to the words by itself, and most districts have none to
+show. Where the accounts come from, and why the automatic posts never name one: `docs/social.md`,
+"Accounts of districts".
 
 ## Usernames and join numbers
 

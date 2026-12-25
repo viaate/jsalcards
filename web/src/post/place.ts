@@ -4,6 +4,7 @@
  */
 import { KIND_FLAGS } from '../data/details-format';
 import type { Directory } from '../data/directory';
+import { unitsOf } from './names';
 
 export interface Spot {
   readonly lat: number;
@@ -11,7 +12,10 @@ export interface Spot {
 }
 
 export interface Area {
-  /** The districts it speaks for, the one with most schools there first; one for a clear district. */
+  /**
+   * The districts it speaks for, the one with most schools there first; one for a clear district.
+   * Around a city, New York City's numbered districts are one, by the first of them (names.ts).
+   */
   readonly districts: readonly number[];
   /** True where the numbers are for the schools around the town, not one district's. */
   readonly area: boolean;
@@ -53,12 +57,16 @@ export function districtSchools(directory: Directory, district: number): number[
   return all;
 }
 
-/** Districts by how many of `schools` each has, the most first. */
-function ranked(directory: Directory, schools: readonly number[]): [number, number][] {
+/** Districts by how many of `schools` each has, the most first; `as` says which count as one. */
+function ranked(
+  directory: Directory,
+  schools: readonly number[],
+  as = (district: number): number => district,
+): [number, number][] {
   const counts = new Map<number, number>();
   for (const school of schools) {
     const district = directory.district[school] ?? -1;
-    if (district >= 0) counts.set(district, (counts.get(district) ?? 0) + 1);
+    if (district >= 0) counts.set(as(district), (counts.get(as(district)) ?? 0) + 1);
   }
   return [...counts].sort((a, b) => b[1] - a[1] || a[0] - b[0]);
 }
@@ -99,7 +107,7 @@ export function areaAround(directory: Directory, spot: Spot): Area | null {
   const schools = within(ring);
   const own = clearOne(directory, schools);
   if (own !== null) return one(own);
-  const order = ranked(directory, schools);
+  const order = ranked(directory, schools, unitsOf(directory).of);
   const total = order.reduce((sum, [, count]) => sum + count, 0);
   const big = order.filter(([, count]) => count >= SHARE * total).slice(0, MOST);
   if (big.length === 0) return null;

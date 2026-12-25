@@ -87,8 +87,8 @@ sections say about queued and Haiku posts is how they work once switched on.
   nothing. The commit subjects Haiku sees leave out any with a digit, station
   call letters, a link or (while chances are TESTING) a word of a chance.
 - **Storm reports** (after the unlock, below): when schools close for weather, a run the
-  closings reader starts posts the day's biggest closings story with its real share and its
-  public districts named, up to 4 a UTC day on top of the queue's 3. The same watch starts a
+  closings reader starts posts one of the day's biggest closings stories with its real share and
+  its public districts named, up to 4 a UTC day on top of the queue's 3. The same watch starts a
   queue run at each of the three schedule times when no run started in the hour before, so
   the queue posts on time while the schedule's own runs come hours late.
 
@@ -399,8 +399,8 @@ Marking `closings` LIVE brings the closings view and its counts back with no cod
 
 ## Storm reports (after the unlock)
 
-What: a short report on the day's biggest closings story, readable at a glance and the same
-shape every time, as weather accounts do it: the place, then the number, one fact a line.
+What: a short report on one of the day's biggest closings stories, readable at a glance and the
+same shape every time, as weather accounts do it: the place, then the number, one fact a line.
 
     Fort Wayne area, Indiana: school closings today
 
@@ -430,12 +430,16 @@ There is one wording for each kind of story, filled by code from fixed templates
   follow the same rule (`storm.near_city`).
 - **Facts**: the count and its share, always the ones that met the story's floor. A metro's
   share is "of area schools" (private ones counted), a state's "of the state's" public schools.
-  Then the other statuses, then the public school districts whose every school in the area has
-  the first status, the biggest first, at most 4: "Includes ...", or, under another status's
-  count, "Closed include ...", so nobody reads them as the delayed ones. A district's report
-  has one fact: "Southeast Polk: all 11 schools closed", or "Kern High schools: all 25 closed"
-  ("All 21 schools in the district closed" when the first line is the district). A follow-up
-  (below) says "212 schools closed, up from 150 last night" and gives the share on its own line.
+  Then the other statuses, then the public school districts that have the first status, the
+  biggest first, at most 4: "Includes ...", or, under another status's count, "Closed
+  include ...", so nobody reads them as the delayed ones. A district is named when 90% or more of
+  its schools are in the area (`storm.NAMED_SHARE`: one school past a metro's 25 miles hides no
+  big district) and every school of it, in the area or not, has that one status. The count stays
+  the area's own, and no post says "all" of a district that is only partly in it. A district's
+  report has one fact: "Southeast Polk: all 11 schools closed", or "Kern High schools: all 25
+  closed" ("All 21 schools in the district closed" when the first line is the district). A
+  follow-up (below) says "212 schools closed, up from 150 last night" and gives the share on its
+  own line.
 - **District names** are short (`storm.short_name`): the words that only say it is a district
   go ("Southeast Polk Community School District" is "Southeast Polk"), a number with its letters
   too ("Limon School District No. Re 4J" is "Limon"), and "Area" where the rest is clear
@@ -452,8 +456,22 @@ There is one wording for each kind of story, filled by code from fixed templates
   schools"). Its tag stays short (`#KernHigh`). A district that has the name of one school or one
   institute ("School of the Osage") is never named, so a list takes the next biggest
   (`storm.ONE_SCHOOL`). A name that may be cut (58 characters or more), that
-  lists places with a "/", or that is mostly abbreviations is never named. No private school
-  and no single school is ever named.
+  lists places with a "/", or that is mostly abbreviations is never named, with one exception: a
+  cut that falls in the legal tail loses no word, so what stands before it is the name ("Cherry
+  Creek School District No. 5 in the county of Arapah" is "Cherry Creek"; `storm.LEGAL_TAIL`). Five
+  districts whose directory name says no place, buries it in legal words or, cut short, reads as
+  the whole city have the name everybody there calls them, by their id: Denver, Widefield, West
+  Ada, Essex Westford and D.C. Public Schools (`storm.KNOWN_AS`; Washington has many public
+  schools outside that district, so "District of Columbia: all 115 schools closed" would say too
+  much). A number nobody says goes ("Sioux Falls School District 49-5" is "Sioux
+  Falls"); one that tells two districts of a place apart stays, without the "#" that would make it
+  a hashtag ("Laramie County School District 1").
+  **New York City** is one name: its 32 numbered districts are never named, and the city is when
+  every school of all 32 has the one status (`storm.new_york_city`).
+  **Only a town's or a county's own district** is named or has a report (`storm.of_a_town`): never a
+  state's prisons or its schools for the deaf, a career center, or an agency of many districts
+  (`storm.NO_TOWN`; in Michigan, Oregon and Washington a name that ends in "ISD" or "ESD" too), nor
+  the Bureau of Indian Education's schools. No private school and no single school is ever named.
 - **When**: the time the closings were read, on the area's clock with its zone, and the date.
 - **Tags**, 3 to 5 on the last line: the state's weather tag (`#INwx`; two when the area lies
   in two states), the city (`#FortWayne`; a state's report has `#Missouri`), in a report about
@@ -498,34 +516,70 @@ posted by the watch's run claimed at 17:39 UTC", or "was claimed by the watch's 
 UTC (that post may or may not be on X)" while that claim is not yet posted), so the late
 schedule never takes the day's cap from the next slot; a push or scheduled run's claim,
 another slot's, or a locked site changes nothing. While the
-site is locked it starts nothing. A storm run's render (`social render --storm`) finds the
-story (`pipeline/snowlight/social/storm.py`) from the bytes the page read and writes
-`story.json` and the storm card (`storm.png`, `storm.json`: "The picture", below) beside the
-picture; its post step posts that report or nothing.
-With no story the render exits 0; when every try failed it exits 1 with a warning, so a
-broken storm render shows on the run.
+site is locked it starts nothing.
 
-The story: the closings file the page read, current by the page's own rule (at most 20
+Up to three stories a run: a storm run's render (`social render --storm`) finds up to three
+stories of different states (`pipeline/snowlight/social/storm.py`, `storm.STORIES`), the best
+first, from the bytes the page read, and gives each its own picture and card (`story-1.json`,
+`storm-1.png`, `storm-1.json` and so on: "The picture", below). A story whose picture or card fails
+is left out and the next still gets its own. Once a card is made, no further story is started
+later than 4 minutes after the stories were found (`render.MORE_FOR`), so a slow map never makes
+the first card's closings too old to post. The render holds no secret and cannot see what was
+posted, so the post job walks the stories, those of a state the part has not told first, then in
+their order (a told place whose status got worse keeps its place in the run's order: "Parts and
+caps"), and posts the first one that nothing holds back, at most one a run: when the best
+story is already out, the next state's goes. With no
+story the render exits 0; when every try failed it exits 1 with a warning, so a broken storm render
+shows on the run.
+
+What makes a story: the closings file the page read, current by the page's own rule (at most 20
 minutes old), counted on each school's own map day by the predictions file's clocks (no
-clocks, no story; a school the clocks leave out counts on the day the page lights it);
-statewide (the lead status alone at 20% or more of a state's public schools and at least
-150), then a metro (every
-school within 25 miles of a city point with no bigger city that close, at least 100
-schools; its lead status alone at least 25 and 10%), then a state (the lead status at 8%
-and 150), then a district (every
-school with one status: 10 or more all closed, or 25 or more all delayed or all remote, a
-name of 5 words or fewer). A "today" story only from 05:30 to 09:30 on the area's clock, a
-"tomorrow" story (the closings already in for tomorrow) from 19:00 to 21:30. Shares are
-floors.
+clocks, no story; a school the clocks leave out counts on the day the page lights it). A place
+is measured by its lead status alone (closed, delayed or remote, whichever most of its counted
+schools have), so the number and the share a report prints are the ones that met the floor.
+Shares are floors:
+
+- **A state**: 150 of its public schools or more and 5% of them, or, for a state of few schools
+  (Vermont has 303), 50 or more and 15%. From 20% its slot says statewide (`w`), under it `s`.
+- **A metro**: every school within 25 miles of a city point with no bigger city that close, at
+  least 100 schools; 25 of them or more and 10%.
+- **A district**: every school with one status, 10 or more all closed or 25 or more all delayed or
+  all remote, and a name of 5 words or fewer.
+
+Which of them is told (`storm._ranked`): the place that tells the most families something true.
+
+1. **The state or its metro.** A metro gives way to its state when both make a story of the same
+   status. So does a metro across the state's line when half or more of its closings are the
+   state's: schools closed in New Jersey alone are "New Jersey", not "New York City area". But when
+   one metro of the state's own holds 75% or more of the state's count, the metro is told and the
+   state gives way: a day off in New York City alone is not "New York State".
+2. **Two metros that overlap.** A metro that shares half or more of its counted schools with one
+   that comes before it gives way (Aurora to Chicago, Lowell to Boston).
+3. **One big district.** Where one whole district holds 90% or more of a metro's or a state's count,
+   the district's own report is told, not one of the area around it, whose other schools are open.
+   A district that is never named ("District names", above) or has a longer name leaves the area
+   its report.
+4. **The order.** The most schools in the lead status first, a delayed or remote one counted as
+   half, then the higher share; ties go to closed, then delayed, then remote, then the bigger city.
+   A district told under 3 stands in this order by its own count. Every other single district
+   comes after the areas, the biggest first.
+
+A "today" story only from 05:30 to 09:30 on the area's clock, a "tomorrow" story (the closings
+already in for tomorrow) from 19:00 to 21:30. A state gives one story a run, its best. The tests in
+`pipeline/tests/social/test_storm_place.py` hold each of these rules on made-up places.
 
 The follow-up: a morning report of the place our report named the evening before, with the
 same lead status, posts only when the count grew, and then says so ("212 schools closed, up
-from 150 last night"). A state is the same place on both sides of the statewide 20% (`w` and
-`s` in the slot); when it was reported twice that evening, the later report with the same lead
-status counts. The store keeps each claimed report's lead status, count, total and closings time
-for this (`social_storms`); a slot claimed again keeps the new claim's numbers, and a released
-claim (nothing was sent) drops its numbers, so a follow-up only ever compares with a report the
-slot's claim sent.
+from 150 last night"). A state is the same place whether its slot said statewide or not (`w` and
+`s` in the slot). When the evening told the place twice, a report that a later one of a worse
+status took back (delays, then closings) is out; of the others one with the same lead status
+counts first, then the later (`post.evening_word`). With another status it is a plain first
+report. When this morning's own report of the place said a milder status than now, the evening's
+count holds nothing back ("Parts and caps"), and "up from" is said only when the count is over the
+evening's. The store keeps each claimed report's lead status, count, total and closings time for
+this (`social_storms`); a slot claimed again keeps the new claim's numbers, and a released claim
+(nothing was sent) drops its numbers, so a follow-up only ever compares with a report the slot's
+claim sent.
 
 The checks (`report.check`, in the post job before the claim) build the report again from the
 story and refuse any other text (a swapped number or name, an extra line, another hashtag,
@@ -536,16 +590,46 @@ them; no emoji, no exclamation mark, no all-caps word (but the district kinds' l
 numerals, state codes, AM, PM, a zone's mark and a short capital run of the story's own names);
 no district whose name reads as one school's; no cause, forecast or weather-service word; at most
 280 characters. The card's alt text must
-name the same place, number and day (`report.check_alt`). A refused text is a bug: nothing is sent, the run ends red and
-its slot is kept `skipped`. The post job also checks the site is open, `STORM_POSTS` is on,
-closings are LIVE, the card's picture names the story's slot, the area's clock is still in
-its window and the closings are still current.
+name the same place, number and day (`report.check_alt`). A refused text is a bug: nothing is
+sent, not even the run's next story, the run ends red and its slot is kept `skipped`. The post
+job also checks the site is open, `STORM_POSTS` is on and closings are LIVE, and for each story
+that the card's picture names the story's slot, the area's clock is still in its window and the
+closings are still current.
 
 Parts and caps: a story's slot is `storm-<day>-<part>-<kind><code>-<FIPS>`, posted once
-ever. A part (the evening before, `e`, or the morning, `m`) holds at most 2 reports, and a
-second shares no state with the first or outranks it (district, metro, state, statewide):
-a metro can be followed by its state, never a state by one of its metros. 30 minutes
-between two, 4 a UTC day.
+ever. A metro's code is its city's rank (`m51`), and a district's ends in the rank of the city it is
+near (`d6194.51`). A part (the evening before, `e`, or the morning, `m`) holds at most 2 reports. A state the
+part has not told goes first: a story that shares no state with the part's reports is tried before
+one that does. One that does goes only when it is about a bigger place than every report it shares
+a state with (district, metro, state, statewide) and gives at least twice that report's count
+(`social_storms` keeps it; a count that was not kept holds the story back). So a metro can be
+followed by its state when the closings spread, never by much the same closings under a bigger
+name, and a state never by one of its metros. 30 minutes between two, 4 a UTC day.
+
+A told place whose status got worse: delays often turn to closings within the hour, and the
+account's last word on a place must not stay "school delays today". So a place the part told as
+delayed is told once more when its lead status is now remote or closed, and so is one told as remote
+that is now closed (`post.got_worse`). The words are the same report's, with the new status, count
+and time ("Louisville area, Kentucky: school closings today"), never "now" or a correction, and the
+first post stays up as it is. Never the other way (a place told as closed is not told as delayed or
+remote in the same part), never for a count that only grew, and only when the new status has at least
+half as many schools as the report gave, so a few changed schools make no post. A count that was not
+kept makes none either. This second report has its own place's slot with the new status at the end
+(`storm-2027-01-07-m-m51-18.21-closed`), at most one for a place and a part. It counts in the caps
+above like any other: when the part's 2 are out, it does not go.
+
+A metro and a district near its city are one place here (`post._one_place`), since both reports lead
+with it ("Louisville area, Kentucky"). As delays turn into closings a run often turns from one to
+the other: the area is told as delayed and then its big district alone closes, or that district is
+told and then the whole area closes. Either way the closings are told, and never the milder status
+after the worse one. A state is not that place: when the closings spread so far that the run tells
+the state around a told metro instead, the rule above holds, twice the metro's count.
+
+A known limit: the 2 of a part go to the first stories found, whatever comes later. Two reports of
+delays before 6:30 in the East hold back everything after them that morning, a much bigger closing
+farther west among them ("the part already has 2 storm reports"). The cap keeps the account quiet,
+so a third report for such a morning would be a change of the cap (`store.MAX_STORM_PER_PART`), to
+decide, not a fix. The map and the post page still show the closing, and it can be posted by hand.
 
 Duplicates: before the claim the report's mark is checked against every earlier post's
 mark (queued, Haiku or storm, any age) and every queued post; on a match nothing posts and
@@ -625,10 +709,11 @@ inside an area stays unknown, which is why the post says "Each district decides.
 
 **The words** (`outlook.py`) are one layout filled by code. The range holds at least 80% of the
 schools; when they all stand at one number it says "Same chance for most schools". The names are up
-to three of the biggest districts, each with its own chance, whatever it is; New York City's 32
-districts are named as the one city, by the lower middle value of their schools. A district that is
-no town's (a state's prisons, an agency of many districts, a career center: `chance.NO_TOWN`) is
-never named or told.
+to three of the biggest districts, each with its own chance, whatever it is, by the closings
+reports' rules ("Facts" and "District names", above): 90% or more of the district's schools in the
+area, none of them, in the area or not, with a closing, a delay or remote learning announced. New
+York City's 32 districts are named as the one city, by the lower middle value of their schools. An
+agency or a state's own schools (`storm.NO_TOWN`) are never named or told.
 The post says **whose number it is**, "Our estimate at 5:10 PM ET", in the text, on the card and in
 the alt text, so nobody takes it for the district's or the weather service's. A post about one
 district says "Same chance for all 42 schools" and "The district decides.", and has its own tag
@@ -935,8 +1020,8 @@ network at all:
    this view", the country's total says "across the US", the chance is a number on the card
    (the map draws none). The alt text is built from the same facts and set on the image.
 
-   A storm report's card (`storm.png`) is the C stamp alone, with the report's own words and
-   number: the place, the count and the status big, a district's name, the other statuses
+   A storm report's card (`storm-1.png` and so on) is the C stamp alone, with the report's own
+   words and number: the place, the count and the status big, a district's name, the other statuses
    with their marks, then the day and the time ("Wed, Dec 23 · 6:40 AM ET"; an evening's
    "Tomorrow (Thu, Dec 24)" and "As of 8:05 PM ET, Wed, Dec 23"). The site draws a lit school
    a few pixels wide, too small on a phone's timeline, so the card draws a brighter light in
@@ -964,8 +1049,9 @@ network at all:
    (`picture.NoPictureError`: today's closings are never on tomorrow's card), nor for Alaska and
    Hawaii, which the site opens no such view of.
 
-5. The last step prints the cards and `picture.json` as base64 lines of the render job's
-   own log (`relay.py`), with their SHA-256 as the job's output. The post job reads that log
+5. The last step prints the cards and `picture.json` (a storm or chance run's stories, each with
+   its picture's note, instead) as base64 lines of the render job's own log (`relay.py`), with
+   their SHA-256 as the job's output. The post job reads that log
    with its `GITHUB_TOKEN` (`actions: read`), checks the lines' order, size and digest, and
    writes only the known files (`relay.FILES`). `picture.json` lists no school's place, so it
    stays small however many schools a storm closes; a file over its size stays behind, and the
@@ -1102,6 +1188,63 @@ run posts it. Then close the issue. Every such post:
 `social_posts` in D1 is the only record of what was posted. If it is dropped or the database
 is made again, every file still in `social/queue/` posts again. Never drop it, and remove a
 queued file from `social/queue/` once it is posted.
+
+## Accounts of districts (for posts sent by hand only)
+
+`pipeline/config/x-accounts.json` says which X account belongs to which school district: the 1,500
+biggest districts of 35 snow states, each by its NCES id with the page the account was read from
+and the day. It is for posts the owner sends by hand: the post page (`snowlightmap.com/post`, docs/accounts.md)
+shows the account of a district its words name, to copy. That page loads its own small file,
+`web/src/post/x-accounts.json`, with only the sure accounts of districts that did not leave X.
+
+**The automatic posts never use it.** X's developer guidelines
+(docs.x.com/developer-guidelines) say "No unsolicited @mentions". The checks of every kind of post
+refuse an `@`, and `tests/social/test_x_accounts_kept_out.py` fails if anything under
+`pipeline/snowlight/social` or a workflow names the file or loads its reader.
+
+In a row:
+
+- `page` and `read`: the address the page came from, and the day it was asked.
+- `found`: `one` account, `several`, `none`, `broken` (a link to X that opens no account),
+  `refused` (the site or its robots.txt says no) or `unreached` (no page came back, or no address
+  is known).
+- `x`: the account as the page writes it. One that belongs to a person, one school or a team is
+  left out.
+- `sure`: the page shows it as the district's own. `checked` says how: by the `rule` (the page's
+  only account, in its header, footer or social links, with the district's name, web address,
+  initials or number in it and no word of a role or a person) or by `hand` (somebody looked at the
+  page).
+- `wikidata`: the account Wikidata has, for a person to look at. It alone never makes a row sure:
+  many are old, and a few were a team's, one school's or the account of a district of the same name
+  in another state (those seen so far are taken out, and nobody checked the rest).
+
+`left_x` names the districts that said they stopped using X, with the day of the news and its
+address. The account of one that left never goes to the post page, even if its site still links to
+it. Add one there when you see it.
+
+**To run it again** (once a year, in the fall; nothing schedules it), from `pipeline/`:
+
+```sh
+python -m snowlight.sources.xaccounts read --work /tmp/homepages   # asks each page, about 25 minutes
+python -m snowlight.sources.xaccounts pick --work /tmp/homepages   # rewrites the list
+python -m snowlight.sources.xaccounts page                         # writes the post page's file
+```
+
+`read` asks with the pipeline's own User-Agent, reads robots.txt first and obeys it, leaves 5
+seconds between two requests to a host, asks 6 hosts at once at most and no address twice, and
+leaves a refusal alone. It never asks a host of Finalsite, which refuses us nearly everywhere, and
+never asks X. Stopped halfway, it goes on where it was.
+
+`pick` prints every page the rule is not sure of, with where each link stands. Look at those, and
+for one that is the district's own write `"x"` as the page has it, `"sure": true` and
+`"checked": "hand"` in its row; for one that is not, take `x` out and write `"checked": "hand"`.
+The next run keeps a verdict made by hand for as long as the page still has that account, and keeps
+a sure account whose page did not answer this time, which `pick` says. Read the sure rows once
+more: an address can pass to somebody else, so the page must be the district's. A wrong `page` is
+corrected in its row, and `read` then asks the new one alone.
+
+Then run `page`, and `pytest tests/stations/test_x_accounts_file.py`. Delete the folder of pages
+after.
 
 ## Secrets (the owner adds them; never paste them anywhere else)
 

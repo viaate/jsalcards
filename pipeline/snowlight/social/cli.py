@@ -245,7 +245,8 @@ def register(commands: "argparse._SubParsersAction[argparse.ArgumentParser]") ->
     story.add_argument(
         "--storm",
         action="store_true",
-        help="A storm run's render: the day's biggest closings story, or no picture at all.",
+        help="A storm run's render: up to three of the day's biggest closings stories, of different"
+        " states, each with its card, or no picture at all.",
     )
     story.add_argument(
         "--chance",

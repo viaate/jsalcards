@@ -52,11 +52,12 @@
 # Storm reports (docs/social.md "Storm reports (after the unlock)"): the closings reader's
 # storm watch (.github/scripts/storm-start.sh, in live-read.yml) dispatches this workflow
 # with kind=storm while a US morning or evening window is open and the live map holds
-# closings (with the queue on it also starts kind=queue at the three schedule times). A storm run's render takes the
-# day's biggest closings story (--storm) and its picture, or nothing; its post step posts
-# that report or nothing (at most 4 a UTC day, apart from the queue's 3). While
-# web/index.html holds the site's lock the watch starts nothing, a --storm render tells no
-# story and a storm run posts nothing. STORM_POSTS in social/facts.md switches them alone.
+# closings (with the queue on it also starts kind=queue at the three schedule times). A storm
+# run's render (--storm) takes up to three closings stories of different states, the best first,
+# each with its picture and card, or none; its post step posts the first one nothing holds back,
+# or nothing (at most 4 a UTC day, apart from the queue's 3). While web/index.html holds the
+# site's lock the watch starts nothing, a --storm render tells no story and a storm run posts
+# nothing. STORM_POSTS in social/facts.md switches them alone.
 #
 # Chance posts (docs/social.md "Chance posts"): from 4 to 6:30 PM on a lower-48 clock the same
 # watch dispatches kind=chance when some district stands at a 50% chance or more of no school
@@ -168,7 +169,7 @@ jobs:
         id: render
         if: steps.browser.outcome == 'success'
         continue-on-error: true
-        timeout-minutes: 15 # two tries of up to four map views (the files, then up to two regions and the national map, or a chance run's three areas), then the cards (about 2 minutes)
+        timeout-minutes: 15 # two tries of up to four map views (the files, then up to two regions and the national map, or a storm or chance run's three places), then the cards (about 2 minutes)
         run: uv run --no-sync snowlight social render --sandbox --out "$RUNNER_TEMP/picture" ${{ github.event_name == 'workflow_dispatch' && (inputs.kind == 'storm' && '--storm' || inputs.kind == 'chance' && '--chance') || '' }}
 
       # The cards, as base64 lines of this job's log, and their digest as the job's output.
