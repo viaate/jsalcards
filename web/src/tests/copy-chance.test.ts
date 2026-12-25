@@ -1459,7 +1459,7 @@ describe('the page How Snowlight guesses', () => {
   it('says what still works from the starts before the raise: the no-alert limit and the test step', () => {
     const page = paragraphs.join(' ');
     expect(page).toContain(
-      'That chance is as it would be without a state’s own list. It also uses the starts from before we raised them this winter.',
+      'For that limit, we leave out any state’s own list. We also use the starts from before we raised them this winter.',
     );
     expect(page).toContain(
       'The step still works from the starts we had before we raised two of them this winter.',
@@ -1530,6 +1530,38 @@ describe('the page How Snowlight guesses', () => {
     expect(page).toContain(
       'We use that number in every state. We use it when school was off under a winter alert. If the next day has no alert, it starts at that number. If it has an alert, it starts at least that high.',
     );
+  });
+
+  it('says which of Missouri’s alert days the forecast changes, true before and after a switch', () => {
+    const storm = howCopy.sections.find((section) => section.heading === 'Days with a storm alert');
+    const said = (storm?.blocks ?? []).flatMap((block) => ('p' in block ? [block.p] : []));
+    const missouri = said.find((text) => text.startsWith('Missouri is different.'));
+    // "A winter storm warning", never "a storm warning": the page counts an ice storm warning
+    // as one, and the forecast does change those days there (pipeline predict/serve.py
+    // ADJUSTED_RECORD, FLOORED_RECORD). The test step can change the other days, so it is named:
+    // each sentence here stays at grade 6, which the weather service's full name is over.
+    expect(missouri).toContain(
+      'On a day with an advisory there, the forecast can still change the chance. On a winter storm or cold warning day there, it does not. When the test step below is on, it can change those days too.',
+    );
+    expect(missouri).toContain(
+      'Some days have an ice storm or blizzard warning. They start at least as high as a day with an advisory.',
+    );
+  });
+
+  it('never says again what readers stumbled on', () => {
+    const page = paragraphs.join(' ');
+    const retired =
+      /fixed for that|the other two|start no lower|Past a lot of snow|more adds less|normal range|a state fails it|with no school than them|as it would be without|the only height that counts/iu;
+    expect(page).not.toMatch(retired);
+    for (const sentence of [
+      'Most of those lists were kept on storm mornings, so they made days off look too common. We fixed that. The start for a cold warning day still comes from them.',
+      'When a lot of snow is coming, each extra inch adds less and less. The same forecast never lifts a winter advisory day above a storm warning day.',
+      'We also check that the alert-day chances of the whole country are not too high. If the National Weather Service forecast pushes them too high, we leave it out of every chance that day.',
+      'If not, we say it had a bit fewer or more days with no school than the districts near it.',
+      'We do not count the day of the week or wind. We count how high a school is only when an alert is for high places.',
+    ]) {
+      expect(page).toContain(sentence);
+    }
   });
 });
 
@@ -1606,7 +1638,7 @@ describe('the copy guard of the test step (P-B4, DECISIONS2 S4)', () => {
     for (const sentence of [
       'Where the test step would take a district over 6, it is left out there.',
       'The test step has the same check, one state at a time.',
-      'Where a state fails it, the step is left out there until a check passes.',
+      'If a state’s chances come out too high, we leave the step out there until a later check passes.',
       'It is used only in a state where it has learned from 3 or more of them.',
       'In the rest of the country, the chance has no test step.',
       'The step is on only after it did better than the chance without it, over the whole country this winter.',

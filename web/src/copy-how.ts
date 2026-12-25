@@ -41,12 +41,12 @@ export const howCopy: LegalDocument = /* @__PURE__ */ deepFreeze({
   sections: [
     section('Days with a storm alert', [
       'Each kind of alert day has its own start. Every district starts at the same chance for the same kind of day. The school’s page shows it.',
-      'We first set these starts from past school closing lists. Most of those lists were kept on storm mornings, so we fixed for that. The start for a cold warning day still comes from them.',
+      'We first set these starts from past school closing lists. Most of those lists were kept on storm mornings, so they made days off look too common. We fixed that. The start for a cold warning day still comes from them.',
       'This winter we raised two of the starts. The one for a winter advisory day went from 10% to 25%. The one for a storm warning day went from 45% to 57%.',
       'We did this because Missouri sent us its list of school days lost to weather. It covers all school days, not only storm mornings. On both kinds of day, schools there were off far more often than our old starts said.',
       'Ohio’s list backs both changes. Rhode Island’s list backs only the one for storm warning days. Only about 12% of its winter advisory days had no school.',
       'This winter’s storms can still move these starts. If they do, the school’s page says so.',
-      'Missouri is different. Its own list sets the start for each day with a winter advisory there. It does the same for a winter storm warning or a cold warning. A day right after a day with no school starts higher. How often storms come does not change these starts. On a day with an advisory, the forecast can still move the start. It does not move the other two. Some days have an ice storm or blizzard warning. They start no lower than a day with an advisory. The list leaves out days most schools there have off, like the winter break. On those days, we start as we do in other states.',
+      'Missouri is different. Its own list sets the start for each day with a winter advisory there. It does the same for a winter storm warning or a cold warning. A day right after a day with no school starts higher. How often storms come does not change these starts. On a day with an advisory there, the forecast can still change the chance. On a winter storm or cold warning day there, it does not. When the test step below is on, it can change those days too. Some days have an ice storm or blizzard warning. They start at least as high as a day with an advisory. The list leaves out days most schools there have off, like the winter break. On those days, we start as we do in other states.',
     ]),
     section('How often storms come', [
       'Places that get lots of storm alerts start lower. Places that get few start higher. A place used to storms closes less for each one.',
@@ -72,12 +72,12 @@ export const howCopy: LegalDocument = /* @__PURE__ */ deepFreeze({
       'On alert days, each place has a usual amount of snow. With that much, the National Weather Service forecast’s snow does not change the chance. More snow raises it, and less lowers it.',
       'We set the usual amount from past forecasts on its days with that kind of alert. We add 10 days from its county or part of the country, when they have any. Where past days had ice, the usual snow alone can be lower. It is never under a third of the usual amount.',
       'Ice counts too. Each 0.1 inch of ice counts like 1 inch of snow. On alert days, cold counts a little. Each degree under 15 degrees at 7 AM adds a bit, down to 0 degrees.',
-      'The National Weather Service forecast can lower an alert day only so far. Past a lot of snow, more adds less and less. The same forecast never lifts a winter advisory day above a storm warning day.',
+      'The National Weather Service forecast can lower an alert day only so far. When a lot of snow is coming, each extra inch adds less and less. The same forecast never lifts a winter advisory day above a storm warning day.',
       'The National Weather Service forecast does not change blizzard, cold, hurricane or tropical storm warning days. It does not change private schools either, since they have no district. When the test step below is on, it can change blizzard and cold warning days.',
     ]),
     section('Keeping days off normal', [
       'Before the test step, no district’s alert-day chances add up to more than 6 days off a winter. If they would, we lower them. Where the test step would take a district over 6, it is left out there.',
-      'We also keep the whole country’s alert-day chances in a normal range. If the National Weather Service forecast pushes them too high, we leave it out of every chance that day. The test step has the same check, one state at a time. Where a state fails it, the step is left out there until a check passes.',
+      'We also check that the alert-day chances of the whole country are not too high. If the National Weather Service forecast pushes them too high, we leave it out of every chance that day. The test step has the same check, one state at a time. If a state’s chances come out too high, we leave the step out there until a later check passes.',
     ]),
     section('A test step: this winter’s alert days', [
       'We are testing one more step on alert days. It learns from how often districts in each state closed on this winter’s alert days. It is used only in a state where it has learned from 3 or more of them. In the rest of the country, the chance has no test step.',
@@ -100,18 +100,18 @@ export const howCopy: LegalDocument = /* @__PURE__ */ deepFreeze({
       'To tell a district’s habit, we need at least 5 school days with one kind of alert. Then we compare it with districts near it on the same days.',
       'A district tends to close easily if it has no school more often than the districts near it. It tends to hold out if it has no school less often than they do.',
       'We only say this when a gap that big would come from luck less than 1 time in 20. To say it holds out, it must have had school on at least 2 of those days.',
-      'If not, we say it had a bit fewer or more days with no school than them. We say that only for a gap of at least 1 day. A smaller gap is not shown.',
+      'If not, we say it had a bit fewer or more days with no school than the districts near it. We say that only for a gap of at least 1 day. A smaller gap is not shown.',
       'On storm days, the chance does not use a district’s habit yet. We are testing that now.',
     ]),
     section('Days with no storm alert', [
       'On days with no winter warning or advisory, the chance comes from past days like this.',
-      'The National Weather Service forecast can raise the chance. It takes half an inch of snow or more, or any ice. Snow counts in steps that start at half an inch, 2, 4, 6 and 9 inches. Each bigger step raises it more. With a tenth of an inch of ice or more, we count the ice in place of the snow. More ice raises it more. Before the test step, a forecast raise never goes above a winter advisory day’s chance with the same forecast. That chance is as it would be without a state’s own list. It also uses the starts from before we raised them this winter.',
+      'The National Weather Service forecast can raise the chance. It takes half an inch of snow or more, or any ice. Snow counts in steps that start at half an inch, 2, 4, 6 and 9 inches. Each bigger step raises it more. With a tenth of an inch of ice or more, we count the ice in place of the snow. More ice raises it more. Before the test step, a forecast raise never goes above a winter advisory day’s chance with the same forecast. For that limit, we leave out any state’s own list. We also use the starts from before we raised them this winter.',
       'On these days, we count a past closing only when the list says it was for snow, ice or cold. Few lists say why, so the chance stays low.',
       'The next day after school was off for a storm is different. Missouri sent us its list of school days lost to weather in five past school years. From that list, we know how often schools stayed closed the next day. It starts lower than a day with a winter advisory there. We use that number in every state. We use it when school was off under a winter alert. If the next day has no alert, it starts at that number. If it has an alert, it starts at least that high.',
       'We use the district’s own past days when it has enough of them. If not, we use districts near it. Next come its county, its state, its part of the country and the whole country.',
     ]),
     section('What we do not count', [
-      'We do not count the day of the week, wind or how high a school is. The only height that counts is for alerts for high places.',
+      'We do not count the day of the week or wind. We count how high a school is only when an alert is for high places.',
       'When districts next door post a closing, that does not change the chance.',
       'We count the National Weather Service forecast, not the hour by hour snow in the night chart. When the test step above is on, it counts the NOAA forecast that draws the night chart.',
     ]),

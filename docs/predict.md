@@ -1934,8 +1934,8 @@ deployed in Alaska, Hawaii or Atlantic time.
 no: before 9 PM the raise is capped at the district's own advisory class level, and its warning
 level is higher still. Missouri keeps the one exception it had from 9 PM before this change: its
 advisory days serve the state's record, and a no-alert day's cap is the class's advisory chance,
-which the record's level can be under (the How page says the cap is "as it would be without a
-state's own list"). Between districts, yes: a no-alert district rises toward its own advisory
+which the record's level can be under (the How page says of the cap: "For that limit, we leave out
+any state's own list."). Between districts, yes: a no-alert district rises toward its own advisory
 level while an advisory district next door keeps its own class level until 9 PM, and the levels
 differ by district. In the replays below, a no-alert district read above an alert district next
 door at one of the passes on three of the five storm evenings (5, 18 and 2 districts), and never
