@@ -383,6 +383,14 @@ struct NightWords: View {
         min(room.width - 2 * side, look.room * scale)
     }
 
+    /// How far the big word may go: on the medium one it stands beside the school's light, and ends before it.
+    private var wideWord: CGFloat {
+        guard size == NightSize.medium else {
+            return wide
+        }
+        return min(wide, room.width / 2 + CGFloat(size.home.x - size.width / 2) * scale - 26 * scale - side)
+    }
+
     var body: some View {
         // Larger lines take their room from over them: the last one's baseline never moves.
         let hanging: CGFloat = look.wordAt + (look.firstAt - look.wordAt) * grown
@@ -446,7 +454,7 @@ struct NightWords: View {
     private func word(_ most: CGFloat) -> some View {
         let tight: CGFloat = -0.034
         let needs: CGFloat = night.word.width(in: UIFont.systemFont(ofSize: most, weight: UIFont.Weight.bold), tracking: most * tight)
-        let size: CGFloat = min(most, most * wide / max(needs, 1))
+        let size: CGFloat = min(most, most * wideWord / max(needs, 1))
         return ShownLabel(night.word)
             .font(Font.system(size: size, weight: Font.Weight.bold))
             .tracking(size * tight)

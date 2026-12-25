@@ -43,12 +43,51 @@ final class HomeProof: XCTestCase {
 
     // The Home Screen ------------------------------------------------------------------------------
 
-    private func ours() -> [XCUIElement] {
-        board.icons.matching(NSPredicate(format: "label == 'Snowlight' AND value BEGINSWITH 'Widget'")).allElementsBoundByIndex.filter { $0.isHittable }
+    /// The Home Screen as it is this moment: one look, so that nothing asked of it can have gone meanwhile.
+    private func seen() -> [XCUIElementSnapshot] {
+        guard let whole = try? board.snapshot() else { return [] }
+        var all: [XCUIElementSnapshot] = [], left: [XCUIElementSnapshot] = [whole]
+        while let one = left.popLast() {
+            all.append(one)
+            left.append(contentsOf: one.children)
+        }
+        return all
     }
 
+    /// The frames of our widgets on the page in front.
+    private func ours() -> [CGRect] {
+        let screen = board.frame
+        return seen().filter { $0.elementType == .icon && $0.label == "Snowlight" && ("\($0.value ?? "")").hasPrefix("Widget") }
+            .map { $0.frame }.filter { screen.contains(CGPoint(x: $0.midX, y: $0.midY)) }
+    }
+
+    /// The large one's page has the medium one too; the small one is on the next.
     private func isHere(large: Bool) -> Bool {
-        ours().contains { ($0.frame.height > 300) == large }
+        ours().contains { large ? $0.height > 300 : $0.width < 250 }
+    }
+
+    private func says(_ words: String, within seconds: Int) -> Bool {
+        for _ in 0..<seconds {
+            if seen().contains(where: { $0.label.localizedCaseInsensitiveContains(words) }) { return true }
+            sleep(1)
+        }
+        return false
+    }
+
+    /// The smallest thing on the screen that says this.
+    private func place(_ words: String, whole: Bool = false) -> XCUICoordinate? {
+        let screen = board.frame
+        let all = seen().filter { one in
+            let value = "\(one.value ?? "")"
+            return (whole ? one.label == words : one.label.contains(words) || value.contains(words))
+                && one.frame.width > 1 && one.frame.height > 1 && screen.contains(CGPoint(x: one.frame.midX, y: one.frame.midY))
+        }
+        guard let one = all.min(by: { $0.frame.width * $0.frame.height < $1.frame.width * $1.frame.height }) else { return nil }
+        return board.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: one.frame.midX, dy: one.frame.midY))
+    }
+
+    private func middle(_ frame: CGRect) -> XCUICoordinate {
+        board.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: frame.midX, dy: frame.midY - 10))
     }
 
     /// The page with the large one, or the one with the other two.
@@ -75,12 +114,11 @@ final class HomeProof: XCTestCase {
             XCUIDevice.shared.press(.home)
             sleep(1)
             page(large: large)
-            let said = board.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] %@", words)).firstMatch
-            print("PROOF \(name) \(large ? "large" : "small and medium"): \(said.waitForExistence(timeout: 25) ? "says" : "not said:") \(words)")
+            print("PROOF \(name) \(large ? "large" : "small"): \(says(words, within: 25) ? "says" : "not said:") \(words)")
             sleep(2)
             shot(name + (large ? "-large" : ""))
         }
-        let labels = board.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS ', ' OR label CONTAINS[c] 'school'")).allElementsBoundByIndex.map { $0.label }
+        let labels = seen().map { $0.label }.filter { $0.contains(", ") || $0.localizedCaseInsensitiveContains("school") }
         print("PROOF face \(name): \(Array(Set(labels)).sorted().prefix(6))")
     }
 
@@ -152,7 +190,7 @@ final class HomeProof: XCTestCase {
         sleep(3)
         XCUIDevice.shared.press(.home)
         sleep(2)
-        print("PROOF on the page: \(ours().map { $0.frame })")
+        print("PROOF on the page: \(ours())")
         return true
     }
 
@@ -167,8 +205,7 @@ final class HomeProof: XCTestCase {
         }
         customize.tap()
         sleep(2)
-        let named = board.descendants(matching: .any).matching(NSPredicate(format: "label == %@", which))
-        if let one = named.allElementsBoundByIndex.last(where: { $0.isHittable }) {
+        if let one = place(which, whole: true) {
             one.tap()
             sleep(2)
         } else {
@@ -184,10 +221,10 @@ final class HomeProof: XCTestCase {
     /// Another school for the small one, by its own editor.
     private func choose(_ name: String) {
         page(large: false)
-        guard let small = ours().first(where: { $0.frame.width < 250 }) else { return }
-        small.press(forDuration: 1.5)
+        guard let small = ours().first(where: { $0.width < 250 }) else { return }
+        middle(small).press(forDuration: 1.5)
         sleep(2)
-        let edit = board.buttons.matching(NSPredicate(format: "label CONTAINS 'Edit Widget'")).firstMatch
+        let edit = board.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Edit ' AND NOT label CONTAINS 'Home Screen'")).firstMatch
         guard edit.waitForExistence(timeout: 6) else {
             print("PROOF not there: Edit Widget")
             shot("fail-editor")
@@ -198,8 +235,7 @@ final class HomeProof: XCTestCase {
         sleep(4)
         shot("editor")
         tree("editor")
-        let row = board.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Home school' OR value CONTAINS 'Home school'")).allElementsBoundByIndex.last { $0.isHittable }
-        guard let row else {
+        guard let row = place("Home school") ?? place("School", whole: true) else {
             print("PROOF not there: the editor's row")
             return
         }
@@ -207,7 +243,7 @@ final class HomeProof: XCTestCase {
         sleep(4)
         shot("editor-list")
         tree("editor-list")
-        if let one = board.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", name)).allElementsBoundByIndex.last(where: { $0.isHittable }) {
+        if let one = place(name) {
             one.tap()
             sleep(3)
         } else {
@@ -229,9 +265,7 @@ final class HomeProof: XCTestCase {
         XCUIDevice.shared.press(.home)
         sleep(3)
         shot("00-page")
-        let there = ["Small", "Medium", "Large"].map { add($0) }
-        XCTAssertEqual(there, [true, true, true], "all three are on the Home Screen")
-        guard there.contains(true) else { return }
+        putAll()
         show("01-pick", "Pick a school")
         // A school picked, before the app could draw its map.
         open(all)
@@ -240,26 +274,9 @@ final class HomeProof: XCTestCase {
         open(all, 60)
         show("03-chance-41", "41 percent")
         tree("03-chance-41")
-        ask("ui/appearance/dark")
-        sleep(4)
-        show("04-chance-41-dark", "41 percent")
-        ask("ui/appearance/light")
-        // The tap opens the school in the app.
-        page(large: false)
-        if let one = ours().first {
-            one.tap()
-            sleep(7)
-            shot("05-tapped")
-            print("PROOF tap: the app is in front: \(XCUIApplication().state == .runningForeground)")
-        }
         ask("say/chance=0.82")
         open(all)
         show("06-chance-82", "82 percent")
-        for which in ["Tinted", "Clear"] {
-            look(which)
-            show("07-chance-82-" + which.lowercased(), "82 percent")
-        }
-        look("Default")
         // An hour and three quarters later, with no network since, and the app never opened.
         ask("say/up=false")
         ask("clock/01112225")
@@ -270,11 +287,6 @@ final class HomeProof: XCTestCase {
         ask("clock/01120550")
         open(all)
         show("09-closed-today", "Closed today")
-        for which in ["Tinted", "Clear"] {
-            look(which)
-            show("10-closed-today-" + which.lowercased(), "Closed today")
-        }
-        look("Default")
         ask("say/posted=[1+0+3]/around=4")
         ask("clock/01120620")
         open(all)
@@ -311,13 +323,57 @@ final class HomeProof: XCTestCase {
         ask("clock/01122115")
         open(all)
         show("19-closed-tomorrow", "Closed tomorrow")
-        choose("Lakeside")
-        show("20-other-school", "Lakeside")
         // A Saturday.
         ask("say/posted=null/chance=null/around=0")
         ask("clock/01161000")
         open(all)
         show("21-saturday", "No school")
+    }
+
+    /// The other looks of the Home Screen, the tap, and the editor.
+    func testTheLooks() throws {
+        let all = [HomeProof.town, HomeProof.city, HomeProof.sea]
+        ask("say/up=true/posted=null/chance=0.82/points=true")
+        open(all, 60)
+        XCUIDevice.shared.press(.home)
+        sleep(3)
+        putAll()
+        ask("ui/appearance/dark")
+        sleep(4)
+        show("22-chance-82-dark", "82 percent")
+        ask("ui/appearance/light")
+        // The tap opens the school in the app.
+        page(large: false)
+        if let one = ours().first(where: { $0.width < 250 }) {
+            middle(one).tap()
+            sleep(7)
+            shot("tapped")
+            print("PROOF tap: the app is in front: \(XCUIApplication().state == .runningForeground)")
+        }
+        for which in ["Tinted", "Clear"] {
+            look(which)
+            show("23-chance-82-" + which.lowercased(), "82 percent")
+        }
+        ask("say/posted=[0+0+8]/around=7")
+        ask("clock/01120550")
+        open(all)
+        for which in ["Clear", "Tinted"] {
+            look(which)
+            show("24-closed-today-" + which.lowercased(), "Closed today")
+        }
+        look("Default")
+        choose("Lakeside")
+        show("25-other-school", "Lakeside")
+        if let one = ours().first(where: { $0.width < 250 }) {
+            middle(one).tap()
+            sleep(7)
+            shot("tapped-other")
+        }
+    }
+
+    private func putAll() {
+        let there = ["Small", "Medium", "Large"].map { add($0) }
+        XCTAssertEqual(there, [true, true, true], "all three are on the Home Screen")
     }
 
     func testTheIPad() throws {

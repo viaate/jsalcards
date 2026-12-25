@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: [iphone, ipad]
+        what: [iphone, looks, ipad]
     name: ${{ matrix.what }}
     runs-on: macos-26
     timeout-minutes: 50
@@ -29,6 +29,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: ${{ matrix.what == 'iphone' && 'home-screen' || 'home-screen-ipad' }}
+          name: ${{ matrix.what == 'iphone' && 'home-screen' || format('home-screen-{0}', matrix.what) }}
           path: out
           retention-days: 7
