@@ -3333,6 +3333,37 @@ test('comes back to the route a flight was tapped open from, by Close and by Bac
   await expect(page).not.toHaveURL(/route=|flight=/);
 });
 
+test('leaves the keyboard with someone typing when a route’s rows come in late', async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(NOW);
+  await serveFlights(page, { generatedAt: new Date(NOW.getTime() - 5 * 60_000) });
+  await page.goto('/?mode=flights&route=MCI-LAX');
+  const rows = page.locator('.mode-ui .detail .fl-row-button');
+  await expect(rows.first()).toBeVisible({ timeout: 60_000 });
+  await rows.first().press('Enter');
+  await expect(page).toHaveURL(/flight=/);
+  let release: () => void = () => undefined;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route('**/data/flights/routes/mci.json', async (route) => {
+    await held;
+    await route.fallback();
+  });
+  await page.reload();
+  await expect(page.locator('.fl-updated')).toBeVisible({ timeout: 60_000 });
+  await page.goBack();
+  await expect(page).toHaveURL(/route=MCI-LAX/);
+  const field = page.locator('.fl-head .search-input');
+  await field.pressSequentially('den');
+  release();
+  await expect(rows.first()).toBeVisible({ timeout: 30_000 });
+  await page.keyboard.type('ver');
+  await expect(field).toHaveValue('denver');
+  await expect(field).toBeFocused();
+});
+
 test('names every FAA hold at both ends, on the lines, the answer and a held cell', async ({
   page,
 }) => {

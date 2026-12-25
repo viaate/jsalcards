@@ -210,6 +210,8 @@
     const { row } = restore;
     restore = null;
     void tick().then(() => {
+      // The rows can come late, by a read tried again: someone typing by then keeps the field.
+      if (document.activeElement instanceof HTMLInputElement) return;
       const target =
         element.querySelectorAll<HTMLElement>('.fl-row-button')[row] ??
         element.closest<HTMLElement>('.detail');
