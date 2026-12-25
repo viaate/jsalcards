@@ -147,6 +147,20 @@ enum AppWords {
     static let callItNoCount = ShownText("doesn’t count. Your 100 flakes are back.")
     /// Approved: lead, Dec 25 2026 (lane callit2), the button under a wrong Closed: the last word on their own school is the person's.
     static let callItWasClosed = ShownText("My school was closed")
+    /// The button that hands a pick, or how one went, to the phone's own share sheet (`PickShare`).
+    static let callItSend = ShownText("Send to a friend")
+    /// Before the side and its day, in what that button hands over: "I called Closed for Tuesday."
+    static let callItICalled = ShownText("I called")
+    static let callItFor = ShownText("for")
+    /// After it: "Snowlight says 64% chance of no school. What do you call?"
+    static let callItSays = ShownText("Snowlight says")
+    static let callItAsksFriend = ShownText("What do you call?")
+    /// How one went: "I called Closed for Tuesday at 64% and got it right."
+    static let callItAt = ShownText("at")
+    static let callItGotIt = ShownText("and got it right.")
+    /// After a wrong Closed, and after a wrong Open: closed or remote, as in the chance of no school.
+    static let callItWasOpen = ShownText("It was open.")
+    static let callItWasNoSchool = ShownText("There was no school.")
     /// Approved: lead, Dec 25 2026 (lane callit2), over the four lines a person reads until their first pick has settled, where
     /// "Your picks" goes after it.
     static let callItWorks = ShownText("How it works")

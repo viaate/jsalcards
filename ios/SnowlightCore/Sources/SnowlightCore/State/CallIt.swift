@@ -1,7 +1,8 @@
 import Foundation
 
 // Call it: the game's rules and what it keeps on the phone (R36, lane CALLIT; the owner-approved
-// draft 3's "Call it" for one person: no friends, no account, nothing sent).
+// draft 3's "Call it" for one person: no friends, no account, and nothing sent but the few words a person
+// sends a friend by their own hand).
 //
 // One pick a school a day: Closed or Open, for the school's next school day. That day is the
 // day of the site's own chance (`headlineDay`) where it is the school's tomorrow, so where the

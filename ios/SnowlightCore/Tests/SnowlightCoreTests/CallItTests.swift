@@ -966,7 +966,7 @@ final class CallItTests: XCTestCase {
         for side in CallSide.allCases {
             let picked = CallItBook().picking(side, in: evening)
             let word = side == CallSide.closed ? "Closed" : "Open"
-            XCTAssertEqual(foot(picked, evening), CallItTests.howItWorks, "the first pick waits")
+            XCTAssertEqual(foot(picked, evening), ["Send to a friend"] + CallItTests.howItWorks, "the first pick waits")
             // Its day has passed and nothing told it: the pick is a row, over the four lines.
             let later = try input("2027-01-13T18:00:00Z", closings("2027-01-12T18:00:00Z"), nil)
             XCTAssertEqual(foot(picked.seen(later), later), ["Your picks", "Tue, Jan 12", "Picked ", word, "Waiting"] + CallItTests.howItWorks)
@@ -1016,7 +1016,7 @@ final class CallItTests: XCTestCase {
         )
         let second = settled.picking(.open, in: evening)
         XCTAssertEqual(second.open.first?.school, "000000000004")
-        XCTAssertEqual(foot(second, evening), record)
+        XCTAssertEqual(foot(second, evening), ["Send to a friend"] + record)
     }
 
     /// The lines are held to the game: what a pick costs and what a right one brings at each chance, and which side
@@ -1233,7 +1233,7 @@ final class CallItTests: XCTestCase {
         let tapped = picked.seen(evening).picking(.closed, in: evening)
         XCTAssertEqual(
             words(callItModel(tapped, evening)),
-            own + question.dropLast() + [try XCTUnwrap(question.last) + " You’ll know by Tuesday afternoon."] + list + rows
+            own + question.dropLast() + [try XCTUnwrap(question.last) + " You’ll know by Tuesday afternoon.", "Send to a friend"] + list + rows
         )
 
         // The same game at 9:05 PM at the school, on that moment's files.
@@ -1243,7 +1243,8 @@ final class CallItTests: XCTestCase {
         XCTAssertEqual(closed.question?.canPick, false)
         XCTAssertEqual(
             words(closed),
-            own + question.dropLast() + ["Picks for Tuesday are locked. You’ll know by Tuesday afternoon. Flakes have no cash value."] + list + rows
+            own + question.dropLast() + ["Picks for Tuesday are locked. You’ll know by Tuesday afternoon. Flakes have no cash value.", "Send to a friend"] + list
+                + rows
         )
 
         let fresh = try book(#"{"version":1,"flakes":1000,"streak":0,"open":[],"past":["#, "]}")
@@ -1256,7 +1257,7 @@ final class CallItTests: XCTestCase {
         let told = try book(#"{"version":1,"flakes":1240,"streak":0,"open":[],"past":["#, monday + four)
         XCTAssertEqual(words(callItModel(told.seen(evening), evening)), [
             "My School", "Map", "Call it", "Settings", "Synthetic Middle School B", "64%", "Call it", "1,240", "1,240 flakes", "0", "Streak 0",
-            "No closing was up for Monday when we checked, so Open wins.", "My school was closed",
+            "No closing was up for Monday when we checked, so Open wins.", "My school was closed", "Send to a friend",
         ] + question + [
             "Your picks", "Right this year: you 2 of 4, the forecast 3 of 4.", "Best streak 2", "Mon, Jan 11", "Picked ", "Closed", "Lost 100",
         ] + rows)

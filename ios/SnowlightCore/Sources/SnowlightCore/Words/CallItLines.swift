@@ -5,9 +5,31 @@
 //
 // None of them says what a school will do, nor what it did: the chance is the site's, a side is the
 // person's, and a pick settled says what was posted or found and what the pick brought. A pick that waits
-// says when its answer is there.
+// says when its answer is there. What "Send to a friend" hands over is the person's own sentence, sent by
+// their own hand: it alone says "I", and how the day went ("It was open.").
 //
 // Not public: no code outside SnowlightCore can name this table.
+
+/// What a "Send to a friend" button hands to the app a person picks in the phone's own share sheet: a pick, or
+/// how one went, in a few words, and nothing else. Never the school, its town, a name or the flakes; and no
+/// address: the site's link to a school, which My School's share button gives, names the school, and the site has
+/// no game to open. The page draws the button's word and not the message, so only the word is a `ShownText` for the
+/// page's words to be read off (`shownTexts`), as with `SchoolShare`.
+public struct PickShare: Equatable, Sendable {
+    /// "Send to a friend"
+    public let button: ShownText
+    private let message: String
+
+    fileprivate init(_ message: ShownText) {
+        button = AppWords.callItSend
+        self.message = message.drawnString
+    }
+
+    /// "I called Closed for Tuesday. Snowlight says 64% chance of no school. What do you call?"
+    public var text: ShownText {
+        return ShownText(message)
+    }
+}
 
 enum CallItLines {
     /// "Closed or open Wednesday?"
@@ -134,7 +156,7 @@ enum CallItLines {
     /// Where Open wins it says what was found, not what the school did: a closing can have been up and gone.
     static func result(_ told: CallItTold) throws -> ShownText {
         let pick = told.pick
-        let day = told.isNear ? try SiteFormat.weekday(pick.day) : try SiteFormat.day(pick.day)
+        let day = try name(of: told)
         switch pick.end {
         case .won:
             let won = [AppWords.space, try flakes(pick.pays), AppWords.callItStop]
@@ -148,6 +170,46 @@ enum CallItLines {
         case .returned:
             return joined([day, AppWords.space, AppWords.callItNoCount])
         }
+    }
+
+    /// A settled pick's day: "Tuesday", or "Tue, Jan 12" once the weekday alone would not tell it.
+    private static func name(of told: CallItTold) throws -> ShownText {
+        return told.isNear ? try SiteFormat.weekday(told.pick.day) : try SiteFormat.day(told.pick.day)
+    }
+
+    /// What "Send to a friend" hands over for a pick that waits: "I called Closed for Tuesday. Snowlight says 64%
+    /// chance of no school. What do you call?" `shown` is the chance over its tiles, the site's now, whatever the
+    /// pick was made at.
+    static func asking(_ pick: CallItPick, shown: Int) throws -> PickShare {
+        let says = joined([AppWords.callItSays, AppWords.space, try chance(shown), AppWords.callItStop])
+        return PickShare(spaced([joined([try called(pick.side, try SiteFormat.weekday(pick.day)), AppWords.callItStop]), says, AppWords.callItAsksFriend]))
+    }
+
+    /// What it hands over for the result shown. Right: "I called Closed for Tuesday at 64% and got it right. Streak
+    /// 3.", the streak from two in a row on. Wrong: "I called Closed for Tuesday at 64%. It was open."; Open: "… There
+    /// was no school." Nil for a pick that does not count.
+    ///
+    /// The percent is the side's own, as the bar has it when the pick is made: Closed at 64% is Open at 36%. A friend
+    /// who read "Open at 64%" would take it that the forecast was for open.
+    static func telling(_ told: CallItTold, streak count: Int) throws -> PickShare? {
+        let pick = told.pick
+        let share = pick.side == CallSide.closed ? pick.percent : 100 - pick.percent
+        let made = joined([try called(pick.side, try name(of: told)), AppWords.space, AppWords.callItAt, AppWords.space, try whole(share)])
+        switch pick.end {
+        case .won:
+            let right = joined([made, AppWords.space, AppWords.callItGotIt])
+            return PickShare(spaced([right] + (count > 1 ? [joined([try streak(count), AppWords.callItStop])] : [])))
+        case .lost:
+            let was = pick.side == CallSide.closed ? AppWords.callItWasOpen : AppWords.callItWasNoSchool
+            return PickShare(spaced([joined([made, AppWords.callItStop]), was]))
+        case .returned:
+            return nil
+        }
+    }
+
+    /// "I called Closed for Tuesday"
+    private static func called(_ picked: CallSide, _ day: ShownText) throws -> ShownText {
+        return joined([AppWords.callItICalled, AppWords.space, side(picked), AppWords.space, AppWords.callItFor, AppWords.space, day])
     }
 
     /// The four lines under "How it works": when a pick is made, what it costs and brings, which side a

@@ -71,6 +71,15 @@ approved	lead, Dec 25 2026 (lane callit2)	No closing was up for
 approved	lead, Dec 25 2026 (lane callit2)	when we checked, so Open wins.
 approved	lead, Dec 25 2026 (lane callit2)	doesn’t count. Your 100 flakes are back.
 approved	lead, Dec 25 2026 (lane callit2)	My school was closed
+approved	lead, Dec 25 2026, the owner's yes to the Friends pictures	Send to a friend
+approved	lead, Dec 25 2026, the owner's yes to the Friends pictures	I called
+approved	lead, Dec 25 2026, the owner's yes to the Friends pictures	for
+approved	lead, Dec 25 2026, the owner's yes to the Friends pictures	Snowlight says
+approved	lead, Dec 25 2026, the owner's yes to the Friends pictures	What do you call?
+approved	lead, Dec 25 2026, the owner's yes to the Friends pictures	at
+approved	lead, Dec 25 2026, the owner's yes to the Friends pictures	and got it right.
+approved	lead, Dec 25 2026, the owner's yes to the Friends pictures (not drawn there: the lead's sentence for a wrong Closed)	It was open.
+pending	PENDING LEAD: after a wrong Open in what "Send to a friend" hands over; neither the Friends pictures nor the lead's sentences have one	There was no school.
 approved	lead, Dec 25 2026 (lane callit2)	How it works
 approved	lead, Dec 25 2026 (lane callit2)	The evening before a school day, call Closed or Open.
 approved	lead, Dec 25 2026 (lane callit2)	A pick costs 100 flakes. A right one wins them back and more, up to 1,000.

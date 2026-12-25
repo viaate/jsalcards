@@ -101,11 +101,13 @@ final class CallItWaitTests: XCTestCase {
 
     /// What VoiceOver reads from the result down to the last row, an element a line, in the page's order
     /// (CallIt/CallItPage.swift): a tile and a row are one element each, their words joined; the picked tile has
-    /// the selected trait, and one that can be tapped is a button. How it works is left out.
+    /// the selected trait, and one that can be tapped is a button; so are the result's two and "Send to a friend"
+    /// under the fine print. How it works is left out.
     private func heard(_ model: CallItModel, file: StaticString = #filePath, line: UInt = #line) -> [String] {
         var all: [String] = []
         if let result = model.result {
             all.append(result.words.drawnString)
+            all += [result.saysClosed, result.send?.button].compactMap { $0.map { $0.drawnString + ", button" } }
         }
         if let question = model.question {
             all.append(question.asks.drawnString)
@@ -115,6 +117,7 @@ final class CallItWaitTests: XCTestCase {
                 return ([tile.word.drawnString, tile.pays.drawnString] + traits).joined(separator: ", ")
             }
             all.append(plain(question.fine, file: file, line: line))
+            all += question.send.map { [$0.button.drawnString + ", button"] } ?? []
         }
         all += model.line.map { [plain($0, file: file, line: line)] } ?? []
         all += model.rows.map { row in
@@ -160,19 +163,21 @@ final class CallItWaitTests: XCTestCase {
             "Closed or open Tuesday?", "64% chance of no school", "36% open", "Closed, Win 156 flakes, selected, button", "Open, Win 278 flakes, button",
             "Each pick is 100 flakes. Payouts follow the 64% forecast. Flakes have no cash value. Settled by the closings we find. Picks close at 9:00 PM."
                 + " You’ll know by Tuesday afternoon.",
+            "Send to a friend, button",
         ])
 
         let moved = [
             "Closed or open Tuesday?", "81% chance of no school", "19% open", "Closed, Win 156 flakes, selected, button", "Open, Win 526 flakes, button",
             "Each pick is 100 flakes. Payouts follow the 81% forecast. You picked at 64%. Flakes have no cash value. Settled by the closings we find."
                 + " Picks close at 9:00 PM. You’ll know by Tuesday afternoon.",
+            "Send to a friend, button",
         ]
         let closed = [
             "Closed or open Tuesday?", "81% chance of no school", "19% open", "Closed, Win 156 flakes, selected", "Open, Win 278 flakes",
-            "Picks for Tuesday are locked. You’ll know by Tuesday afternoon. Flakes have no cash value.",
+            "Picks for Tuesday are locked. You’ll know by Tuesday afternoon. Flakes have no cash value.", "Send to a friend, button",
         ]
-        // From 7:30 AM the site's chance is Wednesday's: the bar goes.
-        let day = ["Closed or open Tuesday?"] + closed[3...]
+        // From 7:30 AM the site's chance is Wednesday's: the bar goes, and with it the button, whose text says it.
+        let day = ["Closed or open Tuesday?"] + closed[3...].dropLast()
         let untold = day.dropLast() + ["Picks for Tuesday are locked. Still waiting for Tuesday’s closings. Flakes have no cash value."]
         let nine = try moment("2027-01-11", 21)
         let half = try moment("2027-01-12", 15, 30)
@@ -206,7 +211,9 @@ final class CallItWaitTests: XCTestCase {
         // The answer.
         let told = try look(place, moment("2027-01-12", 15, 35), 0.3)
         XCTAssertEqual(
-            heard(callItModel(book.seen(told), told)), ["No closing was up for Tuesday when we checked, so Open wins."] + wednesday + ["Tue, Jan 12, Picked Closed, Lost 100"]
+            heard(callItModel(book.seen(told), told)),
+            ["No closing was up for Tuesday when we checked, so Open wins.", "My school was closed, button", "Send to a friend, button"] + wednesday
+                + ["Tue, Jan 12, Picked Closed, Lost 100"]
         )
         let sooner = try look(place, moment("2027-01-12", 5, 30), 0.81, closed: ["2027-01-12"])
         XCTAssertEqual(heard(callItModel(book.seen(sooner), sooner)).first, "You got Tuesday right. Won 156 flakes.", "a closing settles sooner")
@@ -321,7 +328,7 @@ final class CallItWaitTests: XCTestCase {
         ])
         let told = try look(place, moment("2027-01-15", 15, 35), 0.4)
         XCTAssertEqual(heard(callItModel(book.seen(told), told)), [
-            "Your pick for Friday won 167 flakes.", "Your next pick shows up here on Monday.", "Fri, Jan 15, Picked Open, Won 167",
+            "Your pick for Friday won 167 flakes.", "Send to a friend, button", "Your next pick shows up here on Monday.", "Fri, Jan 15, Picked Open, Won 167",
         ])
 
         for (day, words) in [
@@ -341,6 +348,156 @@ final class CallItWaitTests: XCTestCase {
         // A day already posted could not be picked: what stands on the map says why.
         let posted = try look(place, moment("2027-01-11", 21, 5), 0.4, closed: ["2027-01-12"])
         XCTAssertEqual(said(CallItBook(), posted), "Your next pick shows up here on Tuesday.")
+    }
+
+    // Send to a friend -------------------------------------------------------------------------------
+
+    /// What a pick hands to the share sheet, from the tap until the day itself: the side, the weekday and the
+    /// chance over the tiles then, not the one it was picked at.
+    func testAPickSentToAFriend() throws {
+        let place = Place()
+        let monday = try look(place, moment("2027-01-11", 19), 0.64)
+        XCTAssertNil(callItModel(CallItBook(), monday).question?.send, "no pick, no button")
+        for side in CallSide.allCases {
+            let word = side == CallSide.closed ? "Closed" : "Open"
+            let book = CallItBook().picking(side, in: monday)
+            for (name, input, chance) in [
+                ("at the tap", monday, "64%"),
+                ("8 PM, the chance moved", try look(place, moment("2027-01-11", 20), 0.81), "81%"),
+                ("9:05 PM, picks closed", try look(place, moment("2027-01-11", 21, 5), 0.812), "81%"),
+                ("Tuesday, 6 AM", try look(place, moment("2027-01-12", 6), 0.7), "70%"),
+            ] {
+                let send = try XCTUnwrap(callItModel(book.seen(input), input).question?.send, name)
+                XCTAssertEqual(send.button.drawnString, "Send to a friend")
+                XCTAssertEqual(
+                    send.text.drawnString, "I called \(word) for Tuesday. Snowlight says \(chance) chance of no school. What do you call?", name
+                )
+            }
+        }
+        // Friday, from Thursday evening.
+        let thursday = try look(place, moment("2027-01-14", 20), 0.4)
+        XCTAssertEqual(
+            callItModel(CallItBook().picking(.open, in: thursday), thursday).question?.send?.text.drawnString,
+            "I called Open for Friday. Snowlight says 40% chance of no school. What do you call?"
+        )
+    }
+
+    /// Where the site gives no chance for the pick's day the text would say one that nobody says: the pick waits
+    /// on the screen, without the button.
+    func testAPickIsNotSentWithoutTheSitesChance() throws {
+        let place = Place()
+        let book = try picked()
+        let eight = try moment("2027-01-11", 20)
+        for (name, input) in [
+            ("a closing is posted", try look(place, eight, 0.64, closed: ["2027-01-12"])),
+            ("no file for four hours", try look(place, eight, 0.64, files: 240)),
+            ("no file at all", try input(place, nil, nil, nil, now: eight)),
+            ("10 AM of the day", try look(place, moment("2027-01-12", 10), 0.3)),
+        ] {
+            let question = try XCTUnwrap(callItModel(book, input).question, name)
+            XCTAssertEqual(question.split == nil, question.send == nil, name)
+            XCTAssertNil(question.send, name)
+        }
+    }
+
+    /// How a pick went, as its card hands it over: right with the streak from two in a row on, wrong with how the
+    /// day was, and nothing for one that does not count. The percent is the side's own.
+    func testAResultSentToAFriend() throws {
+        func sent(_ side: CallSide, _ percent: Int, right: Bool?, streak: Int) throws -> String? {
+            let end = right.map { ",\"right\":\($0)" } ?? ""
+            let kept = "{\"version\":1,\"flakes\":1000,\"streak\":\(streak),\"open\":[],\"past\":[{\"school\":\"000000000002\","
+                + "\"day\":\"2027-01-12\",\"closed\":\(side == CallSide.closed),\"percent\":\(percent)\(end)}]}"
+            let book = try XCTUnwrap(CallItBook.decode(Data(kept.utf8)))
+            let result = try XCTUnwrap(callItModel(book, look(Place(), moment("2027-01-12", 19), 0.3)).result)
+            XCTAssertEqual(result.send?.button.drawnString, right == nil ? nil : "Send to a friend")
+            return result.send?.text.drawnString
+        }
+        XCTAssertEqual(try sent(.closed, 64, right: true, streak: 3), "I called Closed for Tuesday at 64% and got it right. Streak 3.")
+        XCTAssertEqual(try sent(.closed, 64, right: true, streak: 2), "I called Closed for Tuesday at 64% and got it right. Streak 2.")
+        XCTAssertEqual(try sent(.closed, 64, right: true, streak: 1), "I called Closed for Tuesday at 64% and got it right.")
+        // A wrong pick at another school since then has ended the streak.
+        XCTAssertEqual(try sent(.closed, 64, right: true, streak: 0), "I called Closed for Tuesday at 64% and got it right.")
+        XCTAssertEqual(try sent(.open, 64, right: true, streak: 3), "I called Open for Tuesday at 36% and got it right. Streak 3.")
+        XCTAssertEqual(try sent(.closed, 64, right: false, streak: 0), "I called Closed for Tuesday at 64%. It was open.")
+        XCTAssertEqual(try sent(.open, 64, right: false, streak: 0), "I called Open for Tuesday at 36%. There was no school.")
+        XCTAssertEqual(try sent(.closed, 7, right: false, streak: 4), "I called Closed for Tuesday at 7%. It was open.", "no streak with a wrong one")
+        XCTAssertNil(try sent(.closed, 64, right: nil, streak: 3))
+        XCTAssertNil(try sent(.open, 64, right: nil, streak: 3))
+    }
+
+    /// From Tuesday's pick to its card and the button on it, on the game's own files; and "My school was closed"
+    /// takes the button away, since the pick then counts for nothing.
+    func testAResultIsSentAsItSettled() throws {
+        let place = Place()
+        func settled(_ side: CallSide, closed: [String]) throws -> (CallItBook, MySchoolInput) {
+            let told = try look(place, moment("2027-01-12", 15, 35), 0.3, closed: closed)
+            return (try picked(side).seen(told), told)
+        }
+        func send(_ book: CallItBook, _ input: MySchoolInput) -> String? {
+            return callItModel(book, input).result?.send?.text.drawnString
+        }
+        let (won, one) = try settled(.closed, closed: ["2027-01-12"])
+        XCTAssertEqual(send(won, one), "I called Closed for Tuesday at 64% and got it right.")
+        let (late, two) = try settled(.open, closed: ["2027-01-12"])
+        XCTAssertEqual(send(late, two), "I called Open for Tuesday at 36%. There was no school.")
+        let (right, three) = try settled(.open, closed: [])
+        XCTAssertEqual(send(right, three), "I called Open for Tuesday at 36% and got it right.")
+        let (lost, four) = try settled(.closed, closed: [])
+        XCTAssertEqual(send(lost, four), "I called Closed for Tuesday at 64%. It was open.")
+        let back = callItModel(lost.sayingClosed(in: four), four).result
+        XCTAssertNotNil(back)
+        XCTAssertNil(back?.send)
+        XCTAssertNil(back?.saysClosed)
+    }
+
+    /// A card stays for a week. On its last day the weekday would be read as today's: the text says the date
+    /// there, as the card's own sentence does, and on no day before.
+    func testAResultSentLaterSaysTheDate() throws {
+        let place = Place()
+        let book = try picked().seen(look(place, moment("2027-01-12", 15, 35), 0.3, closed: ["2027-01-12"]))
+        var said: [String] = []
+        for day in ["2027-01-12", "2027-01-13", "2027-01-14", "2027-01-15", "2027-01-16", "2027-01-17", "2027-01-18", "2027-01-19", "2027-01-20"] {
+            let input = try look(place, moment(day, 12), 0.3)
+            guard let result = callItModel(book, input).result else {
+                said.append("none")
+                continue
+            }
+            let text = try XCTUnwrap(result.send?.text.drawnString, day)
+            let name = text.contains("for Tuesday at") ? "Tuesday" : "Tue, Jan 12"
+            XCTAssertEqual(text, "I called Closed for \(name) at 64% and got it right.", day)
+            XCTAssertTrue(result.words.drawnString.contains(name), "\(day): \(result.words.drawnString)")
+            said.append(name)
+        }
+        XCTAssertEqual(said, Array(repeating: "Tuesday", count: 7) + ["Tue, Jan 12", "none"])
+    }
+
+    /// At every chance, for both sides and every end, the text is one line of whole sentences with no school, no
+    /// town, no flakes and no address in it, in words the site's own rules allow.
+    func testNoSentTextNamesTheSchool() throws {
+        let place = Place()
+        let record = try look(place, moment("2027-01-11", 19), 0.5).record
+        var texts: Set<String> = []
+        for percent in 1...99 {
+            let evening = try look(place, moment("2027-01-11", 19), Double(percent) / 100)
+            for side in CallSide.allCases {
+                let book = CallItBook().picking(side, in: evening)
+                texts.insert(try XCTUnwrap(callItModel(book, evening).question?.send?.text.drawnString, "\(percent)"))
+                for closed in [[], ["2027-01-12"]] {
+                    let told = try look(place, moment("2027-01-12", 15, 35), 0.3, closed: closed)
+                    texts.insert(try XCTUnwrap(callItModel(book.seen(told), told).result?.send?.text.drawnString, "\(percent)"))
+                }
+            }
+        }
+        XCTAssertEqual(texts.count, 99 * 6)
+        XCTAssertEqual(record.shown, "Synthetic Middle School B")
+        for text in texts {
+            XCTAssertTrue(text.hasPrefix("I called "), text)
+            for never in ["Synthetic", "Middle", "District", "GA", "flake", "http", "snowlightmap", "@", "\n", "  ", "..", "!", "'"] {
+                XCTAssertFalse(text.contains(never), text)
+            }
+            XCTAssertEqual(text.filter { $0 == "%" }.count, 1, text)
+            XCTAssertTrue(text.hasSuffix("?") || text.hasSuffix("."), text)
+        }
     }
 
     // What closes the tiles ------------------------------------------------------------------------

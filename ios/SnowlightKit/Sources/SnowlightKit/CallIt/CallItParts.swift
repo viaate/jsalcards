@@ -1,10 +1,10 @@
 // The parts of the Call it page (CallIt/CallItPage.swift): the title with the two chips, the last
-// pick's result, the question with its bar and its tiles, a pick of the list, and the three drawings
-// of the draft's own (the flake coin, d3t/app.js:63; the closed and open marks, :109-110).
+// pick's result, the question with its bar and its tiles, "Send to a friend" in its two forms, a pick of the
+// list, and the three drawings of the draft's own (the flake coin, d3t/app.js:63; the closed and open marks, :109-110).
 //
 // At the largest text sizes what sits side by side is stacked: the chips go under the title, the
-// result's mark over its words, the bar's two shares over each other, the tiles one per row, what a
-// pick brought under its day.
+// result's mark over its words and its two buttons one under the other, the bar's two shares over each
+// other, the tiles one per row, what a pick brought under its day.
 
 import SnowlightCore
 import SwiftUI
@@ -88,8 +88,9 @@ private struct CountChip<Mark: View>: View {
 }
 
 /// How the school's last pick went, on a card of a tile's fill and corners (ours, the draft has none): the
-/// mark of the side picked and the words, and under a wrong Closed the button that sets it aside. VoiceOver
-/// reads the words, then the button.
+/// mark of the side picked and the words, and under them the button that sets a wrong Closed aside and the one
+/// that sends how it went to a friend, side by side where both fit. A pick that does not count has neither.
+/// VoiceOver reads the words, then the buttons.
 struct CallItResult: View {
     let result: CallItModel.Result
     let sayClosed: () -> Void
@@ -100,36 +101,44 @@ struct CallItResult: View {
     var body: some View {
         VStack(alignment: .leading, spacing: CallItLength.resultCut) {
             told
-            if let closed = result.saysClosed {
-                Button {
-                    sayClosed()
-                } label: {
-                    ShownLabel(closed)
-                        .typeStyle(.subStrong)
-                        .foregroundStyle(Color.token(.ink))
-                        .multilineTextAlignment(.leading)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.horizontal, CallItLength.chipTrailing)
-                        .padding(.vertical, CallItLength.chipGap)
-                        .frame(minHeight: CallItLength.chip)
-                        .background {
-                            RoundedRectangle(cornerRadius: CallItLength.chip / 2, style: RoundedCornerStyle.circular)
-                                .fill(Color.token(.fill2))
-                        }
-                        // A finger's height, past the drawing.
-                        .frame(minHeight: CallItLength.reach)
-                        .contentShape(Rectangle())
+            if hasButtons {
+                ViewThatFits(in: Axis.Set.horizontal) {
+                    HStack(spacing: CallItLength.headGap) {
+                        buttons
+                    }
+                    VStack(alignment: .leading, spacing: 0) {
+                        buttons
+                    }
                 }
-                .buttonStyle(.plain)
             }
         }
         .padding(.horizontal, CallItLength.tileSide)
         .padding(.top, CallItLength.tileSide)
-        .padding(.bottom, result.saysClosed == nil ? CallItLength.tileSide : CallItLength.resultFoot)
+        .padding(.bottom, hasButtons ? CallItLength.resultFoot : CallItLength.tileSide)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background {
             RoundedRectangle(cornerRadius: CallItLength.tileRadius, style: RoundedCornerStyle.circular)
                 .fill(Color.panelFill(onGlass: onGlass))
+        }
+    }
+
+    private var hasButtons: Bool {
+        result.saysClosed != nil || result.send != nil
+    }
+
+    @ViewBuilder private var buttons: some View {
+        if let closed = result.saysClosed {
+            Button {
+                sayClosed()
+            } label: {
+                CardPill(words: closed, symbol: nil)
+            }
+            .buttonStyle(.plain)
+        }
+        if let send = result.send {
+            SendToAFriend(send: send) {
+                CardPill(words: send.button, symbol: SymbolName.share)
+            }
         }
     }
 
@@ -149,12 +158,67 @@ struct CallItResult: View {
     }
 }
 
-/// The question, its chance as a bar cut in two, its two tiles and the fine print (C:70-77).
+/// A button on the result's card as it is drawn: a chip's height and ends, a finger's reach around it.
+private struct CardPill: View {
+    let words: ShownText
+    let symbol: SymbolName?
+
+    var body: some View {
+        HStack(spacing: CallItLength.chipGap) {
+            if let symbol {
+                symbol.image
+                    .modifier(CallItType(CallItLength.pillMark, Font.Weight.semibold, growsWith: Font.TextStyle.footnote))
+                    .accessibilityHidden(true)
+            }
+            ShownLabel(words)
+                .typeStyle(.subStrong)
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .foregroundStyle(Color.token(.ink))
+        .padding(.horizontal, CallItLength.chipTrailing)
+        .padding(.vertical, CallItLength.chipGap)
+        .frame(minHeight: CallItLength.chip)
+        .background {
+            RoundedRectangle(cornerRadius: CallItLength.chip / 2, style: RoundedCornerStyle.circular)
+                .fill(Color.token(.fill2))
+        }
+        // A finger's height, past the drawing.
+        .frame(minHeight: CallItLength.reach)
+        .contentShape(Rectangle())
+    }
+}
+
+/// "Send to a friend", the row under the fine print and the button on the result's card: the phone's own share
+/// sheet over the text SnowlightCore made. The text itself is VoiceOver's hint, so that it is heard before it is
+/// sent, and the two are told apart where both stand.
+private struct SendToAFriend<Label: View>: View {
+    private let send: PickShare
+    private let label: Label
+
+    init(send: PickShare, @ViewBuilder label: () -> Label) {
+        self.send = send
+        self.label = label()
+    }
+
+    var body: some View {
+        ShareSheetButton(send) {
+            label
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(send.button.text)
+        .accessibilityHint(send.text.text)
+    }
+}
+
+/// The question, its chance as a bar cut in two, its two tiles, the fine print (C:70-77), and under it, once a
+/// pick is made, the row that sends it to a friend.
 struct CallItQuestion: View {
     let question: CallItModel.Question
     let pick: (CallSide) -> Void
 
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.onGlass) private var onGlass
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -177,12 +241,41 @@ struct CallItQuestion: View {
                 .foregroundStyle(Color.token(.ink2))
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, CallItLength.fineGap)
+            if let send = question.send {
+                SendToAFriend(send: send) {
+                    sendRow(send)
+                }
+            }
         }
         .sensoryFeedback(SensoryFeedback.selection, trigger: picked)
     }
 
     private var picked: CallSide? {
         question.tiles.first { tile in tile.isPicked }?.side
+    }
+
+    /// The row as the Friends pictures draw it, one of the list's rows (`CallItRow`) with the share mark in its
+    /// disc; all of it can be tapped.
+    private func sendRow(_ send: PickShare) -> some View {
+        HStack(spacing: CallItLength.rowGap) {
+            // Raised to look centred in the disc, as on My School's share button.
+            SymbolName.share.image
+                .font(.system(size: CallItLength.sendMark, weight: .semibold))
+                .offset(y: -1)
+                .frame(width: CallItLength.rowMark, height: CallItLength.rowMark)
+                .background {
+                    Circle()
+                        .fill(Color.panelFill(onGlass: onGlass))
+                }
+                .accessibilityHidden(true)
+            ShownLabel(send.button)
+                .typeStyle(.counts)
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .foregroundStyle(Color.token(.ink))
+        .frame(maxWidth: .infinity, minHeight: CallItLength.row, alignment: .leading)
+        .contentShape(Rectangle())
     }
 
     /// "64% chance of no school" and "36% open" under the bar's two parts (C:73).

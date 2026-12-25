@@ -22,6 +22,10 @@
 // (the day posted, the file too old); a tile then keeps what it paid when picked. A tile
 // picked keeps the payout it was picked at; the other shows the chance's now.
 //
+// "Send to a friend" (the owner's yes to the Friends pictures, December 25, 2026) hands a short text to the
+// phone's own share sheet, from two places: under the fine print once a pick is made, for as long as the site
+// gives its chance for that day (`Question.send`), and on the result (`Result.send`).
+//
 // The rows are this school's picks alone: a pick belongs to the school it was made for. The
 // flakes and the streak are the person's, whatever the school, and so is the record over the rows
 // (ours, the drawing has none): this school year's picks right, the person's and the forecast's, and, where
@@ -82,6 +86,8 @@ public struct CallItModel: Equatable, Sendable {
         public let words: ShownText
         /// The button "My school was closed", under a wrong Closed the person can set aside; nil for none.
         public let saysClosed: ShownText?
+        /// "Send to a friend": how the pick went; nil for one that does not count.
+        public let send: PickShare?
     }
 
     public struct Question: Equatable, Sendable {
@@ -93,6 +99,9 @@ public struct CallItModel: Equatable, Sendable {
         /// Whether a tile can be tapped now.
         public let canPick: Bool
         public let fine: ShownText
+        /// "Send to a friend": the pick made, asking for theirs. Nil with none, and where the site gives no chance
+        /// for its day (posted, from 7:30 AM of the day itself, the file too old), which the text says.
+        public let send: PickShare?
     }
 
     /// The chance as a bar cut in two.
@@ -175,11 +184,16 @@ private func row(_ side: CallSide, day: String, end: CallItPast?) -> CallItModel
     )
 }
 
-private func result(_ told: CallItTold) -> CallItModel.Result? {
+private func result(_ told: CallItTold, streak: Int) -> CallItModel.Result? {
     guard let words = try? CallItLines.result(told) else {
         return nil
     }
-    return CallItModel.Result(side: told.pick.side, words: words, saysClosed: told.canSayClosed ? AppWords.callItWasClosed : nil)
+    return CallItModel.Result(
+        side: told.pick.side,
+        words: words,
+        saysClosed: told.canSayClosed ? AppWords.callItWasClosed : nil,
+        send: try? CallItLines.telling(told, streak: streak)
+    )
 }
 
 /// How it works, until the person's first pick has settled.
@@ -282,7 +296,8 @@ public func callItModel(_ book: CallItBook, _ input: MySchoolInput, keepsResult:
             split: split(open.chance, percent: open.percent),
             tiles: tiles(open.percent, pick: pick),
             canPick: pick != nil || book.canPay,
-            fine: fine(open.percent, pick: pick, closes: open.closesAt, zone: input.viewerZone)
+            fine: fine(open.percent, pick: pick, closes: open.closesAt, zone: input.viewerZone),
+            send: pick.map { made in try CallItLines.asking(made, shown: open.percent) }
         )
         asked = open.day
     } else if let pick = book.open.last(where: { $0.school == id }), localDay(input.now, pick.zone).map({ $0 <= pick.day }) ?? false {
@@ -300,7 +315,8 @@ public func callItModel(_ book: CallItBook, _ input: MySchoolInput, keepsResult:
             split: bar,
             tiles: tiles(pick.percent, pick: pick),
             canPick: false,
-            fine: CallItLines.waiting(pick, stands, shown: shown, zone: input.viewerZone)
+            fine: CallItLines.waiting(pick, stands, shown: shown, zone: input.viewerZone),
+            send: shown.map { percent in try CallItLines.asking(pick, shown: percent) }
         )
         asked = pick.day
         wait = stands
@@ -326,7 +342,7 @@ public func callItModel(_ book: CallItBook, _ input: MySchoolInput, keepsResult:
         title: AppWords.callIt,
         flakes: count(book.flakes, CallItLines.flakes),
         streak: count(book.streak, CallItLines.streak),
-        result: told.flatMap(result),
+        result: told.flatMap { shown in result(shown, streak: book.streak) },
         school: CallItLines.school(name, day: question == nil ? nil : asked),
         question: question,
         line: line,

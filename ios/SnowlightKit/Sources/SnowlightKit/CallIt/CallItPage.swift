@@ -4,7 +4,9 @@
 // and the school's last picks where the draft has Friends. The other players on the map and
 // the crest are left out. Ours are the card under the title that says how the last pick went, while it
 // is news, the record, one or two grey lines between the list's title and its rows, and How it works, four
-// lines in the list's place until a person's first pick has settled; without them the page is as drawn. A
+// lines in the list's place until a person's first pick has settled, and "Send to a friend" (the Friends
+// pictures the owner said yes to): a row under the fine print once a pick is made, and a small button on that
+// card. Both open the phone's own share sheet; the app sends nothing itself. Without them the page is as drawn. A
 // tap on a tile leaves that card where it is until the tab is left (`CallItStore.open`), so the tiles stay
 // under the finger.
 //
@@ -184,11 +186,14 @@ enum CallItLength {
     static let chipLeading: CGFloat = 9
     static let chipTrailing: CGFloat = 12
     static let chipMark: CGFloat = 18
-    /// The result's card (ours): between its words and its button, and under the button, whose finger's
-    /// reach goes 5 past its drawing on each side; the card's other edges are a tile's side.
+    /// The result's card (ours): between its words and its buttons, and under the buttons, whose finger's
+    /// reach goes 5 past their drawing above and below; the card's other edges are a tile's side.
     static let resultCut: CGFloat = 3
     static let resultFoot: CGFloat = 9
     static let reach: CGFloat = 44
+    /// The share mark's type size, on the card's button and in the row's disc, as on My School's share button.
+    static let pillMark: CGFloat = 13
+    static let sendMark: CGFloat = 16
     /// C:29 .mkt { margin-top: 12px }; C:31 its line is the crest's 26 high.
     static let schoolGap: CGFloat = 12
     static let schoolLine: CGFloat = 26

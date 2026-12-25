@@ -211,10 +211,10 @@ Each rule is held by a script, a test or the compiler, named beside it.
    the device's zone by mistake gives right answers. Each `swift test` step sets `TZ` and
    `SNOWLIGHT_EXPECT_ZONE` to the same odd zone (`workflow.zone`); no test may be skipped
    or kept from a platform (`tests.skip`); the count of tests in the source is the number
-   in `tools/test-count.txt` (`tests.count`, 711 today: 710 of XCTest's and one of Swift
+   in `tools/test-count.txt` (`tests.count`, 717 today: 716 of XCTest's and one of Swift
    Testing's, which `swift test` runs after them and which is written `@Test func test...()`,
    with no trait, so that it is counted and never left out; the UI tests have a count of their
-   own, `tools/ui-test-count.txt`, 36 today, since they run on the `ui` job only). A test asks
+   own, `tools/ui-test-count.txt`, 37 today, since they run on the `ui` job only). A test asks
    which platform it runs on in one place, the one `#if` in `JSONReadTestsAppleStops.swift`
    (check-ios holds its five lines to their one form): a Bool that says whether the judge is
    Apple's, and so in which process it is handed those seven numbers. No other test file may
@@ -1100,8 +1100,8 @@ ground, the marker, the stem and the clock are decoration. Under the chance (rou
 the callout (the name, then the chance's chip, "62%"; the pie is decoration), the district line, the
 name, and the chance as one element: "62%" (the site's own reading of the number and its sign,
 `ui/ChanceSection.svelte:129-133`; the sign itself is not read), the chance's line and, under D1b,
-the late start, then the line under it ("Not posted yet · Live · 6:50 AM") as one more. The number of UI tests run must equal `tools/ui-test-count.txt` (36: the six of S1
-to S3, the chance's four, step 8's six, the map's UI test of M3, Call it's two, the nine on Pick,
+the late start, then the line under it ("Not posted yet · Live · 6:50 AM") as one more. The number of UI tests run must equal `tools/ui-test-count.txt` (37: the six of S1
+to S3, the chance's four, step 8's six, the map's UI test of M3, Call it's three, the nine on Pick,
 Search and the saved schools, the four on the map and the four that drag the panels). Under
 step 8's loading the tab bar's names, "Loading" and the grabber are read (the bones draw no word;
 lead ruling R36d); under can't reach, the owner's line and the grabber alone; under the update line, the closed screen's elements and the
@@ -1729,7 +1729,8 @@ taps Search.
 
 The Call it tab is a small game for one person, all on the phone: call Closed or Open for the
 school's next school day the evening before, for flakes that are worth nothing. No account,
-no friends, nothing sent. `SnowlightCore/State/CallIt.swift` holds its rules and what it keeps,
+no friends in it, and nothing sent but what a person sends by their own hand ("Send to a friend" below).
+`SnowlightCore/State/CallIt.swift` holds its rules and what it keeps,
 `Screens/CallItModel.swift` the screen, `Words/CallItLines.swift` its lines; the kit draws it in
 `CallIt/`, and `CallItStore` (`Shell/WindowStyle.swift`, the one view file with the settings
 store) keeps it. `CallItTests` holds all of it on a fake clock, `CallItNextTests` the hours picks
@@ -1919,6 +1920,31 @@ The tap that makes the next pick does not take the card away while the tab stays
 those picks close. One with the button stays until they close in any case, so that a person who picks first can still
 say it.
 
+**Send to a friend** (`PickShare`, `CallItLines.asking` and `telling`; the owner's yes to the Friends pictures, December 25,
+2026). It stands in two places, and both open iOS's own share sheet over a short text the core makes
+(`ShareSheetButton`, `Shell/Shown.swift`, as My School's share button does):
+
+| Where | When | The text |
+|---|---|---|
+| a row under the fine print, in the form of the list's rows | a pick is made for the question's day, and the site gives its chance for that day | "I called Closed for Tuesday. Snowlight says 64% chance of no school. What do you call?" |
+| a small button on the result's card, beside "My school was closed" where that one stands too | the pick was right | "I called Closed for Tuesday at 64% and got it right. Streak 3." |
+| the same | a Closed was wrong | "I called Closed for Tuesday at 64%. It was open." |
+| the same | an Open was wrong | "I called Open for Tuesday at 36%. There was no school." |
+
+- Never the school, its town, a name or the flakes: a friend who gets it knows whose school it is, and whoever it is passed
+  on to does not. `testNoSentTextNamesTheSchool` reads it at each chance, for both sides and every end.
+- No address goes with it. My School's own share adds the site's link to the school, and that link names the school. The
+  bare address would open a site that has no game, and the pictures have the text alone.
+- No button on a day given back, nor after "My school was closed": that pick counts for nothing. No row where the site
+  gives no chance for the day (a row posted, from 7:30 AM of the day itself, the file too old), since the text says it.
+- The first text has the chance over the tiles now, not the one picked at. The others have the picked side's own share of
+  the chance it was picked at, as the bar shows it: Closed at 64% is Open at 36%.
+- The day is the weekday while that alone tells it, else the date ("Tue, Jan 12"), by the rule of the card's own sentence.
+- The streak is the flame's number, said from two in a row on.
+- "It was open." is the person's word on their own school. The card itself says only what was found.
+- The app sends and keeps nothing, and is told nothing of what was picked in the sheet. VoiceOver reads the button's
+  words, and as its hint the text, so it is heard before it is sent and the two buttons are told apart.
+
 **The record** (`State/CallItRecord.swift`, `CallItLines.record`). In most places nearly every evening stands at 1%,
 so a pick brings one flake, and one wrong pick ends the streak. So under "Your picks", over the rows, stand one or two
 grey lines that no storm sets back to nothing: "Right this year: you 12 of 15, the forecast 13 of 15." and, while it is
@@ -1973,34 +1999,39 @@ A pick says what the person called and what it brought, never what a school will
 says what was posted or not found, and the fine print, while picks are open, that it is settled by the
 closings found. Payouts are spoken of while a pick can be made, by the chance the bar shows.
 
-**At the largest text sizes** the chips go under the title, the result's mark over its words, the bar's two
-shares and the tiles over each other, and what a past pick brought under its day (My School's own rows do the same).
+**At the largest text sizes** the chips go under the title, the result's mark over its words, its two buttons one
+under the other (at any size where they do not fit side by side), the bar's two shares and the tiles over each other, and what a past pick brought under its day (My School's own rows do the same).
 
 **How it differs from the drawing** (draft 3's `callit-light.html`): no Friends, no other players on the map or in the
 fine print ("not other players" is cut), the school's last five picks in the Friends rows' place with the record over
 them (its lines push the rows down by some 28 pt each, so the last row stands lower than drawn), and How it works there
 before the first of them; the result's card under the title while there is one (a tile's fill and corners, the mark of
-the side picked); no crest; the map's window, marker and callout are My School's own, and the panel rests where the
+the side picked); "Send to a friend", as the Friends pictures draw it; no crest; the map's window, marker and callout are My School's own, and the panel rests where the
 chance's page does (288, drawn at 302); no shadow under the picked tile. The tiles are read, not tapped, once picks
 close. The words the drawing has none for are the lead's (`tools/app-words.txt`): nine marked "R36 lane CALLIT", and those
 marked "lane callit2", approved on December 25, 2026: "forecast, up to", "Settled by the closings we find.", the result's
-and its button's, How it works, the record's, and those from the tap to the answer (the table above, and "Waiting").
+and its button's, How it works, the record's, and those from the tap to the answer (the table above, and "Waiting"). Those of "Send to a friend" are marked with the
+owner's yes to the Friends pictures; one is pending, "There was no school.", which neither the pictures nor the lead's
+sentences have.
 
 **Pictures.** `-tour.callit picked`, `closed`, `waits`, `told` and `first` (`Tour/TourCallIt.swift`) show it on made-up
 books: `light-` and `dark-callit-picked`, `light-callit-closed`, the same pick at 9:05 PM at the school (the fixture
-`tour-callit-night`), `light-callit-waits`, `light-callit-told`, Monday's wrong Closed with its button, and
+`tour-callit-night`), `light-callit-waits`, `light-callit-told`, Monday's wrong Closed with its two buttons, and
 `light-callit-first`, a new player's first evening with How it works under the question. All but `first` have the
 record, filled from their books' rows, and `-told` its second line too, as its streak is over; `-waits` shows four rows
 under it that end above the tab bar. The closed
-Duo's tour takes the first one too (`duo-closed-light-callit-picked`).
+Duo's tour takes the first one too (`duo-closed-light-callit-picked`). "Send to a friend" is in five of them: the row on
+the three `-picked` and on `-closed`, the card's button on `-told`. What it hands over is not drawn, so no words file has it.
 `light-callit-first-ax5` is the same at the largest text size, the tab's longest page: its map and dot are judged by
 their points, the rest by eye (nothing cut, nothing overlapping, the page scrolls). Without the key the tab of a
 tour launch is the plain one, as it is with no school chosen. The root view tells the game what
 the live school's reads bring (`CallItReads`), whichever tab is shown, and the tab looks at the
-clock again each time it is shown, so tiles that 9 PM has closed are never drawn as open. Two UI
+clock again each time it is shown, so tiles that 9 PM has closed are never drawn as open. Three UI
 tests (`UITests/CallItTapTests.swift`): one starts the first picture and taps the other tile, and the pick
 moves there and the flakes stay; one starts `-told`, picks for Tuesday, which leaves Monday's card and the tiles where
-they are, and taps "My school was closed", which gives the 100 back.
+they are, and taps "My school was closed", which gives the 100 back; and one starts both at the largest text size and
+measures "Send to a friend" there: inside the window, a finger high, over nothing else. None opens the share sheet, whose
+parts are iOS's own.
 
 ## On your iPhone (M6)
 
