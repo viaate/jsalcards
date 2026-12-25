@@ -405,7 +405,7 @@ func mySchoolPoints(look dark: Bool, variant: String) -> [NamedPoint] {
 }
 
 /// The points of what stands under a closed day (MySchool/WeatherBlock.swift, DayCards.swift, CardNightChart.swift,
-/// SeasonStripView.swift, NearbyCard.swift), worked out from the lengths (ClosedBands) and not yet drawn: each
+/// SeasonStripView.swift, NearbyCard.swift), worked out from the lengths (ClosedBands) and so drawn (run 51722281669): each
 /// a box with some point in it at least 60 from the ground it lies on. On every one the forecast at the big
 /// word's right: its amount at 365 to 401, over its title at 403 to 423, both ending at 382 across. Then
 ///   - tour-closed-next (and the same over a drawn town): the next day's card from 475 to 635, its bars standing on
@@ -1090,7 +1090,7 @@ func duoMySchoolPoints(look dark: Bool, variant: String, page: Shade) -> [NamedP
         points.append(NamedPoint(x: 50, y: 21, expect: .near(sheet, 8), what: "no grabber centred on the whole panel: the sheet " + sheet.hex, judged: true))
     }
     if whole {
-        // Worked out from the lengths (ClosedBands), the panel 120 higher than the iPhone's: the forecast's amount
+        // Worked out from the lengths (ClosedBands) and so drawn, the panel 120 higher than the iPhone's: the forecast's amount
         // at 245 to 281, ending at 366 across, and the bars of the night standing on 482.
         points.append(NamedPoint(x: 55, y: 38, expect: .awayFrom(sheet, 60), what: "the day's forecast beside the big word: ink somewhere in the box to 77%, 40%", judged: true,
                                  runTo: 40, run: .someAwayFrom(sheet, 60), runAcrossTo: 77))
