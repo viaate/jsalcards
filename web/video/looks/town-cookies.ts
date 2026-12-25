@@ -44,6 +44,7 @@ import { along, drawNote, drawParcel, NOTE_SPOTS } from './parcel.ts';
 import type { Frame, Point, Seat } from './play.ts';
 import { drawFlag, drawSchoolLight } from './school-yard.ts';
 import { drawSnowStreet, drawSnowfall, drawToySchool } from './snowfall.ts';
+import type { Board } from './snowfall.ts';
 import { spot, spring } from './stand.ts';
 import {
   HEAP,
@@ -361,7 +362,9 @@ export const cookies = ({ hub, heart, axis, places, meter, clock, name }: TownSe
           drawBus(ink, spot(room, bx, by, 80 * on.scale, on.turn(UP - 0.1)));
         });
         steam(g, on, t);
-        drawSnowfall(g, t + 4, { count: 260 });
+        // Behind the sign, which comes a little nearer with the camera.
+        const nears = since / 3.27;
+        drawSnowfall(g, t + 4, { count: 260, boards: [[mix(344, 274, nears), mix(430, 390, nears), mix(794, 750, nears), mix(668, 641, nears)]] }); // prettier-ignore
       },
     },
 
@@ -454,12 +457,12 @@ export const cookies = ({ hub, heart, axis, places, meter, clock, name }: TownSe
         const SIZE = 2.2;
         // It rolls in and comes to rest; they push from behind.
         const roll = arrive((since + 0.12) / 1.15);
-        const x = mix(-2.35, 0.36, roll);
+        const x = mix(-2.35, 0.5, roll);
         const stops = smooth((since - 0.78) / 0.25);
         const born = [-9, at.summer + 0.1, at.summer + 0.5, at.wedding - 0.34, at.wedding + 0.12];
         const grown = born.map((from) => spring((t - from) / 0.3, 1.9));
         const shines = t < at.cake - 0.06 ? 0 : spring((t - at.cake + 0.06) / 0.3, 2.4);
-        const far = (x + 2.35) / 1.02;
+        const far = (x + 2.35) / 1.07;
         const glad = pose(t, at.cake + 0.02, 0.18);
         const pushing = (
           seed: number,
@@ -467,7 +470,7 @@ export const cookies = ({ hub, heart, axis, places, meter, clock, name }: TownSe
           look: Partial<Who>,
         ): { at: Point; who: Who } => ({
           // prettier-ignore
-          at: [px + x - 0.36, py],
+          at: [px + x - 0.5, py],
           who: {
             ...someone(seed, 'child'),
             ...look,
@@ -485,8 +488,8 @@ export const cookies = ({ hub, heart, axis, places, meter, clock, name }: TownSe
           },
         });
         people(frame, g, on, [
-          pushing(8, [-0.86, -0.62], {}),
-          pushing(3, [-0.9, -0.1], {}),
+          pushing(8, [-0.53, -0.7], { shirt: 'coral', hat: 'none' }),
+          pushing(3, [-0.94, -0.1], { shirt: 'yellow' }),
         ]); // prettier-ignore
         lit(g, 0.24, () => {
           const cart = onPut(on.p, [x, 0, 0]);
@@ -503,7 +506,7 @@ export const cookies = ({ hub, heart, axis, places, meter, clock, name }: TownSe
           draft(ink, board, 4, { closed: true });
           drawCake(ink, onPut(on.p, [x, 0, 0.2]), SIZE, t, { grown, sun: shines });
         });
-        people(frame, g, on, [pushing(0, [-1.24, 0.5], KID)]);
+        people(frame, g, on, [pushing(0, [-1.36, 0.5], KID)]);
         if (shines > 0) {
           const [sx, sy] = on.p(x, 0, 0.2 + 0.86 * SIZE + 0.2);
           gleam(g, [sx, sy], 420 * shines, [255, 190, 96], 0.32);
@@ -609,7 +612,12 @@ export const cookies = ({ hub, heart, axis, places, meter, clock, name }: TownSe
             },
           ]);
         }
-        drawSnowfall(g, t, { count: 230, much: lands });
+        // Behind the sign and the boards under it, from the moment each is there.
+        const boards: Board[] = [];
+        if (since > 2.1) boards.push([284, 330, 764, 578]);
+        if (t > at.state + 0.3) boards.push([216, 556, 828, 672]);
+        if (t > at.year) boards.push([340, 652, 704, 774]);
+        drawSnowfall(g, t, { count: 230, much: lands, boards });
         // What the blue is: a second board under the day's.
         if (t > at.year - 0.06) drawTag(g, [mix(536, 520, since / 4), 712], 'snow day', { size: 62, blue: true, grown: said_ }); // prettier-ignore
       },
@@ -851,14 +859,23 @@ export const cookies = ({ hub, heart, axis, places, meter, clock, name }: TownSe
         gleam(g, [540, 1000], 950, LAMP, 0.24);
         const { open, look, claps } = peeks(t, shot.from, at);
         const hopped = Math.exp(-claps * 9) * Math.abs(Math.sin(claps * 16));
-        const put = onPut(on.p, [0, 0, 0.09 * hopped]);
+        // It is put down as the shot begins, and what is in it hops, one row after the other.
+        const since = t - shot.from;
+        const down = (after: number): number =>
+          since <= after ? 0 : Math.exp(-(since - after) * 5) * Math.abs(Math.sin((since - after) * 13)); // prettier-ignore
+        const put = onPut(on.p, [0, 0, 0.09 * hopped + 0.1 * down(0)]);
         const last = LEFT.length - 1;
         const over = clamp((t - at.fewer - 0.04) / 0.2) ** 2;
         const rock = t > at.fewer + 0.24 ? Math.exp(-(t - at.fewer - 0.24) * 8) * Math.sin((t - at.fewer - 0.24) * 24) : 0; // prettier-ignore
         const holds = Array.from({ length: LEFT[0] }, (_, i) => i)
           .filter((i) => keeps(look, i))
           .map((i): Cookie => {
-            if (look < last) return inBox(i, look === 1 && i === 4 ? { bites: [{ at: 0.3, size: 0.4 }] } : {}); // prettier-ignore
+            const lies = inBox(i, look === 1 && i === 4 ? { bites: [{ at: 0.3, size: 0.4 }] } : {});
+            if (look === 0) {
+              const [cx, cy, up] = lies.at;
+              return { ...lies, at: [cx, cy, up + 0.2 * down(0.05 + 0.05 * Math.floor(i / 3) + 0.03 * (i % 3))] }; // prettier-ignore
+            }
+            if (look < last) return lies;
             // The last one stands against the back; then it falls over.
             return {
               at: [0.02, mix(-0.12, 0.06, over), mix(0.32, 0.2, over) + 0.03 * Math.abs(rock)],
