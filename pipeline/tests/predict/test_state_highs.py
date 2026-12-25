@@ -356,6 +356,16 @@ def test_a_missing_file_is_told_from_a_host_that_does_not_answer() -> None:
         ask(ndfd.NdfdError("503"))
 
 
+class Asked:
+    """An opener as the command wraps it."""
+
+    def __init__(self, opener: history.Opener) -> None:
+        self.opener = opener
+
+    def __call__(self, listed: ndfd.Listed) -> ndfd.Ranged:
+        return state_highs.asked(self.opener(listed))
+
+
 def test_a_listed_file_that_is_gone_gives_way_to_the_one_before(tmp_path: Path) -> None:
     """Through the archive's own client: a 404 on the newest file is the host's answer, so the one
     before it is read, as on a pass; a 503 is no answer."""
@@ -378,7 +388,7 @@ def test_a_listed_file_that_is_gone_gives_way_to_the_one_before(tmp_path: Path) 
             opener = history.Fetcher(client, attempts=1, range_attempts=1).opener()
             asking = Reader(
                 state_highs.asked(archive.get),
-                lambda listed, opener=opener: state_highs.asked(opener(listed)),
+                Asked(opener),
                 history.deciding_schools(world.directory(), world.model()),
                 0.5,
             )
