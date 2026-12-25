@@ -13,6 +13,7 @@ import type { Look } from './look.ts';
 import type { Frame, Point, Seat } from './play.ts';
 import { drawCity, drawEdge, mix, readCity, sightOf } from './town-ground.ts';
 import type { Sight } from './town-ground.ts';
+import { COUNTRY, NORTH } from './town-play.ts';
 import type { Stage, TownShot } from './town-play.ts';
 import { TOWN_PLAYS } from './town-plays.ts';
 import {
@@ -30,10 +31,6 @@ import type { Post } from './town-type.ts';
 
 const W = 1080;
 const H = 1920;
-/** The whole country, under the captions. */
-const COUNTRY = { lon: -95.9, lat: 38.4, zoom: 2.06, x: 180, y: 448 };
-/** How far its northern border is above that place, in CSS pixels. */
-const NORTH = 94;
 /** Where the street tiles end, and with them the credit. */
 const STREETS = 6.9;
 /** Seconds of the drop onto the real place. */
@@ -442,6 +439,7 @@ export const look: Look<TownJob> = async (job, { g }) => {
     over();
     drawAddress(g);
     drawCredit(g, CREDIT, credit);
-    drawCaption(g, job.captions, t, H * (shot?.captions ?? CAPTIONS));
+    if (shot?.written?.(now) !== false)
+      drawCaption(g, job.captions, t, H * (shot?.captions ?? CAPTIONS));
   };
 };

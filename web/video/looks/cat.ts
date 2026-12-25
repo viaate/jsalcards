@@ -680,14 +680,14 @@ export function drawCat(g: Pen, room: Room, cat: Cat): void {
     ...(wild > 0
       ? [1, -1].flatMap((left) =>
           [
-            [0.2, -0.03, 0.045],
-            [0.2, -0.085, 0.05],
-            [0.165, -0.13, 0.04],
+            [0.2, 0.0, 0.07],
+            [0.215, -0.06, 0.11],
+            [0.2, -0.115, 0.1],
           ].map(([y = 0, z = 0, far = 0]) =>
             between_(
               face([-0.05, left * y * 0.8, z]),
-              0.05 * HEAD * wild,
-              face([-0.12, left * (y + far * 0.9 * wild), z - far * wild]),
+              0.06 * HEAD * wild,
+              face([-0.12, left * (y + far * 0.9 * wild), z - far * 0.55 * wild]),
               0.003,
             ),
           ),
@@ -701,8 +701,9 @@ export function drawCat(g: Pen, room: Room, cat: Cat): void {
       foot: [-0.035, left * 0.105, 0.105],
       tip: [
         mix(-0.02, -0.12, back),
-        left * mix(0.168, 0.25, back),
-        mix(0.335, 0.27, back) + 0.05 * wild,
+        left * (mix(0.168, 0.25, back) + 0.02 * wild),
+        // A bobcat's are short and broad: what makes them long is the tuft.
+        mix(0.335, 0.27, back) - 0.115 * wild,
       ],
       inner: [0.015, left * 0.052, 0.14],
       outer: [0.0, left * 0.168, 0.085],
@@ -725,7 +726,7 @@ export function drawCat(g: Pen, room: Room, cat: Cat): void {
       out.push(
         stretched(
           bowed(u),
-          times(lft, 0.096 * w + 0.003),
+          times(lft, 0.096 * (1 + 0.35 * wild) * w + 0.003),
           times(fwd, 0.07 * w + 0.003),
           times(top, 0.028 * w + 0.003),
         ),
@@ -736,8 +737,8 @@ export function drawCat(g: Pen, room: Room, cat: Cat): void {
       out.push(
         between_(
           p,
-          0.012,
-          face([point[0] - 0.03, point[1] + left * 0.012, point[2] + 0.09 * wild]),
+          0.014,
+          face([point[0] - 0.03, point[1] + left * 0.012, point[2] + 0.06 * wild]),
           0.002,
         ),
       );

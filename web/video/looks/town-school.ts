@@ -222,6 +222,29 @@ export function drawBook(
   }
 }
 
+/** A pencil, `long` meters, its middle at `x`, `y`, `up`: which way it lies, and how far it has tipped. */
+export function drawPencil(
+  g: Pen,
+  { p, wide }: Stage,
+  { at: [x, y, up], long, way, tips = 0 }: { at: P3; long: number; way: number; tips?: number },
+): void {
+  const [c, n] = [Math.cos(way) * Math.cos(tips), Math.sin(way) * Math.cos(tips)];
+  const on = (k: number): V2 => p(x + c * k * long, y + n * k * long, up - Math.sin(tips) * k * long); // prettier-ignore
+  for (const [fat, wood, rubber, lead] of [
+    [0.062, 'rgb(255 236 190)', 'rgb(255 190 176)', 'rgb(255 236 214)'],
+    [0.04, 'rgb(236 160 40)', 'rgb(214 88 78)', 'rgb(60 40 30)'],
+  ] as const) {
+    for (const [from, to, color] of [
+      [-0.5, -0.4, rubber],
+      [-0.4, 0.38, wood],
+      [0.38, 0.5, lead],
+    ] as const) {
+      g.strokeStyle = color;
+      draft(g, [on(from), on(to)], wide * fat * (color === lead ? 0.6 : 1));
+    }
+  }
+}
+
 /** A dark board on a wall, with a frame of wood and a few lines of chalk. */
 export function drawBoard(
   g: Pen,

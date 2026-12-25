@@ -5,6 +5,7 @@
  *
  * Its students were sent home early, no snow closed it: the school's light is warm, and goes out.
  */
+import { mercator } from '../camera.ts';
 import { blinks, drawBlock, drawBox, pose, someone, strideOf } from './block.ts';
 import type { Block } from './block.ts';
 import { between, mix, rgb } from './blob.ts';
@@ -20,6 +21,7 @@ import { clamp, smooth } from './look.ts';
 import type { Frame, Point } from './play.ts';
 import { PORCH, drawPorch } from './porch.ts';
 import { drawScanner } from './scanner.ts';
+import { COUNTRY, NORTH } from './town-play.ts';
 import type { Stage, TownPlay, TownSet } from './town-play.ts';
 import {
   LOCKER,
@@ -29,6 +31,7 @@ import {
   drawClock,
   drawDesk,
   drawLocker,
+  drawPencil,
   drawTray,
   tube,
   wall,
@@ -67,6 +70,8 @@ export const bobcat = ({ hub, axis, meter, clock, heart, name }: TownSet): TownP
     clock.shots.find(({ lines }) => lines[0] === line)?.from ?? 0;
   /** When she says a word, in seconds after the cut of its shot. */
   const after = (word: string, line: number): number => said(word, line) - cutOf(line);
+  /** When she is done with a line, in seconds after its cut. */
+  const done = (line: number): number => (clock.lines[line]?.to ?? 0) - cutOf(line);
   const stage = (more: Partial<Stage>): Stage => ({
     on: [0, 0], x: 180, y: 500, scale: 110, pitch: 78, bearing: 0, town: 0, ...more,
   }); // prettier-ignore
@@ -120,11 +125,15 @@ export const bobcat = ({ hub, axis, meter, clock, heart, name }: TownSet): TownP
     const far = mix(-13.5, 3.2, 1 - (1 - go) ** 1.5);
     const slows = 1 - smooth((since - stops + 0.3) / 0.35);
     const walk = walking((far + 15.5) / 7.4 / STRIDE.walk, 0.15, slows);
+    // Its head stays half turned to the light, so the wall always shows both ears and both cheeks.
+    const toLight = Math.atan2(lamp[1] - 8, lamp[0] - far - 6);
+    const looks = toLight - mix(0.24, 0.04, arrive((since - stops) / 0.4));
     const beast: Cat = {
+      brain: 1.22,
       ...on.at(far, 8),
       size: 7.4 * on.scale,
       turn: on.turn(0.12),
-      pose: { ...walk, yaw: -0.25 - 0.9 * arrive((since - stops) / 0.4), nod: 0.05 },
+      pose: { ...walk, yaw: 0.12 - looks, nod: -0.42 },
       ears: 0.12 * Math.sin(since * 2) ** 2,
     };
     over.clear();
@@ -150,7 +159,7 @@ export const bobcat = ({ hub, axis, meter, clock, heart, name }: TownSet): TownP
     over.ink.drawImage(ink.canvas, 0, 0);
     over.ink.filter = 'none';
     over.shine(g, 0.8);
-    drawScreen(g, since + 24, { from: 0, seen: 1, grain, top: 392, foot: 1800 });
+    drawScreen(g, since + 24, { from: 0, seen: 1, grain, top: 392, foot: 1800, clock: false });
   };
 
   // ---- 9: the shelter's table: the scanner, the chip, and the light that shows what it is.
@@ -186,14 +195,14 @@ export const bobcat = ({ hub, axis, meter, clock, heart, name }: TownSet): TownP
       turn: on.turn(mix(0.34, 0.8, sits)),
       flip: true,
       pose: alive(
-        { ...base, yaw: mix(-0.42, 0.55, sits), nod: 0.1 * sits, tip: 0.16 * smooth((since - truth - 0.7) / 0.25) }, // prettier-ignore
+        { ...base, yaw: mix(0.58, 0.55, sits), nod: 0.1 * sits, tip: 0.16 * smooth((since - truth - 0.7) / 0.25) }, // prettier-ignore
         since,
       ),
       eyes: mix(0.62, 1, smooth((since - truth) / 0.4)),
       pupils: mix(0.75, 0.4, rises),
       glow: mix(0.75, 1.35, rises),
     };
-    const lamp: V3 = [mix(5.5, 17, rises), mix(25.5, 50, rises), mix(17, 40, rises)];
+    const lamp: V3 = [mix(5.5, 17, rises), mix(25.5, 50, rises), mix(21, 40, rises)];
     over.clear();
     drawCat(over.ink, wallRoom(on, lamp, end), { ...one, wild: 1 - rises, shadow: '#000' });
     g.save();
@@ -350,7 +359,8 @@ export const bobcat = ({ hub, axis, meter, clock, heart, name }: TownSet): TownP
 
     // A hallway: every child has a locker.
     1: {
-      stage: ({ since }) => stage({ y: 520, scale: 136 * near(since), bearing: -3 + 2.2 * since }),
+      stage: ({ since }) =>
+        stage({ x: 176, y: 520, scale: 128 * near(since), bearing: -3 + 2.2 * since }),
       draw: (frame, { since }) => {
         const { g } = frame;
         const on = place(frame);
@@ -362,12 +372,15 @@ export const bobcat = ({ hub, axis, meter, clock, heart, name }: TownSet): TownP
         drawClock(ink, on, [0, back, 2.2], 507 + since * 4);
         // One after another, on the beat and between.
         const opens = [0.2, 0.55, 0.95, 1.3];
-        const gap = 0.46;
+        const gap = 0.38;
+        // She has said it: they slam shut, one after another, and the cat hears it.
+        const slams = done(1) + 0.02;
         for (const n of [0, 1, 2, 3]) {
           for (const side of [-1, 1]) {
             const x = side < 0 ? -gap - LOCKER.wide * (n + 1) : gap + LOCKER.wide * n;
             const mine = n === 0 ? (side < 0 ? 0 : 1) : n === 2 ? (side < 0 ? 2 : 3) : -1;
-            const open = mine < 0 ? 0 : arrive((since - (opens[mine] ?? 9)) / 0.3);
+            const shuts = clamp((since - slams - 0.075 * mine) / 0.1) ** 2;
+            const open = mine < 0 ? 0 : arrive((since - (opens[mine] ?? 9)) / 0.3) * (1 - shuts);
             drawLocker(ink, on, x, back, open, n + (side < 0 ? 4 : 0));
           }
         }
@@ -375,10 +388,10 @@ export const bobcat = ({ hub, axis, meter, clock, heart, name }: TownSet): TownP
         // Then they look round, at the one who has none.
         const looks = pose(since, after('no locker', 1) - 0.1, 0.3);
         const faces: readonly (readonly [x: number, seed: number, mine: number])[] = [
-          [-1.12, 2, 0],
-          [1.12, 4, 1],
-          [-1.72, 7, 2],
-          [1.86, 9, 3],
+          [-0.98, 2, 0],
+          [0.9, 4, 1],
+          [-1.58, 7, 2],
+          [1.56, 9, 3],
         ];
         people(
           frame,
@@ -407,7 +420,8 @@ export const bobcat = ({ hub, axis, meter, clock, heart, name }: TownSet): TownP
           size: 0.74 * on.scale,
           turn: on.turn(UP + 0.12),
           pose: alive({ ...POSES.SIT, yaw: -0.12, tip: 0.22 * pose(since, after('no locker', 1) + 0.25, 0.22) }, since), // prettier-ignore
-          eyes: blink(since, [0.75, 2.25]),
+          ears: 0.85 * during(since, slams + 0.02, slams + 0.26, 0.07, 0.16),
+          eyes: blink(since, [0.75, slams + 0.1]),
           pupils: 0.6,
         });
       },
@@ -415,7 +429,7 @@ export const bobcat = ({ hub, axis, meter, clock, heart, name }: TownSet): TownP
 
     // A classroom: the book is a bed.
     2: {
-      stage: ({ since }) => stage({ y: 560, scale: 182 * near(since), pitch: 66, bearing: 5 - 2 * since }), // prettier-ignore
+      stage: ({ since }) => stage({ x: 172, y: 560, scale: 172 * near(since), pitch: 66, bearing: 5 - 2 * since }), // prettier-ignore
       draw: (frame, { since }) => {
         const { g } = frame;
         const on = place(frame);
@@ -428,7 +442,7 @@ export const bobcat = ({ hub, axis, meter, clock, heart, name }: TownSet): TownP
         const hand = pose(since, 0.3, 0.18, Math.max(0.3, down_ + 0.05 - 0.48));
         people(frame, on, [
           {
-            at: [0.66, -0.5],
+            at: [0.54, -0.5],
             who: {
               ...child(6),
               tall: 0.98,
@@ -446,8 +460,9 @@ export const bobcat = ({ hub, axis, meter, clock, heart, name }: TownSet): TownP
         ]);
         main.clear();
         const up = 0.5;
-        drawDesk(ink, on, { x: 0, y: 0.05, long: 1.66, deep: 0.92, up });
-        drawBook(ink, on, { x: -0.2, y: 0.14, up, size: 0.5, turn: -0.06 });
+        const [left, right] = [-0.76, 0.7];
+        drawDesk(ink, on, { x: (left + right) / 2, y: 0.05, long: right - left, deep: 0.92, up });
+        drawBook(ink, on, { x: -0.13, y: 0.14, up, size: 0.45, turn: -0.06 });
         const down = glide((since - 0.1) / 0.6);
         const { LIE, STAND } = POSES;
         const lies: Pose = {
@@ -456,13 +471,33 @@ export const bobcat = ({ hub, axis, meter, clock, heart, name }: TownSet): TownP
           tip: 0.12,
           tail: LIE.tail.map((v, i): V3 => [v[0], v[1], v[2] + (i > 2 ? 0.05 * (1 + Math.sin(since * 4)) : 0)]), // prettier-ignore
         };
+        // While she says it a paw goes out to the pencil, and slowly pushes it off the desk.
+        const reads = down_ + 0.06;
+        const goes = glide((since - reads) / 0.2);
+        const pushes = glide((since - reads - 0.2) / 0.22);
+        const falls = Math.max(0, since - reads - 0.36);
+        drawPencil(ink, on, {
+          at: [
+            mix(-0.68, left - 0.05, pushes) - 0.25 * falls,
+            0.36,
+            up + 0.03 - Math.min(up, 4.9 * falls * falls),
+          ],
+          long: 0.3,
+          way: UP + 0.25 - 1.2 * falls,
+          tips: 3 * falls,
+        });
         const size = 0.52;
+        const rests = alive(toward({ ...STAND, yaw: 0.5, nod: -0.1 }, lies, down), since);
+        const reach: V3 = [mix(0.98, 1.06, pushes), mix(-0.32, -0.46, pushes), 0.1 * (1 - goes) + 0.02]; // prettier-ignore
         drawCat(ink, frame.room, {
           ...on.at(-0.16, 0.02 + 0.05 * down),
           size: size * on.scale,
           up: (up + 0.035) / size,
           turn: on.turn(mix(2.55, 2.1, down)),
-          pose: alive(toward({ ...STAND, yaw: 0.5, nod: -0.1 }, lies, down), since),
+          pose: {
+            ...rests,
+            paws: rests.paws.map((v, i) => (i === 1 ? between(v, reach, goes) : v)),
+          },
           eyes: mix(1, 0.55, smooth((since - 0.95) / 0.3)) * blink(since, [1.62]),
           pupils: 0.55,
         });
@@ -518,18 +553,25 @@ export const bobcat = ({ hub, axis, meter, clock, heart, name }: TownSet): TownP
         main.clear();
         const up = 0.62;
         drawBar(ink, on, { y: 0.2, deep: 0.72, up });
-        for (const tx of [-1.25, 1.1]) drawTray(ink, on, tx, 0.72, up, 0.2);
+        // Its own lunch: a paw out to the next tray, and it is drawn near.
+        const eats = Math.max(stops + 0.36, done(3) - 0.06);
+        const out = glide((since - eats) / 0.16);
+        const pulls = glide((since - eats - 0.16) / 0.26);
+        drawTray(ink, on, -1.25, 0.72, up, 0.2);
+        drawTray(ink, on, 0.84 - 0.24 * pulls, 0.72, up, 0.2);
         const size = 0.64;
         const sits = glide((since - stops + 0.08) / 0.42);
         const slows = 1 - smooth((since - stops + 0.25) / 0.25);
         const walk = walking((x + 1.7) / size / 1.2, 0.4, slows, 1);
+        const now_ = alive(toward(walk, { ...POSES.SIT, yaw: -0.2 }, sits), since);
+        const reach: V3 = [mix(0.47, 0.38, pulls), mix(0.58, 0.22, pulls), 0.05 + 0.12 * Math.sin(Math.PI * out) * (1 - pulls)]; // prettier-ignore
         drawCat(ink, frame.room, {
           ...on.at(x, 0.5),
           size: size * on.scale,
           up: up / size,
           turn: on.turn(mix(0.08, UP - 0.25, sits)),
-          pose: alive(toward(walk, { ...POSES.SIT, yaw: -0.2 }, sits), since),
-          eyes: blink(since, [stops + 0.62]),
+          pose: { ...now_, paws: now_.paws.map((v, i) => (i === 0 ? between(v, reach, out) : v)) },
+          eyes: blink(since, [eats + 0.5]),
           pupils: 0.5,
         });
         main.shine(g);
@@ -590,22 +632,31 @@ export const bobcat = ({ hub, axis, meter, clock, heart, name }: TownSet): TownP
 
     // The paper, and two stamps.
     7: {
-      stage: ({ since }) => stage({ y: 572, scale: 3.86 * near(since), pitch: 62, bearing: -8 + 3 * since }), // prettier-ignore
-      captions: 0.3,
+      stage: ({ since }) => stage({ y: 582, scale: 3.86 * near(since), pitch: 62, bearing: -8 + 3 * since }), // prettier-ignore
+      captions: 0.29,
       draw: (frame, { since }) => {
         const { g } = frame;
         const on = place(frame);
         gleam(g, on.p(0, 0, 40), 700, PLAIN, 0.14);
         main.clear();
-        const first = after('bobcat', 7) + 0.06;
+        // The first on "word", the second on "bobcat": both names stand there to be read.
+        const [first, second] = [after('word', 7) + 0.05, after('bobcat', 7) + 0.04];
         drawLetter(ink, on, since, {
           high: 86,
           up: mix(0.86, 1, arrive(since / 0.3)),
           from: -0.5,
           title: 'From the principal',
           stamps: [
-            { x: 0.27, y: 0.725, at: first, tilt: -0.2, word: 'BOBCAT', by: 'Animal control' },
-            { x: 0.73, y: 0.725, at: Math.min(first + 0.62, 2.2), tilt: 0.14, word: 'BOBCAT', by: 'Game Commission' }, // prettier-ignore
+            {
+              x: 0.27,
+              y: 0.725,
+              at: first,
+              tilt: -0.2,
+              word: 'BOBCAT',
+              by: 'Animal control',
+              away: 0.25,
+            },
+            { x: 0.73, y: 0.725, at: second, tilt: 0.14, word: 'BOBCAT', by: 'Game Commission', away: 0.22 }, // prettier-ignore
           ],
         });
         main.shine(g, 0.85);
@@ -622,7 +673,8 @@ export const bobcat = ({ hub, axis, meter, clock, heart, name }: TownSet): TownP
         pitch: 58,
         bearing: axis + 4 + 2 * since,
       }),
-      school: ({ since }) => 1 - 0.72 * smooth((since - 1.45) / 0.5),
+      // Dark only when the last one is on the street.
+      school: ({ since }) => 1 - 0.72 * smooth((since - 2.02) / 0.36),
       draw: (frame, { since }) => {
         const { g, room } = frame;
         const on = stageAt(frame, hub, axis * deg, meter);
@@ -631,11 +683,13 @@ export const bobcat = ({ hub, axis, meter, clock, heart, name }: TownSet): TownP
         const line: readonly V3[] = [[30, 60, 0], [20, 76, 0], [-6, 84, 0], [-44, 84, 0], [-76, 90, 0], [-86, 122, 0], [-90, 190, 0], [-96, 270, 0]]; // prettier-ignore
         const stride = strideOf({ run: 1, age: 'child' });
         const speed = 94;
-        const out = (i: number, t: number): number => (t + 0.8 - i * 0.28) * speed;
+        const LAST = 5;
+        const out = (i: number, t: number): number => (t + 0.86 - i * 0.26) * speed;
+        const runs = (far: number): number => ((far / tall) * 2 * Math.PI) / stride;
         people(
           frame,
           on,
-          Array.from({ length: 7 }, (_, i) => ({ i, far: out(i, since) }))
+          Array.from({ length: LAST }, (_, i) => ({ i, far: out(i, since) }))
             .filter(({ far }) => far > 0)
             .map(({ i, far }) => {
               const at = walkOn(line, far);
@@ -646,46 +700,47 @@ export const bobcat = ({ hub, axis, meter, clock, heart, name }: TownSet): TownP
                   tall,
                   turn: at.way,
                   run: 1,
-                  step: ((far / tall) * 2 * Math.PI) / stride,
+                  step: runs(far),
                   light: smooth(far / 7),
                 },
               };
             }),
         );
-        // The last one: gone, back for the bag, and gone again.
-        const [turns, there] = [1.42, 2.0];
-        const bag: Point = [44, 66];
-        const gone = walkOn(line, out(7, turns));
-        const has = since >= there + 0.08;
-        const far = out(7, since);
+        // The last one loses its bag as it runs, turns round for it, and is gone again.
+        const [drops, turns, there, goes] = [0.86, 1.14, 1.5, 1.68];
+        const first = out(LAST, since);
+        if (first <= 0) return;
+        const [lost, far] = [out(LAST, drops), out(LAST, turns)];
+        const near = lost + 9;
+        const back = clamp((since - turns) / (there - turns));
+        const again = Math.max(0, since - goes);
+        const along_ = since < turns ? first : mix(far, near, back) + again * speed;
+        const steps = since < turns ? first : far + back * (far - near) + again * speed;
+        const at = walkOn(line, along_);
+        const round = smooth((since - turns + 0.06) / 0.14) + smooth((since - there - 0.04) / 0.14);
+        const has = since < drops || since >= there + 0.1;
+        const stands = during(since, there - 0.03, goes - 0.04, 0.06, 0.08);
         if (!has) {
+          // Off its back, onto the pavement, and one small hop there.
+          const fell = clamp((since - drops) / 0.2);
+          const hop = Math.sin(Math.PI * clamp((since - drops - 0.2) / 0.14));
+          const lies = walkOn(line, lost - 3 + 5 * fell);
           drawBox(
             g,
             room,
             {
-              ...on.at(...bag),
-              size: [5 * on.scale, 9.5 * on.scale, 10 * on.scale],
+              ...on.at(lies.x, lies.y + 3),
+              up: (tall * 0.36 * (1 - fell * fell) + 2 * hop) * on.scale,
+              size: [7 * on.scale, 12 * on.scale, 11 * on.scale],
               turn: on.turn(UP - 0.35),
               wear: 'coral',
             },
             tall * on.scale,
           );
         }
-        if (far <= 0) return;
-        const share = clamp((since - turns) / (there - turns));
-        const home = walkOn(line, far);
-        const way = Math.atan2(bag[1] - gone.y, bag[0] - 9 - gone.x);
-        const after_ = Math.max(0, since - there - 0.14) * speed;
-        const at: Point =
-          since < turns
-            ? [home.x, home.y]
-            : [mix(gone.x, bag[0] - 9, share) - after_, mix(gone.y, bag[1] + 3, share) + after_ * 0.25]; // prettier-ignore
-        const round = smooth((since - turns + 0.1) / 0.2);
-        const again = smooth((since - there - 0.02) / 0.2);
-        const stands = during(since, there - 0.05, there + 0.12, 0.08, 0.08);
         people(frame, on, [
           {
-            at,
+            at: [at.x, at.y],
             who: {
               kind: 1,
               age: 'child',
@@ -694,15 +749,11 @@ export const bobcat = ({ hub, axis, meter, clock, heart, name }: TownSet): TownP
               hatWear: 'rose',
               ...(has ? { bag: 'coral' as const } : {}),
               tall,
-              turn: mix(
-                mix(gone.way, way + 2 * Math.PI, round),
-                Math.PI - 0.25 + 2 * Math.PI,
-                again,
-              ),
+              turn: at.way + Math.PI * round,
               run: 1 - stands,
-              lean: 0.5 * stands,
-              step: (((far * (since < turns ? 1 : 0) + (since < turns ? 0 : out(7, turns) + share * 70 + after_)) / tall) * 2 * Math.PI) / stride, // prettier-ignore
-              light: smooth(far / 7),
+              lean: 0.55 * stands,
+              step: runs(steps),
+              light: smooth(first / 7),
             },
           },
         ]);
@@ -790,7 +841,33 @@ export const bobcat = ({ hub, axis, meter, clock, heart, name }: TownSet): TownP
 
     // Asleep on our name; last it lifts its head, as in the first picture.
     11: {
-      draw: () => undefined,
+      // Last the camera falls towards the town the first picture shows, so the start follows on it.
+      seat: ({ since, left }) => {
+        const falls = clamp((0.46 - left) / 0.46) ** 2;
+        const slow = 0.03 * since;
+        const zoom = COUNTRY.zoom + slow;
+        const size = 512 * 2 ** zoom;
+        const [cx, cy] = mercator(COUNTRY);
+        const y = COUNTRY.y + NORTH * (2 ** slow - 1);
+        return {
+          on: hub,
+          x: mix(COUNTRY.x + (hub[0] - cx) * size, 173, smooth(falls)),
+          y: mix(y + (hub[1] - cy) * size, 462, smooth(falls)),
+          zoom: zoom + 3 * falls,
+          pitch: 0,
+          bearing: 0,
+        };
+      },
+      // The name stands there large and blue: it is not written twice.
+      written: ({ t }) => t >= said("can't", 11) - 1e-6,
+      draw: ({ g, room, ground }, { left }) => {
+        // The one light it falls towards.
+        const falls = clamp((0.46 - left) / 0.46);
+        if (falls <= 0) return;
+        const [x, y] = room.cast(...ground(heart), 0);
+        gleam(g, [x, y], 60 + 190 * falls * falls, LAMP, 0.95 * smooth(falls / 0.5));
+        gleam(g, [x, y], 14 + 34 * falls * falls, [255, 250, 236], smooth(falls / 0.5));
+      },
       over: ({ g }, { since, left }) => {
         main.clear();
         const SIZE = 150;
@@ -808,11 +885,12 @@ export const bobcat = ({ hub, axis, meter, clock, heart, name }: TownSet): TownP
           yaw: mix(-0.35, -0.7, wakes),
           nod: mix(-0.25, 0, wakes),
           tail: [
-            [-0.94, 0.02, 0.1],
-            [-1.1, -0.08, 0.02],
-            [-1.16, -0.12, -0.16],
-            [-1.15 + 0.04 * Math.sin(since * 2.1), -0.12, -0.36],
-            [-1.2 + 0.1 * Math.sin(since * 2.1 - 0.6), -0.12, -0.52],
+            // Down between the i and the g: no letter loses its shape.
+            [-0.84, -0.06, 0.12],
+            [-0.92, -0.12, 0.0],
+            [-0.93, -0.12, -0.14],
+            [-0.92 + 0.03 * Math.sin(since * 2.1), -0.12, -0.28],
+            [-0.95 + 0.07 * Math.sin(since * 2.1 - 0.6), -0.12, -0.4],
           ],
         };
         drawCat(ink, flatRoom(0.2), {

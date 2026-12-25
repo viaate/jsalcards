@@ -74,6 +74,8 @@ export interface Stamped {
   readonly tilt: number;
   readonly word: string;
   readonly by: string;
+  /** Seconds from its blow till the stamp itself is out of the way. */
+  readonly away?: number;
 }
 
 /** The paper's own size, in its own units: every length on it is told in them. */
@@ -208,10 +210,10 @@ export function drawLetter(
   }
   g.restore();
   // The stamp in the air: down fast, a breath on the paper, and away, each to its own side.
-  for (const { x, y, at } of stamps) {
+  for (const { x, y, at, away = 0.36 } of stamps) {
     const age = t - at;
-    if (age < -0.24 || age > 0.36) continue;
-    const off = age < 0 ? (-age / 0.24) ** 1.7 : smooth((age - 0.05) / 0.31) ** 1.2;
+    if (age < -0.24 || age > away) continue;
+    const off = age < 0 ? (-age / 0.24) ** 1.7 : smooth((age - 0.05) / (away - 0.05)) ** 1.2;
     const far = off * high * 0.9;
     const [cx, cy] = [x * WIDE + off * (x < 0.5 ? -520 : 420), y * HIGH + off * 260];
     const seen = light * (1 - smooth((off - 0.72) / 0.28));

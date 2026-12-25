@@ -253,6 +253,7 @@ export function drawScreen(
     grain,
     top = 690,
     foot = 1700,
+    clock: timed = true,
   }: {
     readonly from: number;
     readonly seen: number;
@@ -260,6 +261,8 @@ export function drawScreen(
     /** Where its corners stand, in the picture's pixels. */
     readonly top?: number;
     readonly foot?: number;
+    /** With the seconds it has run. */
+    readonly clock?: boolean;
   },
 ): void {
   if (seen <= 0) return;
@@ -315,10 +318,12 @@ export function drawScreen(
   g.font = "600 38px 'Geist Mono Variable'";
   g.textAlign = 'left';
   g.fillText('CAMERA', x0 + 84, y0 + 56);
-  const clock = Math.max(0, t - from);
-  const two = (v: number): string => String(Math.floor(v)).padStart(2, '0');
-  g.textAlign = 'right';
-  g.fillText(`00:${two(clock)}:${two((clock % 1) * 30)}`, x1 - 36, y0 + 56);
+  if (timed) {
+    const clock = Math.max(0, t - from);
+    const two = (v: number): string => String(Math.floor(v)).padStart(2, '0');
+    g.textAlign = 'right';
+    g.fillText(`00:${two(clock)}:${two((clock % 1) * 30)}`, x1 - 36, y0 + 56);
+  }
   g.restore();
 }
 
