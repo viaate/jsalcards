@@ -10,6 +10,9 @@
 // first request. A request of a read the run gave up is let go on, as before: a file it brings is
 // taken if it is newer, whichever root sent it.
 //
+// A day's own file is asked for by the game and not by that run (State/DayRun.swift); it is read over the same
+// roots by the same rules, and its end is told to the run of those reads.
+//
 // The newest file wins, whichever root it came from: each closings and predictions file says when
 // it was made, and one made earlier than the file held is not taken (`newerClosings`,
 // `newerPredictions`). The second root passes the live host's tag on with the file and asks the
@@ -74,9 +77,12 @@ public struct RootedRun {
         let began: LiveMoment
         /// Its requests on their way, by the root each was made to.
         var requests: [RootPlace: Int] = [:]
+        /// Whether the root whose answer is taken said that there is no such file.
+        var isAbsent = false
     }
 
     private var run = LiveRun()
+    private var days = DayRun()
     private var roots: LiveRoots
     private var inFront = false
     /// Whether a school is shown: with none, nothing is asked for (LR-17).
@@ -116,6 +122,11 @@ public struct RootedRun {
     /// The newest season file taken.
     public var season: SeasonFile? {
         return run.season
+    }
+
+    /// What is known of the days the game asked for (`want`).
+    public var dayWords: DayWords {
+        return days.words
     }
 
     /// The record of the school shown; nil until it is read.
@@ -171,6 +182,22 @@ public struct RootedRun {
     public mutating func show(_ next: HomeSchool?) {
         run.show(next)
         hasSchool = next != nil
+        days.read(inFront && hasSchool)
+    }
+
+    /// The days a pick of the game waits for, whose files alone are read (State/DayRun.swift): a read of any other
+    /// is stopped, and its file and tag are let go. True where a step is due at once.
+    @discardableResult
+    public mutating func want(_ wanted: [LiveDay], at now: LiveMoment) -> Bool {
+        for day in days.want(wanted) {
+            heldFrom[.day(day)] = nil
+            for (id, read) in reads where read.file == .day(day) {
+                stop(id, .first)
+                stop(id, .second)
+                drop(id, isWhole: false)
+            }
+        }
+        return !stops.isEmpty || days.untilNext(at: now) == 0
     }
 
     /// The record of the school just shown, had from elsewhere (`LiveRun.handed`).
@@ -219,6 +246,7 @@ public struct RootedRun {
             roots.front(now)
         }
         inFront = now
+        days.read(inFront && hasSchool)
     }
 
     /// Whether the phone is online, as the system says: each word of it is of a network that came,
@@ -226,6 +254,7 @@ public struct RootedRun {
     public mutating func online(_ now: Bool) {
         run.online(now)
         if now {
+            days.online()
             roots.online()
         }
     }
@@ -238,7 +267,11 @@ public struct RootedRun {
         guard let place = request.place, reads[id] != nil else {
             return false
         }
-        heard(request, place, head.said(at: place), at: now)
+        let said = head.said(at: place)
+        heard(request, place, said, at: now)
+        if said == .own, head.status == 404 || head.status == 410, roots.verdict(of: id) == .took(place) {
+            reads[id]?.isAbsent = true
+        }
         finish(at: now)
         return !stops.isEmpty || reads[id] == nil || roots.untilNext(at: now) == 0
     }
@@ -256,8 +289,9 @@ public struct RootedRun {
         let id = request.ask.ticket
         guard reads[id] != nil else {
             // The run gave this read up: a file is still a file, and taken if it is newer.
-            return told(run.ended(request.ask, end, at: now), request, file)
+            return told(ended(request.ask, end, at: now), request, file)
         }
+        let isAbsent = reads[id]?.isAbsent ?? false
         reads[id]?.requests[place] = nil
         // An end with no beginning heard is a request that no host answered, or the kit's word of
         // both at once.
@@ -267,7 +301,16 @@ public struct RootedRun {
             return false
         }
         drop(id, isWhole: RootedRun.isWhole(end))
-        return told(run.ended(request.ask, end, at: now), request, file)
+        return told(ended(request.ask, end, isAbsent: isAbsent, at: now), request, file)
+    }
+
+    /// The end of a read, told to the run it is of.
+    @discardableResult
+    private mutating func ended(_ ask: LiveAsk, _ end: LiveEnd, isAbsent: Bool = false, at now: LiveMoment) -> Bool {
+        if case .live(.day(let day)) = ask.source {
+            return days.ended(day, ask, end, isAbsent: isAbsent, at: now)
+        }
+        return run.ended(ask, end, at: now)
     }
 
     /// What a request's end says of its root, where its beginning was not heard.
@@ -331,7 +374,7 @@ public struct RootedRun {
                 continue
             }
             stops += read.requests.values.sorted()
-            run.ended(read.ask, LiveEnd.failed, at: now)
+            ended(read.ask, LiveEnd.failed, at: now)
         }
     }
 
@@ -350,7 +393,7 @@ public struct RootedRun {
         // A file the second root gave a moment ago is not asked for again: the read is over as it
         // begins, and the run looks once more.
         var plain: [LiveRequest] = []
-        while !begin(step.asks, &plain, at: now) {
+        while !begin(step.asks + days.asks(at: now), &plain, at: now) {
             step = run.step(at: now, zone: zone)
         }
         requests += asked(at: now) + plain
@@ -396,7 +439,7 @@ public struct RootedRun {
                 drop(id, isWhole: false)
             }
             if let said = roots.begin(ask.ticket, file, isQuick: ask.isQuick, at: now) {
-                run.ended(ask, said == .file ? LiveEnd.unchanged : LiveEnd.failed, at: now)
+                ended(ask, said == .file ? LiveEnd.unchanged : LiveEnd.failed, at: now)
                 allOnWay = false
             } else {
                 reads[ask.ticket] = Rooted(ask: ask, file: file, began: now)
@@ -448,6 +491,6 @@ public struct RootedRun {
         guard let first = own else {
             return nil
         }
-        return max(1, min(first, roots.untilNext(at: now) ?? first))
+        return max(1, min(first, roots.untilNext(at: now) ?? first, days.untilNext(at: now) ?? first))
     }
 }

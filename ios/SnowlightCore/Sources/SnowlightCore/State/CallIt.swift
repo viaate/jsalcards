@@ -20,21 +20,36 @@ import Foundation
 // A pick is settled from what was posted, never from a guess and never by the phone's clock:
 //   1. a closings file made on the day or after it, with the school closed or remote on that
 //      day: no school (what the chance is a chance of), at once;
-//   2. a closings file made on the day from 3:30 PM (the site's own end of a school day,
-//      `mapDayTurnMinute`) with no such row: not no school. An emptied file is told apart by the
-//      season file, emptied with it;
-//   3. for a day gone by with neither seen (the app was not opened), the season file's count of
-//      the school's days closed or remote, against its count from before the day: no new day, or
-//      as many as there were weekdays, tells the day; anything between does not.
+//   2. from a closings file made at 3:30 PM of the day or later (the site's own end of a school day,
+//      `mapDayTurnMinute`) with no such row, the day's own file, live/days/<day>.json, which is
+//      written in the same upload and is read then, once (`CallItBook.days`, State/DayRun.swift). It holds each
+//      change of the day, and the pipeline's rule for what a school did reads it (Files/DayFile.swift):
+//      a status up at 9:30 AM counts though it went later, one gone by 9:29 was taken back.
+//      The file can be read for a month, so a pick whose day went by unseen is told by it too.
+//
+// The way before there was one (Dec 25, 2026) stands behind it, for a day whose file the host says it does not
+// have, as for a day on which no school anywhere posted a thing, and for one whose file cannot be read:
+//   3. a closings file made on the day from 3:30 PM with no such row: not no school. An emptied file is told
+//      apart by the season file, emptied with it;
+//   4. for a day gone by, the season file's count of the school's days closed or remote, against
+//      its count from before the day: no new day, or as many as there were weekdays, tells the
+//      day; anything between does not.
 // A day none of these tells gives the 100 flakes back and leaves the streak as it was, and so
 // does one still untold a week on (its directory gone, say).
 //
-// No row is not proof of a school day. A row can leave the file before its day is over, when the
-// list it was read from is cleared or turns to the next day: of 3,463 school-days closed or remote
-// at 9:30 AM on 29 finished days (Nov 12 to Dec 23, 2026), 377 (11%) had none left at 3:30 PM and
-// 604 (17%) at 7 PM, and not one of them had turned into a delay. And some schools are on no list
-// that is read. So a day whose row was seen the evening before and is gone with nothing in its
-// place is untold (`CallItPick.posted`), and a person whose Closed was called wrong can say that
+// A file that cannot be read, or is no use (of another directory, emptied, made too early), is waited for until
+// 9 PM of its day (`answer`): the old way is wrong about one closing in seven and nothing is lost by waiting, as
+// the next evening's pick can be made meanwhile. From 9 PM on it takes over, and only once every quick
+// read has failed too. That is when the next day's picks close, over five hours after the first try, when
+// the longest the live host has been out of reach is under one; and it cannot be much later, since after
+// midnight the closings file has no word of the day and only the season's count is left.
+//
+// No row is not proof of a school day. A row can leave the closings file before its day is over, when the
+// list it was read from is cleared or turns to the next day: of 3,465 school-days closed or remote
+// at 9:30 AM on 30 days (Nov 12 to Dec 24, 2026), 377 (11%) had none left at 3:30 PM and 604 (17%)
+// at 7 PM. The day's file has every one of them. The old way does not, so there a day whose row was seen the
+// evening before and is gone with nothing in its place is untold (`CallItPick.posted`). And some schools are on
+// no list that is read, which no file tells: so a person whose Closed was called wrong can say that
 // their school was closed (`CallItBook.sayingClosed`): the flakes and the streak come back, and
 // nothing is won, as nothing here can check it. Three times a school year (`CallIt.asideMost`), as
 // without an end to it every Closed would cost nothing, and not where a late start or an early
@@ -188,9 +203,23 @@ struct CallItPick: Equatable {
         return dayBefore(day).flatMap { atWall($0, CallIt.closesAtMinute, zone) }
     }
 
-    /// From when a file made on its day can tell that nothing was posted: 3:30 PM on the school's clock.
+    /// From when a file can tell its day: 3:30 PM on the school's clock.
     private var overAt: Int64? {
         return atWall(day, Int64(mapDayTurnMinute), zone)
+    }
+
+    /// Whether the closings file says that its day can be told: it is of the pick's directory and was made since. By
+    /// no clock of the phone's, and the day's own file is then there, written in the same upload.
+    private func isDue(_ closings: ClosingsFile?) -> Bool {
+        guard let file = closings, let over = overAt else {
+            return false
+        }
+        return sameStamp(file.directory, directory) && file.generatedAtMs >= over
+    }
+
+    /// The day whose own file is to be read for it now; nil while it cannot be told.
+    fileprivate func asks(_ closings: ClosingsFile?) -> LiveDay? {
+        return isDue(closings) ? LiveDay(day) : nil
     }
 
     /// Whether a reader's own afternoon of its day is over when the day can be told: it is evening there by
@@ -240,18 +269,75 @@ struct CallItPick: Equatable {
         }
     }
 
-    /// What the files say of the day, or nil while they cannot say yet.
-    fileprivate func answer(closings: ClosingsFile?, season: SeasonFile?) -> CallItAnswer? {
-        guard let start = atWall(day, 0, zone), let over = overAt else {
+    /// What the files say of the day, or nil while they cannot say yet. `days` is what is known of the days' own
+    /// files; nil where none is ever read.
+    fileprivate func answer(closings: ClosingsFile?, season: SeasonFile?, days: DayWords?) -> CallItAnswer? {
+        guard let start = atWall(day, 0, zone) else {
+            return .untold
+        }
+        if let file = closings, sameStamp(file.directory, directory), file.generatedAtMs >= start,
+           CallIt.isNoSchool(rowOn(file, day: day, school: index)) {
+            return .noSchool
+        }
+        if let read = days, isDue(closings) {
+            switch read.word(of: day) {
+            case nil:
+                return nil
+            case .file(let file)?:
+                if let told = told(by: file) {
+                    return told
+                }
+                guard isLate(closings) else {
+                    return nil
+                }
+            case .failed(let isGivenUp)?:
+                guard isGivenUp, isLate(closings) else {
+                    return nil
+                }
+            case .absent?:
+                break
+            }
+        }
+        return answerWithoutTheDay(closings: closings, season: season, start: start)
+    }
+
+    /// Whether the closings file was made so late that the day's own is waited for no longer: 9 PM of the day.
+    private func isLate(_ closings: ClosingsFile?) -> Bool {
+        guard let file = closings, let late = atWall(day, CallIt.closesAtMinute, zone) else {
+            return false
+        }
+        return file.generatedAtMs >= late
+    }
+
+    /// What the day's own file says; nil for one that cannot tell it: of another directory, emptied on purpose, or
+    /// made before the day could be told.
+    private func told(by file: DayFile) -> CallItAnswer? {
+        guard file.day.text == day, sameStamp(file.directory, directory), !file.isEmptied, let over = overAt,
+              file.isFinal || file.generatedAtMs >= over else {
+            return nil
+        }
+        switch file.did(index) {
+        case .status(.closed)?, .status(.remote)?:
+            return .noSchool
+        case .status(.delayed)?, .status(.earlyDismissal)?:
+            return .shifted
+        case .taken?:
+            return .school
+        case nil:
+            // A closing seen before the day began and in no change of it was struck out by hand.
+            return posted == true ? .untold : .school
+        }
+    }
+
+    /// What the closings and the season file say alone: the old way.
+    private func answerWithoutTheDay(closings: ClosingsFile?, season: SeasonFile?, start: Int64) -> CallItAnswer? {
+        guard let over = overAt else {
             return .untold
         }
         // What nothing posted says: school was on, unless a closing was seen before the day began.
         let silence: CallItAnswer = posted == true ? .untold : .school
         if let file = closings, sameStamp(file.directory, directory), file.generatedAtMs >= start {
             let row = rowOn(file, day: day, school: index)
-            if CallIt.isNoSchool(row) {
-                return .noSchool
-            }
             // A closings file emptied on purpose (an emergency stop) has no row either: the season
             // file is emptied with it, and says so, so one that is not is asked for.
             if file.generatedAtMs >= over, localDay(file.generatedAtMs, zone) == day, let counts = season, counts.contentSha256 != nil {
@@ -618,6 +704,28 @@ public struct CallItBook: Equatable, Sendable {
         return book
     }
 
+    /// The days whose own files are to be read now: those of the picks that the closings file of a screen's input
+    /// says can be told, of whatever school, once it has been seen (`seen`). None while no pick waits.
+    public func days(_ input: MySchoolInput) -> [LiveDay] {
+        return open.compactMap { $0.asks(input.closings) }.reduce(into: []) { days, day in
+            if !days.contains(day) {
+                days.append(day)
+            }
+        }
+    }
+
+    /// Whether the shown school's pick can be told and the first read of its day's file has not ended: no other
+    /// pick is offered until it has.
+    func isAsking(_ input: MySchoolInput) -> Bool {
+        guard let read = input.days else {
+            return false
+        }
+        return open.contains { pick in
+            pick.school == input.record.id && pick.asks(input.closings) != nil && read.word(of: pick.day) == nil
+                && pick.answer(closings: input.closings, season: input.season, days: read) == nil
+        }
+    }
+
     /// The book once the files of a screen's input have been read: every pick they tell, of
     /// whatever school, settled, earliest first, and what they say kept for the others.
     public func seen(_ input: MySchoolInput) -> CallItBook {
@@ -631,7 +739,7 @@ public struct CallItBook: Equatable, Sendable {
                 held.directory = input.record.directory
             }
             held.remember(closings: input.closings, season: input.season)
-            if let answer = held.answer(closings: input.closings, season: input.season) {
+            if let answer = held.answer(closings: input.closings, season: input.season, days: input.days) {
                 book.settle(held, answer)
             } else {
                 book.open.append(held)
@@ -678,7 +786,7 @@ public struct CallItBook: Equatable, Sendable {
     /// or the other side of the one made, at the chance shown now. The same book where no pick
     /// can be made, or the flakes do not reach.
     public func picking(_ side: CallSide, in input: MySchoolInput) -> CallItBook {
-        guard let offer = callItOffer(input) else {
+        guard !isAsking(input), let offer = callItOffer(input) else {
             return self
         }
         var book = self

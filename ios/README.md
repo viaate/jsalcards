@@ -116,16 +116,19 @@ Each rule is held by a script, a test or the compiler, named beside it.
    tap on a school" and "Every saved school's day" below; `Net/SchoolRecords.swift`, which the map feed
    alone makes and starts, once); no picture's launch makes one (LR-17; "My School,
    live (route steps 7 and 11)" and "Pick your school, Search and the saved schools" below).
-   The live fetcher reads the three live files the site reads (`live/closings.json`,
-   `predictions/latest.json`, `live/season.json`), at the two live roots the site's build names:
+   The live fetcher reads four live files and no other: the three the site's page reads
+   (`live/closings.json`, `predictions/latest.json`, `live/season.json`) and, only while a pick of the game waits
+   for that day, one day's own (`live/days/<YYYY-MM-DD>.json`, named by a real calendar day alone; the lead's
+   one addition, December 25, 2026; "Call it (R36)" below), at the two live roots the site's build names:
    `https://viaate.github.io/snowlight-live/v1/` and, for a network that blocks that host,
    `https://status.snowlightmap.com/api/live/v1/`, which serves the same files on the site's own
    domain ("A network that blocks the live host" below says when it is asked). SnowlightCore's
-   `Files/LiveAddress.swift` alone writes the two roots and the three paths, each once, and makes
+   `Files/LiveAddress.swift` alone writes the two roots and the four paths, each once, and makes
    an address of them in one form (`core.address`); the fetcher writes none and makes none
-   (`net.address`, `net.literal`). `net.site` holds all five to the site's own files beside the tree
+   (`net.address`, `net.literal`). `net.site` holds all six to the site's own files beside the tree
    (the defaults of `VITE_SNOWLIGHT_LIVE_ROOT` and `VITE_SNOWLIGHT_LIVE_FALLBACK` in
-   `.github/workflows/preview.yml`, and `LIVE_PATHS` in `web/src/data/files.ts`). A change to those
+   `.github/workflows/preview.yml`, `LIVE_PATHS` in `web/src/data/files.ts`, which must name exactly the first
+   three, and for the day's `PUBLISHED_PATHS.liveDay` and the second root's own list, `status/shared/live-proxy.ts`). A change to those
    site files fails the guard at the next push that runs iOS core, which runs only on a change
    under `ios/`: a change to the site alone fails at the next iOS push. The one other place a root
    may come from is S1's `files.json` (`live`), which says where the site's own page was built to
@@ -208,7 +211,7 @@ Each rule is held by a script, a test or the compiler, named beside it.
    the device's zone by mistake gives right answers. Each `swift test` step sets `TZ` and
    `SNOWLIGHT_EXPECT_ZONE` to the same odd zone (`workflow.zone`); no test may be skipped
    or kept from a platform (`tests.skip`); the count of tests in the source is the number
-   in `tools/test-count.txt` (`tests.count`, 684 today: 683 of XCTest's and one of Swift
+   in `tools/test-count.txt` (`tests.count`, 711 today: 710 of XCTest's and one of Swift
    Testing's, which `swift test` runs after them and which is written `@Test func test...()`,
    with no trait, so that it is counted and never left out; the UI tests have a count of their
    own, `tools/ui-test-count.txt`, 36 today, since they run on the `ui` job only). A test asks
@@ -1731,14 +1734,17 @@ no friends, nothing sent. `SnowlightCore/State/CallIt.swift` holds its rules and
 `CallIt/`, and `CallItStore` (`Shell/WindowStyle.swift`, the one view file with the settings
 store) keeps it. `CallItTests` holds all of it on a fake clock, `CallItNextTests` the hours picks
 open and close and the line on when the next shows, `CallItWaitTests` what is said from the tap to
-the answer, `CallItDaysTests` the days without one, and `CallItRecordTests` the record.
+the answer, `CallItDaysTests` the days without one, `CallItRecordTests` the record, and `CallItDayFileTests`
+how a pick settles by its day's own file, live over a made-up network too; `DayFileTests` holds the file's reader to the
+pipeline's own answers (`live/golden/day_statuses.json`, 142 made-up days, written by
+`pipeline/tests/live/test_day_golden.py`).
 
 **A pick.** One a school a day, for the day of the site's own chance (`headlineDay`) where that
 is the school's tomorrow. Where the site gives no such chance (a Friday, a break, no file or an
 old one, tomorrow posted) there is no pick, nor for a day many schools take off (below), and one
 line says when the next shows. Picks open with the first closings file made from 3:30 PM on, on the
-school's clock the day before (the reader makes one every five minutes): the file that settles that day's own
-pick. They close there at 9 PM, by the phone's clock and by the files' own stamps, or once any row is
+school's clock the day before (the reader makes one every five minutes): the file that says that day's own pick
+can be told. They close there at 9 PM, by the phone's clock and by the files' own stamps, or once any row is
 posted for the day. A pick costs 100 flakes and a
 right one brings back 100 over the chance shown (64%: Closed 156, Open 278), 1,000 at most. Until
 picks close the side can change, at the chance shown then, for nothing more. A person starts with
@@ -1814,8 +1820,8 @@ says what comes next, on the school's clock:
 | from 3:30 PM on the day itself, still untold | "Picks for Tuesday are locked. Still waiting for Tuesday’s closings. Flakes have no cash value." |
 | before 9 PM, on a phone with no fresh file or whose first reads are on their way: tiles that can't be tapped | "Each pick is 100 flakes. Flakes have no cash value. Settled by the closings we find. You’ll know by Tuesday afternoon.": picks have not closed, so it does not say so |
 
-"By Tuesday afternoon" is true of every ending: a closing settles a pick sooner, and at 3:30 PM the first file with
-none does. For a reader whose own Tuesday afternoon is over by then (6 PM or later on their clock, or the next day: a
+"By Tuesday afternoon" is true of every ending: a closing settles a pick sooner, and from 3:30 PM the day's own
+file does. For a reader whose own Tuesday afternoon is over by then (6 PM or later on their clock, or the next day: a
 school in Los Angeles read in New York or Tokyo) it ends "… Tuesday afternoon at the school." The words turn with the
 tab left open and no new file, at 9 PM, at 3:30 PM and at the midnight that ends the day. From that midnight on, or as
 soon as the next day's question is up, the pick is a row, with "Waiting" where the others have what they brought.
@@ -1825,28 +1831,61 @@ VoiceOver reads the fine print right after the two tiles, so a tile that can't b
 
 1. a closings file made on the day or later with the school closed or remote that day (what the
    site's chance is a chance of): Closed was right, at once;
-2. a closings file made on the day from 3:30 PM at the school (the site's own turn of the map's
-   day) with no such row (nothing, a delay, an early dismissal): Open was right. Not sooner: a
-   two-hour delay at dawn can still become a closing. A file emptied on purpose (the emergency
-   stop) has no row either, so the season file, emptied with it, must not be empty;
-3. for a day gone by with neither read, `live/season.json`: the school's days closed or remote
+2. from the first closings file made at 3:30 PM at the school (the site's own turn of the map's day) with no
+   such row, the day's own file, `live/days/<day>.json`, read then, once. It holds each change of the
+   day, and the pipeline's own rule for what a school did reads it (`day_status.py`, ported in
+   `Files/DayFile.swift`): the last status shown, or, where the last change is that it went, the status up at
+   9:30 AM. So a closing up at 9:30 counts though it went at 10:40, one gone by 9:29 was taken back, a late
+   start in a closing's place is a late start, and one first posted at noon counts while it stands. Closed or remote:
+   Closed was right. Anything else, or nothing: Open was. Not sooner than 3:30: a two-hour delay at dawn can still
+   become a closing.
+
+*Why the day's own file.* A row can leave the closings file before its day is over, when the list it was read from is
+cleared or turns to the next day. Counted on 30 days (November 12 to December 24, 2026): 3,465 school-days stood closed
+or remote at 9:30 AM; 377 of them (11%) had no such row left at 3:30 PM and 604 (17%) at 7 PM, and none had turned into
+a delay. Until December 25, 2026 the game went by the closings file alone and called those days open: about one
+right Closed in seven. The day's file has every one of the 3,465. Of all 6,225 school-days with a row on those 30 days the old
+way told 5,683 as the pipeline does when asked at 3:30 PM and 5,467 at 7 PM; the new way 6,061 and 6,064 (a
+closing first posted later than that is known to neither).
+
+*How it is read* (`State/DayRun.swift`). It is the fourth of the live files, read like the other three: at the two
+live roots by the same rules, 20 s for a read, its tag sent with the next, a file over 8 MB refused, no read without a
+school or behind another app. But it is asked for by the game alone (`CallItBook.days`): while a pick waits, of any of the
+person's schools, and the closings file in hand was made at or after 3:30 PM of its day at that school. The live run writes both in
+one upload, so the day's file is then there and as new. One read tells every pick of its day. A phone with no
+such pick makes no request more than before. It is not kept on the phone: what it says is, as a settled pick.
+
+| What comes | What the pick does |
+|---|---|
+| nothing yet: the first read is on its way, a second most often | waits, and its own question stays with "Still waiting for Tuesday’s closings."; the next day's is not asked, so nothing is shown and taken away again |
+| the day's file, of the pick's directory and made since 3:30 PM (or final) | settles |
+| the host's own word that it has none (404 or 410) | settles the old way, at once: none is written for a day on which no school anywhere posted a thing |
+| nothing, an error, bytes that are not that day's file | waits: read again 1, 2, 4, 8 and 16 s after, then every five minutes. The next day's question comes meanwhile, and the pick is a row with "Waiting" |
+| a file made before 3:30 PM (a host may serve a copy some minutes old), of another directory, or emptied by an emergency stop | the same, read again every five minutes |
+
+*When the old way takes over: 9 PM of the day at the school*, by the closings file's own stamp, once every quick read has
+failed too. Not sooner, because the old way is wrong about one closing in seven and waiting costs nothing: the next pick
+can be made meanwhile, and the longest the live host has been out of reach is under an hour. Not later, because that is
+when the next day's picks close, and because after the school's midnight the closings file has no word of the day. The old way is:
+
+3. a closings file made on the day from 3:30 PM with no such row: Open was right. A file emptied on purpose (the
+   emergency stop) has no row either, so the season file, emptied with it, must not be empty;
+4. for a day gone by, `live/season.json`: the school's days closed or remote
    since the newest count from before the day. No new one, or as many as there were weekdays,
    tells the day (less the day before, where that one is known); anything between does not. The
    file counts whole days over everywhere, so the morning after it may not tell yet: the pick
    waits. No weekend day has had a school in the live files (Nov 9 to Dec 21, 2026).
 
 A day none of these tells gives the 100 back and leaves the streak alone; so does one still
-untold a week on, or whose season count began again. So the game can be left for weeks. What it
-cannot see: a day the pipeline left out of its season count reads as a day with nothing posted.
+untold a week on, or whose season count began again. So the game can be left for weeks: the live host keeps the
+last month's days, and a pick whose day went by unseen is told by its file with the first look. A pick that the old way
+settled before stays as it is.
 
-*No row is not proof of a school day.* A row can leave the closings file before its day is over, when the
-list it was read from is cleared or turns to the next day. Counted on 29 finished days (November 12 to
-December 23, 2026): 3,463 school-days stood closed or remote at 9:30 AM; 377 of them (11%) had no such row
-left at 3:30 PM and 604 (17%) at 7 PM, and none had turned into a delay. And some schools are on no list
-that is read. Two rules soften it:
+*What no file tells.* Some schools are on no list that is read. Two rules soften it:
 
 - a closed or remote row for the day seen in a file made before the day began is kept with the pick
-  (`posted`). If nothing is there at 3:30 PM, or the season's count has no new day, the day is untold: 100
+  (`posted`). If the day's file has no change of the school at all (struck out by hand), or in the old way nothing is there
+  at 3:30 PM or the season's count has no new day, the day is untold: 100
   back, the streak as it was. A delay in its place is a posting, and Open was right;
 - the last word on their own school is the person's (`CallItBook.sayingClosed`). Under a wrong Closed of the newest
   settled day a button says "My school was closed" while its result shows: the 100 come back, and so does the
@@ -1864,9 +1903,8 @@ And the words say what was found, not what the school did: "No closing was up fo
 A right Open reads "Your pick for Tuesday won 278 flakes.", since "You got Tuesday right" would be untrue for a school that
 did close; a right Closed was posted, so it says it.
 
-A row that came after midnight and left before 3:30 PM, seen by no look at the app between, still reads as no
-closing found. The full repair is to read the day's own file, `live/days/<day>.json`, as the pipeline does
-(`day_status.py`: up at 9:30 AM counts); the app does not read it.
+One closing in thirty that is up before 9:30 AM is taken back by then, and rule 1 has settled its pick by that time if the app
+was opened while it was up. It stays settled.
 
 **The result** (`CallItModel.Result`, `CallItBook.told`). A pick settles while nobody looks, so a card under the
 title says how the shown school's newest settled one went: "You got Tuesday right. Won 156 flakes.", "Your pick for
@@ -2441,7 +2479,7 @@ first, which comes by every kind of page: the Mac jobs run these tests too and h
 ## A network that blocks the live host (R36d)
 
 Many a school's and office's Wi-Fi blocks `github.io`, where the live files are. The site then
-reads them through a second address on its own domain, which fetches the same three files from the
+reads them through a second address on its own domain, which fetches the same files from the
 live host (`status/shared/live-proxy.ts`), and the app does the same by the same rules.
 `State/LiveRoots.swift` is `web/src/data/live-roots.ts`, step for step; `State/RootedRun.swift`
 puts it under the run of the reads, which still sees one read, however many requests it takes.

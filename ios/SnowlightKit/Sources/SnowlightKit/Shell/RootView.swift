@@ -186,6 +186,8 @@ public struct RootView: View {
             // The game hears every read, whichever tab is shown, so a pick settles.
             .onChange(of: gameReads, initial: true) {
                 callIt.see(gameReads)
+                // And asks for the file of a day that a pick waits for.
+                live.want(callIt.days)
             }
     }
 
@@ -331,7 +333,8 @@ public struct RootView: View {
             season: live.season,
             record: live.record,
             settled: live.settled,
-            chanceIsOver: live.chanceIsOver
+            chanceIsOver: live.chanceIsOver,
+            days: live.days
         )
     }
 

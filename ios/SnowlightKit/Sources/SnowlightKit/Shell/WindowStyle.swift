@@ -93,6 +93,11 @@ final class CallItStore: ObservableObject {
         look()
     }
 
+    /// The days whose own files the picks wait for now, once `see` has been told of the reads; none for a fixture.
+    var days: [LiveDay] {
+        fixture == nil ? input.map { book.days($0) } ?? [] : []
+    }
+
     /// Settles what the files tell and shows the game, at this moment.
     func look() {
         guard let seen = input else {

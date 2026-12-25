@@ -298,7 +298,7 @@ final class CallItRecordTests: XCTestCase {
             XCTAssertEqual(record(both, shown), ["Right this year: you 2 of 3, the forecast 3 of 3.", "Best streak 1"], "school \(school)")
         }
         // Before a school's own record is read there is no list, so no record of the picks either.
-        let reads = CallItReads(closings: nil, predictions: nil, season: nil, record: nil, settled: false, chanceIsOver: false)
+        let reads = CallItReads(closings: nil, predictions: nil, season: nil, record: nil, settled: false, chanceIsOver: false, days: DayWords())
         XCTAssertFalse(shownTexts(in: callItModel(both, reads)).map { $0.drawnString }.contains("Your picks"))
     }
 

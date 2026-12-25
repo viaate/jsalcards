@@ -13,7 +13,9 @@
 //
 // The question is for the day a pick can be made for (`callItOffer`, from 3:30 PM the day before);
 // else for the school's waiting pick until its day is over, its tiles closed; else there is none,
-// and one line says when the next shows, by its day (`callItNext`). The fine print says what comes next:
+// and one line says when the next shows, by its day (`callItNext`). While the file that tells a pick is on
+// its way (a second, most often) its own question stays and the next one is not asked, so nothing is shown and
+// taken away again; once a read of it has failed the next is, and the pick waits as a row of the list. The fine print says what comes next:
 // when picks close, when the answer is there, that picks have closed (`CallItPick.wait`); so do the line, for
 // a person who made none, and the row of a pick that waits.
 // The chance and its bar are the site's own for that day, left out where the site gives none
@@ -199,17 +201,20 @@ public struct CallItReads: Equatable, Sendable {
     let settled: Bool
     /// Whether the chances of the predictions file are over: the school's clock is still told from it.
     let chanceIsOver: Bool
+    /// What is known of the days the game asked for (`CallItBook.days`).
+    let days: DayWords
 
     /// `settled` is whether this launch's own first reads have ended (`RootedRun.settled`), which a page told
     /// from the phone's copies does not say; `chanceIsOver` whether the predictions file's chances are over by the
     /// run's own count (`RootedRun.chanceIsOver`), so that the game asks at no chance My School has none of.
-    public init(closings: ClosingsFile?, predictions: PredictionsFile?, season: SeasonFile?, record: SchoolRecord?, settled: Bool, chanceIsOver: Bool) {
+    public init(closings: ClosingsFile?, predictions: PredictionsFile?, season: SeasonFile?, record: SchoolRecord?, settled: Bool, chanceIsOver: Bool, days: DayWords) {
         self.closings = closings
         self.predictions = predictions
         self.season = season
         self.record = record
         self.settled = settled
         self.chanceIsOver = chanceIsOver
+        self.days = days
     }
 
     /// The screen's input at a moment, for a phone whose zone has this name (its UTF-8 bytes);
@@ -229,6 +234,7 @@ public struct CallItReads: Equatable, Sendable {
             now: now
         )
         input.reads = LiveReads(settled: settled, online: true, closingsHeldMs: 0)
+        input.days = days
         return input
     }
 }
@@ -261,7 +267,9 @@ public func callItModel(_ book: CallItBook, _ input: MySchoolInput, keepsResult:
     let mySchool = mySchoolModel(input)
     let id = input.record.id
     let name = SchoolLines.schoolName(input.record)?.name
-    let offer = callItOffer(input)
+    // The next question waits for today's answer: its day's file is on its way.
+    let isAsking = book.isAsking(input)
+    let offer = isAsking ? nil : callItOffer(input)
     let told = book.told(input, keeps: keepsResult)
 
     var question: CallItModel.Question?
@@ -300,7 +308,7 @@ public func callItModel(_ book: CallItBook, _ input: MySchoolInput, keepsResult:
 
     var line: ShownText?
     var next: CallItNext?
-    if question == nil, input.reads?.settled ?? true {
+    if question == nil, !isAsking, input.reads?.settled ?? true {
         next = callItNext(input)
         line = input.closings == nil ? AppWords.cantReach : CallItLines.waits(next)
     }

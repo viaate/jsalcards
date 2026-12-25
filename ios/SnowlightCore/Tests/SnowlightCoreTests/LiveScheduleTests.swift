@@ -148,7 +148,7 @@ final class LiveScheduleTests: XCTestCase {
         XCTAssertEqual(wakes, 31, "woken once a minute, for the closings file")
         // A turn before the next read: shown again 250 ms after it.
         var fresh = LiveSchedule()
-        for file in LiveFile.allCases {
+        for file in LiveFile.always {
             fresh.begin(file, at: moment(start, 0))
             fresh.end(file, .newer)
         }
@@ -227,7 +227,7 @@ final class LiveScheduleTests: XCTestCase {
         let start = try XCTUnwrap(parseInstant("2027-01-12T11:55:00Z"))
         let hour: Int64 = 3_600_000
         var schedule = LiveSchedule()
-        for file in LiveFile.allCases {
+        for file in LiveFile.always {
             schedule.begin(file, at: LiveMoment(wall: start, monotonic: 0))
             schedule.end(file, .newer)
         }
@@ -267,7 +267,7 @@ final class LiveScheduleTests: XCTestCase {
     func testBackOnlineReadsOnlyTheClosingsFileAtOnce() throws {
         let start = try XCTUnwrap(parseInstant("2027-01-12T11:55:00Z"))
         var schedule = LiveSchedule()
-        for file in LiveFile.allCases {
+        for file in LiveFile.always {
             schedule.begin(file, at: moment(start, 0))
             schedule.end(file, file == .closings ? .tooMany : .newer)
         }

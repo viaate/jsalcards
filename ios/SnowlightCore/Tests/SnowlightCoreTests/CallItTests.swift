@@ -1004,7 +1004,7 @@ final class CallItTests: XCTestCase {
         XCTAssertEqual(settled.past.count, 1)
         let record = ["Your picks", "Right this year: you 0 of 1, the forecast 0 of 1."]
         XCTAssertEqual(foot(settled, try tuesday(school: 3)), record)
-        XCTAssertEqual(words(callItModel(settled, CallItReads(closings: nil, predictions: nil, season: nil, record: nil, settled: false, chanceIsOver: false))), [
+        XCTAssertEqual(words(callItModel(settled, CallItReads(closings: nil, predictions: nil, season: nil, record: nil, settled: false, chanceIsOver: false, days: DayWords()))), [
             "My School", "Map", "Call it", "Settings", "Call it", "900", "900 flakes", "0", "Streak 0",
         ])
         // The other school's own first pick is its question, and brings no lines again.
@@ -1285,7 +1285,7 @@ final class CallItTests: XCTestCase {
         let evening = try monday()
         let book = CallItBook().picking(.closed, in: evening)
         func reads(_ record: SchoolRecord?, settled: Bool = true) -> CallItReads {
-            return CallItReads(closings: evening.closings, predictions: evening.predictions, season: evening.season, record: record, settled: settled, chanceIsOver: false)
+            return CallItReads(closings: evening.closings, predictions: evening.predictions, season: evening.season, record: record, settled: settled, chanceIsOver: false, days: DayWords())
         }
         let newYork = Data("America/New_York".utf8)
         XCTAssertNil(reads(nil).input(phoneZone: newYork, now: evening.now))
@@ -1307,7 +1307,7 @@ final class CallItTests: XCTestCase {
         let evening = try monday()
         func input(isOver: Bool) throws -> MySchoolInput {
             let reads = CallItReads(
-                closings: evening.closings, predictions: evening.predictions, season: evening.season, record: evening.record, settled: true, chanceIsOver: isOver
+                closings: evening.closings, predictions: evening.predictions, season: evening.season, record: evening.record, settled: true, chanceIsOver: isOver, days: DayWords()
             )
             return try XCTUnwrap(reads.input(phoneZone: Data("America/New_York".utf8), now: evening.now))
         }

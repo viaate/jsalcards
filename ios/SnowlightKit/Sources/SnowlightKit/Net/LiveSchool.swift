@@ -6,7 +6,7 @@
 // to the front or leaves it and each change of the phone's network is handed to the run and is the
 // next step.
 //
-// The files are read by Net/LiveFetcher.swift (the three live ones) and Net/SiteFetcher.swift
+// The files are read by Net/LiveFetcher.swift (the four live ones) and Net/SiteFetcher.swift
 // (the site's own), and turned from bytes into checked files off the main thread; the screens
 // get only what SnowlightCore made of them. The tag of each live file held is kept here, and goes
 // back with the next read of that file. What the reads bring is kept on the phone too, with its tag, and
@@ -29,6 +29,8 @@ final class LiveSchool: ObservableObject {
     @Published private(set) var closings: ClosingsFile?
     @Published private(set) var predictions: PredictionsFile?
     @Published private(set) var season: SeasonFile?
+    /// What is known of the days the game asked for (`want`).
+    @Published private(set) var days = DayWords()
     /// The record of the school shown; nil until it is read.
     @Published private(set) var record: SchoolRecord?
     /// What the site's directory says of the saved schools: that it does not have the one shown, or
@@ -164,6 +166,13 @@ final class LiveSchool: ObservableObject {
         look()
     }
 
+    /// The days a pick of the game waits for: the file of each is read, and of no other.
+    func want(_ wanted: [LiveDay]) {
+        if run.want(wanted, at: LiveSchool.moment()) {
+            look()
+        }
+    }
+
     /// The scene is active or not: files are read only while it is.
     func front(_ inFront: Bool) {
         run.front(inFront)
@@ -211,6 +220,9 @@ final class LiveSchool: ObservableObject {
         }
         if season != run.season {
             season = run.season
+        }
+        if days != run.dayWords {
+            days = run.dayWords
         }
         if record != run.record {
             record = run.record

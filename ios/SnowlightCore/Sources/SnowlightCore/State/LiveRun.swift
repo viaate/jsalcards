@@ -16,6 +16,8 @@ import Foundation
 //     else is: not the season file, not the site's list, not a record;
 //   - the live files at the site's pace (State/LiveSchedule.swift), the first reads and what the
 //     screen says until then as the site's `settled` (State/LiveHold.swift);
+//   - one day's file, the fourth of the live files, is no concern of this run: State/DayRun.swift reads it, for the
+//     game alone, while a pick waits for that day;
 //   - a live file still not had, because its read brought nothing, is read again 1, 2, 4, 8 and
 //     16 s after (app/school.ts `readAgain`), beside its own pace; and again from the start when
 //     the app comes back to the front or the phone back online with nothing held (the app's
@@ -75,7 +77,7 @@ import Foundation
 
 /// Where a read goes.
 public enum LiveSource: Equatable, Sendable {
-    /// One of the three live files.
+    /// One of the four live files.
     case live(LiveFile)
     /// The site's list of its files; `again` for one read now, whatever list is kept.
     case files(again: Bool)
@@ -115,6 +117,8 @@ public struct LiveAsk: Equatable, Sendable {
             return PredictionsFile.decode(data).map { LiveBrought(what: .predictions($0)) }
         case .live(.season):
             return SeasonFile.decode(data).map { LiveBrought(what: .season($0)) }
+        case .live(.day(let day)):
+            return DayFile.decode(data, of: day).map { LiveBrought(what: .day($0)) }
         case .list:
             return SiteFiles.decode(data).map { LiveBrought($0) }
         case .index:
@@ -134,6 +138,7 @@ public struct LiveBrought: Equatable, Sendable {
         case closings(ClosingsFile)
         case predictions(PredictionsFile)
         case season(SeasonFile)
+        case day(DayFile)
         case list(SiteFiles)
         case index(DetailsIndex)
         /// A shard's directory, and the record of the school asked for; nil where it has none.
@@ -199,7 +204,7 @@ public struct LiveRun {
     }
 
     /// A wait since a moment.
-    private struct Wait: Equatable {
+    struct Wait: Equatable {
         let since: LiveMoment
         let ms: Int64
 
@@ -395,7 +400,7 @@ public struct LiveRun {
     /// The live files to keep reading: all of them for a school, the country's two for its map alone.
     private var kept: [LiveFile] {
         if school != nil {
-            return LiveFile.allCases
+            return LiveFile.always
         }
         return seesCountry ? LiveHold.settling : []
     }
@@ -515,6 +520,8 @@ public struct LiveRun {
             return hold.predictions?.directory
         case .season:
             return hold.season?.directory
+        case .day:
+            return nil
         }
     }
 
@@ -525,7 +532,7 @@ public struct LiveRun {
             return hold.closings?.generatedAtMs
         case .predictions:
             return hold.predictions?.generatedAtMs
-        case .season:
+        case .season, .day:
             return nil
         }
     }
@@ -551,6 +558,8 @@ public struct LiveRun {
                 return false
             }
             hold.hold(copy.held(at: now))
+        case .day:
+            return false
         }
         return true
     }
@@ -569,7 +578,7 @@ public struct LiveRun {
             startAgain(givingUp: false)
         }
         if !now {
-            for file in LiveFile.allCases {
+            for file in LiveFile.always {
                 onWay[file]?.wasAway = true
             }
             recordOnWay?.wasAway = true
@@ -592,7 +601,7 @@ public struct LiveRun {
     /// The first tries again, for whatever was never had, and with the network back, for what was
     /// asked for on coming back to the app and not answered.
     private mutating func startAgain(givingUp: Bool) {
-        for file in LiveFile.allCases where givingUp ? isWanted(file) : !has(file) {
+        for file in LiveFile.always where givingUp ? isWanted(file) : !has(file) {
             quick[file] = nil
             quickMade[file] = 0
             if givingUp {
@@ -677,7 +686,7 @@ public struct LiveRun {
                 how = hold.take(predictions: next, at: now) ? ReadEnd.newer : ReadEnd.unchanged
             case .season(let next):
                 how = hold.take(season: next, at: now) ? ReadEnd.newer : ReadEnd.unchanged
-            case .list, .index, .shard:
+            case .day, .list, .index, .shard:
                 break
             }
         case .unchanged:
@@ -743,6 +752,8 @@ public struct LiveRun {
             return hold.predictions != nil
         case .season:
             return hold.season != nil
+        case .day:
+            return false
         }
     }
 
@@ -1008,7 +1019,7 @@ public struct LiveRun {
 
     /// Starts what is due at `now`, with the reads past their timeouts given up first.
     private mutating func begin(at now: LiveMoment) -> [LiveAsk] {
-        for file in LiveFile.allCases {
+        for file in LiveFile.always {
             if let read = onWay[file], left(of: read, at: now) == 0 {
                 if read.wasAway, isWanted(file) {
                     startsOver(file)

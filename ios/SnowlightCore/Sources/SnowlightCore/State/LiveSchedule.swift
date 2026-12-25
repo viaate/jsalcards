@@ -99,14 +99,20 @@ public struct LiveMoment: Equatable, Sendable {
     }
 }
 
-/// A file the screen reads.
-public enum LiveFile: Equatable, Hashable, CaseIterable, Sendable {
+/// A live file the app reads: three it reads again and again, and the fourth, one day's, only while a pick of the
+/// game waits for that day (State/DayRun.swift).
+public enum LiveFile: Equatable, Hashable, Sendable {
     /// live/closings.json
     case closings
     /// predictions/latest.json
     case predictions
     /// live/season.json
     case season
+    /// live/days/<day>.json
+    case day(LiveDay)
+
+    /// The three read for every school, in the order the screen asks for them. A day's is never one of them.
+    static let always: [LiveFile] = [.closings, .predictions, .season]
 }
 
 /// How a read of a file ended.
@@ -143,16 +149,19 @@ struct LiveSchedule: Equatable {
             return LivePace.closingsEvery
         case .predictions:
             return LivePace.chancesEvery
+        case .day:
+            // The live run writes a day's file again about every five minutes.
+            return LivePace.chancesEvery
         case .season:
             return LivePace.seasonEvery
         }
     }
 
-    /// How long one read of a file may take; the season file's is the closings file's (the
+    /// How long one read of a file may take; the season file's and a day's are the closings file's (the
     /// app's rule: the site's season read has no timeout of its own).
     static func timeout(_ file: LiveFile) -> Int64 {
         switch file {
-        case .closings, .season:
+        case .closings, .season, .day:
             return LivePace.closingsTimeout
         case .predictions:
             return LivePace.chancesTimeout
@@ -184,7 +193,7 @@ struct LiveSchedule: Equatable {
 
     /// The files to read at `now`, in the order the screen asks for them.
     func reads(at now: LiveMoment) -> [LiveFile] {
-        return LiveFile.allCases.filter { untilDue($0, at: now) == 0 }
+        return LiveFile.always.filter { untilDue($0, at: now) == 0 }
     }
 
     /// A read of a file began.
@@ -227,7 +236,7 @@ struct LiveSchedule: Equatable {
     /// again too, as the site's poll does.
     func nextWake(nextChange: Int64?, now: LiveMoment) -> Int64 {
         var first: Int64?
-        for file in LiveFile.allCases {
+        for file in LiveFile.always {
             let left = untilDue(file, at: now)
             if first.map({ left < $0 }) ?? true {
                 first = left

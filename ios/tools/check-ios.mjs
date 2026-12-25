@@ -25,7 +25,7 @@
 //   (c) impurity in SnowlightCore: the device's clock or zone, the process's environment,
 //       the network (but for the site's data folder, written once in Files/SiteFiles.swift,
 //       which makes the site's file names below it in one form, the two live roots, written
-//       once each in Files/LiveAddress.swift, which makes the three live files' addresses at a
+//       once each in Files/LiveAddress.swift, which makes the four live files' addresses at a
 //       root in one form, and the site's own address, written once in Files/SitePages.swift, which
 //       makes the two pages' that Settings links to in one form; none reads anything), a formatter, a pattern engine, a crash path, any import but
 //       Foundation; in the kit and the app, the device's clock and zone read anywhere but in
@@ -34,7 +34,8 @@
 //       monitor of it, Net/PhoneOnline.swift (and the tour's guard, (g)), and the disk anywhere but
 //       in Net/KeptFiles.swift, and there other than as copies of public files, in one folder left
 //       out of the backup (net.kept); the live fetcher may
-//       reach only an address SnowlightCore made for one of the three live files the site reads,
+//       reach only an address SnowlightCore made for one of the four live files, the three the site's page
+//       reads and a day's own, named by a real calendar day alone,
 //       at the two live roots the site's build names (all held to the site's own files) or at a
 //       root the site's list names that passes the site's rule for one, and the site's fetcher
 //       only a file SnowlightCore named below the site's data folder, each by GET, with no body, cookie, credential,
@@ -318,7 +319,7 @@ const LOCATION_SENTENCE = 'INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: "S
 
 /**
  * (c) The kit's Net/ folder (route step 3). One file reads the phone's clocks and its zone, in
- * three forms only (rule device.clock); one file reads the three live files the site reads and
+ * three forms only (rule device.clock); one file reads the four live files the app reads and
  * one the site's own files SnowlightCore names, and nothing else (rules net.*); no file there
  * logs anything (net.log), and each imports the modules named for it alone (net.import). None
  * lays anything out, so the rule of a length the
@@ -428,13 +429,18 @@ const DEVICE_CLOCK_FORMS = [
 ];
 /**
  * The two live roots the site's build names (.github/workflows/preview.yml, the defaults of
- * VITE_SNOWLIGHT_LIVE_ROOT and VITE_SNOWLIGHT_LIVE_FALLBACK) and the three files the site reads
- * there (web/src/data/files.ts LIVE_PATHS). SnowlightCore's Files/LiveAddress.swift alone writes
- * them, each once (rule core.address), and rule net.site holds all five to the site's own files.
+ * VITE_SNOWLIGHT_LIVE_ROOT and VITE_SNOWLIGHT_LIVE_FALLBACK), the three files the site's page reads
+ * there (web/src/data/files.ts LIVE_PATHS) and the fourth and last the app does, a day's own
+ * (PUBLISHED_PATHS.liveDay, which the site's second root serves by its own list too: status/shared/
+ * live-proxy.ts). SnowlightCore's Files/LiveAddress.swift alone writes them, each once (rule
+ * core.address), and rule net.site holds all six to the site's own files.
  */
 const LIVE_ROOT = 'https://viaate.github.io/snowlight-live/v1/';
 const LIVE_SECOND_ROOT = 'https://status.snowlightmap.com/api/live/v1/';
 const LIVE_PATHS = ['live/closings.json', 'predictions/latest.json', 'live/season.json'];
+const LIVE_DAY_PATH = 'live/days/{id}.json';
+/** The texts Files/LiveAddress.swift makes the four of, in this order: the day stands between the last two. */
+const LIVE_PATH_TEXTS = [...LIVE_PATHS, ...LIVE_DAY_PATH.split('{id}')];
 /** Every literal Net/LiveFetcher.swift may hold: the headers it sets or reads, and its two values. */
 const LIVE_FETCHER_WORDS = new Set(['User-Agent', 'Snowlight', 'Accept-Language', 'en', 'If-None-Match', 'ETag', 'Content-Type', 'Access-Control-Allow-Origin']);
 /** The entries of the network list Net/LiveFetcher.swift may use: its session, its request. */
@@ -823,6 +829,7 @@ const SITE_LIVE = {
   files: 'web/src/data/files.ts',
   config: 'web/src/pwa/config.ts',
   generated: 'web/src/types/generated/index.ts',
+  proxy: 'status/shared/live-proxy.ts',
 };
 
 /**
@@ -838,7 +845,8 @@ const FORM_SITE_URL = /URL\s*\(\s*string\s*:\s*siteDataFolder\s*\+\s*path\s*\)/;
 /**
  * (c) The other file of SnowlightCore that makes an address (R36d), and how (rule core.address):
  * the two live roots, written once each and read only where their two values are made; one URL,
- * made of a root (a `LiveRoot`'s text, which only this file can make) and one of the three paths;
+ * made of a root (a `LiveRoot`'s text, which only this file can make) and one of the four paths,
+ * the fourth with a real calendar day in it (a `LiveDay`'s text, checked where it is made);
  * and no other address but the scheme a root of the site's list must begin with.
  */
 const LIVE_ADDRESS = 'ios/SnowlightCore/Sources/SnowlightCore/Files/LiveAddress.swift';
@@ -852,11 +860,31 @@ const FORM_LIVE_URL = /let\s+path\s*=\s*livePath\s*\(\s*file\s*\)\s*guard\s+let\
 /** A root the site's list names is one only through the check, whole. */
 const FORM_SERVED = /init\s*\?\s*\(\s*served\s+text\s*:\s*String\s*\?\s*\)\s*\{\s*guard\s+let\s+root\s*=\s*text\s*,\s*isLiveRoot\s*\(\s*Array\s*\(\s*root\s*\.\s*utf8\s*\)\s*\)\s*else\s*\{\s*return\s+nil\s*\}\s*self\s*\.\s*text\s*=\s*root\s*\}/;
 const FORM_WRITTEN = /private\s+init\s*\(\s*written\s+text\s*:\s*String\s*\)\s*\{\s*self\s*\.\s*text\s*=\s*text\s*\}/;
+/** A day is one only through the check, whole, and its path is made in one form. */
+const FORM_LIVE_DAY = /struct\s+LiveDay\s*:\s*Equatable\s*,\s*Hashable\s*,\s*Sendable\s*\{\s*let\s+text\s*:\s*String\s*init\s*\?\s*\(\s*_\s+day\s*:\s*String\s*\)\s*\{\s*guard\s+let\s+start\s*=\s*siteDayStart\s*\(\s*day\s*\)\s*,\s*isoDay\s*\(\s*start\s*\)\s*==\s*day\s*else\s*\{\s*return\s+nil\s*\}\s*text\s*=\s*day\s*\}\s*\}/;
+const FORM_DAY_PATH = /case\s*\.\s*day\s*\(\s*let\s+day\s*\)\s*:\s*return\s+"live\/days\/"\s*\+\s*day\s*\.\s*text\s*\+\s*"\.json"\s*\}/;
 /** Its names, each in its forms and as often as it may be, and a change to the clean sample that breaks it. */
 const LIVE_ADDRESS_FORMS = [
   {
+    name: /(?<![A-Za-z0-9_])LiveDay(?![A-Za-z0-9_])/, read: 'code', forms: [FORM_LIVE_DAY], count: [1, 1],
+    what: 'a day made only of a real calendar day (init?(_ day: String) { guard let start = siteDayStart(day), isoDay(start) == day else { return nil } text = day })',
+    breaks: [
+      ['isoDay(start) == day', 'start >= 0', 'a day not checked whole'],
+      ['        text = day\n', '        text = day + "/../covered"\n', 'a day with more after it'],
+      ['    let text: String\n    init?(_ day', '    var text: String\n    init?(_ day', 'a day that can be changed'],
+      ['struct LiveDay: Equatable, Hashable, Sendable {', 'extension LiveDay {\n    init(any text: String) {\n        self.text = text\n    }\n}\npublic struct LiveDay: Equatable, Hashable, Sendable {', 'a day made of any text'],
+    ],
+  },
+  {
+    name: /(?<![A-Za-z0-9_])\.\s*day(?![A-Za-z0-9_])/, read: 'code', forms: [FORM_DAY_PATH], count: [1, 1],
+    what: "a day's path in one form (case .day(let day): return \"live/days/\" + day.text + \".json\")",
+    breaks: [
+      ['"live/days/" + day.text + ".json"', '"live/days/" + day.text + name + ".json"', 'more than the day in its path'],
+    ],
+  },
+  {
     name: /(?<![A-Za-z0-9_])(?:NS)?URL\s*(?:\.\s*init\s*)?\(/, read: 'code', forms: [FORM_LIVE_URL], count: [1, 1],
-    what: 'one URL, a root and one of the three paths (let path = livePath(file), then guard let address = URL(string: root.text + path))',
+    what: 'one URL, a root and one of the four paths (let path = livePath(file), then guard let address = URL(string: root.text + path))',
     breaks: [
       ['URL(string: root.text + path)', 'URL(string: path)'],
       ['URL(string: root.text + path)', 'URL(string: root.text + path + "?school=1")'],
@@ -2145,8 +2173,8 @@ function checkLiveAddress(path, swift, hit) {
       hit('core.address', path, literal.line, `"${literal.value}" is not one of the two live roots the site's build names`);
     }
   }
-  const paths = swift.literals.map((literal) => literal.value).filter((value) => value.endsWith('.json'));
-  if (paths.join(' ') !== LIVE_PATHS.join(' ')) hit('core.address', path, 0, `the live files' paths written here (${paths.join(', ')}) are not the three the site reads (${LIVE_PATHS.join(', ')})`);
+  const paths = swift.literals.map((literal) => literal.value).filter((value) => /\.json|\//.test(value.replace(/^https:\/\/.*$/, '')));
+  if (paths.join(' ') !== LIVE_PATH_TEXTS.join(' ')) hit('core.address', path, 0, `the live files' paths written here (${paths.join(', ')}) are not the four the app reads (${LIVE_PATH_TEXTS.join(', ')})`);
   checkForms(path, swift, LIVE_ADDRESS_FORMS, [], 'core.address', hit);
 }
 
@@ -2335,9 +2363,10 @@ function checkCallers(path, swift, hit) {
 }
 
 /**
- * (c) The two live roots and the three files Files/LiveAddress.swift names are the site's own: the
- * defaults of VITE_SNOWLIGHT_LIVE_ROOT and VITE_SNOWLIGHT_LIVE_FALLBACK in the site's build, and
- * the values of the names in the site's LIVE_PATHS (rule net.site). A site file that is not there, or no longer says so, is a hit.
+ * (c) The two live roots and the four files Files/LiveAddress.swift names are the site's own: the
+ * defaults of VITE_SNOWLIGHT_LIVE_ROOT and VITE_SNOWLIGHT_LIVE_FALLBACK in the site's build, the
+ * values of the names in the site's LIVE_PATHS, exactly three, and the day's path the pipeline publishes,
+ * which the second root serves by its own list (rule net.site). A site file that is not there, or no longer says so, is a hit.
  */
 function checkLiveSite(files, hit) {
   const text = (path) => files.get(path) ?? null;
@@ -2367,7 +2396,16 @@ function checkLiveSite(files, hit) {
     ? null
     : set[1].split(',').map((name) => name.trim()).filter((name) => name !== '').map((name) => named.get(name) ?? `${name} (unread)`);
   if (values === null || [...values].sort().join(' ') !== [...LIVE_PATHS].sort().join(' ')) {
-    hit('net.site', SITE_LIVE.files, 0, `the live files the site reads (LIVE_PATHS: ${values === null ? 'not found' : values.join(', ')}) are not the three Files/LiveAddress.swift names (${LIVE_PATHS.join(', ')})`);
+    hit('net.site', SITE_LIVE.files, 0, `the live files the site reads (LIVE_PATHS: ${values === null ? 'not found' : values.join(', ')}) are not the first three Files/LiveAddress.swift names (${LIVE_PATHS.join(', ')})`);
+  }
+  if (named.get('PUBLISHED_PATHS.liveDay') !== LIVE_DAY_PATH) {
+    hit('net.site', SITE_LIVE.generated, 0, `a day's file (PUBLISHED_PATHS.liveDay: ${named.get('PUBLISHED_PATHS.liveDay') ?? 'not found'}) is not the fourth Files/LiveAddress.swift names (${LIVE_DAY_PATH})`);
+  }
+  const proxy = text(SITE_LIVE.proxy);
+  const served = proxy === null ? null : /^export const LIVE_PATHS =\s*\/\^\(\?:(.*)\)\$\/;$/m.exec(proxy);
+  const days = String.raw`live\/days\/\d{4}-\d{2}-\d{2}\.json`;
+  if (served === null || !served[1].split('|').includes(days)) {
+    hit('net.site', SITE_LIVE.proxy, 0, `the second live root does not say that it serves a day's file (LIVE_PATHS: ${days})`);
   }
 }
 
@@ -3359,6 +3397,15 @@ const LIVE_ADDRESS_CLEAN = [
   '        second = LiveRoot(served: fallback)',
   '    }',
   '}',
+  'public struct LiveDay: Equatable, Hashable, Sendable {',
+  '    let text: String',
+  '    init?(_ day: String) {',
+  '        guard let start = siteDayStart(day), isoDay(start) == day else {',
+  '            return nil',
+  '        }',
+  '        text = day',
+  '    }',
+  '}',
   'public struct LiveAddress: Equatable, Hashable, Sendable {',
   '    public let address: URL',
   '    init?(_ file: LiveFile, at root: LiveRoot) {',
@@ -3377,6 +3424,8 @@ const LIVE_ADDRESS_CLEAN = [
   '        return "predictions/latest.json"',
   '    case .season:',
   '        return "live/season.json"',
+  '    case .day(let day):',
+  '        return "live/days/" + day.text + ".json"',
   '    }',
   '}',
   'func isLiveRoot(_ text: [UInt8]) -> Bool {',
@@ -3481,6 +3530,9 @@ const LIVE_SCHOOL_CLEAN = 'import Combine\nimport Foundation\nimport SnowlightCo
 const SITE_FILES_CLEAN = 'import Foundation\nprivate let siteDataFolder = "https://snowlightmap.com/data/"\npublic struct SiteFileName: Equatable {\n    public let address: URL\n    fileprivate init?(path: String) {\n        guard let address = URL(string: siteDataFolder + path) else {\n            return nil\n        }\n        self.address = address\n    }\n}\n';
 const PREVIEW_CLEAN = "      - working-directory: web\n        env:\n          VITE_SNOWLIGHT_LIVE_ROOT: ${{ vars.SNOWLIGHT_LIVE_ROOT || 'https://viaate.github.io/snowlight-live/v1/' }}\n          VITE_SNOWLIGHT_LIVE_FALLBACK: ${{ vars.SNOWLIGHT_LIVE_FALLBACK || ((vars.SNOWLIGHT_LIVE_ROOT == '' || vars.SNOWLIGHT_LIVE_ROOT == 'https://viaate.github.io/snowlight-live/v1/') && 'https://status.snowlightmap.com/api/live/v1/' || '') }}\n";
 const FILES_TS_CLEAN = 'const LIVE_PATHS: ReadonlySet<string> = new Set([\n  LIVE_CLOSINGS_PATH,\n  PUBLISHED_PATHS.predictions,\n  PUBLISHED_PATHS.liveSeason,\n]);\n';
+const PROXY_CLEAN = String.raw`export const LIVE_PATHS =
+  /^(?:live\/closings\.json|predictions\/latest\.json|live\/season\.json|live\/days\/\d{4}-\d{2}-\d{2}\.json|flights\/latest\.json)$/;
+`;
 const CONFIG_TS_CLEAN = "export const LIVE_CLOSINGS_PATH = 'live/closings.json';\n";
 const GENERATED_CLEAN = "export const PUBLISHED_PATHS = {\n  closings: 'live/closings.json',\n  covered: 'live/covered.json',\n  liveDay: 'live/days/{id}.json',\n  liveSeason: 'live/season.json',\n  predictions: 'predictions/latest.json',\n} as const;\n";
 
@@ -3610,9 +3662,9 @@ const CLEAN = new Map([
   [`${MAP_DIR}MapHost.swift`, '#if DEBUG\nimport MapLibre\nstruct MapHost {\n    func made(_ text: String) -> SnowlightMapView {\n        SnowlightMapView(frame: CGRect.zero, styleJSON: text)\n    }\n}\n#endif\n'],
   [`${TOUR_DIR}TourNetwork.swift`, '#if DEBUG\nimport Foundation\nimport MapLibre\nfinal class TourNetwork: URLProtocol {\n    override class func canInit(with request: URLRequest) -> Bool {\n        true\n    }\n    static let session = URLSession(configuration: MLNNetworkConfiguration.sharedManager.sessionConfiguration)\n}\n#endif\n'],
   // (c) Route step 3: the one file that reads the clocks and the zone, in its three forms;
-  // the one that reaches the network, for one live file of the three, with every setting it
+  // the one that reaches the network, for one live file of the four, with every setting it
   // must hold, its status codes (numbers are no lengths in Net/); and the site's own files
-  // that name the live root and the three files.
+  // that name the live root and the four files.
   [DEVICE_CLOCK, DEVICE_CLOCK_CLEAN],
   [TOUR_MEASURE, TOUR_MEASURE_CLEAN],
   [LIVE_FETCHER, LIVE_FETCHER_CLEAN],
@@ -3636,6 +3688,7 @@ const CLEAN = new Map([
   [SITE_LIVE.files, FILES_TS_CLEAN],
   [SITE_LIVE.config, CONFIG_TS_CLEAN],
   [SITE_LIVE.generated, GENERATED_CLEAN],
+  [SITE_LIVE.proxy, PROXY_CLEAN],
 ]);
 
 /**
@@ -4224,7 +4277,11 @@ SAMPLES.push(
   { name: "another second live root in the site's build", rules: ['net.site'], files: [[SITE_LIVE.preview, PREVIEW_CLEAN.replace(LIVE_SECOND_ROOT, 'https://status.example.com/api/live/v1/')]] },
   { name: "no second live root in the site's build", rules: ['net.site'], files: [[SITE_LIVE.preview, PREVIEW_CLEAN.replace(/^ *VITE_SNOWLIGHT_LIVE_FALLBACK.*\n/m, '')]] },
   { name: "no site build to read the live root from", rules: ['net.site'], files: [[SITE_LIVE.preview, null]] },
-  { name: 'a fourth live file the site reads', rules: ['net.site'], files: [[SITE_LIVE.files, FILES_TS_CLEAN.replace('  PUBLISHED_PATHS.liveSeason,\n', '  PUBLISHED_PATHS.liveSeason,\n  PUBLISHED_PATHS.covered,\n')]] },
+  { name: 'a fourth live file the site\'s page reads', rules: ['net.site'], files: [[SITE_LIVE.files, FILES_TS_CLEAN.replace('  PUBLISHED_PATHS.liveSeason,\n', '  PUBLISHED_PATHS.liveSeason,\n  PUBLISHED_PATHS.covered,\n')]] },
+  { name: "a day's file moved on the site", rules: ['net.site'], files: [[SITE_LIVE.generated, GENERATED_CLEAN.replace('live/days/{id}.json', 'live/days/v2/{id}.json')]] },
+  { name: "no day's file on the site", rules: ['net.site'], files: [[SITE_LIVE.generated, GENERATED_CLEAN.replace(/^ *liveDay.*\n/m, '')]] },
+  { name: "a day's file the second root does not serve", rules: ['net.site'], files: [[SITE_LIVE.proxy, PROXY_CLEAN.replace(String.raw`live\/days\/\d{4}-\d{2}-\d{2}\.json|`, '')]] },
+  { name: "no second root's list to read", rules: ['net.site'], files: [[SITE_LIVE.proxy, null]] },
   { name: 'the predictions file moved on the site', rules: ['net.site'], files: [[SITE_LIVE.generated, GENERATED_CLEAN.replace("predictions: 'predictions/latest.json'", "predictions: 'predictions/latest-v2.json'")]] },
   { name: "the closings file's own name moved on the site", rules: ['net.site'], files: [[SITE_LIVE.config, "export const LIVE_CLOSINGS_PATH = 'live/closings-v2.json';\n"]] },
 );
@@ -4342,7 +4399,10 @@ SAMPLES.push(
 // (c) Each form of Files/LiveAddress.swift, broken in its clean sample, and what else it may not hold.
 SAMPLES.push(
   { name: 'a third live root in Files/LiveAddress.swift', rules: ['core.address'], files: [[LIVE_ADDRESS, altered(LIVE_ADDRESS_CLEAN, 'struct LiveRoot:', 'private let third = "https://live.example.com/v1/"\nstruct LiveRoot:')]] },
-  { name: 'a fourth live file in Files/LiveAddress.swift', rules: ['core.address'], files: [[LIVE_ADDRESS, altered(LIVE_ADDRESS_CLEAN, '        return "live/season.json"\n', '        return "live/covered.json"\n')]] },
+  { name: 'another live file in the place of one of the four in Files/LiveAddress.swift', rules: ['core.address'], files: [[LIVE_ADDRESS, altered(LIVE_ADDRESS_CLEAN, '        return "live/season.json"\n', '        return "live/covered.json"\n')]] },
+  { name: 'a fifth live file in Files/LiveAddress.swift', rules: ['core.address'], files: [[LIVE_ADDRESS, altered(LIVE_ADDRESS_CLEAN, '    case .day(let day):\n', '    case .covered:\n        return "live/covered.json"\n    case .day(let day):\n')]] },
+  { name: 'a fifth live file with a name of its own in Files/LiveAddress.swift', rules: ['core.address'], files: [[LIVE_ADDRESS, altered(LIVE_ADDRESS_CLEAN, '    case .day(let day):\n', '    case .shard(let name):\n        return "schools/" + name.text\n    case .day(let day):\n')]] },
+  { name: "another folder in the place of the days' in Files/LiveAddress.swift", rules: ['core.address'], files: [[LIVE_ADDRESS, altered(LIVE_ADDRESS_CLEAN, '"live/days/"', '"live/hours/"')]] },
   { name: 'a session in Files/LiveAddress.swift', rules: ['core.network'], files: [[LIVE_ADDRESS, altered(LIVE_ADDRESS_CLEAN, '        self.address = address\n', '        self.address = address\n        URLSession.shared.dataTask(with: address).resume()\n')]] },
 );
 for (const entry of LIVE_ADDRESS_FORMS) {

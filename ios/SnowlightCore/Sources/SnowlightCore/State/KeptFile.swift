@@ -19,7 +19,8 @@ import Foundation
 
 /// What the phone may keep a copy of.
 public enum KeptItem: Hashable, Sendable {
-    /// One of the three live files.
+    /// One of the three live files read for every school. A day's own file is never kept: it is read once, and what
+    /// it says is kept as a settled pick.
     case live(LiveFile)
     /// The record of a saved school.
     case record(HomeSchool)
@@ -38,6 +39,8 @@ public enum KeptItem: Hashable, Sendable {
             return "predictions"
         case .live(.season):
             return "season"
+        case .live(.day(let day)):
+            return "day-" + day.text
         case .record(let school):
             return KeptItem.recordStart + school.id
         }
@@ -56,7 +59,7 @@ public enum KeptItem: Hashable, Sendable {
     /// The copy a file of the folder is; nil for a file that is none.
     public init?(file: URL) {
         let name = file.lastPathComponent
-        if let known = LiveFile.allCases.first(where: { KeptItem.live($0).name == name }) {
+        if let known = LiveFile.always.first(where: { KeptItem.live($0).name == name }) {
             self = KeptItem.live(known)
             return
         }
@@ -123,6 +126,8 @@ public struct KeptCopy: Equatable, Sendable {
             return PredictionsFile.decode(body).map { KeptBrought(copy: self, what: .predictions($0)) }
         case .live(.season):
             return SeasonFile.decode(body).map { KeptBrought(copy: self, what: .season($0)) }
+        case .live(.day):
+            return nil
         case .record(let school):
             return parseShard(JSONValue.read(body))?.record(of: school.id).map { KeptBrought(copy: self, what: .record($0)) }
         }

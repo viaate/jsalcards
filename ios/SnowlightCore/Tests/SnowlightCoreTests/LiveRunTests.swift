@@ -186,6 +186,8 @@ final class LiveRunTests: XCTestCase {
                 return "predictions"
             case .live(.season):
                 return "season"
+            case .live(.day(let day)):
+                return "day " + day.text
             case .list:
                 return ask.source == LiveSource.files(again: true) ? "list again" : "list"
             case .index:

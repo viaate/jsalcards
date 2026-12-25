@@ -912,7 +912,7 @@ final class KeptRunTests: XCTestCase {
     private func game(_ world: World) throws -> CallItModel {
         let reads = CallItReads(
             closings: world.run.closings, predictions: world.run.predictions, season: world.run.season, record: world.run.record, settled: world.run.settled,
-            chanceIsOver: world.run.chanceIsOver
+            chanceIsOver: world.run.chanceIsOver, days: world.run.dayWords
         )
         return callItModel(CallItBook(), try XCTUnwrap(reads.input(phoneZone: world.zone, now: world.moment.wall)))
     }

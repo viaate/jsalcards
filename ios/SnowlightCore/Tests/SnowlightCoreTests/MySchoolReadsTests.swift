@@ -83,7 +83,7 @@ final class MySchoolReadsTests: XCTestCase {
         let own = try closedInput()
         let closings = try XCTUnwrap(own.closings)
         var hold = LiveHold()
-        for file in LiveFile.allCases {
+        for file in LiveFile.always {
             hold.began(file, at: at(0))
         }
         XCTAssertFalse(hold.settled(at: at(0)))
