@@ -49,6 +49,9 @@ import SnowlightCore
 final class MapFeed: ObservableObject {
     /// What the live files put on the map now.
     @Published private(set) var live: MapLive = MapLive.empty
+    /// How long the schools' places may take, in seconds: 1.5 MB, which a phone slowed down by its plan needs more than
+    /// the usual minute for. It would be cut off and begun again for ever (Pick/SchoolList.swift).
+    private static let longest = 180.0
     /// The Map tab's map, and the one behind My School and Call it; nil until they can be made.
     @Published private(set) var tab: MapHost?
     @Published private(set) var panel: MapHost?
@@ -207,6 +210,11 @@ final class MapFeed: ObservableObject {
             return
         }
         records.again()
+        readAgain()
+    }
+
+    /// The places are read now where they wait for their next try; a read on its way goes on.
+    private func readAgain() {
         if isResting {
             reading?.cancel()
             reading = nil
@@ -221,6 +229,8 @@ final class MapFeed: ObservableObject {
             return
         }
         var changed = false
+        // The site answers again after a while in which it did not.
+        let isBack = (closings == nil && school.closings != nil) || (isCut && !school.isCut)
         if closings != school.closings {
             closings = school.closings
             changed = true
@@ -238,6 +248,7 @@ final class MapFeed: ObservableObject {
             changed = true
             if online {
                 records.online()
+                cards.online()
                 lacksPlaces = false
                 // Back online: what was not had is read now, not at the next try.
                 reading?.cancel()
@@ -280,6 +291,10 @@ final class MapFeed: ObservableObject {
             return
         }
         make()
+        if points == nil, isBack, isResting {
+            // The places are not left to a try that may be minutes away.
+            readAgain()
+        }
         if points != nil && wantsPlaces {
             // The live files are of another edition of the directory: its places are read. Those
             // held light nothing for these files (mapLive) until then.
@@ -354,7 +369,7 @@ final class MapFeed: ObservableObject {
         if let held = points, held.areFor(files) {
             return !wantsPlaces
         }
-        guard let name = files.points, let data = await site.read(name) else {
+        guard let name = files.points, let data = await site.read(name, within: MapFeed.longest) else {
             return false
         }
         let task = Task<SchoolPoints?, Never>.detached(priority: .userInitiated) {

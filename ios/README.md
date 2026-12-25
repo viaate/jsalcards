@@ -218,7 +218,7 @@ Each rule is held by a script, a test or the compiler, named beside it.
    the device's zone by mistake gives right answers. Each `swift test` step sets `TZ` and
    `SNOWLIGHT_EXPECT_ZONE` to the same odd zone (`workflow.zone`); no test may be skipped
    or kept from a platform (`tests.skip`); the count of tests in the source is the number
-   in `tools/test-count.txt` (`tests.count`, 796 today: 795 of XCTest's and one of Swift
+   in `tools/test-count.txt` (`tests.count`, 797 today: 796 of XCTest's and one of Swift
    Testing's, which `swift test` runs after them and which is written `@Test func test...()`,
    with no trait, so that it is counted and never left out; the UI tests have a count of their
    own, `tools/ui-test-count.txt`, 44 today, since they run on the `ui` job only). A test asks
@@ -2956,7 +2956,9 @@ Call it's. It draws approved draft 3's map (`d3t/map-full-light.html`).
 **What it needs from the site.** The places and the school archive have the names `data/files.json`
 gives them (S1). Until the site serves that file the map draws the country, the streets, the towns
 and the key, with no light and no school dot, says that it can't reach its data, and asks again after 5 seconds, then twice as
-long each time, at most every four minutes, while the app is in front.
+long each time, at most every four minutes, while the app is in front; and at once when the phone is back online or the
+closings come again after they did not. The places may take three minutes, as the list of schools may, for a phone its plan
+has slowed to 128 kbit/s.
 
 **How it differs from the drawing.** The layers button is left out, since the menu it opens is not
 drawn; the locate button has its place, and under it stands the site's own credit button, which

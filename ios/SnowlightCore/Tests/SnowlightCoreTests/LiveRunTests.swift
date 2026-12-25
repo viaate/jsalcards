@@ -966,6 +966,25 @@ final class LiveRunTests: XCTestCase {
         XCTAssertEqual(world.times("predictions").last, 660_100)
     }
 
+    /// The same with the chance's own read hanging as the closings are back: as it fails it is made again soon.
+    func testTheChanceComesBackThoughItsReadHung() throws {
+        let world = try readWorld()
+        world.run(until: 10_000)
+        let whole = try closedWorld().replies
+        breaks(world)
+        world.run(until: 590_000)
+        XCTAssertEqual(world.times("predictions"), [0, 300_000])
+        world.replies.merge(whole) { $1 }
+        world.replies["predictions"] = Reply(after: 25_000, says: .nothing)
+        world.run(until: 601_000)
+        XCTAssertEqual(world.times("closings").last, 600_000)
+        XCTAssertEqual(world.times("predictions").last, 600_000, "it hangs as the closings are back")
+        world.replies.merge(whole) { $1 }
+        world.run(until: 720_000)
+        XCTAssertEqual(world.times("predictions"), [0, 300_000, 600_000, 626_000])
+        isOneAtATime(world, takes: 100, "hung")
+    }
+
     /// What is asked for on coming back and fails is tried again after waits that grow as ever, and a host that said "too
     /// many" is given its time.
     func testTheWaitsAfterAFailureAreTheUsualOnes() throws {

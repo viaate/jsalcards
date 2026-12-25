@@ -130,6 +130,16 @@ final class MapCards: ObservableObject {
         }
     }
 
+    /// The phone is back online: a record that is not had is read now, and not at the next try.
+    func online() {
+        guard open != nil, record == nil else {
+            return
+        }
+        stop()
+        failed = false
+        start()
+    }
+
     private func stop() {
         reading?.cancel()
         reading = nil

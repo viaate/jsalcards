@@ -807,11 +807,14 @@ public struct LiveRun {
     }
 
     /// The closings file is had again after a read of it that failed: what failed with it is asked for now, and not
-    /// up to five or ten minutes later at its own pace. One about to be tried again is left to that.
+    /// up to five or ten minutes later at its own pace. One about to be tried again is left to that, and one on
+    /// its way, which may hang since before, is tried again soon where it fails.
     private mutating func isBackAgain() {
-        for file in LiveFile.always where failed.contains(file) && onWay[file] == nil && quick[file] == nil && (schedule.refused[file] ?? 0) == 0 {
+        for file in LiveFile.always where failed.contains(file) && quick[file] == nil && (schedule.refused[file] ?? 0) == 0 {
             quickMade[file] = 0
-            schedule.owe(file)
+            if onWay[file] == nil {
+                schedule.owe(file)
+            }
             if has(file) {
                 unanswered.insert(file)
             }
