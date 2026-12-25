@@ -1554,7 +1554,11 @@ func openPoints(look dark: Bool, chance: Bool, others: Bool) -> [NamedPoint] {
 /// short panel, so a line of it is looked for there, where the others have the bare map.
 /// On Search the room's foot holds an iPhone's own search field, so the country stands a little higher
 /// than on a Duo, and what depends on it is looked for down a run. Judged, as the others of this room:
-///   - the map's ground at 47%, 60% (447, 541 of the room), under the country's south-west;
+///   - the map's ground at 47%, 56% (447, 459 of the room), off the country's south-west coast: 91 under
+///     its line on Pick, and on Search over the key wherever that stands. The key keeps 24 over this
+///     iPhone's search field, which comes to rest 19 lower while the tour makes its room, and iOS does not
+///     always lay the page out once more after that: the key's top is then at 525, not 544. The point was
+///     at 60% (541), 3 over the key, and in iOS app run 51689163344 on it;
 ///   - the first line over the map, in the box from 60%, 35% to 74%, 36% (24 to 45 of the room): on
 ///     Pick the wordmark, on Search the pill's words;
 ///   - down x 68% (648) from y 43% to 52%: the school found (339.9 of the room with no bar): on Pick
@@ -1576,7 +1580,7 @@ func countryPoints(look dark: Bool, pick: Bool, first: Bool) -> [NamedPoint] {
         ]
     }
     return [
-        NamedPoint(x: 47, y: 60, expect: .near(ground, 8), what: "the map beside the panel, mapBg " + ground.hex, judged: placesMeasuredHere),
+        NamedPoint(x: 47, y: 56, expect: .near(ground, 8), what: "the map beside the panel, mapBg " + ground.hex, judged: placesMeasuredHere),
         NamedPoint(x: 60, y: 35, expect: .awayFrom(ground, 60), what: (pick ? "the wordmark" : "the pill's words") + " over the map: ink somewhere in the box to 74%, 36%",
                    judged: placesMeasuredHere, runTo: 36, run: .someAwayFrom(ground, 60), runAcrossTo: 74),
         NamedPoint(x: 68, y: 43, expect: .awayFrom(ground, 60), what: "the school found on the map: ink somewhere down to y 52%", judged: placesMeasuredHere,
