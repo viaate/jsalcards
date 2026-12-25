@@ -75,7 +75,7 @@ public struct HillPlan: Sendable {
             first = Line(size: 12, at: 149, room: room)
             second = nil
             only = first
-            two = (word: Line(size: 33, at: 120, room: room), first: Line(size: 11.5, at: 136.5, room: room), second: Line(size: 11.5, at: 150.5, room: room))
+            two = (word: Line(size: 32, at: 117.2, room: room), first: Line(size: 11.5, at: 135.8, room: room), second: Line(size: 11.5, at: 150.5, room: room))
             day = 12.5
             name = nil
         case .medium:

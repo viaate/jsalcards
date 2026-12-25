@@ -36,6 +36,8 @@ final class LookTests: XCTestCase {
     func testTheNamesAndWhatTheGallerySays() {
         XCTAssertEqual(HomeLook.allCases.map { plain($0.name) }, ["Night map", "Snow hill", "Light beams"])
         XCTAssertEqual(plain(HomeLook.what), "Look")
+        XCTAssertEqual(HomeLook.allCases.map { HomeLook.chosen(Data(plain($0.name).utf8)) }, HomeLook.allCases)
+        XCTAssertNil(HomeLook.chosen(Data("hill".utf8)))
         // Whose map it is stands with the two that show one, and with no other.
         XCTAssertEqual(HomeLook.allCases.map { plain($0.about).hasSuffix(" Map © OpenStreetMap contributors.") }, [true, false, true])
         XCTAssertEqual(Set(HomeLook.allCases.map { plain($0.about) }).count, 3)

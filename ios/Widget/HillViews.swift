@@ -116,6 +116,8 @@ private struct HillPlain: View {
             }
             Image(uiImage: snow)
                 .resizable()
+                .frame(height: (CGFloat(hill.plan.height) * hill.unit) - snowTop)
+                .offset(y: snowTop)
         }
     }
 
@@ -136,13 +138,22 @@ private struct HillPlain: View {
         }
     }()
 
+    /// The picture of the snow has nothing of the sky over it, which would only take memory.
+    private var snowTop: CGFloat {
+        (CGFloat(hill.plan.crest) * hill.unit).rounded(.down) - 1
+    }
+
     /// The hill with its words cut out, as a small picture made on the spot, so that every letter keeps its smooth edge.
     private var snow: UIImage {
         let format = UIGraphicsImageRendererFormat()
         format.scale = max(2, dots)
         format.opaque = false
-        return UIGraphicsImageRenderer(size: CGSize(width: CGFloat(hill.plan.width) * hill.unit, height: CGFloat(hill.plan.height) * hill.unit), format: format).image { drawing in
+        // White alone needs no wide colors, which would take twice the memory.
+        format.preferredRange = UIGraphicsImageRendererFormat.Range.standard
+        let size = CGSize(width: CGFloat(hill.plan.width) * hill.unit, height: CGFloat(hill.plan.height) * hill.unit - snowTop)
+        return UIGraphicsImageRenderer(size: size, format: format).image { drawing in
             let context: CGContext = drawing.cgContext
+            context.translateBy(x: 0, y: -snowTop)
             context.setFillColor(UIColor(white: 1, alpha: light == Night.Light.out ? 0.7 : 0.94).cgColor)
             context.addPath(hill.snow.cgPath)
             context.fillPath()
@@ -270,7 +281,8 @@ private struct HillText {
             if size >= usual {
                 return (words: words, size: size)
             }
-            last = (words: words, size: size)
+            // Small letters stand a little wider apart than large ones: measured again as it will be.
+            last = (words: words, size: size * min(1, most / max(width(words, size), 1)))
         }
         return last
     }

@@ -89,7 +89,7 @@ for PART in "$APP" "${PARTS[@]}"; do
   fi
 done
 # Without this file iOS shows no school and no look to choose in the editor of the Home Screen's three.
-for ASKED in NightChoice HillChoice BeamChoice ChosenLook; do
+for ASKED in NightChoice HillChoice BeamChoice '"School"' '"Look"'; do
   if grep -q "$ASKED" "$WIDGET/Metadata.appintents/extract.actionsdata" 2>/dev/null; then
     echo "the widget's editor, $ASKED: there"
   else
