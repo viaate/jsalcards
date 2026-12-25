@@ -750,26 +750,35 @@ for (const [name, query] of [
       viewport: { width: 390, height: 844 },
     });
     const line = page.locator('p.updated');
+    /** Whether the line is drawn: the live one is at no opacity, its words kept for a reader. */
+    const drawn = expect.poll(
+      () =>
+        line.evaluate((element) =>
+          element.checkVisibility({ opacityProperty: true, visibilityProperty: true }),
+        ),
+      { timeout: 60_000 },
+    );
     const grip = page.locator('aside.detail .grip');
     await expect(grip).toHaveAttribute('aria-expanded', 'false', { timeout: 60_000 });
     await expect(line).toBeVisible({ timeout: 60_000 });
+    await drawn.toBe(true);
     // The school's sheet: half the screen leaves the line, all of it does not.
     await grip.tap();
     await expect(grip).toHaveAttribute('aria-expanded', 'true');
-    await expect(line).toBeHidden();
+    await drawn.toBe(false);
     await grip.tap();
     await expect(grip).toHaveAttribute('aria-expanded', 'false');
-    await expect(line).toBeVisible();
+    await drawn.toBe(true);
     await page.locator('aside.detail .close').tap();
     await expect(page.locator('aside.detail')).toHaveCount(0);
-    await expect(line).toBeVisible();
+    await drawn.toBe(true);
     // The menu.
     await page.locator('.menu-button').tap();
     await expect(page.locator('aside.menu')).toBeVisible();
-    await expect(line).toBeHidden();
+    await drawn.toBe(false);
     await page.locator('.menu-button').tap();
     await expect(page.locator('aside.menu')).toHaveCount(0);
-    await expect(line).toBeVisible();
+    await drawn.toBe(true);
     await context.close();
   });
 }
