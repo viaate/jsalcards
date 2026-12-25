@@ -52,7 +52,14 @@ public struct LiveRequest: Equatable, Sendable {
     /// What its bytes bring, read and checked, off the main thread; nil for bytes that are not
     /// the file.
     public func decode(_ data: Data) -> LiveBrought? {
-        return ask.decode(data)
+        let brought = ask.decode(data)
+        if case .live(.part(let part), _) = source {
+            // Another part, or the whole file, says nothing of the school, not even that it has no chance.
+            guard case .predictions(let file)? = brought?.what, part.holds(file) else {
+                return nil
+            }
+        }
+        return brought
     }
 }
 
@@ -81,7 +88,12 @@ public struct RootedRun {
         var isAbsent = false
     }
 
-    private var run = LiveRun()
+    private var run: LiveRun
+    /// Whether it reads for a widget: the school's own part of the predictions file in that file's place, which is
+    /// too large for a widget's memory, and no season file.
+    private let isSmall: Bool
+    /// That part; nil with no school, and for the app, which reads the whole file.
+    private var part: LivePart?
     private var days = DayRun()
     private var roots: LiveRoots
     private var inFront = false
@@ -100,13 +112,40 @@ public struct RootedRun {
     /// that root and to no other (`KeptRules`, rule 11).
     private var copyFrom: [LiveFile: LiveRoot] = [:]
 
-    public init() {
+    /// `isSmall` for a widget's reads.
+    public init(isSmall: Bool = false) {
+        self.isSmall = isSmall
+        run = LiveRun(isSmall: isSmall)
         roots = LiveRoots()
     }
 
     /// A run over other roots, for the tests.
-    init(pair: LiveRootPair) {
+    init(pair: LiveRootPair, isSmall: Bool = false) {
+        self.isSmall = isSmall
+        run = LiveRun(isSmall: isSmall)
         roots = LiveRoots(pair: pair)
+    }
+
+    /// A file as it is asked for: for a widget, the school's part in the place of the predictions file; nil where
+    /// the school has none.
+    private func asked(_ file: LiveFile) -> LiveFile? {
+        guard isSmall, file == .predictions else {
+            return file
+        }
+        return part.map { LiveFile.part($0) }
+    }
+
+    /// A file as the run of the reads knows it.
+    private static func own(_ file: LiveFile) -> LiveFile {
+        if case .part = file {
+            return .predictions
+        }
+        return file
+    }
+
+    /// The phone's copies to read as the first school is shown.
+    public var copies: [KeptItem] {
+        return isSmall ? [asked(.closings), asked(.predictions)].compactMap { $0.map { KeptItem.live($0) } } : KeptItem.files
     }
 
     /// The newest closings file taken, for the map and the game; nil before one comes.
@@ -166,6 +205,23 @@ public struct RootedRun {
         return run.closingsHeld(at: now)
     }
 
+    /// What a widget shows now and until it is asked again (Screens/Glance.swift), by what is had: `online` is the
+    /// system's word of the network, and `school` the home school; nil for none.
+    public func glances(of school: HomeSchool?, online: Bool, at now: LiveMoment, zone: Data) -> GlancePlan {
+        let told = run.told(at: now, zone: zone)
+        return glancePlan(GlanceInput(
+            school: school, isGone: run.schoolGone, page: told?.page, postedAlone: told?.postedAlone ?? false, online: online
+        ), now: now.wall)
+    }
+
+    /// What it would show now alone: the app has the widgets drawn anew where this changes.
+    public func glance(of school: HomeSchool?, online: Bool, at now: LiveMoment, zone: Data) -> Glance {
+        let told = run.told(at: now, zone: zone)
+        return glanceFace(GlanceInput(
+            school: school, isGone: run.schoolGone, page: told?.page, postedAlone: told?.postedAlone ?? false, online: online
+        ), now: now.wall)
+    }
+
     /// Whether the site's directory, read whole, has no school with the id shown.
     public var schoolGone: Bool {
         return run.schoolGone
@@ -181,6 +237,7 @@ public struct RootedRun {
     /// The school My School shows; nil for none, and then nothing is read.
     public mutating func show(_ next: HomeSchool?) {
         run.show(next)
+        part = next.flatMap { LivePart(of: $0) }
         hasSchool = next != nil
         days.read(inFront && hasSchool)
     }
@@ -218,17 +275,27 @@ public struct RootedRun {
 
     /// The phone's copies the kit is about to read.
     public mutating func opens(_ items: [KeptItem], at now: LiveMoment) {
-        run.opens(items, at: now)
+        run.opens(items.map { RootedRun.own($0) }, at: now)
     }
 
     /// A copy the phone kept came, or none that reads (nil). False where it is not taken.
     @discardableResult
     public mutating func opened(_ item: KeptItem, _ brought: KeptBrought?, at now: LiveMoment) -> Bool {
-        let isTaken = run.opened(item, brought, at: now)
-        if isTaken, case .live(let file) = item {
+        let own = RootedRun.own(item)
+        let isAsked = own == item || part.map { KeptItem.live(.part($0)) } == item
+        let named = isAsked ? brought.map { KeptBrought(copy: $0.copy.named(own), what: $0.what) } : nil
+        let isTaken = run.opened(own, named, at: now)
+        if isTaken, case .live(let file) = own {
             copyFrom[file] = brought?.copy.tag?.root
         }
         return isTaken
+    }
+
+    private static func own(_ item: KeptItem) -> KeptItem {
+        if case .live(let file) = item {
+            return KeptItem.live(own(file))
+        }
+        return item
     }
 
     /// The copy to keep of what a request brought, with the tag its host gave it, once `ended` has heard of
@@ -236,7 +303,11 @@ public struct RootedRun {
     public func copy(of body: Data, tag: Data?, from request: LiveRequest, at now: LiveMoment) -> KeptCopy? {
         let root = request.place == .second ? request.pair?.second : request.pair?.first
         let given = root.flatMap { from in tag.flatMap { KeptTag($0, from: from) } }
-        return run.copy(of: body, tag: given, from: request.ask, at: now)
+        let copy = run.copy(of: body, tag: given, from: request.ask, at: now)
+        guard case .live(let file, _) = request.source else {
+            return copy
+        }
+        return copy?.named(KeptItem.live(file))
     }
 
     /// Whether the app is in front.
@@ -283,9 +354,10 @@ public struct RootedRun {
         if case .brought(let brought) = end, case .list(let files) = brought.what {
             roots.serve(files.live)
         }
-        guard case .live(let file, _) = request.source, let place = request.place else {
+        guard case .live(let asked, _) = request.source, let place = request.place else {
             return run.ended(request.ask, end, at: now)
         }
+        let file = RootedRun.own(asked)
         let id = request.ask.ticket
         guard reads[id] != nil else {
             // The run gave this read up: a file is still a file, and taken if it is newer.
@@ -464,14 +536,14 @@ public struct RootedRun {
             guard let read = reads[one.read] else {
                 continue
             }
-            guard let address = LiveAddress(one.file, at: one.root) else {
+            guard let file = asked(one.file), let address = LiveAddress(file, at: one.root) else {
                 roots.heard(one.read, one.place, .nothing, at: now)
                 continue
             }
             made += 1
             let past = max(now.monotonic - read.began.monotonic, now.wall - read.began.wall, 0)
             requests.append(LiveRequest(
-                id: made, source: .live(one.file, address), seconds: read.ask.seconds - Double(past) / 1000,
+                id: made, source: .live(file, address), seconds: read.ask.seconds - Double(past) / 1000,
                 sendsTag: !run.comesWhole(one.file) && (heldFrom[one.file] == one.pair || KeptRules.tagGoes(copyFrom[one.file], to: one.root)),
                 ask: read.ask, place: one.place, pair: one.pair
             ))

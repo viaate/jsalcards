@@ -30,6 +30,11 @@ public struct CardLink: Equatable, Hashable, Sendable {
 
     /// What a tap on the card opens: the school's page in the app.
     public var inApp: URL? {
+        return CardLink.page(of: school)
+    }
+
+    /// The same of any school: what a tap on a widget opens too.
+    public static func page(of school: HomeSchool) -> URL? {
         return URL(string: appPage + school.id)
     }
 

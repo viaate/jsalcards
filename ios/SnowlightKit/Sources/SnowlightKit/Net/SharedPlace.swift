@@ -1,0 +1,47 @@
+// The folder the app shares with its widgets: the app group's (ios/Widget/AppGroup.entitlements). In it stand the home
+// school's id, which the app writes (Shell/LockWidgets.swift), and the copies a widget keeps of the public files it
+// read (Net/KeptFiles.swift), and nothing else.
+//
+// The group's name is in the Info.plist of the app and of the widgets alike, made from the app's own identifier, which
+// is another one on a phone with a free Apple account. An app built without the widgets has no such line there, and so
+// no shared folder: it then writes nothing of this and tells no widget anything.
+
+import Foundation
+import SnowlightCore
+
+enum SharedPlace {
+    /// Nil where the app was built, or signed, without the group.
+    static func folder() -> URL? {
+        guard let group = Bundle.main.object(forInfoDictionaryKey: "SnowlightGroup") as? String else {
+            return nil
+        }
+        return FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group)
+    }
+
+    /// The home school, as a widget finds it.
+    static func home() -> SharedHome {
+        guard let folder = SharedPlace.folder() else {
+            return SharedHome.unreadable
+        }
+        let file: URL = SharedHome.file(in: folder)
+        return SharedHome(try? Data(contentsOf: file), isThere: FileManager.default.fileExists(atPath: file.path))
+    }
+
+    /// Writes it, or takes it away with none picked; whether that was a change.
+    static func put(_ home: HomeSchool?) -> Bool {
+        guard let folder = SharedPlace.folder() else {
+            return false
+        }
+        let next: SharedHome = home.map { SharedHome.school($0) } ?? SharedHome.nobody
+        guard SharedPlace.home() != next else {
+            return false
+        }
+        let file: URL = SharedHome.file(in: folder)
+        if let school = home {
+            try? SharedHome.bytes(of: school).write(to: file, options: .atomic)
+        } else {
+            try? FileManager.default.removeItem(at: file)
+        }
+        return true
+    }
+}

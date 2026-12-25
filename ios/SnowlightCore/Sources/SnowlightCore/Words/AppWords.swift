@@ -363,4 +363,36 @@ enum AppWords {
     static let latestAt = ShownText("Latest at snowlightmap.com")
     /// Pending: the app's place in Messages' own list of apps, where no school is picked.
     static let howToText = ShownText("Open a school in Snowlight, then tap “Text a live update”.")
+
+    // The widgets (Screens/Glance.swift, Words/GlanceLines.swift, ios/Widget).
+    /// Pending: after the number or the status.
+    static let today = ShownText("today")
+    /// Pending: the same.
+    static let tomorrow = ShownText("tomorrow")
+    /// Pending: a school day with no status posted and no chance given, before "today", with the time after it.
+    static let nothingPostedShort = ShownText("Nothing posted")
+    /// Pending: a Saturday or a Sunday, before "today".
+    static let noSchool = ShownText("No school")
+    /// Pending: a day of a long break or at Thanksgiving, before the day's short name.
+    static let mostSchoolsOff = ShownText("Most schools off")
+    /// Pending: under both, before the day it shows on.
+    static let nextChance = ShownText("Next chance")
+    /// Pending: what was read is too old to be said, before "since 6:12 PM".
+    static let noUpdate = ShownText("No update")
+    /// Pending: the same in the round one.
+    static let noData = ShownText("No data")
+    /// Pending: under it where nothing was ever read.
+    static let tapToOpen = ShownText("Tap to open")
+    /// Pending: no school is picked: the first line, and the second.
+    static let pickASchool = ShownText("Pick a school")
+    static let inSnowlight = ShownText("in Snowlight")
+    /// Pending: the same in the round one.
+    static let pick = ShownText("Pick")
+    /// Pending: what VoiceOver says of a chance: "41 percent", "less than 1 percent", "more than 99 percent".
+    static let percentSpoken = ShownText("percent")
+    static let lessThan = ShownText("Less than")
+    static let moreThan = ShownText("More than")
+    /// Pending: the widgets' name and what they show, where a person adds one.
+    static let widgetName = ShownText("Snow day")
+    static let widgetAbout = ShownText("The chance of no school, and the closing once it is posted.")
 }

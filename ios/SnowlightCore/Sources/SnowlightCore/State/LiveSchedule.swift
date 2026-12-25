@@ -110,6 +110,9 @@ public enum LiveFile: Equatable, Hashable, Sendable {
     case season
     /// live/days/<day>.json
     case day(LiveDay)
+    /// predictions/parts/<number>.json: a school's own part of the predictions file, read in its place by a widget
+    /// (State/RootedRun.swift). To the run of the reads it is the predictions file.
+    case part(LivePart)
 
     /// The three read for every school, in the order the screen asks for them. A day's is never one of them.
     static let always: [LiveFile] = [.closings, .predictions, .season]
@@ -147,7 +150,7 @@ struct LiveSchedule: Equatable {
         switch file {
         case .closings:
             return LivePace.closingsEvery
-        case .predictions:
+        case .predictions, .part:
             return LivePace.chancesEvery
         case .day:
             // The live run writes a day's file again about every five minutes.
@@ -163,7 +166,7 @@ struct LiveSchedule: Equatable {
         switch file {
         case .closings, .season, .day:
             return LivePace.closingsTimeout
-        case .predictions:
+        case .predictions, .part:
             return LivePace.chancesTimeout
         }
     }

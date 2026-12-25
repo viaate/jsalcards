@@ -164,10 +164,14 @@ enum KeptRules {
     /// The copies on the phone that are of a school no longer saved (rule 2).
     static func leftOver(_ onPhone: [KeptItem], saved: [HomeSchool]) -> [KeptItem] {
         return onPhone.filter { item in
-            if case .record(let school) = item {
+            switch item {
+            case .record(let school):
                 return !saved.contains(school)
+            case .live(.part(let part)):
+                return !saved.contains { LivePart(of: $0) == part }
+            case .live:
+                return false
             }
-            return false
         }
     }
 }

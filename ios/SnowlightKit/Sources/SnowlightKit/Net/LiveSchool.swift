@@ -12,6 +12,8 @@
 // back with the next read of that file. What the reads bring is kept on the phone too, with its tag, and
 // read from it as the first school is shown (Net/KeptFiles.swift, lead ruling R39).
 //
+// A widget has one of its own too, for as long as it takes to read (ios/Widget/WidgetReads.swift).
+//
 // This is the one caller of the live fetcher (tools/check-ios.mjs, rule net.caller), and the
 // root view makes the one LiveSchool: with no school chosen, and on every launch of the picture
 // tour or a UI test, it is shown none and makes no request (LR-17); but behind Pick on the open
@@ -55,6 +57,11 @@ final class LiveSchool: ObservableObject {
     /// Whether the phone is online, for the map's own update line.
     @Published private(set) var online: Bool = true
 
+    /// What a widget would say of the school shown, by what has been read; nil before the first reads have ended.
+    /// Told only where somebody is to hear it (`tellsWidgets`).
+    @Published private(set) var glance: Glance?
+    var tellsWidgets = false
+
     /// Called at the end of each step, also one that changed nothing the screens are handed: whatever is told by
     /// the clock is then told anew, as `model` was in it (Map/MapFeed.swift).
     var stepped: (() -> Void)?
@@ -63,7 +70,7 @@ final class LiveSchool: ObservableObject {
 
     private let site: SiteFetcher
     private let live = LiveFetcher()
-    private var run = RootedRun()
+    private var run: RootedRun
     /// The tag of each live file held, and of each the phone has a copy of.
     private var tags: [LiveFile: LiveFetcher.Tag] = [:]
     /// The requests on their way, by the run's number for each.
@@ -72,15 +79,29 @@ final class LiveSchool: ObservableObject {
     private var sleeping: Task<Void, Never>?
     /// The copies the phone keeps: read for a school chosen, and written of what the reads bring, the two files of
     /// the country's map with no school chosen too, and the other saved schools' records.
-    private let phone = KeptFiles()
+    private let phone: KeptFiles
     /// The school last shown, and whether the live files kept have been read from the phone, once a run.
     private var shown: HomeSchool?
     private var hasOpened = false
     /// The watch of the phone's network, from the first school on.
     private var watching: Task<Void, Never>?
 
-    init(site: SiteFetcher) {
+    /// `isWidgets` for one a widget reads by (ios/Widget): it reads the small files alone, the school's own part of the
+    /// chances in the place of the country's, and keeps its copies in the folder shared with the app.
+    init(site: SiteFetcher, isWidgets: Bool = false) {
         self.site = site
+        run = RootedRun(isSmall: isWidgets)
+        phone = KeptFiles(in: isWidgets ? KeptFiles.Place.shared : KeptFiles.Place.own)
+    }
+
+    /// A widget's faces from now on, by what is had.
+    func glances() -> GlancePlan {
+        run.glances(of: shown, online: online, at: LiveSchool.moment(), zone: DeviceClock.zone())
+    }
+
+    /// Waits until the copies of what was read are kept.
+    func finished() async {
+        await phone.finished()
     }
 
     /// The school to show; nil for none, and then nothing is read.
@@ -92,7 +113,7 @@ final class LiveSchool: ObservableObject {
                 if let record = had?(next) {
                     run.handed(record)
                 }
-                open([KeptItem.record(next)] + (hasOpened ? [] : KeptItem.files))
+                open([KeptItem.record(next)] + (hasOpened ? [] : run.copies))
                 hasOpened = true
             }
         }
@@ -238,6 +259,11 @@ final class LiveSchool: ObservableObject {
         }
         if keptPages != run.keptPages {
             keptPages = run.keptPages
+        }
+        let told: Glance? = tellsWidgets && run.filesSettled && shown != nil
+            ? run.glance(of: shown, online: online, at: LiveSchool.moment(), zone: DeviceClock.zone()) : nil
+        if glance != told {
+            glance = told
         }
         if directory != run.directory {
             directory = run.directory

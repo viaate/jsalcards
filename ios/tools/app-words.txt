@@ -158,3 +158,20 @@ pending	the live text the owner asked for: the card, where it is newer than the 
 pending	the live text the owner asked for: the card, where iOS has not told the app which one it is	Tap to see this.
 pending	the live text the owner asked for: under the picture on a phone without the app	Latest at snowlightmap.com
 pending	the live text the owner asked for: in Messages' own list of apps	Open a school in Snowlight, then tap “Text a live update”.
+pending	the Lock Screen's widgets: after the number, or the status	today
+pending	the Lock Screen's widgets: after the number, or the status	tomorrow
+pending	the Lock Screen's widgets: a school day with nothing posted and no chance, before the day	Nothing posted
+pending	the Lock Screen's widgets: a Saturday or a Sunday, before the day	No school
+pending	the Lock Screen's widgets: a day of a break, before the day	Most schools off
+pending	the Lock Screen's widgets: under both, before the day it shows on	Next chance
+pending	the Lock Screen's widgets: what was read is too old	No update
+pending	the Lock Screen's widgets: the same in the round one	No data
+pending	the Lock Screen's widgets: under it, where nothing was ever read	Tap to open
+pending	the Lock Screen's widgets: no school is picked	Pick a school
+pending	the Lock Screen's widgets: the line under it	in Snowlight
+pending	the Lock Screen's widgets: the same in the round one	Pick
+pending	the Lock Screen's widgets: what VoiceOver says of a chance	percent
+pending	the Lock Screen's widgets: the same	Less than
+pending	the Lock Screen's widgets: the same	More than
+pending	the Lock Screen's widgets: the widgets' name in the picker	Snow day
+pending	the Lock Screen's widgets: what the picker says of them	The chance of no school, and the closing once it is posted.

@@ -119,6 +119,8 @@ public struct LiveAsk: Equatable, Sendable {
             return SeasonFile.decode(data).map { LiveBrought(what: .season($0)) }
         case .live(.day(let day)):
             return DayFile.decode(data, of: day).map { LiveBrought(what: .day($0)) }
+        case .live(.part):
+            return nil
         case .list:
             return SiteFiles.decode(data).map { LiveBrought($0) }
         case .index:
@@ -287,7 +289,16 @@ public struct LiveRun {
     private var stale = false
     private var staleFor: [DirectoryStamp] = []
 
-    public init() {}
+    /// Whether it reads for a widget (State/RootedRun.swift): the closings and the chances, and no season file.
+    private let isSmall: Bool
+
+    public init() {
+        isSmall = false
+    }
+
+    init(isSmall: Bool) {
+        self.isSmall = isSmall
+    }
 
     /// The newest closings file taken, for the map and the game; nil before one comes.
     public var closings: ClosingsFile? {
@@ -397,10 +408,11 @@ public struct LiveRun {
         seesCountry = now
     }
 
-    /// The live files to keep reading: all of them for a school, the country's two for its map alone.
+    /// The live files to keep reading: all of them for a school, but for the season file where it is told a widget
+    /// alone; the country's two for its map alone.
     private var kept: [LiveFile] {
         if school != nil {
-            return LiveFile.always
+            return isSmall ? LiveHold.settling : LiveFile.always
         }
         return seesCountry ? LiveHold.settling : []
     }
@@ -520,7 +532,7 @@ public struct LiveRun {
             return hold.predictions?.directory
         case .season:
             return hold.season?.directory
-        case .day:
+        case .day, .part:
             return nil
         }
     }
@@ -532,7 +544,7 @@ public struct LiveRun {
             return hold.closings?.generatedAtMs
         case .predictions:
             return hold.predictions?.generatedAtMs
-        case .season, .day:
+        case .season, .day, .part:
             return nil
         }
     }
@@ -558,7 +570,7 @@ public struct LiveRun {
                 return false
             }
             hold.hold(copy.held(at: now))
-        case .day:
+        case .day, .part:
             return false
         }
         return true
@@ -752,7 +764,7 @@ public struct LiveRun {
             return hold.predictions != nil
         case .season:
             return hold.season != nil
-        case .day:
+        case .day, .part:
             return false
         }
     }
@@ -1151,6 +1163,27 @@ public struct LiveRun {
         case .posted, .chance, .other, .held:
             return model
         }
+    }
+
+    /// What a widget is told from at `now` (Screens/Glance.swift): what the reads brought and, where one brought
+    /// nothing, the phone's copy of that file, by the rules every page goes by (State/KeptPages.swift). While the
+    /// site's directory changes, also the last closings file that has the school's place, for what it has posted alone
+    /// (`KeptRules`, rule 12). Nil with no record of the school.
+    func told(at now: LiveMoment, zone: Data) -> (page: MySchoolInput, postedAlone: Bool)? {
+        guard let record = recordHeld else {
+            return nil
+        }
+        let viewer = String(data: zone, encoding: .utf8).flatMap { MySchoolInput.viewerClock(phone: $0) }
+        let copy = hold.closings == nil ? copies.saidClosings(at: now) : nil
+        let last = hold.lastClosings(for: record, copy: copy)
+        let own = last?.school ?? record
+        var had = hold
+        let page = had.input(
+            school: own.index, record: own, viewerZone: viewer, at: now, closings: last?.file ?? copy,
+            predictions: hold.predictions == nil ? copies.saidPredictions(record.directory, at: now) : nil,
+            zones: [copies.predictions?.file].compactMap { $0 }
+        )
+        return (page: page, postedAlone: last != nil)
     }
 
     /// How long until the next step: the first of the next read, a read's timeout, the first

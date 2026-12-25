@@ -12,8 +12,9 @@ import Foundation
 // root from the list is taken only where the site's own rule for one would take it (web/src/pwa/
 // config.ts `liveRootOf`: https, a folder, no query, fragment or credentials), and of those only
 // in its plainest form (`isLiveRoot`), so nothing a server sends can name anything but a folder on
-// a named host; the files asked for there are always the four below, and the fourth, a day's, is
-// named by a real calendar day and by nothing else (`LiveDay`).
+// a named host; the files asked for there are always the four below and one more for a widget. The
+// fourth, a day's, is named by a real calendar day and by nothing else (`LiveDay`), and the fifth, one of the
+// parts the chances are cut into, by a number the app works out from a school's id (`LivePart`).
 //
 // This file and Files/SiteFiles.swift are the two of SnowlightCore that make an address, each in
 // one form (tools/check-ios.mjs, rule core.address, which holds the two roots to the site's
@@ -85,6 +86,42 @@ public struct LiveDay: Equatable, Hashable, Sendable {
     }
 }
 
+/// One of the 127 parts the site cuts predictions/latest.json into, each with the chances of a few
+/// hundred districts and private schools in the whole file's own form (docs/predict.md, "The parts";
+/// web/src/data/open-address.ts `partOf`). The whole file needs more memory than a widget has, and a part
+/// about 7 KB. Which part is asked for says that the school is in one of about 900, and not which it is.
+public struct LivePart: Equatable, Hashable, Sendable {
+    /// 0 to 126.
+    let number: Int
+
+    /// How many there are (`PREDICTION_PARTS`).
+    static let count = 127
+
+    init?(number: Int) {
+        guard number >= 0, number < LivePart.count else {
+            return nil
+        }
+        self.number = number
+    }
+
+    /// The part a school's chances are in: a public school's is its district's, the first seven digits of its id;
+    /// a private school's id is a number of 36 digits and letters. Nil for an id of another form.
+    init?(of school: HomeSchool) {
+        let isPublic = school.id.utf8.count == 12
+        guard isPublic || school.id.utf8.count == 8,
+              let whole = isPublic ? Int(school.id.prefix(7), radix: 10) : Int(school.id, radix: 36) else {
+            return nil
+        }
+        self.init(number: whole % LivePart.count)
+    }
+
+    /// Whether a file is this part: each says which it is, and of how many.
+    func holds(_ file: PredictionsFile) -> Bool {
+        let fields = file.raw.fields
+        return fields?["part"] == JSONValue.number(Double(number)) && fields?["parts"] == JSONValue.number(Double(LivePart.count))
+    }
+}
+
 /// The whole address of a live file at one of the roots: made only here.
 public struct LiveAddress: Equatable, Hashable, Sendable {
     public let address: URL
@@ -99,7 +136,7 @@ public struct LiveAddress: Equatable, Hashable, Sendable {
 }
 
 /// A live file's path below a root: the three the site's page reads (web/src/data/files.ts `LIVE_PATHS`),
-/// and a day's own (`PUBLISHED_PATHS.liveDay`).
+/// a day's own (`PUBLISHED_PATHS.liveDay`), and a part of the chances (web/src/data/open-address.ts `partPath`).
 private func livePath(_ file: LiveFile) -> String {
     switch file {
     case .closings:
@@ -110,6 +147,8 @@ private func livePath(_ file: LiveFile) -> String {
         return "live/season.json"
     case .day(let day):
         return "live/days/" + day.text + ".json"
+    case .part(let part):
+        return "predictions/parts/" + String(part.number) + ".json"
     }
 }
 

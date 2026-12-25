@@ -188,6 +188,8 @@ final class LiveRunTests: XCTestCase {
                 return "season"
             case .live(.day(let day)):
                 return "day " + day.text
+            case .live(.part(let part)):
+                return "part " + String(part.number)
             case .list:
                 return ask.source == LiveSource.files(again: true) ? "list again" : "list"
             case .index:
@@ -219,7 +221,7 @@ final class LiveRunTests: XCTestCase {
                 run.handed(record)
             }
             if let next = school, next != shown, let phone = phone {
-                let items = LiveRunTests.kept(next, isFirst: shown == nil)
+                let items = [KeptItem.record(next)] + (shown == nil ? run.copies : [])
                 run.opens(items, at: moment)
                 opening += items.map { (now + phone.opens, $0) }
             }
@@ -264,12 +266,12 @@ final class LiveRunTests: XCTestCase {
                 switch reply.says {
                 case .file(let data):
                     body = data
-                    end = ask.decode(data).map { LiveEnd.brought($0) } ?? LiveEnd.failed
+                    end = request.decode(data).map { LiveEnd.brought($0) } ?? LiveEnd.failed
                 case .fresh(var object):
                     object["generated_at"] = World.instant(moment.wall - 60_000)
                     let data = (try? JSONSerialization.data(withJSONObject: object)) ?? Data()
                     body = data
-                    end = ask.decode(data).map { LiveEnd.brought($0) } ?? LiveEnd.failed
+                    end = request.decode(data).map { LiveEnd.brought($0) } ?? LiveEnd.failed
                 case .unchanged:
                     end = LiveEnd.unchanged
                 case .tooMany:

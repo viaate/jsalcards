@@ -191,6 +191,10 @@ public struct RootView: View {
                     schools.learn(found)
                 }
             }
+            // The Lock Screen's widgets are drawn anew where what they say has changed.
+            .onChange(of: live.glance) {
+                LockWidgets.hear(live.glance)
+            }
             // Another page: the map behind the panels stands where that one has it, not where a tap on the
             // last one had zoomed it in to; and an open school's page is left with the tab.
             .onChange(of: selection, initial: true) {
@@ -449,9 +453,11 @@ public struct RootView: View {
         days.see(schools.chosen)
         find.home = schools.chosen.home
         live.seek(schools.chosen.lost)
+        live.tellsWidgets = RootView.readsLive && LockWidgets.isThere
         live.show(RootView.readsLive ? schools.chosen.home : nil)
         if RootView.readsLive {
             live.saved(schools.chosen.all)
+            LockWidgets.choose(schools.chosen.allLost ? nil : schools.chosen.home)
         }
         showCountry()
     }
@@ -485,6 +491,9 @@ public struct RootView: View {
             install.look()
         }
         live.front(scenePhase == ScenePhase.active)
+        if RootView.readsLive {
+            LockWidgets.front(scenePhase == ScenePhase.active)
+        }
         pick.front(scenePhase == ScenePhase.active)
         find.front(scenePhase == ScenePhase.active)
         maps.front(scenePhase == ScenePhase.active && (schools.chosen.home != nil || readsCountry))

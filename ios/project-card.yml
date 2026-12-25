@@ -1,0 +1,46 @@
+# The live card in Messages (Card/), as a part of the app that project-widget.yml builds. That file names this one in
+# one line of its own ("- project-card.yml"): without that line the app has no card in Messages and shows no button that
+# texts one, since it looks for the card inside itself (SnowlightKit's Text/ThisApp.swift), and nothing else changes.
+#
+# The card compiles the kit's own files that read the live files and draw the card, each named below, and not the
+# kit, which would bring the map's engine into every bubble.
+targets:
+  Snowlight:
+    dependencies:
+      - target: SnowlightCard
+  SnowlightCard:
+    type: app-extension.messages
+    platform: iOS
+    sources:
+      - path: Card
+        excludes:
+          - Info.plist
+          - Opens.plist
+      - path: SnowlightKit/Sources/SnowlightKit/Net/DeviceClock.swift
+      - path: SnowlightKit/Sources/SnowlightKit/Net/KeptFiles.swift
+      - path: SnowlightKit/Sources/SnowlightKit/Net/LiveFetcher.swift
+      - path: SnowlightKit/Sources/SnowlightKit/Net/LiveSchool.swift
+      - path: SnowlightKit/Sources/SnowlightKit/Net/PhoneOnline.swift
+      - path: SnowlightKit/Sources/SnowlightKit/Net/SchoolRecords.swift
+      - path: SnowlightKit/Sources/SnowlightKit/Net/SharedPlace.swift
+      - path: SnowlightKit/Sources/SnowlightKit/Net/SiteFetcher.swift
+      - path: SnowlightKit/Sources/SnowlightKit/Text/LiveCardView.swift
+      - path: SnowlightKit/Sources/SnowlightKit/MySchool/StatusLook.swift
+      - path: SnowlightKit/Sources/SnowlightKit/Shell/Names.swift
+      - path: SnowlightKit/Sources/SnowlightKit/Shell/Shown.swift
+      - path: SnowlightKit/Sources/SnowlightKit/Tokens/Colors.swift
+      - path: SnowlightKit/Sources/SnowlightKit/Glyphs.xcassets
+    dependencies:
+      - package: SnowlightCore
+    configFiles:
+      Debug: App.xcconfig
+      Release: App.xcconfig
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(SNOWLIGHT_APP_ID).card
+        PRODUCT_NAME: SnowlightCard
+        GENERATE_INFOPLIST_FILE: "YES"
+        INFOPLIST_FILE: Card/Info.plist
+        INFOPLIST_KEY_CFBundleDisplayName: Snowlight
+        ASSETCATALOG_COMPILER_APPICON_NAME: iMessage App Icon
+        TARGETED_DEVICE_FAMILY: "1"

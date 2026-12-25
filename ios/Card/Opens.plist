@@ -15,5 +15,7 @@
 			</array>
 		</dict>
 	</array>
+	<key>SnowlightGroup</key>
+	<string>group.$(SNOWLIGHT_APP_ID)</string>
 </dict>
 </plist>

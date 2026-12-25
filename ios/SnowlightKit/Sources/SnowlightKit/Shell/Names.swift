@@ -69,6 +69,16 @@ struct SymbolName {
     /// "Text a live update".
     static let message = SymbolName(name: "message.fill")
     static let address = SymbolName(name: "mappin")
+
+    // The Lock Screen's widgets (ios/Widget/LockViews.swift).
+    /// No school day.
+    static let calendar = SymbolName(name: "calendar")
+    /// A late start, an early end, or nothing posted yet.
+    static let clock = SymbolName(name: "clock")
+    /// Remote learning.
+    static let house = SymbolName(name: "house")
+    /// What was read is too old, or nothing was.
+    static let noCloud = SymbolName(name: "icloud.slash")
 }
 
 /// One of the app's own glyphs: approved draft 3's drawings, each one flat filled path in

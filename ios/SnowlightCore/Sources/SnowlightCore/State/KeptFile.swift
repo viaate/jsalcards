@@ -29,6 +29,7 @@ public enum KeptItem: Hashable, Sendable {
     public static let files: [KeptItem] = [KeptItem.live(.closings), KeptItem.live(.season), KeptItem.live(.predictions)]
 
     private static let recordStart = "record-"
+    private static let partStart = "part-"
 
     /// The copy's name.
     var name: String {
@@ -41,6 +42,8 @@ public enum KeptItem: Hashable, Sendable {
             return "season"
         case .live(.day(let day)):
             return "day-" + day.text
+        case .live(.part(let part)):
+            return KeptItem.partStart + String(part.number)
         case .record(let school):
             return KeptItem.recordStart + school.id
         }
@@ -63,6 +66,11 @@ public enum KeptItem: Hashable, Sendable {
             self = KeptItem.live(known)
             return
         }
+        if name.hasPrefix(KeptItem.partStart), let part = Int(name.dropFirst(KeptItem.partStart.count)).flatMap({ LivePart(number: $0) }),
+           KeptItem.live(.part(part)).name == name {
+            self = KeptItem.live(.part(part))
+            return
+        }
         guard name.hasPrefix(KeptItem.recordStart),
               let school = HomeSchool.from(Data(name.dropFirst(KeptItem.recordStart.count).utf8)),
               KeptItem.record(school).name == name else {
@@ -82,6 +90,11 @@ public struct KeptCopy: Equatable, Sendable {
     /// The tag its host gave it, and the root that host is; nil where it gave none.
     let tag: KeptTag?
     let body: Data
+
+    /// The same copy as one of another item: a part of the predictions file is that file to the run of the reads.
+    func named(_ other: KeptItem) -> KeptCopy {
+        return KeptCopy(item: other, held: held, made: made, tag: tag, body: body)
+    }
 
     /// The bytes to write.
     public func sealed() -> Data {
@@ -126,6 +139,8 @@ public struct KeptCopy: Equatable, Sendable {
             return PredictionsFile.decode(body).map { KeptBrought(copy: self, what: .predictions($0)) }
         case .live(.season):
             return SeasonFile.decode(body).map { KeptBrought(copy: self, what: .season($0)) }
+        case .live(.part(let part)):
+            return PredictionsFile.decode(body).flatMap { part.holds($0) ? KeptBrought(copy: self, what: .predictions($0)) : nil }
         case .live(.day):
             return nil
         case .record(let school):
