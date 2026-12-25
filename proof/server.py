@@ -1,0 +1,86 @@
+"""Made-up files for one made-up school, served on the Mac the simulator runs on: the chance of no school goes
+41, 53, 64, and then the school is closed. The test turns the stages; it can also ask for a picture of the screen."""
+import json, os, subprocess, sys, time
+from datetime import datetime, timedelta, timezone
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from zoneinfo import ZoneInfo
+
+OUT = sys.argv[1]
+NEW_YORK = ZoneInfo("America/New_York")
+DIRECTORY = {"generated_on": "2026-09-24", "schools": 1, "districts": 1}
+STAGES = {"41": 0.41, "53": 0.53, "64": 0.64, "closed": 0.64}
+state = {"stage": "41", "since": time.time()}
+
+
+def stamp(at):
+    return datetime.fromtimestamp(at, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def days():
+    today = datetime.now(NEW_YORK).date()
+    return today.isoformat(), (today + timedelta(days=1)).isoformat()
+
+
+def closings():
+    rows = []
+    if state["stage"] == "closed":
+        ago = int((time.time() - state["since"]) // 60)
+        rows = [{"day": days()[1], "gaps": [0], "statuses": [0], "announced": [ago], "reasons": [0], "shifts": [], "clocks": [], "manual": [], "details": []}]
+    return {"schema_version": 1, "generated_at": stamp(time.time()), "directory": DIRECTORY, "days": rows}
+
+
+def predictions():
+    chance = {"state": "forecast", "p_no_school": STAGES[state["stage"]], "p_delay": 0.1, "reasons": [0]}
+    return {
+        "schema_version": 1, "generated_at": stamp(state["since"]), "directory": DIRECTORY, "days": list(days()),
+        "districts": [{"district": 0, "time_zone": "America/New_York", "neighbors": [], "days": [{"state": "no_threat"}, chance]}],
+        "schools": [], "outlooks": [], "zones": [],
+    }
+
+
+ROW = ["000000000002", "Maple Street School", 0, 0, "0000001", "Synthetic District One", None, None, "GA", None, None, "06", "08", None, None, []]
+STILL = {
+    "/data/files.json": {"schema_version": 1, "directory": DIRECTORY, "files": {"schools/details/index.json": "schools/details/index.json"}, "live": {"root": None, "fallback": None}},
+    "/data/schools/details/index.json": {"schema_version": 1, "directory": DIRECTORY, "shards": 1, "first_ids": ["000000000002"], "files": ["0.json"]},
+    "/data/schools/details/0.json": {"schema_version": 1, "directory": DIRECTORY, "first": 0, "rows": [ROW], "shown": [["Maple Street School", "Synthetic District One"]]},
+}
+
+
+class Handler(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
+    def answer(self, code, body=b""):
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        path = self.path.split("?")[0]
+        parts = path.strip("/").split("/")
+        if parts[0] == "stage" and parts[1] in STAGES:
+            state.update(stage=parts[1], since=time.time())
+            return self.answer(200)
+        if parts[0] == "shot":
+            name = "".join(c for c in parts[1] if c.isalnum() or c == "-")
+            subprocess.run(["xcrun", "simctl", "io", "booted", "screenshot", f"{OUT}/{name}.png"], timeout=30)
+            return self.answer(200)
+        if parts[0] == "ui" and parts[1] in ("appearance", "content_size", "increase_contrast") and parts[2].replace("-", "").isalpha():
+            subprocess.run(["xcrun", "simctl", "ui", "booted", parts[1], parts[2]], timeout=30)
+            return self.answer(200)
+        if path.endswith("/live/closings.json"):
+            return self.answer(200, json.dumps(closings()).encode())
+        if path.endswith("/predictions/latest.json"):
+            return self.answer(200, json.dumps(predictions()).encode())
+        if path in STILL:
+            return self.answer(200, json.dumps(STILL[path]).encode())
+        return self.answer(404)
+
+    def log_message(self, form, *values):
+        sys.stderr.write("%s %s %s\n" % (datetime.now(NEW_YORK).strftime("%H:%M:%S"), state["stage"], form % values))
+        sys.stderr.flush()
+
+
+os.makedirs(OUT, exist_ok=True)
+ThreadingHTTPServer(("127.0.0.1", 8123), Handler).serve_forever()

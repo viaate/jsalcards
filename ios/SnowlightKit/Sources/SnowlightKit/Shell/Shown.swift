@@ -1,0 +1,112 @@
+// The one place that turns a ShownText into drawn text.
+//
+// Every string the app draws, says or shares goes through one of the eight things in this file. It is the
+// only file in SnowlightKit or the app that makes a text view, and the only one that
+// reads a ShownText's characters, so no other view can draw words of its own or hand
+// characters to a control that takes a plain string: controls are given the text view
+// below, or a label built from ShownLabel, and a UIKit view is given its VoiceOver label
+// by a function (the map view's, M3 2.4). One more says one aloud (sayAloud), one hands one to the
+// system's share sheet (ShareSchool), one gives the app's one notice its words (Shell/ThisInstall.swift), and the last
+// gives a live update's message the words under its picture (Text/CardMessage.swift).
+
+import Messages
+import SnowlightCore
+import SwiftUI
+import UIKit
+import UserNotifications
+
+/// Draws one `ShownText`.
+struct ShownLabel: View {
+    private let shown: ShownText
+
+    init(_ text: ShownText) {
+        shown = text
+    }
+
+    var body: some View {
+        shown.text
+    }
+}
+
+extension ShownText {
+    /// For the system calls that want a text view: a search prompt, a navigation title,
+    /// a tab's label, an accessibility label, value or hint.
+    var text: Text {
+        Text(verbatim: drawnString)
+    }
+}
+
+/// Draws a school's name as one text, stronger where it matched what was typed (Pick,
+/// Search): approved draft 3 draws the matched letters at weight 600 and the rest at 400.
+struct NameLabel: View {
+    private let runs: [NameRun]
+
+    init(_ runs: [NameRun]) {
+        self.runs = runs
+    }
+
+    var body: some View {
+        line
+    }
+
+    private var line: Text? {
+        var drawn: Text?
+        for run in runs {
+            let piece: Text = run.text.text.fontWeight(run.strong ? Font.Weight.semibold : Font.Weight.regular)
+            if let before = drawn {
+                drawn = before + piece
+            } else {
+                drawn = piece
+            }
+        }
+        return drawn
+    }
+}
+
+/// A button that opens the system's share sheet over a school's message and link (SnowlightCore's
+/// `SchoolShare`), one plain text: whatever app a person picks gets both, and the sheet asks no network for
+/// a picture of a link. The app sends nothing itself, and hears nothing of what was picked.
+struct ShareSchool<Label: View>: View {
+    private let share: SchoolShare
+    private let label: Label
+
+    init(_ share: SchoolShare, @ViewBuilder label: () -> Label) {
+        self.share = share
+        self.label = label()
+    }
+
+    var body: some View {
+        ShareLink(item: share.text.drawnString, subject: share.title?.text) {
+            label
+        }
+    }
+}
+
+/// Has VoiceOver say a `ShownText`'s characters, where it is on: the words of a card that has just
+/// had them (Map/MapCardView.swift), and that the phone keeps its place to itself, at each tap that asks
+/// for it (Pick/SchoolSearch.swift). Without VoiceOver it does nothing.
+@MainActor func sayAloud(_ text: ShownText) {
+    UIAccessibility.post(notification: UIAccessibility.Notification.announcement, argument: text.drawnString)
+}
+
+/// Sets a UIKit view's VoiceOver label from a `ShownText`'s characters: the map view's,
+/// from its screen model's label (Map/MapHost.swift). It takes any view, so this file names
+/// no type of the map engine.
+func giveVoiceOverLabel(to view: UIView, from text: ShownText) {
+    view.accessibilityLabel = text.drawnString
+}
+
+/// Gives a notice of the phone's own a `ShownText`'s characters: the one that says this copy of the app
+/// stops opening tomorrow (Shell/ThisInstall.swift). iOS writes the app's name over it.
+func giveNoticeWords(to content: UNMutableNotificationContent, from text: ShownText) {
+    content.body = text.drawnString
+}
+
+/// Gives a live update's message the words of a `LiveText`: under the picture, "41% at 5:02 PM" and where the latest is;
+/// in the list of chats, the same with the school's name; and for VoiceOver, the card's own line.
+func giveCardWords(to message: MSMessage, _ layout: MSMessageTemplateLayout, from text: LiveText) {
+    layout.caption = text.line.drawnString
+    layout.subcaption = text.latest.drawnString
+    message.summaryText = text.summary.drawnString
+    message.accessibilityLabel = text.card.spoken.drawnString
+}

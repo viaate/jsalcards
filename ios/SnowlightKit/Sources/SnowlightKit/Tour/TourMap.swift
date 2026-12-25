@@ -1,0 +1,112 @@
+// The picture tour's live map (R36): the Map tab with the lights of a made-up storm, the key,
+// the day pill, the buttons and the chosen school's marker, drawn from a fixture in place of
+// the live files. One launch argument:
+//
+//     -tour.lights storm          with -tour.camera: what the live files put on the map is
+//                                 the fixture tour-map-lights' (TourFixtures.swift), read as
+//                                 the app makes its own (SnowlightCore's MapLiveInput and
+//                                 mapLive); without it the map is bare, as before. With
+//                                 -tour.room open and no camera, on Pick or Search: the same
+//                                 lights on the whole country behind the panel (R36f)
+//
+//     -tour.card <lat>,<lon>      with -tour.lights: the card of the school lit there is open, as a
+//                                 tap on its light opens it. With -tour.lights a tap by hand opens
+//                                 one too. The schools' records are the fixture tour-map-shard's,
+//                                 a shard of the school details of the made-up storm's first 50
+//
+// The launch makes no request: the map's sources are the tour's own files (Tour.mapSources)
+// and the network guard refuses and counts every request, which the facts file says.
+
+#if DEBUG
+
+import Foundation
+import SnowlightCore
+
+extension Tour {
+    /// What the fixture puts on the map, on a launch that asks for it; nil on every other.
+    static let mapLights: MapLive? = {
+        guard Tour.makesMap, let name = UserDefaults.standard.string(forKey: "tour.lights") else {
+            return nil
+        }
+        guard name == "storm", let input = Tour.stormInput else {
+            Tour.note("there is no tour map lights named " + name + ", or its fixture does not read")
+            return nil
+        }
+        return mapLive(input)
+    }()
+
+    /// The storm's files, for the page of a school (TourDays.swift).
+    static var stormFiles: SchoolPageInput? {
+        Tour.stormInput?.forPage
+    }
+
+    private static let stormInput: MapLiveInput? = TourFixtures.bytes(named: "tour-map-lights").flatMap { MapLiveInput.decode($0) }
+
+    /// The card a tap opens on a launch with those lights, in place of the map feed's; nil on every
+    /// other.
+    @MainActor static let cards: MapCards? = {
+        guard Tour.mapLights != nil, let input = Tour.stormInput, let shard = TourFixtures.bytes(named: "tour-map-shard") else {
+            return nil
+        }
+        let cards = MapCards()
+        cards.input = {
+            input.forCard
+        }
+        cards.read = { school, _ in
+            school.record(in: shard)
+        }
+        return cards
+    }()
+
+    /// Has the launch's own maps open its cards, and opens the one it asks for.
+    @MainActor static func hearTaps(on tab: MapHost?, _ panel: MapHost?) {
+        guard let cards = Tour.cards, let live = Tour.mapLights else {
+            return
+        }
+        cards.ring = { page, place in
+            (page == MapHost.Place.tab ? tab : panel)?.ring(place)
+        }
+        if let map = tab {
+            map.tapped = { [weak map] spot, zoom, model in
+                if let map = map {
+                    cards.take(live.tap(at: spot, zoom: zoom, among: nil, on: model), on: MapHost.Place.tab, of: map)
+                }
+            }
+        }
+        if let map = panel {
+            map.tapped = { [weak map] spot, zoom, model in
+                if let map = map {
+                    cards.take(live.tap(at: spot, zoom: zoom, among: nil, on: model), on: MapHost.Place.panel, of: map)
+                }
+            }
+            cards.watch(map)
+        }
+        guard let asked = UserDefaults.standard.string(forKey: "tour.card") else {
+            return
+        }
+        let numbers: [Double] = asked.split(separator: ",").compactMap { Double($0) }
+        // As a tap right on it does, from close by.
+        let window = MapLayout(width: 402, height: 874, top: 0, leading: 0, bottom: 0, trailing: 0)
+        let model = mapModel(MapInput(appearance: ResolvedAppearance.light, pairing: Pairing.standard, layout: window))
+        guard numbers.count == 2,
+              case .open(let school) = live.tap(at: MapPlace(lat: numbers[0], lon: numbers[1]), zoom: 15, among: nil, on: model) else {
+            Tour.note("no school is lit at " + asked)
+            return
+        }
+        cards.tap(school, on: tab == nil ? MapHost.Place.panel : MapHost.Place.tab)
+    }
+
+    /// The open card's words and what it offers, for the words of the picture; none with no card.
+    @MainActor static var cardLines: [String] {
+        guard let card = Tour.cards?.open?.card, let schools = TourSchools.kept else {
+            return []
+        }
+        return (shownTexts(in: card) + shownTexts(in: MapCardOffers(card, in: schools))).map { $0.drawnString }
+    }
+
+    /// True on a launch of a UI test whose phone does not let the app know where it is
+    /// (-tour.location refused); the phone itself is not asked.
+    static let refusesLocation: Bool = TourPlan.ofThisLaunch != nil && UserDefaults.standard.string(forKey: "tour.location") == "refused"
+}
+
+#endif

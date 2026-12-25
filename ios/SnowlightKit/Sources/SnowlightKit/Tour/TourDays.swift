@@ -1,0 +1,118 @@
+// The saved schools' days and the page of a school, in the picture tour and the UI tests (lead ruling
+// R39): the app's own object for both (Schools/SchoolDays.swift), handed made-up files in place of the live
+// ones and made-up records in place of the site's.
+//
+//     -tour.schools storm         the schools saved are three of the made-up storm's own (TourMap.swift): the
+//                                 one its map stands at, closed; its fiftieth, delayed; and one with nothing
+//                                 on file. With -tour.lights storm the Map tab has the sheet of them, or in
+//                                 the open Duo's room the panel; their pages stand on the storm's files. My
+//                                 School has the second and the third at its foot
+//     -tour.page <fixture>        the page of the school a My School fixture is of is open over the screen
+//                                 named, as if it were not the home school (TourFixtures.swift). With
+//                                 -tour.fixture as well, My School is shown alone at first, and the page is
+//                                 open over it once the app has been away and is back: for the UI test of a
+//                                 page over My School's own Why
+//
+// On every other launch of the tour no school's day is listed, and a page opened by a tap has no record to stand on, so it shows its
+// shapes and what can be done with the school, as with no network. No launch of it asks for a record.
+
+#if DEBUG
+
+import Foundation
+import SnowlightCore
+
+extension Tour {
+    /// The places of those three in the storm's directory: the first fifty have a record.
+    private static let stormPlaces: [Int] = [0, 49, 10]
+
+    /// The storm's schools that are saved on a launch that asks for them, each with its record.
+    static let stormSchools: [(record: SchoolRecord, row: PickRow)] = {
+        guard let shard = TourFixtures.bytes(named: "tour-map-shard") else {
+            Tour.note("the storm's records do not read")
+            return []
+        }
+        return SchoolRecord.made(in: shard, at: Tour.stormPlaces)
+    }()
+
+    /// The fixture whose school's page is open, on a launch that asks for one.
+    private static let pageInput: MySchoolInput? = {
+        guard TourPlan.ofThisLaunch != nil, let name = UserDefaults.standard.string(forKey: "tour.page") else {
+            return nil
+        }
+        guard let bytes = TourFixtures.bytes(named: name), let input = MySchoolInput.decode(bytes, viewerZone: nil) else {
+            Tour.note("there is no tour fixture named " + name + " for a school's page, or it does not read")
+            return nil
+        }
+        return input
+    }()
+
+    /// The launch's own days and page; nil on every launch that is not the tour's.
+    @MainActor static let days: SchoolDays? = {
+        guard TourPlan.ofThisLaunch != nil else {
+            return nil
+        }
+        let days = SchoolDays()
+        var known = RecordRun()
+        if let input = Tour.pageInput {
+            known.took(input.shownRecord)
+        } else {
+            for one in Tour.stormSchools {
+                known.took(one.record)
+            }
+        }
+        let run = known
+        // With two made-up schools of the search's list saved the Map tab is as it was before R39: the taps
+        // of UITests/MapTapTests.swift stand on where its map has the storm's lights.
+        days.isListing = TourSchools.isStorm
+        days.known = { run }
+        days.files = { Tour.pageInput?.forPage ?? Tour.stormFiles }
+        if let input = Tour.pageInput, TourPlan.ofThisLaunch?.fixture == nil {
+            days.open(input.shownSchool)
+        }
+        return days
+    }()
+
+    /// Opens the page a launch asks for over My School's fixture, the first time it is asked to: true where
+    /// it did.
+    @MainActor static func opensPageLate() -> Bool {
+        guard TourPlan.ofThisLaunch?.fixture != nil, let input = Tour.pageInput, let days = Tour.days, days.page == nil else {
+            return false
+        }
+        days.open(input.shownSchool)
+        return true
+    }
+
+    /// Writes where the Map tab's sheet of saved schools stands, in points (Map/MapScreen.swift).
+    static func noteMapSheet(_ place: MapSheetPlace?) {
+        guard TourPlan.ofThisLaunch != nil, let place = place else {
+            return
+        }
+        note("the map's sheet stands at \(place.heights.highest), let down at \(place.heights.lowest); \(place.width) wide; its map down to \(place.mapFoot)")
+    }
+
+    /// The words of the days the Map tab has in its sheet or its panel; none where it has neither.
+    @MainActor static var dayLines: [String] {
+        guard TourSchools.isStorm, let days = Tour.days?.days else {
+            return []
+        }
+        return shownTexts(in: days).map { $0.drawnString }
+    }
+
+    /// The words of the other saved schools' days at My School's foot; none where it has none.
+    @MainActor static var otherDayLines: [String] {
+        guard TourSchools.isStorm, let days = Tour.days?.days, !days.others.isEmpty else {
+            return []
+        }
+        return ([days.heading] + shownTexts(in: days.others)).map { $0.drawnString }
+    }
+
+    /// The open page's words, on a launch that asks for one; nil on every other.
+    @MainActor static var pageLines: [String]? {
+        guard Tour.pageInput != nil, let page = Tour.days?.page else {
+            return nil
+        }
+        return shownTexts(in: page).map { $0.drawnString }
+    }
+}
+
+#endif

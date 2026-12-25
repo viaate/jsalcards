@@ -1,0 +1,34 @@
+include:
+  - project-widget.yml
+name: SnowlightProof
+targets:
+  Snowlight:
+    settings:
+      base:
+        INFOPLIST_FILE: ../proof/Local.plist
+  SnowlightCard:
+    sources:
+      - path: ../proof/SendFromChat.swift
+      - path: SnowlightKit/Sources/SnowlightKit/Text/CardMessage.swift
+  CardProof:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: ../proof/CardProof.swift
+    dependencies:
+      - target: Snowlight
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.snowlightmap.app.cardproof
+        GENERATE_INFOPLIST_FILE: "YES"
+        INFOPLIST_FILE: ../proof/Local.plist
+        TEST_TARGET_NAME: Snowlight
+schemes:
+  Proof:
+    build:
+      targets:
+        Snowlight: all
+        CardProof: [test]
+    test:
+      targets:
+        - CardProof

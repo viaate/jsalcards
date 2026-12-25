@@ -1,0 +1,7 @@
+Snowlight.xcodeproj/
+SnowlightWithWidget.xcodeproj/
+out/
+.build/
+DerivedData/
+.swiftpm/
+Local.xcconfig*

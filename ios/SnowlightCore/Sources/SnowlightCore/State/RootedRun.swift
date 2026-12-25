@@ -1,0 +1,453 @@
+// The run of My School's reads over the two live roots: State/LiveRun.swift says what is read and
+// when, State/LiveRoots.swift which root each live file is asked of, and this joins them. The kit's
+// loop (Net/LiveSchool.swift) keeps one and does what each `step` says: makes the requests, stops
+// those no longer wanted, shows the model, wakes when told, and hands every answer back, the
+// beginning of each (`answered`) and its end (`ended`).
+//
+// To the run a read is one thing, however many requests it takes: it hears of it once, when the
+// root whose answer is taken has sent the file, or neither has. So the pace, the quick tries, the
+// record and the screen are as they were with one root, and a read's own time limit counts from its
+// first request. A request of a read the run gave up is let go on, as before: a file it brings is
+// taken if it is newer, whichever root sent it.
+//
+// The newest file wins, whichever root it came from: each closings and predictions file says when
+// it was made, and one made earlier than the file held is not taken (`newerClosings`,
+// `newerPredictions`). The second root passes the live host's tag on with the file and asks the
+// live host with the one it is sent (live-proxy.ts `PASSED`, `CONDITIONAL`), so a file's tag holds at
+// both, and a file unchanged since costs either a 304. A tag goes only to the pair of roots its file
+// came from (`LiveRequest.sendsTag`), and none goes where the file is to come whole for the phone's copy of it
+// (`LiveRun.comesWhole`).
+//
+// Held on fake clocks and a fake network (RootedRunTests).
+
+import Foundation
+
+/// A request the kit is to make.
+public struct LiveRequest: Equatable, Sendable {
+    /// Where it goes.
+    public enum Source: Equatable, Sendable {
+        /// A live file, at one of the roots.
+        case live(LiveFile, LiveAddress)
+        /// The site's list of its files; `again` for one read now, whatever list is kept.
+        case files(again: Bool)
+        /// A file of the site.
+        case site(SiteFileName)
+    }
+
+    /// Which request this is: no two of a run have the same.
+    public let id: Int
+    public let source: Source
+    /// How long it may take, in seconds.
+    public let seconds: Double
+    /// Whether the tag of the live file held goes with it.
+    public let sendsTag: Bool
+    let ask: LiveAsk
+    /// The root it is made to, for a live file, and the pair that root is of.
+    let place: RootPlace?
+    let pair: LiveRootPair?
+
+    /// What its bytes bring, read and checked, off the main thread; nil for bytes that are not
+    /// the file.
+    public func decode(_ data: Data) -> LiveBrought? {
+        return ask.decode(data)
+    }
+}
+
+/// What there is to do at a moment.
+public struct RootedStep: Equatable, Sendable {
+    /// The requests to make now.
+    public let requests: [LiveRequest]
+    /// The requests on their way that nothing waits for any more, by their ids.
+    public let stops: [Int]
+    /// What My School shows; nil only with no school.
+    public let model: MySchoolModel?
+    /// How long until the next step, in milliseconds, always more than 0; nil for none.
+    public let wake: Int64?
+}
+
+/// The run of the reads, over the two roots.
+public struct RootedRun {
+    /// A read of a live file on its way.
+    private struct Rooted {
+        let ask: LiveAsk
+        let file: LiveFile
+        let began: LiveMoment
+        /// Its requests on their way, by the root each was made to.
+        var requests: [RootPlace: Int] = [:]
+    }
+
+    private var run = LiveRun()
+    private var roots: LiveRoots
+    private var inFront = false
+    /// Whether a school is shown: with none, nothing is asked for (LR-17).
+    private var hasSchool = false
+    /// Whether the whole country's map is seen, which has its two files with no school (LiveRun).
+    private var seesCountry = false
+    private var made = 0
+    /// The reads on their way, by the run's own number for each.
+    private var reads: [Int: Rooted] = [:]
+    /// The requests to stop with the next step.
+    private var stops: [Int] = []
+    /// The roots each file held came from.
+    private var heldFrom: [LiveFile: LiveRootPair] = [:]
+    /// The root each copy of the phone's came from, until a read of this launch brings the file: its tag goes to
+    /// that root and to no other (`KeptRules`, rule 11).
+    private var copyFrom: [LiveFile: LiveRoot] = [:]
+
+    public init() {
+        roots = LiveRoots()
+    }
+
+    /// A run over other roots, for the tests.
+    init(pair: LiveRootPair) {
+        roots = LiveRoots(pair: pair)
+    }
+
+    /// The newest closings file taken, for the map and the game; nil before one comes.
+    public var closings: ClosingsFile? {
+        return run.closings
+    }
+
+    /// The newest predictions file taken.
+    public var predictions: PredictionsFile? {
+        return run.predictions
+    }
+
+    /// The newest season file taken.
+    public var season: SeasonFile? {
+        return run.season
+    }
+
+    /// The record of the school shown; nil until it is read.
+    public var record: SchoolRecord? {
+        return run.record
+    }
+
+    /// Whether this launch's first reads of the closings and predictions files have ended, for every school but the
+    /// one shown (`LiveRun.filesSettled`).
+    public var filesSettled: Bool {
+        return run.filesSettled
+    }
+
+    /// Whether they have and the school shown waits for nothing else, whatever the phone's copies say meanwhile, for
+    /// the game (`LiveRun.settled`).
+    public var settled: Bool {
+        return run.settled
+    }
+
+    /// What the phone's copies may say of any school (`LiveRun.keptPages`).
+    public var keptPages: KeptPages? {
+        return run.keptPages
+    }
+
+    /// Whether the chances of the predictions file held are over (`LiveRun.chanceIsOver`).
+    public var chanceIsOver: Bool {
+        return run.chanceIsOver
+    }
+
+    /// Whether a file held is of before a long time away, its first read since not ended (`LiveRun.isFromBefore`).
+    public var isFromBefore: Bool {
+        return run.isFromBefore
+    }
+
+    /// How long the closings file held has been held (`LiveRun.closingsHeld`).
+    public func closingsHeld(at now: LiveMoment) -> Int64 {
+        return run.closingsHeld(at: now)
+    }
+
+    /// Whether the site's directory, read whole, has no school with the id shown.
+    public var schoolGone: Bool {
+        return run.schoolGone
+    }
+
+    /// What the site's directory says of the saved schools asked for: nothing until it is read.
+    public var directory: DirectoryWord {
+        return run.directory
+    }
+
+    // What happens ----------------------------------------------------------------------------
+
+    /// The school My School shows; nil for none, and then nothing is read.
+    public mutating func show(_ next: HomeSchool?) {
+        run.show(next)
+        hasSchool = next != nil
+    }
+
+    /// The record of the school just shown, had from elsewhere (`LiveRun.handed`).
+    public mutating func handed(_ record: SchoolRecord) {
+        run.handed(record)
+    }
+
+    /// The saved schools an earlier directory had lost, to look for in the next one read.
+    public mutating func look(for lost: [HomeSchool]) {
+        run.look(for: lost)
+    }
+
+    /// Whether a map of the whole country is seen, which has its lights with no school picked.
+    public mutating func country(_ now: Bool) {
+        run.country(now)
+        seesCountry = now
+    }
+
+    /// The phone's copies the kit is about to read.
+    public mutating func opens(_ items: [KeptItem], at now: LiveMoment) {
+        run.opens(items, at: now)
+    }
+
+    /// A copy the phone kept came, or none that reads (nil). False where it is not taken.
+    @discardableResult
+    public mutating func opened(_ item: KeptItem, _ brought: KeptBrought?, at now: LiveMoment) -> Bool {
+        let isTaken = run.opened(item, brought, at: now)
+        if isTaken, case .live(let file) = item {
+            copyFrom[file] = brought?.copy.tag?.root
+        }
+        return isTaken
+    }
+
+    /// The copy to keep of what a request brought, with the tag its host gave it, once `ended` has heard of
+    /// it; nil for nothing to keep.
+    public func copy(of body: Data, tag: Data?, from request: LiveRequest, at now: LiveMoment) -> KeptCopy? {
+        let root = request.place == .second ? request.pair?.second : request.pair?.first
+        let given = root.flatMap { from in tag.flatMap { KeptTag($0, from: from) } }
+        return run.copy(of: body, tag: given, from: request.ask, at: now)
+    }
+
+    /// Whether the app is in front.
+    public mutating func front(_ now: Bool) {
+        run.front(now)
+        if now != inFront {
+            roots.front(now)
+        }
+        inFront = now
+    }
+
+    /// Whether the phone is online, as the system says: each word of it is of a network that came,
+    /// went or changed.
+    public mutating func online(_ now: Bool) {
+        run.online(now)
+        if now {
+            roots.online()
+        }
+    }
+
+    /// A host has begun to answer a request for a live file. True where a step is due at once: the
+    /// other root is to be asked, a request stopped, or the read is over.
+    @discardableResult
+    public mutating func answered(_ request: LiveRequest, _ head: LiveHead, at now: LiveMoment) -> Bool {
+        let id = request.ask.ticket
+        guard let place = request.place, reads[id] != nil else {
+            return false
+        }
+        heard(request, place, head.said(at: place), at: now)
+        finish(at: now)
+        return !stops.isEmpty || reads[id] == nil || roots.untilNext(at: now) == 0
+    }
+
+    /// A request ended. True where the tag its host gave the file now stands for the file held
+    /// (LiveRun.ended).
+    @discardableResult
+    public mutating func ended(_ request: LiveRequest, _ end: LiveEnd, at now: LiveMoment) -> Bool {
+        if case .brought(let brought) = end, case .list(let files) = brought.what {
+            roots.serve(files.live)
+        }
+        guard case .live(let file, _) = request.source, let place = request.place else {
+            return run.ended(request.ask, end, at: now)
+        }
+        let id = request.ask.ticket
+        guard reads[id] != nil else {
+            // The run gave this read up: a file is still a file, and taken if it is newer.
+            return told(run.ended(request.ask, end, at: now), request, file)
+        }
+        reads[id]?.requests[place] = nil
+        // An end with no beginning heard is a request that no host answered, or the kit's word of
+        // both at once.
+        heard(request, place, RootedRun.said(by: end, at: place), at: now)
+        guard case .took(place)? = roots.verdict(of: id) else {
+            finish(at: now)
+            return false
+        }
+        drop(id, isWhole: RootedRun.isWhole(end))
+        return told(run.ended(request.ask, end, at: now), request, file)
+    }
+
+    /// What a request's end says of its root, where its beginning was not heard.
+    private static func said(by end: LiveEnd, at place: RootPlace) -> RootSaid {
+        switch end {
+        case .brought, .unchanged:
+            return .file
+        case .tooMany:
+            return place == .first ? .own : .nothing
+        case .failed:
+            return .nothing
+        }
+    }
+
+    private static func isWhole(_ end: LiveEnd) -> Bool {
+        switch end {
+        case .brought, .unchanged:
+            return true
+        case .tooMany, .failed:
+            return false
+        }
+    }
+
+    private mutating func told(_ stands: Bool, _ request: LiveRequest, _ file: LiveFile) -> Bool {
+        if stands {
+            heldFrom[file] = request.pair
+            copyFrom[file] = nil
+        }
+        return stands
+    }
+
+    /// A root's answer to a read, and what is no longer wanted once it is known: the answer that
+    /// is not the file, and the other root's.
+    private mutating func heard(_ request: LiveRequest, _ place: RootPlace, _ said: RootSaid, at now: LiveMoment) {
+        let id = request.ask.ticket
+        roots.heard(id, place, said, at: now)
+        switch roots.verdict(of: id) {
+        case .took(let taken)?:
+            stop(id, taken.other)
+        case .neither?:
+            stop(id, .first)
+            stop(id, .second)
+        case nil:
+            if said == .nothing {
+                stop(id, place)
+            }
+        }
+    }
+
+    private mutating func stop(_ id: Int, _ place: RootPlace) {
+        if let request = reads[id]?.requests.removeValue(forKey: place) {
+            stops.append(request)
+        }
+    }
+
+    /// The reads neither root answered are over: the run hears that they failed.
+    private mutating func finish(at now: LiveMoment) {
+        for id in roots.ended where roots.verdict(of: id) == .neither {
+            roots.forget(id, isWhole: false)
+            guard let read = reads.removeValue(forKey: id) else {
+                continue
+            }
+            stops += read.requests.values.sorted()
+            run.ended(read.ask, LiveEnd.failed, at: now)
+        }
+    }
+
+    // The step ----------------------------------------------------------------------------------
+
+    /// What to do at `now`: the requests to make and to stop, what My School shows (its times on
+    /// the phone's own clock, `zone`, the UTF-8 bytes of its zone's name), and when to look again.
+    public mutating func step(at now: LiveMoment, zone: Data) -> RootedStep {
+        letGo(at: now)
+        var requests: [LiveRequest] = []
+        if isReading {
+            requests = asked(at: now)
+            finish(at: now)
+        }
+        var step = run.step(at: now, zone: zone)
+        // A file the second root gave a moment ago is not asked for again: the read is over as it
+        // begins, and the run looks once more.
+        var plain: [LiveRequest] = []
+        while !begin(step.asks, &plain, at: now) {
+            step = run.step(at: now, zone: zone)
+        }
+        requests += asked(at: now) + plain
+        let stopped = stops
+        stops = []
+        return RootedStep(requests: requests, stops: stopped, model: step.model, wake: wake(step.wake, at: now))
+    }
+
+    /// Reads past their time limit, on either clock: the run gives each up at the same moment.
+    private mutating func letGo(at now: LiveMoment) {
+        for (id, read) in reads {
+            let past = max(now.monotonic - read.began.monotonic, now.wall - read.began.wall)
+            if past >= Int64(read.ask.seconds * 1000) {
+                drop(id, isWhole: false)
+            }
+        }
+    }
+
+    /// A read is over, or the run gave it up.
+    private mutating func drop(_ id: Int, isWhole: Bool) {
+        reads[id] = nil
+        roots.forget(id, isWhole: isWhole)
+    }
+
+    /// Starts the reads the run asks for: the live files', and `others`, the site's own files'. False
+    /// where one was over at once.
+    private mutating func begin(_ asks: [LiveAsk], _ others: inout [LiveRequest], at now: LiveMoment) -> Bool {
+        var allOnWay = true
+        for ask in asks {
+            let file: LiveFile
+            switch ask.source {
+            case .live(let wanted):
+                file = wanted
+            case .files(let again):
+                others.append(plain(ask, .files(again: again)))
+                continue
+            case .site(let name):
+                others.append(plain(ask, .site(name)))
+                continue
+            }
+            // The run gave up the read of this file it had on its way.
+            for (id, read) in reads where read.file == file {
+                drop(id, isWhole: false)
+            }
+            if let said = roots.begin(ask.ticket, file, isQuick: ask.isQuick, at: now) {
+                run.ended(ask, said == .file ? LiveEnd.unchanged : LiveEnd.failed, at: now)
+                allOnWay = false
+            } else {
+                reads[ask.ticket] = Rooted(ask: ask, file: file, began: now)
+            }
+        }
+        return allOnWay
+    }
+
+    /// Whether anything is to be asked for: a school is shown, or the country's map, and the app is
+    /// in front.
+    private var isReading: Bool {
+        return inFront && (hasSchool || seesCountry)
+    }
+
+    /// The requests the roots ask for now.
+    private mutating func asked(at now: LiveMoment) -> [LiveRequest] {
+        guard isReading else {
+            return []
+        }
+        var requests: [LiveRequest] = []
+        for one in roots.asks(at: now) {
+            guard let read = reads[one.read] else {
+                continue
+            }
+            guard let address = LiveAddress(one.file, at: one.root) else {
+                roots.heard(one.read, one.place, .nothing, at: now)
+                continue
+            }
+            made += 1
+            let past = max(now.monotonic - read.began.monotonic, now.wall - read.began.wall, 0)
+            requests.append(LiveRequest(
+                id: made, source: .live(one.file, address), seconds: read.ask.seconds - Double(past) / 1000,
+                sendsTag: !run.comesWhole(one.file) && (heldFrom[one.file] == one.pair || KeptRules.tagGoes(copyFrom[one.file], to: one.root)),
+                ask: read.ask, place: one.place, pair: one.pair
+            ))
+            reads[one.read]?.requests[one.place] = made
+        }
+        return requests
+    }
+
+    /// A request for a file of the site itself, which has one address.
+    private mutating func plain(_ ask: LiveAsk, _ source: LiveRequest.Source) -> LiveRequest {
+        made += 1
+        return LiveRequest(id: made, source: source, seconds: ask.seconds, sendsTag: false, ask: ask, place: nil, pair: nil)
+    }
+
+    /// How long until the next step: the run's, or the end of a root's wait where that is sooner.
+    private func wake(_ own: Int64?, at now: LiveMoment) -> Int64? {
+        guard let first = own else {
+            return nil
+        }
+        return max(1, min(first, roots.untilNext(at: now) ?? first))
+    }
+}

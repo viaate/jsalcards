@@ -1,0 +1,230 @@
+// The schools found, as approved draft 3 draws them on "Pick your school"
+// (onboarding-pick-light.html): the heading with the count beside it, where the list is all there is
+// (PickResults), then a row each, its name stronger where it matched, its town under it, and a ring
+// at the right that fills with a tick when the school is taken. The draft's crests and grades are
+// left out: the app holds no school logo, and the search index holds no grades. The Search tab draws
+// the same rows.
+//
+// A name that fits on one line has it, in a row 58 high, as drawn. A longer one takes a second line,
+// since schools of one town can differ only at the ends of their names; the town keeps to one. At the
+// accessibility sizes both take the lines they need, since a line there holds only a word or two.
+
+import SnowlightCore
+import SwiftUI
+
+/// What a tap on a school does.
+enum PickTap {
+    /// It takes the school: the Pick screen, whose Continue makes the one taken the home school.
+    case takes((PickRow) -> Void)
+    /// It opens the school's page, which offers what can be done with it: the Search tab.
+    case opens((PickRow) -> Void)
+}
+
+/// What is under a search field: nothing, one line, or the schools found.
+struct PickResultsList: View {
+    let results: PickResults
+    /// Whether a school's ring is filled.
+    let isOn: (PickRow) -> Bool
+    /// What a tap on a row does.
+    let tap: PickTap
+
+    var body: some View {
+        switch results {
+        case .nothing:
+            EmptyView()
+        case .unseen(let line):
+            // Where the line would be drawn: an empty place for VoiceOver to stop at. It takes no
+            // room, so the panel on the open iPhone Duo, which is as tall as what it holds, has no
+            // empty glass at its foot and keeps its height as the list comes.
+            Color.clear
+                .frame(height: 0)
+                .overlay(alignment: .top) {
+                    Color.clear
+                        .frame(height: 44)
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(line.text)
+                }
+        case .line(let line):
+            ShownLabel(line)
+                .typeStyle(.text)
+                .foregroundStyle(Color.token(.ink2))
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.top, 18)
+        case .refused(let line, let open):
+            RefusedPlace(line: line, open: open)
+                .padding(.top, 18)
+        case .found(let heading, let count, let rows):
+            VStack(alignment: .leading, spacing: 0) {
+                SectionHeading(title: heading, aside: count)
+                    .padding(.top, 14)
+                    .padding(.bottom, 4)
+                ForEach(rows, id: \.school) { row in
+                    PickRowButton(row: row, isOn: isOn(row), hasLine: hasLine(row, in: rows), tap: tap)
+                }
+            }
+        }
+    }
+
+    /// The hairline above a row: none above the first, and none on either side of a taken one,
+    /// whose own ground sets it apart (`.sr.on + .sr::before, .sr.on::before`).
+    private func hasLine(_ row: PickRow, in rows: [PickRow]) -> Bool {
+        guard let at = rows.firstIndex(where: { one in one.school == row.school }), at > 0 else {
+            return false
+        }
+        return !isOn(row) && !isOn(rows[at - 1])
+    }
+}
+
+/// The line that says the phone does not let the app know where it is, and the button that opens the
+/// app's own page in iOS Settings, where that can be changed (lead R37; no drawing has it). VoiceOver
+/// says the line at each tap that is refused (SchoolSearch.askPlace), and not as it is drawn.
+private struct RefusedPlace: View {
+    let line: ShownText
+    let open: ShownText
+
+    @Environment(\.openURL) private var openURL
+    @Environment(\.onGlass) private var onGlass
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            ShownLabel(line)
+                .typeStyle(.text)
+                .foregroundStyle(Color.token(.ink2))
+                .fixedSize(horizontal: false, vertical: true)
+            Button {
+                if let page = PhoneSettings.page {
+                    openURL(page)
+                }
+            } label: {
+                ShownLabel(open)
+                    .typeStyle(.subStrong)
+                    .foregroundStyle(Color.token(.ink))
+                    .padding(.horizontal, 16)
+                    .frame(minHeight: 44)
+                    .background {
+                        Capsule()
+                            .fill(Color.panelFill(onGlass: onGlass))
+                    }
+                    .contentShape(Capsule())
+            }
+            .buttonStyle(.plain)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// One row and its tap.
+struct PickRowButton: View {
+    let row: PickRow
+    let isOn: Bool
+    let hasLine: Bool
+    let tap: PickTap
+
+    var body: some View {
+        Button {
+            switch tap {
+            case .takes(let take):
+                take(row)
+            case .opens(let open):
+                open(row)
+            }
+        } label: {
+            PickRowLabel(row: row, isOn: isOn, hasLine: hasLine)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isOn ? .isSelected : [])
+    }
+}
+
+/// One school: its name, its town, and the ring. The taken one lies on a soft ground that runs
+/// 12 points past the column on each side, as drawn.
+struct PickRowLabel: View {
+    let row: PickRow
+    let isOn: Bool
+    /// The hairline above the row.
+    let hasLine: Bool
+
+    @Environment(\.dynamicTypeSize) private var textSize
+    @Environment(\.onGlass) private var onGlass
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 12) {
+            VStack(alignment: .leading, spacing: 0) {
+                NameLabel(row.name)
+                    .typeStyle(.text)
+                    .foregroundStyle(Color.token(.ink))
+                    .lineLimit(textSize.isAccessibilitySize ? nil : 2)
+                if let place = row.place {
+                    ShownLabel(place)
+                        .typeStyle(.sub)
+                        .foregroundStyle(Color.token(.ink2))
+                        .lineLimit(textSize.isAccessibilitySize ? nil : 1)
+                }
+            }
+            .multilineTextAlignment(.leading)
+            .padding(.vertical, air)
+            Spacer(minLength: 0)
+            PickRing(isOn: isOn)
+        }
+        .frame(minHeight: 58)
+        .background {
+            if isOn {
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .fill(Color.panelFill(onGlass: onGlass))
+                    .padding(.horizontal, -12)
+            }
+        }
+        .overlay(alignment: .top) {
+            if hasLine {
+                Hairline()
+            }
+        }
+        .contentShape(Rectangle())
+    }
+
+    /// The air over and under the words, which is seen where a name has a second line. A name on one line and
+    /// its town keep under 58 with it at every ordinary text size (51 at the standard one, 57.7 at the
+    /// largest), so their row is as high as drawn.
+    private var air: CGFloat {
+        switch textSize {
+        case .xxLarge:
+            return 4
+        case .xxxLarge:
+            return 1.5
+        default:
+            return textSize.isAccessibilitySize ? 8 : 6
+        }
+    }
+}
+
+/// The ring at a row's end, 24 round: empty, or filled with a tick.
+struct PickRing: View {
+    let isOn: Bool
+
+    var body: some View {
+        ZStack {
+            if isOn {
+                Circle()
+                    .fill(Color.token(.solid))
+                SymbolName.tick.image
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundStyle(Color.token(.onSolid))
+            } else {
+                Circle()
+                    .strokeBorder(Color.token(.ring), lineWidth: 2)
+            }
+        }
+        .frame(width: 24, height: 24)
+        .accessibilityHidden(true)
+    }
+}
+
+/// The draft's half-point line between two rows.
+struct Hairline: View {
+    var body: some View {
+        Rectangle()
+            .fill(Color.token(.line))
+            .frame(height: 0.5)
+            .accessibilityHidden(true)
+    }
+}

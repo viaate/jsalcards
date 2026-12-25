@@ -1,0 +1,219 @@
+// A page's panel over the map: My School's and Call it's, one form of both.
+//
+// Behind everything is the map's window, the one full-bleed surface (MySchool/MapWindow.swift).
+// Over it the panel rests where SnowlightCore's PanelPlace puts it. On a phone, in the system's own
+// scroll view: it runs on to the window's bottom edge under the tab bar, and the content, which
+// never fills the room at the standard text size, scrolls at larger ones (RD-22;
+// `.scrollBounceBehavior(.basedOnSize)`): that scroll lifts the panel to the top of the screen, and
+// stops there or back at the rest, never between. From the rest a finger lets the panel down until
+// only its first rows stand over the tab bar, and the map is free (Panel/PanelDrag.swift). On a
+// wide window, the open iPhone Duo on its side, it floats at the left (Panel/GlassPanel.swift). The
+// map's window is one view in both, so a fold never takes the one map from it, and the page's
+// scroll is kept over it.
+//
+// Between the map and the scroll view lies the panel's ground once more, `sheet` in the
+// panel's own outline from its top edge to the window's bottom edge (lead ruling R21, B2):
+// the system's scroll edge effect under the tab bar (RD-16) dissolves the panel onto what
+// lies behind the scroll view, and so onto the sheet's color, as the draft draws it (rows 8
+// and 16d), never onto the map's ground.
+
+import SnowlightCore
+import SwiftUI
+
+struct PanelStage<Content: View>: View {
+    let place: PanelPlace
+    let shape: PanelShape
+    /// The window, and the safe area's insets in it.
+    let size: CGSize
+    let insets: EdgeInsets
+    /// The callout over the school's marker, and the marker; nil for none.
+    let callout: MySchoolModel.Callout?
+    let marker: MySchoolModel.CalloutForm?
+    /// How far the page is scrolled.
+    let kept: KeptScroll
+    /// The room under the content where the panel rests at the window's foot, above the tab bar.
+    let foot: CGFloat
+    let content: Content
+
+    /// Whether the panel at the window's foot has been taken off its rest: the map then reaches the
+    /// window's foot, and stays so, since the panel is still on its way when it is let go.
+    @State private var isFree = false
+
+    init(
+        place: PanelPlace,
+        shape: PanelShape,
+        size: CGSize,
+        insets: EdgeInsets,
+        callout: MySchoolModel.Callout?,
+        marker: MySchoolModel.CalloutForm?,
+        kept: KeptScroll,
+        foot: CGFloat = 0,
+        @ViewBuilder content: () -> Content
+    ) {
+        self.place = place
+        self.shape = shape
+        self.size = size
+        self.insets = insets
+        self.callout = callout
+        self.marker = marker
+        self.kept = kept
+        self.foot = foot
+        self.content = content()
+    }
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            MapWindow(place: place, callout: callout, marker: marker, isFree: isFree)
+            if let floating = place.floating {
+                GlassPanel(floating: floating, kept: kept) {
+                    content
+                        .padding(.top, CGFloat(Bands.length(Band.contentTop)))
+                        .padding(.leading, CGFloat(place.margin))
+                        .padding(.trailing, CGFloat(place.trailing))
+                        .padding(.bottom, CGFloat(FloatingPlace.foot))
+                }
+            } else {
+                RestingPanel(
+                    place: place,
+                    shape: shape,
+                    size: size,
+                    insets: insets,
+                    kept: kept,
+                    foot: foot,
+                    leaves: showAll,
+                    content: content
+                )
+            }
+        }
+    }
+
+    /// The map reaches the window's foot from here on: at once, in no step of the panel's own way down.
+    private func showAll() {
+        var atOnce = Transaction()
+        atOnce.disablesAnimations = true
+        withTransaction(atOnce) {
+            isFree = true
+        }
+    }
+}
+
+/// The panel at the window's foot, in the system's scroll view. A view of its own, so that a drag
+/// draws it again and not the map behind it.
+private struct RestingPanel<Content: View>: View {
+    let place: PanelPlace
+    let shape: PanelShape
+    let size: CGSize
+    let insets: EdgeInsets
+    let kept: KeptScroll
+    let foot: CGFloat
+    /// Called as the panel is taken down from its rest.
+    let leaves: () -> Void
+    let content: Content
+
+    /// Whether the panel is let down, and where a finger has its top edge; nil while none does.
+    @State private var isLow = false
+    @State private var dragged: CGFloat?
+    /// Counts the times the page is taken back to its top.
+    @State private var toTop = 0
+    /// What a panel let down shows; it grows with the text.
+    @ScaledMetric(relativeTo: .title2) private var peek: CGFloat = CGFloat(PanelHeights.peek)
+
+    var body: some View {
+        let heights = PanelHeights.resting(
+            at: place.rest,
+            windowHeight: Double(size.height),
+            bottomInset: Double(insets.bottom),
+            peek: Double(peek)
+        )
+        let standing = CGFloat(isLow ? heights.lowest : heights.highest)
+        let top: CGFloat = dragged ?? standing
+        ZStack(alignment: .topLeading) {
+            RestingPanel.backing()
+                .frame(width: width, height: max(0, size.height - top))
+                .padding(.top, top)
+            scroll(top: top, heights: heights)
+        }
+        .modifier(
+            MovesPanel(
+                heights: heights,
+                standing: standing,
+                kept: kept,
+                // The grabber goes up with the page: by then the scroll alone moves it.
+                holdsGrabber: false,
+                dragged: $dragged,
+                settle: { height in stand(height, in: heights) }
+            )
+        )
+        .onChange(of: Double(top) > heights.highest) {
+            leaves()
+        }
+    }
+
+    /// Stands the panel at a height. Let down, it shows its first rows, wherever its page was.
+    private func stand(_ height: Double, in heights: PanelHeights) {
+        isLow = heights.moves && height >= heights.lowest
+        if isLow && kept.offset > 0 {
+            toTop += 1
+        }
+    }
+
+    /// The panel's ground stops at the side column Beside the map, and runs on under it
+    /// everywhere else (M1 2.5, D8); its content keeps inside the safe area either way.
+    private var width: CGFloat {
+        shape == PanelShape.outsideBeside ? size.width - insets.trailing : size.width
+    }
+
+    private func scroll(top: CGFloat, heights: PanelHeights) -> some View {
+        let trailing: CGFloat = width - (size.width - insets.trailing) + CGFloat(place.trailing)
+        return ScrollView(.vertical) {
+            // Leading: the panel starts at the window's leading edge on every shape. Beside
+            // the map it is narrower than the window and would sit centred otherwise.
+            VStack(alignment: .leading, spacing: 0) {
+                Color.clear
+                    .frame(height: top)
+                    .accessibilityHidden(true)
+                Panel(width: width, minHeight: size.height - top, grip: grip(heights)) {
+                    content
+                        .readableColumn()
+                        .padding(.top, CGFloat(Bands.length(Band.contentTop)))
+                        .padding(.leading, insets.leading + CGFloat(place.margin))
+                        .padding(.trailing, trailing)
+                        .padding(.bottom, insets.bottom + foot)
+                }
+            }
+            .frame(width: size.width, alignment: .topLeading)
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .scrollTargetBehavior(SettlesPanel(kept: kept, reach: top - insets.top - CGFloat(PickPlace.typingGap)))
+        .modifier(KeepsScroll(kept, toTop: toTop))
+        .ignoresSafeArea()
+    }
+
+    /// The grabber, where the panel has another height to go to.
+    private func grip(_ heights: PanelHeights) -> PanelGripPlace? {
+        guard heights.moves else {
+            return nil
+        }
+        return PanelGripPlace(
+            centre: CGFloat(place.grabberCentre),
+            lowers: !isLow,
+            kept: kept,
+            turn: { stand(isLow ? heights.highest : heights.lowest, in: heights) }
+        )
+    }
+
+    /// The panel's ground behind the scroll view (R21, B2): `sheet` in the panel's outline,
+    /// its two top corners rounded (CSS:220, border-radius: 38px 38px 0 0). A drawing only.
+    private static func backing() -> some View {
+        let corner = CGFloat(Bands.length(Band.panelCorner))
+        return UnevenRoundedRectangle(
+            topLeadingRadius: corner,
+            bottomLeadingRadius: 0,
+            bottomTrailingRadius: 0,
+            topTrailingRadius: corner,
+            style: RoundedCornerStyle.circular
+        )
+        .fill(Color.token(.sheet))
+        .accessibilityHidden(true)
+    }
+}

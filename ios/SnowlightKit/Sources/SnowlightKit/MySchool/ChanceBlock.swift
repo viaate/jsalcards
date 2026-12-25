@@ -1,0 +1,372 @@
+// The chance on My School's panel, where it leads (route step 6; R36, lane CHANCE): approved
+// draft 3's "My School, chance" (premium/d3t/myschool-chance-light.html, "HC"), as far as the
+// site has the facts today. Sheet D's D1 and D1b (approved, LEAD-RULINGS R28) are the same page
+// with less on it.
+//
+// Top to bottom:
+// - the badge, "High chance" with the chance's pie, from 50% (HC:53). Under 50% there is none and
+//   no row kept for one, so a calm day's number sits close under the name;
+// - the number and its sign (HC:16-17), and beside them how cold it feels at the bus stop, where
+//   the chance's own sum states it (HC:18-21; the draft's temperature is a fact the site has
+//   not). Where the two do not fit side by side (the largest text sizes) the cold goes under;
+// - the chance's line and, where the site gives one, the chance of a late start (D1B:67);
+// - "Not posted yet · Live · 5:50 AM" (lead R39: D6's update line, moved up from the page's foot to
+//   where a small phone shows it at once), or the update line alone where the first is not known;
+// - "Text a live update", in the form of the app that can (Text/TextUpdate.swift);
+// - the line with "Why 64%" at its end (HC:63): "Snow forecast in 4h 46m" while the night's
+//   snow is ahead, else what the chance was at the run before, else Why alone, leading;
+// - the night's chart (ChanceChart.swift) and the rows (ChanceRow).
+//
+// A calm day has the number, its line, Why and one row; nothing is drawn for what is not there.
+//
+// Why opens the Why page (WhyPage.swift): My School's screen shows it, over the whole screen or, on
+// the open iPhone Duo, inside the panel that floats over the map.
+//
+// VoiceOver reads the line under the chance as an element of its own, and the hero as one element, "62%" (the site's own reading of the number and its
+// sign, ui/ChanceSection.svelte:129-133) in place of the two; then the line, Why, the chart in
+// the site's own sentence, and each row as one. Every word is the model's (MySchoolModel.Chance,
+// ChanceDetails), every length a band of SnowlightCore's Bands.swift and ChanceBands.swift.
+
+import SnowlightCore
+import SwiftUI
+
+struct ChanceBlock: View {
+    let chance: MySchoolModel.Chance
+    /// "Not posted yet · Live · 5:50 AM", or the update line alone; nil for neither.
+    let freshness: ShownText?
+    /// The live update that can be texted of it (Text/TextUpdate.swift); nil for none.
+    var text: LiveText?
+    /// Called when "Why 64%" is tapped.
+    let openWhy: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            hero
+            if let line = freshness {
+                ShownLabel(line)
+                    .typeStyle(.panelLine)
+                    .foregroundStyle(Color.token(.ink2))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, CGFloat(chance.delay == nil ? Bands.length(Band.delayGap) : ChanceBands.freshnessGap))
+            }
+            if TextUpdateButton.isOffered(text) {
+                TextUpdateButton(text: text)
+                    .padding(.top, CGFloat(Bands.length(Band.cardGap)))
+            }
+            if let details = chance.details {
+                status(details)
+                if let night = details.night {
+                    ChanceChart(night: night)
+                        .padding(.top, CGFloat(ChanceBands.chartGap))
+                }
+                if !details.rows.isEmpty {
+                    rows(details.rows)
+                }
+            }
+        }
+    }
+
+    // The hero ------------------------------------------------------------------------------
+
+    private var hero: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if let cold = chance.details?.cold {
+                ViewThatFits(in: Axis.Set.horizontal) {
+                    HStack(alignment: .bottom, spacing: 0) {
+                        top
+                        Spacer(minLength: CGFloat(ChanceBands.coldRoom))
+                        coldBlock(cold, alignment: HorizontalAlignment.trailing)
+                            .fixedSize()
+                            .padding(.bottom, CGFloat(ChanceBands.coldBottom))
+                    }
+                    VStack(alignment: .leading, spacing: 0) {
+                        top
+                        coldBlock(cold, alignment: HorizontalAlignment.leading)
+                            .padding(.top, CGFloat(Bands.length(Band.chanceLineGap)))
+                    }
+                }
+            } else {
+                top
+            }
+            ShownLabel(chance.meaning)
+                .typeStyle(.chanceLine)
+                .foregroundStyle(Color.token(.ink))
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, CGFloat(Bands.length(Band.chanceLineGap)))
+            if let delay = chance.delay {
+                ShownLabel(delay)
+                    .typeStyle(.panelLine)
+                    .foregroundStyle(Color.token(.ink2))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, CGFloat(Bands.length(Band.delayGap)))
+            }
+        }
+        .padding(.top, CGFloat(Bands.length(Band.chanceHeroGap)))
+        .accessibilityElement(children: .combine)
+    }
+
+    /// The badge, from 50%, and the number under it.
+    private var top: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if let badge = chance.details?.badge {
+                ChanceBadge(word: badge, fraction: chance.fraction)
+                    .frame(minHeight: CGFloat(Bands.length(Band.chancePillRow)))
+            }
+            HStack(alignment: .top, spacing: 0) {
+                // Read as "62%", the number and its sign as one (the site's reading), as the
+                // status word is read as its line (StatusBlock); the sign itself is not read.
+                ShownLabel(chance.number)
+                    .typeStyle(.chanceNumber)
+                    .fixedSize()
+                    .accessibilityLabel(chance.spoken.text)
+                ShownLabel(chance.percent)
+                    .typeStyle(.chancePercent)
+                    .fixedSize()
+                    .padding(.top, CGFloat(Bands.length(Band.percentTop)))
+                    .padding(.leading, CGFloat(Bands.length(Band.percentGap)))
+                    .accessibilityHidden(true)
+            }
+            .foregroundStyle(Color.token(.ink))
+            .padding(.top, CGFloat(Bands.length(Band.chanceNumberGap)))
+            .padding(.leading, CGFloat(Bands.length(Band.chanceNumberLeading)))
+        }
+    }
+
+    /// "−4°" with its drawing, and what it is under it.
+    private func coldBlock(_ cold: ChanceDetails.Cold, alignment: HorizontalAlignment) -> some View {
+        VStack(alignment: alignment, spacing: CGFloat(ChanceBands.coldCaptionGap)) {
+            HStack(alignment: .center, spacing: CGFloat(ChanceBands.badgeGap)) {
+                SymbolName.cold.image
+                    .font(.system(size: 22, weight: .semibold))
+                    .accessibilityHidden(true)
+                ShownLabel(cold.value)
+                    .typeStyle(.coldValue)
+                    .accessibilityLabel(cold.spoken.text)
+            }
+            .foregroundStyle(Color.token(.ink))
+            ShownLabel(cold.title)
+                .typeStyle(.panelLine)
+                .foregroundStyle(Color.token(.ink2))
+        }
+    }
+
+    // The line with Why at its end -----------------------------------------------------------
+
+    @ViewBuilder private func status(_ details: ChanceDetails) -> some View {
+        let line: Text? = statusLine(details)
+        if line != nil || details.why != nil {
+            // Side by side, as drawn; where the two do not fit on one line (the largest text
+            // sizes), Why goes under.
+            ViewThatFits(in: Axis.Set.horizontal) {
+                HStack(alignment: .firstTextBaseline, spacing: 0) {
+                    if let said = line {
+                        quiet(said)
+                        Spacer(minLength: CGFloat(ChanceBands.coldRoom))
+                    }
+                    if let why = details.why {
+                        whyLink(why)
+                    }
+                }
+                VStack(alignment: .leading, spacing: CGFloat(ChanceBands.statusGap)) {
+                    if let said = line {
+                        quiet(said)
+                    }
+                    if let why = details.why {
+                        whyLink(why)
+                    }
+                }
+            }
+            .padding(.top, CGFloat(ChanceBands.statusGap))
+        }
+    }
+
+    private func quiet(_ line: Text) -> some View {
+        line
+            .typeStyle(.panelLine)
+            .foregroundStyle(Color.token(.ink2))
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    /// "Snow forecast in 4h 46m", its time in the chance's color, or what the chance was before.
+    private func statusLine(_ details: ChanceDetails) -> Text? {
+        if let countdown = details.countdown {
+            return countdown.lead.text
+                + countdown.time.text.fontWeight(.bold).foregroundStyle(Color.token(.chanceInk))
+        }
+        return details.moved?.text
+    }
+
+    private func whyLink(_ why: ChanceDetails.Why) -> some View {
+        Button {
+            openWhy()
+        } label: {
+            HStack(alignment: .center, spacing: CGFloat(ChanceBands.whyGap)) {
+                why.link.text
+                    .fontWeight(.semibold)
+                    .typeStyle(.panelLine)
+                SymbolName.onward.image
+                    .font(.system(size: 12, weight: .bold))
+                    .accessibilityHidden(true)
+            }
+            .foregroundStyle(Color.token(.chanceInk))
+            .padding(.vertical, CGFloat(ChanceBands.whyReach))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        // The tap reaches past the line's own height; the line keeps its place.
+        .padding(.vertical, -CGFloat(ChanceBands.whyReach))
+        .fixedSize()
+    }
+
+    // The rows -------------------------------------------------------------------------------
+
+    private func rows(_ rows: [ChanceDetails.Row]) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ChanceRule()
+            ForEach(rows.indices, id: \.self) { index in
+                if index > 0 {
+                    ChanceRule()
+                        .padding(.leading, CGFloat(ChanceBands.rowLineStart))
+                }
+                ChanceRow(row: rows[index])
+            }
+        }
+        .padding(.top, CGFloat(ChanceBands.rowsGap))
+    }
+}
+
+/// The badge of a chance from 50% (CSS:298-301): its pie and its words in capitals, on the
+/// chance's tint. VoiceOver reads its words as they are written.
+struct ChanceBadge: View {
+    let word: ShownText
+    let fraction: Double
+
+    var body: some View {
+        HStack(alignment: .center, spacing: CGFloat(ChanceBands.badgeGap)) {
+            ChancePie(fraction: fraction)
+                .frame(width: CGFloat(ChanceBands.badgePie), height: CGFloat(ChanceBands.badgePie))
+            ShownLabel(word)
+                .typeStyle(.badge)
+                .textCase(.uppercase)
+                .accessibilityLabel(word.text)
+        }
+        // It never wraps, so it stops growing where the narrowest phone still has room for it.
+        .dynamicTypeSize(...DynamicTypeSize.accessibility3)
+        .foregroundStyle(Color.token(.chanceInk))
+        .padding(.leading, CGFloat(ChanceBands.badgeLeading))
+        .padding(.trailing, CGFloat(ChanceBands.badgeTrailing))
+        .frame(minHeight: CGFloat(ChanceBands.badgeHeight))
+        .background {
+            RoundedRectangle(cornerRadius: CGFloat(ChanceBands.badgeRadius), style: RoundedCornerStyle.circular)
+                .fill(Color.token(.chanceTint))
+        }
+        .fixedSize()
+    }
+}
+
+/// The draft's hairline (`--line`), half a point high: a drawing only.
+struct ChanceRule: View {
+    var body: some View {
+        Rectangle()
+            .fill(Color.token(.line))
+            .frame(maxWidth: .infinity)
+            .frame(height: CGFloat(ChanceBands.hairline))
+            .accessibilityHidden(true)
+    }
+}
+
+/// A row's words, which wrap where they must, and its value at the row's end, which never does.
+/// At the accessibility text sizes the value goes under the words, so neither is broken inside
+/// a word.
+struct WordsAndValue<Words: View, Value: View>: View {
+    private let alignment: VerticalAlignment
+    private let words: Words
+    private let value: Value
+
+    @Environment(\.dynamicTypeSize) private var textSize
+
+    init(alignment: VerticalAlignment, @ViewBuilder words: () -> Words, @ViewBuilder value: () -> Value) {
+        self.alignment = alignment
+        self.words = words()
+        self.value = value()
+    }
+
+    var body: some View {
+        if textSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: 0) {
+                words
+                value
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        } else {
+            HStack(alignment: alignment, spacing: CGFloat(ChanceBands.rowRoom)) {
+                words
+                Spacer(minLength: 0)
+                value
+                    .fixedSize()
+            }
+        }
+    }
+}
+
+/// One row under the chance (CSS:318-325): its drawing, its words, its value at the end.
+private struct ChanceRow: View {
+    let row: ChanceDetails.Row
+
+    var body: some View {
+        HStack(alignment: .center, spacing: CGFloat(ChanceBands.rowGap)) {
+            symbol.image
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(row.icon == ChanceDetails.Icon.alert ? Color.token(.alert) : Color.token(.ink))
+                .frame(width: CGFloat(ChanceBands.rowIcon))
+                .accessibilityHidden(true)
+            WordsAndValue(alignment: VerticalAlignment.center) {
+                words
+            } value: {
+                value
+            }
+        }
+        .padding(.vertical, CGFloat(ChanceBands.rowPadding))
+        .frame(maxWidth: .infinity, minHeight: CGFloat(ChanceBands.rowHeight), alignment: .leading)
+        .accessibilityElement(children: .combine)
+    }
+
+    private var words: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ShownLabel(row.title)
+                .typeStyle(.counts)
+                .foregroundStyle(Color.token(.ink))
+                .fixedSize(horizontal: false, vertical: true)
+            if let line = row.line {
+                ShownLabel(line)
+                    .typeStyle(.sub)
+                    .foregroundStyle(Color.token(.ink2))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    @ViewBuilder private var value: some View {
+        if let said = row.value {
+            said.text
+                .fontWeight(.bold)
+                .typeStyle(.panelLine)
+                .foregroundStyle(row.icon == ChanceDetails.Icon.alert ? Color.token(.alertInk) : Color.token(.chanceInk))
+        }
+    }
+
+    private var symbol: SymbolName {
+        switch row.icon {
+        case .snow:
+            return SymbolName.snow
+        case .ice:
+            return SymbolName.ice
+        case .alert:
+            return SymbolName.alert
+        case .calm:
+            return SymbolName.calm
+        case .saidOpen:
+            return SymbolName.saidOpen
+        }
+    }
+}

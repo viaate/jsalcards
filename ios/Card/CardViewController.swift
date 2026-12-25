@@ -1,0 +1,140 @@
+// The app's part in Messages (NSExtensionPrincipalClass): iOS makes one of these for each live update it shows in an
+// open chat, in the bubble's place, and takes it down when the chat is left.
+//
+// In a bubble it draws the card of the message's address and keeps it told for as long as it is on the screen
+// (CardStore.swift). It is never told of a new message and never sends one: the message stays the one that was sent.
+// A tap opens the site's page of the school. Opened from Messages' own list of apps, where there is no message, it
+// says where a live update is sent from.
+//
+// It asks for nothing of the phone's or the person's: it never reads who is in the chat, and iOS does not say.
+
+import Messages
+import SnowlightCore
+import SwiftUI
+import UIKit
+
+@objc(CardViewController)
+final class CardViewController: MSMessagesAppViewController {
+    private var store: CardStore?
+    private var shown: UIViewController?
+    /// Whether a card or the line of the list of apps is drawn, and for which address.
+    private var address: URL?
+    private var hasDrawn = false
+    private var isInFront = false
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = UIColor.token(.fill)
+        let center = NotificationCenter.default
+        center.addObserver(self, selector: #selector(left), name: .NSExtensionHostDidEnterBackground, object: nil)
+        center.addObserver(self, selector: #selector(back), name: .NSExtensionHostWillEnterForeground, object: nil)
+    }
+
+    override func willBecomeActive(with conversation: MSConversation) {
+        super.willBecomeActive(with: conversation)
+        draw(conversation)
+        isInFront = true
+        store?.start()
+    }
+
+    override func didResignActive(with conversation: MSConversation) {
+        super.didResignActive(with: conversation)
+        isInFront = false
+        store?.stop()
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        if let conversation = activeConversation {
+            draw(conversation)
+        }
+        isInFront = true
+        store?.start()
+    }
+
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        isInFront = false
+        store?.stop()
+    }
+
+    @objc private func left() {
+        store?.stop()
+    }
+
+    @objc private func back() {
+        if isInFront {
+            store?.start()
+        }
+    }
+
+    /// One size through all the card says, for the text size the phone is set to.
+    override func contentSizeThatFits(_ size: CGSize) -> CGSize {
+        let grown = UIFontMetrics(forTextStyle: .subheadline).scaledValue(for: 1, compatibleWith: traitCollection)
+        let width = min(LiveCardView.width * min(max(grown, 1), 1.35), size.width)
+        return CGSize(width: width, height: LiveCardView.height * min(max(grown, 1), 1.45))
+    }
+
+    private func draw(_ conversation: MSConversation) {
+        let message: URL? = conversation.selectedMessage?.url
+        let isCard: Bool = presentationStyle == .transcript || message != nil
+        guard !hasDrawn || message != address else {
+            return
+        }
+        hasDrawn = true
+        address = message
+        store?.stop()
+        store = nil
+        guard isCard else {
+            show(UIHostingController(rootView: HowToText { [weak self] message in self?.activeConversation?.insert(message) { error in print(error as Any) } }))
+            return
+        }
+        let made = CardStore(address: message)
+        store = made
+        show(UIHostingController(rootView: CardInBubble(store: made) { [weak self] in
+            self?.open()
+        }))
+    }
+
+    /// The site's page of the school.
+    private func open() {
+        guard let address, CardLink(message: address) != nil else {
+            return
+        }
+        extensionContext?.open(address)
+    }
+
+    private func show(_ next: UIViewController) {
+        if let before = shown {
+            before.willMove(toParent: nil)
+            before.view.removeFromSuperview()
+            before.removeFromParent()
+        }
+        addChild(next)
+        next.view.backgroundColor = UIColor.clear
+        next.view.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(next.view)
+        NSLayoutConstraint.activate([
+            next.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            next.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            next.view.topAnchor.constraint(equalTo: view.topAnchor),
+            next.view.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+        ])
+        next.didMove(toParent: self)
+        shown = next
+    }
+}
+
+/// The card in its bubble.
+private struct CardInBubble: View {
+    @ObservedObject var store: CardStore
+    let open: () -> Void
+
+    var body: some View {
+        LiveCardView(card: store.card)
+            .ignoresSafeArea()
+            .contentShape(Rectangle())
+            .onTapGesture(perform: open)
+            .accessibilityAddTraits(.isLink)
+    }
+}

@@ -1,0 +1,202 @@
+// The map behind My School's panel: the live map where there is one (Map/SchoolMap.swift), else
+// the map's plain ground, under the fade at the window's top and the school's marker, stem and
+// callout. The picture tour's pages have no live map, so they show the plain ground, as PLAN
+// M1 drew them ("the panel over a plain map-colored ground with the school's marker and
+// pill"). Approved draft 3 draws them at d3t/app.css:119, :218-219, :224-245 and
+// app.js:157-186.
+//
+// It is the one full-bleed surface (R15 rule 2): it runs to every edge of the window,
+// under the status bar, the system's bars and, on the closed iPhone Duo, its side column
+// (M1 2.5, D2). It is a picture, not a control: it takes no touch, and its map, its ground,
+// fade, marker and stem are hidden from VoiceOver (M1 6.1); the callout is read.
+//
+// The map's look follows the app's look through the pairing the app ships with (State/
+// MapLook.swift: matched, the pale map in the light look and the dark map in the dark). The
+// places are SnowlightCore's PanelPlace, from the window's top leading corner: this view
+// is laid out over the whole window.
+
+import SnowlightCore
+import SwiftUI
+
+extension MySchoolModel {
+    /// The school's marker over the map: the posted status's, each in its own color (lead R39), the
+    /// chance's, or the plain one where nothing lights the school (nothing is posted for the map's
+    /// day, or the day can't be told). A first read has none.
+    var marker: CalloutForm? {
+        switch lead {
+        case .posted(let shown):
+            return CalloutForm.status(shown.status)
+        case .nothing, .other, .held:
+            return CalloutForm.unlit
+        case .chance:
+            return chance.map { shown in CalloutForm.chance(shown.fraction) }
+        case .loading, .cantReach:
+            return nil
+        }
+    }
+}
+
+struct MapWindow: View {
+    let place: PanelPlace
+    /// The callout, drawn only over a drawn marker.
+    let callout: MySchoolModel.Callout?
+    /// The school's marker: the status's where one is posted (M1; lead R39 for all but a closing),
+    /// the chance's where the chance leads (route step 6), the plain one where nothing is posted
+    /// (route step 9), and none otherwise.
+    let marker: MySchoolModel.CalloutForm?
+    /// Whether the panel at the window's foot has been taken off its rest, so that the map shows
+    /// under where it stood (Panel/PanelStage.swift).
+    var isFree: Bool = false
+
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.mapBehind) private var mapBehind
+    @Environment(\.mapKnowsSchool) private var mapKnowsSchool
+
+    var body: some View {
+        let look = colorScheme == .dark ? ResolvedAppearance.dark : ResolvedAppearance.light
+        let map = mapLook(for: look, pairing: Pairing.standard)
+        ZStack(alignment: .topLeading) {
+            Color.token(.mapBg, in: MapWindow.look(of: map))
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            // The live map, once the school's place on it is known, and on the open Duo from the
+            // start (Map/SchoolMap.swift).
+            if let host = mapBehind {
+                SchoolMap(host: host, place: place, isFree: isFree)
+            }
+            // Under the system's time at the top; on the open Duo, whose time stands at the side
+            // and whose panel floats, there is none (duo/NOTES.md, round 6b, change 9).
+            if place.floating == nil {
+                LinearGradient(
+                    colors: [Color.token(.mapFade, in: MapWindow.look(of: map)), Color.token(.mapFade0, in: MapWindow.look(of: map))],
+                    startPoint: UnitPoint.top,
+                    endPoint: UnitPoint.bottom
+                )
+                .frame(height: CGFloat(Bands.length(Band.topFade)))
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            }
+            if let form = marker, mapKnowsSchool {
+                if place.floating == nil {
+                    school(form, at: CGPoint(x: place.markerX, y: place.markerY))
+                } else {
+                    // On the open Duo a tap may have zoomed the map in: the marker moves with it.
+                    GeometryReader { window in
+                        OverZoomedMap { zoomed in
+                            if let point = spot(on: zoomed, in: window.size) {
+                                school(form, at: point)
+                            }
+                        }
+                    }
+                    .allowsHitTesting(false)
+                }
+            }
+            if place.floating != nil && mapBehind != nil {
+                GeometryReader { window in
+                    MapCardLayer(page: MapHost.Place.panel, place: card(in: window.size))
+                }
+            }
+        }
+    }
+
+    private func school(_ form: MySchoolModel.CalloutForm, at point: CGPoint) -> some View {
+        SchoolOnMap(
+            form: form,
+            callout: callout,
+            at: point,
+            from: CGFloat(place.calloutFrom),
+            to: CGFloat(place.calloutTo)
+        )
+        .allowsHitTesting(false)
+    }
+
+    /// Where the school's marker stands: at the panel's own point for it or, where a tap has zoomed the
+    /// map in, where that has gone; nil where it has gone out of the map beside the panel.
+    private func spot(on zoomed: MapZoomed?, in window: CGSize) -> CGPoint? {
+        guard let zoomed = zoomed else {
+            return CGPoint(x: place.markerX, y: place.markerY)
+        }
+        return zoomed.marker(
+            x: place.markerX,
+            y: place.markerY,
+            width: Double(window.width),
+            height: Double(window.height),
+            leading: place.calloutFrom,
+            trailing: place.calloutTo
+        ).map { point in CGPoint(x: point.x, y: point.y) }
+    }
+
+    /// Where the card of a school tapped on the open Duo's map stands: beside the panel, under the
+    /// home school's marker.
+    private func card(in window: CGSize) -> MapCardPlace {
+        mapCardPlace(
+            windowWidth: Double(window.width),
+            windowHeight: Double(window.height),
+            leading: 0,
+            bottom: 0,
+            trailing: Double(window.width) - place.calloutTo - Bands.length(Band.calloutEdge),
+            panelEnd: place.floating?.end,
+            under: place.markerY + MapCardPlace.clear
+        )
+    }
+
+    /// The look whose map colors a map look takes: the pale map's are the light look's
+    /// tokens and the dark map's the dark look's (CSS:50-54, :102-106).
+    private static func look(of map: MapLook) -> ResolvedAppearance {
+        switch map {
+        case .pale:
+            return ResolvedAppearance.light
+        case .dark:
+            return ResolvedAppearance.dark
+        }
+    }
+}
+
+/// A school on the map: its marker, the stem over it and its name in the callout. It fills the
+/// window it is laid out over, and its points are the window's.
+struct SchoolOnMap: View {
+    let form: MySchoolModel.CalloutForm
+    /// The callout; nil for the marker and its stem alone.
+    let callout: MySchoolModel.Callout?
+    /// The marker's middle.
+    let at: CGPoint
+    /// What the callout is kept between, from the window's leading edge.
+    let from: CGFloat
+    let to: CGFloat
+
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        let look = colorScheme == .dark ? ResolvedAppearance.dark : ResolvedAppearance.light
+        let lift = CGFloat(Bands.length(Band.calloutLift))
+        let chance: Bool = isChance
+        ZStack(alignment: .topLeading) {
+            switch form {
+            case .status(let status):
+                SchoolMarker(look: look, status: status)
+                    .position(x: at.x, y: at.y)
+            case .chance(let fraction):
+                ChanceMarker(look: look, fraction: fraction)
+                    .position(x: at.x, y: at.y)
+            case .unlit:
+                SchoolMarker(look: look, status: nil)
+                    .position(x: at.x, y: at.y)
+            }
+            SchoolStem(look: look, chance: chance)
+                .position(x: at.x, y: at.y - lift + SchoolStem.height(in: look, chance: chance) / 2)
+            if let callout = callout {
+                CalloutPlacement(centreX: at.x, bottomY: at.y - lift, from: from, to: to) {
+                    SchoolCallout(callout: callout)
+                }
+            }
+        }
+    }
+
+    /// True for the chance's marker, whose stem stops at its ring.
+    private var isChance: Bool {
+        if case .chance = form {
+            return true
+        }
+        return false
+    }
+}

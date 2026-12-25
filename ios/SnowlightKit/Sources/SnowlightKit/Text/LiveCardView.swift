@@ -1,0 +1,263 @@
+// The live update's card, as the bubble in Messages holds it and as the picture that is sent with it shows it: the
+// app's icon and name with the school's under them, the ring with its number, what the number is of, and the quiet
+// line that says how fresh it is; or the posted status with its day and when it was posted; or one plain line.
+//
+// The card keeps one height through all of them, for the text size the phone is set to: Messages asks for its size
+// once, when the chat opens, and a bubble must not jump as its words change. The ring and its number grow with the
+// text; at the largest sizes the words may be drawn a little smaller, whole, rather than cut.
+//
+// How the ring moves is SnowlightCore's to say (State/CardRing.swift): this file draws the steps one after another.
+// With Reduce Motion there are none. The number turns into the next one where the figures differ, and no number
+// between the two is ever drawn.
+//
+// VoiceOver reads the card as one element, in one line of SnowlightCore's (`LiveCard.spoken`).
+//
+// The app draws it for the picture it sends (Text/CardMessage.swift) and the app's part in Messages for the bubble
+// (ios/Card, which compiles this same file). Every word is the model's.
+
+import SnowlightCore
+import SwiftUI
+
+struct LiveCardView: View {
+    let card: LiveCard
+
+    @Environment(\.accessibilityReduceMotion) private var isStill
+    @ScaledMetric(relativeTo: .subheadline) private var scale: CGFloat = 1
+
+    /// What is drawn now; nil until the first is, which is drawn at once.
+    @State private var drawn: Drawn?
+    @State private var moving: Task<Void, Never>?
+
+    /// A step on the way: the words of the card before, until the new one's are drawn.
+    private struct Drawn: Equatable {
+        var says: LiveCard.Says
+        var step: CardStep
+    }
+
+    /// The card's breadth and its height at the standard text size.
+    static let width: CGFloat = 240
+    static let height: CGFloat = 246
+
+    var body: some View {
+        VStack(spacing: 0) {
+            header
+            Spacer(minLength: 4)
+            middle(drawn ?? first)
+            Spacer(minLength: 4)
+            foot
+        }
+        .padding(.horizontal, 14)
+        .padding(.top, 14)
+        .padding(.bottom, 12)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color.token(.fill))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(card.spoken.text)
+        .onChange(of: card.says) { _, next in
+            move(to: next)
+        }
+        .onAppear {
+            if drawn == nil {
+                drawn = first
+            }
+        }
+        .onDisappear {
+            moving?.cancel()
+        }
+    }
+
+    private var first: Drawn {
+        Drawn(says: card.says, step: cardSteps(from: nil, to: card.says, isStill: true)[0])
+    }
+
+    private func move(to next: LiveCard.Says) {
+        moving?.cancel()
+        let steps: [CardStep] = cardSteps(from: drawn?.says, to: next, isStill: isStill)
+        moving = Task { @MainActor in
+            for step in steps {
+                let to = Drawn(says: step.saysIt ? next : (drawn?.says ?? next), step: step)
+                if step.seconds > 0 {
+                    withAnimation(.easeInOut(duration: step.seconds)) {
+                        drawn = to
+                    }
+                    do {
+                        try await Task.sleep(for: .seconds(step.seconds))
+                    } catch {
+                        return
+                    }
+                } else {
+                    drawn = to
+                }
+            }
+        }
+    }
+
+    // The parts -----------------------------------------------------------------------------------
+
+    private var header: some View {
+        HStack(alignment: .center, spacing: 8) {
+            GlyphName.appIcon.decorative
+                .resizable()
+                .frame(width: 28 * grown, height: 28 * grown)
+                .clipShape(RoundedRectangle(cornerRadius: 6.5 * grown, style: .continuous))
+            VStack(alignment: .leading, spacing: 0) {
+                ShownLabel(LiveCard.app)
+                    .font(.system(.footnote, weight: .semibold))
+                    .foregroundStyle(Color.token(.ink))
+                if let name = card.school {
+                    ShownLabel(name)
+                        .font(.system(.caption))
+                        .foregroundStyle(Color.token(.ink2))
+                }
+            }
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+            Spacer(minLength: 0)
+        }
+    }
+
+    @ViewBuilder private func middle(_ shown: Drawn) -> some View {
+        if let part = shown.step.ring {
+            chance(shown, part: part)
+                .transition(.opacity)
+        } else {
+            switch shown.says {
+            case .posted(let posted):
+                PostedCard(posted: posted, grown: grown)
+                    .transition(.opacity)
+            case .plain(let line, let about):
+                plain(line, about: about)
+                    .transition(.opacity)
+            case .loading, .chance:
+                // The shape of the ring that is on its way.
+                ring(part: 0, color: Color.clear)
+                    .transition(.opacity)
+            }
+        }
+    }
+
+    private func chance(_ shown: Drawn, part: Double) -> some View {
+        var told: LiveCard.Chance?
+        if case .chance(let chance) = shown.says {
+            told = chance
+        }
+        let isOld: Bool = told?.isOld ?? false
+        let color: Token = shown.step.isClosing ? Token.closed : isOld ? Token.ink4 : Token.chance
+        return VStack(spacing: 11 * grown) {
+            ZStack {
+                ring(part: part, color: Color.token(color))
+                if let chance = told {
+                    HStack(alignment: .top, spacing: 1) {
+                        ShownLabel(chance.number)
+                            .font(.system(size: 42 * grown, weight: .heavy))
+                            .tracking(-1.6)
+                            .contentTransition(.numericText())
+                        ShownLabel(chance.percent)
+                            .font(.system(size: 18 * grown, weight: .bold))
+                            .padding(.top, 5 * grown)
+                    }
+                    .foregroundStyle(Color.token(isOld ? .ink3 : .ink))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                    .padding(.horizontal, 14 * grown)
+                    .opacity(shown.step.saysIt ? 1 : 0)
+                }
+            }
+            if let chance = told {
+                ShownLabel(chance.meaning)
+                    .font(.system(.subheadline, weight: .semibold))
+                    .foregroundStyle(Color.token(.ink))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                    .opacity(shown.step.saysIt ? 1 : 0)
+            }
+        }
+    }
+
+    private func ring(part: Double, color: Color) -> some View {
+        let line: CGFloat = 10 * grown
+        return ZStack {
+            Circle()
+                .stroke(Color.token(.rail), lineWidth: line)
+            Circle()
+                .trim(from: 0, to: CGFloat(part))
+                .stroke(color, style: StrokeStyle(lineWidth: line, lineCap: part > 0 ? .round : .butt))
+                .rotationEffect(Angle.degrees(-90))
+        }
+        .padding(line / 2)
+        .frame(width: 122 * grown, height: 122 * grown)
+    }
+
+    private func plain(_ line: ShownText, about: ShownText?) -> some View {
+        VStack(spacing: 6) {
+            ShownLabel(line)
+                .font(.system(.title3, weight: .bold))
+                .foregroundStyle(Color.token(.ink))
+            if let words = about {
+                ShownLabel(words)
+                    .font(.system(.subheadline))
+                    .foregroundStyle(Color.token(.ink2))
+            }
+        }
+        .multilineTextAlignment(.center)
+        .minimumScaleFactor(0.6)
+    }
+
+    @ViewBuilder private var foot: some View {
+        if let line = card.foot {
+            ShownLabel(line)
+                .font(.system(.caption))
+                .foregroundStyle(Color.token(.ink2))
+                .multilineTextAlignment(.center)
+                .lineLimit(2)
+                .minimumScaleFactor(0.7)
+        }
+    }
+
+    /// How much the ring and the icon grow with the text: no further than the bubble's breadth lets them.
+    private var grown: CGFloat {
+        min(max(scale, 0.9), 1.45)
+    }
+}
+
+/// A posted status on the card.
+private struct PostedCard: View {
+    let posted: LiveCard.Posted
+    let grown: CGFloat
+
+    var body: some View {
+        VStack(spacing: 5) {
+            ShownLabel(posted.word)
+                .font(.system(size: 50 * grown, weight: .bold))
+                .tracking(-1.6)
+                .foregroundStyle(Color.token(posted.status.wordToken))
+                .lineLimit(posted.word.words.count)
+                .multilineTextAlignment(.center)
+                .minimumScaleFactor(0.5)
+            if let fact = posted.fact {
+                ShownLabel(fact)
+                    .font(.system(.footnote, weight: .semibold))
+                    .foregroundStyle(Color.token(posted.status.inkToken))
+                    .multilineTextAlignment(.center)
+                    .minimumScaleFactor(0.7)
+            }
+            ShownLabel(posted.day)
+                .font(.system(.subheadline, weight: .semibold))
+                .foregroundStyle(Color.token(.ink))
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+            if let when = posted.posted {
+                HStack(spacing: 5) {
+                    GlyphName.clock.decorative
+                        .resizable()
+                        .frame(width: 13 * grown, height: 13 * grown)
+                    ShownLabel(when)
+                        .font(.system(.footnote))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                }
+                .foregroundStyle(Color.token(.ink2))
+            }
+        }
+    }
+}

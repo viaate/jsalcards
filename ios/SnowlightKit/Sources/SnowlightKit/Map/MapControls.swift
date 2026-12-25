@@ -1,0 +1,326 @@
+// What floats over the Map tab's map, as the approved draft-3 map draws it
+// (design/app/premium/d3t/map-full-light.html, in both looks by its tokens): the day pill at
+// the top, the round buttons under it at the trailing edge, and the key above the tab bar, each
+// in the system's own glass. Each length is SnowlightCore's (State/MapBands.swift), each color a
+// token, each word the model's (Screens/MapLive.swift).
+//
+// How it differs from the drawing: its first round button (the map's layers) opens a menu the
+// app does not have yet, so the locate button stands in its place and the credit's under it.
+// The credit is the site's (its "i" on the map), which the drawing leaves out and the map
+// data's owners ask for: a tap opens whose data it is, each a link.
+//
+// At the largest text sizes the words stop growing at the largest size that is not an
+// accessibility size, as the system's own map and bar controls do and My School's callout does.
+
+import SnowlightCore
+import SwiftUI
+
+/// One line of words over the map: 15 or 13 points, growing with the reader's text size. The
+/// system sets the tracking, which at these sizes draws the draft's own widths (R21, B1: the
+/// callout's name, 15 points, measured 0).
+private struct MapWordsStyle: ViewModifier {
+    private let weight: Font.Weight
+    @ScaledMetric private var size: CGFloat
+
+    init(size: CGFloat, weight: Font.Weight, growsWith style: Font.TextStyle) {
+        self.weight = weight
+        _size = ScaledMetric(wrappedValue: size, relativeTo: style)
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .font(.system(size: size, weight: weight))
+            .lineLimit(1)
+    }
+}
+
+/// The day pill: the live dot, the day the lights are for and when the file was made; on two
+/// lines where one has no room for them.
+struct DayPill: View {
+    let pill: MapLive.Pill
+
+    var body: some View {
+        ViewThatFits(in: Axis.Set.horizontal) {
+            oneLine
+            twoLines
+        }
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+        .accessibilityElement(children: .combine)
+    }
+
+    private var oneLine: some View {
+        HStack(spacing: CGFloat(MapBands.length(MapBand.pillGap))) {
+            if pill.live {
+                LiveDot()
+            }
+            HStack(spacing: 0) {
+                if let day = pill.day {
+                    dayWords(day)
+                }
+                if let update = pill.updateAfterDay ?? pill.update {
+                    updateWords(update)
+                }
+            }
+            .fixedSize()
+        }
+        .padding(.leading, CGFloat(MapBands.length(MapBand.pillLeading)))
+        .padding(.trailing, CGFloat(MapBands.length(MapBand.pillTrailing)))
+        .frame(minHeight: CGFloat(MapBands.length(MapBand.pillHeight)))
+        .glassEffect(Glass.regular, in: DayPill.outline)
+    }
+
+    private var twoLines: some View {
+        VStack(spacing: 2) {
+            if let day = pill.day {
+                ShownLabel(day)
+                    .modifier(MapWordsStyle(size: 15, weight: Font.Weight.semibold, growsWith: Font.TextStyle.subheadline))
+                    .minimumScaleFactor(0.7)
+                    .foregroundStyle(Color.token(.mapInk))
+            }
+            if let update = pill.update {
+                HStack(spacing: CGFloat(MapBands.length(MapBand.pillGap))) {
+                    if pill.live {
+                        LiveDot()
+                    }
+                    updateWords(update)
+                }
+            }
+        }
+        .padding(.leading, CGFloat(MapBands.length(MapBand.pillLeading)))
+        .padding(.trailing, CGFloat(MapBands.length(MapBand.pillTrailing)))
+        .padding(.vertical, CGFloat(MapBands.length(MapBand.pillTwoLinePadding)))
+        .glassEffect(Glass.regular, in: DayPill.outline)
+    }
+
+    private static var outline: RoundedRectangle {
+        RoundedRectangle(cornerRadius: CGFloat(MapBands.length(MapBand.pillCorner)), style: RoundedCornerStyle.circular)
+    }
+
+    private func dayWords(_ words: ShownText) -> some View {
+        ShownLabel(words)
+            .modifier(MapWordsStyle(size: 15, weight: Font.Weight.semibold, growsWith: Font.TextStyle.subheadline))
+            .foregroundStyle(Color.token(.mapInk))
+    }
+
+    private func updateWords(_ words: ShownText) -> some View {
+        ShownLabel(words)
+            .modifier(MapWordsStyle(size: 15, weight: Font.Weight.medium, growsWith: Font.TextStyle.subheadline))
+            .foregroundStyle(Color.token(.mapInk2))
+    }
+}
+
+/// The dot that says the file is live: a round of the closed color in a ring of the same. The
+/// ring takes no room of its own, as in the drawing. Hidden from VoiceOver: the words say it.
+private struct LiveDot: View {
+    var body: some View {
+        let dot = CGFloat(MapBands.length(MapBand.liveDot))
+        let ring = CGFloat(MapBands.length(MapBand.liveRing))
+        Circle()
+            .fill(Color.token(.closed))
+            .frame(width: dot, height: dot)
+            .overlay {
+                Circle()
+                    .strokeBorder(Color.token(.closed), lineWidth: CGFloat(MapBands.length(MapBand.liveRingLine)))
+                    .frame(width: ring, height: ring)
+                    .opacity(MapBands.liveRing)
+            }
+            .accessibilityHidden(true)
+    }
+}
+
+/// The key: the four statuses, each with its mark and how many schools the map lights in it, on
+/// one line where it fits, else on two of two.
+struct MapKey: View {
+    let key: MapLive.Key
+
+    var body: some View {
+        let outline = RoundedRectangle(cornerRadius: CGFloat(MapBands.length(MapBand.keyCorner)), style: RoundedCornerStyle.circular)
+        ViewThatFits(in: Axis.Set.horizontal) {
+            HStack(spacing: CGFloat(MapBands.length(MapBand.keyGap))) {
+                items(key.items.indices)
+            }
+            .fixedSize()
+            .frame(minHeight: CGFloat(MapBands.length(MapBand.keyHeight)))
+            Grid(
+                alignment: Alignment.leading,
+                horizontalSpacing: CGFloat(MapBands.length(MapBand.keyGap)),
+                verticalSpacing: CGFloat(MapBands.length(MapBand.keyLineGap))
+            ) {
+                GridRow {
+                    items(0..<2)
+                }
+                GridRow {
+                    items(2..<4)
+                }
+            }
+            .fixedSize()
+            .padding(.vertical, CGFloat(MapBands.length(MapBand.pillTwoLinePadding)))
+        }
+        .padding(.horizontal, CGFloat(MapBands.length(MapBand.keySide)))
+        .glassEffect(Glass.regular, in: outline)
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(key.label.text)
+    }
+
+    private func items(_ range: Range<Int>) -> some View {
+        ForEach(range.clamped(to: key.items.indices), id: \.self) { index in
+            MapKeyItem(item: key.items[index])
+        }
+    }
+}
+
+/// One status of the key.
+private struct MapKeyItem: View {
+    let item: MapLive.Key.Item
+
+    var body: some View {
+        HStack(spacing: CGFloat(MapBands.length(MapBand.keyItemGap))) {
+            StatusMark(status: item.status)
+                .frame(width: CGFloat(MapBands.length(MapBand.mark)), height: CGFloat(MapBands.length(MapBand.mark)))
+                .opacity(item.quiet ? MapBands.quiet : 1)
+            ShownLabel(item.name)
+                .modifier(MapWordsStyle(size: 13, weight: Font.Weight.semibold, growsWith: Font.TextStyle.footnote))
+                .foregroundStyle(Color.token(item.quiet ? Token.mapInk2 : Token.mapInk))
+            if let count = item.count {
+                ShownLabel(count)
+                    .modifier(MapWordsStyle(size: 13, weight: item.quiet ? Font.Weight.semibold : Font.Weight.bold, growsWith: Font.TextStyle.footnote))
+                    .foregroundStyle(Color.token(item.quiet ? Token.mapInk2 : MapKeyItem.ink(item.status)))
+                    .opacity(item.quiet ? MapBands.quiet : 1)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    /// The color of a status's count.
+    private static func ink(_ status: StatusKey) -> Token {
+        switch status {
+        case .closed:
+            return Token.closedInk
+        case .delayed:
+            return Token.delayedInk
+        case .remote:
+            return Token.remoteInk
+        case .earlyDismissal:
+            return Token.earlyInk
+        }
+    }
+}
+
+/// A status's mark, as the drawing's script draws it in a box of 12 (d3t/app.js `sClosed`,
+/// `sDelayed`, `sRemote`, `sEarly`): a disc, a ring, a diamond, a ring half filled. Hidden from
+/// VoiceOver: the status's name stands beside it.
+struct StatusMark: View {
+    let status: StatusKey
+
+    var body: some View {
+        GeometryReader { box in
+            let unit = min(box.size.width, box.size.height) / 12
+            ZStack {
+                switch status {
+                case .closed:
+                    Circle()
+                        .fill(Color.token(.closed))
+                        .frame(width: 10 * unit, height: 10 * unit)
+                case .delayed:
+                    ring(Color.token(.delayed), unit: unit)
+                case .remote:
+                    Rectangle()
+                        .fill(Color.token(.remote))
+                        .frame(width: 7.35 * unit, height: 7.35 * unit)
+                        .rotationEffect(Angle.degrees(45))
+                case .earlyDismissal:
+                    ring(Color.token(.early), unit: unit)
+                    Circle()
+                        .trim(from: 0, to: 0.5)
+                        .fill(Color.token(.early))
+                        .rotationEffect(Angle.degrees(-90))
+                        .frame(width: 8.2 * unit, height: 8.2 * unit)
+                }
+            }
+            .frame(width: box.size.width, height: box.size.height)
+        }
+        .accessibilityHidden(true)
+    }
+
+    private func ring(_ color: Color, unit: CGFloat) -> some View {
+        Circle()
+            .strokeBorder(color, lineWidth: 1.9 * unit)
+            .frame(width: 10.1 * unit, height: 10.1 * unit)
+    }
+}
+
+/// The two round buttons: back to the school's own area, and whose map data is drawn.
+struct MapButtons: View {
+    let words: MapControls
+    let goHome: () -> Void
+
+    @State private var showsCredit = false
+
+    var body: some View {
+        VStack(spacing: CGFloat(MapBands.length(MapBand.buttonGap))) {
+            Button(action: goHome) {
+                MapButtonFace(symbol: SymbolName.locate)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(words.locate.text)
+            Button {
+                showsCredit = true
+            } label: {
+                MapButtonFace(symbol: SymbolName.credit)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(words.creditButton.text)
+            .popover(isPresented: $showsCredit) {
+                MapCreditList(credit: words.credit)
+                    .presentationCompactAdaptation(.popover)
+            }
+        }
+    }
+}
+
+/// A round button's face: its glyph in a round of the system's glass.
+private struct MapButtonFace: View {
+    let symbol: SymbolName
+
+    var body: some View {
+        let side = CGFloat(MapBands.length(MapBand.button))
+        let glyph = CGFloat(MapBands.length(MapBand.buttonGlyph))
+        symbol.image
+            .resizable()
+            .scaledToFit()
+            .frame(width: glyph, height: glyph)
+            .foregroundStyle(Color.token(.mapInk))
+            .frame(width: side, height: side)
+            .contentShape(Circle())
+            .glassEffect(Glass.regular.interactive(), in: Circle())
+    }
+}
+
+/// Whose map data is drawn, one link a line.
+private struct MapCreditList: View {
+    let credit: MapCredit
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            line(credit.openFreeMap, MapNames.openFreeMap)
+            line(credit.openMapTiles, MapNames.openMapTiles)
+            line(credit.openStreetMap, MapNames.openStreetMap)
+            line(credit.terrain, MapNames.terrain)
+        }
+        .padding(16)
+        .frame(width: 280, alignment: .leading)
+    }
+
+    @ViewBuilder private func line(_ words: ShownText, _ link: String) -> some View {
+        if let address = MapResources.link(link) {
+            Link(destination: address) {
+                ShownLabel(words)
+                    .typeStyle(.sub)
+                    .foregroundStyle(Color.token(.closedInk))
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+}

@@ -1,0 +1,282 @@
+// The words only the app has: the site has no tab bar, no appearance setting and no Outside
+// screen setting, and My School writes its day line, district line and season card as the
+// approved draft 3 draws them.
+//
+// Each is also a line of ios/tools/app-words.txt, which says whether the owner has
+// approved it and where that was said. A script (ios/tools/check-ios.mjs) fails the build
+// when the two lists differ, and holds every word here to the site's own list of banned
+// words. A word comes into this file only after the owner has seen it, or marked pending.
+//
+// Not public: no code outside SnowlightCore can name this table.
+
+enum AppWords {
+    // The four tabs, in the order the owner ruled.
+
+    /// Approved: owner ruling, the four tabs.
+    static let mySchool = ShownText("My School")
+    /// Approved: owner ruling, the four tabs.
+    static let map = ShownText("Map")
+    /// Approved: owner ruling, the four tabs.
+    static let callIt = ShownText("Call it")
+    /// Approved: owner ruling, the four tabs.
+    static let settings = ShownText("Settings")
+
+    // The appearance setting.
+
+    /// Approved: owner request of Nov 10, 2026, the look can be changed in Settings.
+    static let appearance = ShownText("Appearance")
+    /// Approved: owner request of Nov 10, 2026.
+    static let system = ShownText("System")
+    /// Approved: owner request of Nov 10, 2026.
+    static let light = ShownText("Light")
+    /// Approved: owner request of Nov 10, 2026.
+    static let dark = ShownText("Dark")
+    /// PENDING OWNER: from the unfinished light and dark pictures, not yet approved.
+    static let followsYourPhone = ShownText("Follows your iPhone")
+
+    // The Outside screen setting, shown only on an iPhone Duo.
+
+    /// Approved: owner, Nov 12 2026, on the drawn Settings row: "I like the wording".
+    static let outsideScreen = ShownText("Outside screen")
+    /// Approved: owner, Nov 12 2026, on the drawn Settings row.
+    static let whenYourIPhoneIsClosed = ShownText("When your iPhone is closed")
+    /// Approved: owner, Nov 12 2026, on the drawn Settings row (layout A, the default).
+    static let besideTheMap = ShownText("Beside the map")
+    /// Approved: owner, Nov 12 2026, on the drawn Settings row (layout B, the owner's own phrase).
+    static let underTheControls = ShownText("Under the controls")
+
+    // Call it (R36, lane CALLIT), joined by Words/CallItLines.swift.
+
+    /// Approved: the drawing (callit-light.html, "Closed or open Wednesday?"), before the weekday.
+    static let callItQuestion = ShownText("Closed or open")
+    /// Approved: the drawing, after the weekday.
+    static let callItAsks = ShownText("?")
+    /// Approved: the drawing ("64% chance of no school").
+    static let callItChance = ShownText("chance of no school")
+    /// Approved: the drawing ("36% open").
+    static let callItRest = ShownText("open")
+    /// Approved: the drawing, the second tile; the first is the site's "Closed".
+    static let callItOpen = ShownText("Open")
+    /// Approved: the drawing ("Win 156 flakes").
+    static let callItWin = ShownText("Win")
+    /// Approved: the drawing.
+    static let callItFlakes = ShownText("flakes")
+    /// Approved: the drawing.
+    static let callItEach = ShownText("Each pick is 100 flakes.")
+    /// Approved: the drawing ("Payouts follow the 64% forecast, not other players."), its first
+    /// half: there are no other players here.
+    static let callItPayouts = ShownText("Payouts follow the")
+    /// Approved: the drawing, after the percent.
+    static let callItForecast = ShownText("forecast.")
+    /// Approved: the drawing.
+    static let callItNoCash = ShownText("Flakes have no cash value.")
+    /// Approved: the drawing ("Picked Closed").
+    static let callItPicked = ShownText("Picked")
+    /// Approved: the drawing: read by VoiceOver before the flame's number.
+    static let callItStreak = ShownText("Streak")
+    /// Approved: lead R36, before the time picks close, "9:00 PM" on the reader's clock.
+    static let callItCloses = ShownText("Picks close at")
+    /// Approved: the drawing's own full stop, after that time.
+    static let callItStop = ShownText(".")
+    /// Approved: lead R36, what a pick is settled by: a posting, never what a school did.
+    static let callItSettles = ShownText("Settled by what your school posts.")
+    /// Approved: lead, Dec 24 2026, where no pick can be made: the site's wait line said of the
+    /// pick, its day after it ("on Sunday", "Sunday, Jan 3").
+    static let callItNext = ShownText("Your next pick shows up here")
+    /// Approved: lead, Dec 24 2026, before the weekday it shows on, as the site's wait line has it.
+    static let callItOn = ShownText("on")
+    /// Approved: lead, Dec 24 2026, on that day itself, as the site's wait line has it.
+    static let callItLater = ShownText("later today")
+    /// Approved: lead, Dec 24 2026, where no day can be named, as the site's own fallback ends.
+    static let callItBeforeSchool = ShownText("the day before school")
+    /// Approved: lead R36, over the last picks, where the drawing has "Friends".
+    static let callItList = ShownText("Your picks")
+    /// Approved: lead R36, before the flakes a right pick brought.
+    static let callItWon = ShownText("Won")
+    /// Approved: lead R36, before the flakes a wrong pick cost.
+    static let callItLost = ShownText("Lost")
+    /// Approved: lead R36, after the flakes given back for a day that could not be told.
+    static let callItBack = ShownText("back")
+
+    // My School: the pieces of its day line, district line and season card (M1 4.2a). Each
+    // is in the owner-approved draft-3 picture, or is the punctuation between its words, and
+    // is joined to the site's own words only by Words/AppFormat.swift.
+
+    /// Approved: lead rulings of Nov 14 on SPEC r3 and r4, RD-7 (a): the 12 English month names, through the
+    /// owner-approved draft-3 picture. One name a line, in calendar order: check-ios lets "May" pass only as the
+    /// fifth line of this table.
+    static let months: [ShownText] = [
+        ShownText("January"),
+        ShownText("February"),
+        ShownText("March"),
+        ShownText("April"),
+        ShownText("May"),
+        ShownText("June"),
+        ShownText("July"),
+        ShownText("August"),
+        ShownText("September"),
+        ShownText("October"),
+        ShownText("November"),
+        ShownText("December"),
+    ]
+    /// Approved: lead ruling of Nov 14 on SPEC r3, RD-7 (a), as drawn (H:85): after the weekday.
+    static let dayComma = ShownText(", ")
+    /// Approved: lead ruling of Nov 14 on SPEC r3, RD-6 (a), RD-7 (a) and RD-10, as drawn.
+    static let space = ShownText(" ")
+    /// Approved: lead ruling of Nov 14 on SPEC r3, RD-6 (a) and RD-10: the site's dot (`DOT`),
+    /// typed as its raw characters.
+    static let dot = ShownText(" · ")
+    /// Approved: lead ruling of Nov 14 on SPEC r3, RD-6 (a): "Grades" is approved.
+    static let grades = ShownText("Grades")
+    /// Approved: lead ruling of Nov 14 on SPEC r3, RD-10, as drawn (H:100).
+    static let closed = ShownText("closed")
+    /// Approved: lead ruling of Nov 14 on SPEC r3, RD-10, as drawn (H:100).
+    static let delayed = ShownText("delayed")
+    /// Approved: lead ruling of Nov 14 on SPEC r3, RD-10, as drawn (H:100).
+    static let since = ShownText("since")
+    // My School's chance (route step 6, sheet D's D1 and D1b).
+    /// Approved: the route's LR-10 (accepted, LEAD-RULINGS R26), through the drawing: the sign
+    /// after the big number, drawn as markup with no space, as the site draws it
+    /// (myschool-chance-light.html:54 `64<small>%</small>`; ui/ChanceSection.svelte:130); the
+    /// owner approved D1 (R28).
+    static let percent = ShownText("%")
+    // My School while it cannot reach the live files (route step 8, sheet D's D5).
+    /// Approved: the owner, R28 ("all yes"), owner question 14's recommended line: what the app
+    /// says when it cannot reach the live files and has nothing yet, with the site's apostrophe
+    /// (U+2019, as web/src/copy-account.ts:114 types "can’t").
+    static let cantReach = ShownText("Snowlight can’t reach its data right now.")
+    // My School with nothing posted (route step 9, sheet D's D3).
+    /// Approved: the owner, R28 ("all yes"), owner question 2c's recommended line: what the app
+    /// says where the closings file has no row for the school's day and no chance leads. Never
+    /// "open": the file says only that nothing was posted.
+    static let nothingPosted = ShownText("No closing or delay on file")
+
+    // Pick, the Search tab and Settings' saved schools (lane PICK, R36): the words of approved
+    // draft 3's onboarding-pick-light.html and settings-light.html, and three lines the lead
+    // approved for what the drawings do not show (typed as the site types: U+2026 and U+2019).
+
+    /// Approved: the drawing (onboarding-pick-light.html), its title.
+    static let pickYourSchool = ShownText("Pick your school")
+    /// Approved: the drawing, the line under its title.
+    static let opensToItEveryTime = ShownText("Snowlight opens to it every time.")
+    /// Approved: the drawing.
+    static let useMyLocation = ShownText("Use my location")
+    /// Approved: the drawing, beside "Use my location".
+    static let neverSentToUs = ShownText("Never sent to us")
+    /// Approved: the drawing, over the schools found.
+    static let results = ShownText("Results")
+    /// Approved: the drawing ("4 schools"), after a count of one.
+    static let school = ShownText("school")
+    /// Approved: the drawing ("4 schools"), after any other count.
+    static let schools = ShownText("schools")
+    /// Approved: the drawing, its one button.
+    static let goOn = ShownText("Continue")
+    /// Approved: lead R36: while the schools load or the phone finds where it is.
+    static let findingYourSchool = ShownText("Finding your school…")
+    /// Approved: lead R36: nothing matches.
+    static let noSchoolsFound = ShownText("No schools found")
+    /// Approved: lead R36: the list of schools did not come; the app asks again by itself.
+    static let couldntLoadSchools = ShownText("Couldn’t load schools. Trying again.")
+    /// Approved: the drawing (settings-light.html), its first section.
+    static let savedSchools = ShownText("Saved schools")
+    /// Approved: the drawing ("2 of 5"), between the two counts.
+    static let of = ShownText("of")
+    /// Approved: the drawing, under the home school's name.
+    static let homeSchoolOpensFirst = ShownText("Home school, opens first")
+    /// Approved: the lead, on the pictures of version 4's first Mac run: the button on a school's page and on its
+    /// card, which had the words above, that say in Settings which school is the home school.
+    static let makeThisMyHomeSchool = ShownText("Make this my home school")
+    /// Approved: the drawing, the row under the saved schools.
+    static let addASchool = ShownText("Add a school")
+    /// Approved: the drawing ("3 left"), after how many more can be saved.
+    static let left = ShownText("left")
+
+    // Pick's "Use my location" where the phone does not let the app have it (lead R37).
+    /// Approved: lead R37: the person said no, or location is off for the whole phone or not theirs
+    /// to turn on; true in each case.
+    static let locationOff = ShownText("Location is off for Snowlight.")
+    /// Approved: lead R37: opens the app's own page in iOS Settings.
+    static let openSettings = ShownText("Open Settings")
+
+    // What VoiceOver says while something is read, and why Pick is back (lead R36d).
+    /// Approved: lead R36d: said for My School's grey shapes, which draw no word.
+    static let loading = ShownText("Loading")
+    /// Approved: lead R36d: said under Pick's and Search's field while the list of schools is read.
+    static let loadingSchools = ShownText("Loading schools")
+    /// Approved: lead R36d: the picked school is no longer in the site's directory.
+    static let schoolGone = ShownText("Your school isn’t in the list any more. Pick it again.")
+
+    // A saved school the directory no longer has, and the grabber of a panel (lead R37).
+    /// Approved: lead R37: after the school's name, over the saved school shown in its place.
+    static let isNoLongerListed = ShownText("is no longer listed.")
+    /// Approved: lead R37: in the name's place where none was kept.
+    static let yourSchool = ShownText("Your school")
+    /// Approved: lead R37: in Settings, under such a school's name.
+    static let noLongerListed = ShownText("No longer listed")
+    /// Approved: lead R37: what VoiceOver says a double tap on the grabber does.
+    static let raiseThePanel = ShownText("Raise the panel")
+    /// Approved: lead R37: the same, the other way.
+    static let lowerThePanel = ShownText("Lower the panel")
+
+    // The card of a school tapped on the map, and a full list of saved schools (lead R38).
+    /// Approved: lead R38: on the card, saves that very school.
+    static let saveThisSchool = ShownText("Save this school")
+    /// Approved: lead R38: before the name of the school that made room for a new home school.
+    static let canSaveFive = ShownText("You can save 5 schools, so")
+    /// Approved: lead R38: after its name.
+    static let wasTakenOff = ShownText("was taken off.")
+    /// Approved: lead R38: in the name's place where none was kept.
+    static let one = ShownText("one")
+
+    // When this copy of the app stops opening (lead R39), joined by Words/InstallLines.swift.
+    /// Approved: lead R39: before the day this copy stops opening.
+    static let thisCopyWorksUntil = ShownText("This copy works until")
+    /// Approved: lead R39: between that day and its time.
+    static let at = ShownText("at")
+    /// Approved: lead R39: sets the notice of the day before.
+    static let remindMeTheDayBefore = ShownText("Remind me the day before")
+    /// Approved: lead R39: what that notice says.
+    static let stopsOpeningTomorrow = ShownText("Snowlight stops opening tomorrow. Install it again to keep it.")
+
+    // The map's key.
+    /// Approved: the approved draft-3 drawing (map-full-light.html:59): the site's "Early
+    /// dismissal", as the key has room for it.
+    static let early = ShownText("Early")
+    // The chance's details and its Why page (R36, lane CHANCE), each as approved draft 3 draws it
+    // (myschool-chance-light.html "HC", why-chance-light.html "WHY"), and joined to the site's
+    // own words only by Words/ChanceDetailLines.swift.
+    /// Approved: lead R36, as drawn (HC:53, WHY:75): the badge of a chance from 50%, drawn in capitals.
+    static let highChance = ShownText("High chance")
+    /// Approved: lead R36, as drawn (HC:57): after how cold it feels.
+    static let degree = ShownText("°")
+    /// Approved: lead R36, as drawn (HC:63), before how long.
+    static let snowForecastIn = ShownText("Snow forecast in")
+    /// Approved: lead R36, as drawn (WHY:81).
+    static let snowForecastToStart = ShownText("Snow forecast to start")
+    /// Approved: lead R36, as drawn (HC:69): the day's alert is out.
+    static let active = ShownText("Active")
+    /// Approved: lead R37: the day's alert is over, where the drawing says "Active".
+    static let over = ShownText("Over")
+    /// Approved: lead R36, as drawn (WHY:67), before "Wednesday’s 64%".
+    static let countsToward = ShownText("Counts toward")
+    /// Approved: lead R36, as drawn (WHY:67, WHY:84), after a weekday, with the site's apostrophe.
+    static let possessive = ShownText("’s")
+    /// Approved: lead R36, as drawn (WHY:72), after the site's "Why 64%".
+    static let question = ShownText("?")
+    /// Approved: lead R36, as drawn (WHY:84): "Wednesday’s call".
+    static let call = ShownText("call")
+    /// Approved: lead R36, as drawn (WHY:84): no status is posted for the day the chance is for.
+    static let notPostedYet = ShownText("Not posted yet")
+
+    // The live update a person texts (Screens/LiveCard.swift, Screens/LiveText.swift, ios/Card).
+    /// Pending: the button on My School and on a school's page.
+    static let textALiveUpdate = ShownText("Text a live update")
+    /// Pending: at the card's foot once its school day is over.
+    static let dayIsOver = ShownText("That day is over.")
+    /// Pending: a card of a newer form than this copy of the app can read.
+    static let updateToSee = ShownText("Update Snowlight to see this.")
+    /// Pending: under the picture, for a phone without the app, whose picture stays as it was sent.
+    static let latestAt = ShownText("Latest at snowlightmap.com")
+    /// Pending: the app's place in Messages' own list of apps, where no school is picked.
+    static let howToText = ShownText("Open a school in Snowlight, then tap “Text a live update”.")
+}

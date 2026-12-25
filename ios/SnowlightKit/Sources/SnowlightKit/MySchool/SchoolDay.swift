@@ -1,0 +1,156 @@
+// A school's own day, from its name down: the lines over it, the name, the other posted days, what
+// leads, the cards and the update line, as the approved drawings lay them out (MySchoolScreen.swift
+// says which drawing gives which part). It is what stands inside My School's panel, and what the
+// page of any other school stands on, so the two can never say or draw a day in two ways.
+//
+// It draws the model it is given and holds nothing: the panel, the scrolling, the map behind and
+// the chance's Why page belong to the screen it stands on, which `openWhy` asks for that page.
+
+import SnowlightCore
+import SwiftUI
+
+struct SchoolDay: View {
+    let model: MySchoolModel
+    /// The lines that stand over the school, each on its own: when this copy of the app stops opening, the
+    /// saved schools it is shown in place of, which the site's directory no longer has, and the one taken off a full list for it.
+    var lost: [ShownText] = []
+    /// The room kept free at the end of the top row, for the buttons that the page of a school in the system's
+    /// sheet has there, the share button among them; nil where the day has the share button itself.
+    var corner: CGFloat?
+    /// Asks for the chance's Why page.
+    let openWhy: () -> Void
+
+    @Environment(\.dynamicTypeSize) private var textSize
+
+    /// The panel's content, top to bottom (M1 2.6; route step 8).
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(lost.indices, id: \.self) { index in
+                ShownLabel(textSize.isAccessibilitySize ? lost[index].loose : lost[index])
+                    .typeStyle(.sub)
+                    .foregroundStyle(Color.token(.ink2))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.bottom, 6)
+            }
+            if loading || cantReach != nil {
+                WaitingDay(model: model, corner: corner ?? 0)
+                if !loading {
+                    // This school's day cannot be told; another's may be. A row that cannot tell its own either
+                    // would only say this page's line again.
+                    OtherSchoolDays(toldAlone: true)
+                }
+            } else {
+                if let header = model.header {
+                    SchoolHeader(header: header, share: corner == nil ? model.share : nil, corner: corner ?? 0)
+                }
+                ForEach(model.bands.indices, id: \.self) { index in
+                    OtherDayBand(band: model.bands[index])
+                }
+                if let shown = posted {
+                    StatusBlock(posted: shown)
+                } else if let shown = other {
+                    OtherDayBlock(other: shown)
+                } else if let shown = nothing {
+                    NothingBlock(nothing: shown)
+                } else if let chance = model.leadingChance {
+                    ChanceBlock(chance: chance, freshness: model.freshness, text: model.text, openWhy: openWhy)
+                }
+                // Under a status or the line that nothing is on file; the chance has it under its own lines.
+                if model.leadingChance == nil, TextUpdateButton.isOffered(model.text) {
+                    TextUpdateButton(text: model.text)
+                        .padding(.top, CGFloat(Bands.length(Band.cardGap)))
+                }
+                // At the accessibility text sizes the top row is the district's alone.
+                if let handed = model.share, corner == nil, textSize.isAccessibilitySize {
+                    ShareButton(share: handed)
+                        .padding(.top, CGFloat(Bands.length(Band.cardGap)))
+                }
+                if hasCards {
+                    cards
+                        .padding(.top, CGFloat(Bands.length(cardGap)))
+                }
+                if !model.facts.isEmpty {
+                    SchoolFacts(facts: model.facts)
+                }
+                // The other saved schools' days, on My School alone (Schools/SavedDaysList.swift).
+                OtherSchoolDays()
+                // Where the chance leads, the line stands under it instead (ChanceBlock).
+                if let update = model.update, model.leadingChance == nil {
+                    UpdateLine(line: update)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+    }
+
+    /// The posted status the panel draws, or nil.
+    private var posted: MySchoolModel.Posted? {
+        if case .posted(let shown) = model.lead {
+            return shown
+        }
+        return nil
+    }
+
+    /// The other of today and tomorrow where it leads (route step 12), or nil.
+    private var other: MySchoolModel.OtherDay? {
+        if case .other(let shown) = model.lead {
+            return shown
+        }
+        return nil
+    }
+
+    /// What the panel says where nothing is posted (route step 9), or nil.
+    private var nothing: MySchoolModel.Nothing? {
+        if case .nothing(let shown) = model.lead {
+            return shown
+        }
+        return nil
+    }
+
+    /// The line that says the data cannot be reached, where it leads (route step 8), or nil.
+    private var cantReach: ShownText? {
+        if case .cantReach(let line) = model.lead {
+            return line
+        }
+        return nil
+    }
+
+    /// True while the first reads are on their way (route step 8).
+    private var loading: Bool {
+        model.lead == MySchoolModel.Lead.loading
+    }
+
+    /// True where the panel has a card under what leads.
+    private var hasCards: Bool {
+        model.chanceCard != nil || !model.cards.isEmpty || model.season != nil
+    }
+
+    /// The panel's cards, 10 apart (H:37): tomorrow's chance, the other posted days, the season.
+    private var cards: some View {
+        VStack(alignment: .leading, spacing: CGFloat(Bands.length(Band.draftCardToCard))) {
+            if let card = model.chanceCard, let chance = model.chance {
+                OtherChanceCard(card: card, chance: chance)
+            }
+            ForEach(model.cards.indices, id: \.self) { index in
+                OtherDayCard(card: model.cards[index])
+            }
+            if let season = model.season {
+                SeasonCard(season: season)
+            }
+        }
+    }
+
+    /// The gap above the cards: 17 under the day row, 14 under a grey line below it.
+    private var cardGap: Band {
+        let lines: [ShownText?] = [posted?.note, posted?.details, other?.note, other?.details, nothing?.wait]
+        let underALine: Bool = lines.contains { line in line != nil }
+        return underALine ? Band.cardGapAfterDetails : Band.cardGap
+    }
+}
+
+extension MySchoolModel {
+    /// The chance where it leads the page (route step 6), or nil.
+    var leadingChance: MySchoolModel.Chance? {
+        lead == MySchoolModel.Lead.chance ? chance : nil
+    }
+}

@@ -1,0 +1,24 @@
+name: Card
+on: push
+permissions:
+  contents: read
+concurrency:
+  group: card
+  cancel-in-progress: true
+jobs:
+  card:
+    runs-on: macos-26
+    timeout-minutes: 25
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+      XCODEGEN_VERSION: "2.46.0"
+      XCODEGEN_SHA256: "4d9e34b62172d645eed6457cac13fc222569974098ef4ee9c3368bedf0196806"
+    steps:
+      - uses: actions/checkout@v7
+      - run: bash proof/run.sh
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: out
+          path: out
+          retention-days: 3
