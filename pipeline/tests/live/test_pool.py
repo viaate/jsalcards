@@ -21,6 +21,7 @@ import pytest
 
 from snowlight.live.ledger import Outcome
 from snowlight.live.pool import (
+    BLOX_DEADLINE,
     BLOX_HOSTS,
     BLOX_KEY,
     LIVE_ATTEMPTS,
@@ -278,6 +279,87 @@ def test_the_blox_sites_are_asked_one_at_a_time(tmp_path: Path) -> None:
     assert all(after - before >= FLOOR for before, after in pairwise(starts))
 
 
+def test_the_blox_lane_has_the_time_its_lists_take() -> None:
+    lists = [
+        item
+        for item in load_registry().stations.values()
+        if item.poll_url and pace_key(item.poll_url) == BLOX_KEY
+    ]
+    assert 5 * len(lists) + 15 <= BLOX_DEADLINE
+
+
+def test_a_slow_blox_server_ends_its_lane_and_each_of_its_lists_has_its_turn(
+    tmp_path: Path,
+) -> None:
+    blox = [
+        station(f"synthetic-{number}", f"https://{host}/c")
+        for number, host in enumerate(sorted(BLOX_HOSTS)[:6])
+    ]
+    other = station("synthetic-other", "https://other.example.test/c")
+    log = RequestLog()
+    # An answer takes 0.4 s, so at most three of the six lists are begun in the lane's 1 s.
+    server = Server(stall={item.poll_url or "": 0.4 for item in blox})
+    pool = make_pool(tmp_path, server, log=log)
+    pool.blox_deadline = 1.0
+    passes: list[float] = []
+
+    def monotonic() -> float:
+        now = time.monotonic()
+        if len(passes) == len(done):  # a pass's first reading is its origin (Pool.run_pass)
+            passes.append(now)
+        return now
+
+    pool.monotonic = monotonic
+    done: list[dict[str, Outcome]] = []
+    order: list[str] = []
+
+    def noted(source: Station, client: PoliteClient) -> RunResult:
+        order.append(source.id)
+        return read(source, client)
+
+    late: set[str] = set()
+    asked: set[str] = set()
+    while len(asked) < len(blox) and len(done) < 12:
+        order.clear()
+        result = pool.run_pass([*blox, other], noted)
+        outcomes = {item.source_id: item.outcome for item in result.sources}
+        assert outcomes[other.id] is Outcome.EMPTY
+        assert set(outcomes) == {other.id, *(item.id for item in blox)}
+        first = next((name for name in order if name != other.id), None)
+        assert first is None or not late or first in late  # the last pass left it waiting
+        late = {name for name, outcome in outcomes.items() if outcome is Outcome.LATE}
+        assert len(late) >= 3
+        asked |= set(outcomes) - late - {other.id}
+        done.append(outcomes)
+    assert asked == {item.id for item in blox}
+    starts = [entry.start for entry in log.entries if entry.key == BLOX_KEY]
+    for start in starts:
+        assert start < max(origin for origin in passes if origin <= start) + 1.0
+    assert violations(log.entries) == []
+
+
+def test_a_blox_list_gets_less_time_than_another_so_one_that_hangs_leaves_the_rest_theirs(
+    tmp_path: Path,
+) -> None:
+    given: dict[str, float] = {}
+
+    def noted(source: Station, client: PoliteClient) -> RunResult:
+        assert client.deadline is not None
+        given[source.id] = client.deadline - time.monotonic()
+        return read(source, client)
+
+    pool = make_pool(tmp_path, Server())
+    pool.source_deadline, pool.blox_source_deadline = 40.0, 20.0
+    pool.run_pass(
+        [
+            station("synthetic-blox", f"https://{min(BLOX_HOSTS)}/c"),
+            station("synthetic-other", "https://other.example.test/c"),
+        ],
+        noted,
+    )
+    assert given["synthetic-blox"] <= 20.0 < given["synthetic-other"] <= 40.0
+
+
 def test_the_robots_files_of_one_key_keep_one_worker(tmp_path: Path) -> None:
     hosts = [*sorted(BLOX_HOSTS), "a.example.test", "b.example.test"]
     stations = [station(f"synthetic-{n:02d}", f"https://{host}/c") for n, host in enumerate(hosts)]
@@ -485,6 +567,13 @@ def test_lanes_go_longest_first_and_alerted_sources_first_in_a_lane() -> None:
         ["synthetic-a2", "synthetic-a0", "synthetic-a1"],
         ["synthetic-b0", "synthetic-b1"],
     ]
+
+
+def test_the_sources_a_pass_left_waiting_go_first_in_their_lane_the_longest_ago_ahead() -> None:
+    lane = [station(f"synthetic-{i}", f"https://a.example.test/{i}") for i in range(5)]
+    waited = {"synthetic-2": 40.0, "synthetic-3": float("-inf"), "synthetic-4": 7.0}
+    (found,) = lanes_of(lane, lambda source: source.id == "synthetic-1", waited)
+    assert [item.id for item in found] == [f"synthetic-{number}" for number in (3, 4, 2, 1, 0)]
 
 
 def test_pacer_refuses_a_turn_after_the_deadline() -> None:
