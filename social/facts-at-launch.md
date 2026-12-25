@@ -22,8 +22,8 @@ once the checks on Haiku's drafts have passed one more review round.
 STORM_POSTS = on
 
 The line above switches the storm reports (docs/social.md, "Storm reports (after the unlock)"):
-while the site is open, a run the closings reader starts posts the day's biggest closings
-story, its numbers from the live files. They stay dormant while the site is locked, whatever
+while the site is open, a run the closings reader starts posts one of the day's biggest closings
+stories, its numbers from the live files. They stay dormant while the site is locked, whatever
 this line says. Set it to `off` to stop them alone.
 
 CHANCE_POSTS = on

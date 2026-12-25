@@ -299,6 +299,9 @@ def test_a_state_with_a_city_of_its_name_says_it_is_the_state() -> None:
     # A city's area and one district name the state as it is.
     assert story("m", "Buffalo", "New York").place == "Buffalo area, New York"
     assert district(state="New York", city=None).place == "Rockford schools, New York"
+    # Washington's own district says where it is, as the others in it do not.
+    assert district("D.C. Public Schools", state=DC).place == "D.C. Public Schools"
+    assert district(state=DC).place == "Rockford schools, Washington, D.C."
 
 
 def test_one_chance_for_most_schools_says_so() -> None:

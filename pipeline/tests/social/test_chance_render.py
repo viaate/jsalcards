@@ -222,7 +222,7 @@ def test_a_closing_of_today_still_on_the_map_leaves_no_story(
 def test_no_story_while_locked_or_not_live(
     site: tuple[Site, str], tmp_path: Path, inputs: StormInputs, facts: Any, why: str
 ) -> None:
-    for stale in ("chance-1.json", "snow-chance-1.png", "snow-chance-3.json", "story.json"):
+    for stale in ("chance-1.json", "snow-chance-1.png", "snow-chance-3.json", "story-1.json"):
         (tmp_path / stale).write_text("{}")  # from an earlier render
     taken, said, quiet = take(site[1], tmp_path, inputs=inputs, facts=facts)
     assert (taken, quiet) == (None, True)

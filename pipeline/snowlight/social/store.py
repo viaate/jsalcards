@@ -67,7 +67,7 @@ import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
-from typing import Any, Final
+from typing import Any, Final, NamedTuple
 
 import httpx
 
@@ -88,7 +88,8 @@ MAX_POSTS_PER_DAY: Final = 3
 """Queued and Haiku posts in one UTC day, claimed or posted (storm reports and chance posts count
 apart)."""
 STORM: Final = "storm"
-"""The kind of a storm report's row (``storm-<day>-<part>-<kind><code>-<FIPS>``)."""
+"""The kind of a storm report's row (``storm-<day>-<part>-<kind><code>-<FIPS>``, with ``-remote`` or
+``-closed`` at the end when it says that a told place's status got worse)."""
 CHANCE: Final = "chance"
 """The kind of a chance post's row (``chance-<school day>-<kind><code>-<FIPS>``), whose ``day``
 is the school day."""
@@ -98,7 +99,8 @@ fewer than the 7 posts a day the account could send with the queue."""
 MAX_STORM_PER_DAY: Final = 4
 """Storm reports in one UTC day, claimed or posted, on top of the queue's (LR-SR9)."""
 MAX_STORM_PER_PART: Final = 2
-"""Storm reports in one part (the evening before, or the morning) of one story day."""
+"""Storm reports in one part (the evening before, or the morning) of one story day; a morning may
+have one more, about much bigger closings (:func:`snowlight.social.post.outgrows`)."""
 STORE_TRIES: Final = 3
 
 TABLES: Final = (
@@ -322,6 +324,14 @@ class Held:
     seed: str
     issue: int | None
     why: str
+
+
+class Gave(NamedTuple):
+    """What a storm report gave (:meth:`Store.keep_storm`): its lead status and how many schools
+    had it."""
+
+    lead: int
+    schools: int
 
 
 class Store:
@@ -579,6 +589,23 @@ class Store:
             (STORM, f"storm-{day}-{part}-%"),
         ).rows
         return [str(row["slot"]) for row in rows]
+
+    def storm_told(self, day: str, part: str) -> dict[str, Gave | None]:
+        """:meth:`storm_part`'s slots, each with what its report gave (:meth:`keep_storm`),
+        ``None`` when that was not kept."""
+        rows = self.db.run(
+            "SELECT p.slot AS slot, s.lead AS lead, s.count AS count FROM social_posts AS p"
+            " LEFT JOIN social_storms AS s ON s.slot = p.slot WHERE p.kind = ?"
+            " AND p.state != 'skipped' AND p.slot LIKE ? ORDER BY p.claimed_at",
+            (STORM, f"storm-{day}-{part}-%"),
+        ).rows
+        return {
+            str(row["slot"]): Gave(lead, count)
+            if isinstance(lead := row.get("lead"), int)
+            and isinstance(count := row.get("count"), int)
+            else None
+            for row in rows
+        }
 
     def last_storm(self) -> Row | None:
         """The newest storm report claimed, posted or uncertain, or ``None``."""

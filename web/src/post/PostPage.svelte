@@ -4,7 +4,7 @@
 -->
 <script lang="ts">
   import type { SearchOption } from '../app/search';
-  import { postCopy, postCount, postText, replyText, xLength } from '../copy-post';
+  import { hereText, postCopy, postCount, wordsOf, xLength } from '../copy-post';
   import type { Reading } from './services';
 
   let text = $state('');
@@ -20,18 +20,39 @@
     readonly file: File;
     readonly alt: string;
   } | null>(null);
-  let copied = $state(false);
+  /** What was copied last ('words', 'link' or an account), and whether it was. */
+  let copied = $state.raw<{ readonly what: string; readonly ok: boolean } | null>(null);
+  /** How many of the story's districts the words name. */
+  let named = $state(0);
   let picked = false;
+  /** Whether `options` are for the text as it stands, and whether Enter was pressed before they were. */
+  let settled = false;
+  let entered = false;
+  /**
+   * What the sender made of each text the page wrote, by that text. Each choice keeps its own as
+   * long as the page would write the same there, until another place is picked.
+   */
+  let edits: Readonly<Record<string, string>> = {};
+  let written = '';
+  let place = '';
   /** Each pick's turn: what lands after a newer one is dropped. */
   let turn = 0;
 
   const services = import('./services').then(({ openServices }) =>
     openServices((found) => {
-      options = picked ? null : found;
+      if (picked) return;
+      options = found;
+      settled = true;
+      const first = found?.[0];
+      if (entered && first !== undefined) void pick(first);
     }),
   );
 
+  const line = $derived(reading === null ? '' : hereText(reading.stories.here));
   const told = $derived(reading?.stories[telling] ?? null);
+  const accounts = $derived([
+    ...new Set((told?.accounts ?? []).slice(0, named).filter((account) => account !== null)),
+  ]);
   const canShare = $derived(
     picture !== null &&
       typeof navigator.canShare === 'function' &&
@@ -47,7 +68,7 @@
 
   function typed(): void {
     clear();
-    picked = false;
+    picked = settled = entered = false;
     message = '';
     void services.then((app) => {
       app.search(text);
@@ -61,14 +82,29 @@
 
   function writeWords(): void {
     if (told === null) return;
-    words = kind === 'reply' ? replyText(told.story) : postText(told.story);
-    copied = false;
+    ({ text: written, named } = wordsOf(kind, told.story));
+    words = edits[written] ?? written;
+    copied = null;
+  }
+
+  /** An emptied box is no edit: the page's words come back to it. */
+  function edited(now: string): void {
+    edits = { ...edits, [written]: now.trim() === '' ? written : now };
+  }
+
+  function enter(): void {
+    const first = options?.[0];
+    if (!settled) entered = true;
+    else if (first !== undefined) void pick(first);
   }
 
   async function pick(option: SearchOption): Promise<void> {
     const mine = clear();
     picked = true;
     options = null;
+    const at = `${option.name}, ${option.sub}`;
+    if (at !== place) edits = {};
+    place = at;
     message = postCopy.reading;
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     try {
@@ -77,7 +113,10 @@
       if (read === 'stale') message = postCopy.stale;
       else if (read === 'no-schools') message = postCopy.noSchools;
       else if (read.stories.closings === null && read.stories.chance === null) {
-        message = [postCopy.noChance, read.stories.wait ?? ''].join(' ').trim();
+        const here = hereText(read.stories.here);
+        const both =
+          here === postCopy.noClosings ? postCopy.nothing : `${here} ${postCopy.noChance}`;
+        message = `${both} ${read.stories.wait ?? ''}`.trim();
       } else {
         reading = read;
         show(read.stories.closings === null ? 'chance' : 'closings');
@@ -121,16 +160,25 @@
     }
   }
 
-  async function copyWords(): Promise<void> {
+  async function copy(what: string, value: string): Promise<void> {
+    let ok = true;
     try {
-      await navigator.clipboard.writeText(words);
-      copied = true;
-      setTimeout(() => {
-        copied = false;
-      }, 2000);
+      await navigator.clipboard.writeText(value);
     } catch {
-      note = postCopy.copyFailed;
+      ok = false;
+      if (what === 'words') note = postCopy.copyFailed;
     }
+    const said = { what, ok };
+    copied = said;
+    setTimeout(() => {
+      if (copied === said) copied = null;
+    }, 2000);
+  }
+
+  /** What a copy button says: `label`, or for two seconds how the copy went. */
+  function copyLabel(what: string, label: string): string {
+    if (copied?.what !== what) return label;
+    return copied.ok ? postCopy.copied : postCopy.notCopied;
   }
 </script>
 
@@ -139,8 +187,7 @@
   <form
     onsubmit={(event) => {
       event.preventDefault();
-      const first = options?.[0];
-      if (first !== undefined) void pick(first);
+      enter();
     }}
   >
     <input
@@ -179,6 +226,7 @@
   <p class="quiet" role="status">{message}</p>
 
   {#if told !== null}
+    {#if line !== ''}<p class="quiet">{line}</p>{/if}
     {#if reading?.stories.closings && reading.stories.chance}
       <div class="switch" role="group" aria-label={postCopy.stories}>
         <button
@@ -219,23 +267,48 @@
         }}>{postCopy.post}</button
       >
     </div>
-    <textarea aria-label={postCopy.words} rows={kind === 'reply' ? 4 : 9} bind:value={words}
-    ></textarea>
+    <textarea
+      aria-label={postCopy.words}
+      rows={kind === 'reply' ? 4 : 9}
+      bind:value={words}
+      oninput={(event) => {
+        edited(event.currentTarget.value);
+      }}></textarea>
     <p class="quiet count" class:over={xLength(words) > 280}>{postCount(words)}</p>
+    {#if accounts.length > 0}
+      <ul class="accounts" aria-label={postCopy.accounts}>
+        {#each accounts as account (account)}
+          <li>
+            <button type="button" onclick={() => void copy(account, postCopy.account(account))}>
+              <span>{postCopy.account(account)}</span>
+              <span class="quiet">{copyLabel(account, postCopy.copy)}</span>
+            </button>
+            <a href={`https://x.com/${account}`} target="_blank" rel="noopener"
+              >{postCopy.seeAccount}</a
+            >
+          </li>
+        {/each}
+      </ul>
+    {/if}
     {#if canShare}
       <button type="button" class="main" onclick={() => void share()}>{postCopy.share}</button>
     {/if}
     <div class="pair">
-      <button type="button" onclick={() => void copyWords()}
-        >{copied ? postCopy.copied : postCopy.copyWords}</button
+      <button type="button" onclick={() => void copy('words', words)}
+        >{copyLabel('words', postCopy.copyWords)}</button
       >
       {#if picture !== null}
         <a class="button" href={picture.url} download={picture.file.name}>{postCopy.save}</a>
       {/if}
     </div>
-    <p>
-      <a href={`https://${told.story.link}`} target="_blank" rel="noopener">{postCopy.link}</a>
-    </p>
+    <div class="pair">
+      <button type="button" onclick={() => void copy('link', `https://${told.story.link}`)}
+        >{copyLabel('link', postCopy.copyLink)}</button
+      >
+      <a class="button" href={`https://${told.story.link}`} target="_blank" rel="noopener"
+        >{postCopy.link}</a
+      >
+    </div>
   {/if}
 </main>
 
@@ -339,8 +412,22 @@
   .count.over {
     color: var(--status-delayed);
   }
-  p a {
+  .accounts li {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 12px 0;
+  }
+  .accounts button {
+    flex: 1;
+    justify-content: space-between;
+    min-width: 0;
+  }
+  .accounts a {
+    padding: 13px 0;
     color: var(--status-closed);
+    font-size: 15px;
+    line-height: 22px;
   }
   :focus-visible {
     outline: 2px solid var(--status-closed);

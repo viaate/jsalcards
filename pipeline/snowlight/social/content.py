@@ -120,7 +120,7 @@ class Image:
     style: str | None = None
     """The kind of post a library card is labeled for (any, when ``None``)."""
     slot: str | None = None
-    """A storm card's story slot (its ``picture.json`` names it); ``None`` for any other."""
+    """The story a storm or chance card tells, by its slot; ``None`` for any other card."""
 
     @property
     def content_type(self) -> str:
