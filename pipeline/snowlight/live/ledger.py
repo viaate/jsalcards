@@ -34,7 +34,8 @@ Rules (spec 7.2):
   the successor's ``lo`` is unknown. On a warm read a key absent for ``longest`` or more is
   no predecessor of words that name their day (:func:`names_a_day`): the listing was off the
   list that long, the last read included, so "Closed Monday" is dated from that read as any new
-  listing is, whatever last week's line said and though the list showed nothing new in between.
+  listing is, whatever last week's line said (the same weekday in other words, too) and though
+  the list showed nothing new in between.
   Bare words ("Closed due to snow") keep their predecessor, as they may be the old line back;
 * a churn read leaves the new keys' ``lo`` unknown. Churn is counted on listings (at
   least half the listings new and at least half the previous listings gone, from at
@@ -74,7 +75,8 @@ Rules (spec 7.2):
   the first held a row never seen before, and the next still holds every listing of the first
   and no old row the first lacked (:meth:`Ledger._new_list`). So a list started afresh that
   grows at every read is believed at its second read, and two copies of the old list cut short
-  at different places are not. An empty list must be seen twice;
+  at different places are not, unless both are cut within new rows at its top, which nothing
+  tells from a new list. An empty list must be seen twice;
 * a ``not_modified`` read without its rows confirms the last good read: it refreshes
   the rows present and the hold, and changes no presence;
 * keys unseen for 14 days are pruned;
@@ -774,7 +776,8 @@ class Ledger:
         The first held a row the ledger never saw, and the second still holds every listing of
         the first, in new words or not, and no row of the old list that the first lacked: a copy
         cut further on brings old rows back, one cut sooner drops some, and an empty read holds
-        nothing new."""
+        nothing new. Two copies cut within new rows at the top of a list pass: they hold what
+        a new list would."""
         rows = self.rows(source_id)
         old = {_short(row.key) for row in rows if row.absent_since is None}
         return (
