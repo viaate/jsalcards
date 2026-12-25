@@ -972,6 +972,18 @@ def test_slots_parse_and_a_metro_lists_its_states() -> None:
     assert state == storm.place_of("storm-2026-12-02-e-w18-18-closed")
     assert state != storm.place_of("storm-2026-12-02-m-s18-18")
     assert state != storm.place_of("storm-2026-12-02-e-m18-18")
+    # A district's slot says the city it is near: a metro's own, or none.
+    near = storm.slot_of("d", "7", date(2026, 12, 2), "m", ("18",), 5)
+    assert near == "storm-2026-12-02-m-d7.5-18"
+    assert storm.parse_slot(near) == ("2026-12-02", "m", "d", ("18",))
+    assert storm.place_of(near) == storm.place_of("storm-2026-12-02-m-d7-18-closed")
+    assert storm.city_of(near) == storm.city_of(worse) == ("2026-12-02", "m", "5")
+    for none in (
+        "storm-2026-12-02-m-d5-18",
+        "storm-2026-12-02-m-s18-18",
+        "chance-2026-12-02-m5-18",
+    ):
+        assert storm.city_of(none) is None
     world = World()
     one = world.district("<One> Schools")
     two = world.district("<Two> Schools", state="26")

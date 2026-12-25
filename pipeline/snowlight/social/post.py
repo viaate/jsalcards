@@ -98,6 +98,7 @@ from snowlight.social.storm import (
     KIND_RANK,
     MILDEST_FIRST,
     Story,
+    city_of,
     parse_slot,
     place_of,
     window_at,
@@ -274,13 +275,31 @@ def chance_on(facts: Facts) -> bool:
 def got_worse(story: Story, posted: Mapping[str, Gave | None]) -> bool:
     """Whether ``story`` says that the status of a place the part has told got worse: exactly one
     of the part's reports (``posted``, their slots and what each gave, ``None`` when it was not
-    kept) is about its place, that one gave a milder lead status
-    (:data:`snowlight.social.storm.MILDEST_FIRST`), and the story's lead count is at least half of
-    that report's (a few schools that changed make no post)."""
-    mine = [gave for slot, gave in posted.items() if place_of(slot) == place_of(story.slot)]
+    kept) is about its place (:func:`_one_place`), that one gave a milder lead status
+    (:data:`snowlight.social.storm.MILDEST_FIRST`), the story's lead count is at least half of
+    that report's (a few schools that changed make no post), and the part has not told the whole
+    state around it."""
+    mine: list[Gave | None] = []
+    for slot, gave in posted.items():
+        found = parse_slot(slot)
+        if found is None:
+            continue
+        if _one_place(slot, story.slot):
+            mine.append(gave)
+        elif found[2] in {"s", "w"} and set(found[3]) & set(story.fips):
+            return False
     if len(mine) != 1 or mine[0] is None:
         return False
     return _worse(story.lead, mine[0].lead) and 2 * story.lead_count >= mine[0].schools
+
+
+def _one_place(slot: str, other: str) -> bool:
+    """Whether two reports of a part name one place in their first line: the same one, or a metro
+    and a district near its city, whichever came first. Both say "Louisville area, Kentucky", so
+    one that says "school closings today" takes back the other's "school delays today"."""
+    if place_of(slot) == place_of(other):
+        return True
+    return city_of(slot) is not None and city_of(slot) == city_of(other)
 
 
 def _worse(lead: int, than: int) -> bool:
@@ -307,7 +326,7 @@ def part_rule(story: Story, posted: Mapping[str, Gave | None]) -> str | None:
             return "a report of the part shares a state and is not outranked"
         if gave is None or story.lead_count < 2 * gave.schools:
             return "a report of the part shares a state and the count is not twice as big"
-        if place_of(slot) == place_of(story.slot) and _worse(gave.lead, story.lead):
+        if _one_place(slot, story.slot) and _worse(gave.lead, story.lead):
             return "the part told this place with a worse status"
     return None
 

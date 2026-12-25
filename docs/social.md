@@ -594,7 +594,8 @@ that the card's picture names the story's slot, the area's clock is still in its
 closings are still current.
 
 Parts and caps: a story's slot is `storm-<day>-<part>-<kind><code>-<FIPS>`, posted once
-ever. A part (the evening before, `e`, or the morning, `m`) holds at most 2 reports. A state the
+ever. A metro's code is its city's rank (`m51`), and a district's ends in the rank of the city it is
+near (`d6194.51`). A part (the evening before, `e`, or the morning, `m`) holds at most 2 reports. A state the
 part has not told goes first: a story that shares no state with the part's reports is tried before
 one that does. One that does goes only when it is about a bigger place than every report it shares
 a state with (district, metro, state, statewide) and gives at least twice that report's count
@@ -610,11 +611,16 @@ and time ("Louisville area, Kentucky: school closings today"), never "now" or a 
 first post stays up as it is. Never the other way (a place told as closed is not told as delayed or
 remote in the same part), never for a count that only grew, and only when the new status has at least
 half as many schools as the report gave, so a few changed schools make no post. A count that was not
-kept makes none either. This second report has the place's slot with the new status at the end
+kept makes none either. This second report has its own place's slot with the new status at the end
 (`storm-2027-01-07-m-m51-18.21-closed`), at most one for a place and a part. It counts in the caps
-above like any other: when the part's 2 are out, it does not go. It is about that very place: when the
-closings spread so far that the run tells the state around a told metro instead, the rule above
-holds, twice the metro's count.
+above like any other: when the part's 2 are out, it does not go.
+
+A metro and a district near its city are one place here (`post._one_place`), since both reports lead
+with it ("Louisville area, Kentucky"). As delays turn into closings a run often turns from one to
+the other: the area is told as delayed and then its big district alone closes, or that district is
+told and then the whole area closes. Either way the closings are told, and never the milder status
+after the worse one. A state is not that place: when the closings spread so far that the run tells
+the state around a told metro instead, the rule above holds, twice the metro's count.
 
 Duplicates: before the claim the report's mark is checked against every earlier post's
 mark (queued, Haiku or storm, any age) and every queued post; on a match nothing posts and

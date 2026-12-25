@@ -118,7 +118,8 @@ WATCH_ZONES: Final = (
 """The clocks the storm watch (.github/scripts/storm-start.sh) reads its windows on."""
 KIND_RANK: Final[Mapping[str, int]] = {"d": 1, "m": 2, "s": 3, "w": 4}
 """A second post in a part that shares a state with an earlier one must outrank it and give at
-least twice its count, or say that the same place's status got worse (:func:`post.part_rule`)."""
+least twice its count, or say that the same place's or the same city's status got worse
+(:func:`post.part_rule`)."""
 SNOW_ALERTS: Final = frozenset({"winter_storm_warning", "blizzard_warning"})
 SNOW_WEATHER: Final = frozenset({"lake_snow"})
 """Only sources that say snow: an ice storm warning, a winter weather advisory and the
@@ -136,10 +137,13 @@ STATUS_WORDS: Final = ("closed", "delayed", "remote")
 MILDEST_FIRST: Final = (1, 2, 0)
 """The statuses by how much of the school day they take: delayed, remote, closed."""
 SLOT: Final = re.compile(
-    r"^storm-(\d{4}-\d{2}-\d{2})-([em])-([dmsw])(\d+)-(\d{2}(?:\.\d{2})*)(?:-(?:remote|closed))?$"
+    r"^storm-(\d{4}-\d{2}-\d{2})-([em])-([dmsw])(\d+)(?:\.(\d+))?-(\d{2}(?:\.\d{2})*)"
+    r"(?:-(?:remote|closed))?$"
 )
-"""A report's slot. The one that says a told place's status got worse ends in the new status
-(:func:`worse_slot`)."""
+"""A report's slot: its day, part, kind, code and states. A metro's code is its city's rank, and a
+district's is its index with, after a dot, the rank of the city it is near (:func:`near_city`), so
+the two can be told to be about one city (:func:`city_of`). The slot that says a told place's
+status got worse ends in the new status (:func:`worse_slot`)."""
 
 type Kind = Literal["d", "m", "s", "w"]
 type Part = Literal["e", "m"]
@@ -1325,8 +1329,12 @@ class Story(BaseModel):
         return frozenset(n for n in self.counts if n)
 
 
-def slot_of(kind: Kind, code: str, day: date, part: Part, fips: Sequence[str]) -> str:
-    return f"storm-{day.isoformat()}-{part}-{kind}{code}-{'.'.join(fips)}"
+def slot_of(  # noqa: PLR0913, PLR0917 - a slot's parts
+    kind: Kind, code: str, day: date, part: Part, fips: Sequence[str], near: int | None = None
+) -> str:
+    """A report's slot (:data:`SLOT`); ``near`` is the rank of the city a district is near."""
+    place = code if near is None else f"{code}.{near}"
+    return f"storm-{day.isoformat()}-{part}-{kind}{place}-{'.'.join(fips)}"
 
 
 def parse_slot(slot: str) -> tuple[str, Part, Kind, tuple[str, ...]] | None:
@@ -1336,7 +1344,7 @@ def parse_slot(slot: str) -> tuple[str, Part, Kind, tuple[str, ...]] | None:
         return None
     part: Part = "e" if found.group(2) == "e" else "m"
     kind: Kind = found.group(3)  # type: ignore[assignment]
-    return found.group(1), part, kind, tuple(found.group(5).split("."))
+    return found.group(1), part, kind, tuple(found.group(6).split("."))
 
 
 def worse_slot(slot: str, lead: int) -> str:
@@ -1351,8 +1359,19 @@ def place_of(slot: str) -> tuple[str, ...] | None:
     found = SLOT.match(slot)
     if found is None:
         return None
-    day, part, kind, code, fips = found.groups()
+    day, part, kind, code, _, fips = found.groups()
     return day, part, "s" if kind == "w" else kind, code, fips
+
+
+def city_of(slot: str) -> tuple[str, str, str] | None:
+    """The day, the part and the city (its rank) a storm slot is about: a metro's own, or the one a
+    district is near; ``None`` for a state, a district near none and any other slot."""
+    found = SLOT.match(slot)
+    if found is None:
+        return None
+    day, part, kind, code, near, _ = found.groups()
+    city = code if kind == "m" else near
+    return None if city is None else (day, part, city)
 
 
 @dataclass(slots=True)
@@ -1472,6 +1491,8 @@ class _Found:
     day: date
     city: str | None = None
     state: str = ""
+    near: int | None = None
+    """The rank of the city a district is near (:func:`near_city`)."""
 
     @property
     def lit(self) -> int:
@@ -1568,7 +1589,7 @@ def _story(
     counts = [int((found.statuses == status).sum()) for status in range(3)]
     return Story(
         kind=found.kind,
-        slot=slot_of(found.kind, found.code, found.day, found.part, found.fips),
+        slot=slot_of(found.kind, found.code, found.day, found.part, found.fips, found.near),
         part=found.part,
         day=found.day,
         day_word="today" if found.part == "m" else "tomorrow",
@@ -1658,9 +1679,13 @@ def _district_found(  # noqa: PLR0913, PLR0917, PLR0911 - one reason a return
     part, day = window
     if bool((lit.day[schools] != day.toordinal()).any()):
         return None
+    city = near_city(directory, schools, state, cities)
+    near = next(
+        (each.city.rank for each in cities if (each.city.name, each.state) == (city, state)), None
+    )
     return _Found(
         "d", str(owner), 0, name, (tag(code),), (code,), schools, statuses, len(schools),
-        zone, part, day, near_city(directory, schools, state, cities), state,
+        zone, part, day, city, state, near,
     )  # fmt: skip
 
 

@@ -684,6 +684,56 @@ def test_a_place_told_twice_never_got_worse_again() -> None:
     assert not got_worse(closed, told | {f"{closed.slot}-remote": Gave(2, 60)})
     assert not got_worse(closed, {closed.slot.replace("-m5-", "-m6-"): Gave(1, 60)})
     assert not got_worse(closed, {closed.slot.replace("-m-m", "-e-m"): Gave(1, 60)})
+    # The part has told the whole state since: no metro of it goes after that.
+    assert not got_worse(closed, told | {"storm-2026-12-02-m-w18-18": Gave(0, 900)})
+    assert got_worse(closed, told | {"storm-2026-12-02-m-w39-39": Gave(0, 900)})
+
+
+def test_a_city_is_told_again_when_its_big_district_or_its_area_got_worse(
+    tmp_path: Path, world: World
+) -> None:
+    """The place a run tells turns from the city's area to its one big district, or back, as the
+    delays become closings: both reports lead with the city, so the second is not held back."""
+    delays = story(counts=(0, 100, 0))
+    alone = story(kind="d", code="3.5", counts=(60, 0, 0), total=60)
+    assert _runs(go(tmp_path, world), tmp_path, (0, delays), (40, alone), (80, alone)) == [
+        DELAYS,
+        CLOSINGS,
+    ]
+    assert "\u2022 <District A> Schools: all 60 closed" in world.x.posts[1]["text"]
+    late = story(kind="d", code="3.5", counts=(0, 60, 0), total=60)
+    area = story(counts=(100, 0, 0))
+    runner = go(tmp_path / "b", World())
+    assert _runs(runner, tmp_path / "b", (0, late), (40, area), (80, area)) == [DELAYS, CLOSINGS]
+    assert runner.rows("SELECT slot FROM social_posts ORDER BY claimed_at") == [
+        {"slot": "storm-2026-12-02-m-d3.5-18"},
+        {"slot": "storm-2026-12-02-m-m5-18-closed"},
+    ]
+
+
+@pytest.mark.parametrize(
+    ("first", "later"),
+    [
+        # Another city's area, a district near no city, and too few of the schools told.
+        (("m", "5", (0, 100, 0)), ("d", "3.6", (60, 0, 0))),
+        (("m", "5", (0, 100, 0)), ("d", "3", (60, 0, 0))),
+        (("m", "5", (0, 130, 0)), ("d", "3.5", (60, 0, 0))),
+        # Never the other way, however many more they are.
+        (("d", "3.5", (60, 0, 0)), ("m", "5", (60, 150, 0))),
+        (("m", "5", (100, 0, 0)), ("d", "3.5", (0, 60, 0))),
+    ],
+)
+def test_a_citys_second_report_is_of_that_city_worse_and_of_half_the_schools(
+    tmp_path: Path,
+    world: World,
+    first: tuple[str, str, tuple[int, int, int]],
+    later: tuple[str, str, tuple[int, int, int]],
+) -> None:
+    runs = [
+        (40 * n, story(kind=kind, code=code, counts=counts, total=220 if kind == "m" else 60))
+        for n, (kind, code, counts) in enumerate((first, later))
+    ]
+    assert len(_runs(go(tmp_path, world), tmp_path, *runs)) == 1
 
 
 def test_a_worse_status_counts_in_the_part_the_day_and_the_gap(

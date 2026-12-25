@@ -19,6 +19,7 @@ from snowlight.social.report import Prev, check, write
 from snowlight.social.store import MAX_STORM_PER_DAY, Gave
 from snowlight.social.storm import (
     Story,
+    anchors,
     areas,
     cities_of,
     district_name,
@@ -31,7 +32,7 @@ from snowlight.social.storm import (
     watch_window,
     worse_slot,
 )
-from social.storm_world import ZONE, Storm, closings, ring, storm_world
+from social.storm_world import SHAPES, TOWN, ZONE, Storm, closings, ring, storm_world
 
 EASTERN = ZoneInfo(ZONE)
 WATCH_GAP = timedelta(minutes=40)
@@ -140,6 +141,7 @@ def _replay(s: Storm, rows_at: Any, start: datetime, end: datetime) -> Posted:
                 directory=directory,
                 areas=found,
                 now=now,
+                cities=anchors((TOWN,), SHAPES),
             )
             stories = sorted((one.story for one in told), key=posted.waits)
             story = next((one for one in stories if posted.post(one, now)), None)
@@ -253,6 +255,34 @@ def test_a_morning_of_delays_that_turn(turned: int, status: int, told: list[str]
     assert _told(posted) == [("m Indiana m", word) for word in told]
     if len(told) > 1:
         assert _local(day, 7, 15) <= posted.stories[1][0] <= _local(day, 8, 10)
+
+
+@pytest.mark.parametrize("area_first", [True, False])
+def test_delays_of_a_city_are_followed_by_its_closings_whoever_tells_them(area_first: bool) -> None:
+    """The city's area is told as delayed and then its big district alone closes, or the district
+    is told as delayed and then all of its area closes. Both reports lead with "Testville area,
+    Indiana", so the last word on it is "school closings today"."""
+    s = storm_world()
+    day = date(2026, 12, 2)
+    owner = s.world.district("<Big> County Schools")
+    big = s.world.schools(ring(TOWN.lat, TOWN.lon, 80, 4.0), owner)
+    around = s.metro[:60]
+
+    def rows_at(now: datetime) -> dict[date, dict[int, int]]:
+        if now < _local(day, 5):
+            return {}
+        turned = now >= _local(day, 6, 30)
+        others = dict.fromkeys(around, int(area_first)) if area_first or turned else {}
+        return {day: dict.fromkeys(big, int(not turned)) | others}
+
+    posted = _replay(s, rows_at, _local(day, 4), _local(day, 10))
+    assert [(story.kind, story.lead_word, story.lead_count) for _, story in posted.stories] == (
+        [("m", "delayed", 140), ("d", "closed", 80)]
+        if area_first
+        else [("d", "delayed", 80), ("m", "closed", 140)]
+    )
+    assert {story.place for _, story in posted.stories} == {"Testville area, Indiana"}
+    assert _local(day, 6, 30) <= posted.stories[1][0] <= _local(day, 7, 10)
 
 
 def test_a_morning_of_closings_that_turn_to_delays_is_told_once() -> None:
