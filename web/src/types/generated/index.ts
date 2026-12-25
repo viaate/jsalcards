@@ -1804,6 +1804,13 @@ export interface Forecast {
    */
   readonly buses_at?: UtcInstant | null;
   readonly events?: readonly WeatherEvent[];
+  /**
+   * How cold the National Weather Service's forecast says it feels at 7 AM that day, on the
+   * district's own clock. Only on a district's day that a school of it is closed on, and only where
+   * every school that decides for the district reads within 3 degrees of it. It moves no chance and
+   * no reason.
+   */
+  readonly feels_7am?: Fahrenheit | null;
   readonly hours?: Hours | null;
   /**
    * The night chart: new snow hour by hour to 07:00 local on the day, in NOAA's blend model (NBM),

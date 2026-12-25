@@ -1465,6 +1465,15 @@ class Forecast(CompactModel):
             "district's day, at most one day a district."
         ),
     )
+    feels_7am: Fahrenheit | None = Field(
+        default=None,
+        description=(
+            "How cold the National Weather Service's forecast says it feels at 7 AM that day, on "
+            "the district's own clock. Only on a district's day that a school of it is closed on, "
+            "and only where every school that decides for the district reads within 3 degrees of "
+            "it. It moves no chance and no reason."
+        ),
+    )
     why: Why = Field(description="How the chance adds up: always given with a forecast.")
     record: PastRecord | None = None
     events: Annotated[tuple[WeatherEvent, ...], Field(max_length=4)] = ()
@@ -1742,6 +1751,8 @@ class PredictionsFile(CompactModel):
             self._check_entry(where, entry.neighbors, entry.time_zone, entry.days)
         self._check_schools()
         self._check_nights()
+        if any(isinstance(day, Forecast) and day.feels_7am is not None for day in self.outlooks):
+            raise ValueError("feels_7am is only on a district's day")
         return self
 
     def _check_nights(self) -> None:
@@ -1887,6 +1898,31 @@ def without_alert_from(made: PredictionsFile) -> PredictionsFile:
     """The file with no day naming an alert that starts too late for it (``why.alert_from``), and
     nothing else moved (:func:`_without`). The file itself where no day names one."""
     return _without(made, lambda why: why.alert_from is not None, {"alert_from": None})
+
+
+def without_feels(made: PredictionsFile) -> PredictionsFile:
+    """The file with no day saying how cold it feels at 7 AM (``feels_7am``), and nothing else
+    moved. The file itself where no day says it."""
+
+    def says(day: Forecast | NoThreat) -> bool:
+        return isinstance(day, Forecast) and day.feels_7am is not None
+
+    if not any(says(day) for entry in made.districts for day in entry.days):
+        return made
+    districts = tuple(
+        entry.model_copy(
+            update={
+                "days": tuple(
+                    day.model_copy(update={"feels_7am": None}) if says(day) else day
+                    for day in entry.days
+                )
+            }
+        )
+        if any(says(day) for day in entry.days)
+        else entry
+        for entry in made.districts
+    )
+    return made.model_copy(update={"districts": districts})
 
 
 def without_watch(made: PredictionsFile) -> PredictionsFile:

@@ -77,6 +77,7 @@ from snowlight.predict import (
     day_after,
     days_off,
     drill,
+    feels,
     forecast_adjust,
     forecast_adjust_cli,
     forecast_history,
@@ -265,6 +266,7 @@ from snowlight.schemas.predictions import (
     trial_line,
     without_alert_from,
     without_alert_over,
+    without_feels,
     without_watch,
 )
 from snowlight.schemas.predictions import Forecast as ServedForecast
@@ -2417,9 +2419,15 @@ def _trial_published(run: Pass, built: _Made) -> None:
         trial_run.last = TrialLast(built.made.generated_at, regime)
         # Less the words of the alerts that are over or start late and of the watches, which give
         # way first (_sized): they never cost C.
-        over = len(ALERT_OVER) * built.data.count(ALERT_OVER)
-        named = sum(len(said) for part in (ALERT_FROM, WATCH) for said in part.findall(built.data))
-        trial_run.sizes = (len(built.data) - over - named, built.packed)
+        # So does how cold it feels at 7 AM, whose gzip size is left out too: no school's closing
+        # moves the trial.
+        plain, packed = built.data, built.packed
+        if FEELS.search(plain):
+            plain = FEELS.sub(b"", plain)
+            packed = len(gzip.compress(plain, mtime=0))
+        over = len(ALERT_OVER) * plain.count(ALERT_OVER)
+        named = sum(len(said) for part in (ALERT_FROM, WATCH) for said in part.findall(plain))
+        trial_run.sizes = (len(plain) - over - named, packed)
 
     trial_run.guarded("the regime", keep, None)
 
@@ -2987,6 +2995,8 @@ def _pass_file(  # noqa: PLR0913, PLR0915, PLR0917 - the pass, its model, days a
         forecasts = _forecasts(run, model, days, now)
     highs = _highs(run, model, closed_alerted, days, now)
 
+    cold = _feels(run, model, days, forecasts)
+
     def make_with(  # noqa: PLR0913, PLR0917 - the step, the nights, the plan and what it notes
         fit: Fit,
         nights: Nights,
@@ -3050,7 +3060,7 @@ def _pass_file(  # noqa: PLR0913, PLR0915, PLR0917 - the pass, its model, days a
         kept: dict[tuple[int, date], ServedForecast] = {}
         used = current[0]
         reads = TrialReads(kept=kept_reads) if reading else None
-        found = make_with(fit, nights, used, noted, out, kept, reads)
+        found = _with_feels(make_with(fit, nights, used, noted, out, kept, reads), cold)
         if model.earlier_error is not None:
             used, reads = None, None  # the A that C reads is not known: no trial in this file
         fits[id(found)] = fit
@@ -3059,9 +3069,12 @@ def _pass_file(  # noqa: PLR0913, PLR0915, PLR0917 - the pass, its model, days a
 
     def lighter(made: PredictionsFile) -> PredictionsFile | None:
         """The file's next lighter copy, for a budget only that one fits (:func:`_sized`): with no
-        watch named, then with no late alert named either, then with no alert said to be over
+        day saying how cold it feels at 7 AM, so the file as it was before that was said, then with
+        no watch named, then with no late alert named either, then with no alert said to be over
         (``None``: it says none of them). What this pass notes of the one is true of the other."""
-        found = without_watch(made)
+        found = without_feels(made)
+        if found is made:
+            found = without_watch(made)
         if found is made:
             found = without_alert_from(made)
         if found is made:
@@ -3225,9 +3238,12 @@ ALERT_FROM: Final = re.compile(rb'"alert_from":\{[^{}]*\},')
 WATCH: Final = re.compile(rb',"watch":\{[^{}]*\}')
 """``why.watch`` in a file's bytes (the last of the why's keys: the base always comes before it)."""
 
+FEELS: Final = re.compile(rb'"feels_7am":-?[0-9]+,')
+"""A day's ``feels_7am`` in a file's bytes (its keys are sorted, so another always follows it)."""
+
 type Lighter = Callable[[PredictionsFile], PredictionsFile | None]
-"""A made file's own next lighter copy: no watch named, then no late alert named, then no alert said
-to be over (``None``: it says none of them)."""
+"""A made file's own next lighter copy: no day saying how cold it feels at 7 AM, then no watch
+named, then no late alert named, then no alert said to be over (``None``: it says none of them)."""
 
 
 def _ladder(  # noqa: PLR0913, PLR0917 - the pass, its plan, the maker, the settings and nights
@@ -3642,6 +3658,42 @@ def _neighbors(run: Pass, model: ServeModel, days: tuple[date, ...], now: dateti
     )
 
 
+def _feels(
+    run: Pass, model: ServeModel, days: tuple[date, ...], forecasts: Forecasts
+) -> dict[tuple[int, date], int]:
+    """How cold it feels at 7 AM on each district's day that a school of it is closed on
+    (:mod:`snowlight.predict.feels`), from ``live/closings.json`` on the host and the forecast the
+    pass read. None with ``serve.feels_7am`` off, with no forecast read, or where the closings
+    cannot be read: it is words beside the chance, so nothing here stops a pass."""
+    key = run.mode.key
+    if not run.config.serve.feels_7am or not forecasts.by_day or key is None or run.host is None:
+        return {}
+    path = f"{key.split('/', 1)[0]}/live/closings.json"
+    try:
+        data = run.host.read(path)
+        if not data:
+            return {}
+        closed = feels.closed_days(
+            host_files.closings(data, where=path), model.directory.stamp, model.directory.points
+        )
+        found = feels.at_seven(closed, forecasts, days)
+    except Exception as error:  # never the pass
+        _warn(f"feels at 7 AM: {type(error).__name__}: no day says it this pass")
+        return {}
+    if closed:
+        _out(f"predict: feels at 7 AM: {len(found):,} of {len(closed):,} closed district-days")
+    return found
+
+
+def _with_feels(made: PredictionsFile, cold: Mapping[tuple[int, date], int]) -> PredictionsFile:
+    """The pass's file with those degrees on its days; the file as it was where that fails."""
+    try:
+        return feels.with_feels(made, cold)
+    except Exception as error:  # never the pass
+        _warn(f"feels at 7 AM: {type(error).__name__}: no day says it this pass")
+        return made
+
+
 def fitted(
     make: Callable[[Fit, Nights], PredictionsFile],
     settings: ServeSettings,
@@ -3663,8 +3715,9 @@ def fitted(
     ``night_max_raw_bytes`` takes the next fit. A :class:`TableError` (the private schools'
     outlooks, which nights never touch) skips :attr:`Fit.NO_NIGHTS`. ``shadow``: the file is
     built in memory and never published, and its lines say so. ``lighter``: a fit's file with
-    no watch named, then with no late alert named, then with no alert said to be over, tried
-    before the next fit (:func:`_sized`), so those words never cost the file anything else.
+    no day saying how cold it feels at 7 AM, then with no watch named, then with no late alert
+    named, then with no alert said to be over, tried before the next fit (:func:`_sized`), so those
+    words never cost the file anything else.
 
     Raises:
         DarkError: over the budget even with the least it may hold (``size``).
@@ -3728,12 +3781,13 @@ def _sized(  # noqa: PLR0913 - the file, the settings, its nights and its lighte
 ) -> tuple[PredictionsFile, bytes, int] | None:
     """The file within the size budget (``nights``: it carries them, so it must be under their
     raw cap first), its bytes and its gzip size; ``None`` where it is over the night cap. A file
-    over either is tried again with no watch named (``why.watch``, at most 67 bytes a day), then
-    with no late alert named either (``why.alert_from``, at most 80), then with no alert said to be
-    over (``why.alert_over``, 18), so those words never cost the file a step of the ladder: not a
-    chance, a record day, a previous chance or a night. The page then says nothing of the watch,
-    then only that the late alert is out, and last that an alert that is over is, as before each,
-    and the pass warns (``quiet``: not for a file never published).
+    over either is tried again with no day saying how cold it feels at 7 AM (``feels_7am``, at most
+    16 bytes a day: the file before it), then with no watch named (``why.watch``, at most 67 bytes a
+    day), then with no late alert named either (``why.alert_from``, at most 80), then with no alert
+    said to be over (``why.alert_over``, 18), so those words never cost the file a step of the
+    ladder: not a chance, a record day, a previous chance or a night. The page then says nothing of
+    the watch, then only that the late alert is out, and last that an alert that is over is, as
+    before each, and the pass warns (``quiet``: not for a file never published).
 
     Raises:
         DarkError: over the budget, with those words and without.
@@ -3772,6 +3826,9 @@ def _left_unsaid(whole: bytes, thin: bytes) -> str:
     """The warning for a file published as a lighter copy of itself: the words it leaves out."""
     said: list[str] = []
     unsaid: list[str] = []
+    if FEELS.search(whole) and not FEELS.search(thin):
+        said.append("how cold it feels said")
+        unsaid.append("none said")
     if WATCH.search(whole) and not WATCH.search(thin):
         said.append("the watches named")
         unsaid.append("no watch named")

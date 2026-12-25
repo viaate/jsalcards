@@ -73,6 +73,37 @@ describe('the golden predictions file', () => {
     expect(forecasts).toBe(file.districts.length * file.days.length);
   });
 
+  it('says the same of every school with how cold it feels at 7 AM and without it', () => {
+    // `feels_7am` is for the app's page of a closed school: no word of the site reads it.
+    const file = golden();
+    const cold = parsePredictions({
+      ...file,
+      districts: file.districts.map((entry) => ({
+        ...entry,
+        days: entry.days.map((day) => (day.state === 'forecast' ? { ...day, feels_7am: -8 } : day)),
+      })),
+    });
+    if (cold === null) throw new Error('the file with it does not parse');
+    const said = (predictions: PredictionsFile, unit: { district?: number; school?: number }) =>
+      schoolOutlook({
+        district: unit.district ?? null,
+        school: unit.school ?? null,
+        directory: predictions.directory,
+        shipped: true,
+        predictions,
+        now: new Date(file.generated_at),
+      });
+    const units = [
+      ...file.districts.map(({ district }) => ({ district })),
+      ...(file.schools ?? []).map(({ school }) => ({ school })),
+    ];
+    expect(units.length).toBeGreaterThan(5);
+    for (const unit of units) {
+      expect(said(file, unit)?.today).toMatchObject({ state: 'forecast' });
+      expect(said(cold, unit)).toEqual(said(file, unit));
+    }
+  });
+
   it('reads the storm district with its own record and the run before', () => {
     const file = golden();
     const entry = file.districts[1];
