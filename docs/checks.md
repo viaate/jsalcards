@@ -18,7 +18,7 @@ cd ../pipeline && uv sync
 | Anything in `web/` | `npm run check` | 25 s |
 | | `npm run lint` | 80 s |
 | | `npm run format:check` | 20 s |
-| Words on the site | `npm run lint:copy` | 3 to 4 min |
+| Words on the site | `npm run lint:copy` | 2 to 3 min |
 | One part of the site, such as the map | `npx vitest run src/map` | 30 s |
 | More than one part of the site | `npx vitest run` | 2 min |
 | What a visitor sees or taps | `npm run e2e -- --project=desktop --trace off e2e/themes.spec.ts`, with the spec for that part | 1 to 5 min |
@@ -27,9 +27,10 @@ cd ../pipeline && uv sync
 | Anything in `pipeline/` | `uv run ruff check && uv run ruff format --check && uv run mypy --strict snowlight tests` | 1 min, then seconds |
 | One module of the pipeline | `uv run pytest --no-cov -n auto tests/live/test_pool.py`, with its own test file | seconds to 2 min |
 | A file in `.github/workflows/` | `uv run pytest --no-cov -n auto tests/test_ci_workflow.py tests/test_preview_workflow.py tests/live/test_live_workflows.py` | under 1 min |
-| | in `web/`: `npx vitest run tests/ci-e2e.test.ts` | 10 s |
+| | in `web/`: `npx vitest run tests/ci-e2e.test.ts tests/ci-web.test.ts` | 15 s |
+| `social/zernio/` | `npm ci && npm test` (it needs `ffmpeg`, and no key) | 20 s |
 
-Run each from its own folder (`web/`, `api/` or `pipeline/`). Use `--no-cov` for part of the
+Run each from its own folder (`web/`, `api/`, `pipeline/` or `social/zernio/`). Use `--no-cov` for part of the
 pipeline's tests: the coverage gate is for the whole suite and fails on a part. One test by name:
 `npx playwright test e2e/app.spec.ts -g 'words of its name'`, or `uv run pytest -k words`.
 
@@ -41,7 +42,8 @@ pipeline's. Leave them to GitHub, which splits them.
 Two workflows start on a push to the default branch, side by side:
 
 - **Preview** (`preview.yml`) builds the site and puts it live. It does not wait for the checks.
-- **CI** (`ci.yml`) runs every check in 14 jobs at once.
+- **CI** (`ci.yml`) runs every check in 16 jobs at once, then two short ones, `web` and
+  `pipeline`, that are green only when all of their parts are.
 
 | Job | Time |
 | --- | --- |
@@ -49,9 +51,11 @@ Two workflows start on a push to the default branch, side by side:
 | CI: all of it | about 14 min (25 before December 24, 2026, when one browser job took 18) |
 | `e2e`, each of the five jobs | 6 to 14 min |
 | `pipeline tests`, each of the three | 8 to 12 min |
-| `web`, `perf` | 7 to 9 min |
+| `perf` | 7 to 9 min |
+| `web checks`, `web tests` | about 3 min each, 5 on a slow machine (worked out from the times of the one job they were) |
 | `storm-drill`, `pipeline timing` | 4 to 6 min |
-| `pipeline checks`, `api`, `pipeline` | about 1 min each |
+| `pipeline checks`, `api`, `social`, `pipeline` | about 1 min each |
+| `web` | a few seconds |
 
 GitHub's machines differ: the same job can take half as long again on a slow one. A red CI run does
 not take the site down or hold it back: push the fix.
@@ -63,6 +67,12 @@ not take the site down or hold it back: push the fix.
   or compare the jobs of a finished run. When one job grows well past the others, move a file's
   name from its line to another's. `web/tests/ci-e2e.test.ts` fails if a test is then in two jobs
   or in none.
+- The site's other checks are split into two jobs, `web-checks` and `web-tests`. The longest single
+  check is `npm run lint:copy`: it reads the whole site for words out of place on one CPU, so it is
+  not in the job of the other tests, and it is run once. A new test file under `web/tests/`, or in a
+  `tests/` folder under `web/src/`, is in `web-tests` by itself. `web/tests/ci-web.test.ts` fails if
+  a test file is in both jobs or in none, wherever it lies in `web/` (`bench/` has its own commands,
+  and the `.spec` files of `e2e/` are the browser tests).
 - The pipeline's tests are split into three jobs by folder and first letter.
   `uv run pytest --no-cov -n auto --durations=30 tests/predict` lists the slowest.
 - GitHub runs at most 20 jobs at once for us, and the live jobs share them. Make a slow test
