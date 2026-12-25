@@ -211,7 +211,7 @@ Each rule is held by a script, a test or the compiler, named beside it.
    the device's zone by mistake gives right answers. Each `swift test` step sets `TZ` and
    `SNOWLIGHT_EXPECT_ZONE` to the same odd zone (`workflow.zone`); no test may be skipped
    or kept from a platform (`tests.skip`); the count of tests in the source is the number
-   in `tools/test-count.txt` (`tests.count`, 749 today: 748 of XCTest's and one of Swift
+   in `tools/test-count.txt` (`tests.count`, 750 today: 749 of XCTest's and one of Swift
    Testing's, which `swift test` runs after them and which is written `@Test func test...()`,
    with no trait, so that it is counted and never left out; the UI tests have a count of their
    own, `tools/ui-test-count.txt`, 37 today, since they run on the `ui` job only). A test asks
@@ -803,6 +803,8 @@ one height draws none.
 - At the window's foot, what lifts My School's and Call it's panel off its rest is still the
   system's own scroll, so its page is reached as before by a hand, VoiceOver and a keyboard; it stops
   with the panel at the top of the screen or back at rest, never between.
+- What a tap brings under the tab bar comes into view by the same scroll (`PanelHeights.showing`; Call it's card with the
+  flakes, "Call it (R36)"): up to the top of the screen, and as much farther as it takes; not at all where all of it is seen already.
 - What is let down shows its first rows: the 110 pt grow with the reader's text size, and a page
   that was scrolled goes back to its top.
 

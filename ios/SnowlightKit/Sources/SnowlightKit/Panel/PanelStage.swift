@@ -16,6 +16,9 @@
 // the system's scroll edge effect under the tab bar (RD-16) dissolves the panel onto what
 // lies behind the scroll view, and so onto the sheet's color, as the draft draws it (rows 8
 // and 16d), never onto the map's ground.
+//
+// Call it's page ends at the bar's top edge (`endsAtBar`), as its pictures with flakes have it: it is full of buttons and
+// numbers, and none is half read behind the bar's glass.
 
 import SnowlightCore
 import SwiftUI
@@ -33,6 +36,8 @@ struct PanelStage<Content: View>: View {
     let kept: KeptScroll
     /// The room under the content where the panel rests at the window's foot, above the tab bar.
     let foot: CGFloat
+    /// Whether the page ends at the tab bar's top edge and does not run on behind its glass.
+    let endsAtBar: Bool
     let content: Content
 
     /// Whether the panel at the window's foot has been taken off its rest: the map then reaches the
@@ -48,6 +53,7 @@ struct PanelStage<Content: View>: View {
         marker: MySchoolModel.CalloutForm?,
         kept: KeptScroll,
         foot: CGFloat = 0,
+        endsAtBar: Bool = false,
         @ViewBuilder content: () -> Content
     ) {
         self.place = place
@@ -58,6 +64,7 @@ struct PanelStage<Content: View>: View {
         self.marker = marker
         self.kept = kept
         self.foot = foot
+        self.endsAtBar = endsAtBar
         self.content = content()
     }
 
@@ -80,6 +87,8 @@ struct PanelStage<Content: View>: View {
                     insets: insets,
                     kept: kept,
                     foot: foot,
+                    // On the closed Duo the bar stands at the side.
+                    endsAtBar: endsAtBar && shape == PanelShape.bottomBar,
                     leaves: showAll,
                     content: content
                 )
@@ -106,6 +115,7 @@ private struct RestingPanel<Content: View>: View {
     let insets: EdgeInsets
     let kept: KeptScroll
     let foot: CGFloat
+    let endsAtBar: Bool
     /// Called as the panel is taken down from its rest.
     let leaves: () -> Void
     let content: Content
@@ -132,6 +142,10 @@ private struct RestingPanel<Content: View>: View {
                 .frame(width: width, height: max(0, size.height - top))
                 .padding(.top, top)
             scroll(top: top, heights: heights)
+            if endsAtBar {
+                underBar
+                    .frame(width: width, height: size.height, alignment: .bottom)
+            }
         }
         .modifier(
             MovesPanel(
@@ -165,6 +179,8 @@ private struct RestingPanel<Content: View>: View {
 
     private func scroll(top: CGFloat, heights: PanelHeights) -> some View {
         let trailing: CGFloat = width - (size.width - insets.trailing) + CGFloat(place.trailing)
+        // How far the page lifts the panel to the top of the screen.
+        let reach: CGFloat = top - insets.top - CGFloat(PickPlace.typingGap)
         return ScrollView(.vertical) {
             // Leading: the panel starts at the window's leading edge on every shape. Beside
             // the map it is narrower than the window and would sit centred otherwise.
@@ -182,11 +198,28 @@ private struct RestingPanel<Content: View>: View {
                 }
             }
             .frame(width: size.width, alignment: .topLeading)
+            .coordinateSpace(.named(PanelPage.whole))
         }
         .scrollBounceBehavior(.basedOnSize)
-        .scrollTargetBehavior(SettlesPanel(kept: kept, reach: top - insets.top - CGFloat(PickPlace.typingGap)))
-        .modifier(KeepsScroll(kept, toTop: toTop))
+        .scrollTargetBehavior(SettlesPanel(kept: kept, reach: reach))
+        .modifier(KeepsScroll(kept, toTop: toTop, room: size.height - insets.bottom, top: reach))
         .ignoresSafeArea()
+    }
+
+    /// The panel's ground again under the tab bar, over the page, which fades into it in the first points.
+    private var underBar: some View {
+        VStack(spacing: 0) {
+            LinearGradient(
+                colors: [Color.token(.sheet).opacity(0), Color.token(.sheet)],
+                startPoint: UnitPoint.top,
+                endPoint: UnitPoint.bottom
+            )
+            .frame(height: min(16, insets.bottom))
+            Color.token(.sheet)
+        }
+        .frame(height: insets.bottom)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 
     /// The grabber, where the panel has another height to go to.
