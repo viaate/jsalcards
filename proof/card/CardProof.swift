@@ -82,7 +82,8 @@ final class CardProof: XCTestCase {
     }
 
     private func openOurs() {
-        let ours = NSPredicate(format: "label BEGINSWITH 'Snowlight'")
+        // The app in the list, and not a card in the chat that says "Snowlight. Tap to see this."
+        let ours = NSPredicate(format: "label BEGINSWITH 'Snowlight' AND NOT label BEGINSWITH 'Snowlight.'")
         let own = messages.descendants(matching: .any).matching(ours).firstMatch
         // The list is not among the elements until it is moved, and the app is at its end. A second tap on the plus would open what lies there by
         // then, so there is one to a try. On an iPad the list is small, and a swipe beside it closes it.
@@ -138,6 +139,12 @@ final class CardProof: XCTestCase {
     }
 
     private func again(_ name: String) {
+        // The chat is always there beside the list; a tap next to a small opened part puts that away.
+        if isPad {
+            messages.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.5)).tap()
+            sleep(4)
+            return
+        }
         back()
         openChat(name)
         sleep(6)
