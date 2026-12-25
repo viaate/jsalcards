@@ -389,7 +389,7 @@ private struct HillText {
             let only = fitting(forms, plan.only)
             if night.sign == nil, let two = plan.two, let one = only, one.size < CGFloat(HillPlan.least), let under = fitting(night.small.second, two.second) {
                 all += [line(fitting(night.small.first, two.first), at: CGFloat(two.first.at)), line(under, at: CGFloat(two.second.at))].compactMap { $0 }
-                all.append(word(CGFloat(plan.word.size), most: two.word, at: CGFloat(two.word.at), color, isInSnow: true))
+                all.append(word(CGFloat(plan.word.size), most: CGFloat(two.word.size), room: CGFloat(two.word.room), at: CGFloat(two.word.at), color, isInSnow: true))
                 return all
             }
             all += [line(only, at: CGFloat(plan.only.at))].compactMap { $0 }
@@ -410,8 +410,7 @@ private struct HillText {
             }
         } else {
             let place: HillPlan.Line = plan.word
-            let most = HillPlan.Line(size: place.size - 1.42 * Double(up), at: place.at, room: place.room)
-            all.append(word(CGFloat(place.size), most: most, at: CGFloat(place.at) - up, color, isInSnow: isInSnow))
+            all.append(word(CGFloat(place.size), most: CGFloat(place.size) - 1.42 * up, room: CGFloat(place.room), at: CGFloat(place.at) - up, color, isInSnow: isInSnow))
         }
         // A long name is set smaller, so that on the medium one it ends before the snowflake's top.
         if let above = plan.name, let rows {
@@ -496,11 +495,11 @@ private struct HillText {
     }
 
     /// A longer word is set smaller.
-    private func word(_ usual: CGFloat, most line: HillPlan.Line, at: CGFloat, _ color: TokenColor, isInSnow: Bool) -> HillLine {
+    private func word(_ usual: CGFloat, most: CGFloat, room: CGFloat, at: CGFloat, _ color: TokenColor, isInSnow: Bool) -> HillLine {
         let tight: CGFloat = -0.034
-        let wanted: CGFloat = min(usual * wordShare, CGFloat(line.size))
-        let size: CGFloat = min(wanted, wanted * CGFloat(line.room) / max(width(night.word, wanted, isBold: true, tracking: tight), 1))
-        return self.line(night.word, size, x: side - size * 0.03, at: at, color, isBold: true, tracking: tight, isInSnow: isInSnow)
+        let wanted: CGFloat = min(usual * wordShare, most)
+        let size: CGFloat = min(wanted, wanted * room / max(width(night.word, wanted, isBold: true, tracking: tight), 1))
+        return line(night.word, size, x: side - size * 0.03, at: at, color, isBold: true, tracking: tight, isInSnow: isInSnow)
     }
 
     private var wordShare: CGFloat {
