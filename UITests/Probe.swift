@@ -16,11 +16,15 @@ final class Probe: XCTestCase {
         let f = out.appendingPathComponent("ask"); try? what.write(to: f, atomically: true, encoding: .utf8)
         for _ in 0..<40 where FileManager.default.fileExists(atPath: f.path) { usleep(200_000) }
     }
-    /// The second page of the Home Screen, where no Calendar shows the day the picture was taken on.
+    /// The second page of the Home Screen, where no Calendar shows the day the picture was taken on; with big, the page the large one went to.
     func home() {
         XCUIDevice.shared.press(.home); sleep(2)
-        let here = Self.big ? ours().contains { $0.frame.height > 300 } : board.icons["Fitness"].firstMatch.isHittable
-        if !here { board.swipeLeft(); sleep(2) }
+        guard Self.big else { if !board.icons["Fitness"].firstMatch.isHittable { board.swipeLeft(); sleep(2) }; return }
+        func here() -> Bool { ours().contains { $0.frame.height > 300 } }
+        if here() { return }
+        XCUIDevice.shared.press(.home); sleep(2)
+        for _ in 0..<4 where !here() { board.swipeLeft(); sleep(2) }
+        if !here() { print("PROBE the large one is on no page") }
     }
     static let times = ["s41": "8:41", "s82": "8:41", "long-name": "8:41", "s8": "8:41", "closed-tomorrow": "8:55", "closed-today": "6:12", "delayed": "6:12",
                         "waiting": "8:05", "no-school": "9:20", "old": "10:41", "s41-late": "4:48"]
@@ -76,15 +80,17 @@ final class Probe: XCTestCase {
         print("PROBE widgets on the page: \(ours().map { $0.frame })")
     }
     static let ways = ["night", "hill", "tonight"]
+    /// Set (STATES="waiting old"), only these are taken by test3, and test1 takes each picture on one wallpaper only.
+    static let few = ProcessInfo.processInfo.environment["STATES"].flatMap { $0.isEmpty ? nil : $0.split(separator: " ").map(String.init) }
 
     /// The empty page on both wallpapers, the wide one over the small one, then the evening before and the closed morning on both.
     func test1() {
         home(); shot("empty-light"); ask("look dark"); sleep(3); shot("empty-dark"); ask("look light"); sleep(2)
         add("Small"); add("Medium")
-        for way in Self.ways { for state in ["s41", "closed-today"] { show(way, state, "\(way)-\(state)-light") } }
+        for way in Self.ways { for state in Self.few == nil ? ["s41", "closed-today"] : ["closed-today"] { show(way, state, "\(way)-\(state)-light") } }
         tree("page")
         ask("look dark"); sleep(3)
-        for way in Self.ways { for state in ["s41", "closed-today"] { show(way, state, "\(way)-\(state)-dark") } }
+        for way in Self.ways { for state in Self.few == nil ? ["s41", "closed-today"] : ["s41"] { show(way, state, "\(way)-\(state)-dark") } }
         ask("look light"); sleep(2)
     }
     /// The clear and tinted looks of the Home Screen: the system takes the ground away.
@@ -107,7 +113,8 @@ final class Probe: XCTestCase {
     }
     /// Every other state, on the light wallpaper.
     func test3() {
-        for state in ["s82", "delayed", "no-school", "old", "waiting", "closed-tomorrow", "long-name"] { for way in Self.ways { show(way, state, "\(way)-\(state)-light") } }
+        for state in Self.few ?? ["s82", "delayed", "no-school", "old", "waiting", "closed-tomorrow", "long-name"] { for way in Self.ways { show(way, state, "\(way)-\(state)-light") } }
+        if Self.few != nil { return }
         show("tonight", "s41-late", "tonight-s41-late-light"); show("hill", "s8", "hill-s8-light")
     }
     /// The large one, which only the night map has.

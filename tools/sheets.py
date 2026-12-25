@@ -32,6 +32,9 @@ def say(key, white=False):
     i = ROWS.index(key); im = words.crop((0, (60 + 36 * i) * K, 402 * K, (96 + 36 * i) * K)); g = im.convert("L"); b = Image.eval(g, lambda v: 255 - v).getbbox(); g = g.crop(b)
     return Image.composite(Image.new("RGB", g.size, "white" if white else "black"), Image.new("RGB", g.size, "black"), Image.eval(g, lambda v: 255 - v)), Image.eval(g, lambda v: 255 - v)
 
+def digit(c):
+    d = numbers.crop((141 * K, (70 + c * 120) * K, 261 * K, (190 + c * 120) * K)); return d.crop(Image.eval(d.convert("L"), lambda v: 255 - v).getbbox())
+
 # One widget and its neighbors.
 for way in WAYS:
     for state, short, look in (("s41", "41", "dark"), ("closed-today", "closed", "light")):
@@ -40,8 +43,8 @@ for way in WAYS:
         for other in ("dark", "light"): clean(f"{way}-{state}-{other}").save(os.path.join(out, "more", f"phone-{way}-{short}-{other}.png"))
 
 # The three side by side.
-def grid(rows, to, wide=2400, nums=False, labels=None):
-    W, H, M, GAP, IN, NUM, L = 386, 410, 26, 26, 14, 118 if nums else 0, 0 if not labels else 110
+def grid(rows, to, wide=3000, nums=False, labels=None):
+    W, H, M, GAP, IN, NUM, L = 386, 410, 26, 26, 14, 84 if nums else 0, 0 if not labels else 110
     sheet = Image.new("RGB", ((2 * M + L + len(rows[0]) * W + (len(rows[0]) - 1) * GAP) * K, (2 * M + len(rows) * H + (len(rows) - 1) * IN + NUM) * K), "white")
     for r, row in enumerate(rows):
         y = M + r * (H + IN)
@@ -50,7 +53,7 @@ def grid(rows, to, wide=2400, nums=False, labels=None):
         if labels: t, m = say(labels[r]); sheet.paste(t, (M * K, round((y + H / 2) * K - t.height / 2)), m)
     if nums:
         for c in range(len(rows[0])):
-            d = numbers.crop((141 * K, (70 + c * 120) * K, 261 * K, (190 + c * 120) * K)); sheet.paste(d, (round((M + c * (W + GAP) + W / 2 - 60) * K), (M + len(rows) * (H + IN) - IN + 4) * K))
+            d = digit(c); sheet.paste(d, (round((M + c * (W + GAP) + W / 2) * K - d.width / 2), round((M + len(rows) * (H + IN) - IN + 20) * K)))
     sheet = sheet.resize((wide, round(wide * sheet.height / sheet.width)), Image.LANCZOS); sheet.save(os.path.join(out, to)); print(to, sheet.size)
 grid([[f"{w}-s41-dark" for w in WAYS], [f"{w}-closed-today-light" for w in WAYS]], "sheet.png", nums=True)
 grid([[f"{w}-{s}-{look}" for w in WAYS] for look in ("tinted", "clear") for s in ("s41", "closed-today")], "tinted-clear.png", labels=["tinted", "tinted", "clear", "clear"])
@@ -58,13 +61,16 @@ grid([[f"{w}-{s}-{look}" for w in WAYS] for look in ("tinted", "clear") for s in
 # Every state.
 have = [s for s in ("s41", "s82", "closed-today", "delayed", "no-school", "old", "waiting", "closed-tomorrow") if all(os.path.exists(os.path.join(real, f"{w}-{s}-light.png")) for w in WAYS)]
 sw, mw, h, gap, big, top, left = 164.33, 349.67, 164.33, 14, 46, 60, 40
-W = left * 2 + 3 * (sw + gap + mw) + 2 * big; step = h + 42; H = top + len(have) * step + 20
+W = left * 2 + 3 * (sw + gap + mw) + 2 * big; step = h + 42; H = top + len(have) * step + 72
 sheet = Image.new("RGB", (round(W * K), round(H * K)), (58, 84, 128))
 for r, s in enumerate(have):
     y = top + r * step; t, m = say(s, True); sheet.paste(t, (round(left * K), round((y - 9) * K - t.height)), m)
     for c, w in enumerate(WAYS):
         x = left + c * (sw + gap + mw + big)
         for size, dx in (("small", 0), ("medium", sw + gap)): im, m = widget(f"{w}-{s}-light", size); sheet.paste(im, (round((x + dx) * K), round(y * K)), m)
+for c in range(3):
+    d = Image.eval(digit(c).convert("L"), lambda v: 255 - v)
+    sheet.paste(Image.new("RGB", d.size, "white"), (round((left + c * (sw + gap + mw + big) + (sw + gap + mw) / 2) * K - d.width / 2), round((top + len(have) * step - 22) * K)), d)
 sheet = sheet.resize((2600, round(2600 * sheet.height / sheet.width)), Image.LANCZOS); sheet.save(os.path.join(out, "states.png")); print("states.png", sheet.size)
 for s in ("s41", "closed-today", "s82"):
     n = f"large-{s}-light"

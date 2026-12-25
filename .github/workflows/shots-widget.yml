@@ -33,7 +33,8 @@ jobs:
         timeout-minutes: 23
         env:
           LIMIT_MINUTES: "22"
-          TESTS: "test1 test3 test4"
+          TESTS: "test1 test2 test3 test4"
+          STATES: "waiting no-school old"
         run: bash tools/probe.sh
       - uses: actions/upload-artifact@v7
         if: always()

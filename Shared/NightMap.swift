@@ -289,7 +289,7 @@ private struct NightType: View {
     private var sizes: Sizes {
         switch size {
         case .small: return Sizes(number: 64, word: 41, long: 26.5, first: 12.5, second: 11.5, name: 0, up: (50, 32.5, 17), top: 0)
-        case .medium: return Sizes(number: 76, word: 54, long: 40, first: 13, second: 12, name: 12.5, up: (51, 33, 17.5), top: 27)
+        case .medium: return Sizes(number: 76, word: 54, long: 38, first: 13, second: 12, name: 12.5, up: (51, 33, 17.5), top: 27)
         case .large: return Sizes(number: 116, word: 84, long: 60, first: 17, second: 14, name: 15, up: (62, 40, 20), top: 27)
         }
     }

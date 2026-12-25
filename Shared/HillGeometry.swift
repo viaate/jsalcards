@@ -32,10 +32,10 @@ enum Hill {
         var p = Plan()
         let closed = mood == .closed, dead = mood == .off || mood == .old
         switch mood {
-        // Under 8% the hill stays as it is: any lower and its edge would run through the words that stand on it.
-        case .chance(let n): p.share = CGFloat(min(99, max(8, n))) / 100
+        // Under 11% the hill stays as it is: any lower and its edge would crowd the words that stand on it.
+        case .chance(let n): p.share = CGFloat(min(99, max(11, n))) / 100
         case .delayed: p.share = 0.5
-        case .waiting, .off, .old: p.share = 0.08
+        case .waiting, .off, .old: p.share = 0.11
         case .closed: p.share = 1
         }
         p.schoolX = wide ? 252 : 126; p.schoolY = wide ? 142 : 138; p.schoolScale = wide ? 1.04 : 0.58
