@@ -335,6 +335,8 @@ final class NightTests: XCTestCase {
         let rows = Night.names(ShownText("Maple Street Science School")).map { $0.map(plain) }
         XCTAssertEqual(rows, [["Maple Street Science School"], ["Maple", "Street Science School"], ["Maple Street", "Science School"], ["Maple Street Science", "School"]])
         XCTAssertEqual(Night.names(ShownText("Maple")).count, 1)
+        XCTAssertEqual(NightLines.beforeTail(ShownText("No update"))?.drawnString, "No u")
+        XCTAssertNil(NightLines.beforeTail(ShownText("Closed")))
     }
 
     /// A ground is made by the school's record, of the same directory, and stands until either is another.

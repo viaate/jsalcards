@@ -38,6 +38,11 @@ public struct Night: Equatable, Sendable {
     public internal(set) var closed: Set<Int> = []
     public internal(set) var delayed: Set<Int> = []
 
+    /// The word up to its first letter that reaches below the line, as the p of "No update"; nil where none does.
+    public var beforeTail: ShownText? {
+        return NightLines.beforeTail(word)
+    }
+
     /// The school's name, for the wide ones: whole, then in two rows at each place it can be cut.
     public static func names(_ name: ShownText) -> [[ShownText]] {
         return NightLines.names(name)

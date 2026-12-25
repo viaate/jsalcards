@@ -104,6 +104,12 @@ enum NightLines {
         return Night(light: .plain, word: SiteWords.appName, sign: nil, small: lines, wide: lines)
     }
 
+    /// "No u" of "No update"; nil for "Closed".
+    static func beforeTail(_ word: ShownText) -> ShownText? {
+        let letters = word.drawnString
+        return letters.firstIndex { "gjpqy".contains($0) }.map { ShownText(String(letters[..<$0])) }
+    }
+
     static func names(_ name: ShownText) -> [[ShownText]] {
         let space = AppWords.space.drawnString
         let words = name.drawnString.components(separatedBy: space)
