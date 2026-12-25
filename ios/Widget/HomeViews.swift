@@ -21,6 +21,7 @@ struct HomeFace: View {
     @Environment(\.widgetRenderingMode) private var mode
     @Environment(\.showsWidgetContainerBackground) private var hasGround
     let entry: HomeEntry
+    let scene: NightScene
 
     var body: some View {
         GeometryReader { room in
@@ -35,7 +36,6 @@ struct HomeFace: View {
     }
 
     private func stage(_ room: CGSize) -> some View {
-        let scene: NightScene = entry.scene
         let night: Night = entry.glance.night
         let field = CGSize(width: scene.size.width, height: scene.size.height)
         let share: CGFloat = room.width / NightLook.usual(scene.size)
@@ -63,7 +63,7 @@ struct HomeFace: View {
                     Rectangle()
                 }
             }
-            NightWords(night: night, name: entry.glance.school, size: scene.size, room: room, scale: isSmall ? share : 1, isPlain: isPlain)
+            NightWords(night: night, lines: scene.size == NightSize.small ? night.small : night.wide, look: NightLook.of(scene.size), name: entry.glance.school, size: scene.size, room: room, scale: isSmall ? share : 1, isPlain: isPlain)
         }
         .frame(width: room.width, height: room.height)
     }
@@ -83,7 +83,7 @@ struct HomeFace: View {
 // The design's own numbers -----------------------------------------------------------------------
 
 /// The sizes of the words, and where each line's baseline stands from the widget's top.
-private struct NightLook {
+struct NightLook {
     let number: CGFloat
     let word: CGFloat
     let first: CGFloat
@@ -94,6 +94,11 @@ private struct NightLook {
     /// The school's name; none on the small one, which has no room for it.
     var name: CGFloat = 0
     var nameAt: CGFloat = 0
+    /// The words of the light beams (BeamViews.swift) hang from the widget's top, the name stands at its foot, and all of them
+    /// end before the light.
+    var isFromTop = false
+    var room: CGFloat = CGFloat.infinity
+    var most: CGFloat = 1.25
 
     static func of(_ size: NightSize) -> NightLook {
         switch size {
@@ -122,7 +127,7 @@ private struct NightLook {
 }
 
 /// The colors of a light: its bright one, the app's own for the night, and the deep one round it.
-private struct NightColors {
+struct NightColors {
     let bright: Color
     let deep: Color
 
@@ -352,11 +357,13 @@ private struct NightHome: View {
 
 // The words --------------------------------------------------------------------------------------
 
-private struct NightWords: View {
-    @Environment(\.widgetContentMargins) private var margins
+struct NightWords: View {
+    @Environment(\.widgetContentMargins) var margins
     /// How much larger than usual the person has text: 1 at the usual setting.
     @ScaledMetric(relativeTo: .footnote) var setting: CGFloat = 1
     let night: Night
+    let lines: Night.Lines
+    let look: NightLook
     let name: ShownText?
     let size: NightSize
     let room: CGSize
@@ -365,7 +372,7 @@ private struct NightWords: View {
 
     /// The lines grow by this; the number and the big word are large at every setting.
     private var grown: CGFloat {
-        min(max(setting, 1), 1.25)
+        min(max(setting, 1), look.most)
     }
 
     private var side: CGFloat {
@@ -373,14 +380,14 @@ private struct NightWords: View {
     }
 
     private var wide: CGFloat {
-        room.width - 2 * side
+        min(room.width - 2 * side, look.room * scale)
     }
 
     var body: some View {
-        let look = NightLook.of(size)
-        let lines: Night.Lines = size == NightSize.small ? night.small : night.wide
         // Larger lines take their room from over them: the last one's baseline never moves.
-        let firstAt: CGFloat = lines.second.isEmpty ? look.firstAt : look.secondAt - (look.secondAt - look.firstAt) * grown
+        let hanging: CGFloat = look.wordAt + (look.firstAt - look.wordAt) * grown
+        let firstAt: CGFloat = look.isFromTop ? hanging : lines.second.isEmpty ? look.firstAt : look.secondAt - (look.secondAt - look.firstAt) * grown
+        let secondAt: CGFloat = look.isFromTop ? hanging + (look.secondAt - look.firstAt) * grown : look.secondAt
         let wordAt: CGFloat = firstAt - (look.firstAt - look.wordAt) * grown
         ZStack {
             big(look)
@@ -388,7 +395,7 @@ private struct NightWords: View {
             line(lines.first, look.first, Font.Weight.semibold, isOut ? 0.8 : 0.95)
                 .hung(at: firstAt * scale)
             line(lines.second, look.second, Font.Weight.medium, isOut ? 0.6 : 0.68)
-                .hung(at: look.secondAt * scale)
+                .hung(at: secondAt * scale)
             if look.name > 0, let school = name {
                 named(school, look)
             }
@@ -404,10 +411,17 @@ private struct NightWords: View {
 
     @ViewBuilder private func big(_ look: NightLook) -> some View {
         if let sign = night.sign {
-            number(sign, look.number * (grown > 1.1 && size == NightSize.medium ? 0.9 : 1) * scale)
+            number(sign, numberSize(sign, look.number * (grown > 1.1 && size == NightSize.medium && !look.isFromTop ? 0.9 : 1) * scale))
         } else {
             word(look.word * wordShare * scale)
         }
+    }
+
+    /// "<1%" is wider than "41%": it ends in the same room.
+    private func numberSize(_ sign: ShownText, _ most: CGFloat) -> CGFloat {
+        let needs: CGFloat = night.word.width(in: UIFont.systemFont(ofSize: most, weight: UIFont.Weight.bold), tracking: -most * 0.045)
+            + sign.width(in: UIFont.systemFont(ofSize: most * 0.46, weight: UIFont.Weight.bold), tracking: 0)
+        return min(most, most * wide / max(needs, 1))
     }
 
     /// The number with its raised sign, whose top is level with the number's: a capital is 0.705 of its size high.
@@ -509,18 +523,7 @@ private struct NightWords: View {
                     .foregroundStyle(Color.white.opacity(isOut ? 0.6 : 0.74))
                     .lineLimit(1)
                     .fixedSize()
-                    .hung(at: look.nameAt * scale + usual * (growth - 1) + CGFloat(row) * sized * 1.28)
-            }
-        }
-    }
-}
-
-private extension View {
-    /// One line at the left edge with its baseline this far from the top. It takes no room, so it moves nothing else.
-    func hung(at height: CGFloat) -> some View {
-        Color.clear.overlay(alignment: .topLeading) {
-            self.alignmentGuide(.top) { line in
-                line[.lastTextBaseline] - height
+                    .hung(at: look.isFromTop ? look.nameAt * scale - CGFloat(best.rows.count - 1 - row) * sized * 1.28 : look.nameAt * scale + usual * (growth - 1) + CGFloat(row) * sized * 1.28)
             }
         }
     }

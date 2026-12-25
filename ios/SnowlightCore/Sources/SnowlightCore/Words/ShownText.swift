@@ -29,6 +29,19 @@ public struct ShownText: Equatable, Hashable, Sendable {
         return drawnString.split(separator: " ").map { ShownText(String($0)) }
     }
 
+    /// Each of its characters with all of the text up to and with it, by whose breadth a view sets that one alone: for a number
+    /// whose figures turn one by one (Text/LiveCardView.swift).
+    public var figures: [Figure] {
+        return drawnString.indices.map { at in
+            Figure(own: ShownText(String(drawnString[at])), upTo: ShownText(String(drawnString[...at])))
+        }
+    }
+
+    public struct Figure: Equatable, Sendable {
+        public let own: ShownText
+        public let upTo: ShownText
+    }
+
     /// The same text with a no-break space at its end, which nobody sees: for a word drawn big with its letters
     /// set close, whose last letter iOS would else cut at the right by as much as they are ("Remote").
     public var whole: ShownText {

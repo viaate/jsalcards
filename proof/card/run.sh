@@ -1,5 +1,7 @@
 #!/bin/bash
+# proof/card/run.sh [phone|small|ipad]: the live card in the simulator's own Messages (proof/README.md). What it shows is in out/.
 set -uo pipefail
+WHAT="${1:-phone}"
 mkdir -p out/shots
 # A Mac has no `timeout` of its own.
 timeout() { perl -e 'alarm shift; exec @ARGV or die "no such command: $ARGV[0]\n"' "$@"; }
@@ -23,9 +25,24 @@ python3 proof/card/change.py || exit 1
 cp proof/card/project-proof.yml ios/
 cd ios
 "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate --spec project-proof.yml || exit 1
-UDID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys
-d=json.load(sys.stdin)["devices"]
-print([x["udid"] for k in sorted(d) for x in d[k] if x["name"]=="iPhone 17 Pro"][-1])')
+# The phone: the newest simulator of the first kind there is; the small one is made where the Mac has none.
+UDID=$(WHAT="$WHAT" python3 - <<'PICK'
+import json, os, subprocess
+def simctl(*what):
+    return subprocess.run(["xcrun", "simctl", *what], capture_output=True, text=True).stdout
+kinds = {"phone": ["iPhone 17 Pro"], "small": ["iPhone SE", "iPhone 13 mini", "iPhone 17e", "iPhone 16e"], "ipad": ["iPad (A16)", "iPad Air 11", "iPad Pro 11", "iPad"]}[os.environ["WHAT"]]
+if os.environ["WHAT"] == "small":
+    runtime = [one["identifier"] for one in json.loads(simctl("list", "runtimes", "-j"))["runtimes"] if one["isAvailable"] and "iOS" in one["name"]][-1]
+    simctl("create", "iPhone SE small", "com.apple.CoreSimulator.SimDeviceType.iPhone-SE-3rd-generation", runtime)
+devices = json.loads(simctl("list", "devices", "available", "-j"))["devices"]
+for kind in kinds:
+    found = [one["udid"] for key in sorted(devices) for one in devices[key] if (one["name"] == kind if kind == "iPhone 17 Pro" else one["name"].startswith(kind))]
+    if found:
+        print(found[-1])
+        break
+PICK
+)
+xcrun simctl list devices | grep "$UDID"
 echo "phone $UDID"
 if ! xcodebuild build-for-testing -project SnowlightProof.xcodeproj -scheme Proof -destination "id=$UDID" \
   -derivedDataPath "$RUNNER_TEMP/dd" ARCHS=arm64 ONLY_ACTIVE_ARCH=YES COMPILER_INDEX_STORE_ENABLE=NO -IDEBuildingContinueBuildingAfterErrors=YES > ../out/build.log 2>&1; then
@@ -63,6 +80,14 @@ gallery() { # <phone>
   for _ in $(seq 1 60); do grep -q DONE "$at/told.txt" 2>/dev/null && break; sleep 2; done
   mkdir -p out/gallery; cp "$at"/* out/gallery/
   cat out/gallery/told.txt
+  # How the light moves, as a film of the screen: the very view the bubble has.
+  xcrun simctl io "$1" recordVideo --codec h264 --force out/gallery/movement.mov > /dev/null 2>&1 &
+  local film=$!
+  sleep 3
+  timeout 60 xcrun simctl launch --terminate-running-process "$1" com.snowlightmap.app.gallery film
+  for _ in $(seq 1 50); do grep -q FILMED "$at/told.txt" 2>/dev/null && break; sleep 1; done
+  kill -INT $film; ( sleep 30; kill -9 $film 2>/dev/null ) & wait $film
+  cp "$at/told.txt" out/gallery/movement.txt; cat out/gallery/movement.txt
   xcrun simctl uninstall "$1" com.snowlightmap.app.gallery
   echo "[$SECONDS s] gallery"
 }
@@ -73,20 +98,21 @@ look() { # <phone> <name> [short]
   xcrun simctl install "$1" "$APP" || echo "not installed"
   for TRY in 1 2 3; do timeout 60 xcrun simctl launch "$1" com.apple.MobileSMS && break; sleep 8; done
   calm
-  gallery "$1"
-  try "$1" "$2" testATheAppsButton 420
-  xcrun simctl io "$1" recordVideo --codec h264 --force out/film.mov > /dev/null 2>&1 &
-  FILM=$!
-  try "$1" "$2" testTheSameBubbleChanges 960
-  kill -INT $FILM; ( sleep 40; kill -9 $FILM 2>/dev/null ) & wait $FILM
-  try "$1" "$2" testYWithoutTheApp 200
-  mkdir -p "out/$2"; mv out/shots/*.png "out/$2/" 2>/dev/null
-  xcrun simctl spawn "$1" log show --last 24m --info --debug --style compact --predicate 'eventMessage CONTAINS "PROOFTRACE"' > "out/$2/trace.log" 2>/dev/null
-  xcrun simctl spawn "$1" log show --last 24m --info --debug --style compact --predicate '(process == "MobileSMS" OR process == "SnowlightCard") AND (subsystem CONTAINS "foundation" OR category CONTAINS[c] "xpc" OR eventMessage CONTAINS[c] "ecodin" OR subsystem CONTAINS[c] "essages" OR subsystem CONTAINS[c] "balloon" OR subsystem CONTAINS[c] "chatkit" OR subsystem CONTAINS[c] "IMShared" OR sender CONTAINS[c] "Balloon" OR sender CONTAINS[c] "Messages" OR sender CONTAINS[c] "ChatKit" OR subsystem CONTAINS "extensionkit") AND NOT eventMessage CONTAINS "PROOFTRACE" AND NOT category IN {"DaemonConnection", "IMHandleOffGridStateManager", "TranscriptItems", "CKChatController", "IMAccountController", "TextEffectCoordinator_entry_view"}' 2>/dev/null | cut -c1-700 | head -14000 > "out/$2/messages.log"
+  if [ "$WHAT" = phone ]; then
+    gallery "$1"
+    try "$1" "$2" testATheAppsButton 420
+    try "$1" "$2" testTheSameBubbleChanges 1500
+    try "$1" "$2" testYWithoutTheApp 200
+  else
+    try "$1" "$2" testAnotherPhone 700
+  fi
+  mkdir -p "out/$2"; mv out/shots/*.png out/shots/*.mov "out/$2/" 2>/dev/null
+  xcrun simctl spawn "$1" log show --last 2h --info --debug --style compact --predicate 'eventMessage CONTAINS "PROOFTRACE"' > "out/$2/trace.log" 2>/dev/null
+  xcrun simctl spawn "$1" log show --last 2h --info --debug --style compact --predicate '(process == "MobileSMS" OR process == "SnowlightCard") AND (subsystem CONTAINS "foundation" OR category CONTAINS[c] "xpc" OR eventMessage CONTAINS[c] "ecodin" OR subsystem CONTAINS[c] "essages" OR subsystem CONTAINS[c] "balloon" OR subsystem CONTAINS[c] "chatkit" OR subsystem CONTAINS[c] "IMShared" OR sender CONTAINS[c] "Balloon" OR sender CONTAINS[c] "Messages" OR sender CONTAINS[c] "ChatKit" OR subsystem CONTAINS "extensionkit") AND NOT eventMessage CONTAINS "PROOFTRACE" AND NOT category IN {"DaemonConnection", "IMHandleOffGridStateManager", "TranscriptItems", "CKChatController", "IMAccountController", "TextEffectCoordinator_entry_view"}' 2>/dev/null | cut -c1-700 | head -14000 > "out/$2/messages.log"
 }
 xcrun simctl boot "$UDID"; xcrun simctl bootstatus "$UDID" -b > /dev/null
 xcrun simctl status_bar "$UDID" override --batteryState charged --batteryLevel 100 --wifiBars 3 --cellularBars 4
-look "$UDID" plain
+look "$UDID" "$WHAT"
 kill $SERVER
 sudo sntp -sS time.apple.com > /dev/null 2>&1; date
 echo "[$SECONDS s] done"

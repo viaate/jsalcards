@@ -42,6 +42,22 @@ enum LockWidgets {
         drawAnew()
     }
 
+    /// The sizes in which the look "Light beams" is on this phone's Home Screen: those a widget said last, and of them the ones
+    /// iOS still has a widget of; what the widget said alone, where iOS does not answer.
+    static func beams() async -> Set<NightSize> {
+        let said: Set<NightSize> = isThere ? SharedPlace.beams() : []
+        guard !said.isEmpty else {
+            return []
+        }
+        let there: Set<NightSize>? = await withCheckedContinuation { continuation in
+            WidgetCenter.shared.getCurrentConfigurations { answer in
+                let sizes: [NightSize]? = (try? answer.get())?.compactMap { NightSize($0.family) }
+                continuation.resume(returning: sizes.map { Set($0) })
+            }
+        }
+        return there.map { said.intersection($0) } ?? said
+    }
+
     static func front(_ inFront: Bool) {
         if inFront ? !isFront : waiting != nil {
             stopWaiting()
@@ -76,6 +92,22 @@ enum LockWidgets {
     private static func drawAnew() {
         if isThere {
             WidgetCenter.shared.reloadAllTimelines()
+        }
+    }
+}
+
+private extension NightSize {
+    /// A Home Screen's own size; nil for a Lock Screen's.
+    init?(_ family: WidgetFamily) {
+        switch family {
+        case .systemSmall:
+            self = NightSize.small
+        case .systemMedium:
+            self = NightSize.medium
+        case .systemLarge:
+            self = NightSize.large
+        default:
+            return nil
         }
     }
 }

@@ -216,7 +216,7 @@ enum GlanceLines {
 
     /// A word and a time on the viewer's clock: "Posted 5:42 AM"; of another day, that day's short name in it, "Posted Mon
     /// 8:30 PM", or its date where that name would not say which. Empty where the clock cannot tell it.
-    private static func stamped(_ word: ShownText, _ at: Int64, viewer: String?, now: Int64) -> [ShownText] {
+    static func stamped(_ word: ShownText, _ at: Int64, viewer: String?, now: Int64) -> [ShownText] {
         guard let zone = viewer, let time = try? SiteFormat.time(at, zone: zone), let day = localDay(at, zone), let today = localDay(now, zone) else {
             return []
         }

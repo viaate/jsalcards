@@ -36,7 +36,8 @@ final class CardViewController: MSMessagesAppViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        view.backgroundColor = UIColor.token(.fill)
+        // The night the card stands in before it is told anything.
+        view.backgroundColor = UIColor.fixed(HillInk.of(Night.Light.plain).sky[0])
         let center = NotificationCenter.default
         center.addObserver(self, selector: #selector(left), name: .NSExtensionHostDidEnterBackground, object: nil)
         center.addObserver(self, selector: #selector(back), name: .NSExtensionHostWillEnterForeground, object: nil)
@@ -146,10 +147,9 @@ final class CardViewController: MSMessagesAppViewController {
             draw(held)
         }
         sayToTap()
-        let grown = UIFontMetrics(forTextStyle: .subheadline).scaledValue(for: 1, compatibleWith: traitCollection)
-        let width = min(LiveCardView.width * min(max(grown, 1), 1.35), size.width)
-        let text = DynamicTypeSize(traitCollection.preferredContentSizeCategory) ?? DynamicTypeSize.large
-        return CGSize(width: width, height: LiveCardView.heightOfAll(width: width, size: text))
+        // iOS rounds what it gives, so it is asked for a hundred times as much.
+        let grown: CGFloat = UIFontMetrics(forTextStyle: .subheadline).scaledValue(for: 100, compatibleWith: traitCollection) / 100
+        return LiveCardView.size(in: size.width, grown: grown)
     }
 
     private func draw(_ conversation: MSConversation) {
@@ -235,13 +235,14 @@ private struct LiveBubble: View {
         if isBubble {
             CardInBubble(card: store.card, open: open)
         } else {
-            CardInBubble(card: store.card, hasIcon: true, open: open)
-                .frame(maxWidth: LiveCardView.width * 1.3, minHeight: LiveCardView.height * 1.3)
-                .fixedSize(horizontal: false, vertical: true)
-                .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-                .padding(24)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(Color.token(.sheet))
+            GeometryReader { room in
+                let own: CGSize = LiveCardView.size(in: min(room.size.width - 48, CGFloat(CardPlan.usualWidth * CardPlan.broadest)), grown: CGFloat(CardPlan.broadest))
+                CardInBubble(card: store.card, hasIcon: true, open: open)
+                    .frame(width: own.width, height: min(own.height, max(room.size.height - 48, 0)))
+                    .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            .background(Color.token(.sheet))
         }
     }
 }

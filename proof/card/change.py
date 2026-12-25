@@ -19,7 +19,7 @@ change(CORE + "Files/LiveAddress.swift",
        ('"https://viaate.github.io/snowlight-live/v1/"', '"http://127.0.0.1:8123/v1/"'),
        ('"https://status.snowlightmap.com/api/live/v1/"', '"http://127.0.0.1:8123/second/v1/"'))
 change(CORE + "Files/SiteFiles.swift", ('siteDataFolder = "https://snowlightmap.com/data/"', 'siteDataFolder = "http://127.0.0.1:8123/data/"'))
-change(CORE + "State/LiveSchedule.swift", ("chancesEvery: Int64 = 300_000", "chancesEvery: Int64 = 60_000"))
+change(CORE + "State/LiveSchedule.swift", ("chancesEvery: Int64 = 300_000", "chancesEvery: Int64 = 12_000"), ("closingsEvery: Int64 = 60_000", "closingsEvery: Int64 = 12_000"))
 change("ios/SnowlightKit/Sources/SnowlightKit/Text/TextUpdate.swift", ("MFMessageComposeViewController.canSendText()", "true"))
 change("ios/Card/Info.plist", ("<dict>\n\t<key>NSExtension</key>", "<dict>\n\t<key>NSAppTransportSecurity</key>\n\t<dict>\n\t\t<key>NSAllowsLocalNetworking</key>\n\t\t<true/>\n\t</dict>\n\t<key>NSExtension</key>"))
 

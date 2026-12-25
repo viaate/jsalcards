@@ -1,15 +1,19 @@
-"""Made-up files for ten made-up schools, served on the Mac the simulator runs on: the chance of no school goes
-41, 53, 64, and then the school is closed. The test turns the stages; it can also ask for a picture of the screen."""
-import json, os, subprocess, sys, threading, time
+"""Made-up files for ten made-up schools, served on the Mac the simulator runs on: a chance of no school, and then a posted
+status. The test turns the stages and the Mac's clock, which is the simulator's; it can also ask for a picture or a film of the screen."""
+import json, os, signal, subprocess, sys, threading, time
 from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import unquote
 from zoneinfo import ZoneInfo
 
 OUT, APP = sys.argv[1:3]
 NEW_YORK = ZoneInfo("America/New_York")
 DIRECTORY = {"generated_on": "2026-09-24", "schools": 10, "districts": 1}
-STAGES = {"41": 0.41, "53": 0.53, "64": 0.64, "closed": 0.64}
+# The school day every card here is of, and what is served of it: the chance, or the posted status with its minutes ago.
+DAY = "2027-01-12"
+STAGES = {"41": 0.41, "53": 0.53, "64": 0.64, "82": 0.82, "91": 0.91, "closed": 0, "delayed": 1, "remote": 2, "early": 3}
 state = {"stage": "41", "since": time.time()}
+FILM = {}
 
 
 def stamp(at):
@@ -23,15 +27,19 @@ def days():
 
 def closings():
     rows = []
-    if state["stage"] == "closed":
-        ago = int((time.time() - state["since"]) // 60)
-        rows = [{"day": days()[1], "gaps": [0], "statuses": [0], "announced": [ago], "reasons": [0], "shifts": [], "clocks": [], "manual": [], "details": []}]
+    code = STAGES[state["stage"]]
+    if isinstance(code, int):
+        ago = int(state.get("ago", 0) + (time.time() - state["since"]) // 60)
+        timed = code in (1, 3)
+        rows = [{"day": DAY, "gaps": [0], "statuses": [code], "announced": [ago], "reasons": [0], "shifts": [120 if code == 1 else None] if timed else [],
+                 "clocks": [600 if code == 1 else 750] if timed else [], "manual": [], "details": []}]
     return {"schema_version": 1, "generated_at": stamp(time.time()), "directory": DIRECTORY, "days": rows}
 
 
 def predictions(part=None):
-    chance = {"state": "forecast", "p_no_school": STAGES[state["stage"]], "p_delay": 0.1, "reasons": [0]}
-    districts = [{"district": 0, "time_zone": "America/New_York", "neighbors": [], "days": [{"state": "no_threat"}, chance]}]
+    much = STAGES[state["stage"]]
+    chance = {"state": "forecast", "p_no_school": much if isinstance(much, float) else 0.91, "p_delay": 0.1, "reasons": [0]}
+    districts = [{"district": 0, "time_zone": "America/New_York", "neighbors": [], "days": [chance if day == DAY else {"state": "no_threat"} for day in days()]}]
     if state.get("big") and not part:
         # As large as the real file on a stormy evening, to see what the extension needs for it.
         districts += [{"district": at, "time_zone": "America/New_York", "neighbors": list(range(at + 1, at + 7)), "days": [chance, chance]} for at in range(1, 13000)]
@@ -78,12 +86,12 @@ def is_sheet(color):
     return sum(color(0.03, 0.012)) < 3 * 238
 
 
-def is_ring(color):
-    """The teal of the ring somewhere in the chat."""
+def is_lit(color):
+    """The teal of a lit snowflake somewhere in the chat."""
     for down in range(60, 180):
         for across in range(20, 99):
             red, green, blue = color(across / 100, down / 200)
-            if red < 70 and 125 < green < 200 and 110 < blue < 185:
+            if red < 110 and 200 < green < 240 and 180 < blue < 215 and green > blue + 10:
                 return True
     return False
 
@@ -104,7 +112,29 @@ class Handler(BaseHTTPRequestHandler):
         path = self.path.split("?")[0]
         parts = path.strip("/").split("/")
         if parts[0] == "stage" and parts[1] in STAGES:
-            state.update(stage=parts[1], since=time.time())
+            # stage/closed/8: posted eight minutes ago.
+            state.update(stage=parts[1], since=time.time(), ago=int(parts[2]) if len(parts) > 2 else 0)
+            return self.answer(200)
+        if parts[0] == "clock":
+            # MMDDhhmm, in New York, of 2027.
+            said = subprocess.run(["sudo", "date", parts[1] + "2027.00"], capture_output=True)
+            return self.answer(200 if said.returncode == 0 else 500)
+        if parts[0] in ("down", "up"):
+            state.update(down=parts[0] == "down")
+            return self.answer(200)
+        if parts[0] == "name":
+            ROWS[0][1] = STILL["/data/schools/details/0.json"]["shown"][0][0] = unquote(parts[1])
+            return self.answer(200)
+        if parts[0] == "film":
+            if parts[1] == "end":
+                FILM["one"].send_signal(signal.SIGINT)
+                try:
+                    FILM["one"].wait(30)
+                except subprocess.TimeoutExpired:
+                    FILM["one"].kill()
+            else:
+                FILM["one"] = subprocess.Popen(["xcrun", "simctl", "io", "booted", "recordVideo", "--codec", "h264", "--force", f"{OUT}/{parts[1]}.mov"])
+                time.sleep(3)
             return self.answer(200)
         if parts[0] == "shot":
             name = "".join(c for c in parts[1] if c.isalnum() or c == "-")
@@ -118,7 +148,7 @@ class Handler(BaseHTTPRequestHandler):
         if parts[0] == "is":
             subprocess.run(["xcrun", "simctl", "io", "booted", "screenshot", f"{OUT}/../is.png"], timeout=40)
             color = screen(f"{OUT}/../is.png")
-            return self.answer(200 if {"sheet": is_sheet, "ring": is_ring}[parts[1]](color) else 404)
+            return self.answer(200 if {"sheet": is_sheet, "lit": is_lit}[parts[1]](color) else 404)
         if parts[0] == "tell":
             state.update(told=True)
             return self.answer(200)
@@ -143,6 +173,10 @@ class Handler(BaseHTTPRequestHandler):
         if parts[0] == "ui" and parts[1] in ("appearance", "content_size", "increase_contrast") and parts[2].replace("-", "").isalpha():
             subprocess.run(["xcrun", "simctl", "ui", "booted", parts[1], parts[2]], timeout=30)
             return self.answer(200)
+        if state.get("down") and ("/v1/" in path or path in STILL):
+            # No word of the host's own: the connection just ends, as with no network.
+            self.close_connection = True
+            return None
         if path.endswith("/live/closings.json"):
             return self.answer(200, json.dumps(closings()).encode())
         if "/predictions/parts/" in path and not state.get("big"):

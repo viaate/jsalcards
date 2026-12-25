@@ -43,6 +43,12 @@ extension ShownText {
         NSAttributedString(string: drawnString, attributes: [.font: font, .kern: tracking]).size().width
     }
 
+    /// Takes one line of it out of the drawing under way, by that drawing's own blend mode, with its baseline there: words cut
+    /// out of the snow, on a tinted Home Screen (ios/Widget/HillViews.swift).
+    func cut(_ font: UIFont, tracking: CGFloat, at start: CGPoint) {
+        NSAttributedString(string: drawnString, attributes: [.font: font, .kern: tracking]).draw(at: CGPoint(x: start.x, y: start.y - font.ascender))
+    }
+
     /// For the system's own editor of a widget, which draws a list of schools by itself (ios/Widget/HomeWidget.swift).
     var resource: LocalizedStringResource {
         LocalizedStringResource(stringLiteral: drawnString)

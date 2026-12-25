@@ -102,18 +102,9 @@ public struct Glance: Equatable, Sendable {
         return AppWords.widgetAbout
     }
 
-    /// The Home Screen's, in the same place.
-    public static var nightName: ShownText {
-        return AppWords.yourSchool
-    }
-
     /// What VoiceOver says of the Home Screen's: the same, and how many of the schools around are closed.
     public var nightSpoken: ShownText {
         return GlanceLines.spoken([spoken, night.count])
-    }
-
-    public static var nightAbout: ShownText {
-        return NightLines.about
     }
 
     /// The face before anything is known: shapes, which the system draws in the place of the words.

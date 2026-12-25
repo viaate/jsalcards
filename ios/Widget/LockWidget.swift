@@ -16,6 +16,8 @@ import WidgetKit
 struct SnowlightWidgets: WidgetBundle {
     var body: some Widget {
         HomeWidget()
+        HillWidget()
+        BeamWidget()
         LockWidget()
     }
 }

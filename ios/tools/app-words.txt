@@ -239,3 +239,9 @@ pending	PENDING OWNER: the Home Screen widget: a day of a break	Thanksgiving
 pending	PENDING OWNER: the Home Screen widget: no school is picked	Tap to pick
 pending	PENDING OWNER: the Home Screen widget: its own editor: what it asks for	School
 pending	PENDING OWNER: the Home Screen widget: its own editor: the school that follows the app	Home school
+approved	approved by the lead, Dec 25, 2026: the Home Screen widget: its look, seen from above	Night map
+approved	approved by the lead, Dec 25, 2026: the Home Screen widget: its look with the icon's hill	Snow hill
+approved	approved by the lead, Dec 25, 2026: the Home Screen widget: its look seen from low over the ground	Light beams
+approved	approved by the lead, Dec 25, 2026: the Home Screen widget: its own editor: what the three are	Look
+pending	PENDING OWNER: the Home Screen widget: what the gallery says of the snow hill	A snowflake that fills up with the chance of no school. It is full when school is closed.
+pending	PENDING OWNER: the Home Screen widget: what the gallery says of the light beams, before "Map" and the map's own credit	A light over your school, as high as the chance of no school. It has no end when school is closed.

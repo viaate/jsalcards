@@ -1,6 +1,6 @@
 // The folder the app shares with its widgets: the app group's (ios/Widget/AppGroup.entitlements). In it stand the home
 // school's id and the list of the saved schools, which the app writes (Shell/LockWidgets.swift), the night map's pictures,
-// which it draws (Net/NightFiles.swift), and the copies a widget keeps of the public files it read (Net/KeptFiles.swift),
+// which it draws (Net/NightFiles.swift), the sizes in which the look "Light beams" is in use, and the copies a widget keeps of the public files it read (Net/KeptFiles.swift),
 // and nothing else.
 //
 // The group's name is in the Info.plist of the app and of the widgets alike, made from the app's own identifier, which
@@ -76,6 +76,21 @@ enum SharedPlace {
         let now: Int64 = DeviceClock.wall()
         try? SharedAsked.bytes(read[1], with: school, at: now)?.write(to: files[1], options: .atomic)
         return SharedSchools.read(read[0]).map { $0.school } + SharedAsked.read(read[1], at: now) + [school]
+    }
+
+    /// The sizes in which the look "Light beams" stands on the Home Screen, as a widget said last, and the widget's word of it.
+    static func beams() -> Set<NightSize> {
+        guard let folder = SharedPlace.folder() else {
+            return []
+        }
+        return SharedLooks.read(try? Data(contentsOf: SharedLooks.file(in: folder)))
+    }
+
+    static func put(beams: Set<NightSize>) {
+        guard let folder = SharedPlace.folder(), SharedPlace.beams() != beams else {
+            return
+        }
+        try? SharedLooks.bytes(of: beams).write(to: SharedLooks.file(in: folder), options: .atomic)
     }
 
     /// Writes them, where they are others than those there.

@@ -1,31 +1,29 @@
-// The live update's card, as the bubble in Messages holds it and as the picture that is sent with it shows it: the
-// app's name with the school's under it, the ring with its number, what the number is of, and the quiet line that says
-// how fresh it is; or the posted status with its day and when it was posted; or one plain line.
+// The live update's card, as the bubble in Messages holds it and as the picture that is sent with it shows it: the snow hill
+// of the Home Screen's widget (Hill/HillDrawing.swift), a little higher, with the school's name over it. The snowflake is lit as far
+// as the chance; a posted closing makes it whole under a blue sky. What it says stands in the snow.
 //
 // Messages lays the app's icon on the top left corner of every bubble an app fills, over what the app drew there. So
-// the card leaves that corner to it and sets the names beside it. The picture has the icon drawn in the same place, a
+// the card leaves that corner to it and sets the name beside it. The picture has the icon drawn in the same place, a
 // hair smaller, for whatever shows it without Messages' own.
 //
-// The card keeps one height through all of them, for the text size the phone is set to: Messages asks for its size
-// once, when the chat opens, and a bubble must not jump as its words change. That height is the most any of its faces
-// needs (`heightOfAll(width:size:)`, by SnowlightCore's `LiveCard.tallest`): every text here keeps the height it asks
-// for, and what is left over is the two gaps'. The ring grows with the text up to a point, and the text to iOS's second
-// accessibility size: the bubble is no broader for a larger one.
+// The card keeps one height through all it says, for the text size the phone is set to: Messages asks for its size
+// once, when the chat opens, and a bubble must not jump as its words change. Messages also keeps the height a bubble once
+// had, so where the phone's text was made larger since, the card takes the largest text it has room for there. Where everything
+// stands is SnowlightCore's to say (State/CardPlan.swift); how broad a word is, is asked of the font here.
 //
-// Messages keeps the height a bubble once had, so where the phone's text was made larger since, the bubble is too low
-// for it. There the card takes the largest text size that every face has room for, and nothing is cut off.
+// How the light moves is SnowlightCore's too (State/CardLight.swift): one move with its length, and what is drawn at each
+// moment of it. With Reduce Motion there is none. The figures of a number turn into the next one's, and no number
+// between the two is ever drawn. A move that has begun ends before the next begins.
 //
-// How the ring moves is SnowlightCore's to say (State/CardRing.swift): this file draws the steps one after another.
-// With Reduce Motion there are none. The number turns into the next one where the figures differ, and no number
-// between the two is ever drawn.
-//
-// VoiceOver reads the card as one element, in one line of SnowlightCore's (`LiveCard.spoken`).
+// It looks the same in a light and in a dark chat: the sky says what is so. VoiceOver reads the card as one element, in one line of
+// SnowlightCore's (`LiveCard.spoken`).
 //
 // The app draws it for the picture it sends (Text/CardMessage.swift) and the app's part in Messages for the bubble
 // (ios/Card, which compiles this same file). Every word is the model's.
 
 import SnowlightCore
 import SwiftUI
+import UIKit
 
 struct LiveCardView: View {
     let card: LiveCard
@@ -33,164 +31,23 @@ struct LiveCardView: View {
     /// message, and the card opened over the chat.
     var isPicture = false
 
-    /// The card's breadth, and its height in the picture, both at the standard text size.
-    static let width: CGFloat = 240
-    static let height: CGFloat = 252
-    private static let largest = DynamicTypeSize.accessibility2
-
-    @Environment(\.dynamicTypeSize) private var size
-    /// The largest text a bubble has room for; nil until its room is known, and wherever the card has the room it asks for.
-    @State private var fitting: DynamicTypeSize?
-
-    /// A bubble's room, and the text size it is to hold.
-    private struct Room: Equatable, Sendable {
-        let width: CGFloat
-        let height: CGFloat
-        let size: DynamicTypeSize
-    }
+    /// How much larger than usual the phone's text is, times a hundred, since iOS rounds what it gives.
+    @ScaledMetric(relativeTo: .subheadline) var setting: CGFloat = 100
 
     var body: some View {
-        let asked: DynamicTypeSize = min(size, LiveCardView.largest)
-        CardFace(card: card, isPicture: isPicture)
-            .dynamicTypeSize(...(fitting ?? LiveCardView.largest))
-            // The bubble's own room, also where the face is higher than it: that is what is measured.
-            .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
-            .onGeometryChange(for: Room.self) { place in
-                Room(width: place.size.width, height: place.size.height, size: asked)
-            } action: { room in
-                fitting = isPicture ? nil : LiveCardView.sizeThatFits(room)
-            }
-    }
-
-    /// The largest text size, no larger than the phone's, at which every face has room.
-    @MainActor
-    private static func sizeThatFits(_ room: Room) -> DynamicTypeSize? {
-        guard room.width > 0, room.height > 0, room.size > .large else {
-            return nil
+        GeometryReader { room in
+            CardFace(
+                hill: card.hill,
+                plan: CardPlan(width: Double(room.size.width), height: Double(room.size.height), grown: Double(setting) / 100, hasRows: card.hill.isTwoRows)
+            )
         }
-        let sizes: [DynamicTypeSize] = DynamicTypeSize.allCases.filter { $0 > .large && $0 <= room.size }.sorted(by: >)
-        // A point to spare: Messages rounds the height it is given.
-        return sizes.first { heightOfAll(width: room.width, size: $0) <= room.height + 1 } ?? .large
-    }
-
-    /// The height that holds every face at a breadth and a text size.
-    @MainActor
-    static func heightOfAll(width: CGFloat, size: DynamicTypeSize) -> CGFloat {
-        let needed: [CGFloat] = LiveCard.tallest.map { card in
-            let face = CardFace(card: card, isPicture: false)
-                .frame(width: width)
-                .fixedSize(horizontal: false, vertical: true)
-                .dynamicTypeSize(min(size, largest))
-            let host = UIHostingController(rootView: face)
-            host.safeAreaRegions = []
-            return host.sizeThatFits(in: CGSize(width: width, height: CGFloat.greatestFiniteMagnitude)).height
-        }
-        return max(height, (needed.max() ?? height).rounded(.up))
-    }
-}
-
-/// The card, at the text size it is given.
-private struct CardFace: View {
-    let card: LiveCard
-    let isPicture: Bool
-
-    @Environment(\.accessibilityReduceMotion) private var isStill
-    @Environment(\.dynamicTypeSize) private var size
-    @ScaledMetric(relativeTo: .subheadline) private var scale: CGFloat = 1
-
-    /// What is drawn now; nil until the first is, which is drawn at once.
-    @State private var drawn: Drawn?
-    @State private var moving: Task<Void, Never>?
-
-    /// A step on the way: the words of the card before, until the new one's are drawn.
-    private struct Drawn: Equatable {
-        var says: LiveCard.Says
-        var step: CardStep
-    }
-
-    var body: some View {
-        VStack(spacing: 0) {
-            header
-            Spacer(minLength: 4)
-            middle(drawn ?? first)
-            Spacer(minLength: 4)
-            foot
-        }
-        .padding(.horizontal, 14)
-        .padding(.top, 10)
-        .padding(.bottom, 12)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .overlay(alignment: .topLeading) {
             if isPicture {
                 icon
             }
         }
-        .background(Color.token(.fill))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(card.spoken.text)
-        .onChange(of: card.says) { _, next in
-            move(to: next)
-        }
-        .onAppear {
-            if drawn == nil {
-                drawn = first
-            }
-        }
-        .onDisappear {
-            // Put away half way to a closing, it comes back at the closing and not at a full ring with no word.
-            moving?.cancel()
-            drawn = nil
-        }
-    }
-
-    private var first: Drawn {
-        Drawn(says: card.says, step: cardSteps(from: nil, to: card.says, isStill: true)[0])
-    }
-
-    private func move(to next: LiveCard.Says) {
-        moving?.cancel()
-        let steps: [CardStep] = cardSteps(from: drawn?.says, to: next, isStill: isStill)
-        moving = Task { @MainActor in
-            for step in steps {
-                let to = Drawn(says: step.saysIt ? next : (drawn?.says ?? next), step: step)
-                if step.seconds > 0 {
-                    withAnimation(.easeInOut(duration: step.seconds)) {
-                        drawn = to
-                    }
-                    do {
-                        try await Task.sleep(for: .seconds(step.seconds))
-                    } catch {
-                        return
-                    }
-                } else {
-                    drawn = to
-                }
-            }
-        }
-    }
-
-    // The parts -----------------------------------------------------------------------------------
-
-    /// Beside Messages' icon, which ends 36 points from the edge at every text size. At the accessibility sizes the
-    /// school has the room of both: the icon says whose card it is, and VoiceOver.
-    private var header: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            if !size.isAccessibilitySize || card.school == nil {
-                ShownLabel(LiveCard.app)
-                    .font(.system(.footnote, weight: .semibold))
-                    .foregroundStyle(Color.token(.ink))
-                    .lineLimit(1)
-            }
-            if let name = card.school {
-                ShownLabel(name)
-                    .font(.system(.caption))
-                    .foregroundStyle(Color.token(.ink2))
-                    .lineLimit(2)
-            }
-        }
-        .fixedSize(horizontal: false, vertical: true)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.leading, 44 - 14)
     }
 
     /// Under Messages' own icon, which is 31 by 24 points at 5 and 6.
@@ -204,151 +61,370 @@ private struct CardFace: View {
             .padding(.top, 7)
     }
 
-    @ViewBuilder private func middle(_ shown: Drawn) -> some View {
-        if let part = shown.step.ring {
-            chance(shown, part: part)
-                .transition(.opacity)
-        } else {
-            switch shown.says {
-            case .posted(let posted):
-                PostedCard(posted: posted, grown: grown)
-                    .transition(.opacity)
-            case .plain(let line, let about):
-                plain(line, about: about)
-                    .transition(.opacity)
-            case .loading, .chance:
-                // The shape of the ring that is on its way.
-                ring(part: 0, color: Color.clear)
-                    .transition(.opacity)
-            }
-        }
-    }
-
-    private func chance(_ shown: Drawn, part: Double) -> some View {
-        var told: LiveCard.Chance?
-        if case .chance(let chance) = shown.says {
-            told = chance
-        }
-        let isOld: Bool = told?.isOld ?? false
-        let color: Token = shown.step.isClosing ? Token.closed : isOld ? Token.ink4 : Token.chance
-        return VStack(spacing: 11 * grown) {
-            ZStack {
-                ring(part: part, color: Color.token(color))
-                if let chance = told {
-                    HStack(alignment: .top, spacing: 1) {
-                        ShownLabel(chance.number)
-                            .font(.system(size: 42 * grown, weight: .heavy))
-                            .tracking(-1.6)
-                            .contentTransition(.numericText())
-                        ShownLabel(chance.percent)
-                            .font(.system(size: 18 * grown, weight: .bold))
-                            .padding(.top, 5 * grown)
-                    }
-                    .foregroundStyle(Color.token(isOld ? .ink3 : .ink))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.6)
-                    .padding(.horizontal, 14 * grown)
-                    .opacity(shown.step.saysIt ? 1 : 0)
-                }
-            }
-            if let chance = told {
-                ShownLabel(chance.meaning)
-                    .font(.system(.subheadline, weight: .semibold))
-                    .foregroundStyle(Color.token(.ink))
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .opacity(shown.step.saysIt ? 1 : 0)
-            }
-        }
-    }
-
-    private func ring(part: Double, color: Color) -> some View {
-        let line: CGFloat = 10 * grown
-        return ZStack {
-            Circle()
-                .stroke(Color.token(.rail), lineWidth: line)
-            Circle()
-                .trim(from: 0, to: CGFloat(part))
-                .stroke(color, style: StrokeStyle(lineWidth: line, lineCap: part > 0 ? .round : .butt))
-                .rotationEffect(Angle.degrees(-90))
-        }
-        .padding(line / 2)
-        .frame(width: 122 * grown, height: 122 * grown)
-    }
-
-    private func plain(_ line: ShownText, about: ShownText?) -> some View {
-        VStack(spacing: 6) {
-            ShownLabel(line)
-                .font(.system(.title3, weight: .bold))
-                .foregroundStyle(Color.token(.ink))
-            if let words = about {
-                ShownLabel(words)
-                    .font(.system(.subheadline))
-                    .foregroundStyle(Color.token(.ink2))
-            }
-        }
-        .multilineTextAlignment(.center)
-        .fixedSize(horizontal: false, vertical: true)
-    }
-
-    @ViewBuilder private var foot: some View {
-        if let line = card.foot {
-            ShownLabel(line)
-                .font(.system(.caption))
-                .foregroundStyle(Color.token(.ink2))
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-    }
-
-    /// How much the ring grows with the text: no further than the bubble's breadth lets them.
-    private var grown: CGFloat {
-        min(max(scale, 0.9), 1.45)
+    /// The size it asks for in a room this wide, with text this much larger than usual.
+    static func size(in width: CGFloat, grown: CGFloat, hasRows: Bool = false) -> CGSize {
+        let own: Double = min(CardPlan.width(grown: Double(grown)), Double(width))
+        return CGSize(width: CGFloat(own), height: CGFloat(CardPlan.height(width: own, grown: Double(grown), hasRows: hasRows)).rounded(.up))
     }
 }
 
-/// A posted status on the card.
-private struct PostedCard: View {
-    let posted: LiveCard.Posted
-    let grown: CGFloat
+/// The card where it stands, and its move from what it last said.
+private struct CardFace: View {
+    let hill: CardHill
+    let plan: CardPlan
 
-    private var words: [ShownText] {
-        posted.word.words
+    @Environment(\.accessibilityReduceMotion) private var isStill
+
+    /// The move that is drawn now; nil until the first card is, which is drawn at once.
+    @State private var drawn: CardMove?
+    /// How many moves there were, and how many are over: the part between is how far the last one is.
+    @State private var count: Int = 0
+    @State private var over: Double = 0
+    /// What the card says by now, where a move is still under way.
+    @State private var wanted: CardHill?
+    @State private var moving: Task<Void, Never>?
+
+    var body: some View {
+        MovingHill(
+            move: drawn ?? first, plan: plan, hill: HillScene(plan.hill, unit: CGFloat(plan.unit), side: CGFloat(plan.side / plan.unit), share: 0), start: Double(count - 1), over: over
+        )
+        .onChange(of: hill) { _, next in
+            move(to: next)
+        }
+        .onAppear {
+            if drawn == nil {
+                drawn = first
+            }
+        }
+        .onDisappear {
+            // Put away half way to a closing, it comes back at the closing and not at a whole snowflake with no word.
+            moving?.cancel()
+            moving = nil
+            drawn = nil
+        }
+    }
+
+    private var first: CardMove {
+        CardMove(still: hill)
+    }
+
+    private func move(to next: CardHill) {
+        wanted = next
+        guard moving == nil else {
+            return
+        }
+        moving = Task { @MainActor in
+            while let to = wanted, to != drawn?.next {
+                let way = CardMove(from: drawn?.next, to: to, isStill: isStill)
+                count += 1
+                drawn = way
+                if way.seconds > 0 {
+                    withAnimation(.linear(duration: way.seconds)) {
+                        over = Double(count)
+                    }
+                    do {
+                        try await Task.sleep(for: .seconds(way.seconds))
+                    } catch {
+                        return
+                    }
+                } else {
+                    over = Double(count)
+                }
+            }
+            moving = nil
+        }
+    }
+}
+
+/// One moment of a move. SwiftUI asks for each as it draws it, so the light keeps the screen's own pace.
+private struct MovingHill: View, Animatable {
+    let move: CardMove
+    let plan: CardPlan
+    let hill: HillScene
+    let start: Double
+    var over: Double
+
+    nonisolated var animatableData: Double {
+        get { over }
+        set { over = newValue }
     }
 
     var body: some View {
-        VStack(spacing: 5) {
-            // "Closed" is the one big thing; two words stand one over the other, each a little smaller.
-            VStack(spacing: -4 * grown) {
-                ForEach(words.indices, id: \.self) { index in
-                    ShownLabel(words[index])
-                        .font(.system(size: (words.count == 1 ? 50 : 36) * grown, weight: .bold))
-                        .tracking(-1.4)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.6)
-                }
+        let frame: CardFrame = move.frame(at: over - start)
+        ZStack(alignment: .topLeading) {
+            if let under = frame.under, let last = move.last {
+                scene(under, level: last.level, closing: 0)
             }
-            .foregroundStyle(Color.token(posted.status.wordToken))
-            if let fact = posted.fact {
-                ShownLabel(fact)
-                    .font(.system(.footnote, weight: .semibold))
-                    .foregroundStyle(Color.token(posted.status.inkToken))
+            scene(frame.light, level: frame.level, closing: frame.closing)
+                .opacity(frame.shown)
+            name(frame)
+            words(frame)
+        }
+        .clipped()
+    }
+
+    private func scene(_ light: Night.Light, level: Double, closing: Double) -> some View {
+        var lit: HillScene = hill
+        lit.share = level
+        return HillFull(hill: lit, light: light, hasSky: true, skyEnd: CGFloat(plan.skyEnd), closing: closing)
+    }
+
+    /// Beside Messages' icon, in up to two lines.
+    private func name(_ frame: CardFrame) -> some View {
+        let own: TokenColor = CardPlan.name(frame.under ?? frame.light).turned(to: CardPlan.name(frame.light), frame.shown)
+        return ShownLabel(move.next.name)
+            .font(Font.system(size: CGFloat(plan.nameSize), weight: Font.Weight.medium))
+            .foregroundStyle(Color.fixed(own.turned(to: CardPlan.name(CardPlan.closing), frame.closing)))
+            .lineLimit(2)
+            .minimumScaleFactor(0.8)
+            .multilineTextAlignment(.leading)
+            .padding(.vertical, 3)
+            .frame(width: CGFloat(plan.nameTo - plan.nameFrom), alignment: .leading)
+            .frame(minHeight: CGFloat(2 * plan.nameAt), maxHeight: CGFloat(plan.nameRoom))
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.leading, CGFloat(plan.nameFrom))
+    }
+
+    @ViewBuilder private func words(_ frame: CardFrame) -> some View {
+        if let turned = frame.turned, let last = move.last {
+            turning(CardText(hill: last, plan: plan), CardText(hill: move.next, plan: plan), turned)
+        } else {
+            if let last = move.last, frame.last > 0 {
+                CardWords(text: CardText(hill: last, plan: plan))
+                    .opacity(frame.last)
             }
-            ShownLabel(posted.day)
-                .font(.system(.subheadline, weight: .semibold))
-                .foregroundStyle(Color.token(.ink))
-            if let when = posted.posted {
-                HStack(spacing: 5) {
-                    GlyphName.clock.decorative
-                        .resizable()
-                        .frame(width: 13 * grown, height: 13 * grown)
-                    ShownLabel(when)
-                        .font(.system(.footnote))
-                }
-                .foregroundStyle(Color.token(.ink2))
+            if frame.next > 0 {
+                CardWords(text: CardText(hill: move.next, plan: plan))
+                    .opacity(frame.next)
             }
         }
-        .multilineTextAlignment(.center)
-        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    /// One chance turns into another: its figures one by one, and only what differs of the rest.
+    private func turning(_ last: CardText, _ next: CardText, _ part: Double) -> some View {
+        let stays: Bool = move.last?.day == move.next.day && move.last?.line == move.next.line
+        return ZStack(alignment: .topLeading) {
+            if stays {
+                lines(next.lines)
+            } else {
+                lines(last.lines).opacity(1 - part)
+                lines(next.lines).opacity(part)
+            }
+            TurningNumber(last: last, next: next, part: CGFloat(part))
+        }
+    }
+
+    private func lines(_ all: [HillLine]) -> some View {
+        ForEach(all.indices, id: \.self) { at in
+            HillWords(line: all[at])
+        }
+    }
+}
+
+/// The words of a card at rest.
+private struct CardWords: View {
+    let text: CardText
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            ForEach(text.big.indices, id: \.self) { at in
+                HillWords(line: text.big[at])
+            }
+            ForEach(text.lines.indices, id: \.self) { at in
+                HillWords(line: text.lines[at])
+            }
+            if let words = text.hill.sentence {
+                ShownLabel(words)
+                    .font(Font.system(size: CGFloat(1.35 * text.plan.lineSize), weight: Font.Weight.bold))
+                    .foregroundStyle(Color.fixed(text.ink.ink))
+                    .lineLimit(3)
+                    .minimumScaleFactor(0.6)
+                    .multilineTextAlignment(.leading)
+                    .frame(width: text.most, height: text.room, alignment: .leading)
+                    .padding(.leading, CGFloat(text.plan.side))
+                    .padding(.top, text.top)
+            }
+        }
+    }
+}
+
+/// A number on its way to another. Each figure that differs rolls out over the other's place as the light climbs, and in under it
+/// comes the new one; as it sinks, the other way about. The sign goes along.
+private struct TurningNumber: View {
+    let last: CardText
+    let next: CardText
+    let part: CGFloat
+
+    /// A figure of the two numbers, counted from the last one: ones over ones, tens over tens.
+    private struct Place: Identifiable {
+        let id: Int
+        let old: HillLine?
+        let new: HillLine?
+    }
+
+    var body: some View {
+        let size: CGFloat = between(last.big.first?.size ?? 0, next.big.first?.size ?? 0)
+        let baseline: CGFloat = CGFloat(next.plan.bigAt)
+        ZStack(alignment: .topLeading) {
+            ZStack(alignment: .topLeading) {
+                ForEach(places) { place in
+                    figure(place, by: size * 0.95)
+                }
+            }
+            // The figures come and go at the height of the number itself.
+            .mask(alignment: .topLeading) {
+                LinearGradient(
+                    stops: [
+                        Gradient.Stop(color: Color.clear, location: 0), Gradient.Stop(color: Color.black, location: 0.09),
+                        Gradient.Stop(color: Color.black, location: 0.91), Gradient.Stop(color: Color.clear, location: 1),
+                    ],
+                    startPoint: UnitPoint.top, endPoint: UnitPoint.bottom
+                )
+                .frame(height: size * 0.94)
+                .padding(.top, baseline - size * 0.825)
+            }
+            if let one = last.big.last, let two = next.big.last {
+                HillWords(line: mixed(one, two))
+            }
+        }
+    }
+
+    private var places: [Place] {
+        let old: [HillLine] = last.figures.reversed()
+        let new: [HillLine] = next.figures.reversed()
+        return (0 ..< max(old.count, new.count)).map { at in
+            Place(id: at, old: at < old.count ? old[at] : nil, new: at < new.count ? new[at] : nil)
+        }
+    }
+
+    @ViewBuilder private func figure(_ place: Place, by step: CGFloat) -> some View {
+        let up: CGFloat = next.hill.level >= last.hill.level ? 1 : -1
+        if let one = place.old, let two = place.new, one.words == two.words {
+            HillWords(line: mixed(one, two))
+        } else {
+            if let one = place.old {
+                HillWords(line: mixed(one, place.new ?? one, words: one.words))
+                    .offset(y: -up * step * part)
+            }
+            if let two = place.new {
+                HillWords(line: mixed(place.old ?? two, two, words: two.words))
+                    .offset(y: up * step * (1 - part))
+            }
+        }
+    }
+
+    private func mixed(_ one: HillLine, _ two: HillLine, words: ShownText? = nil) -> HillLine {
+        HillLine(
+            words: words ?? two.words, size: between(one.size, two.size), isBold: two.isBold, tracking: between(one.tracking, two.tracking),
+            at: CGPoint(x: between(one.at.x, two.at.x), y: between(one.at.y, two.at.y)), color: two.color, isInSnow: true
+        )
+    }
+
+    private func between(_ one: CGFloat, _ two: CGFloat) -> CGFloat {
+        one + (two - one) * part
+    }
+}
+
+/// Where the words of a card stand, by their breadth.
+private struct CardText {
+    let hill: CardHill
+    let plan: CardPlan
+    /// The number and its sign, or the word; none under a sentence.
+    let big: [HillLine]
+    /// The number's figures, each where it stands in the number.
+    let figures: [HillLine]
+    /// The day beside the number, and what stands under it.
+    let lines: [HillLine]
+
+    init(hill: CardHill, plan: CardPlan) {
+        self.hill = hill
+        self.plan = plan
+        let ink = HillInk.of(hill.light)
+        let side: CGFloat = CGFloat(plan.side)
+        let edge: CGFloat = CGFloat(plan.hill.width * plan.unit - plan.side)
+        let baseline: CGFloat = CGFloat(plan.bigAt)
+        var big: [HillLine] = []
+        var figures: [HillLine] = []
+        var lines: [HillLine] = []
+        if let word = hill.word, let sign = hill.sign {
+            let tight: CGFloat = -0.045
+            let usual: CGFloat = CGFloat(plan.numberSize)
+            // All of it is as broad as its size, so what one point of it needs says how large it can be.
+            let digits: CGFloat = CardText.width(word, usual, isBold: true, tracking: tight) / usual - 0.03
+            let whole: CGFloat = digits + 0.02 + CardText.width(sign, usual, isBold: true) * 0.46 / usual
+            let beside: ShownText? = plan.hasRows ? nil : hill.day
+            var size: CGFloat = min(usual, (edge - side) / whole)
+            if let day = beside {
+                let needs: CGFloat = CardText.width(day, CGFloat(plan.daySize), isBold: false)
+                size = min(size, max(usual * 0.6, (edge - side - needs - 0.4 * CGFloat(plan.daySize)) / digits))
+                let room: CGFloat = edge - side - digits * size - 0.4 * CGFloat(plan.daySize)
+                let own: CGFloat = min(CGFloat(plan.daySize), CGFloat(plan.daySize) * room / needs)
+                lines.append(CardText.line(day, own, x: edge - CardText.width(day, own, isBold: false), at: baseline, ink.small))
+            }
+            let small: CGFloat = size * 0.46
+            let start: CGFloat = side - size * 0.03
+            big = [
+                CardText.line(word, size, x: start, at: baseline, ink.ink, isBold: true, tracking: tight),
+                // Its top is level with the number's: a capital is 0.705 of its size high.
+                CardText.line(sign, small, x: side + (digits + 0.02) * size, at: baseline - 0.705 * (size - small), ink.ink, isBold: true),
+            ]
+            figures = word.figures.map { figure in
+                let end: CGFloat = CardText.width(figure.upTo, size, isBold: true, tracking: tight)
+                let x: CGFloat = start + end - CardText.width(figure.own, size, isBold: true, tracking: tight)
+                return CardText.line(figure.own, size, x: x, at: baseline, ink.ink, isBold: true, tracking: tight)
+            }
+        } else if let word = hill.word {
+            let tight: CGFloat = -0.034
+            let usual: CGFloat = CGFloat(plan.wordSize * HillPlan.share(of: hill.light))
+            let size: CGFloat = min(usual, usual * (edge - side) / max(CardText.width(word, usual, isBold: true, tracking: tight), 1))
+            big = [CardText.line(word, size, x: side - size * 0.03, at: baseline, ink.ink, isBold: true, tracking: tight)]
+        }
+        let rows: [[ShownText]] = plan.hasRows ? hill.rows : [hill.line]
+        for (at, forms) in rows.enumerated() {
+            if let fits = CardText.fitting(forms, CGFloat(plan.lineSize), edge - side) {
+                lines.append(CardText.line(fits.words, fits.size, x: side, at: CGFloat(plan.lineAt + Double(at) * plan.lineStep), ink.small))
+            }
+        }
+        self.big = big
+        self.figures = figures
+        self.lines = lines
+    }
+
+    var ink: HillInk {
+        HillInk.of(hill.light)
+    }
+
+    /// The room of a sentence: the snow under the hill's crest.
+    var most: CGFloat {
+        CGFloat(plan.hill.width * plan.unit - 2 * plan.side)
+    }
+
+    var top: CGFloat {
+        CGFloat((plan.hill.crest + 9) * plan.unit)
+    }
+
+    var room: CGFloat {
+        CGFloat(plan.lineAt + plan.lineStep) - top
+    }
+
+    private static func line(_ words: ShownText, _ size: CGFloat, x: CGFloat, at: CGFloat, _ color: TokenColor, isBold: Bool = false, tracking: CGFloat = 0) -> HillLine {
+        HillLine(words: words, size: size, isBold: isBold, tracking: tracking * size, at: CGPoint(x: x, y: at), color: color, isInSnow: true)
+    }
+
+    private static func width(_ words: ShownText, _ size: CGFloat, isBold: Bool, tracking: CGFloat = 0) -> CGFloat {
+        words.width(in: UIFont.systemFont(ofSize: size, weight: isBold ? UIFont.Weight.bold : UIFont.Weight.semibold), tracking: tracking * size)
+    }
+
+    /// The longest form that fits without getting much smaller; else the shortest, as small as it takes.
+    private static func fitting(_ forms: [ShownText], _ usual: CGFloat, _ most: CGFloat) -> (words: ShownText, size: CGFloat)? {
+        var last: (words: ShownText, size: CGFloat)?
+        for words in forms {
+            let size: CGFloat = min(usual, usual * most / max(width(words, usual, isBold: false), 1))
+            last = (words: words, size: size)
+            if size >= usual * 0.76 {
+                break
+            }
+        }
+        return last
     }
 }

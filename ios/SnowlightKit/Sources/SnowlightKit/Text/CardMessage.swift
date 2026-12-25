@@ -2,8 +2,8 @@
 // the picture of the card as it is now with its words under it (`MSMessageTemplateLayout`), which on an iPhone with
 // the app gives way to the live card (`MSMessageLiveLayout`, the app's part in Messages, ios/Card).
 //
-// The picture is drawn in the light look, whosever phone it lands on, at three pixels a point: it is a picture, and
-// follows nobody's setting. Its words are given it by Shell/Shown.swift.
+// The picture is the card at the standard text size, whosever phone it lands on, at three pixels a point: it is a picture, and
+// follows nobody's setting. It has the date and when it was so, and no word that gets old. Its words are given it by Shell/Shown.swift.
 
 import Messages
 import SnowlightCore
@@ -22,8 +22,9 @@ func cardMessage(_ text: LiveText) -> MSMessage {
 
 @MainActor
 private func cardPicture(_ card: LiveCard) -> UIImage? {
+    let size: CGSize = LiveCardView.size(in: CGFloat(CardPlan.usualWidth), grown: 1, hasRows: card.hill.isTwoRows)
     let drawing = LiveCardView(card: card, isPicture: true)
-        .frame(width: LiveCardView.width, height: LiveCardView.heightOfAll(width: LiveCardView.width, size: .large))
+        .frame(width: size.width, height: size.height)
         .environment(\.colorScheme, .light)
         .dynamicTypeSize(.large)
     let renderer = ImageRenderer(content: drawing)

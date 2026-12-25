@@ -32,8 +32,7 @@ public struct LiveText: Equatable, Sendable {
     /// The card in the picture.
     public var card: LiveCard {
         let teller = CardTeller(link: link, name: CardLines.whole(memory), viewer: memory.zone ?? viewer, zone: memory.zone, now: now, online: true)
-        // A posted status has when it was posted with it.
-        return teller.still(memory.word, when: postedAt == nil ? when : nil)
+        return teller.still(memory.word, when: when, isPosted: postedAt != nil)
     }
 
     /// Under the picture: "Maple Street School: 41% chance of no school Tuesday", "Maple Street School: Delayed start

@@ -1,0 +1,411 @@
+// The look "Light beams": the night map, seen from low over the ground. A light stands over the school, as high as the
+// chance, with dots over it that show how high it can go. Over a posted school it has no end, and every other school that is closed or
+// delayed throws its own up into the dark. From back to front:
+//   1. the map picture the app drew with its camera tilted, black at the far end and where the words stand;
+//   2. the other schools and their lights, the farthest first;
+//   3. the school's own light, and its mark on the ground;
+//   4. the words, the night map's own (HomeViews.swift), hanging from the top.
+//
+// Where a school stands, and how high its light goes there, is SnowlightCore's (State/BeamGround.swift). All of it is content
+// and no background, as the night map is, and for the same reason.
+
+import SnowlightCore
+import SwiftUI
+import UIKit
+import WidgetKit
+
+/// What is under the light beams: the low map, where the app has drawn it, and the other schools on it.
+struct BeamScene: Sendable {
+    let size: NightSize
+    let dots: [NightGround.Dot]
+    let map: UIImage?
+
+    /// A school's own.
+    init(_ size: NightSize, on ground: NightGround?) {
+        let place: NightGround.Beams? = ground?.beams(size)
+        self.size = size
+        dots = place?.dots ?? []
+        if let ground, let place {
+            map = NightFiles.picture(place, of: ground).flatMap { UIImage(data: $0) }
+        } else {
+            map = nil
+        }
+    }
+
+    /// The made-up one's, with its schools or without.
+    init(example size: NightSize, hasSchools: Bool) {
+        self.size = size
+        dots = hasSchools ? size.exampleBeams : []
+        map = MadeUpNight.beams(size).picture
+    }
+}
+
+struct BeamFace: View {
+    @Environment(\.widgetRenderingMode) private var mode
+    @Environment(\.showsWidgetContainerBackground) private var hasGround
+    @Environment(\.widgetContentMargins) private var margins
+    let entry: HomeEntry
+    let scene: BeamScene
+
+    var body: some View {
+        GeometryReader { room in
+            stage(room.size)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(entry.glance.nightSpoken.text)
+        .widgetURL(entry.glance.page)
+        .containerBackground(for: .widget) {
+            Color.black
+        }
+    }
+
+    private func stage(_ room: CGSize) -> some View {
+        let night: Night = entry.glance.night
+        let view: BeamView = scene.size.beams
+        let share: CGFloat = room.width / NightLook.usual(scene.size)
+        let isSmall: Bool = share < 0.94
+        let scale: CGFloat = isSmall ? share : max(1, max(room.width / CGFloat(view.width), room.height / CGFloat(view.height)))
+        let isPlain: Bool = mode != WidgetRenderingMode.fullColor
+        let words: CGFloat = isSmall ? share : 1
+        // The words end this far before where the light really stands: a narrow phone cuts the picture at both sides.
+        let light: CGFloat = room.width / 2 + CGFloat(view.home.x - view.width / 2) * scale
+        let free: CGFloat = (light - max(16 * words, margins.leading)) / words - (scene.size == NightSize.small ? 9 : 12)
+        return ZStack {
+            ZStack {
+                BeamGroundView(map: scene.map, view: view, strength: isDim(night.light) ? 0.7 : 1, isPlain: isPlain)
+                TownLights(night: night, scene: scene, view: view, isDim: isDim(night.light), isPlain: isPlain)
+                    .blendMode(isPlain ? BlendMode.normal : BlendMode.screen)
+                HomeBeam(light: night.light, view: view, isPlain: isPlain)
+                    .mask {
+                        LinearGradient(stops: end(night.light, view, isPlain: isPlain), startPoint: UnitPoint.top, endPoint: UnitPoint.bottom)
+                    }
+                    .blendMode(isPlain ? BlendMode.normal : BlendMode.screen)
+                HomeMark(light: night.light, scale: view.mark, isPlain: isPlain)
+                    .position(x: view.home.x, y: view.home.y)
+            }
+            .frame(width: view.width, height: view.height)
+            .scaleEffect(scale)
+            .frame(width: room.width, height: room.height)
+            .mask {
+                // In StandBy there is no tile around a widget: the map fades into the black there.
+                if mode != WidgetRenderingMode.accented && !hasGround {
+                    RoundedRectangle(cornerRadius: 40, style: .continuous)
+                        .inset(by: 10)
+                        .blur(radius: 12)
+                } else {
+                    Rectangle()
+                }
+            }
+            NightWords(
+                night: night, lines: night.beamLines(scene.size), look: NightLook.beams(scene.size, isNumber: night.sign != nil, isNameLong: isNameLong, free: free, height: room.height / words),
+                name: entry.glance.school, size: scene.size, room: room, scale: words, isPlain: isPlain
+            )
+        }
+        .frame(width: room.width, height: room.height)
+    }
+
+    /// A light with no end grows a little fainter on its way out of the picture. In one color nothing else tells a late start from a
+    /// closing: there every other posted status thins out halfway.
+    private func end(_ light: Night.Light, _ view: BeamView, isPlain: Bool) -> [Gradient.Stop] {
+        guard case .posted(let status, isNew: true) = light else {
+            return [Gradient.Stop(color: Color.black, location: 0)]
+        }
+        guard isPlain, status != StatusKey.closed else {
+            return [Gradient.Stop(color: Color.black.opacity(0.5), location: 0), Gradient.Stop(color: Color.black, location: 0.5)]
+        }
+        func high(_ part: Double) -> CGFloat {
+            CGFloat((view.home.y - view.tall * part) / view.height)
+        }
+        return [Gradient.Stop(color: Color.clear, location: high(0.6)), Gradient.Stop(color: Color.black, location: high(0.25))]
+    }
+
+    /// Whether the name takes two rows at the medium one's foot, right under the lines.
+    private var isNameLong: Bool {
+        let font = UIFont.systemFont(ofSize: 13, weight: UIFont.Weight.semibold)
+        return scene.size == NightSize.medium && (entry.glance.school.map { $0.width(in: font, tracking: 0) > 170 } ?? false)
+    }
+
+    private func isDim(_ light: Night.Light) -> Bool {
+        switch light {
+        case .out, .posted(_, isNew: false):
+            return true
+        case .chance, .posted, .plain, .pick:
+            return false
+        }
+    }
+}
+
+private extension NightLook {
+    /// The words over the far end of the map: the number stands lower than a word does, since it is higher. The name stands at the
+    /// widget's own foot, and no line is wider than what is `free` before the light.
+    static func beams(_ size: NightSize, isNumber: Bool, isNameLong: Bool, free: CGFloat, height: CGFloat) -> NightLook {
+        var look: NightLook
+        switch size {
+        case .small:
+            look = NightLook(number: 62, word: 38, first: 12, second: 12, wordAt: isNumber ? 60 : 45, firstAt: isNumber ? 79 : 66, secondAt: isNumber ? 94.5 : 81.5)
+            look.room = 121
+            look.most = 1.12
+        case .medium:
+            look = NightLook(
+                number: 80, word: 58, first: 15, second: 13, wordAt: isNumber ? 72 : 62, firstAt: isNumber ? 94 : 85, secondAt: isNumber ? 112 : 103, name: 13, nameAt: height - 17
+            )
+            look.room = 226
+            look.most = isNameLong ? 1.03 : 1.25
+        case .large:
+            look = NightLook(
+                number: 116, word: 80, first: 19, second: 15, wordAt: isNumber ? 112 : 94, firstAt: isNumber ? 137 : 122, secondAt: isNumber ? 159 : 144, name: 15, nameAt: height - 19
+            )
+            look.room = 250
+        }
+        look.isFromTop = true
+        look.room = min(look.room, free)
+        return look
+    }
+}
+
+// The ground -------------------------------------------------------------------------------------
+
+/// The low map; or, until the app has drawn one, black with faint rings round the school, lying on the ground.
+private struct BeamGroundView: View {
+    let map: UIImage?
+    let view: BeamView
+    let strength: Double
+    let isPlain: Bool
+
+    var body: some View {
+        if let picture = map {
+            Image(uiImage: picture)
+                .resizable()
+                .widgetAccentedRenderingMode(.fullColor)
+                .frame(width: view.width, height: view.height)
+                .opacity(strength)
+        } else {
+            ZStack {
+                // Where the system gives every color its own, black would be a white tile under white words.
+                if !isPlain {
+                    Color.black
+                }
+                ForEach(1 ..< 9) { ring in
+                    Ellipse()
+                        .stroke(Color.white.opacity(0.2 * strength * exp(-0.24 * Double(ring))), lineWidth: 0.8)
+                        .frame(width: 58 * CGFloat(ring), height: 27 * CGFloat(ring))
+                        // The farther half of a ring is seen flatter than the nearer one: its middle stands a little higher.
+                        .position(x: view.home.x, y: view.home.y - 0.6 * Double(ring * ring))
+                }
+                .mask {
+                    LinearGradient(
+                        stops: [Gradient.Stop(color: Color.clear, location: view.far / view.height), Gradient.Stop(color: Color.black, location: view.clear / view.height)],
+                        startPoint: UnitPoint.top, endPoint: UnitPoint.bottom
+                    )
+                }
+            }
+            .frame(width: view.width, height: view.height)
+            .clipped()
+        }
+    }
+}
+
+// The lights -------------------------------------------------------------------------------------
+
+/// Light that falls off as it does on the map: bright in the middle, nothing at the rim, no edge to see.
+private func fading(_ color: Color, _ strength: Double, _ fall: Double) -> Gradient {
+    Gradient(stops: (0 ... 12).map { step in
+        let out = Double(step) / 12
+        let far: Double = out * out
+        return Gradient.Stop(color: color.opacity(strength * exp(-fall * far) * (1 - far) * (1 - far)), location: out)
+    })
+}
+
+private func disc(_ at: CGPoint, _ radius: CGFloat) -> Path {
+    Path(ellipseIn: CGRect(x: at.x - radius, y: at.y - radius, width: 2 * radius, height: 2 * radius))
+}
+
+/// The other schools: plain dots, or a light on the ground with a beam over it, each by its own status. One drawing, so that
+/// dozens of lights cost the widget one layer.
+private struct TownLights: View {
+    let night: Night
+    let scene: BeamScene
+    let view: BeamView
+    let isDim: Bool
+    let isPlain: Bool
+
+    var body: some View {
+        Canvas { context, _ in
+            var layer = context
+            layer.blendMode = GraphicsContext.BlendMode.screen
+            for dot in scene.dots {
+                let at = CGPoint(x: dot.x, y: dot.y)
+                let seen: Double = view.seen(dot.x, dot.y)
+                let near = CGFloat(view.near(dot.y))
+                if night.closed.contains(dot.school) {
+                    lit(layer, at, near, seen, NightColors.of(StatusKey.closed), CGFloat(view.rise(dot.x, dot.y)))
+                } else if night.delayed.contains(dot.school) {
+                    // A late start is no closing: its light goes less high.
+                    lit(layer, at, near, seen, NightColors.of(StatusKey.delayed), CGFloat(view.rise(dot.x, dot.y)) * 0.6)
+                } else {
+                    layer.fill(disc(at, 0.95 * near), with: .color((isPlain ? Color.white : NightColors.dot).opacity((isDim ? 0.35 : 0.85) * seen)))
+                }
+            }
+        }
+        .frame(width: view.width, height: view.height)
+    }
+
+    private func lit(_ context: GraphicsContext, _ at: CGPoint, _ near: CGFloat, _ seen: Double, _ colors: NightColors, _ high: CGFloat) {
+        shine(context, at, 13 * near, colors.deep, 0.75 * seen, 3)
+        shine(context, at, 6.5 * near, colors.bright, 0.9 * seen, 2.6)
+        if high > 6 {
+            beam(context, at, 10 * near, high, colors.deep, 0.46 * seen)
+            beam(context, at, 3.8 * near, high, colors.bright, 0.74 * seen)
+            beam(context, at, 1.3 * near, high, Color.white, 0.83 * seen)
+        }
+        context.fill(disc(at, 1.3 * near), with: .color((isPlain ? Color.white : NightColors.core).opacity(seen)))
+    }
+
+    private func shine(_ context: GraphicsContext, _ at: CGPoint, _ radius: CGFloat, _ color: Color, _ strength: Double, _ fall: Double) {
+        let light: Gradient = fading(isPlain ? Color.white : color, isPlain ? strength * 0.45 : strength, fall)
+        context.fill(disc(at, radius), with: .radialGradient(light, center: at, startRadius: 0, endRadius: radius))
+    }
+
+    /// Half an oval of light standing on the ground, thin and tall.
+    private func beam(_ context: GraphicsContext, _ at: CGPoint, _ wide: CGFloat, _ high: CGFloat, _ color: Color, _ strength: Double) {
+        var up = context
+        up.translateBy(x: at.x, y: at.y)
+        up.scaleBy(x: wide, y: high)
+        let light: Gradient = fading(isPlain ? Color.white : color, isPlain ? strength * 0.6 : strength, 2.2)
+        up.fill(Path(CGRect(x: -1, y: -1, width: 2, height: 1)), with: .radialGradient(light, center: CGPoint.zero, startRadius: 0, endRadius: 1))
+    }
+}
+
+/// The school's own light: a bright line in a soft column, drawn as lines of growing width, so that it has no seam at its ends.
+private struct HomeBeam: View {
+    let light: Night.Light
+    let view: BeamView
+    let isPlain: Bool
+
+    var body: some View {
+        Canvas { context, _ in
+            var layer = context
+            layer.blendMode = GraphicsContext.BlendMode.screen
+            switch light {
+            case .chance(let part):
+                stands(layer, NightColors.chance, CGFloat(part))
+            case .posted(let status, isNew: true):
+                stands(layer, NightColors.of(status), nil)
+            case .plain, .pick:
+                let foot = CGPoint(x: view.home.x, y: view.home.y)
+                layer.fill(disc(foot, 26), with: .radialGradient(fading(Color.white, isPlain ? 0.12 : 0.25, 3), center: foot, startRadius: 0, endRadius: 26))
+            case .out, .posted:
+                break
+            }
+        }
+        .frame(width: view.width, height: view.height)
+    }
+
+    /// `part` of the way up to where a sure thing would end; without an end where that is nil.
+    private func stands(_ context: GraphicsContext, _ colors: NightColors, _ part: CGFloat?) {
+        let foot = CGPoint(x: view.home.x, y: view.home.y)
+        let tall = CGFloat(view.tall)
+        let mark = CGFloat(view.mark)
+        let head = CGPoint(x: foot.x, y: part.map { foot.y - tall * $0 } ?? -40)
+        let line = Path { path in
+            path.move(to: foot)
+            path.addLine(to: head)
+        }
+        if part == nil {
+            let radius: CGFloat = 70 * mark
+            let pool: Gradient = fading(isPlain ? Color.white : colors.deep, isPlain ? 0.3 : 0.7, 3)
+            context.fill(disc(foot, radius), with: .radialGradient(pool, center: foot, startRadius: 0, endRadius: radius))
+        }
+        column(context, line, 44 * mark, colors.deep, 0.42, 26)
+        column(context, line, 18.7 * mark, colors.bright, 0.5, 16)
+        column(context, line, 7.8 * mark, colors.bright, 0.75, 10)
+        if part != nil, !isPlain {
+            context.stroke(line, with: .color(colors.bright.opacity(0.6)), style: StrokeStyle(lineWidth: 3.8 * mark, lineCap: CGLineCap.round))
+        }
+        ray(context, line, foot, (isPlain ? 3 : 3.8) * mark, isPlain ? 1 : 0.72, colors.bright, hasEnd: part != nil)
+        ray(context, line, foot, 1.6 * mark, 1, colors.bright, hasEnd: part != nil)
+        // How high it could go.
+        let top: CGFloat = foot.y - tall
+        if part != nil, head.y - top > 9 {
+            let rest = Path { path in
+                path.move(to: CGPoint(x: foot.x, y: top))
+                path.addLine(to: CGPoint(x: foot.x, y: head.y - 6))
+            }
+            context.stroke(rest, with: .color(Color.white.opacity(0.34)), style: StrokeStyle(lineWidth: 1.5, dash: [2.4, 2.6]))
+        }
+    }
+
+    private func column(_ context: GraphicsContext, _ line: Path, _ reach: CGFloat, _ color: Color, _ strength: Double, _ steps: Int) {
+        for step in 0 ..< steps {
+            let out: Double = (Double(step) + 0.5) / Double(steps)
+            let part: Double = strength * 12.7 * out * exp(-6.36 * out * out) / Double(steps) * (isPlain ? 0.5 : 1)
+            context.stroke(line, with: .color((isPlain ? Color.white : color).opacity(part)), style: StrokeStyle(lineWidth: 2 * reach * CGFloat(out), lineCap: CGLineCap.round))
+        }
+    }
+
+    /// The light itself is white at the school; one with no end takes its own color on the way up and thins out.
+    private func ray(_ context: GraphicsContext, _ line: Path, _ foot: CGPoint, _ width: CGFloat, _ strength: Double, _ color: Color, hasEnd: Bool) {
+        let near: Color = Color.white.opacity(strength)
+        let far: Color = isPlain ? Color.white : color
+        let stops: [Gradient.Stop] = hasEnd ? [Gradient.Stop(color: near, location: 0), Gradient.Stop(color: near, location: 1)] : [
+            Gradient.Stop(color: near, location: 0), Gradient.Stop(color: near, location: 0.3),
+            Gradient.Stop(color: far.opacity(strength * 0.8), location: 0.72), Gradient.Stop(color: far.opacity(strength * 0.25), location: 1),
+        ]
+        let paint: GraphicsContext.Shading = .linearGradient(Gradient(stops: stops), startPoint: foot, endPoint: CGPoint(x: foot.x, y: 0))
+        context.stroke(line, with: paint, style: StrokeStyle(lineWidth: width, lineCap: CGLineCap.round))
+    }
+}
+
+/// The school's mark, lying on the ground.
+private struct HomeMark: View {
+    let light: Night.Light
+    let scale: CGFloat
+    let isPlain: Bool
+
+    var body: some View {
+        ZStack {
+            switch light {
+            case .chance:
+                halo(NightColors.chance.bright)
+                flat(15.2)
+            case .posted(let status, isNew: true):
+                halo(NightColors.of(status).bright)
+                flat(15.2)
+            case .posted(let status, isNew: false):
+                outline(NightColors.of(status).bright)
+            case .plain:
+                flat(15.2)
+            case .out:
+                outline(NightColors.gone)
+            case .pick:
+                flat(30)
+                SymbolName.plus.image
+                    .font(Font.system(size: 13 * scale, weight: Font.Weight.heavy))
+                    .foregroundStyle(Color.black)
+                    .scaleEffect(x: 1, y: 0.52)
+                    .blendMode(isPlain ? BlendMode.destinationOut : BlendMode.normal)
+            }
+        }
+        .compositingGroup()
+        .frame(width: 32 * scale, height: 18 * scale)
+    }
+
+    private func flat(_ width: CGFloat) -> some View {
+        Ellipse()
+            .fill(Color.white)
+            .frame(width: width * scale, height: width * 0.52 * scale)
+            .widgetAccentable()
+    }
+
+    private func halo(_ color: Color) -> some View {
+        Ellipse()
+            .fill((isPlain ? Color.white : color).opacity(0.3))
+            .frame(width: 25 * scale, height: 13 * scale)
+    }
+
+    private func outline(_ color: Color) -> some View {
+        Ellipse()
+            .stroke((isPlain ? Color.white : color).opacity(0.9), lineWidth: 1.8)
+            .frame(width: 14.4 * scale, height: 7.5 * scale)
+    }
+}

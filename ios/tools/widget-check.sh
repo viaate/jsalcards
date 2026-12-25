@@ -88,13 +88,15 @@ for PART in "$APP" "${PARTS[@]}"; do
     FAILED=1
   fi
 done
-# Without this file iOS shows no school to choose in the Home Screen widget's editor.
-if grep -q NightChoice "$WIDGET/Metadata.appintents/extract.actionsdata" 2>/dev/null; then
-  echo "the widget's editor: there"
-else
-  echo "::error::iOS is not told what the Home Screen widget's editor asks for."
-  FAILED=1
-fi
+# Without this file iOS shows no school and no look to choose in the editor of the Home Screen's three.
+for ASKED in NightChoice HillChoice BeamChoice ChosenLook; do
+  if grep -q "$ASKED" "$WIDGET/Metadata.appintents/extract.actionsdata" 2>/dev/null; then
+    echo "the widget's editor, $ASKED: there"
+  else
+    echo "::error::iOS is not told what the Home Screen widget's editor asks for ($ASKED)."
+    FAILED=1
+  fi
+done
 # The map's engine and the kit's drawings are not the widgets' to load: iOS gives them about 30 MB of memory.
 if [ -d "$WIDGET/Frameworks" ] || otool -L "$WIDGET/SnowlightWidget" | grep -i maplibre; then
   echo "::error::The widgets hold the map's engine."

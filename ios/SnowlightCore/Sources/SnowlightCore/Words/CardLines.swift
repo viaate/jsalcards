@@ -74,12 +74,89 @@ enum CardLines {
         return ShownText(parts.compactMap { $0?.drawnString }.joined(separator: ". ") + (isClosed ? "." : ""))
     }
 
-    // What a card's height is measured by (`CardTeller.tallest`): the day with the longest name, a name that takes
-    // two lines, and a school and a clock, neither of which is drawn.
+    // The face (Screens/CardHill.swift) ----------------------------------------------------------
 
-    static let longestDay = "2026-09-30"
-    static let anotherDay = "2026-09-01"
-    static let twoLines = ShownText("Snowlight\nSnowlight")
-    static let anySchool = "000000000002"
-    static let anyZone = "America/New_York"
+    /// "Tomorrow" or "Today" where that is known, else "Tuesday".
+    static func when(_ day: String, today: String?) -> ShownText? {
+        if let known = today, day == known || day == siteNextDay(known) {
+            return capital(day == known ? AppWords.today : AppWords.tomorrow)
+        }
+        return try? SiteFormat.weekday(day)
+    }
+
+    /// The status in one word, as the widgets have it: "Closed", "Delayed", "Remote", "Early".
+    static func short(_ status: StatusKey) -> ShownText {
+        switch status {
+        case .closed:
+            return SiteWords.status(.closed)
+        case .delayed:
+            return capital(AppWords.delayed)
+        case .remote:
+            return capital(SeasonWords.remote)
+        case .earlyDismissal:
+            return AppWords.early
+        }
+    }
+
+    /// When a late start begins or an early day ends, "Starts at 10:00 AM", else by how much, "2-hour delay"; none where the
+    /// row says neither, or has no such hour.
+    static func hours(_ row: StatusRow) -> [ShownText] {
+        let clock = row.clockMinute.map { Double($0) }
+        let shift = clock == nil ? row.shiftMinutes.map { Double($0) } : nil
+        switch row.status {
+        case .delayed:
+            return [try? SiteFormat.delay(shift: shift, clock: clock)].compactMap { $0 ?? nil }
+        case .earlyDismissal:
+            return [(try? SiteFormat.dismissal(shift: shift, clock: clock)) ?? nil ?? SiteWords.statusLine(row.status).on]
+        case .closed, .remote:
+            return []
+        }
+    }
+
+    /// What stands after a posted status's day: its hours, or when it was posted, "Posted 5:42 AM"; or when it was last
+    /// known, where nobody has said it again since: "Updated 5:49 AM".
+    static func posted(_ row: StatusRow, viewer: String?, now: Int64, day: String, last: Int64?) -> [ShownText] {
+        let hours = self.hours(row)
+        if let made = last {
+            return GlanceLines.stamped(SiteWords.liveUpdated, made, viewer: viewer, now: now)
+        }
+        guard hours.isEmpty, let at = row.announcedAt else {
+            return hours
+        }
+        // On the day itself no day is named again, however long ago that is now.
+        let isThatDay = viewer.flatMap { localDay(at, $0) } == day
+        return GlanceLines.stamped(SiteWords.detailPosted, at, viewer: viewer, now: isThatDay ? at : now)
+    }
+
+    /// "Since 6:12 PM".
+    static func since(_ made: Int64, viewer: String?, now: Int64) -> [ShownText] {
+        let said = GlanceLines.stamped(AppWords.since, made, viewer: viewer, now: now).map(capital)
+        return said.isEmpty ? [AppWords.tapToOpen] : said
+    }
+
+    /// "Next chance Sunday".
+    static func next(_ day: String, today: String?) -> [ShownText]? {
+        let named = day == today ? AppWords.today : try? SiteFormat.weekday(day)
+        return named.map { [ShownText([AppWords.nextChance.drawnString, $0.drawnString].joined(separator: AppWords.space.drawnString))] }
+    }
+
+    /// "Today · Posted 5:42 AM", and "Today" alone where that has no room.
+    static func after(_ day: ShownText?, _ lines: [ShownText]) -> [ShownText] {
+        guard let first = day else {
+            return lines
+        }
+        return lines.compactMap { SiteFormat.dotted([first, $0]) } + [first]
+    }
+
+    static func isWeekend(_ day: String) -> Bool {
+        guard let start = siteDayStart(day) else {
+            return false
+        }
+        let weekday = weekdayIndex(floorDivide(start, dayMs))
+        return weekday == 0 || weekday == 6
+    }
+
+    private static func capital(_ word: ShownText) -> ShownText {
+        return ShownText(word.drawnString.prefix(1).uppercased() + word.drawnString.dropFirst())
+    }
 }

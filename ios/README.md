@@ -222,7 +222,7 @@ Each rule is held by a script, a test or the compiler, named beside it.
    the device's zone by mistake gives right answers. Each `swift test` step sets `TZ` and
    `SNOWLIGHT_EXPECT_ZONE` to the same odd zone (`workflow.zone`); no test may be skipped
    or kept from a platform (`tests.skip`); the count of tests in the source is the number
-   in `tools/test-count.txt` (`tests.count`, 890 today: 889 of XCTest's and one of Swift
+   in `tools/test-count.txt` (`tests.count`, 942 today: 941 of XCTest's and one of Swift
    Testing's, which `swift test` runs after them and which is written `@Test func test...()`,
    with no trait, so that it is counted and never left out; the UI tests have a count of their
    own, `tools/ui-test-count.txt`, 46 today, since they run on the `ui` job only). A test asks
@@ -2756,7 +2756,10 @@ extension is no capability.
 
 ### The Home Screen's widget
 
-The night map, small, medium and large (`Widget/HomeWidget.swift`, `HomeViews.swift`): the roads and the water around the
+It has three looks, each small, medium and large: the night map, the snow hill and the light beams ("The other two looks" below). What is
+said here of the night map's words, lights, map and readings is so of all three.
+
+The night map (`Widget/HomeWidget.swift`, `HomeViews.swift`): the roads and the water around the
 school on black, a light on the school, a dot for each school around, and big words. The words stand in the widget, never in the
 picture. What each says is `Night`, a part of the same `Glance` the Lock Screen shows, so the two never differ.
 
@@ -2783,6 +2786,23 @@ again only for another edition of the directory. Until it is there, the widget i
 another is chosen; its map and what was last read of it stay for a week after a widget last asked (`SharedAsked`). The Lock Screen's have no such choice: they show the home school.
 
 **In the gallery** it shows a made-up school's map (`Widget/Night.xcassets`) and says whose map it is, © OpenStreetMap contributors.
+
+**The other two looks** (`Widget/HomeLooks.swift`). They say the same words, made in the same place (`Night`, `Screens/HomeLook.swift`), by the same reading.
+
+- **Snow hill** (`HillViews.swift`, `State/HillPlan.swift`, `State/HillInk.swift`): the app's icon. Its snowflake fills with light from the snow up,
+  as far as the chance. Only a posted closing makes it whole, and then the sky is blue. Delayed, remote and let out early are its outline in that status's
+  color. It has no map.
+- **Light beams** (`BeamViews.swift`, `State/BeamGround.swift`): the night map seen from low over the ground. A light stands over the school,
+  as high as the chance, under dots that show how high it can go. Over a posted school it has no end. A school around throws up a light where the night map lights its dot.
+
+**Picking a look.** Each look is a widget of its own in the gallery: the night map first, by the name in iOS it always had (`snowlight.home`), then
+`snowlight.hill` and `snowlight.beams`. The widget's editor has "Look" under "School", with the three names, so any of them can be changed where it is
+and keeps its school. Each of the three has an editor of its own in the code, since iOS takes the value a question begins with from the source: with one for all
+three, a new snow hill would open its editor with no look, or with the wrong one. A widget from before there were looks has none kept with it and stays the night map.
+
+**The map of the light beams** is drawn only where that look is in use. Only a widget can read what its owner chose, so each time iOS asks one for its
+faces it leaves the sizes of the light beams on this phone in the shared folder (`SharedLooks`). The app draws those sizes the next time it is in front, and throws
+them away once no widget has that look. Until then the light stands on black with faint rings, with the same words.
 
 **What it reads** is what the Lock Screen's read, once for both: a reading of a school that is under way, or just made, is
 handed to every widget of that school (`WidgetReads.swift`).
@@ -2811,9 +2831,9 @@ version looked at, and that the widgets hold nothing of the map's engine).
 ### The live card in Messages
 
 "Text a live update", on My School and on any school's page under what leads it, puts a card in a message: the
-ring with the chance of no school, the school and the day. It is sent once, by the person, in iOS's own sheet. In
-a chat on an iPhone with Snowlight the card then keeps itself up to date: the ring moves as the chance does, and
-once a closing is posted it fills and says Closed. No second message is sent.
+snow hill of the Home Screen's widget, its snowflake lit as far as the chance of no school, with the school and the day. It is sent once, by the person, in iOS's own sheet. In
+a chat on an iPhone with Snowlight the card then keeps itself up to date: the light climbs and sinks as the chance does, and
+once a closing is posted it fills the snowflake, the sky turns blue and the card says Closed. No second message is sent.
 
 **How.** An iMessage extension (`Card/`, target `SnowlightCard`) with a live layout (`MSMessageLiveLayout`): iOS
 starts it when a chat with a card is opened and draws its view where the bubble is. Nobody can push to it and it is told
@@ -2838,21 +2858,26 @@ address, so it is taken only where it is that very form around a school's id, an
 On the phone of somebody who has just got the app no school is picked yet: the page then comes over Pick, with the closings
 and the chances read for it, and Pick is there again when it is closed.
 
-**What it says** (`Screens/LiveCard.swift`, on `mySchoolPage`'s own rules but for the two below): the chance; Closed, Delayed start, Early dismissal or Remote day as posted, a delay never as a full ring; a
+**What it says** (`Screens/LiveCard.swift`, on `mySchoolPage`'s own rules but for the two below): the chance; Closed, Delayed start, Early dismissal or Remote day as posted, a delay never as a full snowflake; a
 posted status taken back, and then the chance again; nothing posted; and, while it cannot read, what it last
-said in gray with that hour. What it last said is kept on the phone for the 50 newest cards (`State/CardMemory.swift`): the
+said, a chance for no longer than 90 minutes after its file was made: then all light goes out and the card says "No update, Since 5:02 PM". What it last said is kept on the phone for the 50 newest cards (`State/CardMemory.swift`): the
 kind, the number and the time, under the school and the day. Once the day is over it stays at its last true word with
-the day, and reads no more. No chance is ever drawn as full: only a posted closing fills the ring, and a chance of
-95% or more leaves a gap in it.
+the day, and reads no more. No chance is ever drawn as full: only a posted closing fills the snowflake, and a chance of
+95% or more leaves its tip dark.
+
+**The words on it** (`Screens/CardHill.swift`) are few: the number and the day over "Chance of no school", or "Closed" over "Today · Posted
+5:42 AM". "Today" and "Tomorrow" stand there only while they are true on the reader's clock and on the school's; else the day has its name. When it
+was read is not on the face: the face is gray once that is too long ago, and VoiceOver says the time.
 
 Two things the app need not mind and a card must, since it may be the only thing somebody looks at. A card that said a posted
 status takes it back only by a closings file made no earlier than the one that said it: while that file cannot be read, is of
 another directory or is an older copy, the card stays at Closed with its time, whatever chance is read beside it. And a chance
-had beside a closings file of another directory is drawn in gray with the chance's own time ("Updated 5:30 AM"), as an old
-number is. With no closings file at all no chance is given, as in the app: "Snowlight can’t reach its data right now."
+had beside a closings file of another directory, or one older than 90 minutes, is not on the face: that is the gray one, and VoiceOver
+says the number with its own time. With no closings file at all no chance is given, as in the app: "Snowlight can’t reach its data right now."
 
-**How the ring moves** (`State/CardRing.swift`): from what was last shown to the new number, slower for a longer
-way; to full, and only then the word Closed; back when the chance falls; not at all with Reduce Motion. A card put away half
+**How the light moves** (`State/CardLight.swift`): from what was last shown to the new number, slower for a longer
+way, and the figures turn with it; for a closing the number goes first, the light runs to the tip while the sky turns blue, and only then the word Closed stands
+there; back when it is taken back; not at all with Reduce Motion. A move that has begun ends before the next. A card put away half
 way begins anew at what is true when it comes back.
 
 **On a phone without the app** (`Text/CardMessage.swift`) the message is a picture of the card as it was sent, with "As of
@@ -2882,8 +2907,9 @@ has no entitlement and asks for no permission. A tap opens its own school in the
 
 | File | What it does |
 |---|---|
-| `Files/CardLink.swift`, `State/CardMemory.swift`, `State/CardRing.swift`, `Screens/LiveCard.swift`, `Screens/LiveText.swift`, `Words/CardLines.swift` | all of it that is a rule, on Linux too (`LiveCardTests`) |
-| `Text/LiveCardView.swift` | the card, 240 points broad and at least 252 high, light and dark. It keeps one height through all it says, the most any of its faces needs at the phone's text size (`LiveCard.tallest`); type grows to iOS's second accessibility size. Messages keeps the height a bubble once had: where the text was made larger since, the card takes the largest size that every face has room for there |
+| `Files/CardLink.swift`, `State/CardMemory.swift`, `State/CardLight.swift`, `State/CardPlan.swift`, `Screens/LiveCard.swift`, `Screens/CardHill.swift`, `Screens/LiveText.swift`, `Words/CardLines.swift` | all of it that is a rule, on Linux too (`LiveCardTests`, `CardHillTests`) |
+| `Hill/HillDrawing.swift` | the snow hill itself, one drawing for the widget and the card |
+| `Text/LiveCardView.swift` | the card, 240 points broad and 262 high, the same in a light and a dark chat. It keeps one height through all it says and gets higher with the phone's text; from the accessibility sizes on, what is one line in the snow stands in two. Messages keeps the height a bubble once had: where the text was made larger since, the card takes the largest size it has room for there (`CardPlan`) |
 | `Text/TextUpdate.swift`, `Text/CardMessage.swift`, `Text/ThisApp.swift` | the button and iOS's sheet, the message, whether the extension is there |
 | `Card/CardViewController.swift`, `CardStore.swift`, `CardReads.swift`, `Pictures.swift` | the extension: its view in the bubble, one card, the reads of each school with a card, the drawings |
 | `Card/Opens.plist` | the app's own address, for the tap |

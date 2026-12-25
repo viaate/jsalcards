@@ -34,6 +34,7 @@ targets:
           - Info.plist
           - AppGroup.entitlements
       - path: Card/Pictures.swift
+      - path: SnowlightKit/Sources/SnowlightKit/Hill/HillDrawing.swift
       - path: SnowlightKit/Sources/SnowlightKit/Net/DeviceClock.swift
       - path: SnowlightKit/Sources/SnowlightKit/Net/KeptFiles.swift
       - path: SnowlightKit/Sources/SnowlightKit/Net/LiveFetcher.swift

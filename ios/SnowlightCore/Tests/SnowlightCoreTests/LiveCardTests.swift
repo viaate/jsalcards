@@ -4,8 +4,8 @@ import XCTest
 
 /// The live update (Screens/LiveCard.swift): one text about one school day of a made-up school, told at moments from
 /// the evening before to the day after, over made-up files; what it keeps on the phone (State/CardMemory.swift); its
-/// address (Files/CardLink.swift); how its ring moves (State/CardRing.swift); and the text that is sent
-/// (Screens/LiveText.swift).
+/// address (Files/CardLink.swift); and the text that is sent (Screens/LiveText.swift). What its face shows of it and how
+/// its light moves are CardHillTests'.
 final class LiveCardTests: XCTestCase {
     private let eastern = "America/New_York"
     private let tuesday = "2027-01-12"
@@ -355,67 +355,6 @@ final class LiveCardTests: XCTestCase {
             let other = whole.replacingOccurrences(of: old, with: new)
             XCTAssertNotEqual(other, whole)
             XCTAssertNil(CardLink.school(opened: other), other)
-        }
-    }
-
-    // The ring --------------------------------------------------------------------------------
-
-    private func chance(_ fraction: Double) throws -> LiveCard.Says {
-        return try card("2027-01-11T22:03:00Z", try closings("2027-01-11T22:02:00Z"), try evening(fraction)).says
-    }
-
-    func testTheRingGoesFromTheLastNumberToTheNew() throws {
-        let one = try chance(0.41)
-        let two = try chance(0.64)
-        let closed = try card("2027-01-12T10:50:00Z", try closings("2027-01-12T10:49:00Z", status: 0), nil).says
-        let late = try card("2027-01-12T10:50:00Z", try closings("2027-01-12T10:49:00Z", status: 1), nil).says
-
-        // The first thing drawn, the same again and Reduce Motion move nothing.
-        for steps in [cardSteps(from: nil, to: two, isStill: false), cardSteps(from: two, to: two, isStill: false), cardSteps(from: one, to: two, isStill: true)] {
-            XCTAssertEqual(steps, [CardStep(ring: 0.64, isClosing: false, saysIt: true, seconds: 0)])
-        }
-        XCTAssertEqual(cardSteps(from: two, to: closed, isStill: true), [CardStep(ring: nil, isClosing: false, saysIt: true, seconds: 0)])
-
-        // On, and back: one step, slower for a longer way.
-        let on = cardSteps(from: one, to: two, isStill: false)
-        let back = cardSteps(from: two, to: one, isStill: false)
-        XCTAssertEqual(on.map { $0.ring }, [0.64])
-        XCTAssertEqual(back.map { $0.ring }, [0.41])
-        XCTAssertEqual(on.first?.seconds, back.first?.seconds)
-        XCTAssertGreaterThan(try XCTUnwrap(on.first?.seconds), 1)
-
-        // To a closing: full, in the closing's blue and with no number, and then the word.
-        let shut = cardSteps(from: two, to: closed, isStill: false)
-        XCTAssertEqual(shut.map { $0.ring }, [1, nil])
-        XCTAssertEqual(shut.map { $0.isClosing }, [true, false])
-        XCTAssertEqual(shut.map { $0.saysIt }, [false, true])
-        // And back from one.
-        let open = cardSteps(from: closed, to: one, isStill: false)
-        XCTAssertEqual(open.map { $0.ring }, [1, 0.41])
-        XCTAssertEqual(open.map { $0.isClosing }, [true, false])
-        XCTAssertEqual(open.map { $0.saysIt }, [false, true])
-
-        // The highest chance the file can hold leaves a gap, though its number is the one given.
-        let most = try chance(0.99)
-        XCTAssertEqual(cardSteps(from: one, to: most, isStill: false).map { $0.ring }, [0.95])
-        XCTAssertEqual(cardSteps(from: nil, to: most, isStill: true).map { $0.ring }, [0.95])
-        XCTAssertEqual(cardSteps(from: closed, to: most, isStill: false).map { $0.ring }, [1, 0.95])
-
-        // Nothing but a closing ever fills it.
-        for (from, to) in [(two, late), (late, two), (late, closed), (one, LiveCard.Says.loading), (LiveCard.Says.loading, one)] {
-            XCTAssertFalse(cardSteps(from: from, to: to, isStill: false).contains { $0.ring == 1 || $0.isClosing })
-        }
-    }
-
-    /// The faces a card's height is measured by are all there, and of the longest day.
-    func testTheTallestFaces() throws {
-        let all = LiveCard.tallest.map(words)
-        XCTAssertEqual(all.count, 6)
-        XCTAssertEqual(all.first, [">99", "%", "Chance of no school Wednesday", "Offline · Updated 12:00 PM"])
-        XCTAssertEqual(all.dropLast().map { $0.first ?? "" }, [">99", "Closed", "Delayed start", "Remote learning", "Early dismissal"])
-        XCTAssertEqual(all.last?.first, "Most schools are out for the summer. Chances of no school are back Wednesday, Sep 30.")
-        for posted in all.dropFirst().dropLast() {
-            XCTAssertEqual(posted.suffix(3), ["Wednesday, September 30", "Posted Wed, Sep 30, 12:00 PM", "Offline · Updated 12:00 PM"])
         }
     }
 

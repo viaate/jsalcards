@@ -18,7 +18,7 @@ final class CardProof: XCTestCase {
         wait(for: [done], timeout: 90)
     }
 
-    /// What the server reads off the screen itself: "is/sheet", "is/ring".
+    /// What the server reads off the screen itself: "is/sheet", "is/lit".
     private func says(_ path: String) -> Bool {
         var found = false
         let done = expectation(description: path)
@@ -166,7 +166,7 @@ final class CardProof: XCTestCase {
     }
 
     private func tellIfNeeded(_ side: String) {
-        if says("is/ring") {
+        if says("is/lit") {
             print("PROOF not told by the test: \(side)")
         } else {
             print("PROOF not live by itself, told by the test: \(side)")
@@ -181,81 +181,131 @@ final class CardProof: XCTestCase {
         messages.coordinate(withNormalizedOffset: CGVector(dx: 0.55, dy: height)).tap()
     }
 
-    /// One message, sent once. The sent bubble says to tap it; it is tapped, and closed again; and then the same sent bubble
-    /// is photographed as the served files change: 41, 53, 64, closed, and the closing taken back. Then large type, the tap
-    /// on the live card, and the side that got it.
-    func testTheSameBubbleChanges() throws {
-        ask("stage/41")
+    /// Words typed and sent by hand, over the card.
+    private func write(_ words: String) {
+        tap("field", [messages.textFields["messageBodyField"], messages.textViews["messageBodyField"], messages.textFields.firstMatch, messages.textViews.firstMatch])
+        sleep(3)
+        welcome()
+        messages.typeText(words)
+        sleep(1)
+        tap("send", [messages.buttons["sendButton"], messages.buttons["Send"]], 10)
+        sleep(4)
+    }
+
+    private func begin() {
         // The app was put on the phone again for this test: a Messages already running knows only the extension that is gone.
         messages.terminate()
         sleep(2)
         messages.activate()
         if !messages.wait(for: .runningForeground, timeout: 60) { messages.activate() }
         sleep(4)
-        openChat("564-8583")
+    }
+
+    private func putCard() -> Bool {
         openOurs()
         guard tap("insert-live", [messages.buttons["insert-live"]], 40) else {
             dump("no-button")
-            return XCTFail("the button is not there")
+            return false
         }
         sleep(4)
         send()
         sleep(3)
-        ask("shot/text-0-sent")
-        ask("shot/text-1a-not-told-at-once")
+        return true
+    }
+
+    /// The next stage of the served files, and what the same bubble says of it once its next read has ended.
+    private func turn(_ stage: String, _ picture: String, wait: UInt32 = 21) {
+        ask("stage/\(stage)")
+        sleep(wait)
+        ask("shot/\(picture)")
+    }
+
+    /// One message, sent once on a Monday at 5:02 PM. The sent bubble says to tap it; it is tapped, and closed again; and then the same
+    /// sent bubble is photographed as the served files and the clock change, to Tuesday morning. Then the tap on the live
+    /// card, the side that got it, the largest type, and the picture alone.
+    func testTheSameBubbleChanges() throws {
+        ask("stage/41")
+        begin()
+        openChat("564-8583")
+        write("is there school tomorrow")
+        guard putCard() else { return XCTFail("the button is not there") }
+        ask("shot/text-01-not-told-at-once")
         closeOurs()
-        ask("shot/text-1-not-told")
-        tapAndClose("text-2-opened-over-the-chat")
+        ask("shot/text-02-not-told")
+        tapAndClose("text-03-opened-over-the-chat")
         tellIfNeeded("sender")
-        ask("shot/text-3-41")
-        ask("stage/53")
-        sleep(66)
-        ask("shot/text-4-53")
-        ask("stage/64")
-        sleep(66)
-        ask("shot/text-5-64")
-        ask("stage/closed")
-        sleep(72)
-        ask("shot/text-6-closed")
+        ask("shot/text-04-41")
+        ask("film/start-to-closed")
+        turn("64", "text-05-64")
+        turn("91", "text-06-91")
+        turn("closed", "text-07-closed-tomorrow")
+        ask("film/end")
         ask("ui/appearance/dark")
         sleep(3)
-        ask("shot/text-7-closed-dark")
+        ask("shot/text-08-closed-dark")
+        turn("41", "text-09-taken-back-dark")
         ask("ui/appearance/light")
-        ask("stage/41")
-        sleep(68)
-        ask("shot/text-8-taken-back")
+        // No network, and then the clock goes past what the card may still say as new.
+        ask("down")
+        sleep(30)
+        ask("shot/text-10-no-network")
+        ask("clock/01111904")
+        sleep(25)
+        ask("shot/text-11-no-update")
+        ask("ui/appearance/dark")
+        sleep(3)
+        ask("shot/text-12-no-update-dark")
+        ask("ui/appearance/light")
+        ask("clock/01112010")
+        ask("up")
+        turn("82", "text-13-later-that-night", wait: 30)
+        ask("clock/01120550")
+        turn("closed/8", "text-14-in-the-morning", wait: 40)
+        turn("delayed/8", "text-15-delayed")
+        turn("remote/8", "text-16-remote")
+        turn("early/8", "text-17-early")
+        ask("ui/appearance/dark")
+        sleep(3)
+        ask("shot/text-18-early-dark")
+        ask("ui/appearance/light")
+        ask("clock/01111720")
+        turn("41", "text-19-41-again", wait: 40)
         // The tap on the live card opens the school in the app.
         tapTheCard()
-        opened("the live card in the chat", "text-9-tapped")
+        opened("the live card in the chat", "text-20-tapped")
         if says("is/sheet") {
             // iOS left that tap without an answer: the card is over the chat now, and is tapped there.
             tapTheCard()
-            opened("the card over the chat", "text-9b-tapped-over-the-chat")
+            opened("the card over the chat", "text-21-tapped-over-the-chat")
         }
         messages.activate()
         sleep(5)
-        ask("shot/text-10-back-in-the-chat")
+        ask("shot/text-22-back-in-the-chat")
         close()
         ask("untell/now")
         // The side that got it.
         back()
         openChat("555-1212")
-        for at in ["a-at-once", "b", "c"] { ask("shot/text-11\(at)-received") }
+        ask("shot/text-23-received-at-once")
         sleep(8)
-        ask("shot/text-11-received")
-        tapAndClose("text-12-received-opened", at: 0.42)
+        ask("shot/text-24-received")
+        tapAndClose("text-25-received-opened", at: 0.42)
         tellIfNeeded("received")
-        ask("shot/text-13-received-live")
+        ask("shot/text-26-received-live")
+        turn("closed", "text-27-received-closed")
+        ask("ui/appearance/dark")
+        turn("41", "text-28-received-dark")
+        ask("ui/appearance/light")
         // The largest type, in a chat opened with it.
         ask("ui/content_size/accessibility-extra-extra-extra-large")
         sleep(4)
         again("564-8583")
-        ask("shot/text-14-largest")
-        tapAndClose("text-15-largest-opened", at: 0.64)
-        ask("shot/text-16-largest-live")
+        ask("shot/text-29-largest")
+        sleep(12)
+        ask("shot/text-30-largest-live")
         ask("ui/content_size/large")
         sleep(3)
-        // The part of the message that a phone without the app draws, sent by itself.
+        // The part of the message that a phone without the app draws, sent by itself; then a school with a long name.
         openOurs()
         if tap("insert-still", [messages.buttons["insert-still"]], 40) {
             sleep(4)
@@ -263,7 +313,36 @@ final class CardProof: XCTestCase {
             sleep(3)
             closeOurs()
         }
-        ask("shot/text-17-the-picture-alone")
+        ask("shot/text-31-the-picture-alone")
+        ask("tell/now")
+        ask("name/Northeast%20Metropolitan%20Academy%20of%20Science%20and%20Technology%20No.%204")
+        again("564-8583")
+        sleep(16)
+        ask("shot/text-32-long-name")
+    }
+
+    /// The same card on another phone, sent once: its first words, a chance, a closing, the largest type.
+    func testAnotherPhone() throws {
+        ask("stage/41")
+        begin()
+        openChat("564-8583")
+        guard putCard() else { return XCTFail("the button is not there") }
+        closeOurs()
+        ask("shot/other-1-not-told")
+        tapAndClose("other-2-opened-over-the-chat")
+        tellIfNeeded("sender")
+        ask("shot/other-3-41")
+        turn("91", "other-4-91")
+        turn("closed", "other-5-closed")
+        ask("ui/content_size/accessibility-extra-extra-extra-large")
+        sleep(4)
+        turn("41", "other-6-same-bubble-largest")
+        again("564-8583")
+        sleep(14)
+        ask("shot/other-7-largest")
+        ask("ui/content_size/large")
+        sleep(3)
+        dump("other-8-end")
     }
 
     /// The same chats on a phone that does not have the app.

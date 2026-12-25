@@ -1,39 +1,59 @@
 // For the proof alone: every face of the live card at four text sizes, drawn by the app's own view at the size the
-// bubble asks for; a card put away half way to a closing and put back; and what ten cards of ten schools cost.
+// bubble asks for; the picture that is sent; low bubbles; how the light moves, once through; a card put away half way to a closing
+// and put back; how long the first picture takes, and what ten cards of ten schools cost.
 
 @testable import SnowlightCore
 import SwiftUI
 import UIKit
 
-private func text(_ words: String) -> ShownText { ShownText(words) }
-
-private func face(_ says: LiveCard.Says, _ foot: String?, _ school: String? = "Maple Street School") -> LiveCard {
-    LiveCard(school: school.map(text), says: says, foot: foot.map(text), spoken: text("Snowlight"), isOver: false, nextChange: nil, memory: nil)
-}
-
-private func chance(_ number: String, _ part: Double, old: Bool = false) -> LiveCard.Says {
-    .chance(LiveCard.Chance(number: text(number), percent: text("%"), meaning: text("Chance of no school Tuesday"), fraction: part, isOld: old))
-}
-
-private func posted(_ status: StatusKey, _ word: String, _ fact: String? = nil) -> LiveCard.Says {
-    .posted(LiveCard.Posted(status: status, word: text(word), fact: fact.map(text), day: text("Tuesday, January 12"), posted: text("Posted 5:42 AM")))
-}
-
+private let eastern = "America/New_York"
+private let maple = "Maple Street School"
 private let long = "Northeast Metropolitan Academy of Science and Technology No. 4"
 
+private func at(_ instant: String) -> Int64 { parseInstant(instant)! }
+
+private func teller(_ now: String, _ name: String? = maple, day: String = "2027-01-12") -> CardTeller {
+    CardTeller(link: CardLink(school: HomeSchool(id: "000000000002"), day: day)!, name: name.map { ShownText($0) }, viewer: eastern, zone: eastern, now: at(now), online: true)
+}
+
+private func card(_ hill: CardHill) -> LiveCard {
+    LiveCard(school: nil, says: .loading, foot: nil, hill: hill, spoken: ShownText("Snowlight"), isOver: false, nextChange: nil, memory: nil)
+}
+
+private func chance(_ value: Double, _ name: String? = maple) -> LiveCard {
+    card(teller("2027-01-11T22:03:00Z", name).hill(CardWord(kind: .chance(value), made: at("2027-01-11T22:02:00Z"))))
+}
+
+private func row(_ status: ClosingStatus, shift: Int? = nil, clock: Int? = nil) -> CardWord.Kind {
+    .posted(StatusRow(status: status, reason: nil, announcedAt: at("2027-01-12T10:42:00Z"), shiftMinutes: shift, clockMinute: clock, manual: false, details: []))
+}
+
+private func today(_ kind: CardWord.Kind, _ name: String? = maple) -> LiveCard {
+    card(teller("2027-01-12T10:50:00Z", name).hill(CardWord(kind: kind, made: at("2027-01-12T10:49:00Z"))))
+}
+
+private let eve = CardWord(kind: .posted(StatusRow(status: .closed, reason: nil, announcedAt: at("2027-01-12T01:30:00Z"), shiftMinutes: nil, clockMinute: nil, manual: false, details: [])), made: at("2027-01-12T01:54:00Z"))
+private let seen = CardMemory(word: CardWord(kind: .chance(0.64), made: at("2027-01-11T23:12:00Z")), name: nil, campus: nil, zone: eastern)
+private let shut = CardMemory(word: CardWord(kind: row(.closed), made: at("2027-01-12T10:49:00Z")), name: nil, campus: nil, zone: eastern)
+
 private let faces: [(String, LiveCard)] = [
-    ("chance", face(chance("41", 0.41), "Live · 5:02 PM")),
-    ("chance-old", face(chance("41", 0.41, old: true), "Offline · Updated 5:02 PM")),
-    ("chance-most", face(chance(">99", 0.999), "Live · 5:02 PM")),
-    ("closed", face(posted(.closed, "Closed"), "Live · 5:50 AM")),
-    ("delayed", face(posted(.delayed, "Delayed start", "2-hour delay · Starts at 10:00 AM"), "Live · 5:50 AM")),
-    ("remote", face(posted(.remote, "Remote learning"), "Live · 5:50 AM")),
-    ("early", face(posted(.earlyDismissal, "Early dismissal", "Dismissal at 12:30 PM"), "Live · 5:50 AM")),
-    ("nothing", face(.plain(text("No closing or delay on file"), about: text("Tuesday, January 12")), "Live · 5:02 PM")),
-    ("untold", LiveCard.untold),
-    ("unreadable", LiveCard.unreadable),
-    ("long-name", face(chance("41", 0.41), "Live · 5:02 PM", long)),
-    ("campus", face(posted(.earlyDismissal, "Early dismissal", "Dismissal at 12:30 PM"), "Live · 5:50 AM", "Maple Street School · North Campus")),
+    ("01-41", chance(0.41)), ("02-82", chance(0.82)), ("03-closed-today", today(row(.closed))),
+    ("04-closed-tomorrow", card(teller("2027-01-12T01:55:00Z").hill(eve))),
+    ("05-below-1", chance(0.002)), ("06-9", chance(0.09)), ("07-above-99", chance(0.998)),
+    ("08-delayed-time", today(row(.delayed, shift: 120, clock: 600))), ("09-delayed", today(row(.delayed, shift: 120))),
+    ("10-remote", today(row(.remote))), ("11-early", today(row(.earlyDismissal, clock: 750))),
+    ("12-not-posted", today(.nothing)),
+    ("13-waiting", card(teller("2027-01-08T22:00:00Z").hill(CardWord(kind: .waiting, made: at("2027-01-08T21:59:00Z"))))),
+    ("14-weekend", card(teller("2027-01-15T22:00:00Z", day: "2027-01-16").hill(CardWord(kind: .nothing, made: at("2027-01-15T21:59:00Z"))))),
+    ("15-break", card(teller("2026-12-28T22:00:00Z", day: "2026-12-29").hill(CardWord(kind: .nothing, made: at("2026-12-28T21:59:00Z"))))),
+    ("16-no-update", teller("2027-01-12T01:40:00Z").last(seen, isWaiting: false)), ("17-no-data", teller("2027-01-12T01:40:00Z").last(nil, isWaiting: false)),
+    ("18-loading", teller("2027-01-12T01:40:00Z").last(nil, isWaiting: true)), ("19-closed-old", teller("2027-01-12T16:00:00Z").last(shut, isWaiting: false)),
+    ("20-over-closed", teller("2027-01-14T16:00:00Z").over(shut)), ("21-over-chance", teller("2027-01-14T16:00:00Z").over(seen)), ("22-over", teller("2027-01-14T16:00:00Z").over(nil)),
+    ("23-not-opened-yet", LiveCard.untold), ("24-unreadable", LiveCard.unreadable),
+    ("25-long-name", chance(0.41, long)), ("26-long-name-closed", today(row(.closed), long)), ("27-campus", today(row(.earlyDismissal, clock: 750), maple + " · North Campus")),
+    ("28-sent-chance", teller("2027-01-11T22:03:00Z").still(CardWord(kind: .chance(0.41), made: at("2027-01-11T22:02:00Z")), when: ShownText("As of 5:02 PM"), isPosted: false)),
+    ("29-sent-delayed", teller("2027-01-12T10:50:00Z").still(CardWord(kind: row(.delayed, shift: 120, clock: 600), made: at("2027-01-12T10:49:00Z")), when: ShownText("Posted 5:42 AM"), isPosted: true)),
+    ("30-sent-closed", teller("2027-01-12T10:50:00Z").still(CardWord(kind: row(.closed), made: at("2027-01-12T10:49:00Z")), when: ShownText("Posted 5:42 AM"), isPosted: true)),
 ]
 
 private let sizes: [(String, DynamicTypeSize, UIContentSizeCategory)] = [
@@ -43,12 +63,37 @@ private let sizes: [(String, DynamicTypeSize, UIContentSizeCategory)] = [
 
 @MainActor
 private final class Held: ObservableObject {
-    @Published var card = face(chance("64", 0.64), "Live · 5:20 PM")
+    @Published var card = chance(0.41)
 }
 
 private struct HeldCard: View {
     @ObservedObject var held: Held
-    var body: some View { LiveCardView(card: held.card) }
+    var body: some View { LiveCardView(card: held.card).clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous)) }
+}
+
+/// How even the screen's own pace is while the light moves.
+@MainActor
+private final class Pace: NSObject {
+    private var link: CADisplayLink?
+    private var last: CFTimeInterval = 0
+    private(set) var gaps: [Double] = []
+
+    func start() {
+        link = CADisplayLink(target: self, selector: #selector(tick))
+        link?.add(to: .main, forMode: .common)
+    }
+
+    @objc private func tick(_ link: CADisplayLink) {
+        if last > 0 { gaps.append((link.timestamp - last) * 1000) }
+        last = link.timestamp
+    }
+
+    func end() -> String {
+        link?.invalidate()
+        let all = gaps.sorted()
+        guard !all.isEmpty else { return "nothing" }
+        return String(format: "%d frames, middle %.1f ms, 95th %.1f ms, most %.1f ms", all.count, all[all.count / 2], all[all.count * 95 / 100], all[all.count - 1])
+    }
 }
 
 @MainActor
@@ -61,9 +106,9 @@ private enum Gallery {
         try? lines.joined(separator: "\n").write(to: folder.appending(component: "told.txt"), atomically: true, encoding: .utf8)
     }
 
-    static func picture(_ view: UIView) -> UIImage {
+    static func picture(_ view: UIView, now: Bool = false) -> UIImage {
         UIGraphicsImageRenderer(bounds: view.bounds).image { _ in
-            view.drawHierarchy(in: view.bounds, afterScreenUpdates: true)
+            view.drawHierarchy(in: view.bounds, afterScreenUpdates: !now)
         }
     }
 
@@ -84,82 +129,106 @@ private enum Gallery {
         return Double(info.phys_footprint) / 1_048_576
     }
 
+    static func host(_ view: some View, _ size: CGSize, in root: UIViewController) -> UIView {
+        let host = UIHostingController(rootView: view)
+        host.safeAreaRegions = []
+        host.view.backgroundColor = .clear
+        host.view.frame = CGRect(origin: CGPoint(x: 24, y: 120), size: size)
+        root.addChild(host)
+        root.view.addSubview(host.view)
+        host.didMove(toParent: root)
+        return host.view
+    }
+
     static func run(in window: UIWindow) async {
         let root = window.rootViewController!
-        for look in [UIUserInterfaceStyle.light, .dark] {
-            for (name, size, category) in sizes {
-                let grown = UIFontMetrics(forTextStyle: .subheadline).scaledValue(for: 1, compatibleWith: UITraitCollection(preferredContentSizeCategory: category))
-                let width = LiveCardView.width * min(max(grown, 1), 1.35)
-                let height = LiveCardView.heightOfAll(width: width, size: size)
-                say("size \(name): \(width) by \(height)")
-                for (kind, card) in faces where look == .light || ["chance", "closed", "delayed"].contains(kind) {
-                    let own = UIHostingController(rootView: LiveCardView(card: card).frame(width: width).fixedSize(horizontal: false, vertical: true).dynamicTypeSize(size))
-                    own.safeAreaRegions = []
-                    let needs = own.sizeThatFits(in: CGSize(width: width, height: .greatestFiniteMagnitude)).height
-                    say("face \(name) \(kind): needs \(needs)\(needs > height ? " TOO HIGH" : "")")
-                    let host = UIHostingController(rootView: LiveCardView(card: card).dynamicTypeSize(size))
-                    host.safeAreaRegions = []
-                    host.overrideUserInterfaceStyle = look
-                    host.view.frame = CGRect(x: 40, y: 120, width: width, height: height)
-                    root.view.addSubview(host.view)
-                    try? await Task.sleep(for: .milliseconds(120))
-                    keep(picture(host.view), "face-\(look == .light ? "light" : "dark")-\(name)-\(kind)")
-                    host.view.removeFromSuperview()
-                }
+        say(String(format: "before any card: %.0f MB", weight()))
+        for turn in 1 ... 3 {
+            let start = CACurrentMediaTime()
+            let view = host(LiveCardView(card: chance(0.41)), CGSize(width: 240, height: 262), in: root)
+            view.layoutIfNeeded()
+            _ = picture(view)
+            say(String(format: "first picture %d: %.0f ms, %.0f MB", turn, (CACurrentMediaTime() - start) * 1000, weight()))
+            view.removeFromSuperview()
+        }
+        for (name, size, category) in sizes {
+            let grown = UIFontMetrics(forTextStyle: .subheadline).scaledValue(for: 100, compatibleWith: UITraitCollection(preferredContentSizeCategory: category)) / 100
+            for (kind, card) in faces {
+                let own = LiveCardView.size(in: 330, grown: grown, hasRows: card.hill.isTwoRows)
+                if kind == faces[0].0 { say("size \(name): grown \(grown), \(own.width) by \(own.height)") }
+                let view = host(LiveCardView(card: card, isPicture: kind.contains("sent")).dynamicTypeSize(size), own, in: root)
+                try? await Task.sleep(for: .milliseconds(60))
+                keep(picture(view), "face-\(name)-\(kind)")
+                view.removeFromSuperview()
             }
         }
-        await low(root)
+        // The largest text in a bubble whose height is from the standard one, and a bubble of the card before this one.
+        for (name, size, high) in [("largest", DynamicTypeSize.accessibility5, 262.0), ("before", .large, 252), ("before-largest", .accessibility5, 252)] {
+            for (kind, card) in faces where ["01-41", "07-above-99", "08-delayed-time", "16-no-update", "23-not-opened-yet", "26-long-name-closed"].contains(kind) {
+                let view = host(LiveCardView(card: card).dynamicTypeSize(size), CGSize(width: 240, height: high), in: root)
+                try? await Task.sleep(for: .milliseconds(60))
+                keep(picture(view), "low-\(name)-\(kind)")
+                view.removeFromSuperview()
+            }
+        }
         await stuck(root)
         await many()
         say("DONE")
     }
 
-    /// The largest text in a bubble whose height is from the standard one: nothing is cut off.
-    static func low(_ root: UIViewController) async {
-        let height = LiveCardView.heightOfAll(width: LiveCardView.width, size: .large)
-        for (kind, card) in faces + LiveCard.tallest.enumerated().map({ ("tallest-\($0.offset)", $0.element) }) {
-            let host = UIHostingController(rootView: LiveCardView(card: card).dynamicTypeSize(.accessibility5))
-            host.safeAreaRegions = []
-            host.view.frame = CGRect(x: 40, y: 120, width: LiveCardView.width, height: height)
-            root.view.addSubview(host.view)
-            try? await Task.sleep(for: .milliseconds(500))
-            keep(picture(host.view), "low-\(kind)")
-            host.view.removeFromSuperview()
+    /// 41, 64, 91, closed, and the closing taken back, as one goes through them with the chat open.
+    static func film(in window: UIWindow) async {
+        let root = window.rootViewController!
+        root.view.backgroundColor = .white
+        let held = Held()
+        let view = host(HeldCard(held: held), CGSize(width: 240, height: 262), in: root)
+        view.center = CGPoint(x: root.view.bounds.midX, y: root.view.bounds.midY)
+        try? await Task.sleep(for: .seconds(3))
+        say(String(format: "film begins %.3f", Date().timeIntervalSince1970))
+        for (name, next) in [("64", chance(0.64)), ("91", chance(0.91)), ("closed", today(row(.closed))), ("41", chance(0.41)), ("9", chance(0.09)), ("no-update", teller("2027-01-12T01:40:00Z").last(seen, isWaiting: false)), ("closed-2", today(row(.closed)))] {
+            let pace = Pace()
+            pace.start()
+            say(String(format: "to %@ at %.3f", name, Date().timeIntervalSince1970))
+            held.card = next
+            try? await Task.sleep(for: .milliseconds(3800))
+            say("pace to \(name): " + pace.end())
+            try? await Task.sleep(for: .milliseconds(900))
         }
+        say("FILMED")
     }
 
-    /// The closing fills the ring for a second and more before its word is drawn: the card leaves the screen in the middle.
+    /// A card leaves the screen half way to a closing, and comes back.
     static func stuck(_ root: UIViewController) async {
         let held = Held()
-        let host = UIHostingController(rootView: HeldCard(held: held))
-        host.safeAreaRegions = []
-        host.view.frame = CGRect(x: 40, y: 120, width: LiveCardView.width, height: LiveCardView.height)
-        root.addChild(host)
-        root.view.addSubview(host.view)
-        host.didMove(toParent: root)
+        let view = host(HeldCard(held: held), CGSize(width: 240, height: 262), in: root)
         try? await Task.sleep(for: .seconds(1))
-        held.card = face(posted(.closed, "Closed"), "Live · 5:21 PM")
-        try? await Task.sleep(for: .milliseconds(700))
-        keep(picture(host.view), "stuck-1-half-way")
-        host.view.removeFromSuperview()
+        held.card = today(row(.closed))
+        try? await Task.sleep(for: .milliseconds(900))
+        keep(picture(view, now: true), "stuck-1-half-way")
+        view.removeFromSuperview()
         try? await Task.sleep(for: .seconds(3))
-        root.view.addSubview(host.view)
-        try? await Task.sleep(for: .seconds(2))
-        keep(picture(host.view), "stuck-2-back")
-        host.view.removeFromSuperview()
+        root.view.addSubview(view)
+        try? await Task.sleep(for: .seconds(1))
+        keep(picture(view), "stuck-2-back")
+        // And it still moves after that; and two changes at once end at the last.
+        held.card = chance(0.41)
+        try? await Task.sleep(for: .milliseconds(300))
+        held.card = chance(0.91)
+        try? await Task.sleep(for: .seconds(8))
+        keep(picture(view), "stuck-3-at-91")
+        view.removeFromSuperview()
     }
 
     static func many() async {
         let day = CardDay.tomorrow
         func link(_ at: Int) -> URL { URL(string: "https://snowlightmap.com/?school=" + String(format: "%012d", at) + "&card=1&day=" + day)! }
-        say(String(format: "before any card: %.0f MB", weight()))
         for (name, count) in [("one", 1), ("ten", 10), ("ten-big", 10)] {
             if name == "ten-big" { await ask("big") }
             await ask("mark/start-\(name)")
             let stores = (0 ..< count).map { CardStore(address: link($0 + 2)) }
             stores.forEach { $0.start() }
             var most = 0.0
-            for _ in 0 ..< 48 {
+            for _ in 0 ..< 40 {
                 try? await Task.sleep(for: .milliseconds(250))
                 most = max(most, weight())
             }
@@ -192,7 +261,13 @@ final class GalleryApp: UIResponder, UIApplicationDelegate {
         window.rootViewController?.view.backgroundColor = .systemGray3
         window.makeKeyAndVisible()
         self.window = window
-        Task { await Gallery.run(in: window) }
+        Task {
+            if CommandLine.arguments.contains("film") {
+                await Gallery.film(in: window)
+            } else {
+                await Gallery.run(in: window)
+            }
+        }
         return true
     }
 }
