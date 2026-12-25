@@ -407,7 +407,8 @@ function trialView(
   const base = why.base;
   const alertDay =
     base.kind === 'class' ||
-    (base.kind === 'state_record' && (base.alert ?? base.weather ?? null) !== null);
+    ((base.kind === 'state_record' || base.kind === 'after_high') &&
+      (base.alert ?? base.weather ?? null) !== null);
   if (!alertDay) return null;
   const reasons = why.reasons.slice(0, -1);
   const a = percent - step.points;
@@ -1068,17 +1069,20 @@ function fallbackView(input: StepsInput): PlainWhyView | null {
 // The ordinary day -------------------------------------------------------------------------
 
 /**
- * What the forecast lends other states of Missouri's number for the day after a winter closing, its
- * own setting (`day_after_lent`, tools/day-after-switch.ts): vite.config.ts says it to the site, and
- * tools/school-pages-writer.ts to the school pages. A test, which has neither, reads the panel with
- * it lent to no day.
+ * What the forecast does with the day after a winter closing outside Missouri, its own settings
+ * (`day_after_high` and `day_after_lent`, tools/day-after-switch.ts): vite.config.ts says it to the
+ * site, and tools/school-pages-writer.ts to the school pages. A test, which has neither, reads the
+ * panel with Missouri's number lent to no day.
  */
-declare const __DAY_AFTER_LENT__: 'off' | 'alert_days' | 'on' | undefined;
+declare const __DAY_AFTER_LENT__: 'off' | 'alert_days' | 'on' | 'by_high' | undefined;
 
-/** Whether a day with no alert outside Missouri starts at that number right after a closing
- * (`on`). */
-function lentToEveryDay(): boolean {
-  return typeof __DAY_AFTER_LENT__ === 'string' && __DAY_AFTER_LENT__ === 'on';
+/** Whether every state's day with no alert has a start of its own right after a closing: the
+ * chance of its forecast high (`by_high`), or Missouri's number (`on`). */
+function everyDayAfter(): boolean {
+  return (
+    typeof __DAY_AFTER_LENT__ === 'string' &&
+    (__DAY_AFTER_LENT__ === 'by_high' || __DAY_AFTER_LENT__ === 'on')
+  );
 }
 
 /** One headline after another, or the first alone. */
@@ -1091,12 +1095,15 @@ function joined(first: string, then: string | null): string {
  * district (`goes`), or in nearly every one (`can`), as the served chances of all of them say
  * (docs/predict.md, "A watch is out", has the counts). Null, and nothing is said of it, where it
  * mostly would not: a cold warning on a day the forecast's snow or ice raised already, or on one
- * that starts at another state's number for the day after a closing; and any alert where the
- * district said that school is on.
+ * that starts at another state's number for the day after a closing, or as high as Missouri's by its
+ * forecast high (a warning day there starts no lower than that same chance); and any alert where
+ * the district said that school is on.
  */
 function riseOf(why: WhyDetail, alert: WatchKind, snowy: boolean): 'goes' | 'can' | null {
   if (why.reasons.some((line) => line.kind === 'said_open')) return null;
-  const lent = why.base.kind === 'state_record' && why.base.borrowed;
+  const lent =
+    (why.base.kind === 'state_record' && why.base.borrowed) ||
+    (why.base.kind === 'after_high' && !why.base.lower && why.base.points >= 32);
   if (!snowy && !lent) return 'goes';
   return alert === 'extreme_cold_watch' ? null : 'can';
 }
@@ -1120,7 +1127,7 @@ function ordinaryView(input: StepsInput): PlainWhyView | null {
   const counted =
     base.kind === 'alert' || base.kind === 'pooled'
       ? base.alert
-      : base.kind === 'state_record'
+      : base.kind === 'state_record' || base.kind === 'after_high'
         ? (base.alert ?? null)
         : null;
   const named = counted ?? weather;
@@ -1161,10 +1168,10 @@ function ordinaryView(input: StepsInput): PlainWhyView | null {
       ? `${headline.afterOut()} ${late}`
       : joined(out ? headline.afterOut(snowy) : headline.after(p, snowy), watched(false));
   // A chance counted over other days than the day's own that name no alert is such a day: the
-  // pipeline borrows days with no alert for no other (why.py, sayable). Where the forecast lends
-  // Missouri's number to every such day, the few it does not reach say nothing of it.
+  // pipeline borrows days with no alert for no other (why.py, sayable). Where every such day has a
+  // start of its own, the few that rule does not reach say nothing of it.
   const other = (): string | null =>
-    named === null && !lentToEveryDay() ? afterOff() : (late ?? watched(snowy));
+    named === null && !everyDayAfter() ? afterOff() : (late ?? watched(snowy));
   // A pool's or a state's record is not the district's own days: they did not make the chance.
   // A first day back after a storm on days off names that storm, so its ending never says that the
   // chance has nothing to do with storm warning days.
@@ -1173,7 +1180,7 @@ function ordinaryView(input: StepsInput): PlainWhyView | null {
       ? 'storm'
       : named === null
         ? 'ordinary'
-        : base.kind === 'pooled' || base.kind === 'state_record'
+        : base.kind === 'pooled' || base.kind === 'state_record' || base.kind === 'after_high'
           ? 'storm'
           : 'alert';
   // The start's title names the alert or the calm day, so its line does not say it again.
@@ -1239,6 +1246,17 @@ function ordinaryView(input: StepsInput): PlainWhyView | null {
           : headline.alertRecord(base.state, day, after, p, was);
       break;
     }
+    case 'after_high':
+      // The day after a winter closing by its forecast high; an alert day starts no lower.
+      text = row.ordHigh(p, base.high, base.lower, late !== null, watch !== undefined);
+      if (named === null) {
+        reason = joined(headline.afterHigh(base.high), late ?? watched(snowy));
+        break;
+      }
+      if (base.high === null) return null;
+      text = `${text} ${row.ordAfterFloor(named)}`;
+      reason = headline.highFloor(base.high, named, was);
+      break;
     case 'days_off':
       // The state's own school records too: first days back after days off a storm was out over.
       text = `${row.ordDaysOff(base.state, base.storm, late !== null, watch !== undefined)} ${row.ordShare(p, false)}`;
@@ -1248,7 +1266,7 @@ function ordinaryView(input: StepsInput): PlainWhyView | null {
   const title =
     named !== null
       ? build.startTitle(named)
-      : base.kind === 'day_after' || base.kind === 'state_record'
+      : base.kind === 'day_after' || base.kind === 'state_record' || base.kind === 'after_high'
         ? build.startAfter
         : base.kind === 'days_off'
           ? build.startDaysOff

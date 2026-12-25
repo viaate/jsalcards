@@ -579,13 +579,13 @@ def test_every_risk_row_shows_today(story: Spied) -> None:
         assert all(not c.alert and c.base != "class" and c.forecast for c in cells), key
         assert [c.p for c in cells] == shown, key
     assert all(c.calm for c in _cells(result, "coldadv", "d0_0500"))
-    # Missouri's day after a winter closing, with no alert of its own: it starts at its record,
-    # not 1%, and Wednesday's 10 inches raise it from there, at 4 PM the day before.
+    # Missouri's day after a winter closing, with no alert of its own: it starts at the chance of
+    # its forecast high (34 F: 40%), not 1%, and Wednesday's 10 inches raise it from there, at
+    # 4 PM the day before.
     two = _cells(result, "daytwo", "d0_1600")
-    record = round(PredictConfig.load().model.day_after["mo"].level * 100)
-    assert record == 32
+    assert drill.HIGH == 34
     assert all(
-        c.base == "state_record" and c.after and not c.borrowed and c.points == record for c in two
+        c.base == "after_high" and c.after and not c.borrowed and c.points == 40 for c in two
     )
     assert all(c.forecast for c in two)
     assert [c.p for c in two] == [47, 44, 46, 44]
@@ -903,8 +903,7 @@ def test_the_feed_and_the_day_read_as_the_services_give_them(
     closed = serve.closed_districts(timeline, run.model, world_inputs.config.weather.covered_share)
     assert closed == frozenset(world.of("daytwo"))
     assert all(
-        c.base == "state_record" and not c.borrowed
-        for c in _cells(story.result, "daytwo", "d0_1600")
+        c.base == "after_high" and not c.borrowed for c in _cells(story.result, "daytwo", "d0_1600")
     )
     assert not any(
         isinstance(c, drill.Cell) and c.borrowed
@@ -1716,13 +1715,20 @@ def _story_off(
     return _once(tmp_path_factory, name, build)
 
 
+RECORDS_OFF: dict[str, object] = {"day_after": {}, "day_after_high": None, "alert_levels": {}}
+"""Missouri's records off, and the forecast high of a day after a winter closing with them."""
+
+
 @pytest.fixture(scope="module")
 def record_off(world_inputs: Inputs, tmp_path_factory: pytest.TempPathFactory) -> Uploads:
     """The uploads of the dry story once more with Missouri's records off, the day after's and
-    its alert days' (``model.day_after`` and ``model.alert_levels`` empty), as the code before
-    them served."""
+    its alert days' (``model.day_after`` and ``model.alert_levels`` empty, and no
+    ``model.day_after_high``), as the code before them served."""
     return _story_off(
-        world_inputs, tmp_path_factory, {"day_after": {}, "alert_levels": {}}, "record_off"
+        world_inputs,
+        tmp_path_factory,
+        RECORDS_OFF,
+        "record_off",
     )[0]
 
 
@@ -1730,7 +1736,7 @@ def record_off(world_inputs: Inputs, tmp_path_factory: pytest.TempPathFactory) -
 def record_off_before(world_inputs: Inputs, tmp_path_factory: pytest.TempPathFactory) -> Uploads:
     """:func:`record_off` at the class levels before Dec 22, 2026."""
     return _story_off(
-        world_inputs, tmp_path_factory, {"day_after": {}, "alert_levels": {}},
+        world_inputs, tmp_path_factory, RECORDS_OFF,
         "record_off_before", levels="before",
     )[0]  # fmt: skip
 
@@ -1745,7 +1751,7 @@ def record_off_nine(world_inputs: Inputs, tmp_path_factory: pytest.TempPathFacto
         return _story_off(
             world_inputs,
             tmp_path_factory,
-            {"day_after": {}, "alert_levels": {}},
+            RECORDS_OFF,
             "record_off_nine",
             levels="before",
         )[0]
@@ -1753,8 +1759,10 @@ def record_off_nine(world_inputs: Inputs, tmp_path_factory: pytest.TempPathFacto
 
 @pytest.fixture(scope="module")
 def day_after_off(world_inputs: Inputs, tmp_path_factory: pytest.TempPathFactory) -> Uploads:
-    """The uploads of the dry story with Missouri's record of the day after off alone."""
-    return _story_off(world_inputs, tmp_path_factory, {"day_after": {}}, "day_after_off")[0]
+    """The uploads of the dry story with the day after a winter closing off alone: its forecast
+    high (``model.day_after_high``) and Missouri's record of it."""
+    off = {"day_after": {}, "day_after_high": None}
+    return _story_off(world_inputs, tmp_path_factory, off, "day_after_off")[0]
 
 
 @pytest.fixture(scope="module")
@@ -1773,7 +1781,7 @@ def test_the_story_publishes_the_stage_1_bytes_with_the_dry_trial(
     # (golden/stage1_trial_off.json, written once with that code), with Missouri's records off,
     # the class levels before Dec 22, 2026 and the forecast first read at 9 PM: they came later
     # and change A on purpose, on the story's Missouri days alone
-    # (test_missouri_s_record_changes_only_its_day_after and _only_its_alert_days), on its alert
+    # (test_the_forecast_high_changes_only_the_day_after and _only_its_alert_days), on its alert
     # days alone (test_the_levels_of_dec_22_change_only_days_with_an_alert) and on its days before
     # their 9 PM alone (test_the_read_from_the_first_pass_changes_only_days_before_their_9_pm).
     record_off = record_off_nine
@@ -1879,9 +1887,9 @@ def test_the_read_from_the_first_pass_changes_only_days_before_their_9_pm(
     assert min(first_moved) == record_off[0][0]  # from the story's first file on
 
 
-def test_missouri_s_record_changes_only_its_day_after(story: Spied, day_after_off: Uploads) -> None:
-    # The story with the record on uploads at the same moments, and each file differs from the
-    # record-off one only in the daytwo districts' Wednesday, which reads Missouri's record (its
+def test_the_forecast_high_changes_only_the_day_after(story: Spied, day_after_off: Uploads) -> None:
+    # The story with the rule on uploads at the same moments, and each file differs from the
+    # rule-off one only in the daytwo districts' Wednesday, which follows its forecast high (its
     # day after a closing under a warning, with no alert of its own); every other cell, every
     # other district and every other field is the same.
     world = story.result.story.world
@@ -1906,9 +1914,7 @@ def test_missouri_s_record_changes_only_its_day_after(story: Spied, day_after_of
                 if now == before:
                     continue
                 assert day == wednesday
-                assert now["why"]["base"] == {
-                    "kind": "state_record", "points": now["why"]["base"]["points"], "state": "MO",
-                }  # fmt: skip
+                assert now["why"]["base"] == {"kind": "after_high", "points": 40, "high": 34}
                 assert before["why"]["base"]["borrowed"] is True
     assert changed == daytwo
 

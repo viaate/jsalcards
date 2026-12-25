@@ -662,6 +662,54 @@ class DaysOffBase(CompactModel):
     )
 
 
+class AfterHighBase(CompactModel):
+    """A district's day right after a day it had no school under a winter alert, whose chance
+    follows that day's forecast high (``config/predict.yaml`` ``model.day_after_high``): about
+    ``points`` in 100, less the warmer the day gets. ``high`` is the high the chance was worked
+    out from; with none, it was not read, and the words say so rather than that it is warm or
+    cold. ``lower``: the district is in a state whose days start lower than the one the rule was
+    counted in. With ``alert`` or ``weather``: a day of that alert class right after such a day,
+    which starts no lower than this chance.
+    A kind of its own, so a reader that does not know it shows the chance with no words for
+    it."""
+
+    kind: Literal["after_high"]
+    points: Percent
+    high: int | None = Field(
+        default=None,
+        ge=-70,
+        le=135,
+        description=(
+            "The day's forecast high the chance follows (whole degrees F, National Weather"
+            " Service); absent where it was not read."
+        ),
+    )
+    lower: bool = Field(
+        default=False,
+        description=(
+            "The district's state starts lower than the state records the rule was counted from."
+        ),
+    )
+    alert: AlertKind | None = Field(
+        default=None,
+        description="The alert of the day itself, whose day starts no lower than this chance.",
+    )
+    weather: CountedWeather | None = Field(
+        default=None,
+        description="The same, for a class whose alerts mix codes or have no published kind.",
+    )
+
+    @model_validator(mode="after")
+    def _one_name(self) -> Self:
+        if self.alert is not None and self.weather is not None:
+            raise ValueError("a day after a closing names its alert or its weather, not both")
+        if self.alert is not None and self.alert not in _WARNING_ALERTS:
+            raise ValueError("only an alert class day after a winter closing takes its floor")
+        if self.high is None and (self.alert is not None or self.weather is not None):
+            raise ValueError("a high not read raises no alert day")
+        return self
+
+
 class ClassBase(CompactModel):
     """A storm-class day (advisory-sane L3): districts like this one close or go remote on
     about ``points`` in 100 of the class's days, our level for the class (from priors corrected
@@ -735,7 +783,8 @@ type Base = Annotated[
     | PooledBase
     | ClassBase
     | StateRecordBase
-    | DaysOffBase,
+    | DaysOffBase
+    | AfterHighBase,
     Field(discriminator="kind", description="Where the chance starts, before any reason."),
 ]
 
@@ -1300,8 +1349,9 @@ class Why(CompactModel):
         if kinds[-1] != TRIAL_KIND:
             raise ValueError("why: the trial's step is the last line")
         # A storm class's day, or one of a state's own record of a class's days (it names the
-        # alert or the weather; the record's day after a closing names neither).
-        recorded = isinstance(self.base, StateRecordBase) and (
+        # alert or the weather; the record's day after a closing names neither). So does an alert
+        # day that starts no lower than its forecast high gives the day after a closing.
+        recorded = isinstance(self.base, StateRecordBase | AfterHighBase) and (
             self.base.alert is not None or self.base.weather is not None
         )
         if not recorded and (not isinstance(self.base, ClassBase) or self.base.of != "districts"):

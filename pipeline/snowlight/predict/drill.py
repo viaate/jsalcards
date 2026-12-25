@@ -60,6 +60,7 @@ import shapely
 from snowlight.directory.points import NO_DISTRICT, decode, encode
 from snowlight.live import evidence
 from snowlight.predict import (
+    after_high,
     anchor_labels,
     forecast_history,
     forecast_live,
@@ -77,7 +78,7 @@ from snowlight.predict.artifact import ModelArtifact
 from snowlight.predict.calendar import is_school_day
 from snowlight.predict.config import PIPELINE_ROOT, PredictConfig, live_score_sha256
 from snowlight.predict.exposure import Exposure
-from snowlight.predict.forecast_values import DistrictForecast, Forecasts, SnowPart
+from snowlight.predict.forecast_values import DistrictForecast, Forecasts, Highs, SnowPart
 from snowlight.predict.outlook_live import ADJUST_SECONDS, Budget, ReadForecast, settled_reader
 from snowlight.predict.publish import Mode, State
 from snowlight.predict.serve import PRIVATE, DeployedDirectory, ServeModel
@@ -224,6 +225,8 @@ HALF_ZONE: Final = "OHZ955"
 """The ``half`` story's second zone (schools 2, 3 and 4 of each district), under no alert."""
 FEELS: Final = 25.0
 EXTREME_FEELS: Final = -35.0
+HIGH: Final = 34
+"""Every day's forecast high, degrees F (:func:`drill_highs`)."""
 OVERNIGHT_ICE: Final = 0.15
 """The ``overnight`` story's ice in runs from 1 AM on D (none in earlier runs)."""
 MIXES: Final = ("worst", "typical")
@@ -677,6 +680,13 @@ def adjust_reader(
     return settled_reader(drill_read(config.weather.covered_share, script), budget)
 
 
+def drill_highs(
+    _model: ServeModel, wanted: Mapping[date, Collection[int]], _now: datetime
+) -> Highs:
+    """``Pass.highs``: :data:`HIGH` for every district and day a pass asks for."""
+    return Highs({day: dict.fromkeys(rows, HIGH) for day, rows in wanted.items()})
+
+
 def _halves(values: Floats, ends: Sequence[datetime]) -> dict[datetime, Floats]:
     """Half of ``values`` in each period ending 12:00Z and 18:00Z, none in the others."""
     zero = np.zeros_like(values)
@@ -1042,6 +1052,7 @@ def story_drill(  # noqa: PLR0913 - the config, the model, the folders and the t
         history=history,
         forecast=adjust_reader(config, story_script(world)),
         frozen=folder,
+        highs=drill_highs,
         night=cli.night_reader(
             story_blend(world), timedelta(minutes=config.serve.chart_nbm_max_age_minutes)
         ),
@@ -1127,6 +1138,7 @@ BASE_LETTERS: Final = {
     "day_after": "D",
     "similar_days": "S",
     "state_record": "R",
+    "after_high": "H",
     "days_off": "O",
 }
 NO_NUMBER: Final = "--"
@@ -1285,6 +1297,16 @@ def _span(values: Sequence[int]) -> str:
     return f"{min(values)}-{max(values)}%" if values else "none"
 
 
+def _day_after_start(config: PredictConfig) -> tuple[int, str, str]:
+    """Where Missouri's day after a winter closing starts as ``config`` serves it: the percent, the
+    base's kind, and what it comes from."""
+    record, rule = config.model.day_after.get("mo"), config.model.day_after_high
+    if rule is not None and rule.serve == "on":
+        start = percent(after_high.level(rule, HIGH, full=True))
+        return start, "after_high", f"a high of {HIGH} F"
+    return percent(record.level) if record else 1, "state_record", "Missouri's record"
+
+
 def verdicts(
     story: StoryRun, found: Mapping[tuple[int, str], CellValue], config: PredictConfig
 ) -> list[Verdict]:
@@ -1366,14 +1388,14 @@ def verdicts(
         if world.stories[i].key != "daytwo" and isinstance(c, Cell) and c.after
     )
     # The story is in Missouri: its day after a closing under a warning, with no alert of its
-    # own, starts at Missouri's record of such days (model.day_after), never the calm 1%, and with
+    # own, starts at the chance its forecast high gives such a day (model.day_after_high; with that
+    # switch off, at Missouri's record of such days, model.day_after), never the calm 1%, and with
     # the snow-follow switch on only its forecast line raises it from there.
-    record = config.model.day_after.get("mo")
-    start = percent(record.level) if record is not None else 1
+    start, kind, source = _day_after_start(config)
     on_record = sum(
         1
         for c in sure(two)
-        if c.base == "state_record"
+        if c.base == kind
         and c.points == start
         and (c.p > start if follow and c.forecast else c.p == start)
         and not c.alert
@@ -1384,7 +1406,7 @@ def verdicts(
         Verdict(
             "B2",
             shows,
-            f"{on_record} of {len(two)} from Missouri's record, {start}%, for Wed at 4 PM Tue:"
+            f"{on_record} of {len(two)} from {source}, {start}%, for Wed at 4 PM Tue:"
             f" {_span([c.p for c in sure(two)])}; after {after_n}; other districts after: {others}",
         )
     )
@@ -1913,6 +1935,7 @@ def size_pass(  # noqa: PLR0913, PLR0917 - one world's pass and its parts
         history=history,
         forecast=adjust_reader(config, size_script(storm, mix or "typical")),
         frozen=frozen,
+        highs=drill_highs,
         night=cli.night_reader(
             size_blend(storm), timedelta(minutes=config.serve.chart_nbm_max_age_minutes)
         ),
@@ -2583,7 +2606,8 @@ def frozen_day_lines(day: FrozenDay) -> list[str]:
 LEGEND: Final = (
     "legend: NN% the chance; ^MM up from, vMM down from, =MM same as (the panel's move line); "
     "C class, P pooled, A alert, D day after, S similar days, R a state's record of the day "
-    "after (the base); b a borrowed base; f a forecast line; a the day after a weather closing; "
+    "after, H that day by its forecast high (the base); b a borrowed base; f a forecast line; "
+    "a the day after a weather closing; "
     "-- no number (no file or over 90 minutes old); n/a the day not in the file; off the panel "
     "heads another day"
 )

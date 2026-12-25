@@ -167,6 +167,38 @@ function forms(): string[] {
       out.push(headline.afterFloor('MO', alert, p, true, 'Wednesday'));
     }
   }
+  // The day after a winter closing by its forecast high: each side of freezing and of the lowest
+  // chance, below zero, and not read; and an alert day it holds up.
+  for (const high of [null, -5, 0, 25, 31, 32, 38, 44, 45, 52]) {
+    for (const lower of [false, true]) {
+      const p = lower ? 8 : 32;
+      const base = {
+        kind: 'after_high',
+        points: p,
+        high,
+        lower,
+        borrowed: false,
+        live: false,
+      } as const;
+      out.push(headline.afterHigh(high), chanceFormat.baseReason(base, 'Riverside'));
+      for (const [late, watch] of [
+        [false, false],
+        [true, false],
+        [false, true],
+      ] as const) {
+        out.push(row.ordHigh(p, high, lower, late, watch));
+      }
+      if (high === null) continue;
+      for (const named of ['advisory', 'cold', 'lake_snow', 'tropical'] as const) {
+        out.push(
+          headline.highFloor(high, named),
+          headline.highFloor(high, named, 'Wednesday'),
+          `${row.ordHigh(p, high, lower)} ${row.ordAfterFloor(named)}`,
+          chanceFormat.baseReason({ ...base, weather: named }, 'Riverside'),
+        );
+      }
+    }
+  }
   // The first day back after days off a storm was out over, from Missouri's own record.
   for (const p of [1, 21, 42, 57]) {
     for (const storm of [
@@ -1302,9 +1334,17 @@ describe('the page How Snowlight guesses', () => {
       );
     }
     expect(page).not.toContain('in every state');
-    const start =
-      'The next day after school was off for a storm is different. Missouri sent us its list of school days lost to weather in five past school years. From that list, we know how often schools stayed closed the next day. It starts lower than a day with a winter advisory there. ';
+    const next =
+      'The next day after school was off for a storm is different. Missouri sent us its list of school days lost to weather in five past school years. From that list, we know how often schools stayed closed the next day. ';
+    const lowest = 'It starts lower than a day with a winter advisory there. ';
+    const start = `${next}${lowest}`;
     for (const [to, said] of [
+      // The day follows its forecast high, in every state. A freezing one starts higher than some
+      // days with an advisory, so the page does not say it starts lower.
+      [
+        'by_high',
+        'They stayed closed more often when it stayed cold. So the chance follows the next day’s forecast high. It is highest at 32 degrees or less, and lowest at 45 degrees or more. In most other states, fewer schools stay closed a second day, so the chance starts lower there. We use this when school was off under a winter alert and the next day has none. If the next day has an alert, it starts no lower than the share in Missouri’s list, in every state. Until we have the forecast high, that day starts at a set number.',
+      ],
       // The page as it was before the switch.
       [
         'on',
@@ -1322,13 +1362,16 @@ describe('the page How Snowlight guesses', () => {
       vi.unstubAllGlobals();
       // One paragraph differs.
       expect(JSON.stringify(told)).toBe(
-        JSON.stringify(howCopy).replace(nextDayCopy.off, nextDayCopy[to]),
+        JSON.stringify(howCopy).replace(
+          to === 'by_high' ? `${lowest}${nextDayCopy.off}` : nextDayCopy.off,
+          nextDayCopy[to],
+        ),
       );
       const found = told.sections
         .flatMap((section) => section.blocks)
         .flatMap((block) => ('p' in block ? [block.p] : []))
         .filter((text) => text.includes(nextDayCopy[to]));
-      expect(found).toEqual([`${start}${said}`]);
+      expect(found).toEqual([`${to === 'by_high' ? next : start}${said}`]);
       for (const text of found) {
         const { grade, longest } = measure(text, []);
         expect([grade === null || grade <= 8.5, longest <= 20]).toEqual([true, true]);

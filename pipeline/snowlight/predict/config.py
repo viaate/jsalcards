@@ -134,6 +134,36 @@ class DaysOffRecord(_Settings):
     """The same for the days off (``weather-off.parquet``)."""
 
 
+class DayAfterHigh(_Settings):
+    """The school day right after a winter closing, by that day's forecast high
+    (``model.day_after_high``; the ruling of 2026-12-25), behind a switch of its own
+    (``serve``). The chance's log odds are ``at_warm`` at ``warm`` degrees or more, ``cooling``
+    more at ``cold`` or less, and in a straight line between; in every state not in ``full`` they
+    are ``lower`` less. ``predict day-after-high`` counts ``at_warm`` and ``cooling`` from
+    Missouri's committed record, the committed forecast highs (``highs_sha256``, of the file's
+    uncompressed bytes) and the class history (``weather_sha256``); ``full`` and ``lower`` are
+    rulings."""
+
+    serve: Literal["off", "on"]
+    warm: int = Field(ge=33, le=60)
+    cold: int = Field(ge=0, le=40)
+    at_warm: float = Field(ge=-10, le=0)
+    cooling: float = Field(ge=0, le=10)
+    lower: float = Field(ge=0, le=10)
+    full: tuple[Literal["mo", "ky"], ...]
+    """The states (postal codes, small letters) at the level Missouri's record gives."""
+    highs_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    weather_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+
+    @model_validator(mode="after")
+    def _check(self) -> "DayAfterHigh":
+        if self.cold >= self.warm:
+            raise ValueError("model.day_after_high: cold is under warm")
+        if len(set(self.full)) != len(self.full) or "mo" not in self.full:
+            raise ValueError("model.day_after_high: full names Missouri, and each state once")
+        return self
+
+
 class ModelSettings(_Settings):
     """The pooled rates (spec c.1)."""
 
@@ -162,6 +192,12 @@ class ModelSettings(_Settings):
     with no alert keeps its chain's ``none_after``), or neither (``"off"``). No default: a file
     that does not say it is refused."""
 
+    day_after_high: DayAfterHigh | None = None
+    """The chance of a school day right after a winter closing by that day's forecast high, in
+    every state (:mod:`snowlight.predict.after_high`). With its switch on it takes the place of
+    ``day_after``'s flat share on a day with no alert class, and is the floor of a day with one
+    where it says more; ``None`` or off: ``day_after`` and ``day_after_lent`` alone."""
+
     alert_levels: dict[str, AlertLevels] = Field(default_factory=dict)
     """By state (``mo``): the record a district of that state takes on a day of a served alert
     class (advisory, snow warning, cold) in place of the class's level, first and later days
@@ -187,6 +223,9 @@ class ModelSettings(_Settings):
                 raise ValueError(
                     f"model.{name}: only Missouri's record counts its open days, not {unknown}"
                 )
+        by_high = self.day_after_high
+        if by_high is not None and by_high.serve == "on" and "mo" not in self.day_after:
+            raise ValueError("model.day_after_high: a high not read needs model.day_after's share")
         return self
 
     def private(self) -> "ModelSettings":

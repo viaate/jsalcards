@@ -530,7 +530,8 @@ describe('the why in plain words', () => {
     const named = { ...pool, points: 90, alert: 'winter_storm_warning' };
     expect(seen({ base: named, reasons: [] }, 0.9).headline).toBeNull();
     // The site's build says what the forecast lends (tools/day-after-switch.ts). With an alert day's
-    // floor alone, the line is the same. With the number lent to every such day (`on`), the few it
+    // floor alone, the line is the same. With the number lent to every such day (`on`), or every such
+    // day following its forecast high (`by_high`), the few it
     // does not reach (a private school's, or after a closing under no alert) say nothing of it, as
     // before the line was written; an alert that starts too late and a watch are named either way.
     const START = 'A winter storm watch is out for Thursday.';
@@ -538,6 +539,7 @@ describe('the why in plain words', () => {
       ['alert_days', OFF],
       ['off', OFF],
       ['on', null],
+      ['by_high', null],
     ] as const) {
       vi.stubGlobal('__DAY_AFTER_LENT__', to);
       for (const base of [pool, { kind: 'similar_days', points: 1, borrowed: true, live: false }]) {
@@ -725,6 +727,12 @@ describe('the why in plain words', () => {
           `School was closed or remote for winter weather the day before. In Missouri, more than 3 in 10 districts have no school the next day too. We use Missouri’s number here. ${LATE}`,
           'Right after a day with no school',
         ],
+        [
+          'the day after a winter closing by its forecast high',
+          day(base({ kind: 'after_high', points: 24, high: 38, lower: false })),
+          `School was off the day before. The forecast high is 38 degrees. The colder it stays, the higher the chance. ${LATE}`,
+          'Right after a day with no school',
+        ],
       ];
       for (const [name, why, said, title] of cases) {
         const view = see(why);
@@ -867,6 +875,12 @@ describe('the why in plain words', () => {
     const FIRST = 'First day back after a storm';
     const CLOSED =
       'School was closed or remote for winter weather the day before. In Missouri, more than 3 in 10 districts have no school the next day too.';
+    const high = (points: number, at: number, lower = false): object =>
+      base({ kind: 'after_high', points, high: at, lower });
+    const MILD =
+      'School was off the day before. The forecast high is 38 degrees. The colder it stays, the higher the chance.';
+    const FREEZE =
+      'School was off the day before, and it stays below freezing. The forecast high is 25 degrees. On days this cold, more schools stay closed.';
 
     it('says which watch, what it is about and what a warning would do, on every kind of day', () => {
       const cases: readonly (readonly [string, WhyDetail, string, string])[] = [
@@ -948,6 +962,18 @@ describe('the why in plain words', () => {
           `${CLOSED} We use Missouri’s number here. ${COLD}`,
           AFTER,
         ],
+        // By its forecast high: as high as Missouri's number or over it, a warning day may start at
+        // that same chance; under it, and where a state starts lower, a warning raises every one.
+        ['its forecast high', day(high(24, 38)), `${MILD} ${OUT} ${GOES}`, AFTER],
+        ['a state that starts lower', day(high(5, 38, true)), `${MILD} ${OUT} ${GOES}`, AFTER],
+        [
+          'the same, a cold watch',
+          day(high(5, 38, true), [], cold),
+          `${MILD} ${COLD} ${GOES}`,
+          AFTER,
+        ],
+        ['a freezing day', day(high(49, 25)), `${FREEZE} ${OUT} ${CAN}`, AFTER],
+        ['a freezing day, a cold watch', day(high(49, 25), [], cold), `${FREEZE} ${COLD}`, AFTER],
       ];
       for (const [name, why, said, title] of cases) {
         const view = seen(why);
@@ -1245,6 +1271,118 @@ describe('the why in plain words', () => {
     );
     expect(other?.headline).toContain('In Missouri, 1 in 3 districts have no school the next day');
     if (other !== null) readsPlain(other);
+  });
+
+  describe('the day after a winter closing by its forecast high', () => {
+    const LIST =
+      'This chance comes from Missouri’s list of school days lost to weather. Those are days right after a winter day with no school.';
+    const WARMER = 'The warmer the day, the lower the chance.';
+    const LOWER =
+      'In most other states, fewer schools stay closed a second day, so we start lower.';
+    const seen = (base: object, points: number, why: object = {}): PlainWhyView => {
+      const view = stepsView(
+        input(
+          {
+            base: {
+              kind: 'after_high',
+              points,
+              lower: false,
+              borrowed: false,
+              live: false,
+              ...base,
+            },
+            reasons: [],
+            ...why,
+          } as unknown as WhyDetail,
+          points / 100,
+        ),
+      );
+      if (view === null) throw new Error('no why');
+      readsPlain(view);
+      return view;
+    };
+
+    it('says a freeze, a thaw and what is between them', () => {
+      const cases: readonly (readonly [number, number, string])[] = [
+        [
+          49,
+          25,
+          'and it stays below freezing. The forecast high is 25 degrees. On days this cold, more schools stay closed.',
+        ],
+        [
+          49,
+          -4,
+          'and it stays below freezing. The forecast high is 4 degrees below zero. On days this cold, more schools stay closed.',
+        ],
+        [
+          49,
+          31,
+          'and it stays below freezing. The forecast high is 31 degrees. On days this cold, more schools stay closed.',
+        ],
+        [8, 45, 'but it warms up to 45 degrees. On days this warm, most schools open again.'],
+        [8, 58, 'but it warms up to 58 degrees. On days this warm, most schools open again.'],
+      ];
+      for (const [points, high, said] of cases) {
+        expect(seen({ high }, points).headline).toBe(`School was off the day before, ${said}`);
+      }
+      for (const [points, high] of [
+        [49, 32],
+        [24, 38],
+        [10, 44],
+      ] as const) {
+        expect(seen({ high }, points).headline).toBe(
+          `School was off the day before. The forecast high is ${String(high)} degrees. The colder it stays, the higher the chance.`,
+        );
+      }
+      expect(seen({ high: 25 }, 49).rows).toEqual([
+        {
+          key: 'start',
+          number: '49%',
+          points: 49,
+          title: 'Right after a day with no school',
+          text: `${LIST} ${WARMER}`,
+          parts: null,
+        },
+      ]);
+    });
+
+    it('says why another state starts lower', () => {
+      const view = seen({ high: 25, lower: true }, 14);
+      expect(view.headline).toBe(seen({ high: 25 }, 49).headline);
+      expect(view.rows[0]?.text).toBe(`${LIST} ${WARMER} ${LOWER}`);
+      expect(view.total).toEqual({ label: 'All together', number: '14%' });
+    });
+
+    it('says that it waits for the high, never that it is warm or cold', () => {
+      const own = seen({ high: null }, 32);
+      const other = seen({ high: null, lower: true }, 8);
+      for (const view of [own, other]) {
+        expect(view.headline).toBe(
+          'School was off the day before. We are waiting for the forecast high. When it comes, the chance will follow it.',
+        );
+        expect(JSON.stringify(view)).not.toMatch(/degrees|freezing|warm|cold/u);
+      }
+      expect(own.rows[0]?.text).toBe(
+        'This chance comes from Missouri’s list of school days lost to weather. Those are days with no winter alert, right after a winter day with no school. More than 3 in 10 of those days had no school.',
+      );
+      expect(other.rows[0]?.text).toBe(`${LIST} ${LOWER}`);
+    });
+
+    it('says an alert day starts no lower, and names its alert', () => {
+      const view = seen({ high: 25, weather: 'advisory' }, 49);
+      expect(view.headline).toBe(
+        'School was off the day before. A winter advisory is out. The forecast high is 25 degrees. The chance starts no lower than with no alert.',
+      );
+      expect(view.rows[0]?.title).toBe('Winter advisory');
+      expect(view.rows[0]?.text).toBe(
+        `${LIST} ${WARMER} With a winter advisory, this day starts no lower.`,
+      );
+      expect(seen({ high: 25, alert: 'ice_storm_warning' }, 49).rows[0]?.title).toBe(
+        'Ice storm warning',
+      );
+      const over = seen({ high: 25, weather: 'advisory' }, 49, { alertOver: true });
+      expect(over.headline).toContain('It is over now');
+    });
   });
 
   it('says an alert day right after a winter closing starts no lower than the day after’s number', () => {

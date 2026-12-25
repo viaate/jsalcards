@@ -980,6 +980,74 @@ describe('the day after a winter closing, from a state’s own school records', 
     }
   });
 
+  describe('by its forecast high', () => {
+    const byHigh = (base: Json, why: Json = {}): Json => ({
+      ...record({}),
+      why: { base: { kind: 'after_high', points: 32, ...base }, ...why },
+    });
+    const plain = {
+      kind: 'after_high',
+      points: 32,
+      high: null,
+      lower: false,
+      borrowed: false,
+      live: false,
+    };
+
+    it('reads the high, none where it was not read, and a state that starts lower', () => {
+      expect(read(byHigh({})).why?.base).toEqual(plain);
+      expect(read(byHigh({ high: 36 })).why?.base).toEqual({ ...plain, high: 36 });
+      expect(read(byHigh({ high: -12, lower: true })).why?.base).toEqual({
+        ...plain,
+        high: -12,
+        lower: true,
+      });
+    });
+
+    it('reads an alert day that starts no lower, named by its alert or its weather', () => {
+      expect(read(byHigh({ high: 20, weather: 'advisory' })).why?.base).toEqual({
+        ...plain,
+        high: 20,
+        weather: 'advisory',
+      });
+      expect(read(byHigh({ high: 20, alert: 'ice_storm_warning' })).why?.base).toEqual({
+        ...plain,
+        high: 20,
+        alert: 'ice_storm_warning',
+      });
+      // Its alert may be over; a day with none has no alert to be over.
+      expect(read(byHigh({ high: 20, weather: 'cold' }, { alert_over: true })).why).not.toBeNull();
+      expect(read(byHigh({ high: 20 }, { alert_over: true })).why).toBeNull();
+    });
+
+    it('reads no base that says what the file cannot mean', () => {
+      for (const base of [
+        { high: 36.5 },
+        { high: '36' },
+        { high: 200 },
+        { high: -90 },
+        { lower: 'yes' },
+        { borrowed: true },
+        { live: true },
+        { alert: 'winter_weather_advisory', high: 20 },
+        { alert: 'ice_storm_warning', weather: 'advisory', high: 20 },
+        { weather: 'fog', high: 20 },
+        // A high that was not read holds no alert day up.
+        { weather: 'advisory' },
+        { alert: 'ice_storm_warning' },
+      ]) {
+        expect([base, read(byHigh(base)).why]).toEqual([base, null]);
+      }
+    });
+
+    it('reads the test step on its alert day alone', () => {
+      const step = { kind: 'trial', points: -6, state: 'MO', days: 3 };
+      const seen = (base: Json): unknown => read(byHigh(base, { reasons: [step] })).why;
+      expect(seen({ high: 20 })).toBeNull();
+      expect(seen({ high: 20, weather: 'advisory' })).not.toBeNull();
+    });
+  });
+
   it('reads the test step on a state record’s alert day, never on its day after', () => {
     const step = { kind: 'trial', points: -6, state: 'MO', days: 3 };
     const alert = read({
@@ -1114,6 +1182,7 @@ describe('the day after a winter closing, from a state’s own school records', 
           calm,
           { kind: 'day_after', points: 1 },
           { kind: 'state_record', points: 1, state: 'MO' },
+          { kind: 'after_high', points: 1, high: 50, lower: true },
           { kind: 'days_off', points: 1, state: 'MO', storm: 'advisory' },
           { kind: 'pooled', points: 1, scope: 'state', of: 'private_schools' },
         ]) {

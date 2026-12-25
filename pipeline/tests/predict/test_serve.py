@@ -581,7 +581,7 @@ def test_missouri_s_record_is_served_by_its_own_calendar() -> None:
     15, 2027. Monday Jan 18 is Martin Luther King Jr. Day, a school day on the site's calendar
     but a day off in the record's: the record is never served on it, and the Tuesday after reads
     the Friday's closing, as the record's pairs do, though the site's day before is Monday."""
-    built = model()
+    built = model(FLOOR)
     days = (date(2027, 1, 18), date(2027, 1, 19))
     at = world.utc("2027-01-18T02:00:00")
     calm = np.zeros((len(world.DISTRICTS), 2), dtype=np.int64)

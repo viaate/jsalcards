@@ -41,6 +41,7 @@ from snowlight.predict.pool import SCOPES, Scope
 from snowlight.predict.situations import HeadsUp, Situation, WeatherClass
 from snowlight.schemas.predictions import (
     MAX_RECORD_DAYS,
+    AfterHighBase,
     AlertBase,
     AlertKind,
     Base,
@@ -388,6 +389,23 @@ def days_off_base(
     return DaysOffBase(kind="days_off", points=percent(p_no_school), state=state, storm=storm)
 
 
+def after_high_base(
+    day: Situation, p_no_school: float, high: int | None, *, lower: bool
+) -> AfterHighBase:
+    """The base of a day right after a winter closing whose chance follows its forecast ``high``
+    (``model.day_after_high``; ``None``: not read), ``lower`` where the district's state starts
+    lower than the record's. A day with an alert class starts no lower than it: the base names the
+    day's alert, or the weather of a class that mixes codes, as the class's own base would."""
+    return AfterHighBase(
+        kind="after_high",
+        points=percent(p_no_school),
+        high=high,
+        lower=lower,
+        alert=ALERT_KIND.get(day.weather),
+        weather=WEATHER_NAME.get(day.weather),
+    )
+
+
 def why_for(  # noqa: PLR0913 - as base_for
     situation: Situation,
     p_no_school: float,
@@ -409,6 +427,7 @@ def why_for(  # noqa: PLR0913 - as base_for
     lent: bool = False,
     after_floor: bool = False,
     days_off: tuple[RecordState, DaysOffStorm] | None = None,
+    by_high: tuple[int | None, bool] | None = None,
 ) -> Why:
     """The base alone: it adds up to the chance exactly. With ``said_open`` (the chance the
     unit's word that school is on leaves, the floor), a ``said_open`` line takes the rest of
@@ -419,7 +438,9 @@ def why_for(  # noqa: PLR0913 - as base_for
     district of another state; ``after_floor``: as an alert class day's floor right after a
     winter closing), ``alert_record`` of the day's alert class, ``record_floor`` of its advisory
     days as an ice storm or blizzard warning day's floor (:func:`base_for`), ``days_off`` of the
-    first school day after days off, and what was out over them (:func:`days_off_base`)."""
+    first school day after days off, and what was out over them (:func:`days_off_base`),
+    ``by_high`` the forecast high a day right after a winter closing follows and whether its
+    state starts lower (:func:`after_high_base`)."""
     base: Base = (
         class_base(
             situation if day is None else day, p_no_school, classed, of, usual, tropical=tropical
@@ -427,6 +448,10 @@ def why_for(  # noqa: PLR0913 - as base_for
         if classed is not None
         else days_off_base(situation if day is None else day, p_no_school, *days_off)
         if days_off is not None
+        else after_high_base(
+            situation if day is None else day, p_no_school, by_high[0], lower=by_high[1]
+        )
+        if by_high is not None
         else base_for(
             situation,
             p_no_school,

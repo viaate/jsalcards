@@ -17,7 +17,7 @@ from snowlight.predict import anchor as an
 from snowlight.predict import frozen, serve
 from snowlight.predict.config import PredictConfig
 from snowlight.predict.exposure import CLASSES, Exposure
-from snowlight.predict.forecast_values import Forecasts
+from snowlight.predict.forecast_values import Forecasts, Highs
 from snowlight.predict.geography import REGION_OF, state_of_leaid
 from snowlight.predict.serve import (
     SITUATION_POSITION,
@@ -293,19 +293,20 @@ SNOW_AT = world.utc("2026-01-14T03:00:00")  # 9 PM CST: Missouri's and Kansas's 
 
 def _snowy(model: ServeModel, classes: np.ndarray, forecasts: Forecasts) -> PredictionsFile:
     """The snow days' file: districts 0 to 2 had no school the day before, 0 and 1 under a
-    winter alert (district 1 takes Missouri's record of the day after, 2 the chain's)."""
+    winter alert (0 and 1 follow the day's forecast high, 40 F; 2 takes the chain's day after)."""
     return forecast_file(
         model, classes, SNOW_DAYS, SNOW_AT,
         closed_on=lambda _d: frozenset({0, 1, 2}),
         closed_alerted=lambda _d: frozenset({0, 1}),
         last=None, forecasts=forecasts, adjust=True,
+        highs=Highs({day: dict.fromkeys(range(len(world.DISTRICTS)), 40) for day in SNOW_DAYS}),
     )  # fmt: skip
 
 
 def test_the_record_moves_no_missouri_day_with_no_alert_class_whatever_the_snow() -> None:
     # A no-alert day's raise by the forecast is capped at the district's advisory chance: where
     # the record serves, still the class's (the model before the record), so no Missouri day
-    # with no alert class moves, the record's day after a winter closing (32%) and the chain's
+    # with no alert class moves, the day after a winter closing by its forecast high and the chain's
     # day after any closing among them. Every cell of every district is the same, byte for byte.
     on, off = adjusting(ON), adjusting(OFF)
     assert on.class_model is not None
@@ -325,8 +326,8 @@ def test_the_record_moves_no_missouri_day_with_no_alert_class_whatever_the_snow(
             for item in entry.days:
                 if isinstance(item, Forecast):
                     kinds.add(item.why.base.kind)
-    # The record's day after (district 1), the chain's (district 2) and a plain day (3).
-    assert {"state_record", "similar_days", "pooled"} <= kinds
+    # The high's day after (district 1), the chain's (district 2) and a plain day (3).
+    assert {"after_high", "similar_days", "pooled"} <= kinds
 
 
 def test_the_class_model_is_the_model_with_the_record_off() -> None:

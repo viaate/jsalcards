@@ -83,18 +83,40 @@ model:
       days: 4882
       weather_sha256: 7550449a8e8a78a984c3c2edc4f502ce3b1aa2bb42461df991ba504441075c11
   # What of Missouri's number above is lent to every state with no record of its own, right after a
-  # winter closing. "on", as the site serves it (the lead's rulings of 2026-12-15 and 19): a day with no
-  # alert class starts at 32% there too, and a day with one starts no lower. "alert_days": only the
-  # second. The count speaks for it: of the 257 such days with no alert outside Missouri through Dec 17,
-  # 2 had no school (3 of 264 with Dec 18); there a day with no alert would keep none_after's fallback.
-  # Only 17 days had an alert, 1 with no school and none of them a cold day: too few to take the floor
-  # away. The number was asked for in every state, so taking it back waits for the owner's ruling, due
-  # before the first school day after a closing in January 2027; until then "on" stays (the lead's
-  # ruling of 2026-12-25). "off": neither, so an alert day keeps its class's level. Missouri's own days
-  # are the same whatever it says. The page How Snowlight guesses and the school panel's line for such
-  # a day follow this line, read when the site is built (web/tools/day-after-switch.ts).
-  # docs/predict.md, "The day after a winter closing in every state", has the edit and all it moves.
-  day_after_lent: "on"  # off | alert_days | on. Keep the quotes: a bare off is refused
+  # winter closing. "alert_days", as the site serves it: a day with an alert class starts no lower
+  # there, and a day with none does not take the number. "on": both. "off": neither, so an alert day
+  # keeps its class's level. "on" is off the table outside Missouri: of the 257 such days with no
+  # alert through Dec 17, 2026, 2 had no school (3 of 264 with Dec 18). Only 17 days had an alert,
+  # too few to take the floor away. While day_after_high below is on, no day with no alert reads this
+  # line; with that switch off, such a day outside Missouri keeps none_after's fallback above.
+  # docs/predict.md, "The day after a winter closing in every state".
+  day_after_lent: "alert_days"  # off | alert_days | on. Keep the quotes: a bare off is refused
+  # The school day right after a winter closing follows that day's forecast high, in every state (the
+  # ruling of 2026-12-25). It takes the place of day_after's flat 32% on a day with no alert class,
+  # and is the floor of a day with one where it says more. THE SWITCH is its first line: "off" gives
+  # day_after and day_after_lent above alone, and changes the site's words with it, read when the
+  # site is built (web/tools/day-after-switch.ts).
+  # The chance is 1 / (1 + exp(-(at_warm + cooling * c - L))): c is 0 at a high of 45 F or more, 1 at
+  # 32 F or less and in a straight line between; L is 0 in the states of full, lower in every other.
+  # So 8% to 49% in Missouri and 1% to 14% elsewhere. A high not read yet: the last good read of that
+  # day's high, else day_after's share at the state's own level (32%, or 8%).
+  # Not typed in: `uv run snowlight predict day-after-high --weather <labels>/weather.parquet` counts
+  # at_warm and cooling from the record, data/predict/mo-highs.csv.gz (its SHA-256 below) and the
+  # class history, prints the held-out scores by storm and by school year, and with --check fails
+  # when these numbers differ. lower is a ruling: no other state's record counts its open days.
+  # Kentucky at Missouri's level is ruled too, but waits for the lead's yes, as its file is not a
+  # full record: full: [mo, ky] then. docs/predict.md, "The day after a winter closing, by the
+  # forecast high", has the scores, and what January 2027 may change here and when.
+  day_after_high:
+    serve: "on"  # on | off. Keep the quotes
+    warm: 45
+    cold: 32
+    at_warm: -2.436
+    cooling: 2.397
+    lower: 1.75
+    full: [mo]
+    highs_sha256: cad9b5b5b5a0ce4136dd2038d19b32f64829bbc7c6f86d43457072a0b28eafbc
+    weather_sha256: 43dd6732a73c7649a44c98622913e127564e7de8260cc9986463f6a317fb77d0
   # Missouri's alert days (the lead's ruling of 2026-12-15; it overrules LR-9 and the region
   # delta's clip for Missouri only). A Missouri district takes the record's share, closed of
   # days, in place of its class's level on an advisory, snow warning or cold day: the first

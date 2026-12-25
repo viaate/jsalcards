@@ -1552,6 +1552,33 @@ export interface PredictionsFile {
 }
 
 /**
+ * A district's day right after a day it had no school under a winter alert, whose chance
+ * follows that day's forecast high (``config/predict.yaml`` ``model.day_after_high``): about
+ * ``points`` in 100, less the warmer the day gets. ``high`` is the high the chance was worked
+ * out from; with none, it was not read, and the words say so rather than that it is warm or
+ * cold. ``lower``: the district is in a state whose days start lower than the one the rule was
+ * counted in. With ``alert`` or ``weather``: a day of that alert class right after such a day,
+ * which starts no lower than this chance.
+ * A kind of its own, so a reader that does not know it shows the chance with no words for
+ * it.
+ */
+export interface AfterHighBase {
+  readonly kind: 'after_high';
+  readonly points: Percent;
+  /** The alert of the day itself, whose day starts no lower than this chance. */
+  readonly alert?: AlertKind | null;
+  /**
+   * The day's forecast high the chance follows (whole degrees F, National Weather Service); absent
+   * where it was not read.
+   */
+  readonly high?: number | null;
+  /** The district's state starts lower than the state records the rule was counted from. */
+  readonly lower?: boolean;
+  /** The same, for a class whose alerts mix codes or have no published kind. */
+  readonly weather?: CountedWeather | null;
+}
+
+/**
  * The district's own record: it closed or went remote on about ``points`` in 100 of its
  * recorded days with ``alert`` (the days the archive read, never every alert issued).
  */
@@ -1598,7 +1625,8 @@ export type Base =
   | PooledBase
   | ClassBase
   | StateRecordBase
-  | DaysOffBase;
+  | DaysOffBase
+  | AfterHighBase;
 
 /**
  * A chance of no school, from 0.01 to 0.99 in hundredths: never a certainty, so how it adds up

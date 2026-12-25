@@ -23,6 +23,7 @@ from predict.test_forecast_adjust import DAY, NATION, SETTINGS, forecast
 from snowlight.predict import anchor as an
 from snowlight.predict import cli, forecast_live, labels, serve, standing
 from snowlight.predict import forecast_adjust as fa
+from snowlight.predict.after_high import level
 from snowlight.predict.artifact import SITUATION_KEYS
 from snowlight.predict.config import PredictConfig
 from snowlight.predict.exposure import CLASSES, Exposure, Tally
@@ -802,6 +803,19 @@ NEXT_DAY_ELSEWHERE = (
     "In other states, the next day with no alert starts low, like other days with no alert."
 )
 """... and, where a day with no alert does not take it, on every other state's."""
+NEXT_DAY_BY_HIGH = (
+    "They stayed closed more often when it stayed cold.",
+    "So the chance follows the next day\u2019s forecast high.",
+    "It is highest at {cold} degrees or less, and lowest at {warm} degrees or more.",
+    "In most other states, fewer schools stay closed a second day, so the chance starts lower"
+    " there.",
+    "We use this when school was off under a winter alert and the next day has none.",
+    "If the next day has an alert, it starts no lower than the share in Missouri\u2019s list, in"
+    " every state.",
+    "Until we have the forecast high, that day starts at a set number.",
+)
+"""The How page's words on that day while it follows its forecast high
+(``model.day_after_high.serve``)."""
 
 
 def test_the_how_page_says_where_missouri_s_next_day_number_is_used() -> None:
@@ -813,9 +827,8 @@ def test_the_how_page_says_where_missouri_s_next_day_number_is_used() -> None:
     another state's next day starts where its other days with no alert do."""
     words = (WEB / "copy-how.ts").read_text()
     assert "${NEXT_DAY}" in words
-    assert "nextDayCopy[typeof __DAY_AFTER_LENT__ === 'string' ? __DAY_AFTER_LENT__ : 'off']" in (
-        words
-    )
+    assert "typeof __DAY_AFTER_LENT__ === 'string' ? __DAY_AFTER_LENT__ : 'off'" in words
+    assert "${nextDayCopy[NEXT_DAY_SET]}" in words
     for to, parts in NEXT_DAY.items():
         said = re.search(rf"^  {to}:\s+'(.*)',$", words, re.MULTILINE)
         assert said is not None, to
@@ -839,6 +852,25 @@ def test_the_how_page_says_where_missouri_s_next_day_number_is_used() -> None:
         assert np.array_equal(found.p[:, after], found.p[:, calm])
         assert float(found.p[:, after].max()) <= 0.05  # "low" on the panel too (LOW_POINTS)
     assert CONFIG.model.fallback["none_after"] == "none"
+
+
+def test_the_how_page_says_how_the_next_day_follows_its_forecast_high() -> None:
+    """The words shown while the forecast high decides, each held to the committed rule: the two
+    highs it stops at, the lower level of other states, and the floor of a day with an alert."""
+    words = (WEB / "copy-how.ts").read_text()
+    said = re.search(r"^  by_high:\s+'(.*)',$", words, re.MULTILINE)
+    rule = CONFIG.model.day_after_high
+    assert said is not None
+    assert rule is not None
+    cold, warm = int(rule.cold), int(rule.warm)
+    assert said[1] == " ".join(NEXT_DAY_BY_HIGH).format(cold=cold, warm=warm)
+    full, lower = ([level(rule, high, full=at) for high in range(20, 56)] for at in (True, False))
+    for chances in (full, lower):
+        assert chances == sorted(chances, reverse=True)
+        assert {chances[high - 20] for high in range(20, cold + 1)} == {max(chances)}
+        assert {chances[high - 20] for high in range(warm, 56)} == {min(chances)}
+    assert all(less < more for less, more in zip(lower, full, strict=True))
+    assert CONFIG.model.day_after_lent == "alert_days"  # the floor, in every state
 
 
 NEXT_DOOR_OFF = "When districts next door post a closing, that does not change the chance."

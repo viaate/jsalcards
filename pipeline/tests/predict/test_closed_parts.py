@@ -31,7 +31,9 @@ ROWS: Final = {
     "The test named LATE": "off",
     "A higher start on a watch day": "off",
     "No alert, right after a storm, in other states": "off",
-    "Missouri's number for the day after a closing, in other states, on a day with no alert": "on",
+    "The day after a closing by its forecast high, in every state": "on",
+    "Kentucky's days at Missouri's level by the forecast high": "off",
+    "Missouri's number for the day after a closing, in other states, on a day with no alert": "off",
     "The same number as the floor of a day with an alert, in other states": "on",
     "Missouri's own number on the first day back after a weekend or a day off": "on",
     "A storm over the days off, in Missouri": "off",
@@ -69,9 +71,14 @@ def test_one_table_near_the_top_names_every_part_and_who_decides_it() -> None:
         assert re.match(rf"{ROWS[name]}\b", row[1]), (name, row[1])
 
 
-def test_the_rows_on_missouri_s_numbers_say_what_the_config_serves() -> None:
+def test_the_rows_on_the_day_after_a_closing_say_what_the_config_serves() -> None:
     model = PredictConfig.load().model
     lent, days_off = model.day_after_lent, model.days_off["mo"].serve
+    by_high = model.day_after_high
+    assert by_high is not None
+    assert ROWS["The day after a closing by its forecast high, in every state"] == by_high.serve
+    kentucky = "Kentucky's days at Missouri's level by the forecast high"
+    assert ROWS[kentucky] == ("on" if "ky" in by_high.full else "off")
     number = (
         "Missouri's number for the day after a closing, in other states, on a day with no alert"
     )

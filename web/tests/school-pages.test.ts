@@ -527,13 +527,13 @@ describe('the day after a closing that Missouri’s number does not reach (tools
 
   it('is said on a page as the panel says it, by the forecast’s own setting', () => {
     const said: Record<string, string | null> = {};
-    for (const to of ['on', 'alert_days', 'off']) {
+    for (const to of ['by_high', 'on', 'alert_days', 'off']) {
       vi.stubGlobal('__DAY_AFTER_LENT__', to);
       said[to] = panelReason(BORROWED, 0.01);
     }
     const sentence =
       'School was off the day before. No winter warning or advisory is out now, so the chance is low.';
-    expect(said).toEqual({ on: null, alert_days: sentence, off: sentence });
+    expect(said).toEqual({ by_high: null, on: null, alert_days: sentence, off: sentence });
 
     // The writer as the build runs it: a Node process, which reads the setting itself.
     const root = mkdtempSync(path.join(tmpdir(), 'school-pages-setting-'));

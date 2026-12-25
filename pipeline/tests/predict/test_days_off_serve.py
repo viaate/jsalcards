@@ -33,10 +33,10 @@ from snowlight.predict.share import points_of, say, says_true
 from snowlight.predict.situations import Situation, WeatherClass
 from snowlight.predict.why import DAYS_OFF_STORM, days_off_base
 from snowlight.schemas.predictions import (
+    AfterHighBase,
     DaysOffBase,
     Forecast,
     PredictionsFile,
-    StateRecordBase,
 )
 from snowlight.sources.nws.alerts import parse_active
 
@@ -192,14 +192,14 @@ def test_the_rule_stays_out_where_the_record_counts_nothing() -> None:
 
 def test_a_district_closed_the_school_day_before_keeps_the_day_after_s_rule() -> None:
     """SYNTHETIC: Friday closed under a winter alert at district 1, and for weather with no alert
-    at district 2. The first takes the record of the day after, the second the chain's day after,
+    at district 2. The first takes the forecast high's day after, the second the chain's day after,
     both as with the switch off; district 3 held school, so it takes the weekend's record."""
     off, on = built(switched("off")), built(switched("on"))
     closed = {"closed": lambda d: frozenset({1, 2}) if d == FRIDAY else frozenset(),
               "alerted": lambda d: frozenset({1}) if d == FRIDAY else frozenset()}  # fmt: skip
     before = made(off, everywhere(WeatherClass.SNOW_WARNING), **closed)  # type: ignore[arg-type]
     after = made(on, everywhere(WeatherClass.SNOW_WARNING), **closed)  # type: ignore[arg-type]
-    assert isinstance(day_of(after, 1).why.base, StateRecordBase)
+    assert isinstance(day_of(after, 1).why.base, AfterHighBase)
     assert after.districts[:3] == before.districts[:3]
     assert isinstance(day_of(after, 3).why.base, DaysOffBase)
 

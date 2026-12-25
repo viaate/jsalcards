@@ -98,6 +98,9 @@ const WATCH_KEYS = {
   extreme_cold_watch: true,
 } as const satisfies Record<WatchKind, true>;
 export const WATCHES = Object.keys(WATCH_KEYS) as readonly WatchKind[];
+/** The forecast highs a day after a winter closing can name (whole degrees F). */
+const HIGH_FROM = -70;
+const HIGH_TO = 135;
 /** An alert counts for a school day when it starts before this hour on it, on the school's clock. */
 const ALERT_COUNTS_UNTIL_HOUR = 9;
 
@@ -203,6 +206,25 @@ export type BaseDetail =
       readonly weather?: CountedWeather;
       readonly floor: 'day_after';
       readonly borrowed: boolean;
+      readonly live: false;
+    }
+  | {
+      /**
+       * The school day right after a day the district had no school under a winter alert, whose
+       * chance follows its forecast high (pipeline `model.day_after_high`), by a rule counted from
+       * Missouri's own school records. With an alert or a weather: a day of that alert class, which
+       * starts no lower than this chance.
+       */
+      readonly kind: 'after_high';
+      readonly points: number;
+      /** The day's forecast high, whole degrees F, or null where it was not read. */
+      readonly high: number | null;
+      /** The district's state starts lower than Missouri. */
+      readonly lower: boolean;
+      readonly alert?: (typeof DAY_AFTER_ALERTS)[number];
+      readonly weather?: CountedWeather;
+      /** Never lent as a number, and never a count of days read live. */
+      readonly borrowed: false;
       readonly live: false;
     }
   | {
@@ -725,6 +747,28 @@ function baseOf(value: unknown): BaseDetail | null {
         live: false,
       };
     }
+    case 'after_high': {
+      // The day's own name, its alert or its weather or none; a day held up by the chance of its
+      // high has one.
+      const alert = DAY_AFTER_ALERTS.find((item) => item === base.alert);
+      const high = base.high ?? null;
+      const lower = base.lower ?? false;
+      if (lent || live || typeof lower !== 'boolean') return null;
+      if (high !== null && !isWhole(high, HIGH_FROM, HIGH_TO)) return null;
+      if ((base.alert ?? null) !== null && alert === undefined) return null;
+      if (alert !== undefined && named !== null) return null;
+      if (high === null && (alert !== undefined || named !== null)) return null;
+      return {
+        kind: 'after_high',
+        points,
+        high,
+        lower,
+        ...(alert === undefined ? {} : { alert }),
+        ...(named === null ? {} : { weather: named }),
+        borrowed: false,
+        live: false,
+      };
+    }
     case 'days_off': {
       const state = RECORD_STATES.find((item) => item === base.state);
       const storm = DAYS_OFF_STORMS.find((item) => item === base.storm);
@@ -982,7 +1026,8 @@ function whyOf(value: unknown, context: WhyContext): WhyDetail | null {
   const step = reasons.findIndex((item) => item.kind === 'trial');
   const stormy =
     (base.kind === 'class' && base.of === 'districts') ||
-    (base.kind === 'state_record' && (base.alert ?? base.weather ?? null) !== null);
+    ((base.kind === 'state_record' || base.kind === 'after_high') &&
+      (base.alert ?? base.weather ?? null) !== null);
   if (
     step !== -1 &&
     (step !== reasons.length - 1 ||

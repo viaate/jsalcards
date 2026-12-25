@@ -20,7 +20,7 @@ from snowlight.predict.artifact import (
     Settings,
     Training,
 )
-from snowlight.predict.config import PredictConfig
+from snowlight.predict.config import DayAfterHigh, PredictConfig
 from snowlight.predict.pool import LEVELS
 from snowlight.predict.serve import DeployedDirectory
 from snowlight.predict.situations import GROUPS
@@ -47,10 +47,31 @@ type Lent = Literal["off", "alert_days", "on"]
 def day_after_lent(config: PredictConfig, to: Lent) -> PredictConfig:
     """``config`` with Missouri's record of the day after lent to the states with none of their own
     (``"on"``: the ruling of Dec 15, 2026), lent as the floor under their alert days alone
-    (``"alert_days"``) or not lent (``"off"``). The tests say which they mean, so turning the
-    committed line breaks none of them."""
+    (``"alert_days"``) or not lent (``"off"``), as it is served with the switch of
+    ``model.day_after_high`` off: with it on, no day with no alert reads the record. The tests say
+    which they mean, so turning a committed line breaks none of them."""
     return config.model_copy(
-        update={"model": config.model.model_copy(update={"day_after_lent": to})}
+        update={
+            "model": config.model.model_copy(update={"day_after_lent": to, "day_after_high": None})
+        }
+    )
+
+
+def day_after_high(config: PredictConfig, *full: Literal["mo", "ky"]) -> PredictConfig:
+    """``config`` with the day after a winter closing following its forecast high
+    (``model.day_after_high``, its switch on) at the numbers of the ruling of Dec 25, 2026, with
+    ``full`` (Missouri unless told) at the level of Missouri's record and Missouri's flat number
+    the floor of the other states' alert days."""
+    by_high = DayAfterHigh(
+        serve="on", warm=45, cold=32, at_warm=-2.436, cooling=2.397, lower=1.75,
+        full=full or ("mo",), highs_sha256="0" * 64, weather_sha256="0" * 64,
+    )  # fmt: skip
+    return config.model_copy(
+        update={
+            "model": config.model.model_copy(
+                update={"day_after_lent": "alert_days", "day_after_high": by_high}
+            )
+        }
     )
 
 

@@ -3,7 +3,7 @@
 import gzip
 import json
 import time
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -15,6 +15,8 @@ from snowlight.live.publishers import PublishError, blob_etag
 from snowlight.predict import cli, learn
 from snowlight.predict.alerts_live import UgcIndex
 from snowlight.predict.config import PredictConfig
+from snowlight.predict.forecast_high import HighReader, ReadHighs
+from snowlight.predict.forecast_values import Highs
 from snowlight.predict.inputs import directory_from_files, read_local
 from snowlight.predict.publish import (
     Dark,
@@ -33,7 +35,7 @@ from snowlight.predict.publish import (
     stamp_file,
     upload,
 )
-from snowlight.predict.serve import DeployedDirectory
+from snowlight.predict.serve import DeployedDirectory, ServeModel
 from snowlight.schemas.directory import DirectoryEdition, written_edition
 from snowlight.schemas.predictions import Forecast, PredictionsFile
 from snowlight.schemas.vocab import Reason, Status
@@ -466,6 +468,104 @@ def test_a_pass_says_how_its_day_after_was_counted(capsys: pytest.CaptureFixture
         " record; 0 alert days from a state's record (0 after a day with no school); 0 alert"
         " days at the day after's floor"
     ]
+
+
+def _after_a_closing(
+    host: MemoryHost, highs: ReadHighs | None, config: PredictConfig | None = None
+) -> cli.Pass:
+    """SYNTHETIC: a pass whose host says districts 1 and 3 closed on Tuesday Jan 6, 3 alone under
+    a winter alert (1 names a reason, but no alert covered it); no alert is out now."""
+    host.files["v1/live/days/2026-01-06.json"] = world.timeline().to_json_bytes()
+    run = make_pass(host, directory=world.directory(), config=config, alerts=feed(alerts=0))
+    built = run.serve_model(world.directory())
+    run.state.snapshots = {
+        "2026-01-06": {
+            "content": learn.content_key(built.directory), "classes": "00010",
+            "taken": dict.fromkeys(set(built.time_zone), "2026-01-06T04:30:00+00:00"),
+        },
+    }  # fmt: skip
+    run.highs = highs
+    return run
+
+
+def _half_an_hour_on(run: cli.Pass) -> None:
+    now = run.now() + timedelta(minutes=30)
+    updated = (now - timedelta(minutes=5)).isoformat()
+    run.now, run.alerts = lambda: now, lambda: (feed(updated, alerts=0), True)
+
+
+def _day_after_base(host: MemoryHost, district: int) -> Any:
+    made = PredictionsFile.from_json_bytes(host.files["v1/predictions/latest.json"])
+    item = made.districts[district].days[made.days.index(date(2026, 1, 7))]
+    assert isinstance(item, Forecast)
+    return item.why.base
+
+
+def test_a_pass_asks_for_the_highs_of_the_districts_right_after_a_winter_closing_alone(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """The read is asked for the one district-day the rule covers, and its high is served and
+    counted in the pass's line. A pass with no such day, and one with the switch off, asks for
+    nothing."""
+    on = world.day_after_high(world.CONFIG)
+    asked: list[dict[date, frozenset[int]]] = []
+
+    def read(_model: ServeModel, wanted: Mapping[date, Collection[int]], _now: datetime) -> Highs:
+        asked.append({day: frozenset(rows) for day, rows in wanted.items()})
+        return Highs({day: dict.fromkeys(rows, 25) for day, rows in wanted.items()})
+
+    host = MemoryHost()
+    assert cli.one_pass(_after_a_closing(host, read, on)) == 0
+    assert asked == [{date(2026, 1, 7): frozenset({3})}]
+    base = _day_after_base(host, 3)
+    assert (base.kind, base.points, base.high) == ("after_high", 49, 25)
+    assert _day_after_base(host, 1).kind != "after_high"
+    said = capsys.readouterr().out
+    assert "; 1 by the day's forecast high (0 not read) and 0 alert days held up by it" in said
+    asked.clear()
+    quiet = make_pass(MemoryHost(), directory=world.directory(), config=on)
+    quiet.highs = read
+    assert cli.one_pass(quiet) == 0
+    off = _after_a_closing(MemoryHost(), read, world.day_after_lent(world.CONFIG, "alert_days"))
+    assert cli.one_pass(off) == 0
+    assert asked == []
+
+
+def test_a_high_that_does_not_read_never_holds_up_a_pass(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """The pass serves Missouri's flat number and warns; the next pass keeps the last good high
+    of the same day when its own read fails."""
+    on = world.day_after_high(world.CONFIG)
+
+    def broken(_model: ServeModel, _wanted: object, _now: datetime) -> Highs:
+        raise RuntimeError("the bucket is gone")
+
+    host = MemoryHost()
+    run = _after_a_closing(host, broken, on)
+    assert cli.one_pass(run) == 0
+    base = _day_after_base(host, 3)
+    assert (base.kind, base.points, base.high) == ("after_high", 32, None)
+    said = capsys.readouterr()
+    assert "day after: RuntimeError: no forecast high read this pass" in said.err
+    assert "the bucket is gone" not in said.err
+    assert "; 1 by the day's forecast high (1 not read)" in said.out
+    run.highs = lambda _model, wanted, _now: Highs(
+        {day: dict.fromkeys(rows, 40) for day, rows in wanted.items()}
+    )
+    _half_an_hour_on(run)
+    assert cli.one_pass(run) == 0
+    assert (_day_after_base(host, 3).points, _day_after_base(host, 3).high) == (18, 40)
+    run.highs = lambda _model, _wanted, _now: Highs(problems=("Jan 7: nothing listed",))
+    _half_an_hour_on(run)
+    assert cli.one_pass(run) == 0
+    assert (_day_after_base(host, 3).points, _day_after_base(host, 3).high) == (18, 40)
+    assert "day after: Jan 7: nothing listed" in capsys.readouterr().err
+
+
+def test_the_reader_of_the_highs_is_made_only_while_its_switch_is_on() -> None:
+    assert cli._high_reader(world.day_after_lent(world.CONFIG, "alert_days")) is None
+    assert isinstance(cli._high_reader(world.day_after_high(world.CONFIG)), HighReader)
 
 
 def test_a_pass_counts_a_closing_the_morning_saw_though_its_line_went_dark(

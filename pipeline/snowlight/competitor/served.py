@@ -23,6 +23,7 @@ from snowlight.competitor.rows import Ours
 FORECAST: Final = "forecast"
 CLASS_BASE: Final = "class"
 STATE_RECORD_BASE: Final = "state_record"
+AFTER_HIGH_BASE: Final = "after_high"
 TRIAL_KIND: Final = "trial"
 
 
@@ -81,10 +82,11 @@ def ours_on(found: Mapping[str, Any], day: date, districts: int | None = None) -
             held = step.get("delay_before")
             delay[k] = float(entry.get("p_delay", 0.0) if held is None else held)
         base = entry.get("why", {}).get("base", {})
-        # An alert day from a state's own record names its alert or weather; its day after
-        # names neither (that day has no alert class).
+        # An alert day from a state's own record, or at the floor its forecast high gives it,
+        # names its alert or weather; the day after a closing names neither (that day has no
+        # alert class).
         alert[k] = base.get("kind") == CLASS_BASE or (
-            base.get("kind") == STATE_RECORD_BASE
+            base.get("kind") in {STATE_RECORD_BASE, AFTER_HIGH_BASE}
             and (base.get("alert") or base.get("weather")) is not None
         )
     return Ours(p=p, alert=alert, delay=delay)

@@ -324,6 +324,21 @@ export type BaseInput =
     }
   | {
       /**
+       * The day after a winter closing by its forecast high (`high`, whole degrees F; null: not
+       * read), a rule counted from Missouri's own school records. `lower`: the district's state
+       * starts lower. With an alert or a weather: a day of it, which starts no lower.
+       */
+      readonly kind: 'after_high';
+      readonly points: number;
+      readonly high: number | null;
+      readonly lower: boolean;
+      readonly alert?: AlertKind;
+      readonly weather?: CountedWeather;
+      readonly borrowed: false;
+      readonly live: false;
+    }
+  | {
+      /**
        * Counted over this state's own school records: the first school day after days off that a
        * winter storm was out over (`storm`), with no alert class of its own.
        */
@@ -1002,6 +1017,8 @@ function baseReason(input: BaseInput, district: string): string {
         ? floorRecord(input.state, input.after === true, percent)
         : alertRecord(input.state, input.after === true, percent);
     }
+    case 'after_high':
+      return afterHigh(input.high, input.lower, (input.alert ?? input.weather ?? null) !== null);
     case 'days_off':
       return daysOffRecord(input.state, input.storm, percent);
     case 'pooled': {
@@ -1024,6 +1041,20 @@ function afterRecord(state: RecordState, percent: number, borrowed: boolean): st
   const name = RECORD_STATE_NAMES[checkKey(RECORD_STATE_NAMES, state, 'state')];
   const said = `In ${name}, ${levelShare(percent)} districts had no school the next day.`;
   return borrowed ? `${said} ${row.ordLent(state)}` : said;
+}
+
+/**
+ * The day after a winter closing by its forecast high: "School was off the day before. The forecast
+ * high is 25 degrees, and the chance follows it." `floor`: an alert day, which starts no lower.
+ */
+function afterHigh(high: number | null, lower: boolean, floor: boolean): string {
+  return [
+    ...(floor ? ['It starts no lower than if no alert were out.'] : []),
+    high === null
+      ? 'School was off the day before. We are waiting for the forecast high.'
+      : `School was off the day before. The forecast high is ${degreesSaid(high)}, and the chance follows it.`,
+    ...(lower ? [row.ordHighLower] : []),
+  ].join(' ');
 }
 
 /**
@@ -1685,6 +1716,12 @@ function inchesSaid(value: number): string {
   return said === '1' ? '1 inch' : `${said} inches`;
 }
 
+/** Water freezes at this (F): a day with a lower high stays below freezing. */
+const FREEZING = 32;
+/** The day after a winter closing is at its lowest chance from this high on (F): `warm` of
+ * `model.day_after_high` in pipeline/config/predict.yaml. */
+const THAW = 45;
+
 /** The 7 AM feel: "12 degrees", "5 degrees below zero". */
 function degreesSaid(feels: number): string {
   if (!Number.isInteger(feels)) throw new RangeError('copy: a feel is whole degrees');
@@ -1876,6 +1913,25 @@ const headline = {
     borrowed
       ? `School was closed or remote for winter weather the day before. In ${recordName(state)}, ${levelShare(p)} districts have no school the next day too. We use ${recordName(state)}’s number here.`
       : `School was closed or remote for winter weather the day before. In ${RECORD_STATE_NAMES[checkKey(RECORD_STATE_NAMES, state, 'state')]}, ${levelShare(p)} districts have no school the next day too.`,
+  /** The day after a winter closing by its forecast high (an ``after_high`` base): that school was
+   * off, how warm the day gets, and what that does. Below 32 degrees it stays below freezing; from
+   * 45 degrees on the chance is at its lowest (pipeline ``model.day_after_high``); in between the
+   * high is said alone. Null: the high was not read. */
+  afterHigh: (high: number | null) => {
+    if (high === null) {
+      return 'School was off the day before. We are waiting for the forecast high. When it comes, the chance will follow it.';
+    }
+    if (high < FREEZING) {
+      return `School was off the day before, and it stays below freezing. The forecast high is ${degreesSaid(high)}. On days this cold, more schools stay closed.`;
+    }
+    return high >= THAW
+      ? `School was off the day before, but it warms up to ${degreesSaid(high)}. On days this warm, most schools open again.`
+      : `School was off the day before. The forecast high is ${degreesSaid(high)}. The colder it stays, the higher the chance.`;
+  },
+  /** An alert day right after a winter closing at the chance of its forecast high, which it
+   * starts no lower than: the closing, the alert, the high. */
+  highFloor: (high: number, named: string, was: string | null = null) =>
+    `School was off the day before. ${alertSaid(named, null, was)} The forecast high is ${degreesSaid(high)}. The chance starts no lower than with no alert.`,
   /** The first school day after days off that a winter storm was out over, from a state's own
    * school records (a ``days_off`` base): what was out, and how often that state's districts have
    * no school on such a day ("more than 2 in 5" at 42%, true to the whole percent). */
@@ -2037,6 +2093,18 @@ const row = {
     }`,
   /** A state's record of the day after, lent to a district of another state. */
   ordLent: (state: RecordState) => `We use ${recordName(state)}’s list in other states too.`,
+  /** The day after a winter closing by its forecast high, from Missouri's own school records. A
+   * high not read starts at the share of all those days, said as :func:`ordRecord` says it. `lower`:
+   * a state that starts lower. */
+  ordHigh: (p: number, high: number | null, lower: boolean, late = false, watch = false) =>
+    [
+      high === null && !lower
+        ? `${row.ordRecord('MO', late, watch)} ${row.ordShare(p, false)}`
+        : 'This chance comes from Missouri’s list of school days lost to weather. Those are days right after a winter day with no school.',
+      ...(high === null ? [] : ['The warmer the day, the lower the chance.']),
+      ...(lower ? [row.ordHighLower] : []),
+    ].join(' '),
+  ordHighLower: 'In most other states, fewer schools stay closed a second day, so we start lower.',
   /** The first school day after days off that a winter storm was out over, from a state's own
    * school records: where the chance comes from, and which days. The record counts the days after
    * any of the three storm warnings as one. `late` and `watch`: as :func:`ordRecord`'s. */
