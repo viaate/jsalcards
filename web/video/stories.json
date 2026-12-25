@@ -163,6 +163,83 @@
         "So it took a sun day. / The website said: / School canceled / due to great weather. / Wahooo.",
         "Snowlight can't predict sun days, / only snow days."
       ],
+      "inThisTown": {
+        "bars": 12,
+        "lines": [
+          {
+            "bar": 0,
+            "say": "In this town, school closes when it's *sunny*.",
+            "shot": "The town at night from above, its sign at the road, and a huge sun behind the houses. Parasols open on the school's roof and around it, one by one.",
+            "fact": "gave everyone the day off on Friday, May 3, 2013 because of nice weather"
+          },
+          {
+            "bar": 1.25,
+            "say": "You see, kids here sleep in *sunglasses* and *sunscreen*.",
+            "shot": "A bedroom at night. A child flat on the back under the blanket, arms straight, big sunglasses on. A hand comes up and puts a stripe of cream on the nose.",
+            "fact": "deadpan, no claim"
+          },
+          {
+            "bar": 2.75,
+            "say": "One cloud, and there's a *math test*.",
+            "shot": "The school in the sun, all parasols open. One tiny cloud slides over the sun: the school goes gray, the parasols fold one after another, and a sheet of paper drops before a child.",
+            "fact": "deadpan, no claim"
+          },
+          {
+            "bar": 4,
+            "say": "This one is *real*.",
+            "shot": "The dark country with one small sun burning on it, and the drop toward it.",
+            "fact": "Bellingham Christian School, a small private school in Bellingham, Washington, gave everyone the day off on Friday, May 3, 2013 because of nice weather."
+          },
+          {
+            "bar": 4.5,
+            "say": "Bellingham, Washington, 2013.",
+            "stay": true,
+            "shot": "The drop lands on the real streets.",
+            "fact": "in Bellingham, Washington, gave everyone the day off on Friday, May 3, 2013"
+          },
+          {
+            "bar": 5.5,
+            "say": "One school had *no snow days* that year.",
+            "shot": "The cold school, and the cards of a week. One snowflake floats past all five and lands on none.",
+            "fact": "There had been no snow days that school year, which helped make the day off possible."
+          },
+          {
+            "bar": 6.75,
+            "say": "So they took a *sun day*.",
+            "shot": "The sun comes up behind the houses, its light runs over the streets, and Friday's card turns over and is a sun.",
+            "fact": "It's a Sun Day today and everyone gets the day off from school."
+          },
+          {
+            "bar": 7.5,
+            "say": "The website said, / canceled / due to / *great weather*.",
+            "shot": "A phone with the notice, typed letter by letter as the website wrote it. Children walk out beside it.",
+            "fact": "SCHOOL CANCELLED DUE TO GREAT WEATHER! WAHOOO!"
+          },
+          {
+            "bar": 9,
+            "say": "Then it said, {*wahooo*|wahoo}.",
+            "shot": "The shout, large on the phone. The children throw their arms up one after another.",
+            "fact": "SCHOOL CANCELLED DUE TO GREAT WEATHER! WAHOOO!"
+          },
+          {
+            "bar": 9.75,
+            "say": "There was *no* math test.",
+            "shot": "The same sheet of paper before the same child, now in sunglasses, who folds it into a plane and lets it go into the sun.",
+            "fact": "deadpan, no claim"
+          },
+          {
+            "bar": 10.5,
+            "say": "Snowlight can't predict sun days, only *snow days*.",
+            "shot": "The sun goes down behind the edge of the map. The name, and the schools that really closed on December 15, one by one.",
+            "fact": "deadpan, no claim about the story"
+          }
+        ],
+        "caption": "In this town, school closes when it's sunny.\nSun day or snow day, which one are you taking?\n#bellingham #inthistown #school #snowday #snowlight",
+        "thumbnail": {
+          "words": "*Too sunny* / for school",
+          "at": 2.6
+        }
+      },
       "facts": [
         {
           "fact": "Bellingham Christian School, a small private school in Bellingham, Washington, gave everyone the day off on Friday, May 3, 2013 because of nice weather.",

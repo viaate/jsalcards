@@ -27,6 +27,10 @@ export interface Light {
   readonly gray: number;
   /** How far the school is lit blue: closed. */
   readonly closed: number;
+  /** How far the school stands in a warm light of its own, so the eye finds it. */
+  readonly own?: number;
+  /** How many of the houses' windows are lit, as in the evening. */
+  readonly windows?: number;
   /** How far the school's door is open. */
   readonly door: number;
   /** How much of the town is there at all. */
@@ -357,7 +361,7 @@ export function town(heart: Point, meter: number): Town {
   const standing = (frame: Frame, light: Light, from: number, to: number): void => {
     const { g } = frame;
     const { inRoom, cast } = lay(frame, heart, meter);
-    const { sun, at, front, gray, closed, there } = light;
+    const { sun, at, front, gray, closed, own = 0, windows = 0, there } = light;
     if (there <= 0) return;
     const things: { y: number; draw: () => void }[] = [];
     /** What is near the school, or near the sun, has its light first. */
@@ -410,6 +414,10 @@ export function town(heart: Point, meter: number): Town {
               top = blend(top, blend([30, 17, 14], [255, 176, 84], warm), gold * away);
               low = blend(low, blend([62, 30, 16], [214, 112, 40], warm), gold * away);
             }
+            if (ours && own > 0) {
+              top = blend(top, [206 * cross, 104 * cross, 58 * cross], own);
+              low = blend(low, [255 * cross, 206 * cross, 134 * cross], own);
+            }
             if (ours && closed > 0) {
               top = blend(top, [40 * cross, 112 * cross, 156 * cross], closed);
               low = blend(low, [118 * cross, 204 * cross, 250 * cross], closed);
@@ -425,6 +433,31 @@ export function town(heart: Point, meter: number): Town {
             g.stroke();
           } // prettier-ignore
           if (ours) openings(light);
+          else if (windows > 0 && d < 330) {
+            // A few warm panes on each wall we see.
+            walls.forEach(({ a, b }, k) => {
+              const [ax, , da] = cast(a[0], a[1]);
+              const [bx, , db] = cast(b[0], b[1]);
+              const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+              const [ne, ns] = [(b[1] - a[1]) / length, -(b[0] - a[0]) / length];
+              const [, , out] = cast((a[0] + b[0]) / 2 + ne, (a[1] + b[1]) / 2 + ns);
+              if (length < 5 || out > (da + db) / 2 || Math.abs(bx - ax) < 14) return;
+              const many = Math.min(6, Math.max(1, Math.floor(length / 5)));
+              for (let i = 0; i < many; i++) {
+                const dice = chance(Math.round(mid[0] * 7 + mid[1] * 3) + k * 11 + i, 21);
+                if (dice > 0.42) continue;
+                const [u, half] = [(i + 0.5) / many, Math.min(1.1 / length, 0.3)];
+                const at_ = (v: number, up: number): V2 => {
+                  const [x, y] = cast(mix(a[0], b[0], v), mix(a[1], b[1], v), up);
+                  return [x, y];
+                };
+                const low = Math.max(1.4, high * 0.3);
+                shape(g, [at_(u - half, low), at_(u + half, low), at_(u + half, low + 2.4), at_(u - half, low + 2.4)]);
+                g.fillStyle = ink(dice > 0.2 ? [255, 214, 140] : [255, 236, 196], 0.95 * windows * away);
+                g.fill();
+              }
+            }); // prettier-ignore
+          }
           // The roof, and its edge: bright where it meets the sun.
           g.beginPath();
           for (const ring of rings) {
@@ -455,6 +488,7 @@ export function town(heart: Point, meter: number): Town {
             const warm = clamp(0.3 + 0.9 * facing(wall));
             let tone = blend(flat, [142, 168, 192], (ours ? 0.6 + 0.4 * gray : 0.45) * away);
             tone = blend(tone, blend([190, 98, 44], [255, 226, 158], warm), gold * away);
+            if (ours) tone = blend(tone, [255, 238, 200], own);
             if (ours) tone = blend(tone, [190, 234, 255], closed * mix(1, 0.35, gold * warm));
             g.strokeStyle = ink(tone);
             g.lineWidth = (ours ? 3 : 2) * mix(1, 0.7 + 0.8 * warm, gold);

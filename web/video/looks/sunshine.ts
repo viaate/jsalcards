@@ -38,9 +38,9 @@ const DEG = Math.PI / 180;
 /** Where the sun comes up in Bellingham on May 3: degrees from north. The street points at 60. */
 const DAWN = 66;
 /** The words on the school's website that morning, as the news of the day gives them. */
-const NOTICE = ['SCHOOL', 'CANCELLED', 'DUE TO', 'GREAT', 'WEATHER!'] as const;
-const SHOUT = ['WA', 'HOO', 'O!'] as const;
-const WEEK = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'] as const;
+export const NOTICE = ['SCHOOL', 'CANCELLED', 'DUE TO', 'GREAT', 'WEATHER!'] as const;
+export const SHOUT = ['WA', 'HOO', 'O!'] as const;
+export const WEEK = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'] as const;
 /** The day it was: May 3, 2013 was a Friday. */
 const FRIDAY = 4;
 

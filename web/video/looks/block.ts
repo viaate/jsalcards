@@ -64,12 +64,19 @@ export interface Block {
   /** Down on a chair; on the ground itself with `floor`. */
   readonly sit?: number;
   readonly floor?: boolean;
+  /** Their room lies on its back, the head away from us: the light still falls from above. */
+  readonly onBack?: boolean;
   /** How far they lean ahead (radians), and how far the feet are off the ground, in heights. */
   readonly lean?: number;
   readonly hop?: number;
   readonly mood?: 'flat' | 'smile' | 'oh';
   /** 1 with the eyes shut. */
   readonly blink?: number;
+  /** Big sunglasses: 1 on the nose, less while they come down on it; and where a glint is on them, 0 to 1. */
+  readonly shades?: number;
+  readonly glint?: number;
+  /** How much of a stripe of sunscreen lies across the nose. */
+  readonly cream?: number;
 
   readonly shirt: Wear;
   readonly pants?: Wear;
@@ -419,7 +426,7 @@ function bones(who: Block): Bones {
     near,
     ...more,
   });
-  const { mood = 'flat', blink = 0 } = who;
+  const { mood = 'flat', blink = 0, shades = 0, glint = 0, cream = 0 } = who;
   parts.push(
     slab([0, 0, 0], [hf, hl], hu, skin, 0.1, {
       face: true,
@@ -448,6 +455,16 @@ function bones(who: Block): Bones {
         // A soft blush under the eyes.
         g.fillStyle = ink([255, 110, 90], 0.24);
         for (const a of [-0.66, 0.66]) oval(a, -0.33, 0.17, 0.11);
+        if (cream > 0) {
+          // As a finger leaves it: thick, and round at both ends.
+          g.strokeStyle = ink([255, 252, 240]);
+          g.lineWidth = px * 0.032;
+          g.beginPath();
+          g.moveTo(...on('front', -0.34, -0.36));
+          g.lineTo(...on('front', mix(-0.34, 0.34, cream), -0.36 + 0.03 * Math.sin(cream * 6)));
+          g.stroke();
+          g.strokeStyle = ink(dark);
+        }
         g.fillStyle = ink(dark);
         if (mood === 'oh') oval(0, -0.47, 0.13, 0.17);
         else {
@@ -456,7 +473,8 @@ function bones(who: Block): Bones {
           for (let i = 0; i <= 12; i++) {
             const a = mix(-0.27, 0.27, i / 12);
             const curve = mood === 'smile' ? 0.17 * (1 - (a / 0.27) ** 2) : 0;
-            const [x, y] = on('front', a, -0.42 - curve);
+            // Under big sunglasses it sits a little lower, so the nose has its place.
+            const [x, y] = on('front', a, -0.42 - 0.16 * clamp(shades) - curve);
             if (i === 0) g.moveTo(x, y);
             else g.lineTo(x, y);
           }
@@ -465,18 +483,66 @@ function bones(who: Block): Bones {
       },
     }),
   );
+  if (shades > 0) {
+    parts.push(
+      slab(
+        [hf + 0.012, 0, hu * (0.375 + 0.95 * (1 - shades))],
+        [0.014, hl * 1.06],
+        hu * 0.32,
+        WEAR.yellow,
+        0.2,
+        {
+          marks: ({ g, on, sees }) => {
+            if (!sees('front')) return;
+            const pane = (a0: number, a1: number, b0: number, b1: number, slip = 0): void => {
+              g.beginPath();
+              g.moveTo(...on('front', a0 + slip, b0));
+              g.lineTo(...on('front', a1 + slip, b0));
+              g.lineTo(...on('front', a1, b1));
+              g.lineTo(...on('front', a0, b1));
+              g.closePath();
+            };
+            for (const side of [-1, 1]) {
+              const [a0, a1] = side < 0 ? [-0.9, -0.1] : [0.1, 0.9];
+              g.save();
+              pane(a0, a1, -0.72, 0.72);
+              g.fillStyle = ink([20, 12, 22]);
+              g.fill();
+              g.clip();
+              // The evening in them, and a glint that runs over both.
+              pane(a0, a1, -0.72, -0.2);
+              g.fillStyle = ink([255, 122, 60], 0.5);
+              g.fill();
+              const at = mix(-1.7, 1.7, glint);
+              for (const [from, wide, much] of [[at, 0.26, 0.85], [at + 0.36, 0.09, 0.6], [a0 + 0.12, 0.13, 0.4]] as const) {
+                pane(from, from + wide, 0.72, -0.72, 0.3);
+                g.fillStyle = ink([255, 246, 220], much);
+                g.fill();
+              }
+              g.restore();
+            }
+          },
+        },
+      ),
+    ); // prettier-ignore
+  }
   const locks = HAIRS[(kind * 5 + 1) % HAIRS.length] ?? NIGHT;
   const g1 = hu * 0.055;
   if (hair !== 'none') {
     const cap = hat === 'none';
-    if (cap) parts.push(slab([-0.004, 0, hu * 0.8], [hf + g1, hl + g1], hu * 0.27, locks, 0.21));
+    if (cap)
+      parts.push(
+        slab([-0.004, 0, hu * 0.8], [hf + g1, hl + g1], hu * 0.27, locks, 0.21, {
+          shut: ['under'],
+        }),
+      );
     // Around the back of the head, and for long hair down to the shoulders.
     parts.push(
-      slab([-hf * 0.72, 0, hu * 0.28], [hf * 0.34 + g1, hl + g1], hu * 0.58, locks, 0.112, { shut: ['front', 'top'] }),
+      slab([-hf * 0.72, 0, hu * 0.28], [hf * 0.34 + g1, hl + g1], hu * 0.58, locks, 0.112, { shut: ['front', 'top', 'under'] }),
     ); // prettier-ignore
     if (hair === 'long') {
       parts.push(
-        slab([-hf * 0.72, 0, -hu * 0.34], [hf * 0.34 + g1, hl + g1], hu * 1.2, locks, 0.17, { hangs: 'back', shut: ['front', 'top'] }),
+        slab([-hf * 0.72, 0, -hu * 0.34], [hf * 0.34 + g1, hl + g1], hu * 1.2, locks, 0.17, { hangs: 'back', shut: ['front', 'top', 'under'] }),
       ); // prettier-ignore
     }
     if (hair === 'bun' && cap) {
@@ -791,8 +857,12 @@ export function drawBlock(g: G, room: Room, who: Block): void {
     const [ax, ay] = here.way([side === 'front' ? 1 : -1, 0, 0]);
     return ax * (room.eye[0] - who.x) + ay * (room.eye[1] - who.y) > 0;
   };
+  const way = (p: V3): V3 => {
+    const [f, l, u] = here.way(p);
+    return who.onBack === true ? [-l, -u, f] : [f, l, u];
+  };
   const seen: Seen[] = parts.map((part) =>
-    solid(g, part, { ...here, facing, size: who.size, whole }),
+    solid(g, part, { ...here, way, facing, size: who.size, whole }),
   );
   const { thing } = who;
   if (thing !== undefined) {
