@@ -124,7 +124,8 @@ final class NearbyTests: XCTestCase {
         XCTAssertNil(nearby(map, points: other, under: mySchoolModel(page)))
     }
 
-    /// Under a leading chance, a first read and a page that cannot reach its files there is no card.
+    /// Under a leading chance, another day's status, a first read and a page that cannot reach its files there
+    /// is no card.
     func testUnderEachLead() throws {
         let page = try input()
         let lights = live([(.closed, close(2))])
@@ -146,10 +147,22 @@ final class NearbyTests: XCTestCase {
             return
         }
         XCTAssertNotNil(nearby(lights, under: nothing))
-        // tour-chance's own school, over lights of its own directory.
-        let chance = mySchoolModel(try input("tour-chance"))
+        // The map's lights are the day's own, so they do not stand under "Closed tomorrow"; and tour-chance's
+        // own school. Each over lights of its own directory, which count under tour-closed's status.
+        func over(_ name: String) throws -> (lead: MySchoolModel.Lead, card: Nearby?) {
+            let model = mySchoolModel(try input(name))
+            let place = try XCTUnwrap(model.place)
+            return (model.lead, nearby(live([(.closed, [(here, 4)])], directory: place.directory, school: place.school), under: model))
+        }
+        XCTAssertNotNil(try over("tour-closed").card)
+        let another = try over("tour-early-posted")
+        guard case .other = another.lead else {
+            XCTFail("\(another.lead)")
+            return
+        }
+        XCTAssertNil(another.card)
+        let chance = try over("tour-chance")
         XCTAssertEqual(chance.lead, .chance)
-        let place = try XCTUnwrap(chance.place)
-        XCTAssertNil(nearby(live([(.closed, [(here, 4)])], directory: place.directory, school: place.school), under: chance))
+        XCTAssertNil(chance.card)
     }
 }

@@ -45,8 +45,9 @@ public struct Nearby: Equatable, Sendable {
 
 /// The schools around the page of the map's own school; nil where no light stands within 10 miles,
 /// where the two are not of one school in one edition of the directory (a home school just changed),
-/// and under every lead but a posted status and nothing posted: the approved chance page has its own
-/// rows there, and the others say nothing of the day.
+/// and under every lead but a status posted for the map's own day and nothing posted: the approved chance
+/// page has its own rows there, a status of another day would stand over that day's counts as if they were
+/// its own, and the others say nothing of the day.
 public func nearby(_ live: MapLive, under model: MySchoolModel) -> Nearby? {
     guard let school = live.school, let place = model.place, school.index == place.school else {
         return nil
@@ -67,9 +68,9 @@ private func nearby(_ live: MapLive, at place: MapPlace, under model: MySchoolMo
         return nil
     }
     switch model.lead {
-    case .posted, .other, .nothing:
+    case .posted, .nothing:
         break
-    case .chance, .loading, .cantReach, .held:
+    case .other, .chance, .loading, .cantReach, .held:
         return nil
     }
     var counts: [(status: StatusKey, count: Int)] = []
