@@ -232,6 +232,9 @@ enum Wanted {
     /// `fill`, the season card: CSS:15, :69.
     static let fillLight = Shade(red: 0xf2, green: 0xf3, blue: 0xf5)
     static let fillDark = Shade(red: 0x2a, green: 0x2b, blue: 0x31)
+    /// `fill2`, the capsule of a button that waits: CSS:16, :70.
+    static let fill2Light = Shade(red: 0xe7, green: 0xe8, blue: 0xec)
+    static let fill2Dark = Shade(red: 0x39, green: 0x3a, blue: 0x42)
     /// `solid`, an ink-filled control and Call it's picked tile: CSS:21, :75.
     static let solidLight = Shade(red: 0x0d, green: 0x0e, blue: 0x12)
     static let solidDark = Shade(red: 0xf4, green: 0xf5, blue: 0xf7)
@@ -1483,9 +1486,9 @@ func shadeBoxes(for picture: String) -> [ShadeBox] {
 /// With nothing typed (<look>-pick-first) the same two, and:
 ///   - no row: `sheet` within 8 at 3%, 66%, and all down x 50% from y 58% to 85% (506.9 to 742.9 pt,
 ///     between "Use my location" and Continue);
-///   - Continue waits at a third of its strength (Pick/PickScreen.swift): at its own point, at least 20
-///     from the sheet, so it is there, and at least 60 from `solid`, so it is not ready. Its shade by
-///     arithmetic, #aaabac by day and #67686c at night, is printed only: no picture has shown it.
+///   - Continue waits, grey on grey (Pick/PickScreen.swift): at its own point `fill2` within 8, so it
+///     is there and at least 60 from `solid`, so it is not ready; and its word can be read, `ink3`
+///     somewhere in the box x 42% to 58%, y 91% to 93%: paled as a whole, the word had been 1.1:1 on its ground.
 func pickPoints(look dark: Bool, first: Bool) -> [NamedPoint] {
     let pick = { (light: Shade, darkShade: Shade) -> Shade in dark ? darkShade : light }
     let mapBg = pick(Wanted.mapBgLight, Wanted.mapBgDark)
@@ -1497,14 +1500,16 @@ func pickPoints(look dark: Bool, first: Bool) -> [NamedPoint] {
         NamedPoint(x: 97, y: 40, expect: .near(sheet, 8), what: "the sheet right of its title, sheet " + sheet.hex, judged: placesMeasuredHere),
     ]
     if first {
-        let waiting = pick(Shade(red: 0xaa, green: 0xab, blue: 0xac), Shade(red: 0x67, green: 0x68, blue: 0x6c))
+        let waiting = pick(Wanted.fill2Light, Wanted.fill2Dark)
         return grounds + [
             NamedPoint(x: 3, y: 66, expect: .near(sheet, 8), what: "no row picked: the sheet " + sheet.hex, judged: placesMeasuredHere),
             NamedPoint(x: 50, y: 58, expect: .near(sheet, 8), what: "nothing listed: the sheet all the way down to 85%", judged: placesMeasuredHere,
                        runTo: 85, run: .allNear(sheet, 8)),
             NamedPoint(x: 15, y: 92, expect: .awayFrom(sheet, 20), what: "Continue drawn: at least 20 from the sheet", judged: placesMeasuredHere),
             NamedPoint(x: 15, y: 92, expect: .awayFrom(solid, 60), what: "Continue waiting: at least 60 from solid " + solid.hex, judged: placesMeasuredHere),
-            NamedPoint(x: 15, y: 92, expect: .near(waiting, 12), what: "Continue at a third of its strength, " + waiting.hex, judged: false),
+            NamedPoint(x: 15, y: 92, expect: .near(waiting, 8), what: "Continue's capsule while it waits, fill2 " + waiting.hex, judged: placesMeasuredHere),
+            NamedPoint(x: 42, y: 91, expect: .awayFrom(waiting, 60), what: "Continue's word while it waits: ink somewhere in the box to 58%, 93%", judged: placesMeasuredHere,
+                       runTo: 93, run: .someAwayFrom(waiting, 60), runAcrossTo: 58),
         ]
     }
     return grounds + [
@@ -1554,7 +1559,11 @@ func openPoints(look dark: Bool, chance: Bool, others: Bool) -> [NamedPoint] {
 /// short panel, so a line of it is looked for there, where the others have the bare map.
 /// On Search the room's foot holds an iPhone's own search field, so the country stands a little higher
 /// than on a Duo, and what depends on it is looked for down a run. Judged, as the others of this room:
-///   - the map's ground at 47%, 60% (447, 541 of the room), under the country's south-west;
+///   - the map's ground at 47%, 56% (447, 459 of the room), off the country's south-west coast: 91 under
+///     its line on Pick, and on Search over the key wherever that stands. The key keeps 24 over this
+///     iPhone's search field, which comes to rest 19 lower while the tour makes its room, and iOS does not
+///     always lay the page out once more after that: the key's top is then at 525, not 544. The point was
+///     at 60% (541), 3 over the key, and in iOS app run 51689163344 on it;
 ///   - the first line over the map, in the box from 60%, 35% to 74%, 36% (24 to 45 of the room): on
 ///     Pick the wordmark, on Search the pill's words;
 ///   - down x 68% (648) from y 43% to 52%: the school found (339.9 of the room with no bar): on Pick
@@ -1576,7 +1585,7 @@ func countryPoints(look dark: Bool, pick: Bool, first: Bool) -> [NamedPoint] {
         ]
     }
     return [
-        NamedPoint(x: 47, y: 60, expect: .near(ground, 8), what: "the map beside the panel, mapBg " + ground.hex, judged: placesMeasuredHere),
+        NamedPoint(x: 47, y: 56, expect: .near(ground, 8), what: "the map beside the panel, mapBg " + ground.hex, judged: placesMeasuredHere),
         NamedPoint(x: 60, y: 35, expect: .awayFrom(ground, 60), what: (pick ? "the wordmark" : "the pill's words") + " over the map: ink somewhere in the box to 74%, 36%",
                    judged: placesMeasuredHere, runTo: 36, run: .someAwayFrom(ground, 60), runAcrossTo: 74),
         NamedPoint(x: 68, y: 43, expect: .awayFrom(ground, 60), what: "the school found on the map: ink somewhere down to y 52%", judged: placesMeasuredHere,
