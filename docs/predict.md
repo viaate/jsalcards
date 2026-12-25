@@ -4975,9 +4975,13 @@ moved zone counted for Wednesday from the old start, and its schools showed the 
 (57% for the test district, where 1% is right) with no word that the warning starts too late.
 
 Now a zone no longer counts from a start that a newer message moved later before that start came
-(`alerts_live.moved_off`). The memory's events, digests and pass times are as they were: the old
-message stays in the memory for its other zones, and only what a pass counts is less. Its zones are
-taken out only where the alert had not begun. A message sent once an alert is on gives its own
+(`alerts_live.moved_off`). The digests and pass times are as they were, and so are the memory's
+events: the old message stays in the memory for its other zones, and only what a pass counts is
+less. In one case an event does leave the memory. When the alert is called off in those other
+zones, what is left of the old message has the zones of the one that moved the start. It used to
+take that one's place, and an alert moved from 8 PM to 3 AM then counted for nothing once it had
+run out (1%, where 57% is right); now the one that moved the start stays. The zones are taken out
+only where the alert had not begun. A message sent once an alert is on gives its own
 time as the start, and there the old message alone says the alert was on in the morning; an alert
 that ran out and is put back in force for the next night keeps the day it ran in.
 
@@ -5113,8 +5117,9 @@ the same start in every zone of every alert whose start a message had told (241,
 73,102 of them the newest message alone gives a later hour), and no start in the other 1,786.
 
 A state from before Dec 24 has no `alert_starts`: the kept events tell what they can. Two things
-read the starts: `alerts_from`, and the count of an alert moved before it began (above). The
-memory's events, their spans, its digest and what makes a pass run are as they were.
+read the starts: `alerts_from`, and the count of an alert moved before it began (above, with the
+one case in which the memory's events move by them). The events' spans, the digest and what makes
+a pass run are as they were.
 
 **What moves.** The field, and nothing else: no chance, late start, class, record, push or pass
 time. (A pass whose only news is an alert's new start now uploads a file, as its words changed.)

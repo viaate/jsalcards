@@ -322,6 +322,46 @@ def test_an_alert_moved_before_it_began_leaves_the_day_it_no_longer_covers(
     assert kansas in {None, bool(classes[0, 0])}
 
 
+@pytest.mark.parametrize("rebuilt", [False, True])
+@pytest.mark.parametrize("off", ["CAN", "UPG"])
+@pytest.mark.parametrize("moved", ["2026-01-07T01:00", "2026-01-06T23:00"])  # 7 PM and 5 PM
+@pytest.mark.parametrize("counts", [True, False])
+def test_an_alert_moved_within_the_night_counts_when_the_other_zones_is_called_off(
+    model: ServeModel, counts: bool, moved: str, off: str, rebuilt: bool
+) -> None:
+    """A warning for two zones from 8 PM Tuesday, and its start moved in Missouri alone: to 3 AM
+    Wednesday, where it runs out at 5, or to 3 PM, too late to count. When Kansas's is called off
+    at 5:20 AM, what is left of the first message is for the zones of the message that moved the
+    start: it never takes that one's place, so the start of 3 AM still counts."""
+    to, until = "2026-01-07T09:00", "2026-01-07T11:00"
+    if not counts:
+        to, until = "2026-01-07T21:00", "2026-01-09T00:00"
+    first = message("NEW", BOTH, "2026-01-06T20:00", "2026-01-07T02:00")
+    ext = message("EXT", MO, moved, to, until)
+    con = message("CON", KS, moved, "2026-01-07T02:00")
+    called_off = message(off, KS, "2026-01-07T11:20", "2026-01-07T11:20")
+    after = [] if counts else [ext]
+    steps = [
+        (world.utc(f"{moved}:00") - timedelta(minutes=5), [first]),
+        (world.utc(f"{moved}:00") + timedelta(minutes=5), [ext, con]),
+        (world.utc("2026-01-07T10:55:00"), [ext, con]),
+        (world.utc("2026-01-07T11:25:00"), [*after, called_off]),
+        (world.utc("2026-01-07T12:55:00"), [*after, called_off]),
+    ]
+    memory = Memory(30)
+    counted: list[LiveEvent] = []
+    if rebuilt:
+        steps = steps[3:]
+        memory.rebuild(list(feed_of([first, ext, con, called_off], MORNING).alerts), steps[0][0])
+    for now, features in steps:
+        feed = feed_of(features, now)
+        counted = memory.update(live_events(feed), now, withdrawn(feed.alerts))
+        kept = memory.as_json(), starts_json(memory.starts)
+        memory = Memory.from_json(30, *json.loads(json.dumps(kept)))
+    classes, _private = unit_classes(model, counted, index(), DAYS, now, WINDOW, SHARE)
+    assert [bool(classes[i, 0]) for i in (1, 2, 3)] == [counts] * 3
+
+
 def test_an_alert_about_to_run_out_is_in_force_until_its_end(model: ServeModel) -> None:
     """At 4:44 AM Chicago the office says the warning will expire at 5. That message takes the
     warning's place in the feed, and it is no live event, so the memory ends the warning when a pass

@@ -352,13 +352,18 @@ class Memory:
     whole zones (as before heights were read), and the pass says how many."""
     starts: Starts = field(default_factory=dict)
     """When each remembered event starts or started, by zone (:func:`take_starts`), for the words
-    and for :func:`moved_off`; no event of the memory is ever changed by it."""
+    and for :func:`moved_off`. No event of the memory is ever changed by it, and one is left out
+    for it in one case alone (:meth:`withdraw`)."""
 
     def withdraw(self, taken: Iterable[Withdrawal]) -> None:
         """Drop the zones a cancel or upgrade took back from every remembered entry of its
         event (an entry left with no zone is dropped). A take-back sent before an entry's own
         message says nothing of it: the feed holds an upgrade until the event's first end, also
-        once the event is back in force."""
+        once the event is back in force.
+
+        What is left of an entry may be the very zones of a newer one. It takes that one's place
+        (its start is the alert's first), save where the newer one moved its start before it came
+        (:func:`moved_off`): it would count for nothing there, and the start now known be lost."""
         for key, zones, sent in taken:
             for entry in [item for item in self.seen if item[0] == key]:
                 if self.seen[entry].event.event.issued > sent:
@@ -367,6 +372,13 @@ class Memory:
                 left = entry[1] - zones
                 if left:
                     event = replace(remembered.event, ugcs=left)
+                    held = self.seen.get((key, left))
+                    if (
+                        held is not None
+                        and held.event.event.issued > event.event.issued
+                        and moved_off(event, self.starts) == left
+                    ):
+                        continue
                     self.seen[(key, left)] = Remembered(event, remembered.last_seen)
 
     def rebuild(self, alerts: Sequence[NwsAlert], now: datetime) -> None:
@@ -393,7 +405,8 @@ class Memory:
         """Record ``events`` as seen at ``now`` (after dropping what ``taken`` withdrew) and
         return every event to count: those in the feed, and those remembered (ended when last
         seen, if before their stated end), without the zones whose start was moved off theirs
-        before it came (:func:`moved_off`). The memory itself keeps such an event whole."""
+        before it came (:func:`moved_off`). The memory itself keeps such an event whole, but for
+        :meth:`withdraw`'s one case."""
         self.withdraw(taken)
         take_starts(self.starts, events, taken)
         current = {(event.key, event.ugcs): event for event in events}
