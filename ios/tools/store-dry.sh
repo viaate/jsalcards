@@ -128,7 +128,7 @@ after() {
   if find "$RUNNER_TEMP" -name '*.p8' | grep -q .; then wrong "$1: a key's file is still there"; fi
   while IFS= read -r value; do
     if [ -n "$value" ] && grep -qF -e "$value" "$WORK/log"; then wrong "$1: the log holds a private value"; fi
-  done <<< "$(printf '%s\n' "$MIDDLE" "$APP_STORE_KEY_ID" "$APP_STORE_ISSUER_ID" "$APPLE_TEAM_ID" 'Jane Sample' 'jane@example.com' "$OTHER_OWNER")"
+  done <<< "$(printf '%s\n' "$MIDDLE" "$APP_STORE_KEY_ID" "$APP_STORE_ISSUER_ID" "$APPLE_TEAM_ID" 'Jane' 'Sample' 'jane' 'sample' "$OTHER_OWNER")"
 }
 
 for form in whole flat written middle base64; do
@@ -179,8 +179,31 @@ answer "error: Failed Registering Bundle Identifier. The app identifier cannot b
 answer 'error: This request is forbidden: you do not have permission. (status code: 403)' 'may not do this'
 answer "error: exportArchive No profiles for 'com.snowlightmap.app' were found" 'could not sign'
 answer 'error: The network connection was lost.' 'Run it again'
-answer "$(printf 'error: something new for "Jane Sample", team %s, jane@example.com, %s Distribution: Jane Sample (%s), key %s' "$OTHER_OWNER" Apple "$OTHER_OWNER" "$MADE_KEY")" 'does not know'
-grep -qF 'something new for "<a name>"' "$WORK/log" || wrong "what Xcode said was not shown"
+answer 'error: exportArchive The agreement for paid apps must be accepted.' 'agreement signed first'
+# Harmless lines that hold the words of a refusal: only the line of the error counts.
+answer "$(printf '%s\n' 'note: using Cloud Managed Apple Distribution' 'Checking the agreement and how to sign' 'No profiles for the old app were kept' 'error: The network connection was lost.')" 'Run it again'
+answer "$(printf '%s\n' "error: exportArchive No profiles for 'com.snowlightmap.app' were found" 'error: The network connection was lost.')" 'Run it again'
+answer 'The app was not sent: Cloud signing permission error' 'role Admin'
+
+# A refusal nobody knows, with a name in each form we can think of. None may come through.
+while IFS= read -r line; do
+  answer "$line" 'does not know'
+done <<NAMES
+error: odd refusal for "Jane Sample", team $OTHER_OWNER, jane@example.com, key $MADE_KEY
+error: odd refusal for team 'Jane Sample'
+error: odd refusal for team “Jane Sample”
+error: odd refusal for team ‘Jane Sample’
+error: odd refusal: Jane Sample ($OTHER_OWNER) has no value
+error: odd refusal: the account 'Jane Sample' failed
+error: odd refusal: your account Jane Sample is invalid
+error: odd refusal: provider Jane Sample, user jane, role unknown
+error: odd refusal: JaneSample jane.sample Jane-Sample Jane_Sample /Users/jane/Sample
+error: odd refusal: $(printf '%s Distribution' Apple): Jane Sample ($OTHER_OWNER)
+Error Domain=Odd Code=12 "odd refusal" UserInfo={team=Jane Sample, id=$MADE_ISSUER}
+error: $(printf 'x%.0s' $(seq 1 585)) jane.sample@example.com $OTHER_OWNER $MADE_KEY
+NAMES
+answer "error: ITMS-90999: Invalid value for the key in the bundle of Jane Sample. (status code: 418)" 'does not know'
+grep -qxF 'Error ITMS-90999 Invalid value for the key in the bundle of ... status code 418' <(sed 's/^error/Error/' "$WORK/log") || wrong "the code and the common words of an unknown refusal were not shown"
 
 # Stopped from outside while Xcode signs: the key goes at once.
 STAND_ANSWER=hang bash "$STORE" upload > "$WORK/log" 2>&1 &

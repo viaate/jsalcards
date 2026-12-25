@@ -15,7 +15,8 @@
 # The upload reads four values from its environment, which the workflow fills from GitHub's secrets:
 # APP_STORE_KEY_ID, APP_STORE_ISSUER_ID, APP_STORE_KEY_P8 and APPLE_TEAM_ID. The log of a run is public,
 # so nothing here prints one, and what Xcode says is kept in a file on the machine: the log gets one
-# plain sentence of ours, or Xcode's lines of errors with every name and number of the account hidden.
+# plain sentence of ours for a refusal we know, and of Xcode's errors only words from a fixed list, with
+# their codes. An account's team can bear its owner's own name, so no other word of Xcode's is shown.
 # There is no certificate and no keychain to clear away: Apple holds the certificate and signs with it.
 set -euo pipefail
 
@@ -137,55 +138,68 @@ write_key() {
   } > "$1"
 }
 
-# hide: stdin to stdout without what names the account: its four values, any person's or team's name in
-# the forms Xcode writes one, mail addresses, and every long run of letters and digits an id could be.
-hide() {
-  STORE_HIDE_1=$KEY_ID STORE_HIDE_2=$ISSUER STORE_HIDE_3=$TEAM awk '
-    function swap(text, value,   at, out) {
-      if (value == "") return text
-      out = ""
-      while ((at = index(text, value)) > 0) {
-        out = out substr(text, 1, at - 1) "<hidden>"
-        text = substr(text, at + length(value))
-      }
-      return out text
-    }
+# What of an unknown refusal may be shown: these words and no other, in small letters as they stand here,
+# and with a capital only the second list's. No word of it is a person's name, and none may become one.
+SHOWN_WORDS="a an the this that these it its is are was were be been being not no for from of to in on at by with without
+and or but if as has have had do does did can cannot could must should need needs needed was your you found find match
+matching matches error errors failed failure fails invalid missing expired revoked denied rejected refused unable unknown
+unsupported unexpected required requires contain contains include includes includes using use used value values key keys
+file files path bundle identifier version build number archive export upload uploaded uploading package app apps
+application applications record records store account team provider profile profiles provisioning certificate
+certificates distribution signing signed sign signature entitlement entitlements capability capabilities icon icons
+image images privacy manifest reason description purpose string symbol symbols framework frameworks library binary
+architecture device devices minimum system operating higher lower than previously already exists exist another again later
+try request response server service status code access permission permissions role allowed forbidden authentication
+authorization credentials token network connection timed out agreement membership program developer validation processing
+operation completed complete information available format size large small empty present default asset catalog launch
+screen orientation nested code object resource resources platform released closed submission submissions"
+SHOWN_CAPITALS="App Apple Asset Authentication Bundle Cannot Code Connect Could Error Failed Forbidden HTTP Info Invalid
+ITMS Missing No Provisioning SDK Store The This TestFlight Unable Unknown Unsupported Upload Validation Xcode You Your"
+
+# errors <Xcode's log>: its lines of errors; all of it only where it has none.
+errors() {
+  LC_ALL=C grep -iE 'error:|error domain=|ITMS-[0-9]' "$1" || cat "$1"
+}
+
+# known_words: stdin to stdout with nothing kept but the words of the two lists, an ITMS code, and the
+# number of an error or of an HTTP answer. A person's name, a team, an address or an id is not cleaned
+# out by its shape: it is not on a list, so it never comes through, however Apple writes it.
+known_words() {
+  SHOW_1=$SHOWN_WORDS SHOW_2=$SHOWN_CAPITALS LC_ALL=C awk '
     BEGIN {
-      h = "[0-9A-Fa-f]"; h4 = h h h h
-      uuid = h4 h4 "-" h4 "-" h4 "-" h4 "-" h4 h4 h4
-      c = "[0-9A-Z]"; ten = c c c c c c c c c c
+      count = split(ENVIRON["SHOW_1"] " " ENVIRON["SHOW_2"], list, /[ \n]+/)
+      for (k = 1; k <= count; k++) shown[list[k]] = 1
     }
     {
-      line = swap($0, ENVIRON["STORE_HIDE_1"])
-      line = swap(line, ENVIRON["STORE_HIDE_2"])
-      line = swap(line, ENVIRON["STORE_HIDE_3"])
-      gsub(/\/Users\/[^\/ :"]+/, "/Users/<hidden>", line)
-      gsub(uuid, "<an id>", line)
-      gsub(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z][A-Za-z]+/, "<email>", line)
-      gsub(/(Apple Development|Apple Distribution|iPhone Developer|iPhone Distribution|Mac Developer): [^")]*/, "<signing identity>", line)
-      gsub(/[Tt]eams?:? *(ID)?:? *["“][^"”]*["”]/, "team <hidden>", line)
-      gsub(/[Tt]eam (name|named|ID)?:? *[A-Z][^.,;:)]*/, "team <hidden>", line)
-      gsub(/[Pp]rovider:? *["“]?[^".,;:”)]*["”]?/, "provider <hidden>", line)
-      gsub(/[Aa]ccount:? *["“][^"”]*["”]/, "account <hidden>", line)
-      gsub(/["“][A-Z][^ "“”]*( [A-Z][^ "“”]*)+["”]/, "\"<a name>\"", line)
-      # An id is ten capital letters and digits; ten letters alone are a word of an error code.
-      done = ""
-      while (match(line, ten)) {
-        run = substr(line, RSTART, RLENGTH)
-        done = done substr(line, 1, RSTART - 1) (run ~ /[0-9]/ ? "<an id>" : run)
-        line = substr(line, RSTART + RLENGTH)
+      rest = $0; out = ""; before = ""; two = ""; gap = 0; kept = 0
+      while (match(rest, /[A-Za-z0-9]+/)) {
+        between = substr(rest, 1, RSTART - 1)
+        word = substr(rest, RSTART, RLENGTH)
+        rest = substr(rest, RSTART + RLENGTH)
+        show = ""
+        if (word in shown) show = word
+        else if (word ~ /^[0-9]+$/ && length(word) <= 5) {
+          if (before == "ITMS" && between == "-") { sub(/ITMS$/, "", out); show = "ITMS-" word }
+          else if (before == "Code" && between == "=") show = word
+          else if (two == "status" && before == "code" && between ~ /^:? *$/ && length(word) == 3) show = word
+        }
+        if (show != "") { out = out (out == "" || out ~ / $/ ? "" : " ") show; kept++; gap = 0 }
+        else if (!gap) { out = out (out == "" ? "" : " ") "..."; gap = 1 }
+        two = before; before = word
       }
-      print done line
+      if (kept) print out
     }'
 }
 
-# why <Xcode's log>: what to do, in one sentence, for the refusals we know; nothing for another.
+# why <Xcode's log>: what to do, in one sentence, for the refusals we know; nothing for another. It reads
+# the lines of errors alone: the rest of the log names certificates and agreements where nothing is wrong.
 why() {
-  local log=$1
-  said() { grep -qiE -e "$1" "$log"; }
-  if said 'agreement.*(missing|expired|updated|accept|sign)|REQUIRED_AGREEMENTS|PLA Update|Program License Agreement'; then
+  local lines=""
+  lines=$(errors "$1")
+  said() { grep -qiE -e "$1" <<< "$lines"; }
+  if said 'agreement.*(is missing|has expired|been updated|be (accepted|signed))|(accept|agree to|sign) the.*agreement|REQUIRED_AGREEMENTS|PLA Update'; then
     echo "Apple wants an agreement signed first. The Account Holder signs in at appstoreconnect.apple.com, opens Business, and at developer.apple.com/account, and agrees to what is asked there."
-  elif said 'cloud.managed|cloud signing permission'; then
+  elif said 'cloud signing permission|access to cloud.managed|cloud.managed.*(permission|denied|not allowed)'; then
     echo "The key may not sign for the App Store. It must be a Team Key with the role Admin: make a new one in App Store Connect (Users and Access, Integrations) and put its values in GitHub's secrets."
   elif said 'credentials are missing or invalid|NOT_AUTHORIZED|unable to authenticate|authentication failed|status code:? 401|invalid.*(JWT|token)|failed to use.*key'; then
     echo "Apple did not take the key. APP_STORE_KEY_ID, APP_STORE_ISSUER_ID and APP_STORE_KEY_P8 must be from one Team Key that has not been revoked, and APPLE_TEAM_ID from the same account."
@@ -199,14 +213,14 @@ why() {
     echo "The identifier $APP_ID is not in this account. The Account Holder registers it at developer.apple.com/account (Identifiers), then push again; if Apple says it is taken, another account has it."
   elif said 'maximum number of.*certificates|certificate limit'; then
     echo "The account has as many distribution certificates as Apple allows. Remove one that is not used at developer.apple.com/account (Certificates), then push again."
+  elif said 'network connection was lost|timed out|could not connect|internet connection|status code:? 5[0-9][0-9]|service unavailable|try again later'; then
+    echo "Apple's side did not answer. Run it again in a while."
   elif said 'insufficient permission|FORBIDDEN|does not have (the )?(access|permission)|status code:? 403|not have permission'; then
     echo "The key may not do this. It must be a Team Key with the role Admin (App Store Connect, Users and Access, Integrations)."
   elif said "no profiles? for|no signing certificate|requires a provisioning profile|no team|unknown team|couldn.t find.*team"; then
     echo "Xcode could not sign the app. Check that APPLE_TEAM_ID is the account's Team ID (developer.apple.com/account, Membership details) and that the key's role is Admin."
   elif said 'SDK version issue|built with the iOS .* SDK'; then
     echo "Apple wants a newer Xcode. Raise DEVELOPER_DIR in .github/workflows/ios-store.yml (ios/README.md says how)."
-  elif said 'network connection was lost|timed out|could not connect|internet connection|status code:? 5[0-9][0-9]|service unavailable|try again later'; then
-    echo "Apple's side did not answer. Run it again in a while."
   fi
 }
 
@@ -245,7 +259,7 @@ upload() {
   # From here on no program that starts gets the key but by its file.
   unset APP_STORE_KEY_P8 APP_STORE_KEY_ID APP_STORE_ISSUER_ID APPLE_TEAM_ID
   if ! openssl pkey -in "$key" -noout -text_pub 2>/dev/null | grep -q prime256v1; then
-    stop "APP_STORE_KEY_P8 is not a whole key. Open the .p8 file in a text editor and paste all of it, from the line with BEGIN to the line with END."
+    stop "APP_STORE_KEY_P8 is not a whole key. Open the .p8 file and paste all of its text, from the line with BEGIN to the line with END."
   fi
 
   cat > "$options" <<PLIST
@@ -296,8 +310,8 @@ PLIST
   else
     echo "::error::The app was not sent, for a reason this script does not know (xcodebuild ended with $ended)."
   fi
-  echo "What Xcode said, with the account's names and numbers hidden:"
-  { grep -iE 'error|failed|invalid|denied' "$log" || tail -n 20 "$log"; } | awk '!seen[$0]++' | cut -c1-600 | head -n 25 | hide
+  echo "What Xcode's errors said. Only common words and the codes of errors are shown; '...' stands for the rest:"
+  errors "$log" | known_words | awk '!seen[$0]++ && ++shown <= 25 { print substr($0, 1, 600) }'
   exit 1
 }
 
