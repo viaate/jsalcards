@@ -106,6 +106,7 @@ export const olympics = ({ hub, axis, meter, clock, name }: TownSet): TownPlay =
   const { said } = clock;
   const at = momentsOf(clock);
   const main = sheet();
+  const back = sheet();
   const { ink } = main;
   const lit = (g: CanvasRenderingContext2D, much: number, draw: () => void, all = 1): void => {
     main.clear();
@@ -131,7 +132,7 @@ export const olympics = ({ hub, axis, meter, clock, name }: TownSet): TownPlay =
   const opening = (since: number): Seat => ({
     on: hub,
     x: 138 + 1.5 * since,
-    y: 438,
+    y: 443,
     zoom: 16.06 + 0.03 * since,
     pitch: 63,
     bearing: WAY + 1.1 * since,
@@ -187,26 +188,13 @@ export const olympics = ({ hub, axis, meter, clock, name }: TownSet): TownPlay =
     [5, 125, 12],
     [31, 129, 1],
   ] as const;
-  /** The one in the air in the first frame: alone, and where he is in the picture. */
-  const hero = (frame: Frame, t: number): void => {
-    jumper(frame, stageAt(frame, hub, WAY * deg, meter), 0, t);
-  };
-  const heroAt = (frame: Frame): V2 => {
-    const s = runAt(AHEAD);
-    return stageAt(frame, hub, WAY * deg, meter).p(...along(s), flightAt(s));
-  };
-  const jumping = (frame: Frame, t: number, { hero: too = true, much = 1 } = {}): void => {
+  const jumping = (frame: Frame, t: number): void => {
     const { g } = frame;
     const on = stageAt(frame, hub, WAY * deg, meter);
     gleam(g, on.p(0, 10, 0), on.wide * 150, LAMP, 0.3);
-    lit(
-      g,
-      0.6,
-      () => {
-        drawJump(ink, on, { way: DOWN, base: 11, t });
-      },
-      much,
-    );
+    lit(g, 0.6, () => {
+      drawJump(ink, on, { way: DOWN, base: 11, t });
+    });
     // All heads go with the one in the air.
     const flown = (t + AHEAD - RUN.slides) / RUN.every;
     const now = Math.max(0, Math.floor(flown));
@@ -244,7 +232,6 @@ export const olympics = ({ hub, axis, meter, clock, name }: TownSet): TownPlay =
       }),
     );
     for (const i of [2, 1, 0]) {
-      if (i === 0 && !too) continue;
       if (t + AHEAD - i * RUN.every >= RUN.slides) jumper(frame, on, i, t);
     }
   };
@@ -428,8 +415,8 @@ export const olympics = ({ hub, axis, meter, clock, name }: TownSet): TownPlay =
     const wind = mix(goes1, goes2, over);
     const tip: V2 = [hand[0] - 20 * wind, hand[1] - high * 0.95];
     hallway(g, on, [cam - 3, cam + 3], { at: tip, r: on.wide * 1.75, much: 1 }, 0.24, () => {
-      // Where all of this goes to.
-      drawBoardTo(ink, on, [1.42, BACK + 0.02, 1.92], 'RESTROOM');
+      // Where all of this goes to: over their heads, and whole for as long as this shot stands.
+      drawBoardTo(ink, on, [0.62, BACK + 0.02, 1.92], 'RESTROOM');
     });
     g.save();
     g.globalCompositeOperation = 'lighter';
@@ -722,10 +709,10 @@ export const olympics = ({ hub, axis, meter, clock, name }: TownSet): TownPlay =
   };
 
   // ---- 7: five weeks, an angel each.
-  const FIELD = { bearing: axis + 18, row: 114, step: 26, tall: 34 } as const;
+  const FIELD = { bearing: axis + 18, row: 114, step: 24.4, tall: 32 } as const;
   const field = (since: number): Seat => ({
     on: hub,
-    x: 180,
+    x: 175,
     y: 262,
     zoom: 16.78 + 0.03 * since,
     pitch: 46,
@@ -1026,19 +1013,26 @@ export const olympics = ({ hub, axis, meter, clock, name }: TownSet): TownPlay =
   };
   const ending = (frame: Frame, { since, left, aside, small }: Now): void => {
     const { g } = frame;
-    // The medal hangs on the arm of the name's last letter, and swings there.
+    // The medal of the shot before hangs around our name's neck, where our line would stand, and swings
+    // there. It is gone when the picture comes that all these videos share.
     const here = left <= FALL + 1e-6 ? 0 : 1 - aside;
+    if (small > 0) {
+      g.fillStyle = 'rgb(0 0 0)';
+      g.fillRect(0, 598, W, 82);
+    }
     if (here > 0 && left > 1) {
       const falls = clamp(since / 0.3);
       const swings =
-        0.2 * Math.sin(since * 4.4) + 0.3 * Math.exp(-since * 1.6) * Math.sin(since * 9);
-      const [hx, hy] = [name.right * 3 - 13, name.low * 3 + 8 - 430 * (1 - falls ** 2)];
-      const long = 122;
+        0.1 * Math.sin(since * 4.4) + 0.24 * Math.exp(-since * 1.6) * Math.sin(since * 9);
+      const [hx, hy] = [((name.left + name.right) / 2) * 3 - 14, name.line * 3 + 8];
+      const long = mix(-60, 176, falls ** 2) + 26 * smooth(falls * 9 - 8) * Math.exp(-(since - 0.3) * 7) * Math.sin((since - 0.3) * 16); // prettier-ignore
       g.save();
-      g.globalAlpha = here;
+      g.beginPath();
+      g.rect(0, hy, W, H - hy);
+      g.clip();
       main.clear();
-      drawMedal(ink, [[hx - 10, hy], [hx + 12, hy]], [hx + 28 + Math.sin(swings) * long, hy + Math.cos(swings) * long], 46, GOLD); // prettier-ignore
-      main.shine(g, 0.4, here);
+      drawMedal(ink, [[hx - 104, hy - 20], [hx + 104, hy - 20]], [hx + Math.sin(swings) * 200, hy + Math.cos(swings) * long], 66, GOLD); // prettier-ignore
+      main.shine(g, 0.2, here);
       g.restore();
     }
     const falls = clamp((FALL - left) / FALL);
@@ -1050,36 +1044,19 @@ export const olympics = ({ hub, axis, meter, clock, name }: TownSet): TownPlay =
     };
     veil(994, 1062, small * smooth((FALL - left) / 0.16));
     veil(600, 720, small * smooth((FALL - left) / 0.16));
-    // The name goes once he has left it.
-    veil(340, 600, smooth((0.26 - left) / 0.2));
+    veil(340, 600, smooth((0.34 - left) / 0.26));
     const first = last(frame);
-    const comes_ = smooth((0.3 - left) / 0.24);
+    // The town comes back with its jump half a second before it all begins: who is in the air in the
+    // first picture is at the jump's edge now, and leaves it.
+    const comes_ = smooth((0.42 - left) / 0.3);
     if (comes_ > 0) {
-      g.save();
-      g.globalAlpha = comes_;
-      drawRidges(g, 404, comes_);
-      jumping(first, 0, { hero: false, much: comes_ });
-      g.restore();
+      // Drawn as one picture and laid in as one: a figure has a light of its own that knows no fading.
+      back.clear();
+      const own = back.ink as unknown as CanvasRenderingContext2D;
+      drawRidges(own, 404);
+      jumping({ ...first, g: own }, -left);
+      back.shine(g, 0, comes_);
     }
-    // Along the top of the name, off its end, and to where he is when it all begins.
-    const goal = heroAt(first);
-    const edge: V2 = [name.right * 3 - 8, name.top * 3 - 4];
-    const slides = clamp((FALL - left) / 0.16);
-    const flies = clamp((0.34 - left) / (0.34 - 1 / 30));
-    const at_: V2 =
-      flies <= 0
-        ? [mix(430, edge[0], slides ** 1.4), edge[1]]
-        : [
-            (1 - flies) ** 2 * edge[0] + 2 * flies * (1 - flies) * 1120 + flies ** 2 * goal[0],
-            (1 - flies) ** 2 * edge[1] + 2 * flies * (1 - flies) * (edge[1] + 60) + flies ** 2 * goal[1],
-          ]; // prettier-ignore
-    const grown = mix(0.54, 1, glide(flies));
-    g.save();
-    g.translate(...at_);
-    g.scale(grown, grown);
-    g.translate(-goal[0], -goal[1]);
-    hero(first, 0);
-    g.restore();
     drawSnowfall(g, 4 - left, { count: 64, much: comes_, boards: BOARDS });
   };
 
@@ -1091,7 +1068,8 @@ export const olympics = ({ hub, axis, meter, clock, name }: TownSet): TownPlay =
   return {
     0: {
       seat: ({ since }) => opening(since),
-      captions: 0.395,
+      // Clear of the face of the next one at the top of the jump.
+      captions: 0.383,
       sign: { x: 180, y: 178 },
       draw: (frame, { t }) => {
         drawRidges(frame.g, 404);

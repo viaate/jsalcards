@@ -243,6 +243,18 @@ describe('the end', () => {
     expect(last.filter((one) => start.has(one)).length / last.length).toBeGreaterThan(0.9);
   });
 
+  it('lets nothing of the story cross our name, neither the medal nor the one who flies', () => {
+    // The name's letters stand from 430 down to 560. The medal comes down from behind them in the first
+    // third of a second, cut off at their feet; from then on it hangs.
+    for (let t = cutOf(10) + 0.34; t < seconds - 0.5; t += 1 / 30) {
+      const over = paint(t).spots.filter((spot) => {
+        const [x = 0, y = 0] = spot.split(' ').map(Number);
+        return x > 80 && x < 1000 && y > 430 && y < 540;
+      });
+      expect(over, t.toFixed(2)).toEqual([]);
+    }
+  });
+
   it('writes our name once', () => {
     expect(play[10]?.written?.(clock.now(cutOf(10)))).toBe(false);
     expect(play[10]?.written?.(clock.now(clock.said("can't", 10)))).toBe(true);
