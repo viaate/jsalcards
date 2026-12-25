@@ -4624,10 +4624,36 @@ test.describe('with data staged', () => {
               .map((entry) => [entry.name.slice('share-card '.length), entry.duration]),
           ),
         );
+      // Share is pressed by a finger's own touch, and the page then left alone until it has made
+      // the Story, as it is while it makes the reference picture. A press by Playwright here puts
+      // scripts, and with a trace kept two copies of the whole page, among the page's own work,
+      // and at a quarter of the CPU those took longer than the card on a busy machine: the time
+      // was the test's as much as the page's.
+      const share = panel.locator('.action').nth(1);
+      await share.scrollIntoViewIfNeeded();
+      const button = await share.boundingBox();
+      if (button === null) throw new Error('no Share button on the screen');
+      await page.evaluate(() => {
+        const made = new Promise<void>((resolve) => {
+          new PerformanceObserver((list, observer) => {
+            if (list.getEntriesByName('share-card story').length === 0) return;
+            observer.disconnect();
+            resolve();
+          }).observe({ type: 'measure' });
+        });
+        Object.assign(window, { __storyMade: () => made });
+      });
       // A mid phone: the CPU at a quarter of its speed while the cards are made.
       const cdp = await context.newCDPSession(page);
       await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
-      await panel.locator('.action').nth(1).click();
+      await cdp.send('Input.dispatchTouchEvent', {
+        type: 'touchStart',
+        touchPoints: [{ x: button.x + button.width / 2, y: button.y + button.height / 2 }],
+      });
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await page.evaluate(() =>
+        (window as unknown as { __storyMade: () => Promise<void> }).__storyMade(),
+      );
       await panel.locator('.option[data-card="story"]').click();
       await expect
         .poll(() =>
