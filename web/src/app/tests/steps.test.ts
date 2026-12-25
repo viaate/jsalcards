@@ -1,7 +1,7 @@
 // @vitest-environment node
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { chanceFormat, trialSaid } from '../../copy-chance';
 import type { Zones } from '../../copy-chance';
@@ -187,6 +187,10 @@ const cold = (points: number, feels: number) =>
   ({ kind: 'wind_chill', points, feelsLike: feels, at: null }) as unknown as ReasonDetail;
 
 describe('the why in plain words', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
   it('reads a Tahoe-Truckee storm warning day as the build-up: the start, two rows, the total and its past days', () => {
     const read = { fc: null, snow: 4.7, feels: 12, ice: null, held: 'low' } as const;
     const view = stepsView(input(classDay(30, [snow(-9), cold(1, 12)], read), 0.22));
@@ -484,8 +488,9 @@ describe('the why in plain words', () => {
   });
 
   it('says the same where that day’s chance is counted over other days, as it is outside Missouri', () => {
-    // What the pass writes there right after a closing (Missouri's number lent to no other state):
-    // too few such days are on record, so the base is a place's days with no alert, `borrowed`.
+    // What the pass writes there right after a closing with Missouri's number lent to no such day (as
+    // these tests read the panel): too few such days are on record, so the base is a place's days
+    // with no alert, `borrowed`.
     const pool = {
       kind: 'pooled',
       points: 1,
@@ -524,6 +529,38 @@ describe('the why in plain words', () => {
     // Counted over days that name an alert it is no such day, and nothing of the day is claimed.
     const named = { ...pool, points: 90, alert: 'winter_storm_warning' };
     expect(seen({ base: named, reasons: [] }, 0.9).headline).toBeNull();
+    // The site's build says what the forecast lends (tools/day-after-switch.ts). With an alert day's
+    // floor alone, the line is the same. With the number lent to every such day (`on`), the few it
+    // does not reach (a private school's, or after a closing under no alert) say nothing of it, as
+    // before the line was written; an alert that starts too late and a watch are named either way.
+    const START = 'A winter storm watch is out for Thursday.';
+    for (const [to, first] of [
+      ['alert_days', OFF],
+      ['off', OFF],
+      ['on', null],
+    ] as const) {
+      vi.stubGlobal('__DAY_AFTER_LENT__', to);
+      for (const base of [pool, { kind: 'similar_days', points: 1, borrowed: true, live: false }]) {
+        const calm = seen({ base, reasons: [] }).headline;
+        const snow = seen({ base, reasons: [raise] }, 0.07, {
+          lines: ['The forecast has 2 to 3 inches of snow.'],
+        }).headline;
+        const out = seen({ base, reasons: [], alertOut: true }).headline;
+        if (first === null) expect([calm, snow, out]).toEqual([null, null, null]);
+        else for (const line of [calm, snow, out]) expect(line?.startsWith(first)).toBe(true);
+        const late = { alert: 'winter_storm_warning', at: new Date('2026-11-19T16:00:00Z') };
+        expect(seen({ base, reasons: [], alertOut: true, alertFrom: late }).headline).toMatch(
+          first === null
+            ? /^A winter storm warning starts at /u
+            : /^School was off the day before\. A winter storm warning starts at /u,
+        );
+        const watch = { alert: 'winter_storm_watch', at: new Date('2026-11-18T20:00:00Z') };
+        const watched = seen({ base, reasons: [], watch }).headline ?? '';
+        expect(watched).toContain(START);
+        expect(watched.startsWith(START)).toBe(first === null);
+      }
+      expect(seen({ base: named, reasons: [] }, 0.9).headline).toBeNull();
+    }
   });
 
   it('never says no winter alert is out while one is out now, though none counts for the day', () => {

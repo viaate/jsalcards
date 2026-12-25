@@ -344,8 +344,8 @@ def test_a_state_record_s_alert_day_is_an_alert_day_for_c_and_its_day_after_is_n
     # Missouri's alert days from its own record (a state record base naming the alert or the
     # weather) are alert days on every board and for C, with A the file's chance less the
     # trial's step; its record of the day after a closing names neither and is no alert day. So
-    # is each read where the record was lent to another state (model.day_after_lent on, as the
-    # files made from Dec 15 to 24, 2026 were): an alert day at its floor, and its day after.
+    # is each read where the record is lent to another state (model.day_after_lent on): an alert
+    # day at its floor, and its day after.
     for base, warning in (
         ({"kind": "state_record", "points": 39, "state": "MO", "weather": "advisory"}, 0.0),
         (

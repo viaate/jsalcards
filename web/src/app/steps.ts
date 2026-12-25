@@ -1067,6 +1067,20 @@ function fallbackView(input: StepsInput): PlainWhyView | null {
 
 // The ordinary day -------------------------------------------------------------------------
 
+/**
+ * What the forecast lends other states of Missouri's number for the day after a winter closing, its
+ * own setting (`day_after_lent`, tools/day-after-switch.ts): vite.config.ts says it to the site, and
+ * tools/school-pages-writer.ts to the school pages. A test, which has neither, reads the panel with
+ * it lent to no day.
+ */
+declare const __DAY_AFTER_LENT__: 'off' | 'alert_days' | 'on' | undefined;
+
+/** Whether a day with no alert outside Missouri starts at that number right after a closing
+ * (`on`). */
+function lentToEveryDay(): boolean {
+  return typeof __DAY_AFTER_LENT__ === 'string' && __DAY_AFTER_LENT__ === 'on';
+}
+
 /** One headline after another, or the first alone. */
 function joined(first: string, then: string | null): string {
   return then === null ? first : `${first} ${then}`;
@@ -1147,8 +1161,10 @@ function ordinaryView(input: StepsInput): PlainWhyView | null {
       ? `${headline.afterOut()} ${late}`
       : joined(out ? headline.afterOut(snowy) : headline.after(p, snowy), watched(false));
   // A chance counted over other days than the day's own that name no alert is such a day: the
-  // pipeline borrows days with no alert for no other (why.py, sayable).
-  const other = (): string | null => (named === null ? afterOff() : (late ?? watched(snowy)));
+  // pipeline borrows days with no alert for no other (why.py, sayable). Where the forecast lends
+  // Missouri's number to every such day, the few it does not reach say nothing of it.
+  const other = (): string | null =>
+    named === null && !lentToEveryDay() ? afterOff() : (late ?? watched(snowy));
   // A pool's or a state's record is not the district's own days: they did not make the chance.
   // A first day back after a storm on days off names that storm, so its ending never says that the
   // chance has nothing to do with storm warning days.

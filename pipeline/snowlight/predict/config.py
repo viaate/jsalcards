@@ -158,9 +158,9 @@ class ModelSettings(_Settings):
     day_after_lent: Literal["off", "alert_days", "on"]
     """What a district of a state with no record in ``day_after`` takes of Missouri's, right after
     such a closing: the number on a day with no alert class and the floor under a day with one
-    (``"on"``: the lead's rulings of 2026-12-15 and 19), the floor alone (``"alert_days"``, since
-    2026-12-24: a day with no alert keeps its chain's ``none_after``), or neither (``"off"``). No
-    default: a file that does not say it is refused."""
+    (``"on"``: the lead's rulings of 2026-12-15 and 19), the floor alone (``"alert_days"``: a day
+    with no alert keeps its chain's ``none_after``), or neither (``"off"``). No default: a file
+    that does not say it is refused."""
 
     alert_levels: dict[str, AlertLevels] = Field(default_factory=dict)
     """By state (``mo``): the record a district of that state takes on a day of a served alert

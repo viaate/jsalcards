@@ -1,10 +1,11 @@
 /**
  * Where the page How Snowlight guesses (src/copy-how.ts) says that Missouri's number for the day
- * after a winter closing is used (docs/predict.md, "The day after a winter closing in every state").
- * THE SWITCH is the forecast's own, one line of one file: `day_after_lent` under `model` in
- * pipeline/config/predict.yaml. This reads that line, so the page says what the pass does, and
- * turning it changes nothing here. vite.config.ts hands the answer to the page as
- * __DAY_AFTER_LENT__.
+ * after a winter closing is used (docs/predict.md, "The day after a winter closing in every state"),
+ * and whether the school panel (src/app/steps.ts) says of a day it does not reach that school was
+ * off the day before. THE SWITCH is the forecast's own, one line of one file: `day_after_lent` under
+ * `model` in pipeline/config/predict.yaml. This reads that line, so the words are what the pass does,
+ * and turning it changes nothing here. vite.config.ts hands the answer to the site as
+ * __DAY_AFTER_LENT__, and school-pages-writer.ts to the school pages.
  */
 import { readFileSync } from 'node:fs';
 

@@ -47,8 +47,8 @@ type Lent = Literal["off", "alert_days", "on"]
 def day_after_lent(config: PredictConfig, to: Lent) -> PredictConfig:
     """``config`` with Missouri's record of the day after lent to the states with none of their own
     (``"on"``: the ruling of Dec 15, 2026), lent as the floor under their alert days alone
-    (``"alert_days"``: since Dec 24, 2026) or not lent (``"off"``). The tests say which they mean,
-    so turning the committed line breaks none of them."""
+    (``"alert_days"``) or not lent (``"off"``). The tests say which they mean, so turning the
+    committed line breaks none of them."""
     return config.model_copy(
         update={"model": config.model.model_copy(update={"day_after_lent": to})}
     )

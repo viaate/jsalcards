@@ -31,7 +31,7 @@ ROWS: Final = {
     "The test named LATE": "off",
     "A higher start on a watch day": "off",
     "No alert, right after a storm, in other states": "off",
-    "Missouri's number for the day after a closing, in other states, on a day with no alert": "off",
+    "Missouri's number for the day after a closing, in other states, on a day with no alert": "on",
     "The same number as the floor of a day with an alert, in other states": "on",
     "Missouri's own number on the first day back after a weekend or a day off": "on",
     "A storm over the days off, in Missouri": "off",
@@ -67,6 +67,18 @@ def test_one_table_near_the_top_names_every_part_and_who_decides_it() -> None:
         assert len(row) == len(COLUMNS), name
         assert all(row), name
         assert re.match(rf"{ROWS[name]}\b", row[1]), (name, row[1])
+
+
+def test_the_rows_on_missouri_s_numbers_say_what_the_config_serves() -> None:
+    model = PredictConfig.load().model
+    lent, days_off = model.day_after_lent, model.days_off["mo"].serve
+    number = (
+        "Missouri's number for the day after a closing, in other states, on a day with no alert"
+    )
+    assert ROWS[number] == ("on" if lent == "on" else "off")
+    floor = "The same number as the floor of a day with an alert, in other states"
+    assert ROWS[floor] == ("off" if lent == "off" else "on")
+    assert ROWS["A storm over the days off, in Missouri"] == days_off
 
 
 def test_the_closed_parts_are_off() -> None:

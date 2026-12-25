@@ -83,15 +83,18 @@ model:
       days: 4882
       weather_sha256: 7550449a8e8a78a984c3c2edc4f502ce3b1aa2bb42461df991ba504441075c11
   # What of Missouri's number above is lent to every state with no record of its own, right after a
-  # winter closing. "on" (the lead's rulings of 2026-12-15 and 19): a day with no alert class starts at
-  # 32% there too, and a day with one starts no lower. "alert_days", since 2026-12-24: only the second.
-  # Of the 257 such days with no alert outside Missouri through Dec 17, 2 had no school (3 of 264 with
-  # Dec 18), so there they keep none_after's fallback. Only 17 days had an alert, 1 with no school and
-  # none of them a cold day: too few to take the floor away. "off": neither, so an alert day keeps its
-  # class's level. Missouri's own days are the same whatever it says. The page How Snowlight guesses
-  # reads this line when the site is built (web/tools/day-after-switch.ts). docs/predict.md, "The day
-  # after a winter closing in every state".
-  day_after_lent: "alert_days"  # off | alert_days | on. Keep the quotes: a bare off is refused
+  # winter closing. "on", as the site serves it (the lead's rulings of 2026-12-15 and 19): a day with no
+  # alert class starts at 32% there too, and a day with one starts no lower. "alert_days": only the
+  # second. The count speaks for it: of the 257 such days with no alert outside Missouri through Dec 17,
+  # 2 had no school (3 of 264 with Dec 18); there a day with no alert would keep none_after's fallback.
+  # Only 17 days had an alert, 1 with no school and none of them a cold day: too few to take the floor
+  # away. The number was asked for in every state, so taking it back waits for the owner's ruling, due
+  # before the first school day after a closing in January 2027; until then "on" stays (the lead's
+  # ruling of 2026-12-25). "off": neither, so an alert day keeps its class's level. Missouri's own days
+  # are the same whatever it says. The page How Snowlight guesses and the school panel's line for such
+  # a day follow this line, read when the site is built (web/tools/day-after-switch.ts).
+  # docs/predict.md, "The day after a winter closing in every state", has the edit and all it moves.
+  day_after_lent: "on"  # off | alert_days | on. Keep the quotes: a bare off is refused
   # Missouri's alert days (the lead's ruling of 2026-12-15; it overrules LR-9 and the region
   # delta's clip for Missouri only). A Missouri district takes the record's share, closed of
   # days, in place of its class's level on an advisory, snow warning or cold day: the first

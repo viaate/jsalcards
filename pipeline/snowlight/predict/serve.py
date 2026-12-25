@@ -681,8 +681,8 @@ def after_records(
     takes Missouri's, the same counts, marked ``borrowed``; so does one whose LEAID names no state
     (a Bureau of Indian Education LEA, ``59...``), whose state can have no record. ``"on"`` lends
     it for both kinds of day (the lead's ruling of Dec 15, 2026), ``"alert_days"`` as the floor
-    under a day with an alert class alone (``floor_only``; since Dec 24, 2026: docs/predict.md,
-    "The day after a winter closing in every state"). Off, neither has a record here.
+    under a day with an alert class alone (``floor_only``): docs/predict.md, "The day after a
+    winter closing in every state", says which is served and why. Off, neither has a record here.
 
     Raises:
         ServeError: a record's share as the website says it is not true of its days.

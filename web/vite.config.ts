@@ -82,7 +82,8 @@ export default defineConfig(({ mode }) => {
           // (tools/days-off-switch.ts; src/copy-how.ts).
           __DAYS_OFF__: JSON.stringify(daysOffServed()),
           // What it lends of Missouri's number for the day after a closing to every state, for the
-          // same page (tools/day-after-switch.ts; src/copy-how.ts).
+          // same page and the school panel (tools/day-after-switch.ts; src/copy-how.ts,
+          // src/app/steps.ts).
           __DAY_AFTER_LENT__: JSON.stringify(dayAfterLent()),
         },
     // One static page and no client-side routes: unknown paths 404, as on GitHub Pages.

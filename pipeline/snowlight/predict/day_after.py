@@ -30,8 +30,8 @@ pass served before. One pooled level: splitting it by D's class did worse held o
 What a district of every other state takes of it, until its state has a record of its own, is the
 config's ``model.day_after_lent`` (``serve.after_records``, its base ``borrowed``). ``"on"``: the
 same level on the same days (the lead's ruling of 2026-12-15), and as the floor under a day with an
-alert. ``"alert_days"``, since 2026-12-24: that floor alone, a day with no alert keeping the chain's
-day after (``none_after``). ``"off"``: neither.
+alert. ``"alert_days"``: that floor alone, a day with no alert keeping the chain's day after
+(``none_after``). ``"off"``: neither. docs/predict.md says which is served.
 
 Codes, dates and counts only: no district name. Its lines hold counts by school year only.
 """
