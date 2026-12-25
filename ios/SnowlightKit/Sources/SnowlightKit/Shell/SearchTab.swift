@@ -279,6 +279,8 @@ struct SearchTab: View {
                     .ignoresSafeArea()
             }
             .navigationTitle(start.title.text)
+            // Said, not left to the system: beside a field that always shows, iOS 27 makes it small and centred.
+            .navigationBarTitleDisplayMode(.large)
             .searchable(text: $query.typed, placement: place, prompt: model.prompt.text)
             .searchFocused($typing)
             // A school's name is no word of the dictionary's: it is searched as typed, as on Pick.
