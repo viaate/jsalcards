@@ -1,0 +1,73 @@
+/**
+ * What a story draws in an "In this town" video. town-look.ts does the rest: the town at night, the drop
+ * onto the real place, the ending, the captions, the address and the cuts.
+ *
+ * A play has one shot for each line that has a shot of its own, by the line's number from 0. A shot
+ * stands on the real map (`seat`) or on a dark floor of its own, measured in meters (`stage`), and
+ * draws from the frame and from `now` alone: the same second always gives the same picture.
+ */
+import type { TownClock, Now } from '../town-time.ts';
+import type { Frame, Point, Seat } from './play.ts';
+
+/** What a play is made from, once. Places are on the world, 0 to 1. */
+export interface TownSet {
+  /** The school's point, the middle of its buildings, and the way their long side runs, in degrees. */
+  readonly heart: Point;
+  readonly hub: Point;
+  readonly axis: number;
+  /** A meter on the world. */
+  readonly meter: number;
+  /** The song's beats and bars, the shots, when each line is said, and `said` for one word. */
+  readonly clock: TownClock;
+  /** Where the name Snowlight stands at the end (CSS pixels): its letters' box, the top of the small ones, its line. */
+  readonly name: Name;
+}
+
+export interface Name {
+  readonly left: number;
+  readonly right: number;
+  readonly top: number;
+  /** The top of the small letters: what lies on the name lies here. */
+  readonly low: number;
+  readonly line: number;
+}
+
+/** A camera over a floor in meters: x to the right, y towards us while `bearing` is 0. */
+export interface Stage {
+  /** What stands under the picture's place `x`, `y` (CSS pixels, 360 by 640). */
+  readonly on: Point;
+  readonly x: number;
+  readonly y: number;
+  /** CSS pixels for one meter there: a grown-up of 1.75 m at 100 is 525 pixels of the video high. */
+  readonly scale: number;
+  /** Degrees from straight down, up to 88, and from north. */
+  readonly pitch: number;
+  readonly bearing: number;
+  /** How clearly the town's houses stand behind it, 0 to 1 (1 when left out): 0 for a shot indoors. */
+  readonly town?: number;
+}
+
+export interface TownShot {
+  readonly seat?: (now: Now) => Seat;
+  readonly stage?: (now: Now) => Stage;
+  /** Over the ground and under the captions. */
+  readonly draw: (frame: Frame, now: Now) => void;
+  /** Over all that, our name at the end too; still under the captions. */
+  readonly over?: (frame: Frame, now: Now) => void;
+  /**
+   * On the map: how brightly the school is lit, 0 to 1, and how much of the night town stands. 1
+   * when left out. The school's light is warm: blue is only for a school that closed.
+   */
+  readonly school?: (now: Now) => number;
+  readonly town?: (now: Now) => number;
+  /** Where the middle of the captions stands, from 0 at the top to 1. 0.46 when left out. */
+  readonly captions?: number;
+  /** Where the town's sign stands (CSS pixels: the middle of its panel), or null for none. */
+  readonly sign?: { readonly x: number; readonly y: number } | null;
+}
+
+/**
+ * The shots by the number of the line they begin with. A line with the scene "town", "real" or
+ * "end" needs none; one that is given draws over it, and its `seat` moves the camera there.
+ */
+export type TownPlay = Readonly<Record<number, TownShot>>;

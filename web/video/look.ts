@@ -167,8 +167,14 @@ export async function measure(file: string, frames: number, voiced: boolean): Pr
   };
 }
 
+/** How long a video may run on after her last word, at the least and at the most. */
+const AFTER = [0.1, 0.35] as const;
+
 /** Why a file is not to go out. */
-export function wrongIn({ seconds, bytes, still, flicker, sound }: Measured): string[] {
+export function wrongIn(
+  { seconds, bytes, still, flicker, sound }: Measured,
+  [least, most]: readonly [number, number] = AFTER,
+): string[] {
   const wrong: string[] = [];
   if (still >= STILL_SECONDS) wrong.push(`nothing moves for ${still.toFixed(2)} s`);
   if (flicker > MOST_FLICKER) {
@@ -184,8 +190,10 @@ export function wrongIn({ seconds, bytes, still, flicker, sound }: Measured): st
   if (sound.peak >= PEAK) wrong.push(`its peak is ${sound.peak.toFixed(1)} dB`);
   if (sound.from > LATEST) wrong.push(`the voice starts only at ${sound.from.toFixed(2)} s`);
   const after = seconds - sound.to;
-  if (after < 0.1 || after > 0.35) {
-    wrong.push(`the video ends ${after.toFixed(2)} s after her last word, not 0.2`);
+  if (after < least || after > most) {
+    wrong.push(
+      `the video ends ${after.toFixed(2)} s after her last word, not ${String(least)} to ${String(most)}`,
+    );
   }
   const { first, last } = sound.edges;
   if (Math.max(first, last) > CLICK) wrong.push('the sound starts or ends with a click');

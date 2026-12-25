@@ -35,7 +35,9 @@ import type { TalkJob } from './spoken-job.ts';
 import { rehearsal, said, wrongSize, wrongText } from './spoken-voice.ts';
 import type { Take } from './spoken-voice.ts';
 import { isOf, longDate, readTales, stateName, talePost, wrongWith } from './stories.ts';
+import type { Tale } from './stories.ts';
 import { FPS } from './story.ts';
+import type { School } from './story.ts';
 import { outside } from './voice-net.ts';
 import { keptVoice, speak } from './voice.ts';
 import { closedWords, dayWords, momentText, numberText } from './words.ts';
@@ -44,7 +46,7 @@ const here = import.meta.dirname;
 const root = join(here, '../..');
 
 /** Where the street map's tiles come from (src/map/basemap/openfreemap.ts). */
-const TILES = 'tiles.openfreemap.org';
+export const TILES = 'tiles.openfreemap.org';
 
 const USAGE = `npm run video -- --kind why --story KEY | --list
 npm run video -- --kind ready [--made-up]
@@ -69,7 +71,10 @@ interface Plan {
 
 const cache = join(here, 'out/cache');
 
-async function why(key: string): Promise<Plan> {
+/** A story of stories.json that passes every check, with where its schools and all others are. */
+export async function taleOf(
+  key: string,
+): Promise<{ tale: Tale; places: School[]; lngLat: Float64Array }> {
   const tale = readTales().find((one) => one.key === key);
   if (tale === undefined) throw new Error(`no story "${key}": --list names them`);
   const wrong = wrongWith(tale);
@@ -83,6 +88,11 @@ async function why(key: string): Promise<Plan> {
     return { lon: lngLat[at * 2] ?? 0, lat: lngLat[at * 2 + 1] ?? 0 };
   });
   if (tale.place !== undefined) places.push({ lon: tale.place[0], lat: tale.place[1] });
+  return { tale, places, lngLat };
+}
+
+async function why(key: string): Promise<Plan> {
+  const { tale, places, lngLat } = await taleOf(key);
   const closings = await stormClosings();
   return {
     name: `why-${key}`,
@@ -225,7 +235,7 @@ async function check(folder: string, note: string): Promise<void> {
 }
 
 /** Takes away a video and what is beside it, so an older one is never mistaken for this run's. */
-function forget(out: string): void {
+export function forget(out: string): void {
   for (const end of ['.mp4', '.part.mp4', '.json', '.jpg'])
     rmSync(beside(out, end), { force: true });
 }
@@ -243,7 +253,7 @@ function takeIn(folder: string, { script }: Plan, silent: boolean): Take {
 }
 
 /** Says what is wrong with a voice, or to be looked at. */
-function tell({ wrong, look }: Pick<Take, 'wrong' | 'look'>): void {
+export function tell({ wrong, look }: Pick<Take, 'wrong' | 'look'>): void {
   for (const line of look) say(`look: ${line}`);
   for (const line of wrong) say(`WRONG: ${line}`);
 }

@@ -15,7 +15,7 @@ import { CREDIT, openStreet } from '../street.ts';
 import type { Lean } from '../street.ts';
 import { ADDRESS } from '../words.ts';
 
-const BLUE = '#7fd4ff';
+export const BLUE = '#7fd4ff';
 const W = 1080;
 const H = 1920;
 const WIDE = SAFE.right - SAFE.left;
@@ -23,7 +23,7 @@ const WIDE = SAFE.right - SAFE.left;
 /** Where the school stands on the screen, in CSS pixels, while the camera is at the streets. */
 const HOME = { x: 160, y: 346 };
 /** The map's lens: MapLibre's own, 36.87 degrees, over 640 pixels. */
-const LENS = 320 / Math.tan((36.87 * Math.PI) / 360);
+export const LENS = 320 / Math.tan((36.87 * Math.PI) / 360);
 const EARTH = 40_075_016.7;
 /** The whole country, where the apps leave it clear. */
 const COUNTRY = { lon: -95.9, lat: 38.4, zoom: 2.06, x: 180, y: 398 };
@@ -41,8 +41,8 @@ const glide = (t: number): number => {
 };
 const plain = (word: string): string => word.toLowerCase().replaceAll(/[^\p{L}\p{N}.]|\.$/gu, '');
 
-type Point = readonly [x: number, y: number];
-type Ring = readonly Point[];
+export type Point = readonly [x: number, y: number];
+export type Ring = readonly Point[];
 
 /** A building: its walls' lines on the world (0 to 1), and how high they stand, in meters. */
 interface Block {
@@ -68,7 +68,7 @@ interface Move {
   readonly pose: Pose;
 }
 
-function inside([x, y]: Point, ring: Ring): boolean {
+export function inside([x, y]: Point, ring: Ring): boolean {
   let odd = false;
   ring.forEach(([ax, ay], i) => {
     const [bx, by] = ring[(i + 1) % ring.length] ?? [0, 0];
@@ -77,19 +77,19 @@ function inside([x, y]: Point, ring: Ring): boolean {
   return odd;
 }
 
-const middle = (ring: Ring): Point => [
+export const middle = (ring: Ring): Point => [
   ring.reduce((sum, [x]) => sum + x, 0) / ring.length,
   ring.reduce((sum, [, y]) => sum + y, 0) / ring.length,
 ];
 
 /** What a feature of the tiles may be, as far as this picture draws it. */
-type Shape =
+export type Shape =
   | { readonly type: 'Polygon'; readonly coordinates: number[][][] }
   | { readonly type: 'MultiPolygon'; readonly coordinates: number[][][][] }
   | { readonly type: 'other' };
 
 /** The outlines of a feature of the tiles, on the world. */
-function outlines(shape: Shape): Ring[][] {
+export function outlines(shape: Shape): Ring[][] {
   const world = (ring: number[][]): Ring =>
     ring.map(([lon = 0, lat = 0]) => mercator({ lon, lat }));
   if (shape.type === 'Polygon') return [shape.coordinates.map(world)];

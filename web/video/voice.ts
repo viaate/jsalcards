@@ -174,13 +174,13 @@ export function keepVoice(
 
 /**
  * The voice of `text`, from `folder` when it is there. `free` never pays: it only takes what was
- * paid for before.
+ * paid for before. `steady`, 0 to 1, is how evenly she reads it: 1 is flat.
  */
 export async function speak(
   text: string,
   folder: string,
   outside: Outside,
-  { free = false }: { readonly free?: boolean } = {},
+  { free = false, steady }: { readonly free?: boolean; readonly steady?: number } = {},
 ): Promise<Spoken> {
   const kept = keptVoice(text, folder);
   if (kept !== null) return kept;
@@ -324,7 +324,11 @@ export async function speak(
         {
           method: 'POST',
           headers: { ...headers, 'content-type': 'application/json' },
-          body: JSON.stringify({ text, model_id: MODEL }),
+          body: JSON.stringify({
+            text,
+            model_id: MODEL,
+            ...(steady === undefined ? {} : { voice_settings: { stability: steady } }),
+          }),
           redirect: 'error',
           signal: AbortSignal.timeout(ANSWER_MS),
         },

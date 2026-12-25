@@ -1,6 +1,8 @@
 /** What the page of a spoken video (talk.ts) is given: the captions, and the facts to draw. */
 import type { Phrase } from './phrases.ts';
 import type { School } from './story.ts';
+import type { Line } from './town-time.ts';
+import type { Caption } from './town-words.ts';
 
 interface Spoken {
   readonly seconds: number;
@@ -65,4 +67,24 @@ export interface ReadyJob extends Spoken {
   readonly endFrom: number;
 }
 
-export type TalkJob = WhyJob | ReadyJob;
+/** An "In this town" video: one shot a line, cut on the song's bars. */
+export interface TownJob extends Spoken {
+  readonly kind: 'town';
+  /** Its key in stories.json: its own shots are in looks/town-plays.ts. */
+  readonly story: string;
+  readonly bars: number;
+  readonly lines: readonly Line[];
+  readonly captions: readonly Caption[];
+  /** "Scranton" and "Pennsylvania", as its sign has them. */
+  readonly town: string;
+  readonly state: string;
+  readonly how: 'closed' | 'sent students home early';
+  readonly places: readonly School[];
+  readonly visit: number | null;
+  readonly closings: readonly number[];
+  readonly closed: string;
+  /** Instead of a film: one frame of it without captions, under these words (looks/town-type.ts). */
+  readonly thumbnail: string | null;
+}
+
+export type TalkJob = WhyJob | ReadyJob | TownJob;
