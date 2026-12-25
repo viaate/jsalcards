@@ -4,8 +4,9 @@ import Foundation
 // it is now, and the words under it.
 //
 // On an iPhone with the app Messages draws the live card in the picture's place. Everywhere else the picture and its
-// words are all there is, and they never change: so they say the number and its time together, and where the latest
-// is. No time in them is the reader's own: it is the school's, named where the sender's clock reads otherwise.
+// words are all there is, and they never change: so the words, which a phone may show without the picture, say by
+// themselves which school, which day, what the number is of and when it was so, and where the latest is. No time in them
+// is the reader's own: it is the school's, named where the sender's clock reads otherwise.
 //
 // A screen model arranges words; it cannot type one. This file holds no text in quotes.
 
@@ -30,36 +31,37 @@ public struct LiveText: Equatable, Sendable {
 
     /// The card in the picture.
     public var card: LiveCard {
-        let name = memory.name.flatMap { PickLines.kept($0) }
-        let teller = CardTeller(link: link, name: name, viewer: memory.zone ?? viewer, zone: memory.zone, now: now, online: true)
-        if case .posted = memory.word.kind {
-            return teller.still(memory.word, when: nil)
-        }
-        return teller.still(memory.word, when: line)
+        let teller = CardTeller(link: link, name: CardLines.whole(memory), viewer: memory.zone ?? viewer, zone: memory.zone, now: now, online: true)
+        // A posted status has when it was posted with it.
+        return teller.still(memory.word, when: postedAt == nil ? when : nil)
     }
 
-    /// Under the picture: "41% at 5:02 PM", "Closed at 5:42 AM".
+    /// Under the picture: "Maple Street School: 41% chance of no school Tuesday", "Maple Street School: Delayed start
+    /// Tue, Jan 12".
     public var line: ShownText {
-        switch memory.word.kind {
-        case .chance(let value):
-            let said = (try? SiteFormat.chance(value)) ?? AppWords.nothingPosted
-            return CardLines.sent(said, memory.word.made, school: memory.zone, viewer: viewer, now: now) ?? said
-        case .posted(let row):
-            let said = SiteWords.statusLine(row.status).on
-            return CardLines.sent(said, row.announcedAt ?? memory.word.made, school: memory.zone, viewer: viewer, now: now) ?? said
-        case .nothing, .waiting:
-            return CardLines.sentUpdated(memory.word.made, school: memory.zone, viewer: viewer, now: now) ?? AppWords.nothingPosted
-        }
+        return CardLines.titled(CardLines.whole(memory), CardLines.said(memory.word.kind, on: link.day))
     }
 
-    /// Under that: where the latest is.
+    /// Under that: "As of 5:02 PM. Latest at snowlightmap.com", or "Posted 5:42 AM." and the same.
     public var latest: ShownText {
-        return AppWords.latestAt
+        return CardLines.sentences([when, AppWords.latestAt])
     }
 
-    /// In the list of chats: "Maple Street School: 41% at 5:02 PM".
+    /// In the list of chats: "Maple Street School: 41% chance of no school Tuesday. As of 5:02 PM."
     public var summary: ShownText {
-        return CardLines.summary(memory.name.flatMap { PickLines.kept($0) }, line)
+        return CardLines.sentences([line, when], isClosed: true)
+    }
+
+    private var postedAt: Int64? {
+        if case .posted(let row) = memory.word.kind {
+            return row.announcedAt
+        }
+        return nil
+    }
+
+    /// "As of 5:02 PM", or "Posted 5:42 AM" for a status that says when.
+    private var when: ShownText? {
+        return CardLines.when(memory.word.made, posted: postedAt, school: memory.zone, viewer: viewer, now: now)
     }
 }
 

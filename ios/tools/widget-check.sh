@@ -6,9 +6,9 @@
 #
 # What it looks for in what was built: the app's own identifier, each extension inside it with an
 # identifier that begins with the app's, and the point of iOS it is for; that the live card was built with
-# its icon for Messages; and that it asks for no permission. That nothing else of
+# its icon for Messages, and the app with the address a tap on a card opens; and that the card asks for no permission. That nothing else of
 # the app differs is held without a build, by tools/check-ios.mjs (rules widget.proof and card.extension):
-# project-widget.yml may add to the app's own target the two extensions and the widget's app group alone.
+# project-widget.yml may add to the app's own target the two extensions, the widget's app group and that address alone.
 set -euo pipefail
 LOG="$RUNNER_TEMP/xcodebuild-widget.log"
 PRETTY=cat
@@ -47,6 +47,7 @@ holds() {
   fi
 }
 holds "the app's identifier" "$APP/Info.plist" CFBundleIdentifier com.snowlightmap.app
+holds "the app's own address" "$APP/Info.plist" CFBundleURLTypes.0.CFBundleURLSchemes.0 snowlight
 holds "the widget's identifier" "$WIDGET/Info.plist" CFBundleIdentifier com.snowlightmap.app.widget
 holds "the live card's identifier" "$CARD/Info.plist" CFBundleIdentifier com.snowlightmap.app.card
 holds "what the widget is" "$WIDGET/Info.plist" NSExtension.NSExtensionPointIdentifier com.apple.widgetkit-extension

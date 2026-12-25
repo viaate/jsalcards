@@ -7,8 +7,10 @@
 // hair smaller, for whatever shows it without Messages' own.
 //
 // The card keeps one height through all of them, for the text size the phone is set to: Messages asks for its size
-// once, when the chat opens, and a bubble must not jump as its words change. The ring and its number grow with the
-// text; at the largest sizes the words may be drawn a little smaller, whole, rather than cut.
+// once, when the chat opens, and a bubble must not jump as its words change. That height is the most any of its faces
+// needs (`heightOfAll(width:size:)`, by SnowlightCore's `LiveCard.tallest`), so no word is ever drawn smaller for want of
+// height: every text here keeps the height it asks for, and what is left over is the two gaps'. The ring grows with the
+// text up to a point, and the text to iOS's second accessibility size: the bubble is no broader for a larger one.
 //
 // How the ring moves is SnowlightCore's to say (State/CardRing.swift): this file draws the steps one after another.
 // With Reduce Motion there are none. The number turns into the next one where the figures differ, and no number
@@ -28,7 +30,39 @@ struct LiveCardView: View {
     /// message, and the card opened over the chat.
     var isPicture = false
 
+    /// The card's breadth, and its height in the picture, both at the standard text size.
+    static let width: CGFloat = 240
+    static let height: CGFloat = 252
+    private static let largest = DynamicTypeSize.accessibility2
+
+    var body: some View {
+        CardFace(card: card, isPicture: isPicture)
+            .dynamicTypeSize(...LiveCardView.largest)
+    }
+
+    /// The height that holds every face at a breadth and a text size.
+    @MainActor
+    static func heightOfAll(width: CGFloat, size: DynamicTypeSize) -> CGFloat {
+        let needed: [CGFloat] = LiveCard.tallest.map { card in
+            let face = LiveCardView(card: card)
+                .frame(width: width)
+                .fixedSize(horizontal: false, vertical: true)
+                .dynamicTypeSize(size)
+            let host = UIHostingController(rootView: face)
+            host.safeAreaRegions = []
+            return host.sizeThatFits(in: CGSize(width: width, height: CGFloat.greatestFiniteMagnitude)).height
+        }
+        return max(height, (needed.max() ?? height).rounded(.up))
+    }
+}
+
+/// The card, at the text size it is given.
+private struct CardFace: View {
+    let card: LiveCard
+    let isPicture: Bool
+
     @Environment(\.accessibilityReduceMotion) private var isStill
+    @Environment(\.dynamicTypeSize) private var size
     @ScaledMetric(relativeTo: .subheadline) private var scale: CGFloat = 1
 
     /// What is drawn now; nil until the first is, which is drawn at once.
@@ -40,10 +74,6 @@ struct LiveCardView: View {
         var says: LiveCard.Says
         var step: CardStep
     }
-
-    /// The card's breadth and its height at the standard text size.
-    static let width: CGFloat = 240
-    static let height: CGFloat = 246
 
     var body: some View {
         VStack(spacing: 0) {
@@ -74,7 +104,9 @@ struct LiveCardView: View {
             }
         }
         .onDisappear {
+            // Put away half way to a closing, it comes back at the closing and not at a full ring with no word.
             moving?.cancel()
+            drawn = nil
         }
     }
 
@@ -106,20 +138,24 @@ struct LiveCardView: View {
 
     // The parts -----------------------------------------------------------------------------------
 
-    /// Beside Messages' icon, which ends 36 points from the edge at every text size.
+    /// Beside Messages' icon, which ends 36 points from the edge at every text size. At the accessibility sizes the
+    /// school has the room of both: the icon says whose card it is, and VoiceOver.
     private var header: some View {
         VStack(alignment: .leading, spacing: 0) {
-            ShownLabel(LiveCard.app)
-                .font(.system(.footnote, weight: .semibold))
-                .foregroundStyle(Color.token(.ink))
+            if !size.isAccessibilitySize || card.school == nil {
+                ShownLabel(LiveCard.app)
+                    .font(.system(.footnote, weight: .semibold))
+                    .foregroundStyle(Color.token(.ink))
+                    .lineLimit(1)
+            }
             if let name = card.school {
                 ShownLabel(name)
                     .font(.system(.caption))
                     .foregroundStyle(Color.token(.ink2))
+                    .lineLimit(2)
             }
         }
-        .lineLimit(1)
-        .minimumScaleFactor(0.7)
+        .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.leading, 44 - 14)
     }
@@ -186,8 +222,8 @@ struct LiveCardView: View {
                 ShownLabel(chance.meaning)
                     .font(.system(.subheadline, weight: .semibold))
                     .foregroundStyle(Color.token(.ink))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.6)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
                     .opacity(shown.step.saysIt ? 1 : 0)
             }
         }
@@ -219,7 +255,7 @@ struct LiveCardView: View {
             }
         }
         .multilineTextAlignment(.center)
-        .minimumScaleFactor(0.6)
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     @ViewBuilder private var foot: some View {
@@ -228,8 +264,7 @@ struct LiveCardView: View {
                 .font(.system(.caption))
                 .foregroundStyle(Color.token(.ink2))
                 .multilineTextAlignment(.center)
-                .lineLimit(2)
-                .minimumScaleFactor(0.7)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -244,27 +279,31 @@ private struct PostedCard: View {
     let posted: LiveCard.Posted
     let grown: CGFloat
 
+    private var words: [ShownText] {
+        posted.word.words
+    }
+
     var body: some View {
         VStack(spacing: 5) {
-            ShownLabel(posted.word)
-                .font(.system(size: 50 * grown, weight: .bold))
-                .tracking(-1.6)
-                .foregroundStyle(Color.token(posted.status.wordToken))
-                .lineLimit(posted.word.words.count)
-                .multilineTextAlignment(.center)
-                .minimumScaleFactor(0.5)
+            // "Closed" is the one big thing; two words stand one over the other, each a little smaller.
+            VStack(spacing: -4 * grown) {
+                ForEach(words.indices, id: \.self) { index in
+                    ShownLabel(words[index])
+                        .font(.system(size: (words.count == 1 ? 50 : 36) * grown, weight: .bold))
+                        .tracking(-1.4)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
+                }
+            }
+            .foregroundStyle(Color.token(posted.status.wordToken))
             if let fact = posted.fact {
                 ShownLabel(fact)
                     .font(.system(.footnote, weight: .semibold))
                     .foregroundStyle(Color.token(posted.status.inkToken))
-                    .multilineTextAlignment(.center)
-                    .minimumScaleFactor(0.7)
             }
             ShownLabel(posted.day)
                 .font(.system(.subheadline, weight: .semibold))
                 .foregroundStyle(Color.token(.ink))
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
             if let when = posted.posted {
                 HStack(spacing: 5) {
                     GlyphName.clock.decorative
@@ -272,11 +311,11 @@ private struct PostedCard: View {
                         .frame(width: 13 * grown, height: 13 * grown)
                     ShownLabel(when)
                         .font(.system(.footnote))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
                 }
                 .foregroundStyle(Color.token(.ink2))
             }
         }
+        .multilineTextAlignment(.center)
+        .fixedSize(horizontal: false, vertical: true)
     }
 }

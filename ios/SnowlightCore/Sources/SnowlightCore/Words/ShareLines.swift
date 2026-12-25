@@ -104,7 +104,7 @@ enum ShareLines {
     /// "As of 6:55 AM", its day too when that is not today there, and the zone where the viewer's clock
     /// reads otherwise; by the viewer's clock, always named, where the school's cannot be read
     /// (copy-share.ts `asOf`). It throws where neither clock is known here, and for a clock with no name.
-    private static func asOf(_ at: Int64, school: String?, viewer: String?, now: Int64) throws -> String {
+    static func asOf(_ at: Int64, school: String?, viewer: String?, now: Int64) throws -> String {
         return "As of " + (try clockSaid(at, school: school, viewer: viewer, now: now))
     }
 

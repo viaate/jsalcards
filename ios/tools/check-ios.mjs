@@ -84,14 +84,15 @@
 //       screen: project.yml's one orientation line, upright alone, and nowhere the key that asks
 //       for the full screen, with which the Duo draws the app scaled (duo.window);
 //   (i) the proof of a widget (lead R39): its extension shows the app's name and nothing else, and the
-//       project that builds it adds to the app's own target the two extensions, this one and (j), and
-//       one app group alone, so the app is the same with them and without them (widget.proof);
+//       project that builds it adds to the app's own target the two extensions, this one and (j), one
+//       app group and the app's own address alone, so the app is the same with them and without them
+//       (widget.proof);
 //   (j) the live card in Messages: the app's part there (ios/Card/) is held to every rule of a view, reads
-//       through the kit's own Net/ in one form, keeps what a card last said and nothing else, opens the
-//       one address a live update carries, never sends, inserts or asks who is in the chat, asks for no
+//       through the kit's own Net/ in one form, keeps what a card last said and nothing else, opens its
+//       school in the app and nothing else, never sends, inserts or asks who is in the chat, asks for no
 //       permission and no entitlement; the kit looks for it inside the app in one form (card.extension);
 //       and the address is the site's link to the school with one mark and one day after it, taken from
-//       a message only where it is that very text again (core.card).
+//       a message only where it is that very text again, as is the app's own of a school (core.card).
 //
 // It reads code, not comments. It skips itself and ios/README.md: both must be able to
 // name what is banned. The one exception is the values of (a) above, which it reads
@@ -221,7 +222,7 @@ const RESOURCE_TEXT_FORM = /^String\s*\(\s*contentsOf\s*:\s*[A-Za-z_][A-Za-z0-9_
 const MAP_FEED = `${MAP_DIR}MapFeed.swift`;
 const MAP_HOST = `${MAP_DIR}MapHost.swift`;
 const MAP_FEED_START = /(?<![A-Za-z0-9_])maps\s*\.\s*start\s*\(/;
-const MAP_FEED_START_FORM = /if RootView\.readsLive, schools\.chosen\.home != nil \|\| seesCountry \{\s*maps\.start\(site: site, school: live, atOnce: isOpen\)\s*\}/;
+const MAP_FEED_START_FORM = /if RootView\.readsLive, schools\.chosen\.home != nil \|\| readsCountry \{\s*maps\.start\(site: site, school: live, atOnce: isOpen\)\s*\}/;
 const MAP_HOST_CALL = /(?<![A-Za-z0-9_])(?:MapHost|SnowlightMapView)\s*(?:\.\s*init\s*)?\(/;
 /**
  * (g) The addresses Map/MapNames.swift may hold (rule map.address), each as it is written there
@@ -811,7 +812,9 @@ const FORM_RECORDS_MADE = /private\s+let\s+records\s*=\s*SchoolRecords\s*\(\s*\)
 const FORM_RECORDS_START = /records\s*\.\s*start\s*\(\s*site\s*:\s*site\s*\)/;
 const FORM_LIVE_MADE = /private\s+let\s+live\s*=\s*LiveFetcher\s*\(\s*\)/;
 const FORM_LIVE_SHOW = /live\s*\.\s*show\s*\(\s*RootView\s*\.\s*readsLive\s*\?\s*schools\s*\.\s*chosen\s*\.\s*home\s*:\s*nil\s*\)/;
-const FORM_LIVE_COUNTRY = /live\s*\.\s*country\s*\(\s*RootView\s*\.\s*readsLive\s*&&\s*seesCountry\s*\)/;
+/** With no school picked the live files are read for two things alone. */
+const FORM_READS_COUNTRY = /private\s+var\s+readsCountry\s*:\s*Bool\s*\{\s*seesCountry\s*\|\|\s*\(\s*opensLink\s*&&\s*schools\.chosen\.home\s*==\s*nil\s*\)\s*\}/;
+const FORM_LIVE_COUNTRY = /live\s*\.\s*country\s*\(\s*RootView\s*\.\s*readsLive\s*&&\s*readsCountry\s*\)/;
 const FORM_READS_LIVE = /private\s+static\s+var\s+readsLive\s*:\s*Bool\s*\{\s*#if\s+DEBUG\s+return\s+TourPlan\s*\.\s*ofThisLaunch\s*==\s*nil\s+#else\s+return\s+true\s+#endif\s*\}/;
 /** What no file of Net/ may do: write anything anywhere (rule net.log). */
 const NET_LOG = [
@@ -985,7 +988,11 @@ const SITE_PAGES_LIST = /^const PAGES: readonly LegalPageName\[\] = \[([^\]\n]*)
  */
 const CARD_LINK = 'ios/SnowlightCore/Sources/SnowlightCore/Files/CardLink.swift';
 const CARD_MARK = '&card=1&day=';
-const CARD_LINK_LITERALS = [CARD_MARK, '='];
+const CARD_IN_APP = 'snowlight://school/';
+const CARD_LINK_LITERALS = [CARD_MARK, '=', CARD_IN_APP];
+const FORM_CARD_IN_APP = new RegExp(`private\\s+let\\s+appPage\\s*=\\s*"${exactly(CARD_IN_APP)}"`);
+const FORM_CARD_TAP = /public var inApp: URL\? \{\s*return URL\(string: appPage \+ school\.id\)\s*\}/;
+const FORM_CARD_OPENED = /guard text\.hasPrefix\(appPage\), let id = parseSchoolId\(String\(text\.dropFirst\(appPage\.count\)\)\), appPage \+ id == text else \{\s*return nil\s*\}\s*return HomeSchool\(id: id\)/;
 const FORM_CARD_MARK = new RegExp(`private\\s+let\\s+cardMark\\s*=\\s*"${exactly(CARD_MARK)}"`);
 const FORM_CARD_MADE = /init\?\(school: HomeSchool, day: String\) \{\s*guard let link = SchoolLink\(school: school\.id\), \(try\? parseLocalDate\(day\)\) != nil, let address = URL\(string: link\.text \+ cardMark \+ day\) else \{\s*return nil\s*\}/;
 const FORM_CARD_READ = /init\?\(sent text: String\) \{\s*guard let mark = text\.range\(of: cardMark\)/;
@@ -993,13 +1000,19 @@ const FORM_CARD_SAME = /guard let link = CardLink\(school: HomeSchool\(id: id\),
 /** Its names, each in its forms and as often as it may be, and a change to the clean sample that breaks it. */
 const CARD_LINK_FORMS = [
   {
-    name: /(?<![A-Za-z0-9_])(?:NS)?URL\s*(?:\.\s*init\s*)?\(/, read: 'code', forms: [FORM_CARD_MADE], count: [1, 1],
-    what: "one URL, the site's link to a school with the mark and a real day after it (URL(string: link.text + cardMark + day))",
+    name: /(?<![A-Za-z0-9_])(?:NS)?URL\s*(?:\.\s*init\s*)?\(/, read: 'code', forms: [FORM_CARD_MADE, FORM_CARD_TAP], count: [2, 2],
+    what: "two URLs: the site's link to a school with the mark and a real day after it (URL(string: link.text + cardMark + day)), and the school in the app (URL(string: appPage + school.id))",
     breaks: [
       ['link.text + cardMark + day)', 'cardMark + day)'],
       ['(try? parseLocalDate(day)) != nil, ', ''],
       ['link.text + cardMark + day)', 'link.text + cardMark + day + "&from=app")'],
+      ['appPage + school.id)', 'appPage + school.id + day)'],
     ],
+  },
+  {
+    name: /(?<![A-Za-z0-9_])appPage(?![A-Za-z0-9_])/, read: 'code', forms: [FORM_CARD_IN_APP, FORM_CARD_TAP, FORM_CARD_OPENED], count: [5, 5],
+    what: `the app's own address, written once (private let appPage = "${CARD_IN_APP}"), and taken only where it is that very text before a school's id`,
+    breaks: [[', appPage + id == text', ''], [`"${CARD_IN_APP}"`, '"https://school/"']],
   },
   {
     name: /(?<![A-Za-z0-9_])cardMark(?![A-Za-z0-9_])/, read: 'code', forms: [FORM_CARD_MARK, FORM_CARD_MADE, FORM_CARD_READ], count: [3, 3],
@@ -1022,23 +1035,33 @@ const CARD_STORE = `${CARD}CardStore.swift`;
 const CARD_CONTROLLER = `${CARD}CardViewController.swift`;
 const CARD_PICTURES = `${CARD}Pictures.swift`;
 const CARD_PLIST = `${CARD}Info.plist`;
-const CARD_FILES = new Set([CARD_READS, CARD_STORE, CARD_CONTROLLER, CARD_PICTURES, CARD_PLIST]);
+/** What iOS brings to the app: its own address, by which a tap on a card opens a school. */
+const CARD_OPENS = `${CARD}Opens.plist`;
+const CARD_FILES = new Set([CARD_READS, CARD_STORE, CARD_CONTROLLER, CARD_PICTURES, CARD_PLIST, CARD_OPENS]);
 const CARD_ICONS = `${CARD}Icons.xcassets/`;
 const TEXT_DIR = 'ios/SnowlightKit/Sources/SnowlightKit/Text/';
 const THIS_APP = 'ios/SnowlightKit/Sources/SnowlightKit/Text/ThisApp.swift';
 const CARD_BUNDLE = 'SnowlightCard.appex';
+const LIVE_CARD_VIEW = `${TEXT_DIR}LiveCardView.swift`;
 const FORM_HAS_CARD = new RegExp(`static let hasCard: Bool = \\{\\s*guard let parts = Bundle\\.main\\.builtInPlugInsURL else \\{\\s*return false\\s*\\}\\s*return \\(try\\? parts\\.appending\\(component: "${exactly(CARD_BUNDLE)}"\\)\\.checkResourceIsReachable\\(\\)\\) == true\\s*\\}\\(\\)`);
 /** The forms of each file, each there exactly once: [the file, the form, what it is, a change to the clean sample that breaks it]. */
 const CARD_FORMS = [
-  [CARD_READS, /private let live = LiveSchool\(site: SiteFetcher\(\)\)/, 'one reader for a school (private let live = LiveSchool(site: SiteFetcher()))', ['LiveSchool(site: SiteFetcher())', 'LiveSchool(site: SiteFetcher(), again: SiteFetcher())']],
-  [CARD_READS, /reads\.live\.front\(true\)\s*reads\.live\.show\(school\)/, "its start with the card's school (reads.live.front(true), reads.live.show(school))", ['reads.live.show(school)', 'reads.live.show(home)']],
-  [CARD_READS, /if reads\.hears\.isEmpty \{\s*reads\.live\.stepped = nil\s*reads\.live\.front\(false\)\s*reads\.live\.show\(nil\)/, 'its end once the last card of the school has left the screen (if reads.hears.isEmpty { ... front(false), show(nil) })', ['reads.live.front(false)\n', '']],
+  [CARD_READS, /let site = SiteFetcher\(\)\s*live = LiveSchool\(site: site\)/, 'one reader for all the cards (let site = SiteFetcher(), live = LiveSchool(site: site))', ['LiveSchool(site: site)', 'LiveSchool(site: SiteFetcher())']],
+  [CARD_READS, /records\.start\(site: site\)\s*records\.front\(true\)\s*live\.front\(true\)/, "its start, with the other schools' records read by the same (records.start(site: site), front(true) of both)", ['records.front(true)\n', '']],
+  [CARD_READS, /let reads: CardReads = shared \?\? CardReads\(\)\s*shared = reads/, 'the one there is, for every card (shared ?? CardReads())', ['shared ?? CardReads()', 'CardReads()']],
+  [CARD_READS, /if first\.map\(\{ school in !schools\.contains\(school\) \}\) \?\? true \{\s*first = cards\.min \{ one, other in one\.key < other\.key \}\?\.value\.school\s*live\.show\(first\)\s*\}/, "its one school, the first card's, until that has left the screen (live.show(first))", ['live.show(first)', 'live.show(home)']],
+  [CARD_READS, /if reads\.cards\.isEmpty \{\s*shared = nil\s*reads\.end\(\)/, 'let go once the last card has left the screen (if reads.cards.isEmpty { shared = nil, reads.end() })', ['shared = nil\n', '']],
+  [CARD_READS, /private func end\(\) \{\s*live\.stepped = nil\s*records\.changed = nil\s*records\.want\(\[\], saved: \[\]\)\s*records\.front\(false\)\s*live\.front\(false\)\s*live\.show\(nil\)\s*\}/, 'and its end (front(false) of both, show(nil))', ['live.front(false)\n', '']],
   [CARD_STORE, /init\(address: URL\?\) \{\s*link = address\.flatMap \{ CardLink\(message: \$0\) \}/, "the message's address read by CardLink alone", ['CardLink(message: $0)', 'CardLink(any: $0)']],
   [CARD_STORE, /memory = CardMemory\.kept\(of: link, in: UserDefaults\.standard\)/, 'what the card last said, read', ['CardMemory.kept(of: link, in: UserDefaults.standard)', 'Other.kept(UserDefaults.standard)']],
   [CARD_STORE, /said\.keep\(of: link, in: UserDefaults\.standard\)/, 'and kept', ['said.keep(of: link, in: UserDefaults.standard)', 'UserDefaults.standard.set(link)']],
   [CARD_CONTROLLER, /private var address: URL\?/, 'the address drawn', ['private var address: URL?', 'private var other: URL?']],
   [CARD_CONTROLLER, /let message: URL\? = conversation\.selectedMessage\?\.url/, "the message's address", ['conversation.selectedMessage?.url', 'other']],
-  [CARD_CONTROLLER, /guard let address, CardLink\(message: address\) != nil else \{\s*return\s*\}\s*extensionContext\?\.open\(address\)/, "a tap opens the card's own address and no other (guard let address, CardLink(message: address) != nil)", [', CardLink(message: address) != nil', '']],
+  [CARD_CONTROLLER, /guard let address, let page = CardLink\(message: address\)\?\.inApp else \{\s*return\s*\}\s*extensionContext\?\.open\(page\)/, "a tap opens the card's own school in the app and nothing else (CardLink(message: address)?.inApp)", ['open(page)', 'open(address)']],
+  // The bubble asked to say which message it is forgets that it was, so a card opened much later never draws in it.
+  [CARD_CONTROLLER, /CardViewController\.asking = nil\s*if let asked = CardViewController\.asked, Duration\.milliseconds\(DeviceClock\.forward\(\) - asked\) < CardViewController\.answers \{\s*bubble\.draw\(conversation\)\s*\}/, 'the bubble that asked which message it is, answered only soon after (Duration.milliseconds(DeviceClock.forward() - asked) < answers)', ['Duration.milliseconds(DeviceClock.forward() - asked) < CardViewController.answers', 'asked != nil']],
+  // A card put away half way to a closing begins anew when it comes back: a full ring with no word is no face of it.
+  [LIVE_CARD_VIEW, /\.onAppear \{\s*if drawn == nil \{\s*drawn = first\s*\}\s*\}\s*\.onDisappear \{\s*moving\?\.cancel\(\)\s*drawn = nil\s*\}/, 'the card that leaves the screen forgets how far it was drawn (.onDisappear { moving?.cancel(), drawn = nil })', ['drawn = nil\n', '']],
   [CARD_PICTURES, /extension Bundle \{\s*static var module: Bundle \{\s*Bundle\.main\s*\}\s*\}/, "the drawings of this part's own bundle", ['Bundle.main', 'Bundle(for: Other.self)']],
 ];
 const CARD_NEVER = [
@@ -1046,7 +1069,8 @@ const CARD_NEVER = [
   [/(?<![A-Za-z0-9_])(?:localParticipantIdentifier|remoteParticipantIdentifiers|senderParticipantIdentifier)(?![A-Za-z0-9_])/, 'who is in the chat', 'let who = conversation.remoteParticipantIdentifiers'],
   [/(?<![A-Za-z0-9_])(?:recipients|didStartSending|didReceive|didCancelSending)(?![A-Za-z0-9_])/, 'who a message goes to, or that one was sent', 'sheet.recipients = names'],
 ];
-/** Every key and value of its Info.plist, in order. */
+/** Every key and value of the file that gives the app its address, and of the card's own Info.plist, in order. */
+const CARD_OPENS_HOLDS = 'CFBundleURLTypes CFBundleTypeRole Viewer CFBundleURLName school CFBundleURLSchemes snowlight';
 const CARD_PLIST_HOLDS = 'NSExtension NSExtensionPointIdentifier com.apple.message-payload-provider NSExtensionPrincipalClass CardViewController';
 
 /**
@@ -1070,12 +1094,13 @@ const WIDGET_GROUP_HOLDS = 'com.apple.security.application-groups group.$(SNOWLI
 /** project-widget.yml up to the widget's own target, whole but for its comments; the card's target is the one after it. */
 const PROOF_APP_LINES = [
   'include:', '  - project.yml', 'name: SnowlightWithWidget', 'targets:', '  Snowlight:', '    dependencies:', '      - target: SnowlightWidget',
-  '      - target: SnowlightCard', '    settings:', '      base:', '        CODE_SIGN_ENTITLEMENTS: Widget/AppGroup.entitlements', '  SnowlightWidget:',
+  '      - target: SnowlightCard', '    settings:', '      base:', '        CODE_SIGN_ENTITLEMENTS: Widget/AppGroup.entitlements',
+  '        INFOPLIST_FILE: Card/Opens.plist', '  SnowlightWidget:',
 ];
 const PROOF_CARD_LINE = '  SnowlightCard:';
 const WIDGET_NAMES = /(?<![A-Za-z0-9_])(?:Widget(?:Kit|Center|Bundle|Family)|TimelineProvider|forSecurityApplicationGroupIdentifier)(?![A-Za-z0-9_])/;
 /** What names either extension in a project file. */
-const WIDGET_IN_PROJECT = /widget|SnowlightCard|app-extension|application-groups|CODE_SIGN_ENTITLEMENTS/i;
+const WIDGET_IN_PROJECT = /widget|SnowlightCard|Card\/|URLTypes|app-extension|application-groups|CODE_SIGN_ENTITLEMENTS/i;
 
 /** Folders the build leaves behind, which are never committed (ios/.gitignore). */
 const BUILD_FOLDERS = new Set(['Snowlight.xcodeproj', 'SnowlightWithWidget.xcodeproj', 'out', '.build', 'DerivedData', '.swiftpm', 'node_modules']);
@@ -2264,7 +2289,7 @@ function checkCardLink(path, swift, hit) {
     for (const found of matches(swift.code, pattern)) hit('core.network', path, found.line, `the network: ${what}`);
   }
   for (const literal of swift.literals) {
-    if (literal.interpolated || !CARD_LINK_LITERALS.includes(literal.value)) hit('core.card', path, literal.line, `"${literal.value}" is neither the card's mark (${CARD_MARK}) nor the sign before the school's id`);
+    if (literal.interpolated || !CARD_LINK_LITERALS.includes(literal.value)) hit('core.card', path, literal.line, `"${literal.value}" is neither the card's mark (${CARD_MARK}), nor the sign before the school's id, nor the app's own address (${CARD_IN_APP})`);
   }
   checkForms(path, swift, CARD_LINK_FORMS, [], 'core.card', hit);
 }
@@ -2289,10 +2314,14 @@ function checkCard(files, hit) {
   if (typeof app === 'string' && formSpans(readSwift(app).uncommented, [FORM_HAS_CARD]).length !== 1) {
     hit('card.extension', THIS_APP, 0, `it looks for ${CARD_BUNDLE} inside the app in one form, and for nothing else`);
   }
-  const plist = files.get(CARD_PLIST);
-  if (typeof plist === 'string') {
+  for (const [path, whole, what] of [
+    [CARD_PLIST, CARD_PLIST_HOLDS, 'it asks for no permission'],
+    [CARD_OPENS, CARD_OPENS_HOLDS, "the app has one address of its own and this file gives it nothing else"],
+  ]) {
+    const plist = files.get(path);
+    if (typeof plist !== 'string') continue;
     const holds = plist.replace(/<[^>]*>/g, ' ').trim().replace(/\s+/g, ' ');
-    if (holds !== CARD_PLIST_HOLDS) hit('card.extension', CARD_PLIST, 0, `it holds '${holds}', not '${CARD_PLIST_HOLDS}': it asks for no permission`);
+    if (holds !== whole) hit('card.extension', path, 0, `it holds '${holds}', not '${whole}': ${what}`);
   }
 }
 
@@ -2440,28 +2469,29 @@ function checkCallers(path, swift, hit) {
   if (path === LIVE_SCHOOL) once(makes('LiveFetcher'), FORM_LIVE_MADE, 'the one live fetcher (private let live = LiveFetcher())');
   if (path === LIVE_SCHOOL) once(makes('KeptFiles'), FORM_KEPT_FILES_MADE, "the one keeper of the phone's copies (private let phone = KeptFiles())");
   if (path === LIVE_SCHOOL) return;
-  // (j) Its part in Messages reads through the same two, one reader for a school, each in its form (CARD_FORMS).
+  // (j) Its part in Messages reads through the same, one reader for all its cards, each in its form (CARD_FORMS).
   const cardSpans = path === CARD_READS ? CARD_FORMS.filter(([file]) => file === CARD_READS).flatMap(([, form]) => formSpans(code, [form])) : [];
   const outsideCard = (pattern, what) => {
     for (const found of matches(code, pattern)) {
       if (!cardSpans.some(([from, to]) => found.match.index >= from && found.match.index < to)) hit('net.caller', path, found.line, `${found.text.trim()}: ${what}`);
     }
   };
-  if (path === MAP_FEED) {
+  if (path === MAP_FEED || path === CARD_READS) {
     once(RECORDS_NAME, FORM_RECORDS_MADE, 'the one reader of the other schools\' records (private let records = SchoolRecords())');
     once(/(?<![A-Za-z0-9_])records\s*\.\s*start\s*\(/, FORM_RECORDS_START, 'its one start, with the feed\'s own (records.start(site: site))');
   } else if (path !== SCHOOL_RECORDS) {
-    never(RECORDS_NAME, 'the reader of the other schools\' records named outside its own file and Map/MapFeed.swift, which makes and starts the one there is');
+    never(RECORDS_NAME, 'the reader of the other schools\' records named outside its own file, Map/MapFeed.swift and Card/CardReads.swift, which each make and start the one of theirs');
   }
   if (path !== KEPT_FILES) never(/(?<![A-Za-z0-9_])KeptFiles(?![A-Za-z0-9_])/, "the keeper of the phone's copies named outside its own file and Net/LiveSchool.swift");
   if (path === ROOT_VIEW) {
     once(makes('SiteFetcher'), /let\s+reader\s*=\s*SiteFetcher\s*\(\s*\)/, 'the one site fetcher (let reader = SiteFetcher())');
     once(makes('LiveSchool'), /_live\s*=\s*StateObject\s*\(\s*wrappedValue\s*:\s*LiveSchool\s*\(\s*site\s*:\s*reader\s*\)\s*\)/, 'the one live school (_live = StateObject(wrappedValue: LiveSchool(site: reader)))');
     once(/(?<![A-Za-z0-9_])live\s*\.\s*show\s*\(/, FORM_LIVE_SHOW, 'the one place the live school is shown a school (live.show(RootView.readsLive ? schools.chosen.home : nil))');
-    once(/(?<![A-Za-z0-9_])live\s*\.\s*country\s*\(/, FORM_LIVE_COUNTRY, 'the one place the live school is told of the country\'s map (live.country(RootView.readsLive && seesCountry))');
+    once(/(?<![A-Za-z0-9_])live\s*\.\s*country\s*\(/, FORM_LIVE_COUNTRY, 'the one place the live school is told of the country\'s map (live.country(RootView.readsLive && readsCountry))');
     // Pick comes back over the map where the directory has lost the school kept, and showing the live
     // school that very school makes it look anew: told from there, the two would turn for ever.
-    never(/onChange\s*\(\s*of\s*:\s*seesCountry(?!\)\s*\{\s*showCountry\(\)\s*\})/, 'the country\'s map seen or not tells the live school of the map alone (.onChange(of: seesCountry) { showCountry() })');
+    never(/onChange\s*\(\s*of\s*:\s*readsCountry(?!\)\s*\{\s*showCountry\(\)\s*\})/, 'the country\'s map seen or not tells the live school of the map alone (.onChange(of: readsCountry) { showCountry() })');
+    once(/(?:let|var|func)\s+readsCountry(?![A-Za-z0-9_])/, FORM_READS_COUNTRY, 'readsCountry, for the country\'s map or a page a live update opened with no school picked (seesCountry || (opensLink && schools.chosen.home == nil))');
     once(/(?:let|var|func)\s+readsLive(?![A-Za-z0-9_])/, FORM_READS_LIVE, 'readsLive, false on a launch of the tour (#if DEBUG return TourPlan.ofThisLaunch == nil #else return true #endif)');
     return;
   }
@@ -3249,7 +3279,7 @@ const MAP_TOUR = 'ios/SnowlightKit/Sources/SnowlightKit/Tour/SampleMap.swift';
 const MAP_FILE = 'ios/SnowlightKit/Sources/SnowlightKit/Map/Sample.swift';
 const ROOT_VIEW = 'ios/SnowlightKit/Sources/SnowlightKit/Shell/RootView.swift';
 /** The clean root view: the map's host as the tour makes it, and the one live school, shown a school in its one form. */
-const ROOT_VIEW_CLEAN = 'import SwiftUI\nstruct RootView: View {\n    init() {\n        let reader = SiteFetcher()\n        _live = StateObject(wrappedValue: LiveSchool(site: reader))\n    }\n    private static var readsLive: Bool {\n        #if DEBUG\n        return TourPlan.ofThisLaunch == nil\n        #else\n        return true\n        #endif\n    }\n    var body: some View {\n        ZStack {\n            #if DEBUG\n            MapHost(sources: Tour.mapSources)\n            #else\n            Color.clear\n            #endif\n        }\n        .onChange(of: schools.chosen, initial: true) {\n            live.show(RootView.readsLive ? schools.chosen.home : nil)\n            live.country(RootView.readsLive && seesCountry)\n            if RootView.readsLive, schools.chosen.home != nil || seesCountry {\n                maps.start(site: site, school: live, atOnce: isOpen)\n            }\n        }\n        .onChange(of: scenePhase, initial: true) {\n            live.front(scenePhase == ScenePhase.active)\n        }\n    }\n}\n';
+const ROOT_VIEW_CLEAN = 'import SwiftUI\nstruct RootView: View {\n    init() {\n        let reader = SiteFetcher()\n        _live = StateObject(wrappedValue: LiveSchool(site: reader))\n    }\n    private var readsCountry: Bool {\n        seesCountry || (opensLink && schools.chosen.home == nil)\n    }\n    private static var readsLive: Bool {\n        #if DEBUG\n        return TourPlan.ofThisLaunch == nil\n        #else\n        return true\n        #endif\n    }\n    var body: some View {\n        ZStack {\n            #if DEBUG\n            MapHost(sources: Tour.mapSources)\n            #else\n            Color.clear\n            #endif\n        }\n        .onChange(of: schools.chosen, initial: true) {\n            live.show(RootView.readsLive ? schools.chosen.home : nil)\n            live.country(RootView.readsLive && readsCountry)\n            if RootView.readsLive, schools.chosen.home != nil || readsCountry {\n                maps.start(site: site, school: live, atOnce: isOpen)\n            }\n        }\n        .onChange(of: scenePhase, initial: true) {\n            live.front(scenePhase == ScenePhase.active)\n        }\n    }\n}\n';
 const KIT_MANIFEST = `// swift-tools-version: 6.0\nimport PackageDescription\nlet package = Package(\n    name: "SnowlightKit",\n    dependencies: [\n        .package(path: "../SnowlightCore"),\n        // .package(url: "https://example.com/other", exact: "1.0.0"),\n        ${MAP_PACKAGE_LINE}\n    ]\n)\n`;
 const CORE_FILE = 'ios/SnowlightCore/Sources/SnowlightCore/Days/Sample.swift';
 const SCREEN_FILE = 'ios/SnowlightCore/Sources/SnowlightCore/Screens/Sample.swift';
@@ -3628,10 +3658,21 @@ const SHOWN_CLEAN = 'import SwiftUI\nimport UserNotifications\nextension ShownTe
 const CARD_LINK_CLEAN = [
   'import Foundation',
   `private let cardMark = "${CARD_MARK}"`,
+  `private let appPage = "${CARD_IN_APP}"`,
   'public struct CardLink: Equatable, Hashable, Sendable {',
   '    public let school: HomeSchool',
   '    let day: String',
   '    public let address: URL',
+  '    public var inApp: URL? {',
+  '        return URL(string: appPage + school.id)',
+  '    }',
+  '    public static func school(opened address: URL) -> HomeSchool? {',
+  '        let text = address.absoluteString',
+  '        guard text.hasPrefix(appPage), let id = parseSchoolId(String(text.dropFirst(appPage.count))), appPage + id == text else {',
+  '            return nil',
+  '        }',
+  '        return HomeSchool(id: id)',
+  '    }',
   '    init?(school: HomeSchool, day: String) {',
   '        guard let link = SchoolLink(school: school.id), (try? parseLocalDate(day)) != nil, let address = URL(string: link.text + cardMark + day) else {',
   '            return nil',
@@ -3657,12 +3698,14 @@ const CARD_LINK_CLEAN = [
   '',
 ].join('\n');
 const CARD_CLEAN = new Map([
-  [CARD_READS, 'import SnowlightCore\n\n@MainActor\nfinal class CardReads {\n    private let live = LiveSchool(site: SiteFetcher())\n    static func start(_ school: HomeSchool, _ reads: CardReads) {\n        reads.live.front(true)\n        reads.live.show(school)\n    }\n    static func stop(_ reads: CardReads) {\n        if reads.hears.isEmpty {\n            reads.live.stepped = nil\n            reads.live.front(false)\n            reads.live.show(nil)\n        }\n    }\n}\n'],
+  [CARD_READS, 'import SnowlightCore\n\n@MainActor\nfinal class CardReads {\n    private let live: LiveSchool\n    private let records = SchoolRecords()\n    private init() {\n        let site = SiteFetcher()\n        live = LiveSchool(site: site)\n        records.start(site: site)\n        records.front(true)\n        live.front(true)\n    }\n    static func start() {\n        let reads: CardReads = shared ?? CardReads()\n        shared = reads\n    }\n    static func stop(_ reads: CardReads) {\n        if reads.cards.isEmpty {\n            shared = nil\n            reads.end()\n        }\n    }\n    private func choose() {\n        if first.map({ school in !schools.contains(school) }) ?? true {\n            first = cards.min { one, other in one.key < other.key }?.value.school\n            live.show(first)\n        }\n    }\n    private func end() {\n        live.stepped = nil\n        records.changed = nil\n        records.want([], saved: [])\n        records.front(false)\n        live.front(false)\n        live.show(nil)\n    }\n}\n'],
   [CARD_STORE, 'import SnowlightCore\n\n@MainActor\nfinal class CardStore {\n    init(address: URL?) {\n        link = address.flatMap { CardLink(message: $0) }\n        memory = CardMemory.kept(of: link, in: UserDefaults.standard)\n    }\n    private func look() {\n        said.keep(of: link, in: UserDefaults.standard)\n    }\n}\n'],
-  [CARD_CONTROLLER, 'import Messages\nimport SnowlightCore\n\nfinal class CardViewController: MSMessagesAppViewController {\n    private var address: URL?\n    private func draw(_ conversation: MSConversation) {\n        let message: URL? = conversation.selectedMessage?.url\n        address = message\n    }\n    private func open() {\n        guard let address, CardLink(message: address) != nil else {\n            return\n        }\n        extensionContext?.open(address)\n    }\n}\n'],
+  [CARD_CONTROLLER, 'import Messages\nimport SnowlightCore\n\nfinal class CardViewController: MSMessagesAppViewController {\n    private var address: URL?\n    private func draw(_ conversation: MSConversation) {\n        let message: URL? = conversation.selectedMessage?.url\n        address = message\n    }\n    private func open() {\n        guard let address, let page = CardLink(message: address)?.inApp else {\n            return\n        }\n        extensionContext?.open(page)\n    }\n    private func answer(_ bubble: CardViewController, _ conversation: MSConversation) {\n        CardViewController.asking = nil\n        if let asked = CardViewController.asked, Duration.milliseconds(DeviceClock.forward() - asked) < CardViewController.answers {\n            bubble.draw(conversation)\n        }\n    }\n}\n'],
+  [LIVE_CARD_VIEW, 'import SnowlightCore\nimport SwiftUI\n\nstruct LiveCardView: View {\n    var body: some View {\n        Color.clear\n            .onAppear {\n                if drawn == nil {\n                    drawn = first\n                }\n            }\n            .onDisappear {\n                moving?.cancel()\n                drawn = nil\n            }\n    }\n}\n'],
   [CARD_PICTURES, 'import Foundation\n\nextension Bundle {\n    static var module: Bundle {\n        Bundle.main\n    }\n}\n'],
 ]);
 const CARD_PLIST_CLEAN = '<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0">\n<dict>\n\t<key>NSExtension</key>\n\t<dict>\n\t\t<key>NSExtensionPointIdentifier</key>\n\t\t<string>com.apple.message-payload-provider</string>\n\t\t<key>NSExtensionPrincipalClass</key>\n\t\t<string>CardViewController</string>\n\t</dict>\n</dict>\n</plist>\n';
+const CARD_OPENS_CLEAN = '<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0">\n<dict>\n\t<key>CFBundleURLTypes</key>\n\t<array>\n\t\t<dict>\n\t\t\t<key>CFBundleTypeRole</key>\n\t\t\t<string>Viewer</string>\n\t\t\t<key>CFBundleURLName</key>\n\t\t\t<string>school</string>\n\t\t\t<key>CFBundleURLSchemes</key>\n\t\t\t<array>\n\t\t\t\t<string>snowlight</string>\n\t\t\t</array>\n\t\t</dict>\n\t</array>\n</dict>\n</plist>\n';
 const THIS_APP_CLEAN = `import Foundation\n\nenum ThisApp {\n    static let hasCard: Bool = {\n        guard let parts = Bundle.main.builtInPlugInsURL else {\n            return false\n        }\n        return (try? parts.appending(component: "${CARD_BUNDLE}").checkResourceIsReachable()) == true\n    }()\n}\n`;
 const WIDGET_SWIFT_CLEAN = 'import SwiftUI\nimport WidgetKit\n\n@main\nstruct SnowlightWidget: Widget {\n    var body: some WidgetConfiguration {\n        StaticConfiguration(kind: "snowlight.proof", provider: NameProvider()) { _ in\n            Text(verbatim: "Snowlight")\n        }\n        .supportedFamilies([.accessoryRectangular])\n    }\n}\nlet entry = NameEntry(date: Date.distantPast)\n';
 const WIDGET_GROUP_CLEAN = '<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0">\n<dict>\n\t<key>com.apple.security.application-groups</key>\n\t<array>\n\t\t<string>group.$(SNOWLIGHT_APP_ID)</string>\n\t</array>\n</dict>\n</plist>\n';
@@ -3765,6 +3808,7 @@ const CLEAN = new Map([
   [CARD_LINK, CARD_LINK_CLEAN],
   ...CARD_CLEAN,
   [CARD_PLIST, CARD_PLIST_CLEAN],
+  [CARD_OPENS, CARD_OPENS_CLEAN],
   [THIS_APP, THIS_APP_CLEAN],
   [WIDGET_SWIFT, WIDGET_SWIFT_CLEAN],
   [WIDGET_GROUP, WIDGET_GROUP_CLEAN],
@@ -4263,7 +4307,7 @@ SAMPLES.push(
   { name: 'SnowlightMapView( in Map/MapScreen.swift', rules: ['map.host'], files: [[MAP_SCREEN, 'import SwiftUI\nfunc made(_ text: String) -> SnowlightMapView {\n    SnowlightMapView(frame: CGRect.zero, styleJSON: text)\n}\n']] },
   { name: 'a third map host in Map/MapFeed.swift', rules: ['map.host'], files: [[MAP_FEED, MAP_FEED_CLEAN.replace('    func start', '    let third = MapHost(sources: sources)\n    func start')]] },
   { name: 'the map feed started on every launch', rules: ['map.host'], files: [[ROOT_VIEW, 'import SwiftUI\nstruct RootView: View {\n    func show() {\n        maps.start(site: site, school: live, atOnce: isOpen)\n    }\n}\n']] },
-  { name: 'the map feed started in another view', rules: ['map.host'], files: [[VIEW, view('if RootView.readsLive, schools.chosen.home != nil || seesCountry {\n        maps.start(site: site, school: live, atOnce: isOpen)\n    }')]] },
+  { name: 'the map feed started in another view', rules: ['map.host'], files: [[VIEW, view('if RootView.readsLive, schools.chosen.home != nil || readsCountry {\n        maps.start(site: site, school: live, atOnce: isOpen)\n    }')]] },
   { name: 'another host for the street tiles in Map/MapNames.swift', rules: ['map.address'], files: [[MAP_NAMES, mapNames('static let streets = "https://tiles.example.com/planet"')]] },
   { name: 'the tiles address moved on the site', rules: ['map.address'], files: [['web/src/map/basemap/openfreemap.ts', "const TILEJSON_URL = 'https://tiles.example.com/planet';\n"]] },
   { name: 'an address in Map/MapStyles.swift', rules: ['words.literal', 'view.network'], files: [[MAP_STYLES_FILE, 'enum MapStyles {\n    static let streets = "https://tiles.openfreemap.org/planet"\n}\n']] },
@@ -4462,7 +4506,7 @@ SAMPLES.push(
   { name: "a page the site's own list no longer has", rules: ['core.address'], files: [[SITE_PAGES_SITE, LEGAL_TS_CLEAN.replace(", 'how'", '')]], says: "does not have 'how'" },
 );
 const SHOW_LINE = '            live.show(RootView.readsLive ? schools.chosen.home : nil)\n';
-const COUNTRY_LINE = '            live.country(RootView.readsLive && seesCountry)\n';
+const COUNTRY_LINE = '            live.country(RootView.readsLive && readsCountry)\n';
 SAMPLES.push(
   { name: 'a second live fetcher in Net/LiveSchool.swift', rules: ['net.caller'], files: [[LIVE_SCHOOL, altered(LIVE_SCHOOL_CLEAN, '    init(site', '    private let other = LiveFetcher()\n    init(site')]] },
   { name: 'the site fetcher made in a view', rules: ['net.caller'], files: [[VIEW, view('let site = SiteFetcher()')]] },
@@ -4470,11 +4514,12 @@ SAMPLES.push(
   { name: 'the live school made in a view', rules: ['net.caller'], files: [[VIEW, view('let live = LiveSchool(site: site)')]] },
   { name: 'the live school shown a school on every launch', rules: ['net.caller'], files: [[ROOT_VIEW, altered(ROOT_VIEW_CLEAN, SHOW_LINE, '            live.show(schools.chosen.home)\n')]] },
   { name: 'the live school shown a school twice', rules: ['net.caller'], files: [[ROOT_VIEW, altered(ROOT_VIEW_CLEAN, SHOW_LINE, `${SHOW_LINE}${SHOW_LINE}`)]] },
-  { name: 'the map feed started with nothing to show', rules: ['map.host'], files: [[ROOT_VIEW, altered(ROOT_VIEW_CLEAN, 'if RootView.readsLive, schools.chosen.home != nil || seesCountry {', 'if RootView.readsLive {')]] },
-  { name: "the live school told of the country's map on every launch", rules: ['net.caller'], files: [[ROOT_VIEW, altered(ROOT_VIEW_CLEAN, COUNTRY_LINE, '            live.country(seesCountry)\n')]] },
+  { name: 'the map feed started with nothing to show', rules: ['map.host'], files: [[ROOT_VIEW, altered(ROOT_VIEW_CLEAN, 'if RootView.readsLive, schools.chosen.home != nil || readsCountry {', 'if RootView.readsLive {')]] },
+  { name: "the live school told of the country's map on every launch", rules: ['net.caller'], files: [[ROOT_VIEW, altered(ROOT_VIEW_CLEAN, COUNTRY_LINE, '            live.country(readsCountry)\n')]] },
   { name: "the live school told of the country's map twice", rules: ['net.caller'], files: [[ROOT_VIEW, altered(ROOT_VIEW_CLEAN, COUNTRY_LINE, `${COUNTRY_LINE}${COUNTRY_LINE}`)]] },
-  { name: "the live school shown its school again as the country's map comes", rules: ['net.caller'], files: [[ROOT_VIEW, altered(ROOT_VIEW_CLEAN, '        .onChange(of: scenePhase, initial: true) {', '        .onChange(of: seesCountry) {\n            showSchool()\n        }\n        .onChange(of: scenePhase, initial: true) {')]] },
+  { name: "the live school shown its school again as the country's map comes", rules: ['net.caller'], files: [[ROOT_VIEW, altered(ROOT_VIEW_CLEAN, '        .onChange(of: scenePhase, initial: true) {', '        .onChange(of: readsCountry) {\n            showSchool()\n        }\n        .onChange(of: scenePhase, initial: true) {')]] },
   { name: "the live school told of the country's map in another view", rules: ['net.caller'], files: [[VIEW, view('live.country(true)')]] },
+  { name: 'the live files read with no school and nothing that shows them', rules: ['net.caller'], files: [[ROOT_VIEW, altered(ROOT_VIEW_CLEAN, 'seesCountry || (opensLink && schools.chosen.home == nil)', 'true')]] },
   { name: 'readsLive true on a launch of the tour', rules: ['net.caller'], files: [[ROOT_VIEW, altered(ROOT_VIEW_CLEAN, 'return TourPlan.ofThisLaunch == nil', 'return true')]] },
   { name: 'the live school shown a school in another view', rules: ['net.caller'], files: [[VIEW, view('live.show(school)')]] },
   { name: 'the live school asked for lost schools in another view', rules: ['net.caller'], files: [[VIEW, view('live.seek([school])')]] },
@@ -4551,6 +4596,8 @@ SAMPLES.push(
   { name: 'a permission asked for by the live card', rules: ['card.extension'], files: [[CARD_PLIST, altered(CARD_PLIST_CLEAN, '<key>NSExtension</key>', '<key>NSContactsUsageDescription</key>\n\t<string>To pick a friend</string>\n\t<key>NSExtension</key>')]] },
   { name: 'an entitlement of the live card', rules: ['card.extension'], files: [[WIDGET_PROJECT, altered(WIDGET_PROJECT_CLEAN, '        PRODUCT_NAME: SnowlightCard\n', '        PRODUCT_NAME: SnowlightCard\n        CODE_SIGN_ENTITLEMENTS: Widget/AppGroup.entitlements\n')]] },
   { name: "the project without the live card's target", rules: ['widget.proof'], files: [[WIDGET_PROJECT, altered(WIDGET_PROJECT_CLEAN, `${PROOF_CARD_LINE}\n`, '')]] },
+  { name: 'another address brought to the app', rules: ['card.extension'], files: [[CARD_OPENS, altered(CARD_OPENS_CLEAN, '<string>snowlight</string>', '<string>snowlight</string>\n\t\t\t\t<string>https</string>')]], says: 'one address of its own' },
+  { name: "the app's own address in the plain project", rules: ['widget.proof'], files: [['ios/project.yml', 'targets:\n  Snowlight:\n    info:\n      properties:\n        CFBundleURLTypes: []\n']] },
   { name: 'the live card in the plain project', rules: ['widget.proof'], files: [['ios/project.yml', 'targets:\n  SnowlightCard:\n    type: app-extension.messages\n']] },
   { name: 'another part of the app looked for', rules: ['card.extension', 'words.literal'], files: [[THIS_APP, altered(THIS_APP_CLEAN, CARD_BUNDLE, 'Other.appex')]] },
   { name: "the app's bundle read once more in Text/ThisApp.swift", rules: ['view.device'], files: [[THIS_APP, `${THIS_APP_CLEAN}let name = Bundle.main.bundleIdentifier\n`]] },

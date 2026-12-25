@@ -111,8 +111,9 @@ Each rule is held by a script, a test or the compiler, named beside it.
    hands it none on a launch of the picture tour or a UI test; the debug tour names none of
    them (`net.caller`). So the app makes a request for My School only with a school chosen and
    while it is in front, and reads the list of schools only while Pick or Search is open; the one
-   thing it reads with no school is what the map behind Pick draws, on the open iPhone Duo alone
-   ("The country behind Pick and Search" below), and of a school besides the home school (one tapped on
+   thing it reads with no school is what the map behind Pick draws, on the open iPhone Duo
+   ("The country behind Pick and Search" below), or the same two files for the page a live update in Messages
+   opened on a phone with no school picked ("The live card in Messages" below; `RootView.readsCountry`), and of a school besides the home school (one tapped on
    a map, one whose page is open, and the other saved ones while their days are listed) the details'
    index and the one shard of 256 schools it is in, the files My School's own record is read from ("A
    tap on a school" and "Every saved school's day" below; `Net/SchoolRecords.swift`, which the map feed
@@ -2035,7 +2036,8 @@ the word Snowlight (`Widget/SnowlightWidget.swift`), with an app group named aft
 **The app is the same with it and without it.** `project.yml` does not know of it. `project-widget.yml` is
 `project.yml` whole (XcodeGen's `include`) with the targets of the two extensions, this one and the live card
 ("The live card in Messages" below), and adds to the app's own target
-three things: the two extensions, and the entitlements file with the group. It makes a project of its own,
+four things: the two extensions, the entitlements file with the group, and the app's own address
+(`Card/Opens.plist`). It makes a project of its own,
 `ios/SnowlightWithWidget.xcodeproj` (git-ignored). `widget.proof` holds all of that line by line, and that
 no file of the kit or the app names the widget. The two projects, before the live card came, made on Linux by XcodeGen 2.46.0 built
 from its source, were compared: every line of the plain one is in the other but for the project's own name.
@@ -2072,27 +2074,44 @@ once a closing is posted it fills and says Closed. No second message is sent.
 **How.** An iMessage extension (`Card/`, target `SnowlightCard`) with a live layout (`MSMessageLiveLayout`): iOS
 starts it when a chat with a card is opened and draws its view where the bubble is. Nobody can push to it and it is told
 of nothing, so it reads for itself, by the app's own code (`Net/`, compiled into it by the project): at once, then the
-closings about once a minute and the chances about every five while the card is on the screen, one reader for a school
-however many of its cards the chat has, and nothing once the last has left it. So it moves while
-somebody looks at the chat; opened later it goes from what it last said to what is true now.
+closings about once a minute and the chances about every five while a card is on the screen, and nothing once the last has
+left it. All the cards on the screen share one reader, of however many schools they are (`Card/CardReads.swift`): the closings
+and the chances are files of the whole country and are had once, and each further school costs its own record. So a card moves
+while somebody looks at the chat; opened later it goes from what it last said to what is true now.
 
 **What a card is** (`Files/CardLink.swift`): the site's link to the school with `&card=1&day=YYYY-MM-DD` after it.
 One card, one school, one school day. The site opens the school from it and passes over the rest.
 A card is text someone sent, so it is taken only where the address made again from what was read out of it is
 that very text (`core.card`); any other says "Update Snowlight to see this." and reads nothing.
 
-**What it says** (`Screens/LiveCard.swift`, on `mySchoolPage`'s own rules, so it can say nothing the app does not):
-the chance; Closed, Delayed start, Early dismissal or Remote day as posted, a delay never as a full ring; a
+**A tap opens the school in the app.** iOS lets an extension of Messages open its own app and nothing else, no page of the
+web either (Apple, `NSExtensionContext.open`), so the app has an address of its own, `snowlight://school/<id>`. The form with the
+extension alone brings it to the app (`Card/Opens.plist`), and `RootView` opens that school's page. Any app may send such an
+address, so it is taken only where it is that very form around a school's id, and it does no more than open the page.
+On the phone of somebody who has just got the app no school is picked yet: the page then comes over Pick, with the closings
+and the chances read for it, and Pick is there again when it is closed.
+
+**What it says** (`Screens/LiveCard.swift`, on `mySchoolPage`'s own rules but for the two below): the chance; Closed, Delayed start, Early dismissal or Remote day as posted, a delay never as a full ring; a
 posted status taken back, and then the chance again; nothing posted; and, while it cannot read, what it last
 said in gray with that hour. What it last said is kept on the phone for the 50 newest cards (`State/CardMemory.swift`): the
 kind, the number and the time, under the school and the day. Once the day is over it stays at its last true word with
-the day, and reads no more. No chance is ever drawn as full: only a posted closing fills the ring.
+the day, and reads no more. No chance is ever drawn as full: only a posted closing fills the ring, and a chance of
+95% or more leaves a gap in it.
+
+Two things the app need not mind and a card must, since it may be the only thing somebody looks at. A card that said a posted
+status takes it back only by a closings file made no earlier than the one that said it: while that file cannot be read, is of
+another directory or is an older copy, the card stays at Closed with its time, whatever chance is read beside it. And a chance
+had with no closings file at all is drawn in gray with the chance's own time ("Updated 5:30 AM"), as an old number is.
 
 **How the ring moves** (`State/CardRing.swift`): from what was last shown to the new number, slower for a longer
-way; to full, and only then the word Closed; back when the chance falls; not at all with Reduce Motion.
+way; to full, and only then the word Closed; back when the chance falls; not at all with Reduce Motion. A card put away half
+way begins anew at what is true when it comes back.
 
-**On a phone without the app** (`Text/CardMessage.swift`) the message is a picture of the card as it was sent, its
-line with the time ("41% at 5:02 PM") and "Latest at snowlightmap.com". The picture stays as it is. By Apple's
+**On a phone without the app** (`Text/CardMessage.swift`) the message is a picture of the card as it was sent, with "As of
+5:02 PM" at its foot, and two lines under it: "Maple Street School: 41% chance of no school Tuesday" and "As of 5:02 PM. Latest
+at snowlightmap.com". A posted status says "Maple Street School: Delayed start Tue, Jan 12" and "Posted 5:42 AM.", so the hour it
+was posted never reads as the hour school starts. A phone may show these lines and not the picture, so they say all of it by
+themselves, and the list of chats says the same. The picture stays as it is. By Apple's
 account, an iPhone without the app shows that and offers the app at a tap, and a Mac opens the message's address, which
 is the site's page of the school.
 
@@ -2107,24 +2126,35 @@ bubble, which is live from then on until the chat is left. Messages lays the app
 so the card leaves them out there and draws them only over the chat and in the still picture.
 
 **What it does not do** (`card.extension`): it never sends, puts nothing in the field, does not ask who is in the chat,
-has no entitlement and asks for no permission. A tap opens the address it carries, and no other.
+has no entitlement and asks for no permission. A tap opens its own school in the app, and nothing else.
 
 | File | What it does |
 |---|---|
 | `Files/CardLink.swift`, `State/CardMemory.swift`, `State/CardRing.swift`, `Screens/LiveCard.swift`, `Screens/LiveText.swift`, `Words/CardLines.swift` | all of it that is a rule, on Linux too (`LiveCardTests`) |
-| `Text/LiveCardView.swift` | the card, 240 by 246 points, light and dark, larger with the text size |
+| `Text/LiveCardView.swift` | the card, 240 points broad and at least 252 high, light and dark. It keeps one height through all it says, the most any of its faces needs at the phone's text size (`LiveCard.tallest`), so no text is ever drawn smaller for want of height; type grows to iOS's second accessibility size |
 | `Text/TextUpdate.swift`, `Text/CardMessage.swift`, `Text/ThisApp.swift` | the button and iOS's sheet, the message, whether the extension is there |
-| `Card/CardViewController.swift`, `CardStore.swift`, `CardReads.swift`, `Pictures.swift` | the extension: its view in the bubble, one card, the reads of a school, the drawings |
+| `Card/CardViewController.swift`, `CardStore.swift`, `CardReads.swift`, `Pictures.swift` | the extension: its view in the bubble, one card, the reads for all the cards, the drawings |
+| `Card/Opens.plist` | the app's own address, for the tap |
 
-**What the simulator showed, and what it cannot.** On a Mac at GitHub (iOS 26.5, one made-up school, files served there)
-Messages took the card, sent it, and drew the live view in the bubble on both sides of a chat. It never told
-a bubble which message it stood for, on iOS 26.2 no more than on 26.5, so there the card says "Tap to see this.". With that one step
-made by the test, the card in the message field went from 53% to 64% by itself, nothing sent again, light and
-dark. The tap that asks for the card over the chat was tried on a card not yet sent, and nothing opened. Not seen yet
-in Messages: that tap on a sent card, the ring filling to Closed, and a closing taken back (what the card says for the last two
-is held by `LiveCardTests`). The simulator cannot send a message from an app, so the button's own sheet is not
-seen either. Only two iPhones can show whether iOS hands the message over there: developers have written to Apple
-that live layouts stay empty on real iPhones since iOS 17.
+**What the simulator showed, and what it cannot.** On a Mac at GitHub (iOS 26.5, a made-up school, files served there):
+
+- **Sent, tapped, live.** Messages sent the card and wrote "Delivered" under it. The bubble said "Tap to see this.": the
+  simulator tells a bubble which message it stands for no more than before. A tap on it opened the card over the chat, iOS
+  handing the message over, with no step of the test's. The open card then went by itself from 41% to 53%, to 64%,
+  round to the full ring and "Closed", and back to 41% when the closing was taken back; light, dark and at the largest
+  text; nothing was sent again.
+- **The bubble behind it.** After the tap the log has the same bubble draw 41% and then 53% by what the opened card
+  handed on. It was behind the opened card then, so there is no picture of it.
+- **The address.** The app opened by a card's own address shows that school with its live number, over another home school and
+  with no school picked. The tap that should open that address from a live card was not reached.
+- **Room and memory.** Every face fits the card's height at four text sizes, up to the second accessibility size, and
+  no words are smaller than iOS's caption, 12 points at the standard size. One school's card took 25 MB, ten cards of ten
+  schools 25 MB, and 63 MB with a predictions file as large as the whole country's; the ten read each shared file once.
+
+Not seen in any run of these words: the message on a phone without the app, and the button's own sheet, since the
+simulator cannot send a message from an app. Only two iPhones can show whether iOS hands a bubble its message there:
+developers have written to Apple that live layouts stay empty on real iPhones since iOS 17. Until two have shown
+it, a build for the App Store is made without the extension, and so without the button.
 
 ## My School, live (route steps 7 and 11)
 
@@ -2142,7 +2172,8 @@ schools; LR-6's school built into the app was dropped (LEAD-RULINGS R36).
 
 **The rules** (each in `LiveRunTests`, on a fake clock and a fake network):
 
-- With no school, nothing is read, but the two files of the map behind Pick on the open Duo. With
+- With no school, nothing is read, but the two files of the map behind Pick on the open Duo or of a page a live
+  update opened. With
   one, files are read only while the app is in front, at the site's pace: the closings file each minute, the predictions file each five, the season
   file each ten. The screen shows itself again at each answer and at each turn of the day (7:30
   AM, 3:30 PM, midnight) by the clock alone.

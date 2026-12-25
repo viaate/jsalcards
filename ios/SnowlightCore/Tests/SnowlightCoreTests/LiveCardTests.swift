@@ -27,20 +27,22 @@ final class LiveCardTests: XCTestCase {
     }
 
     /// A closings file with one row of the school on one day, or none. `status` 0 closed, 1 delayed, 2 remote, 3 early.
-    private func closings(_ made: String, day: String = "2027-01-12", status: Int? = nil, ago: Int = 10) throws -> ClosingsFile {
+    private func closings(_ made: String, day: String = "2027-01-12", status: Int? = nil, ago: Int = 10, schools: Int = 6) throws -> ClosingsFile {
         var days = ""
         if let code = status {
             let shift = code == 1 ? "120" : code == 3 ? "null" : ""
             let clock = code == 1 ? "600" : code == 3 ? "750" : ""
             days = #"{"day": "\#(day)", "gaps": [1], "statuses": [\#(code)], "announced": [\#(ago)], "reasons": [0], "shifts": [\#(shift)], "clocks": [\#(clock)], "manual": [], "details": []}"#
         }
+        // Another count of schools is another directory.
+        let stamp = self.stamp.replacingOccurrences(of: "\"schools\": 6", with: "\"schools\": \(schools)")
         return try XCTUnwrap(parseClosings(try json(#"{"schema_version": 1, "generated_at": "\#(made)", \#(stamp), "days": [\#(days)]}"#)))
     }
 
     /// A predictions file with the chance of its first and its second day; nil for a day with no school.
     private func chances(_ made: String, _ first: String, _ one: Double?, _ two: Double?) throws -> PredictionsFile {
         let days = [one, two].map { chance in
-            chance.map { #"{"state": "forecast", "p_no_school": \#($0), "p_delay": 0.1, "reasons": [0]}"# } ?? #"{"state": "no_threat"}"#
+            chance.map { #"{"state": "forecast", "p_no_school": \#($0), "p_delay": \#($0 > 0.9 ? 0 : 0.1), "reasons": [0]}"# } ?? #"{"state": "no_threat"}"#
         }
         let second = try XCTUnwrap(siteNextDay(first))
         let other = #"{"state": "no_threat"}"#
@@ -130,6 +132,50 @@ final class LiveCardTests: XCTestCase {
         // Also where no chance can be read beside it.
         let bare = try card("2027-01-12T02:15:00Z", try closings("2027-01-12T02:14:00Z"), nil, memory: closed.memory)
         XCTAssertEqual(words(bare).first, "No closing or delay on file")
+    }
+
+    /// But only a closings file takes one back, made no earlier than the one that said it: a chance alone does not, nor a
+    /// file of another directory, nor an older one.
+    func testAPostedStatusStandsUntilAClosingsFileTakesItBack() throws {
+        for (code, word) in [0: "Closed", 1: "Delayed start"] {
+            let said = try card("2027-01-12T10:50:00Z", try closings("2027-01-12T10:49:00Z", status: code, ago: 7), nil)
+            let kept = try XCTUnwrap(said.memory)
+            let chance = try chances("2027-01-12T10:30:00Z", tuesday, 0.71, 0.2)
+            let older = try closings("2027-01-12T10:44:00Z")
+            for file in [nil, try closings("2027-01-12T10:59:00Z", schools: 7), older] {
+                for read in [chance, nil] {
+                    let still = try card("2027-01-12T11:00:00Z", file, read, memory: kept)
+                    XCTAssertEqual(words(still).first, word)
+                    XCTAssertEqual(words(still).suffix(2), ["Posted 5:42 AM", "Updated 5:49 AM"])
+                    XCTAssertNil(still.memory)
+                }
+            }
+            // Another status in an older file is not the newer word either.
+            XCTAssertEqual(words(try card("2027-01-12T11:00:00Z", try closings("2027-01-12T10:44:00Z", status: 2), chance, memory: kept)).first, word)
+            // The very next file takes it back.
+            XCTAssertEqual(words(try card("2027-01-12T11:00:00Z", try closings("2027-01-12T10:50:00Z"), chance, memory: kept)).first, "71")
+        }
+    }
+
+    /// A chance with no closings file beside it is not drawn as live: a closing may be posted that nobody could read.
+    func testAChanceAloneHasItsOwnTime() throws {
+        for file in [nil, try closings("2027-01-12T10:49:00Z", status: 0, schools: 7)] {
+            let alone = try card("2027-01-12T10:50:00Z", file, try chances("2027-01-12T10:30:00Z", tuesday, 0.71, 0.2))
+            guard case .chance(let chance) = alone.says else {
+                return XCTFail("\(alone.says)")
+            }
+            XCTAssertTrue(chance.isOld)
+            XCTAssertEqual(words(alone), ["71", "%", "Chance of no school Tuesday", "Updated 5:30 AM"])
+            XCTAssertTrue(plain(alone.spoken).hasSuffix("Updated 5:30 AM."))
+        }
+    }
+
+    /// Two schools of one name in one chat are told apart by the campus, in the card and in the words sent.
+    func testTheCampusIsNamed() throws {
+        let memory = CardMemory(word: CardWord(kind: .chance(0.41), made: try at("2027-01-11T22:02:00Z")), name: "Maple Street School", campus: "North Campus", zone: eastern)
+        let kept = try card("2027-01-11T22:03:00Z", nil, nil, memory: memory, settled: false, hasRecord: false)
+        XCTAssertEqual(kept.school?.drawnString, "Maple Street School · North Campus")
+        XCTAssertTrue(plain(kept.spoken).hasPrefix("Snowlight. Maple Street School · North Campus. 41% chance"))
     }
 
     // The honest plain faces -------------------------------------------------------------------
@@ -294,6 +340,23 @@ final class LiveCardTests: XCTestCase {
         XCTAssertNil(LiveCard.untold.school)
     }
 
+    /// A tap on the card opens its school in the app, by an address any app may send: only a school's id is read out of it.
+    func testTheTapOpensTheSchoolInTheApp() throws {
+        let link = try self.link()
+        let address = try XCTUnwrap(link.inApp)
+        XCTAssertEqual([address.scheme, address.host, address.path], ["snowlight", "school", "/000000000002"])
+        XCTAssertEqual(CardLink.school(opened: address), link.school)
+        let whole = address.absoluteString
+        for (old, new) in [
+            ("000000000002", ""), ("000000000002", "../x"), ("000000000002", "000000000002/x"), ("000000000002", "000000000002?day=1"),
+            ("000000000002", "%20000000000002"), ("school", "other"), ("snowlight", "https"), (whole, link.address.absoluteString),
+        ] {
+            let other = whole.replacingOccurrences(of: old, with: new)
+            XCTAssertNotEqual(other, whole)
+            XCTAssertNil(CardLink.school(opened: other), other)
+        }
+    }
+
     // The ring --------------------------------------------------------------------------------
 
     private func chance(_ fraction: Double) throws -> LiveCard.Says {
@@ -331,9 +394,27 @@ final class LiveCardTests: XCTestCase {
         XCTAssertEqual(open.map { $0.isClosing }, [true, false])
         XCTAssertEqual(open.map { $0.saysIt }, [false, true])
 
+        // The highest chance the file can hold leaves a gap, though its number is the one given.
+        let most = try chance(0.99)
+        XCTAssertEqual(cardSteps(from: one, to: most, isStill: false).map { $0.ring }, [0.95])
+        XCTAssertEqual(cardSteps(from: nil, to: most, isStill: true).map { $0.ring }, [0.95])
+        XCTAssertEqual(cardSteps(from: closed, to: most, isStill: false).map { $0.ring }, [1, 0.95])
+
         // Nothing but a closing ever fills it.
         for (from, to) in [(two, late), (late, two), (late, closed), (one, LiveCard.Says.loading), (LiveCard.Says.loading, one)] {
             XCTAssertFalse(cardSteps(from: from, to: to, isStill: false).contains { $0.ring == 1 || $0.isClosing })
+        }
+    }
+
+    /// The faces a card's height is measured by are all there, and of the longest day.
+    func testTheTallestFaces() throws {
+        let all = LiveCard.tallest.map(words)
+        XCTAssertEqual(all.count, 6)
+        XCTAssertEqual(all.first, [">99", "%", "Chance of no school Wednesday", "Offline · Updated 12:00 PM"])
+        XCTAssertEqual(all.dropLast().map { $0.first ?? "" }, [">99", "Closed", "Delayed start", "Remote learning", "Early dismissal"])
+        XCTAssertEqual(all.last?.first, "Most schools are out for the summer. Chances of no school are back Wednesday, Sep 30.")
+        for posted in all.dropFirst().dropLast() {
+            XCTAssertEqual(posted.suffix(3), ["Wednesday, September 30", "Posted Wed, Sep 30, 12:00 PM", "Offline · Updated 12:00 PM"])
         }
     }
 
@@ -352,24 +433,37 @@ final class LiveCardTests: XCTestCase {
         let model = try page("2027-01-11T22:03:00Z", try closings("2027-01-11T22:02:00Z"), try evening(0.41))
         let text = try XCTUnwrap(model.text)
         XCTAssertEqual(text.link, try link())
-        XCTAssertEqual(plain(text.line), "41% at 5:02 PM")
-        XCTAssertEqual(text.latest.drawnString, "Latest at snowlightmap.com")
-        XCTAssertEqual(plain(text.summary), "Maple Street School: 41% at 5:02 PM")
-        // The picture says both too, and is the live card's own.
-        XCTAssertEqual(words(text.card), ["41", "%", "Chance of no school Tuesday", "41% at 5:02 PM"])
+        XCTAssertEqual(plain(text.line), "Maple Street School: 41% chance of no school Tuesday")
+        XCTAssertEqual(plain(text.latest), "As of 5:02 PM. Latest at snowlightmap.com")
+        XCTAssertEqual(plain(text.summary), "Maple Street School: 41% chance of no school Tuesday. As of 5:02 PM.")
+        // The picture is the live card's own, with its time and the number once.
+        XCTAssertEqual(words(text.card), ["41", "%", "Chance of no school Tuesday", "As of 5:02 PM"])
         XCTAssertEqual(text.card.school?.drawnString, "Maple Street School")
         // The page draws none of it.
         XCTAssertFalse(shownTexts(in: model).contains(text.line))
         // On a phone in another zone the school's clock is named, for who gets it.
         let away = try XCTUnwrap(try page("2027-01-11T22:03:00Z", try closings("2027-01-11T22:02:00Z"), try evening(0.41), viewer: "America/Los_Angeles").text)
-        XCTAssertEqual(plain(away.line), "41% at 5:02 PM ET")
+        XCTAssertEqual(plain(away.latest), "As of 5:02 PM ET. Latest at snowlightmap.com")
+    }
+
+    /// A phone without the app may show the words and not the picture: they name the school and the day by themselves, and a
+    /// late start's time of posting never reads as when school starts.
+    func testTheTextOfEachPostedStatusNamesItsDay() throws {
+        for (code, word) in [0: "Closed", 1: "Delayed start", 2: "Remote learning", 3: "Early dismissal"] {
+            let text = try XCTUnwrap(try page("2027-01-12T10:50:00Z", try closings("2027-01-12T10:49:00Z", status: code, ago: 7), try chances("2027-01-12T10:30:00Z", tuesday, 0.71, 0.2)).text)
+            XCTAssertEqual(plain(text.line), "Maple Street School: \(word) Tue, Jan 12")
+            XCTAssertEqual(plain(text.latest), "Posted 5:42 AM. Latest at snowlightmap.com")
+            XCTAssertEqual(plain(text.summary), "Maple Street School: \(word) Tue, Jan 12. Posted 5:42 AM.")
+            XCTAssertEqual(words(text.card).last, "Posted 5:42 AM")
+            XCTAssertFalse([text.line, text.latest, text.summary].contains { plain($0).contains(" at 5:42") })
+        }
     }
 
     func testTheTextIsOfTheDayThePageLeadsWith() throws {
         let row = try closings("2027-01-12T10:49:00Z", status: 0, ago: 7)
         let closed = try XCTUnwrap(try page("2027-01-12T10:50:00Z", row, try chances("2027-01-12T10:30:00Z", tuesday, 0.71, 0.2)).text)
         XCTAssertEqual(closed.link, try link())
-        XCTAssertEqual(plain(closed.line), "Closed at 5:42 AM")
+        XCTAssertEqual(plain(closed.line), "Maple Street School: Closed Tue, Jan 12")
         XCTAssertEqual(words(closed.card), ["Closed", "Tuesday, January 12", "Posted 5:42 AM"])
         // Posted the evening before: the other day leads, and the card is of it.
         let eve = try XCTUnwrap(try page("2027-01-11T17:00:00Z", try closings("2027-01-11T16:59:00Z", status: 0), nil).text)
@@ -377,7 +471,10 @@ final class LiveCardTests: XCTestCase {
         // Nothing on file on a Saturday: the next school day's, whose chance shows up in the card.
         let saturday = try XCTUnwrap(try page("2027-01-16T15:12:00Z", try closings("2027-01-16T15:07:00Z"), try chances("2027-01-16T15:00:00Z", "2027-01-16", nil, nil)).text)
         XCTAssertEqual(saturday.link, try link(try XCTUnwrap(nextChance("2027-01-16")).day))
-        XCTAssertEqual(plain(saturday.line), "Updated 10:07 AM")
+        // Its picture never changes, so it promises nothing that is still to come.
+        XCTAssertEqual(plain(saturday.line), "Maple Street School: No closing or delay on file · Mon, Jan 18")
+        XCTAssertEqual(plain(saturday.latest), "As of 10:07 AM. Latest at snowlightmap.com")
+        XCTAssertEqual(words(saturday.card), ["No closing or delay on file", "Monday, January 18", "As of 10:07 AM"])
         // Nothing said, nothing to text.
         XCTAssertNil(try page("2027-01-12T10:50:00Z", nil, nil).text)
     }
