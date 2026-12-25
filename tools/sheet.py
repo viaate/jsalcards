@@ -9,8 +9,9 @@ cols = [["cells-1-small-0"], ["cells-2-small-0"], ["cells-3-small-0"], ["cells-7
 shots = []
 for (n,) in cols:
     im = Image.open(os.path.join(folder, n + ".png")).convert("RGB"); cells = json.load(open(os.path.join(folder, n + ".json")))["cells"]
+    # From under the island on.
     bottom = max(c["y"] + c["h"] for c in cells) + 34
-    shots.append(im.crop((0, 0, im.width, min(im.height, int(bottom * K)))))
+    shots.append(im.crop((0, 52 * K, im.width, min(im.height, int(bottom * K)))))
 per, gap = 5, 48
 rows = [shots[i:i + per] for i in range(0, len(shots), per)]
 W = max(sum(s.width for s in r) + gap * (len(r) + 1) for r in rows); H = sum(max(s.height for s in r) for r in rows) + gap * (len(rows) + 1)
