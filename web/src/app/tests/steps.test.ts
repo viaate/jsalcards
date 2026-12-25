@@ -1353,12 +1353,12 @@ describe('the why in plain words', () => {
       expect(view.total).toEqual({ label: 'All together', number: '14%' });
     });
 
-    it('says that it waits for the high, never that it is warm or cold', () => {
+    it('says that the chance starts at a set number until there is a high, never that it is warm or cold', () => {
       const own = seen({ high: null }, 32);
       const other = seen({ high: null, lower: true }, 8);
       for (const view of [own, other]) {
         expect(view.headline).toBe(
-          'School was off the day before. We are waiting for the forecast high. When it comes, the chance will follow it.',
+          'School was off the day before. Until we have the forecast high, the chance starts at a set number.',
         );
         expect(JSON.stringify(view)).not.toMatch(/degrees|freezing|warm|cold/u);
       }

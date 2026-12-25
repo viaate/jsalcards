@@ -7179,6 +7179,9 @@ with a rule tried earlier).
 - The fit took the high at each district's middle point; a pass takes its deciding schools'. On the two
   dates compared the two were the same in all 566 Missouri districts.
 - Only the 9 PM read was tested. A day read earlier says the newest forecast's number.
+- The grid covers the 48 joined states and DC. Alaska, Hawaii and the territories have no high in it, so such a
+  day says 8% there, always. The words say only that the chance starts at a set number until there is a
+  high.
 - It cannot tell one frozen day from another: on Jan 12, 2018 it said 48% and none closed, and on Jan 28,
   2026 it said 41% and all did. With nearly bare ground it said 49% and 27% closed.
 - Not all of it was blind: the range of highs, 45 to 32 F, and the weaker prior were picked after seeing
@@ -7219,7 +7222,7 @@ read), `lower` (the state starts lower) and, on an alert day it holds up, that d
 | Under 32 F | "School was off the day before, and it stays below freezing. The forecast high is 25 degrees. On days this cold, more schools stay closed." |
 | 32 to 44 F | "School was off the day before. The forecast high is 38 degrees. The colder it stays, the higher the chance." |
 | 45 F or more | "School was off the day before, but it warms up to 52 degrees. On days this warm, most schools open again." |
-| Not read | "School was off the day before. We are waiting for the forecast high. When it comes, the chance will follow it." |
+| Not read | "School was off the day before. Until we have the forecast high, the chance starts at a set number." |
 | An alert day it holds up | "School was off the day before. A winter advisory is out. The forecast high is 25 degrees. The chance starts no lower than with no alert." |
 
 "The day before" and never "yesterday": the day shown is most often tomorrow, and a school page is read

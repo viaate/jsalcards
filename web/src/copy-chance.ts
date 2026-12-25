@@ -1051,7 +1051,7 @@ function afterHigh(high: number | null, lower: boolean, floor: boolean): string 
   return [
     ...(floor ? ['It starts no lower than if no alert were out.'] : []),
     high === null
-      ? 'School was off the day before. We are waiting for the forecast high.'
+      ? 'School was off the day before. Until we have the forecast high, the chance starts at a set number.'
       : `School was off the day before. The forecast high is ${degreesSaid(high)}, and the chance follows it.`,
     ...(lower ? [row.ordHighLower] : []),
   ].join(' ');
@@ -1919,7 +1919,7 @@ const headline = {
    * high is said alone. Null: the high was not read. */
   afterHigh: (high: number | null) => {
     if (high === null) {
-      return 'School was off the day before. We are waiting for the forecast high. When it comes, the chance will follow it.';
+      return 'School was off the day before. Until we have the forecast high, the chance starts at a set number.';
     }
     if (high < FREEZING) {
       return `School was off the day before, and it stays below freezing. The forecast high is ${degreesSaid(high)}. On days this cold, more schools stay closed.`;
