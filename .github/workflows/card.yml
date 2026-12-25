@@ -8,7 +8,7 @@ concurrency:
 jobs:
   card:
     runs-on: macos-26
-    timeout-minutes: 25
+    timeout-minutes: 35
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
       XCODEGEN_VERSION: "2.46.0"

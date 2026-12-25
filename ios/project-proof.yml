@@ -22,9 +22,43 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.snowlightmap.app.cardproof
         GENERATE_INFOPLIST_FILE: "YES"
-        INFOPLIST_FILE: ../proof/Local.plist
+        INFOPLIST_FILE: ../proof/Test.plist
         TEST_TARGET_NAME: Snowlight
+  Gallery:
+    type: application
+    platform: iOS
+    sources:
+      - path: ../proof/Gallery.swift
+      - path: Card/CardReads.swift
+      - path: Card/CardStore.swift
+      - path: Card/Pictures.swift
+      - path: SnowlightKit/Sources/SnowlightKit/Net/DeviceClock.swift
+      - path: SnowlightKit/Sources/SnowlightKit/Net/KeptFiles.swift
+      - path: SnowlightKit/Sources/SnowlightKit/Net/LiveFetcher.swift
+      - path: SnowlightKit/Sources/SnowlightKit/Net/LiveSchool.swift
+      - path: SnowlightKit/Sources/SnowlightKit/Net/PhoneOnline.swift
+      - path: SnowlightKit/Sources/SnowlightKit/Net/SchoolRecords.swift
+      - path: SnowlightKit/Sources/SnowlightKit/Net/SiteFetcher.swift
+      - path: SnowlightKit/Sources/SnowlightKit/Text/LiveCardView.swift
+      - path: SnowlightKit/Sources/SnowlightKit/MySchool/StatusLook.swift
+      - path: SnowlightKit/Sources/SnowlightKit/Shell/Names.swift
+      - path: SnowlightKit/Sources/SnowlightKit/Shell/Shown.swift
+      - path: SnowlightKit/Sources/SnowlightKit/Tokens/Colors.swift
+      - path: SnowlightKit/Sources/SnowlightKit/Glyphs.xcassets
+    dependencies:
+      - package: SnowlightCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.snowlightmap.app.gallery
+        GENERATE_INFOPLIST_FILE: "YES"
+        INFOPLIST_FILE: ../proof/Test.plist
+        INFOPLIST_KEY_UILaunchScreen_Generation: "YES"
+        TARGETED_DEVICE_FAMILY: "1"
 schemes:
+  Gallery:
+    build:
+      targets:
+        Gallery: all
   Proof:
     build:
       targets:

@@ -19,29 +19,54 @@ if ! xcodebuild build-for-testing -project SnowlightProof.xcodeproj -scheme Proo
   exit 1
 fi
 echo "[$SECONDS s] built"
+# Beside it and not in its way: the faces at each text size, and ten cards at once.
+xcodebuild build -project SnowlightProof.xcodeproj -scheme Gallery -destination "id=$UDID" -derivedDataPath "$RUNNER_TEMP/dd" \
+  ARCHS=arm64 ONLY_ACTIVE_ARCH=YES COMPILER_INDEX_STORE_ENABLE=NO ENABLE_TESTABILITY=YES > ../out/build-gallery.log 2>&1 || grep -E "error:" ../out/build-gallery.log | sort -u | head -40
+echo "[$SECONDS s] built the gallery"
 plutil -p "$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/Snowlight.app/PlugIns/SnowlightCard.appex/Info.plist" > ../out/card-plist.txt
 cd ..
 # The Mac's clock is the simulator's: a Monday evening in January, in New York.
 if [ "${KEEP_CLOCK:-}" = "" ]; then sudo date 0111170127.00; SECONDS=0; fi
 date
-python3 proof/server.py out/shots 2> out/server.log &
-SERVER=$!
 APP="$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/Snowlight.app"
-CARD="$APP/PlugIns/SnowlightCard.appex"
+ID=$(plutil -extract CFBundleIdentifier raw "$APP/Info.plist")
+python3 proof/server.py out/shots "$ID" 2> out/server.log &
+SERVER=$!
 xcrun simctl list runtimes | tee out/runtimes.txt
+try() { # <phone> <name> <test> <seconds at most>
+  timeout "$4" xcodebuild test-without-building -project ios/SnowlightProof.xcodeproj -scheme Proof -destination "id=$1" \
+    -derivedDataPath "$RUNNER_TEMP/dd" -only-testing:"CardProof/CardProof/$3" > "out/test-$3.log" 2>&1
+  echo "[$SECONDS s] $3"
+  grep -E "PROOF (not|open|tap|ask)|error:|Test Case" "out/test-$3.log" | cut -c1-200 | head -40
+}
+gallery() { # <phone>
+  local app="$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/Gallery.app" at
+  [ -d "$app" ] || return 0
+  xcrun simctl install "$1" "$app"
+  timeout 60 xcrun simctl launch "$1" com.snowlightmap.app.gallery
+  at=$(xcrun simctl get_app_container "$1" com.snowlightmap.app.gallery data)/Documents
+  for _ in $(seq 1 60); do grep -q DONE "$at/told.txt" 2>/dev/null && break; sleep 2; done
+  mkdir -p out/gallery; cp "$at"/* out/gallery/
+  cat out/gallery/told.txt
+  xcrun simctl uninstall "$1" com.snowlightmap.app.gallery
+  echo "[$SECONDS s] gallery"
+}
 look() { # <phone> <name> [short]
   echo "[$SECONDS s] $2"
   xcrun simctl boot "$1" 2>/dev/null; xcrun simctl bootstatus "$1" -b > /dev/null
   xcrun simctl uninstall "$1" "$(plutil -extract CFBundleIdentifier raw "$APP/Info.plist")" 2>/dev/null
   xcrun simctl install "$1" "$APP" || echo "not installed"
   for TRY in 1 2 3; do timeout 60 xcrun simctl launch "$1" com.apple.MobileSMS && break; sleep 8; done
-  sleep 15
+  # The phone's own school is another than the card's.
+  HOME_OF=$(xcrun simctl get_app_container "$1" "$ID" data); mkdir -p "$HOME_OF/Library/Preferences"
+  defaults write "$HOME_OF/Library/Preferences/$ID.plist" schools -array 000000000011
+  gallery "$1"
+  try "$1" "$2" testATheAppsButton 200
   xcrun simctl io "$1" recordVideo --codec h264 --force out/film.mov > /dev/null 2>&1 &
   FILM=$!
-  TEST_RUNNER_HOW="${3:-}" timeout 860 xcodebuild test-without-building -project ios/SnowlightProof.xcodeproj -scheme Proof -destination "id=$1" \
-    -derivedDataPath "$RUNNER_TEMP/dd" -only-testing:CardProof/CardProof/testTheSameBubbleChanges > "out/test-$2.log" 2>&1
+  try "$1" "$2" testTheSameBubbleChanges 780
   kill -INT $FILM; ( sleep 40; kill -9 $FILM 2>/dev/null ) & wait $FILM
-  grep -E "PROOF (not|open|tapped|ask)|error:|Test Case" "out/test-$2.log" | cut -c1-200 | head -30
+  try "$1" "$2" testYWithoutTheApp 200
   mkdir -p "out/$2"; mv out/shots/*.png "out/$2/" 2>/dev/null
   xcrun simctl spawn "$1" log show --last 16m --info --debug --style compact --predicate 'eventMessage CONTAINS "PROOFTRACE"' > "out/$2/trace.log" 2>/dev/null
   xcrun simctl spawn "$1" log show --last 16m --info --debug --style compact --predicate '(process == "MobileSMS" OR process == "SnowlightCard") AND (subsystem CONTAINS "foundation" OR category CONTAINS[c] "xpc" OR eventMessage CONTAINS[c] "ecodin" OR subsystem CONTAINS[c] "essages" OR subsystem CONTAINS[c] "balloon" OR subsystem CONTAINS[c] "chatkit" OR subsystem CONTAINS[c] "IMShared" OR sender CONTAINS[c] "Balloon" OR sender CONTAINS[c] "Messages" OR sender CONTAINS[c] "ChatKit" OR subsystem CONTAINS "extensionkit") AND NOT eventMessage CONTAINS "PROOFTRACE" AND NOT category IN {"DaemonConnection", "IMHandleOffGridStateManager", "TranscriptItems", "CKChatController", "IMAccountController", "TextEffectCoordinator_entry_view"}' 2>/dev/null | cut -c1-700 | head -14000 > "out/$2/messages.log"

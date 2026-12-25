@@ -1,13 +1,13 @@
-"""Made-up files for one made-up school, served on the Mac the simulator runs on: the chance of no school goes
+"""Made-up files for ten made-up schools, served on the Mac the simulator runs on: the chance of no school goes
 41, 53, 64, and then the school is closed. The test turns the stages; it can also ask for a picture of the screen."""
 import json, os, subprocess, sys, threading, time
 from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from zoneinfo import ZoneInfo
 
-OUT = sys.argv[1]
+OUT, APP = sys.argv[1:3]
 NEW_YORK = ZoneInfo("America/New_York")
-DIRECTORY = {"generated_on": "2026-09-24", "schools": 1, "districts": 1}
+DIRECTORY = {"generated_on": "2026-09-24", "schools": 10, "districts": 1}
 STAGES = {"41": 0.41, "53": 0.53, "64": 0.64, "closed": 0.64}
 state = {"stage": "41", "since": time.time()}
 
@@ -42,11 +42,13 @@ def predictions():
     }
 
 
-ROW = ["000000000002", "Maple Street School", 0, 0, "0000001", "Synthetic District One", None, None, "GA", None, None, "06", "08", None, None, []]
+NAMES = [one + " School" for one in ("Maple Street", "Oak Street", "Birch Lane", "Cedar Road", "Elm Street", "Pine Hill", "Willow Way", "Aspen Court", "Linden Road", "Juniper Lane")]
+IDS = ["%012d" % (at + 2) for at in range(len(NAMES))]
+ROWS = [[IDS[at], NAMES[at], 0, 0, "0000001", "Synthetic District One", None, None, "GA", None, None, "06", "08", None, None, []] for at in range(len(NAMES))]
 STILL = {
     "/data/files.json": {"schema_version": 1, "directory": DIRECTORY, "files": {"schools/details/index.json": "schools/details/index.json"}, "live": {"root": None, "fallback": None}},
     "/data/schools/details/index.json": {"schema_version": 1, "directory": DIRECTORY, "shards": 1, "first_ids": ["000000000002"], "files": ["0.json"]},
-    "/data/schools/details/0.json": {"schema_version": 1, "directory": DIRECTORY, "first": 0, "rows": [ROW], "shown": [["Maple Street School", "Synthetic District One"]]},
+    "/data/schools/details/0.json": {"schema_version": 1, "directory": DIRECTORY, "first": 0, "rows": ROWS, "shown": [[name, "Synthetic District One"] for name in NAMES]},
 }
 
 
@@ -81,9 +83,19 @@ class Handler(BaseHTTPRequestHandler):
             state.update(told=True)
             return self.answer(200)
         if parts[0] == "told":
-            return self.answer(200, f"https://snowlightmap.com/?school={ROW[0]}&card=1&day={days()[1]}".encode()) if state.get("told") else self.answer(404)
-        if parts[0] == "big":
-            state.update(big=True, since=time.time())
+            return self.answer(200, f"https://snowlightmap.com/?school={IDS[0]}&card=1&day={days()[1]}".encode()) if state.get("told") else self.answer(404)
+        if parts[0] in ("big", "small"):
+            state.update(big=parts[0] == "big", since=time.time())
+            return self.answer(200)
+        if parts[0] == "mark":
+            return self.answer(200)
+        if parts[0] == "opens":
+            # As iOS does with the address a tap on a card hands it.
+            subprocess.run(["xcrun", "simctl", "openurl", "booted", "snowlight://school/" + IDS[int(parts[1])]], timeout=30)
+            return self.answer(200)
+        if parts[0] == "without":
+            # From here on this is the phone of somebody who does not have the app.
+            subprocess.run(["xcrun", "simctl", "uninstall", "booted", APP], timeout=40)
             return self.answer(200)
         if parts[0] == "ui" and parts[1] in ("appearance", "content_size", "increase_contrast") and parts[2].replace("-", "").isalpha():
             subprocess.run(["xcrun", "simctl", "ui", "booted", parts[1], parts[2]], timeout=30)

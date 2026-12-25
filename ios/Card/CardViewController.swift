@@ -3,7 +3,7 @@
 //
 // In a bubble it draws the card of the message's address and keeps it told for as long as it is on the screen
 // (CardStore.swift). It is never told of a new message and never sends one: the message stays the one that was sent.
-// A tap opens the site's page of the school. Where iOS has shown the bubble and not said which message it is, the card
+// A tap opens the school's page in the app. Where iOS has shown the bubble and not said which message it is, the card
 // says to tap it, and the tap opens this same part over the chat, where iOS does say: the live card is drawn there, and
 // from then on in the bubble that was tapped.
 // Opened from Messages' own list of apps, where there is no message, it says where a live update is sent from.
@@ -24,8 +24,11 @@ final class CardViewController: MSMessagesAppViewController {
     private var hasDrawn = false
     private var isInFront = false
     private var wait: Task<Void, Never>?
-    /// The bubble that was tapped to learn which message it is, until the card opened over the chat can say.
+    /// The bubble that was tapped to learn which message it is, until the card opened over the chat can say; and when. The
+    /// chat opens at the tap or not at all, so one that waited longer is not what a later card is of.
     private static weak var asking: CardViewController?
+    private static var asked: Int64?
+    private static let answers = Duration.seconds(8)
 
     /// How long a bubble may stand with nothing in it before it says to tap it.
     private static let patience = Duration.seconds(3)
@@ -137,6 +140,7 @@ final class CardViewController: MSMessagesAppViewController {
     private func ask() {
         trace("private func ask")
         CardViewController.asking = self
+        CardViewController.asked = DeviceClock.forward()
         requestPresentationStyle(.expanded)
     }
 
@@ -146,7 +150,9 @@ final class CardViewController: MSMessagesAppViewController {
             return
         }
         CardViewController.asking = nil
-        bubble.draw(conversation)
+        if let asked = CardViewController.asked, Duration.milliseconds(DeviceClock.forward() - asked) < CardViewController.answers {
+            bubble.draw(conversation)
+        }
     }
 
     @objc private func left() {
@@ -167,7 +173,8 @@ final class CardViewController: MSMessagesAppViewController {
         }
         let grown = UIFontMetrics(forTextStyle: .subheadline).scaledValue(for: 1, compatibleWith: traitCollection)
         let width = min(LiveCardView.width * min(max(grown, 1), 1.35), size.width)
-        return CGSize(width: width, height: LiveCardView.height * min(max(grown, 1), 1.45))
+        let text = DynamicTypeSize(traitCollection.preferredContentSizeCategory) ?? DynamicTypeSize.large
+        return CGSize(width: width, height: LiveCardView.heightOfAll(width: width, size: text))
     }
 
     private func drawTold(_ message: URL?) {
@@ -234,12 +241,13 @@ final class CardViewController: MSMessagesAppViewController {
         }
     }
 
-    /// The site's page of the school.
+    /// The school's page in the app: iOS opens nothing else from here, no page of the web either.
     private func open() {
-        guard let address, CardLink(message: address) != nil else {
+        guard let address, let page = CardLink(message: address)?.inApp else {
             return
         }
-        extensionContext?.open(address)
+        trace("opens \(page.absoluteString)")
+        extensionContext?.open(page) { [weak self] done in self?.trace("opened \(done)") }
     }
 
     private func trace(_ what: String) {
@@ -279,7 +287,8 @@ private struct LiveBubble: View {
             CardInBubble(card: store.card, open: open)
         } else {
             CardInBubble(card: store.card, hasIcon: true, open: open)
-                .frame(maxWidth: LiveCardView.width * 1.3, maxHeight: LiveCardView.height * 1.3)
+                .frame(maxWidth: LiveCardView.width * 1.3, minHeight: LiveCardView.height * 1.3)
+                .fixedSize(horizontal: false, vertical: true)
                 .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
                 .padding(24)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)

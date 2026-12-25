@@ -55,6 +55,9 @@
 // on a saved school's row, in the Map tab's sheet and in Settings, on a school found in Search, and on a
 // card's words opens it; for the home school each opens My School, whose page that is.
 //
+// A tap on a live update in Messages opens the app at that school (`CardLink.school(opened:)`), by the same page. While Pick
+// still lies over the tabs, since no school is picked on this phone, the page is under it.
+//
 // Every word on screen is a field of the shell's model: a view never names a word table
 // (they are not public, so the compiler refuses) and holds no text in quotes.
 
@@ -181,6 +184,12 @@ public struct RootView: View {
                 countryMap?.standAgain()
                 if selection != ScreenID.mySchool {
                     schools.forgetTakenOff()
+                }
+            }
+            // The card of a live update was tapped in Messages.
+            .onOpenURL { address in
+                if let school = CardLink.school(opened: address) {
+                    openPage(school)
                 }
             }
             // The game hears every read, whichever tab is shown, so a pick settles.

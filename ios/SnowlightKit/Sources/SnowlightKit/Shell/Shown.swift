@@ -102,8 +102,8 @@ func giveNoticeWords(to content: UNMutableNotificationContent, from text: ShownT
     content.body = text.drawnString
 }
 
-/// Gives a live update's message the words of a `LiveText`: under the picture, "41% at 5:02 PM" and where the latest is;
-/// in the list of chats, the same with the school's name; and for VoiceOver, the card's own line.
+/// Gives a live update's message the words of a `LiveText`: under the picture, the school with what is true of the day,
+/// then when it was so and where the latest is; in the list of chats, the same; and for VoiceOver, the card's own line.
 func giveCardWords(to message: MSMessage, _ layout: MSMessageTemplateLayout, from text: LiveText) {
     layout.caption = text.line.drawnString
     layout.subcaption = text.latest.drawnString

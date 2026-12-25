@@ -12,6 +12,10 @@ import Foundation
 // the first reads are on their way only a posted row is said, as on My School. Where the files say nothing, what this
 // card last said on this phone stands in, always with its time (State/CardMemory.swift).
 //
+// A posted status this card gave is taken back by a closings file alone, one made no earlier than the one that said it:
+// a chance read while the closings could not be is no word that school is on again. And a chance with no closings file
+// beside it is drawn as an old number is, with its own time, since a closing may have been posted that nobody could read.
+//
 // A screen model arranges words; it cannot type one. This file holds no text in quotes.
 
 /// What a live update shows.
@@ -21,7 +25,7 @@ public struct LiveCard: Equatable, Sendable {
         return SiteWords.appName
     }
 
-    /// The school's name as My School shows it; nil until it is known.
+    /// The school's name as My School shows it, its campus after it; nil until it is known.
     public let school: ShownText?
     public let says: Says
     /// The quiet line at the foot: how fresh it is, or that the day is over; nil for none.
@@ -52,7 +56,8 @@ public struct LiveCard: Equatable, Sendable {
         public let meaning: ShownText
         /// 0 to 1, drawn as an amount and never as words.
         public let fraction: Double
-        /// Whether it is what the card last said, with nothing newer had yet: it is then drawn without its color.
+        /// Whether it is what the card last said, with nothing newer had yet, or could not be held against the posted
+        /// closings: it is then drawn without its color.
         public let isOld: Bool
     }
 
@@ -78,6 +83,11 @@ public struct LiveCard: Equatable, Sendable {
         return line(AppWords.tapToSee)
     }
 
+    /// The cards a card's height is measured by.
+    public static var tallest: [LiveCard] {
+        return CardTeller.tallest
+    }
+
     private static func line(_ line: ShownText) -> LiveCard {
         return LiveCard(
             school: nil, says: Says.plain(line, about: nil), foot: nil, spoken: CardLines.spoken([line]), isOver: true, nextChange: nil, memory: nil
@@ -91,7 +101,7 @@ public func liveCard(_ link: CardLink, record: SchoolRecord?, isMissing: Bool, m
     let files = input.files
     let now = files.now
     let known = record.flatMap { SchoolLines.schoolName($0) }
-    let name = known?.name ?? memory?.name.flatMap { PickLines.kept($0) }
+    let name = known.map { CardLines.whole($0.name, campus: $0.campus) } ?? CardLines.whole(memory)
     let clock = record.flatMap { files.clock(of: $0) } ?? memory?.zone
     let zone = clock.flatMap { isTimeZone($0) ? $0 : nil } ?? memory?.zone
     let teller = CardTeller(link: link, name: name, viewer: files.viewerZone, zone: zone, now: now, online: input.online)
@@ -106,11 +116,11 @@ public func liveCard(_ link: CardLink, record: SchoolRecord?, isMissing: Bool, m
         return teller.last(memory, isWaiting: !files.settled)
     }
     let read = cardRead(on: link.day, input.reading(record))
-    guard let word = read.word, teller.maySay(word, files, knowsChance: read.knowsChance, memory: memory) else {
+    guard let word = read.word, !teller.stands(memory, against: read.closings), teller.maySay(word, files, knowsChance: read.knowsChance, memory: memory) else {
         return teller.last(memory, isWaiting: !files.settled)
     }
     let kept = CardMemory(word: word, name: known?.name.drawnString, campus: known?.campus?.drawnString, zone: zone)
-    return teller.new(kept, update: read.update(input, viewer: files.viewerZone), turn: read.turn)
+    return teller.new(kept, hasClosings: read.closings != nil, update: read.update(input, viewer: files.viewerZone), turn: read.turn)
 }
 
 extension SchoolPageInput {
@@ -190,6 +200,15 @@ struct CardTeller {
     let now: Int64
     let online: Bool
 
+    /// Whether a posted status this card gave still stands: where no closings file is had that was made at or after the
+    /// one that said it.
+    func stands(_ memory: CardMemory?, against closings: ClosingsFile?) -> Bool {
+        guard let last = memory?.word, case .posted = last.kind else {
+            return false
+        }
+        return closings.map { $0.generatedAtMs < last.made } ?? true
+    }
+
     /// Whether a word of the files may be said yet, as on My School: before the first reads have ended only a posted
     /// row is; that nothing is on file not while what is held is of before a long time away; and not in the
     /// place of a chance this card gave, where only the chances could not be read.
@@ -213,9 +232,9 @@ struct CardTeller {
     }
 
     /// The card of what the files say now.
-    func new(_ memory: CardMemory, update: (state: UpdateState, turn: Int64?)?, turn: Int64?) -> LiveCard {
-        let says = self.says(memory.word, isOld: false)
-        var foot = update?.state.text
+    func new(_ memory: CardMemory, hasClosings: Bool, update: (state: UpdateState, turn: Int64?)?, turn: Int64?) -> LiveCard {
+        let says = self.says(memory.word, isOld: !hasClosings)
+        var foot = hasClosings ? update?.state.text : updated(memory.word)
         if case .posted = says, update?.state.live == true {
             // When it was posted says enough.
             foot = nil
@@ -228,12 +247,16 @@ struct CardTeller {
         guard let kept = memory else {
             return isWaiting ? card(LiveCard.Says.loading, foot: nil) : plain(AppWords.cantReach)
         }
-        let foot = viewer.flatMap { try? online ? SiteFormat.updatedAt(kept.word.made, zone: $0, now: now) : SiteFormat.offline(kept.word.made, zone: $0, now: now) }
         let stale = kept.word.made + predictionsFreshMs + 1
         if case .chance = kept.word.kind, !isWaiting, now >= stale || hasBegun {
             return card(past(kept.word), foot: online ? AppWords.cantReach : SiteWords.liveOffline)
         }
-        return card(says(kept.word, isOld: true), foot: foot, nextChange: now < stale ? stale : nil)
+        return card(says(kept.word, isOld: true), foot: updated(kept.word), nextChange: now < stale ? stale : nil)
+    }
+
+    /// "Updated 5:02 PM", for a word that is not the newest there is; "Offline" before it while the phone is.
+    private func updated(_ word: CardWord) -> ShownText? {
+        return viewer.flatMap { try? online ? SiteFormat.updatedAt(word.made, zone: $0, now: now) : SiteFormat.offline(word.made, zone: $0, now: now) }
     }
 
     /// The card of a day that is over: its last word, with the day.
@@ -252,9 +275,37 @@ struct CardTeller {
     }
 
     /// The card as it is sent (Screens/LiveText.swift): a picture that stays as it is on a phone without the app, so
-    /// its foot says the time of what it shows.
+    /// its foot says the time of what it shows, and nothing in it is still to come.
     func still(_ word: CardWord, when: ShownText?) -> LiveCard {
+        if case .waiting = word.kind {
+            return card(LiveCard.Says.plain(AppWords.nothingPosted, about: day), foot: when)
+        }
         return card(says(word, isOld: false), foot: when)
+    }
+
+    /// The faces that need the most room, for a card that keeps one height through all it says (Text/LiveCardView.swift):
+    /// a chance and each posted status with all its parts, of the longest day, under a name of two lines.
+    static var tallest: [LiveCard] {
+        let day = CardLines.longestDay
+        guard let link = CardLink(school: HomeSchool(id: CardLines.anySchool), day: day), let noon = atWall(day, 12 * 60, CardLines.anyZone) else {
+            return []
+        }
+        func teller(at now: Int64) -> CardTeller {
+            return CardTeller(link: link, name: CardLines.twoLines, viewer: CardLines.anyZone, zone: CardLines.anyZone, now: now, online: false)
+        }
+        func told(_ kind: CardWord.Kind, at now: Int64) -> LiveCard {
+            return teller(at: now).last(CardMemory(word: CardWord(kind: kind, made: now), name: nil, campus: nil, zone: nil), isWaiting: false)
+        }
+        let posted = [ClosingStatus.closed, .delayed, .remote, .earlyDismissal].map { status in
+            told(CardWord.Kind.posted(StatusRow(
+                status: status, reason: nil, announcedAt: noon, shiftMinutes: 120, clockMinute: 10 * 60, manual: false, details: []
+            )), at: noon + 2 * dayMs)
+        }
+        // The longest plain line: when a chance shows after a long break.
+        let waiting = (try? SiteFormat.waiting(today: CardLines.anotherDay, schoolToday: false, next: NextChance(day: day, shows: day, after: LongBreak.summer))).map {
+            teller(at: noon).card(LiveCard.Says.plain($0, about: nil), foot: teller(at: noon).updated(CardWord(kind: CardWord.Kind.nothing, made: noon - 2 * dayMs)))
+        }
+        return [told(CardWord.Kind.chance(1), at: noon - dayMs)] + posted + [waiting].compactMap { $0 }
     }
 
     func plain(_ line: ShownText) -> LiveCard {

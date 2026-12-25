@@ -1,6 +1,7 @@
 # The app with its two parts for other places in it: the live card in Messages (Card/) and the proof of a widget
-# (Widget/, lead R39, V4 item 7). It is project.yml whole, and what the two need on top of it: two extensions, and one
-# app group for the widget's and the app. XcodeGen makes ios/SnowlightWithWidget.xcodeproj of it, beside project.yml's
+# (Widget/, lead R39, V4 item 7). It is project.yml whole, and what the two need on top of it: two extensions, one
+# app group for the widget's and the app, and the app's own address (Card/Opens.plist), by which a tap on a card opens a
+# school in it. XcodeGen makes ios/SnowlightWithWidget.xcodeproj of it, beside project.yml's
 # own ios/Snowlight.xcodeproj, which it does not touch.
 #
 # project.yml never names this file, the extensions or the group, so the app everyone builds is the
@@ -22,6 +23,7 @@ targets:
     settings:
       base:
         CODE_SIGN_ENTITLEMENTS: Widget/AppGroup.entitlements
+        INFOPLIST_FILE: Card/Opens.plist
   SnowlightWidget:
     type: app-extension
     platform: iOS
@@ -47,11 +49,13 @@ targets:
       - path: Card
         excludes:
           - Info.plist
+          - Opens.plist
       - path: SnowlightKit/Sources/SnowlightKit/Net/DeviceClock.swift
       - path: SnowlightKit/Sources/SnowlightKit/Net/KeptFiles.swift
       - path: SnowlightKit/Sources/SnowlightKit/Net/LiveFetcher.swift
       - path: SnowlightKit/Sources/SnowlightKit/Net/LiveSchool.swift
       - path: SnowlightKit/Sources/SnowlightKit/Net/PhoneOnline.swift
+      - path: SnowlightKit/Sources/SnowlightKit/Net/SchoolRecords.swift
       - path: SnowlightKit/Sources/SnowlightKit/Net/SiteFetcher.swift
       - path: SnowlightKit/Sources/SnowlightKit/Text/LiveCardView.swift
       - path: SnowlightKit/Sources/SnowlightKit/MySchool/StatusLook.swift

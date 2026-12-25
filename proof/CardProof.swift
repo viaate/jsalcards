@@ -83,17 +83,52 @@ final class CardProof: XCTestCase {
         sleep(6)
     }
 
-    private func send() {
-        for _ in 1...3 {
-            tap("send", [messages.buttons["sendButton"]], 45)
-            sleep(4)
-            if !messages.buttons["sendButton"].exists { return }
-        }
+    /// A button of Messages', and where it stands on this phone's screen for when the list of elements does not have it.
+    private func tapAt(_ x: Double, _ y: Double, _ what: String) {
+        messages.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y)).tap()
+        print("PROOF tapped by its place: \(what)")
     }
 
-    /// One message, sent once. First what Messages does by itself: the bubble says to tap it, and the tap opens the card
-    /// over the chat. Then the one step the simulator leaves out is made by the test (`tell`: the bubble hears which message
-    /// it is), and the same bubble is photographed as the served files change.
+    private func isSent() -> Bool {
+        firstOf([messages.staticTexts["Delivered"], messages.staticTexts["Sent"]], 3) != nil || !messages.buttons["sendButton"].exists
+    }
+
+    private func send() {
+        for turn in 1...4 {
+            if turn % 2 == 1 {
+                tap("send", [messages.buttons["sendButton"], messages.buttons["Send"]], 25)
+            } else {
+                tapAt(0.894, 0.517, "send")
+            }
+            sleep(4)
+            if isSent() { return }
+        }
+        print("PROOF not sent")
+    }
+
+    /// The chat by itself, with no part of an app open under it.
+    private func closeOurs() {
+        messages.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.578)).press(forDuration: 0.1, thenDragTo: messages.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.98)))
+        sleep(3)
+        if messages.buttons["insert-live"].exists { afresh("564-8583") }
+    }
+
+    private func afresh(_ name: String) {
+        messages.terminate()
+        sleep(2)
+        messages.activate()
+        sleep(5)
+        openChat(name)
+    }
+
+    /// The middle of the sent card.
+    private func tapTheCard() {
+        messages.coordinate(withNormalizedOffset: CGVector(dx: 0.66, dy: 0.3)).tap()
+    }
+
+    /// One message, sent once. First what Messages does by itself: the sent bubble says to tap it, and it is tapped. Then the
+    /// one step the simulator leaves out is made by the test (`tell`: the bubble hears which message it is), and the same sent
+    /// bubble is photographed as the served files change: 41, 53, 64, closed, and the closing taken back.
     func testTheSameBubbleChanges() throws {
         ask("stage/41")
         messages.activate()
@@ -107,68 +142,102 @@ final class CardProof: XCTestCase {
         }
         sleep(4)
         send()
-        sleep(7)
-        ask("shot/text-0-not-told")
-        messages.coordinate(withNormalizedOffset: CGVector(dx: 0.66, dy: 0.32)).tap()
-        sleep(9)
-        dump("text-1-opened-41")
-        ask("stage/53")
-        sleep(68)
-        ask("shot/text-2-opened-53")
-        messages.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.085)).press(forDuration: 0.1, thenDragTo: messages.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.98)))
-        sleep(4)
-        ask("shot/text-3-after-the-tap")
-        if firstOf(plus, 2) == nil {
-            tap("close", [messages.buttons["Close"], messages.buttons["close"], messages.buttons["Done"]], 2)
-            sleep(3)
-        }
-        if firstOf(plus, 2) == nil {
-            messages.terminate()
-            sleep(2)
-            messages.activate()
-            sleep(5)
-            openChat("564-8583")
-        }
-        ask("shot/text-4-chat")
+        sleep(3)
+        ask("shot/text-0-sent")
+        closeOurs()
+        ask("shot/text-1-not-told")
+        tapTheCard()
+        sleep(8)
+        dump("text-2-not-told-tapped")
+        if firstOf(plus, 2) == nil { afresh("564-8583") }
         ask("tell/now")
-        sleep(12)
-        ask("shot/text-5-sent-53")
+        sleep(14)
+        ask("shot/text-3-41")
+        ask("stage/53")
+        sleep(66)
+        ask("shot/text-4-53")
         ask("stage/64")
         sleep(66)
-        ask("shot/text-6-sent-64")
+        ask("shot/text-5-64")
         ask("stage/closed")
         sleep(72)
-        ask("shot/text-7-sent-closed")
+        ask("shot/text-6-closed")
         ask("ui/appearance/dark")
         sleep(3)
-        ask("shot/text-8-sent-closed-dark")
-        back()
-        openChat("555-1212")
-        sleep(10)
-        ask("shot/text-9-received-closed-dark")
+        ask("shot/text-7-closed-dark")
         ask("ui/appearance/light")
-        sleep(3)
-        ask("shot/text-10-received-closed")
-        // Taken back: the ring falls to the chance there is.
         ask("stage/41")
-        sleep(70)
-        ask("shot/text-11-received-taken-back")
-        ask("ui/content_size/accessibility-extra-large")
-        sleep(6)
-        ask("shot/text-12-large")
-        dump("text-13-end")
+        sleep(68)
+        ask("shot/text-8-taken-back")
+        ask("ui/content_size/accessibility-extra-extra-extra-large")
+        sleep(5)
+        ask("shot/text-9-largest")
+        afresh("564-8583")
+        sleep(12)
+        ask("shot/text-10-largest-opened-again")
         ask("ui/content_size/large")
+        afresh("564-8583")
+        sleep(12)
+        dump("text-11-again")
+        // The tap on the sent card: it opens the school in the app.
+        tapTheCard()
+        sleep(12)
+        let app = XCUIApplication()
+        print("PROOF tap on the sent card: the app is in front: \(app.state == .runningForeground)")
+        ask("shot/text-12-tapped")
+        afresh("555-1212")
+        sleep(8)
+        dump("text-13-received")
     }
 
-    /// The app's page with its button. The simulator says it cannot send messages, so the copy under test passes over
-    /// that one question; the button is not tapped.
-    func testZTheAppsButton() throws {
+    /// The same chat on a phone that does not have the app.
+    func testYWithoutTheApp() throws {
+        ask("without/now")
+        sleep(4)
+        messages.terminate()
+        sleep(1)
+        messages.activate()
+        sleep(5)
+        openChat("564-8583")
+        sleep(6)
+        dump("without-1-the-sender")
+        back()
+        ask("shot/without-2-the-chats")
+        openChat("555-1212")
+        sleep(6)
+        dump("without-3-received")
+        // An answer, so that the sender is somebody known, as a friend is.
+        tap("field", [messages.textFields["messageBodyField"], messages.textViews["messageBodyField"], messages.textFields.firstMatch, messages.textViews.firstMatch])
+        sleep(2)
+        messages.typeText("ok")
+        tap("send", [messages.buttons["sendButton"], messages.buttons["Send"]], 8)
+        sleep(4)
+        afresh("555-1212")
+        sleep(6)
+        ask("shot/without-4-received-answered")
+    }
+
+    /// The app's page with its button, and the app opened at a school by the address a tap on a card hands iOS. The
+    /// simulator says it cannot send messages, so the copy under test passes over that one question; the button is not
+    /// tapped. The phone's own school is another than the card's.
+    func testATheAppsButton() throws {
         ask("stage/64")
         let app = XCUIApplication()
         app.launchArguments = ["-schools", "(\"000000000002\")"]
         app.launch()
-        sleep(20)
+        sleep(18)
         print("PROOF ---- app\n\(app.debugDescription)")
-        ask("shot/app-my-school-64")
+        ask("shot/app-1-button")
+        app.terminate()
+        app.launchArguments = []
+        app.launch()
+        sleep(12)
+        ask("shot/app-2-own-school")
+        ask("opens/0")
+        let board = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        if board.buttons["Open"].waitForExistence(timeout: 4) { board.buttons["Open"].tap() }
+        sleep(10)
+        ask("shot/app-3-opened-at-the-cards-school")
+        print("PROOF ---- opened\n\(app.debugDescription)")
     }
 }

@@ -4,7 +4,8 @@
 //   - A new chance: the ring goes from the last number to the new one, on or back.
 //   - A posted closing: the ring turns to the blue of a closing and fills to the whole, and then the card says
 //     Closed. The number is gone as soon as the ring sets out, so no chance is ever said that nobody gave: only a
-//     posted closing fills the ring, and 100% is said nowhere.
+//     posted closing fills the ring, and 100% is said nowhere. A chance leaves a gap in it however high it is, one that
+//     the two round ends of the line do not close.
 //   - A closing taken back: the blue ring stands whole again, and falls back to the chance there is now.
 //   - Any other word (a delayed start, nothing on file, a day that is over): one takes the other's place, and the
 //     ring moves nowhere.
@@ -57,9 +58,13 @@ private func travel(_ part: Double) -> Double {
     return 1.2 + 2.4 * abs(part)
 }
 
+/// The most of the ring a chance is drawn as. The line's two round ends reach past it by about 0.03 of the whole together
+/// (Text/LiveCardView.swift: a line of 10 points round a middle of 112).
+let mostOfAChance: Double = 0.95
+
 private func ring(of says: LiveCard.Says) -> Double? {
     if case .chance(let chance) = says {
-        return chance.fraction
+        return min(chance.fraction, mostOfAChance)
     }
     return nil
 }

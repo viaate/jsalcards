@@ -1,4 +1,4 @@
-// One live card on the screen: what it says now, from the files read for its school (CardReads.swift), and what it
+// One live card on the screen: what it says now, from the files read for all the cards (CardReads.swift), and what it
 // last said on this phone, kept in this part's own settings store so that a chat opened again begins there and not
 // with nothing. A card whose day is over starts no read.
 
@@ -41,8 +41,8 @@ final class CardStore: ObservableObject {
     func stop() {
         sleeping?.cancel()
         sleeping = nil
-        if let link, let held = number {
-            CardReads.stop(link.school, held)
+        if let held = number {
+            CardReads.stop(held)
         }
         number = nil
     }
