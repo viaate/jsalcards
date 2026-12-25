@@ -105,7 +105,8 @@ final class ChanceDetailsTests: XCTestCase {
             ])
         }
         let why = ChanceSum.why(chance: one.headline.noSchool, ChanceWords.LineContext(
-            detail: one.detail, day: one.headline.day, district: one.district, state: one.state, now: one.now, zones: one.zones, night: night != nil
+            detail: one.detail, day: one.headline.day, district: one.district, state: one.state, now: one.now, zones: one.zones, night: night != nil,
+            moved: moved == nil ? nil : one.detail.previous.flatMap { ChanceWords.way($0, current: one.headline.noSchool) }
         ))
         let sum: GoldenValue = why.map { found in
             .array([

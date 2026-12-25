@@ -348,6 +348,13 @@ enum ChanceWords {
         return try "\(SiteFormat.weekday(wall(at, zones.school).day).drawnString), \(span)"
     }
 
+    /// The way `moved` says; nil for "Same as" (`movedView`).
+    static func way(_ previous: PreviousRun, current: Double) -> Way? {
+        let before = siteRound(previous.noSchool * 100)
+        let after = siteRound(current * 100)
+        return before == after ? nil : before < after ? Way.up : Way.down
+    }
+
     /// Which way the chance moved since the run before: "Up from 41% at 5 PM" (`moved`).
     static func moved(_ previous: PreviousRun, current: Double, now: Int64, _ zones: ChanceZones) throws -> String? {
         let day = try wall(previous.at, zones.school).day
@@ -527,16 +534,25 @@ enum ChanceWords {
         return "\(district) gets fewer \(storm.alerts) than a typical district. Places like that close more when one comes."
     }
 
-    static func snowHeadline(_ up: Bool) -> String {
-        return up
-            ? "The forecast has more snow than usual here, so the chance goes up."
-            : "The forecast has less snow than usual here, so the chance goes down."
+    /// What the forecast has and does to the chance: "..., so the chance goes up." Right above it
+    /// the page can say which way the chance moved since the forecast before ("Down from 41% ...").
+    /// Where that line says the other way (`against`), the part keeps the chance where it is: "...
+    /// That keeps the chance up." (`andMoves`).
+    private static func andMoves(_ said: String, up: Bool, against: Bool) -> String {
+        let way = up ? "up" : "down"
+        return against ? "\(said). That keeps the chance \(way)." : "\(said), so the chance goes \(way)."
     }
 
-    static let iceHeadline = "The forecast has ice, so the chance goes up."
+    static func snowHeadline(_ up: Bool, against: Bool) -> String {
+        return andMoves("The forecast has \(up ? "more" : "less") snow than usual here", up: up, against: against)
+    }
 
-    static func coldHeadline(_ day: String) -> String {
-        return "It will be very cold at 7 AM\(day), so the chance goes up."
+    static func iceHeadline(against: Bool) -> String {
+        return andMoves("The forecast has ice", up: true, against: against)
+    }
+
+    static func coldHeadline(_ day: String, against: Bool) -> String {
+        return andMoves("It will be very cold at 7 AM\(day)", up: true, against: against)
     }
 
     static func saidOpenHeadline(_ district: String) -> String {
@@ -567,15 +583,17 @@ enum ChanceWords {
     }
 
     /// The snow or ice that raised a day with no alert of its own.
-    static let snowOrIce = "The forecast has snow or ice, so the chance goes up."
+    static func snowOrIce(against: Bool) -> String {
+        return andMoves("The forecast has snow or ice", up: true, against: against)
+    }
 
     /// A day with no winter alert (`calm`; `calmOut` while one is out now).
-    static func calm(_ points: Int, snowy: Bool, out: Bool) -> String? {
+    static func calm(_ points: Int, snowy: Bool, out: Bool, against: Bool) -> String? {
         if out {
-            return snowy ? snowOrIce : nil
+            return snowy ? snowOrIce(against: against) : nil
         }
         if snowy {
-            return "No winter warning or advisory is out. \(snowOrIce)"
+            return "No winter warning or advisory is out. \(snowOrIce(against: against))"
         }
         return points <= 5
             ? "No winter warning or advisory is out, so the chance is low. Floods, thunderstorms, wind and fog do not change it."
@@ -583,13 +601,13 @@ enum ChanceWords {
     }
 
     /// The day after a day off (`after`; `afterOut` while an alert is out now).
-    static func after(_ day: String, _ points: Int, snowy: Bool, out: Bool) throws -> String {
+    static func after(_ day: String, _ points: Int, snowy: Bool, out: Bool, against: Bool) throws -> String {
         let off = try wasOff(day)
         if out {
-            return snowy ? "\(off). \(snowOrIce)" : "\(off)."
+            return snowy ? "\(off). \(snowOrIce(against: against))" : "\(off)."
         }
         if snowy {
-            return "\(off). No winter warning or advisory is out now. \(snowOrIce)"
+            return "\(off). No winter warning or advisory is out now. \(snowOrIce(against: against))"
         }
         return points <= 5
             ? "\(off). No winter warning or advisory is out now, so the chance is low."
@@ -623,7 +641,7 @@ enum ChanceWords {
     /// A day with no alert that counts, for which a watch is out (`watch`): which one, for which day,
     /// what it is about, and what the chance does if it turns into a warning; nothing of that where a
     /// warning would not raise the day. `snowy`: the forecast's snow or ice raised it already.
-    static func watch(_ watch: WatchOut, _ day: String, rise: Rise?, snowy: Bool) throws -> String {
+    static func watch(_ watch: WatchOut, _ day: String, rise: Rise?, snowy: Bool, against: Bool) throws -> String {
         let name: String
         let of: String
         switch watch.alert {
@@ -636,7 +654,7 @@ enum ChanceWords {
         }
         var said = try ["A \(name) is out for \(SiteFormat.weekday(day).drawnString). The \(weatherService) is watching for \(of)."]
         if snowy {
-            said.append(snowOrIce)
+            said.append(snowOrIce(against: against))
         }
         if let does = rise {
             let up = does == Rise.can ? "can go up" : "goes up"
@@ -962,6 +980,18 @@ enum ChanceWords {
         /// The night's chart shows: the snow line then says its comparison alone, or with none
         /// only that there is snow, never a second forecast's amount (`said.night`, `charted`).
         let night: Bool
+        /// Which way the line over the headline says the chance moved; nil where it says neither or is not there.
+        let moved: Way?
+
+        /// Whether that line says the other way than a part that takes the chance `up` (`against`).
+        func against(up: Bool) -> Bool {
+            return moved == (up ? Way.down : Way.up)
+        }
+    }
+
+    enum Way {
+        case up
+        case down
     }
 
     /// The forecast window's end on the day, 18:00 UTC, as it is said (`windowEnd`, "by 1 PM").

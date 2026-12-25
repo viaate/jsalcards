@@ -78,7 +78,7 @@ final class LateAlertTests: XCTestCase {
 
         var why: PlainWhy? {
             return ChanceSum.why(chance: headline.noSchool, ChanceWords.LineContext(
-                detail: detail, day: headline.day, district: district, state: "GA", now: now, zones: zones, night: false
+                detail: detail, day: headline.day, district: district, state: "GA", now: now, zones: zones, night: false, moved: nil
             ))
         }
 
@@ -418,7 +418,7 @@ final class LateAlertTests: XCTestCase {
             }
             return ChanceSum.why(chance: headline.noSchool, ChanceWords.LineContext(
                 detail: try XCTUnwrap(forecastDetail(district: district, school: school, day: headline.day, zone: outlook.timeZone, file: file)),
-                day: headline.day, district: "Riverside", state: "GA", now: moment, zones: ChanceZones(school: outlook.timeZone, viewer: outlook.timeZone), night: false
+                day: headline.day, district: "Riverside", state: "GA", now: moment, zones: ChanceZones(school: outlook.timeZone, viewer: outlook.timeZone), night: false, moved: nil
             ))
         }
         let morning = "2026-01-07T13:05:00Z"

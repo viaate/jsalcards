@@ -9,6 +9,8 @@
 //                                 -tour.room open and no camera, on Pick or Search: the same
 //                                 lights on the whole country behind the panel (R36f)
 //
+//     -tour.lights quiet          the same on a day with no school lit (tour-map-quiet)
+//
 //     -tour.lights town           with -tour.fixture and no camera: My School's own map behind its
 //                                 panel, the made-up town round the fixture's school: its lights, from
 //                                 the fixture's closings at the places of tour-map-town, over four
@@ -36,7 +38,7 @@ extension Tour {
         if Tour.showsTown {
             return Tour.townLights
         }
-        guard name == "storm", let input = Tour.stormInput else {
+        guard ["storm", "quiet"].contains(name), let input = Tour.stormInput else {
             Tour.note("there is no tour map lights named " + name + ", or its fixture does not read")
             return nil
         }
@@ -97,7 +99,10 @@ extension Tour {
         Tour.stormInput?.forPage
     }
 
-    private static let stormInput: MapLiveInput? = TourFixtures.bytes(named: "tour-map-lights").flatMap { MapLiveInput.decode($0) }
+    private static let stormInput: MapLiveInput? = {
+        let isQuiet: Bool = UserDefaults.standard.string(forKey: "tour.lights") == "quiet"
+        return TourFixtures.bytes(named: isQuiet ? "tour-map-quiet" : "tour-map-lights").flatMap { MapLiveInput.decode($0) }
+    }()
 
     /// The card a tap opens on a launch with those lights, in place of the map feed's; nil on every
     /// other.

@@ -219,10 +219,10 @@ enum ChanceSum {
         }
         let snow = sum("snow_total")
         var pick = snow
-        var headline: String? = snow == 0 ? nil : ChanceWords.snowHeadline(snow > 0)
+        var headline: String? = snow == 0 ? nil : ChanceWords.snowHeadline(snow > 0, against: context.against(up: snow > 0))
         for (points, said) in [
-            (sum("ice"), ChanceWords.iceHeadline),
-            (sum("wind_chill"), ChanceWords.coldHeadline(day.on)),
+            (sum("ice"), ChanceWords.iceHeadline(against: context.against(up: true))),
+            (sum("wind_chill"), ChanceWords.coldHeadline(day.on, against: context.against(up: true))),
         ] where abs(points) > abs(pick) {
             pick = points
             headline = said
@@ -306,7 +306,7 @@ enum ChanceSum {
         let snowAmount = snowPart + (iceJoins ? icePart : 0) + (coldJoins ? coldPart : 0)
         var said: [String] = []
         if snowPart != 0 {
-            said.append(ChanceWords.snowHeadline(snowPart > 0))
+            said.append(ChanceWords.snowHeadline(snowPart > 0, against: context.against(up: snowPart > 0)))
         }
         if read.held == ForecastRead.Held.low {
             if iceJoins {
@@ -406,6 +406,8 @@ enum ChanceSum {
         let day = context.day
         let named = namedAlert(base)
         let snowy = why.reasons.contains { $0.reason.kind == "snow_total" || $0.reason.kind == "ice" }
+        // The line over the headline says "Down from", while snow or ice in the forecast raises the day.
+        let against = context.against(up: true)
         // The alert that is out starts on this very day, too late to count for it: which one, when,
         // and why the chance leaves it out. (The site holds it back beside an outlook's line; a sum
         // with one is not read here.)
@@ -414,13 +416,13 @@ enum ChanceSum {
         // chance. Not where a late alert's line stands.
         let watch = late == nil ? why.watch : nil
         func watched(_ raised: Bool) throws -> String? {
-            return try watch.map { try ChanceWords.watch($0, day, rise: rise(why, $0, snowy: snowy), snowy: raised) }
+            return try watch.map { try ChanceWords.watch($0, day, rise: rise(why, $0, snowy: snowy), snowy: raised, against: against) }
         }
         func joined(_ first: String, _ then: String?) -> String {
             return then.map { first + " " + $0 } ?? first
         }
         let timed = try late ?? watched(snowy)
-        let calm = timed ?? ChanceWords.calm(points, snowy: snowy, out: why.alertOut)
+        let calm = timed ?? ChanceWords.calm(points, snowy: snowy, out: why.alertOut, against: against)
         // Its own alert is over, though it still counts for the day: it was out for this weekday.
         let was = why.alertOver ? try SiteFormat.weekday(day).drawnString : nil
         let own = ChanceWords.ordinaryOwn(context.district) + " "
@@ -439,8 +441,8 @@ enum ChanceSum {
         case .dayAfter:
             text = try own + ChanceWords.ordinaryAfter + " " + ChanceWords.ordinaryShare(points, own: true)
             // The day's own words say the forecast's raise, so the watch's leave it out.
-            headline = try late.map { try ChanceWords.after(day, points, snowy: false, out: true) + " " + $0 }
-                ?? joined(ChanceWords.after(day, points, snowy: snowy, out: why.alertOut), watched(false))
+            headline = try late.map { try ChanceWords.after(day, points, snowy: false, out: true, against: against) + " " + $0 }
+                ?? joined(ChanceWords.after(day, points, snowy: snowy, out: why.alertOut, against: against), watched(false))
             afterDay = true
         case .pooled(let scope):
             text = try ChanceWords.ordinaryFrom(scope, context.district, privateSchools: base.privateSchools) + " "
@@ -482,7 +484,7 @@ enum ChanceSum {
             } else {
                 text = start + lent
                 // Snow or ice that raised it is said once: by the late alert's line, the watch's, or alone.
-                headline = try joined(ChanceWords.afterHigh(day, high, snowy: snowy), timed ?? (snowy ? ChanceWords.snowOrIce : nil))
+                headline = try joined(ChanceWords.afterHigh(day, high, snowy: snowy), timed ?? (snowy ? ChanceWords.snowOrIce(against: against) : nil))
             }
         case .daysOff(let storm):
             daysOff = true

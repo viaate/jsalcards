@@ -457,8 +457,8 @@ for a generic iPhone (`generic/platform=iOS`, `CODE_SIGNING_ALLOWED=NO`, no team
 code only a real phone runs (`ThisPhone`'s `hw.machine`) is compiled; on the macos-26 job,
 the phone script's dry run under the Mac's own `/bin/bash` and the proof of the settings
 file's path (M6); every tour screen says
-it is ready; the words of 154 pictures equal
-`tools/tour-words/`, 92 on the app jobs (93 pictures with the probe, whose file is printed only) and 64
+it is ready; the words of 158 pictures equal
+`tools/tour-words/`, 92 on the app jobs (93 pictures with the probe, whose file is printed only) and 66
 on the `map` job: every picture that came with version 4, the two of a town typed, 13 at the largest text
 size, and 17 on an iPad, these last two kinds held to the words file of the same screen's ordinary picture; the pixel
 lines; and, on the `ui` job, the UI tests. The tour also prints, and never judges, the
@@ -2883,7 +2883,7 @@ has no entitlement and asks for no permission. A tap opens its own school in the
 | File | What it does |
 |---|---|
 | `Files/CardLink.swift`, `State/CardMemory.swift`, `State/CardRing.swift`, `Screens/LiveCard.swift`, `Screens/LiveText.swift`, `Words/CardLines.swift` | all of it that is a rule, on Linux too (`LiveCardTests`) |
-| `Text/LiveCardView.swift` | the card, 240 points broad and at least 252 high, light and dark. It keeps one height through all it says, the most any of its faces needs at the phone's text size (`LiveCard.tallest`), so no text is ever drawn smaller for want of height; type grows to iOS's second accessibility size |
+| `Text/LiveCardView.swift` | the card, 240 points broad and at least 252 high, light and dark. It keeps one height through all it says, the most any of its faces needs at the phone's text size (`LiveCard.tallest`); type grows to iOS's second accessibility size. Messages keeps the height a bubble once had: where the text was made larger since, the card takes the largest size that every face has room for there |
 | `Text/TextUpdate.swift`, `Text/CardMessage.swift`, `Text/ThisApp.swift` | the button and iOS's sheet, the message, whether the extension is there |
 | `Card/CardViewController.swift`, `CardStore.swift`, `CardReads.swift`, `Pictures.swift` | the extension: its view in the bubble, one card, the reads of each school with a card, the drawings |
 | `Card/Opens.plist` | the app's own address, for the tap |
@@ -2902,10 +2902,14 @@ has no entitlement and asks for no permission. A tap opens its own school in the
 - **Both sides.** The bubble not tapped yet says "Tap to see this." on the sender's side and on the side that got it, at once
   and later. Tapped there, it showed 41% and kept it in the chat.
 - **Room and memory.** Every face fits the card's height at four text sizes, up to the second accessibility size, and
-  no words are smaller than iOS's caption, 12 points at the standard size. One school's card took 25 MB, ten cards of ten
-  schools 25 MB, and 63 MB with a predictions file as large as the whole country's; the ten read each shared file once.
+  no words are smaller than iOS's caption, 12 points at the standard size. One school's card's reads took
+  25 MB in an app of their own, ten cards of ten schools 25 MB, and 63 MB with a predictions file as large as the whole
+  country's; the ten read each shared file once. In Messages itself the card's part stood at 62 to 64 MB with the small
+  files, 72 MB at its peak (`footprint`), so the country's file may take it to about 110 MB there: not measured.
+- **The app taken off the phone.** The same chat, opened after Snowlight was deleted, shows the last picture Messages kept
+  of each bubble, still, with "Get Snowlight" under the one that was received.
 
-Not seen in any run of these words: the message on a phone without the app, and the button's own sheet, since the
+Not seen in any run of these words: the message on a phone that never had the app, and the button's own sheet, since the
 simulator cannot send a message from an app. Only two iPhones can show whether iOS hands a bubble its message there:
 developers have written to Apple that live layouts stay empty on real iPhones since iOS 17. The build for the App Store has
 the card all the same, so that TestFlight can show it on two. Until they have shown it, a build for review is sent with
@@ -3374,7 +3378,8 @@ card's words, but over Pick, opens the school's whole page ("Every saved school'
 `<look>-map-lights`: the lights of a made-up storm of 291 schools with the key, the pill, the buttons
 and the marker, from the fixture `tour-map-lights`, with no request (`-tour.lights storm`), whose
 words are held to `tools/tour-words/` and whose marker is held to the closed color where the home
-view puts it. A third, `light-map-card`, has the card of one of the storm's schools open
+view puts it. `<look>-map-quiet` is the same map on a day with no school lit (`tour-map-quiet`, `-tour.lights quiet`),
+whose key says "No closings on the map now." A third, `light-map-card`, has the card of one of the storm's schools open
 (`-tour.card <latitude>,<longitude>`; its record is the fixture `tour-map-shard`'s), and
 `UITests/MapTapTests.swift`, three of its five tests on the `ui` job, taps that light by hand, saves the school,
 makes it home, taps between several lights and then the one school the map has come closer to, closes
@@ -3611,7 +3616,7 @@ shape.
 | `next-chance` | `isSchoolDay` for every day of 28 years; `nextChance` for each day of two school years and, in the six after them, of the weeks round each break; `waitLine` for an outlook that waits, over every day of a school year, on each side of the school's midnight on seven clocks from Guam's to American Samoa's, and at both ends of the long breaks in seven years | 1,896 |
 | `school-share` (lead R39) | the text of the site's own share card (`app/share-card.ts` `cardModel`, `copy-share.ts` `alt`) for the panel as `school-chance` restates it, `factsOf`'s address and phone, `format.phone`, and the link (`state/url.ts` `shareHref` at `pages/render.ts` `SITE`), over the tour's My School fixtures and nine changed ones, five viewers and a day of moments | 341 |
 | `chance-view` (route, 1a) | `chanceView`'s `day`, `number`, `meaning` and `delay` over `schoolOutlook`, on the examples predictions file, the same file stamped two hours later, the golden file (another directory) and seven one-change mutations; 370 cases give a chance | 620 |
-| `chance-details` (R36) | `whyView`, `movedView` and `chanceView`'s night chart over `schoolOutlook`, with no names and no standing file, on the examples file with one day's parts replaced: every base, reason and forecast step the contract has, nine nights and four broken ones, a night's snow with nothing to compare it with, raising the chance and lowering it, school said to be on where the snow moved the chance more, the run before at eight distances, days a day ahead, a night from the morning before it and two more beside a posted day, six days whose alert is over, the day right after a closing by its forecast high (every edge of the high, each alert, what is refused), a watch on every kind of day, the first day back after a storm, a Monday and the Tuesdays after a holiday, and the pipeline's own `watch_predictions.json` | 588 |
+| `chance-details` (R36) | `whyView`, `movedView` and `chanceView`'s night chart over `schoolOutlook`, with no names and no standing file, on the examples file with one day's parts replaced: every base, reason and forecast step the contract has, nine nights and four broken ones, a night's snow with nothing to compare it with, raising the chance and lowering it, school said to be on where the snow moved the chance more, the run before at eight distances, days a day ahead, a night from the morning before it and two more beside a posted day, six days whose alert is over, the day right after a closing by its forecast high (every edge of the high, each alert, what is refused), a watch on every kind of day, the first day back after a storm, a Monday and the Tuesdays after a holiday, and the pipeline’s own `watch_predictions.json`, and a part that goes the other way than the line that says how the chance moved | 610 |
 | `late-alert` | `whyView` of a day that names a winter alert starting too late to count (`why.alert_from`), at any moment from the evening before it to the midnight it ends: every start on both sides of 9 AM and 4 PM, at noon and on the half hour; the six alerts of `LATE_ALERTS`; eleven clocks from Guam's to American Samoa's, on both sides of their midnights and of the alert's minute, for a reader there and one elsewhere; the Sundays the clocks change and their Mondays; every kind of day, raised by the forecast and not; 21 alerts that are refused and 12 days on what may stand beside one; and the pipeline's own `late_alert_predictions.json` | 428 |
 
 The generator also writes `SnowlightCore/Sources/SnowlightCore/Files/ZoneNames.swift`, the
@@ -3651,7 +3656,7 @@ note and fails nothing; the zone list is compared whole. Exit codes: 0 all match
 answer differs (it prints the family, the first differing case and the changed site files);
 2 the site's code could not be loaded; 3 Node too old or wrong usage; 4 a site file outside
 what the words watch covers. Then update the Swift port until its tests pass, and commit
-both together. The golden folder is 4,580,938 bytes in 38 files (the
+both together. The golden folder is 4,602,728 bytes in 38 files (the
 route's LR-15, as LEAD-RULINGS R26 accepted it, allowed 3,750,000 before
 R36's families came; no file over 700 KB), and making it takes about 4 seconds.
 The route's new families each have a cap of their own (LR-15), which the generator holds for

@@ -458,6 +458,11 @@ if [ "$TOUR_SET" = map ]; then
   check_facts light-map-lights
   shoot dark dark-map-lights map diff -tour.camera national -tour.lights storm
   check_facts dark-map-lights
+  # The same on a day with no school lit (tour-map-quiet): the key is one line that says so.
+  for mode in light dark; do
+    shoot "$mode" "$mode-map-quiet" map diff -tour.camera national -tour.lights quiet
+    check_facts "$mode-map-quiet"
+  done
   # A tapped school's card (lead R37), over the same map: the storm's fiftieth school, delayed, with a
   # ring round its light, and the two things the card offers, with two made-up schools saved.
   shoot light light-map-card map diff -tour.camera national -tour.lights storm -tour.schools two -tour.card 41.743650,-88.014706
