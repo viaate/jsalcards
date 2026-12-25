@@ -13,6 +13,7 @@ import { readFileSync } from 'node:fs';
 
 import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
+import sharp from 'sharp';
 
 import { flightsCopy } from '../src/copy-flights';
 import { BASEMAP_IDS } from '../src/map/basemap/ids';
@@ -112,8 +113,8 @@ function airport(code: string, zone: string, cancel: number, made: Date, program
 /**
  * How long a check may take once a page or a panel opens or a panel closes: the map's next frame is
  * drawn in software here (SwiftShader), and Chrome's read of it (GLES2::ReadPixels) has held a
- * phone's page for 6 s and more at its 2.6x screen, so the page could not answer a check within the
- * default 5 s while the focus was already where it belongs (CI run 48073987638), and one question
+ * phone's page for 6 s and more at its 2.6x screen, so the page could not answer a check within
+ * 5 s while the focus was already where it belongs (CI run 48073987638), and one question
  * for a flight's rows, asked 2 s after the page opened, had no answer 5 s later (51273603069).
  */
 const REDRAW = { timeout: 30_000 };
@@ -2108,6 +2109,68 @@ test.describe('the key on a phone', () => {
   }
 });
 
+/**
+ * The most a colour of a pixel may differ between two pictures of one page, of 255: Chrome smooths
+ * a round corner a shade or three differently from one load to the next (the switch's, measured on
+ * a busy machine), which no eye sees. Anything left behind, moved or tinted is past it.
+ */
+const SHADE = 4;
+
+/** The furthest any colour of any pixel of `one` is from that of `other`, of 255. */
+async function furthest(one: Buffer, other: Buffer): Promise<number> {
+  const [a, b] = await Promise.all(
+    [one, other].map((picture) =>
+      sharp(picture).removeAlpha().raw().toBuffer({ resolveWithObject: true }),
+    ),
+  );
+  if (a === undefined || b === undefined) return Infinity;
+  if (a.info.width !== b.info.width || a.info.height !== b.info.height) return Infinity;
+  return a.data.reduce((most, value, i) => Math.max(most, Math.abs(value - (b.data[i] ?? 0))), 0);
+}
+
+/**
+ * The page with its map's drawing blanked, once it is at rest: its fonts in, the map live and still
+ * with its attribution on it, nothing arriving on it, and two pictures in a row the same (SHADE).
+ */
+async function pageAtRest(page: Page): Promise<Buffer> {
+  await expect(page.locator('.stage > .map .maplibregl-ctrl-attrib')).toBeAttached({
+    timeout: 60_000,
+  });
+  await page.waitForFunction(
+    () => {
+      const { snowlightMap: map } = window as unknown as {
+        snowlightMap?: { loaded(): boolean; areTilesLoaded(): boolean; isMoving(): boolean };
+      };
+      return (
+        document.querySelector('svg.still') === null &&
+        document.fonts.status === 'loaded' &&
+        map !== undefined &&
+        map.loaded() &&
+        map.areTilesLoaded() &&
+        !map.isMoving()
+      );
+    },
+    null,
+    { timeout: 60_000 },
+  );
+  // Its canvases hidden, not the map masked: a mask is drawn over all that lies on the map too.
+  const picture = (): Promise<Buffer> =>
+    page.screenshot({
+      animations: 'disabled',
+      style: '.stage > .map canvas { visibility: hidden !important; }',
+    });
+  let last = await picture();
+  await expect
+    .poll(async () => {
+      await page.waitForTimeout(500);
+      const before = last;
+      last = await picture();
+      return furthest(last, before);
+    })
+    .toBeLessThanOrEqual(SHADE);
+  return last;
+}
+
 test('leaves Schools as it was: with the switch hidden, the page of a build with no modes', async ({
   page,
 }) => {
@@ -2116,11 +2179,10 @@ test('leaves Schools as it was: with the switch hidden, the page of a build with
   await page.goto('/');
   await expect(page.locator('.stage > .legend')).toBeVisible({ timeout: 60_000 });
   await page.waitForTimeout(3000);
-  expect(await page.locator('.mode-switch').count()).toBe(0);
   // The map's own frames are drawn by the GPU, whose last tile can land a frame apart between
   // two loads on a phone's screen: it is blanked in both, and every control over it compared.
-  const map = page.locator('.stage > .map');
-  const before = await page.screenshot({ animations: 'disabled', mask: [map] });
+  const before = await pageAtRest(page);
+  expect(await page.locator('.mode-switch').count()).toBe(0);
   await page.unrouteAll();
 
   await page.goto('/');
@@ -2131,12 +2193,19 @@ test('leaves Schools as it was: with the switch hidden, the page of a build with
   await switcher.evaluate((element) => {
     (element as HTMLElement).style.display = 'none';
   });
-  const without = await page.screenshot({ animations: 'disabled', mask: [map] });
-  if (!without.equals(before)) {
+  // Looked at again while it differs: a part that is late comes in, and what the switch moved
+  // never moves back.
+  let without = await pageAtRest(page);
+  for (let look = 0; look < 5 && (await furthest(without, before)) > SHADE; look += 1) {
+    await page.waitForTimeout(2000);
+    without = await pageAtRest(page);
+  }
+  const apart = await furthest(without, before);
+  if (apart > SHADE) {
     await test.info().attach('before', { body: before, contentType: 'image/png' });
     await test.info().attach('without', { body: without, contentType: 'image/png' });
   }
-  expect(without.equals(before)).toBe(true);
+  expect(apart).toBeLessThanOrEqual(SHADE);
 });
 
 test('a Flights link never shows Schools first, and a round trip leaves Schools as a fresh load', async ({
@@ -2155,19 +2224,27 @@ test('a Flights link never shows Schools first, and a round trip leaves Schools 
   await expectSchoolsWhole(page);
   await expect(page.locator('canvas[aria-label="Map of weather school closings"]')).toHaveCount(1);
   await page.waitForTimeout(1500);
-  const map = page.locator('.stage > .map');
-  const after = await page.screenshot({ animations: 'disabled', mask: [map] });
+  const after = await pageAtRest(page);
   // The map's labels as a fresh load has them: every layer's visibility and filter, and the
   // same place and state names drawn, none still held off by a tag that has gone.
-  const labelsAfter = await labelState(page);
+  let labelsAfter = await labelState(page);
+  await expect
+    .poll(async () => {
+      await page.waitForTimeout(500);
+      const last = labelsAfter;
+      labelsAfter = await labelState(page);
+      return JSON.stringify(labelsAfter) === JSON.stringify(last);
+    })
+    .toBe(true);
   await page.goto('/');
   await expectSchoolsWhole(page);
-  await page.waitForTimeout(1500);
-  const fresh = await page.screenshot({ animations: 'disabled', mask: [map] });
-  expect(after.equals(fresh)).toBe(true);
-  const labelsFresh = await labelState(page);
-  expect(labelsAfter.layers).toEqual(labelsFresh.layers);
-  expect(labelsAfter.names).toEqual(labelsFresh.names);
+  // The fresh load is looked at again while it differs: its last names and controls come in, and
+  // what the round trip left behind is never in it.
+  await expect
+    .poll(async () => furthest(await pageAtRest(page), after), { timeout: 60_000 })
+    .toBeLessThanOrEqual(SHADE);
+  await expect.poll(async () => (await labelState(page)).layers).toEqual(labelsAfter.layers);
+  await expect.poll(async () => (await labelState(page)).names).toEqual(labelsAfter.names);
 });
 
 test('keeps every place name of the basemap, each giving way to the tags, never under one', async ({
@@ -4200,7 +4277,7 @@ test.describe('airports off the continent', () => {
               point.y <= room.y1
             );
           },
-          { timeout: 15_000 },
+          { timeout: 30_000 },
         )
         .toBe(true);
       await page.waitForTimeout(1000);
@@ -4248,7 +4325,7 @@ test.describe('airports off the continent', () => {
     await expect(page.locator('.mode-ui .detail')).toBeVisible({ timeout: 60_000 });
     await expect.poll(() => asked, { timeout: 30_000 }).toBe(true);
     await expect
-      .poll(async () => (await reachState(page)).reach, { timeout: 15_000 })
+      .poll(async () => (await reachState(page)).reach, { timeout: 30_000 })
       .toEqual(expect.arrayContaining(REACHED));
     expect((await reachState(page)).copies).toBe(true);
     // On before Honolulu is on screen: the map is not at the flight yet.
@@ -4436,7 +4513,7 @@ test.describe('airports off the continent', () => {
               point.y <= room.y1
             );
           },
-          { timeout: 15_000 },
+          { timeout: 30_000 },
         )
         .toBe(true);
     }
@@ -4471,7 +4548,7 @@ test.describe('airports off the continent', () => {
         const { lon, lat, zoom } = await offshoreView(page, []);
         return Math.abs(lon - -95.86) < 1 && Math.abs(lat - 40) < 3 && zoom < 4.5;
       };
-      await expect.poll(national, { timeout: 15_000 }).toBe(true);
+      await expect.poll(national, { timeout: 30_000 }).toBe(true);
       await page.setViewportSize({ width: toWidth, height: toHeight });
       // The map has taken the window's new size, and come to rest.
       await page.waitForFunction(
@@ -4520,7 +4597,7 @@ test.describe('airports off the continent', () => {
     expect(new URL(page.url()).searchParams.has('at')).toBe(false);
     await dragFrom([-98, 38.5], 6);
     await expect
-      .poll(() => new URL(page.url()).searchParams.get('at'), { timeout: 15_000 })
+      .poll(() => new URL(page.url()).searchParams.get('at'), { timeout: 30_000 })
       .toMatch(/^3[78]\.\d+,-9[78]\.\d+,6$/);
   });
 
@@ -4572,7 +4649,7 @@ test.describe('airports off the continent', () => {
         await page.keyboard.press('Minus');
       }
       await expect
-        .poll(async () => (await offshoreView(page, [])).zoom, { timeout: 15_000 })
+        .poll(async () => (await offshoreView(page, [])).zoom, { timeout: 30_000 })
         .toBeLessThan(first.minZoom - 0.25);
       const after = await reach();
       expect(after.copies, by).toBe(true);
@@ -4590,7 +4667,7 @@ test.describe('airports off the continent', () => {
     await page.locator('.maplibregl-canvas').focus();
     await page.keyboard.press('Minus');
     await expect
-      .poll(async () => (await offshoreView(page, [])).zoom, { timeout: 15_000 })
+      .poll(async () => (await offshoreView(page, [])).zoom, { timeout: 30_000 })
       .toBeLessThan(home.zoom - 0.5);
     const inView = (point: { x: number; y: number } | undefined): boolean =>
       point !== undefined && point.x >= 0 && point.x <= 1280 && point.y >= 0 && point.y <= 800;
@@ -4603,7 +4680,7 @@ test.describe('airports off the continent', () => {
     expect(inView(view.points.HNL)).toBe(true);
     await expect
       .poll(async () => (await offshoreView(page, ['HNL'])).points.HNL?.coast, {
-        timeout: 15_000,
+        timeout: 30_000,
       })
       .toBe(true);
   });
@@ -4649,7 +4726,7 @@ test.describe('airports off the continent', () => {
     expect(point?.y).toBeGreaterThan(0);
     expect(point?.y).toBeLessThan(800);
     await expect
-      .poll(async () => (await offshoreView(page, ['SJU'])).points.SJU?.coast, { timeout: 15_000 })
+      .poll(async () => (await offshoreView(page, ['SJU'])).points.SJU?.coast, { timeout: 30_000 })
       .toBe(true);
     const after = await reach();
     expect(after.copies).toBe(true);
@@ -4689,7 +4766,7 @@ test.describe('airports off the continent', () => {
       .poll(async () => (await shownTags(page)).map(([shown]) => shown), { timeout: 30_000 })
       .toContain('SJU');
     await expect
-      .poll(async () => (await reachState(page)).reach, { timeout: 15_000 })
+      .poll(async () => (await reachState(page)).reach, { timeout: 30_000 })
       .toEqual(expect.arrayContaining(REACHED));
     expect((await reachState(page)).copies).toBe(true);
     const view = await offshoreView(page, ['SJU']);
@@ -4699,7 +4776,7 @@ test.describe('airports off the continent', () => {
     expect(point?.y).toBeGreaterThan(0);
     expect(point?.y).toBeLessThan(390);
     await expect
-      .poll(async () => (await offshoreView(page, ['SJU'])).points.SJU?.coast, { timeout: 15_000 })
+      .poll(async () => (await offshoreView(page, ['SJU'])).points.SJU?.coast, { timeout: 30_000 })
       .toBe(true);
     // The zoom it had, not moved by the reach going on.
     expect(Math.abs(view.zoom - upright.zoom)).toBeLessThan(1e-6);
@@ -4724,7 +4801,7 @@ test.describe('airports off the continent', () => {
     for (let step = 0; step < 60 && !(await onMap()); step++) await page.keyboard.press('Tab');
     expect(await onMap()).toBe(true);
     await expect
-      .poll(async () => (await reachState(page)).reach, { timeout: 15_000 })
+      .poll(async () => (await reachState(page)).reach, { timeout: 30_000 })
       .toEqual(expect.arrayContaining(REACHED));
     expect((await reachState(page)).copies).toBe(true);
     // Every frame drawn for the first "=" is at the zoom it started from or closer in.
@@ -4737,7 +4814,7 @@ test.describe('airports off the continent', () => {
     });
     await page.keyboard.press('Equal');
     await expect
-      .poll(async () => (await offshoreView(page, [])).zoom, { timeout: 15_000 })
+      .poll(async () => (await offshoreView(page, [])).zoom, { timeout: 30_000 })
       .toBeGreaterThan(start + 0.9);
     const drawn = await page.evaluate(
       () => (window as unknown as { drawnZooms: number[] }).drawnZooms,
@@ -4787,7 +4864,7 @@ test.describe('airports off the continent', () => {
             point.y <= room.y1
           );
         },
-        { timeout: 15_000 },
+        { timeout: 30_000 },
       )
       .toBe(true);
     // The same panel, not a second entry for it.

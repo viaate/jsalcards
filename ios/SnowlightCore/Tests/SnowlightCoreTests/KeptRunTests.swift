@@ -930,7 +930,8 @@ final class KeptRunTests: XCTestCase {
                 XCTAssertNil(try game(world).line)
                 world.run(until: 31_000)
                 XCTAssertTrue(world.run.settled)
-                XCTAssertNotNil(try game(world).line)
+                // 5:55 AM at the school: Wednesday's pick comes once Tuesday's own chance is over.
+                XCTAssertEqual(try game(world).line?.drawnString, "Your next pick shows up here later today.")
             }
         }
         // With both reads failed they have ended, though the page still has the copy's chance.
@@ -940,8 +941,8 @@ final class KeptRunTests: XCTestCase {
         XCTAssertEqual(none.step.model?.lead, .chance)
         XCTAssertTrue(none.run.settled)
         XCTAssertEqual(try game(none).line, AppWords.cantReach)
-        // A status posted for the day waits for nothing of the chance on the page. The game does: it would say that
-        // the next pick shows up the day before, and ask for one as the chance's file comes.
+        // A status posted for the day waits for nothing of the chance on the page. The game does: it could name no
+        // day for the next pick, and would ask for one as the chance's file comes.
         let posted = try chanceLaunch(try chancePhone(), later: 60_000)
         posted.replies["closings"] = Reply(says: .file(closings("2027-01-12T11:55:30Z", [closed("2027-01-12")])))
         posted.replies["predictions"] = Reply(says: .never)
@@ -953,7 +954,7 @@ final class KeptRunTests: XCTestCase {
         posted.run(until: 61_000)
         XCTAssertTrue(posted.run.settled, "the read is given up after its minute")
         XCTAssertTrue(posted.run.filesSettled)
-        XCTAssertNotNil(try game(posted).line)
+        XCTAssertEqual(try game(posted).line?.drawnString, "Your next pick shows up here the day before school.")
         // With no record yet, or no school, no first reads have ended.
         let empty = try chanceLaunch(LiveRunTests.Phone())
         empty.replies["list"] = Reply(says: .never)

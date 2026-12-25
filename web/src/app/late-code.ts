@@ -2,11 +2,11 @@
  * A panel's code, loaded when it is first needed, so that one lost request
  * never keeps it out for as long as the page is open.
  *
- * A browser keeps a module that failed to download as failed, with every
- * module that imports it, for as long as the page is open: Chromium asks
- * again neither for it nor for a module that imports it, and the same goes
- * for a module preload that failed, which Vite's preload helper adds for each
- * file of a module's chunks as it imports it. So the files of the module's
+ * Some browsers keep a module that failed to download as failed, with every
+ * module that imports it, for as long as the page is open (Chromium 141 does;
+ * Chromium 159 asks for it again at the next import), and the same goes for a
+ * module preload that failed, which Vite's preload helper adds for each file
+ * of a module's chunks as it imports it. So, for every browser, the files of the module's
  * chunks that the page may not have yet (tools/chunk-url.ts chunkFiles) are
  * fetched first, each again after a failed or stalled download, or a
  * server's error (lateFiles in late-formats.ts, as the formatters are; a
@@ -21,12 +21,13 @@
  * import adds are kept, and before a later try imports the module again
  * (app/tries.ts, a try's deadline past or a try failed), each one not loaded
  * yet is added again under an address of its own, beside one still loading,
- * and the first of its links to load is waited for. A module the browser
- * keeps failed all the same fails each later try at once, asking for nothing:
- * its own request failed after its files had come (a worker stopped as it
- * answered, or a server that has the browser ask again for a file it has),
- * and nothing but a new page has it, so the page loads again, though not
- * twice in a row (index.html snowlightLost).
+ * and the first of its links to load is waited for. A module's own request may
+ * still fail after its files have come (a worker stopped as it answered, or a
+ * server that has the browser ask again for a file it has). Where the browser
+ * asks again, the later try brings it; where it keeps the module failed, or
+ * the module threw as it ran, which every browser keeps, each later try fails
+ * at once, asking for nothing. Nothing but a new page has it then, so the page
+ * loads again, though not twice in a row (index.html snowlightLost).
  */
 
 import { noAnswer } from '../data/files';
@@ -245,9 +246,9 @@ export function lateCode<T>(
       // Each sheet not in yet is added again, beside any still loading, and waited for.
       for (const sheet of sheets) sheet.again(count);
       await Promise.all(sheets.map((sheet) => sheet.ready()));
-      // Every sheet is in, and Vite's helper adds none again: a failure now is the module's own
-      // request, which the browser keeps failed. The page loads again for it, only while a
-      // panel waits on it.
+      // Every sheet is in, and Vite's helper adds none again: a failure now is the module's own,
+      // which the browser may keep failed. The page loads again for it, only while a panel waits
+      // on it.
       return load().catch((error: unknown) => {
         if (wanted()) lost(error);
         throw error;

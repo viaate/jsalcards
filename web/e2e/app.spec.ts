@@ -76,6 +76,8 @@ const PIN_KEY = 'snowlight:pin';
 /** Chrome's own lines about SwiftShader, not the page's. */
 const GPU_DRIVER_NOISE =
   /GL Driver Message|GPU stall due to ReadPixels|Automatic fallback to software WebGL/;
+/** What a module breakModule broke says as it runs. */
+const LOST_MODULE = 'made to fail for this test';
 /** Playwright's own line when a test blocks the service worker, not the page's. */
 const BLOCKED_WORKER = 'Service Worker registration blocked by Playwright';
 
@@ -186,11 +188,61 @@ async function fixDate(page: Page, now: Date): Promise<void> {
   }, now.getTime());
 }
 
+/**
+ * How long a page's first flight into streets may take here. The first frames that draw the
+ * street layers hold the page while the software renderer builds what it draws them with: 10 to
+ * 20 s on a busy machine (Chrome's trace: the frame's commit waits in ReadPixels on
+ * ContextVk::finishImpl), on top of the flight's own seconds. Later flights take seconds.
+ */
+const FIRST_FLIGHT_MS = 90_000;
+
 async function waitForMap(page: Page): Promise<void> {
   await page.waitForFunction(() => document.querySelector('svg.still') === null, null, {
-    timeout: 30_000,
+    timeout: FIRST_FLIGHT_MS,
   });
 }
+
+/**
+ * What `button` says from here on, each change of its words in turn, kept in the page: words that
+ * show for a moment are seen however late the test looks. `stayed` is how long `word` was there, in
+ * milliseconds, once it has gone (null before), and `late` whether it stayed longer than `ms`, by a
+ * timer of the page's own begun as it came: a page held by a frame holds that timer and the
+ * button's alike, so a slow machine lengthens `stayed` but does not make the word late.
+ */
+async function sayings(
+  button: Locator,
+  word: string,
+  ms: number,
+): Promise<() => Promise<{ said: string[]; stayed: number | null; late: boolean }>> {
+  const record = await button.evaluateHandle(
+    (element, { brief, most }) => {
+      const words = (): string => element.textContent.replace(/\s+/g, ' ').trim();
+      const kept = { said: [words()], stayed: null as number | null, late: false };
+      let came: number | null = null;
+      new MutationObserver(() => {
+        const now = words();
+        if (now === kept.said.at(-1)) return;
+        kept.said.push(now);
+        if (came !== null) kept.stayed = performance.now() - came;
+        came = null;
+        if (now !== brief) return;
+        came = performance.now();
+        setTimeout(() => {
+          if (words() === brief) kept.late = true;
+        }, most);
+      }).observe(element, { childList: true, characterData: true, subtree: true });
+      return kept;
+    },
+    { brief: word, most: ms },
+  );
+  return () => record.evaluate(({ said, stayed, late }) => ({ said, stayed, late }));
+}
+
+/**
+ * The least a button's word for what it did stays, in milliseconds: long enough to read, and
+ * COPIED_MS but for what a busy page takes from setting its timer to showing the word.
+ */
+const READABLE_MS = COPIED_MS - 500;
 
 interface GlowStats {
   count: number;
@@ -251,7 +303,7 @@ async function settleMap(page: Page): Promise<void> {
       return map !== undefined && map.loaded() && map.areTilesLoaded() && !map.isMoving();
     },
     null,
-    { timeout: 30_000, polling: 100 },
+    { timeout: FIRST_FLIGHT_MS, polling: 100 },
   );
 }
 
@@ -279,14 +331,6 @@ async function mapView(page: Page): Promise<{ lat: number; lon: number; zoom: nu
 }
 
 /**
- * How long a page's first flight into streets may take here. The first frames that draw the
- * street layers hold the page while the software renderer builds what it draws them with: 10 to
- * 20 s on a busy machine (Chrome's trace: the frame's commit waits in ReadPixels on
- * ContextVk::finishImpl), on top of the flight's own seconds. Later flights take seconds.
- */
-const FIRST_FLIGHT_MS = 90_000;
-
-/**
  * Resolves once the map has come to rest near a place. The map is waited for first: a linked
  * school's panel can show before MapLibre has loaded, and a poll that throws is not polled again.
  */
@@ -295,7 +339,7 @@ async function expectMapNear(
   lat: number,
   lon: number,
   zoom: number,
-  timeout = 30_000,
+  timeout = FIRST_FLIGHT_MS,
 ): Promise<void> {
   await page.waitForFunction(() => window.snowlightMap !== undefined, null, { timeout });
   await expect
@@ -368,6 +412,94 @@ async function failOnce(page: Page, matching: RegExp, how: Failing, times = 1): 
     else await new Promise<never>(() => undefined);
   });
   return failures;
+}
+
+/**
+ * Answers every request of `page` for the chunk `matching` with a module that says LOST_MODULE in
+ * the console and throws as it runs, for as long as `broken` says, and with the chunk itself from
+ * then on. Every browser keeps a module that threw failed for as long as the page is open; one
+ * whose request failed, only some keep. So the page cannot get this one back but by loading again,
+ * whichever browser it is in. Resolves to a list with the page's address at each time the broken
+ * module ran, once a page at most, filled in as it does.
+ */
+async function breakModule(
+  page: Page,
+  matching: RegExp,
+  broken: () => boolean = () => true,
+): Promise<string[]> {
+  const ran: string[] = [];
+  page.on('console', (message) => {
+    if (message.text() === LOST_MODULE) ran.push(page.url());
+  });
+  await page.route(matching, async (route) => {
+    if (!broken()) {
+      await route.fallback();
+      return;
+    }
+    // The chunk's own code follows, for the names it exports.
+    const chunk = await route.fetch();
+    const said = JSON.stringify(LOST_MODULE);
+    await route.fulfill({
+      status: 200,
+      contentType: 'text/javascript',
+      headers: { 'cache-control': 'no-store' },
+      body: `console.info(${said}); throw new Error(${said});${await chunk.text()}`,
+    });
+  });
+  return ran;
+}
+
+/** Each document `page` asks for, by its address, in order: its first load, and any after it. */
+function documentsOf(page: Page): string[] {
+  const documents: string[] = [];
+  page.on('request', (request) => {
+    if (request.isNavigationRequest() && request.frame() === page.mainFrame()) {
+      documents.push(request.url());
+    }
+  });
+  return documents;
+}
+
+/** When the page last loaded again for a module it had lost (index.html snowlightLost), or null. */
+function lastLost(page: Page): Promise<string | null> {
+  return page.evaluate(() => sessionStorage.getItem('snowlight:lost'));
+}
+
+/** Every page of `context` opens as one that last loaded again for a lost module at `at` left it. */
+async function lostAt(context: BrowserContext, at: number): Promise<void> {
+  await context.addInitScript((time: number) => {
+    if (sessionStorage.getItem('snowlight:lost') === null) {
+      sessionStorage.setItem('snowlight:lost', String(time));
+    }
+  }, at);
+}
+
+/** Resolves once the page holds no style sheet that has not loaded. */
+async function expectSheetsIn(page: Page): Promise<void> {
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        [...document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]')]
+          .filter((link) => link.sheet === null)
+          .map((link) => link.href),
+      ),
+    )
+    .toEqual([]);
+}
+
+/**
+ * How long a page may take to give up on a part of its map: every wait before asking again, half
+ * a minute in all (src/map/basemap/load.ts askAgain), then a new page's first frames.
+ */
+const MAP_GIVEN_UP_MS = FIRST_FLIGHT_MS + 60_000;
+
+/** Resolves once the map is up: made, and the still of the country gone from under it. */
+async function expectMapUp(page: Page, timeout = FIRST_FLIGHT_MS): Promise<void> {
+  await page.waitForFunction(
+    () => window.snowlightMap !== undefined && document.querySelector('svg.still') === null,
+    null,
+    { timeout },
+  );
 }
 
 // The default build: no data. -----------------------------------------------------------
@@ -659,7 +791,7 @@ test.describe('with no data shipped', () => {
       );
       answered = true;
       await Promise.all(held.map((route) => route.continue()));
-      await expectMapNear(page, 42.33, -83.05, 12, FIRST_FLIGHT_MS);
+      await expectMapNear(page, 42.33, -83.05, 12);
       await waitForMap(page);
       expect(new URL(page.url()).search, shape).toBe('?at=42.33,-83.05,12');
       await context.close();
@@ -732,6 +864,19 @@ test.describe('with no data shipped', () => {
     );
   });
 });
+
+/**
+ * How many frames the page may draw from its same-place worker made to all of it asked: eight
+ * short tasks at most (src/map/same-places.ts), each a frame or two's wait on a busy page. A step
+ * that waited for the page to be idle, or on a timer, takes far more.
+ */
+const ASK_FRAMES = 30;
+
+/**
+ * How long the same-place worker may take to answer once it runs and has all it was asked, in
+ * milliseconds, by its own clock: a frame that holds the page does not count against it.
+ */
+const SAME_PLACE_MS = 2_000;
 
 /** How many times the phone test makes its cards, each on a phone new to the site. */
 const CARD_MAKES = 5;
@@ -3761,7 +3906,7 @@ test.describe('with data staged', () => {
               );
               return answer.done;
             },
-            { timeout: 15_000 },
+            { timeout: 30_000 },
           )
           .toBeDefined();
         if (answer.done?.ok === false) throw new Error(answer.done.error);
@@ -3797,6 +3942,8 @@ test.describe('with data staged', () => {
   test('search loads the index on first focus, lists results, and a pick takes the map there', async ({
     browser,
   }) => {
+    // A first flight into streets (FIRST_FLIGHT_MS), and two after it.
+    test.setTimeout(240_000);
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     const page = await context.newPage();
     const { problems, requests } = watch(page);
@@ -3958,6 +4105,8 @@ test.describe('with data staged', () => {
   test('each pick is a step: Back goes from a city to the ZIP code before it, then to the start', async ({
     browser,
   }) => {
+    // A first flight into streets (FIRST_FLIGHT_MS), and more after it.
+    test.setTimeout(240_000);
     const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
     const page = await context.newPage();
     const { problems } = watch(page);
@@ -4008,6 +4157,8 @@ test.describe('with data staged', () => {
   });
 
   test('a link to a school, or the pinned school, opens there', async ({ browser }) => {
+    // Two pages' first frames of streets.
+    test.setTimeout(240_000);
     const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
     const page = await context.newPage();
     const { problems } = watch(page);
@@ -4040,20 +4191,22 @@ test.describe('with data staged', () => {
         viewport: { width: 390, height: 844 },
         reducedMotion,
       });
-      // Every zoom the map is at, from the moment it exists.
+      // Every zoom the map is at, from the moment the page hands it over: its first jump comes
+      // after that, so no move is missed however late the page's next frame is.
       await context.addInitScript(() => {
         const zooms: number[] = [];
         Object.assign(window, { snowlightZooms: zooms });
-        const find = (): void => {
-          const map = window.snowlightMap;
-          if (map === undefined) {
-            requestAnimationFrame(find);
-            return;
-          }
-          zooms.push(map.getZoom());
-          map.on('move', () => zooms.push(map.getZoom()));
-        };
-        find();
+        let handed: Window['snowlightMap'];
+        Object.defineProperty(window, 'snowlightMap', {
+          configurable: true,
+          get: () => handed,
+          set: (map: Window['snowlightMap']) => {
+            handed = map;
+            if (map === undefined) return;
+            zooms.push(map.getZoom());
+            map.on('move', () => zooms.push(map.getZoom()));
+          },
+        });
       });
       const page = await context.newPage();
       const { problems } = watch(page);
@@ -4156,7 +4309,7 @@ test.describe('with data staged', () => {
     // After a pick the panel has the focus.
     await expect(panel).toBeFocused();
     // The map lands on the school: the share button's timer below then runs on a page at rest.
-    await expectMapNear(page, 39.033929, -94.580311, 15, FIRST_FLIGHT_MS);
+    await expectMapNear(page, 39.033929, -94.580311, 15);
 
     const [pin, share] = [panel.locator('.action').nth(0), panel.locator('.action').nth(1)];
     await pin.click();
@@ -4169,13 +4322,19 @@ test.describe('with data staged', () => {
     await share.click();
     await expect(share).toHaveAttribute('aria-expanded', 'true');
     const copyLink = panel.locator('.option[data-link]');
+    await settleMap(page);
+    const copied = await sayings(copyLink, copy.share.copied, COPIED_MS + 1000);
     await copyLink.click();
-    await expect(copyLink).toHaveText(copy.share.copied);
+    // Copy link, Copied, and Copy link again once the button's own time is up.
+    await expect
+      .poll(async () => (await copied()).said)
+      .toEqual([shareCopy.copyLink, copy.share.copied, shareCopy.copyLink]);
+    const shown = await copied();
+    expect(shown.late).toBe(false);
+    expect(shown.stayed).toBeGreaterThan(READABLE_MS);
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
       `${site}?school=${WRENWOOD_HILL}`,
     );
-    // Back to Copy link once the button's own time is up, with a moment's slack for a busy page.
-    await expect(copyLink).toHaveText(shareCopy.copyLink, { timeout: COPIED_MS + 3000 });
 
     // Escape closes it: the school leaves the address.
     await page.keyboard.press('Escape');
@@ -4184,13 +4343,15 @@ test.describe('with data staged', () => {
 
     // A link to a public school opens its panel too: closed today, with its district.
     await page.goto(`${site}?school=291640000557`);
-    await expect(panel.locator('h2')).toHaveText('Border Star Montessori');
+    await expect(panel.locator('h2')).toHaveText('Border Star Montessori', {
+      timeout: FIRST_FLIGHT_MS,
+    });
     await expect(panel.locator('.status .headline')).toHaveText([copy.statusLine.closed.today]);
     await expect(panel.locator('.status .glyph.is-closed')).toHaveCount(1);
     await expect(panel.locator('.fact dt').first()).toHaveText(copy.detail.district);
     await expect(panel.locator('.fact dd').first()).toHaveText('Kansas City 33');
     // It lands there first, as a link does: the nearby school below is picked from its streets.
-    await expectMapNear(page, 39.013304, -94.592692, 15, FIRST_FLIGHT_MS);
+    await expectMapNear(page, 39.013304, -94.592692, 15);
     // Its nearest school opens from the list: the map goes there, and its panel takes this one's place.
     await panel.locator('.near').first().click();
     await expect(panel.locator('h2')).toHaveText('The Wrenwood Hill SchoolFoxmere Campus');
@@ -4221,7 +4382,9 @@ test.describe('with data staged', () => {
     const { problems, requests } = watch(page);
     await page.goto(`${site}?school=${BORDER_STAR_ID}`);
     const panel = page.locator('aside.detail');
-    await expect(panel.locator('h2')).toHaveText('Border Star Montessori');
+    await expect(panel.locator('h2')).toHaveText('Border Star Montessori', {
+      timeout: FIRST_FLIGHT_MS,
+    });
     await expect(panel.locator('.status .headline')).toHaveText([copy.statusLine.closed.today]);
     // The cards' code is not loaded until Share is pressed.
     expect(requests.filter((url) => /share-cards?-[\w-]+\.js/.test(url))).toEqual([]);
@@ -4237,10 +4400,11 @@ test.describe('with data staged', () => {
     ] as const) {
       await page.evaluate(() => navigator.clipboard.writeText(''));
       const button = panel.locator(`.option[data-card="${kind}"]`);
+      const saved = await sayings(button, shareCopy.saved, COPIED_MS + 1000);
       const [download] = await Promise.all([page.waitForEvent('download'), button.click()]);
       // The button says so for COPIED_MS from the save on (DetailPanel.svelte), and it says so
-      // only once the link is copied: read both now, before the slower checks of the file.
-      await expect(button).toHaveText(shareCopy.saved);
+      // only once the link is copied.
+      await expect.poll(async () => (await saved()).said).toContain(shareCopy.saved);
       expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
         `${site}?school=${BORDER_STAR_ID}`,
       );
@@ -4251,6 +4415,11 @@ test.describe('with data staged', () => {
       expect({ width: png.readUInt32BE(16), height: png.readUInt32BE(20) }).toEqual(size);
       // The school is closed today: the Closed poster, in the real face, inside its measure.
       await expectPoster(png, card, 'closed');
+      // The words stay long enough to read, then go.
+      await expect.poll(async () => (await saved()).stayed).not.toBeNull();
+      const shown = await saved();
+      expect(shown.late).toBe(false);
+      expect(shown.stayed).toBeGreaterThan(READABLE_MS);
     }
 
     // The cards' code is its own small file, and none of it is in the page's first script.
@@ -4406,16 +4575,18 @@ test.describe('with data staged', () => {
     // one run to the next, and slower again while the test beside this one draws its map in
     // software. So the cards are made several times, each on a phone that has never opened the
     // site, as a first press of Share finds it; the reference picture is timed beside each, and
-    // the Story's median time is read as the mid phone's: scaled by how the reference picture
-    // fared beside it (its median) against its time on the machine the 500 ms was set on.
-    const makes: { story: number; post: number }[] = [];
-    const references: number[] = [];
+    // each Story's time is read as the mid phone's: scaled by how the reference picture fared
+    // beside it, on the same phone, against its time on the machine the 500 ms was set on. The
+    // median of those is held to the 500 ms, so what slowed one phone counts against it alone.
+    const makes: { story: number; post: number; references: number[] }[] = [];
     let phone = await openPhone();
     for (;;) {
       const { context, page } = phone;
       const panel = page.locator('aside.detail');
       await page.goto(`${site}?school=${WRENWOOD_HILL}`);
-      await expect(panel.locator('h2')).toHaveText('The Wrenwood Hill SchoolFoxmere Campus');
+      await expect(panel.locator('h2')).toHaveText('The Wrenwood Hill SchoolFoxmere Campus', {
+        timeout: FIRST_FLIGHT_MS,
+      });
       await expect(panel.locator('.status .headline')).toHaveText([copy.statusLine.delayed.today]);
       // The page at rest (the map landed on the school), so the time is the card's own.
       await waitForMap(page);
@@ -4454,11 +4625,12 @@ test.describe('with data staged', () => {
       // The Post is made after the Story; the reference picture after both, the page at rest.
       await expect.poll(async () => Object.keys(await cardTimes())).toEqual(['story', 'post']);
       const { story = Infinity, post = Infinity } = await cardTimes();
+      const references: number[] = [];
       for (let sample = 0; sample < REFERENCE_SAMPLES; sample++) {
         references.push(await page.evaluate(referencePicture));
       }
       await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
-      makes.push({ story, post });
+      makes.push({ story, post, references });
       // The last phone stays open: what its sheet was handed is read below.
       if (makes.length === CARD_MAKES) break;
       expect(phone.problems).toEqual([]);
@@ -4471,13 +4643,15 @@ test.describe('with data staged', () => {
     const median = (times: number[]): number =>
       [...times].sort((a, b) => a - b)[Math.floor(times.length / 2)] ?? Infinity;
     const stories = makes.map((make) => make.story);
-    const onMidPhone = (median(stories) * REFERENCE_MS) / median(references);
+    const onMidPhone = median(
+      makes.map((make) => (make.story * REFERENCE_MS) / median(make.references)),
+    );
     test.info().annotations.push({
       type: 'share card ms (CPU / 4)',
-      description: JSON.stringify({ onMidPhone, makes, references }),
+      description: JSON.stringify({ onMidPhone, makes }),
     });
     console.warn(
-      `share card story on a mid phone: ${onMidPhone.toFixed(0)} ms; as timed, in turn: story ${ms(stories)}; post ${ms(makes.map((make) => make.post))}; reference picture ${ms(references)}`,
+      `share card story on a mid phone: ${onMidPhone.toFixed(0)} ms; as timed, in turn: story ${ms(stories)}; post ${ms(makes.map((make) => make.post))}; reference picture ${ms(makes.flatMap((make) => make.references))}`,
     );
     expect(onMidPhone).toBeLessThan(500);
     const [sheet] = (await page.evaluate(
@@ -4562,7 +4736,9 @@ test.describe('with data staged', () => {
     });
     await page.goto(`${site}?school=${WRENWOOD_HILL}`);
     const panel = page.locator('aside.detail');
-    await expect(panel.locator('.status .headline')).toHaveText([copy.statusLine.delayed.today]);
+    await expect(panel.locator('.status .headline')).toHaveText([copy.statusLine.delayed.today], {
+      timeout: FIRST_FLIGHT_MS,
+    });
     await panel.locator('.action').nth(1).click();
     await expect(panel.locator('.option')).toHaveText([
       shareCopy.story,
@@ -6512,6 +6688,8 @@ test.describe('with data staged', () => {
   test('on a phone a school opens in a sheet half up, over the map with the school in the middle of what it leaves, and the sheet drags', async ({
     browser,
   }) => {
+    // Two pages' first frames of streets.
+    test.setTimeout(240_000);
     const context = await browser.newContext({
       ...devices['Pixel 7'],
       timezoneId: 'America/Chicago',
@@ -6544,7 +6722,9 @@ test.describe('with data staged', () => {
     // A link with no view: the map goes to the school, which lands on its streets in the middle
     // of the map between the search field and the sheet, as a search pick lands.
     await page.goto(`${site}?school=${WRENWOOD_HILL}`);
-    await expect(sheet.locator('h2')).toHaveText('The Wrenwood Hill SchoolFoxmere Campus');
+    await expect(sheet.locator('h2')).toHaveText('The Wrenwood Hill SchoolFoxmere Campus', {
+      timeout: FIRST_FLIGHT_MS,
+    });
     await expect(sheet).toHaveAttribute('data-detent', 'open');
     await expect(grip).toHaveAttribute('aria-expanded', 'false');
     const barBottom = await page
@@ -6552,7 +6732,7 @@ test.describe('with data staged', () => {
       .evaluate((bar) => bar.getBoundingClientRect().bottom);
     await expect.poll(sheetTop).toBeCloseTo(opensAt, 0);
     await expect
-      .poll(() => new URL(page.url()).searchParams.get('at'), { timeout: 30_000 })
+      .poll(() => new URL(page.url()).searchParams.get('at'), { timeout: FIRST_FLIGHT_MS })
       .not.toBeNull();
     const school = await page.evaluate(() => {
       const map = window.snowlightMap;
@@ -6606,11 +6786,11 @@ test.describe('with data staged', () => {
     const stormy = await context.newPage();
     const stormProblems = watch(stormy).problems;
     const stormFailed = failedRequests(stormy);
-    await stormy.clock.setFixedTime(SYNTHETIC_NOW);
+    await fixDate(stormy, SYNTHETIC_NOW);
     await stormy.goto(`${site}?school=${WRENWOOD_HILL}&at=39.0313,-94.5803,15`);
     const panel = stormy.locator('aside.detail');
     await expect(panel.locator('.status .headline'))
-      .toHaveText([copy.statusLine.delayed.today])
+      .toHaveText([copy.statusLine.delayed.today], { timeout: FIRST_FLIGHT_MS })
       .catch(async (error: unknown) => {
         throw await withPageState(error, stormy, stormFailed, stormProblems);
       });
@@ -6676,6 +6856,8 @@ test.describe('with data staged', () => {
     test(`a school's link opens its panel and its status when ${failing(what, how)}`, async ({
       browser,
     }) => {
+      // The panel waits on the page's first frames of streets (FIRST_FLIGHT_MS).
+      test.setTimeout(240_000);
       const matching =
         typeof failedAs === 'string' ? chunkHolding(path.join(root, 'site'), failedAs) : failedAs;
       const context = await browser.newContext({
@@ -6686,21 +6868,22 @@ test.describe('with data staged', () => {
       const { problems, requests } = watch(page);
       const failed = failedRequests(page);
       const failures = await failOnce(page, matching, how);
-      await page.clock.setFixedTime(SYNTHETIC_NOW);
+      await fixDate(page, SYNTHETIC_NOW);
       await page.goto(`${site}?school=${WRENWOOD_HILL}&at=39.0313,-94.5803,15`);
       const panel = page.locator('aside.detail');
       // A part asked for again comes a second later (app/tries.ts TRY_TIMES.wait), or a sheet
-      // that never answered three (past a try's deadline), and the page loads its code anew
-      // then, under software WebGL: some seconds in all.
+      // that never answered three (past a try's deadline).
       await expect(panel.locator('.status .headline'))
-        .toHaveText([copy.statusLine.delayed.today], { timeout: 20_000 })
+        .toHaveText([copy.statusLine.delayed.today], { timeout: FIRST_FLIGHT_MS })
         .catch(async (error: unknown) => {
           throw await withPageState(error, page, failed, problems);
         });
       await expect(panel.locator('h2')).toHaveText('The Wrenwood Hill SchoolFoxmere Campus');
       // The school nearest it, keyed with its status today (SYNTHETIC: closed), by the zones and
       // the directory the panel reads.
-      await expect(panel.locator('.near .glyph.is-closed')).toHaveCount(1, { timeout: 20_000 });
+      await expect(panel.locator('.near .glyph.is-closed')).toHaveCount(1, {
+        timeout: FIRST_FLIGHT_MS,
+      });
       // It failed, and was asked for again: a retry that fetches anew, not a kept failure (a file
       // the status needs nothing of, as the covered file, a second later: app/school.ts
       // readAgain).
@@ -6709,15 +6892,7 @@ test.describe('with data staged', () => {
         .poll(() => requests.filter((url) => matching.test(url)).length)
         .toBeGreaterThanOrEqual(2);
       // Every style sheet the page holds has loaded: the panel is drawn as it should be.
-      await expect
-        .poll(() =>
-          page.evaluate(() =>
-            [...document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]')]
-              .filter((link) => link.sheet === null)
-              .map((link) => link.href),
-          ),
-        )
-        .toEqual([]);
+      await expectSheetsIn(page);
       expect(await panel.evaluate((element) => getComputedStyle(element).position)).not.toBe(
         'static',
       );
@@ -6765,6 +6940,7 @@ test.describe('with data staged', () => {
     ],
   ] as const) {
     test(`a district's link opens its panel when ${failing(what, how)}`, async ({ browser }) => {
+      test.setTimeout(240_000);
       const context = await browser.newContext({
         timezoneId: 'America/Chicago',
         serviceWorkers: 'block',
@@ -6773,32 +6949,24 @@ test.describe('with data staged', () => {
       const { problems, requests } = watch(page);
       const failed = failedRequests(page);
       const failures = await failOnce(page, matching, how);
-      await page.clock.setFixedTime(SYNTHETIC_NOW);
+      await fixDate(page, SYNTHETIC_NOW);
       await page.goto(`${site}?district=2011640`);
       const panel = page.locator('aside.detail');
       await expect(panel.locator('h2.name'))
-        .toHaveText('Shawnee Mission Public Schools', { timeout: 20_000 })
+        .toHaveText('Shawnee Mission Public Schools', { timeout: FIRST_FLIGHT_MS })
         .catch(async (error: unknown) => {
           throw await withPageState(error, page, failed, problems);
         });
       // What its school is, from the school records, read again after a read that got no answer.
       await expect(panel.locator('button.school .kind')).toHaveText(
         [`${copy.detail.publicSchool} · ${format.grades('09', '12')}`],
-        { timeout: 20_000 },
+        { timeout: FIRST_FLIGHT_MS },
       );
       expect(failures).toHaveLength(1);
       await expect
         .poll(() => requests.filter((url) => matching.test(url)).length)
         .toBeGreaterThanOrEqual(2);
-      await expect
-        .poll(() =>
-          page.evaluate(() =>
-            [...document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]')]
-              .filter((link) => link.sheet === null)
-              .map((link) => link.href),
-          ),
-        )
-        .toEqual([]);
+      await expectSheetsIn(page);
       expect(await panel.evaluate((element) => getComputedStyle(element).position)).not.toBe(
         'static',
       );
@@ -6918,9 +7086,9 @@ test.describe('with data staged', () => {
     test(`a school's panel keys the school nearest it with its status when ${failing(what, 'stalled')}: the directory is read again`, async ({
       browser,
     }) => {
-      // Twenty seconds with nothing, then a try of the panel's (app/tries.ts), under software
-      // WebGL.
-      test.setTimeout(120_000);
+      // Twenty seconds with nothing, then a try of the panel's (app/tries.ts), beside a first
+      // flight into streets (FIRST_FLIGHT_MS).
+      test.setTimeout(240_000);
       const context = await browser.newContext({
         timezoneId: 'America/Chicago',
         serviceWorkers: 'block',
@@ -6929,18 +7097,18 @@ test.describe('with data staged', () => {
       const { problems, requests } = watch(page);
       const failed = failedRequests(page);
       const failures = await failOnce(page, matching, 'stalled');
-      await page.clock.setFixedTime(SYNTHETIC_NOW);
+      await fixDate(page, SYNTHETIC_NOW);
       await page.goto(`${site}?school=${WRENWOOD_HILL}&at=39.0313,-94.5803,15`);
       const panel = page.locator('aside.detail');
       await expect(panel.locator('.status .headline'))
-        .toHaveText([copy.statusLine.delayed.today], { timeout: 20_000 })
+        .toHaveText([copy.statusLine.delayed.today], { timeout: FIRST_FLIGHT_MS })
         .catch(async (error: unknown) => {
           throw await withPageState(error, page, failed, problems);
         });
       // The school nearest it, keyed with its status today (SYNTHETIC: closed), once the
       // directory is read again.
       await expect(panel.locator('.near .glyph.is-closed'))
-        .toHaveCount(1, { timeout: 60_000 })
+        .toHaveCount(1, { timeout: FIRST_FLIGHT_MS })
         .catch(async (error: unknown) => {
           throw await withPageState(error, page, failed, problems);
         });
@@ -6955,7 +7123,7 @@ test.describe('with data staged', () => {
     test(`a district's link opens its panel when ${failing(what, 'stalled')}: the directory is read again`, async ({
       browser,
     }) => {
-      test.setTimeout(120_000);
+      test.setTimeout(240_000);
       const context = await browser.newContext({
         timezoneId: 'America/Chicago',
         serviceWorkers: 'block',
@@ -6964,17 +7132,17 @@ test.describe('with data staged', () => {
       const { problems, requests } = watch(page);
       const failed = failedRequests(page);
       const failures = await failOnce(page, matching, 'stalled');
-      await page.clock.setFixedTime(SYNTHETIC_NOW);
+      await fixDate(page, SYNTHETIC_NOW);
       await page.goto(`${site}?district=2011640`);
       const panel = page.locator('aside.detail');
       await expect(panel.locator('h2.name'))
-        .toHaveText('Shawnee Mission Public Schools', { timeout: 60_000 })
+        .toHaveText('Shawnee Mission Public Schools', { timeout: FIRST_FLIGHT_MS })
         .catch(async (error: unknown) => {
           throw await withPageState(error, page, failed, problems);
         });
       await expect(panel.locator('button.school .kind')).toHaveText(
         [`${copy.detail.publicSchool} · ${format.grades('09', '12')}`],
-        { timeout: 20_000 },
+        { timeout: FIRST_FLIGHT_MS },
       );
       await expect(panel).not.toHaveAttribute('aria-busy', 'true');
       expect(failures).toHaveLength(1);
@@ -6985,18 +7153,42 @@ test.describe('with data staged', () => {
     });
   }
 
-  // A module whose own request fails after its files have come: the import's request, a
-  // script, not the fetch before it, as when a worker stops as it answers. The browser keeps the
-  // module failed for as long as the page is open, so the page loads again, as it opened, and
-  // the panel and its status come then (index.html snowlightLost).
-  for (const [what, source] of [
-    ['the app’s code (app/boot.ts)', 'src/app/boot.ts'],
-    ['the panel’s view code (app/school.ts)', 'src/app/school.ts'],
-    ['the panel’s code (ui/DetailPanel.svelte)', 'src/ui/DetailPanel.svelte'],
+  // A part of the page's code lost to it, for this page's life or for a moment: some browsers keep
+  // a module whose request failed failed for as long as the page is open, and the page then loads
+  // again for it, as it opened (index.html snowlightLost); others ask again at the next import, and
+  // it need not. Either way the visitor gets the panel, its status, the map and every style sheet,
+  // and the page loads again once at most.
+
+  /** What every one of these pages shows in the end, whichever way its browser took. */
+  async function expectSchoolAndMap(
+    page: Page,
+    failed: readonly string[],
+    problems: readonly string[],
+  ): Promise<void> {
+    const panel = page.locator('aside.detail');
+    await expect(panel.locator('.status .headline'))
+      .toHaveText([copy.statusLine.delayed.today], { timeout: FIRST_FLIGHT_MS })
+      .catch(async (error: unknown) => {
+        throw await withPageState(error, page, failed, problems);
+      });
+    await expect(panel.locator('h2')).toHaveText('The Wrenwood Hill SchoolFoxmere Campus');
+    await expectMapUp(page);
+    await expectSheetsIn(page);
+  }
+
+  // The import's own request refused after its files have come: a script, not the fetch before it,
+  // as when a worker stops as it answers. The app's own code is imported once a page
+  // (src/App.svelte), so the page loads again for it in every browser.
+  for (const [what, source, reloads] of [
+    ['the app’s code (app/boot.ts)', 'src/app/boot.ts', [1]],
+    ['the panel’s view code (app/school.ts)', 'src/app/school.ts', [0, 1]],
+    ['the panel’s code (ui/DetailPanel.svelte)', 'src/ui/DetailPanel.svelte', [0, 1]],
   ] as const) {
-    test(`a school's link opens its panel and its status when the import of ${what} fails once its file has come: the page loads again`, async ({
+    test(`a school's link opens its panel, its status and the map when the import of ${what} is refused once its file has come`, async ({
       browser,
     }) => {
+      // Two loads of the page, each with its first frames of streets (FIRST_FLIGHT_MS).
+      test.setTimeout(300_000);
       const refused = chunkHolding(path.join(root, 'site'), source);
       const context = await browser.newContext({
         timezoneId: 'America/Chicago',
@@ -7005,8 +7197,7 @@ test.describe('with data staged', () => {
       const page = await context.newPage();
       const { problems } = watch(page);
       const failed = failedRequests(page);
-      const loads: string[] = [];
-      page.on('load', () => loads.push(page.url()));
+      const documents = documentsOf(page);
       const refusals: string[] = [];
       await page.route(refused, async (route) => {
         if (route.request().resourceType() !== 'script' || refusals.length > 0) {
@@ -7016,25 +7207,19 @@ test.describe('with data staged', () => {
         refusals.push(route.request().url());
         await route.abort('failed');
       });
-      await page.clock.setFixedTime(SYNTHETIC_NOW);
+      await fixDate(page, SYNTHETIC_NOW);
       await page.goto(`${site}?school=${WRENWOOD_HILL}&at=39.0313,-94.5803,15`);
-      const panel = page.locator('aside.detail');
-      await expect(panel.locator('.status .headline'))
-        .toHaveText([copy.statusLine.delayed.today], { timeout: 20_000 })
-        .catch(async (error: unknown) => {
-          throw await withPageState(error, page, failed, problems);
-        });
-      await expect(panel.locator('h2')).toHaveText('The Wrenwood Hill SchoolFoxmere Campus');
-      // Its file came before the import; the import's own request was refused, once, and the
-      // page loaded again, once, at the school's address.
+      // The import made a request of its own, which this refused.
+      await expect.poll(() => refusals.length, { timeout: FIRST_FLIGHT_MS }).toBe(1);
+      await expectSchoolAndMap(page, failed, problems);
       expect(refusals).toHaveLength(1);
-      expect(loads.map((url) => new URL(url).searchParams.get('school'))).toEqual([
-        WRENWOOD_HILL,
-        WRENWOOD_HILL,
-      ]);
-      // When it loaded again, by the page's clock: not again within ten minutes of that.
-      expect(await page.evaluate(() => sessionStorage.getItem('snowlight:lost'))).toBe(
-        String(SYNTHETIC_NOW.getTime()),
+      // At the school's address each time, and marked only if it loaded again.
+      expect(reloads).toContain(documents.length - 1);
+      for (const url of documents) {
+        expect(new URL(url).searchParams.get('school')).toBe(WRENWOOD_HILL);
+      }
+      expect(await lastLost(page)).toBe(
+        documents.length === 1 ? null : String(SYNTHETIC_NOW.getTime()),
       );
       // (The map cancels tiles it no longer needs, and the first page's requests as it goes.)
       expect(failed.filter((request) => !request.startsWith('net::ERR_ABORTED '))).toEqual(
@@ -7045,73 +7230,54 @@ test.describe('with data staged', () => {
     });
   }
 
-  // A module lost to the page all the same: a chunk the app's code shares with the map's code
-  // or search's, whose first request, theirs, failed (the browser keeps it failed for every
-  // module that imports it, the app's own among them), and the page's first script, without
-  // which there is no app at all. Each refused once: the page loads again, as it opened, and the
-  // panel and its status come then. In a tab that loaded again for a lost module eleven minutes
-  // before (an installed app's tab stays open for days), as in a new one: not twice in a row is
-  // not once in a tab.
-  for (const [what, source, before] of [
+  // A chunk the app's code shares with the map's code or search's, whose first request, theirs,
+  // is refused, and the page's first script, without which there is no app at all: for that one
+  // the page loads again in every browser. In a tab that loaded again for a lost module eleven
+  // minutes before (an installed app's tab stays open for days), as in a new one.
+  for (const [what, source, before, reloads] of [
     [
       'the chunk holding data/files.ts, which the map’s code asks for first',
       'src/data/files.ts',
       11,
+      [0, 1],
     ],
     [
       'the chunk holding map/basemap/bounds.ts, which the address store and the map’s code ask for first',
       'src/map/basemap/bounds.ts',
       11,
+      [0, 1],
     ],
-    ['the page’s first script', 'src/app/late-formats.ts', null],
+    ['the page’s first script', 'src/app/late-formats.ts', null, [1]],
   ] as const) {
-    test(`a school's link opens its panel and its status when ${what} is refused once: the page loads again${before === null ? '' : `, ${String(before)} minutes after it last did`}`, async ({
+    test(`a school's link opens its panel, its status and the map when ${what} is refused once${before === null ? '' : `, ${String(before)} minutes after the page last loaded again`}`, async ({
       browser,
     }) => {
+      test.setTimeout(300_000);
       const refused = chunkHolding(path.join(root, 'site'), source);
       const context = await browser.newContext({
         timezoneId: 'America/Chicago',
         serviceWorkers: 'block',
       });
-      if (before !== null) {
-        // As the page left it when it last loaded again, by the page's clock.
-        await context.addInitScript(
-          (at: number) => {
-            if (sessionStorage.getItem('snowlight:lost') === null) {
-              sessionStorage.setItem('snowlight:lost', String(at));
-            }
-          },
-          SYNTHETIC_NOW.getTime() - before * 60_000,
-        );
-      }
+      const last = before === null ? null : SYNTHETIC_NOW.getTime() - before * 60_000;
+      if (last !== null) await lostAt(context, last);
       const page = await context.newPage();
-      const { problems } = watch(page);
+      const { problems, requests } = watch(page);
       const failed = failedRequests(page);
-      // Each document the page asks for: a page whose first script failed loads again before
-      // its own load event.
-      const loads: string[] = [];
-      page.on('request', (request) => {
-        if (request.isNavigationRequest() && request.frame() === page.mainFrame()) {
-          loads.push(request.url());
-        }
-      });
+      const documents = documentsOf(page);
       const failures = await failOnce(page, refused, 'refused');
-      await page.clock.setFixedTime(SYNTHETIC_NOW);
+      await fixDate(page, SYNTHETIC_NOW);
       await page.goto(`${site}?school=${WRENWOOD_HILL}&at=39.0313,-94.5803,15`);
-      const panel = page.locator('aside.detail');
-      await expect(panel.locator('.status .headline'))
-        .toHaveText([copy.statusLine.delayed.today], { timeout: 20_000 })
-        .catch(async (error: unknown) => {
-          throw await withPageState(error, page, failed, problems);
-        });
-      await expect(panel.locator('h2')).toHaveText('The Wrenwood Hill SchoolFoxmere Campus');
+      await expectSchoolAndMap(page, failed, problems);
+      // Refused once, and asked for again.
       expect(failures).toHaveLength(1);
-      expect(loads.map((url) => new URL(url).searchParams.get('school'))).toEqual([
-        WRENWOOD_HILL,
-        WRENWOOD_HILL,
-      ]);
-      expect(await page.evaluate(() => sessionStorage.getItem('snowlight:lost'))).toBe(
-        String(SYNTHETIC_NOW.getTime()),
+      expect(requests.filter((url) => refused.test(url)).length).toBeGreaterThanOrEqual(2);
+      expect(reloads).toContain(documents.length - 1);
+      for (const url of documents) {
+        expect(new URL(url).searchParams.get('school')).toBe(WRENWOOD_HILL);
+      }
+      const unmarked = last === null ? null : String(last);
+      expect(await lastLost(page)).toBe(
+        documents.length === 1 ? unmarked : String(SYNTHETIC_NOW.getTime()),
       );
       // (The map cancels tiles it no longer needs, and the first page's requests as it goes.)
       expect(failed.filter((request) => !request.startsWith('net::ERR_ABORTED '))).toEqual(
@@ -7122,17 +7288,271 @@ test.describe('with data staged', () => {
     });
   }
 
+  // The same modules failed for as long as the first page is open, in every browser (breakModule):
+  // the page loads again, exactly once, as it opened, and marks when. Eleven minutes after it last
+  // did, too: not twice in a row is not once in a tab.
+  for (const [what, source, before] of [
+    ['the app’s code (app/boot.ts)', 'src/app/boot.ts', null],
+    ['the panel’s view code (app/school.ts)', 'src/app/school.ts', null],
+    ['the panel’s code (ui/DetailPanel.svelte)', 'src/ui/DetailPanel.svelte', null],
+    ['the chunk holding data/files.ts', 'src/data/files.ts', 11],
+    ['the chunk holding map/basemap/bounds.ts', 'src/map/basemap/bounds.ts', 11],
+  ] as const) {
+    test(`a school's link whose page has lost ${what} for good loads again, once, and opens its panel, its status and the map${before === null ? '' : `, ${String(before)} minutes after it last did`}`, async ({
+      browser,
+    }) => {
+      test.setTimeout(300_000);
+      const context = await browser.newContext({
+        timezoneId: 'America/Chicago',
+        serviceWorkers: 'block',
+      });
+      if (before !== null) await lostAt(context, SYNTHETIC_NOW.getTime() - before * 60_000);
+      const page = await context.newPage();
+      const { problems } = watch(page);
+      const failed = failedRequests(page);
+      const documents = documentsOf(page);
+      const ran = await breakModule(
+        page,
+        chunkHolding(path.join(root, 'site'), source),
+        () => documents.length < 2,
+      );
+      await fixDate(page, SYNTHETIC_NOW);
+      await page.goto(`${site}?school=${WRENWOOD_HILL}&at=39.0313,-94.5803,15`);
+      await expectSchoolAndMap(page, failed, problems);
+      expect(ran).toHaveLength(1);
+      expect(documents.map((url) => new URL(url).searchParams.get('school'))).toEqual([
+        WRENWOOD_HILL,
+        WRENWOOD_HILL,
+      ]);
+      // When it loaded again, by the page's clock: not again within ten minutes of that.
+      expect(await lastLost(page)).toBe(String(SYNTHETIC_NOW.getTime()));
+      expect(failed.filter((request) => !request.startsWith('net::ERR_ABORTED '))).toEqual([]);
+      expect(problems.filter((problem) => problem.startsWith('pageerror'))).toEqual([]);
+      await context.close();
+    });
+  }
+
+  // A part of the map's code refused once, as a poor connection drops one: it is asked for again
+  // (src/map/basemap/load.ts askAgain), or, in a browser that keeps the module failed, the page
+  // loads again for it once those tries are over, half a minute on (src/app/map-lost.ts).
+  for (const [what, matching] of [
+    ['the map’s code (map/basemap/index.ts)', 'src/map/basemap/index.ts'],
+    ['MapLibre’s shared module', /\/assets\/maplibre-shared-[\w-]+\.js(?:\?|$)/u],
+  ] as const) {
+    test(`the map comes when ${failing(what, 'refused')}`, async ({ browser }) => {
+      test.setTimeout(240_000);
+      const chunk =
+        typeof matching === 'string' ? chunkHolding(path.join(root, 'site'), matching) : matching;
+      const context = await browser.newContext({ serviceWorkers: 'block' });
+      const page = await context.newPage();
+      const { problems, requests } = watch(page);
+      const documents = documentsOf(page);
+      const failures = await failOnce(page, chunk, 'refused');
+      await fixDate(page, SYNTHETIC_NOW);
+      await page.goto(site);
+      await expectMapUp(page, MAP_GIVEN_UP_MS);
+      expect(failures).toHaveLength(1);
+      expect(requests.filter((url) => chunk.test(url)).length).toBeGreaterThanOrEqual(2);
+      expect([1, 2]).toContain(documents.length);
+      expect(await lastLost(page)).toBe(
+        documents.length === 1 ? null : String(SYNTHETIC_NOW.getTime()),
+      );
+      expect(problems.filter((problem) => problem.startsWith('pageerror'))).toEqual([]);
+      await context.close();
+    });
+  }
+
+  // The bundled files are fetched, so every browser asks for one again: failed once, it comes in the
+  // same page. Failed every time, the page loads again for it once, as for the map's code (below).
+  for (const [what, matching] of [
+    ['the bundled lines', /\/geo\/us-lines\.[\w-]+\.json(?:\?|$)/u],
+    ['the bundled names', /\/geo\/us-names\.[\w-]+\.json(?:\?|$)/u],
+  ] as const) {
+    for (const how of ['refused', 'server error'] as const) {
+      test(`the map comes in the same page when ${failing(what, how)}`, async ({ browser }) => {
+        test.setTimeout(240_000);
+        const context = await browser.newContext({ serviceWorkers: 'block' });
+        const page = await context.newPage();
+        const { problems, requests } = watch(page);
+        const documents = documentsOf(page);
+        const failures = await failOnce(page, matching, how);
+        await page.goto(site);
+        await expectMapUp(page);
+        expect(failures).toHaveLength(1);
+        expect(requests.filter((url) => matching.test(url)).length).toBeGreaterThanOrEqual(2);
+        expect(documents).toHaveLength(1);
+        expect(problems.filter((problem) => problem.startsWith('pageerror'))).toEqual([]);
+        await context.close();
+      });
+    }
+  }
+
+  // Flights hides Schools' controls from the first paint, and needs the map. Vite tells the page of
+  // a failed import, and nothing but the map's loader of a failed file (load.ts tellLost).
+  for (const [what, matching] of [
+    ['the bundled lines', /\/geo\/us-lines\.[\w-]+\.json(?:\?|$)/u],
+    ['the bundled names', /\/geo\/us-names\.[\w-]+\.json(?:\?|$)/u],
+  ] as const) {
+    test(`with ${what} refused every time, a link to Flights shows Schools whole before the map is given up, and the page loads again once`, async ({
+      browser,
+    }) => {
+      test.setTimeout(360_000);
+      const context = await browser.newContext({ serviceWorkers: 'block' });
+      const page = await context.newPage();
+      const { problems } = watch(page);
+      const documents = documentsOf(page);
+      // What the page did, in its own order: how long each step took is not the claim.
+      const steps: string[] = [];
+      page.on('console', (message) => {
+        if (message.text() === 'Schools whole') steps.push('Schools whole');
+        else if (message.text().includes('map unavailable')) steps.push('map given up');
+      });
+      await page.addInitScript(() => {
+        new MutationObserver(() => {
+          if (!document.documentElement.hasAttribute('data-mode')) console.warn('Schools whole');
+        }).observe(document, { subtree: true, attributeFilter: ['data-mode'] });
+      });
+      await page.route(matching, (route) => route.abort('failed'));
+      await fixDate(page, SYNTHETIC_NOW);
+      await page.goto(`${site}?mode=flights`);
+      await expect.poll(() => steps[0], { timeout: FIRST_FLIGHT_MS }).toBe('Schools whole');
+      await expect(page.locator('input.search-input')).toBeVisible();
+      await expect(page.locator('.menu-button')).toBeVisible();
+      // Given up there, the page loads again at the address of what it shows; given up again, it
+      // stays.
+      await expect
+        .poll(() => steps, { timeout: 2 * MAP_GIVEN_UP_MS })
+        .toEqual(['Schools whole', 'map given up', 'map given up']);
+      await page.waitForTimeout(3_000);
+      expect(documents.map((url) => new URL(url).searchParams.get('mode'))).toEqual([
+        'flights',
+        null,
+      ]);
+      expect(await lastLost(page)).toBe(String(SYNTHETIC_NOW.getTime()));
+      await expect(page.locator('input.search-input')).toBeVisible();
+      expect(problems.filter((problem) => problem.startsWith('pageerror'))).toEqual([]);
+      await context.close();
+    });
+  }
+
+  // The map comes once the names do, half a minute in: whoever uses Schools by then keeps it, and
+  // with nothing of Schools in use the link opens Flights after all (src/modes/host.ts).
+  for (const [what, uses] of [
+    ['someone who opened a school meanwhile keeps it', true],
+    ['the link still opens Flights with nothing of Schools in use', false],
+  ] as const) {
+    test(`with the bundled names lost a while, ${what}`, async ({ browser }) => {
+      test.setTimeout(300_000);
+      const context = await browser.newContext({
+        timezoneId: 'America/Chicago',
+        serviceWorkers: 'block',
+      });
+      const page = await context.newPage();
+      const { problems } = watch(page);
+      const documents = documentsOf(page);
+      let lost = true;
+      await page.route(/\/geo\/us-names\.[\w-]+\.json(?:\?|$)/u, async (route) => {
+        if (lost) await route.abort('failed');
+        else await route.fallback();
+      });
+      await fixDate(page, SYNTHETIC_NOW);
+      await page.goto(`${site}?mode=flights`);
+      const search = page.getByRole('combobox', { name: copy.search.placeholder });
+      await expect(search).toBeVisible({ timeout: FIRST_FLIGHT_MS });
+      const panel = page.locator('aside.detail');
+      if (uses) {
+        await search.fill('Wrenwood Hill');
+        await page.getByRole('option').first().click();
+        await expect(panel.locator('h2')).toHaveText('The Wrenwood Hill SchoolFoxmere Campus');
+      }
+      expect(await page.evaluate(() => window.snowlightMap === undefined)).toBe(true);
+      lost = false;
+      await expectMapUp(page);
+      // The switch is the modes' own code: it is there once that has chosen what to show.
+      await expect(page.locator('.mode-switch')).toBeVisible();
+      const mode = (): Promise<string | undefined> =>
+        page.evaluate(() => document.documentElement.dataset.mode);
+      const address = new URL(page.url()).searchParams;
+      if (uses) {
+        expect(await mode()).toBeUndefined();
+        expect(address.get('mode')).toBeNull();
+        expect(address.get('school')).toBe(WRENWOOD_HILL);
+        await expect(panel.locator('h2')).toHaveText('The Wrenwood Hill SchoolFoxmere Campus');
+        await expect(search).toHaveValue(/Wrenwood Hill/);
+      } else {
+        await expect.poll(mode).toBe('flights');
+        expect(address.get('mode')).toBe('flights');
+        await expect(page.locator('header.bar .fl-head')).toBeVisible();
+      }
+      expect(documents).toHaveLength(1);
+      expect(problems.filter((problem) => problem.startsWith('pageerror'))).toEqual([]);
+      await context.close();
+    });
+  }
+
+  test('the map’s code lost for as long as the page is open: the page loads again, once, and the map comes', async ({
+    browser,
+  }) => {
+    test.setTimeout(240_000);
+    const context = await browser.newContext({ serviceWorkers: 'block' });
+    const page = await context.newPage();
+    const { problems } = watch(page);
+    const documents = documentsOf(page);
+    const ran = await breakModule(
+      page,
+      chunkHolding(path.join(root, 'site'), 'src/map/basemap/index.ts'),
+      () => documents.length < 2,
+    );
+    await fixDate(page, SYNTHETIC_NOW);
+    await page.goto(site);
+    await expectMapUp(page, MAP_GIVEN_UP_MS);
+    expect(ran).toHaveLength(1);
+    expect(documents).toHaveLength(2);
+    expect(await lastLost(page)).toBe(String(SYNTHETIC_NOW.getTime()));
+    expect(problems.filter((problem) => problem.startsWith('pageerror'))).toEqual([]);
+    await context.close();
+  });
+
+  test('the map’s code lost for as long as the page is open, under a school’s panel: the panel stays, and the page never loads again', async ({
+    browser,
+  }) => {
+    test.setTimeout(240_000);
+    const context = await browser.newContext({
+      timezoneId: 'America/Chicago',
+      serviceWorkers: 'block',
+    });
+    const page = await context.newPage();
+    const { problems } = watch(page);
+    const documents = documentsOf(page);
+    await breakModule(page, chunkHolding(path.join(root, 'site'), 'src/map/basemap/index.ts'));
+    await fixDate(page, SYNTHETIC_NOW);
+    await page.goto(`${site}?school=${WRENWOOD_HILL}&at=39.0313,-94.5803,15`);
+    // The page's word that it has given the map up: every try is over.
+    await expect
+      .poll(() => problems.filter((problem) => problem.includes('map unavailable')).length, {
+        timeout: MAP_GIVEN_UP_MS,
+      })
+      .toBe(1);
+    await expect(page.locator('aside.detail .status .headline')).toHaveText([
+      copy.statusLine.delayed.today,
+    ]);
+    expect(documents).toHaveLength(1);
+    expect(await lastLost(page)).toBeNull();
+    expect(problems.filter((problem) => problem.startsWith('pageerror'))).toEqual([]);
+    await context.close();
+  });
+
   test('a module lost again once the page has loaded again: it loads no more, and opens no panel it cannot show', async ({
     browser,
   }) => {
+    test.setTimeout(240_000);
     const refused = chunkHolding(path.join(root, 'site'), 'src/app/boot.ts');
     const context = await browser.newContext({
       timezoneId: 'America/Chicago',
       serviceWorkers: 'block',
     });
     const page = await context.newPage();
-    const loads: string[] = [];
-    page.on('load', () => loads.push(page.url()));
+    const documents = documentsOf(page);
     const refusals: string[] = [];
     // Every import of the app's code fails; the fetches before them come.
     await page.route(refused, async (route) => {
@@ -7143,18 +7563,18 @@ test.describe('with data staged', () => {
       refusals.push(route.request().url());
       await route.abort('failed');
     });
-    await page.clock.setFixedTime(SYNTHETIC_NOW);
+    await fixDate(page, SYNTHETIC_NOW);
     await page.goto(`${site}?school=${WRENWOOD_HILL}&at=39.0313,-94.5803,15`);
-    await expect.poll(() => refusals.length, { timeout: 20_000 }).toBe(2);
+    await expect.poll(() => refusals.length, { timeout: FIRST_FLIGHT_MS }).toBe(2);
     // Not twice in a row: the page that loaded again stays, with no panel it cannot show.
     await page.waitForTimeout(3_000);
-    expect(loads).toHaveLength(2);
+    expect(documents).toHaveLength(2);
     expect(refusals).toHaveLength(2);
     await expect(page.locator('aside.detail')).toHaveCount(0);
     await context.close();
   });
 
-  // A panel's code lost to the page for good (its import's own request fails every time), the
+  // A panel's code lost to every page for good (it throws as it runs: breakModule), the
   // page having loaded again for it once: the panel is closed, and eleven minutes pass. The page
   // loads again for no panel the person no longer has open, however long it stays (late-code.ts
   // wanted): its tries stopped as the panel closed. Opened again from search, the panel asks
@@ -7162,32 +7582,25 @@ test.describe('with data staged', () => {
   test('a panel’s code lost to the page for good: closed, it loads the page again no more, and picked again eleven minutes later, it does, once', async ({
     browser,
   }) => {
-    test.setTimeout(240_000);
-    const refused = chunkHolding(path.join(root, 'site'), 'src/ui/DetailPanel.svelte');
+    test.setTimeout(360_000);
     const context = await browser.newContext({
       timezoneId: 'America/Chicago',
       serviceWorkers: 'block',
     });
     const page = await context.newPage();
     const { problems } = watch(page);
-    const loads: string[] = [];
-    page.on('load', () => loads.push(page.url()));
-    const refusals: string[] = [];
-    // Every import of the panel's code fails; the fetches before them come.
-    await page.route(refused, async (route) => {
-      if (route.request().resourceType() !== 'script') {
-        await route.fallback();
-        return;
-      }
-      refusals.push(route.request().url());
-      await route.abort('failed');
-    });
+    const documents = documentsOf(page);
+    // Each page that imports it runs it once.
+    const ran = await breakModule(
+      page,
+      chunkHolding(path.join(root, 'site'), 'src/ui/DetailPanel.svelte'),
+    );
     await page.clock.setFixedTime(SYNTHETIC_NOW);
     await page.goto(`${site}?school=${WRENWOOD_HILL}&at=39.0313,-94.5803,15`);
     // Lost, the page loaded again; lost again there, it stays.
-    await expect.poll(() => refusals.length, { timeout: 30_000 }).toBe(2);
+    await expect.poll(() => ran.length, { timeout: FIRST_FLIGHT_MS }).toBe(2);
     await page.waitForTimeout(3_000);
-    expect(loads).toHaveLength(2);
+    expect(documents).toHaveLength(2);
     // Closed, as Escape closes a school whose panel has yet to show.
     await page.keyboard.press('Escape');
     await expect
@@ -7197,19 +7610,19 @@ test.describe('with data staged', () => {
     // longest wait between two tries (app/tries.ts TRY_TIMES.longest) with no panel open.
     await page.clock.setFixedTime(new Date(SYNTHETIC_NOW.getTime() + 11 * 60_000));
     await page.waitForTimeout(40_000);
-    expect(loads).toHaveLength(2);
-    expect(refusals).toHaveLength(2);
+    expect(documents).toHaveLength(2);
+    expect(ran).toHaveLength(2);
     // Opened again, picked from search: a panel waits on the code, so the page loads again for
     // it, at the school's address, and once only.
     const input = page.locator('input.search-input');
     await input.click();
     await input.pressSequentially('wrenwood', { delay: 20 });
     await page.locator('[role="option"]').first().click();
-    await expect.poll(() => loads.length, { timeout: 30_000 }).toBe(3);
-    expect(new URL(loads[2] ?? '').searchParams.get('school')).toBe(WRENWOOD_HILL);
-    await expect.poll(() => refusals.length, { timeout: 30_000 }).toBe(3);
+    await expect.poll(() => documents.length, { timeout: FIRST_FLIGHT_MS }).toBe(3);
+    expect(new URL(documents[2] ?? '').searchParams.get('school')).toBe(WRENWOOD_HILL);
+    await expect.poll(() => ran.length, { timeout: FIRST_FLIGHT_MS }).toBe(3);
     await page.waitForTimeout(3_000);
-    expect(loads).toHaveLength(3);
+    expect(documents).toHaveLength(3);
     expect(problems.filter((problem) => problem.startsWith('pageerror'))).toEqual([]);
     await context.close();
   });
@@ -7797,7 +8210,7 @@ test.describe('with data staged', () => {
     await expect(page.locator('aside.detail h2')).toHaveText('Border Star Montessori', {
       timeout: FIRST_FLIGHT_MS,
     });
-    await expectMapNear(page, 39.013304, -94.592692, 15, FIRST_FLIGHT_MS);
+    await expectMapNear(page, 39.013304, -94.592692, 15);
     await expect.poll(() => new URL(page.url()).searchParams.get('at')).not.toBeNull();
     expect(new URL(page.url()).searchParams.get('school')).toBe('291640000557');
     expect(tries).toHaveLength(2);
@@ -7939,14 +8352,68 @@ test.describe('with data staged', () => {
     const page = await context.newPage();
     await fixDate(page, SYNTHETIC_NOW);
     const { problems, requests } = watch(page);
-    const indexWorkerDone = new Promise<void>((resolve) => {
-      page.on('worker', (worker) => {
-        if (/\/assets\/same-places-worker-[\w-]+\.js$/.test(worker.url())) {
-          worker.on('close', () => {
-            resolve();
+    // The same-place workers the page makes, by the frames the page had begun when each step came.
+    await page.addInitScript(() => {
+      const seen = {
+        frame: 0,
+        lit: -1,
+        made: [] as number[],
+        asked: -1,
+        askedAt: 0,
+        tookMs: -1,
+        ended: false,
+      };
+      Object.assign(window, { samePlaceWorker: seen });
+      interface Answer {
+        startedAt: number;
+        answeredAt: number;
+      }
+      const own = (worker: object): boolean => worker instanceof Watched && worker.index;
+      class Watched extends Worker {
+        readonly index: boolean;
+        constructor(url: string | URL, options?: WorkerOptions) {
+          super(url, options);
+          this.index = /\/assets\/same-places-worker-[\w-]+\.js$/.test(String(url));
+          if (!this.index) return;
+          seen.made.push(seen.frame);
+          this.addEventListener('message', ({ data }: MessageEvent<Partial<Answer>>) => {
+            if (data.answeredAt === undefined || data.startedAt === undefined) return;
+            seen.tookMs = data.answeredAt - Math.max(seen.askedAt, data.startedAt);
           });
         }
-      });
+
+        override postMessage(message: unknown, options?: unknown): void {
+          super.postMessage(message, options as Transferable[]);
+          // The lit schools go last: the page has then asked all it asks.
+          if (own(this) && typeof message === 'object' && message !== null && 'lit' in message) {
+            seen.asked = seen.frame;
+            seen.askedAt = Date.now();
+          }
+        }
+
+        override terminate(): void {
+          super.terminate();
+          if (own(this)) seen.ended = true;
+        }
+      }
+      window.Worker = Watched;
+      const next = (): void => {
+        seen.frame += 1;
+        const layer = window.snowlightMap?.getLayer('snowlight-glow') as unknown as
+          { implementation: { stats: { glowCount: number } } } | undefined;
+        if (seen.lit < 0 && (layer?.implementation.stats.glowCount ?? 0) > 0) seen.lit = seen.frame;
+        requestAnimationFrame(next);
+      };
+      requestAnimationFrame(next);
+    });
+    // The worker's last answer, its index, says when the worker started and when it was sent.
+    await page.route(/\/assets\/same-places-worker-[\w-]+\.js$/, async (route) => {
+      const response = await route.fetch();
+      const timed = `const startedAt = Date.now();
+        const send = globalThis.postMessage.bind(globalThis);
+        globalThis.postMessage = (message, transfer) =>
+          send('start' in message ? { ...message, startedAt, answeredAt: Date.now() } : message, transfer);`;
+      await route.fulfill({ response, body: `{${timed}}\n${await response.text()}` });
     });
     // SYNTHETIC: one of the two closed today, the other with no word.
     await page.route('**/data/live/closings.json*', (route) =>
@@ -7957,18 +8424,30 @@ test.describe('with data staged', () => {
     await waitForMap(page);
     await expect.poll(async () => (await glowStats(page)).glowCount, { timeout: 30_000 }).toBe(1);
     // The directory's same-place index comes from its own worker, off the page's thread, a
-    // moment after the light, not seconds on: the worker answers and is let go.
-    let wait: ReturnType<typeof setTimeout> | undefined;
-    const answered = await Promise.race([
-      indexWorkerDone.then(() => true),
-      new Promise<false>((resolve) => {
-        wait = setTimeout(() => {
-          resolve(false);
-        }, 2_000);
-      }),
-    ]);
-    clearTimeout(wait);
-    expect(answered, 'the same-place worker answers within 2 s of the light').toBe(true);
+    // moment after the light, not seconds on: made with the light, asked within a few frames of
+    // it (its steps wait on no idle time and no timer), answered within SAME_PLACE_MS, and let go
+    // then.
+    const sameplace = (): Promise<{
+      lit: number;
+      made: number[];
+      asked: number;
+      tookMs: number;
+      ended: boolean;
+    }> =>
+      page.evaluate(
+        () =>
+          (window as unknown as { samePlaceWorker: Awaited<ReturnType<typeof sameplace>> })
+            .samePlaceWorker,
+      );
+    await expect
+      .poll(async () => (await sameplace()).ended, { timeout: FIRST_FLIGHT_MS })
+      .toBe(true);
+    const { lit: litAt, made, asked, tookMs } = await sameplace();
+    expect(made).toHaveLength(1);
+    expect(made[0], 'the worker is made with the light').toBeLessThanOrEqual(litAt);
+    expect(asked - (made[0] ?? Number.NaN), 'frames to the ask').toBeLessThan(ASK_FRAMES);
+    expect(tookMs, 'the worker answered with its index').toBeGreaterThanOrEqual(0);
+    expect(tookMs, 'the worker answers within 2 s').toBeLessThan(SAME_PLACE_MS);
     expect(
       requests.filter((url) => /\/assets\/same-places-worker-[\w-]+\.js$/.test(url)),
     ).toHaveLength(1);
@@ -8871,12 +9350,10 @@ test.describe('with data staged', () => {
         }
         await expect(chart, label).not.toContainText('Now');
         await expect(chart, label).not.toContainText('uses');
-        // The header follows the scene's reading; under SwiftShader on a loaded machine it can
-        // take longer than the default 5 s (critic S6: one red run, green alone).
+        // The header follows the scene's reading.
         await expect(page.locator('p.updated:not(.replay) time'), label).toHaveAttribute(
           'datetime',
           new Date(now.getTime() - 5 * 60_000).toISOString().replace('.000Z', 'Z'),
-          { timeout: 20_000 },
         );
         await expectChartFits(page, label);
         const sideways = await panel.evaluate((node) => node.scrollWidth - node.clientWidth);

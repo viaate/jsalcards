@@ -16,7 +16,8 @@ for the prediction model, owner decision Q8), and runs the publish gate (G12,
   400 KB gzipped;
 * **e** the spike hold: a rise of more than 2,000 lit school-days, with fewer than
   half of the newly lit schools under an alert, holds one pass and publishes on
-  the next only if those rows are still there.
+  the next only if at least nine in ten of those rows are still there
+  (:data:`SPIKE_SAME`).
 
 Only when every check passes are the files uploaded: when what they show changed,
 or as a heartbeat on every pass that starts at least :data:`HEARTBEAT` less
@@ -156,6 +157,10 @@ REHEARSE: Final = "v1-rehearse"
 """The switch drill's prefix (E8, ``live rehearse``): never a mode's, never read by anything."""
 WRITABLE: Final = (*PREFIXES, REHEARSE)
 REFUSALS_TO_ALERT: Final = 2
+SPIKE_SAME: Final = 0.9
+"""The share of a held spike's rows that must still be lit for the next pass to show it: in a
+storm of thousands of schools a listing is taken back or reworded between most passes, and one
+of them must not hold the rest again. Fewer, and it is another spike, held in its turn."""
 CLOCK_SLACK: Final = timedelta(seconds=60)
 REDACTED: Final = "redacted"
 """Withheld: a status the hold darkened, lit again after the release only by rows that
@@ -590,6 +595,17 @@ class Memory:
         }
         self.season = {key: digest for key, digest in self.season.items() if key != prefix}
 
+    def doubt_days(self, prefix: str) -> None:
+        """What the day files and the season file under ``prefix`` hold now is not known (a
+        blank failed, and its answer may be lost: the files may be empty): they are to be
+        published again, and a blank asked for again still knows of each day."""
+        self.days = {
+            key: replace(record, token="") if key.startswith(f"{prefix}/") else record
+            for key, record in self.days.items()
+        }
+        self.season = {key: digest for key, digest in self.season.items() if key != prefix}
+        self.last_content = None
+
 
 @dataclass(frozen=True, slots=True)
 class PassReport:
@@ -654,6 +670,18 @@ class _GateMemory:
         memory.spike = self.spike
         memory.previous_healthy_share = self.previous_healthy_share
         memory.refused_streak = self.refused_streak
+
+
+def _held_spike(
+    waiting: frozenset[tuple[int, str]] | None, new_rows: frozenset[tuple[int, str]]
+) -> SpikeState | None:
+    """The spike a pass before held (``waiting``), as :func:`~snowlight.live.guards.spike_hold`
+    compares it with this pass's new rows: less the rows taken back since, while at least
+    :data:`SPIKE_SAME` of it is still there."""
+    if waiting is None:
+        return None
+    still = waiting & new_rows
+    return SpikeState(still if len(still) >= SPIKE_SAME * len(waiting) else waiting)
 
 
 def _text(value: object) -> str | None:
@@ -757,7 +785,7 @@ class AdminPart:
 
     @property
     def digest(self) -> str:
-        rows = sorted(
+        rows = [
             (
                 status.school,
                 status.day.isoformat(),
@@ -768,8 +796,40 @@ class AdminPart:
                 status.key,
             )
             for status in self.statuses
-        )
+        ]
+        # A district's status and its school's own share a school and day, and an "open" has no
+        # code: None sorts before any value, since the two do not compare.
+        rows.sort(key=lambda row: [(value is not None, value) for value in row])
         return hashlib.sha256(json.dumps(rows).encode()).hexdigest()
+
+
+def beside_admin(merged: Merged, statuses: Sequence[AdminStatus]) -> Merged:
+    """``merged`` without the list statuses that cannot stand in one file with the admin's:
+    those more than a day from a day the admin lit for the same school (the file holds two
+    days in a row for a school, :class:`~snowlight.schemas.live.ClosingsFile`). The admin's
+    today and tomorrow are its district's, a list's the school's own, so around midnight on
+    the edge of a time zone, or on top of rows published before midnight, they can be three
+    days. One school's rows would refuse the whole file; the admin outranks the lists. A
+    district's status that its school's own takes the place of (:func:`with_overrides`) is not
+    in the file, so it counts for nothing here."""
+    own = {(status.school, status.day) for status in statuses if status.level == "school"}
+    lit: dict[int, set[date]] = {}
+    for status in statuses:
+        beaten = status.level != "school" and (status.school, status.day) in own
+        if status.status is not None and not beaten:
+            lit.setdefault(status.school, set()).add(status.day)
+    kept = [
+        (closing, line)
+        for closing, line in zip(merged.closings, merged.provenance, strict=True)
+        if all(abs((closing.day - day).days) <= 1 for day in lit.get(closing.school, ()))
+    ]
+    if len(kept) == len(merged.closings):
+        return merged
+    return replace(
+        merged,
+        closings=tuple(closing for closing, _ in kept),
+        provenance=tuple(line for _, line in kept),
+    )
 
 
 ADMIN_ONLY: Final = frozenset({Refusal.HEALTH.value, Refusal.SPIKE_HOLD.value})
@@ -957,7 +1017,7 @@ class LivePublisher:
             lit_now=len(lit_now),
             new_rows=new_rows,
             alert_share=alert_share,
-            pending=None if memory.spike is None else SpikeState(memory.spike),
+            pending=_held_spike(memory.spike, new_rows),
         )
         refusals = gate_refusals(
             GateInput(
@@ -1038,7 +1098,8 @@ class LivePublisher:
         changed: publish the last published list rows unchanged with the new statuses on
         top, under ``generated_at`` = the last published + 1 s, so the file's age stays the
         list's age (the page says "Updated" as it would). A status set after that moment
-        shows no "Posted" time (it cannot be dated after the file). Opens from the lists are
+        shows no "Posted" time (it cannot be dated after the file), and one for a day that is
+        not yet tomorrow anywhere at that moment waits for the gate. Opens from the lists are
         left out (they never light a school). Every other check of the gate still runs."""
         generated_at = _whole(now) if last is None else last + timedelta(seconds=1)
         try:
@@ -1070,10 +1131,13 @@ class LivePublisher:
         late = {
             (status.school, status.day) for status in admin.statuses if status.set_at > generated_at
         }
+        last_day = local_days(generated_at)[1]
         statuses = [
-            replace(status, set_at=min(status.set_at, generated_at)) for status in admin.statuses
+            replace(status, set_at=min(status.set_at, generated_at))
+            for status in admin.statuses
+            if status.day <= last_day
         ]
-        merged = with_overrides(base, statuses, generated_at)
+        merged = with_overrides(beside_admin(base, statuses), statuses, generated_at)
         merged = replace(
             merged,
             closings=tuple(
@@ -1117,6 +1181,8 @@ class LivePublisher:
             (str(line["nces_id"]), closing.day): (Shown.of(closing), _change_fields(line))
             for closing, line in zip(merged.closings, merged.provenance, strict=True)
         }
+        lit = frozenset((closing.school, closing.day.isoformat()) for closing in merged.closings)
+        waiting = self.memory.spike
         report = self._upload(
             files,
             shown,
@@ -1124,7 +1190,7 @@ class LivePublisher:
             generated_at=generated_at,
             stamp=stamp,
             digest=digest,
-            lit=frozenset((closing.school, closing.day.isoformat()) for closing in merged.closings),
+            lit=lit,
             provenance=merged.provenance,
             counts=counts,
             admin=admin.digest,
@@ -1132,6 +1198,8 @@ class LivePublisher:
         )
         if report.retry_at is not None:
             return report  # the host refused: nothing was written (the gate as it was)
+        if report.exit is Exit.OK and waiting is not None:
+            self.memory.spike = waiting - lit or None  # a held spike still waits for its next pass
         self.memory.refused_streak += 1  # the lists stay refused: the alert still counts
         self.memory.save(self.memory_path)
         return replace(
@@ -1397,7 +1465,9 @@ class LivePublisher:
 
         It skips the health check and the spike hold; its ``generated_at`` is newer than the
         file it replaces (a second after it when the clock gives no newer one), and never
-        ahead of the host's clock. What this process showed goes dark in the change log.
+        ahead of the host's clock. What this process showed goes dark in the change log. After
+        a write that failed, which may have landed with its answer lost, every day file goes up
+        again with the next upload (:meth:`Memory.doubt_days`).
         """
         generated_at = _whole(now)
         files: dict[str, bytes] = {}
@@ -1452,6 +1522,9 @@ class LivePublisher:
                     retry_at=refusal.until,
                 )
             LOG.error("blank: %s", error)
+            if mine is not None and f"{mine}/{CLOSINGS}" in files:
+                self.memory.doubt_days(mine)
+                self.memory.save(self.memory_path)
             return PassReport(Exit.ERROR, generated_at, blank=True, note=f"blank: {error}")
         if mine is not None and f"{mine}/{CLOSINGS}" in files:
             self._darken(generated_at, by_hold=by_hold)

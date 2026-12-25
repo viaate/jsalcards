@@ -279,9 +279,10 @@ _NON_SCHEDULED = re.compile(r"\b(?:NON|UN)[\s-]*(?:SKED|SCHEDULED)\b", re.I)
 # OPS), transient, general aviation, charter, private, corporate, business and air taxi, Part 91,
 # cargo, international, military (never "NON MIL", which is every civil flight), rotorcraft and
 # other craft, piston, turboprop and single-engine aircraft, those with no radio, VFR alone (never
-# "IFR AND VFR" or "IFR/VFR"), parachute jumping, training and pattern work, parking, and flights
-# for hire (charter and air taxi work, as such a notice means it; read either way, it is left
-# open, as a wrong "Airport closed" costs more than a missed one).
+# "IFR AND VFR" or "IFR/VFR"), parachute jumping, training and pattern work, parking, flights
+# diverted from elsewhere ("ACR DIV": a full ramp in a storm; the airport's own flights go), and
+# flights for hire (charter and air taxi work, as such a notice means it; read either way, it is
+# left open, as a wrong "Airport closed" costs more than a missed one).
 # An item with any of them is that traffic alone, whatever else it names (TO ALL NON SKED ACFT, TO
 # TRANSIENT PSGR CHARTER); an exception with one in an item does not let airline flights in.
 _NARROW_TRAFFIC = re.compile(
@@ -295,7 +296,8 @@ _NARROW_TRAFFIC = re.compile(
     r"(?<!IFR AND )(?<!IFR/)(?<!IFR / )(?<!IFR & )(?<!IFR&)\bVFR\b(?!\s*(?:AND\b|/|&)\s*IFR\b)|"
     r"\bPJE\b|\bPARACHUTE\b|\bTNG\b|\bTRAINING\b|\bPRACTICE\b|\bSTUDENT\b|\bTOUCH\s+AND\s+GO\b|"
     r"\bTGL\b|\bPATTERN\b|\bAEROBATIC\w*|\bBANNER\b|\bGLIDERS?\b|\bBALLOONS?\b|\bSEAPLANES?\b|"
-    r"\bULTRALIGHTS?\b|\bPARKING\b|\bHIRE\b|\bTOURS?\b",
+    r"\bULTRALIGHTS?\b|\bPARKING\b|\bHIRE\b|\bTOURS?\b|"
+    r"\bDIV\b|\bDIVERSIONS?\b|\bDIVERT(?:S|ED|ING)?\b",
     re.I,
 )
 _EXCEPT = re.compile(rf"\b{_EXC}\b(?P<what>.*)", re.I | re.S)
@@ -437,6 +439,16 @@ def _sized(words: str) -> bool:
     return _SIZE.search(words) is not None
 
 
+# A word on diversions beside the flights an exception lets in ("EXC SKED ACR NO DIV", "INCL DIV",
+# "DIV PPR"): it says nothing of those flights, which still go. Traffic that is the diversions
+# themselves ("EXC ACR DIV") is not one.
+_ON_DIVERSIONS = re.compile(
+    r"\b(?:NO|NOT|EXC|INCL(?:UDING|UDES?)?)\s+DIV(?:S|ERSIONS?|ERT(?:S|ED|ING)?)?\b|"
+    r"\bDIV(?:S|ERSIONS?|ERT(?:S|ED|ING)?)?\s+(?:NOT\s+\w+|(?:WITH\s+|ONLY\s+)?PPR)\b",
+    re.I,
+)
+
+
 def _lets_airlines_in(what: str) -> bool:
     """Whether an exception's words let airline flights in: one of its items names them, or is
     wholly a whole they belong to, and names no narrower kind ("SKED ACR", "AIR CARRIER", "SKED
@@ -447,7 +459,7 @@ def _lets_airlines_in(what: str) -> bool:
     # Whether the item before was one way of a whole, whose kind a way alone after it takes.
     whole_before = True
     for words in _ITEMS.split(re.sub(r"\s+", " ", what).strip()):
-        item = words.strip(" .:;,-")
+        item = _ON_DIVERSIONS.sub(" ", words).strip(" .:;,-")
         if _OPEN_RUNWAY.match(item):
             return True
         cut = _ITEM_TAIL.sub("", item).strip(" .:;,-")
@@ -825,6 +837,7 @@ def read_faa(data: bytes, now: datetime) -> tuple[datetime, list[Program]]:  # n
 
 ALERT_EVENTS: Final[dict[str, FlightsAlert]] = {
     "Winter Storm Warning": FlightsAlert.WINTER_STORM,
+    "Lake Effect Snow Warning": FlightsAlert.WINTER_STORM,
     "Blizzard Warning": FlightsAlert.BLIZZARD,
     "Ice Storm Warning": FlightsAlert.ICE_STORM,
     "Winter Weather Advisory": FlightsAlert.WINTER_WEATHER,

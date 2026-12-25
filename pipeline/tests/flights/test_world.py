@@ -25,6 +25,7 @@ from snowlight.flights import (
     live,
     monthly,
     nbs,
+    obs,
     replays,
     report,
     spans,
@@ -444,6 +445,154 @@ def test_without_the_observed_reports_every_chance_is_the_usual_rate(
     assert aaa.rough[0] is not None
 
 
+def _shown(document: FlightsLive) -> dict[tuple[str, date], tuple[object, ...]]:
+    """Every airport day's run, chances, usual marks and reasons."""
+    return {
+        (entry.code, entry.today + timedelta(days=day)): (
+            entry.runs[day],
+            entry.dep_canc[day],
+            entry.dep_late[day],
+            entry.arr_canc[day],
+            entry.arr_late[day],
+            tuple(masks[day] for masks in entry.usual),
+            entry.rough[day],
+            entry.rough_usual >> day & 1,
+            entry.why[day],
+        )
+        for entry in document.airports
+        for day in range(live.DAYS)
+    }
+
+
+def _forecasts(document: FlightsLive) -> dict[tuple[str, date], int]:
+    """How many of each airport day's departure cancel values are forecasts."""
+    return {
+        (entry.code, entry.today + timedelta(days=day)): sum(
+            value is not None and not entry.usual[0][day] >> block & 1
+            for block, value in enumerate(entry.dep_canc[day])
+        )
+        for entry in document.airports
+        for day in range(live.DAYS)
+    }
+
+
+def test_without_the_observed_reports_the_last_files_chances_of_the_same_runs_stand(
+    trained: tuple[Path, Path],
+) -> None:
+    made = artifact.read(trained[1])
+    for key in list(made.model.published):
+        made.model.published[key] = True
+    # BBB's own reports lag, so it shows its usual rate; AAA had two hours of snow.
+    flags = _observed(2).filter(
+        (pl.col("station") == "AAA") | (pl.col("hour") < RUN_21 - timedelta(hours=4))
+    )
+
+    def run(
+        now: datetime, observed: pl.DataFrame | None, earlier: FlightsLive | None = None
+    ) -> FlightsLive:
+        read = live.Inputs(runs=_runs(snow=True), observed=observed)
+        return live.Pass(
+            artifact=made, airports=AIRPORTS, now=now, read=read, earlier=earlier
+        ).build()
+
+    before = run(NOW, flags)
+    assert _forecasts(before)["AAA", date(2026, 11, 22)] == 5
+    # Twenty minutes on, and again after that file: what a pass that read them would show.
+    for minutes in (20, 40):
+        now = NOW + timedelta(minutes=minutes)
+        after = run(now, None, before)
+        assert _shown(after) == _shown(run(now, flags))
+        assert after.observed_at == before.observed_at
+        assert after.generated_at == now
+        before = after
+    # Once the airport's own day has turned, a day is still found by its date.
+    turned = NOW + timedelta(days=1)
+    after = run(turned, None, before)
+    assert after.airports[0].today == date(2026, 11, 22)
+    assert _shown(after) == _shown(run(turned, flags))
+    assert _forecasts(after)["AAA", date(2026, 11, 22)] > 0
+    # A pass that read the reports never looks at the last file.
+    assert run(turned, flags.clear(), before).observed_at is None
+
+
+def test_a_file_with_no_forecast_left_says_the_observed_reports_were_not_read(
+    trained: tuple[Path, Path],
+) -> None:
+    """``observed_at`` is empty when every chance is the usual rate: the time never passes from
+    file to file through an outage after the last forecast made with the reports is gone."""
+    made = artifact.read(trained[1])
+    for key in list(made.model.published):
+        made.model.published[key] = True
+    before = _pass(made, _runs(snow=True), NOW)
+    assert before.observed_at is not None
+    usual = before.model_copy(
+        update={
+            "airports": tuple(
+                entry.model_copy(
+                    update={
+                        "usual": tuple(tuple(255 for _ in days) for days in entry.usual),
+                        "rough_usual": 7,
+                    }
+                )
+                for entry in before.airports
+            )
+        }
+    )
+    for earlier, kept in ((before, True), (usual, False)):
+        after = live.Pass(
+            artifact=made,
+            airports=AIRPORTS,
+            now=NOW + timedelta(minutes=20),
+            read=live.Inputs(runs=_runs(snow=True)),
+            earlier=earlier,
+        )
+        document = after.build()
+        assert any(_forecasts(document).values()) is kept
+        assert (document.observed_at is not None) is kept
+        assert bool(after.kept) is kept
+
+
+def test_a_chance_of_another_run_or_model_is_never_kept(trained: tuple[Path, Path]) -> None:
+    made = artifact.read(trained[1])
+    for key in list(made.model.published):
+        made.model.published[key] = True
+    evening = RUN_22 + timedelta(hours=1, minutes=30)  # still Nov 21 at the airports
+
+    def run(
+        runs: list[nbs.StationRun], model: artifact.Artifact, earlier: FlightsLive
+    ) -> FlightsLive:
+        read = live.Inputs(runs=runs)
+        return live.Pass(
+            artifact=model, airports=AIRPORTS, now=evening, read=read, earlier=earlier
+        ).build()
+
+    before = _pass(made, _runs(snow=True), NOW)
+    # A new run: its days show the usual rate; what is left of today is still of the old run.
+    newer = _station_runs(RUN_21, snow=True) + _station_runs(RUN_22, snow=False)
+    after = run(newer, made, before)
+    assert after.airports[0].runs == (RUN_21, RUN_22, RUN_22)
+    assert after.observed_at == before.observed_at
+    left = _forecasts(after)
+    assert left["AAA", date(2026, 11, 21)] > 0
+    assert left["AAA", date(2026, 11, 22)] == left["AAA", date(2026, 11, 23)] == 0
+    # The next such pass keeps no more than that.
+    assert _forecasts(run(newer, made, after)) == left
+    # Another model, a file that names none, one whose reports were not read, or none of these
+    # runs: nothing is kept, and no reports are said to be read.
+    same = _runs(snow=True)
+    assert run(same, made, before).observed_at is not None
+    for runs, model, earlier in (
+        (same, _other_fit(made, 0.01), before),
+        (same, made, before.model_copy(update={"fit": None})),
+        (same, made, before.model_copy(update={"observed_at": None})),
+        (_station_runs(RUN_20, snow=True), made, before),
+        ([], made, before),
+    ):
+        document = run(runs, model, earlier)
+        assert document.observed_at is None
+        assert not any(_forecasts(document).values())
+
+
 def test_a_failed_airport_shows_the_model_in_a_passed_band_and_the_usual_rate_elsewhere(
     trained: tuple[Path, Path],
 ) -> None:
@@ -647,6 +796,81 @@ def test_the_live_pass_publishes_through_the_live_host_with_its_archive(
     clock[0] = now + timedelta(minutes=20)
     assert cli.live_pass(_live_get(), host.write, path, clock[0], lines.append, host.read) == 0
     assert len(fake.uploads) == 3
+
+
+def test_a_pass_that_cannot_read_the_observed_reports_reads_the_last_file_back(
+    trained: tuple[Path, Path],
+) -> None:
+    _, path = trained
+    clock = [datetime(2026, 11, 21, 8, 40, tzinfo=UTC)]
+    fake = GitHubFake(clock=lambda: clock[0])
+    host = fake.publisher()
+    held: Callable[[str], bytes | None] = host.read
+    lines: list[str] = []
+    down = [False]
+    asked: list[str] = []
+    snowy = [None if i % 2 else 60 for i in range(23)]
+    heavy = calm(S06=snowy, PSN=[95] * 23, P06=[None if i % 2 else 90 for i in range(23)])
+    text = bulletin(RUN_21, {"KAAA": heavy, "KBBB": calm()}).encode()
+    reports = "station,valid," + ",".join(obs.FIELDS)
+    for back in range(49, 0, -1):
+        at = RUN_21 - timedelta(hours=back) + timedelta(minutes=30)
+        for station in ("AAA", "BBB"):
+            reports += f"\n{station},{at:%Y-%m-%d %H:%M},8,M,10.00,CLR,M,M,M,M,M,M"
+
+    def get(url: str) -> bytes | None:
+        if "asos.py" in url:
+            asked.append(url)
+            if down[0]:
+                raise fetch.FetchError("ConnectError: Network is unreachable")
+            return reports.encode()
+        return text if "blend.20261121/00" in url else None
+
+    def passed(read: Callable[[str], bytes | None]) -> FlightsLive:
+        assert cli.live_pass(get, host.write, path, clock[0], lines.append, read) == 0
+        tree = fake.tree()
+        slot = json.loads(tree["v1/flights/latest.json"])["slot"]
+        return FlightsLive.from_json_bytes(tree[f"v1/flights/live/{slot}.json"])
+
+    first = passed(held)
+    assert first.observed_at is not None
+    assert sum(_forecasts(first).values()) > 0
+    down[0] = True
+    for _ in range(2):
+        clock[0] += timedelta(minutes=20)
+        kept = passed(held)
+        assert _shown(kept) == _shown(first)
+        assert kept.observed_at == first.observed_at
+    assert len(set(asked)) == 1
+    assert sum("chances kept" in line for line in lines) == 2
+
+    # A last file that is not the one latest.json names, or cannot be read, is not used.
+    def stale(key: str) -> bytes | None:
+        data = held(key)
+        if data is None or "/live/" not in key:
+            return data
+        return (
+            FlightsLive.from_json_bytes(data)
+            .model_copy(update={"stamp": "20261121T0100Z"})
+            .to_json_bytes()
+        )
+
+    def refused(key: str) -> bytes | None:
+        if "/live/" in key:
+            raise RuntimeError("no answer")
+        return held(key)
+
+    for read in (stale, lambda key: None if "/live/" in key else held(key), refused):
+        clock[0] += timedelta(minutes=20)
+        document = passed(read)
+        assert document.observed_at is None
+        assert not any(_forecasts(document).values())
+        # The next good pass has them again.
+        down[0] = False
+        clock[0] += timedelta(minutes=20)
+        assert passed(held).observed_at == first.observed_at
+        down[0] = True
+    assert any("the last file not read back (RuntimeError" in line for line in lines)
 
 
 def test_passes_in_a_row_never_share_a_slot_and_a_raising_taf_read_keeps_the_archive(

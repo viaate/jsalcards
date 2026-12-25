@@ -520,10 +520,11 @@ floors.
 
 The follow-up: a morning report of the place our report named the evening before, with the
 same lead status, posts only when the count grew, and then says so ("212 schools closed, up
-from 150 last night"). The store keeps each claimed report's lead status,
-count, total and closings time for this (`social_storms`); a slot claimed again keeps the
-new claim's numbers, and a released claim (nothing was sent) drops its numbers, so a
-follow-up only ever compares with a report the slot's claim sent.
+from 150 last night"). A state is the same place on both sides of the statewide 20%. The store
+keeps each claimed report's lead status, count, total and closings time for this
+(`social_storms`); a slot claimed again keeps the new claim's numbers, and a released claim
+(nothing was sent) drops its numbers, so a follow-up only ever compares with a report the slot's
+claim sent.
 
 The checks (`report.check`, in the post job before the claim) build the report again from the
 story and refuse any other text (a swapped number or name, an extra line, another hashtag,
@@ -964,8 +965,10 @@ network at all:
 5. The last step prints the cards and `picture.json` as base64 lines of the render job's
    own log (`relay.py`), with their SHA-256 as the job's output. The post job reads that log
    with its `GITHUB_TOKEN` (`actions: read`), checks the lines' order, size and digest, and
-   writes only the known files (`relay.FILES`). Anything wrong: the post goes with the library
-   card, and a storm report or a chance post does not go.
+   writes only the known files (`relay.FILES`). `picture.json` lists no school's place, so it
+   stays small however many schools a storm closes; a file over its size stays behind, and the
+   log says which. Anything wrong: the post goes with the library card, and a storm report or a
+   chance post does not go.
 
 A try that fails gets one more. When the map fails twice, or a card fails twice, that post
 goes with the library's newest card for its style: `social/images/<id>.png` and `.json`,

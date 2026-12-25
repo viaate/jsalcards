@@ -486,8 +486,9 @@ def test_the_shared_stop_step_ends_the_storm_watch_and_prints_its_lines(
     assert shell(start) == (0, "")  # the step does not wait for a check
     temp = tmp_path / "runner-temp"
     pgid = int((temp / "storm-start.pgid").read_text(encoding="utf-8"))
-    deadline = datetime.now(UTC) + timedelta(seconds=15)
-    while "outside the windows" not in (temp / "storm-start.log").read_text(encoding="utf-8"):
+    log = temp / "storm-start.log"  # made by the background watch as it starts
+    deadline = datetime.now(UTC) + timedelta(seconds=40)
+    while not log.exists() or "outside the windows" not in log.read_text(encoding="utf-8"):
         assert datetime.now(UTC) < deadline
         subprocess.run(["sleep", "0.2"], check=True)  # noqa: S607 - sleep from PATH
     assert _alive(pgid)

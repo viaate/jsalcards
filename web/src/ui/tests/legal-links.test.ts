@@ -1,5 +1,5 @@
 import { flushSync, mount, unmount } from 'svelte';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { startLegal } from '../../app/legal';
 import { accountCopy } from '../../copy-account';
@@ -9,6 +9,11 @@ import { legalLinksCopy } from '../../copy-legal-links';
 import LegalLinks from '../LegalLinks.svelte';
 
 describe('LegalLinks', () => {
+  // The page's own file, ready before the tests: their waits are for the page, not for its code.
+  beforeAll(async () => {
+    await import('../LegalPage.svelte');
+  });
+
   let component: ReturnType<typeof mount> | undefined;
   let stop: (() => void) | undefined;
   let app: HTMLElement;

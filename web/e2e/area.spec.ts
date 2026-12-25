@@ -51,7 +51,10 @@ test.beforeEach(() => {
   test.skip(test.info().project.name !== 'desktop', 'Sets its own viewports; runs once.');
 });
 
-test.describe.configure({ timeout: 180_000, mode: 'default' });
+// The two builds are made once in each worker that runs these tests. Each test opens its own
+// context and only reads them, so the tests are dealt out to every worker (app.spec.ts does the
+// same).
+test.describe.configure({ timeout: 180_000, mode: 'parallel' });
 
 const DESKTOP: BrowserContextOptions = { viewport: { width: 1440, height: 900 } };
 const PHONE: BrowserContextOptions = devices['Pixel 7'];
@@ -1232,26 +1235,44 @@ async function openingView(browser: Browser, options: BrowserContextOptions): Pr
   return view;
 }
 
-/** Counts the map's moves from here on, and the zoom of each frame of them. */
+/**
+ * Counts the map's moves from here on, the zoom of each frame of them, how long each glide asked
+ * of it was to take, and how long the last move took, in milliseconds.
+ */
 async function recordMoves(page: Page): Promise<void> {
   await page.evaluate(() => {
     const map = window.snowlightMap;
     if (map === undefined) throw new Error('no map');
-    const record = { starts: 0, zooms: [] as number[] };
+    const record = { starts: 0, zooms: [] as number[], glides: [] as number[], took: 0 };
+    let started = 0;
     (window as unknown as { moves: typeof record }).moves = record;
     map.on('movestart', () => {
       record.starts += 1;
+      started = performance.now();
+    });
+    map.on('moveend', () => {
+      record.took = performance.now() - started;
     });
     map.on('move', () => {
       record.zooms.push(map.getZoom());
     });
+    const ease = map.easeTo.bind(map);
+    map.easeTo = (options, data) => {
+      record.glides.push(options.animate === false ? 0 : (options.duration ?? 500));
+      return ease(options, data);
+    };
   });
 }
 
-async function moves(page: Page): Promise<{ starts: number; zooms: number[] }> {
-  return page.evaluate(
-    () => (window as unknown as { moves: { starts: number; zooms: number[] } }).moves,
-  );
+interface Moves {
+  starts: number;
+  zooms: number[];
+  glides: number[];
+  took: number;
+}
+
+async function moves(page: Page): Promise<Moves> {
+  return page.evaluate(() => (window as unknown as { moves: Moves }).moves);
 }
 
 /** The map at the opening view, at rest, nothing open, the field empty and the address bare. */
@@ -1260,7 +1281,7 @@ async function expectOpening(page: Page, opening: View): Promise<void> {
   await expect(page.locator('input.search-input')).toHaveValue('');
   await expect(page.getByRole('listbox')).toHaveCount(0);
   await expect(page.locator('.menu')).toHaveCount(0);
-  await expect.poll(() => new URL(page.url()).search, { timeout: 10_000 }).toBe('');
+  await expect.poll(() => new URL(page.url()).search, { timeout: 30_000 }).toBe('');
   await page.waitForFunction(() => window.snowlightMap?.isMoving() === false, null, {
     timeout: 30_000,
   });
@@ -1289,9 +1310,14 @@ test.describe('the wordmark', () => {
     await wordmarkOf(page).click();
     await expectOpening(page, opening);
     // One leg, out all the way: never a stop, never back in.
-    const { starts, zooms } = await moves(page);
+    const { starts, zooms, glides, took } = await moves(page);
     expect(starts).toBe(1);
-    expect(zooms.length).toBeGreaterThan(2);
+    // A glide, not a jump: by the time it was given and took, as a slow machine may draw few
+    // frames of it.
+    expect(glides).toHaveLength(1);
+    expect(glides[0]).toBeGreaterThan(100);
+    expect(took).toBeGreaterThan((glides[0] ?? Infinity) - 100);
+    expect(zooms.length).toBeGreaterThan(0);
     for (let i = 1; i < zooms.length; i++) {
       expect(zooms[i]).toBeLessThanOrEqual((zooms[i - 1] ?? Infinity) + 1e-6);
     }
@@ -1300,6 +1326,9 @@ test.describe('the wordmark', () => {
     await page.goBack();
     await expect.poll(() => new URL(page.url()).searchParams.get('school')).toBe(HOGAN);
     await expect(panelOf(page)).toBeVisible();
+    await expect
+      .poll(async () => Math.abs((await mapView(page)).zoom - school.zoom))
+      .toBeLessThan(0.01);
     await page.waitForFunction(() => window.snowlightMap?.isMoving() === false);
     expect(Math.abs((await mapView(page)).zoom - school.zoom)).toBeLessThan(0.01);
     expect(problems).toEqual([]);

@@ -212,9 +212,11 @@ def repeated_keys(data: bytes | str) -> list[str]:
     repeated: set[str] = set()
 
     def pairs(items: list[tuple[str, Any]]) -> dict[str, Any]:
-        counts = Counter(key for key, _ in items)
-        repeated.update(key for key, count in counts.items() if count > 1)
-        return dict(items)
+        found = dict(items)
+        if len(found) != len(items):
+            counts = Counter(key for key, _ in items)
+            repeated.update(key for key, count in counts.items() if count > 1)
+        return found
 
     json.loads(data, object_pairs_hook=pairs)
     return sorted(repeated)

@@ -857,7 +857,7 @@ test('searching “nashua” lists Nashua Elementary, and choosing it goes there
   // and every tile it asks for on the way keeps loading until the flight is over.
   await expect
     .poll(() => requests.some((request) => request.url.endsWith(NASHUA_STREET_TILE)), {
-      timeout: 10_000,
+      timeout: 30_000,
       intervals: [50],
     })
     .toBe(true);
@@ -1865,7 +1865,8 @@ test('on a phone a tap a little off a dot opens it; a drag, a pinch or a double 
   await page.goto(`${site}?at=${AT_LINCOLN_PREP}`);
   await settle(page);
   dot = await schoolOnScreen(page, LINCOLN_PREP);
-  await page.clock.pauseAt(Date.now() + 500);
+  // A minute on by the page's own clock, past any time a busy page takes to hear it.
+  await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 60_000);
   const tappedAt = Date.now() / 1000;
   // The first tap is heard with its click; the second, a double tap's with none, as it ends.
   for (const [tap, heard] of [

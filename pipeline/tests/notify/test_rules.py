@@ -342,6 +342,30 @@ def test_quiet_hours_span_midnight_or_not() -> None:
     assert [day.quiet_at(time(h)) for h in (8, 9, 14, 15)] == [False, True, True, False]
 
 
+@pytest.mark.parametrize(
+    ("said", "chances"),
+    [
+        (None, 1),
+        ("closed#1", 0),
+        ("closed", 0),  # as the log kept it before it counted
+        ("delayed:120:#2", 0),
+        ("none#2", 1),  # lifted: the school said it is open
+    ],
+)
+def test_no_chance_of_a_day_whose_status_the_account_was_told(
+    said: str | None, chances: int
+) -> None:
+    """The row may be off the map when the chance pass runs (its source did not read, or the
+    closings file is old); nothing said the school is open, so no chance takes it back."""
+    sent = {} if said is None else {key("status", TOMORROW): said}
+    assert len(chance_run(62, sent=sent)) == chances
+    evening = datetime(2027, 1, 13, 1, 7, tzinfo=UTC)  # 8:07 PM in New York, still Jan 12
+    night = Settings(chance=False, night_before=True)
+    assert len(chance_run(62, settings=night, sent=sent, now=evening)) == chances
+    # What was said of another day holds nothing back.
+    assert len(chance_run(62, sent={key("status", TODAY): "closed#1"})) == 1
+
+
 def test_chance_pushes_expire_within_about_one_predictions_pass() -> None:
     # An offline phone never shows a chance that later passes may have moved: the push
     # service drops it after about one pass (passes run every 20 to 30 minutes).

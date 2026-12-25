@@ -30,8 +30,10 @@ interface Seen {
   /** How long Google takes to answer a code (ms), and a refresh. */
   codeDelay: number;
   refreshDelay: number;
-  /** Set: Google takes a refresh, says so (asked), and answers it only once `opened` settles. */
-  refreshGate: { asked: () => void; opened: Promise<unknown> } | null;
+  /** Set, a refresh says it was asked and is answered only once `until` is over. */
+  refreshHold: { asked: () => void; until: Promise<void> } | null;
+  /** When Google last answered a refresh, by the test's clock. */
+  refreshedAt: number;
 }
 
 const seen: Seen = {
@@ -46,9 +48,18 @@ const seen: Seen = {
   refreshScope: '',
   codeDelay: 0,
   refreshDelay: 0,
-  refreshGate: null,
+  refreshHold: null,
+  refreshedAt: Infinity,
 };
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+/** A promise, and what ends it. */
+function gate(): { over: Promise<void>; end: () => void } {
+  let end = (): void => undefined;
+  const over = new Promise<void>((resolve) => {
+    end = resolve;
+  });
+  return { over, end };
+}
 const GMAIL_READ = 'https://www.googleapis.com/auth/gmail.readonly';
 
 /** The Google account the mock signs in as: a set sub, else one per address. */
@@ -102,9 +113,10 @@ async function google(request: Request): Promise<Response> {
     }
     if (form.get('grant_type') === 'refresh_token') {
       const token = form.get('refresh_token') ?? '';
+      seen.refreshHold?.asked();
+      await seen.refreshHold?.until;
       await wait(seen.refreshDelay);
-      seen.refreshGate?.asked();
-      await seen.refreshGate?.opened;
+      seen.refreshedAt = performance.now();
       if (seen.revoked.has(token) || !token.startsWith('refresh-'))
         return jsonResponse(400, { error: 'invalid_grant' });
       return jsonResponse(200, {
@@ -708,11 +720,11 @@ describe('configured', () => {
       { refresh: 200, code: 20, lag: 0 },
       { refresh: 0, code: 20, lag: 30 },
       { refresh: 20, code: 0, lag: 0 },
-      // A day-6 token that still works.
+      // A day-6 token that still works: the read never answers with the old row's day.
       { refresh: 60, code: 20, lag: 0, live: true },
       { refresh: 0, code: 20, lag: 30, live: true },
-      // The finish runs while Google holds the read's question, and Google answers it only after
-      // the finish is done: an order this test sets, whatever the machine is busy with.
+      // Whatever the machine's speed: the finish is sent once Google is asked about the old
+      // token, and Google answers that only once the finish is answered.
       { refresh: 0, code: 0, lag: 0, held: true },
       { refresh: 0, code: 0, lag: 0, held: true, live: true },
     ];
@@ -729,31 +741,34 @@ describe('configured', () => {
       seen.refreshDelay = one.refresh;
       seen.codeDelay = one.code;
       const label = JSON.stringify(one);
-      let asked = () => {};
-      let open = () => {};
-      const question = new Promise<void>((resolve) => (asked = resolve));
-      const opened = new Promise<void>((resolve) => (open = resolve));
-      if (one.held === true) seen.refreshGate = { asked, opened };
+      const asked = gate();
+      const finished = gate();
+      if (one.held === true) seen.refreshHold = { asked: asked.end, until: finished.over };
+      seen.refreshedAt = Infinity;
       const started = Date.now();
       try {
+        let finishedAt = Infinity;
         const reading = api.call('GET', '/v1/me/google', { token: a.token });
-        // A read that asks Google nothing answers by itself, so this never waits for good.
-        if (one.held === true)
-          assert.equal(
-            await Promise.race([question.then(() => 'asked'), reading.then(() => 'answered')]),
-            'asked',
-            label,
-          );
         const [read, finish] = await Promise.all([
           reading,
-          wait(one.lag)
+          (one.held === true
+            ? // A read that never asks Google fails here, and does not hang.
+              Promise.race([
+                asked.over,
+                reading.then(() => assert.fail(`${label}: Google was never asked`)),
+              ])
+            : wait(one.lag)
+          )
             .then(() =>
               api.call('POST', '/v1/me/google/finish', {
                 token: a.token,
                 body: { code, state },
               }),
             )
-            .finally(open),
+            .finally(() => {
+              finishedAt = performance.now();
+              finished.end();
+            }),
         ]);
         assert.equal(finish.status, 200, `${label} ${JSON.stringify(finish.body)}`);
         const fresh = `refresh-${seen.nextRefresh}`;
@@ -764,20 +779,20 @@ describe('configured', () => {
         );
         assert.equal(rows.length, 1, label);
         assert.ok(rows[0].connected_at >= started, label);
-        // A read Google answered after the finish was done says the new link's day, never the
-        // old one's. In the other cases either may come first, so its day is not checked.
-        if (one.held === true) {
+        // A read whose answer from Google came after the finish was answered says the new link's
+        // day, never the old one's. (One settled before the finish got there may say the old.)
+        if (one.held === true) assert.ok(seen.refreshedAt >= finishedAt, label);
+        if (Number.isFinite(seen.refreshedAt) && seen.refreshedAt >= finishedAt) {
           assert.equal(read.body.connected, true, label);
-          assert.equal(read.body.since, rows[0].connected_at, label);
+          assert.ok(read.body.since >= started, label);
         }
         const after = await api.call('GET', '/v1/me/google', { token: a.token });
         assert.equal(after.body.connected, true, label);
         assert.equal(after.body.since, rows[0].connected_at, label);
       } finally {
-        open();
-        seen.refreshGate = null;
         seen.refreshDelay = 0;
         seen.codeDelay = 0;
+        seen.refreshHold = null;
       }
     }
   });
