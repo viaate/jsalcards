@@ -505,7 +505,8 @@ taxiway's name, "ON RWY09", "ON TWY B12"; a fire index of B or more, "ARFF INDEX
 passenger seats from 31 or fewer up, "WITH MORE THAN 30 PSGR SEATS", are nearly every airline flight
 and count, while a larger count, "TO SKED ACR WITH MORE THAN 50 PSGR SEATS", is a size: regional
 airline flights still fly). An exception for airline flights ("EXC SKED", "EXC SKED ACR AND MIL",
-"EXC SKED NON SKED AND MIL ACFT"), for a whole they belong to and nothing more ("EXC CIV ACFT", "EXC
+"EXC SKED NON SKED AND MIL ACFT"), whatever it says of diverted flights beside them ("EXC SKED ACR NO
+DIV"), for a whole they belong to and nothing more ("EXC CIV ACFT", "EXC
 NON MIL ACFT", "EXC IFR OPS"; never "EXC CIV MEDEVAC", "EXC CIVIL AIR PATROL" or "EXC CIV ACFT WITH
 PPR"), for both ways of such a whole ("EXC IFR ARR AND DEP", "EXC LDG AND TKOF", on a runway too,
 "EXC LDG AND TKOF ON RWY 09/27"; "EXC IFR ARR" alone leaves departures closed, as "TO DEP" is) or

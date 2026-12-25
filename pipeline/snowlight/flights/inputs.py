@@ -284,7 +284,8 @@ _NON_SCHEDULED = re.compile(r"\b(?:NON|UN)[\s-]*(?:SKED|SCHEDULED)\b", re.I)
 # flights for hire (charter and air taxi work, as such a notice means it; read either way, it is
 # left open, as a wrong "Airport closed" costs more than a missed one).
 # An item with any of them is that traffic alone, whatever else it names (TO ALL NON SKED ACFT, TO
-# TRANSIENT PSGR CHARTER); an exception with one in an item does not let airline flights in.
+# TRANSIENT PSGR CHARTER); an exception with one in an item does not let airline flights in, save
+# for diverted flights (_DIVERTED).
 _NARROW_TRAFFIC = re.compile(
     r"\b(?:NON|NOT(?:\s+ENGAGED\s+IN)?|OTHER\s+THAN)[\s-]*"
     r"(?:SKED|SCHEDULED|ACR|AIR\s*CARRIERS?|PART\s*121)\b|"
@@ -300,6 +301,9 @@ _NARROW_TRAFFIC = re.compile(
     r"\bDIV\b|\bDIVERSIONS?\b|\bDIVERT(?:S|ED|ING)?\b",
     re.I,
 )
+# Diverted flights named beside the airline flights an exception lets in ("EXC SKED ACR NO DIV",
+# "EXC SKED ACR DIV PPR", "EXC ACR DIV") say no more of those: the airport is open to them.
+_DIVERTED = re.compile(r"\bDIV\b|\bDIVERSIONS?\b|\bDIVERT(?:S|ED|ING)?\b", re.I)
 _EXCEPT = re.compile(rf"\b{_EXC}\b(?P<what>.*)", re.I | re.S)
 # A sentence's end: a full stop or semicolon before a space or the end ("12.5 TONS" is no end).
 _SENTENCE_END = re.compile(r"\s*[.;](?:\s|$)")
@@ -444,7 +448,7 @@ def _lets_airlines_in(what: str) -> bool:
     wholly a whole they belong to, and names no narrower kind ("SKED ACR", "AIR CARRIER", "SKED
     NON SKED", "CIV ACFT", "NON MIL ACFT"; never "NON SKED ACR", "SKED MIL" or "CIV MEDEVAC"), its
     items are both ways of such a whole ("IFR ARR AND DEP", "LDG AND TKOF": _ONE_WAY), or it keeps
-    a runway open."""
+    a runway open. Diverted flights beside airline ones narrow nothing here (_DIVERTED)."""
     arrivals = departures = False
     # Whether the item before was one way of a whole, whose kind a way alone after it takes.
     whole_before = True
@@ -454,7 +458,9 @@ def _lets_airlines_in(what: str) -> bool:
             return True
         cut = _ITEM_TAIL.sub("", item).strip(" .:;,-")
         whole = _AIRLINE_WHOLE.fullmatch(cut)
-        if (_AIRLINE_TRAFFIC.search(item) or whole) is not None and not _narrow(item):
+        # "X" and not a space: "NON DIV ACR" is no "NON ACR".
+        kinds = _DIVERTED.sub("X", item)
+        if (_AIRLINE_TRAFFIC.search(item) or whole) is not None and not _narrow(kinds):
             return True
         way = _ONE_WAY.fullmatch(cut)
         whole_before = way is not None and (way.group("whole") != "" or whole_before)
