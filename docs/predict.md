@@ -1980,8 +1980,8 @@ deployed in Alaska, Hawaii or Atlantic time.
 no: before 9 PM the raise is capped at the district's own advisory class level, and its warning
 level is higher still. Missouri keeps the one exception it had from 9 PM before this change: its
 advisory days serve the state's record, and a no-alert day's cap is the class's advisory chance,
-which the record's level can be under (the How page says the cap is "as it would be without a
-state's own list"). Between districts, yes: a no-alert district rises toward its own advisory
+which the record's level can be under (the How page says of the cap: "For that limit, we leave out
+any state's own list."). Between districts, yes: a no-alert district rises toward its own advisory
 level while an advisory district next door keeps its own class level until 9 PM, and the levels
 differ by district. In the replays below, a no-alert district read above an alert district next
 door at one of the passes on three of the five storm evenings (5, 18 and 2 districts), and never
@@ -3047,7 +3047,20 @@ chart, so the chart never pushes the why down. The words are web/src/copy-chance
   together, snow, ice, cold. Where the district or private school said school is on, the chance
   is 1% and the headline is always that, on every kind of day: "Riverside said school is on, so
   the chance is low." Its sentence follows that part's own sign; "more (or
-  fewer) than a typical district" follows the district's days a winter against `ref`. Every part
+  fewer) than a typical district" follows the district's days a winter against `ref`.
+  **It never says the other way than the moved line right above it** (Dec 24, 2026). That line
+  ("Up from 15% yesterday", from the file's `previous`) compares with the forecast before, the
+  headline with a usual day here, so on Dec 23 246 of the 574 district chances of 5% or more
+  with a moved line read "Up from" over "The forecast has less snow than usual here, so the
+  chance goes down.", or the other way round. Where the line shown says the other way, the
+  region, snow, ice, cold and no-alert snow or ice headlines say what keeps the chance there:
+  "The forecast has less snow than usual here. That keeps the chance down." Where the two agree,
+  the line says "Same as" or none shows (a school's page has none: `movedHidden`), the sentence
+  is as it was. `chanceView` hands the line's own direction to the why; nothing works it out
+  twice, and no number depends on it. A held part that lowers says "Chances this high all winter
+  would mean too many days off. So we lower this one."; one that raises (only the pull toward a
+  typical district's chance can, and none does on Dec 23) "We raise this chance to bring it
+  nearer to a typical district's." and nothing of days off. Every part
   0: "A winter storm warning is out for Thursday. That sets this chance." An alert day served
   from the chain says how often schools close on days like this, by the published base. A day
   with no winter alert (and the day after a day off) says what the chance leaves out instead,
@@ -3080,47 +3093,58 @@ chart, so the chart never pushes the why down. The words are web/src/copy-chance
   A day whose own alert is over though it still counts (`why.alert_over`, Dec 22, 2026, "The
   alert is over" below) never says "is out": "A winter storm warning was out for Thursday. It is
   over now, but it still sets this chance." Where the headline names another part, the start row
-  says it first: "This alert is over now. Every storm warning day starts here."
+  says it: "This alert is over now, but the chance still starts at 57%." in place of "The chance
+  starts at 57% on a storm warning day."
   Before, Dec 14's Tuesday read "No winter warning or advisory is out" on 551 Missouri panels
   while Monday's advisories and warning were in force until 6 PM. A day after a winter
   closing says how warm it gets and what that does ("The day after a winter closing, by the forecast
   high"). With that switch off, a Missouri one (its record, below) says what happened and how often: "School was closed or remote
   for winter weather the day before. In Missouri, more than 3 in 10 districts have no school
   the next day too." (the share true to the whole percent), its start row "Right after a day
-  with no school" with "This chance comes from Missouri's list of school days lost to weather.
-  Those are days with no winter alert, right after a winter day with no school." (where a late
-  alert is named: "Those are days right after a winter day with no school. They had no winter
-  alert before school.")
-* **The habit box**, titled "Does {district} close easily or hold out?", reads the standing
+  with no school" with "This chance comes from Missouri's list of school days lost to weather. We
+  look at the day after a day off for winter weather. No winter alert was out on those days.
+  School was off again on more than 3 in 10 of them." (where a late alert is named: "No winter
+  alert was out before school on those days.")
+* **The habit box**, titled "{district}'s past storm warning days", reads the standing
   file's `record` for the kind of day the chance is counted over: the day's class, or on an
   ordinary day the class of the base's alert or weather (storm warnings where it names none).
   **A closings-only record (the lists) is never judged** (records-mo MO-4): its open days are
-  mostly unseen (1,027 closed of 1,071 storm warning days), so the box says "We do not know
-  yet." and the counts, and under 5 days "That is not enough to know." (from 5 on more list days
-  would not settle it, so it is not said). A district with a **complete record**
-  (the standing file's `record_full`, from a state's calendar file: Missouri, below) shows it in
-  place of the lists, in at most five short sentences (lead ruling LR-4): the verdict, "We
-  checked 13 past school days with a winter advisory.", "It had no school on 7 and school on
-  6." (no school is closed or at home; a short day counts as school), "Districts near it had no
-  school on about 3 in 5 of those days." (only with a verdict; the nearest plain share, ties to
-  the smaller) and the ending ("Its habit does not change today's chance yet." on a storm day).
-  Its verdict tests its no-school days against `p = same100 / (100 x days)`, the same-day
-  no-school share of the districts near it (its NWS forecast office area, LR-5), by a one-sided
-  exact binomial at 1 in 20 over 5 days or more, and "It tends to hold out." needs 2 days with
-  school (`HABIT_MIN_SCHOOL`: on storm warning days nearly every district near it has no school,
-  so one day read as school held, which may be a closing the file does not hold, would give the
-  verdict alone); with 1 the box gives no verdict ("We do not know yet."), never "about like
-  most", which the test rejected. Under 5 days: "We do not know yet." and "That is not enough to know." It ends with
-  whether the habit changed today's chance: it does not on a storm day (the own part is in shadow)
-  or a pooled day; an ordinary day counted over no alert days says the chance does not come from
-  storm warning days; an own base of an alert or a weather (`alert`, or `similar_days` naming a
-  weather) shows that kind's counts and says "Today's chance comes from what it did on days like
-  those."
+  mostly unseen (1,027 closed of 1,071 storm warning days), so the box says what the lists show,
+  the days first: "Past closing lists show 5 of these days. {district} closed on 3 of them. Those
+  lists show mostly days off." (one day: "closed that day" or "did not close that day"; else
+  "closed on none of them", "closed on both of them" of two, "closed on all 5"). The last
+  sentence is why the count looks high, so it is left out where the district closed on none of
+  them; the box never says that days are missing or too few. A district with a **complete
+  record** (the standing file's `record_full`, from a state's calendar file: Missouri, below)
+  shows it in place of the lists: its days as marks with their key
+  ("Closed 5", "Remote 2", "School 6"), then "No school on 7 of 13." (no school is closed or at
+  home; a short day counts as school), and from 5 days on the verdict, "It tends to close
+  easily." or "It tends to hold out.", with "Districts near it had no school on about 5 of those
+  11 days." Its verdict tests its no-school days against `p = same100 / (100 x days)`, the
+  same-day no-school share of the districts near it (its NWS forecast office area, LR-5), by a
+  one-sided exact binomial at 1 in 20 over 5 days or more, and "It tends to hold out." needs 2
+  days with school (`HABIT_MIN_SCHOOL`: on storm warning days nearly every district near it has
+  no school, so one day read as school held, which may be a closing the file does not hold, would
+  give the verdict alone). With no verdict the box says only a gap of a day or more ("That is a
+  bit fewer than districts near it, about 4 of 10."), never "about like most". Under 5 days it
+  says the districts near it on those same days. With no record of the kind there is no box. It
+  ends with whether the days shown are in the chance: "These past days do not change today's
+  22%." (or "Tuesday's 22%"), the same on a storm day (the own part is in shadow), on a pooled day
+  or a state's record and on an ordinary day, whose chance is counted over other days than storm
+  warning days. Only a chance made from the district's own past days of the kind (`alert`, or
+  `similar_days` naming a weather) does not end so: its start row says it already, and beside a
+  complete record the box ends "Today's 40% starts from its days in our past closing lists." A
+  school page's "Past winters" (docs/school-pages.md) shows the same box with no ending.
 * **The rows**: the start (`levels.now`, and `prior` where it moved); the place (standing,
   region and held parts summed, with "also" or "But" by the region part's sign against the
   standing part's, and "So the chance goes down/up" by the row's sum); the forecast. At `held`
   "low" or "floor" the ice and cold join the snow row and its amount is their published sum; at
-  "low" no joined part is said to add and no part is listed. Otherwise ice joins only when snow,
+  "low" no joined part is said to add and no part is listed. "Low" says "The National Weather
+  Service forecast can lower the chance only this far." (with ice or cold there, "The cold does
+  not bring it back up."), "floor" the same of the forecast's snow: how far the forecast goes,
+  never that nothing lowers the chance more, since a later step can. A gap to the usual snow
+  under 0.75 inch is "About half an inch", from there whole inches; ice under 0.05 inch is "a
+  little ice", never "0 inches"; 1 is "1 degree". Otherwise ice joins only when snow,
   ice and cold are all published, and a part under 1% joins with "adds less than 1%". A row that
   joins more than one published amount has the one fold, "See each part", closed every time,
   never stored. Every other line (timing, snow hours, neighbors, the bus hour timing's lines, a
@@ -3129,7 +3153,7 @@ chart, so the chart never pushes the why down. The words are web/src/copy-chance
   where the chart or the timeline already gives its numbers, it names itself without them.
 * **The fallback**: with no standing file, a stamp or directory mismatch, or rows that would not
   add, the start row is the published base ("For {district}, days like that start at 31%."), the
-  forecast rows follow without the usual snow, and the habit box says it cannot show the habit.
+  forecast rows follow without the usual snow, and there is no habit box.
   Where neither adds to the chance, the panel shows no why. The standing file is read on any day
   with a why, so ordinary days get their habit box too.
 * **Shares at the ends**: a published 1% base is a record under 1 in 20 with no school
@@ -5192,12 +5216,13 @@ by the golden family `chance-details`): "A winter storm warning was out for Tues
 now, but it still sets this chance.", or "... It is over now. The parts below add up to this
 chance."; on a day counted from a record, "A winter advisory was out for Tuesday. It is over
 now. In Missouri, ...". Where the page's headline names another part, its start row says "This
-alert is over now." first. In the app the alert's row says "Over" where it said "Active", the
-words under "Why" say it on every such day, and the Why page has no card of the alert, which says
-that one is out. The outlook's own line (off, "The night-before outlook") says what is out from
-the product log, which holds a called-off alert as the memory does: it reads the same feed, and
-drops the alert only when the product history is read again. Before the outlook is turned on, its
-words must be read again for an alert that ran out and for one that was called off.
+alert is over now, but the chance still starts at 57%." In the app the alert's row says "Over"
+where it said "Active", the words under "Why" say it on every such day, and the Why page has no
+card of the alert, which says that one is out. The outlook's own line (off, "The night-before
+outlook") says what is out from the product log, which holds a called-off alert as the memory
+does: it reads the same feed, and drops the alert only when the product history is read again.
+Before the outlook is turned on, its words must be read again for an alert that ran out and for
+one that was called off.
 
 **The size.** The flag is 18 bytes a day (`"alert_over":true,`), which the least worst case has no
 room for on every district-day ("Size", 16,326,296 bytes against 16,500,000). So it never costs
@@ -5279,8 +5304,8 @@ and the page says it.
 - **The start row** under "Why 1%" is titled "No winter alert before school" in place of "No winter
   alert for this day"; its text and every number are as they were. The day after a day off keeps
   "Right after a day with no school". On a day after a winter closing the row says nothing of alerts
-  once the high is read. Where it is not read and the day says Missouri's 32%, the row says that the
-  list's days "had no winter alert before school", never that they had none.
+  once the high is read. Where it is not read and the day says Missouri's 32%, the row says of the
+  list's days "No winter alert was out before school on those days.", never that they had none.
 - **Where it is said**: the panels of a school, a private school and a district, and the reason on
   a school page, and the iPhone app's Why page (`ios/README.md`, "The chance's details and the Why
   page"). The share card, the area panel and the posts do not repeat the headline. The How
@@ -7320,7 +7345,7 @@ read), `lower` (the state starts lower) and, on an alert day it holds up, that d
 | Not read | "School was off the day before. We have no forecast high for Tuesday. So the chance starts at a set number." |
 | An alert day it holds up, under 32 F | "School was off the day before, and it stays below freezing. A winter advisory is out too. On cold days like this, more schools stay closed." At 32 F: "and it does not get above freezing". |
 | An alert day it holds up, over 32 F | "School was off the day before. The forecast high is 34 degrees. A winter advisory is out too. The colder it stays, the higher the chance." |
-| Snow or ice in the forecast raised it | One of the first five, then "The forecast has snow or ice, so the chance goes up." At 33 to 44 F without "The colder it stays, the higher the chance.": snow raises the day to a number of its own, whatever the high. A watch's or a late alert's own line says it instead where there is one. |
+| Snow or ice in the forecast raised it | One of the first five, then "The forecast has snow or ice, so the chance goes up." (under a "Down from" line "The forecast has snow or ice. That keeps the chance up.") At 33 to 44 F without "The colder it stays, the higher the chance.": snow raises the day to a number of its own, whatever the high. A watch's or a late alert's own line says it instead where there is one. |
 
 The chance is at its highest from 32 F down, so only between 32 and 45 F does the line say that colder is
 higher. The rule holds up an alert day only where it says more than 32%: up to 35 F at Missouri's
@@ -7336,9 +7361,10 @@ It is so in every line that says when school was off: the day after a day off, M
 floors, and each of them before a late alert or a watch. There "the next day" is "the next school day".
 
 The start row is "Right after a day with no school" and says that the chance comes from Missouri's list,
-that the chance is highest at 32 degrees or less and lowest at 45 degrees or more and, where a state
-starts lower, that in most other states fewer
-schools stay closed a second day. In Kentucky, which has Missouri's level but not its list, it adds "We use
+that the chance is highest when the day's high is 32 degrees or less and lowest at 45 degrees or more
+and, where a state starts lower, that in most other states fewer
+schools stay closed a second day. An alert day it holds up adds "That is the start with no alert. With a
+winter advisory, the chance starts at least that high." In Kentucky, which has Missouri's level but not its list, it adds "We use
 Missouri's list in other states too." How Snowlight guesses tells the same rule
 (`nextDayCopy.by_high`), and that Kentucky's own school calendars show much the same on cold days, when
 the site is built with the switch on (`web/tools/day-after-switch.ts`).
@@ -7351,7 +7377,7 @@ as an alert day, any other as a day with no alert.
 **The iPhone app needs words of its own**, and nothing waits for them: a base it does not know reads as no
 sum (`ChanceDetailFile.swift`, `chanceBase`), so it shows the right chance and no reason. It needs the
 kind `after_high` with its `high`, `lower`, `alert` and `weather`; the five headlines above; the start
-row's title and sentences (`row.ordHigh`, `row.ordHighLower`, `row.ordLent`, `row.ordAfterFloor` in
+row's title and sentences (`row.ordHigh`, `row.ordHighLower`, `row.ordLent`, `row.ordHighFloor` in
 `web/src/copy-chance.ts`); "on Friday" for "the day before" over days off (`closedWhen`, same file), which
 every line it has already needs too; and the base's sentence (`afterHigh`, same file).
 
@@ -7775,12 +7801,12 @@ ice storm or blizzard warning) or weather (`weather`: advisory, cold, lake effec
 tropical), `floor: "day_after"` and `borrowed` as the record is (`StateRecordBase.floor`; it
 names the day's alert as its class base would, so the trial and the competitor job read it as
 an alert day). Its panel's headline says "School was closed or remote for winter weather the
-day before. A winter advisory is out. The chance starts no lower than with no alert. In Missouri,
-more than 3 in 10 districts have no school the next day. We use Missouri's number here.", its
-start row is titled by the alert and adds "With a winter advisory, this day starts no lower."
-after the record's own sentences. The How page then says every state uses the number,
+day before. A winter advisory is out. In Missouri, more than 3 in 10 districts have no school the
+next day too. The chance starts at least that high. We use Missouri's number here.", its start row
+is titled by the alert and adds "With a winter advisory, the chance starts at least that high."
+right after the record's share. The How page then says every state uses the number,
 that in Missouri it starts lower than an advisory day, that a next day with no alert starts at
-it, and that a next day with an alert starts no lower. The deployed first script
+it, and that a next day with an alert starts at least that high. The deployed first script
 is unchanged in size but for the chunk names it holds, whose hashes move its gzip a few bytes
 either way (28,816 B gzipped, 28,817 on 33757cb).
 
@@ -7864,7 +7890,8 @@ districts not on the record, and from a Missouri district's days off the record.
   percent, the day takes the advisory days' share (39% on a first day, 66% on a later one) with
   its own class's late-start share, no forecast line, and a base that names its own alert with
   `floor: "advisory"` (the days counted are advisory days); the panel says the chance comes from
-  Missouri's own list of advisory days and that the day starts no lower. Missouri's class levels
+  Missouri's own list, how often school was off on its advisory days, and then "With an ice storm
+  warning, the chance starts at least that high." Missouri's class levels
   for those warnings are 56% to 63% (44% to 52% before Dec 22, 2026), so in practice the floor
   binds on later days. Lake effect snow warnings do not come to Missouri. The snow
   warning (75% and 98%) and cold days are over the advisory's already. In the record, the 136

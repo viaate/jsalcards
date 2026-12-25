@@ -252,10 +252,10 @@ export function verdictOf(
 
 /** What the habit box ends on, and the day and chance it names (WHY-V2 V3). */
 export interface Ending {
-  /** `storm`, a chance counted over days of the kind its record shows, which the habit did not
-   * change; `ordinary`, a chance counted over other days than storm warning days (the record
-   * shown); `alert`, a chance counted over the district's own past days of the kind. */
-  readonly kind: 'storm' | 'ordinary' | 'alert';
+  /** Whether the chance is counted over the district's own past days of the kind (the record
+   * shown). Every other chance leaves them out: a storm day's is counted over many districts'
+   * days of the kind, an ordinary day's over other days than storm warning days. */
+  readonly own: boolean;
   /** The weekday the chance is for, or null when it is for today. */
   readonly day: string | null;
   readonly percent: number;
@@ -310,11 +310,9 @@ export function habitView(
     const end =
       ending === null
         ? null
-        : ending.kind === 'alert'
+        : ending.own
           ? build.ownLists(ending.day, ending.percent)
-          : ending.kind === 'ordinary'
-            ? build.notStorm(ending.day, ending.percent)
-            : build.notUsed(ending.day, ending.percent);
+          : build.notUsed(ending.day, ending.percent);
     return { title, days, key, lead: build.recordLead(noSchool, of), text, end };
   }
   // A closings-only record (the lists) is never judged: its open days are mostly unseen.
@@ -322,13 +320,8 @@ export function habitView(
   // No record of the kind: nothing (the file holds no area count for it either).
   if (record === null || record.of <= 0) return empty;
   // An own base's start row says already that these days made the chance: no ending again.
-  const end =
-    ending === null || ending.kind === 'alert'
-      ? null
-      : ending.kind === 'ordinary'
-        ? build.notStorm(ending.day, ending.percent)
-        : build.notUsed(ending.day, ending.percent);
-  return { ...empty, text: build.recordLists(record.closed, record.of), end };
+  const end = ending === null || ending.own ? null : build.notUsed(ending.day, ending.percent);
+  return { ...empty, text: build.recordLists(name, record.closed, record.of), end };
 }
 
 export interface StepsInput {
@@ -359,6 +352,17 @@ export interface StepsInput {
    * chance without the step (`chance`), then the step's row; the habit box names the one shown.
    */
   readonly shown?: number;
+  /**
+   * Which way the line right above the headline says the chance moved ("Up from 15% yesterday",
+   * chance.ts movedView), or null where the panel shows no such line. The headline never says the
+   * other way under it.
+   */
+  readonly moved?: 'up' | 'down' | 'same' | null;
+}
+
+/** Whether the moved line shown says the other way than a part that takes the chance `up`. */
+function against(input: StepsInput, up: boolean): boolean {
+  return input.moved === (up ? 'down' : 'up');
 }
 
 /** The why in plain words, or null where neither the full rows nor the fallback add up. */
@@ -668,7 +672,7 @@ function classView(input: StepsInput): PlainWhyView | null {
       break;
     }
     case 'region':
-      reason = headline.region(klass, unit.region > 0);
+      reason = headline.region(klass, unit.region > 0, against(input, unit.region > 0));
       break;
     case 'held':
       reason = headline.held(unit.held > 0);
@@ -676,14 +680,14 @@ function classView(input: StepsInput): PlainWhyView | null {
     case 'snow':
       // "More snow than usual" only where the amounts as shown say so (LR-V5).
       reason = forecast.snowSide
-        ? headline.snow(parts.snow > 0)
+        ? headline.snow(parts.snow > 0, against(input, parts.snow > 0))
         : headline.parts(named, day.dayWord, day.over);
       break;
     case 'ice':
-      reason = headline.ice;
+      reason = headline.ice(against(input, true));
       break;
     case 'cold':
-      reason = headline.cold(day.on);
+      reason = headline.cold(day.on, against(input, true));
       break;
     case 'saidOpen':
       reason = headline.saidOpen(d);
@@ -701,8 +705,7 @@ function classView(input: StepsInput): PlainWhyView | null {
       points: level.now,
       title: build.startTitle(named),
       text: [
-        ...(day.over && !saidOver ? [row.startOver] : []),
-        build.startLine(klass),
+        day.over && !saidOver ? row.startOver(level.now) : build.startLine(klass, level.now),
         ...(level.prior !== level.now ? [row.startMoved(level.prior)] : []),
       ].join(' '),
       parts: null,
@@ -713,8 +716,8 @@ function classView(input: StepsInput): PlainWhyView | null {
   // limits, each its own row only where it moved the chance, so each title agrees with its sign.
   if (standing !== 0 && days !== null) {
     // The title by the district's days against the typical's as said (neither side when they
-    // read the same); "So each one is ..." only where the part's sign agrees with that side,
-    // and not when the hero says why already.
+    // read the same); "Districts that get more of these alerts ..." only where the part's sign
+    // agrees with that side, and not when the hero says why already.
     const more = days > ref;
     const said: string[] = [];
     if (unit.school) said.push(row.placeCountyPrivate);
@@ -745,7 +748,7 @@ function classView(input: StepsInput): PlainWhyView | null {
       key: 'held',
       number: plain.rowPoints(unit.held),
       points: unit.held,
-      title: build.heldTitle,
+      title: build.heldTitle(unit.held > 0),
       text: build.heldLine(unit.held > 0),
       parts: null,
     });
@@ -764,7 +767,7 @@ function classView(input: StepsInput): PlainWhyView | null {
     habitView(
       unit,
       klass,
-      { kind: 'storm', day: dayNamed(input), percent: input.shown ?? percent },
+      { own: false, day: dayNamed(input), percent: input.shown ?? percent },
       d,
     ),
     rows,
@@ -906,7 +909,7 @@ function forecastRows(
       snowSaid.push(row.snowMoves(parts.snow > 0));
     }
   } else if (parts.snow !== 0) {
-    snowSaid.push(headline.snow(parts.snow > 0));
+    snowSaid.push(headline.snow(parts.snow > 0, against(input, parts.snow > 0)));
   }
   // The title's "About" says the snow is the middle of its schools' (COPY-RULES 2).
   if (unit !== null && !unit.school && !unit.one && unit.mixed) snowSaid.push(row.mainOnly);
@@ -1048,11 +1051,11 @@ function fallbackView(input: StepsInput): PlainWhyView | null {
   const pick = pickOf({ standing: 0, region: 0, held: 0, snow, ice, cold, saidOpen });
   const reason =
     pick === 'snow'
-      ? headline.snow(snow > 0)
+      ? headline.snow(snow > 0, against(input, snow > 0))
       : pick === 'ice'
-        ? headline.ice
+        ? headline.ice(against(input, true))
         : pick === 'cold'
-          ? headline.cold(day.on)
+          ? headline.cold(day.on, against(input, true))
           : pick === 'saidOpen'
             ? headline.saidOpen(d)
             : startOrParts(forecast.rows, day);
@@ -1062,7 +1065,7 @@ function fallbackView(input: StepsInput): PlainWhyView | null {
     habitView(
       null,
       day.klass,
-      { kind: 'storm', day: dayNamed(input), percent: input.shown ?? percent },
+      { own: false, day: dayNamed(input), percent: input.shown ?? percent },
       d,
     ),
     rows,
@@ -1127,8 +1130,8 @@ function ordinaryView(input: StepsInput): PlainWhyView | null {
   let reason: string | null;
   // The habit box shows the record of the kind of day the base counted (storm warning days
   // where it counted none), and says truly whether that record made the chance: a district's
-  // own days of an alert or weather did; a pool's did not; any other day's chance does not come
-  // from storm warning days.
+  // own days of an alert or weather did; a pool's did not, nor do storm warning days make any
+  // other day's chance.
   const counted =
     base.kind === 'alert' || base.kind === 'pooled'
       ? base.alert
@@ -1153,6 +1156,8 @@ function ordinaryView(input: StepsInput): PlainWhyView | null {
     from === undefined
       ? null
       : headline.late(from.alert, from.at, input.now ?? null, input.zones, snowy);
+  // The moved line shown above says "Down from", while snow or ice in the forecast raises the day.
+  const otherWay = against(input, true);
   // A watch is out for this day (`watch`): which, what it may bring, and that a warning would raise
   // the chance. Held back beside an outlook's line too, and where a late alert's line stands.
   const watch = outlook || late !== null ? undefined : why.watch;
@@ -1164,15 +1169,20 @@ function ordinaryView(input: StepsInput): PlainWhyView | null {
           chanceFormat.weekday(input.day),
           riseOf(why, watch.alert, snowy),
           raised,
+          otherWay,
         );
   const calm = (): string | null =>
-    late ?? watched(snowy) ?? (out ? headline.calmOut(snowy) : headline.calm(p, snowy));
+    late ??
+    watched(snowy) ??
+    (out ? headline.calmOut(snowy, otherWay) : headline.calm(p, snowy, otherWay));
   // The day after a day off, with no alert of its own.
   const afterOff = (): string | null =>
     late !== null
       ? `${headline.afterOut(input.day)} ${late}`
       : joined(
-          out ? headline.afterOut(input.day, snowy) : headline.after(input.day, p, snowy),
+          out
+            ? headline.afterOut(input.day, snowy, otherWay)
+            : headline.after(input.day, p, snowy, otherWay),
           watched(false),
         );
   // A chance counted over other days than the day's own that name no alert is such a day: the
@@ -1181,16 +1191,11 @@ function ordinaryView(input: StepsInput): PlainWhyView | null {
   const other = (): string | null =>
     named === null && !everyDayAfter() ? afterOff() : (late ?? watched(snowy));
   // A pool's or a state's record is not the district's own days: they did not make the chance.
-  // A first day back after a storm on days off names that storm, so its ending never says that the
-  // chance has nothing to do with storm warning days.
-  const ending: 'storm' | 'ordinary' | 'alert' =
-    base.kind === 'days_off'
-      ? 'storm'
-      : named === null
-        ? 'ordinary'
-        : base.kind === 'pooled' || base.kind === 'state_record' || base.kind === 'after_high'
-          ? 'storm'
-          : 'alert';
+  const own =
+    named !== null &&
+    base.kind !== 'pooled' &&
+    base.kind !== 'state_record' &&
+    base.kind !== 'after_high';
   // The start's title names the alert or the calm day, so its line does not say it again.
   switch (base.kind) {
     case 'alert':
@@ -1222,12 +1227,13 @@ function ordinaryView(input: StepsInput): PlainWhyView | null {
     }
     case 'state_record': {
       // The state's own school records: of an alert class's days, or of the day after; an ice
-      // storm or blizzard warning day at its advisory days' share says it starts no lower, and
-      // so does an alert day right after a winter closing at the record of the day after.
+      // storm or blizzard warning day at its advisory days' share says the chance starts at least
+      // that high, and so does an alert day right after a winter closing at the record of the day
+      // after.
       if (base.floor === 'day_after') {
         if (named === null) return null;
         const lent = base.borrowed ? ` ${row.ordLent(base.state)}` : '';
-        text = `${row.ordRecord(base.state)} ${row.ordShare(p, false)} ${row.ordAfterFloor(named)}${lent}`;
+        text = `${row.ordRecord(base.state)} ${row.ordRecordShare(p, true)} ${row.ordAfterFloor(named)}${lent}`;
         reason = headline.afterFloor(input.day, base.state, named, p, base.borrowed, was);
         break;
       }
@@ -1236,7 +1242,7 @@ function ordinaryView(input: StepsInput): PlainWhyView | null {
         base.floor === 'advisory' &&
         (base.alert === 'ice_storm_warning' || base.alert === 'blizzard_warning')
       ) {
-        text = `${row.ordRecordAlert(base.state, 'advisory', after)} ${row.ordShare(p, false)} ${row.ordFloor(base.alert)}`;
+        text = `${row.ordRecordAlert(base.state, 'advisory', after)} ${row.ordRecordShare(p, false)} ${row.ordFloor(base.alert)}`;
         reason = headline.floorRecord(input.day, base.state, base.alert, after, p, was);
         break;
       }
@@ -1246,8 +1252,8 @@ function ordinaryView(input: StepsInput): PlainWhyView | null {
       const lent = base.borrowed ? ` ${row.ordLent(base.state)}` : '';
       text =
         day === null
-          ? `${row.ordRecord(base.state, late !== null, watch !== undefined)} ${row.ordShare(p, false)}${lent}`
-          : `${row.ordRecordAlert(base.state, day, after)} ${row.ordShare(p, false)}`;
+          ? `${row.ordRecord(base.state, late !== null, watch !== undefined)} ${row.ordRecordShare(p, true)}${lent}`
+          : `${row.ordRecordAlert(base.state, day, after)} ${row.ordRecordShare(p, false)}`;
       reason =
         day === null
           ? joined(
@@ -1258,7 +1264,7 @@ function ordinaryView(input: StepsInput): PlainWhyView | null {
       break;
     }
     case 'after_high': {
-      // The day after a winter closing by its forecast high; an alert day starts no lower.
+      // The day after a winter closing by its forecast high; an alert day starts at that chance or higher.
       // The list is Missouri's, so another state at its level says that it is lent; one that starts
       // lower says why it does.
       text = row.ordHigh(p, base.high, base.lower, late !== null, watch !== undefined);
@@ -1268,12 +1274,12 @@ function ordinaryView(input: StepsInput): PlainWhyView | null {
         // Snow or ice that raised it is said once: by the late alert's line, the watch's, or alone.
         reason = joined(
           headline.afterHigh(input.day, base.high, snowy),
-          late ?? watched(snowy) ?? headline.calmOut(snowy),
+          late ?? watched(snowy) ?? headline.calmOut(snowy, otherWay),
         );
         break;
       }
       if (base.high === null) return null;
-      text = `${text} ${row.ordAfterFloor(named)}${lent}`;
+      text = `${text} ${row.ordHighFloor(named)}${lent}`;
       reason = headline.highFloor(input.day, base.high, named, was);
       break;
     }
@@ -1309,7 +1315,7 @@ function ordinaryView(input: StepsInput): PlainWhyView | null {
   return finish(
     percent,
     reason,
-    habitView(unit, klass, { kind: ending, day: dayNamed(input), percent }, d),
+    habitView(unit, klass, { own, day: dayNamed(input), percent }, d),
     rows,
     null,
   );

@@ -303,8 +303,8 @@ function updatedLine(block: Block): string {
 }
 
 /**
- * A section of dated lines, the chance's one plain reason where it has one, and their time, or
- * the words pointing to the live map; then `after`, a sentence that holds either way.
+ * A section of dated lines, the chance's one plain reason where it has one, their time, and
+ * `after`, a sentence on those lines; or the words pointing to the live map alone.
  */
 function blockSection(
   heading: string,
@@ -318,9 +318,8 @@ function blockSection(
       ? `<p>${escapeHtml(missing)}</p>`
       : `<ul>${block.lines.map((line) => `<li>${escapeHtml(line)}</li>`).join('')}</ul>${
           reason === null ? '' : `<p class="reason">${escapeHtml(reason)}</p>`
-        }${updatedLine(block)}`;
-  const tail = after === null ? '' : `<p class="for">${escapeHtml(after)}</p>`;
-  return `<section><h2>${escapeHtml(heading)}</h2>${inner}${tail}</section>`;
+        }${updatedLine(block)}${after === null ? '' : `<p class="for">${escapeHtml(after)}</p>`}`;
+  return `<section><h2>${escapeHtml(heading)}</h2>${inner}</section>`;
 }
 
 /**

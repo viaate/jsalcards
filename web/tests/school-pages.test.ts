@@ -13,7 +13,7 @@ import type { WhyView } from '../src/app/chance';
 import { ownSchool } from '../src/app/school';
 import { chanceFormat } from '../src/copy-chance';
 import { format } from '../src/copy-format';
-import { lookupFormat, pagesFormat } from '../src/copy-pages';
+import { lookupFormat, pagesCopy, pagesFormat } from '../src/copy-pages';
 import { schoolOutlook } from '../src/data/school-day';
 import { parsePredictions } from '../src/data/map-day';
 import { standingOf } from '../src/data/standing';
@@ -25,6 +25,7 @@ import { tieBreaks } from '../src/pages/render';
 import {
   AI_CRAWLERS,
   LLMS_CREDIT,
+  LLMS_FRESH,
   LLMS_NO_GUESS,
   LLMS_TELL,
   LOCKED_ROBOTS,
@@ -638,34 +639,47 @@ describe('the e2e build’s live files (fixtures liveFiles, e2e/school-pages.spe
 });
 
 describe('what a chance is for, and why (the AI reader’s three gaps, Nov 30)', () => {
-  it('says what every school’s forecast is for, from the directory facts the page shows', () => {
+  it('says under a chance which school it is for, by the facts the page shows, and nothing where there is no chance', () => {
     const files = build();
     expect(visible(schoolOf(files, SHAWNEE_MISSION_EAST))).toContain(
-      'This forecast is for Shawnee Mission East High as the federal school directory lists it: one entry, grades 9–12, at 7500 Mission Rd, Prairie Village, KS 66208.',
+      'Updated Tue, Dec 1, 5:30 AM CST This chance is for Shawnee Mission East High, grades 9–12, at 7500 Mission Rd, Prairie Village, KS 66208.',
     );
-    // With no chance to show, it still says what the forecast is for.
-    expect(visible(schoolOf(files, BORDER_STAR))).toContain(
-      'The chance of a snow day is on the live map. This forecast is for Border Star Montessori as the federal school directory lists it: one entry, grades PK–6, at 6321 Wornall Rd, Kansas City, MO 64113.',
-    );
+    // With no chance to show, "this" would be nothing: the words to the live map end the section.
+    const star = schoolOf(files, BORDER_STAR);
+    expect(star).toContain(`<p>${pagesCopy.chanceMissing}</p></section>`);
+    expect(visible(star)).not.toContain('This chance is for');
+    for (const [file, html] of HTML(build({ predictions: null }))) {
+      expect(html, file).not.toContain('class="for"');
+    }
     // One rule for every school: its own name, grades and address, never anything else.
+    let said = 0;
     for (const row of ROWS.keys()) {
       const html = schoolOf(files, row);
       const name = /<h1>([^<]+)<\/h1>/u.exec(html)?.[1] ?? '';
-      const found =
-        /<p class="for">This forecast is for (.+?) as the federal school directory lists it: one entry(?:, grades? ([^,]+))?(?:, at (.+))?\.<\/p>/u.exec(
-          html,
-        );
-      expect(found?.[1], name).toBe(name);
-      expect(visible(html)).toContain(`Grades ${found?.[2] ?? ''}`);
+      const found = /<p class="for">(.+?)<\/p>/u.exec(html)?.[1];
+      if (html.includes(`<p>${pagesCopy.chanceMissing}</p>`)) {
+        expect(found, name).toBeUndefined();
+        continue;
+      }
+      said += 1;
+      const says = (label: string): string =>
+        new RegExp(`<dt>${label}</dt><dd>(.*?)</dd>`, 'u').exec(html)?.[1] ?? '';
       // The address as About the school shows it: the street, then the town on its own line.
-      expect(found?.[3], name).toBeDefined();
-      expect(visible(html)).toContain(`Address ${(found?.[3] ?? '').replace(', ', ' ')}`);
+      const where = says(pagesCopy.address).replace('<br>', ', ');
+      expect(where, name).not.toBe('');
+      expect(found, name).toBe(
+        `This chance is for ${name}, grades ${says(pagesCopy.grades)}, at ${where}.`,
+      );
     }
+    expect(said).toBeGreaterThan(1);
     expect(pagesFormat.forecastFor('Lincoln Elementary', null, null)).toBe(
-      'This forecast is for Lincoln Elementary as the federal school directory lists it: one entry.',
+      'This chance is for Lincoln Elementary.',
     );
     expect(pagesFormat.forecastFor('Lincoln Elementary', 'K', 'Springfield, IL')).toBe(
-      'This forecast is for Lincoln Elementary as the federal school directory lists it: one entry, grade K, at Springfield, IL.',
+      'This chance is for Lincoln Elementary, grade K, at Springfield, IL.',
+    );
+    expect(pagesFormat.forecastFor('Lincoln Elementary', null, 'Springfield, IL')).toBe(
+      'This chance is for Lincoln Elementary, at Springfield, IL.',
     );
   });
 
@@ -731,6 +745,31 @@ describe('what a chance is for, and why (the AI reader’s three gaps, Nov 30)',
     expect(withWhy(CALM, 0.3)).not.toContain('class="reason"');
     // The reason is the chance's, and no page says today or tomorrow in it.
     expect(visible(calm)).not.toMatch(/\b(?:today|tomorrow)\b/iu);
+  });
+
+  it('says a reason as it always did under a chance that moved: the page has no "Up from" line', () => {
+    const why = {
+      base: { kind: 'class', points: 36, alert: 'winter_weather_advisory', standing: 'usual' },
+      reasons: [{ kind: 'snow_total', points: -6, overnight: false, against: 'here' }],
+    };
+    const file = predictions(
+      '2026-12-01T11:30:00Z',
+      ['2026-12-01', '2026-12-02'],
+      [0.3, 0, 0.3, 0],
+      [why, why],
+    ) as { districts: { days: Record<string, unknown>[] }[] };
+    // The forecast before said 12%: the panel's line says "Up from 12%".
+    for (const day of file.districts[0]?.days ?? []) {
+      day.previous = { p_no_school: 0.12, at: '2026-12-01T03:00:00Z' };
+    }
+    const html = schoolOf(
+      build({ closings: closings('2026-12-01T11:50:00Z', {}), predictions: file }),
+      BELINDER,
+    );
+    expect(html).toContain(
+      '<p class="reason">The forecast has less snow than usual here, so the chance goes down.</p>',
+    );
+    expect(visible(html)).not.toMatch(/\bUp from\b|That keeps the chance/u);
   });
 
   it('reads the standing file as the panel does, and names a private school as the panel does', () => {
@@ -965,18 +1004,18 @@ describe('a page’s past winters (src/pages/history.ts)', () => {
       [
         '<section><h2>Past winters</h2>',
         '<h3>Winter advisories come more often here</h3>',
-        '<p>About 6 a winter. It is 4 in a typical district.</p>',
+        '<p>About 6 school days a winter. That is more than the 4 a typical district gets.</p>',
         '<p>About 2.1 inches is usual here on days like this.</p>',
         '<h3>Shawnee Mission’s past winter advisory days</h3>',
         '<p class="key">Closed 6 · Remote 1 · School 2</p>',
         '<p><strong>No school on 7 of 9.</strong> It tends to close easily. Districts near it had no school on about 2 of those 9 days.</p>',
         '<h3>Storm warnings are common here</h3>',
-        '<p>About 3 a winter. That is 2 times a typical district.</p>',
+        '<p>About 3 school days a winter. That is twice as many as a typical district gets.</p>',
         '<p>About 1.2 to 4.6 inches is usual here on days like this.</p>',
         '<h3>Shawnee Mission’s past storm warning days</h3>',
-        '<p>Closed on 3 of 5 in past closing lists. Those lists show mostly days off.</p>',
+        '<p>Past closing lists show 5 of these days. Shawnee Mission closed on 3 of them. Those lists show mostly days off.</p>',
         '<h3>Cold warnings are rare here</h3>',
-        '<p>Almost none a winter. It is 0.3 in a typical district.</p>',
+        '<p>Almost none in 10 winters. That is less than the 3 a typical district gets.</p>',
         '</section>',
       ].join(''),
     );
@@ -1087,12 +1126,12 @@ describe('a page’s past winters (src/pages/history.ts)', () => {
         title: 'Border Star Montessori’s past storm warning days',
         key: [],
         lead: null,
-        lines: [words.recordLists(1, 2)],
+        lines: [words.recordLists('Border Star Montessori', 1, 2)],
       },
       { title: 'Cold warnings are rare here', key: [], lead: null, lines: [county(0, 0.3)] },
     ]);
     expect(county(0.5, 1.4)).toBe(
-      'For a private school, we use the districts in its county. About 0.5 a winter. That is under half a typical district.',
+      'For a private school, we use the districts in its county. About 5 school days in 10 winters. That is less than half as many as a typical district gets.',
     );
     // A school the predictions file does not list has no row of its own.
     expect(pastWinters(context, NORTH, -1, 'Shawnee Mission North High')).toBeNull();
@@ -1241,7 +1280,7 @@ describe('finding a school by its NCES id (src/pages/site-files.ts idLists)', ()
     );
   });
 
-  it('opens each school page with its build time, and tells AI tools to check it', () => {
+  it('opens each school page with its build time and points a person to the live map; the ?t= rule for AI tools is in llms.txt alone', () => {
     const files = build();
     const page =
       [...files.entries()].find(([file]) =>
@@ -1250,10 +1289,18 @@ describe('finding a school by its NCES id (src/pages/site-files.ts idLists)', ()
     expect(page).toMatch(
       /<p class="built">Page built <time datetime="[^"]+Z">[^<]+ [A-Z]{2,5}<\/time><\/p>/u,
     );
-    expect(files.get('llms.txt') ?? '').toContain('Each school page starts with "Page built"');
-    expect(page).toContain(
-      '<p class="built-note">If this is more than 15 minutes old, load the page again with ?t= and the current time added to its address.</p>',
+    expect(page).toContain('<p class="built-note">The live map may be newer than this page.</p>');
+    // The rule that keeps an AI tool off an old copy of the page: its own file still says it.
+    expect(files.get('llms.txt') ?? '').toContain(`${LLMS_NO_GUESS}\n${LLMS_FRESH}\n`);
+    expect(LLMS_FRESH).toContain(
+      'Add a unique query string to each address you fetch, such as ?t=<the current Unix time>.',
     );
+    expect(LLMS_FRESH).toContain(
+      'Each school page starts with "Page built" and a time. If that is more than 15 minutes before the current time, fetch the page again with a new ?t= value before you answer.',
+    );
+    for (const [file, html] of [...HTML(files), [NOT_FOUND, files.get(NOT_FOUND) ?? ''] as const]) {
+      expect(visible(html), file).not.toContain('?t=');
+    }
   });
 
   it('is linked from llms.txt, with the rule never to guess a page’s address', () => {
@@ -1271,7 +1318,7 @@ describe('finding a school by its NCES id (src/pages/site-files.ts idLists)', ()
 });
 
 describe('the 404 page (src/pages/site-files.ts notFoundPage)', () => {
-  it('says how to find a school in its markup, for a reader that runs no script', () => {
+  it('says how to find a school in its markup: a person the live map first, then the states; tools the two address patterns under that', () => {
     const html = build().get(NOT_FOUND) ?? '';
     const text = visible(html);
     expect(html).toContain('<title>Page not found | Snowlight</title>');
@@ -1281,7 +1328,11 @@ describe('the 404 page (src/pages/site-files.ts notFoundPage)', () => {
       `By name: ${SITE}/schools/<state>/names/<first two letters of the name>.txt`,
     );
     expect(text).toContain(`By NCES id: ${SITE}/schools/ids/<first 7 digits of the id>.txt`);
-    expect(html).toContain(`<a href="/schools/">${SITE}/schools/</a>`);
+    // What a person reads first, from the heading on: the map, then the list of states.
+    const main = /<main>(.*?)<\/main>/u.exec(html)?.[1] ?? '';
+    expect(main).toMatch(
+      /^<h1>Page not found<\/h1><p>There is no page at this address\. You can find your school on the live map, or by its state\.<\/p><p class="map"><a href="\/">Live map<\/a><\/p><p class="map"><a href="\/schools\/">Schools by state<\/a><\/p><p>For apps and other tools:<\/p><ul><li>By name: [^<]+<\/li><li>By NCES id: [^<]+<\/li><\/ul>$/u,
+    );
     expect(text).not.toMatch(
       /source:|\bcit(?:e|ation)|credit|attribution|licen[cs]e|courtesy of|\b(?:today|tomorrow)\b/iu,
     );

@@ -1,14 +1,18 @@
+// @vitest-environment node
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
-import { detailsCopy, detailsFormat } from './copy-details';
-import { Detail } from './types/generated';
+import { detailsCopy, detailsFormat } from '../copy-details';
+import { Detail } from '../types/generated';
 
-const WEB_ROOT = fileURLToPath(new URL('..', import.meta.url));
-const { problems } = (await import(
-  /* @vite-ignore */ path.join(WEB_ROOT, 'scripts', 'check-copy.mjs')
-)) as { problems: (text: string, file?: string) => string[] };
+const checkCopy = path.resolve(
+  path.dirname(fileURLToPath(import.meta.url)),
+  '../../scripts/check-copy.mjs',
+);
+const { problems } = (await import(/* @vite-ignore */ checkCopy)) as {
+  problems: (text: string, file?: string) => string[];
+};
 
 describe('plain details copy (src/copy-details.ts)', () => {
   it('words every detail code once, in the house style, and is frozen', () => {
@@ -22,9 +26,17 @@ describe('plain details copy (src/copy-details.ts)', () => {
     expect(new Set(Object.values(detailsCopy.said)).size).toBe(Object.keys(Detail).length);
   });
 
+  it('says who goes in, for a reader of 12: "report" is not a word for it', () => {
+    expect(detailsCopy.said.students_and_staff).toBe('For students and staff.');
+    expect(detailsCopy.said.staff_report).toBe('Staff go in, students stay home.');
+    // Only ever beside a late start (pipeline live/details.py), so "too" is right.
+    expect(detailsCopy.said.staff_late).toBe('Staff start late too.');
+    expect(Object.values(detailsCopy.said).join(' ')).not.toMatch(/report/iu);
+  });
+
   it('says them in code order (who, buses, meals, pre-K, after school, offices), each once', () => {
     expect(detailsFormat.said([Detail.no_breakfast, Detail.students_and_staff, 3, 3])).toBe(
-      'Students and staff. Buses run snow routes. No breakfast.',
+      'For students and staff. Buses run snow routes. No breakfast.',
     );
     expect(detailsFormat.said([Detail.offices_closed, Detail.no_am_prek])).toBe(
       'No morning pre-K. Offices closed.',
@@ -38,11 +50,11 @@ describe('plain details copy (src/copy-details.ts)', () => {
   it('fits whole sentences in the room given, the last ones left out first', () => {
     const codes = [Detail.students_and_staff, Detail.buses_snow_routes, Detail.no_breakfast];
     expect(detailsFormat.within(codes, 200)).toBe(
-      'Students and staff. Buses run snow routes. No breakfast.',
+      'For students and staff. Buses run snow routes. No breakfast.',
     );
-    expect(detailsFormat.within(codes, 42)).toBe('Students and staff. Buses run snow routes.');
-    expect(detailsFormat.within(codes, 41)).toBe('Students and staff.');
-    expect(detailsFormat.within(codes, 18)).toBeNull();
+    expect(detailsFormat.within(codes, 46)).toBe('For students and staff. Buses run snow routes.');
+    expect(detailsFormat.within(codes, 45)).toBe('For students and staff.');
+    expect(detailsFormat.within(codes, 22)).toBeNull();
     expect(detailsFormat.within(codes, -5)).toBeNull();
   });
 

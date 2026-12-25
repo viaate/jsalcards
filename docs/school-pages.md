@@ -18,7 +18,7 @@ district, each state and each state's private schools, with the sitemaps, `robot
 | `/404.html` | what GitHub Pages serves for any address with no file: how to find a school (below) |
 | `/sitemap.xml`, `/sitemaps/*.xml` | every page, with its lastmod |
 | `/robots.txt` | every crawler let in, the main AI crawlers by name, the sitemap |
-| `/llms.txt` | what the site is, how to tell a user when the data was last updated and where to check it, never to guess a page's address, the name lists and id files, and the credit request |
+| `/llms.txt` | what the site is, how to tell a user when the data was last updated and where to check it, never to guess a page's address, how to ask for a new copy of a page (`?t=`), the name lists and id files, and the credit request |
 
 A school's page says its latest status and its chance of a snow day as Snowlight had them when
 the site was built, each line dated and with its `Updated` time (the live file's `generated_at`,
@@ -27,9 +27,13 @@ directory, are more than 90 minutes old, or the school has no time zone, the pag
 or the chance is on the live map instead. Under the chance is the one plain reason the school
 panel shows for it (`chanceView`'s why headline, from the same predictions file and the standing
 file it names, which `fetch-live.mjs` fetches too), and none where the panel shows none or its
-reason points at the panel's rows; then one sentence on what the forecast is for: the school as
-the federal directory lists it, one entry, with its grades and address. No page carries a credit,
-source or license line: the credit request is in `/llms.txt` alone (the owner's ruling of Nov 30).
+reason points at the panel's rows; then, only where there is a chance, one sentence on which
+school it is for, so nobody takes it for another of the same name: "This chance is for Shawnee
+Mission East High, grades 9–12, at 7500 Mission Rd, Prairie Village, KS 66208." (each part where
+the directory gives it). Under the page's build time a person reads "The live map may be newer
+than this page."; how an AI tool asks for a new copy (`?t=`) is in `/llms.txt` alone
+(`LLMS_FRESH`). No page carries a credit, source or license line: the credit request is in
+`/llms.txt` alone (the owner's ruling of Nov 30).
 
 Under the map link, a school's page and its district's page have a section headed "Past winters"
 (`history.ts`): what that standing file says of the district (a private school's own row), in the
@@ -80,10 +84,11 @@ while its page said it was closed for a power outage. So the open site now has:
   (18,227 districts, 724 private keys), 41,426,295 B together; the largest 262,747 B
   (`0622710.txt`, Los Angeles Unified, 783 schools), the median district's 862 B, the largest
   private one 112,661 B. With them the site is 695,337,557 B in 166,537 files, under Pages' 1 GB.
-- **`/404.html`** (`site-files.ts` `notFoundPage`, 1,717 B), which GitHub Pages serves for every
-  address with no file. Its markup says how to find a school: by name through
-  `/schools/<st>/names/<ab>.txt`, by NCES id through `/schools/ids/<key>.txt`, or from
-  `/schools/`. Its one inline script, for a visitor or tool with JavaScript on at
+- **`/404.html`** (`site-files.ts` `notFoundPage`, 1,740 B), which GitHub Pages serves for every
+  address with no file. Its markup says how to find a school: first, for a person, the live map
+  and then the states (`/schools/`), each a link; under "For apps and other tools:", by name
+  through `/schools/<st>/names/<ab>.txt` and by NCES id through `/schools/ids/<key>.txt`. Its one
+  inline script, for a visitor or tool with JavaScript on at
   `/schools/<st>/<anything>-<id>/` (or `/schools/<st>/<id>/`), with a 12-digit public id or an
   8-character private one, reads the id's file and goes to the page its line names. It is not
   indexed, carries no credit line, and is written apart from `index.html` and the map's scripts.
@@ -153,7 +158,8 @@ status and chance lines out again with the build's own rules (`web/src/pages/lin
 visitor's time, each with its `Updated` time. Until both files are read, and while either is for
 another directory than the page's, the page stays as built, and so does a section whose file is
 the one it was built from (its reason under the chance too). A section from a newer file says
-its lines, its time and the sentence of what the forecast is for, but not the chance's plain
+its lines, its time and, under a chance, the sentence on which school it is for (made from the
+name, grades and address on the page, and gone with the chance), but not the chance's plain
 reason: that needs the panel's whole why and the standing file, so the script leaves it to the
 live map (the build passes `reasonOf` to `chanceBlock`; the script does not, and carries none
 of it). A line that cannot be said then (a file more than 90 minutes old) gives way to the

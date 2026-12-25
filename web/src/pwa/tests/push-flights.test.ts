@@ -122,7 +122,7 @@ describe('Flights alerts in the service worker', () => {
         new Date((at + minutes * 60) * 1000),
       );
     expect(show(10).options).toMatchObject({ renotify: true, silent: false });
-    expect(show(10).options.body).toMatch(/^Another usual flight looks safer\./);
+    expect(show(10).options.body).toMatch(/^Another flight looks safer\./);
     const late = show(61).options;
     expect(late).toMatchObject({ renotify: false, silent: true, tag: `fl-risk-${FACTS.trip}` });
     expect(late.body).not.toContain(tripsCopy.alert.safer);

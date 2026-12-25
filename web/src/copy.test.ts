@@ -3103,6 +3103,24 @@ describe('account copy (src/copy-account.ts)', () => {
     expect(allProblems(copyLeaves(adminCopy).map(([, text]) => text))).toEqual([]);
   });
 
+  it('says who sees a username, names both numbers a join number, and how to pin a school', () => {
+    expect(accountCopy.sheet.usernameHint).toBe(
+      '3 to 20 letters, numbers or underscores. Other people can see it.',
+    );
+    expect(accountCopy.username.intro).toBe(
+      'Your account needs a username. Other people can see it.',
+    );
+    // "Your number" reads as a phone number: the account's own is its join number, as the
+    // privacy policy calls it.
+    expect(accountCopy.settings.privacy).toContain('your username and join number');
+    // A school is pinned from its open panel (copy.actions.pin): there is no Save button.
+    expect(accountCopy.schools.empty).toBe(
+      'Open a school on the map and pin it. It shows here, on every device you log in on.',
+    );
+    expect(notifyCopy.settings.noSchools).toBe('Pin a school first');
+    expect(tripsCopy.notify.noSchools).toBe('School alerts start when you pin a school.');
+  });
+
   it('says Snowlight, Competitor and the test version’s name in the admin view, never a letter', () => {
     // The three have the same names in every tab, under one legend.
     const { trial, fair } = adminCopy.competitor;

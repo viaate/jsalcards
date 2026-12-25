@@ -276,6 +276,9 @@ export interface ChanceInput {
    * (WHY-TRANSPARENT). Null or absent: today's why.
    */
   readonly steps?: StepsSource | null;
+  /** Whether the moved line ("Up from 15% yesterday") is left out where this view shows, as a
+   * school's page leaves it out: no `moved`, and a headline that never answers it. */
+  readonly movedHidden?: boolean;
 }
 
 type Forecast = Extract<DayOutlook, { state: 'forecast' }>;
@@ -1464,6 +1467,8 @@ export function whyView(input: {
   readonly state?: string | null;
   /** The standing file and whose it is (WHY-PLAIN): the habit box and the full rows. */
   readonly steps?: StepsSource | null;
+  /** The way the moved line shown above the why says (movedView), or null where none shows. */
+  readonly moved?: MovedView['direction'] | null;
 }): WhyView | null {
   const { detail, chance, day, district, nameOf, now, zones } = input;
   const state = input.state ?? null;
@@ -1505,6 +1510,7 @@ export function whyView(input: {
     today: isToday(day, now, zones.school),
     now,
     seven: atLocalHour(day, OUTLOOK_BUS_HOUR, zones.school),
+    moved: input.moved ?? null,
   });
 }
 
@@ -1545,6 +1551,9 @@ export function chanceView(input: ChanceInput): ChanceView | null {
   } catch {
     chart = null;
   }
+
+  const moved =
+    input.movedHidden === true ? null : movedView(noSchool, detail.previous, now, zones);
 
   /** The timeline, the sum and the announcement's words, with `shown` the chart beside them. */
   const partsWith = (shown: ChartView | null): ChartParts => {
@@ -1604,6 +1613,7 @@ export function chanceView(input: ChanceInput): ChanceView | null {
         said,
         state,
         steps: input.steps ?? null,
+        moved: moved?.direction ?? null,
       }),
       announces: (clock) => {
         if (announcement?.mark !== 'announces') return null;
@@ -1616,7 +1626,6 @@ export function chanceView(input: ChanceInput): ChanceView | null {
     };
   };
   const parts = partsWith(chart);
-  const moved = movedView(noSchool, detail.previous, now, zones);
   let delay: string | null = null;
   if (Math.round(forecast.delay * 100) >= 1) {
     try {

@@ -400,15 +400,12 @@ function anchor(path: string, text: string): string {
 
 /**
  * The site's page for an address it has no page at (GitHub Pages serves 404.html for each one):
- * in its markup, for a reader that runs no script, how to find a school (by name, by NCES id, or
- * from /schools/); with a script, NOT_FOUND_SCRIPT. Not indexed.
+ * in its markup, for a reader that runs no script, how to find a school: a person the live map
+ * first, then the list of states; under them, for tools, the address patterns by name and by NCES
+ * id. With a script, NOT_FOUND_SCRIPT. Not indexed.
  */
 export function notFoundPage(css: string): string {
-  const items = [
-    escapeHtml(lookupFormat.notFoundByName(SITE)),
-    escapeHtml(lookupFormat.notFoundById(SITE)),
-    `${escapeHtml(pagesCopy.notFoundAll)} ${anchor(INDEX_PATH, `${SITE}${INDEX_PATH}`)}`,
-  ];
+  const patterns = [lookupFormat.notFoundByName(SITE), lookupFormat.notFoundById(SITE)];
   return [
     '<!doctype html><html lang="en"><head><meta charset="utf-8">',
     '<meta name="viewport" content="width=device-width, initial-scale=1">',
@@ -420,8 +417,10 @@ export function notFoundPage(css: string): string {
     `<header>${anchor('/', copy.appName)}</header>`,
     `<main><h1>${escapeHtml(pagesCopy.notFound)}</h1>`,
     `<p>${escapeHtml(pagesCopy.notFoundIntro)}</p>`,
-    `<ul>${items.map((item) => `<li>${item}</li>`).join('')}</ul>`,
-    `<p class="map">${anchor('/', pagesCopy.liveMap)}</p></main>`,
+    `<p class="map">${anchor('/', pagesCopy.liveMap)}</p>`,
+    `<p class="map">${anchor(INDEX_PATH, pagesCopy.schoolsByState)}</p>`,
+    `<p>${escapeHtml(pagesCopy.notFoundTools)}</p>`,
+    `<ul>${patterns.map((pattern) => `<li>${escapeHtml(pattern)}</li>`).join('')}</ul></main>`,
     `<script>${NOT_FOUND_SCRIPT}</script>`,
     '</body></html>\n',
   ].join('');

@@ -54,10 +54,10 @@ shown (so 0.4% and 0% tie as "<1%"), with every block that ties at the top named
 ("noon to 5 am"). The delay row takes its top value the same way and names its blocks when they
 are not the headline's. On today, a quiet first row says which blocks are already over. When
 any number shown is the usual rate in whole or in part, one plain note right under the headline
-says which, that it is not a forecast, and that it leaves out the weather and the FAA; it shows
-on an old file too. The rough day chance shows only when it is a forecast. Backup plans are
-ranked from forecasts only: a flight whose chance is the usual rate gets no plans and no verdict,
-and a plan with a usual leg is left out.
+says which, what the usual rate is, and that it is not a forecast, so it does not count the coming
+weather or FAA delays; it shows on an old file too. The rough day chance shows only when it is a
+forecast. Backup plans are ranked from forecasts only: a flight whose chance is the usual rate gets
+no plans and no verdict, and a plan with a usual leg is left out.
 
 ## The model
 

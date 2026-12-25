@@ -10,6 +10,8 @@ import {
   clock,
   flightName,
   flightsCopy,
+  reasonName,
+  reasonPlace,
   routeName,
   shortDate,
   wholeName,
@@ -83,11 +85,12 @@ export const tripsCopy = /* @__PURE__ */ deepFreeze({
     /** Every other flight found rests on the usual rate: none is ranked (forecastPlans). */
     noneForecast: 'We found no other flight with a forecast for this trip.',
     notRisky: 'This trip looks fine for now. We will show backup plans if the risk goes up.',
-    /** Your flight's chance is the usual rate: no plan is ranked from it, nor any verdict given. */
+    /**
+     * Your flight's chance is the usual rate, in whole or in part: no plan is ranked from it, nor
+     * any verdict given.
+     */
     usualOwn:
-      'This flight’s chance is the usual rate, not a forecast. We rank backup plans only from a forecast.',
-    usualOwnPart:
-      'Part of this flight’s chance is the usual rate. We rank backup plans only from a forecast.',
+      'We have no full forecast for this flight, so we cannot say which other flight is safer.',
     noForecast: 'We can rank backup plans once there is a forecast for this day.',
     same: 'Same airline',
     other: 'Other airline',
@@ -123,16 +126,17 @@ export const tripsCopy = /* @__PURE__ */ deepFreeze({
   alert: {
     rise: 'The risk for this trip went up.',
     fall: 'The risk for this trip went down.',
-    safer: 'Another usual flight looks safer.',
-    night: 'Evening check',
+    safer: 'Another flight looks safer.',
+    /** Then the trip's day and time, said as the flight's: never read as the check's own. */
+    night: 'Evening check. Your flight leaves',
     /** Every push says the trip's day and time: "Leaves Tue, Jan 6 at 10:00 am." */
     leaves: 'Leaves',
     /** An evening check with no current forecast: never an old chance. */
     nightNone: 'We could not check the forecast for this trip. Look again in the morning.',
     /** An evening check whose forecast has no chance for this flight yet (the usual rate). */
-    nightUsual: 'We have no forecast number for this flight. Its airport shows the usual rate.',
-    /** A trip at risk with no safer usual flight left to catch (LR-F19.3). */
-    noBackup: 'We see no safer usual flight you can still catch.',
+    nightUsual: 'We have no full forecast for this flight, so we cannot say how risky it is.',
+    /** A trip at risk with no safer flight left to catch (LR-F19.3). */
+    noBackup: 'We see no safer flight you can still catch.',
     /**
      * A late alert whose carried safer flights have all left, when the sender found more
      * (TRAV-R5-B1). It speaks of this alert's flights only: some the sender found past them may
@@ -181,9 +185,9 @@ export const tripsCopy = /* @__PURE__ */ deepFreeze({
       'Trip alerts will not come to this device. Allow notifications for this site in your browser settings.',
     cannotHint: 'Trip alerts will not come to this device.',
     turnOn: 'Turn on notifications',
-    noSchools: 'School alerts start when you save a school.',
+    noSchools: 'School alerts start when you pin a school.',
     thresholdHint:
-      'We alert you when the chance of a cancel or a 45+ minute delay reaches this. The evening check tells you either way.',
+      'We alert you when the chance of a cancel or a 45+ minute delay reaches this number. The evening check comes even when the chance is low.',
     nightTime: 'Time, at the airport you leave from',
     threshold: 'Alert me at',
     night: 'Evening check the night before',
@@ -323,9 +327,13 @@ export function thresholdName(percent: number): string {
   return `${String(percent)}%`;
 }
 
-/** The quiet hours note in the Flights group: "Quiet hours, 10 pm to 5 am, hold these alerts." */
+/**
+ * The quiet hours note in the Flights group: "We do not send these alerts in your quiet hours,
+ * 10:00 pm to 5:00 am. ..." Only FAA ground stops, delays and closings are sent then
+ * (flights_rules.py).
+ */
 export function quietNote(from: string, to: string): string {
-  return `Quiet hours, ${from} to ${to}, hold these alerts. FAA ground stops and delays still come through.`;
+  return `We do not send these alerts in your quiet hours, ${from} to ${to}. FAA ground stops and delays still come through.`;
 }
 
 /** "Evening check at 8:00 pm". */
@@ -403,22 +411,15 @@ export interface AlertFacts {
   readonly noForecast: boolean;
 }
 
-const REASONS = [
-  flightsCopy.why.snow,
-  flightsCopy.why.ice,
-  flightsCopy.why.thunder,
-  flightsCopy.why.wind,
-  flightsCopy.why.fog,
-  flightsCopy.why.cold,
-  flightsCopy.why.hubs,
-  flightsCopy.why.before,
-] as const;
-
-/** The forecast's reason by its code, as a sentence: "Snow in the forecast at LAX." */
+/**
+ * The forecast's reason by its code, as a sentence with its airport: "Snow in the forecast at
+ * LAX."; the storms at other airports with none: "Storms at big airports."
+ */
 export function reasonSentence(code: number | null, at: string | null = null): string | null {
-  const words = code === null ? undefined : REASONS[code];
-  if (words === undefined) return null;
-  return at === null ? `${words}.` : `${words} at ${at}.`;
+  const words = code === null ? null : reasonName(code);
+  if (words === null) return null;
+  const place = reasonPlace(code, at);
+  return place === null ? `${words}.` : `${words} at ${place}.`;
 }
 
 /**
@@ -535,7 +536,7 @@ function leadSentence(facts: AlertFacts): string {
     case 'safer':
       return tripsCopy.alert.safer;
     case 'night':
-      return `${tripsCopy.alert.night}: ${tripWhen(facts.day, facts.leaves)}.`;
+      return `${tripsCopy.alert.night} ${tripWhen(facts.day, facts.leaves)}.`;
     case 'chance':
       return whenSentence(facts);
   }
@@ -588,7 +589,7 @@ function saferIsNew(sent: AlertFacts, now: number | null): boolean {
 
 /**
  * The alert as it reads when shown at `now`: its backups that can still be caught, and a safer
- * alert whose new safer flight is gone reads as the chance it is (its "Another usual flight looks
+ * alert whose new safer flight is gone reads as the chance it is (its "Another flight looks
  * safer." would no longer be so).
  */
 function shownAt(facts: AlertFacts, now: number | null): AlertFacts {
