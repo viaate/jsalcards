@@ -1081,49 +1081,10 @@ export function watchSchool(options: WatchOptions): () => void {
   );
 
   /**
-   * The zones the map lights the school by (live.ts toldZones), and the school's own today and
-   * tomorrow by them: its district's time zone (a private school's own), where the predictions
-   * file for its directory gives it, however old the file (a district's clock does not age), as
-   * the map tells the school's day by (data/map-day.ts): its words always agree with its light.
-   * The zones are those the map holds, or this panel's own read, or the page's newest; while none
-   * can be had, the day every contiguous US clock agrees on, as the map's (map-day.ts
-   * UNREAD_ZONE), and none outside it.
+   * Shows the panel. `first`: before its chance is in, only where the closings post a status for
+   * the school; one with none posted keeps its loading look until every file is in.
    */
-  const dayOf = (
-    found: SchoolRecord,
-    at: Date,
-  ): { told: ToldZones; zone: string | null; status: SchoolStatus } => {
-    const told = toldZones(files, found.directory, live.predictions);
-    const zone =
-      told === undefined
-        ? unreadZoneOf(found.state)
-        : told === null
-          ? null
-          : zoneOf(told, found.index, found.district?.index ?? -1);
-    const status = schoolStatus({
-      school: found.index,
-      directory: found.directory,
-      closings: live.closings,
-      covered: live.covered,
-      now: at,
-      timeZone: zone,
-    });
-    return { told, zone, status };
-  };
-
-  /**
-   * Shows the panel before its chance is in, once the record and the closings are, where they
-   * post a status for the school: "Closed today" never waits for the predictions file. A school
-   * with none posted keeps its loading look until every file is in.
-   */
-  const early = (): void => {
-    if (stopped || settled || record === null || live.closings === null) return;
-    if (!postedAny(dayOf(record, now()).status)) return;
-    settled = true;
-    show();
-  };
-
-  const show = (): void => {
+  const draw = (first: boolean): void => {
     if (stopped) return;
     const at = now();
     const outlook =
@@ -1137,8 +1098,39 @@ export function watchSchool(options: WatchOptions): () => void {
             predictions: live.predictions,
             now: at,
           });
-    const { told, zone, status } =
-      record === null ? { told: null, zone: null, status: NO_STATUS } : dayOf(record, at);
+    // The school's own today: its district's time zone (a private school's own), where the
+    // predictions file for its directory gives it, however old the file (a district's clock does
+    // not age), as the map tells the school's day by (data/map-day.ts): its words always agree
+    // with its light.
+    // The zones the map lights the school by (live.ts toldZones): those it holds, or this
+    // panel's own read, or the page's newest; while none can be had, the day every contiguous US
+    // clock agrees on, as the map's (map-day.ts UNREAD_ZONE), and none outside it.
+    const told: ToldZones =
+      record === null ? null : toldZones(files, record.directory, live.predictions);
+    let zone: string | null = null;
+    if (record !== null) {
+      zone =
+        told === undefined
+          ? unreadZoneOf(record.state)
+          : told === null
+            ? null
+            : zoneOf(told, record.index, record.district?.index ?? -1);
+    }
+    const status =
+      record === null
+        ? NO_STATUS
+        : schoolStatus({
+            school: record.index,
+            directory: record.directory,
+            closings: live.closings,
+            covered: live.covered,
+            now: at,
+            timeZone: zone,
+          });
+    if (first) {
+      if (!postedAny(status)) return;
+      settled = true;
+    }
     const steps = record === null ? null : stepsSource(record, live.predictions);
     const view = schoolView({
       id,
@@ -1219,6 +1211,17 @@ export function watchSchool(options: WatchOptions): () => void {
         show();
       });
     }
+  };
+  const show = (): void => {
+    draw(false);
+  };
+
+  /**
+   * Shows the panel once the record and the closings are in, where they post a status for the
+   * school: "Closed today" never waits for the predictions file.
+   */
+  const early = (): void => {
+    if (!settled && record !== null && live.closings !== null) draw(true);
   };
 
   /** Whose steps the standing file gives: the school's district, or the private school. */
