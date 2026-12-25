@@ -25,11 +25,13 @@
 // amounts, and with one chosen its button; with flakes on, how the chance has moved since and the button that sells
 // them; or one sentence on why there is neither. What an amount chosen changes on the page is the core's too
 // (`choosing`): a tile says "Win 156 flakes" for that amount alone, so with none chosen both have their word only. With
-// flakes on, the picked tile says it and the other "Sell to switch", and neither can be tapped.
+// flakes on, the picked tile says it, the other "Sell to switch" where the card has the button that sells them, and
+// neither can be tapped.
 //
 // Where nothing was found for the day of a pick with flakes on it, the person is asked, on a card in the result's
 // place (`asks`). That pick is never the question over the tiles: it is a row with "Waiting", and no result shows
-// until it is answered.
+// until it is answered. Then how that day went stands there (`answered`), and the next question, if there is one, comes
+// when the tab is shown again.
 //
 // "Send to a friend" (the owner's yes to the Friends pictures, December 25, 2026) hands a short text to the
 // phone's own share sheet, from two places: under the fine print once a pick is made, for as long as the site
@@ -43,8 +45,9 @@
 //
 // How it works is ours too: a title and six lines for a person who has never played, who may meet
 // the tab in a break, weeks before a pick can be made. It stands in the empty list's place, under
-// the first pick's row if that has one, whatever else the screen shows, and goes for good once one
-// pick has settled, at any school: the book's settled picks say so, so nothing more is kept.
+// the first pick's row if that has one, whatever else the screen shows, and goes once one
+// pick has settled, at any school: the book's settled picks say so, so nothing more is kept. It comes back under the
+// rows on the evenings when flakes can go on a pick, until the person has put some on once.
 //
 // A screen model arranges words; it cannot type one. This file holds no text in quotes.
 
@@ -92,6 +95,8 @@ public struct CallItModel: Equatable, Sendable {
     /// The question to the person where nothing was found and flakes are on their pick. A tap on either button is
     /// `CallItBook.answering`.
     public struct Ask: Equatable, Sendable {
+        /// Which pick it is about, for the tap to carry.
+        public let about: CallItAsked
         /// The side that was picked, as in its row.
         public let side: CallSide
         /// "No closing was up for Tuesday when we checked. Was your school closed or remote?"
@@ -228,12 +233,12 @@ public struct CallItModel: Equatable, Sendable {
 }
 
 /// The two tiles, with what stands under their words before an amount is chosen: something only with flakes on the pick,
-/// and on the other side only while they can still be sold (`isOpen`).
-private func tiles(_ pick: CallItPick?, isOpen: Bool, canTap: Bool) throws -> [CallItModel.Tile] {
+/// and on the other side only while there is a button that sells them (`canSell`).
+private func tiles(_ pick: CallItPick?, canSell: Bool, canTap: Bool) throws -> [CallItModel.Tile] {
     return try CallSide.allCases.map { side in
         var pays: ShownText?
         if let made = pick, made.isOn {
-            pays = side == made.side ? try CallItLines.win(made.pays) : isOpen ? AppWords.callItSellToSwitch : nil
+            pays = side == made.side ? try CallItLines.win(made.pays) : canSell ? AppWords.callItSellToSwitch : nil
         }
         return CallItModel.Tile(side: side, word: CallItLines.side(side), pays: pays, isPicked: pick?.side == side, canTap: canTap)
     }
@@ -277,7 +282,7 @@ private func pricesEnd(_ flakes: CallItCard?, _ input: MySchoolInput) -> Int64? 
 }
 
 private func ask(_ asked: CallItAsk) -> CallItModel.Ask? {
-    return try? CallItModel.Ask(side: asked.pick.side, words: CallItLines.asks(asked), yes: AppWords.callItYes, no: AppWords.callItNo)
+    return try? CallItModel.Ask(about: CallItAsked(school: asked.pick.school, day: asked.pick.day), side: asked.pick.side, words: CallItLines.asks(asked), yes: AppWords.callItYes, no: AppWords.callItNo)
 }
 
 private func split(_ chance: Double, percent: Int) throws -> CallItModel.Split {
@@ -310,9 +315,14 @@ private func result(_ told: CallItTold, streak: Int) -> CallItModel.Result? {
     )
 }
 
-/// How it works, until the person's first pick has settled.
-private func howItWorks(_ book: CallItBook) -> CallItModel.HowItWorks? {
-    return book.past.isEmpty ? CallItModel.HowItWorks(title: AppWords.callItWorks, lines: CallItLines.works) : nil
+/// How it works, until the person's first pick has settled, and again on an evening when flakes can go on a pick (`card`)
+/// for one who has never had any on: a first pick made at 1% says nothing of them, and that evening may be weeks later.
+private func howItWorks(_ book: CallItBook, _ card: CallItCard? = nil) -> CallItModel.HowItWorks? {
+    var isNews = false
+    if case .amounts? = card {
+        isNews = !book.hasPut
+    }
+    return book.past.isEmpty || isNews ? CallItModel.HowItWorks(title: AppWords.callItWorks, lines: CallItLines.works) : nil
 }
 
 private func count(_ number: Int, _ spoken: (Int) throws -> ShownText) -> CallItModel.Count? {
@@ -348,7 +358,7 @@ public struct CallItReads: Equatable, Sendable {
     /// The screen's input at a moment, for a phone whose zone has this name (its UTF-8 bytes);
     /// nil until the school's record is read. `closingsHeldMs` is how long the phone has had the closings file at that
     /// moment (`RootedRun.closingsHeld`), asked for at each look: flakes are sold at no price older than My School calls
-    /// live, also with the phone's clock set back.
+    /// live, also with the phone's clock set back while it was awake.
     public func input(phoneZone: Data, now: Int64, closingsHeldMs: Int64) -> MySchoolInput? {
         guard let school = record else {
             return nil
@@ -393,29 +403,37 @@ public func callItModel(_ book: CallItBook, _ reads: CallItReads) -> CallItModel
 }
 
 /// The Call it model for the game kept and a screen's input, at its moment. `keepsResult` is whether the
-/// result on the screen stays there though the next pick has been made since (`CallItBook.told`).
-public func callItModel(_ book: CallItBook, _ input: MySchoolInput, keepsResult: Bool = false) -> CallItModel {
+/// result on the screen stays there though the next pick has been made since (`CallItBook.told`), and `answered` the
+/// question the person has answered on it: how that day went stands in its place for as long as this is given, and until
+/// then no other day is asked about, so that no tap meant for the one lands on the next.
+public func callItModel(_ book: CallItBook, _ input: MySchoolInput, keepsResult: Bool = false, answered: CallItAsked? = nil) -> CallItModel {
     let mySchool = mySchoolModel(input)
     let id = input.record.id
     let name = SchoolLines.schoolName(input.record)?.name
     // The next question waits for today's answer: its day's file is on its way.
     let isAsking = book.isAsking(input)
     let offer = book.offer(input)
-    let asked = book.asks(input)
+    let answer = book.told(input, answered: answered)
+    let asked = answer == nil ? book.asks(input) : nil
     // The person's own word comes first, in the same place.
-    let told = asked == nil ? book.told(input, keeps: keepsResult) : nil
+    let told = answer ?? (asked == nil ? book.told(input, keeps: keepsResult) : nil)
 
     var question: CallItModel.Question?
     var shownDay: String?
     var wait: CallItWait?
     var priceEnds: Int64?
+    var flakes: CallItCard?
     if let open = offer {
         let pick = book.pick(for: id, day: open.day)
-        let flakes = book.card(open, input)
+        flakes = book.card(open, input)
+        var canSell = false
+        if case .on(price: .some)? = flakes {
+            canSell = true
+        }
         question = try? CallItModel.Question(
             asks: CallItLines.question(open.day),
             split: split(open.chance, percent: open.percent),
-            tiles: tiles(pick, isOpen: true, canTap: pick?.isOn != true),
+            tiles: tiles(pick, canSell: canSell, canTap: pick?.isOn != true),
             card: pick.flatMap { made in try flakes.map { try card($0, made, percent: open.percent, closes: open.closesAt, zone: input.viewerZone) } },
             fine: CallItLines.fine(pick: pick, card: flakes, closes: open.closesAt, zone: input.viewerZone),
             send: pick.map { made in try CallItLines.asking(made, shown: open.percent) }
@@ -435,7 +453,7 @@ public func callItModel(_ book: CallItBook, _ input: MySchoolInput, keepsResult:
         question = try? CallItModel.Question(
             asks: CallItLines.question(pick.day),
             split: bar,
-            tiles: tiles(pick, isOpen: !stands.isClosed, canTap: false),
+            tiles: tiles(pick, canSell: false, canTap: false),
             // Picks are open and the phone has no fresh file to sell by.
             card: pick.isOn && !stands.isClosed ? card(.on(price: nil), pick, percent: pick.percent, closes: input.now, zone: nil) : nil,
             fine: CallItLines.waiting(pick, stands, zone: input.viewerZone),
@@ -473,7 +491,7 @@ public func callItModel(_ book: CallItBook, _ input: MySchoolInput, keepsResult:
         listTitle: rows.isEmpty && lines.isEmpty ? nil : AppWords.callItList,
         record: lines,
         rows: rows,
-        howItWorks: howItWorks(book),
+        howItWorks: howItWorks(book, flakes),
         nextLook: turnWait(
             [
                 offer?.closesAt ?? callItOpens(input), priceEnds, wait?.turnsAt, next?.turnsAt, asked?.turnsAt, told?.turnsAt, record.turnsAt, mySchool.nextChange,

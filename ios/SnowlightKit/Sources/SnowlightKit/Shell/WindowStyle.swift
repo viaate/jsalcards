@@ -71,6 +71,9 @@ final class CallItStore: ObservableObject {
     /// Whether the last pick's result, on the screen when something on the page was tapped, stays there until
     /// the tab is left.
     private var keepsResult = false
+    /// The question the person has answered since the tab was shown: how that day went stands in its place until the tab
+    /// is left.
+    private var answered: CallItAsked?
     private let store: UserDefaults
 
     init(store: UserDefaults = .standard) {
@@ -92,9 +95,11 @@ final class CallItStore: ObservableObject {
         look()
     }
 
-    /// The tab is shown: a look, and a result that stayed after the next pick was made goes.
+    /// The tab is shown, or the app put away with it: a look, and a result that stayed after the next pick was made goes, as
+    /// does an answered day's.
     func open() {
         keepsResult = false
+        answered = nil
         look()
     }
 
@@ -110,7 +115,7 @@ final class CallItStore: ObservableObject {
             return
         }
         take(book.seen(seen))
-        show(callItModel(book, seen, keepsResult: keepsResult))
+        show(callItModel(book, seen, keepsResult: keepsResult, answered: answered))
     }
 
     /// Picks a side for the day shown. The one call that does: the tiles make it, and so does
@@ -130,10 +135,11 @@ final class CallItStore: ObservableObject {
         tapped { game, seen in game.selling(for: price, in: seen) }
     }
 
-    /// What the person says of the day they are asked about: their school was closed or remote, or was not. The one call
-    /// that does, made by the question's two buttons.
-    func answer(noSchool: Bool) {
-        tapped { game, seen in game.answering(noSchool: noSchool, in: seen) }
+    /// What the person says of the day they were asked about: their school was closed or remote, or was not. The one call
+    /// that does, made by the question's two buttons, with the question they stand under.
+    func answer(noSchool: Bool, for asks: CallItModel.Ask) {
+        answered = asks.about
+        tapped { game, seen in game.answering(noSchool: noSchool, for: asks.about, in: seen) }
     }
 
     /// Sets the shown result aside: the school was closed, whatever the files had. The one call that does,
@@ -147,11 +153,10 @@ final class CallItStore: ObservableObject {
         guard let seen = input else {
             return
         }
-        // The card with the last pick's result, or the question in its place, stands over all else: gone at once, the
-        // rest would move under the finger. An answer's result stays too, the next pick made or not.
-        keepsResult = model?.result != nil || model?.asks != nil
+        // The card with the last pick's result stands over all else: gone at once, the rest would move under the finger.
+        keepsResult = model?.result != nil
         take(change(book, seen))
-        show(callItModel(book, seen, keepsResult: keepsResult))
+        show(callItModel(book, seen, keepsResult: keepsResult, answered: answered))
     }
 
     /// The screen's input at this moment, on the phone's own clock and zone.

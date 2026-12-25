@@ -34,6 +34,8 @@ struct CallItPage: View {
     /// The amount of flakes chosen as the page opens: a picture of the tour's alone has one.
     let chosen: Int?
 
+    @Environment(\.scenePhase) private var scenePhase
+
     var body: some View {
         if let model = game.model {
             CallItScreen(
@@ -43,13 +45,20 @@ struct CallItPage: View {
                 pick: { side in game.pick(side) },
                 put: { amount in game.put(amount.flakes, for: amount.wins) },
                 sell: { sale in game.sell(for: sale.price) },
-                answer: { noSchool in game.answer(noSchool: noSchool) },
+                answer: { asks, noSchool in game.answer(noSchool: noSchool, for: asks) },
                 sayClosed: { game.sayClosed() }
             )
             // Looked at again each time the tab is shown: the wait below runs only while it is,
             // so 9 PM may have struck since the game was last told anything.
             .onAppear {
                 game.open()
+            }
+            // Put away with the tab on the screen, the app comes back to it as to one shown anew: a day still to be asked
+            // about is asked then.
+            .onChange(of: scenePhase) {
+                if scenePhase == ScenePhase.background {
+                    game.open()
+                }
             }
             // Shown again when the clock alone may change it: picks open at 3:30 PM and close at 9 PM, and a price
             // stands for no longer than its file is live.
@@ -78,7 +87,7 @@ struct CallItScreen: View {
     private let put: (CallItModel.Put) -> Void
     private let sell: (CallItModel.Sale) -> Void
     /// Called with what the person said of the day they were asked about: closed or remote, or not.
-    private let answer: (Bool) -> Void
+    private let answer: (CallItModel.Ask, Bool) -> Void
     /// Called when the button under a wrong Closed was tapped.
     private let sayClosed: () -> Void
 
@@ -99,7 +108,7 @@ struct CallItScreen: View {
         pick: @escaping (CallSide) -> Void,
         put: @escaping (CallItModel.Put) -> Void,
         sell: @escaping (CallItModel.Sale) -> Void,
-        answer: @escaping (Bool) -> Void,
+        answer: @escaping (CallItModel.Ask, Bool) -> Void,
         sayClosed: @escaping () -> Void
     ) {
         self.model = model

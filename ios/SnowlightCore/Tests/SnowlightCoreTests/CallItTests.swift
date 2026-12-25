@@ -929,7 +929,7 @@ final class CallItTests: XCTestCase {
         "The evening before a school day, call Closed or Open. It’s free.",
         "When the chance of no school is 20% to 80%, you can put flakes on your pick: 50 to 500, up to a quarter of what you have. That’s once an evening, on up to 12 evenings a school year.",
         "A right pick wins them back and more. A wrong one loses them. Until picks close you can sell them, at a price that follows the chance.",
-        "Closed wins if we find your school closed or remote that day. If not, Open wins, even with a late start or an early dismissal. If we find nothing and you put flakes on it, we ask you.",
+        "Closed wins if we find your school closed or remote that day. If not, Open wins, even with a late start or an early dismissal. But if we find nothing and there are flakes on your pick, we ask you.",
         "Flakes are points for this game only. You can’t buy them, and they have no cash value. If you run low, you’re back at 200.",
         "The flame is your streak of right picks in a row. Skip a day and it stays.",
     ]
@@ -980,7 +980,8 @@ final class CallItTests: XCTestCase {
     }
 
     /// The six lines are the person's, not a school's: with another school shown they stand while the first pick
-    /// waits, and are gone there too once it has settled. The record is the person's as well, so it stands there.
+    /// waits, and are gone there too once it has settled, but for the evenings when flakes can go on a pick and none ever
+    /// were. The record is the person's as well, so it stands there.
     func testHowItWorksGoesForEverySchool() throws {
         let picked = CallItBook().picking(.closed, in: try monday())
         let other = try monday(school: 3)
@@ -993,15 +994,17 @@ final class CallItTests: XCTestCase {
             "My School", "Map", "Call it", "Settings", "Call it", "1,000", "1,000 flakes", "0", "Streak 0",
         ])
         // The other school's own first pick is its question, and brings no lines again.
-        let evening = try input(
-            "2027-01-13T01:20:00Z",
-            closings("2027-01-13T01:15:00Z"),
-            predictions("2027-01-13T01:00:00Z", ["2027-01-12", "2027-01-13"], [0.64, 0.3]),
-            school: 3
-        )
-        let second = settled.picking(.open, in: evening)
-        XCTAssertEqual(second.open.first?.school, "000000000004")
-        XCTAssertEqual(foot(second, evening), ["Send to a friend"] + record)
+        for (chance, lines) in [(0.03, []), (0.3, CallItTests.howItWorks)] {
+            let evening = try input(
+                "2027-01-13T01:20:00Z",
+                closings("2027-01-13T01:15:00Z"),
+                predictions("2027-01-13T01:00:00Z", ["2027-01-12", "2027-01-13"], [0.64, chance]),
+                school: 3
+            )
+            let second = settled.picking(.open, in: evening)
+            XCTAssertEqual(second.open.first?.school, "000000000004")
+            XCTAssertEqual(foot(second, evening), ["Send to a friend"] + record + lines)
+        }
     }
 
     /// The lines are held to the game: what a pick costs, when flakes go on, how many and how often, what they bring and

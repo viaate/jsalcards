@@ -11,6 +11,12 @@ extension CallItBook {
         }
         return picked.putting(flakes, for: CallIt.brings(flakes, on: side, percent: percent), in: input)
     }
+
+    /// A tap on Yes or No under the question the page has for an input; with none, as one that comes too late.
+    func answering(noSchool: Bool, in input: MySchoolInput) -> CallItBook {
+        let about = callItModel(self, input).asks?.about ?? CallItAsked(school: input.record.id, day: "2027-01-12")
+        return answering(noSchool: noSchool, for: about, in: input)
+    }
 }
 
 /// Call it, flakes put on a pick and sold again (State/CallIt.swift): the two sums over every number they can meet,
@@ -275,6 +281,33 @@ final class CallItFlakesTests: XCTestCase {
         }
     }
 
+    /// The trick of a closing that comes and goes: up at 6:30 PM and gone from the file an hour later, with the chance
+    /// still at 64% of before it. The pick that saw it is free to change; flakes are neither put on it at that price nor
+    /// sold. For a pick made at another school, and for one that saw a late start, nothing is different.
+    func testAClosingSeenAndGoneHasNoPrice() throws {
+        let gone = try made.evening(19, 40)
+        for (side, wins) in [(CallSide.closed, 156), (.open, 278)] {
+            let picked = CallItBook().picking(side, in: try made.evening(18, 0))
+            let put = try again(picked.putting(100, for: wins, in: try made.evening(18, 0)))
+            for status in [0, 2] {
+                let up = try made.evening(18, 30, rows: [Row(tuesday, status)])
+                let free = try again(picked.seen(up).seen(gone))
+                XCTAssertEqual(free.open.first?.posted, true)
+                XCTAssertEqual(try card(free, gone), .paused)
+                XCTAssertEqual(free.putting(100, for: wins, in: gone), free)
+                XCTAssertEqual(free.picking(side == .closed ? .open : .closed, in: gone).open.first?.side, side == .closed ? .open : .closed)
+                let held = try again(put.seen(up).seen(gone))
+                XCTAssertEqual(try card(held, gone), .on(price: nil))
+                XCTAssertEqual(held.selling(for: 100, in: gone), held)
+                XCTAssertEqual(try card(held, try made.evening(20, 30, chance: 79)), .on(price: nil), "and at no later chance")
+            }
+            let delayed = put.seen(try made.evening(18, 30, rows: [Row(tuesday, 1)])).seen(gone)
+            XCTAssertEqual(try card(delayed, gone), .on(price: 100))
+            let elsewhere = put.seen(try made.evening(18, 30, place: MadeEvening.Place(school: 3), rows: [Row(tuesday, 0)])).seen(gone)
+            XCTAssertEqual(try card(elsewhere, gone), .on(price: 100))
+        }
+    }
+
     // How often ----------------------------------------------------------------------------------
 
     /// Rule 7 and the trick of two schools: one pick with flakes an evening, over all schools, sold or not.
@@ -467,7 +500,7 @@ final class CallItFlakesTests: XCTestCase {
         let evenings = try days.map { try made.evening($0) }
         let over = try days.map { try made.day($0, nothing: true) }
         let start = try XCTUnwrap(CallItBook.decode(Data(#"{"version":1,"flakes":1000,"streak":3,"open":[],"past":[]}"#.utf8)))
-        func streak(_ rights: [Bool]) -> (now: Int, best: Int) {
+        func streak(_ rights: [Bool]) -> (last: Int, best: Int) {
             return rights.reduce((3, 3)) { ran, right in (right ? ran.0 + 1 : 0, max(ran.1, right ? ran.0 + 1 : 0)) }
         }
         var asides = 0
@@ -489,7 +522,7 @@ final class CallItFlakesTests: XCTestCase {
             }
             let what = zip(rights, lates).map { ($0 ? "right" : "wrong") + ($1 ? " late" : "") }.joined(separator: ", ")
             XCTAssertTrue(book.open.isEmpty, what)
-            XCTAssertEqual(book.streak, streak(rights).now, what)
+            XCTAssertEqual(book.streak, streak(rights).last, what)
             // The best streak is kept as a number alone: a wrong one told late leaves it, though it ran over that day, and
             // a right one told late cannot lengthen a run that two wrong ones ended since.
             XCTAssertGreaterThanOrEqual(book.best, max(3, book.streak), what)
@@ -497,7 +530,7 @@ final class CallItFlakesTests: XCTestCase {
                 XCTAssertEqual(book.best, streak(rights).best, what)
             }
             if book.told(last)?.canSayClosed ?? false {
-                XCTAssertEqual(book.sayingClosed(in: last).streak, streak(Array(rights.dropLast())).now, what)
+                XCTAssertEqual(book.sayingClosed(in: last).streak, streak(Array(rights.dropLast())).last, what)
                 asides += 1
             }
         }
@@ -561,6 +594,16 @@ final class CallItFlakesTests: XCTestCase {
         XCTAssertEqual(next.past.map { $0.day }, [tuesday])
         XCTAssertEqual(next.asks(wednesday)?.pick.day, "2027-01-13")
         XCTAssertEqual(next.answering(noSchool: false, in: wednesday).past.map { $0.end }, [.won, .lost])
+        // A tap is the answer to the question it was under: a second one on Tuesday's tells nothing of Wednesday, nor does
+        // one that lands as the page turns to another school that is asked about the same day.
+        let about = try XCTUnwrap(callItModel(asking, wednesday).asks?.about)
+        XCTAssertEqual(asking.answering(noSchool: false, for: about, in: wednesday), next)
+        XCTAssertEqual(next.answering(noSchool: false, for: about, in: wednesday), next)
+        XCTAssertEqual(next.answering(noSchool: true, for: about, in: wednesday), next)
+        let school = MadeEvening.Place(school: 3)
+        let other = CallItBook().picking(.closed, with: 100, in: try made.evening(place: school)).seen(try made.day(nothing: true, place: school))
+        XCTAssertNotNil(other.asks(try made.day(nothing: true, place: school)))
+        XCTAssertEqual(other.answering(noSchool: true, for: about, in: try made.day(nothing: true, place: school)), other)
     }
 
     /// Rule 17: "My school was closed" is for a pick nobody was asked about. It gives the streak back and no flakes.

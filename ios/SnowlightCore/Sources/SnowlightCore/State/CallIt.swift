@@ -28,8 +28,9 @@ import Foundation
 // of it after the chance has moved would be a sale at a price of the person's own.
 //
 // A tap on either counts only at the number that stood on the page, and only while the closings file is live by My
-// School's own rule (`isLive`, 20 minutes): with no network, or a phone's clock set back, an old price would stand
-// still while the storm moves.
+// School's own rule (`isLive`, 20 minutes): with no network, or the clock of a phone in use set back, an old price would
+// stand still while the storm moves. And no more once a closing for the day was seen with the pick, though its row goes again
+// and the picks open: the chance does not know of it, and the person does.
 //
 // A pick is settled from what was posted, never from a guess and never by the phone's clock:
 //   1. a closings file made on the day or after it, with the school closed or remote on that
@@ -720,16 +721,23 @@ struct CallItEvenings: Equatable {
 enum CallItCard: Equatable {
     /// None are on it yet: the amounts that can be put on.
     case amounts([Int])
-    /// They are on: what they are sold for; nil while the closings file is not live.
+    /// They are on: what they are sold for; nil while the closings file is not live, and once a closing was seen.
     case on(price: Int?)
     /// They were sold for this.
     case sold(Int)
-    /// None can go on until the closings file is live again.
+    /// None can go on until the closings file is live again, or for good once a closing was seen.
     case paused
     /// Flakes went on another school's pick this evening.
     case elsewhere
     /// The school year's evenings are used up.
     case used
+}
+
+/// Which pick a question is about, a school's for a day: a tap on its buttons carries it, and nothing of it is drawn.
+public struct CallItAsked: Equatable, Sendable {
+    let school: String
+    /// YYYY-MM-DD.
+    let day: String
 }
 
 /// The pick a person is asked about: whether its school was closed or remote on its day.
@@ -801,6 +809,17 @@ public struct CallItBook: Equatable, Sendable {
             return nil
         }
         return CallItTold(pick: pick, isNear: abs(seen.from) < 7 * dayMs, canSayClosed: canSayClosed, turnsAt: seen.turnsAt)
+    }
+
+    /// How the day the person was asked about went, by their word: the result to show in the question's place, whatever
+    /// has settled or been picked for a later day since. Nil where that day is not settled so, and for another school.
+    func told(_ input: MySchoolInput, answered: CallItAsked?) -> CallItTold? {
+        guard let asked = answered, asked.school == input.record.id,
+              let pick = past.first(where: { $0.school == asked.school && $0.day == asked.day && $0.said == true }) else {
+            return nil
+        }
+        let seen = distance(to: pick.day, input)
+        return CallItTold(pick: pick, isNear: seen.map { abs($0.from) < 7 * dayMs } ?? false, canSayClosed: false, turnsAt: seen?.turnsAt)
     }
 
     /// How far the reader's day at an input's moment is from a day gone by, from one midnight to another, and when
@@ -939,9 +958,10 @@ public struct CallItBook: Equatable, Sendable {
     }
 
     /// The book once the person has said whether their school was closed or remote on the day asked about (`asks`): it
-    /// settles the pick as a file would, flakes, streak and record. The same book where nothing is asked.
-    public func answering(noSchool: Bool, in input: MySchoolInput) -> CallItBook {
-        guard let asked = asks(input)?.pick else {
+    /// settles the pick as a file would, flakes, streak and record. `question` is what the button they tapped stood under.
+    /// The same book where that is not what is asked any more: a second tap, or one as the page turned, tells no other day.
+    public func answering(noSchool: Bool, for question: CallItAsked, in input: MySchoolInput) -> CallItBook {
+        guard let asked = asks(input)?.pick, asked.school == question.school, asked.day == question.day else {
             return self
         }
         var book = self
@@ -1045,9 +1065,14 @@ public struct CallItBook: Equatable, Sendable {
     /// What there is to do about flakes on the pick of an offered day, or why there is nothing; nil where nothing is
     /// said of them: a chance under 20% or over 80% with none on, and no amount that fits (under 200 left while another
     /// pick waits). Before a side is picked it says what there would be.
+    ///
+    /// Once the pick has seen a closing for its day (`CallItPick.posted`) flakes are neither put on nor sold, also where the
+    /// row has gone again and picks are open: the chance shown was made without it, so its price is not what they are worth.
     func card(_ offer: CallItOffer, _ input: MySchoolInput) -> CallItCard? {
-        if let made = place(of: offer, input).map({ open[$0] }), made.flakes > 0 {
-            return made.sold.map { CallItCard.sold($0) } ?? .on(price: isLive(input) ? made.price(at: offer.percent) : nil)
+        let pick = place(of: offer, input).map { open[$0] }
+        let hasPrice = isLive(input) && pick?.posted != true
+        if let made = pick, made.flakes > 0 {
+            return made.sold.map { CallItCard.sold($0) } ?? .on(price: hasPrice ? made.price(at: offer.percent) : nil)
         }
         guard CallIt.chances.contains(offer.percent) else {
             return nil
@@ -1064,7 +1089,12 @@ public struct CallItBook: Equatable, Sendable {
         guard !amounts.isEmpty else {
             return nil
         }
-        return isLive(input) ? .amounts(amounts) : .paused
+        return hasPrice ? .amounts(amounts) : .paused
+    }
+
+    /// Whether the person has ever had flakes on a pick, as far as is kept.
+    var hasPut: Bool {
+        return evenings != nil || open.contains { $0.flakes > 0 } || past.contains { $0.flakes > 0 }
     }
 
     /// The book with an amount of flakes put on the pick of the school of a screen's input, at the chance shown now,

@@ -140,7 +140,7 @@ final class CallItFlakesWordsTests: XCTestCase {
     // Flakes on ----------------------------------------------------------------------------------
 
     /// From the tap until the day is over, whatever comes: the chance the same, up and down, no new file, 9 PM, a posting,
-    /// the day. The side stands and cannot be tapped; what the other one says is there for as long as they can be sold.
+    /// the day. The side stands and cannot be tapped; what the other one says is there while the card has the button for it.
     func testFromTheTapToTheDay() throws {
         let on = CallItBook().picking(.open, with: 100, in: try made.evening())
         let open = "Open, Win 278 flakes, selected"
@@ -150,9 +150,9 @@ final class CallItFlakesWordsTests: XCTestCase {
         let send = "Send to a friend, button"
         let steps: [(String, MySchoolInput, [String])] = [
             ("at once", try made.evening(), ["Closed, Sell to switch", open, "100 flakes on Open", "Sell for 100, button", still, send]),
-            ("down to 40%", try made.evening(chance: 40), ["Closed, Sell to switch", open, "100 flakes on Open", "The chance went from 64% to 40%.", "Sell for 166, button", still, send]),
-            ("up to 99%", try made.evening(chance: 99), ["Closed, Sell to switch", open, "100 flakes on Open", "The chance went from 64% to 99%.", "Sell for 2, button", still, send]),
-            ("no new closings file for half an hour", try made.evening(age: 30), ["Closed, Sell to switch", open] + paused + [still, send]),
+            ("down to 40%", try made.evening(chance: 40), ["Closed, Sell to switch", open, "100 flakes on Open", "The chance of no school went from 64% to 40%.", "Sell for 166, button", still, send]),
+            ("up to 99%", try made.evening(chance: 99), ["Closed, Sell to switch", open, "100 flakes on Open", "The chance of no school went from 64% to 99%.", "Sell for 2, button", still, send]),
+            ("no new closings file for half an hour", try made.evening(age: 30), ["Closed", open] + paused + [still, send]),
             ("9 PM", try made.evening(21, 0), ["Closed", open, locked, send]),
             ("a closing is posted", try made.evening(rows: [Row(tuesday, 0)]), ["Closed", open, locked]),
             ("a late start is", try made.evening(rows: [Row(tuesday, 1)]), ["Closed", open, locked]),
@@ -172,7 +172,7 @@ final class CallItFlakesWordsTests: XCTestCase {
             )
             bare.reads = evening.reads
             let words = pick(callItModel(on, bare)).filter { $0 != send }
-            XCTAssertEqual(words, ["Closed, Sell to switch", open] + paused + ["Settled by the closings we find. You’ll know by Tuesday afternoon. Flakes have no cash value."], name)
+            XCTAssertEqual(words, ["Closed", open] + paused + ["Settled by the closings we find. You’ll know by Tuesday afternoon. Flakes have no cash value."], name)
         }
     }
 
@@ -187,6 +187,35 @@ final class CallItFlakesWordsTests: XCTestCase {
             XCTAssertEqual(card.line?.drawnString, chance == 30 ? nil : "The chance went from 30% to \(chance)%.")
             XCTAssertEqual(on.selling(for: sale.price, in: evening).flakes, 750 + sale.price, "\(chance)%")
         }
+    }
+
+    /// What flakes are is said on the first evening they can go on, also to a person whose picks so far were free: under the
+    /// rows, with a side picked or not, until some were put on. On every other evening the lines are gone with the first
+    /// pick settled.
+    func testHowItWorksIsThereWhenFlakesAre() throws {
+        let settled = CallItBook().picking(.open, in: try made.evening(chance: 1)).seen(try made.day(nothing: true))
+        XCTAssertEqual(settled.past.map { $0.end }, [.won])
+        let day = "2027-01-13"
+        func lines(_ book: CallItBook, _ input: MySchoolInput) -> [String] {
+            return callItModel(book, input).howItWorks.map { [$0.title.drawnString] + $0.lines.map { $0.drawnString } } ?? []
+        }
+        let evening = try made.evening(day)
+        let picked = settled.picking(.closed, in: evening)
+        for book in [settled, picked] {
+            XCTAssertEqual(lines(book, evening), CallItTests.howItWorks)
+            XCTAssertEqual(Heard.page(callItModel(book, evening)).last, "Tue, Jan 12, Picked Open, Right")
+        }
+        for (what, input) in [("19%", try made.evening(day, chance: 19)), ("81%", try made.evening(day, chance: 81)), ("paused", try made.evening(day, age: 30)), ("10 PM", try made.evening(day, 22, 0))] {
+            XCTAssertEqual(lines(picked, input), [], what)
+        }
+        let put = picked.putting(100, for: 156, in: evening)
+        XCTAssertEqual(put.open.first?.flakes, 100)
+        for book in [put, put.selling(for: 100, in: evening)] {
+            XCTAssertEqual(lines(book, evening), [])
+            XCTAssertEqual(lines(book.seen(try made.day(day, 6, 0, rows: [Row(day, 0)])), try made.evening("2027-01-14")), [], "nor the evening after")
+        }
+        // A person with nothing settled has them all along, as before.
+        XCTAssertEqual(lines(CallItBook().picking(.closed, with: 100, in: evening), evening), CallItTests.howItWorks)
     }
 
     // The other cards ----------------------------------------------------------------------------
@@ -270,7 +299,7 @@ final class CallItFlakesWordsTests: XCTestCase {
             XCTAssertEqual(callItModel(both, day).rows.map { $0.end?.drawnString }, ["Waiting"])
             // Answered then, how that day went stays in the question's place until the tab is left, as the store asks for it.
             let answered = both.answering(noSchool: noSchool, in: day)
-            XCTAssertEqual(callItModel(answered, day, keepsResult: true).result?.words.drawnString, words[0])
+            XCTAssertEqual(callItModel(answered, day, answered: model.asks?.about).result?.words.drawnString, words[0])
             XCTAssertNil(callItModel(answered, day).result)
             let told = asking.answering(noSchool: noSchool, in: day)
             XCTAssertNil(callItModel(told, day).asks)
@@ -305,6 +334,41 @@ final class CallItFlakesWordsTests: XCTestCase {
         XCTAssertEqual(
             callItModel(asking.answering(noSchool: true, in: day), day).result?.words.drawnString, "You got Tuesday right. Won 156 flakes."
         )
+    }
+
+    /// Two days are asked about on one evening, and a third has been told in between. The answer to the first brings how
+    /// that day went, over the newer result and over the question that is left; that one is asked once the tab is shown again.
+    func testAnAnswerShowsItsOwnDay() throws {
+        let wednesday = "2027-01-13"
+        let friday = "2027-01-15"
+        var book = CallItBook().picking(.closed, with: 100, in: try made.evening()).seen(try made.day(nothing: true))
+        // Wednesday's was free and right, Thursday's had flakes on it too.
+        book = book.picking(.open, in: try made.evening(wednesday)).seen(try made.day(wednesday, nothing: true))
+        book = book.picking(.closed, with: 50, in: try made.evening("2027-01-14")).seen(try made.day("2027-01-14", nothing: true))
+        XCTAssertEqual(book.past.map { $0.day }, [wednesday])
+        let input = try made.day(friday, 9, 0)
+        let asks = try XCTUnwrap(callItModel(book, input).asks)
+        XCTAssertEqual(asks.words.drawnString, "No closing was up for Tuesday when we checked. Was your school closed or remote?")
+        for (noSchool, words) in [(true, "You got Tuesday right. Won 156 flakes."), (false, "No closing was up for Tuesday when we checked, so Open wins.")] {
+            let told = book.answering(noSchool: noSchool, for: asks.about, in: input)
+            let stays = callItModel(told, input, answered: asks.about)
+            XCTAssertEqual(stays.result?.words.drawnString, words)
+            XCTAssertNil(stays.result?.saysClosed)
+            XCTAssertNil(stays.asks, "a second tap in the same place finds no button")
+            // Another tap on the page, and a later look, leave it; so does what the store keeps then.
+            XCTAssertEqual(callItModel(told.seen(input), input, keepsResult: true, answered: asks.about).result, stays.result)
+            // Shown again, the tab asks about Thursday; that answered, it goes on with the newest day told.
+            let next = callItModel(told, input)
+            XCTAssertNil(next.result)
+            XCTAssertEqual(next.asks?.words.drawnString, "No closing was up for Thursday when we checked. Was your school closed or remote?")
+            let about = try XCTUnwrap(next.asks?.about)
+            XCTAssertNotEqual(about, asks.about)
+            let all = told.answering(noSchool: true, for: about, in: input)
+            XCTAssertEqual(callItModel(all, input, answered: about).result?.words.drawnString, "You got Thursday right. Won 78 flakes.")
+            XCTAssertEqual(callItModel(all, input).result?.words.drawnString, "You got Thursday right. Won 78 flakes.")
+            // At another school the answer stands over nothing.
+            XCTAssertNil(callItModel(told, try made.day(friday, 9, 0, place: MadeEvening.Place(school: 3)), answered: asks.about).result)
+        }
     }
 
     // Results and rows ---------------------------------------------------------------------------

@@ -41,6 +41,7 @@ approved	owner, Dec 25 2026, the yes to the pictures of putting flakes on a pick
 approved	owner, Dec 25 2026, the yes to the pictures of putting flakes on a pick (lane callit4)	A wrong pick loses them.
 approved	owner, Dec 25 2026, the yes to the pictures of putting flakes on a pick (lane callit4)	You can sell until
 approved	owner, Dec 25 2026, the yes to the pictures of putting flakes on a pick (lane callit4)	The chance went from
+pending	PENDING LEAD: the same with the flakes on Open; the pictures have it on Closed alone, Dec 25 2026 (lane callit4)	The chance of no school went from
 approved	owner, Dec 25 2026, the yes to the pictures of putting flakes on a pick (lane callit4)	to
 approved	owner, Dec 25 2026, the yes to the pictures of putting flakes on a pick (lane callit4)	Sell for
 approved	owner, Dec 25 2026, the yes to the pictures of putting flakes on a pick (lane callit4)	Sell to switch
@@ -107,7 +108,7 @@ approved	lead, Dec 25 2026 (lane callit2)	How it works
 pending	PENDING LEAD: the build brief of putting flakes on a pick, Dec 25 2026; no picture has it (lane callit4)	The evening before a school day, call Closed or Open. It’s free.
 pending	PENDING LEAD: the build brief of putting flakes on a pick, Dec 25 2026; no picture has it (lane callit4)	When the chance of no school is 20% to 80%, you can put flakes on your pick: 50 to 500, up to a quarter of what you have. That’s once an evening, on up to 12 evenings a school year.
 pending	PENDING LEAD: the build brief of putting flakes on a pick, Dec 25 2026; no picture has it (lane callit4)	A right pick wins them back and more. A wrong one loses them. Until picks close you can sell them, at a price that follows the chance.
-pending	PENDING LEAD: the build brief of putting flakes on a pick, Dec 25 2026; no picture has it (lane callit4)	Closed wins if we find your school closed or remote that day. If not, Open wins, even with a late start or an early dismissal. If we find nothing and you put flakes on it, we ask you.
+pending	PENDING LEAD: the build brief of putting flakes on a pick, Dec 25 2026; no picture has it (lane callit4)	Closed wins if we find your school closed or remote that day. If not, Open wins, even with a late start or an early dismissal. But if we find nothing and there are flakes on your pick, we ask you.
 pending	PENDING LEAD: the build brief of putting flakes on a pick, Dec 25 2026; no picture has it (lane callit4)	Flakes are points for this game only. You can’t buy them, and they have no cash value. If you run low, you’re back at 200.
 approved	lead, Dec 25 2026 (lane callit2)	The flame is your streak of right picks in a row. Skip a day and it stays.
 approved	lead rulings of Nov 14 on SPEC r3 and r4, RD-7 (a), the owner-approved draft-3 picture: AppWords.months[0]	January

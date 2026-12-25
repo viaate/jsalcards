@@ -211,7 +211,7 @@ Each rule is held by a script, a test or the compiler, named beside it.
    the device's zone by mistake gives right answers. Each `swift test` step sets `TZ` and
    `SNOWLIGHT_EXPECT_ZONE` to the same odd zone (`workflow.zone`); no test may be skipped
    or kept from a platform (`tests.skip`); the count of tests in the source is the number
-   in `tools/test-count.txt` (`tests.count`, 782 today: 781 of XCTest's and one of Swift
+   in `tools/test-count.txt` (`tests.count`, 785 today: 784 of XCTest's and one of Swift
    Testing's, which `swift test` runs after them and which is written `@Test func test...()`,
    with no trait, so that it is counted and never left out; the UI tests have a count of their
    own, `tools/ui-test-count.txt`, 42 today, since they run on the `ui` job only). A test asks
@@ -1847,14 +1847,19 @@ schools in two time zones have one evening).
 
 - *What they bring.* A right pick brings the amount over the side's chance when they went on, to the nearest flake: 100 on
   Closed at 64% bring 156, on Open 278. A wrong one loses the amount and nothing more. While they are on the side stands: neither
-  tile can be tapped, and the other one says "Sell to switch".
+  tile can be tapped, and the other one says "Sell to switch" wherever the card has the button that sells them.
 - *Selling.* Until picks close one tap sells them all, for the amount times the side's chance now over its chance then, rounded down, at
   least 1: 123 for those 100 at 79%. That goes on when the chance has left 20% to 80%, and it never brings more than a right pick
   would (`CallItFlakesTests` reads all 48,312 pairs of numbers). After it the pick is free again, its side can change, and no flakes go on that evening.
 - *At the number on the button.* What stood on the page goes with the tap (`for:`), and at another number nothing happens. Nothing is put on
   or sold once any row is posted for the day, from 9 PM on, or while the closings file is not live: older than the 20 minutes My School
-  says "Live" for, by when it was made and by how long the phone has held it (`isLive`, `State/Freshness.swift`), so neither a phone without
-  network nor one with its clock set back keeps an old price. The page turns by the clock alone then (`liveEnds`).
+  says "Live" for, by when it was made and by how long the phone has held it (`isLive`, `State/Freshness.swift`), so a phone without
+  network keeps no old price, nor does one whose clock is set back while it is awake. That second count stands still while the phone
+  sleeps (`DeviceClock.forward`), so with no network and the clock set back by as long as it slept an old price stands: a trick on the
+  person's own points alone. The page turns by the clock alone then (`liveEnds`).
+- *Nor once a closing was seen* (`posted`): one up at 6:30 PM and gone from the file an hour later opens the picks again, at a chance made
+  before it. The side can still change, and flakes are paused on that pick: they would go on, or be sold, at a price that does not know
+  what the person does.
 - *The balance.* With fewer than 200 and none on a pick a person is put back to 200, for nothing. 50 is a quarter of
   that, so there is always an amount.
 
@@ -2004,6 +2009,9 @@ this season's evenings at such schools, and 100 on Closed 33. It can be answered
 
 - It is asked of a pick with flakes on it alone. A free one, and one whose flakes were sold, settles as Open. A late start or an
   early dismissal was found, so it is not asked about.
+- The answer is for the day the buttons stood under (`CallItAsked`), so a tap that comes twice, or as the page turns to another school,
+  tells no other day. How that day went stands in the question's place until the tab is shown again, whatever has settled since;
+  with two days to ask about, the second is asked then. Putting the app away counts as leaving the tab.
 - The pick waits for the answer as a row with "Waiting", never as the question over the tiles, and no result shows before it. The
   next evening's pick can be made meanwhile. With two days unanswered the older one is asked about first.
 - A day answered after a later one has settled counts for the streak in its own place (`CallItBook.count`): right on Tuesday, wrong on
@@ -2047,7 +2055,7 @@ list all the while.
 
 The tap that makes the next pick does not take the card away while the tab stays on the screen, nor does any other on the page
 (`CallItStore.tapped`, `keepsResult`): the tiles stand under it and would move under the finger. How an answered day went stays in the
-question's place the same way. It goes when the tab is shown again, or when those picks close. One with the button stays until they close in any case, so that a person who picks first can still
+question's place the same way (`answered`), that day's and not the newest one's. It goes when the tab is shown again, or when those picks close. One with the button stays until they close in any case, so that a person who picks first can still
 say it.
 
 **Send to a friend** (`PickShare`, `CallItLines.asking` and `telling`; the owner's yes to the Friends pictures, December 25,
@@ -2104,7 +2112,7 @@ first pick has settled, a title in the style of "Your picks" and six lines stand
 >
 > A right pick wins them back and more. A wrong one loses them. Until picks close you can sell them, at a price that follows the chance.
 >
-> Closed wins if we find your school closed or remote that day. If not, Open wins, even with a late start or an early dismissal. If we find nothing and you put flakes on it, we ask you.
+> Closed wins if we find your school closed or remote that day. If not, Open wins, even with a late start or an early dismissal. But if we find nothing and there are flakes on your pick, we ask you.
 >
 > Flakes are points for this game only. You can’t buy them, and they have no cash value. If you run low, you’re back at 200.
 >
@@ -2113,7 +2121,9 @@ first pick has settled, a title in the style of "Your picks" and six lines stand
 They show in a break, on a Friday, under the first question, while the first pick waits (under its row, once its day has
 passed untold), while the first reads are on their way and where the data cannot be reached. They go for good once
 one pick has settled, right, wrong or given back, at any school: the book has a settled pick then, so no mark of having
-been read is kept. No icons and nothing to close. The tests hold each line to the game: every number in them, the
+been read is kept. On an evening when flakes can go on a pick they stand under the rows again for a person who has never had any on one
+(`CallItBook.hasPut`), a side picked or not: most first picks are made at 1%, where no flakes can go on, and are settled weeks before the
+first evening that has a card. With the first flakes put on they go. No icons and nothing to close. The tests hold each line to the game: every number in them, the
 side each status of the map is, and the streak over a week without a pick and over the winter break.
 
 **Schools.** A pick belongs to the school it was made for: it keeps that school's place, its

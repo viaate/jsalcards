@@ -175,13 +175,14 @@ enum CallItLines {
         return joined([try flakes(pick.flakes), AppWords.space, AppWords.callItOn, AppWords.space, side(pick.side)])
     }
 
-    /// "The chance went from 64% to 79%.", from when the flakes went on until now; nil where it is the same.
+    /// "The chance went from 64% to 79%.", from when the flakes went on until now; nil where it is the same. On Open it
+    /// says whose chance that is, "The chance of no school went from 64% to 40%.": the title names the other side.
     static func moved(_ pick: CallItPick, to percent: Int) throws -> ShownText? {
         guard pick.percent != percent else {
             return nil
         }
         return joined([
-            AppWords.callItWentFrom, AppWords.space, try whole(pick.percent), AppWords.space, AppWords.callItTo, AppWords.space, try whole(percent), AppWords.callItStop,
+            pick.side == CallSide.closed ? AppWords.callItWentFrom : AppWords.callItNoSchoolWentFrom, AppWords.space, try whole(pick.percent), AppWords.space, AppWords.callItTo, AppWords.space, try whole(percent), AppWords.callItStop,
         ])
     }
 

@@ -79,6 +79,8 @@ enum AppWords {
     static let callItSellUntil = ShownText("You can sell until")
     /// Approved: the owner's yes to those pictures, with flakes on ("The chance went from 64% to 79%.").
     static let callItWentFrom = ShownText("The chance went from")
+    /// PENDING LEAD: the same with the flakes on Open, where the title over it names the side the chance is not of.
+    static let callItNoSchoolWentFrom = ShownText("The chance of no school went from")
     static let callItTo = ShownText("to")
     /// Approved: the owner's yes to those pictures, the button that sells them, before the price.
     static let callItSellFor = ShownText("Sell for")
@@ -212,7 +214,7 @@ enum AppWords {
     /// PENDING LEAD: the third: what they bring, and what they are sold for.
     static let callItWorksWin = ShownText("A right pick wins them back and more. A wrong one loses them. Until picks close you can sell them, at a price that follows the chance.")
     /// PENDING LEAD: the fourth: which side a posting is, that it has to be found, and who is asked where none is.
-    static let callItWorksSides = ShownText("Closed wins if we find your school closed or remote that day. If not, Open wins, even with a late start or an early dismissal. If we find nothing and you put flakes on it, we ask you.")
+    static let callItWorksSides = ShownText("Closed wins if we find your school closed or remote that day. If not, Open wins, even with a late start or an early dismissal. But if we find nothing and there are flakes on your pick, we ask you.")
     /// PENDING LEAD: the fifth: what flakes are, and are not (`CallIt.least`).
     static let callItWorksPoints = ShownText("Flakes are points for this game only. You can’t buy them, and they have no cash value. If you run low, you’re back at 200.")
     /// Approved: lead, Dec 25 2026 (lane callit2), the sixth: the flame's number, "Streak 4" to VoiceOver.

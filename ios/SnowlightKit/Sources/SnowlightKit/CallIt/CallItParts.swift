@@ -175,8 +175,8 @@ struct CallItResult: View {
 /// result's place until it is answered.
 struct CallItAsks: View {
     let asks: CallItModel.Ask
-    /// Called with whether their school was closed or remote.
-    let answer: (Bool) -> Void
+    /// Called with the question as it stood under the finger, and whether their school was closed or remote.
+    let answer: (CallItModel.Ask, Bool) -> Void
 
     var body: some View {
         NewsCard(side: asks.side, words: asks.words, hasButtons: true) {
@@ -187,7 +187,7 @@ struct CallItAsks: View {
 
     private func button(_ words: ShownText, noSchool: Bool) -> some View {
         Button {
-            answer(noSchool)
+            answer(asks, noSchool)
         } label: {
             CardPill(words: words, symbol: nil, width: CallItLength.answer)
         }
