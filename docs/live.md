@@ -617,15 +617,15 @@ successor, so one run follows the other all day (about 5 a day), like `predict.y
   - Its status is for that day alone. "Closed until further notice" adds no later day, as it does
     for a TV list's row: such a list says the next day in a row of its own.
   - Where the list still shows a day's rows that morning (`MORNING_LISTS` in
-    `snowlight/live/provenance.py`: West Virginia's lists and WDEL's widget), a row that was not
-    seen there at 9 AM or later of its own day, and is gone, was taken back and goes dark, its
-    whole day with it or not. So a closing for Tuesday that is corrected at 5:30 AM to Wednesday
-    leaves Tuesday, and a list cleared then leaves the day dark, never open. What counts is the
-    last read that had the row, not the one that found it gone, so a morning of failed reads
-    brings nothing back. A row gone later stays to the end of its day, as a TV list's does: the
-    list may have moved on to the next day. The archive holds West Virginia's lists with their
-    own day at 8:56 AM and 12:45 PM and no posting for a next day before 11:08 AM, and WDEL's
-    widget with its own at 12:46 PM.
+    `snowlight/live/provenance.py`: West Virginia's lists, WDEL's widget and WIBX's sheet), a
+    row that was not seen there at 9 AM or later of its own day, and is gone, was taken back and
+    goes dark, its whole day with it or not. So a closing for Tuesday that is corrected at
+    5:30 AM to Wednesday leaves Tuesday, and a list cleared then leaves the day dark, never open.
+    What counts is the last read that had the row, not the one that found it gone, so a morning
+    of failed reads brings nothing back. A row gone later stays to the end of its day, as a TV
+    list's does: the list may have moved on to the next day. The archive holds West Virginia's
+    lists with their own day at 8:56 AM and 12:45 PM and no posting for a next day before
+    11:08 AM, and WDEL's widget with its own at 12:46 PM. WIBX's sheet keeps its day for days.
   - A row for a day that is over is dropped at the read (`source_read` in
     `snowlight/live/reads.py`), and a read that holds no other counts as empty, judged from old
     rows. A list left over from yesterday, or an old copy of one, lights nothing.
@@ -633,6 +633,22 @@ successor, so one run follows the other all day (about 5 a day), like `predict.y
     days with each closing under its own, and until then that day never reached the status reader:
     "Closed" put up on a Sunday evening for Tuesday lit Monday. A closing whose dates name two
     days, or not the day it is filed under, or that has none, lights nothing.
+  - WIBX's sheet (`wibx-utica`, Utica, New York) is a Google Sheet that a radio station types by
+    hand: the day in its first cell, a header, a row for each district. It stays up for days
+    (that of Dec 21, 2026 still stood on Dec 25), so each row is for the day in the first cell
+    and no other. A sheet whose day is over is empty, judged from old rows. One with no
+    day at its top, two, or one that is no date, with another header, or with a second day
+    further down is an error, and lights nothing.
+    - It holds one day at a time (`DAY_LISTS`): a district taken off while others stay goes dark.
+    - "No AM BOCES" beside a delay is taken out of what the status reader gets
+      (`snowlight/sources/stations/wibx.py`): BOCES is a vocational center several districts
+      share, and its having no session says nothing of a district's own day. **On every other
+      list those words still hold the whole row back** (`partial_program`): "2 Hour Delay, No AM
+      BOCES" lights nothing there, and stands against another list's delay for the district.
+    - Its silence is no word that a school is open (`SILENT_LISTS`).
+    - Known gap: a new day typed above the old rows, before they are cleared, lights the old
+      districts on the new day until the next read finds them gone. Nothing on the sheet tells
+      such a moment from a finished one.
 - **A list only ever seen empty.** KVRR's (`kvrr-fargo`, Fargo and Grand Forks, since Dec 24,
   2026) is a Google document that the station's program writes again through the day. No document
   with a closing in it has been seen, and how one writes a school is not guessed:

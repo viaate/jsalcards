@@ -364,7 +364,8 @@ one we read). Each list below is another station's of the same market, in a form
 station's own closings page was read first and is seen to load the file, or to hold the list itself; the list was then
 read once by `read_station` with the pipeline's own client. No school was closed that day: the lists stood empty, but
 for churches (nine on WCSH's, one on WBOC's). How a filled one reads is tested from its bytes to the map with made-up
-rows (`tests/live/test_second_lists.py`). KVRR's for Fargo, last below, is in no form known yet, and gives no closings.
+rows (`tests/live/test_second_lists.py`). The two last below have an adapter of their own: KVRR's for Fargo, in no form
+known yet, gives no closings; WIBX's for Utica is a sheet typed by hand, read with rows on it.
 
 | List | Market | Stands beside | Read (UTC) | Answer |
 |---|---|---|---|---|
@@ -423,6 +424,38 @@ tomorrow, and "No announcements at this time." It has an entry (`kvrr-fargo`) an
   use", speak of access "whether automated or otherwise", and hold no clause against automated reading; they forbid
   putting the site's material into another site or service without written permission. docs.google.com's robots.txt
   allows `/document` (Crawl-delay 1). Both are in the entry.
+
+**Utica: WIBX's sheet, a third list (2026-12-25).** It stands beside `allen-wktv` and `nexstar-wutr`. WIBX 950, a
+Townsquare radio station, frames a Google Sheet it types by hand on https://wibx950.com/school-closings/ (the check of
+2026-09-26 had found only old articles at `/closings`). On 2026-12-21 the sheet named four districts of Oneida and
+Herkimer with a delay; the map showed none of them, on that day or any other (public day files, 2026-11-12 to 12-24). It
+has an entry (`wibx-utica`) and an adapter (`wibx`).
+
+| Read (UTC) | Answer |
+|---|---|
+| the page, 2026-12-25 01:42:14 | 200, 181,916 bytes; frames the sheet |
+| the sheet's CSV, by `read_station`, 01:51:07 | 200, 743 bytes, `wibx-sheet`, 4 rows, all for 2026-12-21: over, so an empty read |
+
+- **Why the other two gave nothing on Dec 21: not settled. No failed match was shown, and one fault of ours was found.**
+  No public file or log says what a list held that morning. Known:
+  - The names: as WIBX writes the four, and with "CSD" or "Central Schools" behind them, each finds its district in both
+    lists' counties. With "Central School" behind them none did (checked on NCES's names, without grades). How the two
+    lists write them is not known.
+  - The lists can work: on 2026-11-13 the map showed schools of ten districts of Otsego and Herkimer, and no list we
+    read but these two covers those counties. Which of the two gave them is not public.
+  - WKTV's address is right: on 2026-12-24 its page still framed the file we read, written minutes before, and empty. No
+    row of it has been seen, so one in another form than KIMT's, which the adapter reads, would be an error.
+  - The words: **"2 Hour Delay, No AM BOCES", as WIBX wrote it, lights nothing on any other list.** The reader's
+    `partial_program` note holds such a row, and sets it against other lists' word for the district. That is every
+    list's rule and is not changed here.
+  - The private morning record can settle it: `snowlight live evidence pull --kind morning --since 2026-12-21`.
+- The day at the top is the only one its rows light; it stood unchanged for days after ([docs/live.md](../../live.md),
+  "Lists whose rows say their day"). It has not been read on its own day yet, nor with anything under Notes.
+- Counties: the market's three, as the other two lists have them (Herkimer, Oneida, Otsego). Nothing seen asks for more.
+- Terms: Townsquare's, as for `townsquare-wkxw` ("Any automated use of the system, such as using scripts, is
+  prohibited"), read by the owner's decision of 2026-09-25. Only the sheet is polled. docs.google.com's robots.txt
+  allows `/spreadsheet` (Crawl-delay 1); it sends the CSV on to a googleusercontent.com host, whose robots.txt answered
+  4xx.
 
 ## KIFI's closings articles in a new form (2026-12-24)
 

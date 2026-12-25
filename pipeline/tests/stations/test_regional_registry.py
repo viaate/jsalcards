@@ -40,6 +40,7 @@ PLATFORMS = (
     "townsquare",
     "weatherthreat",
     "whdh",
+    "wibx",
     "wral",
     "wtop",
     "wveis",
@@ -83,6 +84,7 @@ def test_station_counts() -> None:
         "townsquare": 1,
         "weatherthreat": 2,
         "whdh": 1,
+        "wibx": 1,
         "wral": 1,
         "wtop": 1,
         "wveis": 3,
@@ -106,7 +108,15 @@ def test_forbidding_platforms_are_the_ones_whose_terms_say_so() -> None:
         for p in PLATFORMS
         if REGISTRY.platforms[p].terms.automated_access is AccessPolicy.FORBIDDEN
     }
-    assert forbidden == {"blox", "eventdelay", "sinclair", "townsquare", "weatherthreat", "whdh"}
+    assert forbidden == {
+        "blox",
+        "eventdelay",
+        "sinclair",
+        "townsquare",
+        "weatherthreat",
+        "whdh",
+        "wibx",
+    }
 
 
 @pytest.mark.parametrize("station", ACTIVE, ids=[s.id for s in ACTIVE])

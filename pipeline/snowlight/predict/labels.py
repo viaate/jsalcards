@@ -231,6 +231,7 @@ SILENT_LISTS: Final = frozenset(
         "gohsep-parish-schools",
         "kvrr-fargo",
         "scdoe-statewide",
+        "wibx-utica",
         "wveis-charter",
         "wveis-private",
         "wveis-statewide",
@@ -248,7 +249,9 @@ Alabama's: a system may report days after its closing. Louisiana's table: "Open"
 not a parish's word. West Virginia's lists: whether every county and school posts there is not
 known. KVRR's document, a TV station's: no filled one has been read, so whether it would name a
 closing at all, or in a form the adapter reads, is not known
-(:mod:`snowlight.sources.stations.kvrr`)."""
+(:mod:`snowlight.sources.stations.kvrr`). WIBX's sheet, a radio station's: typed by hand, it stays
+at its last day until the next storm, and whether it is filled for every one is not known
+(:mod:`snowlight.sources.stations.wibx`)."""
 
 
 def audiences(

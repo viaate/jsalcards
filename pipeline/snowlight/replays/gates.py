@@ -209,6 +209,7 @@ UNCLASSIFIED: Final[frozenset[str]] = frozenset(
         "npg-articles",
         "riba",
         "weatherthreat",
+        "wibx",
     }
 )
 """Platforms no replay critic has classified yet, out until one does."""
