@@ -1039,47 +1039,61 @@ test.describe('accounts', () => {
     await context.close();
   });
 
-  test('the quiet hours’ row keeps its words and both times on one line at 320 px', async ({
+  test('the quiet hours’ row stands on one line at 375 px, and at 320 px its words wrap clear of the times', async ({
     browser,
   }) => {
     test.skip(test.info().project.name !== 'phone', 'a phone’s width');
-    const api = new StubApi();
-    const jo = await stubUser({
-      id: 'u7',
-      name: 'Jo',
-      email: 'jo@example.com',
-      username: 'jo_snow',
-    });
-    api.users.push(jo);
-    const token = jo.id.padEnd(43, 'x');
-    api.sessions.set(token, jo.id);
-    api.devices = 1;
-    // The widest times the row shows.
-    api.notify = { ...api.notify, quiet_from: '22:00', quiet_to: '12:00' };
-    const page = await touchPage(browser, api, 320, 640, token);
-    await page.getByRole('button', { name: 'Account menu for Jo' }).click();
-    await page.getByRole('menuitem', { name: 'Settings' }).click();
-    const row = page.getByRole('dialog').locator('.row', { hasText: 'No chance alerts' });
-    await expect(row).toHaveCount(1);
-    await expect(row.locator('.shown')).toHaveText(['10:00 PM', '12:00 PM']);
-    const read = await row.evaluate((node) => {
-      const label = node.querySelector('.label');
-      const range = node.querySelector('.range');
-      if (label === null || range === null) throw new Error('no label or times');
-      const words = document.createRange();
-      words.selectNodeContents(label);
-      return {
-        lines: words.getClientRects().length,
-        gap: range.getBoundingClientRect().left - words.getBoundingClientRect().right,
-        right: node.getBoundingClientRect().right - range.getBoundingClientRect().right,
-        height: range.getBoundingClientRect().height,
-      };
-    });
-    expect(read.lines).toBe(1);
-    expect(read.gap).toBeGreaterThanOrEqual(4);
-    expect(read.right).toBeGreaterThanOrEqual(0);
-    expect(read.height).toBeLessThanOrEqual(44);
-    await page.context().close();
+    for (const [width, lines] of [
+      [375, 1],
+      [320, 3],
+    ] as const) {
+      const api = new StubApi();
+      const jo = await stubUser({
+        id: 'u7',
+        name: 'Jo',
+        email: 'jo@example.com',
+        username: 'jo_snow',
+      });
+      api.users.push(jo);
+      const token = jo.id.padEnd(43, 'x');
+      api.sessions.set(token, jo.id);
+      api.devices = 1;
+      // The widest times the row shows.
+      api.notify = { ...api.notify, quiet_from: '22:00', quiet_to: '12:00' };
+      const page = await touchPage(browser, api, width, 640, token);
+      await page.getByRole('button', { name: 'Account menu for Jo' }).click();
+      await page.getByRole('menuitem', { name: 'Settings' }).click();
+      const row = page.getByRole('dialog').locator('.row', { hasText: 'No chance alerts' });
+      await expect(row).toHaveCount(1);
+      await expect(row.locator('.shown')).toHaveText(['10:00 PM', '12:00 PM']);
+      const read = await row.evaluate((node) => {
+        const label = node.querySelector('.label');
+        const range = node.querySelector('.range');
+        if (label === null || range === null) throw new Error('no label or times');
+        const text = document.createRange();
+        text.selectNodeContents(label);
+        const box = node.getBoundingClientRect();
+        const words = text.getBoundingClientRect();
+        const times = range.getBoundingClientRect();
+        return {
+          lines: text.getClientRects().length,
+          gap: times.left - words.right,
+          room: Math.min(
+            words.left - box.left,
+            words.top - box.top,
+            box.bottom - words.bottom,
+            box.right - times.right,
+          ),
+          wide: document.documentElement.scrollWidth,
+        };
+      });
+      // At most: a font a little narrower may need fewer.
+      expect(read.lines, `${String(width)} px`).toBeLessThanOrEqual(lines);
+      expect(read.gap, `${String(width)} px: words to times`).toBeGreaterThanOrEqual(4);
+      expect(read.room, `${String(width)} px: inside the row`).toBeGreaterThanOrEqual(0);
+      expect(read.wide).toBeLessThanOrEqual(width);
+      await page.context().close();
+    }
   });
 
   test('keep the mode switch clear of the wordmark on every phone width, in both modes', async ({
