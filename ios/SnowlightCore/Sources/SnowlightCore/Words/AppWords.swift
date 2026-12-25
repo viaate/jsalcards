@@ -203,11 +203,14 @@ enum AppWords {
     static let percent = ShownText("%")
     // My School's posted status: the weather beside its word, the card of the chance beside it, and the
     // schools around (the Closed screen as the renders draw it).
-    /// PENDING OWNER: under the closed day's own snow, "5 to 8 in". The renders draw a temperature there,
-    /// which no file gives.
+    /// PENDING OWNER: under the closed day's own snow, "5 to 8 in". The renders draw a temperature
+    /// there; the day's snow is said first where one is forecast.
     static let snowForecast = ShownText("Snow forecast")
     /// PENDING OWNER: the same where the forecast is of ice.
     static let iceForecast = ShownText("Ice forecast")
+    /// PENDING OWNER: under how cold it is forecast to feel that morning, "19°", where there is no snow and no
+    /// ice to say. A no-break space holds the hour to its AM, as in every time the app writes.
+    static let feelsAtSeven = ShownText("Feels like at 7 AM")
     /// Approved: the owner's own render of the closed screen: the reason in the next school day's card,
     /// while its night's chart shows.
     static let snowForecastOvernight = ShownText("Snow forecast overnight")

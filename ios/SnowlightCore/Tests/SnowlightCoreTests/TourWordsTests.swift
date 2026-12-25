@@ -2,8 +2,8 @@ import XCTest
 @testable import SnowlightCore
 
 /// The word files of the tour's pictures of the first screen, of a town typed there, of a day with a late
-/// winter alert and of the Why page on the closed Duo. On the Mac the tour holds what the app wrote to these files, letter
-/// for letter; here each is held to the same model on the same fixture, so that a wrong file fails
+/// winter alert, of the Why page on the closed Duo and of a closed day that is only cold. On the Mac
+/// the tour holds what the app wrote to these files, letter for letter; here each is held to the same model on the same fixture, so that a wrong file fails
 /// before a Mac runs. What is read is Fixtures/tour-words/, the copies ios/tools/sync-fixtures.mjs makes
 /// of ios/tools/tour-words/ and its `--check` holds to them.
 final class TourWordsTests: XCTestCase {
@@ -12,6 +12,7 @@ final class TourWordsTests: XCTestCase {
     private static let openTown = ["light-myschool-open-town.txt"]
     private static let late = ["light-myschool-late.txt", "dark-myschool-late.txt", "light-myschool-why-late.txt"]
     private static let why = ["duo/light-myschool-why.txt"]
+    private static let cold = ["light-myschool-closed-cold.txt"]
 
     /// Each file is the models' words, one to a line, and nothing else.
     private func hold(_ files: [String], to models: Any..., line: UInt = #line) throws {
@@ -79,10 +80,24 @@ final class TourWordsTests: XCTestCase {
         try hold(Self.why, to: model)
     }
 
+    /// tour-closed-cold: a closed day with no snow and no ice in its forecast, only how cold it feels at 7 AM.
+    /// The words of the schools around come after the page's own, as the tour writes them.
+    func testTheClosedDayThatIsOnlyCold() throws {
+        let input = try XCTUnwrap(MySchoolInput.decode(try FixtureFile.data("tour/tour-closed-cold.json"), viewerZone: nil))
+        let model = mySchoolModel(input)
+        guard case .posted(let posted) = model.lead else {
+            return XCTFail("no status leads")
+        }
+        let weather = try XCTUnwrap(posted.weather)
+        XCTAssertEqual([weather.value, weather.title, weather.spoken].map { $0.drawnString }, ["\u{2212}8\u{00B0}", "Feels like at 7\u{00A0}AM", "8 degrees below zero"])
+        let live = try XCTUnwrap(MapLiveInput.around(input, town: try FixtureFile.data("tour/tour-map-town.json")))
+        try hold(Self.cold, to: model, try XCTUnwrap(nearby(mapLive(live), under: model)))
+    }
+
     /// Every copy is held by a test above, so a file added to the copies needs one too.
     func testEveryCopyIsHeld() throws {
         let folder = try XCTUnwrap(GoldenFile.folder()).deletingLastPathComponent().appendingPathComponent("tour-words", isDirectory: true)
         let found = try XCTUnwrap(FileManager.default.enumerator(atPath: folder.path)).compactMap { $0 as? String }
-        XCTAssertEqual(found.filter { $0.hasSuffix(".txt") }.sorted(), (Self.first + Self.town + Self.openTown + Self.late + Self.why).sorted())
+        XCTAssertEqual(found.filter { $0.hasSuffix(".txt") }.sorted(), (Self.first + Self.town + Self.openTown + Self.late + Self.why + Self.cold).sorted())
     }
 }

@@ -9,7 +9,8 @@ import Foundation
 //
 // Read here: `previous`, `night`, `why` (its base, its reasons, `alert_out`, `alert_from`,
 // `alert_over`, what the forecast step read) and the record, with `buses_at` and `hours` for the
-// checks across parts. `alert_from` changes the day's words alone, so one that does not read is
+// checks across parts, and `feels_7am`, the cold said beside a posted day's word, which stands apart
+// from the sum: it is in no chance and no reason. `alert_from` changes the day's words alone, so one that does not read is
 // left out and the rest of the sum stands. Not read:
 // `announces_at` and `events` (the site's timeline, which no drawing of the app has), the
 // record of few days (`thin`, which nothing says), and the night-before outlook's line
@@ -244,6 +245,10 @@ struct ForecastDetail: Equatable {
     let why: ChanceWhy?
     let record: StormRecord?
     let night: NightSnow?
+    /// How cold it is forecast to feel at 7 AM of the day, on the district's clock, in whole degrees F
+    /// (`feels_7am`). The file gives it only for a day a school of the district is closed on. Nil: not given,
+    /// or not a whole number from -80 to 130. It is no part of the chance or of why.
+    let feelsAtSeven: Int?
 }
 
 /// What a forecast is read against (`DetailContext`).
@@ -864,7 +869,8 @@ func forecastDetail(_ value: JSONValue, _ context: DetailContext) -> ForecastDet
         busesAt: busesAt,
         why: chanceWhy(forecast["why"], context, busesAt: busesAt, hours: hourlySeries(forecast["hours"], busesAt: busesAt)),
         record: stormRecord(forecast["record"], day: context.day),
-        night: nightSnow(forecast["night"], context)
+        night: nightSnow(forecast["night"], context),
+        feelsAtSeven: wholeValue(forecast["feels_7am"], -80, 130)
     )
 }
 

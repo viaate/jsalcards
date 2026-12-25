@@ -13,8 +13,9 @@ import Foundation
 //   (`said.night`): two forecasts' amounts are never said side by side.
 // - "Snow forecast in 4h 46m" counts to the start of the first hour in which every public school
 //   of the district has new snow.
-// - The cold is the wind chill the chance's own sum states, never a temperature: the site
-//   gives none.
+// - The cold is the wind chill the chance's own sum states and nothing else. How cold it feels at
+//   7 AM (`feels_7am`) is no part of a chance: it is said beside a posted day's word alone
+//   (Words/DayWeatherLines.swift).
 // - The approved drawing's "Nights like this" waits: the site says it from its standing file,
 //   which the app does not read.
 //
@@ -101,7 +102,7 @@ enum ChanceDetailLines {
     }
 
     /// "12°", "−8°": the drawing's degrees, with the site's minus.
-    private static func degrees(_ value: Int) -> ShownText {
+    static func degrees(_ value: Int) -> ShownText {
         return ShownText("\(value < 0 ? ChanceWords.minus : "")\(abs(value))\(AppWords.degree.drawnString)")
     }
 

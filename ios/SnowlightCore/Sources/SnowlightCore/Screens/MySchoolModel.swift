@@ -36,8 +36,8 @@
 // for is no school day, a card with the site's own line on when the next chance shows stands in its
 // place (`WaitCard`).
 //
-// Beside a posted status stands its own day's forecast (`Weather`), an amount the site itself says
-// of that day: never a temperature, since no file the app reads has one.
+// Beside a posted status stands its own day's forecast (`Weather`): its snow, else its ice, else how
+// cold it is forecast to feel (Words/DayWeatherLines.swift).
 //
 // Nothing posted (route step 9, sheet D's D3, approved in R28): where the file has no row for
 // the school's today and tomorrow and no chance leads, the owner's line "No closing or delay on

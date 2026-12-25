@@ -4,7 +4,7 @@
 // Shadows.swift, each word a ShownText of the screen's model (MySchoolModel). What stands beside the big
 // word, in the next day's card, under the season's counts and under them all is the Closed screen's renders'
 // (Dec 25, 2026), each with a true value the app's own files hold, or not drawn at all. Left out are the
-// renders' temperature, which no file has, the crests and the snowfall (M1 section 3).
+// crests and the snowfall (M1 section 3).
 //
 // The map behind the panel is the one map view made for it (Map/MapHost.swift), at the school's own streets and
 // nothing further. The whole country is the Map tab's, and that map is made when the tab is opened. A tap on

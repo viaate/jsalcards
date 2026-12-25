@@ -284,7 +284,7 @@ final class NextChanceTests: XCTestCase {
             ([.string("predictions"), .string("days")], .array([.string("2026-12-23"), .string("2026-12-24")])),
         ])
         XCTAssertEqual(words(last), ["Chance of no school", "Snow day chances are back Sunday, Jan 3, after winter break."])
-        for name in ["tour-closed", "tour-closed-next", "tour-closed-first", "tour-beside", "tour-days", "tour-tomorrow", "tour-nothing", "tour-chance"] {
+        for name in ["tour-closed", "tour-closed-next", "tour-closed-first", "tour-closed-cold", "tour-beside", "tour-days", "tour-tomorrow", "tour-nothing", "tour-chance"] {
             XCTAssertNil(try shown(name).waitCard, name)
         }
         // An old predictions file names no day.

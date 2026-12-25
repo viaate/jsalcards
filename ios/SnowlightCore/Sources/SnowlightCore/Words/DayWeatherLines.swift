@@ -1,20 +1,26 @@
 // The weather beside a posted status: what the predictions file forecast for the status's own day,
-// as an amount and the words under it, "5 to 8 in" and "Snow forecast". No file the app reads has a
-// temperature, so none is said.
+// as an amount and the words under it, "5 to 8 in" and "Snow forecast".
 //
-// Each amount is one the site itself says of that day in its chance section, read by the same
-// reader (Files/ChanceDetailFile.swift):
+// Each is a value the file has for that day, read by the reader of the chance's own details
+// (Files/ChanceDetailFile.swift):
 // - the snow, the range that holds the forecast of every deciding school of the district through
 //   18:00 UTC on the day (docs/predict.md): its low end is rounded down to a whole inch and its high
 //   end up, so the range stays true; a day whose high end is under 1 inch has no snow to say;
 // - else the ice, with the file's own amount;
-// - else how cold it feels at the bus stop, under the site's own title for it.
-// The first that holds is said. A day the file has no forecast of, a file that is old or for
-// another edition of the directory (`schoolOutlook`), and a day with none of the three say nothing.
+// - else how cold it is forecast to feel at 7 AM on the district's clock (`feels_7am`), which the file
+//   gives only for a day a school of the district is closed on (another of its schools may be delayed: it is told too). It is said at 32 degrees or below, where
+//   water freezes: the place and its sign are for the cold, so a warmer one is as none;
+// - else the wind chill at the bus stop that the day's chance counted, under the site's own title for it.
+// The first that holds is said. `feels_7am` is said here and nowhere else: no card and no page of the
+// chance has it. A day the file has no forecast of, a file that is old or for
+// another edition of the directory (`schoolOutlook`), and a day with none of the four say nothing.
 //
 // Not public: no code outside SnowlightCore can name this table.
 
 enum DayWeatherLines {
+    /// The warmest feel that is said, in degrees F: freezing.
+    private static let coldFrom = 32
+
     /// The weather of `day`, YYYY-MM-DD, for the input's school. `outlook` is the school's own, nil
     /// where the predictions file does not speak for now.
     static func weather(_ day: String, outlook: Outlook?, input: MySchoolInput) -> MySchoolModel.Weather? {
@@ -57,6 +63,14 @@ enum DayWeatherLines {
                     spoken: ShownText(ChanceWords.inchWords(amount, amount))
                 )
             }
+        }
+        if let feels = detail.feelsAtSeven, feels <= coldFrom {
+            return MySchoolModel.Weather(
+                kind: MySchoolModel.WeatherKind.cold,
+                value: ChanceDetailLines.degrees(feels),
+                title: AppWords.feelsAtSeven,
+                spoken: ShownText(ChanceWords.degreesSaid(feels))
+            )
         }
         guard let cold = ChanceDetailLines.cold(detail) else {
             return nil

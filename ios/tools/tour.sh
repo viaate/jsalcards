@@ -536,7 +536,8 @@ done
 # school (tour-map-town): the day's forecast beside the big word, the next day's chance with its reason, its
 # night and its Why, the school year's strip and the schools around (tour-closed-next, at 8:14); a Friday,
 # whose next chance is not out yet and whose forecast was of ice (tour-closed-friday); a closing the first
-# of the year, so no strip, and a chance of 1% with no alert (tour-closed-first), light. Then the first
+# of the year, so no strip, and a chance of 1% with no alert (tour-closed-first), light; and that closing with no snow and no ice forecast,
+# only how cold it feels at 7 AM (tour-closed-cold), light. Then the first
 # at the largest text size, light: judged by eye for nothing cut and nothing overlapping. And the first with
 # a delay in the closing's place (tour-delayed-next), light: a word with no room beside it for the forecast,
 # which goes under the day.
@@ -552,6 +553,7 @@ for mode in light dark; do
   shoot "$mode" "$mode-myschool-closed-friday" myschool diff -tour.fixture tour-closed-friday
 done
 shoot light light-myschool-closed-first myschool diff -tour.fixture tour-closed-first
+shoot light light-myschool-closed-cold myschool diff -tour.fixture tour-closed-cold
 # The chance on My School (route step 6), light and dark, sheet D's D1 and D1b, from the approved
 # chance page (myschool-chance-light.html): D1, the chance with no late start
 # (tour-chance-no-delay), and D1b, the chance with its late start's line under it (tour-chance).

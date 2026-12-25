@@ -67,6 +67,7 @@ const TOUR_WORDS = [
   'dark-pick-first.txt',
   'duo/light-myschool-pick-first.txt',
   'duo/light-myschool-why.txt',
+  'light-myschool-closed-cold.txt',
   'light-myschool-late.txt',
   'light-myschool-open-town.txt',
   'light-myschool-why-late.txt',

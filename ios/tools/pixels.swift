@@ -308,9 +308,9 @@ func mySchoolPoints(look dark: Bool, variant: String) -> [NamedPoint] {
     }
     // The update line's picture (route step 8, D6) is the closed screen with one more line at
     // the panel's foot: the closed screen's points, and a run across that line.
-    // A closed day with more under it (tour-closed-next, -friday, -first) is that screen with cards down to
+    // A closed day with more under it (tour-closed-next, -friday, -first, -cold) is that screen with cards down to
     // the bar and, at the word's right, its forecast (closedDayPoints); -map is the first over a drawn town.
-    let whole = ["closed-next", "closed-friday", "closed-first", "map"].contains(variant)
+    let whole = ["closed-next", "closed-friday", "closed-first", "closed-cold", "map"].contains(variant)
     guard whole || ["closed", "details", "tomorrow", "closed-ax5", "closed-next-ax5", "live", "kept", "facts", "others"].contains(variant) else {
         return []
     }
@@ -411,7 +411,10 @@ func mySchoolPoints(look dark: Bool, variant: String) -> [NamedPoint] {
 ///   - tour-closed-next (and the same over a drawn town): the next day's card from 475 to 635, its bars standing on
 ///     602; the season card to 777, the strip's marks standing on 744;
 ///   - tour-closed-friday: the wait's card and its line of two rows to 566, the strip's marks on 675;
-///   - tour-closed-first: the chance's card with no night to 565, then the schools around, a dot each, at 644 to 656.
+///   - tour-closed-first: the chance's card with no night to 565, then the schools around, a dot each, at 644 to 656;
+///   - tour-closed-cold: the same page, whose forecast is how cold it feels, "−8°". It is about 43 wide, so it stands
+///     from about 339 to 382 and its sign ends at about 332: a box from 85% (341.7) is the value's own ink.
+///     Worked out in the same way, and not drawn by any run yet.
 func closedDayPoints(look dark: Bool, variant: String) -> [NamedPoint] {
     let sheet = dark ? Wanted.sheetDark : Wanted.sheetLight
     let fill = dark ? Wanted.fillDark : Wanted.fillLight
@@ -419,10 +422,13 @@ func closedDayPoints(look dark: Bool, variant: String) -> [NamedPoint] {
         (65, 43, 94, 45, sheet, "the day's forecast beside the big word"),
         (72, 47, 94, 48, sheet, "the forecast's title under it"),
     ]
+    if variant == "closed-cold" {
+        boxes.append((85, 43, 94, 45, sheet, "how cold it feels, beside the big word, right of its sign"))
+    }
     switch variant {
     case "closed-friday":
         boxes.append((10, 75, 90, 77, fill, "the marks of the school year's strip"))
-    case "closed-first":
+    case "closed-first", "closed-cold":
         boxes.append((9, 74, 50, 75, fill, "a dot for each school around"))
     default:
         boxes.append((10, 66, 90, 68, fill, "the bars of the night in the next day's card"))
@@ -857,7 +863,7 @@ let windowPointsAcross = 402.0
 /// with the fixture's words, at 3x, in either look (the same to 0.01 pt).
 func mySchoolInkLines(variant: String) -> [InkLine] {
     switch variant {
-    case "closed-next", "closed-first", "map":
+    case "closed-next", "closed-first", "closed-cold", "map":
         // The closed screen's own three lines over the cards.
         return Array(mySchoolInkLines(variant: "closed").prefix(3))
     case "closed":

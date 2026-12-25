@@ -1,12 +1,12 @@
 // The forecast of a posted status's own day, as the Closed screen's renders have the weather beside the big
 // word: a sign and the amount on one line, "5 to 8 in", and what it is under it, "Snow forecast". It is what
-// was forecast for that day and never a temperature, since no file the app reads has one
-// (SnowlightCore's Words/DayWeatherLines.swift says which amount it is, and when there is none).
+// was forecast for that day: its snow, else its ice, else how cold it feels, "19°" and "Feels like at 7 AM"
+// (SnowlightCore's Words/DayWeatherLines.swift says which it is, and when there is none).
 //
 // Beside the word both lines end at the column's edge. Under the day, where the word leaves no room for
 // them, they begin at its start, on one line where they fit on one (MySchool/StatusBlock.swift).
 //
-// VoiceOver reads the amount in words, "5 to 8 inches", then its title.
+// VoiceOver reads the amount in words, "5 to 8 inches" or "19 degrees", then its title.
 
 import SnowlightCore
 import SwiftUI
