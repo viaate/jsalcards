@@ -6894,18 +6894,19 @@ test.describe('with data staged', () => {
           throw await withPageState(error, page, failed, problems);
         });
       await expect(panel.locator('h2')).toHaveText('The Wrenwood Hill SchoolFoxmere Campus');
-      // The school nearest it, keyed with its status today (SYNTHETIC: closed), by the zones and
-      // the directory the panel reads.
-      await expect(panel.locator('.near .glyph.is-closed')).toHaveCount(1, {
-        timeout: FIRST_FLIGHT_MS,
-      });
+      // The school nearest it, keyed with its status today (SYNTHETIC: closed): of its own
+      // district, so with the answer, before the directory is asked for (app/school.ts nearbyZone).
+      const nearest = panel.locator('.near .glyph.is-closed');
+      await expect(nearest).toHaveCount(1, { timeout: FIRST_FLIGHT_MS });
       // It failed, and was asked for again: a retry that fetches anew, not a kept failure (a file
       // the status needs nothing of, as the covered file, a second later: app/school.ts
       // readAgain).
-      expect(failures).toHaveLength(1);
+      await expect.poll(() => failures.length, { timeout: FIRST_FLIGHT_MS }).toBe(1);
       await expect
         .poll(() => requests.filter((url) => matching.test(url)).length)
         .toBeGreaterThanOrEqual(2);
+      expect(failures).toHaveLength(1);
+      await expect(nearest).toHaveCount(1);
       // Every style sheet the page holds has loaded: the panel is drawn as it should be.
       await expectSheetsIn(page);
       expect(await panel.evaluate((element) => getComputedStyle(element).position)).not.toBe(
@@ -7025,15 +7026,22 @@ test.describe('with data staged', () => {
         .catch(async (error: unknown) => {
           throw await withPageState(error, page, failed, problems);
         });
-      // The school nearest it, keyed with its status today (SYNTHETIC: closed), once the
-      // directory is read again.
-      await expect(panel.locator('.near .glyph.is-closed'))
+      // The school nearest it, keyed with its status today (SYNTHETIC: closed): with the answer,
+      // and still once the directory is read again.
+      const nearest = panel.locator('.near .glyph.is-closed');
+      await expect(nearest)
         .toHaveCount(1, { timeout: FIRST_FLIGHT_MS })
         .catch(async (error: unknown) => {
           throw await withPageState(error, page, failed, problems);
         });
+      await expect.poll(() => failures.length, { timeout: FIRST_FLIGHT_MS }).toBe(1);
+      await expect
+        .poll(() => requests.filter((url) => matching.test(url)).length, {
+          timeout: FIRST_FLIGHT_MS,
+        })
+        .toBeGreaterThanOrEqual(2);
       expect(failures).toHaveLength(1);
-      expect(requests.filter((url) => matching.test(url)).length).toBeGreaterThanOrEqual(2);
+      await expect(nearest).toHaveCount(1);
       // The stalled request was called off by the page itself; nothing else failed.
       expect(failed.filter((request) => !request.startsWith('net::ERR_ABORTED '))).toEqual([]);
       expect(problems.filter((problem) => problem.startsWith('pageerror'))).toEqual([]);
