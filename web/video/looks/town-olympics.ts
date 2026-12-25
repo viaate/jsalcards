@@ -108,10 +108,10 @@ export const olympics = ({ hub, axis, meter, clock, name }: TownSet): TownPlay =
   const main = sheet();
   const back = sheet();
   const { ink } = main;
-  const lit = (g: CanvasRenderingContext2D, much: number, draw: () => void, all = 1): void => {
+  const lit = (g: CanvasRenderingContext2D, much: number, draw: () => void): void => {
     main.clear();
     draw();
-    main.shine(g, much, all);
+    main.shine(g, much, 1);
   };
   const people = (
     { room, g }: Frame,
