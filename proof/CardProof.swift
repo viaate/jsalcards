@@ -79,7 +79,8 @@ final class CardProof: XCTestCase {
 
     func testTheSameBubbleChanges() throws {
         ask("stage/41")
-        messages.launch()
+        messages.activate()
+        if !messages.wait(for: .runningForeground, timeout: 60) { messages.activate() }
         sleep(4)
         for label in ["Continue", "OK", "Not Now", "Allow", "Get Started", "Done"] {
             if messages.buttons[label].exists { tap(label, [messages.buttons[label]], 1); sleep(1) }

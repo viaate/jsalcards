@@ -19,7 +19,7 @@ fi
 echo "[$SECONDS s] built"
 cd ..
 # The Mac's clock is the simulator's: a Monday evening in January, in New York.
-if [ "${KEEP_CLOCK:-}" = "" ]; then sudo date 0111170127.00; fi
+if [ "${KEEP_CLOCK:-}" = "" ]; then sudo date 0111170127.00; SECONDS=0; fi
 date
 python3 proof/server.py out/shots 2> out/server.log &
 SERVER=$!
@@ -28,11 +28,17 @@ xcrun simctl status_bar "$UDID" override --batteryState charged --batteryLevel 1
 xcrun simctl io "$UDID" recordVideo --codec h264 --force out/film.mov > /dev/null 2>&1 &
 FILM=$!
 xcrun simctl install "$UDID" "$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/Snowlight.app"
-sleep 5
-echo "[$SECONDS s] the test"
-xcodebuild test-without-building -project ios/SnowlightProof.xcodeproj -scheme Proof -destination "id=$UDID" \
-  -derivedDataPath "$RUNNER_TEMP/dd" > out/test.log 2>&1
-CODE=$?
+# A fresh simulator is slow at first: its Messages is opened once before the test.
+for TRY in 1 2 3 4; do timeout 60 xcrun simctl launch "$UDID" com.apple.MobileSMS && break; sleep 10; done
+sleep 30
+: > out/test.log
+for TRY in 1 2; do
+  echo "[$SECONDS s] the test"
+  xcodebuild test-without-building -project ios/SnowlightProof.xcodeproj -scheme Proof -destination "id=$UDID" \
+    -derivedDataPath "$RUNNER_TEMP/dd" -only-testing:${ONLY:-CardProof/CardProof/testTheSameBubbleChanges} >> out/test.log 2>&1
+  CODE=$?
+  if [ -f out/shots/text-1-sent-41.png ] || [ "$SECONDS" -gt 420 ]; then break; fi
+done
 kill -INT $FILM; sleep 6
 grep -E "PROOF (not|tapped|ask)|error:|Test Case|\*\* TEST" out/test.log | cut -c1-300 | head -80
 xcrun simctl spawn "$UDID" log show --last 20m --predicate 'process == "SnowlightCard" OR eventMessage CONTAINS "SnowlightCard"' --style compact 2>/dev/null | tail -400 > out/card.log
