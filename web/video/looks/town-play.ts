@@ -60,10 +60,17 @@ export interface TownShot {
    */
   readonly school?: (now: Now) => number;
   readonly town?: (now: Now) => number;
+  /** How far the windows of the house at this place are lit, 0 to 1, and how many rows the school has. */
+  readonly windows?: (now: Now, at: Point) => number;
+  readonly rows?: number;
   /** Where the middle of the captions stands, from 0 at the top to 1. 0.46 when left out. */
   readonly captions?: number;
+  /** Whether her words are written now: not while they say only what already stands there large. */
+  readonly written?: (now: Now) => boolean;
   /** Where the town's sign stands (CSS pixels: the middle of its panel), or null for none. */
   readonly sign?: { readonly x: number; readonly y: number } | null;
+  /** A small board that swings down under the sign: how far it hangs, 0 to 1 and a little over. */
+  readonly plate?: (now: Now) => { readonly text: string; readonly down: number };
 }
 
 /**

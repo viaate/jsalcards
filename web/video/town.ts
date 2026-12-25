@@ -78,7 +78,7 @@ function timetable(told: Told, laid: Laid, seconds: number, captions: readonly C
   });
   say(
     `${String(shots.length)} shots, ${seconds.toFixed(2)} s, ${String(Math.round(seconds * FPS))} frames, ` +
-      `read ${String(Math.round((laid.tempo - 1) * 100))}% faster, ` +
+      `read ${String(Math.abs(Math.round((laid.tempo - 1) * 1000)) / 10)}% ${laid.tempo < 1 ? 'slower' : 'faster'}, ` +
       `${String(told.script.text.length)} letters, ${String(told.script.spoken.length)} words`,
   );
 }
@@ -166,7 +166,7 @@ export async function town(argv: readonly string[]): Promise<void> {
   const trial = (): Laid => {
     const { words, cut } = rehearsal(text);
     const heard = { from: 0, to: cut.over, silences: [] };
-    return paced(words, heard, told.ends, told.lines, seconds);
+    return paced(words, heard, told.ends, told.lines, seconds, block.pace);
   };
   let kept = keptVoice(text, voices);
   if (args.speak && kept === null) {
@@ -187,7 +187,15 @@ export async function town(argv: readonly string[]): Promise<void> {
   const taken =
     kept === null || args.silent
       ? { ...trial(), sound: null }
-      : layTake(kept.sound, wordsOf(kept.letters), told.ends, told.lines, seconds, folder);
+      : layTake(
+          kept.sound,
+          wordsOf(kept.letters),
+          told.ends,
+          told.lines,
+          seconds,
+          folder,
+          block.pace,
+        );
   const { shown, captions } = shownOf(taken);
   timetable(told, taken, seconds, captions);
   tell(taken);

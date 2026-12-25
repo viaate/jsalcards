@@ -23,7 +23,11 @@ export interface Line {
   readonly scene: Scene;
   /** It goes on in the shot of the line before: no cut. */
   readonly stay: boolean;
+  /** The pause before it, in seconds, where the block sets it: her first word may then be a little before the cut. */
+  readonly after?: number;
 }
+/** So long before its own cut a line may start; its caption waits for the picture. */
+export const LEAD = 0.2;
 
 /** How long a video of `bars` bars is: whole frames. */
 export const lengthOf = (bars: number): number => Math.round(bars * BAR * FPS) / FPS;

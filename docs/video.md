@@ -423,6 +423,10 @@ A story's block is `inThisTown` in `web/video/stories.json` (`web/video/town-wor
 
 - `bar` is where the line's shot is cut, from 0; a quarter is a beat. With `"stay": true` the line
   goes on in the shot before it.
+- `after` is the pause before the line, in seconds. Without it the tool shares the pauses out. A line that
+  has it may start up to 0.2 s before its cut: she is heard, and the caption waits for its picture.
+- `"pace": 0.975` beside `bars` reads her take 2.5% slower (0.95 is the least), for a text that is short
+  for its bars and would leave holes between its lines.
 - `fact` is one of the story's facts or a part of one, word for word, or a list of them. A line that
   claims nothing says `deadpan` first.
 - `*word*` is yellow, `/` ends a caption, and `{85|eighty-five}` shows the first and says the second.
@@ -452,7 +456,8 @@ as one of theirs. She says about 2.6 words a second: 12 bars hold 62 to 72 words
   cars on the roads and a sign of light with its name. It is whole in the first frame.
 - **The cuts**: hard, on a beat, with a push of a few pixels that is over in three frames.
 - **"This one is real"**: a drop from the region onto the real school, in 1.3 s.
-- **The ending**: the country, the name, what it is, and the schools that closed on one real day.
+- **The ending**: the country, the name, what it is, and the schools that closed on one real day. A yellow
+  "snow days" in its captions is blue there, the color of those schools.
 - **The captions**: one to three words, 105 to 130 px, in the middle at 46% of the height, from their own
   first letter to the next one's. The address stands at one place at the top, the map's credit at the
   bottom wherever the street map is seen.
@@ -467,14 +472,17 @@ key in `town-plays.ts`, and has a shot for every line with the scene `play`, by 
 shot stands either on the real map (`seat`) or on a dark floor measured in meters (`stage`), and draws
 from the frame and from `now` alone: seconds since the cut and to the next, the share that is over, beats, and
 `pulse`, which is 1 on each beat of the song. `clock.said("twelve")` is the moment she says a word.
-A shot may lift the captions (`captions`), and draw over our name at the end (`over`; `name` says where it
-stands). Figures for the `why` stories fit in as they are: both draw in the same room. `town-chickens.ts`
+A shot may move the captions (`captions`) or leave them out for a moment (`written`), and draw over our name
+at the end (`over`; `name` says where it stands). On the night town it may light the houses' windows one by
+one (`windows`), say how many rows the school has (`rows`), and hang a small board under the sign (`plate`). Figures for the `why` stories fit in as they are: both draw in the same room. `town-chickens.ts`
 is a small one to start from; its words are the test's (`tests/fixtures/video/town-chickens.json`).
 
 Keep y 270 to 330 px free for the address, and y 810 to 950 for the captions: no face and nothing the line is about stands there.
+Below y 1536 and right of x 960 (from y 850 down) the app lays its own words and buttons: no face stands there.
 
 **The people** are of blocks (`block.ts`), our own shapes, and one model from every side. They
 stand, walk, run, sit, turn the head, point, throw the arms up, shrug and carry a thing; there are
 grown-ups and children of any size, told apart by hat, scarf, bag, vest and hair. `someone(7, 'child')` is
 always the same child, `pose(t, from)` moves into a pose and out of it, and `strideOf` keeps the feet
-from sliding.
+from sliding. They can wear big sunglasses (`shades`) and sunscreen on the cheeks (`cream`), and lie on the back
+(`onBack`, in a room turned for it, as in `town-sunny.ts`).

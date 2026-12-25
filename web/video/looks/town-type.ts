@@ -39,8 +39,17 @@ function edged(g: G, text: string, x: number, y: number, size: number, color: st
 const WIDE = 820;
 const SIZE = { least: 105, most: 130 };
 
-/** The caption of `t`, its middle at `middle` pixels: whole at once, and there the frame she begins it. */
-export function drawCaption(g: G, captions: readonly Caption[], t: number, middle: number): void {
+/**
+ * The caption of `t`, its middle at `middle` pixels: whole at once, and there the frame she begins it.
+ * At the `end` the snow days have the blue of the closed schools on the map below them.
+ */
+export function drawCaption(
+  g: G,
+  captions: readonly Caption[],
+  t: number,
+  middle: number,
+  end = false,
+): void {
   const one = captions.findLast(({ from }) => t >= from - 1e-6);
   if (one === undefined || t >= one.to - 1e-6) return;
   g.save();
@@ -48,6 +57,7 @@ export function drawCaption(g: G, captions: readonly Caption[], t: number, middl
   g.textBaseline = 'alphabetic';
   type(g, 100);
   const texts = one.words.map(({ text }) => text);
+  const snow = end && /\bsnow days?$/i.test(texts.join(' '));
   const size = Math.min(
     SIZE.most,
     Math.max(SIZE.least, (WIDE * 100) / g.measureText(texts.join(' ')).width),
@@ -68,7 +78,7 @@ export function drawCaption(g: G, captions: readonly Caption[], t: number, middl
     for (const { text, hot, at } of places) {
       if (color === 'edge') edged(g, text, at, size * 0.36, size, 'rgb(0 0 0 / 0)');
       else {
-        g.fillStyle = hot ? YELLOW : '#fff';
+        g.fillStyle = hot ? (snow ? BLUE : YELLOW) : '#fff';
         g.fillText(text, at, size * 0.36);
       }
     }
@@ -120,7 +130,17 @@ export function drawSign(
   g: G,
   sight: Sight,
   post: Post,
-  { town, state, light }: { town: string; state: string; light: number },
+  {
+    town,
+    state,
+    light,
+    plate,
+  }: {
+    town: string;
+    state: string;
+    light: number;
+    plate?: { readonly text: string; readonly down: number } | undefined;
+  },
 ): void {
   const [x, y, deep] = sight.see(post.foot);
   const k = (post.deep / Math.max(60, deep)) * (sight.scale / post.scale);
@@ -163,6 +183,24 @@ export function drawSign(
     g.strokeStyle = 'rgb(255 214 160 / 0.8)';
     g.lineWidth = 4;
     g.stroke();
+  }
+  if (plate !== undefined && plate.down > 0) {
+    // It hangs from the panel's lower edge and swings down to face us.
+    g.save();
+    g.translate(0, top + high - 4);
+    g.scale(1, plate.down);
+    type(g, 58, 800, -0.02);
+    const board = g.measureText(plate.text).width + 56;
+    g.beginPath();
+    g.roundRect(-board / 2, 0, board, 92, 16);
+    g.fillStyle = '#ffd88f';
+    g.fill();
+    g.strokeStyle = 'rgb(255 240 214)';
+    g.lineWidth = 5;
+    g.stroke();
+    g.fillStyle = '#17110c';
+    g.fillText(plate.text, 0, 68);
+    g.restore();
   }
   g.beginPath();
   g.roundRect(-wide / 2, top, wide, high, 34);

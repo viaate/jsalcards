@@ -15,7 +15,16 @@ import { rehearsal } from '../video/spoken-voice.ts';
 import { readTales, wrongWith } from '../video/stories.ts';
 import { FPS } from '../video/story.ts';
 import { toldOf } from '../video/town-song.ts';
-import { BEAT, beatAt, clockOf, cutAt, lengthOf, pushAt, shotsOf } from '../video/town-time.ts';
+import {
+  BEAT,
+  LEAD,
+  beatAt,
+  clockOf,
+  cutAt,
+  lengthOf,
+  pushAt,
+  shotsOf,
+} from '../video/town-time.ts';
 import type { Line } from '../video/town-time.ts';
 import { FASTEST, assemble, layOut, paced } from '../video/town-voice.ts';
 import type { Laid } from '../video/town-voice.ts';
@@ -203,6 +212,21 @@ describe('the captions', () => {
     });
   });
 
+  it('wait for their own picture when she starts a line before its cut', () => {
+    const word = (text: string, from: number, to: number) => ({ text, from, to });
+    const shown = captionsOf(
+      [
+        { line: 0, from: 0, words: [word('One', 0, 0.9)] },
+        { line: 1, from: 1.2, words: [word('Two', 1.2, 1.8)] },
+      ] as never,
+      new Set(),
+      [0, 1.35],
+      3,
+    );
+    expect(shown.map(({ from }) => from)).toEqual([0, 1.35]);
+    expect(shown[0]?.to).toBeLessThanOrEqual(1.35);
+  });
+
   it('are yellow between two stars, and cut where a stroke stands', () => {
     const block = (say: string): Town => ({ ...TOWN, lines: [{ bar: 0, say, fact: '' }] });
     const { hot, script } = readTown(block('In this / town, *two words* are {*85*|eighty-five}.'));
@@ -275,6 +299,29 @@ describe('her take', () => {
     const most = run(0.6);
     expect(most.tempo).toBeCloseTo(FASTEST, 9);
     expect(most.wrong).not.toEqual([]);
+  });
+
+  it('has the pause a line asks for, and may start it a moment before its cut', () => {
+    const { words, heard, ends } = take(3);
+    const cut = cutAt(0.5);
+    const run = (after: number) =>
+      layOut(words, heard, ends, [line(0), { ...line(0.5), after }, line(1)], 3.6);
+    const short = run(0.25);
+    // She is done with the first line at 0.89 s; the cut is at 1.33 s.
+    expect(short.lines[1]?.from).toBeCloseTo(Math.max(cut - LEAD, 0.9 + 0.25), 1);
+    expect(short.lines[1]?.from).toBeLessThan(cut);
+    expect(short.wrong.join()).not.toContain('before its shot');
+    const long = run(0.6);
+    expect((long.lines[1]?.from ?? 0) - (long.lines[0]?.to ?? 0)).toBeCloseTo(0.6, 1);
+  });
+
+  it('is read slower only where the block says so', () => {
+    const { words, heard, ends } = take(4);
+    const lines = [line(0), line(0.5), line(1), line(1.5)];
+    expect(paced(words, heard, ends, lines, 5.2, 0.96).tempo).toBeCloseTo(0.96, 9);
+    expect(paced(words, heard, ends, lines, 5.2).tempo).toBe(1);
+    const slow = { ...TOWN, pace: 0.9 };
+    expect(wrongTown(tale, slow).join()).toContain('its pace');
   });
 
   it('is refused with a hole of more than 0.8 s in it, or an early end', () => {
