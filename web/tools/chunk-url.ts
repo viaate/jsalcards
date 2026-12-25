@@ -113,7 +113,7 @@ const unpreloaded = new Set<string>();
  * time (a ZIP code's panel picked as the map flies came about a fifth later). With them the
  * browser asks for every chunk at once, from its cache, and the import's own request for each is
  * the one its preload made: nothing more is asked for that could fail. None for a module whose
- * chunkFiles says so (LATE_MODULES: the app's own code).
+ * chunkFiles says so (LATE_MODULES: the app's own code), nor for unpreloadedImports'.
  */
 export function preloadsFor(fileName: string, deps: string[]): string[] {
   return unpreloaded.has(fileName) ? [] : deps;
@@ -133,16 +133,18 @@ export function preloadsFor(fileName: string, deps: string[]): string[] {
  * them: the bundler names them only after the chunks are written (Vite's
  * preload helper adds them as the module is imported). The dev server, which
  * serves each source file apart, lists none. With `preloads` false, a dynamic
- * import of the chunk adds no module preloads (preloadsFor).
+ * import of the chunk adds no module preloads (preloadsFor). `source` may be a
+ * list: then the files of every one of them, each file once.
  */
 export function chunkFiles(
   name: string,
-  source: string,
+  source: string | readonly string[],
   after: readonly string[] = [],
   preloads = true,
 ): Plugin {
   const id = `${FILES_MODULE_PREFIX}${name}`;
   const resolvedId = `\0${id}`;
+  const sources = typeof source === 'string' ? [source] : source;
   /** Stands for the files, relative to the chunk that asks for them, until the chunks are written. */
   const marker = `__SNOWLIGHT_${name.toUpperCase().replace(/\W/gu, '_')}_FILES__`;
   let root = '';
@@ -168,10 +170,13 @@ export function chunkFiles(
     renderChunk(code, chunk, _options, meta) {
       if (!code.includes(marker)) return null;
       const chunks: readonly RenderedChunk[] = Object.values(meta.chunks);
-      const target = chunkOf(chunks, path.join(root, source));
-      if (target === undefined) {
-        throw new Error(`snowlight:${name}-files: no chunk is built from ${source}`);
-      }
+      const targets = sources.map((each) => {
+        const target = chunkOf(chunks, path.join(root, each));
+        if (target === undefined) {
+          throw new Error(`snowlight:${name}-files: no chunk is built from ${each}`);
+        }
+        return target;
+      });
       const named = new Map(chunks.map((each) => [each.fileName, each]));
       /** `start` and every chunk it imports, nearest first. */
       const reach = (start: string): string[] => {
@@ -193,7 +198,7 @@ export function chunkFiles(
         for (const fileName of reach(asked.fileName)) there.add(fileName);
       }
       // Relative to the chunk asking, as a URL takes them: no "./" before one beside it.
-      const files = reach(target.fileName)
+      const files = [...new Set(targets.flatMap((target) => reach(target.fileName)))]
         .filter((fileName) => !there.has(fileName))
         .map((fileName) => path.posix.relative(path.posix.dirname(chunk.fileName), fileName));
       return { code: code.split(marker).join(files.join(' ')), map: null };
@@ -201,8 +206,34 @@ export function chunkFiles(
     // Before Vite's own plugins write the preloads into the chunks: they ask preloadsFor.
     generateBundle(_options, bundle) {
       const chunks = Object.values(bundle).filter((output) => output.type === 'chunk');
-      const target = chunkOf(chunks, path.join(root, source));
-      if (target !== undefined && !preloads) unpreloaded.add(target.fileName);
+      for (const each of preloads ? [] : sources) {
+        const target = chunkOf(chunks, path.join(root, each));
+        if (target !== undefined) unpreloaded.add(target.fileName);
+      }
+    },
+  };
+}
+
+/**
+ * The dynamic imports of `sources` (from the web root) add no module preloads (preloadsFor): for
+ * code the page's first script imports and hardly anyone opens, whose list every visitor would
+ * download in that script (e2e/shell.spec.ts FIRST_SCRIPT_GZIP_BUDGET). Vite keeps their sheets.
+ */
+export function unpreloadedImports(...sources: readonly string[]): Plugin {
+  let root = '';
+  return {
+    name: 'snowlight:unpreloaded-imports',
+    configResolved(config) {
+      root = config.root;
+    },
+    // Before Vite's own plugins write the preloads into the chunks: they ask preloadsFor.
+    generateBundle(_options, bundle) {
+      const chunks = Object.values(bundle).filter((output) => output.type === 'chunk');
+      for (const source of sources) {
+        const target = chunkOf(chunks, path.join(root, source));
+        if (target === undefined) throw new Error(`snowlight:unpreloaded-imports: no ${source}`);
+        unpreloaded.add(target.fileName);
+      }
     },
   };
 }
@@ -222,6 +253,27 @@ export function copyFormatUrl(): Plugin {
   return chunkUrl(COPY_FORMAT_URL_MODULE, 'src/copy-format.ts');
 }
 
+/** What a link to a school needs the code of to show its answer (src/app/opener.ts), and a district's. */
+const OPEN_SCHOOL = [
+  'src/state/url-store.ts',
+  'src/app/boot.ts',
+  'src/copy-format.ts',
+  'src/app/school.ts',
+  'src/ui/DetailPanel.svelte',
+  'src/data/open.ts',
+  'src/app/near-tiles.ts',
+] as const;
+const OPEN_DISTRICT = [
+  'src/state/url-store.ts',
+  'src/app/boot.ts',
+  'src/copy-format.ts',
+  'src/app/school.ts',
+  'src/app/district.ts',
+  'src/ui/district-host.ts',
+  'src/data/open.ts',
+  'src/app/near-tiles.ts',
+] as const;
+
 /**
  * The modules the page loads when they are first needed whose files are
  * fetched before each is imported (app/late-code.ts), by the name their list
@@ -236,7 +288,7 @@ export const LATE_MODULES: Readonly<
     string,
     | string
     | {
-        readonly source: string;
+        readonly source: string | readonly string[];
         readonly after: readonly string[];
         readonly preloads?: boolean;
       }
@@ -263,12 +315,31 @@ export const LATE_MODULES: Readonly<
   'district-host': 'src/ui/district-host.ts',
   'detail-panel': 'src/ui/DetailPanel.svelte',
   'area-panel': 'src/ui/AreaPanel.svelte',
+  // What a link's page asks for only once the map around its place is drawn (app/boot.ts later).
+  'mode-host': 'src/modes/host.ts',
+  'school-taps': 'src/map/school-taps.ts',
   // The data code the map's glow and the directory read with (app/data.ts): the school panel's
   // code imports the same chunks.
   directory: 'src/data/directory.ts',
   'pwa-data': 'src/pwa/data.ts',
   live: 'src/data/live.ts',
   closings: 'src/data/closings.ts',
+  // What a link to one school, or one district, shows its answer with, and the map after it: asked
+  // for from the page's head, all at once (src/app/opener.ts).
+  'open-school': { source: OPEN_SCHOOL, after: [] },
+  'open-district': { source: OPEN_DISTRICT, after: [] },
+  'open-map': {
+    source: [
+      'src/map/basemap/maplibre-shared.ts',
+      'src/map/basemap/maplibre.ts',
+      'src/map/basemap/index.ts',
+      'src/map/basemap/maplibre-worker.ts',
+      'src/map/basemap/street-tiles.ts',
+      'src/map/basemap/school-tiles.ts',
+      'src/map/glow-mount.ts',
+    ],
+    after: OPEN_SCHOOL,
+  },
 };
 
 /** The files of each of LATE_MODULES, as `virtual:snowlight/files/<name>`. */

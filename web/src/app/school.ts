@@ -60,19 +60,24 @@ import {
   toldZones,
   turnTimer,
 } from '../data/live';
+import type { ClosingsReader } from '../data/live';
 import { mapDay, nextTurnOf, schoolZone, unreadZoneOf, zoneOf } from '../data/map-day';
 import type { ToldZones } from '../data/map-day';
 import {
   NO_STATUS,
+  PREDICTIONS_AHEAD_MS,
+  PREDICTIONS_FRESH_MS,
   nextDay,
   parseCovered,
   postedAny,
+  sameStamp,
   schoolOutlook,
   schoolStatus,
   schoolToday,
 } from '../data/school-day';
 import type { Outlook, SchoolStatus, StatusRow } from '../data/school-day';
 import type { Directory } from '../data/directory';
+import type { PredictionsPart } from '../data/open';
 import type { ReplayOn } from '../data/replay';
 import { readSeason, schoolSeason } from '../data/season';
 import { awaitStanding, heldStanding, readStanding } from '../data/standing';
@@ -552,7 +557,9 @@ export function shownName(id: string, name: string): string {
 /**
  * The zones the nearby schools' lights are told by (live.ts toldZones), and
  * each school's district, by its position, where the directory is read (a
- * district's zone is its schools'); null before it is.
+ * district's zone is its schools'); null before it is, when the schools of
+ * the record's own district are told by its zone, and any other as where no
+ * zones can be had: by the day every clock agrees on (map-day.ts UNREAD_ZONE).
  */
 export interface NearbyZones {
   readonly told: ToldZones;
@@ -564,35 +571,31 @@ const NO_ZONES: NearbyZones = { told: null, districtOf: null };
 
 /**
  * The status a nearby school's light shows (closings.ts litStatus), so its glyph is always its
- * light: its row on its own map day, by the clock the map tells it by; none where that clock
- * cannot be told yet (its district not read).
+ * light: its row on its own map day, by the clock the map tells it by.
  */
 function nearbyStatus(
   near: SchoolRecord['nearby'][number],
-  directory: DirectoryStamp,
+  record: SchoolRecord,
   closings: ClosingsFile | null,
   zones: NearbyZones,
   now: Date,
 ): Status | null {
-  const zone = nearbyZone(near, zones);
-  return zone === undefined ? null : litStatus(closings, directory, near.index, zone, now);
+  return litStatus(closings, record.directory, near.index, nearbyZone(near, record, zones), now);
 }
 
-/**
- * The clock a nearby school's light is told by (map-day.ts schoolZone); undefined where it
- * cannot be told yet (its district not read).
- */
+/** The clock a nearby school's light is told by (map-day.ts schoolZone). */
 function nearbyZone(
   near: SchoolRecord['nearby'][number],
-  zones: NearbyZones,
-): string | null | undefined {
-  const { told, districtOf } = zones;
-  let district = -1;
-  if (told !== null && told !== undefined) {
-    if (districtOf === null) return undefined;
-    district = districtOf(near.index);
-  }
-  return schoolZone(told, near.index, district, near.lon, near.lat);
+  record: SchoolRecord,
+  { told, districtOf }: NearbyZones,
+): string | null {
+  const tell = (zones: ToldZones, district: number): string | null =>
+    schoolZone(zones, near.index, district, near.lon, near.lat);
+  if (told === null || told === undefined) return tell(told, -1);
+  if (districtOf !== null) return tell(told, districtOf(near.index));
+  // A public school's id begins with its district's.
+  const own = record.district;
+  return own !== null && near.id.startsWith(own.id) ? tell(told, own.index) : tell(undefined, -1);
 }
 
 /**
@@ -607,10 +610,7 @@ export function nearbyTurn(
   now: Date,
 ): Date | null {
   const clocks = new Set<string | null>([zone]);
-  for (const near of record.nearby) {
-    const found = nearbyZone(near, zones);
-    if (found !== undefined) clocks.add(found);
-  }
+  for (const near of record.nearby) clocks.add(nearbyZone(near, record, zones));
   return nextTurnOf(now, [...clocks]);
 }
 
@@ -640,7 +640,7 @@ function nearbyOf(
         lat: near.lat,
       };
     }
-    const status = nearbyStatus(near, record.directory, closings, zones, now);
+    const status = nearbyStatus(near, record, closings, zones, now);
     return {
       id: near.id,
       name: shownName(near.id, near.name),
@@ -875,6 +875,18 @@ export function classDay(outlook: Outlook): boolean {
   );
 }
 
+/**
+ * Whether one of its days is a storm's (its why starts from the warning's class): the standing
+ * file changes the numbers its rows give, so a link's panel reads it with its answer, ahead of the
+ * map. On any other day it only adds the habit box, which waits its turn.
+ */
+export function stormDay(outlook: Outlook): boolean {
+  if (outlook === null) return false;
+  return [outlook.today, outlook.tomorrow].some(
+    (day) => day?.state === 'forecast' && day.detail?.why?.base.kind === 'class',
+  );
+}
+
 /** When a live closings file was made, or null without one or a time it can be read by. */
 function closingsAt(closings: ClosingsFile | null): Date | null {
   return closings === null ? null : parseInstant(closings.generated_at);
@@ -1002,6 +1014,15 @@ export function missingLive(live: LiveFiles, read: LiveRead): LiveSides | null {
 }
 
 /**
+ * Whether the closings are not known only because their file got no answer: the day may well be
+ * called off, so a panel gives no chance until they are read. A server that answers it has no
+ * such file is an answer, and none is waited for then.
+ */
+export function unheard(live: LiveFiles, reader: ClosingsReader | null): boolean {
+  return live.closings === null && reader?.unanswered === true;
+}
+
+/**
  * A panel's reads of the live files its first read could not bring (missingLive): `read` runs
  * TRY_TIMES.wait later, and again each time the wait has doubled, while it resolves false and the
  * next wait is no longer than TRY_TIMES.longest: 1, 2, 4, 8 and 16 s, five reads in all, once a
@@ -1026,6 +1047,12 @@ export function readAgain(read: () => Promise<boolean>, times: TryTimes = TRY_TI
     stopped = true;
     clearTimeout(timer);
   };
+}
+
+/** A linked school's own small files, on their way (data/open.ts). */
+export interface EarlySchool {
+  readonly record: Promise<SchoolRecord | null>;
+  readonly part: Promise<PredictionsPart | null>;
 }
 
 export interface WatchOptions {
@@ -1054,6 +1081,17 @@ export interface WatchOptions {
    */
   readonly replay?: ReplayOn | null;
   /**
+   * For the school a link opened the page on: what its own small files say of it
+   * (data/open.ts), read ahead of the whole ones so its panel answers first
+   * (app/opener.ts). A record or a part that did not come (null) is read from
+   * the whole files, as for any other school.
+   */
+  readonly early?: EarlySchool | null;
+  /** What the answer does not need waits for this (app/opening.ts near). By default nothing does. */
+  readonly later?: Promise<void>;
+  /** Hears, once, that the view given last says all the first read of the day brought. */
+  readonly onAnswer?: () => void;
+  /**
    * Whether the panel reads the season file (data/season.ts readSeason) for
    * its season line, as it opens. The page's panel does; off by default.
    */
@@ -1066,6 +1104,68 @@ export function viewerTimeZone(): string {
   } catch {
     return 'UTC';
   }
+}
+
+/**
+ * Whether a school's (or a district's) part of the chances may be shown in the whole file's place:
+ * made against the record's directory, and no older than a chance may be shown at all
+ * (schoolOutlook). Any other is no word on the day: the whole file is read before one is given.
+ */
+export function partStands(
+  part: PredictionsPart,
+  { directory, district, id }: Pick<SchoolRecord, 'directory' | 'district' | 'id'>,
+  now: Date,
+): boolean {
+  if (!sameStamp(part.directory, directory)) return false;
+  // A public school is found by its district's id, the first digits of its own.
+  if (district !== null && !id.startsWith(district.id)) return false;
+  const age = now.getTime() - Date.parse(part.generated_at);
+  return age <= PREDICTIONS_FRESH_MS && age >= -PREDICTIONS_AHEAD_MS;
+}
+
+/**
+ * How long a panel waits for a link's own small files before it reads the whole ones, in
+ * milliseconds: longer than the second live root takes to answer where the first never does
+ * (data/live-roots.ts LIVE_ROOT_WAIT_MS), so a part that comes from there is still in time.
+ */
+export const EARLY_WAIT_MS = 6000;
+
+/** `file`, or null once it has taken EARLY_WAIT_MS from now: a slow one is not waited for. */
+export function soon<T>(file: Promise<T | null>): Promise<T | null> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      resolve(null);
+    }, EARLY_WAIT_MS);
+    void file.then((found) => {
+      clearTimeout(timer);
+      resolve(found);
+    });
+  });
+}
+
+/** A linked school's small files, none waited for longer than `soon` does; null for none. */
+function ownFiles(early: EarlySchool | null | undefined): EarlySchool | null {
+  if (early === null || early === undefined) return null;
+  return { record: soon(early.record), part: soon(early.part) };
+}
+
+/** What a link's own small file says of its school before its day is read, as a pick knows it. */
+function hintOf(id: SchoolId, record: SchoolRecord): SchoolHint {
+  return { id, name: shownName(id, record.name), sub: townOf(record) ?? '' };
+}
+
+/**
+ * A private school's place in the whole chances file's own list, which the standing file goes by,
+ * or null where the file or part has none: a part says where each of its few schools is there.
+ */
+export function privateRow(file: PredictionsFile | PredictionsPart, school: number): number | null {
+  const n = (file.schools ?? []).findIndex((item) => item.school === school);
+  return n < 0 ? null : ((file as Partial<PredictionsPart>).school_rows?.[n] ?? n);
+}
+
+/** Whether a part still says more than the whole file read: it is newer, or none is read yet. */
+export function partInUse(part: PredictionsPart, whole: PredictionsFile | null): boolean {
+  return whole === null || Date.parse(part.generated_at) > Date.parse(whole.generated_at);
 }
 
 /** Reads a school and its day, and keeps its view current. Returns the function that stops it. */
@@ -1083,10 +1183,14 @@ export function watchSchool(options: WatchOptions): () => void {
   // the map holds, and never one older than it. A past day takes none.
   const reader = replay === null ? closingsReader(files) : null;
   const live: LiveFiles = { closings: null, covered: null, predictions: null };
+  const later = options.later ?? Promise.resolve();
+  /** The school's part of the chances, until the whole file is read (partInUse). */
+  let part: PredictionsPart | null = null;
   /** The directory, once asked for and read: the districts' names, and each school's district. */
   let directory: Directory | null = null;
   /** The panel's asks for it, once it has asked: again after one that got no answer. */
   let directoryRead: Tries<Directory | null> | null = null;
+  let directoryAsked = false;
   /** The directory's names, once asked for and read. */
   let names: Names | null = null;
   let wantNames = false;
@@ -1103,6 +1207,8 @@ export function watchSchool(options: WatchOptions): () => void {
   const show = (): void => {
     if (stopped) return;
     const at = now();
+    if (part !== null && !partInUse(part, live.predictions)) part = null;
+    const predictions = part ?? live.predictions;
     const outlook =
       record === null
         ? null
@@ -1111,7 +1217,7 @@ export function watchSchool(options: WatchOptions): () => void {
             school: record.district === null ? record.index : null,
             directory: record.directory,
             shipped: files.has(PUBLISHED_PATHS.predictions),
-            predictions: live.predictions,
+            predictions: unheard(live, reader) ? null : predictions,
             now: at,
           });
     // The school's own today: its district's time zone (a private school's own), where the
@@ -1122,7 +1228,7 @@ export function watchSchool(options: WatchOptions): () => void {
     // panel's own read, or the page's newest; while none can be had, the day every contiguous US
     // clock agrees on, as the map's (map-day.ts UNREAD_ZONE), and none outside it.
     const told: ToldZones =
-      record === null ? null : toldZones(files, record.directory, live.predictions);
+      record === null ? null : toldZones(files, record.directory, predictions);
     let zone: string | null = null;
     if (record !== null) {
       zone =
@@ -1143,18 +1249,26 @@ export function watchSchool(options: WatchOptions): () => void {
             now: at,
             timeZone: zone,
           });
-    const steps = record === null ? null : stepsSource(record, live.predictions);
+    const steps = record === null ? null : stepsSource(record, predictions);
+    // A part gives the zones of its own schools alone: no other district's is looked for in it.
+    const whole = record === null || part === null ? told : toldZones(files, record.directory);
+    const nearbyZones: NearbyZones =
+      whole === undefined && part !== null
+        ? { told, districtOf: null }
+        : { told: whole, districtOf };
     const view = schoolView({
       id,
-      hint,
-      record,
+      hint: hint ?? (record === null ? null : hintOf(id, record)),
+      // Until its day has been read, its name alone: the rest of the record with no day beside it
+      // would read as nothing posted.
+      record: settled ? record : null,
       settled,
       status,
       outlook,
       steps,
       zone,
       closings: live.closings,
-      nearbyZones: { told, districtOf },
+      nearbyZones,
       names,
       now: at,
       timeZone: timeZone(),
@@ -1163,7 +1277,7 @@ export function watchSchool(options: WatchOptions): () => void {
     });
     onView(view);
     // A day's why: the standing file its predictions file names, read once.
-    const named = live.predictions?.standing ?? null;
+    const named = predictions?.standing ?? null;
     if (
       replay === null &&
       steps === null &&
@@ -1171,14 +1285,16 @@ export function watchSchool(options: WatchOptions): () => void {
       classDay(outlook) &&
       awaitStanding(files, named)
     ) {
-      void readStanding(files, named).then((found) => {
-        if (found !== null && !stopped) show();
-      });
+      void (stormDay(outlook) ? Promise.resolve() : later)
+        .then(() => (stopped ? null : readStanding(files, named)))
+        .then((found) => {
+          if (found !== null && !stopped) show();
+        });
     }
     if (replay === null && record !== null) {
       // The chance's turn (7:30 AM, or the buses), and the map's (3:30 PM, midnight) of each
       // light the panel shows: the earlier of the two.
-      const lights = nearbyTurn(record, zone, { told, districtOf }, at);
+      const lights = nearbyTurn(record, zone, nearbyZones, at);
       turn.set(earlier(nextTurn(outlook, latestZone(record.state), at), lights), at);
     }
     // Nearby schools' glyphs by the zones the map lights them by: a district's zone is its
@@ -1206,23 +1322,30 @@ export function watchSchool(options: WatchOptions): () => void {
         return;
       }
     }
-    const stamp = live.closings?.directory ?? live.predictions?.directory ?? null;
+    const stamp = live.closings?.directory ?? predictions?.directory ?? null;
     const ask = options.directory;
-    if (directoryRead === null && (nearbyNeed || namesNeed) && stamp !== null && ask) {
-      // Asked again a while later after an ask that got no answer (the glow's read may have
-      // been the one to fail), until one answers: a nearby school's light never stays out.
-      directoryRead = tries(() => ask(stamp));
-      void directoryRead.won.then((found) => {
-        if (found === null || stopped) return;
-        directory = found;
-        if (wantNames) names = namesOf(found);
-        // Its districts, only for the directory the record points into.
-        if (record !== null && sameDirectory(found, record.directory)) {
-          districtOf = (school) => found.district[school] ?? -1;
-        }
-        show();
+    if (!directoryAsked && (nearbyNeed || namesNeed) && stamp !== null && ask) {
+      directoryAsked = true;
+      void later.then(() => {
+        if (!stopped) readDirectory(() => ask(stamp));
       });
     }
+  };
+  /** Reads the directory the panel's view needs, through `ask`. */
+  const readDirectory = (ask: () => Promise<Directory | null>): void => {
+    // Asked again a while later after an ask that got no answer (the glow's read may have
+    // been the one to fail), until one answers: a nearby school's light never stays out.
+    directoryRead = tries(ask);
+    void directoryRead.won.then((found) => {
+      if (found === null || stopped) return;
+      directory = found;
+      if (wantNames) names = namesOf(found);
+      // Its districts, only for the directory the record points into.
+      if (record !== null && sameDirectory(found, record.directory)) {
+        districtOf = (school) => found.district[school] ?? -1;
+      }
+      show();
+    });
   };
 
   /** Whose steps the standing file gives: the school's district, or the private school. */
@@ -1247,8 +1370,9 @@ export function watchSchool(options: WatchOptions): () => void {
     if (found.district !== null) {
       return { file, unit: { kind: 'district', index: found.district.index }, forecastCheck };
     }
-    const index = (predictions.schools ?? []).findIndex((item) => item.school === found.index);
-    return index < 0 ? null : { file, unit: { kind: 'school', index }, forecastCheck };
+    const index = privateRow(predictions, found.index);
+    if (index === null) return null;
+    return { file, unit: { kind: 'school', index }, forecastCheck };
   };
 
   const pollMs = options.pollMs ?? LIVE_POLL_MS;
@@ -1273,23 +1397,82 @@ export function watchSchool(options: WatchOptions): () => void {
     take(read);
     return read;
   };
-  let stopReadingAgain: () => void = () => undefined;
+  const readingAgain: (() => void)[] = [];
   /**
    * The panel's first read of the live files, and, where a file it asked for got no answer, a
    * few more soon after (readAgain), so one failed request does not leave the panel without the
    * school's day until the next poll.
    */
   const readFirst = async (): Promise<void> => {
-    let missing = missingLive(live, await readLive());
-    if (stopped || missing === null) return;
-    stopReadingAgain = readAgain(async () => {
-      if (missing === null || stopped) return true;
-      const read = await readLiveFiles(files, pollMs, missing);
-      take(read);
-      missing = missingLive(live, read);
-      show();
-      return missing === null;
+    const missing = missingLive(live, await readLive());
+    if (missing !== null) retry(missing);
+  };
+  /** Reads what is `missing` a few more times. */
+  const retry = (first: LiveSides): void => {
+    if (stopped) return;
+    let missing: LiveSides | null = first;
+    readingAgain.push(
+      readAgain(async () => {
+        if (missing === null || stopped) return true;
+        const read = await readLiveFiles(files, pollMs, missing);
+        take(read);
+        missing = missingLive(live, read);
+        show();
+        return missing === null;
+      }),
+    );
+  };
+
+  /** The page's own read of the whole chances file, for a panel its part answered. */
+  const readWhole = async (): Promise<void> => {
+    if (stopped) return;
+    const read = await readLiveFiles(files, pollMs, {
+      closings: false,
+      covered: false,
+      predictions: true,
     });
+    live.predictions = newerPredictions(live.predictions, read.predictions);
+    show();
+    const missing = missingLive(live, read);
+    if (missing !== null) retry(missing);
+  };
+  /**
+   * A linked school's first read: the closings and its own part of the chances. The whole file
+   * is read where the part did not come, or cannot stand for it (partStands), before anything of
+   * the day is shown; else in its turn, after the near map.
+   */
+  const readEarly = async (early: EarlySchool): Promise<void> => {
+    // The panel's polls leave the chances to the reads below until their next turn.
+    sidesDue();
+    readOnce = true;
+    /** The part, where it stands; else the whole file, read beside the closings and not after. */
+    const chances = async (): Promise<PredictionsPart | LiveRead> => {
+      const [own] = await Promise.all([early.part, loading]);
+      if (own !== null && record !== null && partStands(own, record, now())) return own;
+      return readLiveFiles(files, pollMs, {
+        closings: false,
+        covered: false,
+        predictions: 'fresh',
+      });
+    };
+    const [read, rest] = await Promise.all([
+      readLiveFiles(files, pollMs, { covered: true, predictions: false }),
+      chances(),
+    ]);
+    take(read);
+    if (!('unanswered' in rest)) {
+      part = rest;
+      const missing = missingLive(live, read);
+      if (missing !== null) retry(missing);
+      void later.then(readWhole);
+      return;
+    }
+    live.predictions = newerPredictions(live.predictions, rest.predictions);
+    const missing = missingLive(live, {
+      ...rest,
+      unanswered: { ...read.unanswered, predictions: rest.unanswered.predictions },
+    });
+    if (missing !== null) retry(missing);
   };
 
   // Nothing to read and nothing known: no such school here, and no panel, not even for a moment.
@@ -1298,9 +1481,19 @@ export function watchSchool(options: WatchOptions): () => void {
     return () => undefined;
   }
   show();
-  // The season file, read as the panel opens (at most once a SEASON_READ_MS for every panel).
+  // The season file, read as the panel opens (at most once a SEASON_READ_MS for every panel); for
+  // a link's own school, right after its answer, so its line does not come in late among the rest.
+  const early = ownFiles(replay === null ? options.early : null);
+  let answered = (): void => undefined;
+  const afterAnswer =
+    early === null
+      ? Promise.resolve()
+      : new Promise<void>((resolve) => {
+          answered = resolve;
+        });
   if (replay === null && options.seasons === true) {
-    void readSeason(files)
+    void afterAnswer
+      .then(() => (stopped ? null : readSeason(files)))
       .then((file) => {
         season = file;
         if (settled && file !== null) show();
@@ -1310,14 +1503,28 @@ export function watchSchool(options: WatchOptions): () => void {
   // The school's record, read again after a read that failed (app/tries.ts), until one brings it
   // or says there is no such school: the panel shows it reading meanwhile, never that there is
   // no such school.
-  const reading = tries(() => details.get(id));
+  // Its own small file first; the details are read beside it once it has kept the first try waiting.
+  const reading = tries(async (count) => {
+    const own = count === 0 ? await early?.record : null;
+    return own ?? record ?? details.get(id);
+  });
   const loading = reading.won.then((found) => {
     record = found;
+    // A link's own school: its name at once, as a tapped one's, while its day is on the way.
+    if (early !== null && found !== null) show();
   });
   // A past day reads no live file: the replay holds all the panel says of the day.
-  void Promise.all([loading, replay === null ? readFirst() : null]).then(() => {
+  const readDay = (): Promise<void> => (early === null ? readFirst() : readEarly(early));
+  void Promise.all([loading, replay === null ? readDay() : null]).then(() => {
     settled = true;
     show();
+    answered();
+    options.onAnswer?.();
+    // Its record as any panel reads it, kept by the page's worker: it opens offline from a tap or
+    // the search too, not only by its link.
+    if (early !== null) {
+      void later.then(() => (stopped ? null : details.get(id))).catch(() => undefined);
+    }
   });
   // Live, read again while the page is seen, and as soon as it is seen again.
   const stopPolling =
@@ -1348,7 +1555,7 @@ export function watchSchool(options: WatchOptions): () => void {
     stopped = true;
     reading.stop();
     directoryRead?.stop();
-    stopReadingAgain();
+    for (const stop of readingAgain) stop();
     turn.stop();
     stopPolling();
     stopHearing();

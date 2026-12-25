@@ -32,6 +32,8 @@ import { tileMask } from './mask/source';
 import { OPENFREEMAP_PROTOCOL, loadOpenFreeMapTile } from './openfreemap';
 import { insideUs } from './us-inside';
 
+export { insideUs };
+
 /** URL of this module's chunk, which each worker imports. */
 export const STREET_TILES_URL: string = import.meta.url;
 

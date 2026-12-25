@@ -52,12 +52,12 @@ from collections.abc import Callable, Mapping
 from datetime import UTC, date, datetime, time, timedelta
 from enum import StrEnum
 from itertools import pairwise
-from typing import Annotated, Final, Literal, Self
+from typing import Annotated, ClassVar, Final, Literal, Self
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from pydantic import AfterValidator, Field, model_validator
+from pydantic import AfterValidator, BeforeValidator, Field, model_validator
 
-from snowlight.schemas.base import CompactModel
+from snowlight.schemas.base import EXACT_INT, CompactModel, exact_int
 from snowlight.schemas.directory import DirectoryStamp
 from snowlight.schemas.scalars import (
     ChanceOfNoSchool,
@@ -85,6 +85,8 @@ MAX_SCHOOL_NEIGHBORS = 4
 MAX_OUTLOOKS = 9000
 # The distinct time zones the private schools name (the contiguous states hold about 30).
 MAX_ZONES = 64
+# The small files predictions/latest.json is also cut into (snowlight.predict.parts).
+PARTS: Final = 127
 # The chart runs at most a day and a half, an hour a bar.
 MAX_HOURS = 36
 # The district's record under a reason: its most recent days like this one.
@@ -1532,6 +1534,10 @@ class PredictionsFile(CompactModel):
     """predictions/latest.json: per district, and per private school, the chance of no school
     or a delay, by day."""
 
+    _whole: ClassVar[bool] = True
+    # A part (PredictionsPart) keeps the whole file's zones and night_at, whether or not one of
+    # its own entries uses them.
+
     schema_version: SchemaVersion
     generated_at: UtcInstant
     directory: DirectoryStamp
@@ -1633,7 +1639,8 @@ class PredictionsFile(CompactModel):
             for day, night in nights:
                 check_night(night, day, entry.time_zone, self.generated_at)
             count += len(nights)
-        check_night_at(self.night_at, self.generated_at, count)
+        if self._whole or count:
+            check_night_at(self.night_at, self.generated_at, count)
 
     def _check_schools(self) -> None:
         if len(set(self.outlooks)) != len(self.outlooks):
@@ -1660,7 +1667,7 @@ class PredictionsFile(CompactModel):
             self._check_entry(where, entry.neighbors, self.zones[entry.zone], days)
         if len(named) != len(self.outlooks):
             raise ValueError("every outlook is named by a school's day")
-        if len(zones) != len(self.zones):
+        if self._whole and len(zones) != len(self.zones):
             raise ValueError("every zone is named by a school")
 
     def _check_entry(
@@ -1716,6 +1723,32 @@ class PredictionsFile(CompactModel):
         for past in forecast.record.days if forecast.record else ():
             if past.day >= day:
                 raise ValueError(f"{where}: a record day is not before the day forecast")
+
+
+class PredictionsPart(PredictionsFile):
+    """predictions/parts/<k>.json: predictions/latest.json's own fields, with only the districts
+    and private schools whose ids belong to part k (:mod:`snowlight.predict.parts`), and the
+    outlooks those schools name.
+
+    It is not in :data:`snowlight.schemas.registry.PUBLISHED_FILES`: like the stamp beside the
+    file, only the live host holds it, never the site's own data folder."""
+
+    _whole: ClassVar[bool] = False
+
+    part: Annotated[int, Field(ge=0, lt=PARTS, description="Which part this is.")]
+    parts: Annotated[Literal[127], BeforeValidator(exact_int), EXACT_INT]
+    school_rows: Annotated[
+        tuple[Annotated[int, Field(ge=0)], ...],
+        Field(description="Each school's position in the whole file's schools, in order."),
+    ]
+
+    @model_validator(mode="after")
+    def _check_rows(self) -> Self:
+        if len(self.school_rows) != len(self.schools):
+            raise ValueError("school_rows names one row for each school")
+        if any(later <= earlier for earlier, later in pairwise(self.school_rows)):
+            raise ValueError("school_rows must be sorted and unique")
+        return self
 
 
 def without_alert_over(made: PredictionsFile) -> PredictionsFile:

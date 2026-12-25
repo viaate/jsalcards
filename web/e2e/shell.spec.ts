@@ -1349,6 +1349,9 @@ test.describe('handover to the WebGL map', () => {
       expect(entryJs).toContain(DEPLOYED_API_ROOT.replace(/\/$/, ''));
       expect(entryJs.length).toBeLessThan(FIRST_SCRIPT_BUDGET);
       expect(Buffer.byteLength(entryJs)).toBeLessThan(FIRST_SCRIPT_BUDGET);
+      // What a visitor downloads: the accounts root alone adds some 40 B to the suite's build's.
+      expect(gzipSync(entryJs).length).toBeLessThanOrEqual(FIRST_SCRIPT_GZIP_BUDGET);
+      expect(gzipSync(html).length).toBeLessThanOrEqual(PAGE_GZIP_BUDGET);
       // As deployed, Flights shows only where tools/flights-switch.ts says on: off, no script of
       // the build carries the Flights mode (its route line's map layer is in its own code alone).
       const scripts = readdirSync(path.join(outDir, 'assets')).filter((name) =>

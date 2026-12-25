@@ -439,7 +439,8 @@ describe('an open panel turns with the map’s lights at 3:30 PM, with no read',
     vi.useFakeTimers({
       toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'],
     });
-    vi.setSystemTime(new Date('2026-11-09T20:00:00Z'));
+    // 4 PM in the East: the clocks do not agree on the day, so its district's must be known.
+    vi.setSystemTime(new Date('2026-11-09T21:00:00Z'));
     const { files } = serve();
     // The first read gets no answer (the glow's read of it failed, and this ask with it).
     let asks = 0;
@@ -467,7 +468,7 @@ describe('an open panel turns with the map’s lights at 3:30 PM, with no read',
     // A while later (app/tries.ts TRY_TIMES), asked again, well before any read of the panel's.
     await vi.advanceTimersByTimeAsync(1_000);
     expect(directory).toHaveBeenCalledTimes(2);
-    expect(east()).toBe('closed');
+    expect(east()).toBe('remote');
     // Once it has come, not asked for again.
     await vi.advanceTimersByTimeAsync(60_000);
     expect(directory).toHaveBeenCalledTimes(2);
