@@ -11,8 +11,9 @@
 //       tools/phone.sh, on the owner's Mac (M6), and tools/store.sh, for the App Store; the first
 //       in a workflow other than as its dry run or its proof, and the second's upload in any
 //       workflow but ios-store.yml, whose trigger, secrets and signing step are held line for line
-//       (workflow.store); a secret in any other place; and, read in every text file whole (comments, ios/README.md and this
-//       file included, since a value is never needed to name a rule): a team setting given
+//       (workflow.store), and whose four secrets no other workflow of the repository names; a secret
+//       in any other place; and, read in every text file whole (comments, ios/README.md and this file
+//       included, since a value is never needed to name a rule): a team setting given
 //       anything but a reference ($(SNOWLIGHT_TEAM), the value ios/Local.xcconfig holds on
 //       the Mac that installs the app on the owner's phone, M6), a team value on a line that
 //       says team, an App ID's prefix, the phone builds' separate identifier, a signing
@@ -1033,7 +1034,7 @@ const SHARE_NAMES = /(?<![A-Za-z0-9_])(?:ShareLink|SharePreview|UIActivityViewCo
  * name, each a name the site's own list of pages has (web/src/app/legal.ts).
  */
 const SITE_PAGES = 'ios/SnowlightCore/Sources/SnowlightCore/Files/SitePages.swift';
-const SITE_PAGES_LITERALS = ['https://snowlightmap.com/?', 'how', 'privacy', 'support'];
+const SITE_PAGES_LITERALS = ['https://snowlightmap.com/?', 'how', 'app-privacy', 'support'];
 const SITE_PAGES_FORMS = [
   [/(?<![A-Za-z0-9_])(?:NS)?URL\s*(?:\.\s*init\s*)?\(/, 1, 'one URL (URL(string: sitePageAsked + name))'],
   [/(?<![A-Za-z0-9_])sitePageAsked(?![A-Za-z0-9_])/, 2, "the site's address, written once (private let sitePageAsked = \"https://snowlightmap.com/?\") and named only where the one URL is made"],
@@ -1088,6 +1089,11 @@ const NAME_LITERAL = /^[a-z0-9.]+$/;
 
 function isIosWorkflow(path) {
   return path.startsWith(`${WORKFLOWS}ios-`) && (path.endsWith('.yml') || path.endsWith('.yaml'));
+}
+
+/** A workflow of the site or the pipeline: read for one thing alone, the App Store's four secrets. */
+function isOtherWorkflow(path) {
+  return path.startsWith(WORKFLOWS) && /\.ya?ml$/.test(path) && !isIosWorkflow(path);
 }
 
 function isViewCode(path) {
@@ -1638,6 +1644,7 @@ function checkTree(files, banned) {
   for (const [path, text] of files) {
     const underIos = path.startsWith('ios/');
     const workflow = isIosWorkflow(path);
+    if (isOtherWorkflow(path) && text !== null) checkStoreSecretsElsewhere(path, text, hit);
     if (!underIos && !workflow) continue;
 
     // (a) Signing files, and the one config file that lives only on the borrowed Mac.
@@ -3044,6 +3051,24 @@ function checkStore(path, values, hit) {
 }
 
 /**
+ * (a) The App Store's secrets are plain secrets of the repository, which any workflow could name, so
+ * no other workflow does (rule workflow.store): not one of the four, nor all secrets at once, nor one
+ * by a name worked out while it runs. The iOS workflows are held to more (workflow.secrets).
+ */
+const STORE_SECRETS_ELSEWHERE = [
+  [/(?<![A-Za-z0-9_])(?:APP_STORE_(?:KEY_ID|ISSUER_ID|KEY_P8)|APPLE_TEAM_ID)(?![A-Za-z0-9_])/i, "one of the App Store's secrets"],
+  [/toJSON\s*\(\s*secrets\s*\)/i, 'every secret at once'],
+  [/(?<![A-Za-z0-9_-])secrets\s*:\s*["']?inherit/i, 'every secret handed on'],
+  [/(?<![A-Za-z0-9_-])secrets\s*(?:\[|\.\s*\*)/i, 'a secret by a name worked out'],
+];
+
+function checkStoreSecretsElsewhere(path, text, hit) {
+  for (const [pattern, what] of STORE_SECRETS_ELSEWHERE) {
+    for (const found of matches(text, pattern)) hit('workflow.store', path, found.line, `${what}, which only ios-store.yml may reach`);
+  }
+}
+
+/**
  * (c) Every Swift test run in an iOS workflow states its zone in its own step: TZ and
  * SNOWLIGHT_EXPECT_ZONE, the same name, and not UTC by any name. Without the second,
  * ThisMachineTests has nothing to compare and the run would pass on a UTC clock.
@@ -3645,8 +3670,8 @@ const THIS_INSTALL_CLEAN = [
   '    private static var hours24: Bool {', '        let cycle: Locale.HourCycle = Locale.autoupdatingCurrent.hourCycle', '        return cycle == Locale.HourCycle.zeroToTwentyThree || cycle == Locale.HourCycle.oneToTwentyFour', '    }', '}', '',
 ].join('\n');
 /** The clean file that makes the addresses of the site's three pages, and the site's own list of its pages. */
-const SITE_PAGES_CLEAN = 'import Foundation\nprivate let sitePageAsked = "https://snowlightmap.com/?"\npublic enum SitePage {\n    case how\n    case privacy\n    case support\n    public var address: URL? {\n        return URL(string: sitePageAsked + name)\n    }\n    private var name: String {\n        switch self {\n        case .how:\n            return "how"\n        case .privacy:\n            return "privacy"\n        case .support:\n            return "support"\n        }\n    }\n}\n';
-const LEGAL_TS_CLEAN = "const PAGES: readonly LegalPageName[] = ['privacy', 'terms', 'how', 'support'];\n";
+const SITE_PAGES_CLEAN = 'import Foundation\nprivate let sitePageAsked = "https://snowlightmap.com/?"\npublic enum SitePage {\n    case how\n    case privacy\n    case support\n    public var address: URL? {\n        return URL(string: sitePageAsked + name)\n    }\n    private var name: String {\n        switch self {\n        case .how:\n            return "how"\n        case .privacy:\n            return "app-privacy"\n        case .support:\n            return "support"\n        }\n    }\n}\n';
+const LEGAL_TS_CLEAN = "const PAGES: readonly LegalPageName[] = ['privacy', 'terms', 'how', 'support', 'app-privacy'];\n";
 /** (g) The app's own page in iOS Settings, in its one form (rule view.settings). */
 const SETTINGS_CLEAN = 'import Foundation\nimport UIKit\nenum PhoneSettings {\n    @MainActor static var page: URL? {\n        URL(string: UIApplication.openSettingsURLString)\n    }\n}\n';
 /** (g) The one file that asks where the phone is, in its forms (rule map.location). */
@@ -4436,6 +4461,15 @@ for (const [name, old, made, rules] of [
 ]) {
   SAMPLES.push({ name: `the App Store's workflow, ${name}`, rules, files: [[STORE_WORKFLOW, altered(STORE_CLEAN, old, made)]] });
 }
+for (const [name, line] of [
+  ["one of the App Store's secrets", '${{ secrets.APP_STORE_KEY_P8 }}'],
+  ['the team id, in small letters', '${{ secrets.apple_team_id }}'],
+  ['every secret at once', '${{ toJSON(secrets) }}'],
+  ['a secret by a name worked out', "${{ secrets[format('APP_STORE_{0}', 'KEY_P8')] }}"],
+]) {
+  SAMPLES.push({ name: `${name} in a workflow of the site`, rules: ['workflow.store'], files: [[`${WORKFLOWS}sample.yml`, `on: push\njobs:\n  one:\n    env:\n      KEY: ${line}\n`]] });
+}
+SAMPLES.push({ name: 'every secret handed on by a workflow of the site', rules: ['workflow.store'], files: [[`${WORKFLOWS}sample.yml`, 'on: push\njobs:\n  one:\n    uses: ./.github/workflows/other.yml\n    secrets: inherit\n']] });
 SAMPLES.push(
   { name: 'the upload in another workflow', rules: ['workflow.signing'], files: [[WORKFLOW, workflow({ run: 'bash ios/tools/store.sh upload' })]] },
   { name: "the App Store's script asked to register a phone", rules: ['signing.build'], files: [[STORE_SCRIPT_PATH, 'xcodebuild -exportArchive -allowProvisioningDeviceRegistration\n']] },
@@ -4449,6 +4483,7 @@ for (const [name, old, made] of [
   ['a page of another name', 'return "how"', 'return "admin"'],
   ['a school in the address', 'sitePageAsked + name)', 'sitePageAsked + name + school)'],
   ['support by another name', 'return "support"', 'return "help"'],
+  ["the site's own policy in place of the app's", 'return "app-privacy"', 'return "privacy"'],
   ['a second address', '    private var name', '    public var other: URL? { URL(string: sitePageAsked) }\n    private var name'],
 ]) {
   SAMPLES.push({ name: `${name} in Files/SitePages.swift`, rules: ['core.address'], files: [[SITE_PAGES, altered(SITE_PAGES_CLEAN, old, made)]] });
@@ -4696,7 +4731,7 @@ function readTree() {
   const files = new Map();
   const utf8 = new TextDecoder('utf-8', { fatal: true });
   for (const path of paths) {
-    if (!path.startsWith('ios/') && !isIosWorkflow(path)) continue;
+    if (!path.startsWith('ios/') && !isIosWorkflow(path) && !isOtherWorkflow(path)) continue;
     const name = path.split('/').pop() ?? '';
     const bytes = readFileSync(join(REPO, ...path.split('/')));
     let text = null;

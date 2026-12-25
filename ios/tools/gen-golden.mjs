@@ -982,10 +982,10 @@ const FAMILIES = [
     // site's address asks for each by, and its title.
     family: 'pages',
     minCases: 3,
-    modules: ['copy-how.ts', 'copy-legal.ts', 'copy-support.ts'],
+    modules: ['copy-app-privacy.ts', 'copy-how.ts', 'copy-support.ts'],
     cases: (site) => [
       { page: 'how', title: site['copy-how.ts'].howCopy.title },
-      { page: 'privacy', title: site['copy-legal.ts'].legalCopy.pages.privacy.title },
+      { page: 'app-privacy', title: site['copy-app-privacy.ts'].appPrivacyCopy.title },
       { page: 'support', title: site['copy-support.ts'].supportCopy.title },
     ],
   },

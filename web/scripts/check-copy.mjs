@@ -102,6 +102,7 @@ export const COPY_MODULES = [
   'src/copy-legal.ts',
   'src/copy-legal-links.ts',
   'src/copy-support.ts',
+  'src/copy-app-privacy.ts',
   'src/copy-modes.ts',
   'src/copy-flights.ts',
   'src/copy-trips.ts',

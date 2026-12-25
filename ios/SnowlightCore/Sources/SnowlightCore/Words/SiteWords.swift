@@ -22,7 +22,7 @@ enum SiteWords {
 
     /// `howCopy.title` (web/src/copy-how.ts)
     static let howTitle = ShownText("How Snowlight guesses")
-    /// `legalCopy.pages.privacy.title` (web/src/copy-legal.ts)
+    /// `appPrivacyCopy.title` (web/src/copy-app-privacy.ts)
     static let privacyTitle = ShownText("Privacy policy")
     /// `supportCopy.title` (web/src/copy-support.ts)
     static let supportTitle = ShownText("Support")

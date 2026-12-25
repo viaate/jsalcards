@@ -11,14 +11,22 @@ TestFlight is Apple's own app for trying apps before they are in the App Store.
 Once:
 
 1. **Wait until your developer account is active.** Apple writes you a mail.
-2. **Do the steps in `README.md`, "To the App Store"**, one after the other: say yes to Apple's
-   agreements, make the identifier, make the app, make the key, and put the four values in GitHub's
-   secrets. The key is like a password to your account. Put it in GitHub's secret box and nowhere
-   else. Never paste it into a chat.
+2. **Do the steps in `README.md`, "To the App Store"**, one after the other, in Safari on the iPhone:
+   say yes to Apple's agreements, make the identifier, make the app, make the key, and put the four
+   values in GitHub's secrets. If a page looks cut off, tap the page menu beside the address and choose
+   Request Desktop Website. The key is like a password to your account. Put it in GitHub's secret box
+   and nowhere else. Never paste it into a chat.
+   The key is a file that ends in `.p8`, and Apple lets you download it once. In the Files app, open
+   Downloads. Tap More (the three dots), View Options, Show All Extensions. Touch and hold the file, tap
+   Rename and change `.p8` at the end to `.txt`. Tap the file, touch and hold the text, tap Select All,
+   then Copy, and paste it into GitHub's Secret box. Keep the file. If the text will not open, use a
+   computer you trust.
 3. **Tell the lead it is done.** The lead sends the first build. It takes about half an hour.
-4. **Add yourself as a tester.** On appstoreconnect.apple.com, open your app and click TestFlight.
-   Next to Internal Testing, click the plus sign, give the group a name, and tick "Enable automatic
-   distribution". Then add yourself.
+4. **Add yourself as a tester.** On appstoreconnect.apple.com, open your app and tap TestFlight.
+   Next to Internal Testing, tap the plus sign, give the group a name, leave "Enable automatic
+   distribution" ticked and tap Create. Then tap Invite Testers, tick your name and tap Add.
+   If your name is not there, the account belongs to someone else. That person first invites you under
+   Users and Access. Say yes in the mail you get, and then you can be added.
 5. **On the iPhone, get TestFlight from the App Store.** Open it, sign in with the same Apple
    Account, and tap Install beside Snowlight.
 

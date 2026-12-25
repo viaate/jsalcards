@@ -35,7 +35,10 @@ Each rule is held by a script, a test or the compiler, named beside it.
    only as its dry run or its proof, and only `ios-store.yml` runs the second's upload
    (`workflow.signing`). That workflow alone reads secrets, four of them; what starts it, whose
    repository it is, the one step that gets them and the step that removes the key are held line for
-   line (`workflow.store`). The other iOS workflows read none (`workflow.secrets`). All of them have
+   line (`workflow.store`), and no other workflow of the repository, the site's included, may name one of
+   the four or reach for all secrets at once (the same rule; `iOS core` runs on a change under `ios/`, so
+   such a line in a workflow of the site is found at the next iOS push). The other iOS workflows read none
+   (`workflow.secrets`). All of them have
    `permissions: contents: read`, run only on `ubuntu-24.04`, `macos-26` or `xcode-27`, and
    use only `actions/checkout@v7`, `actions/setup-node@v7` and `actions/upload-artifact@v7`.
    (`tools/check-ios.mjs`, rules `signing.*`, `workflow.*`, `runner.label`.)
@@ -142,7 +145,7 @@ Each rule is held by a script, a test or the compiler, named beside it.
    share sheet, and the call to a school's phone, which iOS opens after a tap (`core.link`: each in one
    form, from an id the site's check takes or ten digits; no other text of the app calls or mails).
    `Files/SitePages.swift` makes the three of the site's own pages that Settings
-   links to, each a name on the site's own list of pages (`core.address`), which iOS opens in the
+   links to (how it guesses, the app's own privacy policy, Support), each a name on the site's own list of pages (`core.address`), which iOS opens in the
    browser.
    Each read is one GET with no body, from one ephemeral session with no cache, cookie
    store or credential store, no cookie sent or accepted and every redirect refused; with a
@@ -1836,22 +1839,34 @@ proven until the first real upload: no account was there to try them with.
    developer.apple.com/account and in App Store Connect under Business. Without that no app can be added.
 2. Register the identifier `com.snowlightmap.app` (developer.apple.com/account, Certificates, Identifiers &
    Profiles, Identifiers, the plus sign, App IDs, App, "Explicit"), with no capability ticked.
-3. Make the app in App Store Connect (Apps, the plus sign, New App: iOS, that identifier). Apple takes no
-   build for an app that is not there.
+3. Make the app in App Store Connect (Apps, the plus sign, New App). Apple takes no build for an app that is
+   not there. Platforms: iOS. Name: `Snowlight: School Closings`. Primary Language: English (U.S.). Bundle ID:
+   `com.snowlightmap.app`. SKU: `snowlight-ios` (nobody else sees it). User Access: Full Access. Then Create.
 4. In Users and Access, Integrations, App Store Connect API: ask for access (the Account Holder, once),
    then under **Team Keys** make a key with the role **Admin**. Apple holds the certificate and signs with it,
    and only the Account Holder and Admins may have that done with a key; an Individual Key cannot make a
-   profile at all. The `.p8` file can be downloaded once. A key's role cannot be changed later: a wrong one is
-   revoked and made anew.
+   profile at all. Apple looks at the request for access first, which can take a while. The `.p8` file can be
+   downloaded once. A key's role cannot be changed later: a wrong one is revoked and made anew.
 5. Put four values in this repository's Settings, under Secrets and variables, Actions, New repository
-   secret. They go nowhere else, and never into a chat or a file here.
+   secret. They go nowhere else, and never into a chat or a file here. They are secrets of the whole
+   repository: whoever may push a branch to it could write a workflow that reads them. So nobody but the
+   owner and the lead gets the right to push. The day another person does, move the four into a GitHub
+   environment that only `release/ios` may use, name it in both jobs of `ios-store.yml`, and revoke the old key.
 
 | Secret | What it is | Where it is read |
 |---|---|---|
 | `APP_STORE_KEY_ID` | the key's id, 10 characters | beside the key in the list of Team Keys |
 | `APP_STORE_ISSUER_ID` | the account's issuer id, 36 characters | above that list |
-| `APP_STORE_KEY_P8` | the whole text of the `.p8` file | the file, opened in a text editor |
+| `APP_STORE_KEY_P8` | the whole text of the `.p8` file | the file, opened as text (on an iPhone: below) |
 | `APPLE_TEAM_ID` | the Team ID, 10 characters | developer.apple.com/account, Membership details |
+
+**The `.p8` file on an iPhone** (not tried yet: try it with a made-up text file first). Safari puts the file in
+Files, under Downloads. The iPhone knows no app for `.p8`, so give it a name it can open: in Files, tap More
+(the three dots), View Options, Show All Extensions; then touch and hold the file, Rename, and change the end from
+`.p8` to `.txt`. Tap it, touch and hold the text, Select All, Copy, and paste it into GitHub's Secret field. If
+the text will not open or copy, use any computer you trust. Keep the file in Files: Apple gives it once. The
+script takes the key with its line ends lost, with only its middle, or as base64, so a paste that looks like one
+long line is fine.
 
 **To send a build:** push the commit to the branch `release/ios`. Push only a commit whose iOS core and iOS
 app runs are green: this workflow does not wait for them. Some minutes after it ends, the build is in App
@@ -1870,16 +1885,20 @@ a privacy file or a license that is missing, and any trace of the picture tour. 
 four values, writes the key into a folder only it can read, and has Xcode sign the archive and send it. The
 folder is removed when that ends, however it ends, and a last step asks once more. No certificate and no
 keychain is made. The run's log is public, so what Xcode says is not shown: a refusal we know becomes one
-sentence that says what to do, and of another only the lines of errors are shown, with the account's names
-and numbers hidden. No artifact and no cache holds anything of it.
+sentence that says what to do. Of Xcode's lines of errors only the words of a fixed list in `store.sh` are
+shown, with ITMS codes and the numbers of errors; all else is three dots. So no name can come through, and an
+account of one person has that person's name as its team. No artifact and no cache holds anything of it.
 
 **The archive is unsigned for a second reason.** To sign a build while it is made, Xcode wants a profile that
 lists a phone, and a new account has none. A signature for the App Store lists none.
 
 **When the widget or the Messages extension joins,** three things come with it, and `store.sh` stops until the
 first is done. (1) An unsigned archive does not say what the app is allowed, its app group, so the export
-would leave that out without a word: the archive must then carry it, signed with no identity (`-`), and the
-check at the top of `archive` is changed to look for it. (2) Each extension needs its own identifier
+would leave that out without a word: the archive must then carry it. One way is an archive signed with no
+identity (`-`); **that is not tried**, and one public report of such an archive (a Mac app's export, with the team
+named in the export's options) says Xcode refused it with "No Team Found in Archive". So try the export on a Mac
+first, before anything is built on it, and then change the check at the top of `archive` to look for the app
+group. (2) Each extension needs its own identifier
 registered in step 2, and the app group. (3) Each needs its own `PrivacyInfo.xcprivacy`; settings shared
 through a group are Apple's reason `1C8F.1`.
 
@@ -1888,8 +1907,15 @@ the two kinds of system call Apple wants a reason for, the app's own settings (`
 phone started (`35F9.1`, `Net/DeviceClock.swift`). A new use of such a call is added there in the same commit.
 `ITSAppUsesNonExemptEncryption` is NO: the app has only iOS's own https. `App/MapLibre-LICENSE.txt` is the map
 engine's license, which must travel with it. At the foot of Settings: whose app this is, and the ways to
-Support and to the privacy policy ("When this copy stops opening", below). A copy from TestFlight or the App
+Support and to the app's own privacy policy, `?app-privacy` ("When this copy stops opening", below); the site's
+policy speaks of accounts and alerts, which the app does not have. The page in the App Store gives the same
+address. A copy from TestFlight or the App
 Store never says that it stops opening.
+
+**Still open before it is sent in for review** (TestFlight does not wait for these). Nobody has seen the app on an
+iPad: a reviewer may open an iPhone app on one, where the row that calls a school may do nothing. Open it there,
+pick a school, go through every tab, the location question and that row, on a simulator or a real one. And
+`?support` and `?app-privacy` must be live on the site, with the owner's yes to their words.
 
 ## On your iPhone (M6)
 

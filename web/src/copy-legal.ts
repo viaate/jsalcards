@@ -41,10 +41,10 @@ export interface LegalDocument {
 export type LegalDocName = 'privacy' | 'terms';
 
 /**
- * Every page the shell shows, by its address: the two above, ?how (copy-how.ts) and ?support
- * (copy-support.ts).
+ * Every page the shell shows, by its address: the two above, ?how (copy-how.ts), ?support
+ * (copy-support.ts) and ?app-privacy, the iPhone app's own policy (copy-app-privacy.ts).
  */
-export type LegalPageName = LegalDocName | 'how' | 'support';
+export type LegalPageName = LegalDocName | 'how' | 'support' | 'app-privacy';
 
 /** Recursively freezes an object graph so no string can be changed at runtime. */
 function deepFreeze<T>(value: T): T {
