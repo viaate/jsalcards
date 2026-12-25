@@ -65,7 +65,7 @@ func nightPosted(_ ground: NightGround?, _ closings: ClosingsFile?) -> [NightPos
         return []
     }
     let near = Set(ground.near)
-    let shown = Set(ground.places.flatMap { $0.dots.map { $0.school } })
+    let shown = Set((ground.places.map { $0.dots } + (ground.beams ?? []).map { $0.dots }).joined().map { $0.school })
     return file.days.map { group in
         var closed: Set<Int> = []
         var delayed: Set<Int> = []

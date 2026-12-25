@@ -222,7 +222,7 @@ Each rule is held by a script, a test or the compiler, named beside it.
    the device's zone by mistake gives right answers. Each `swift test` step sets `TZ` and
    `SNOWLIGHT_EXPECT_ZONE` to the same odd zone (`workflow.zone`); no test may be skipped
    or kept from a platform (`tests.skip`); the count of tests in the source is the number
-   in `tools/test-count.txt` (`tests.count`, 890 today: 889 of XCTest's and one of Swift
+   in `tools/test-count.txt` (`tests.count`, 923 today: 922 of XCTest's and one of Swift
    Testing's, which `swift test` runs after them and which is written `@Test func test...()`,
    with no trait, so that it is counted and never left out; the UI tests have a count of their
    own, `tools/ui-test-count.txt`, 46 today, since they run on the `ui` job only). A test asks
@@ -2756,7 +2756,10 @@ extension is no capability.
 
 ### The Home Screen's widget
 
-The night map, small, medium and large (`Widget/HomeWidget.swift`, `HomeViews.swift`): the roads and the water around the
+It has three looks, each small, medium and large: the night map, the snow hill and the light beams ("The other two looks" below). What is
+said here of the night map's words, lights, map and readings is so of all three.
+
+The night map (`Widget/HomeWidget.swift`, `HomeViews.swift`): the roads and the water around the
 school on black, a light on the school, a dot for each school around, and big words. The words stand in the widget, never in the
 picture. What each says is `Night`, a part of the same `Glance` the Lock Screen shows, so the two never differ.
 
@@ -2783,6 +2786,23 @@ again only for another edition of the directory. Until it is there, the widget i
 another is chosen; its map and what was last read of it stay for a week after a widget last asked (`SharedAsked`). The Lock Screen's have no such choice: they show the home school.
 
 **In the gallery** it shows a made-up school's map (`Widget/Night.xcassets`) and says whose map it is, © OpenStreetMap contributors.
+
+**The other two looks** (`Widget/HomeLooks.swift`). They say the same words, made in the same place (`Night`, `Screens/HomeLook.swift`), by the same reading.
+
+- **Snow hill** (`HillViews.swift`, `State/HillPlan.swift`, `State/HillInk.swift`): the app's icon. Its snowflake fills with light from the snow up,
+  as far as the chance. Only a posted closing makes it whole, and then the sky is blue. Delayed, remote and let out early are its outline in that status's
+  color. It has no map.
+- **Light beams** (`BeamViews.swift`, `State/BeamGround.swift`): the night map seen from low over the ground. A light stands over the school,
+  as high as the chance, under dots that show how high it can go. Over a posted school it has no end. A school around throws up a light where the night map lights its dot.
+
+**Picking a look.** Each look is a widget of its own in the gallery: the night map first, by the name in iOS it always had (`snowlight.home`), then
+`snowlight.hill` and `snowlight.beams`. The widget's editor has "Look" under "School", with the three names, so any of them can be changed where it is
+and keeps its school. Each of the three has an editor of its own in the code, since iOS takes the value a question begins with from the source: with one for all
+three, a new snow hill would open its editor with no look, or with the wrong one. A widget from before there were looks has none kept with it and stays the night map.
+
+**The map of the light beams** is drawn only where that look is in use. Only a widget can read what its owner chose, so each time iOS asks one for its
+faces it leaves the sizes of the light beams on this phone in the shared folder (`SharedLooks`). The app draws those sizes the next time it is in front, and throws
+them away once no widget has that look. Until then the light stands on black with faint rings, with the same words.
 
 **What it reads** is what the Lock Screen's read, once for both: a reading of a school that is under way, or just made, is
 handed to every widget of that school (`WidgetReads.swift`).

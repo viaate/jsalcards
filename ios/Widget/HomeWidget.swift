@@ -1,7 +1,8 @@
-// The Home Screen's widget, the night map, small, medium and large. What it says is SnowlightCore's (Screens/Night.swift),
-// made with the Lock Screen's from the same one reading (WidgetReads.swift); HomeViews.swift draws it over the map the app
-// has drawn of the school's surroundings (the kit's Map/NightPictures.swift). Its owner chooses the school in the widget's
-// own editor, from those saved in the app: the first of them is whichever school is home there.
+// The Home Screen's widget, small, medium and large. What it says is SnowlightCore's (Screens/Night.swift), made with the Lock
+// Screen's from the same one reading (WidgetReads.swift). It has three looks, each with its own place in the gallery
+// (HomeLooks.swift); HomeViews.swift draws the first of them, the night map, over the map the app has drawn of the school's
+// surroundings (the kit's Map/NightPictures.swift). Its owner chooses the school and the look in the widget's own
+// editor: the schools are those saved in the app, the first of them whichever is home there.
 //
 // In the gallery, before it is on a Home Screen, it shows a made-up chance over a made-up school's map.
 //
@@ -15,11 +16,11 @@ import WidgetKit
 
 struct HomeWidget: Widget {
     var body: some WidgetConfiguration {
-        AppIntentConfiguration(kind: "snowlight.home", intent: NightChoice.self, provider: HomeProvider()) { entry in
-            HomeFace(entry: entry)
+        AppIntentConfiguration(kind: "snowlight.home", intent: NightChoice.self, provider: HomeProvider<NightChoice>()) { entry in
+            LookFace(entry: entry)
         }
-        .configurationDisplayName(Glance.nightName.text)
-        .description(Glance.nightAbout.text)
+        .configurationDisplayName(HomeLook.night.name.text)
+        .description(HomeLook.night.about.text)
         .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
         .contentMarginsDisabled()
     }
@@ -72,11 +73,16 @@ struct NightSchools: EntityQuery {
     }
 }
 
-struct NightChoice: WidgetConfigurationIntent {
+/// The night map's own. A widget from before there were other looks has no look kept with it, and stays the night map.
+struct NightChoice: WidgetConfigurationIntent, LookChoice {
     static let title: LocalizedStringResource = "School"
+    static let first = ChosenLook.night
 
     @Parameter(title: "School")
     var school: NightSchool?
+
+    @Parameter(title: "Look", default: ChosenLook.night)
+    var look: ChosenLook
 }
 
 // The faces --------------------------------------------------------------------------------------
@@ -110,33 +116,34 @@ struct NightScene: Sendable {
 struct HomeEntry: TimelineEntry {
     let date: Date
     let glance: Glance
-    let scene: NightScene
+    let scene: LookScene
 }
 
-struct HomeProvider: AppIntentTimelineProvider {
+struct HomeProvider<Choice: WidgetConfigurationIntent & LookChoice>: AppIntentTimelineProvider {
     /// Before anything is known: the system draws shapes in the place of its words.
     func placeholder(in context: Context) -> HomeEntry {
-        HomeEntry(date: homeMoment(DeviceClock.wall()), glance: Glance.loading, scene: NightScene(example: size(context), hasSchools: false))
+        HomeEntry(date: homeMoment(DeviceClock.wall()), glance: Glance.loading, scene: LookScene(example: Choice.first, size(context), hasSchools: false))
     }
 
-    func snapshot(for choice: NightChoice, in context: Context) async -> HomeEntry {
+    func snapshot(for choice: Choice, in context: Context) async -> HomeEntry {
         guard !context.isPreview else {
-            return HomeEntry(date: homeMoment(DeviceClock.wall()), glance: Glance.example, scene: NightScene(example: size(context), hasSchools: true))
+            return HomeEntry(date: homeMoment(DeviceClock.wall()), glance: Glance.example, scene: LookScene(example: choice.look, size(context), hasSchools: true))
         }
         let read: WidgetReads.Reading = await WidgetReads.plan(of: choice.school?.school, within: Duration.seconds(4))
-        return entries(read, context).first ?? placeholder(in: context)
+        return entries(read, choice.look, context).first ?? placeholder(in: context)
     }
 
-    func timeline(for choice: NightChoice, in context: Context) async -> Timeline<HomeEntry> {
+    func timeline(for choice: Choice, in context: Context) async -> Timeline<HomeEntry> {
+        await LooksInUse.tell(choice.look, size(context))
         let read: WidgetReads.Reading = await WidgetReads.plan(of: choice.school?.school, within: Duration.seconds(14))
         let again: Date? = read.plan.askAgain.map { homeMoment($0) }
-        return Timeline(entries: entries(read, context), policy: again.map { TimelineReloadPolicy.after($0) } ?? TimelineReloadPolicy.never)
+        return Timeline(entries: entries(read, choice.look, context), policy: again.map { TimelineReloadPolicy.after($0) } ?? TimelineReloadPolicy.never)
     }
 
-    /// Every face SnowlightCore made, all over the one map.
-    private func entries(_ read: WidgetReads.Reading, _ context: Context) -> [HomeEntry] {
-        let own = NightScene(size(context), on: read.ground)
-        let none = NightScene(example: own.size, hasSchools: false)
+    /// Every face SnowlightCore made, all over the one scene.
+    private func entries(_ read: WidgetReads.Reading, _ look: ChosenLook, _ context: Context) -> [HomeEntry] {
+        let own = LookScene(look, size(context), on: read.ground)
+        let none = LookScene(example: look, size(context), hasSchools: false)
         return read.plan.entries.map { entry in
             HomeEntry(date: homeMoment(entry.from), glance: entry.glance, scene: entry.glance.night.light == Night.Light.pick ? none : own)
         }

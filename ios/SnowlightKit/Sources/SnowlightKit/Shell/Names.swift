@@ -100,6 +100,18 @@ struct MadeUpNight {
             return MadeUpNight(name: "night.large")
         }
     }
+
+    /// The same, seen from low over the ground, under the look "Light beams".
+    static func beams(_ size: NightSize) -> MadeUpNight {
+        switch size {
+        case .small:
+            return MadeUpNight(name: "beams.small")
+        case .medium:
+            return MadeUpNight(name: "beams.medium")
+        case .large:
+            return MadeUpNight(name: "beams.large")
+        }
+    }
 }
 
 /// One of the app's own glyphs: approved draft 3's drawings, each one flat filled path in

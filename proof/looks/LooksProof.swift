@@ -1,0 +1,419 @@
+import XCTest
+
+/// Puts the Home Screen widget's three looks, small, medium and large, on the simulator's own Home Screen, by hand, photographs
+/// them as the clock and the served files change, and changes a look by the widget's own editor. A step that does not come off is
+/// said ("PROOF not ...").
+final class LooksProof: XCTestCase {
+    private let board = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+    private let out = URL(fileURLWithPath: ProcessInfo.processInfo.environment["OUT"] ?? "/tmp/proof")
+    /// The three made-up schools: in a small town, in a city with a long name, by the sea.
+    private static let town = "000000000002", city = "000000000003", sea = "000000000004"
+    private static let looks = ["night", "hill", "beams"], sizes = ["Small", "Medium", "Large"]
+    private var frames: [String: [[String: Any]]] = [:]
+
+    override func setUp() {
+        continueAfterFailure = true
+    }
+
+    private func ask(_ path: String) {
+        let done = expectation(description: path)
+        URLSession.shared.dataTask(with: URL(string: "http://127.0.0.1:8123/" + path)!) { _, answer, error in
+            if (answer as? HTTPURLResponse)?.statusCode != 200 { print("PROOF not asked: \(path) \(String(describing: error))") }
+            done.fulfill()
+        }.resume()
+        wait(for: [done], timeout: 90)
+    }
+
+    private func shot(_ name: String) {
+        try? XCUIScreen.main.screenshot().pngRepresentation.write(to: out.appendingPathComponent(name + ".png"))
+    }
+
+    private func tree(_ name: String) {
+        try? board.debugDescription.write(to: out.appendingPathComponent(name + ".txt"), atomically: true, encoding: .utf8)
+    }
+
+    private func at(_ x: Double, _ y: Double) -> XCUICoordinate {
+        board.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y))
+    }
+
+    private func any(_ form: String, _ what: String) -> XCUIElementQuery {
+        board.descendants(matching: .any).matching(NSPredicate(format: form, what))
+    }
+
+    /// The app, opened with these schools saved (the first is home), and long enough there to read its files.
+    private func open(_ schools: [String], _ seconds: UInt32 = 12) {
+        let app = XCUIApplication()
+        app.launchArguments = ["-schools", "(" + schools.map { "\"\($0)\"" }.joined(separator: ",") + ")"]
+        app.launch()
+        sleep(seconds)
+    }
+
+    // The Home Screen ------------------------------------------------------------------------------
+
+    private func ours() -> [XCUIElement] {
+        board.icons.matching(NSPredicate(format: "label == 'Snowlight' AND value BEGINSWITH 'Widget'")).allElementsBoundByIndex.filter { $0.isHittable }
+    }
+
+    /// Where it says it is, "page 2 of 4"; 0 where it says nothing.
+    private func here() -> (page: Int, of: Int) {
+        let said = (board.pageIndicators.firstMatch.exists ? board.pageIndicators.firstMatch.value as? String : nil) ?? ""
+        let numbers = said.split { !$0.isNumber }.compactMap { Int($0) }
+        return numbers.count > 1 ? (page: numbers[0], of: numbers[1]) : (page: 0, of: 0)
+    }
+
+    private func first() {
+        XCUIDevice.shared.press(.home)
+        sleep(1)
+        XCUIDevice.shared.press(.home)
+        sleep(1)
+    }
+
+    private func go(_ page: Int) {
+        first()
+        for _ in 1..<max(page, 2) where page > 1 {
+            board.swipeLeft(velocity: .fast)
+            sleep(1)
+        }
+    }
+
+    private var isLibrary: Bool {
+        board.searchFields["App Library"].exists || board.otherElements["App Library"].firstMatch.isHittable
+    }
+
+    /// Every page with one of ours on it, as it is now, once the widgets say this; and which look stands where.
+    private func show(_ name: String, _ words: String) {
+        first()
+        let said = any("label CONTAINS[c] %@", words)
+        var count = 0
+        for page in 1...7 {
+            if page > 1 {
+                board.swipeLeft(velocity: .fast)
+                sleep(1)
+            }
+            guard !ours().isEmpty else {
+                if page > 2, isLibrary { break }
+                continue
+            }
+            count += 1
+            let says = said.firstMatch.waitForExistence(timeout: count == 1 ? 25 : 8)
+            sleep(1)
+            shot("\(name)-p\(page)")
+            var found: [[String: Any]] = []
+            for look in LooksProof.looks {
+                for one in board.descendants(matching: .any).matching(identifier: "look-" + look).allElementsBoundByIndex where one.exists && board.frame.contains(CGPoint(x: one.frame.midX, y: one.frame.midY)) {
+                    found.append(["look": look, "x": one.frame.minX, "y": one.frame.minY, "w": one.frame.width, "h": one.frame.height, "says": one.label])
+                }
+            }
+            frames["\(name)-p\(page)"] = found
+            print("PROOF \(name) page \(page): \(says ? "says" : "not said:") \(words); \(found.map { "\($0["look"] ?? "") \(Int($0["w"] as? CGFloat ?? 0))x\(Int($0["h"] as? CGFloat ?? 0)): \($0["says"] ?? "")" })")
+        }
+        if count == 0 {
+            print("PROOF not found: any widget, \(name)")
+            shot("fail-\(name)")
+        }
+        try? JSONSerialization.data(withJSONObject: frames, options: [.prettyPrinted, .sortedKeys]).write(to: out.appendingPathComponent("frames.json"))
+    }
+
+    /// The Home Screen's own Edit menu, from an icon or a widget: a full page has no empty place to hold.
+    private func menu() -> Bool {
+        let edit = board.buttons["Edit"].firstMatch
+        if !edit.exists {
+            let held: XCUIElement? = ours().first ?? board.icons.allElementsBoundByIndex.first { $0.isHittable && $0.frame.maxY < board.frame.height * 0.8 }
+            held?.press(forDuration: 1.3)
+            sleep(1)
+            let change = board.buttons["Edit Home Screen"].firstMatch
+            if change.waitForExistence(timeout: 4) {
+                change.tap()
+            } else {
+                print("PROOF second way to Edit")
+                at(0.5, 0.05).tap()
+                sleep(1)
+                at(0.5, 0.75).press(forDuration: 2)
+            }
+            sleep(1)
+        }
+        guard edit.waitForExistence(timeout: 6) else {
+            print("PROOF not there: Edit")
+            shot("fail-edit")
+            tree("fail-edit")
+            return false
+        }
+        edit.tap()
+        sleep(1)
+        return true
+    }
+
+    /// Puts one on that page by the gallery, where the night map's three sizes come first, then the snow hill's, then the light beams'.
+    private func add(_ look: String, _ size: String, on page: Int, take: Bool = false) -> Bool {
+        go(page)
+        guard menu() else { return false }
+        board.buttons["Add Widget"].firstMatch.tap()
+        sleep(2)
+        let search = board.searchFields.firstMatch
+        guard search.waitForExistence(timeout: 10) else {
+            print("PROOF not there: the gallery's search")
+            shot("fail-search")
+            return false
+        }
+        search.tap()
+        search.typeText("Snowlight")
+        sleep(2)
+        let mine = board.cells["Snowlight"].firstMatch
+        guard mine.waitForExistence(timeout: 10) else {
+            print("PROOF not listed in the gallery")
+            shot("fail-list")
+            tree("fail-list")
+            return false
+        }
+        mine.tap()
+        sleep(3)
+        let want = (LooksProof.looks.firstIndex(of: look) ?? 0) * 3 + (LooksProof.sizes.firstIndex(of: size) ?? 0) + 1
+        // Before there were looks the gallery had the night map's three alone.
+        let dots = board.pageIndicators.allElementsBoundByIndex.last { $0.isHittable } ?? board.pageIndicators.firstMatch
+        func now() -> Int { ((dots.value as? String) ?? "").split { !$0.isNumber }.compactMap { Int($0) }.first ?? 0 }
+        print("PROOF gallery: \(dots.value ?? "says no page"), wants \(want)")
+        for step in 1...9 {
+            if now() == want { break }
+            if take {
+                shot("gallery-\(step)")
+            }
+            let before = now()
+            at(0.8, 0.45).press(forDuration: 0.02, thenDragTo: at(0.1, 0.45), withVelocity: .fast, thenHoldForDuration: 0)
+            sleep(1)
+            if now() == before {
+                dots.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+                sleep(1)
+            }
+        }
+        sleep(1)
+        print("PROOF gallery \(look) \(size): page \(now()), \(now() == want ? "shown" : "not shown")")
+        if take {
+            shot("gallery-\(want)")
+        }
+        shot("gallery-\(look)-\(size.lowercased())")
+        if size == "Small" { tree("gallery-\(look)") }
+        guard let put = board.buttons.matching(NSPredicate(format: "label CONTAINS 'Add Widget'")).allElementsBoundByIndex.last(where: { $0.isHittable }) else {
+            print("PROOF not there: the gallery's Add")
+            return false
+        }
+        put.tap()
+        sleep(2)
+        XCUIDevice.shared.press(.home)
+        sleep(1)
+        print("PROOF on page \(here()): \(ours().map { $0.frame })")
+        return true
+    }
+
+    /// Default, Dark, Clear or Tinted, by the Home Screen's own Customize.
+    private func dress(_ which: String) {
+        go(2)
+        guard menu() else { return }
+        let customize = board.buttons["Customize"].firstMatch
+        guard customize.waitForExistence(timeout: 5) else {
+            print("PROOF not there: Customize")
+            return
+        }
+        customize.tap()
+        sleep(2)
+        if let one = any("label == %@", which).allElementsBoundByIndex.last(where: { $0.isHittable }) {
+            one.tap()
+            sleep(2)
+        } else {
+            print("PROOF not there: \(which)")
+        }
+        at(0.5, 0.05).tap()
+        sleep(1)
+        XCUIDevice.shared.press(.home)
+        sleep(2)
+    }
+
+    private func widget(_ look: String, on page: Int, wide: Bool) -> XCUIElement? {
+        go(page)
+        return board.descendants(matching: .any).matching(identifier: "look-" + look).allElementsBoundByIndex.first { $0.isHittable && ($0.frame.width > 250) == wide && $0.frame.height < 250 }
+    }
+
+    /// The widget's own editor: what it shows as it opens, then another value for one of its two questions.
+    private func edit(_ one: XCUIElement?, _ name: String, _ changes: [(ask: String, now: String, next: String)]) {
+        guard let one else {
+            print("PROOF not found: the widget to edit, \(name)")
+            shot("fail-editor-\(name)")
+            return
+        }
+        one.press(forDuration: 1.5)
+        sleep(1)
+        let edit = board.buttons.matching(NSPredicate(format: "label CONTAINS 'Edit Widget'")).firstMatch
+        guard edit.waitForExistence(timeout: 6) else {
+            print("PROOF not there: Edit Widget")
+            shot("fail-editor-\(name)")
+            tree("fail-editor-\(name)")
+            return
+        }
+        edit.tap()
+        sleep(3)
+        shot("editor-\(name)")
+        tree("editor-\(name)")
+        for (ask, now, next) in changes {
+            print("PROOF editor \(name): \(ask) \(any("label CONTAINS %@", ask).firstMatch.exists ? "asked" : "not asked"), \(now) \(board.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", now, now)).count > 0 ? "shown" : "not shown")")
+            guard next != now else { continue }
+            let row = board.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", now, now)).allElementsBoundByIndex.last { $0.isHittable }
+            guard let row else {
+                print("PROOF not there: the editor's row for \(ask)")
+                continue
+            }
+            row.tap()
+            sleep(3)
+            shot("editor-\(name)-\(ask.lowercased())")
+            tree("editor-\(name)-\(ask.lowercased())")
+            if let value = any("label CONTAINS %@", next).allElementsBoundByIndex.last(where: { $0.isHittable }) {
+                value.tap()
+                sleep(2)
+            } else {
+                print("PROOF not in the editor's list: \(next)")
+            }
+            shot("editor-\(name)-\(ask.lowercased())-chosen")
+        }
+        XCUIDevice.shared.press(.home)
+        sleep(2)
+    }
+
+    // The proofs ------------------------------------------------------------------------------------
+
+    func testTheLooks() throws {
+        let all = [LooksProof.town, LooksProof.city, LooksProof.sea]
+        // No school picked, and widgets nobody ever told anything.
+        ask("say/up=true/posted=null/chance=0.41/points=false")
+        open([], 6)
+        // The second page has room. A widget goes to the top of its page: the last is the first.
+        var there: [Bool] = []
+        for (look, size, page) in [("beams", "Medium", 2), ("hill", "Medium", 2), ("night", "Medium", 2), ("hill", "Large", 3), ("beams", "Small", 3), ("hill", "Small", 3), ("beams", "Large", 4), ("night", "Small", 4)] {
+            there.append(add(look, size, on: page, take: there.isEmpty))
+        }
+        XCTAssertFalse(there.contains(false), "all are on the Home Screen")
+        guard there.contains(true) else { return }
+        show("01-pick", "Pick a school")
+        tree("01-pick")
+        // A school picked, before the app could draw its map.
+        open(all)
+        show("02-no-map", "41 percent")
+        ask("say/points=true")
+        open(all, 75)
+        show("03-chance-41", "41 percent")
+        ask("ui/appearance/dark")
+        sleep(3)
+        show("04-chance-41-dark", "41 percent")
+        ask("ui/appearance/light")
+        // The tap opens the school in the app.
+        for look in ["hill", "beams"] {
+            guard let one = widget(look, on: 2, wide: true) else {
+                print("PROOF not found: the one to tap, \(look)")
+                continue
+            }
+            one.tap()
+            sleep(6)
+            shot("05-tapped-\(look)")
+            print("PROOF tap \(look): the app is in front: \(XCUIApplication().state == .runningForeground)")
+        }
+        ask("say/chance=0.82")
+        open(all)
+        show("06-chance-82", "82 percent")
+        for which in ["Tinted", "Clear"] {
+            dress(which)
+            show("07-chance-82-" + which.lowercased(), "82 percent")
+        }
+        dress("Default")
+        // An hour and three quarters later, with no network since, and the app never opened.
+        ask("say/up=false")
+        ask("clock/01112225")
+        sleep(6)
+        show("08-old", "Since")
+        // The next morning, first closed, then other words for the same day.
+        ask("say/up=true/posted=[0+0+8]/around=7")
+        ask("clock/01120550")
+        open(all)
+        show("09-closed-today", "Closed today")
+        for which in ["Tinted", "Clear"] {
+            dress(which)
+            show("10-closed-today-" + which.lowercased(), "Closed today")
+        }
+        dress("Default")
+        ask("say/posted=[1+0+3]/around=4")
+        ask("clock/01120620")
+        open(all)
+        show("11-delayed", "Delayed")
+        ask("say/posted=[2+0+3]/around=6")
+        ask("clock/01120640")
+        open(all)
+        show("12-remote", "Remote")
+        ask("say/posted=[3+0+3]/around=3")
+        ask("clock/01120700")
+        open(all)
+        show("13-early", "early")
+        ask("say/posted=null/around=0/chance=0.02")
+        ask("clock/01120805")
+        open(all)
+        show("14-waiting", "Nothing posted today")
+        ask("clock/01122010")
+        open(all)
+        show("15-chance-2", "percent")
+        // The school with the long name in a city, then in the largest type.
+        ask("say/chance=0.97")
+        open([LooksProof.city, LooksProof.town, LooksProof.sea], 20)
+        show("16-long-name-97", "Northwest")
+        ask("ui/content_size/accessibility-extra-extra-extra-large")
+        open([LooksProof.city, LooksProof.town, LooksProof.sea])
+        show("17-long-name-97-largest", "Northwest")
+        ask("say/posted=[1+1+20]/around=5")
+        ask("clock/01122035")
+        open([LooksProof.city, LooksProof.town, LooksProof.sea])
+        show("18-long-name-delayed-largest", "Delayed")
+        ask("ui/content_size/large")
+        // Closed the next day, said the evening before.
+        ask("say/posted=[0+1+20]/around=8")
+        ask("clock/01122115")
+        open(all)
+        show("19-closed-tomorrow", "Closed tomorrow")
+        // The editor: each opens with the look it was added with; another school, then another look, which keeps it.
+        edit(widget("night", on: 2, wide: true), "night", [("School", "Home school", "Lakeside"), ("Look", "Night map", "Snow hill")])
+        edit(widget("beams", on: 2, wide: true), "beams", [("Look", "Light beams", "Light beams")])
+        show("20-look-changed", "Lakeside")
+        edit(widget("beams", on: 2, wide: true), "beams-to-night", [("Look", "Light beams", "Night map")])
+        show("21-look-changed-again", "Lakeside")
+        // A Saturday.
+        ask("say/posted=null/chance=null/around=0")
+        ask("clock/01161000")
+        open(all)
+        show("22-saturday", "No school")
+    }
+
+    /// On the iPad, the app as it was before there were looks: its night map, of the school by the sea.
+    func testBefore() throws {
+        ask("say/up=true/posted=null/chance=0.41/points=true")
+        open([LooksProof.town, LooksProof.sea], 60)
+        print("PROOF before: \(add("night", "Medium", on: 2))")
+        go(2)
+        edit(ours().first, "before", [("School", "Home school", "Lakeside")])
+        go(2)
+        shot("before")
+        tree("before")
+    }
+
+    /// The same iPad with the new app put over it: that widget first, untouched, and then the two new looks beside it.
+    func testTheIPad() throws {
+        go(2)
+        sleep(15)
+        shot("after-untouched")
+        ask("say/up=true/posted=null/chance=0.41/points=true")
+        open([LooksProof.town, LooksProof.sea], 60)
+        show("after", "Lakeside")
+        edit(widget("night", on: 2, wide: true), "after", [("Look", "Night map", "Night map")])
+        for (look, size) in [("hill", "Large"), ("beams", "Large"), ("beams", "Medium"), ("hill", "Medium"), ("beams", "Small"), ("hill", "Small")] {
+            print("PROOF iPad \(look) \(size): \(add(look, size, on: 2))")
+        }
+        open([LooksProof.town, LooksProof.sea], 60)
+        show("ipad-chance-41", "41 percent")
+        ask("say/posted=[0+0+8]/around=7")
+        ask("clock/01120550")
+        open([LooksProof.town, LooksProof.sea])
+        show("ipad-closed-today", "Closed today")
+    }
+}

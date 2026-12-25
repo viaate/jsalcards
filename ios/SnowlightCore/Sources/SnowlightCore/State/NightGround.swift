@@ -148,6 +148,8 @@ public struct NightGround: Codable, Equatable, Sendable {
     /// The other schools within 15 miles, in the directory's order.
     let near: [Int]
     let places: [Place]
+    /// The same places as the look "Light beams" has them (State/BeamGround.swift); nil in a file from before that look.
+    let beams: [Beams]?
 
     /// The school's ground, by its record; nil where the record is of another directory than the places.
     public static func made(of record: SchoolRecord, points: SchoolPoints) -> NightGround? {
@@ -159,7 +161,7 @@ public struct NightGround: Codable, Equatable, Sendable {
 
     /// Whether it is what would be made of them now, but for the schools' own places, which only another directory moves.
     public func stands(for record: SchoolRecord, points: SchoolPoints) -> Bool {
-        return look == NightGround.look && school == record.id && isFor(points.directory) && points.place(of: record.index) == MapPlace(lat: lat, lon: lon)
+        return look == NightGround.look && beams != nil && school == record.id && isFor(points.directory) && points.place(of: record.index) == MapPlace(lat: lat, lon: lon)
     }
 
     /// The school's ground; nil where the directory has no such position.
@@ -185,6 +187,12 @@ public struct NightGround: Codable, Equatable, Sendable {
         }
         near = around.filter { metres(home, $0.place) <= NightGround.nearMetres }.map { $0.index }
         places = NightSize.allCases.map { NightGround.place($0, home: home, among: around) }
+        let middle = NightGround.flat(home)
+        let steps: [(index: Int, right: Double, down: Double)] = around.map { one in
+            let at = NightGround.flat(one.place)
+            return (index: one.index, right: at.x - middle.x, down: at.y - middle.y)
+        }
+        beams = NightSize.allCases.map { $0.beams.place($0, steps) }
     }
 
     public static func decode(_ data: Data?) -> NightGround? {
@@ -213,9 +221,14 @@ public struct NightGround: Codable, Equatable, Sendable {
     public func middle(_ place: Place) -> MapPlace {
         let world = NightGround.world(place.zoom)
         let home = place.size.home
+        return self.place(right: (place.size.width / 2 - home.x) / world, down: (place.size.height / 2 - home.y) / world)
+    }
+
+    /// The place this far from the school on the flat world.
+    func place(right: Double, down: Double) -> MapPlace {
         let at = NightGround.flat(MapPlace(lat: lat, lon: lon))
-        let x = at.x - (home.x - place.size.width / 2) / world
-        let y = at.y - (home.y - place.size.height / 2) / world
+        let x = at.x + right
+        let y = at.y + down
         return MapPlace(lat: atan(sinh(Double.pi * (1 - 2 * y))) * 180 / Double.pi, lon: x * 360 - 180)
     }
 
@@ -250,7 +263,7 @@ public struct NightGround: Codable, Equatable, Sendable {
     // The map's own arithmetic --------------------------------------------------------------------
 
     /// The whole world's width in points: the map engine's.
-    private static func world(_ zoom: Double) -> Double {
+    static func world(_ zoom: Double) -> Double {
         return 512 * pow(2, zoom)
     }
 

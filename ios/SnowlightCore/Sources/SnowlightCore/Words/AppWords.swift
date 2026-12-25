@@ -518,4 +518,12 @@ enum AppWords {
     /// Pending: the widget's own editor: the school it is of, and the one that follows the app.
     static let nightSchool = ShownText("School")
     static let homeSchool = ShownText("Home school")
+    /// Approved: lead, Dec 25 2026: the names of its three looks, and what the editor calls them.
+    static let nightMap = ShownText("Night map")
+    static let snowHill = ShownText("Snow hill")
+    static let lightBeams = ShownText("Light beams")
+    static let homeLook = ShownText("Look")
+    /// Pending: what the gallery says of the two others.
+    static let hillAbout = ShownText("A snowflake that fills up with the chance of no school. It is full when school is closed.")
+    static let beamsAbout = ShownText("A light over your school, as high as the chance of no school. It has no end when school is closed.")
 }

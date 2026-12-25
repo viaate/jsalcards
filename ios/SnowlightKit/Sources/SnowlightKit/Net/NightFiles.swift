@@ -33,6 +33,26 @@ enum NightFiles {
         return nil
     }
 
+    /// The same for the look "Light beams".
+    static func picture(_ place: NightGround.Beams, of ground: NightGround) -> Data? {
+        guard let folder = NightFiles.folder() else {
+            return nil
+        }
+        for scale in [3, 2] {
+            if let data = try? Data(contentsOf: ground.picture(place, scale: scale, in: folder)) {
+                return data
+            }
+        }
+        return nil
+    }
+
+    static func has(_ place: NightGround.Beams, of ground: NightGround, scale: Int) -> Bool {
+        guard let folder = NightFiles.folder() else {
+            return false
+        }
+        return FileManager.default.fileExists(atPath: ground.picture(place, scale: scale, in: folder).path)
+    }
+
     static func has(_ place: NightGround.Place, of ground: NightGround, scale: Int) -> Bool {
         guard let folder = NightFiles.folder() else {
             return false
@@ -56,14 +76,24 @@ enum NightFiles {
         }
     }
 
-    /// Deletes every file but those of these grounds, and of a school no longer saved that a widget still shows.
-    static func keepOnly(_ grounds: [NightGround], of schools: [HomeSchool], scale: Int) {
+    static func keep(_ picture: Data, _ place: NightGround.Beams, of ground: NightGround, scale: Int) {
+        if let folder = NightFiles.folder() {
+            try? picture.write(to: ground.picture(place, scale: scale, in: folder), options: .atomic)
+        }
+    }
+
+    /// Deletes every file but those of these grounds, and of a school no longer saved that a widget still shows. Of the look "Light beams" the
+    /// sizes in use stay alone.
+    static func keepOnly(_ grounds: [NightGround], of schools: [HomeSchool], beams: Set<NightSize>, scale: Int) {
         guard let folder = NightFiles.folder(),
               let files = try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil) else {
             return
         }
         let others: [HomeSchool] = SharedPlace.asked().filter { !schools.contains($0) }
-        let pictures: [URL] = (grounds + others.compactMap { NightFiles.ground(of: $0) }).flatMap { ground in NightSize.allCases.compactMap { ground.place($0) }.map { ground.picture($0, scale: scale, in: folder) } }
+        let all: [NightGround] = grounds + others.compactMap { NightFiles.ground(of: $0) }
+        let maps: [URL] = all.flatMap { ground in NightSize.allCases.compactMap { ground.place($0) }.map { ground.picture($0, scale: scale, in: folder) } }
+        let low: [URL] = all.flatMap { ground in beams.compactMap { ground.beams($0) }.map { ground.picture($0, scale: scale, in: folder) } }
+        let pictures: [URL] = maps + low
         let kept = Set((pictures + (schools + others).map { NightGround.file(of: $0, in: folder) }).map { $0.lastPathComponent })
         for file in files where !kept.contains(file.lastPathComponent) {
             try? FileManager.default.removeItem(at: file)

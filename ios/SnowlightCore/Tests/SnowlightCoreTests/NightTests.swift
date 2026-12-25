@@ -169,8 +169,6 @@ final class NightTests: XCTestCase {
         XCTAssertEqual(try faces(try input(nil, nil, online: false), "2027-01-12T10:55:00Z").first, "out|No data|Tap to open|Offline|Tap to open|Offline")
         let none = GlanceInput(school: nil, isGone: false, page: nil, postedAlone: false, online: true)
         XCTAssertEqual(try faces(none, "2027-01-12T10:55:00Z"), ["pick|Pick a school|Tap to pick|-|Tap to pick|-"])
-        XCTAssertEqual(plain(Glance.nightName), "Your school")
-        XCTAssertTrue(plain(Glance.nightAbout).hasSuffix("Map © OpenStreetMap contributors."))
     }
 
     // The schools around ----------------------------------------------------------------------------

@@ -1,7 +1,8 @@
 // The pictures under the Home Screen's widget, the night map (ios/Widget/HomeViews.swift). A widget cannot run a map, so the
 // app draws one for it: the roads and the water around each saved school, once for each size, with the map engine it has.
 // It leaves them in the folder the two share (Net/NightFiles.swift), with the places of the schools around (SnowlightCore's
-// NightGround), and has the widgets drawn anew. No light, no school and no word is ever in a picture.
+// NightGround), and has the widgets drawn anew. The look "Light beams" has the same map seen from low over the ground: that one is drawn for
+// the sizes it is in use in alone, and thrown away where it no longer is. No light, no school and no word is ever in a picture.
 //
 // It draws only while the app is in front and online, one picture after another, the home school's first, a few seconds
 // after there is something to draw, and never one that is there already. A picture is thrown away where the school would
@@ -35,6 +36,8 @@ final class NightPictures {
     private var number = 0
     /// Whether what is known has all been drawn.
     private var isDone = false
+    /// The sizes of the look "Light beams" it was drawn for.
+    private var beams: Set<NightSize> = []
 
     func see(_ next: [SchoolRecord], of schools: [HomeSchool], points: SchoolPoints?, scale: Int, online: Bool) {
         if next != records || schools != saved || points != self.points || scale != self.scale {
@@ -55,6 +58,15 @@ final class NightPictures {
             work = nil
             maker?.cancel()
             came(nil, number)
+        } else {
+            // A widget may have been given another look meanwhile.
+            Task { [weak self] in
+                let next: Set<NightSize> = await LockWidgets.beams()
+                if let self, next != self.beams {
+                    self.isDone = false
+                    self.go()
+                }
+            }
         }
         go()
     }
@@ -86,6 +98,7 @@ final class NightPictures {
         let records: [SchoolRecord] = self.records
         let saved: [HomeSchool] = self.saved
         let scale: Int = self.scale
+        let beams: Set<NightSize> = await LockWidgets.beams()
         var grounds: [NightGround] = []
         var isWhole = true
         for record in records {
@@ -98,7 +111,22 @@ final class NightPictures {
                 guard let place = made.ground.place(size), !NightFiles.has(place, of: made.ground, scale: scale) else {
                     continue
                 }
-                let picture: Data? = await draw(made.ground, place, scale: scale)
+                let picture: Data? = await draw(Shot(place, of: made.ground), scale: scale)
+                guard !Task.isCancelled else {
+                    return
+                }
+                if let data = picture {
+                    NightFiles.keep(data, place, of: made.ground, scale: scale)
+                    isNew = true
+                } else {
+                    isWhole = false
+                }
+            }
+            for size in NightSize.allCases where beams.contains(size) {
+                guard let place = made.ground.beams(size), !NightFiles.has(place, of: made.ground, scale: scale) else {
+                    continue
+                }
+                let picture: Data? = await draw(Shot(place, of: made.ground), scale: scale)
                 guard !Task.isCancelled else {
                     return
                 }
@@ -115,8 +143,9 @@ final class NightPictures {
             }
         }
         if grounds.count == saved.count {
-            NightFiles.keepOnly(grounds, of: saved, scale: scale)
+            NightFiles.keepOnly(grounds, of: saved, beams: beams, scale: scale)
         }
+        self.beams = beams
         // Asked for something else meanwhile: that is still to be drawn.
         isDone = isWhole && records == self.records && saved == self.saved && points == self.points
     }
@@ -142,19 +171,55 @@ final class NightPictures {
     /// closer, as the design does.
     private static let twice: CGFloat = 2
 
-    private func draw(_ ground: NightGround, _ place: NightGround.Place, scale: Int) async -> Data? {
+    /// What is to be drawn: the map around this place, so near, seen from there.
+    private struct Shot {
+        let size: CGSize
+        let middle: MapPlace
+        let zoom: Double
+        var pitch: Double = 0
+        var turn: Double = 0
+        /// The school, and where it has to stand on the picture.
+        let home: MapPlace
+        let spot: NightSpot
+        let shades: [NightShade]
+        /// Black above the first, clear below the second.
+        var far: (from: Double, to: Double)?
+
+        init(_ place: NightGround.Place, of ground: NightGround) {
+            size = CGSize(width: place.size.width, height: place.size.height)
+            middle = ground.middle(place)
+            zoom = place.zoom
+            home = ground.home
+            spot = place.size.home
+            shades = place.size.shades
+        }
+
+        init(_ place: NightGround.Beams, of ground: NightGround) {
+            let view: BeamView = place.size.beams
+            size = CGSize(width: view.width, height: view.height)
+            middle = ground.middle(place)
+            zoom = place.zoom
+            pitch = BeamView.pitch
+            turn = place.turn
+            home = ground.home
+            spot = view.home
+            shades = view.shades
+            far = (from: view.far, to: view.clear)
+        }
+    }
+
+    private func draw(_ shot: Shot, scale: Int) async -> Data? {
         guard let style = MapStyles.night().flatMap({ NightFiles.style($0) }) else {
             return nil
         }
         MapEngine.prepare()
-        let middle: MapPlace = ground.middle(place)
-        let size = CGSize(width: place.size.width, height: place.size.height)
+        let size: CGSize = shot.size
         let options = MLNMapSnapshotOptions(
             styleURL: style,
-            camera: MLNMapCamera(lookingAtCenter: CLLocationCoordinate2D(latitude: middle.lat, longitude: middle.lon), altitude: 0, pitch: 0, heading: 0),
+            camera: MLNMapCamera(lookingAtCenter: CLLocationCoordinate2D(latitude: shot.middle.lat, longitude: shot.middle.lon), altitude: 0, pitch: CGFloat(shot.pitch), heading: shot.turn),
             size: CGSize(width: size.width * NightPictures.twice, height: size.height * NightPictures.twice)
         )
-        options.zoomLevel = place.zoom + 1
+        options.zoomLevel = shot.zoom + 1
         options.scale = CGFloat(scale) / NightPictures.twice
         options.showsLogo = false
         options.showsAttribution = false
@@ -162,8 +227,8 @@ final class NightPictures {
         self.maker = maker
         number += 1
         let own: Int = number
-        let home: MapPlace = ground.home
-        let spot: NightSpot = place.size.home
+        let home: MapPlace = shot.home
+        let spot: NightSpot = shot.spot
         let map: UIImage? = await withCheckedContinuation { continuation in
             waiting = continuation
             maker.start { [weak self] snapshot, _ in
@@ -183,7 +248,7 @@ final class NightPictures {
         guard let taken = map, NightPictures.hasRoads(taken) else {
             return nil
         }
-        return NightPictures.darkened(taken, to: size, place.size.shades, scale: scale)
+        return NightPictures.darkened(taken, to: size, shot, scale: scale)
     }
 
     private func came(_ map: UIImage?, _ which: Int) {
@@ -212,7 +277,7 @@ final class NightPictures {
     }
 
     /// The picture at its own size, dark where the words stand.
-    private static func darkened(_ map: UIImage, to size: CGSize, _ shades: [NightShade], scale: Int) -> Data {
+    private static func darkened(_ map: UIImage, to size: CGSize, _ shot: Shot, scale: Int) -> Data {
         let format = UIGraphicsImageRendererFormat()
         format.scale = CGFloat(scale)
         format.opaque = true
@@ -224,7 +289,10 @@ final class NightPictures {
             context.fill([CGRect(origin: .zero, size: size)])
             context.interpolationQuality = .high
             map.draw(in: CGRect(origin: .zero, size: size))
-            for shade in shades {
+            if let far = shot.far, let fade = CGGradient(colorSpace: CGColorSpaceCreateDeviceGray(), colorComponents: [0, 1, 0, 0], locations: [0, 1], count: 2) {
+                context.drawLinearGradient(fade, start: CGPoint(x: 0, y: far.from), end: CGPoint(x: 0, y: far.to), options: [.drawsBeforeStartLocation])
+            }
+            for shade in shot.shades {
                 let places: [CGFloat] = (0 ... steps).map { CGFloat($0) / CGFloat(steps) }
                 let parts: [CGFloat] = places.flatMap { [0, CGFloat(shade.dark(at: Double($0)))] }
                 guard let fade = CGGradient(colorSpace: CGColorSpaceCreateDeviceGray(), colorComponents: parts, locations: places, count: places.count) else {

@@ -14,3 +14,9 @@ For the branch side/app-home alone, by `.github/workflows/home-proof.yml`:
 
 - `home/`: the same for the Home Screen's widget, small, medium and large, on an iPhone and an iPad. `sheet.py` puts every
   state on one sheet, `home-screen-sheet.png`.
+
+For the branch side/app-looks alone, by `.github/workflows/looks-proof.yml`:
+
+- `looks/`: the widget's three looks beside each other, in every state, picked in the gallery and in the widget's editor. On the
+  iPad a night map is added with the app from before there were looks, and then the new app is put over it. `sheet.py` makes
+  `looks-screen-sheet.png` and `looks-states.png`.
