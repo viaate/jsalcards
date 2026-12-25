@@ -35,7 +35,7 @@ they go on changing there. The table only sums up: the section named in a row ho
 | Wind alerts ("The G-W1 wind screen") | off, recorded only | 300 windy rows (27), on 30 dates (6), with 5 dates each in 3 regions (0); counted Nov 29, 2026 | the screen; a rule is written only if it passes | June 2027 |
 | Closings with no alert ("The no-alert read before 4 PM") | on: such a day has followed the forecast from its first file since Dec 21 | Nothing. The test of the hours before 4 PM no longer decides, it is worked out once as a report | nobody | Apr 1, 2027, or the 30th date with a closing if that is sooner |
 | Alerts that were called off ("The alert is over") | off: whether one still counts depends on when the passes ran, as before | A new rule. Two were tried on Dec 22 and neither passed; no other is registered | the lead, by a new registered test | none set |
-| The test named LATE | off, not scored | Its own words, which are not in these docs. They are put here word for word before West Virginia's or New Mexico's file is opened, or it is closed unscored | the lead | before Jan 11, 2027, when West Virginia's file is due |
+| The test named LATE | closed, unscored | Nothing. Its rule was never written into these docs and its text is lost, so no file is scored by it, and West Virginia's and New Mexico's days belong to the state test alone | the lead, Dec 25, 2026 | none |
 | A higher start on a watch day ("A watch is out") | off, not built | From Jan 4, 2027: 100 district-days with a watch named, on 5 storms, 3 of them closed (none yet) | its registered test, one look | the first Monday the floors are met, Apr 1, 2027 at the latest |
 | No alert, right after a storm, in other states ("No alert, right after a storm") | off: a test, nothing scored | The files of West Virginia (due Jan 11) and New Mexico (due Jan 19), and 100 district-days on 5 dates for each question, the two added on Dec 25 about the forecast high included | its registered test, scored once | when both files are in; from Jan 26, 2027 with those that are; closed after Mar 31, 2027 |
 | The day after a closing by its forecast high, in every state ("The day after a winter closing, by the forecast high") | on: a day with no alert says 8% to 49% in Missouri and Kentucky and 1% to 14% in every other state, less the warmer it gets. One line takes it back (`serve: "off"` under `day_after_high`) | School days to judge it by: 8 dates with 10 or more districts in each of two groups of states (none yet) | the measure written in its section, then a ruling | the day a group's 8th such date is in, Mar 31, 2027 at the latest |
@@ -8300,6 +8300,11 @@ on a file that comes later, by the same limits.
 **What a pass allows.** That the number is served in every state without a record of its own, by the
 lead's ruling. A question that fails or is not judged allows nothing. A state's own file allows that
 state's own number, counted as Missouri's was, by a ruling of its own; it is no part of this test.
+
+**Dec 25, 2026: the test named LATE is closed unscored.** Its rule was never written into these docs and
+its text is lost, so no file is scored by it, and West Virginia's and New Mexico's days belong to this
+test alone. This note belongs to point 3 of "The rows" above. It stands here because the rule's words are
+kept byte for byte as they were registered.
 
 **Missouri's four numbers, counted** (Dec 24, 2026, after the rule above and the code that counts and
 scores were committed; nothing was changed after the first count). All four are set.

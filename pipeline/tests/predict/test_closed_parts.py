@@ -28,7 +28,7 @@ ROWS: Final = {
     "Wind alerts": "off",
     "Closings with no alert": "on",
     "Alerts that were called off": "off",
-    "The test named LATE": "off",
+    "The test named LATE": "closed",
     "A higher start on a watch day": "off",
     "No alert, right after a storm, in other states": "off",
     "The day after a closing by its forecast high, in every state": "on",
