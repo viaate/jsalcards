@@ -271,11 +271,9 @@ final class ChanceDetailsTests: XCTestCase {
     /// Most days: a small chance, no alert and no snow. One row, one plain reason, one part.
     func testACalmDay() throws {
         let family = try family()
-        // In the family's own order, and none of the nights, which `model` wants a second case of: XCTest counts what
-        // XCTUnwrap finds missing under `try?` too, and a dictionary's order is another one in each run.
-        let keys = family.cases.compactMap { $0[1].text }.filter { !$0.hasPrefix("night") }
-        let key = try XCTUnwrap(keys.first(where: { key in
-            guard let made = try? model(key, family) else {
+        // The keys in their order, so that each run asks the same; and none that has too few cases for `model`.
+        let key = try XCTUnwrap(family.files.keys.sorted().first(where: { key in
+            guard family.cases.filter({ $0[1].text == key }).count > (key.hasPrefix("night") ? 1 : 0), let made = try? model(key, family) else {
                 return false
             }
             return made.rows.map { $0.title.drawnString } == ["No winter alert"] && made.why?.parts.count == 1

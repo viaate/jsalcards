@@ -178,7 +178,7 @@ public struct RootView: View {
             }
             // Never the school with it: Pick may be back because the directory has lost all of them, the
             // first of which the live school would then look for anew, sooner than it should.
-            .onChange(of: wantsCountry) {
+            .onChange(of: readsCountry) {
                 showCountry()
             }
             // The saved schools hear what the site's directory says of them: one that is lost makes way
@@ -364,7 +364,7 @@ public struct RootView: View {
 
     /// Whether the whole country's map is to have its lights with no school to show: behind Pick on the open iPhone
     /// Duo, and once Pick was put off, on every phone.
-    private var wantsCountry: Bool {
+    private var readsCountry: Bool {
         seesCountry || (schools.chosen.hasNone && !showsPick)
     }
 
@@ -482,9 +482,9 @@ public struct RootView: View {
 
     /// Tells it whether the country's map is seen, and starts the maps once there is something to show.
     private func showCountry() {
-        live.country(RootView.readsLive && wantsCountry, page: opensPage)
-        if RootView.readsLive, schools.chosen.home != nil || wantsCountry {
-            maps.start(site: site, school: live, atOnce: isOpen || wantsCountry)
+        live.country(RootView.readsLive && readsCountry, page: opensPage)
+        if RootView.readsLive, schools.chosen.home != nil || readsCountry {
+            maps.start(site: site, school: live, atOnce: isOpen || readsCountry)
         }
         if RootView.readsLive {
             let home: HomeSchool? = schools.chosen.home
@@ -511,7 +511,7 @@ public struct RootView: View {
         live.front(scenePhase == ScenePhase.active)
         pick.front(scenePhase == ScenePhase.active)
         find.front(scenePhase == ScenePhase.active)
-        maps.front(scenePhase == ScenePhase.active && (schools.chosen.home != nil || wantsCountry))
+        maps.front(scenePhase == ScenePhase.active && (schools.chosen.home != nil || readsCountry))
     }
 
     /// What the shell shows, for the appearance now chosen and, on an iPhone Duo, the
