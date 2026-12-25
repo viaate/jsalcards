@@ -369,8 +369,13 @@ export function drawLamp(
   light.addColorStop(0, rgb(LAMP, 0.34));
   light.addColorStop(1, rgb(LAMP, 0));
   shape(g, [p(x - s * 0.9, y, up), p(x + s * 0.9, y, up), p(x + s * 3.2, y, up - 1.5), p(x - s * 3.2, y, up - 1.5)], light); // prettier-ignore
-  g.strokeStyle = rgb(PLAIN, 0.5);
-  draft(g, [p(x, y, up + s), p(x, y, up + 3)], wide * 0.008);
+  // The cord is lost in the dark at once: the caption stands above the lamp, and nothing runs behind it.
+  const [low, high] = [p(x, y, up + s * 0.9), p(x, y, up + s * 1.5)];
+  const cord = g.createLinearGradient(...low, ...high);
+  cord.addColorStop(0, rgb(PLAIN, 0.7));
+  cord.addColorStop(1, rgb(PLAIN, 0));
+  g.strokeStyle = cord;
+  draft(g, [low, high], wide * 0.008);
   const hood = [p(x - s, y, up), p(x - s * 0.3, y, up + s * 0.9), p(x + s * 0.3, y, up + s * 0.9), p(x + s, y, up)]; // prettier-ignore
   shape(g, hood, 'rgb(74 52 34)');
   g.strokeStyle = rgb([255, 230, 186]);

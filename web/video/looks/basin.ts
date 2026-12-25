@@ -420,6 +420,16 @@ export function drawSink(g: Pen, on: Stage, sink: Sink): void {
   // The stream, and over it the neck of the tap.
   const spout = at(SPOUT.r, SPOUT.d, SPOUT.u);
   if (run > 0) {
+    g.save();
+    if (level < 1) {
+      // While it lands deep in the basin, the basin's front wall stands before it.
+      const near = frontOf(hole).map((i): V2 => hole[i] ?? [0, 0]);
+      const [first, last] = [near[0]?.[0] ?? 0, near.at(-1)?.[0] ?? 0];
+      g.beginPath();
+      for (const [x, y] of [[first, -4000], ...near, [last, -4000]] as const) g.lineTo(x, y);
+      g.closePath();
+      g.clip();
+    }
     stream(g, spout, at(SPOUT.r, SPOUT.d, level > 1 ? high + 0.03 : level > 0.02 ? u : floor), fat * 0.72, t, run); // prettier-ignore
     const foam = level > 1 ? at(SPOUT.r, SPOUT.d, high + 0.03) : lands;
     gleam(g, foam, wide * 0.18, WATER, 0.4 * run);
@@ -432,6 +442,7 @@ export function drawSink(g: Pen, on: Stage, sink: Sink): void {
       g.arc(foam[0] + Math.cos(w) * far, foam[1] + Math.sin(w) * far * flat - wide * 0.12 * Math.sin(Math.PI * age), wide * 0.014 * (1.3 - age) * run + 0.4, 0, 7); // prettier-ignore
       g.fill();
     }
+    g.restore();
   }
   pipe(g, [at(FOOT.r, FOOT.d, high), at(FOOT.r, FOOT.d, high + 0.09)], fat * 1.7, line, light);
   pipe(g, NECK.map(([r, d, h]) => at(r, d, high + h)), fat, line, light); // prettier-ignore

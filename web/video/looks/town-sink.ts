@@ -409,7 +409,7 @@ export const sink = ({ hub, heart, axis, places, meter, clock, name }: TownSet):
           waters(wet, [poolLine(on, 0, 0.3, 0.55 + 0.75 * spread, 0.1 + 0.36 * spread, since)], 4, since); // prettier-ignore
           ink.drawImage(wet.ink.canvas, 0, 0);
         }
-        drawLamp(ink, on, [0.02, -0.3, 1.73], 0.17);
+        drawLamp(ink, on, [0.02, -0.3, 1.585], 0.13);
         drawSink(ink, on, { x: -0.02, y: -0.16, up: down, size, t: since, level, run: 1, over: falls, under: down / size - 0.02 }); // prettier-ignore
         main.shine(g, 0.5);
       },
