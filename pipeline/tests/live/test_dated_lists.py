@@ -21,6 +21,7 @@ from live.lists import (
     BIRCH,
     MONDAY,
     TUESDAY,
+    TV,
     WEDNESDAY,
     Lists,
     Where,
@@ -711,6 +712,75 @@ def test_wdels_two_days_light_each_its_own(tmp_path: Path) -> None:
     lists.read(WDEL.source, "2027-01-11 05:10", widget(MONDAY, under))
     shown = both(ALDER, MONDAY, "DELAYED") | both(ALDER, TUESDAY, "CLOSED")
     assert lists.lit("2027-01-11 05:11") == shown
+
+
+# --- WDEL's and Utica's: words of their own beside the status -------------------------------------
+
+
+def beside(shape: Shape, words: str, note: str) -> bytes:
+    """The list with one closing for Tuesday, in ``words``, and ``note`` beside it."""
+    if shape is SHEET:
+        return sheet(slashed(TUESDAY), typed(Said(), words, note))
+    empty = '<p class="details"></p>'
+    closing = filed(Said(), words=words)
+    assert empty in closing
+    return widget(MONDAY, {TUESDAY: closing.replace(empty, f'<p class="details">{note}</p>')})
+
+
+TYPED = pytest.mark.parametrize("shape", [WDEL, SHEET], ids=lambda one: one.source)
+
+
+@TYPED
+@pytest.mark.parametrize("words", ["Closed", "2 Hour Delay"])
+@pytest.mark.parametrize(
+    "note",
+    [
+        "elementary only",
+        "High School only",
+        "Grades 9-12 only",
+        "Pre-K only",
+        "seniors only",
+        "BOCES only",
+        "Staff only",
+        "after school activities only",
+    ],
+)
+def test_a_note_that_keeps_a_status_to_a_part_is_read_with_it(
+    tmp_path: Path, shape: Shape, words: str, note: str
+) -> None:
+    # As on a TV list: the row is no status of the district, for any reader of it. (The map
+    # refuses a row with "only" in it too, whatever the status reader makes of the two.)
+    lists = shape.lists(tmp_path)
+    lists.warm("2027-01-11 18:00", {shape.source: shape.body(local("2027-01-11 18:00"), ())})
+    body = beside(shape, words, note)
+    for when in ("2027-01-11 18:10", "2027-01-12 05:40"):
+        lists.read(shape.source, when, body)
+        lists.tv(when, alder=f"{words}. {note}")
+        assert lists.lit(when) == {}
+        assert lists.held_back(shape.source) == lists.held_back(TV)
+        assert lists.held_back(TV) in ([Withheld.NOTE.value], [Withheld.NOT_STATUS.value])
+
+
+@TYPED
+@pytest.mark.parametrize(
+    ("words", "note", "status"),
+    [
+        ("Closed", "", "CLOSED"),
+        ("Closed.", "staff report", "CLOSED"),
+        ("Closed", "Offices open", "CLOSED"),
+        ("Closed", "Remote", "REMOTE"),
+        ("2 Hour Delay", "Buses at 10", "DELAYED"),
+        ("2 Hour Delay", "Remote", "REMOTE"),
+    ],
+)
+def test_a_note_that_goes_with_the_whole_district_leaves_its_status(
+    tmp_path: Path, shape: Shape, words: str, note: str, status: str
+) -> None:
+    lists = shape.lists(tmp_path)
+    lists.warm("2027-01-11 18:00", {shape.source: shape.body(local("2027-01-11 18:00"), ())})
+    for when in ("2027-01-11 18:10", "2027-01-12 05:40"):
+        lists.read(shape.source, when, beside(shape, words, note))
+        assert lists.lit(when) == both(ALDER, TUESDAY, status)
 
 
 # --- West Virginia's own --------------------------------------------------------------------------

@@ -47,7 +47,7 @@ def test_a_sheet_gives_a_row_for_each_district_on_its_day() -> None:
     alder, birch = listing.rows
     assert (alder.name, alder.status, alder.updated_text) == (
         "SYNTHETIC Alder",
-        "2 Hour Delay on Monday, December 21, 2026",
+        "Monday, December 21, 2026: 2 Hour Delay",
         None,
     )
     assert alder.extra == {
@@ -55,7 +55,7 @@ def test_a_sheet_gives_a_row_for_each_district_on_its_day() -> None:
         "status": "2 Hour Delay, No AM BOCES",
         "boces": "No AM BOCES",
     }
-    assert birch.status == "Closed on Monday, December 21, 2026"
+    assert birch.status == "Monday, December 21, 2026: Closed"
     assert birch.extra == {
         "closure_date": "2026-12-21",
         "status": "Closed",
@@ -78,7 +78,7 @@ def test_a_sheet_gives_a_row_for_each_district_on_its_day() -> None:
 def test_the_day_is_read_with_a_year_of_two_or_of_four_digits(written: str, day: date) -> None:
     (row,) = wibx.parse(sheet(f"{written},,", HEADER, BIRCH)).rows
     assert row.extra["closure_date"] == day.isoformat()
-    assert row.status == f"Closed on {day:%A, %B} {day.day}, {day.year}"
+    assert row.status == f"{day:%A, %B} {day.day}, {day.year}: Closed"
 
 
 def test_a_day_and_a_header_with_no_rows_under_them_is_an_empty_list() -> None:
@@ -91,7 +91,7 @@ def test_a_name_with_no_status_keeps_an_empty_one_and_a_status_with_no_name_is_s
     listing = wibx.parse(sheet("1/4/27,,", HEADER, "SYNTHETIC Alder,,", ",Closed,", BIRCH))
     assert [(row.name, row.status) for row in listing.rows] == [
         ("SYNTHETIC Alder", ""),
-        ("SYNTHETIC Birch", "Closed on Monday, January 4, 2027"),
+        ("SYNTHETIC Birch", "Monday, January 4, 2027: Closed"),
     ]
     assert listing.skipped_rows == 1
 
@@ -144,7 +144,7 @@ def test_a_cell_longer_than_a_row_may_hold_is_cut_and_not_an_error() -> None:
     long = "SYNTHETIC " * 2_000
     (row,) = wibx.parse(sheet("1/4/27,,", HEADER, f"{long},Closed {long},{long}")).rows
     assert row.name.endswith("…")
-    assert row.status.startswith("Closed SYNTHETIC")
+    assert row.status.startswith("Monday, January 4, 2027: Closed SYNTHETIC")
     assert str(row.extra["note"]).endswith("…")
 
 
@@ -174,12 +174,12 @@ def test_a_name_that_begins_with_a_weekday_and_has_a_status_is_a_name() -> None:
 def test_no_boces_is_set_apart_from_what_the_district_does(
     typed: str, read: str, apart: str | None
 ) -> None:
-    day = "on Monday, January 4, 2027"
+    day = "Monday, January 4, 2027:"
     (row,) = wibx.parse(sheet("1/4/27,,", HEADER, f'SYNTHETIC Alder,"{typed}",')).rows
-    assert (row.status, row.extra["status"]) == (f"{read} {day}", typed)
+    assert (row.status, row.extra["status"]) == (f"{day} {read}", typed)
     assert row.extra.get("boces") == apart
     (row,) = wibx.parse(sheet("1/4/27,,", HEADER, f'SYNTHETIC Alder,Closed,"{typed}"')).rows
-    assert (row.status, row.extra["note"]) == (f"Closed {day}", read)
+    assert (row.status, row.extra["note"]) == (f"{day} Closed", read)
     assert row.extra.get("boces") == apart
 
 

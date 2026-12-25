@@ -115,9 +115,23 @@ def text_field(item: Mapping[str, object], key: str) -> str | None:
     return collapse(unescape(value))
 
 
+def _named(day: date) -> str:
+    return f"{day:%A, %B} {day.day}, {day.year}"
+
+
 def on_day(day: date) -> str:
     """The words that name ``day`` for the status reader: "on Tuesday, January 12, 2027"."""
-    return f"on {day:%A, %B} {day.day}, {day.year}"
+    return f"on {_named(day)}"
+
+
+def for_day(day: date, status: str) -> str:
+    """A status as a list words it, under the day it is for: "Tuesday, January 12, 2027: Closed".
+
+    For a list whose own words may go on after the status, in the same cell or in another the
+    reader takes with it: "Closed" and "elementary only" are read together, while a day between
+    the two parts them and leaves a closing of the whole district.
+    """
+    return f"{_named(day)}: {status}"
 
 
 def row(

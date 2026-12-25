@@ -998,14 +998,14 @@ def test_eventdelay_list_mode_storm_days() -> None:
         ListingState.POPULATED,
         0,
     )
-    # The status is the widget's own, with the day the closing is filed under behind it.
-    on = " on Wednesday, January 8, 2025"
-    assert {r.status.removesuffix(on) == r.extra["status"] for r in storm.rows} == {True}
+    # The status is the widget's own, under the day the closing is filed under.
+    under = "Wednesday, January 8, 2025: "
+    assert {r.status.removeprefix(under) == r.extra["status"] for r in storm.rows} == {True}
     assert {r.extra["closure_date"] for r in storm.rows} == {"2025-01-08"}
     shown = [
-        (r.name, r.status.removesuffix(on), r.updated_text, r.extra["category"])
+        (r.name, r.status.removeprefix(under), r.updated_text, r.extra["category"])
         for r in storm.rows
-        if r.status.endswith(on)
+        if r.status.startswith(under)
     ]
     assert shown == [
         (
@@ -1045,7 +1045,7 @@ def test_eventdelay_list_mode_storm_days() -> None:
     assert [(r.name, r.status, r.extra["day"]) for r in sunday.rows] == [
         (
             "DELAWARE MUSEUM OF NATURE AND SCIENCE",
-            "Closed on Sunday, January 19, 2025",
+            "Sunday, January 19, 2025: Closed",
             "Sunday, January 19th",
         )
     ]

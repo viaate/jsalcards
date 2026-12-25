@@ -16,12 +16,13 @@ one district, down to a hundred blank ones.
 **The sheet stays up.** The one read, for December 21, still stood on December 24 and 25.
 A bare "Closed" on it says nothing of the day it is read on, so every row is a row of the day at
 the top and of no other: ``raw_extra["closure_date"]`` holds it, the live reader lights that day
-alone (:data:`snowlight.live.provenance.BOARD_ROW_DATES`), and the day is written behind the
-status ("Closed on Tuesday, January 12, 2027"), as the status reader would else take a bare
+alone (:data:`snowlight.live.provenance.BOARD_ROW_DATES`), and the day is written before the
+status ("Tuesday, January 12, 2027: Closed"), as the status reader would else take a bare
 "Closed" typed in the evening for the next day's.
 
 Each row keeps the status as it is typed (``status``) and its Notes (``note``, when there are
-any), which is read beside it.
+any), which the reader is given right after it, as on every list: "Closed" with "elementary
+only" beside it is no closing of the district.
 
 **"No AM BOCES".** BOCES is the region's vocational center, a school of its own that several
 districts send students to. That it has no session says nothing of the district's own day, which
@@ -48,7 +49,7 @@ from typing import Final
 
 from snowlight.sources.stations.gap_markup import clip, csv_rows, html_text
 from snowlight.sources.stations.model import JsonScalar, Listing, ParsedRow, ShapeError
-from snowlight.sources.stations.regional import listing, on_day, row
+from snowlight.sources.stations.regional import for_day, listing, row
 
 VARIANT: Final = "wibx-sheet"
 HEADER: Final = ["SCHOOL", "STATUS", "Notes"]
@@ -108,7 +109,7 @@ def _district(cells: list[str], day: date) -> ParsedRow | None:
     if beside or noted:
         extra["boces"] = beside or noted
     if status:
-        status = f"{status.rstrip(' .;,')} {on_day(day)}"
+        status = for_day(day, status)
     return row(name, status, None, extra)
 
 

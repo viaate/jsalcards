@@ -606,7 +606,10 @@ successor, so one run follows the other all day (about 5 a day), like `predict.y
   such a list lights that day alone (`board_date` when its words say another day, or when the
   field is empty), whenever it went up and however long it stays up:
   - Its adapter writes the day into the words the status reader gets ("Closed on Tuesday,
-    January 12, 2027"), so a closing put up days ahead or at midday lights too.
+    January 12, 2027"), so a closing put up days ahead or at midday lights too. Where the list has
+    words of its own that may go on after the status (WIBX's Notes, WDEL's details), the day
+    stands before it ("Tuesday, January 12, 2027: Closed. elementary only"): between the two it
+    would part them, and a closing of the elementary schools would be read as the district's.
   - It needs no posting time to be read. One whose posting time cannot be bounded (a first read,
     a list back after more than 36 hours) lights its day as posted at an unknown time: a different
     word for that school and day is then a conflict, as for a row dated by its own words.
