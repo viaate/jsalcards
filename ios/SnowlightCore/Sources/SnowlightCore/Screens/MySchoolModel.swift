@@ -102,6 +102,9 @@ public struct MySchoolModel: Equatable, Sendable {
     /// The season card; nil where the site's panel has no season line, and where the chance
     /// leads, since the approved chance page draws none (held: `HeldPart.season`).
     public let season: Season?
+    /// The season card's strip of days, under its counts: nil where the season file has no dates, and
+    /// where there is no season card.
+    public internal(set) var strip: SeasonStrip? = nil
     /// The school's phone and address, at the page's foot (lead R39): each where the directory gives it;
     /// empty where the lead draws no header.
     public internal(set) var facts: [Fact] = []
@@ -373,7 +376,7 @@ extension MySchoolModel {
 }
 
 /// The status of a row, as a view may know it.
-private func statusKey(_ status: ClosingStatus) -> StatusKey {
+func statusKey(_ status: ClosingStatus) -> StatusKey {
     switch status {
     case .closed:
         return StatusKey.closed
@@ -586,6 +589,13 @@ public func mySchoolModel(_ input: MySchoolInput) -> MySchoolModel {
 
     // A season file the site's reader throws on gives no card, as it gives the site no line.
     var season = try? SchoolLines.seasonCard(input.season, record: record, now: input.now)
+    var strip: SeasonStrip?
+    if season != nil, let file = input.season, let today = schoolToday(input.now, zone) {
+        strip = seasonStrip(
+            (try? seasonMarks(file, school: record.index, directory: record.directory, now: input.now)).flatMap { $0 },
+            file: file, today: today, status: lines.isEmpty ? nil : status.today.map { statusKey($0.status) }
+        )
+    }
 
     var rest = MySchoolModel.PanelRest.statusOnly
     if case .posted(let posted) = lead, posted.note != nil || posted.details != nil {
@@ -635,6 +645,7 @@ public func mySchoolModel(_ input: MySchoolInput) -> MySchoolModel {
             if season != nil {
                 held.append(MySchoolModel.HeldPart.season)
                 season = nil
+                strip = nil
             }
         } else if let weekday = try? SiteFormat.weekday(shown.day) {
             // Another day's, beside a status: D1c's card.
@@ -652,6 +663,7 @@ public func mySchoolModel(_ input: MySchoolInput) -> MySchoolModel {
         chanceCard: chanceCard,
         cards: cards,
         season: season,
+        strip: strip,
         facts: ShareLines.facts(record),
         posting: posting,
         update: update,

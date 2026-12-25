@@ -2987,7 +2987,7 @@ golden families. Slice A, the files, is in `SnowlightCore/Sources/SnowlightCore/
 | `Instant.swift` | `parseInstant` (`state/instant.ts`), `nextDay`, and the calendar sums by hand | `InstantTests` |
 | `Stamp.swift` | `parseStamp` (`data/map-day.ts`), `sameStamp` (`data/school-day.ts`) | every file's tests |
 | `ClosingsFile.swift` | `parseClosings`, `decodeDay` (`data/closings.ts`), `rowOn` and the details column (`data/school-day.ts`) | `ClosingsFileTests` |
-| `SeasonFile.swift` | `parseSeason`, `lastDayOver`, `schoolSeason` (`data/season.ts`) | `SeasonTests` |
+| `SeasonFile.swift` | `parseSeason`, `lastDayOver`, `schoolSeason` (`data/season.ts`); and the days behind the counts (`seasonMarks`), the app's own | `SeasonTests`, `SeasonStripTests` |
 | `PredictionsFile.swift` | `parsePredictions` and the private schools (`data/map-day.ts`), `zonesOf`, `zonesFor`, `zoneOf`, `schoolZone`, `regionOf`, `inContiguous`; `schoolEntry` (`data/school-day.ts`) | `PredictionsFileTests`, `ZoneNamesTests` |
 | `EditionFile.swift` | `schools/edition.json` by its schema (the site has no check of it) | `EditionFileTests` |
 
@@ -3201,6 +3201,7 @@ Slices B and C, the days and the words, are in `Days/`, `Words/` and `State/`:
 | `Files/DetailsFiles.swift` (route, 7) | `parseShardIndex`, `parseShard`, the source's `get` (`data/details.ts`); `isDetailRow`, `compareSchoolIds`, `shardOf` (`data/details-format.ts`); S3's `shown` | `DetailsShardsTests` |
 | `Files/SchoolPoints.swift` (R36) | `parsePoints` (`data/directory.ts`) | `MapLiveTests` |
 | `Screens/MapLive.swift` (R36) | `lightAndSee`, `countStatuses` (`data/closings.ts`), `shownDays` (`data/map-day.ts`), when a file is shown and the zones it names (`planFor`, `data/live.ts`) | `MapLiveTests` |
+| `Screens/SeasonStrip.swift` | the app's own: the strip of days under the season card's counts | `SeasonStripTests` |
 | `Screens/MapTap.swift` (R37, R38) | `tapAction`, `schoolsInReach`, `meantSchool`, `drillView` for a finger (`map/school-taps.ts`), less the dust and the names | `MapTapTests` |
 | `Words/MapWords.swift` (R36) | `mapDays` and its clocks' words (`copy-format.ts`), the credit (`basemap/openfreemap.ts`, `basemap/attribution.ts`) | `MapLiveTests` |
 | `State/SchoolID.swift` | `isSchoolId`, `parseSchoolId` (`state/ids.ts`), JavaScript's `trim()` by hand | `SchoolIDTests` |
