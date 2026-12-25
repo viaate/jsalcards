@@ -237,6 +237,12 @@ enum AppWords {
 
     /// Approved: the drawing (onboarding-pick-light.html), its title.
     static let pickYourSchool = ShownText("Pick your school")
+    /// PENDING OWNER: under the tab's name while no school is picked: what My School shows.
+    static let mySchoolShows = ShownText("See if your school is closed, and the chance of no school.")
+    /// PENDING OWNER: the same on the Map tab.
+    static let mapShows = ShownText("See schools closing across the country, live.")
+    /// PENDING OWNER: the same on Call it.
+    static let callItShows = ShownText("Guess if your school will close, and see if you’re right.")
     /// Approved: the drawing, the line under its title.
     static let opensToItEveryTime = ShownText("Snowlight opens to it every time.")
     /// Approved: the drawing.

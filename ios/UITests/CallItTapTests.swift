@@ -7,8 +7,8 @@
 // side changes for nothing more. Which tile is picked is its "selected" trait, as VoiceOver
 // says it. The other starts it with light-callit-told's (Monday's Closed called wrong, 1,240
 // flakes), picks for Tuesday, which must leave Monday's card with its button where it is, and taps
-// "My school was closed": the 100 come back and Monday's row says so. What they find is printed,
-// starting "ui-read".
+// "My school was closed": the 100 come back and Monday's row says so. The last starts on the tab with no school
+// picked, as light-callit, and taps the button there: Pick opens. What they find is printed, starting "ui-read".
 
 import XCTest
 
@@ -70,6 +70,29 @@ final class CallItTapTests: XCTestCase {
         XCTAssertFalse(closed.exists, "tapped once, the button is gone")
         XCTAssertTrue(CallItTapTests.says("1,240 flakes", in: app), "the 100 flakes are back")
         XCTAssertTrue(isBack, "and Monday's row says so")
+        app.terminate()
+    }
+
+    @MainActor
+    func testWithNoSchoolTheButtonOpensPick() throws {
+        XCUIDevice.shared.appearance = XCUIDevice.Appearance.light
+        let app = XCUIApplication()
+        app.launchArguments = ["-tour.screen", "callit", "-tour.name", "light-callit"]
+        app.launch()
+
+        let pick = app.buttons["Pick your school"]
+        // Pick's own button and field, which no tab has.
+        let goOn = app.buttons["Continue"]
+        CallItTapTests.wait { pick.exists && pick.isHittable }
+        XCTAssertTrue(pick.exists, "the button is not on the screen")
+        XCTAssertTrue(CallItTapTests.says("Guess if your school will close, and see if you\u{2019}re right.", in: app), "over it, what the tab will show")
+        XCTAssertFalse(goOn.exists, "Pick is not open yet")
+
+        pick.tap()
+        CallItTapTests.wait { goOn.exists && app.textFields.count > 0 }
+        print("ui-read\tcallit no school\tPick open \(goOn.exists)")
+        XCTAssertTrue(goOn.exists, "the button opens Pick")
+        XCTAssertTrue(app.textFields.firstMatch.exists, "with its field")
         app.terminate()
     }
 

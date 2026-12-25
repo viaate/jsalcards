@@ -53,9 +53,9 @@ final class ShellModelTests: XCTestCase {
 
     func testTheWordsOfTheThreePlainScreens() {
         for appearance in AppearanceChoice.allCases {
-            XCTAssertEqual(words(of: .mySchool, appearance: appearance), bar + ["My School"])
-            XCTAssertEqual(words(of: .map, appearance: appearance), bar + ["Map"])
-            XCTAssertEqual(words(of: .callIt, appearance: appearance), bar + ["Call it"])
+            XCTAssertEqual(words(of: .mySchool, appearance: appearance), bar + ["My School", "See if your school is closed, and the chance of no school.", "Pick your school"])
+            XCTAssertEqual(words(of: .map, appearance: appearance), bar + ["Map", "See schools closing across the country, live.", "Pick your school"])
+            XCTAssertEqual(words(of: .callIt, appearance: appearance), bar + ["Call it", "Guess if your school will close, and see if you’re right.", "Pick your school"])
         }
     }
 

@@ -17,7 +17,9 @@
 //
 // The points, by the screen a picture shows (its name is <look>-<screen>[-more]):
 //   - every picture but the probe and the map pictures: 50%, 60% is the page color of the
-//     look the screen is in (the light or dark `page` token);
+//     look the screen is in (the light or dark `page` token); 50%, 75% on the three tabs with no school
+//     picked (<look>-myschool, -map, -callit), whose glyph, words and button stand in the middle: there also
+//     something drawn of each of the three (noSchoolPoints);
 //   - the four tab screens (myschool, map, callit, settings): on the tab bar, at 94% from
 //     the top, a point inside each tab's capsule and clear of its symbol and its name
 //     (x 10%, 28%, 45%, 61%). The chosen tab's point is the system's capsule, at least 12
@@ -1783,6 +1785,20 @@ func countryPoints(look dark: Bool, pick: Bool, first: Bool, town: Bool) -> [Nam
     return points
 }
 
+/// What stands in the middle of a tab with no school picked (Shell/NoSchoolTab.swift), worked out from its
+/// lengths. The free room is from 62 to 791, its middle at 426.5; the block is 185 high with its line on one row
+/// and 205 on two, so its parts are, on one row or on two: the glyph from 334 or 324, 56 high; the words
+/// from 402 or 392 to 451 or 461; the button from 471 or 481, 48 high. Each box is inside both.
+func noSchoolPoints(_ page: Shade) -> [NamedPoint] {
+    let parts: [(name: String, from: Int, to: Int, least: Int)] = [
+        ("the tab's glyph", 39, 43, 40), ("the tab's name and its line", 46, 51, 60), ("the button that opens Pick", 56, 59, 60),
+    ]
+    return parts.map { part in
+        NamedPoint(x: 42, y: part.from, expect: .awayFrom(page, part.least), what: part.name + ": something drawn in the box to 58%, " + String(part.to) + "%",
+                   judged: placesMeasuredHere, runTo: part.to, run: .someAwayFrom(page, part.least), runAcrossTo: 58)
+    }
+}
+
 /// The points to read in a picture, by the picture's name.
 func namedPoints(for picture: String) -> [NamedPoint] {
     if picture.hasPrefix(duoClosed) {
@@ -1825,7 +1841,11 @@ func namedPoints(for picture: String) -> [NamedPoint] {
     if screen == "callit" && parts.count > 2 {
         return callItPoints(look: page.shade.hex == Wanted.pageDark.hex, variant: parts[2...].joined(separator: "-"))
     }
-    var points = [NamedPoint(x: 50, y: 60, expect: .near(page.shade, 8), what: page.name, judged: true)]
+    let noSchool = parts.count == 2 && ["myschool", "map", "callit"].contains(screen)
+    var points = [NamedPoint(x: 50, y: noSchool ? 75 : 60, expect: .near(page.shade, 8), what: page.name, judged: true)]
+    if noSchool {
+        points += noSchoolPoints(page.shade)
+    }
     if tabs.contains(where: { $0.screen == screen }) {
         for tab in tabs {
             if tab.screen == screen {

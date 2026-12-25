@@ -3,3 +3,5 @@ Map
 Call it
 Settings
 My School
+See if your school is closed, and the chance of no school.
+Pick your school

@@ -91,7 +91,7 @@
 //
 // Only a launch with -tour.camera or -tour.thenTab map makes the Map tab's map view, and only one
 // with -tour.lights and no camera the one behind the panels (M3 MC-B15): every other
-// launch shows the Map tab as M0a's plain tab, with no map in it, and the panels over plain ground.
+// launch shows the Map tab with no map in it (Shell/NoSchoolTab.swift, or the plain tab with a school saved), and the panels over plain ground.
 //
 // On such a launch the app:
 //

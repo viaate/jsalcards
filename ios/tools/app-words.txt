@@ -105,6 +105,9 @@ approved	the owner's own render of the closed screen: the reason in the next sch
 pending	PENDING OWNER: the key of the card that counts the schools around	Nearby
 pending	PENDING OWNER: after those counts	within 10 miles
 approved	the owner-approved draft 3, onboarding-pick-light.html (R36)	Pick your school
+pending	PENDING OWNER: under the tab's name while no school is picked: My School	See if your school is closed, and the chance of no school.
+pending	PENDING OWNER: under the tab's name while no school is picked: the Map tab	See schools closing across the country, live.
+pending	PENDING OWNER: under the tab's name while no school is picked: Call it	Guess if your school will close, and see if you’re right.
 approved	the owner-approved draft 3, onboarding-pick-light.html (R36)	Snowlight opens to it every time.
 approved	the owner-approved draft 3, onboarding-pick-light.html (R36)	Use my location
 approved	the owner-approved draft 3, onboarding-pick-light.html (R36)	Never sent to us

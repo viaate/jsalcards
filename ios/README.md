@@ -221,7 +221,7 @@ Each rule is held by a script, a test or the compiler, named beside it.
    in `tools/test-count.txt` (`tests.count`, 752 today: 751 of XCTest's and one of Swift
    Testing's, which `swift test` runs after them and which is written `@Test func test...()`,
    with no trait, so that it is counted and never left out; the UI tests have a count of their
-   own, `tools/ui-test-count.txt`, 38 today, since they run on the `ui` job only). A test asks
+   own, `tools/ui-test-count.txt`, 39 today, since they run on the `ui` job only). A test asks
    which platform it runs on in one place, the one `#if` in `JSONReadTestsAppleStops.swift`
    (check-ios holds its five lines to their one form): a Bool that says whether the judge is
    Apple's, and so in which process it is handed those seven numbers. No other test file may
@@ -468,8 +468,9 @@ left and the top:
 
 | Pictures | Point | Must be |
 |---|---|---|
-| all but the probe and My School drawn from a fixture | 50%, 60% | the `page` color of the look the screen is in: `#ffffff` light, `#131418` dark (the two forced pictures are in the opposite look; Dark-then-System is light) |
+| all but the probe and My School drawn from a fixture | 50%, 60% (50%, 75% on `<look>-myschool`, `-map` and `-callit`) | the `page` color of the look the screen is in: `#ffffff` light, `#131418` dark (the two forced pictures are in the opposite look; Dark-then-System is light) |
 | the four tab screens | 94% from the top, at x 10%, 28%, 45%, 61% (My School, Map, Call it, Settings), inside each tab's capsule and clear of its symbol and name | the chosen tab's point at least 12 away from the page color (the system's capsule); the other three within 10 of it (the bar's glass), but on the dark Settings (`dark-settings`, `light-settings-forced-dark`), a page that scrolls: there within 4 of `#1f2126`, the lighter glass iOS draws over one (measured in run 51257986225) |
+| `<look>-myschool`, `-map`, `-callit` (no school picked) | the boxes from 42% to 58% across: 39% to 43%, 46% to 51%, 56% to 59% | at least 40, 60 and 60 from the `page` color: the tab's glyph, its words, the button that opens Pick |
 | settings but `-saved` and `-install` | 40%, 22% and 72%, 22% | the Light tile `#ffffff` and the Dark tile `#131418`, in either look |
 | settings but `-saved` and `-install` | x 10%, every point from 33% to 47% | the `page` color: no Outside screen row on an iPhone |
 | `light-settings-saved` (two schools saved, R36d) | 40%, 46% and 72%, 46%; x 5% to 50%, some point from 18% to 22% and from 25% to 29% | the two tiles, under the Saved schools section; at least 60 from the `page` color: the two schools' rows drawn |
@@ -615,7 +616,7 @@ wording") and live in the words file like every other word.
 - Its effect is one layout value, `SideControls` (`SnowlightCore/State/OutsideScreen.swift`):
   on a Duo, in compact width, with A, the content stops beside the controls; in every other
   case it runs under them, as on M0a. The kit reads it through `Layout/SideControls.swift`
-  (`PageGround`). The placeholder tabs use it, and My School uses its own form of it,
+  (`PageGround`). The plain tab uses it, and My School uses its own form of it,
   `PanelShape` ("My School (M1)" below). The DUO LEG's proof pictures (the placeholder
   ground in the chance teal under each layout) left in M1's step 8, when My School's own
   pictures took their place: at 90%, 40%, in the side column, the map's ground with A and
@@ -862,7 +863,15 @@ dark, and words. Every value is the build spec's (`design/app/build/m1-my-school
 r5, in the lead's notes, not in this repository), each traced to a line of the draft or
 written as a difference the lead ruled. The screen is handed its model by the live school ("My
 School, live" below), or by the debug tour, whose fixtures the pictures here are made of
-(`Shell/RootView.swift`); a tour launch with no fixture still shows M0a's plain My School tab.
+(`Shell/RootView.swift`); a tour launch with no fixture shows the tab with no school picked.
+
+**With no school picked** My School, Map and Call it each say what they will show, with their own glyph and one
+button that opens Pick (`Shell/NoSchoolTab.swift`, the words in `ShellModel`), centred in the free room as
+Apple's ContentUnavailableView is. A person does not meet these pages: Pick covers the window from the first launch
+until a school is taken, and again once the last one is removed in Settings or none of them is in the site's directory
+(`RootView.showsPick`). They lie under it on an iPhone, and a debug launch with no school shows them. With a
+school picked, a window with no room for the panel shows the tab's name alone (`Shell/EmptyTab.swift`), and the
+Map tab its plain ground until its map is made.
 
 ### The screen
 
@@ -1135,8 +1144,8 @@ ground, the marker, the stem and the clock are decoration. Under the chance (rou
 the callout (the name, then the chance's chip, "62%"; the pie is decoration), the district line, the
 name, and the chance as one element: "62%" (the site's own reading of the number and its sign,
 `ui/ChanceSection.svelte:129-133`; the sign itself is not read), the chance's line and, under D1b,
-the late start, then the line under it ("Not posted yet · Live · 6:50 AM") as one more. The number of UI tests run must equal `tools/ui-test-count.txt` (38: the six of S1
-to S3, the chance's four, step 8's six, the map's UI test of M3, Call it's two, the ten on Pick,
+the late start, then the line under it ("Not posted yet · Live · 6:50 AM") as one more. The number of UI tests run must equal `tools/ui-test-count.txt` (39: the six of S1
+to S3, the chance's four, step 8's six, the map's UI test of M3, Call it's three, the ten on Pick,
 Search, the saved schools and the next day's Why, the five on the map and the four that drag the panels). Under
 step 8's loading the tab bar's names, "Loading" and the grabber are read (the bones draw no word;
 lead ruling R36d); under can't reach, the owner's line and the grabber alone; under the update line, the closed screen's elements and the
