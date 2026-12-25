@@ -383,8 +383,9 @@ def named(page: bytes) -> dict[str, str]:
 # The rule ---------------------------------------------------------------------------------------
 
 ROLE: Final = re.compile(
-    r"super|supt|sup(?:$|[_\d])|principal|coach|athl|sport|football|soccer|hoops|basketball|baseball"
-    r"|softball|volleyball|wrestl|band|music|theat|police|cops|sheriff|safety|security|fire|board|boe"
+    r"super|supt|sup(?:$|[_\d])|principal|senior_?high|coach|athl|athact|sport|football|soccer|hoops"
+    r"|basketball|baseball|softball|volleyball|wrestl|band|music|theat|police|cops|sheriff|safety"
+    r"|security|fire|board|boe"
     r"|trustee|weather|transport|bus(?:es)?(?:$|[_\d])|librar|foundation|alumni|jobs|career|hiring"
     r"|recruit|human_?res|nutrition|food|cafe|lunch|teacher|staff|counsel|nurse|mayor|council"
     r"|gov(?:$|[_\d])|commission|chancellor|president|director|ceo|union|pto|pta(?:$|[_\d])|tech"

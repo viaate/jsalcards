@@ -71,6 +71,19 @@ def test_no_two_districts_share_an_account_but_new_york_citys() -> None:
     assert len([row for row in ROWS.values() if NYC.match(row["name"])]) == 32
 
 
+def test_no_account_of_wikidatas_is_another_districts() -> None:
+    """Wikidata has the account of a district of the same name in another state for one."""
+    owners = {row["x"].lower(): key for key, row in ROWS.items() if "x" in row}
+    wrong = {
+        key: row["wikidata"]
+        for key, row in ROWS.items()
+        if "wikidata" in row
+        and owners.get(row["wikidata"].lower(), key) != key
+        and not NYC.match(row["name"])
+    }
+    assert wrong == {}
+
+
 def test_those_that_left_x_say_when_and_where() -> None:
     assert len(ACCOUNTS["left_x"]) >= 4
     for each in ACCOUNTS["left_x"]:

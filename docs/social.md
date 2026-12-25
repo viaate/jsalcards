@@ -1204,7 +1204,9 @@ In a row:
   only account, in its header, footer or social links, with the district's name, web address,
   initials or number in it and no word of a role or a person) or by `hand` (somebody looked at the
   page).
-- `wikidata`: the account Wikidata has. Many are old, so it alone never makes a row sure.
+- `wikidata`: the account Wikidata has, for a person to look at. It alone never makes a row sure:
+  many are old, and a few were a team's, one school's or the account of a district of the same name
+  in another state (those seen so far are taken out, and nobody checked the rest).
 
 `left_x` names the districts that said they stopped using X, with the day of the news and its
 address. The account of one that left never goes to the post page, even if its site still links to

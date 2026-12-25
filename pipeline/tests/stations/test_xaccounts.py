@@ -326,6 +326,8 @@ def test_everything_else_is_left_to_a_person(body: str, read: tuple[str, str | N
         "ElmWeather",
         "ElmSports",
         "ElmHoops",
+        "elmathact1",
+        "ElmSeniorHigh",
         "Dr_Elm",
         "DrElm",
         "MrElm",
