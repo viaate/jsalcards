@@ -24,6 +24,7 @@ import { phrases } from '../video/phrases.ts';
 import { rehearsal } from '../video/spoken-voice.ts';
 import { longDate, readTales } from '../video/stories.ts';
 import { FPS } from '../video/story.ts';
+import { layNight } from '../video/town-night.ts';
 import { clockOf, lengthOf } from '../video/town-time.ts';
 import type { TownClock } from '../video/town-time.ts';
 import { paced } from '../video/town-voice.ts';
@@ -70,10 +71,22 @@ const { inThisTown: town, facts } = tale;
 const told = readTown(town);
 const facts_ = facts.map(({ fact }) => fact).join('\n');
 
+/**
+ * Her take as she said it: the second at which each word starts and ends in it, and its silences of
+ * 0.2 s and more. The bars are set to this one, so the play is looked at with it and not at a
+ * guessed pace.
+ */
+const STARTS = [0, 0.28, 0.6, 1.12, 1.52, 1.92, 2.16, 2.56, 3.52, 3.72, 4.24, 4.48, 4.88, 5, 5.12, 6, 6.16, 6.36, 6.56, 6.72, 7.84, 8.16, 8.48, 8.8, 9.6, 10.24, 11.24, 12.6, 12.8, 13.08, 13.2, 13.36, 13.76, 14.08, 15.2, 15.8, 16.08, 16.52, 16.84, 17.04, 18.12, 18.36, 18.56, 18.8, 19.04, 19.28, 19.52, 20.4, 21.08, 21.52, 22.36, 22.56, 23.4, 23.52, 23.96, 24.24, 24.56, 24.92, 25.2, 26.16, 26.32, 26.56, 26.76, 27.68, 28.24, 28.48, 28.88, 29.68, 30.04, 30.24]; // prettier-ignore
+const ENDS = [0.16, 0.4, 1.04, 1.36, 1.84, 2.08, 2.48, 3.04, 3.6, 4.16, 4.4, 4.8, 4.96, 5.04, 5.92, 6.08, 6.24, 6.48, 6.64, 7.52, 8.08, 8.4, 8.72, 9.2, 10.2, 11.12, 12.56, 12.64, 13.04, 13.12, 13.28, 13.68, 14, 15.12, 15.6, 16, 16.32, 16.72, 16.96, 18, 18.24, 18.48, 18.72, 18.96, 19.12, 19.44, 20.16, 20.8, 21.44, 22.24, 22.48, 23.36, 23.44, 23.76, 24.2, 24.4, 24.72, 25.12, 26.08, 26.24, 26.48, 26.64, 27.6, 28.16, 28.4, 28.8, 29.6, 29.92, 30.16, 30.88]; // prettier-ignore
+const SILENCES = [[7.24, 7.85], [22.94, 23.44], [27.2, 27.67], [3.07, 3.52], [9.21, 9.66], [12.15, 12.6], [17.55, 18], [25.68, 26.11], [14.8, 15.17], [19.86, 20.18], [5.66, 5.94], [22.01, 22.28], [3.98, 4.23]].map(([from = 0, to = 0]) => ({ from, to })); // prettier-ignore
+
 const clock = ((): TownClock => {
-  const { words, cut } = rehearsal(told.script.text);
-  const whole = { from: 0, to: cut.over, silences: [] };
-  const laid = paced(words, whole, told.ends, told.lines, lengthOf(town.bars));
+  const { words } = rehearsal(told.script.text);
+  if (words.length !== STARTS.length) throw new Error('these are not the words she said');
+  const said = words.map((word, i) => ({ ...word, start: STARTS[i] ?? 0, end: ENDS[i] ?? 0 }));
+  const heard = { from: 0.07, to: 30.69, silences: SILENCES };
+  const laid = paced(said, heard, told.ends, told.lines, lengthOf(town.bars), town.pace);
+  expect(laid.wrong).toEqual([]);
   return clockOf(told.lines, town.bars, phrases(told.script, laid.words));
 })();
 
@@ -241,15 +254,25 @@ describe('the small schools of the district', () => {
 describe('the end', () => {
   const end = clock.shots.at(-1);
   const line = end?.lines[0] ?? -1;
-  const written = (t: number): boolean | undefined => play[line]?.written?.(clock.now(t));
+  // As the video has it: the line all of them share follows, and the ending goes on behind it.
+  const last = clock.lines[line] ?? { from: NaN, to: NaN };
+  const film = layNight({ bars: town.bars, last, sound: null }, null, '');
+  const written = (t: number): boolean | undefined =>
+    play[line]?.written?.({
+      ...clock.now(Math.min(t, clock.seconds - 1e-6)),
+      t,
+      left: film.seconds - t,
+    });
 
   it('writes our name once, and is still when the drop falls', () => {
     expect(written(clock.said('Snowlight', line))).toBe(false);
-    expect(written(clock.said("can't", line))).toBe(true);
-    expect(written(clock.said('days', line))).toBe(true);
-    // She has said her last word by then.
-    expect(clock.seconds - LAST).toBeGreaterThan(clock.lines[line]?.to ?? Infinity);
-    expect(written(clock.seconds - LAST + 1 / FPS)).toBe(false);
+    expect(film.wrong).toEqual([]);
+    // No word of hers is without its caption, up to the last one of the video.
+    for (let t = clock.said("can't", line); t < film.said.to; t += 1 / FPS) {
+      expect([t, written(t)]).toEqual([t, true]);
+    }
+    expect(film.seconds - LAST).toBeGreaterThan(film.said.to);
+    expect(written(film.seconds - LAST + 1 / FPS)).toBe(false);
   });
 
   it('leads back to the tap and to the town of the first picture', () => {

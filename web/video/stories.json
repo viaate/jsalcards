@@ -1565,6 +1565,7 @@
           },
           {
             "bar": 2.25,
+            "after": 0.48,
             "say": "Or at least a *goose*.",
             "shot": "A school's front door, a line of block kids with backpacks before it. One goose stands in the doorway. Nobody goes in. In the pause the whole line takes one step back.",
             "fact": "deadpan, no claim"
@@ -1577,55 +1578,60 @@
           },
           {
             "bar": 3.5,
+            "after": 0.3,
             "say": "Mukwonago, Wisconsin, 2025.",
             "shot": "Down on the real streets and the real high school. The one camera flight of the video ends here.",
             "fact": "All Mukwonago Area School District schools were closed on Friday, May 30, 2025",
             "stay": true
           },
           {
-            "bar": 4.5,
+            "bar": 4.75,
             "say": "A *sink* in a science lab overflowed.",
             "shot": "The lab, roof off: benches, flasks, one lamp over one sink. The basin fills to the rim, bulges, goes over in a smooth curtain. Nobody is in the room, and no hand is seen on the tap.",
             "fact": "A science lab sink at Mukwonago High School overflowed"
           },
           {
-            "bar": 5.5,
+            "bar": 5.75,
             "say": "Nobody noticed for almost *an hour*.",
             "shot": "The same empty room, the wall clock's hand goes nearly once round. The water covers the floor and a rubber duck floats through the picture from left to right.",
             "fact": "Nobody noticed for nearly an hour"
           },
           {
-            "bar": 6.5,
+            "bar": 6.75,
+            "after": 0.45,
             "say": "Right below it was the *server room*.",
             "shot": "Cut through the floor: the lab above, the dark room below, tall racks with rows of small green lights. A wet spot grows on the ceiling, one drop hangs.",
             "fact": "Water seeped through the lab floor into the district's server room directly below"
           },
           {
-            "bar": 7.5,
+            "bar": 7.75,
+            "after": 0.35,
             "say": "Email, phones, heating, *all gone*.",
             "shot": "Three signs of light, each goes out on its own word: an envelope, a phone, a flame. On 'all gone' the green lights die rack by rack from left to right.",
             "fact": "it lost all its internet-based systems, including email, phones, HVAC, data and security"
           },
           {
-            "bar": 8.5,
+            "bar": 9,
             "say": "The next day, the whole district *closed*.",
             "shot": "The district from above in the morning, the real places of its schools turn blue one after another. Block kids stand at the first one, one does a small jump.",
             "fact": "All Mukwonago Area School District schools were closed on Friday, May 30, 2025"
           },
           {
-            "bar": 9.75,
+            "bar": 10,
+            "after": 0.43,
             "say": "No *goose* was involved.",
             "shot": "CALLBACK: the goose from bar 2.25 stands beside the dripping sink, looks at it, looks at us, and walks out of the picture.",
             "fact": "deadpan, no claim"
           },
           {
-            "bar": 10.5,
+            "bar": 10.75,
+            "after": 0.5,
             "say": "Snowlight / can't predict sinks, / only *snow days*.",
             "shot": "The country at night. The name Snowlight, the closing lines, snowlightmap.com, the real closings of Tue, Dec 15 one by one, light snow; the first ones may light in the pause before her line. At the very end one drop falls from the last letter, which leads back to the running tap.",
             "fact": "deadpan, no claim about the story; true of Snowlight, and the closings shown are the real record of Tue, Dec 15, 2026"
           }
         ],
-        "caption": "In this town, one sink can cancel school.\nWhat's the weirdest reason your school ever closed?\n#wisconsin #inthistown #school #snowday #snowlight",
+        "caption": "In this town, one sink can cancel school.\nWhat's the weirdest reason your school ever closed?\n#mukwonago #inthistown #school #snowday #snowlight",
         "thumbnail": {
           "words": "*ONE SINK.* / NO SCHOOL.",
           "at": 2.4

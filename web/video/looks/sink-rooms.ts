@@ -69,11 +69,13 @@ export function drawBank(
   }
   const line = soft(top, false, 4);
   const [, y0] = line.reduce((a, b) => (b[1] < a[1] ? b : a));
-  const lit = g.createLinearGradient(0, y0, 0, y0 + 420);
+  // Down to the lower edge of the picture, so that it ends nowhere on the way.
+  const lit = g.createLinearGradient(0, y0, 0, 1960);
   const c = (k: number): string => rgb([SNOW[0] * k, SNOW[1] * k, SNOW[2] * k]);
   lit.addColorStop(0, c(0.66 * tone));
-  lit.addColorStop(0.3, c(0.38 * tone));
-  lit.addColorStop(1, c(0.07 * tone));
+  lit.addColorStop(0.2, c(0.4 * tone));
+  lit.addColorStop(0.6, c(0.15 * tone));
+  lit.addColorStop(1, c(0.03 * tone));
   shape(g, [...line, [1200, 1960], [-120, 1960]], lit);
   g.strokeStyle = rgb(SNOW, tone);
   draft(g, line, 4);

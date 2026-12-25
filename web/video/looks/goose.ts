@@ -266,12 +266,19 @@ export function drawGoose(g: Pen, room: Room, goose: Goose): void {
   g.fillStyle = breast;
   g.fillRect(bx - unit, by - unit, unit * 2, unit * 2);
   // Under the tail it is white, the tail itself black.
-  shape(g, ([[-0.3, 0.3], [-0.42, 0.42], [-0.62, 0.45], [-0.62, 0.3]] as const).map(([f, u]) => at([f, roll, u])), 'rgb(246 236 220)'); // prettier-ignore
-  shape(g, ([[-0.46, 0.452], [-0.66, 0.445], [-0.68, 0.56], [-0.46, 0.51]] as const).map(([f, u]) => at([f, roll, u])), rgb(BLACK)); // prettier-ignore
+  // Where it faces us, all of that is behind it.
+  if (deep([-0.5, roll, 0.45]) < deep([0.1, roll, 0.45]) + 0.2 * goose.size) {
+    shape(g, ([[-0.3, 0.3], [-0.42, 0.42], [-0.62, 0.45], [-0.62, 0.3]] as const).map(([f, u]) => at([f, roll, u])), 'rgb(246 236 220)'); // prettier-ignore
+    shape(g, ([[-0.46, 0.452], [-0.66, 0.445], [-0.68, 0.56], [-0.46, 0.51]] as const).map(([f, u]) => at([f, roll, u])), rgb(BLACK)); // prettier-ignore
+  }
   g.restore();
 
   // The wing on the side we see, folded, with its long feathers over the tail.
+  // A folded one lies on the body: seen from before, nothing of it stands out behind the body's own line.
+  g.save();
+  if (wings <= 0) clipTo(g, whole);
   for (const side of [1, -1] as const) if (nearer(side)) wing(side);
+  g.restore();
 
   // Neck and head: black, with a white band from cheek to cheek under the chin.
   g.fillStyle = rgb(BLACK);
