@@ -1,17 +1,17 @@
-// The same views as a real widget, in Apple's own families. The numbers are made up. It also writes down
-// the size the system gives each family on this phone, and what it was told to show.
+// The same views as real widgets, in Apple's own families. The numbers are made up. They also write down
+// the size the system gives each family on this phone, and what they were told to show.
 import OSLog
 import SwiftUI
 import WidgetKit
 
-struct Entry: TimelineEntry { let date: Date; let way: HomeWay; let face: Face }
+struct Entry: TimelineEntry { let date: Date; let way: HomeWay; let state: String }
 
 struct Provider: TimelineProvider {
     let log = Logger(subsystem: "snowlight.mock", category: "sizes")
     func now(_ what: String, _ c: Context) -> Entry {
         let t = Told.read()
         log.notice("WIDGETSIZE \(what, privacy: .public) \(String(describing: c.family), privacy: .public) \(c.displaySize.width, privacy: .public)x\(c.displaySize.height, privacy: .public) shows \(t.from, privacy: .public)")
-        return Entry(date: .now, way: t.way, face: t.face)
+        return Entry(date: .now, way: t.way, state: t.state)
     }
     func placeholder(in context: Context) -> Entry { now("placeholder", context) }
     func getSnapshot(in context: Context, completion: @escaping (Entry) -> Void) { completion(now("snapshot", context)) }
@@ -20,30 +20,51 @@ struct Provider: TimelineProvider {
     }
 }
 
-struct Shown: View {
+struct LockShown: View {
     @Environment(\.widgetFamily) var family
     let entry: Entry
     var body: some View {
-        switch family {
-        case .accessoryCircular: RoundLock(face: entry.face).containerBackground(.clear, for: .widget)
-        case .accessoryRectangular: WideLock(face: entry.face).containerBackground(.clear, for: .widget)
-        default:
-            HomeInside(way: entry.way, wide: family == .systemMedium, face: entry.face)
-                .containerBackground(for: .widget) { HomeGround(way: entry.way, face: entry.face) }
+        if family == .accessoryCircular {
+            RoundLock(face: Face.named(entry.state)).containerBackground(.clear, for: .widget)
+        } else {
+            WideLock(face: Face.named(entry.state)).containerBackground(.clear, for: .widget)
         }
     }
 }
 
-struct SnowDay: Widget {
+struct HomeShown: View {
+    @Environment(\.widgetFamily) var family
+    let entry: Entry
+    var body: some View {
+        let size = NightSize(family)
+        HomeInside(way: entry.way, size: size, state: entry.state)
+            .accessibilityIdentifier("told-\(entry.way.rawValue)-\(entry.state)")
+            .containerBackground(for: .widget) { HomeGround(way: entry.way, size: size, state: entry.state) }
+    }
+}
+
+struct LockSnowDay: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "mock.ring", provider: Provider()) { Shown(entry: $0) }
+        StaticConfiguration(kind: "mock.lock", provider: Provider()) { LockShown(entry: $0) }
             .configurationDisplayName("Snow day").description("Mock-up with made-up numbers.")
-            .supportedFamilies([.systemSmall, .systemMedium, .accessoryCircular, .accessoryRectangular])
+            .supportedFamilies([.accessoryCircular, .accessoryRectangular])
+    }
+}
+
+struct HomeSnowDay: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "mock.home", provider: Provider()) { HomeShown(entry: $0) }
+            .configurationDisplayName("Snow day").description("Mock-up with made-up numbers.")
+            .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
+            .contentMarginsDisabled()
     }
 }
 
 @main
 struct Mocks: WidgetBundle {
     init() { Look.inWidget = true }
-    var body: some Widget { SnowDay() }
+    var body: some Widget {
+        HomeSnowDay()
+        LockSnowDay()
+    }
 }

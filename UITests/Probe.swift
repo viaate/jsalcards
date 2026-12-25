@@ -11,15 +11,34 @@ final class Probe: XCTestCase {
     func shot(_ name: String) { try? XCUIScreen.main.screenshot().pngRepresentation.write(to: out.appendingPathComponent(name + ".png")) }
     func tree(_ name: String) { try? board.debugDescription.write(to: out.appendingPathComponent("tree-\(name).txt"), atomically: true, encoding: .utf8) }
     func at(_ x: Double, _ y: Double) -> XCUICoordinate { board.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y)) }
+    /// Asks the Mac (tools/probe.sh) for what only it can do: "time 6:12", "look dark". Gone when done.
+    func ask(_ what: String) {
+        let f = out.appendingPathComponent("ask"); try? what.write(to: f, atomically: true, encoding: .utf8)
+        for _ in 0..<40 where FileManager.default.fileExists(atPath: f.path) { usleep(200_000) }
+    }
     /// The second page of the Home Screen, where no Calendar shows the day the picture was taken on.
     func home() {
         XCUIDevice.shared.press(.home); sleep(2)
-        if !board.icons["Fitness"].firstMatch.isHittable { board.swipeLeft(); sleep(2) }
+        let here = Self.big ? ours().contains { $0.frame.height > 300 } : board.icons["Fitness"].firstMatch.isHittable
+        if !here { board.swipeLeft(); sleep(2) }
     }
+    static let times = ["s41": "8:41", "s82": "8:41", "long-name": "8:41", "s8": "8:41", "closed-tomorrow": "8:55", "closed-today": "6:12", "delayed": "6:12",
+                        "waiting": "8:05", "no-school": "9:20", "old": "10:41", "s41-late": "4:48"]
+    /// The page with the large widget is meant.
+    static var big = false
+    /// Whether the widgets say what they were told (their own mark in the tree); nil until it is known if the system passes it on.
+    static var marked: Bool?
     /// Tells the widgets what to show, waits for them, and takes the Home Screen.
-    func show(_ what: String, _ name: String) {
+    func show(_ way: String, _ state: String, _ name: String) {
+        ask("time \(Self.times[state] ?? "9:41")")
         let app = XCUIApplication(bundleIdentifier: "com.snowlightmap.mock")
-        app.launchArguments = ["-put", what]; app.launch(); sleep(4); app.terminate(); home(); sleep(2); shot(name)
+        app.launchArguments = ["-put", "\(way):\(state)"]; app.launch(); sleep(2); home()
+        if Self.marked != false {
+            let mark = board.descendants(matching: .any)["told-\(way)-\(state)"].firstMatch, there = mark.waitForExistence(timeout: 8)
+            if Self.marked == nil { Self.marked = there; print("PROBE marks in the tree: \(there)") } else if !there { print("PROBE \(way) \(state) not seen in time") }
+            sleep(1)
+        } else { sleep(3) }
+        shot(name)
     }
     func ours() -> [XCUIElement] {
         board.icons.matching(NSPredicate(format: "label == 'Snowlight' AND value BEGINSWITH 'Widget'")).allElementsBoundByIndex.filter { $0.isHittable }
@@ -30,7 +49,8 @@ final class Probe: XCTestCase {
         guard edit.waitForExistence(timeout: 5) else { print("PROBE no Edit"); return false }
         edit.tap(); sleep(1); return true
     }
-    func add(wide: Bool) {
+    /// Puts one on the page. size: Small, Medium or Large, as the gallery names them.
+    func add(_ size: String) {
         guard menu() else { return }
         board.buttons["Add Widget"].firstMatch.tap(); sleep(3)
         let search = board.searchFields.firstMatch
@@ -39,47 +59,66 @@ final class Probe: XCTestCase {
         let mine = board.cells["Snowlight"].firstMatch
         guard mine.waitForExistence(timeout: 5) else { print("PROBE not listed"); shot("fail-list"); tree("fail-list"); return }
         mine.tap(); sleep(3)
-        if wide {
-            let b = board.buttons.matching(NSPredicate(format: "value CONTAINS 'Medium'")).firstMatch
-            func there() -> Bool { b.exists && b.isHittable && b.frame.midX > 100 && b.frame.midX < 300 }
-            let small = board.buttons.matching(NSPredicate(format: "value CONTAINS 'Small'")).firstMatch
-            if small.exists { small.swipeLeft(velocity: .fast); sleep(2) }
-            if !there() { print("PROBE second try"); board.pageIndicators.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap(); sleep(2) }
-            if !there() { print("PROBE third try"); at(0.8, 0.45).press(forDuration: 0.02, thenDragTo: at(0.05, 0.45), withVelocity: .fast, thenHoldForDuration: 0); sleep(2) }
-            print("PROBE wide one shown: \(there())")
+        let sizes = ["Small", "Medium", "Large"]
+        func page(_ s: String) -> XCUIElement { board.buttons.matching(NSPredicate(format: "value CONTAINS %@", s)).firstMatch }
+        func there(_ s: String) -> Bool { let b = page(s); return b.exists && b.isHittable && b.frame.midX > 100 && b.frame.midX < 300 }
+        for k in 0..<(sizes.firstIndex(of: size) ?? 0) {
+            let now = page(sizes[k]), next = sizes[k + 1]
+            if now.exists { now.swipeLeft(velocity: .fast); sleep(2) }
+            if !there(next) { print("PROBE second try"); board.pageIndicators.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap(); sleep(2) }
+            if !there(next) { print("PROBE third try"); at(0.8, 0.45).press(forDuration: 0.02, thenDragTo: at(0.05, 0.45), withVelocity: .fast, thenHoldForDuration: 0); sleep(2) }
         }
-        shot("gallery-" + (wide ? "wide" : "small"))
+        print("PROBE \(size) shown: \(there(size))")
+        shot("gallery-" + size.lowercased())
         // The button's name starts with a space on some versions.
         guard let put = board.buttons.matching(NSPredicate(format: "label CONTAINS 'Add Widget'")).allElementsBoundByIndex.last(where: { $0.isHittable }) else { print("PROBE no add button"); return }
         put.tap(); sleep(2); home(); sleep(1)
         print("PROBE widgets on the page: \(ours().map { $0.frame })")
     }
+    static let ways = ["night", "hill", "tonight"]
 
+    /// The empty page on both wallpapers, the wide one over the small one, then the evening before and the closed morning on both.
     func test1() {
-        home(); shot("empty"); add(wide: false)
-        show("color:s41", "color-s41"); show("ring:s41", "ring-small-s41")
+        home(); shot("empty-light"); ask("look dark"); sleep(3); shot("empty-dark"); ask("look light"); sleep(2)
+        add("Small"); add("Medium")
+        for way in Self.ways { for state in ["s41", "closed-today"] { show(way, state, "\(way)-\(state)-light") } }
+        tree("page")
+        ask("look dark"); sleep(3)
+        for way in Self.ways { for state in ["s41", "closed-today"] { show(way, state, "\(way)-\(state)-dark") } }
+        ask("look light"); sleep(2)
     }
-    func test2() { show("color:closed-today", "color-closed"); show("color:delayed", "color-delayed"); show("ring:closed-today", "ring-small-closed") }
-    func test3() { add(wide: true); show("ring:closed-today", "ring-closed") }
-    func test4() { show("ring:s41", "ring-s41") }
-
     /// The clear and tinted looks of the Home Screen: the system takes the ground away.
-    func test5() {
-        show("ring:s41", "looks-before")
-        for look in ["Clear", "Tinted"] {
+    func test2() {
+        for look in ["Tinted", "Clear"] {
+            home()
             guard menu() else { return }
             let c = board.buttons["Customize"].firstMatch
             guard c.waitForExistence(timeout: 4) else { print("PROBE no Customize"); return }
-            c.tap(); sleep(2); if look == "Clear" { shot("looks-sheet"); tree("looks-sheet") }
+            c.tap(); sleep(2)
             let q = board.descendants(matching: .any).matching(NSPredicate(format: "label == %@", look))
             guard let e = q.allElementsBoundByIndex.last(where: { $0.isHittable }) else { print("PROBE no \(look)"); home(); return }
-            e.tap(); sleep(2); at(0.5, 0.05).tap(); sleep(1); home(); home(); shot("looks-ring-\(look)")
-            show("color:s41", "looks-color-\(look)"); show("ring:s41", "looks-ring-\(look)")
+            e.tap(); sleep(2); at(0.5, 0.05).tap(); sleep(1); home(); home()
+            for way in Self.ways { for state in ["s41", "closed-today"] { show(way, state, "\(way)-\(state)-\(look.lowercased())") } }
         }
+        guard menu() else { return }
+        board.buttons["Customize"].firstMatch.tap(); sleep(2)
+        board.descendants(matching: .any).matching(NSPredicate(format: "label == 'Default'")).allElementsBoundByIndex.last { $0.isHittable }?.tap()
+        sleep(2); at(0.5, 0.05).tap(); sleep(1); home(); home()
+    }
+    /// Every other state, on the light wallpaper.
+    func test3() {
+        for state in ["s82", "delayed", "no-school", "old", "waiting", "closed-tomorrow", "long-name"] { for way in Self.ways { show(way, state, "\(way)-\(state)-light") } }
+        show("tonight", "s41-late", "tonight-s41-late-light"); show("hill", "s8", "hill-s8-light")
+    }
+    /// The large one, which only the night map has.
+    func test4() {
+        add("Large"); Self.big = true
+        for state in ["s41", "closed-today", "s82"] { show("night", state, "large-\(state)-light") }
+        tree("large")
     }
 
     /// The Lock Screen's own editor: the round one and the wide one, then the screen itself, lit and dimmed.
-    func test6() {
+    func lock() {
         let lock = NSSelectorFromString("pressLockButton")
         guard XCUIDevice.shared.responds(to: lock) else { print("PROBE no pressLockButton"); return }
         func button() { XCUIDevice.shared.press(.home); sleep(2) }

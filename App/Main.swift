@@ -1,6 +1,8 @@
 // Shows one mock-up full screen, picked by launch arguments:
-//   -scene phone|cells|numbers  -way 1|2|4|5  -state s41|...  -family small|wide  -page 0...2  -look light|dark  -measure 1  -name <file name>
-//   -put ring:s41 tells the real widgets what to show and asks the system to draw them again.
+//   -scene phone|cells  -way 1|2  -state s41|...  -look light|dark  -measure 1       the Lock Screen's two
+//   -scene home  -home night|hill|tonight  -size small|medium|large  -page 0...2     the Home Screen's three
+//   -scene numbers|labels                                                            words for the sheets
+//   -put night:s41 tells the real widgets what to show and asks the system to draw them again. -name is the facts' file.
 import SwiftUI
 import WidgetKit
 
@@ -8,7 +10,7 @@ enum Args {
     static let d = UserDefaults.standard
     static func s(_ k: String, _ or: String) -> String { d.string(forKey: k) ?? or }
     static let scene = s("scene", "phone"), way = Int(s("way", "1")) ?? 1, face = Face.named(s("state", "s41"))
-    static let wide = s("family", "small") == "wide", page = Int(s("page", "0")) ?? 0
+    static let home = HomeWay(rawValue: s("home", "night")) ?? .night, size = NightSize(rawValue: s("size", "small")) ?? .small, page = Int(s("page", "0")) ?? 0
     static let dark = s("look", "light") == "dark", name = s("name", "shot"), put = s("put", "")
 }
 
@@ -22,11 +24,12 @@ struct MockApp: App {
         WindowGroup {
             Group {
                 if !Args.put.isEmpty { Color.black } else if Args.scene == "numbers" { Numbers() }
-                else if Args.scene == "cells" { Cells() } else if Args.way < 4 { LockScreen() } else { HomeScreen() }
+                else if Args.scene == "labels" { Labels() } else if Args.scene == "home" { HomeTable(way: Args.home, size: Args.size, page: Args.page) }
+                else if Args.scene == "cells" { Cells() } else { LockScreen() }
             }
             .ignoresSafeArea()
             .statusBarHidden()
-            .persistentSystemOverlays(Args.way < 4 ? .visible : .hidden)
+            .persistentSystemOverlays(Args.scene == "phone" ? .visible : .hidden)
             .preferredColorScheme(Args.dark ? .dark : .light)
             .environment(\.dynamicTypeSize, .large)
             .task {

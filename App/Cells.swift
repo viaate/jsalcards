@@ -1,4 +1,4 @@
-// Every state of one way at its true size, on the wallpaper, each with its state's name under it.
+// Every state of one Lock Screen way at its true size, on the wallpaper, each with its state's name under it.
 import SwiftUI
 
 struct Cells: View {
@@ -6,31 +6,20 @@ struct Cells: View {
                         "delayed": "Delayed start", "waiting": "Morning, nothing posted", "no-school": "No school that day", "old": "Can’t reach it, old data", "long-name": "Longest name, 38 letters"]
     struct Cell { let face: Face; let frame: CGRect }
     var way: Int { Args.way }
-    var home: HomeWay { [4: .ring, 5: .color][way] ?? .ring }
-    var size: CGSize {
-        switch way {
-        case 1: return CGSize(width: Lock.circle, height: Lock.circle)
-        case 2: return Lock.wide
-        default: return Args.wide ? Phone.wide : Phone.small
-        }
-    }
-    var columns: Int { way < 4 || !Args.wide ? 2 : 1 }
+    var size: CGSize { way == 1 ? CGSize(width: Lock.circle, height: Lock.circle) : Lock.wide }
+    let columns = 2
     var cells: [Cell] {
-        var faces = Face.all
-        if way > 3 { let k = Args.wide ? 4 : 6; faces = Array(faces[min(faces.count, Args.page * k)..<min(faces.count, Args.page * k + k)]) }
-        let gapX: CGFloat = way == 1 ? 124 : way == 2 ? 36 : 21, stepY = size.height + (way < 4 ? 40 : 30)
+        let gapX: CGFloat = way == 1 ? 124 : 36, stepY = size.height + 40
         let left = (402 - CGFloat(columns) * size.width - CGFloat(columns - 1) * gapX) / 2
-        return faces.enumerated().map { i, f in
+        return Face.all.enumerated().map { i, f in
             Cell(face: f, frame: CGRect(x: left + CGFloat(i % columns) * (size.width + gapX), y: 68 + CGFloat(i / columns) * stepY,
                                         width: size.width, height: size.height))
         }
     }
     var body: some View {
         ZStack(alignment: .topLeading) {
-            if Look.measuring { Color.black } else if way < 4 {
+            if Look.measuring { Color.black } else {
                 LinearGradient(colors: Args.dark ? [hex(0x16233F), hex(0x31406A)] : [hex(0x3E6BA3), hex(0x6F93C4)], startPoint: .top, endPoint: .bottom)
-            } else {
-                LinearGradient(colors: Args.dark ? [hex(0x16233F), hex(0x31406A)] : [hex(0x4F7BB0), hex(0x8FA6D0)], startPoint: .top, endPoint: .bottom)
             }
             ForEach(cells.indices, id: \.self) { i in
                 let c = cells[i]
@@ -47,10 +36,6 @@ struct Cells: View {
         }
     }
     @ViewBuilder func one(_ f: Face) -> some View {
-        switch way {
-        case 1: RoundLock(face: f)
-        case 2: WideLock(face: f)
-        default: HomeWidget(way: home, wide: Args.wide, face: f)
-        }
+        if way == 1 { RoundLock(face: f) } else { WideLock(face: f) }
     }
 }
