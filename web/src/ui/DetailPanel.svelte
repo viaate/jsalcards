@@ -948,9 +948,10 @@
     }
   }
 
-  /* A phone zoomed in: the words stay inside their button. */
-  @media (max-width: 319px) {
+  /* A small phone, or one zoomed in: the words stay inside their button, in any font. */
+  @media (max-width: 339px) {
     .action {
+      text-align: center;
       padding: 0 8px;
       white-space: normal;
     }

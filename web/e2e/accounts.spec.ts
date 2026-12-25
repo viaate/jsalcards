@@ -1560,7 +1560,11 @@ test.describe('a build with a directory', () => {
       const page = await schoolBehind(
         browser,
         { ...PHONE, viewport: { width, height: 640 } },
-        neverAsked,
+        async (context) => {
+          await neverAsked(context);
+          // The words before the site's own font is in: a little wider.
+          await context.route('**/*.woff2', (route) => route.abort());
+        },
       );
       const pin = page.locator('aside.detail').getByRole('button', { name: copy.actions.pin });
       const inside = await pin.evaluate((node) => {
