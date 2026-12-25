@@ -579,3 +579,29 @@ def test_a_status_between_two_days_is_the_day_s_beside_it(
 )
 def test_words_that_call_nothing_off_beside_two_days_say_nothing(text: str) -> None:
     assert said(text) == {}
+
+
+# A table that starts with a day already past --------------------------------------------
+
+MONDAY_11 = datetime(2027, 1, 11, 5, 15, tzinfo=ZONE)
+TUESDAY_EVENING = datetime(2027, 1, 5, 17, 15, tzinfo=ZONE)
+
+
+@pytest.mark.parametrize(
+    ("text", "posted", "days"),
+    [
+        ("Friday - Closed / Today - 2 hour delay", MONDAY_11, {11: DELAYED}),
+        ("Friday: Closed. Today: 2 hour delay.", MONDAY_11, {11: DELAYED}),
+        ("Friday - Closed / Today - Closed", MONDAY_11, {11: CLOSED}),
+        ("Friday - Closed / Today - Open", MONDAY_11, {}),
+        ("Thursday - Closed / Friday - Closed / Today - Closed / Tuesday - 2 hour delay", MONDAY_11,
+         {11: CLOSED, 12: DELAYED}),
+        ("Monday - Closed / Tomorrow - Closed", TUESDAY_EVENING, {4: CLOSED, 6: CLOSED}),
+        ("Tuesday - Closed / Tomorrow - Closed", TUESDAY_EVENING, {5: CLOSED, 6: CLOSED}),
+        ("Today - 2 hour delay / Friday - Closed", MONDAY_11, {11: DELAYED, 15: CLOSED}),
+    ],
+)  # fmt: skip
+def test_a_weekday_before_today_in_a_table_is_not_next_week_s(
+    text: str, posted: datetime, days: dict[int, str]
+) -> None:
+    assert said(text, posted) == days

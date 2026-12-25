@@ -617,7 +617,8 @@ type _Analysis = tuple[
     tuple[tuple[str, ...], bool, Reason | None, tuple[Reason, ...], tuple[str, ...]],
     # _WINDOW and _ANCHOR, for resolving dates (see _frame): the cut-offs for the statuses
     # that name no day, and the position, weekday and modifier of the last weekday name the
-    # statuses carry or a closings page's day heading names ("Thursday: Open on time").
+    # statuses carry or a closings page's day heading names ("Thursday: Open on time"); or the
+    # last day of a table that is today or tomorrow (see _relative_anchor).
     tuple[int, int] | None,
     tuple[int, int, str | None] | None,
     tuple[Note, ...],  # _SORTED_NOTES: the notes in order
@@ -4583,9 +4584,9 @@ _SCOPE_BARS = _QUALIFIERS | _DATE_HEDGE | _QUALIFYING | _PART_WORD | _MODIFIER
 
 def _own_slots(
     text: str, groups: tuple[DateGroup, ...], mentions: list[Mention], assignment: _Assignment
-) -> tuple[_Assignment, _Spans] | None:
-    """Each day of a table with its own entry's statuses, and no other's, and the entries that
-    hold no status; or ``None`` for a text that is no table.
+) -> tuple[_Assignment, _Spans, tuple[DateGroup, ...]] | None:
+    """Each day of a table with its own entry's statuses, and no other's, the entries that hold
+    no status, and the days if each heads its entry; or ``None`` for a text that is no table.
 
     A text wholly made of entries, each a day and what is said of it, says of each day what its
     entry says, whatever joins the entries: "Monday, Closed; Tuesday, Open", "1/4 - Closed / 1/5
@@ -4602,7 +4603,7 @@ def _own_slots(
         return None
     slots, days_first = table
     if not slots:
-        return (({}, frozenset(range(len(mentions)))), ())
+        return (({}, frozenset(range(len(mentions)))), (), ())
     assigned, hedged_only = assignment
     hedged = set(hedged_only)
     others: list[tuple[int, int]] = []
@@ -4627,11 +4628,25 @@ def _own_slots(
                 for index, after in pairwise(members)
             )  # "Wednesday - delay cancelled all schools"
         )
+        if days_first and _before_today(group, groups[number + 1 :]):
+            for index in members:  # (over: today's entry is the news)
+                mentions[index].dropped = mentions[index].dropped or "superseded"
         start = group[GROUP_END]
         if days_first:
             start = mentions[members[-1]].end if members else end
         _give_day(text, mentions, members, group, assigned=assigned, hedged=hedged, doubted=doubted)
-    return ((assigned, frozenset(hedged)), tuple(others))
+    return ((assigned, frozenset(hedged)), tuple(others), groups if days_first else ())
+
+
+def _before_today(group: DateGroup, later: tuple[DateGroup, ...]) -> bool:
+    """Whether a table's day is a weekday whose entry stands before today's: a table's days are
+    in order, so it is the one just past and not next week's ("Friday - Closed / Today - 2 hour
+    delay" seen on a Monday)."""
+    return _weekdays_alone(group, _UNPLACED_MODIFIERS) and any(
+        atom[ATOM_KIND] == "relative" and atom[ATOM_OFFSET] == 0
+        for after in later
+        for atom in after[GROUP_ATOMS]
+    )
 
 
 def _closed_noun(text: str, mention: Mention) -> bool:
@@ -5402,6 +5417,7 @@ def _analyse_normalized(  # noqa: PLR0912, PLR0915 - one pass
     revoked_by: dict[int, int] = _NO_REVOKED
     held: list[_Opening] | None = None  # the days a clause says school is held on (_held_day)
     elsewhere: _Spans = ()  # a table's entries that hold no status (see _own_slots)
+    heads: tuple[DateGroup, ...] = ()  # and its days, if each heads its entry
     if lone is None or (lone and groups):
         clauses = _split(normalized, groups, mentions, separators)
         home = clauses[_home(clauses, mentions[0].start)]
@@ -5427,7 +5443,7 @@ def _analyse_normalized(  # noqa: PLR0912, PLR0915 - one pass
             if len(groups) > 1:
                 own_slots = _own_slots(normalized, groups, mentions, assignment)
                 if own_slots is not None:
-                    assignment, elsewhere = own_slots
+                    assignment, elsewhere, heads = own_slots
     else:
         if clauses is None:
             clauses = _split(normalized, groups, mentions, separators)
@@ -5457,7 +5473,7 @@ def _analyse_normalized(  # noqa: PLR0912, PLR0915 - one pass
         if len(groups) > 1:
             own_slots = _own_slots(normalized, groups, mentions, assignment)
             if own_slots is not None:
-                assignment, elsewhere = own_slots
+                assignment, elsewhere, heads = own_slots
                 held = None  # (a day school is held on is its own entry's too)
             for index in slashed if own_slots is None else ():
                 mentions[index] = _unclear(mentions[index])  # (see _caused_statuses)
@@ -5872,6 +5888,8 @@ def _analyse_normalized(  # noqa: PLR0912, PLR0915 - one pass
         # "Wednesday: Closed...... Thursday: Open on time": a day heading after a status's day
         # is a later day, whatever its slot says (posted on a Thursday, closed yesterday).
         anchor = _heading_anchor(anchor, statuses, headings)
+    if heads and named:
+        anchor = _relative_anchor(anchor, heads)
     # (Every day a weekday name alone: a first status that names another day, the most common,
     # leaves none, so its first atom is looked at first. See _weekday_lead.)
     lead = None
@@ -11108,6 +11126,28 @@ def _heading_anchor(
     return anchor
 
 
+def _relative_anchor(
+    anchor: tuple[int, int, str | None] | None, heads: tuple[DateGroup, ...]
+) -> tuple[int, int, str | None] | None:
+    """The last day of a table when it is today or tomorrow, else ``anchor``: a weekday whose
+    entry stands before it is not after it ("Monday - Closed / Tomorrow - Closed" seen on a
+    Tuesday; for today see _before_today)."""
+    atoms = heads[-1][GROUP_ATOMS]
+    if len(atoms) == 1 and atoms[0][ATOM_KIND] == "relative":
+        return (atoms[0][ATOM_START], atoms[0][ATOM_OFFSET], _RELATIVE)
+    return anchor
+
+
+def _anchor_day(anchor: tuple[int, int, str | None], calendar: Calendar) -> date:
+    """The day of a text's last weekday name (see _ANCHOR), or of its table's last day."""
+    if anchor[2] == _RELATIVE:
+        return calendar.relative(anchor[1])
+    return calendar.weekday(anchor[1], anchor[2])
+
+
+_RELATIVE: Final = "relative"  # (an anchor's modifier when its number is no weekday's)
+
+
 def _weekday_lead(
     statuses: list[_Status], headings: tuple[DateGroup, ...]
 ) -> tuple[DateGroup, ...] | None:
@@ -11850,7 +11890,7 @@ _UNTOLD = INVALID | UNCLEAR  # (the flags of a day that cannot be told: see _fra
 
 def _frame(analysis: _Analysis, calendar: Calendar) -> _Frame:
     anchor = analysis[_ANCHOR]
-    last = None if anchor is None else (anchor[0], calendar.weekday(anchor[1], anchor[2]))
+    last = None if anchor is None else (anchor[0], _anchor_day(anchor, calendar))
     window = analysis[_WINDOW]
     if window is None:
         # Every status names its days: only an open start ("through Friday") needs a default,
@@ -12696,7 +12736,7 @@ def _past_week(
         ):
             # "Closed Wednesday" (the most common lead; never an evening: see _weekday_lead).
             return calendar.days_ahead(weekday) >= _PAST_LAST_DAY
-    last = None if anchor is None else calendar.weekday(anchor[1], anchor[2])
+    last = None if anchor is None else _anchor_day(anchor, calendar)
     starts: list[date] = []  # the days that can start the text's run of days
     ends: list[date] = []  # and those that can end it
     for group in lead:
