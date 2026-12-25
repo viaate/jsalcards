@@ -1719,9 +1719,10 @@ rows confirms nothing from it. The digest is a nullable column a ledger written 
 open. None kept means the address is taken as unchanged and written down, unless the registry
 names an earlier address of the list (`former_urls`): then its next good read is taken as the first
 at the new one. So the lists whose address changes in the same push as this rule are covered too
-(WCYB, WLOS, WTOV and WSTM). The log names each list by its id (`ledger: ... first read at its new
-address`). A closing put up between the two reads stays dark, so an address changes on a day
-without closings.
+(WCYB, WLOS, WTOV and WSTM), and so is every other list with an earlier address in the registry: up
+to 15 lists are named once on the first passes. The log names each by its id (`ledger: ... first
+read at its new address`). A closing put up between the two reads stays dark, so an address changes
+on a day without closings.
 
 A list back after a quiet spell. A district that closed on Dec 22 and closes again on Jan 4 is on
 its list with the same words, and so is an old copy of the list. What tells them apart is a
@@ -1757,20 +1758,28 @@ What stays held:
   reads as it always did.
 - **The old list, or nearly that, with a few new rows on it.** The list was hidden and put back, or
   its feed was down. Its rows stay held for good, and the new ones light. While the ledger holds the
-  old list, the read that ends the spell is taken for it in two cases:
+  old list, the read that ends the spell is taken for it in the first two cases, and a later one in
+  the third:
   - it is the last list before the spell, row for row (3 or more, `OLD_LIST`), with fewer new
     listings than that beside it;
   - it is nearly the last list, or nearly the fullest one of its last three days (a list often goes
     down row by row before it is cleared): at least 5 rows (`NEAR_LIST`) and 80% of either list
     (`NEAR_SHARE`) are the same listing in the same words, and the new listings are fewer than a
-    quarter of the known ones (`FEW_NEW`).
+    quarter of the known ones (`FEW_NEW`);
+  - a page cut short showed only some of it at first. A later read then completes the last list
+    before the spell, row for row, with fewer new listings than that beside it: at least half of the
+    list, and 3 rows, came back at that one read.
 
   So 11 of December's 12 rows with one new are held, and so are the 11 alone, whatever comes after
   them. Nine of the 12 with one new, 11 with three, or the 12 in new words are a new storm, and so
-  is a list that fills up over several reads. The price is a real storm that brings nearly the same
+  is a list that fills up a few rows a read. The price is a real storm that brings nearly the same
   list back between two reads, with hardly a new district: those rows stay dark on that list for
   the day, and districts that join later light. That was chosen, because the other mistake shows
   open schools as closed. A list of fewer than 5 rows is judged row for row only.
+- **Rows beside one that says it is old.** A row whose words name a day that has been over for 2 to
+  21 days ("Closed 12/23" on Jan 4), and none from the day before to 30 days ahead, was on the list
+  before, and so were the bare rows it came back with. They stay held, and new ones light. "1/2" is
+  read as a half here ("1/2 day"), not as January 2.
 - **Rows on a page that was never clean.** An empty read judged from old rows still on the page
   (`SourceRead.stale`) is no part of a spell, since one new row there makes all of them read as
   current again. Nor is a time with no good read for more than 36 hours, or one in which code from

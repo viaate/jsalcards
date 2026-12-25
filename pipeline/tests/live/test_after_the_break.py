@@ -407,6 +407,110 @@ def test_a_storm_that_fills_the_list_read_by_read_is_new_however_like_the_old_on
     assert one.lit() == {*TWELVE, "N0"}
 
 
+SIX = tuple(f"D{number}" for number in range(6))
+
+
+def _six(rows: dict[str, str] | None = None) -> OneList:
+    """``rows`` (six districts closed) on the list on Dec 21 and 22, and none until January 4."""
+    one = OneList()
+    one.empties("2026-12-18 06:00", "2026-12-21 12:00")
+    one.stands("2026-12-21 18:00", "2026-12-22 18:00", rows or closed(*SIX))
+    one.empties("2026-12-22 19:00", "2027-01-04 04:55")
+    return one
+
+
+@pytest.mark.parametrize(
+    "first",
+    [
+        [closed("D0")],
+        [closed("D0", "D1", "D2")],
+        [closed("D0"), closed(*SIX)],
+        [closed("D0", "D1"), closed("D2", "D3", "D4", "D5")],  # each read another part of it
+        [closed("D0"), {}, {}],
+    ],
+)
+def test_an_old_list_whose_page_was_cut_at_first_is_not_dated_as_new(
+    first: list[dict[str, str]],
+) -> None:
+    one = _six()
+    moment = datetime.fromisoformat(EARLY)
+    for rows in [*first, closed(*SIX, "N0"), closed(*SIX, "N0", "N1")]:
+        one.read(_clock(moment), rows)
+        assert not one.lit() & set(SIX)
+        moment += timedelta(minutes=20)
+    assert one.lit() == {"N0", "N1"}
+
+
+@pytest.mark.parametrize(
+    ("reads", "new"),
+    [
+        ([SIX[:4], SIX], ("N0",)),  # two more, not most of the list
+        ([SIX[:1], SIX[:3], SIX[:5], SIX], ("N0",)),
+        ([SIX[:1], SIX[:5]], ("N0",)),  # one of the six stays open
+        ([SIX[:1], (*SIX, "D6")], ("N0",)),  # and here another had closed before
+        ([SIX[:1]], tuple(f"N{number}" for number in range(6))),  # as many new as old
+    ],
+)
+def test_a_storm_over_the_old_lists_districts_that_grows_is_new(
+    reads: list[tuple[str, ...]], new: tuple[str, ...]
+) -> None:
+    one = OneList()
+    one.empties("2026-12-18 06:00", "2026-12-20 12:00")
+    one.stands("2026-12-20 18:00", "2026-12-21 06:00", closed("D6"))
+    one.read("2026-12-21 07:00", closed(*SIX, "D6"))
+    one.stands("2026-12-21 12:00", "2026-12-22 18:00", closed(*SIX))
+    one.empties("2026-12-22 19:00", "2027-01-04 04:55")
+    moment = datetime.fromisoformat(EARLY)
+    for names in reads:
+        one.read(_clock(moment), closed(*names))
+        assert one.lit() == set()
+        moment += timedelta(minutes=20)
+    whole = {*SIX, *new} if len(new) > 1 else {*reads[-1], *new}
+    one.read(_clock(moment), closed(*sorted(whole)))
+    assert one.lit() == whole
+
+
+OLD_DAY = "Closed 12/23"
+
+
+@pytest.mark.parametrize(
+    "words", [OLD_DAY, "Closed 12-23-26", "2 Hour Delay Dec. 16", "Closed Wednesday, Dec 23"]
+)
+@pytest.mark.parametrize("comes", ["with them", "with the new one", "at once"])
+def test_a_row_that_names_a_day_long_over_says_the_rows_beside_it_are_old(
+    words: str, comes: str
+) -> None:
+    one = _six({**closed(*SIX), "D6": words, "D7": words})
+    part, old = closed("D0", "D1"), {"D6": words}
+    if comes != "at once":
+        one.read(EARLY, {**part, **old} if comes == "with them" else part)
+        assert one.lit() == set()
+    one.read("2027-01-04 05:20", {**part, **old, **closed("N0")})
+    assert one.lit() == {"N0"}
+    one.read("2027-01-04 05:40", {**part, **old, **closed("N0", "N1")})
+    assert one.lit() == {"N0", "N1"}
+
+
+@pytest.mark.parametrize(
+    "words",
+    [
+        "Closed 1/4",
+        "Closed Monday, Jan. 4",
+        "2 Hour Delay 1-4-27",
+        "Closed 12/23 and 1/4",
+        "2 1/2 Hour Delay",  # a half, not January 2
+        "Early dismissal, 1/2 day",
+        "Closed 1/3",  # the day before may be a list's own slip
+        "Closed until 1/6",
+    ],
+)
+def test_words_of_a_day_near_the_read_or_of_none_say_nothing_of_an_old_list(words: str) -> None:
+    one = _six()
+    one.read(EARLY, {**closed("D0", "D1"), "D2": words})
+    one.read("2027-01-04 05:20", {**closed("D0", "D1", "N0"), "D2": words})
+    assert one.lit() >= {"D0", "D1", "N0"}
+
+
 def test_a_storm_held_for_an_old_list_lights_the_districts_that_join_it() -> None:
     """The price: eleven of the twelve closed again at one read, and only one new with them."""
     one = _december()

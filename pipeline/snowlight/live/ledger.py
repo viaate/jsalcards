@@ -62,7 +62,11 @@ Rules (spec 7.2):
   held, as after one quiet night. So they do, for good, when the read that ends the spell is
   an old list put back, with a new row on it or not (:func:`_put_back`): the last list before
   the spell (at least ``OLD_LIST``, 3 keys, all of them and no other known listing) with fewer
-  listings never seen than that, or nearly the last list or the fullest of its last days. A
+  listings never seen than that, or nearly the last list or the fullest of its last days; when a
+  later read makes what is back that whole last list, at least half of it and ``OLD_LIST`` keys
+  at that read, since a page cut short showed the rest before (:func:`_back_whole`); and when a
+  row says itself that it is old, its words naming a day over for two days or more and none near
+  the read (:func:`_says_it_is_old`): the bare rows beside it are of the same list. A
   storm that brings nearly the same list back at one read cannot be told from that and stays
   held too. Failed reads neither count nor end a spell;
 * a digest of the last list of at least ``OLD_LIST`` keys before a quiet spell is kept until
@@ -141,6 +145,7 @@ from snowlight.listed.evidence import section_of
 from snowlight.listed.located import Places, stated_places
 from snowlight.live.guards import TEST_ROW, TEST_SECTION
 from snowlight.live.provenance import BOARD_ROW_DATES, BOARD_ROW_DISTRICTS
+from snowlight.live.weekdays import names_date, slashed
 from snowlight.replays.rows import detail_of, posted_stamp, reader_text
 from snowlight.sources.stations.model import RawRow
 
@@ -159,6 +164,10 @@ NEAR_SHARE: Final = 0.8
 """The least share of either list's rows that the two then have in common."""
 FEW_NEW: Final = 0.25
 """The listings never seen beside nearly an old list are fewer than this share of its rows."""
+OLD_DAYS: Final = range(2, 22)
+"""How many days before a read a day named by an old row is, by the date in the East."""
+NEAR_DAYS: Final = range(-30, 2)
+"""The same for a day that a row put up now may name: from 30 days ahead to the day before."""
 LAST_DAYS: Final = timedelta(days=3)
 """How long before a list last showed a row what it held is still that storm's."""
 CHURN_SHARE: Final = 0.5
@@ -215,6 +224,8 @@ DAY_HEADING: Final = re.compile(
     re.IGNORECASE,
 )
 """A heading that may say which day its rows are for."""
+HALF: Final = re.compile(r"(?<![\d/])1/2(?![\d/])")
+"""A half ("1 1/2 hour delay", "1/2 day"), which would else read as January 2."""
 TEST_NAME: Final = re.compile(r"\b(?:test(?:ing)?|sample|demo)\b", re.IGNORECASE)
 """A listing a station may have made up to try its list out ("Test School")."""
 
@@ -612,6 +623,20 @@ def _tries_out(row: SeenRow) -> bool:
     )
 
 
+def _says_it_is_old(row: SeenRow, now: datetime) -> bool:
+    """Whether a row's words name a day that is over ("Closed 12/23" read on January 4) and none
+    near ``now``: it was on the list before, and so were the rows it came back with."""
+    words = HALF.sub(" ", slashed(row.text))
+    if not any(char.isdigit() for char in words):
+        return False
+    today = now.astimezone(ZoneInfo(US_ZONES[0])).date()
+
+    def named(days: range) -> bool:
+        return any(names_date(words, today - timedelta(days=ago), row.name) for ago in days)
+
+    return named(OLD_DAYS) and not named(NEAR_DAYS)
+
+
 def _last_list(every: Sequence[LedgerRow]) -> set[bytes]:
     """The keys of a source's last read that held any."""
     latest = max((entry.last_seen for entry in every), default=None)
@@ -653,6 +678,19 @@ def _put_back(every: Sequence[LedgerRow], returning: set[bytes], fresh: int) -> 
     if fresh >= FEW_NEW * len(returning):
         return False
     return _nearly(returning, last) or _nearly(returning, _fullest_list(every))
+
+
+def _back_whole(
+    every: Sequence[LedgerRow], returning: set[bytes], fresh: int, woke: datetime
+) -> set[bytes] | None:
+    """What a list has shown since the spell that ended at ``woke`` when most of it is back at
+    this read (``returning``: its keys of listings the list had), for the caller to compare with
+    the last list before the spell, or ``None``. A list that fills up a few rows a read is a
+    storm's, however like the last one, and so is one with as many listings never seen."""
+    before = {entry.key for entry in every if entry.last_seen > woke}
+    whole = before | returning
+    came = len(whole) - len(before)
+    return whole if came >= max(OLD_LIST, len(before)) and fresh < len(whole) else None
 
 
 def _predecessor(replaced: Sequence[LedgerRow]) -> tuple[bytes | None, bool]:
@@ -980,9 +1018,10 @@ class Ledger:
         source_id: str,
         fetched_at: datetime,
         last: datetime | None,
+        *,
+        keys: Mapping[bytes, SeenRow],
         idents: Mapping[bytes, bytes],
         known: Iterable[LedgerRow],
-        *,
         broken: bool,
         churned: bool,
         no_sign: Collection[bytes],
@@ -1013,6 +1052,7 @@ class Ledger:
         every = self.rows(source_id)
         had = {entry.ident for entry in every}
         fresh = set(idents.values()) - had - set(no_sign)
+        returning = {key for key, ident in idents.items() if ident in had}
         if (
             quiet is not None
             and last - quiet >= QUIET
@@ -1020,9 +1060,13 @@ class Ledger:
         ):
             if shown is not None and shown == self._digest(idents):
                 return _Woken(_Spell(shown=shown), old=True)
-            returning = {key for key, ident in idents.items() if ident in had}
             woke = None if _put_back(every, returning, len(fresh)) else last
-        elif woke is not None and fetched_at - woke > SAME_STORM:
+        elif woke is not None:
+            whole = _back_whole(every, returning, len(fresh), woke)
+            old_list = whole is not None and shown == self._digest(whole)
+            if fetched_at - woke > SAME_STORM or old_list:
+                woke = None
+        if woke is not None and any(_says_it_is_old(row, fetched_at) for row in keys.values()):
             woke = None
         if woke is None or not fresh or churned:
             return _Woken(_Spell(woke=woke, shown=shown))
@@ -1159,8 +1203,9 @@ class Ledger:
             source_id,
             fetched_at,
             last,
-            idents,
-            known.values(),
+            keys=keys,
+            idents=idents,
+            known=known.values(),
             broken=moved or stale,
             churned=churn or key_churn,
             no_sign={
