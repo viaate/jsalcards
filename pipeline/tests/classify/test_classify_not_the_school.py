@@ -76,6 +76,21 @@ def test_a_closure_beside_the_cancelled_activities_stands(text: str) -> None:
     assert said(text) == ({5: "closed"}, set())
 
 
+@pytest.mark.parametrize("status", ["Remote learning today", "eLearning day", "Virtual"])
+@pytest.mark.parametrize("joint", [", ", ". ", "; "])
+@pytest.mark.parametrize("audience", ["for all schools", "for all students", "district wide"])
+def test_a_remote_day_beside_the_cancelled_activities_stands(
+    status: str, joint: str, audience: str
+) -> None:
+    text = f"{status}{joint}After school activities cancelled {audience}"
+    assert said(text) == ({5: "remote"}, set())
+
+
+def test_a_remote_option_beside_the_cancelled_activities_is_in_doubt() -> None:
+    text = "Virtual option available, after school activities cancelled for all students"
+    assert "hedged" in said(text)[1]
+
+
 def test_activities_cancelled_for_all_schools_on_another_day_close_nothing() -> None:
     text = "Closed Tuesday. Activities Wednesday cancelled for all schools"
     assert said(text)[0] == {5: "closed"}

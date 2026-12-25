@@ -3340,11 +3340,11 @@ def _settle(  # noqa: PLR0912, PLR0913, PLR0915, PLR0917 - the text's parts, one
             continue  # a status about the school, standing: nothing to note (see _apply_scope)
         note = _apply_scope(mention, scope)
         if note is not None and not (
-            # "School closed, activities cancelled for all students": the closure stands, and
-            # what is called off for the whole school as well leaves no doubt of it.
+            # "School closed, activities cancelled for all students": the closure (or the remote
+            # day) stands, and what is called off for the whole school too leaves no doubt of it.
             mention.needs_school_noun
             and _scope_after(text, mention, clause.end) == "school"
-            and any(m.kind == "closed" and m.dropped is None for m in mentions[:position])
+            and any(m.kind in _COMBINED_KINDS and m.dropped is None for m in mentions[:position])
         ):
             notes.add(note)
     if context.watched:
