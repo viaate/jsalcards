@@ -43,6 +43,7 @@ struct BeamScene: Sendable {
 struct BeamFace: View {
     @Environment(\.widgetRenderingMode) private var mode
     @Environment(\.showsWidgetContainerBackground) private var hasGround
+    @Environment(\.widgetContentMargins) private var margins
     let entry: HomeEntry
     let scene: BeamScene
 
@@ -65,6 +66,10 @@ struct BeamFace: View {
         let isSmall: Bool = share < 0.94
         let scale: CGFloat = isSmall ? share : max(1, max(room.width / CGFloat(view.width), room.height / CGFloat(view.height)))
         let isPlain: Bool = mode != WidgetRenderingMode.fullColor
+        let words: CGFloat = isSmall ? share : 1
+        // The words end this far before where the light really stands: a narrow phone cuts the picture at both sides.
+        let light: CGFloat = room.width / 2 + CGFloat(view.home.x - view.width / 2) * scale
+        let free: CGFloat = (light - max(16 * words, margins.leading)) / words - (scene.size == NightSize.small ? 9 : 12)
         return ZStack {
             ZStack {
                 BeamGroundView(map: scene.map, view: view, strength: isDim(night.light) ? 0.7 : 1, isPlain: isPlain)
@@ -72,11 +77,7 @@ struct BeamFace: View {
                     .blendMode(isPlain ? BlendMode.normal : BlendMode.screen)
                 HomeBeam(light: night.light, view: view, isPlain: isPlain)
                     .mask {
-                        // A light with no end grows a little fainter on its way out of the picture.
-                        LinearGradient(
-                            stops: [Gradient.Stop(color: Color.black.opacity(isPosted(night.light) ? 0.5 : 1), location: 0), Gradient.Stop(color: Color.black, location: 0.5)],
-                            startPoint: UnitPoint.top, endPoint: UnitPoint.bottom
-                        )
+                        LinearGradient(stops: end(night.light, view, isPlain: isPlain), startPoint: UnitPoint.top, endPoint: UnitPoint.bottom)
                     }
                     .blendMode(isPlain ? BlendMode.normal : BlendMode.screen)
                 HomeMark(light: night.light, scale: view.mark, isPlain: isPlain)
@@ -96,11 +97,26 @@ struct BeamFace: View {
                 }
             }
             NightWords(
-                night: night, lines: night.beamLines(scene.size), look: NightLook.beams(scene.size, isNumber: night.sign != nil, isNameLong: isNameLong),
-                name: entry.glance.school, size: scene.size, room: room, scale: isSmall ? share : 1, isPlain: isPlain
+                night: night, lines: night.beamLines(scene.size), look: NightLook.beams(scene.size, isNumber: night.sign != nil, isNameLong: isNameLong, free: free, height: room.height / words),
+                name: entry.glance.school, size: scene.size, room: room, scale: words, isPlain: isPlain
             )
         }
         .frame(width: room.width, height: room.height)
+    }
+
+    /// A light with no end grows a little fainter on its way out of the picture. In one color nothing else tells a late start from a
+    /// closing: there every other posted status thins out halfway.
+    private func end(_ light: Night.Light, _ view: BeamView, isPlain: Bool) -> [Gradient.Stop] {
+        guard case .posted(let status, isNew: true) = light else {
+            return [Gradient.Stop(color: Color.black, location: 0)]
+        }
+        guard isPlain, status != StatusKey.closed else {
+            return [Gradient.Stop(color: Color.black.opacity(0.5), location: 0), Gradient.Stop(color: Color.black, location: 0.5)]
+        }
+        func high(_ part: Double) -> CGFloat {
+            CGFloat((view.home.y - view.tall * part) / view.height)
+        }
+        return [Gradient.Stop(color: Color.clear, location: high(0.6)), Gradient.Stop(color: Color.black, location: high(0.25))]
     }
 
     /// Whether the name takes two rows at the medium one's foot, right under the lines.
@@ -119,17 +135,10 @@ struct BeamFace: View {
     }
 }
 
-/// Whether the light over the school has no end.
-private func isPosted(_ light: Night.Light) -> Bool {
-    if case .posted(_, isNew: true) = light {
-        return true
-    }
-    return false
-}
-
 private extension NightLook {
-    /// The words over the far end of the map: the number stands lower than a word does, since it is higher.
-    static func beams(_ size: NightSize, isNumber: Bool, isNameLong: Bool) -> NightLook {
+    /// The words over the far end of the map: the number stands lower than a word does, since it is higher. The name stands at the
+    /// widget's own foot, and no line is wider than what is `free` before the light.
+    static func beams(_ size: NightSize, isNumber: Bool, isNameLong: Bool, free: CGFloat, height: CGFloat) -> NightLook {
         var look: NightLook
         switch size {
         case .small:
@@ -138,17 +147,18 @@ private extension NightLook {
             look.most = 1.12
         case .medium:
             look = NightLook(
-                number: 80, word: 58, first: 15, second: 13, wordAt: isNumber ? 72 : 62, firstAt: isNumber ? 94 : 85, secondAt: isNumber ? 112 : 103, name: 13, nameAt: 147.3
+                number: 80, word: 58, first: 15, second: 13, wordAt: isNumber ? 72 : 62, firstAt: isNumber ? 94 : 85, secondAt: isNumber ? 112 : 103, name: 13, nameAt: height - 17
             )
             look.room = 226
             look.most = isNameLong ? 1.03 : 1.25
         case .large:
             look = NightLook(
-                number: 116, word: 80, first: 19, second: 15, wordAt: isNumber ? 112 : 94, firstAt: isNumber ? 137 : 122, secondAt: isNumber ? 159 : 144, name: 15, nameAt: size.height - 19
+                number: 116, word: 80, first: 19, second: 15, wordAt: isNumber ? 112 : 94, firstAt: isNumber ? 137 : 122, secondAt: isNumber ? 159 : 144, name: 15, nameAt: height - 19
             )
             look.room = 250
         }
         look.isFromTop = true
+        look.room = min(look.room, free)
         return look
     }
 }

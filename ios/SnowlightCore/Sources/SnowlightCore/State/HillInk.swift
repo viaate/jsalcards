@@ -32,12 +32,12 @@ public struct HillInk: Equatable, Sendable {
         case .posted(.closed, isNew: true):
             return HillInk(
                 sky: [TokenColor(0x1184CE), TokenColor(0x1791DC)], dim: TokenColor(0x0D80CA), light: [TokenColor(0xFFFFFF), TokenColor(0xFFFFFF)], snow: white,
-                big: TokenColor(0xFFFFFF), name: TokenColor(0xFFFFFF), ink: TokenColor(0x0B84CC), small: TokenColor(0x0A65A3)
+                big: TokenColor(0xFFFFFF), name: TokenColor(0xFFFFFF), ink: TokenColor(0x0B84CC), small: TokenColor(0x095A92)
             )
         case .posted(.closed, isNew: false):
-            return outline(TokenColor(0x7FD4FF), dim: TokenColor(0x18242E), name: TokenColor(0xB9C3CF), ink: TokenColor(0x0A74B8), small: TokenColor(0x0A65A3))
+            return outline(TokenColor(0x7FD4FF), dim: TokenColor(0x18242E), name: TokenColor(0xB9C3CF), ink: TokenColor(0x0A74B8), small: TokenColor(0x095A92))
         case .posted(.delayed, isNew: _):
-            return outline(TokenColor(0xF6B84A), dim: TokenColor(0x2A2620), name: TokenColor(0xC9C2B4), ink: TokenColor(0x9A6200), small: TokenColor(0x855400))
+            return outline(TokenColor(0xF6B84A), dim: TokenColor(0x2A2620), name: TokenColor(0xC9C2B4), ink: TokenColor(0x9A6200), small: TokenColor(0x764A00))
         case .posted(.remote, isNew: _):
             return outline(TokenColor(0xB79CFF), dim: TokenColor(0x25212F), name: TokenColor(0xC3BED0), ink: TokenColor(0x6A4AD8), small: TokenColor(0x5539B8))
         case .posted(.earlyDismissal, isNew: _):

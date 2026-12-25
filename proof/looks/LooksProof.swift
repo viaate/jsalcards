@@ -54,6 +54,22 @@ final class LooksProof: XCTestCase {
         board.icons.matching(NSPredicate(format: "label == 'Snowlight' AND value BEGINSWITH 'Widget'")).allElementsBoundByIndex.filter { $0.isHittable }
     }
 
+    /// Which look it has, by the mark run.sh gives each, and what VoiceOver says of it. iOS says of what is inside a widget that it is
+    /// there, but not where: that is only known of the widget's icon.
+    private func mark(_ icon: XCUIElement) -> (look: String, says: String) {
+        for look in LooksProof.looks {
+            let one = icon.descendants(matching: .any).matching(identifier: "look-" + look).firstMatch
+            if one.exists { return (look: look, says: one.label) }
+        }
+        return (look: "none", says: "")
+    }
+
+    /// The widget itself: its icon has its name under it, and a little room around it.
+    private func tile(_ icon: XCUIElement) -> CGRect {
+        let whole = icon.frame, wide = whole.width - 4
+        return CGRect(x: whole.minX + 2, y: whole.minY + 2, width: wide, height: whole.height - 26.7)
+    }
+
     /// Where it says it is, "page 2 of 4"; 0 where it says nothing.
     private func here() -> (page: Int, of: Int) {
         let said = (board.pageIndicators.firstMatch.exists ? board.pageIndicators.firstMatch.value as? String : nil) ?? ""
@@ -99,10 +115,10 @@ final class LooksProof: XCTestCase {
             sleep(1)
             shot("\(name)-p\(page)")
             var found: [[String: Any]] = []
-            for look in LooksProof.looks {
-                for one in board.descendants(matching: .any).matching(identifier: "look-" + look).allElementsBoundByIndex where one.exists && board.frame.contains(CGPoint(x: one.frame.midX, y: one.frame.midY)) {
-                    found.append(["look": look, "x": one.frame.minX, "y": one.frame.minY, "w": one.frame.width, "h": one.frame.height, "says": one.label])
-                }
+            for one in ours() {
+                let (which, words) = mark(one)
+                let tile = tile(one)
+                found.append(["look": which, "x": tile.minX, "y": tile.minY, "w": tile.width, "h": tile.height, "says": words])
             }
             frames["\(name)-p\(page)"] = found
             print("PROOF \(name) page \(page): \(says ? "says" : "not said:") \(words); \(found.map { "\($0["look"] ?? "") \(Int($0["w"] as? CGFloat ?? 0))x\(Int($0["h"] as? CGFloat ?? 0)): \($0["says"] ?? "")" })")
@@ -229,7 +245,7 @@ final class LooksProof: XCTestCase {
 
     private func widget(_ look: String, on page: Int, wide: Bool) -> XCUIElement? {
         go(page)
-        return board.descendants(matching: .any).matching(identifier: "look-" + look).allElementsBoundByIndex.first { $0.isHittable && ($0.frame.width > 250) == wide && $0.frame.height < 250 }
+        return ours().first { ($0.frame.width > 250) == wide && $0.frame.height < 250 && mark($0).look == look }
     }
 
     /// The widget's own editor: what it shows as it opens, then another value for one of its two questions.

@@ -32,6 +32,10 @@ public struct HillPlan: Sendable {
     public let first: Line
     public let second: Line?
     public let only: Line
+    /// On the small one, words too long for its one line stand in two, and the big word is smaller over them.
+    public let two: (word: Line, first: Line, second: Line)?
+    /// Smaller than this nobody reads a line: then it is set in two.
+    public static let least: Double = 9.6
     /// The day beside the small one's number.
     public let day: Double
     /// The school's name in the sky; none on the small one.
@@ -67,6 +71,7 @@ public struct HillPlan: Sendable {
             first = Line(size: 12, at: 149, room: room)
             second = nil
             only = first
+            two = (word: Line(size: 33, at: 120, room: room), first: Line(size: 11.5, at: 136.5, room: room), second: Line(size: 11.5, at: 150.5, room: room))
             day = 12.5
             name = nil
         case .medium:
@@ -85,6 +90,7 @@ public struct HillPlan: Sendable {
             first = Line(size: 14, at: 147.3, room: room)
             second = nil
             only = first
+            two = nil
             day = 0
             name = Line(size: 13, at: 27, room: 212)
         case .large:
@@ -103,6 +109,7 @@ public struct HillPlan: Sendable {
             first = Line(size: 18, at: 328, room: room)
             second = Line(size: 14, at: 348, room: room)
             only = Line(size: 18, at: 332, room: room)
+            two = nil
             day = 0
             name = Line(size: 15, at: 31, room: room)
         }

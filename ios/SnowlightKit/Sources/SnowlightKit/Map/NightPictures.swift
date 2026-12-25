@@ -38,6 +38,8 @@ final class NightPictures {
     private var isDone = false
     /// The sizes of the look "Light beams" it was drawn for.
     private var beams: Set<NightSize> = []
+    /// Looks again whether a widget has another look now.
+    private var looks: Task<Void, Never>?
 
     func see(_ next: [SchoolRecord], of schools: [HomeSchool], points: SchoolPoints?, scale: Int, online: Bool) {
         if next != records || schools != saved || points != self.points || scale != self.scale {
@@ -56,15 +58,23 @@ final class NightPictures {
         if !now {
             work?.cancel()
             work = nil
+            looks?.cancel()
             maker?.cancel()
             came(nil, number)
         } else {
-            // A widget may have been given another look meanwhile.
-            Task { [weak self] in
-                let next: Set<NightSize> = await LockWidgets.beams()
-                if let self, next != self.beams {
-                    self.isDone = false
-                    self.go()
+            // A widget may have been given another look meanwhile. It says so itself, and may still be about to.
+            looks?.cancel()
+            looks = Task { [weak self] in
+                for wait in [0, 5, 20] {
+                    try? await Task.sleep(for: Duration.seconds(wait))
+                    let next: Set<NightSize> = await LockWidgets.beams()
+                    guard !Task.isCancelled, let self else {
+                        return
+                    }
+                    if next != self.beams {
+                        self.isDone = false
+                        self.go()
+                    }
                 }
             }
         }
@@ -122,23 +132,25 @@ final class NightPictures {
                     isWhole = false
                 }
             }
-            for size in NightSize.allCases where beams.contains(size) {
-                guard let place = made.ground.beams(size), !NightFiles.has(place, of: made.ground, scale: scale) else {
-                    continue
-                }
-                let picture: Data? = await draw(Shot(place, of: made.ground), scale: scale)
-                guard !Task.isCancelled else {
-                    return
-                }
-                if let data = picture {
-                    NightFiles.keep(data, place, of: made.ground, scale: scale)
-                    isNew = true
-                } else {
-                    isWhole = false
-                }
+            let low = await drawLow(made.ground, beams, scale: scale)
+            guard !Task.isCancelled else {
+                return
             }
+            isNew = isNew || low.isNew
+            isWhole = isWhole && low.isWhole
             grounds.append(made.ground)
             if isNew {
+                LockWidgets.drawnTheMap()
+            }
+        }
+        // A widget may still show a school that is no longer saved. Its night map is there; the light beams' may not be.
+        for ground in NightFiles.unsaved(saved) {
+            let low = await drawLow(ground, beams, scale: scale)
+            guard !Task.isCancelled else {
+                return
+            }
+            isWhole = isWhole && low.isWhole
+            if low.isNew {
                 LockWidgets.drawnTheMap()
             }
         }
@@ -148,6 +160,28 @@ final class NightPictures {
         self.beams = beams
         // Asked for something else meanwhile: that is still to be drawn.
         isDone = isWhole && records == self.records && saved == self.saved && points == self.points
+    }
+
+    /// Draws what is missing for the look "Light beams", in these sizes.
+    private func drawLow(_ ground: NightGround, _ sizes: Set<NightSize>, scale: Int) async -> (isNew: Bool, isWhole: Bool) {
+        var isNew = false
+        var isWhole = true
+        for size in NightSize.allCases where sizes.contains(size) {
+            guard let place = ground.beams(size), !NightFiles.has(place, of: ground, scale: scale) else {
+                continue
+            }
+            let picture: Data? = await draw(Shot(place, of: ground), scale: scale)
+            guard !Task.isCancelled else {
+                break
+            }
+            if let data = picture {
+                NightFiles.keep(data, place, of: ground, scale: scale)
+                isNew = true
+            } else {
+                isWhole = false
+            }
+        }
+        return (isNew: isNew, isWhole: isWhole)
     }
 
     /// The school's ground, the one kept where it still stands; made off the main thread, over every school there is.

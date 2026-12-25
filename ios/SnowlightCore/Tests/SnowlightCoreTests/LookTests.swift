@@ -104,7 +104,7 @@ final class LookTests: XCTestCase {
                 XCTAssertEqual(plan.hill(at: plan.middle), plan.crest)
                 XCTAssertGreaterThan(plan.hill(at: 0), plan.crest)
                 XCTAssertGreaterThan(plan.hill(at: width), plan.crest)
-                for line in [plan.number, plan.word, plan.first, plan.only, plan.second, plan.name].compactMap({ $0 }) {
+                for line in [plan.number, plan.word, plan.first, plan.only, plan.second, plan.name, plan.two?.word, plan.two?.first, plan.two?.second].compactMap({ $0 }) {
                     XCTAssertLessThan(line.at, plan.height - 12)
                     XCTAssertGreaterThan(line.at - line.size, 8)
                     XCTAssertGreaterThan(line.room, 100)
@@ -113,6 +113,9 @@ final class LookTests: XCTestCase {
                 // What is written in the snow is under the hill's whole edge at that side.
                 if plan.isInSnow {
                     XCTAssertGreaterThan(plan.number.at - plan.number.size * 0.72, plan.hill(at: 16))
+                    if let word = plan.two?.word {
+                        XCTAssertGreaterThan(word.at - word.size * 0.72, plan.hill(at: 16))
+                    }
                 }
             }
         }
@@ -133,7 +136,7 @@ final class LookTests: XCTestCase {
         let all: [Night.Light] = [.chance(0.5), .plain, .out, .pick] + [StatusKey.closed, .delayed, .remote, .earlyDismissal].flatMap { [.posted($0, isNew: true), .posted($0, isNew: false)] }
         for light in all {
             let ink = HillInk.of(light)
-            XCTAssertGreaterThan(apart(ink.small, ink.snow[2]), 3.9, "\(light), the small lines")
+            XCTAssertGreaterThan(apart(ink.small, ink.snow[2]), 4.5, "\(light), the small lines")
             XCTAssertGreaterThan(apart(ink.ink, ink.snow[1]), 3, "\(light), the big word in the snow")
             XCTAssertGreaterThan(apart(ink.big, ink.sky[1]), 3, "\(light), the big word in the sky")
             XCTAssertGreaterThan(apart(ink.name, ink.sky[0]), 3, "\(light), the name")
@@ -160,6 +163,22 @@ final class LookTests: XCTestCase {
                 XCTAssertGreaterThan(place.dots.count, 10, "\(size) \(east) \(north)")
                 XCTAssertGreaterThan(place.dots.filter { $0.y < view.home.y }.count * 2, place.dots.count, "\(size) \(east) \(north)")
                 XCTAssertEqual(place.dots.map { $0.y }, place.dots.map { $0.y }.sorted())
+            }
+        }
+    }
+
+    /// A crowded town some way off stays in the picture as the camera comes closer.
+    func testATownSomeWayOff() throws {
+        for away in [0.15, 0.2, 0.25, 0.3] {
+            var places: [MapPlace] = []
+            for row in 0 ..< 20 {
+                for column in 0 ..< 20 {
+                    places.append(MapPlace(lat: home.lat + (Double(row) - 9.5) * 0.004, lon: home.lon + away + (Double(column) - 9.5) * 0.005))
+                }
+            }
+            let made = try ground(places)
+            for size in NightSize.allCases {
+                XCTAssertGreaterThan(try XCTUnwrap(made.beams(size)).dots.count, size.beams.most / 4, "\(size) \(away)")
             }
         }
     }

@@ -70,7 +70,7 @@ struct HillFace: View {
         ShownLabel(line.words)
             .font(Font.system(size: line.size, weight: line.isBold ? Font.Weight.bold : Font.Weight.semibold))
             .tracking(line.tracking)
-            .foregroundStyle((isPlain ? Color.white : Color.fixed(line.color)).opacity(line.strength))
+            .foregroundStyle(isPlain ? Color.white : Color.fixed(line.color))
             .lineLimit(1)
             .fixedSize()
             .hung(at: line.at.y)
@@ -170,6 +170,14 @@ private func isOutline(_ light: Night.Light) -> Bool {
     case .posted:
         return true
     }
+}
+
+/// A posted status that is no longer new.
+private func isOld(_ light: Night.Light) -> Bool {
+    if case .posted(_, isNew: false) = light {
+        return true
+    }
+    return false
 }
 
 /// No school is picked: a plus on the snowflake.
@@ -303,7 +311,7 @@ private struct HillPlain: View {
                 .widgetAccentedRenderingMode(.fullColor)
             hill.flake.fill(Color.white.opacity(isOutline(light) ? 0.12 : 0.26))
             if isOutline(light) {
-                hill.flake.stroke(Color.white, style: StrokeStyle(lineWidth: CGFloat(hill.plan.edge) * hill.unit, lineJoin: CGLineJoin.miter))
+                hill.flake.stroke(Color.white.opacity(isOld(light) ? 0.5 : 1), style: StrokeStyle(lineWidth: CGFloat(hill.plan.edge) * hill.unit, lineJoin: CGLineJoin.miter))
                     .clipShape(hill.flake)
                     .widgetAccentable()
             } else if hill.isLit {
@@ -357,7 +365,6 @@ struct HillLine {
     let tracking: CGFloat
     let at: CGPoint
     let color: TokenColor
-    var strength: Double = 1
     let isInSnow: Bool
 
     var font: UIFont {
@@ -385,16 +392,22 @@ private struct HillText {
         let isInSnow: Bool = plan.isInSnow
         let color: TokenColor = isInSnow ? ink.ink : ink.big
         var all: [HillLine] = []
+        let rows = self.rows
         /// How much higher what stands over the lines has to be, as they are larger than usual.
         let raised: CGFloat
         if let under = plan.second, let last = fitting(night.wide.second, under) {
             let first = fitting(night.wide.first, plan.first)
             let step: CGFloat = CGFloat(under.at - plan.first.at) * (last.size / CGFloat(under.size) - 1)
-            all += [line(first, at: CGFloat(plan.first.at) - step), line(last, at: CGFloat(under.at), strength: 0.8)].compactMap { $0 }
+            all += [line(first, at: CGFloat(plan.first.at) - step), line(last, at: CGFloat(under.at))].compactMap { $0 }
             raised = step + larger(first, plan.first)
         } else {
             let forms: [ShownText] = plan.second == nil ? night.foot(isWide: !isInSnow) : night.wide.first
             let only = fitting(forms, plan.only)
+            if night.sign == nil, let two = plan.two, let one = only, one.size < CGFloat(HillPlan.least), let under = fitting(night.small.second, two.second) {
+                all += [line(fitting(night.small.first, two.first), at: CGFloat(two.first.at)), line(under, at: CGFloat(two.second.at))].compactMap { $0 }
+                all.append(word(CGFloat(plan.word.size), most: two.word, at: CGFloat(two.word.at), color, isInSnow: true))
+                return all
+            }
             all += [line(only, at: CGFloat(plan.only.at))].compactMap { $0 }
             raised = larger(only, plan.only)
         }
@@ -403,7 +416,8 @@ private struct HillText {
         if let sign = night.sign {
             let place: HillPlan.Line = plan.number
             let baseline: CGFloat = CGFloat(place.at) - up
-            let made = number(sign, CGFloat(place.size) - 1.42 * up, at: baseline, most: CGFloat(place.room), color, isInSnow: isInSnow)
+            // Over it a long name takes two rows on the medium one.
+            let made = number(sign, (CGFloat(place.size) - 1.42 * up) * (rows == nil ? 1 : 0.88), at: baseline, most: CGFloat(place.room), color, isInSnow: isInSnow)
             all += made.lines
             // On the small one the day stands under the raised sign, at the other edge.
             let edge: CGFloat = side + CGFloat(place.room)
@@ -412,14 +426,30 @@ private struct HillText {
             }
         } else {
             let place: HillPlan.Line = plan.word
-            all.append(word(CGFloat(place.size) - 1.42 * up, at: CGFloat(place.at) - up, most: CGFloat(place.room), color, isInSnow: isInSnow))
+            let most = HillPlan.Line(size: place.size - 1.42 * Double(up), at: place.at, room: place.room)
+            all.append(word(CGFloat(place.size), most: most, at: CGFloat(place.at) - up, color, isInSnow: isInSnow))
         }
         // A long name is set smaller, so that on the medium one it ends before the snowflake's top.
-        if let above = plan.name, let name = name, let fits = fitting([name], above) {
+        if let above = plan.name, let rows {
+            for (at, row) in rows.names.enumerated() {
+                all.append(line(row, rows.size, x: side, at: CGFloat(above.at) - 5 + CGFloat(at) * rows.size * 1.18, ink.name, isInSnow: false))
+            }
+        } else if let above = plan.name, let name = name, let fits = fitting([name], above) {
             let lower: CGFloat = max(0, fits.size - CGFloat(above.size)) * 0.5
             all.append(line(fits.words, fits.size, x: side, at: CGFloat(above.at) + lower, ink.name, isInSnow: false))
         }
         return all
+    }
+
+    /// The name in two rows, where one would be too small to read; on the medium one alone, whose snowflake is beside it.
+    private var rows: (names: [ShownText], size: CGFloat)? {
+        guard !hill.plan.isInSnow, let above = hill.plan.name, let name, let one = fitting([name], above), one.size < 11 else {
+            return nil
+        }
+        let forms: [(names: [ShownText], size: CGFloat)] = Night.names(name).filter { $0.count == 2 }.map { names in
+            (names: names, size: names.map { min(12, 12 * CGFloat(above.room) / max(width($0, 12), 1)) }.min() ?? 0)
+        }
+        return forms.max { $0.size < $1.size }
     }
 
     /// How much larger than usual a line is.
@@ -429,16 +459,16 @@ private struct HillText {
 
     // One line ------------------------------------------------------------------------------------
 
-    private func line(_ words: ShownText, _ size: CGFloat, x: CGFloat, at: CGFloat, _ color: TokenColor, strength: Double = 1, isBold: Bool = false, tracking: CGFloat = 0, isInSnow: Bool) -> HillLine {
+    private func line(_ words: ShownText, _ size: CGFloat, x: CGFloat, at: CGFloat, _ color: TokenColor, isBold: Bool = false, tracking: CGFloat = 0, isInSnow: Bool) -> HillLine {
         HillLine(
             words: words, size: size * hill.unit, isBold: isBold, tracking: tracking * size * hill.unit, at: CGPoint(x: x * hill.unit, y: at * hill.unit), color: color,
-            strength: strength, isInSnow: isInSnow
+            isInSnow: isInSnow
         )
     }
 
     /// One in the snow, at the left edge.
-    private func line(_ fits: (words: ShownText, size: CGFloat)?, at: CGFloat, strength: Double = 1) -> HillLine? {
-        fits.map { line($0.words, $0.size, x: side, at: at, ink.small, strength: strength, isInSnow: true) }
+    private func line(_ fits: (words: ShownText, size: CGFloat)?, at: CGFloat) -> HillLine? {
+        fits.map { line($0.words, $0.size, x: side, at: at, ink.small, isInSnow: true) }
     }
 
     private func width(_ words: ShownText, _ size: CGFloat, isBold: Bool = false, tracking: CGFloat = 0) -> CGFloat {
@@ -482,11 +512,11 @@ private struct HillText {
     }
 
     /// A longer word is set smaller.
-    private func word(_ usual: CGFloat, at: CGFloat, most: CGFloat, _ color: TokenColor, isInSnow: Bool) -> HillLine {
+    private func word(_ usual: CGFloat, most line: HillPlan.Line, at: CGFloat, _ color: TokenColor, isInSnow: Bool) -> HillLine {
         let tight: CGFloat = -0.034
-        let wanted: CGFloat = usual * wordShare
-        let size: CGFloat = min(wanted, wanted * most / max(width(night.word, wanted, isBold: true, tracking: tight), 1))
-        return line(night.word, size, x: side - size * 0.03, at: at, color, isBold: true, tracking: tight, isInSnow: isInSnow)
+        let wanted: CGFloat = min(usual * wordShare, CGFloat(line.size))
+        let size: CGFloat = min(wanted, wanted * CGFloat(line.room) / max(width(night.word, wanted, isBold: true, tracking: tight), 1))
+        return self.line(night.word, size, x: side - size * 0.03, at: at, color, isBold: true, tracking: tight, isInSnow: isInSnow)
     }
 
     private var wordShare: CGFloat {

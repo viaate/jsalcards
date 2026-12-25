@@ -47,12 +47,12 @@ extension NightSize {
         case .medium:
             return BeamView(
                 width: width, height: height, home: NightSpot(x: 262, y: 138), tall: 114, far: 58, clear: 84,
-                shades: [NightShade(x: 40, y: 92, across: 168, down: 140, strength: 1)], mark: 1, farthest: 8.35, beam: 50, most: 90, words: 60, wordsEnd: 200
+                shades: [NightShade(x: 40, y: 92, across: 168, down: 140, strength: 1)], mark: 1, farthest: 8.35, beam: 50, most: 90, words: 116, wordsEnd: 205
             )
         case .large:
             return BeamView(
                 width: width, height: height, home: NightSpot(x: 290, y: 318), tall: 280, far: 172, clear: 226,
-                shades: [NightShade(x: 30, y: 366, across: 190, down: 60, strength: 0.9)], mark: 1.15, farthest: 8.45, beam: 48, most: 110, words: 170, wordsEnd: 232
+                shades: [NightShade(x: 30, y: 366, across: 190, down: 60, strength: 0.9)], mark: 1.15, farthest: 8.45, beam: 48, most: 110, words: 180, wordsEnd: 250
             )
         }
     }
@@ -164,8 +164,13 @@ extension BeamView {
         }
         var zoom = farthest
         while found.count > self.most * 3 / 2, zoom < farthest + BeamView.closer {
+            // A town some way off goes out of the picture as the camera comes closer: it stays where that town is still seen.
+            let next = dots(zoom + 0.5, turn)
+            guard next.count >= self.most else {
+                break
+            }
             zoom += 0.5
-            found = dots(zoom, turn)
+            found = next
         }
         // The nearest to the camera first; the far ones, which stand closer in the picture, are thinned as they look.
         found.sort { $0.y == $1.y ? ($0.x == $1.x ? $0.school < $1.school : $0.x < $1.x) : $0.y > $1.y }

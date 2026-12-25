@@ -82,6 +82,11 @@ enum NightFiles {
         }
     }
 
+    /// The grounds of the schools a widget still shows that are no longer among these.
+    static func unsaved(_ schools: [HomeSchool]) -> [NightGround] {
+        SharedPlace.asked().filter { !schools.contains($0) }.compactMap { NightFiles.ground(of: $0) }
+    }
+
     /// Deletes every file but those of these grounds, and of a school no longer saved that a widget still shows. Of the look "Light beams" the
     /// sizes in use stay alone.
     static func keepOnly(_ grounds: [NightGround], of schools: [HomeSchool], beams: Set<NightSize>, scale: Int) {
@@ -90,7 +95,7 @@ enum NightFiles {
             return
         }
         let others: [HomeSchool] = SharedPlace.asked().filter { !schools.contains($0) }
-        let all: [NightGround] = grounds + others.compactMap { NightFiles.ground(of: $0) }
+        let all: [NightGround] = grounds + NightFiles.unsaved(schools)
         let maps: [URL] = all.flatMap { ground in NightSize.allCases.compactMap { ground.place($0) }.map { ground.picture($0, scale: scale, in: folder) } }
         let low: [URL] = all.flatMap { ground in beams.compactMap { ground.beams($0) }.map { ground.picture($0, scale: scale, in: folder) } }
         let pictures: [URL] = maps + low
