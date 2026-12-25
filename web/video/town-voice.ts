@@ -19,7 +19,7 @@ import type { Stretch, Word } from './voice-times.ts';
 /** A take may be read this much faster: more is heard. */
 export const FASTEST = 1.08;
 /** A line starts this long after its cut, so the picture is there first; the first one at once. */
-const LAG = 0.03;
+export const LAG = 0.03;
 /** The least time between two lines, when one runs late. */
 const BREATH = 0.12;
 /** Two frames: nobody sees her words run over a cut by this much. */
@@ -267,7 +267,7 @@ export function assemble(
 }
 
 /** `samples` as a sound file of its own: one channel, floats. */
-function writeSound(file: string, samples: Float32Array, rate = RATE): void {
+export function writeSound(file: string, samples: Float32Array, rate = RATE): void {
   const head = Buffer.alloc(44);
   const bytes = samples.length * 4;
   head.write('RIFF', 0, 'latin1');

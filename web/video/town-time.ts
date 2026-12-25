@@ -2,8 +2,9 @@
  * The clock of an "In this town" video: the song's beats and bars, and the shots cut on them.
  * Pure, and the same in the command (town.ts) and on the page (looks/town-look.ts).
  *
- * The song has 93.8 beats a minute, its first at 0.07 s. A video is 10 or 12 bars of it, and starts
- * at the song's own start; after 12 the tune can begin again, so the app's loop has no seam.
+ * The song has 93.8 beats a minute, its first at 0.07 s. A story is 10 or 12 bars of it, and starts
+ * at the song's own start. The line that follows every story (town-night.ts) has its own bars after
+ * these, and ends on a beat too.
  */
 import type { Phrase } from './phrases.ts';
 import { FPS } from './story.ts';
@@ -148,7 +149,7 @@ export function clockOf(
 const PUSH = [0.02, 0.008, 0.002];
 
 /** What a hard cut does to the picture at `t`: 1 is nothing. No cut pushes at the video's start. */
-export function pushAt(shots: readonly Shot[], t: number): number {
+export function pushAt(shots: readonly Pick<Shot, 'from'>[], t: number): number {
   const cut = shots.findLast(({ from }) => from > 0 && t >= from - 1e-6);
   return 1 + (cut === undefined ? 0 : (PUSH[Math.round((t - cut.from) * FPS)] ?? 0));
 }
