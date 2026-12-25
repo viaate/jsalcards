@@ -1,7 +1,7 @@
 """Makes the delivered pictures from one run. usage: sheets.py <run folder> <out folder>
 <design>-<size>-<state>.png: that widget and what stands beside it, cut from the real Home Screen (41% in the evening on
 the dark wallpaper, Closed in the morning on the light one). sheet.png: the three designs, numbered. states.png: every
-state. tinted-clear.png: the two looks in which the system takes the color away. more/: the whole screens."""
+state. final.png: evening and closed morning, numbered; final-<n>.png: one of each. tinted-clear.png: the two looks in which the system takes the color away. more/: the whole screens."""
 import os, shutil, sys
 from PIL import Image, ImageDraw, ImageFilter
 run, out = sys.argv[1:3]; real = os.path.join(run, "real"); K = 3
@@ -40,7 +40,8 @@ for way in WAYS:
     for state, short, look in (("s41", "41", "dark"), ("closed-today", "closed", "light")):
         for size, box in (("medium", (8, 74, 394, 282)), ("small", (8, 274, 394, 484))):
             cut(load(f"{way}-{state}-{look}"), box).save(os.path.join(out, f"{way}-{size}-{short}.png"))
-        for other in ("dark", "light"): clean(f"{way}-{state}-{other}").save(os.path.join(out, "more", f"phone-{way}-{short}-{other}.png"))
+        for other in ("dark", "light"):
+            if os.path.exists(os.path.join(real, f"{way}-{state}-{other}.png")): clean(f"{way}-{state}-{other}").save(os.path.join(out, "more", f"phone-{way}-{short}-{other}.png"))
 
 # The three side by side.
 def grid(rows, to, wide=3000, nums=False, labels=None):
@@ -57,6 +58,24 @@ def grid(rows, to, wide=3000, nums=False, labels=None):
     sheet = sheet.resize((wide, round(wide * sheet.height / sheet.width)), Image.LANCZOS); sheet.save(os.path.join(out, to)); print(to, sheet.size)
 grid([[f"{w}-s41-dark" for w in WAYS], [f"{w}-closed-today-light" for w in WAYS]], "sheet.png", nums=True)
 grid([[f"{w}-{s}-{look}" for w in WAYS] for look in ("tinted", "clear") for s in ("s41", "closed-today")], "tinted-clear.png", labels=["tinted", "tinted", "clear", "clear"])
+
+# The picture to send: evening above, the closed morning below, a number under each; and one large picture for each.
+CUT = (13, 78, 389, 480)
+def pair(names, box=CUT, gap=10):
+    parts = [cut(load(n), box) for n in names]; w, h = parts[0].size; im = Image.new("RGB", (w * len(parts) + gap * K * (len(parts) - 1), h), "white")
+    for i, p in enumerate(parts): im.paste(p, (i * (w + gap * K), 0), rounded(p, 30))
+    return im
+if os.path.exists(os.path.join(run, "numbers.png")):
+    W, H, M, G, N = (CUT[2] - CUT[0]) * K, (CUT[3] - CUT[1]) * K, 14 * K, 10 * K, 92 * K
+    sheet = Image.new("RGB", (2 * M + 3 * W + 2 * G, 2 * M + 2 * H + G + N - M), "white")
+    for c, w in enumerate(WAYS):
+        x = M + c * (W + G)
+        for r, n in enumerate((f"{w}-s41-dark", f"{w}-closed-today-light")): p = cut(load(n), CUT); sheet.paste(p, (x, M + r * (H + G)), rounded(p, 30))
+        d = digit(c); sheet.paste(d, (x + (W - d.width) // 2, M + 2 * H + G + (N - d.height) // 2))
+        pair([f"{w}-s41-dark", f"{w}-closed-today-light"]).save(os.path.join(out, f"final-{c + 1}.png"))
+    sheet = sheet.resize((2700, round(2700 * sheet.height / sheet.width)), Image.LANCZOS); sheet.save(os.path.join(out, "final.png")); print("final.png", sheet.size)
+    big = [f"large-{s}-light" for s in ("s41", "closed-today")]
+    if all(os.path.exists(os.path.join(real, n + ".png")) for n in big): pair(big, (13, 78, 389, 484)).save(os.path.join(out, "final-1-large.png"))
 
 # Every state.
 have = [s for s in ROWS[:11] if all(os.path.exists(os.path.join(real, f"{w}-{s}-light.png")) for w in WAYS)]

@@ -17,9 +17,12 @@ struct BeamPlace {
     let dots: [Double]
     struct Dot { let at: CGPoint, near: CGFloat, says: Int, seen: Double, tall: CGFloat }
     var others: [Dot] {
-        stride(from: 0, to: dots.count - 5, by: 6).map { i in
-            Dot(at: CGPoint(x: dots[i], y: dots[i + 1]), near: CGFloat(dots[i + 2]), says: Int(dots[i + 3]), seen: dots[i + 4], tall: CGFloat(dots[i + 5]))
+        var out: [Dot] = []
+        for i in stride(from: 0, to: dots.count - 5, by: 6) {
+            let at = CGPoint(x: dots[i], y: dots[i + 1])
+            out.append(Dot(at: at, near: CGFloat(dots[i + 2]), says: Int(dots[i + 3]), seen: dots[i + 4], tall: CGFloat(dots[i + 5])))
         }
+        return out
     }
 }
 
@@ -116,8 +119,11 @@ private struct HomeBeam: View {
             let (core, deep) = face.posted ? NightInk.light(2, face.kind) : (NightInk.teal, NightInk.deepTeal)
             func column(_ reach: CGFloat, _ color: Color, _ strength: Double, _ steps: Int) {
                 for i in 0..<steps {
-                    let t = (Double(i) + 0.5) / Double(steps), part = strength * 12.7 * t * exp(-6.36 * t * t) / Double(steps)
-                    ctx.stroke(line, with: .color((one ? Color.white : color).opacity(one ? part * 0.5 : part)), style: StrokeStyle(lineWidth: 2 * reach * CGFloat(t), lineCap: .round))
+                    let t: Double = (Double(i) + 0.5) / Double(steps)
+                    let fall: Double = exp(-6.36 * t * t)
+                    let part: Double = strength * 12.7 * t * fall / Double(steps) * (one ? 0.5 : 1)
+                    let ink: Color = one ? .white : color
+                    ctx.stroke(line, with: .color(ink.opacity(part)), style: StrokeStyle(lineWidth: 2 * reach * CGFloat(t), lineCap: .round))
                 }
             }
             if face.posted {

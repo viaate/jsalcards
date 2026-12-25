@@ -40,7 +40,9 @@ struct NightPlace {
     let dots: [Double]
     struct Dot { let at: CGPoint, says: Int }
     var others: [Dot] {
-        stride(from: 0, to: dots.count - 2, by: 3).map { Dot(at: CGPoint(x: dots[$0], y: dots[$0 + 1]), says: Int(dots[$0 + 2])) }
+        var out: [Dot] = []
+        for i in stride(from: 0, to: dots.count - 2, by: 3) { out.append(Dot(at: CGPoint(x: dots[i], y: dots[i + 1]), says: Int(dots[i + 2]))) }
+        return out
     }
 }
 
