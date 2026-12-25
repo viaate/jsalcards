@@ -2488,7 +2488,9 @@ schools; LR-6's school built into the app was dropped (LEAD-RULINGS R36).
   are. The button waits until the closings file and the record have been answered for (each read has 20 s), and for
   2 s at the least, so however often it is tapped there is one try every two seconds at the most. The line stands
   meanwhile (`TryAgainTests`).
-- With no tap a server that was down is found again within a minute, and a phone back online reads at once.
+- With no tap a server that was down is found again within a minute, and a phone back online reads at once. After an
+  outage longer than the quick tries (about half a minute) the chance may come up to five minutes after the closings:
+  the predictions file then keeps its own pace.
 - A status posted for the school's day is on the screen as soon as the closings file and the record
   are had. It does not wait for the predictions file, by far the larger (718 KB as sent on Dec 22,
   2026), which on a slow network can take its whole minute. Every other page waits for both,
