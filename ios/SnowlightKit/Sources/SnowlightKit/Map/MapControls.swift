@@ -299,15 +299,25 @@ private struct MapButtonFace: View {
 }
 
 /// Whose streets are drawn behind a page's panel, in sight with no tap: the two names the owners of the
-/// street map ask for (README, "The map behind My School"). It takes no touch: a tap there is the
-/// page's, and the links are behind the Map tab's credit button.
+/// street map ask for (README, "The map behind My School"), one under the other or on one line. It takes no
+/// touch: a tap there is the page's, and the links are behind the Map tab's credit button.
 struct MapCreditLines: View {
-    private let credit: MapCredit = MapControls.standard.credit
+    var onOneLine: Bool = false
 
     var body: some View {
-        VStack(alignment: .trailing, spacing: 0) {
-            line(credit.openMapTiles)
-            line(credit.openStreetMap)
+        let credit: MapCredit = MapControls.standard.credit
+        Group {
+            if onOneLine {
+                HStack(spacing: 4) {
+                    line(credit.openMapTiles)
+                    line(credit.openStreetMap)
+                }
+            } else {
+                VStack(alignment: .trailing, spacing: 0) {
+                    line(credit.openMapTiles)
+                    line(credit.openStreetMap)
+                }
+            }
         }
         .padding(.horizontal, 4)
         .padding(.vertical, 2)

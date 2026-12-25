@@ -1732,6 +1732,8 @@ func openPoints(look dark: Bool, chance: Bool, others: Bool, whole: Bool) -> [Na
 ///     Search the results' heading (39%: 107);
 ///   - on Pick as it first opens, down x 21% (200) from y 47% to 58% (272 to 500 of the room): the
 ///     country's lines under the panel;
+///   - on Pick, in the box from 75%, 65% to 89%, 66% (713 to 846, 645 to 666 of the room): some ink of the map's
+///     credit, which is 651 to 667 down and ends at 851. On Search the room's foot is higher, so it is not read;
 ///   - on Pick with a town typed: no count at the right of "Results", where -open-pick has "4 schools" from
 ///     393 to 398 pt (the panel's glass within 12 all over the box x 30% to 41%, y 45% to 46%); the town under
 ///     the second line of the picked name, across y 49% (428.3 pt) from x 3% to 15%, between two rows where
@@ -1740,6 +1742,8 @@ func openPoints(look dark: Bool, chance: Bool, others: Bool, whole: Bool) -> [Na
 ///     and some 390 wide up to 851 across: ink across y 46% from x 55% to 65%, darker than any line of the map.
 func countryPoints(look dark: Bool, pick: Bool, first: Bool, town: Bool) -> [NamedPoint] {
     let ground = dark ? Wanted.mapBgDark : Wanted.mapBgLight
+    let credit = NamedPoint(x: 75, y: 65, expect: .awayFrom(ground, 60), what: "the map's credit under the key: ink somewhere in the box to 89%, 66%",
+                            judged: placesMeasuredHere, runTo: 66, run: .someAwayFrom(ground, 60), runAcrossTo: 89)
     if first {
         return [
             NamedPoint(x: 21, y: 47, expect: .awayFrom(ground, 40), what: "the country under the short panel: a line of it somewhere down to y 58%", judged: placesMeasuredHere,
@@ -1748,9 +1752,10 @@ func countryPoints(look dark: Bool, pick: Bool, first: Bool, town: Bool) -> [Nam
                        judged: placesMeasuredHere, runTo: 36, run: .someAwayFrom(ground, 60), runAcrossTo: 74),
             NamedPoint(x: 3, y: 36, expect: .awayFrom(ground, 60), what: "the panel's words: ink somewhere across to x 15%", judged: placesMeasuredHere,
                        runTo: 36, run: .someAwayFrom(ground, 60), runAcrossTo: 15),
+            credit,
         ]
     }
-    let points = [
+    var points = [
         NamedPoint(x: 47, y: 56, expect: .near(ground, 8), what: "the map beside the panel, mapBg " + ground.hex, judged: placesMeasuredHere),
         NamedPoint(x: 60, y: 35, expect: .awayFrom(ground, 60), what: (pick ? "the wordmark" : "the pill's words") + " over the map: ink somewhere in the box to 74%, 36%",
                    judged: placesMeasuredHere, runTo: 36, run: .someAwayFrom(ground, 60), runAcrossTo: 74),
@@ -1759,6 +1764,9 @@ func countryPoints(look dark: Bool, pick: Bool, first: Bool, town: Bool) -> [Nam
         NamedPoint(x: 3, y: pick ? 36 : 39, expect: .awayFrom(ground, 60), what: "the panel's words: ink somewhere across to x 15%", judged: placesMeasuredHere,
                    runTo: pick ? 36 : 39, run: .someAwayFrom(ground, 60), runAcrossTo: 15),
     ]
+    if pick {
+        points.append(credit)
+    }
     if town {
         let glass = Wanted.panelGlassLight
         return points + [

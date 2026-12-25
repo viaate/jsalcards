@@ -218,7 +218,7 @@ Each rule is held by a script, a test or the compiler, named beside it.
    the device's zone by mistake gives right answers. Each `swift test` step sets `TZ` and
    `SNOWLIGHT_EXPECT_ZONE` to the same odd zone (`workflow.zone`); no test may be skipped
    or kept from a platform (`tests.skip`); the count of tests in the source is the number
-   in `tools/test-count.txt` (`tests.count`, 751 today: 750 of XCTest's and one of Swift
+   in `tools/test-count.txt` (`tests.count`, 752 today: 751 of XCTest's and one of Swift
    Testing's, which `swift test` runs after them and which is written `@Test func test...()`,
    with no trait, so that it is counted and never left out; the UI tests have a count of their
    own, `tools/ui-test-count.txt`, 38 today, since they run on the `ui` job only). A test asks
@@ -497,9 +497,9 @@ left and the top:
 | `<look>-pick-first` (the same, nothing typed) | 90%, 23%; 97%, 40%; 3%, 66%; down x 50% from y 58% to 85%; 15%, 92%; the box x 42% to 58%, y 91% to 93% | `mapBg`; `sheet` at the next three, all the way down, so nothing is listed: each within 8; at the last, `fill2` within 8, at least 20 from `sheet` and at least 60 from `solid`: Continue is there and waits; and somewhere in the box a point at least 60 from `fill2`: its word can be read |
 | `duo-closed-light-map-saved` (the Map tab's sheet of saved schools) | x 41% from y 52% to 53%; the boxes from x 4% to 40% at y 64%, 73%, 82% and 93%, 1% high; x 80% from y 66% to 97%; the box from 4%, 98% to 80%, 99%; every Duo picture's run down x 90% | the grabber; each row's words, "Add a school" the last; `sheet` within 8 right of them and under them, so no row is cut at the foot; the map's ground at 90%, 40% printed only |
 | `duo-closed-light-settings-page` (any school's page) | the box from 4%, 10% to 60%, 45%; 60%, 20% | some point at least 60 from `sheet`: the page's words; at least 60 from `#131418`, which Settings has there; the share button's and Close's `fill` printed (both there in run 51689163344) |
-| `light-myschool-open-pick`, `light-myschool-open-town`, `dark-search-open-found` (the same room, the country behind the panel) | 47%, 56%; across y 35% from x 60% to 74%; down x 68% from y 43% to 52%; across y 36% or 39% from x 3% to 15% | the map beside the panel; the wordmark, or on Search the pill's words; the school found; the panel's words |
+| `light-myschool-open-pick`, `light-myschool-open-town`, `dark-search-open-found` (the same room, the country behind the panel) | 47%, 56%; across y 35% from x 60% to 74%; down x 68% from y 43% to 52%; across y 36% or 39% from x 3% to 15% | the map beside the panel; the wordmark, or on Search the pill's words; the school found; the panel's words; on Pick the box from 75%, 65% to 89%, 66%: the map's credit |
 | `light-myschool-open-town` (the same room, a town typed) | the box from 30%, 45% to 41%, 46%; across y 49% from x 3% to 15%; the box from 3%, 62% to 20%, 65%; across y 46% from x 55% to 65% | the panel's glass (`#f3f5f7`) within 12 all over: no count; the town under the second line of the picked name; rows down to the panel's own foot; that name over the map, at least 150 from `mapBg` |
-| `light-myschool-open-first` (the same room, Pick as the app first opens) | down x 21% from y 47% to 58%; across y 35% and 36% as on `-pick`; the box from 20, 382.7 to 150, 385.4 pt | a line of the country under the short panel; the wordmark; the panel's words; the panel's glass (`#f3f5f7`) within 5: no line under "Use my location" with nothing below it |
+| `light-myschool-open-first` (the same room, Pick as the app first opens) | down x 21% from y 47% to 58%; across y 35% and 36% as on `-pick`; the box from 20, 382.7 to 150, 385.4 pt | a line of the country under the short panel; the wordmark; the panel's words; the map's credit as on `-pick`; the panel's glass (`#f3f5f7`) within 5: no line under "Use my location" with nothing below it |
 | `light-myschool-open-first`, `light-myschool-open-pick` | the box from 6, 312.7 to 70, 315.4 pt | the top of the title's letters at least 190 from `mapBg`: in full ink, not faded as under a bar |
 | `light-myschool-facts` (the `map` job: the school's phone and address) | `light-myschool-closed`'s points; across y 67% from x 62% to 95%, and y 77% from x 13% to 40% | as on `-closed`; some point of each at least 60 from `sheet`: the phone's number, and the address's second line |
 | `<look>-myschool-others` (the `map` job: the other saved schools' days, R39) | `<look>-myschool-closed`'s points, the ground at 3% across; the boxes from x 5% to 50% at y 65% to 68%, 70% to 74% and 77% to 81% | as on `-closed`; the heading and each row's words at least 60 from `sheet` |
@@ -800,7 +800,13 @@ map view, the one that later stands behind My School, over the whole display. Se
 
 It differs from the drawing, which has a town's map there, in what the owner asked for: before a
 school is picked there is no town. No locate button stands on it (there is no school to go back to),
-and no credit: at this distance the map draws only its own bundled lines, none of the street map's.
+and the map's credit, which the drawing leaves out: "© OpenMapTiles © OpenStreetMap contributors" on one small
+line under the key, at the trailing end of the room (`creditTop`), over the keyboard while that is up. From this
+far the map draws its own bundled lines alone, but a tap that could mean several schools zooms in to the street
+map. OpenStreetMap's guidelines (read December 2026) name no distance: they ask for a credit in a corner of the
+map, seen with no tap, and would rather, but do not require, that it stands only where its data does. So it
+stands at every distance, as the Map tab's credit button does, and never comes late. It gives way to a school's
+card with the key.
 Search's field is the app's own on an iPhone Duo, open and closed ("Pick your school, Search and the
 saved schools" below), and there in the panel, over what it finds. Its pin has no shadow.
 
@@ -2791,7 +2797,8 @@ Call it's. It draws approved draft 3's map (`d3t/map-full-light.html`).
   OpenStreetMap's guidelines ask that a map's credit is seen without one, and OpenMapTiles' licence and
   OpenFreeMap's page ask for these two names. It moves with the panel, takes no touch and is read by
   VoiceOver; the links stay behind the Map tab's "i". On the open Duo it stands at the window's foot, and gives way
-  to a school's card. Over the plain ground or the country there is none.
+  to a school's card. Over the plain ground there is none; the country behind
+  Pick and Search has its own ("The country behind Pick and Search").
 - *A tap on the map behind My School* opens the Map tab, as the card of the schools around does (not on the
   open Duo, where a tap there is a tap on a school). A drag is still the page's.
 - My School and Call it, and on the open Duo Settings, Pick and Search, draw over the same one map

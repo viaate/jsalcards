@@ -12,7 +12,8 @@
 // It is a picture there: no hand moves it, but a tap on a school's light opens its card beside the
 // panel (Map/MapCardView.swift), and one that could mean several zooms the map in toward them, the pins
 // with it, until something else is found or picked; and VoiceOver reads its words, the pill and the key and
-// passes over the rest. The map stands at the country until the next page takes the view, and flies
+// passes over the rest. Whose streets it zooms in to is said under the key at every distance, as the Map tab's
+// credit is there at every distance. The map stands at the country until the next page takes the view, and flies
 // from there to the school (Map/MapHost.swift).
 //
 // Until there is a map view, and on a launch of the picture tour that makes none, the map's plain
@@ -106,7 +107,8 @@ struct CountryMap: View {
     }
 
     /// The words over the map: the wordmark and the pill at the top of the room beside the panel, the
-    /// key at the foot of the country's own room, each on its room's middle.
+    /// key at the foot of the country's own room, each on its room's middle; and the map's credit in the
+    /// corner under the key.
     private func over(_ place: CountryPlace) -> some View {
         ZStack(alignment: .topLeading) {
             lines
@@ -117,6 +119,14 @@ struct CountryMap: View {
             }
             .frame(width: CGFloat(place.width), height: max(0, CGFloat(place.foot - place.top)), alignment: .bottom)
             .padding(.leading, CGFloat(place.leading))
+            if host != nil {
+                UnderMapCard(page: MapHost.Place.panel) {
+                    MapCreditLines(onOneLine: true)
+                }
+                .frame(width: CGFloat(place.linesWidth), height: CGFloat(CountryPlace.creditHeight), alignment: .bottomTrailing)
+                .padding(.leading, CGFloat(place.linesLeading))
+                .padding(.top, CGFloat(place.creditTop - place.top))
+            }
         }
         .padding(.top, CGFloat(place.top))
     }
