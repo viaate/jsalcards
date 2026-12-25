@@ -1279,7 +1279,7 @@ function ordinaryView(input: StepsInput): PlainWhyView | null {
         break;
       }
       if (base.high === null) return null;
-      text = `${text} ${row.ordHighFloor(named)}${lent}`;
+      text = `${text} ${row.ordHighFloor(named, p)}${lent}`;
       reason = headline.highFloor(input.day, base.high, named, was);
       break;
     }

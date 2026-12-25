@@ -195,8 +195,8 @@ function forms(AFTER: string): string[] {
         out.push(
           headline.highFloor(AFTER, high, named),
           headline.highFloor(AFTER, high, named, 'Wednesday'),
-          `${row.ordHigh(p, high, lower)} ${row.ordHighFloor(named)}`,
-          `${row.ordHigh(p, high, lower)} ${row.ordHighFloor(named)} ${row.ordLent('MO')}`,
+          `${row.ordHigh(p, high, lower)} ${row.ordHighFloor(named, p)}`,
+          `${row.ordHigh(p, high, lower)} ${row.ordHighFloor(named, p)} ${row.ordLent('MO')}`,
         );
       }
     }
@@ -1737,7 +1737,7 @@ describe('the page How Snowlight guesses', () => {
       // days with an advisory, so the page does not say it starts lower.
       [
         'by_high',
-        'They stayed closed more often when it stayed cold. So the chance follows the next day’s forecast high. It is highest at 32 degrees or less, and lowest at 45 degrees or more. Kentucky’s own school calendars show much the same on cold days. So a day like this starts at the same chance there. In most other states, fewer schools stay closed a second day, so the chance starts lower there. We use this when school was off under a winter alert and the next day has none. If the next day has an alert, we first find the chance it would have with no alert. It starts at least that high. In every state, it also starts at about 1 in 3 or higher. If we have no forecast high for that day, the chance starts at a set number.',
+        'They stayed closed more often when it stayed cold. So the chance follows the next day’s forecast high. It is highest at 32 degrees or less, and lowest at 45 degrees or more. Kentucky’s own school calendars show much the same on cold days. So a day like this starts at the same chance there. In most other states, fewer schools stay closed a second day, so the chance starts lower there. We use this when school was off under a winter alert and the next day has none. If the next day has an alert, it starts at least as high as it would with no alert. In every state, it also starts at about 1 in 3 or higher. If we have no forecast high for that day, the chance starts at a set number.',
       ],
       // The page as it was before the switch.
       [

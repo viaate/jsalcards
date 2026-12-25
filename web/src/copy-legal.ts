@@ -259,7 +259,7 @@ const terms: LegalDocument = {
         {
           list: [
             {
-              text: 'Flakes are points for fun inside the game. They have no cash value and can’t be bought. You can’t sell, trade or exchange them for money, prizes or anything else outside the game.',
+              text: 'Flakes are points for fun in the Call it game. They have no cash value and can’t be bought. You can’t sell, trade or exchange them for money, prizes or anything else outside the game.',
             },
             {
               text: 'The odds in Call it come from the forecast, not from other players. Calls never change a school’s chance or status.',

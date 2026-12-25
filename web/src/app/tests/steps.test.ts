@@ -1222,7 +1222,7 @@ describe('the why in plain words', () => {
       'A winter storm warning was out for Thursday. It is over now, but it still sets this chance.',
     );
     expect(alone?.rows[0]?.text).toBe(
-      'A winter storm warning was out for Thursday. It is over now. For Tahoe-Truckee, days like that start at 45%. We set that number by how often these alerts come here.',
+      'A winter storm warning was out for Thursday. It is over now. For Tahoe-Truckee, days like that start at 45%. That number counts how often these alerts come here, too.',
     );
     // The test step moved it most: the headline is the parts', of an alert that was out.
     const step = { kind: 'trial', points: 9, state: 'MO', days: 12, delayBefore: null };
@@ -1253,7 +1253,7 @@ describe('the why in plain words', () => {
         number: '32%',
         points: 32,
         title: 'Right after a day with no school',
-        text: 'This chance comes from Missouri’s list of school days lost to weather. We look at the day after a day off for winter weather. No winter alert was out on those days. School was off again on more than 3 in 10 of them.',
+        text: 'This chance comes from Missouri’s list of school days lost to weather. We look at the school day after a day off for winter weather. No winter alert was out on those days. School was off again on more than 3 in 10 of them.',
         parts: null,
       },
     ]);
@@ -1314,7 +1314,7 @@ describe('the why in plain words', () => {
         number: '32%',
         points: 32,
         title: 'Right after a day with no school',
-        text: 'This chance comes from Missouri’s list of school days lost to weather. We look at the day after a day off for winter weather. No winter alert was out on those days. School was off again on more than 3 in 10 of them. We use Missouri’s list in other states too.',
+        text: 'This chance comes from Missouri’s list of school days lost to weather. We look at the school day after a day off for winter weather. No winter alert was out on those days. School was off again on more than 3 in 10 of them. We use Missouri’s list in other states too.',
         parts: null,
       },
     ]);
@@ -1336,7 +1336,7 @@ describe('the why in plain words', () => {
 
   describe('the day after a winter closing by its forecast high', () => {
     const LIST =
-      'This chance comes from Missouri’s list of school days lost to weather. We look at the day after a day off for winter weather.';
+      'This chance comes from Missouri’s list of school days lost to weather. We look at the school day after a day off for winter weather.';
     const ENDS =
       'The chance is highest when the day’s high is 32 degrees or less. It is lowest at 45 degrees or more.';
     const LOWER =
@@ -1440,7 +1440,7 @@ describe('the why in plain words', () => {
         expect(JSON.stringify(view)).not.toMatch(/degrees|freezing|warm|cold/u);
       }
       expect(own.rows[0]?.text).toBe(
-        'This chance comes from Missouri’s list of school days lost to weather. We look at the day after a day off for winter weather. No winter alert was out on those days. School was off again on more than 3 in 10 of them.',
+        'This chance comes from Missouri’s list of school days lost to weather. We look at the school day after a day off for winter weather. No winter alert was out on those days. School was off again on more than 3 in 10 of them.',
       );
       expect(other.rows[0]?.text).toBe(`${LIST} ${LOWER}`);
     });
@@ -1462,7 +1462,7 @@ describe('the why in plain words', () => {
       );
       expect(view.rows[0]?.title).toBe('Winter advisory');
       expect(view.rows[0]?.text).toBe(
-        `${LIST} ${ENDS} That is the start with no alert. With a winter advisory, the chance starts at least that high.`,
+        `${LIST} ${ENDS} With no alert, this day starts at 49%. With a winter advisory, the chance starts at least that high.`,
       );
       expect(seen({ high: 25, alert: 'ice_storm_warning' }, 49).rows[0]?.title).toBe(
         'Ice storm warning',
@@ -1654,7 +1654,7 @@ describe('the why in plain words', () => {
         number: '32%',
         points: 32,
         title: 'Winter advisory',
-        text: 'This chance comes from Missouri’s list of school days lost to weather. We look at the day after a day off for winter weather. No winter alert was out on those days. School was off again on more than 3 in 10 of them. With a winter advisory, the chance starts at least that high. We use Missouri’s list in other states too.',
+        text: 'This chance comes from Missouri’s list of school days lost to weather. We look at the school day after a day off for winter weather. No winter alert was out on those days. School was off again on more than 3 in 10 of them. With a winter advisory, the chance starts at least that high. We use Missouri’s list in other states too.',
         parts: null,
       },
     ]);

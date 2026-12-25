@@ -7432,7 +7432,7 @@ floors, and each of them before a late alert or a watch. There "the next day" is
 The start row is "Right after a day with no school" and says that the chance comes from Missouri's list,
 that the chance is highest when the day's high is 32 degrees or less and lowest at 45 degrees or more
 and, where a state starts lower, that in most other states fewer
-schools stay closed a second day. An alert day it holds up adds "That is the start with no alert. With a
+schools stay closed a second day. An alert day it holds up adds "With no alert, this day starts at 49%. With a
 winter advisory, the chance starts at least that high." In Kentucky, which has Missouri's level but not its list, it adds "We use
 Missouri's list in other states too." How Snowlight guesses tells the same rule
 (`nextDayCopy.by_high`), and that Kentucky's own school calendars show much the same on cold days, when
@@ -7701,10 +7701,10 @@ Missouri's level there. Two lines of `config/predict.yaml` say it, `model.day_af
 Missouri's own days with an alert are the same whatever `day_after_lent` says. With the forecast high
 on, one that the forecast took far down starts no lower than the high's number, 49% at most.
 
-**The owner's answer of Dec 25, 2026: lower it there.** This winter 3 of the 264 such days with no
-alert outside Missouri had no school (1.1%), where the page said 32%. The project's owner had asked for a
-day-after chance in every state, so taking it back was theirs to decide. They asked for a lower one, and
-for one that is not the same number whatever the weather. The forecast high gives both.
+**Decided Dec 25, 2026: lower it there.** This winter 3 of the 264 such days with no
+alert outside Missouri had no school (1.1%), where the page said 32%. A day-after chance stays in
+every state, but a lower one there, and one that is not the same number whatever the weather. The
+forecast high gives both.
 
 *The count.* The loan was a ruling made on the day of a storm, never a tested result, and this winter's
 days went the other way. These are the school days up to Dec 17, 2026, outside Missouri, with no alert of

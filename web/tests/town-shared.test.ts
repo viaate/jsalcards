@@ -76,7 +76,7 @@ afterAll(() => {
 });
 const painted = (): Mark[] => marks.filter(({ does }) => !['arc', 'scale'].includes(does));
 
-/** The two that were finished first: their cat and their sun belong to the end the owner liked. */
+/** The two that were finished first: their cat and their sun belong to the end that was kept. */
 const FIRST = ['bobcat-housecat-scranton-pa-2021', 'sunshine-bellingham-wa-2013'];
 const tales = readTales().filter(({ inThisTown }) => inThisTown !== undefined);
 const next = tales.map(({ key }) => key).filter((key) => !FIRST.includes(key));

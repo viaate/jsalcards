@@ -2219,7 +2219,7 @@ const row = {
    * starts on this day too late to count, and the panel names it, so the days are not said to have
    * none at all. `watch`: the same where the panel names a watch, which those days may have had. */
   ordRecord: (state: RecordState, late = false, watch = false) =>
-    `This chance comes from ${recordName(state)}’s list of school days lost to weather. We look at the day after a day off for winter weather. No winter ${watch && !late ? 'warning or advisory' : 'alert'} was out ${late ? 'before school ' : ''}on those days.`,
+    `This chance comes from ${recordName(state)}’s list of school days lost to weather. We look at the school day after a day off for winter weather. No winter ${watch && !late ? 'warning or advisory' : 'alert'} was out ${late ? 'before school ' : ''}on those days.`,
   /** A state's record of the day after, lent to a district of another state. */
   ordLent: (state: RecordState) => `We use ${recordName(state)}’s list in other states too.`,
   /** The day after a winter closing by its forecast high, from Missouri's own school records. A
@@ -2229,7 +2229,7 @@ const row = {
     [
       high === null && !lower
         ? `${row.ordRecord('MO', late, watch)} ${row.ordRecordShare(p, true)}`
-        : 'This chance comes from Missouri’s list of school days lost to weather. We look at the day after a day off for winter weather.',
+        : 'This chance comes from Missouri’s list of school days lost to weather. We look at the school day after a day off for winter weather.',
       ...(high === null ? [] : [row.ordHighEnds]),
       ...(lower ? [row.ordHighLower] : []),
     ].join(' '),
@@ -2237,7 +2237,8 @@ const row = {
   ordHighEnds: `The chance is highest when the day’s high is ${String(FREEZING)} degrees or less. It is lowest at ${String(THAW)} degrees or more.`,
   /** An alert day at the chance of its forecast high. No share stands before it, so it says what
    * the day is held to: the same day with no alert. */
-  ordHighFloor: (named: string) => `That is the start with no alert. ${startsThatHigh(named)}`,
+  ordHighFloor: (named: string, p: number) =>
+    `With no alert, this day starts at ${startLabel(p)}. ${startsThatHigh(named)}`,
   ordHighLower: 'In most other states, fewer schools stay closed a second day, so we start lower.',
   /** The first school day after days off that a winter storm was out over, from a state's own
    * school records: where the chance comes from, and which days. The record counts the days after
@@ -2276,7 +2277,7 @@ const row = {
       : `${shareStart(points)} of those days had no school.`,
   fallbackStart: (alert: string, day: string, d: string, at: number, over = false) =>
     `${alertSaid(alert, day, over ? day : null)} For ${d}, days like that start at ${String(at)}%.`,
-  fallbackPlace: 'We set that number by how often these alerts come here.',
+  fallbackPlace: 'That number counts how often these alerts come here, too.',
 };
 
 /** Whose past days an ordinary day's chance counts, after "We look at". The sentence names no

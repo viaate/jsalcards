@@ -782,19 +782,19 @@ NEXT_DAY: dict[world.Lent, tuple[str, ...]] = {
     "on": (
         "We use that number in every state.",
         "We use it when school was off under a winter alert.",
-        "If the next day has no alert, it starts at that number. If it has an alert, it starts no"
-        " lower.",
+        "If the next day has no alert, it starts at that number. If it has an alert, it starts at"
+        " least that high.",
     ),
     "alert_days": (
         "We use that number when school was off under a winter alert.",
-        "If the next day has an alert, it starts no lower than that number, in every state.",
+        "If the next day has an alert, it starts at least that high, in every state.",
         "If it has no alert, it starts at that number only in Missouri.",
     ),
     "off": (
         "We use that number only in Missouri.",
         "We use it when school was off under a winter alert.",
-        "If the next day has no alert, it starts at that number. If it has an alert, it starts no"
-        " lower.",
+        "If the next day has no alert, it starts at that number. If it has an alert, it starts at"
+        " least that high.",
     ),
 }
 """The How page's words on where Missouri's number for the day after a winter closing is used, by
@@ -812,8 +812,8 @@ NEXT_DAY_BY_HIGH = (
     "In most other states, fewer schools stay closed a second day, so the chance starts lower"
     " there.",
     "We use this when school was off under a winter alert and the next day has none.",
-    "If the next day has an alert, it never starts lower than about 1 in 3, in any state.",
-    "It also never starts lower than the same day would with no alert.",
+    "If the next day has an alert, it starts at least as high as it would with no alert.",
+    "In every state, it also starts at about 1 in 3 or higher.",
     "If we have no forecast high for that day, the chance starts at a set number.",
 )
 """The How page's words on that day while it follows its forecast high

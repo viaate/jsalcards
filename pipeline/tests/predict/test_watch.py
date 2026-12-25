@@ -78,6 +78,7 @@ from snowlight.schemas.predictions import (
     Why,
     without_alert_from,
     without_alert_over,
+    without_feels,
     without_watch,
 )
 from snowlight.sources.nws.alerts import ActiveFeed, parse_active
@@ -664,6 +665,36 @@ def test_the_pass_s_own_file_gives_up_the_watch_first(capsys: pytest.CaptureFixt
     assert "published it with no watch named\n" in said.err
     assert "predict: watch:" not in said.out
     assert "predict: late alert:" in said.out
+
+
+def test_the_pass_s_own_file_gives_up_the_cold_at_7_am_before_the_watch(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The order the docs give, one word at a time: how cold it feels at 7 AM, the watch, then the
+    late alert."""
+    monkeypatch.setattr(
+        cli, "_feels", lambda _run, _model, days, _forecasts: {(0, day): -12 for day in days}
+    )
+
+    def published(raw: int | None) -> bytes:
+        run, host = running(Clock([alert(), watch()], MORNING))
+        if raw is not None:
+            serving = run.config.serve.model_copy(update={"budget_raw_bytes": raw})
+            run.config = run.config.model_copy(update={"serve": serving})
+        assert cli.one_pass(run) == 0
+        return host.files[KEY]
+
+    whole = published(None)
+    file = without_feels(PredictionsFile.from_json_bytes(whole))
+    no_feels = file.to_json_bytes()
+    file = without_watch(file)
+    no_watch = file.to_json_bytes()
+    no_late = without_alert_from(file).to_json_bytes()
+    assert len(whole) > len(no_feels) > len(no_watch) > len(no_late)
+    assert published(len(whole) - 1) == no_feels
+    assert published(len(no_feels)) == no_feels
+    assert published(len(no_feels) - 1) == no_watch
+    assert published(len(no_watch) - 1) == no_late
 
 
 def test_the_words_never_overflow_the_private_schools_table(

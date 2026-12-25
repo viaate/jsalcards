@@ -424,8 +424,8 @@ shows the choice. Give a song that TikTok turned down `"refused": true` and it i
 **Commit and push every change of `songs.json`** to the branch the evening runs from: a mark that stays on
 this machine is gone with it, and the song comes back. Who may not push tells the owner the clip's id.
 
-**Upbeat songs only**: fast, with drums on most beats, like What You Saying. The owner turned down Off The
-Ground as too calm; the calm ones are marked `refused` and stay out.
+**Upbeat songs only**: fast, with drums on most beats, like What You Saying. Off The Ground is
+too calm; the calm ones are marked `refused` and stay out.
 
 Throw out last month's songs that are on no list any more: a song that left the library fails in the
 morning. The songs in the file now were picked in December 2026, so refresh them before the first school

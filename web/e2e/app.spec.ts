@@ -5809,7 +5809,7 @@ test.describe('with data staged', () => {
           // Olathe's chance is Wednesday's (the hero says "Chance of no school Wednesday").
           day: 'Wednesday',
           words:
-            /days like that start at 10%\. We set that number by how often these alerts come here\.$/u,
+            /days like that start at 10%\. That number counts how often these alerts come here, too\.$/u,
         },
         {
           id: WRENWOOD_HILL,
@@ -5817,7 +5817,7 @@ test.describe('with data staged', () => {
           chance: 0.12,
           day: null,
           words:
-            /For this school, days like that start at 12%\. We set that number by how often these alerts come here\.$/u,
+            /For this school, days like that start at 12%\. That number counts how often these alerts come here, too\.$/u,
         },
       ] as const;
       for (const [i, item] of cases.entries()) {
