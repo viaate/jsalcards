@@ -342,7 +342,7 @@ change rarely.
   086baf3 (`tools/ui-test.sh`, four groups, My School's, the map's, the taps and drags, which go on with
   the map's simulator, at most 18 minutes each for the first two, of which the first builds them, and 15 for
   the taps and for the iPad's, the last, whose pictures are the artifact `ios-shots-ipad`; "On an iPad" below). On a simulator just made the app
-  is started once before the tests, since XCTest gives a start 60 seconds and its very first there can take longer
+  is started before the tests until a start takes 20 seconds or less (four times at most), since XCTest gives a start 60 seconds and its very first there can take longer
   (run 51257986225).
 - **`ios-store.yml`, iOS store** (macOS). On a push to the branch `release/ios` of this repository and on
   nothing else: signs the app and sends it to Apple ("To the App Store", below). While its secrets are not
