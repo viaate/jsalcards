@@ -24,7 +24,7 @@ final class WholePathTests: XCTestCase {
     private static let edition: Object = ["generated_on": "2026-09-24", "schools": 6, "districts": 2]
     private static let tabs = ["My School", "Map", "Call it", "Settings"]
     private static let cantReach = [
-        "Snowlight can’t reach its data right now.", "Your iPhone is offline. This page comes back by itself.", "Try again",
+        "Snowlight can’t reach its data right now.", "You’re offline. This page comes back by itself.", "Try again",
     ]
 
     private func bytes(_ file: Object) throws -> Data {

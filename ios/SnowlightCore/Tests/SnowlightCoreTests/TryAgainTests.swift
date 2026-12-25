@@ -96,7 +96,7 @@ final class TryAgainTests: XCTestCase {
         world.run.online(false)
         world.run(until: 100_000)
         XCTAssertTrue(isCantReach(world))
-        XCTAssertEqual(world.step.model?.retry?.next.drawnString, "Your iPhone is offline. This page comes back by itself.")
+        XCTAssertEqual(world.step.model?.retry?.next.drawnString, "You’re offline. This page comes back by itself.")
         world.replies = try good()
         world.run.online(true)
         world.run(until: 101_000)

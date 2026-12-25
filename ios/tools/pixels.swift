@@ -1347,6 +1347,19 @@ func duoCallItPoints() -> [NamedPoint] {
     ]
 }
 
+/// A tab with no school picked, on the closed Duo: something of its glyph, its words and its button, each
+/// somewhere across the middle of the room left of the side controls.
+func duoNoSchoolPoints(_ page: Shade) -> [NamedPoint] {
+    return [
+        NamedPoint(x: 30, y: 36, expect: .awayFrom(page, 40), what: "the tab's glyph, somewhere down to 40%", judged: true,
+                   runTo: 40, run: .someAwayFrom(page, 40), runAcrossTo: 52),
+        NamedPoint(x: 30, y: 45, expect: .awayFrom(page, 60), what: "its name or its line, somewhere down to 49%", judged: true,
+                   runTo: 49, run: .someAwayFrom(page, 60), runAcrossTo: 52),
+        NamedPoint(x: 30, y: 57, expect: .awayFrom(page, 60), what: "its button, somewhere down to 60%", judged: true,
+                   runTo: 60, run: .someAwayFrom(page, 60), runAcrossTo: 52),
+    ]
+}
+
 func duoPoints(for rest: String) -> [NamedPoint] {
     guard let page = pageShade(for: rest) else {
         return []
@@ -1382,7 +1395,11 @@ func duoPoints(for rest: String) -> [NamedPoint] {
         let points = duoMySchoolPoints(look: page.shade.hex == Wanted.pageDark.hex, variant: variant, page: page.shade)
         return points.isEmpty ? [] : drawn + points
     }
-    if screen != "search" {
+    // The map and Call it are pictured there with no school picked: Shell/NoSchoolTab.swift, in the middle.
+    let noSchool = (screen == "map" || screen == "callit") && variant.isEmpty
+    if noSchool {
+        drawn += duoNoSchoolPoints(page.shade)
+    } else if screen != "search" {
         drawn.append(NamedPoint(
             x: 4, y: 4, expect: .awayFrom(page.shade, 60),
             what: "the page title drawn: ink somewhere across to x 40%", judged: true,
@@ -1390,7 +1407,7 @@ func duoPoints(for rest: String) -> [NamedPoint] {
         ))
     }
     var points = [
-        NamedPoint(x: 40, y: 60, expect: .near(page.shade, 8), what: page.name + ", the content left of the side controls", judged: true),
+        NamedPoint(x: 40, y: noSchool ? 75 : 60, expect: .near(page.shade, 8), what: page.name + ", the content left of the side controls", judged: true),
         NamedPoint(x: 25, y: 94, expect: .near(page.shade, 8), what: "no tab bar along the bottom: " + page.name, judged: tabScreen),
         NamedPoint(x: 90, y: 66, expect: .awayFrom(page.shade, 3), what: "the side tab platter's glass, at least 3 from the page", judged: false),
     ]

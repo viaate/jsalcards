@@ -228,7 +228,7 @@ enum AppWords {
     /// PENDING OWNER: under that line, what happens next with no tap: the reads go on by themselves.
     static let triesByItself = ShownText("It tries again by itself.")
     /// PENDING OWNER: in its place where iOS says that the phone is on no network.
-    static let phoneOffline = ShownText("Your iPhone is offline. This page comes back by itself.")
+    static let phoneOffline = ShownText("You’re offline. This page comes back by itself.")
     /// PENDING OWNER: the button under them, which reads at once; the site's own words on a button that does the same
     /// (web/src/copy-trips.ts `retry`).
     static let tryAgain = ShownText("Try again")

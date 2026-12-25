@@ -340,8 +340,8 @@ change rarely.
   the app's other form, with the widget's proof in it, unsigned (`tools/widget-check.sh`). The UI tests
   run in a job of their own, `ui (macos-26, Xcode 26.6)`, on the same image and Xcode, since
   086baf3 (`tools/ui-test.sh`, four groups, My School's, the map's, the taps and drags, which go on with
-  the map's simulator, at most 15 minutes each and the first, which builds them, 18, and last the iPad's, at
-  most 8, whose pictures are the artifact `ios-shots-ipad`; "On an iPad" below). On a simulator just made the app
+  the map's simulator, at most 18 minutes each for the first two, of which the first builds them, and 15 for
+  the taps and for the iPad's, the last, whose pictures are the artifact `ios-shots-ipad`; "On an iPad" below). On a simulator just made the app
   is started once before the tests, since XCTest gives a start 60 seconds and its very first there can take longer
   (run 51257986225).
 - **`ios-store.yml`, iOS store** (macOS). On a push to the branch `release/ios` of this repository and on
@@ -481,7 +481,7 @@ left and the top:
 | `light-settings-install` | the boxes from 20 and 43 to 42 and 53 across, 664 to 688 pt; from 120, 636 to 180, 646 pt | the bell before the button's words, and the page between them; the end of the line over it, whose second line has the date with the time |
 | `light-settings-forced-row` | the same run as on the plain ones | must FAIL: the tour shows the row on this iPhone for this one picture (`-tour.row shown`), the negative sample that shows the run can find a row |
 | `dark-probe` | 10%, 25% | `#12a594`, printed yes or no and never a failure |
-| `duo-closed-*` (the Duo, closed; My School drawn from a fixture below) | 40%, 60%; on the four tab screens also 25%, 94% | the `page` color: the content left of the system's side controls, and no tab bar along the bottom; 90%, 66% (the side tab platter's glass) printed yes or no |
+| `duo-closed-*` (the Duo, closed; My School drawn from a fixture below) | 40%, 60% (75% on the map and Call it, which have no school there); on the four tab screens also 25%, 94% | the `page` color: the content left of the system's side controls, and no tab bar along the bottom; 90%, 66% (the side tab platter's glass) printed yes or no |
 | `duo-closed-*-settings*` | x 10%, some point from 31% to 50% | at least 60 from the `page` color: the Outside screen row (its heading and its first tile's bold bar) under Appearance |
 | `<look>-myschool-{closed,details,tomorrow}` (M1) | 50%, 75%; the four tab points at 94% | `sheet` (`#ffffff` / `#1b1c21`) within 8, the panel's ground below the season card; the tab points as above, held to `sheet` (the bar floats over the panel) |
 | the same | 5%, 23%; 43%, 17% (43%, 16% on `-details`); 8%, 56%; 50%, 31% (not on `-details`) | the map's ground `mapBg` (`#e6ebf2` / `#000000`) within 8; the closed marker's core (`#1d9be6` / `#7fd4ff`) within 12; the season card `fill` (`#f2f3f5` / `#2a2b31`) within 8; the grabber `grab` (`#d4d5da` / `#55575f`) within 16 |
@@ -539,7 +539,8 @@ left and the top:
 | `duo-closed-<look>-myschool-live` (route step 8; not taken until route step 2, R35) | `-closed`'s points; across y 67%, x 30% to 52% | as on `-closed`; some point at least 60 from `sheet`: the update line drawn |
 | every `duo-closed-*` but `-myschool-pick-first` and `-myschool-why` (their own rows) | x 90%, some point from 58% to 96% | at least 60 from the ground: the system's side controls drawn (tab icons, search glyph) |
 | `duo-closed-light-callit-picked` (R36) | 2%, 75%; 90%, 40%; 38%, 13%; 41%, 22%; 5%, 53%; 77%, 53% | as on `duo-closed-light-myschool-chance`: `sheet`, `mapBg` under the side column, the chance marker's dot and the grabber; the picked tile's `solid` and the other's `fill`, each within 8 |
-| every `duo-closed-*` but search, My School and Call it's `-picked` | across y 4%, some point from x 4% to 40% | at least 60 from the ground: the page title drawn |
+| every `duo-closed-*` but search, My School, the map and Call it | across y 4%, some point from x 4% to 40% | at least 60 from the ground: the page title drawn |
+| `duo-closed-*-map`, `duo-closed-*-callit` (no school picked) | from x 30% to 52%: y 36% to 40%, 45% to 49%, 57% to 60% | at least 40 from the ground (the glyph), then 60 (the words, the button) |
 | `duo-closed-*-settings*` | across y 42%: x 2% to 4%, and x 41% to 42% | the chosen tile's ring (at least 60 from the page) at the first place with Beside the map, at the second with Under the controls (`-under`, `-chose-under`, `-kept`); the other place the page (within 12) |
 
 The tab and tile places were measured on the small iPhone 17 Pro pictures of iOS app run
@@ -1379,7 +1380,7 @@ debug tour hands the screen a fixture at a point of its reads (`-tour.read`).
   hands nothing else: no marker, no callout, no card, as D5 draws it. Where the school's record is
   had, on the phone or read, its name stands over the line, and over the shapes of the first reads
   (lead ruling R39; `waitingModel`). Under the line stand what happens next, "It tries again by itself.", or where
-  iOS says that the phone is on no network "Your iPhone is offline. This page comes back by itself.", and the
+  iOS says that the phone is on no network "You’re offline. This page comes back by itself.", and the
   button "Try again" (`MySchoolModel.retry`; "My School, live" below); at the foot, where the phone keeps a closings
   file, when Snowlight last got through ("What the phone keeps" below). Any other school's page has all of this
   too; Call it has the line and "It tries again by itself."; a row and a card the line alone. While no
