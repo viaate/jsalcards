@@ -133,7 +133,7 @@ def _read(part: str) -> _Said | None:
     """The grades ``part`` names, or ``None`` when it says anything but grades or a program."""
     words = part.strip()
     at = 0
-    program = False
+    program = after_program = False
     spans: list[Span] = []
     said: list[str] = []
     while at < len(words):
@@ -147,7 +147,11 @@ def _read(part: str) -> _Said | None:
         elif kind == "program":
             program = True
         elif kind != "filler":
-            spans.append(_LEVELS[int(kind.removeprefix("level"))][1])
+            low, high = _LEVELS[int(kind.removeprefix("level"))][1]
+            # "PreK-High School" runs from the program up to the level; "PreK & High School" not
+            runs_up = after_program and "-" in found[0][: found.start(kind) - found.start()]
+            spans.append((0 if runs_up else low, high))
+        after_program = kind == "program"
         if kind != "filler":
             said.append(found[kind])
     if said == [_MISSISSIPPI] or not said:  # "(MS)" is a state as much as middle schools

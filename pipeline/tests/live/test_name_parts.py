@@ -49,6 +49,9 @@ GRADES = [
     "K-6 {}",
     "{} 9-12",
     "{} (Gr. 9-12)",
+    "{} (PreK & High School)",  # the two, not all between them
+    "{} (PreK, High School)",
+    "{} (PreK-Middle School)",
 ]
 WHOLE = [
     "{}",
@@ -56,6 +59,11 @@ WHOLE = [
     "{} (PK-12)",
     "{} (4K-12)",
     "{} PreK-12",
+    "{} (PreK-High School)",
+    "{} (Preschool - High School)",
+    "{} (Pre-K\u2013High School)",
+    "{} (PK-HS)",
+    "{} - PreK-High School",
     "{} - Closed",
     "{} (Foxmere)",
     "{} (MS)",  # Mississippi
