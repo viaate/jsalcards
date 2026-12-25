@@ -1,17 +1,21 @@
 """Storm reports: the day's biggest closings story on the live map, found from the bytes the
 page read (docs/social.md, "Storm reports (after the unlock)").
 
-A dispatched social-post run with ``kind=storm`` renders with ``--storm``: :func:`find` reads
+A dispatched social-post run with ``kind=storm`` renders with ``--storm``: :func:`framed` reads
 the closings file the page read (fresh by the page's own rule, :data:`picture.FRESH`), the
 directory the page read and the predictions file the page was served (each school's clock,
-and the cause), and gives at most one :class:`Story`: a whole state ("statewide" at 20% or
-more, a state at 8%), a metro area (every school within 25 miles of a city point), or one
-public school district whose every school has one status. Every count is of schools the map
-lights on the day the post names (statuses closed, delayed and remote; early dismissals are
+and the cause), and gives up to :data:`STORIES` stories (:class:`Story`) of different states,
+the best first: a whole state, a metro area (every school within 25 miles of a city point), or
+one public school district whose every school has one status. Each is the place that tells the
+most families something true (:func:`_ranked`): a state before one of its small metros, a big
+city before its whole state, a district that is nearly all of an area's closings before that
+area. The post job takes the first one nothing holds back. Every count is of schools the
+map lights on the day the post names (statuses closed, delayed and remote; early dismissals are
 not counted), on each school's own clock: "today" between 05:30 and 09:30 on the area's
 clock, "tomorrow" (the closings already in) between 19:00 and 21:30. Private schools count in
-a metro and are never named; the only names are public school districts' names as the
-directory writes them (no school of any kind is named).
+a metro and are never named; the only names are public school districts', short as
+people say them (:func:`short_names`, :data:`KNOWN_AS`), New York City's numbered ones as one (no
+school of any kind is named).
 
 The post job rebuilds and checks every line from the story (:mod:`snowlight.social.report`)
 and keeps the part rules, the caps and the duplicate guard (:mod:`snowlight.social.post`).
@@ -22,7 +26,7 @@ import math
 import re
 import unicodedata
 from collections import Counter
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from fractions import Fraction
@@ -62,19 +66,36 @@ METRO_MIN_SHARE: Final = 10
 """A metro story: its lead status alone at 25 schools or more and 10% of the area's schools or
 more (LR-SR16 S-a: the count and share a report prints are the ones that met the floor)."""
 STATE_MIN_LIT: Final = 150
-STATE_MIN_SHARE: Final = 8
+STATE_MIN_SHARE: Final = 5
+SMALL_STATE_MIN_LIT: Final = 50
+SMALL_STATE_MIN_SHARE: Final = 15
 STATE_WIDE_SHARE: Final = 20
-"""A state story: its lead status alone at 150 public schools or more and 8% of them or more;
-statewide (kind ``w``) at 20%."""
+"""A state story: its lead status alone at 150 public schools or more and 5% of them or more, or,
+for a state of few schools (Vermont has 303), at 50 or more and 15%; statewide (kind ``w``) at
+20%."""
 DISTRICT_MIN_SCHOOLS: Final = 10
 DISTRICT_MIN_UNCLOSED: Final = 25
 """A district story: at least 10 schools all closed, or at least 25 all delayed or all remote
 (a small district's late start alone is no storm)."""
+CITY_SHARE: Final = 75
+"""A state gives way to a metro of its own that holds at least this share of its lead count: all of
+New York City closed is no "New York State". Not one that holds at least this share of the
+state's schools too, as Providence's area does of Rhode Island's: it would hold as much of any
+storm there, so the state is told."""
+DISTRICT_SHARE: Final = 90
+"""An area gives way to one district, every school of it in the area's lead status, that holds at
+least this share of its lead count."""
+STORIES: Final = 3
+"""The most stories a run hands over, each of other states (:func:`framed`): the best one may be
+told already, or its picture may fail."""
 NAME_MIN_SCHOOLS: Final = 3
 NAME_CUT: Final = 58
-"""A directory name this long or longer may be cut short (the directory keeps 60 characters):
-it is never named."""
+"""A directory name this long or longer may be cut short (the directory keeps 60 characters): it
+is never named, unless only its legal tail is cut (:data:`LEGAL_TAIL`)."""
 NAMED_MAX: Final = 6
+NAMED_SHARE: Final = 90
+"""An area's post may name a district when at least this share of its schools is inside the area
+(:func:`mostly_inside`). Every school of it, inside or not, must have the one status."""
 DISTRICT_NAME_WORDS: Final = 5
 """A district story is told only of a name of this many words or fewer."""
 NEAR_MILES: Final = 40.0
@@ -99,7 +120,9 @@ WATCH_ZONES: Final = (
 )
 """The clocks the storm watch (.github/scripts/storm-start.sh) reads its windows on."""
 KIND_RANK: Final[Mapping[str, int]] = {"d": 1, "m": 2, "s": 3, "w": 4}
-"""A second post in a part that shares a state with an earlier one must outrank it."""
+"""A second post in a part that shares a state with an earlier one must outrank it and give at
+least twice its count, or say that the same place's or the same city's status got worse
+(:func:`post.part_rule`)."""
 SNOW_ALERTS: Final = frozenset({"winter_storm_warning", "blizzard_warning"})
 SNOW_WEATHER: Final = frozenset({"lake_snow"})
 """Only sources that say snow: an ice storm warning, a winter weather advisory and the
@@ -114,7 +137,16 @@ COLD_REASONS: Final = frozenset({2})
 BAD_NAME: Final = re.compile("[@#|+\uff20\uff03]")
 STATUS_WORDS: Final = ("closed", "delayed", "remote")
 """The one status order everywhere: closed, delayed, remote."""
-SLOT: Final = re.compile(r"^storm-(\d{4}-\d{2}-\d{2})-([em])-([dmsw])(\d+)-(\d{2}(?:\.\d{2})*)$")
+MILDEST_FIRST: Final = (1, 2, 0)
+"""The statuses by how much of the school day they take: delayed, remote, closed."""
+SLOT: Final = re.compile(
+    r"^storm-(\d{4}-\d{2}-\d{2})-([em])-([dmsw])(\d+)(?:\.(\d+))?-(\d{2}(?:\.\d{2})*)"
+    r"(?:-(?:remote|closed))?$"
+)
+"""A report's slot: its day, part, kind, code and states. A metro's code is its city's rank, and a
+district's is its index with, after a dot, the rank of the city it is near (:func:`near_city`), so
+the two can be told to be about one city (:func:`city_of`). The slot that says a told place's
+status got worse ends in the new status (:func:`worse_slot`)."""
 
 type Kind = Literal["d", "m", "s", "w"]
 type Part = Literal["e", "m"]
@@ -224,14 +256,36 @@ NUMBER_TAIL: Final = re.compile(r"^(?P<place>[A-Za-z][A-Za-z .'-]*?) 0(?P<n>[1-9
 ZERO_TAIL: Final = re.compile(r"(?<= )0(?P<n>[1-9])$")
 BARE_NUMBER: Final = re.compile(r"^(?P<place>.*[A-Za-z]) (?P<n>\d+[A-Za-z]?)$")
 """A name that ends in its district's number and never says what it is ("Independence 30")."""
-OF_THE_CITY: Final = re.compile(
-    r"(?<=\w)(?: of the city of| in the (?:city and )?county of\b.*| of +the county of\b.*)$",
+LEGAL_TAIL: Final = re.compile(
+    r"(?<=[\w.])(?: of the city of| +(?:in|of) +the +(?:city and )?count(?:y|ies) of\b.*"
+    r"| +(?:in|of) +the +(?:co|coun?|count(?:y|ie?|ies)?))$",
     re.IGNORECASE,
 )
 """The end of a legal name that the directory cut or that only repeats the place ("Flint School
-District of the City of", "Littleton School District No. 6 in the county of Arapahoe")."""
+District of the City of", "Littleton School District No. 6 in the county of Arapahoe", "Aurora
+Joint District No. 28 of the counties of Adams and A", "... in the co")."""
+DC_SCHOOLS: Final = "1100030"
+"""The directory's id of the District of Columbia's own school district."""
+KNOWN_AS: Final[Mapping[str, str]] = {
+    "0803360": "Denver",
+    "0806480": "Widefield",
+    "1100030": "D.C. Public Schools",
+    "1602100": "West Ada",
+    "5000395": "Essex Westford",
+}
+"""The districts whose name in the directory holds no place at all ("School District No. 1 in the
+county of Denver and State of C", "JOINT SCHOOL DISTRICT NO. 2"), buries it in legal words
+("Essex Westford Educational Community Unified Union SD #51") or, its schools' word cut, reads as
+the whole place ("District of Columbia Public Schools", one of the city's many), by the directory's
+district id, and the name everybody there calls them."""
+NUMBER_SIGN: Final = re.compile(r"\s*#\s*(?=\d)")
+"""The "#" of a district's number: a post would make a hashtag of it."""
 SC_FIPS: Final = "45"
 MI_FIPS: Final = "26"
+SD_FIPS: Final = "46"
+COUNTY_NUMBER: Final = re.compile(r" \d{1,2}-\d$")
+"""South Dakota's legal number at the end of every district's name, its county's and its own
+("Sioux Falls School District 49-5"): nobody says it."""
 NUMBERED: Final = re.compile(r"\b(District|Unit|RSU|SAU|MSAD|ESU|Region)\b", re.IGNORECASE)
 """The words that already say a number is a district's ("RSU 05", "Educational Service
 Unit 07"): a name holding one keeps its number as the directory writes it."""
@@ -240,9 +294,10 @@ KEPT_POSTAL: Final = frozenset(
     {
         "AK", "AZ", "AR", "CA", "CT", "FL", "IA", "IL", "KS", "KY", "MD", "MI", "MN", "MS",
         "MT", "NC", "ND", "NE", "NH", "NJ", "NM", "NV", "NY", "RI", "SC", "TN", "TX", "UT",
-        "VA", "VT", "WA", "WI", "WV", "WY",
+        "VA", "VT", "WA", "WI", "WV", "WY", "NYC",
     }
 )  # fmt: skip
+"""The places' own letters that stay capitals: the states' and New York City's."""
 ACRONYMS: Final = frozenset(
     {
         "ISD", "CISD", "SD", "USD", "CUSD", "CCSD", "UFSD", "CSD", "RSU", "MSAD", "SAU",
@@ -262,7 +317,11 @@ MINOR: Final = frozenset({"of", "the", "and", "in", "at", "for", "on"})
 UPPER_RUN: Final = re.compile(r"[A-Z]{2,}")
 LETTER_RUN: Final = re.compile(r"[A-Za-z]+")
 SPELLED: Final[tuple[tuple[re.Pattern[str], str], ...]] = (
+    (re.compile(r"^Il(?= )", re.IGNORECASE), "Illinois"),
+    (re.compile(r"^Mo(?= )", re.IGNORECASE), "Missouri"),
+    (re.compile(r"(?<=[a-z])(?=School District\b)"), " "),
     (re.compile(r"\bComm?\b(?= Sch\b| School\b)", re.IGNORECASE), "Community"),
+    (re.compile(r"\bComm Cons\b(?= SD\b)", re.IGNORECASE), "Community Consolidated"),
     (re.compile(r"\bSch\b\.?", re.IGNORECASE), "School"),
     (re.compile(r"\bCorp\b", re.IGNORECASE), "Corporation"),
     (re.compile(r"\bDist\b", re.IGNORECASE), "District"),
@@ -278,7 +337,8 @@ SPELLED: Final[tuple[tuple[re.Pattern[str], str], ...]] = (
 )
 """The directory's short forms a reader would not type, spelled out (whole words only, in
 any case: a name that is not all caps keeps its short capital runs, so "DIST" is spelled
-out too; a bare "CO" may be Colorado's code and stays)."""
+out too; a bare "CO" may be Colorado's code and stays), and the space one name lost
+("GreeleySchool District")."""
 
 
 def _recased_run(run: str, *, alone: bool, first: bool, after: str, kept: bool = False) -> str:
@@ -329,9 +389,11 @@ def recased(name: str) -> str:
 
 
 def district_name(raw: str, fips: str = "") -> str:
-    """A district's name as a report writes it, from the directory's own words: a legal tail
-    dropped (:data:`OF_THE_CITY`), a trailing state id dropped ("Cave Creek Unified District
-    (4244)" is "Cave Creek Unified District"), every all-caps word recased (:func:`recased`), the
+    """A district's name as a report writes it, from the directory's own words (:func:`raw_name`):
+    a legal tail dropped (:data:`LEGAL_TAIL`), a trailing state id dropped ("Cave Creek Unified
+    District (4244)" is "Cave Creek Unified District"), a number's "#" dropped ("Laramie County
+    School District #1" is "Laramie County School District 1"), in South Dakota (``fips`` 46) the
+    whole legal number (:data:`COUNTY_NUMBER`), every all-caps word recased (:func:`recased`), the
     short forms of :data:`SPELLED` spelled out ("Garrett-Keyser-Butler Com Sch Corp" is
     "Garrett-Keyser-Butler Community School Corporation"), a trailing number with no word that says
     what it is read as the district's ("Independence 30" is "Independence District 30", never
@@ -339,7 +401,10 @@ def district_name(raw: str, fips: str = "") -> str:
     word of :data:`NUMBERED` and no capital acronym says what it is ("Spartanburg 02" is
     "Spartanburg District 2"); anywhere else the number stays, its leading zero dropped ("RSU 05"
     is "RSU 5")."""
-    plain = OF_THE_CITY.sub("", " ".join(ID_TAIL.sub("", raw).split()))
+    plain = " ".join(NUMBER_SIGN.sub(" ", ID_TAIL.sub("", raw)).split())
+    plain = LEGAL_TAIL.sub("", plain)
+    if fips == SD_FIPS:
+        plain = COUNTY_NUMBER.sub("", plain)
     runs = LETTER_RUN.findall(plain)
     shouted = "".join(runs).isupper()
     acronym = any(
@@ -410,7 +475,7 @@ DISTRICT_OF: Final = re.compile(
     r" of (?!the )(?P<place>.+)$",
     re.IGNORECASE,
 )
-NUMBER_WORD: Final = re.compile(r"^#?\d+[a-z]?$")
+NUMBER_WORD: Final = re.compile(r"^#?\d+(?:-\d+)?[a-z]?$")
 DESIGNATION_TAIL: Final = re.compile(r"^[a-z]{1,2}-?\d+[a-z]?$|^[a-z]{1,2}-[ivx]+$")
 SPACED_TAIL: Final = re.compile(r" (?:re|o r) \d+[a-z]?$", re.IGNORECASE)
 """A designation written with spaces ("No. Re 1" in Colorado, "O R 1" in Nebraska): it goes
@@ -486,8 +551,8 @@ def short_name(name: str, fips: str = "") -> str:
     if KEEPS_WHOLE.search(name) or (fips == MI_FIPS and name.endswith(" ISD")):
         return name
     found = DISTRICT_OF.match(name)
-    left = (found.group("place") if found is not None else name).replace("- ", "-")
-    left = SPACED_TAIL.sub("", left).split()
+    place = re.sub(r" ?- ", "-", found.group("place") if found is not None else name)
+    left = SPACED_TAIL.sub("", place).split()
     if left[0].upper() == "MSD":  # "MSD Lawrence Township": Indiana's metropolitan districts
         del left[0]
     if [word.lower() for word in left[-3:]] == ["c", "s", "c"]:
@@ -561,16 +626,17 @@ def short_names(
     """The short names (:func:`short_name`, without "Area" where that stays clear) of the
     districts at ``indexes``; one that another district of its state would share, or two of
     ``indexes`` would, or that is a city of ``cities`` in another state only (Iowa's "Denver"),
-    stays whole. One with the name of the story's own city (``home``: the city, its state) in
-    another state says which it is: "Kansas City (Kansas)" under Kansas City, Missouri."""
+    stays whole. One of :data:`KNOWN_AS` is that name, whatever else has it. One with the name of
+    the story's own city (``home``: the city, its state) in another state says which it is:
+    "Kansas City (Kansas)" under Kansas City, Missouri."""
     known = _homes(cities)
     states = {index: district_state(directory, index) for index in indexes}
     used: dict[str, Counter[str]] = {code: Counter() for code in states.values()}
     less: dict[str, Counter[str]] = {code: Counter() for code in states.values()}
-    for index, raw in enumerate(directory.district_names):
+    for index in range(len(directory.district_names)):
         code = district_state(directory, index)
         if code in used:
-            short = short_name(district_name(raw, code), code)
+            short = short_name(district_name(raw_name(directory, index), code), code)
             used[code][short.lower()] += 1
             if (rest := _less_area(short)) is not None:
                 less[code][rest.lower()] += 1
@@ -581,7 +647,10 @@ def short_names(
 
     out: dict[int, str] = {}
     for index, code in states.items():
-        name = district_name(directory.district_names[index], code)
+        if (known_as := _known_as(directory, index)) is not None:
+            out[index] = known_as
+            continue
+        name = district_name(raw_name(directory, index), code)
         short = short_name(name, code)
         rest = _less_area(short)
         if rest is not None and not used[code][rest.lower()] and less[code][rest.lower()] == 1:
@@ -595,7 +664,7 @@ def short_names(
     return {
         index: short
         if shown[short.lower()] == 1
-        else district_name(directory.district_names[index], states[index])
+        else district_name(raw_name(directory, index), states[index])
         for index, short in out.items()
     }
 
@@ -622,10 +691,10 @@ def district_tag(
         return ""
     homes = _homes(cities).get(short.lower(), set())
     elsewhere = bool(homes - {STATES[code]})
-    for at, raw in enumerate(directory.district_names):
+    for at in range(len(directory.district_names)):
         state = district_state(directory, at)
         if state not in {"", code}:
-            other = short_name(district_name(raw, state), state)
+            other = short_name(district_name(raw_name(directory, at), state), state)
             elsewhere |= short.lower() in {other.lower(), (_less_area(other) or "").lower()}
     twins = {twin.lower() for twin in TWIN_CITIES}
     placed = (
@@ -647,17 +716,30 @@ VOWELLESS: Final = re.compile(r"\b[B-DF-HJ-NP-TV-Zb-df-hj-np-tv-z]{2,}\b")
 UNNAMEABLE_ABBREVIATIONS: Final = 3
 
 
+def _whole(raw: str, name: str) -> bool:
+    """Whether the directory holds all of a district's own words, which it writes as ``name``
+    (:func:`district_name`): a name shorter than :data:`NAME_CUT`, or one of any length that ends
+    in a legal tail (:data:`LEGAL_TAIL`) and says a place before it ("School District No. 3 in the
+    county of El Paso and State of" says none)."""
+    if LEGAL_TAIL.search(raw) is None:
+        return len(raw) < NAME_CUT
+    return any(
+        len(word) > 2 and word.isalpha() and word.lower() not in GENERIC  # noqa: PLR2004 - "No."
+        for word in re.split(r"[ .-]", name)
+    )
+
+
 def name_ok(raw: str) -> bool:
-    """Whether a directory name may be named at all: shorter than :data:`NAME_CUT`, none of
-    ``@ # | + /`` (a "/" joins an agency's list of places: the Illinois ROE entries) and
-    fewer than :data:`UNNAMEABLE_ABBREVIATIONS` abbreviations without a vowel, nothing X
-    would take for a link, and no short name of one school (:data:`ONE_SCHOOL`)."""
+    """Whether a directory name may be named at all: with all its own words (:func:`_whole`), none
+    of ``@ # | + /`` but the "#" of a number (a "/" joins an agency's list of places: the Illinois
+    ROE entries) and fewer than :data:`UNNAMEABLE_ABBREVIATIONS` abbreviations without a vowel,
+    nothing X would take for a link, and no short name of one school (:data:`ONE_SCHOOL`)."""
     name = district_name(raw)
     return (
         bool(name)
         and not ONE_SCHOOL.search(short_name(name))
-        and len(raw) < NAME_CUT
-        and not BAD_NAME.search(raw)
+        and _whole(raw, name)
+        and not BAD_NAME.search(name)
         and "/" not in raw
         and len(VOWELLESS.findall(raw)) < UNNAMEABLE_ABBREVIATIONS
         and not URL.search(raw)
@@ -669,6 +751,43 @@ def district_state(directory: "Directory", index: int) -> str:
     ids = directory.district_ids
     code = ids[index][:2] if index < len(ids) else ""
     return code if code in STATES else ""
+
+
+def _known_as(directory: "Directory", index: int) -> str | None:
+    """A district's name of :data:`KNOWN_AS`, or ``None``."""
+    ids = directory.district_ids
+    return KNOWN_AS.get(ids[index]) if index < len(ids) else None
+
+
+def raw_name(directory: "Directory", index: int) -> str:
+    """A district's name as the directory writes it, or, for the few no reader would know by it,
+    the one everybody calls it (:data:`KNOWN_AS`)."""
+    return _known_as(directory, index) or directory.district_names[index]
+
+
+NO_TOWN: Final = re.compile(
+    r"\b(corrections?|juvenile|judicial|youth|intermediate|special (?:schools|education|services)"
+    r"|spec ed|virtual|online|career|technology|technical|vocational|tech system|[jc]ted|resa"
+    r"|education center|(?<!union )education district|jointure commission|institutional schools"
+    r"|department|dept|boces|roe|service unit|office of education|superintendent of schools"
+    r"|educational services?|education(?:al)? (?:consortium|co-?op\w*|council|services?)"
+    r"|human services|mental health|state (?:schools|academies)|disabled|deaf|for the blind)\b"
+    r"|^special school district$",
+    re.IGNORECASE,
+)
+"""A district that is no town's (a state's prisons or its schools for the deaf, an agency of many
+districts, a career center): never named."""
+SERVICE_STATES: Final = frozenset({MI_FIPS, "41", "53"})
+SERVICE_END: Final = re.compile(r" (?:ISD|ESD)$")
+"""In Michigan, Oregon and Washington a name with these letters at its end is an agency's of many
+districts ("Kent ISD", "Multnomah ESD"). In Texas an "ISD" and in Illinois an "ESD" is a town's."""
+
+
+def of_a_town(raw: str, fips: str) -> bool:
+    """Whether a district of the state ``fips`` is a town's or a county's own, by its directory
+    name: a parent there knows it (:data:`NO_TOWN`, :data:`SERVICE_END`)."""
+    agency = fips in SERVICE_STATES and SERVICE_END.search(raw) is not None
+    return bool(fips) and not agency and NO_TOWN.search(raw) is None
 
 
 def zone_short(moment: datetime, zone: str) -> str:
@@ -809,12 +928,12 @@ def _has_namesake(directory: Directory, index: int) -> bool:
     """Whether another district of its state has the very same whole name: New Jersey has three
     called "Washington Township School District"."""
     code = district_state(directory, index)
-    name = district_name(directory.district_names[index], code).lower()
+    name = district_name(raw_name(directory, index), code).lower()
     return any(
         at != index
         and district_state(directory, at) == code
-        and district_name(raw, code).lower() == name
-        for at, raw in enumerate(directory.district_names)
+        and district_name(raw_name(directory, at), code).lower() == name
+        for at in range(len(directory.district_names))
     )
 
 
@@ -937,11 +1056,11 @@ def _in_dc(city: City) -> bool:
 
 def nameable(directory: Directory) -> frozenset[int]:
     """The districts a report may name: at least :data:`NAME_MIN_SCHOOLS` schools, not all
-    charter and not all virtual, and a name shorter than :data:`NAME_CUT` (never one the
-    directory may have cut) with none of ``@ # | +``, nothing X would take for a link, and that is
-    no one school's (:func:`name_ok`)."""
+    charter and not all virtual, a town's or a county's own (:func:`of_a_town`: no agency, no
+    prison system, none of the Bureau of Indian Education's, which are of no state), and a name
+    that may be said (:func:`name_ok`: never one the directory may have cut, or one school's). New
+    York City's numbered districts are none: a post says the city (:func:`new_york_city`)."""
     points = directory.points
-    names = directory.district_names
     district = points.district.astype(np.int64)
     public = district != NO_DISTRICT
     size = np.bincount(district[public], minlength=points.district_count)
@@ -953,12 +1072,42 @@ def nameable(directory: Directory) -> frozenset[int]:
     )
     return frozenset(
         index
-        for index in range(min(points.district_count, len(names)))
+        for index in range(min(points.district_count, len(directory.district_names)))
         if size[index] >= NAME_MIN_SCHOOLS
         and charter[index] < size[index]
         and virtual[index] < size[index]
-        and name_ok(names[index])
+        and of_a_town(raw := raw_name(directory, index), district_state(directory, index))
+        and not NYC_PART.search(raw)
+        and name_ok(raw)
     )
+
+
+NYC_FIPS: Final = "36"
+NYC: Final = "New York City"
+NYC_PART: Final = re.compile(r"^new york city geographic district #", re.IGNORECASE)
+"""New York City's 32 numbered districts: a reader knows them as one city."""
+
+
+def new_york_city(
+    directory: Directory, schools_of: Mapping[int, npt.NDArray[np.int64]]
+) -> npt.NDArray[np.int64] | None:
+    """The public schools of New York City's numbered districts together (``schools_of`` holds each
+    district's), or ``None`` when the directory has none: a post names the one city
+    (:data:`NYC`)."""
+    parts = [
+        schools_of[index]
+        for index, raw in enumerate(directory.district_names)
+        if NYC_PART.search(raw)
+        and district_state(directory, index) == NYC_FIPS
+        and index in schools_of
+    ]
+    return np.concatenate(parts) if parts else None
+
+
+def mostly_inside(schools: npt.NDArray[np.int64], inside: npt.NDArray[np.bool_]) -> bool:
+    """Whether an area's post may name the district of ``schools``: :data:`NAMED_SHARE` of them or
+    more are ``inside`` it. One school past a metro's circle hides no big district."""
+    return 100 * int(inside[schools].sum()) >= NAMED_SHARE * len(schools)
 
 
 @dataclass(frozen=True, slots=True)
@@ -1080,8 +1229,9 @@ def watch_window(now: datetime) -> Window | None:
 
 
 class Named(BaseModel):
-    """A public school district a report names: every school of it inside the area, counted,
-    all with one status."""
+    """A public school district a report names (New York City's numbered ones are one:
+    :data:`NYC`): nearly every school of it inside the area (:func:`mostly_inside`), and every one,
+    inside or not, counted with the one status."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -1100,8 +1250,8 @@ class Named(BaseModel):
 
 
 class Story(BaseModel):
-    """``story.json``: the one story a storm run tells, every number from the bytes the page
-    read (the render job writes it beside the picture)."""
+    """A story a storm run may tell, every number from the bytes the page read (the render job
+    writes it in its ``story-<n>.json``, :class:`snowlight.social.cards.StormNote`)."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -1187,8 +1337,12 @@ class Story(BaseModel):
         return frozenset(n for n in self.counts if n)
 
 
-def slot_of(kind: Kind, code: str, day: date, part: Part, fips: Sequence[str]) -> str:
-    return f"storm-{day.isoformat()}-{part}-{kind}{code}-{'.'.join(fips)}"
+def slot_of(  # noqa: PLR0913, PLR0917 - a slot's parts
+    kind: Kind, code: str, day: date, part: Part, fips: Sequence[str], near: int | None = None
+) -> str:
+    """A report's slot (:data:`SLOT`); ``near`` is the rank of the city a district is near."""
+    place = code if near is None else f"{code}.{near}"
+    return f"storm-{day.isoformat()}-{part}-{kind}{place}-{'.'.join(fips)}"
 
 
 def parse_slot(slot: str) -> tuple[str, Part, Kind, tuple[str, ...]] | None:
@@ -1198,7 +1352,41 @@ def parse_slot(slot: str) -> tuple[str, Part, Kind, tuple[str, ...]] | None:
         return None
     part: Part = "e" if found.group(2) == "e" else "m"
     kind: Kind = found.group(3)  # type: ignore[assignment]
-    return found.group(1), part, kind, tuple(found.group(5).split("."))
+    return found.group(1), part, kind, tuple(found.group(6).split("."))
+
+
+def worse_slot(slot: str, lead: int) -> str:
+    """The slot of the one report that says the status of ``slot``'s place got worse: its own,
+    with the new ``lead`` status at the end ("storm-2027-01-07-m-m51-18.21-closed")."""
+    return f"{slot}-{STATUS_WORDS[lead]}"
+
+
+def place_of(slot: str) -> tuple[str, ...] | None:
+    """The day, the part and the place a storm slot is about, whatever its status, or ``None``: a
+    state is the same place whether its slot said statewide or not."""
+    found = SLOT.match(slot)
+    if found is None:
+        return None
+    day, part, kind, code, _, fips = found.groups()
+    return day, part, "s" if kind == "w" else kind, code, fips
+
+
+def in_washington(slot: str) -> bool:
+    """Whether a storm slot is of Washington, D.C. or around it: the city's own district, its metro
+    or the city told as a state is; no other place has the District of Columbia among its states."""
+    found = parse_slot(slot)
+    return found is not None and FIPS_OF[DC] in found[3]
+
+
+def city_of(slot: str) -> tuple[str, str, str] | None:
+    """The day, the part and the city (its rank) a storm slot is about: a metro's own, or the one a
+    district is near; ``None`` for a state, a district near none and any other slot."""
+    found = SLOT.match(slot)
+    if found is None:
+        return None
+    day, part, kind, code, near, _ = found.groups()
+    city = code if kind == "m" else near
+    return None if city is None else (day, part, city)
 
 
 @dataclass(slots=True)
@@ -1318,6 +1506,8 @@ class _Found:
     day: date
     city: str | None = None
     state: str = ""
+    near: int | None = None
+    """The rank of the city a district is near (:func:`near_city`)."""
 
     @property
     def lit(self) -> int:
@@ -1328,8 +1518,19 @@ class _Found:
         counts = [int((self.statuses == status).sum()) for status in range(3)]
         return max(range(3), key=lambda status: (counts[status], -status))
 
-    def key(self) -> tuple[int, Fraction, int, str]:
-        return (-self.lit, -Fraction(self.lit, self.total), self.rank, self.code)
+    @property
+    def leading(self) -> npt.NDArray[np.int64]:
+        """The counted schools in the lead status."""
+        schools: npt.NDArray[np.int64] = self.counted[self.statuses == self.lead]
+        return schools
+
+    def key(self) -> tuple[Fraction, Fraction, int, int, int]:
+        """The order of the areas (:func:`_ranked`): the most schools in the lead status, a delayed
+        or remote one counted as half; then its higher exact share, closed before delayed before
+        remote, the lower city rank and the lower code."""
+        lead, n = self.lead, len(self.leading)
+        told = Fraction(n, 1 if lead == 0 else 2)
+        return (-told, -Fraction(n, self.total), lead, self.rank, int(self.code))
 
 
 def _by_district(directory: Directory) -> dict[int, npt.NDArray[np.int64]]:
@@ -1349,18 +1550,20 @@ def _named(  # noqa: PLR0913, PLR0917 - the story and the directory's parts
     inside: npt.NDArray[np.bool_],
     cities: Sequence[Anchor],
 ) -> tuple[Named, ...]:
-    """The districts a metro or state story names: every school of the district inside the
-    area and counted on the story day, all with one status, nameable; the lead status's first,
-    then by status, most schools and index; at most :data:`NAMED_MAX`."""
+    """The districts a metro or state story names: nameable, nearly every school of the district
+    inside the area (:func:`mostly_inside`) and every one, inside or not, counted on the story day
+    with one status; the lead status's first, then by status, most schools and index; at most
+    :data:`NAMED_MAX`. New York City is one of them (:func:`new_york_city`)."""
     district = directory.points.district
-    owners = {int(district[school]) for school in found.counted.tolist()} - {NO_DISTRICT}
+    owners = {int(district[school]) for school in found.counted.tolist()} & names_ok
+    known = {owner: schools_of[owner] for owner in owners if owner in schools_of}
+    city = new_york_city(directory, schools_of)
+    if city is not None:
+        known[-1] = city  # no district's index
     day = found.day.toordinal()
     picked: list[tuple[bool, int, int, int]] = []
-    for owner in owners:
-        if owner not in names_ok:
-            continue
-        schools = schools_of.get(owner)
-        if schools is None or not bool(inside[schools].all()):
+    for owner, schools in known.items():
+        if not mostly_inside(schools, inside):
             continue
         statuses = lit.status[schools]
         if bool((lit.day[schools] != day).any()) or len(set(statuses.tolist())) != 1:
@@ -1372,15 +1575,20 @@ def _named(  # noqa: PLR0913, PLR0917 - the story and the directory's parts
     picked.sort()
     picked = picked[:NAMED_MAX]
     shorts = short_names(
-        directory, [owner for *_, owner in picked], cities, (found.city, found.state)
+        directory,
+        [owner for *_, owner in picked if owner >= 0],
+        cities,
+        (found.city, found.state),
     )
     return tuple(
         Named(
-            index=owner,
-            name=district_name(directory.district_names[owner], district_state(directory, owner)),
+            index=int(district[known[owner][0]]),
+            name=NYC
+            if owner < 0
+            else district_name(raw_name(directory, owner), district_state(directory, owner)),
             status=status,  # type: ignore[arg-type]
             schools=-size,
-            short=clear_name(shorts[owner]),
+            short=NYC if owner < 0 else clear_name(shorts[owner]),
         )
         for _, status, size, owner in picked
     )
@@ -1396,7 +1604,7 @@ def _story(
     counts = [int((found.statuses == status).sum()) for status in range(3)]
     return Story(
         kind=found.kind,
-        slot=slot_of(found.kind, found.code, found.day, found.part, found.fips),
+        slot=slot_of(found.kind, found.code, found.day, found.part, found.fips, found.near),
         part=found.part,
         day=found.day,
         day_word="today" if found.part == "m" else "tomorrow",
@@ -1432,10 +1640,12 @@ def _area_found(area: Area, lit: _Lit, now: datetime) -> _Found | None:
         if n < METRO_MIN_LIT or 100 * n < METRO_MIN_SHARE * total:
             return None
         kind: Kind = "m"
-    else:
-        if n < STATE_MIN_LIT or 100 * n < STATE_MIN_SHARE * total:
-            return None
+    elif (n >= STATE_MIN_LIT and 100 * n >= STATE_MIN_SHARE * total) or (
+        n >= SMALL_STATE_MIN_LIT and 100 * n >= SMALL_STATE_MIN_SHARE * total
+    ):
         kind = "w" if 100 * n >= STATE_WIDE_SHARE * total else "s"
+    else:
+        return None
     return _Found(
         kind,
         area.code,
@@ -1470,7 +1680,7 @@ def _district_found(  # noqa: PLR0913, PLR0917, PLR0911 - one reason a return
         return None
     if int(statuses[0]) != 0 and len(schools) < DISTRICT_MIN_UNCLOSED:
         return None
-    name = district_name(directory.district_names[owner], district_state(directory, owner))
+    name = district_name(raw_name(directory, owner), district_state(directory, owner))
     if words(name) > DISTRICT_NAME_WORDS:
         return None
     code = directory.school_ids[int(schools[0])][:2]
@@ -1484,10 +1694,23 @@ def _district_found(  # noqa: PLR0913, PLR0917, PLR0911 - one reason a return
     part, day = window
     if bool((lit.day[schools] != day.toordinal()).any()):
         return None
+    city = near_city(directory, schools, state, cities)
+    near = next(
+        (each.city.rank for each in cities if (each.city.name, each.state) == (city, state)), None
+    )
     return _Found(
         "d", str(owner), 0, name, (tag(code),), (code,), schools, statuses, len(schools),
-        zone, part, day, near_city(directory, schools, state, cities), state,
+        zone, part, day, city, state, near,
     )  # fmt: skip
+
+
+@dataclass(frozen=True, slots=True)
+class Told:
+    """A story and what its picture is framed on."""
+
+    story: Story
+    schools: npt.NDArray[np.int64]
+    """The schools the story counts."""
 
 
 def find(  # noqa: PLR0913 - the live files, the places and the time
@@ -1499,14 +1722,7 @@ def find(  # noqa: PLR0913 - the live files, the places and the time
     now: datetime,
     cities: Sequence[Anchor] = (),
 ) -> Story | None:
-    """The run's one story, or ``None`` (a quiet day: nothing posts). Groups in order:
-    statewide, metro, state at 8%, district; the first group with a member gives it. Inside a
-    group: most counted, then the higher exact share, then the lower city rank, then the lower
-    code; districts (:data:`DISTRICT_MIN_SCHOOLS` all closed, or :data:`DISTRICT_MIN_UNCLOSED`
-    all delayed or all remote, and a name of :data:`DISTRICT_NAME_WORDS` words or fewer): most
-    schools, then closed before delayed before remote, then the lower index. ``predictions``
-    is the file the page was served: each school's clock, and the cause; ``cities`` are the
-    ones a district story may lead with (:func:`anchors`).
+    """The best of :func:`framed`'s stories, or ``None`` (a quiet day: nothing posts).
 
     Raises:
         PictureError: a live file is malformed.
@@ -1519,7 +1735,7 @@ def find(  # noqa: PLR0913 - the live files, the places and the time
         now=now,
         cities=cities,
     )
-    return None if told is None else told[0]
+    return told[0].story if told else None
 
 
 def framed(  # noqa: PLR0913 - the live files, the places and the time
@@ -1530,8 +1746,13 @@ def framed(  # noqa: PLR0913 - the live files, the places and the time
     areas: Sequence[Area],
     now: datetime,
     cities: Sequence[Anchor] = (),
-) -> tuple[Story, npt.NDArray[np.int64]] | None:
-    """:func:`find`'s story and its counted schools (the picture frames them).
+) -> tuple[Told, ...]:
+    """The run's stories, the best first (:func:`_ranked`), none of a state another one holds
+    or with half or more of its schools counted by one before it (a district of Indiana in the
+    Chicago area), at most :data:`STORIES`, each with its counted schools (the picture frames
+    them); empty on a quiet day. ``predictions`` is the file the page was served: each school's
+    clock, and the cause; ``cities`` are the ones a district story may lead with
+    (:func:`anchors`).
 
     Raises:
         PictureError: a live file is malformed.
@@ -1540,50 +1761,174 @@ def framed(  # noqa: PLR0913 - the live files, the places and the time
     zones = school_zones(predictions, directory)
     rows = counted(closings, directory, now, zones)
     if rows is None or zones is None:
-        return None
-    size = len(directory.school_ids)
-    lit = _spread(rows, size)
-    groups: dict[str, list[tuple[_Found, Area]]] = {"w": [], "m": [], "s": []}
-    for area in areas:
-        found = _area_found(area, lit, now)
-        if found is not None:
-            groups[found.kind].append((found, area))
+        return ()
+    lit = _spread(rows, len(directory.school_ids))
     names_ok = nameable(directory)
     schools_of = _by_district(directory)
     predictions_at = _predictions_at(predictions)
-    for kind in ("w", "m", "s"):
-        if groups[kind]:
-            pick, area = min(groups[kind], key=lambda pair: pair[0].key())
-            inside = np.zeros(size, dtype=np.bool_)
+    owners = {int(directory.points.district[school]) for school in rows.schools.tolist()}
+    whole = {
+        owner: schools_of[owner]
+        for owner in owners - {NO_DISTRICT}
+        if owner in names_ok and owner in schools_of
+    }
+    told: list[Told] = []
+    states: set[str] = set()
+    for pick, area in _ranked(areas, whole, lit, directory, zones, now, cities):
+        if states & set(pick.fips) or any(
+            2 * _share_in(pick.counted, one.schools) >= 1 for one in told
+        ):
+            continue
+        named: tuple[Named, ...]
+        if area is None:
+            named = (_own(pick, directory, cities),)
+        else:
+            inside = np.zeros(len(directory.school_ids), dtype=np.bool_)
             inside[area.members] = True
             named = _named(pick, lit, directory, names_ok, schools_of, inside, cities)
-            cause = _cause(pick, predictions, lit, directory, now)
-            return _story(pick, named, cause, rows.generated_at, predictions_at), pick.counted
-    owners = {int(directory.points.district[school]) for school in rows.schools.tolist()}
-    whole: list[tuple[int, int, int, _Found]] = []
-    for owner in owners - {NO_DISTRICT}:
-        if owner not in names_ok or owner not in schools_of:
+        cause = _cause(pick, predictions, lit, directory, now)
+        story = _story(pick, named, cause, rows.generated_at, predictions_at)
+        states |= set(pick.fips)
+        told.append(Told(story, pick.counted))
+        if len(told) == STORIES:
+            break
+    return tuple(told)
+
+
+type _Placed = tuple[_Found, Area | None]
+"""A place and its area; a district has none."""
+
+
+def _ranked(  # noqa: PLR0913, PLR0917 - the places and the live files
+    areas: Sequence[Area],
+    whole: Mapping[int, npt.NDArray[np.int64]],
+    lit: _Lit,
+    directory: Directory,
+    zones: Zones,
+    now: datetime,
+    cities: Sequence[Anchor],
+) -> Iterator[_Placed]:
+    """Every place that makes a story now, the best first. An area that meets its floor gives way
+    to the state or the metro that tells its closings better (:func:`_state_or_metro`), to a
+    bigger metro beside it (:func:`_apart`) or to the one district nearly all of them are of
+    (:func:`_main_district`). What is left stands in the order of :meth:`_Found.key`. After the
+    areas come the other districts (of ``whole``, the nameable ones with a counted school:
+    :data:`DISTRICT_MIN_SCHOOLS` all closed, or :data:`DISTRICT_MIN_UNCLOSED` all delayed or all
+    remote, and a name of :data:`DISTRICT_NAME_WORDS` words or fewer): most schools, then closed
+    before delayed before remote, then the lower index. They are looked at only when the areas
+    give too few stories."""
+
+    def district(owner: int) -> _Found | None:
+        schools = whole.get(owner)
+        if schools is None:
+            return None
+        return _district_found(owner, schools, lit, directory, zones, now, cities)
+
+    found = [(place, area) for area in areas if (place := _area_found(area, lit, now)) is not None]
+    placed: dict[tuple[Kind, str], _Placed] = {}
+    for place, area in _apart(_state_or_metro(found)):
+        one = district(_main_district(place, directory))
+        # The city's own district in D.C. may be delayed while the city's other schools are closed.
+        alone = one is not None and one.lead == place.lead
+        pick: _Placed = (one, None) if one is not None and alone else (place, area)
+        placed.setdefault((pick[0].kind, pick[0].code), pick)
+    yield from sorted(placed.values(), key=lambda pair: pair[0].key())
+    others = [
+        one
+        for owner in whole
+        if ("d", str(owner)) not in placed and (one := district(owner)) is not None
+    ]
+    for one in sorted(others, key=lambda one: (-one.lit, one.lead, int(one.code))):
+        yield one, None
+
+
+def _share_in(schools: npt.NDArray[np.int64], others: npt.NDArray[np.int64]) -> Fraction:
+    """How much of ``schools`` is in ``others`` too."""
+    return Fraction(int(np.isin(schools, others).sum()), len(schools))
+
+
+def _state_or_metro(found: Sequence[_Placed]) -> list[_Placed]:
+    """The areas without the states and metros whose closings the other tells better (only places
+    of the same lead status are weighed). A state gives way to a metro of a city of its own that
+    holds :data:`CITY_SHARE` of its lead count, unless that metro is nearly the whole state
+    (:func:`_covers`); the District of Columbia, a city, always does. Any other state's metros give
+    way to it: those of its own cities, and one across the line when half or more of the metro's
+    schools in the lead status are the state's (New Jersey's closings are no "New York City area"
+    report)."""
+    states = [place for place, _ in found if place.kind != "m"]
+    in_a_city = {
+        state.state
+        for state, whole in found
+        if state.kind != "m"
+        for metro, circle in found
+        if metro.kind == "m"
+        and (metro.state, metro.lead) == (state.state, state.lead)
+        and 100 * _share_in(state.leading, metro.leading) >= CITY_SHARE
+        and (state.state == DC or not _covers(circle, whole))
+    }
+
+    def stays(place: _Found) -> bool:
+        if place.kind != "m":
+            return place.state not in in_a_city
+        return place.state in in_a_city or not any(
+            state.lead == place.lead
+            and state.state not in in_a_city
+            and (state.state == place.state or 2 * _share_in(place.leading, state.leading) >= 1)
+            for state in states
+        )
+
+    return [pair for pair in found if stays(pair[0])]
+
+
+def _covers(circle: Area | None, state: Area | None) -> bool:
+    """Whether a metro holds :data:`CITY_SHARE` of a state's schools or more."""
+    if circle is None or state is None:
+        return False
+    return 100 * _share_in(state.members, circle.members) >= CITY_SHARE
+
+
+def _apart(found: Sequence[_Placed]) -> list[_Placed]:
+    """The areas without a metro that shares half or more of its counted schools with one that
+    comes before it (Aurora with Chicago, Lowell with Boston)."""
+    kept: list[_Placed] = []
+    for place, area in sorted(found, key=lambda pair: pair[0].key()):
+        if place.kind == "m" and any(
+            other.kind == "m" and 2 * _share_in(place.counted, other.counted) >= 1
+            for other, _ in kept
+        ):
             continue
-        found = _district_found(owner, schools_of[owner], lit, directory, zones, now, cities)
-        if found is not None:
-            whole.append((-found.lit, int(found.statuses[0]), owner, found))
-    if not whole:
-        return None
-    pick = min(whole, key=lambda item: item[:3])[3]
-    status: Literal[0, 1, 2] = 0 if pick.statuses[0] == 0 else 1 if pick.statuses[0] == 1 else 2
-    short = short_names(directory, [int(pick.code)], cities)[int(pick.code)]
-    named = (
-        Named(
-            index=int(pick.code),
-            name=pick.where,
-            status=status,
-            schools=pick.lit,
-            short=clear_name(short),
-            tag=district_tag(directory, int(pick.code), short, pick.city, cities),
-        ),
+        kept.append((place, area))
+    return kept
+
+
+def _main_district(place: _Found, directory: Directory) -> int:
+    """The public district that holds :data:`DISTRICT_SHARE` of an area's lead count or more, or
+    :data:`NO_DISTRICT`. When as much of the area's public ones is the District of Columbia's, it
+    is that city's own district, which has only about half of its public schools
+    (:data:`DC_SCHOOLS`)."""
+    owners = Counter(directory.points.district[place.leading].tolist())
+    public = [owner for owner in owners.elements() if owner != NO_DISTRICT]
+    in_dc = sum(district_state(directory, owner) == FIPS_OF[DC] for owner in public)
+    if public and 100 * in_dc >= DISTRICT_SHARE * len(public):
+        return next(
+            (at for at, id_ in enumerate(directory.district_ids) if id_ == DC_SCHOOLS), NO_DISTRICT
+        )
+    owner, n = owners.most_common(1)[0]
+    return int(owner) if 100 * n >= DISTRICT_SHARE * owners.total() else NO_DISTRICT
+
+
+def _own(found: _Found, directory: Directory, cities: Sequence[Anchor]) -> Named:
+    """The district a story is about, with its own tag."""
+    owner = int(found.code)
+    short = short_names(directory, [owner], cities)[owner]
+    return Named(
+        index=owner,
+        name=found.where,
+        status=found.lead,  # type: ignore[arg-type]
+        schools=found.lit,
+        short=clear_name(short),
+        tag=district_tag(directory, owner, short, found.city, cities),
     )
-    cause = _cause(pick, predictions, lit, directory, now)
-    return _story(pick, named, cause, rows.generated_at, predictions_at), pick.counted
 
 
 def _cause(

@@ -30,6 +30,12 @@ export const postCopy = Object.freeze({
   copyWords: 'Copy words',
   copied: 'Copied',
   copyFailed: 'Not copied. Hold the words to copy them.',
+  copy: 'Copy',
+  notCopied: 'Not copied',
+  /** The X accounts of the districts the words name, each with a link to see it is still in use. */
+  accounts: 'District accounts',
+  account: (name: string) => `@${name}`,
+  seeAccount: 'See the account',
   save: 'Save picture',
   words: 'Words',
   stories: 'What to post',
@@ -39,16 +45,20 @@ export const postCopy = Object.freeze({
   stale: 'The live files are missing or old, so there is no post. Try again in a few minutes.',
   /** The site's own line about the next chance follows it, where the panel gives one. */
   noChance: 'The map shows no chance here now.',
+  noClosings: 'The map shows no closings here now.',
+  /** Both of them; the site's own line about the next chance follows it too. */
+  nothing: 'The map shows no closings and no chance here now.',
   noSchools: 'No schools near here.',
   noPicture: 'The picture was not made. Pick the place again.',
   noMap: 'The map did not draw, so the picture has the words alone.',
   link: 'Open the link',
+  copyLink: 'Copy link',
 });
 
 export type Counts = readonly [number, number, number, number];
 
 interface StoryBase {
-  /** The town, or the district ("Fort Wayne"). */
+  /** The town, or the district, as people call it ("Fort Wayne"). */
   readonly place: string;
   /** Its state's code ("IN"). */
   readonly state: string;
@@ -81,11 +91,31 @@ export interface ClosingsStory extends StoryBase {
   readonly kind: 'closings';
   readonly counts: Counts;
   readonly schools: number;
-  /** The biggest districts with a school in it, by name. */
+  /** The districts that have the status most of the schools have, the most schools first. */
   readonly districts: readonly string[];
 }
 
 export type PostStory = ChanceStory | ClosingsStory;
+
+/** What the map shows here, for the page's own line about it; the words never have it. */
+export interface HereNow {
+  /** The school picked, where it shows a status of its own: its place in Counts. */
+  readonly school: {
+    readonly name: string;
+    readonly status: 0 | 1 | 2 | 3;
+    readonly day: LocalDate;
+    readonly when: 'today' | 'tomorrow';
+  } | null;
+  /** The schools that show one, where they are too few for a closings post; null where one is made. */
+  readonly few:
+    | {
+        readonly counts: Counts;
+        readonly day: LocalDate;
+        readonly when: 'today' | 'tomorrow';
+      }
+    | 'none'
+    | null;
+}
 
 const numberFormat = new Intl.NumberFormat('en-US');
 
@@ -97,6 +127,27 @@ function dayText(day: LocalDate): string {
     day: 'numeric',
     timeZone: 'UTC',
   }).format(new Date(`${day}T12:00:00Z`));
+}
+
+/**
+ * Why a place has no closings post, and what the map shows for the school picked: "2 schools here
+ * are closed or delayed today (Thu, Jan 7). That is too few for a closings post." Empty where
+ * there is a post and nothing more to say.
+ */
+export function hereText({ school, few }: HereNow): string {
+  const on = ({ when, day }: { readonly when: string; readonly day: LocalDate }): string =>
+    `${when} (${dayText(day)})`;
+  const own =
+    school === null ? '' : `${school.name} is ${STATUS_WORDS[school.status]} ${on(school)}.`;
+  if (few === null) return own;
+  if (few === 'none') return own === '' ? postCopy.noClosings : own;
+  const said = STATUS_WORDS.filter((_, status) => (few.counts[status] ?? 0) > 0);
+  const last = said.pop() ?? '';
+  const words = said.length === 0 ? last : `${said.join(', ')} or ${last}`;
+  if (own !== '') return `${own} Too few schools here are ${words} for a closings post.`;
+  const total = few.counts.reduce((sum, count) => sum + count, 0);
+  const schools = total === 1 ? '1 school here is' : `${String(total)} schools here are`;
+  return `${schools} ${words} ${on(few)}. That is too few for a closings post.`;
 }
 
 /** "5:10 PM ET". */
@@ -116,9 +167,52 @@ function stateName(code: string): string {
   return STATES.find(([state]) => state === code)?.[1] ?? code;
 }
 
-/** "Fort Wayne area, Indiana". */
+export const NEW_YORK_CITY = 'New York City';
+const WASHINGTON = 'Washington, D.C.';
+const DC_SCHOOLS = 'D.C. Public Schools';
+
+/** Whether a place's name needs no state after it (pipeline social/storm.py place_words). */
+export function saysItsState(place: string): boolean {
+  return place === NEW_YORK_CITY || place === WASHINGTON || place === DC_SCHOOLS;
+}
+
+/** "Fort Wayne area, Indiana", "New York City area", "District of Columbia". */
 function placeText({ place, area, state }: PostStory): string {
-  return `${place}${area ? ' area' : ''}, ${stateName(state)}`;
+  const where = `${place}${area ? ' area' : ''}`;
+  return saysItsState(place) || place === stateName(state)
+    ? where
+    : `${where}, ${stateName(state)}`;
+}
+
+/** Towns whose name in the search index is not the one in use, where no rule of townName gives it. */
+const TOWN_NAMES: ReadonlyMap<string, string> = new Map([
+  ['Boise City, ID', 'Boise'],
+  ['Islamorada, Village of Islands, FL', 'Islamorada'],
+  ['Lexington-Fayette, KY', 'Lexington'],
+  ['New York, NY', NEW_YORK_CITY],
+  ['Penn State Erie (Behrend), PA', 'Penn State Behrend'],
+  ['Tharptown (Uniontown), PA', 'Tharptown'],
+  ['Tonawanda Town, NY', 'Town of Tonawanda'],
+  ['Village of Oak Creek (Big Park), AZ', 'Village of Oak Creek'],
+  ['Washington, DC', WASHINGTON],
+]);
+
+/**
+ * A town by the name people call it, from the Census's legal one in the search index, much as the
+ * map's own labels have it (scripts/build-geo.mjs cityName): a city joined with its county is the
+ * part before it ("Louisville/Jefferson County metro government (balance)"), one known by another
+ * name says it in brackets ("San Buenaventura (Ventura)"), and some in Massachusetts end in "Town".
+ */
+export function townName(name: string, state: string): string {
+  const inUse = TOWN_NAMES.get(`${name}, ${state}`);
+  if (inUse !== undefined) return inUse;
+  if (state === 'MA') return name.replace(/ Town$/u, '');
+  if (!/\(balance\)$| County$/u.test(name)) return /\(([^()]+)\)$/u.exec(name)?.[1] ?? name;
+  const joined = name
+    .replace(/ \(balance\)$/u, '')
+    .replace(/ (?:city|(?:unified|consolidated|metropolitan|metro) government)$/u, '');
+  // A county with no city in its name keeps it: "Greeley County".
+  return joined.split(/[-/,]/u)[0] ?? joined;
 }
 
 /** "64%", "61 to 70%", "less than 1%", "up to 3%". */
@@ -161,6 +255,51 @@ export function clearDistrict(name: string, schools: number): string {
   return schools > 1 && ONE_SCHOOL.test(name) ? `${name} district` : name;
 }
 
+/**
+ * The districts whose name in the directory says no place, buries it, or, cut short, reads as the
+ * whole city (pipeline social/storm.py KNOWN_AS).
+ */
+export const DISTRICT_NAMES: Readonly<Record<string, string>> = {
+  '0803360': 'Denver',
+  '0806480': 'Widefield',
+  '1100030': DC_SCHOOLS,
+  '1602100': 'West Ada',
+  '5000395': 'Essex Westford',
+};
+/** What already says that a number is a district's, or is no district's at all. */
+const NUMBER_SAID =
+  /\b(?:district|region|unit|academy|charter|school|high|rsu|msad|sad|sau|aos|boces|cusd)\b/iu;
+
+/**
+ * A district by the name people call it, from the short one its panel shows (app/school.ts
+ * ownDistrict): a number alone is said to be its district's ("Joliet District 86", never "Joliet
+ * 86"), as the automatic posts say it (pipeline social/storm.py district_name), "MSD Lawrence
+ * Township" is said without its letters, and "Brooklyn Charter School (the)" without its ending.
+ */
+export function districtName(id: string, shown: string): string {
+  const known = DISTRICT_NAMES[id];
+  if (known !== undefined) return known;
+  const name = shown
+    .replace(/^MSD (?:of )?(?=\S)/u, '')
+    .replace(/\b(?:Boces\b|(?:Rsu|Msad|Sad|Sau|Aos)(?= \d))/gu, (letters) => letters.toUpperCase())
+    .replace(/(?<= )0+(?=[1-9])/gu, '')
+    .replace(/ \(the\)$/u, '');
+  const [, place, number] = /^(.*[\p{L}.)]) (\d+[A-Za-z]?)$/u.exec(name) ?? [];
+  return place === undefined || number === undefined || NUMBER_SAID.test(place)
+    ? name
+    : `${place} District ${number}`;
+}
+
+/** A district with the name of the town, or of another one, across the line: "Kansas City (Kansas)". */
+export function inState(name: string, state: string): string {
+  return `${name} (${stateName(state)})`;
+}
+
+/** A district within a sentence: "Fort Wayne district", "Joliet District 86", "D.C. Public Schools". */
+function asDistrict(name: string): string {
+  return /\bDistrict\b|\bSchools$/u.test(name) ? name : `${name} district`;
+}
+
 /** The status most of the schools have; the first of equals. */
 export function leadOf(counts: Counts): 0 | 1 | 2 | 3 {
   return counts.indexOf(Math.max(...counts)) as 0 | 1 | 2 | 3;
@@ -168,6 +307,8 @@ export function leadOf(counts: Counts): 0 | 1 | 2 | 3 {
 
 /** A name as one hashtag, "#FortWayne", or null where it makes none that reads. */
 export function tagOf(name: string, end = ''): string | null {
+  if (name.startsWith(NEW_YORK_CITY)) return '#NYC';
+  if (name === WASHINGTON) return '#WashingtonDC';
   const letters = name.normalize('NFD').replace(/[^A-Za-z0-9 -]/gu, '');
   const words = letters.split(/[ -]+/u).filter((word) => word !== '');
   const joined = words.map((word) => word.charAt(0).toUpperCase() + word.slice(1)).join('');
@@ -209,9 +350,17 @@ export function postCount(text: string): string {
   return `${String(xLength(text))}/${String(X_LIMIT)}`;
 }
 
-/** The first of `texts` that fits a post, else the last. */
-function fitting(texts: readonly string[]): string {
-  return texts.find((text) => xLength(text) <= X_LIMIT) ?? texts.at(-1) ?? '';
+/** Words, and how many of the story's districts they name, the first ones first. */
+export interface Words {
+  readonly text: string;
+  readonly named: number;
+}
+
+/** The first of `words` that fits a post, else the last. */
+function fitting(words: readonly Words[]): Words {
+  return (
+    words.find(({ text }) => xLength(text) <= X_LIMIT) ?? words.at(-1) ?? { text: '', named: 0 }
+  );
 }
 
 function joined(names: readonly string[]): string {
@@ -224,7 +373,7 @@ function joined(names: readonly string[]): string {
 export function replyText(story: PostStory): string {
   const day = `${story.when} (${dayText(story.day)})`;
   const where = `${story.place}${story.area ? ' area' : ''}`;
-  const by = story.district === null ? '' : ` (${story.district} district)`;
+  const by = story.district === null ? '' : ` (${asDistrict(story.district)})`;
   if (story.kind === 'chance') {
     const who = story.area ? `Schools in the ${where} have` : `${where}${by} has`;
     return `${who} ${aChance(story)} of ${dayOff(story)} ${day}.\nSee your school: ${story.link}`;
@@ -234,15 +383,25 @@ export function replyText(story: PostStory): string {
   return `${where}${by}: ${count} ${STATUS_WORDS[lead]} ${day}.\nSee your school: ${story.link}`;
 }
 
-/** The whole post: the place and the number first, then a fact a line, the link and hashtags. */
+/** The words of a kind for a story. A reply for an area names no district; one district is named. */
+export function wordsOf(kind: 'reply' | 'post', story: PostStory): Words {
+  const words = kind === 'post' ? postWords(story) : { text: replyText(story), named: 0 };
+  return story.area ? words : { ...words, named: 1 };
+}
+
 export function postText(story: PostStory): string {
+  return postWords(story).text;
+}
+
+/** The whole post: the place and the number first, then a fact a line, the link and hashtags. */
+function postWords(story: PostStory): Words {
   const updated = `Updated ${clockText(story.updated, story.timeZone)}`;
   const tags = tagsOf(story);
   const end = [`See your school: ${story.link}`, tags.join(' ')];
   if (story.kind === 'chance') {
     const first = `${placeText(story)}: ${chanceText(story)} chance of ${dayOff(story)} ${story.when}`;
     const facts = (names: number): string[] => {
-      if (!story.area) return story.district === null ? [] : [`• ${story.district} district`];
+      if (!story.area) return story.district === null ? [] : [`• ${asDistrict(story.district)}`];
       const some = story.districts.slice(0, names);
       const listed =
         story.low === story.high
@@ -250,8 +409,12 @@ export function postText(story: PostStory): string {
           : some.map((each) => `${each.name} ${each.number}%`).join(', ');
       return listed === '' ? [] : [`• ${listed}`];
     };
-    const text = (names: number): string =>
-      [first, '', ...facts(names), `For ${dayText(story.day)}. ${updated}`, ...end].join('\n');
+    const text = (named: number): Words => ({
+      text: [first, '', ...facts(named), `For ${dayText(story.day)}. ${updated}`, ...end].join(
+        '\n',
+      ),
+      named,
+    });
     return fitting([4, 3, 2, 1, 0].map(text));
   }
   const lead = leadOf(story.counts);
@@ -265,23 +428,24 @@ export function postText(story: PostStory): string {
       : share >= 10
         ? ` (${String(share)}% of ${story.area ? 'area' : 'its'} schools)`
         : '';
-  const whole = total === story.schools && total > 1 ? 'all ' : '';
+  const all = total === 2 ? 'both schools' : `all ${schoolsText(total)}`;
+  const told = total === story.schools && total > 1 ? all : schoolsText(total);
   const main = story.area
     ? `• ${schoolsText(total)} ${STATUS_WORDS[lead]}${of}`
-    : `• ${story.district ?? story.place}: ${whole}${schoolsText(total)} ${STATUS_WORDS[lead]}${of}`;
+    : `• ${story.district ?? story.place}: ${told} ${STATUS_WORDS[lead]}${of}`;
   const others = story.counts.flatMap((count, status) =>
     status === lead || count === 0
       ? []
       : [`• ${numberFormat.format(count)} ${STATUS_WORDS[status] ?? ''}`],
   );
-  const text = (names: number, more: boolean): string =>
-    [
+  const text = (named: number, more: boolean): Words => ({
+    text: [
       `${placeText(story)}: ${HEADLINES[lead]} ${story.when}`,
       '',
       main,
       ...(more ? others : []),
-      ...(story.area && names > 0 && story.districts.length > 0
-        ? [`• Includes ${joined(story.districts.slice(0, names))}`]
+      ...(story.area && named > 0 && story.districts.length > 0
+        ? [`• Includes ${joined(story.districts.slice(0, named))}`]
         : []),
       '',
       // Tomorrow's closings: the day they are for, never the day they were read.
@@ -289,7 +453,9 @@ export function postText(story: PostStory): string {
         ? `${updated}, ${dayText(story.day)}`
         : `For ${dayText(story.day)}. ${updated}`,
       ...end,
-    ].join('\n');
+    ].join('\n'),
+    named,
+  });
   return fitting([text(3, true), text(2, true), text(1, true), text(0, true), text(0, false)]);
 }
 
@@ -317,8 +483,10 @@ export function pictureWords(story: PostStory): PictureWords {
     story.kind === 'closings' &&
     !story.area &&
     story.counts[leadOf(story.counts)] === story.schools;
-  const own = story.district;
-  const of = own === null ? null : whole ? `All of the ${own} district` : `${own} district`;
+  const own = story.district === null ? null : asDistrict(story.district);
+  // "All of the Fort Wayne district", "All of Joliet District 86".
+  const all = own?.endsWith(' district') === true ? `All of the ${own}` : `All of ${own ?? ''}`;
+  const of = whole && own !== null ? all : own;
   if (story.kind === 'chance') {
     const number = story.low === story.high ? `${story.low}%` : `${story.low}–${story.high}%`;
     const words = story.snow

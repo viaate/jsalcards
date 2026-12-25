@@ -3,18 +3,22 @@
  * schools' map day (data/closings.ts litStatus, the map's own rule for its lights) and the chance
  * each district's panel shows (app/district.ts districtView). Nothing is worked out anew here.
  */
+import type { ChanceView } from '../app/chance';
 import { districtView } from '../app/district';
-import { ownDistrict } from '../app/school';
 import type { LiveFiles } from '../app/school';
-import { clearDistrict } from '../copy-post';
-import type { ChanceStory, ClosingsStory } from '../copy-post';
+import { NEW_YORK_CITY, clearDistrict, inState, leadOf } from '../copy-post';
+import type { ChanceStory, ClosingsStory, HereNow } from '../copy-post';
 import { litStatus } from '../data/closings';
+import { KIND_FLAGS } from '../data/details-format';
 import type { Directory } from '../data/directory';
 import { clockToday, mapDay, nextDay, schoolZone, zonesFor, zonesOf } from '../data/map-day';
 import { PREDICTIONS_FRESH_MS, rowOn } from '../data/school-day';
 import { parseInstant } from '../state/instant';
+import { stateOfId } from '../text/school-names';
 import { Reason } from '../types/generated';
 import type { LocalDate, PredictionsFile } from '../types/generated';
+import { accountOf } from './accounts';
+import { nameOf, unitsOf } from './names';
 import type { Area, Spot } from './place';
 
 /** Where the post is about, as the search gave it. */
@@ -41,6 +45,11 @@ export interface Mark {
 export interface Told<T> {
   readonly story: T;
   readonly marks: readonly Mark[];
+  /**
+   * The X account of each district the words can name, in the words' order, or of the one district
+   * the story is about; null where we are sure of none (accounts.ts).
+   */
+  readonly accounts: readonly (string | null)[];
 }
 
 export interface Stories {
@@ -48,6 +57,8 @@ export interface Stories {
   readonly stale: boolean;
   readonly closings: Told<ClosingsStory> | null;
   readonly chance: Told<ChanceStory> | null;
+  /** Why no closings post is made here, and the status of the school picked (hereText). */
+  readonly here: HereNow;
   /** Where the map waits for the next school day: when the next chance shows, as its panel says. */
   readonly wait: string | null;
 }
@@ -55,6 +66,10 @@ export interface Stories {
 /** An area's closings lead its post from this many schools, or this share of them. */
 const AREA_LEAST = 3;
 const AREA_SHARE = 0.1;
+/** A district is said to be closed with nearly every school of it (pipeline storm.py NAMED_SHARE). */
+const NAMED_SHARE = 0.9;
+/** The most districts a closings post names. */
+const NAMED = 3;
 
 const COLD = new Set(['wind_chill', 'cold']);
 const SNOW = new Set(['snow_total', 'snow_hours', 'ice', 'icy_roads', 'snow_stops']);
@@ -83,15 +98,36 @@ export function coldAlone(
 const worth = (number: string): number =>
   number.startsWith('<') ? 0 : number.startsWith('>') ? 100 : Number(number);
 
+/** One number for a city's districts: the lower middle of their schools' (pipeline chance.py lower_middle). */
+function lowerMiddle(
+  each: readonly { readonly number: string; readonly schools: number }[],
+): string {
+  const half = each.reduce((sum, { schools }) => sum + schools, 0) / 2;
+  let passed = 0;
+  for (const { number, schools } of [...each].sort((a, b) => worth(a.number) - worth(b.number))) {
+    passed += schools;
+    if (passed >= half) return number;
+  }
+  return '';
+}
+
 export function storiesFor(input: {
   readonly directory: Directory;
   readonly live: LiveFiles;
   readonly place: Place;
   readonly area: Area;
   readonly now: Date;
+  /** The school picked, by its position in the directory, and its name as shown. */
+  readonly school?: { readonly at: number; readonly name: string } | null;
 }): Stories {
-  const { directory, live, place, area, now } = input;
-  const none: Stories = { stale: true, closings: null, chance: null, wait: null };
+  const { directory, live, place, area, now, school: picked = null } = input;
+  const none: Stories = {
+    stale: true,
+    closings: null,
+    chance: null,
+    here: { school: null, few: null },
+    wait: null,
+  };
   const { closings, predictions } = live;
   const read = parseInstant(closings?.generated_at);
   const made = parseInstant(predictions?.generated_at);
@@ -114,18 +150,26 @@ export function storiesFor(input: {
     const { lon, lat } = spot(school);
     return schoolZone(zones, school, directory.district[school] ?? -1, lon, lat);
   };
-  const nameOf = (district: number): string =>
-    // Indiana's "MSD Lawrence Township" is said without its letters.
-    ownDistrict(
-      directory.meta.districts.ids[district] ?? '',
-      directory.meta.districts.names[district] ?? '',
-    ).district.replace(/^MSD (?:of )?(?=\S)/u, '');
   const sizes = new Map<number, number>();
   for (const district of directory.district) sizes.set(district, (sizes.get(district) ?? 0) + 1);
-  const clear = (district: number, name = nameOf(district)): string =>
+  const clear = (district: number, name = nameOf(directory, district)): string =>
     clearDistrict(name, sizes.get(district) ?? 0);
+  const units = unitsOf(directory);
+  /** An area's districts (names.ts Units) by name, one across the line told from the town's own. */
+  const namesOf = (districts: readonly number[]): string[] => {
+    const names = districts.map((unit) => (units.city(unit) ? NEW_YORK_CITY : clear(unit)));
+    const same = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
+    return names.map((name, i) => {
+      const state = stateOfId(directory.meta.districts.ids[districts[i] ?? -1] ?? '');
+      if (state === null || state === place.state) return name;
+      const twin = names.some((other, j) => j !== i && same(other, name));
+      return twin || same(name, place.name) ? inState(name, state) : name;
+    });
+  };
+  const accountsOf = (districts: readonly number[]): (string | null)[] =>
+    districts.map((district) => accountOf(directory.meta.districts.ids[district] ?? ''));
   const alone = area.area ? null : (area.districts[0] ?? -1);
-  const only = alone === null ? null : nameOf(alone);
+  const only = alone === null ? null : nameOf(directory, alone);
   const own = alone !== null && only?.toLowerCase() === place.name.toLowerCase();
   const base = {
     place: own ? clear(alone, place.name) : place.name,
@@ -142,62 +186,115 @@ export function storiesFor(input: {
       const status = litStatus(closings, stamp, school, zoneAt(school), now);
       return status === null ? [] : [{ ...spot(school), status, school }];
     });
+  /**
+   * The districts a post may name under the status `lead`: nearly every school of one, in the area
+   * or not, is lit, and each of them with that status. The most schools of the area first.
+   */
+  const alike = (told: readonly (Mark & { readonly school: number })[], lead: number): number[] => {
+    const here = new Map<number, number>();
+    for (const { school } of told) {
+      const district = directory.district[school] ?? -1;
+      if (district < 0) continue;
+      const unit = units.of(district);
+      here.set(unit, (here.get(unit) ?? 0) + 1);
+    }
+    const whole = new Map([...here.keys()].map((unit) => [unit, { schools: 0, lit: 0, other: 0 }]));
+    for (let school = 0; school < directory.count; school++) {
+      if (((directory.kind[school] ?? 0) & KIND_FLAGS.virtual) !== 0) continue;
+      const all = whole.get(units.of(directory.district[school] ?? -1));
+      if (all === undefined) continue;
+      const status = litStatus(closings, stamp, school, zoneAt(school), now);
+      all.schools += 1;
+      if (status !== null) all.lit += 1;
+      if (status !== null && status !== lead) all.other += 1;
+    }
+    return [...here]
+      .filter(([unit]) => {
+        const all = whole.get(unit);
+        return all?.other === 0 && all.lit >= NAMED_SHARE * all.schools;
+      })
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, NAMED)
+      .map(([unit]) => unit);
+  };
   let counted = area.schools;
   let lit = litOf(counted);
   if (area.area && lit.length < AREA_LEAST) {
     const around = litOf(area.wider);
     if (around.length >= AREA_LEAST) [counted, lit] = [area.wider, around];
   }
+  /** A school's map day, and how its own clock calls it. */
+  const dayOf = (school: number): { day: LocalDate; when: 'today' | 'tomorrow' } | null => {
+    const zone = zoneAt(school);
+    const day = mapDay(now, zone);
+    const today = clockToday(now, zone);
+    return day === null || today === null
+      ? null
+      : { day, when: day === today ? 'today' : 'tomorrow' };
+  };
+  const countsOf = (each: readonly Mark[]): [number, number, number, number] => {
+    const counts: [number, number, number, number] = [0, 0, 0, 0];
+    for (const { status } of each) counts[status ?? 0] += 1;
+    return counts;
+  };
   let told: Told<ClosingsStory> | null = null;
   const first = lit[0];
   const least = area.area ? Math.min(AREA_LEAST, AREA_SHARE * counted.length) : 1;
   if (first !== undefined && lit.length >= least) {
     const zone = zoneAt(first.school);
-    const day = mapDay(now, zone);
-    const today = clockToday(now, zone);
-    if (day !== null && today !== null && zone !== null) {
-      const counts: [number, number, number, number] = [0, 0, 0, 0];
+    const on = dayOf(first.school);
+    if (on !== null && zone !== null) {
+      const counts = countsOf(lit);
       let named = 0;
       let snow = 0;
-      for (const { status, school } of lit) {
-        counts[status ?? 0] += 1;
-        const reason = rowOn(closings, day, school)?.reason ?? null;
+      for (const { school } of lit) {
+        const reason = rowOn(closings, on.day, school)?.reason ?? null;
         if (reason !== null) named += 1;
         if (reason === Reason.winter_storm || reason === Reason.ice) snow += 1;
       }
-      // Its districts, the one with most of them first.
-      const byDistrict = new Map<number, number>();
-      for (const { school } of lit) {
-        const district = directory.district[school] ?? -1;
-        if (district >= 0) byDistrict.set(district, (byDistrict.get(district) ?? 0) + 1);
-      }
-      const withOne = [...byDistrict].sort((a, b) => b[1] - a[1]).map(([district]) => district);
       // All of them in one district of the area: its own page is the link that shows them.
-      const sole = area.area && withOne.length === 1 ? withOne[0] : undefined;
+      const within = new Set(lit.map(({ school }) => directory.district[school] ?? -1));
+      within.delete(-1);
+      const sole = area.area && within.size === 1 ? [...within][0] : undefined;
       const soleId = sole === undefined ? undefined : directory.meta.districts.ids[sole];
+      const listed = area.area ? alike(lit, leadOf(counts)) : [];
       told = {
         story: {
           ...base,
           ...(soleId === undefined ? {} : { link: districtLink(soleId) }),
           kind: 'closings',
-          day,
-          when: day === today ? 'today' : 'tomorrow',
+          ...on,
           updated: read,
           timeZone: zone,
           snow: named > 0 && snow * 2 > named,
           counts,
           schools: counted.length,
-          districts: withOne.map((district) => clear(district)),
+          districts: namesOf(listed),
         },
         marks: lit,
+        accounts: accountsOf(area.area ? listed : area.districts),
       };
     }
   }
 
+  // The page's own line: why the schools here make no closings post, and the picked one's status.
+  const few = told === null && first !== undefined && lit.length < least;
+  const fewOn = few ? dayOf(first.school) : null;
+  const status =
+    picked === null ? null : litStatus(closings, stamp, picked.at, zoneAt(picked.at), now);
+  const pickedOn = picked === null || status === null ? null : dayOf(picked.at);
+  const here: HereNow = {
+    school:
+      picked === null || status === null || pickedOn === null
+        ? null
+        : { name: picked.name, status, ...pickedOn },
+    few: first === undefined ? 'none' : fewOn && { counts: countsOf(lit), ...fewOn },
+  };
+
   // The chance: each district's, as its panel shows it.
   let chance: Told<ChanceStory> | null = null;
   let wait: string | null = null;
-  const shown = area.districts.flatMap((district) => {
+  const panelOf = (district: number): ChanceView | null => {
     const view = districtView({
       id: directory.meta.districts.ids[district] ?? '',
       directory,
@@ -208,9 +305,19 @@ export function storiesFor(input: {
       now,
       timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     });
-    const panel = view?.chance ?? null;
     wait ??= view?.waitLine ?? null;
-    return panel === null ? [] : [{ district, name: clear(district), chance: panel }];
+    return view?.chance ?? null;
+  };
+  const shown = area.districts.flatMap((district) => {
+    const members = area.area ? units.members(district) : [district];
+    const panels = members.flatMap((each) => {
+      const panel = panelOf(each);
+      return panel === null ? [] : [{ ...panel, schools: sizes.get(each) ?? 0 }];
+    });
+    const day = panels[0]?.day;
+    return day === undefined
+      ? []
+      : [{ district, day, number: lowerMiddle(panels.filter((panel) => panel.day === day)) }];
   });
   const lead = shown[0];
   const zone =
@@ -219,9 +326,10 @@ export function storiesFor(input: {
       : (predictions.districts.find((each) => each.district === lead.district)?.time_zone ?? null);
   const today = clockToday(now, zone);
   if (lead !== undefined && zone !== null && today !== null) {
-    const { day } = lead.chance;
-    const same = shown.filter((each) => each.chance.day === day);
-    const order = same.map((each) => each.chance.number).sort((a, b) => worth(a) - worth(b));
+    const { day } = lead;
+    const same = shown.filter((each) => each.day === day);
+    const order = same.map((each) => each.number).sort((a, b) => worth(a) - worth(b));
+    const names = namesOf(same.map((each) => each.district));
     chance = {
       story: {
         ...base,
@@ -231,12 +339,13 @@ export function storiesFor(input: {
         updated: made,
         timeZone: zone,
         snow: !coldAlone(predictions, lead.district, day),
-        low: order[0] ?? lead.chance.number,
-        high: order[order.length - 1] ?? lead.chance.number,
-        districts: same.map((each) => ({ name: each.name, number: each.chance.number })),
+        low: order[0] ?? lead.number,
+        high: order[order.length - 1] ?? lead.number,
+        districts: same.map(({ number }, i) => ({ name: names[i] ?? '', number })),
       },
       marks: area.schools.map((school) => ({ ...spot(school), status: null })),
+      accounts: accountsOf(same.map((each) => each.district)),
     };
   }
-  return { stale: false, closings: told, chance, wait };
+  return { stale: false, closings: told, chance, here, wait };
 }

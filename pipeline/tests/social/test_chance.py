@@ -12,7 +12,7 @@ from pydantic import ValidationError
 from shapely.geometry import box
 
 from snowlight.predict.calendar import is_school_day
-from snowlight.social import chance
+from snowlight.social import chance, storm
 from snowlight.social.chance import (
     MIN_CHANCE,
     ChanceStory,
@@ -518,7 +518,7 @@ def test_new_york_citys_districts_are_named_as_one_city() -> None:
     ],
 )
 def test_an_agency_or_a_state_school_is_no_towns_district(name: str, left_out: bool) -> None:
-    assert (chance.NO_TOWN.search(name) is not None) is left_out
+    assert (storm.NO_TOWN.search(name) is not None) is left_out
 
 
 # -- the clock, the files and the days -----------------------------------------------------
@@ -800,6 +800,8 @@ def test_a_state_is_told_once_a_day_and_never_after_a_closings_report() -> None:
     assert day_rule(story, ("chance-2027-01-14-s39-39",), ("storm-2027-01-14-e-s39-39",)) is None
     assert "chance post" in (day_rule(story, ("chance-2027-01-14-m9-17.18",), ()) or "")
     assert "closings post" in (day_rule(story, (), ("storm-2027-01-14-e-d7-18",)) or "")
+    # So does the second report of a place whose delays turned to closings that evening.
+    assert "closings post" in (day_rule(story, (), ("storm-2027-01-14-e-d7-18-closed",)) or "")
     # Another school day's, a morning's, and a slot that is neither hold nothing.
     assert day_rule(story, ("chance-2027-01-13-s18-18", "queue-x"), ()) is None
     assert day_rule(story, (), ("storm-2027-01-14-m-s18-18", "storm-2027-01-13-e-s18-18")) is None
