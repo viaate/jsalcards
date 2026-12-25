@@ -1,0 +1,3 @@
+out/
+*.xcodeproj/
+__pycache__/

@@ -1,0 +1,38 @@
+name: shots-widget
+on: push
+permissions:
+  contents: read
+concurrency:
+  group: shots-widget
+  cancel-in-progress: true
+jobs:
+  shots:
+    runs-on: macos-26
+    timeout-minutes: 25
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+      SIM_DEVICE: iPhone 17 Pro
+      XCODEGEN_VERSION: "2.46.0"
+      XCODEGEN_SHA256: "4d9e34b62172d645eed6457cac13fc222569974098ef4ee9c3368bedf0196806"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: The project
+        run: |
+          bash tools/get-xcodegen.sh
+          "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate
+      - name: Build and take the pictures
+        run: bash tools/shoot.sh
+        timeout-minutes: 15
+      - name: The simulator's own screens
+        if: success()
+        continue-on-error: true
+        timeout-minutes: 7
+        run: bash tools/probe.sh
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: shots
+          path: out
+          retention-days: 3
