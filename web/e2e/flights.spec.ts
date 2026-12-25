@@ -137,7 +137,7 @@ const usualSaid = (subject: string, where = 'here'): string => {
     : subject.includes('delay')
       ? 'leave 45+ min late'
       : 'get cancelled';
-  return `${subject} the usual rate, not a forecast. The usual rate is how often flights ${where} ${what} at this time of year. It leaves out the weather and the FAA.`;
+  return `${subject} the usual rate. That is how often flights ${where} ${what} at this time of year. It is not a forecast, so it does not count the coming weather or FAA delays.`;
 };
 
 /** The tags the map's overlay shows now, each with its look (layer.ts writes them on it). */
@@ -503,7 +503,7 @@ test('opens an airport from a link: the answer first, the day by block, the FAA 
     .toEqual(['Why | Snow in the forecast', 'FAA now | Ground stop', '45+ min late | 6%']);
   // The chances never count the FAA, and the note under the rows says so of both shown.
   await expect(answer.getByTestId('flights-faa-note')).toHaveText(
-    'These chances do not count the FAA.',
+    'These chances do not count FAA delays.',
   );
   // No callout, no level sentence, no "up to", no code the title shows already.
   await expect(answer).not.toContainText(/risk|up to|MCI/);
@@ -1006,7 +1006,7 @@ test('says under the hubs that a hub’s usual chance is the usual rate, and wha
     timeout: 60_000,
   });
   await expect(page.getByTestId('flights-hubs-usual')).toHaveText(
-    'A chance marked usual is the usual rate at MCI, not a forecast. The usual rate is how often flights there get cancelled at this time of year. It leaves out the weather and the FAA.',
+    'A chance marked usual is the usual rate at MCI. That is how often flights there get cancelled at this time of year. It is not a forecast, so it does not count the coming weather or FAA delays.',
   );
 });
 
@@ -1032,9 +1032,12 @@ test('picks no time on an all-usual Best time to fly until one is chosen', async
   });
   await page.goto('/?mode=flights&route=MCI-LAX');
   const best = page.getByTestId('flights-best');
-  await expect(best.locator('.fl-hero-meaning')).toContainText('We cannot pick a best time.', {
-    timeout: 60_000,
-  });
+  await expect(best.locator('.fl-hero-meaning')).toContainText(
+    'We cannot pick a best time, because no time here has a full forecast.',
+    {
+      timeout: 60_000,
+    },
+  );
   const grid = page.getByTestId('flights-grid');
   await expect(grid.locator('[aria-pressed="true"]')).toHaveCount(0);
   await expect(page.getByTestId('flights-pick')).toHaveText('Pick a time to see its flights.');
@@ -1046,9 +1049,12 @@ test('picks no time on an all-usual Best time to fly until one is chosen', async
   // Opened on a later day, none of its times looks picked either.
   for (const day of ['1', '2']) {
     await page.goto(`/?mode=flights&route=MCI-LAX&day=${day}`);
-    await expect(best.locator('.fl-hero-meaning')).toContainText('We cannot pick a best time.', {
-      timeout: 60_000,
-    });
+    await expect(best.locator('.fl-hero-meaning')).toContainText(
+      'We cannot pick a best time, because no time here has a full forecast.',
+      {
+        timeout: 60_000,
+      },
+    );
     await expect(grid.locator('button.fl-cell').first()).toBeVisible();
     await expect(grid.locator('[aria-pressed="true"]')).toHaveCount(0);
     await expect(page.getByTestId('flights-pick')).toHaveText('Pick a time to see its flights.');
@@ -1073,7 +1079,7 @@ test('ranks a rough-weather fallback time on Best time to fly and never a usual 
   for (const [index, each] of usual.entries()) if (!each) expect(levels[index]).not.toBeNull();
   const best = page.getByTestId('flights-best');
   await expect(best.locator('.fl-hero-meaning')).not.toHaveText(
-    'We cannot pick a best time. Every chance here is the usual rate.',
+    'We cannot pick a best time, because no time here has a full forecast.',
   );
 });
 
@@ -1159,6 +1165,26 @@ test('says no past days on a flight whose cancel chance is the forecast’s at o
   expect(
     said.filter((row) => /^(\w+ days (here|at )|Cancelled|Other airports)/u.test(row)),
   ).toEqual([]);
+});
+
+test('gives the storms at big airports no place on a flight, as they are at other airports', async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(NOW);
+  await serveFlights(page, {
+    generatedAt: new Date(NOW.getTime() - 5 * 60_000),
+    mciWhy: [[6], [], []],
+    over: { LAX: { usual: [[0, 0, 0], [0, 0, 0], ALL, [0, 0, 0]] } },
+  });
+  await page.goto('/?mode=flights&flight=WN1234-MCI');
+  const answer = page.getByTestId('flights-answer');
+  await expect(answer.locator('.fl-hero-meaning')).toHaveText('21% Chance of a cancel today', {
+    timeout: 60_000,
+  });
+  // The storms are at other airports: "At MCI" would say they are here.
+  const said = await factRows(answer);
+  expect(said).toContain('Weather | Storms at big airports');
+  expect(said.filter((row) => row.startsWith('At MCI'))).toEqual([]);
 });
 
 test('says a flight whose cancels are usual at both ends as usual, beside forecast late chances', async ({
@@ -1433,7 +1459,7 @@ test('draws no level on a route time whose cancels are usual at both ends, and r
   // The late chances are the forecast's: the one rule names the cancel chance alone.
   const best = page.getByTestId('flights-best');
   await expect(best.locator('.fl-hero-meaning')).toHaveText(
-    'We cannot pick a best time. Every chance here is the usual rate.',
+    'We cannot pick a best time, because no time here has a full forecast.',
   );
   expect(await factRows(best)).toEqual([]);
   await expect(best.getByTestId('flights-usual')).toHaveText(
@@ -1499,7 +1525,7 @@ test('never marks a route’s forecast cancel chance usual for a usual late chan
   );
   // Its cancel chances are the forecast's: never said as all usual.
   await expect(best.locator('.fl-hero-meaning')).toHaveText(
-    'We cannot pick a best time. Each time here rests in part on the usual rate.',
+    'We cannot pick a best time, because no time here has a full forecast.',
   );
 });
 
@@ -1532,7 +1558,7 @@ test('marks a route’s cancel chance usual in part where one end’s is (JFK to
     usualSaid('Part of the cancel chance is', 'at MCI'),
   );
   await expect(best.locator('.fl-hero-meaning')).toHaveText(
-    'We cannot pick a best time. Each time here rests in part on the usual rate.',
+    'We cannot pick a best time, because no time here has a full forecast.',
   );
 });
 
@@ -2380,7 +2406,7 @@ test('keeps the usual words on an old file’s Best time to fly, in gray and nev
   await expect(best).toHaveClass(/is-old/);
   // Which numbers are the usual rate, said once, right under the old file's age.
   await expect(best.getByTestId('flights-usual')).toContainText(
-    'is the usual rate at MCI, not a forecast.',
+    'is the usual rate at MCI. That is how often flights there get cancelled',
   );
   await expect(page.locator('.mode-ui .detail').getByText(/usual rate at MCI/u)).toHaveCount(1);
   // A time picked by hand: each flight's number keeps its usual word, gray, with no level.
@@ -3374,7 +3400,7 @@ for (const width of [360, 390]) {
     expect(await rowLines(answer)).toEqual([]);
     // Two chances in the rows (the cancel and the 45+ min late): the note says both.
     await expect(answer.getByTestId('flights-faa-note')).toHaveText(
-      'These chances do not count the FAA.',
+      'These chances do not count FAA delays.',
     );
     await expect(answer.getByTestId('flights-usual')).toHaveCount(0);
     // The FAA card keeps its title, its cause and its age, and does not say the program's length
@@ -3504,7 +3530,7 @@ test('puts a flight’s day chips over its answer, and ranks no backup plan on t
   // Part of the flight's chance is MCI's usual rate: no plan, no on-time number, no verdict.
   const backup = page.getByTestId('backup-plans');
   await expect(backup.getByTestId('backup-usual')).toHaveText(
-    'Part of this flight’s chance is the usual rate. We rank backup plans only from a forecast.',
+    'We have no full forecast for this flight, so we cannot say which other flight is safer.',
     { timeout: 30_000 },
   );
   await expect(backup.getByTestId('backup-plan')).toHaveCount(0);
@@ -3519,7 +3545,7 @@ test('puts a flight’s day chips over its answer, and ranks no backup plan on t
   });
   await page.goto('/?mode=flights&flight=WN1234-MCI');
   await expect(backup.getByTestId('backup-usual')).toHaveText(
-    'This flight’s chance is the usual rate, not a forecast. We rank backup plans only from a forecast.',
+    'We have no full forecast for this flight, so we cannot say which other flight is safer.',
     { timeout: 60_000 },
   );
   await expect(page.locator('.mode-ui .detail')).not.toContainText('looks fine');

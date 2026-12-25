@@ -75,7 +75,7 @@ export const flightsCopy = /* @__PURE__ */ deepFreeze({
     /**
      * The usual note's subject where every number shown rests on the usual rate, some wholly and
      * some in part (Best time to fly's cells): "All or part of each cancel chance is the usual
-     * rate, not a forecast."
+     * rate."
      */
     usualEach: {
       cancel: 'All or part of each cancel chance',
@@ -177,9 +177,9 @@ export const flightsCopy = /* @__PURE__ */ deepFreeze({
     notThisDay: 'The FAA only says what is going on right now.',
     notThisDayOld: 'This is the FAA status from our last read. It is not about this day.',
     /** Under a chance with an FAA row and no usual note, which says so already (LR-F4). */
-    notCounted: 'This chance does not count the FAA.',
+    notCounted: 'This chance does not count FAA delays.',
     /** The same where a delay row shows a second chance. */
-    notCountedMany: 'These chances do not count the FAA.',
+    notCountedMany: 'These chances do not count FAA delays.',
     /** A file the last pass made could not read the FAA in; an old file's, faaNotRead. */
     notRead: 'We could not read the FAA status just now.',
     /** The FAA's kind of reason, on a line of its own; none for its "other". */
@@ -214,7 +214,8 @@ export const flightsCopy = /* @__PURE__ */ deepFreeze({
     wind: 'Strong wind in the forecast',
     fog: 'Low clouds or fog in the forecast',
     cold: 'Deep cold in the forecast',
-    hubs: 'Storms at big hubs',
+    /** Storms at the country's busiest airports, not at the one shown: said with no place. */
+    hubs: 'Storms at big airports',
     before: 'A storm the day before',
     calm: 'No storm in the forecast',
   },
@@ -253,18 +254,10 @@ export const flightsCopy = /* @__PURE__ */ deepFreeze({
     noneShort: 'No flights',
     /** Best time to fly when no time can be named the safest. */
     /**
-     * Every time left rests on the usual rate in whole or in part (LR-SF8): one line, and the rows
-     * under it say which numbers.
+     * Every time left rests on the usual rate in whole or in part (LR-SF8): one line, true of any
+     * mix of them, and the note under it says which numbers.
      */
-    allUsual: 'We cannot pick a best time. Every chance here is the usual rate.',
-    /** The same where each time rests on the usual rate only in part: its cancel or its delay. */
-    partUsual: 'We cannot pick a best time. Each time here rests in part on the usual rate.',
-    /**
-     * The same where every time rests on the usual rate, some wholly and some in part (one end's
-     * usual rate and the other's forecast): "in part" alone would understate the wholly usual ones.
-     */
-    eachUsual:
-      'We cannot pick a best time. Each time here rests on the usual rate, wholly or in part.',
+    allUsual: 'We cannot pick a best time, because no time here has a full forecast.',
     /** Beside forecast cells, usual ones on the same days: never ranked. */
     usualSome: 'Times with the usual mark have no forecast yet, so they are not ranked.',
     noForecast: 'We have no forecast for these days yet.',
@@ -1026,11 +1019,11 @@ export function usualFacts(shown: UsualShown): Fact[] {
 
 /**
  * The one note under numbers shown where any is the usual rate in whole or in part (LR-SF8, in
- * plain words): which numbers are usual, that they are not a forecast, what the usual rate is,
- * and that the weather and the FAA are not in it. "Both chances are the usual rate, not a
- * forecast. The usual rate is how often flights here get cancelled or leave 45+ min late at
- * this time of year. It leaves out the weather and the FAA." `late`: null where no delay number
- * shows. `codes`: on a flight or a route, the airports the usual values are from, named in
+ * plain words): which numbers are usual, what the usual rate is, that it is not a forecast, and
+ * so that the coming weather and the FAA are not in it. "Both chances are the usual rate. That is
+ * how often flights here get cancelled or leave 45+ min late at this time of year. It is not a
+ * forecast, so it does not count the coming weather or FAA delays." `late`: null where no delay
+ * number shows. `codes`: on a flight or a route, the airports the usual values are from, named in
  * place of "here". `each`: the one kind of number shown is many (Best time to fly's cells), each
  * the usual rate wholly or in part: "All or part of each cancel chance is the usual rate". Null
  * with none usual: then nothing is said.
@@ -1060,12 +1053,12 @@ export function usualNote(
       : each && cancel === 'none'
         ? flightsCopy.facts.usualEach.late
         : flightsCopy.facts.usualWhich[which];
-  return `${subject} ${plural ? 'are' : 'is'} the usual rate, not a forecast. ${usualRate(where, what)}`;
+  return `${subject} ${plural ? 'are' : 'is'} the usual rate. ${usualRate(where, what)}`;
 }
 
-/** What the usual rate is, and what it leaves out, in the note's own two sentences. */
+/** What the usual rate is, and what it does not count, in the note's own two sentences. */
 function usualRate(where: string, what: string): string {
-  return `The usual rate is how often flights ${where} ${what} at this time of year. It leaves out the weather and the FAA.`;
+  return `That is how often flights ${where} ${what} at this time of year. It is not a forecast, so it does not count the coming weather or FAA delays.`;
 }
 
 /** A value in a table of times, as the big number writes it: "4%", "<1%" (heroNumber). */
@@ -1110,11 +1103,11 @@ function shareOf(usual: boolean | Share): Share {
 
 /**
  * The usual mark's note under Best time to fly's grid, naming the airports: "A chance marked
- * usual is the usual rate at MCI, not a forecast. ..." True whether no run was read there or
+ * usual is the usual rate at MCI. That is how often ..." True whether no run was read there or
  * the airport's own test failed. It names the cancel chance alone: the grid shows no delay.
  */
 export function usualNoteFor(codes: readonly string[]): string {
-  return `A chance marked usual is the usual rate at ${listOf(codes)}, not a forecast. ${usualRate('there', 'get cancelled')}`;
+  return `A chance marked usual is the usual rate at ${listOf(codes)}. ${usualRate('there', 'get cancelled')}`;
 }
 
 /** The same note on a past day. */
@@ -1584,6 +1577,14 @@ export function alertName(code: number): string | null {
 export function reasonName(code: number): string | null {
   const key = REASON_KEYS[code];
   return key === undefined ? null : flightsCopy.why[key];
+}
+
+/**
+ * The airport a reason is named at: the one whose forecast gave it, but none for the storms at big
+ * airports, which are at others ("Storms at big airports at MCI" would say they are at MCI).
+ */
+export function reasonPlace(code: number | null, at: string | null): string | null {
+  return code !== null && REASON_KEYS[code] === 'hubs' ? null : at;
 }
 
 /** A weather kind of the own record by its code: "Freezing rain". */

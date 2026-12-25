@@ -332,8 +332,8 @@ export function rowForDay(
  * Whether every cell's number of one kind (its cancel chance; with `late`, its delay chance) rests
  * on the usual rate, some wholly and some in part: their share across the cells is then 'part'
  * (shareAcross), yet "in part" alone would understate the cells that are wholly usual, as LAX to
- * HNL's today and tomorrow were beside Wednesday's part-usual ones (Nov 30 2026). Best time to fly
- * then says "wholly or in part".
+ * HNL's today and tomorrow were beside Wednesday's part-usual ones (Nov 30 2026). Best time to
+ * fly's note then says "all or part of each".
  */
 export function usualEach(grid: readonly GridDay[], late = false): boolean {
   const shares = grid.flatMap((row) =>

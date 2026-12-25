@@ -283,15 +283,16 @@ describe('Best time to fly', () => {
     expect(shares[2]?.every((share) => share === 'part')).toBe(true);
     const said = bestTime(grid);
     expect(said).toMatchObject({ kind: 'usual', cancelShare: 'part' });
-    // The wording rule: each time rests on the usual rate, wholly or in part.
+    // The wording rule: each number is the usual rate, all or part of it. The headline is the one
+    // every such grid has, true of a time wholly usual and of one usual in part.
     expect(usualEach(grid)).toBe(true);
-    expect(flightsCopy.route.eachUsual).toBe(
-      'We cannot pick a best time. Each time here rests on the usual rate, wholly or in part.',
+    expect(flightsCopy.route.allUsual).toBe(
+      'We cannot pick a best time, because no time here has a full forecast.',
     );
     expect(usualNote('part', null, ['MCI', 'LAX'], usualEach(grid))).toBe(
-      'All or part of each cancel chance is the usual rate, not a forecast. The usual rate is how often flights at MCI and LAX get cancelled at this time of year. It leaves out the weather and the FAA.',
+      'All or part of each cancel chance is the usual rate. That is how often flights at MCI and LAX get cancelled at this time of year. It is not a forecast, so it does not count the coming weather or FAA delays.',
     );
-    // Every cell in part, or every cell wholly: no "wholly or in part".
+    // Every cell in part, or every cell wholly: no "all or part of each".
     const partOnly = routeGrid(
       FLIGHTS,
       { entry: origin, zone: MCI },
