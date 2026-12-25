@@ -132,6 +132,7 @@ export const look: Look<TownJob> = async (job, { g }) => {
       heart,
       hub,
       axis,
+      places,
       meter,
       clock,
       name: nameBox(g),
@@ -356,6 +357,7 @@ export const look: Look<TownJob> = async (job, { g }) => {
         t,
         here,
         lit: shot?.school?.(now) ?? 1,
+        closed: shot?.closed?.(now) ?? 0,
         rows: shot?.rows,
         windows: (at) => shot?.windows?.(now, at) ?? 1,
       });

@@ -20,6 +20,8 @@ export interface TownSet {
   readonly heart: Point;
   readonly hub: Point;
   readonly axis: number;
+  /** Every school of the story: a whole district's, or the one. */
+  readonly places: readonly Point[];
   /** A meter on the world. */
   readonly meter: number;
   /** The song's beats and bars, the shots, when each line is said, and `said` for one word. */
@@ -65,6 +67,8 @@ export interface TownShot {
    */
   readonly school?: (now: Now) => number;
   readonly town?: (now: Now) => number;
+  /** How far the school's light has turned from warm to the blue of a closed one: 0 when left out. */
+  readonly closed?: (now: Now) => number;
   /** How far the windows of the house at this place are lit, 0 to 1, and how many rows the school has. */
   readonly windows?: (now: Now, at: Point) => number;
   readonly rows?: number;

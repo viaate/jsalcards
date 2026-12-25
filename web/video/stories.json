@@ -401,6 +401,89 @@
         "They named it Sage.",
         "Snowlight can't predict / who walks into class, / only snow days."
       ],
+      "inThisTown": {
+        "bars": 12,
+        "lines": [
+          {
+            "bar": 0,
+            "say": "In this town, a *mountain lion* takes English.",
+            "shot": "Pescadero from above at night, dark hills, lit windows, the town sign PESCADERO. The school's roof is off one classroom: rows of block kids, and in the front row a young mountain lion, sitting straight, tail swaying behind the chair.",
+            "fact": "a young mountain lion walked into an English classroom at Pescadero High School"
+          },
+          {
+            "bar": 1.25,
+            "say": "You see, it never raises *its hand*.",
+            "shot": "The class from the front. Block hands go up one after another. The lion looks at them, then at us. Both paws stay on the desk.",
+            "fact": "deadpan, no claim"
+          },
+          {
+            "bar": 2.25,
+            "say": "It has *no pencil*.",
+            "shot": "Close on two desks: pencil and paper on one, paper and one large paw on the other. In the pause the paw pushes the neighbor's pencil off the desk.",
+            "fact": "deadpan, no claim"
+          },
+          {
+            "bar": 3,
+            "say": "It eats its own *homework*.",
+            "shot": "The lion chews slowly, a corner of lined paper hangs out of its mouth. In the pause the block kid beside it moves his own paper two inches away.",
+            "fact": "deadpan, no claim"
+          },
+          {
+            "bar": 4,
+            "say": "This one is *real*.",
+            "shot": "Hard cut to the dark country, one warm light on the California coast. The drop begins.",
+            "fact": "On Wednesday, June 1, 2022, a young mountain lion walked into an English classroom at Pescadero High School in Pescadero, California."
+          },
+          {
+            "bar": 4.5,
+            "say": "Pescadero, California, 2022.",
+            "shot": "The drop lands on the real coast, the hills, the real school building. The one camera flight of the video ends here.",
+            "fact": "On Wednesday, June 1, 2022, a young mountain lion walked into an English classroom at Pescadero High School in Pescadero, California.",
+            "stay": true
+          },
+          {
+            "bar": 5.5,
+            "say": "It walked in on *finals day*.",
+            "shot": "The classroom door from inside, a sign FINAL EXAM on it. The door opens a hand's width and the lion walks in like somebody who is late. The room is empty of people.",
+            "fact": "it interrupted final exams"
+          },
+          {
+            "bar": 6.25,
+            "say": "The superintendent thought it was a senior *prank*.",
+            "shot": "A thought cloud over the school: two block students in one baggy lion suit, front and back out of step. At the end of the line the cloud pops.",
+            "fact": "honestly thought it was a senior prank at first"
+          },
+          {
+            "bar": 7.75,
+            "say": "The lion was *very calm*.",
+            "shot": "Floor level, dark. Two round eyes open under a teacher's desk, a lamp shows the whole cub. It yawns and puts its head down on an exam paper.",
+            "fact": "The cub was found under a teacher's desk and was calm, the Oakland Zoo said."
+          },
+          {
+            "bar": 8.5,
+            "say": "Everyone else got *sent home*.",
+            "shot": "From above: block kids and teachers walk out of the far door one by one and off along the road, the school turns blue.",
+            "fact": "Students and staff were sent home for the rest of the day, before noon."
+          },
+          {
+            "bar": 9.25,
+            "say": "It still owes one *English final*.",
+            "shot": "CALLBACK: the cub on a warm flat rock, a palm, a desert sun, a small tag SAGE. An exam paper floats down beside it, one pencil on top. It looks at the pencil, then at us, and takes a bite of the paper.",
+            "fact": "deadpan, no claim; the picture rests on the fact that the cub was named Sage and moved to the Living Desert Zoo"
+          },
+          {
+            "bar": 10.25,
+            "say": "Snowlight can't predict who walks into class, only *snow days*.",
+            "shot": "The country at night, a small door standing on it opens and the lion looks round the edge. Then the name Snowlight, the closing lines, snowlightmap.com, the real closings of Tue, Dec 15 one by one, light snow. The door shuts, and it is the classroom door that opens the video again.",
+            "fact": "deadpan, no claim about the story; true of Snowlight, and the closings shown are the real record of Tue, Dec 15, 2026"
+          }
+        ],
+        "caption": "In this town, a mountain lion takes English.\nWould your teacher still make you finish the test?\n#pescadero #inthistown #school #snowday #snowlight",
+        "thumbnail": {
+          "words": "*THE LION* / TAKES ENGLISH",
+          "at": 1.0
+        }
+      },
       "facts": [
         {
           "fact": "On Wednesday, June 1, 2022, a young mountain lion walked into an English classroom at Pescadero High School in Pescadero, California.",
@@ -497,6 +580,89 @@
         "The bears left that night. / The school wrote that they / had decided to move on.",
         "Snowlight can't predict bear days, / only snow days."
       ],
+      "inThisTown": {
+        "bars": 12,
+        "lines": [
+          {
+            "bar": 0,
+            "say": "In this town, school waits for the *bears*.",
+            "shot": "Bridger from above at night, few lit windows, the town sign BRIDGER. One big tree lit from below at the school's place, three bears in it: the large one on the thick branch, two smaller ones above. A line of block kids with backpacks stands far off on the road, waiting, as if at a bus stop.",
+            "fact": "The reason was a mother black bear and her two yearlings up a tree on school property."
+          },
+          {
+            "bar": 1.25,
+            "say": "You see, you can't give bears *detention*.",
+            "shot": "A classroom with DETENTION on the board. One bear sits on a far too small chair. The chair gives way slowly. The clock ticks.",
+            "fact": "deadpan, no claim"
+          },
+          {
+            "bar": 2.25,
+            "say": "You can't call *their mom*.",
+            "shot": "A block figure in a lit office holds a phone to its head. It rings.",
+            "fact": "deadpan, no claim"
+          },
+          {
+            "bar": 3,
+            "say": "*Their mom* is in the tree too.",
+            "shot": "The tree close: the two young bears on their branch, then the big one leans into the picture from behind the leaves and looks at us. She stays there through the pause.",
+            "fact": "a mother black bear and her two yearlings up a tree on school property"
+          },
+          {
+            "bar": 4,
+            "say": "This one is *real*.",
+            "shot": "Hard cut to the dark country, one warm light in Montana, very little around it. The drop begins.",
+            "fact": "The reason was a mother black bear and her two yearlings up a tree on school property."
+          },
+          {
+            "bar": 4.5,
+            "say": "Bridger, Montana, 2026.",
+            "shot": "The drop lands on Bridger's real streets, the school's place a plain light on the ground beside the tree (the map has no building there).",
+            "fact": "Bridger Public Schools in Bridger, Montana canceled school for the day on Wednesday, May 20, 2026.",
+            "stay": true
+          },
+          {
+            "bar": 5.5,
+            "say": "First, they called a *late start*.",
+            "shot": "A round school clock on the lawn, the hands jump to 10:00. The block kids sit down on their backpacks one by one.",
+            "fact": "The district first announced a delayed start until 10 a.m."
+          },
+          {
+            "bar": 6.5,
+            "say": "The bears did *not move*.",
+            "shot": "The tree, all three bears exactly as before. Only one ear turns. One leaf falls.",
+            "fact": "The bears left on their own at about 8:30 that night"
+          },
+          {
+            "bar": 7.5,
+            "say": "So the whole day got *canceled*.",
+            "shot": "The clock tips over into the grass. The school's light turns blue, the tag Closed comes up. The block kids throw their arms up one after another, from far away.",
+            "fact": "then canceled the day after consulting Montana Fish, Wildlife and Parks"
+          },
+          {
+            "bar": 8.5,
+            "say": "That night, the bears decided to *move on*.",
+            "shot": "Night, 8:30 on the clock in the grass. The bears climb down one after another and walk off down the real street, three round backs in a row.",
+            "fact": "the school's update said the family of bears 'decided to move on'"
+          },
+          {
+            "bar": 9.75,
+            "say": "*Nobody* got detention.",
+            "shot": "CALLBACK: the detention room again, empty, the broken chair, the lamp swings a little.",
+            "fact": "deadpan, no claim"
+          },
+          {
+            "bar": 10.5,
+            "say": "Snowlight can't predict bear days, only *snow days*.",
+            "shot": "The country at night. A small bear hugs the last letter of the name Snowlight and slides down it. The closing lines, snowlightmap.com, the real closings of Tue, Dec 15 one by one, light snow. In the last half second the bear climbs up again, as in the first picture.",
+            "fact": "deadpan, no claim about the story; true of Snowlight, and the closings shown are the real record of Tue, Dec 15, 2026"
+          }
+        ],
+        "caption": "In this town, school waits for the bears.\nHow long would your school wait for three bears?\n#montana #inthistown #school #snowday #snowlight",
+        "thumbnail": {
+          "words": "SCHOOL WAITS / FOR *BEARS*",
+          "at": 1.0
+        }
+      },
       "facts": [
         {
           "fact": "Bridger Public Schools in Bridger, Montana canceled school for the day on Wednesday, May 20, 2026.",
@@ -771,6 +937,83 @@
         "The district said the cookies / in no way influenced this.",
         "Snowlight doesn't take cookies, / it only predicts snow days."
       ],
+      "inThisTown": {
+        "bars": 12,
+        "lines": [
+          {
+            "bar": 0,
+            "say": "In this town, a snow day costs *cookies*.",
+            "shot": "Duluth at the big lake from above at night, thick snow, lit windows, the town sign DULUTH. A plate of cookies as wide as a city block stands on it, steam rising.",
+            "fact": "deadpan, no claim"
+          },
+          {
+            "bar": 1,
+            "say": "You see, a late start is *two cookies*.",
+            "shot": "A shop counter of light. A block kid puts down one cookie, waits, puts down a second. A wall clock behind jumps two hours on.",
+            "fact": "deadpan, no claim"
+          },
+          {
+            "bar": 2,
+            "say": "Summer break is a *wedding cake*.",
+            "shot": "The same counter: three block kids push in a wedding cake taller than the door. Tier after tier comes up into the picture, a small sun on the top instead of the couple.",
+            "fact": "deadpan, no claim"
+          },
+          {
+            "bar": 3,
+            "say": "This one is *real*.",
+            "shot": "Hard cut to the dark country, one warm light at the tip of the big lake. The drop begins.",
+            "fact": "A sixth-grader sent the superintendent cookies and a note thanking him for that day's snow day."
+          },
+          {
+            "bar": 3.5,
+            "say": "Duluth, Minnesota, 2024.",
+            "shot": "The drop lands on real Duluth in heavy snow. The city's schools are already blue, small type: Mon, Mar 25, 2024, snow day. This must be read: it is why the next day is 'again'. The one camera flight ends here.",
+            "fact": "There was no school in Duluth, Minnesota on Tuesday, March 26, 2024, after a spring snowstorm.",
+            "stay": true
+          },
+          {
+            "bar": 4.5,
+            "say": "A sixth grader sent the superintendent *cookies*.",
+            "shot": "A small block figure ties a bow on a box, the box slides along a snowy street to the one office window with a lamp on. In the pause the door under the lamp opens a crack and the box goes in.",
+            "fact": "A sixth-grader sent the superintendent cookies and a note thanking him for that day's snow day."
+          },
+          {
+            "bar": 6,
+            "say": "The note said they could be a *bribe*.",
+            "shot": "The box opens under the lamp, the note unfolds. Handwriting, the real words: a thank-you for today / or a bribe for tomorrow. One cookie rolls over to the second half by itself.",
+            "fact": "are a thank-you for today or a bribe for tomorrow"
+          },
+          {
+            "bar": 7,
+            "say": "The next day, *no school* again.",
+            "shot": "Night to morning over the snowy roofs, still snowing hard. The schools light up blue again, one after another. Small type: Tue, Mar 26, 2024.",
+            "fact": "There was no school in Duluth, Minnesota on Tuesday, March 26, 2024, after a spring snowstorm."
+          },
+          {
+            "bar": 8,
+            "say": "The district said it wasn't the *cookies*.",
+            "shot": "An old balance scale: a mountain of snow on the left, down to the floor. On the right the cookies, high in the air, hopping. Nothing moves.",
+            "fact": "The cookies in no way influenced this decision but also did not hurt it either."
+          },
+          {
+            "bar": 9.25,
+            "say": "But they did not hurt either.",
+            "shot": "The box again, close: there are fewer cookies than before. One has a bite out of it. Crumbs. No person is seen eating.",
+            "fact": "The cookies in no way influenced this decision but also did not hurt it either."
+          },
+          {
+            "bar": 10.25,
+            "say": "Snowlight doesn't take cookies, it only predicts *snow days*.",
+            "shot": "The country at night. The plate slides toward the name Snowlight, the name slides it back. Then the wedding cake tries, and is slid back too. The closing lines, snowlightmap.com, the real closings of Tue, Dec 15 one by one. The plate slides out to the north, where the first picture has it.",
+            "fact": "deadpan, no claim about the story; true of Snowlight, and the closings shown are the real record of Tue, Dec 15, 2026"
+          }
+        ],
+        "caption": "In this town, a snow day costs cookies.\nWhat would you send for a whole week off?\n#duluth #inthistown #school #snowday #snowlight",
+        "thumbnail": {
+          "words": "SNOW DAYS / COST *COOKIES*",
+          "at": 1.0
+        }
+      },
       "facts": [
         {
           "fact": "There was no school in Duluth, Minnesota on Tuesday, March 26, 2024, after a spring snowstorm.",
@@ -1304,6 +1547,89 @@
         "Email, phones, heating, / all went out.",
         "Snowlight can't turn off a sink, / it only predicts snow days."
       ],
+      "inThisTown": {
+        "bars": 12,
+        "lines": [
+          {
+            "bar": 0,
+            "say": "In this town, *one sink* can cancel school.",
+            "shot": "Mukwonago from above at night, lit windows, the town sign MUKWONAGO. One bright steel sink as large as the school's roof stands on the school, the tap running. The schools of the district turn blue one by one.",
+            "fact": "All Mukwonago Area School District schools were closed on Friday, May 30, 2025"
+          },
+          {
+            "bar": 1.25,
+            "say": "You see, other towns need a *blizzard*.",
+            "shot": "Another small town of light, half buried. A small storm cloud with two dots and a line for a face works very hard, snow pouring out of it.",
+            "fact": "deadpan, no claim"
+          },
+          {
+            "bar": 2.25,
+            "say": "Or at least a *goose*.",
+            "shot": "A school's front door, a line of block kids with backpacks before it. One goose stands in the doorway. Nobody goes in. In the pause the whole line takes one step back.",
+            "fact": "deadpan, no claim"
+          },
+          {
+            "bar": 3,
+            "say": "This one is *real*.",
+            "shot": "Hard cut to the dark country, one light in Wisconsin with one drop hanging from it. The drop falls and the camera falls with it.",
+            "fact": "A science lab sink at Mukwonago High School overflowed at about 1:30 p.m. on Thursday, May 29, 2025"
+          },
+          {
+            "bar": 3.5,
+            "say": "Mukwonago, Wisconsin, 2025.",
+            "shot": "Down on the real streets and the real high school. The one camera flight of the video ends here.",
+            "fact": "All Mukwonago Area School District schools were closed on Friday, May 30, 2025",
+            "stay": true
+          },
+          {
+            "bar": 4.5,
+            "say": "A *sink* in a science lab overflowed.",
+            "shot": "The lab, roof off: benches, flasks, one lamp over one sink. The basin fills to the rim, bulges, goes over in a smooth curtain. Nobody is in the room, and no hand is seen on the tap.",
+            "fact": "A science lab sink at Mukwonago High School overflowed"
+          },
+          {
+            "bar": 5.5,
+            "say": "Nobody noticed for almost *an hour*.",
+            "shot": "The same empty room, the wall clock's hand goes nearly once round. The water covers the floor and a rubber duck floats through the picture from left to right.",
+            "fact": "Nobody noticed for nearly an hour"
+          },
+          {
+            "bar": 6.5,
+            "say": "Right below it was the *server room*.",
+            "shot": "Cut through the floor: the lab above, the dark room below, tall racks with rows of small green lights. A wet spot grows on the ceiling, one drop hangs.",
+            "fact": "Water seeped through the lab floor into the district's server room directly below"
+          },
+          {
+            "bar": 7.5,
+            "say": "Email, phones, heating, *all gone*.",
+            "shot": "Three signs of light, each goes out on its own word: an envelope, a phone, a flame. On 'all gone' the green lights die rack by rack from left to right.",
+            "fact": "it lost all its internet-based systems, including email, phones, HVAC, data and security"
+          },
+          {
+            "bar": 8.5,
+            "say": "The next day, the whole district *closed*.",
+            "shot": "The district from above in the morning, the real places of its schools turn blue one after another. Block kids stand at the first one, one does a small jump.",
+            "fact": "All Mukwonago Area School District schools were closed on Friday, May 30, 2025"
+          },
+          {
+            "bar": 9.75,
+            "say": "No *goose* was involved.",
+            "shot": "CALLBACK: the goose from bar 2.25 stands beside the dripping sink, looks at it, looks at us, and walks out of the picture.",
+            "fact": "deadpan, no claim"
+          },
+          {
+            "bar": 10.5,
+            "say": "Snowlight can't predict sinks, only *snow days*.",
+            "shot": "The country at night. The name Snowlight, the closing lines, snowlightmap.com, the real closings of Tue, Dec 15 one by one, light snow; the first ones may light in the pause before her line. At the very end one drop falls from the last letter, which leads back to the running tap.",
+            "fact": "deadpan, no claim about the story; true of Snowlight, and the closings shown are the real record of Tue, Dec 15, 2026"
+          }
+        ],
+        "caption": "In this town, one sink can cancel school.\nWhat's the weirdest reason your school ever closed?\n#wisconsin #inthistown #school #snowday #snowlight",
+        "thumbnail": {
+          "words": "*ONE SINK.* / NO SCHOOL.",
+          "at": 1.0
+        }
+      },
       "facts": [
         {
           "fact": "A science lab sink at Mukwonago High School overflowed at about 1:30 p.m. on Thursday, May 29, 2025",

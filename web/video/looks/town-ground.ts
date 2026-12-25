@@ -13,6 +13,7 @@ type G = CanvasRenderingContext2D;
 const W = 1080;
 const H = 1920;
 const EARTH = 40_075_016.7;
+type Ink = readonly [red: number, green: number, blue: number];
 export const mix = (a: number, b: number, t: number): number => a + (b - a) * t;
 
 /** A camera over any floor: `on` lies under the picture's place `x`, `y` (CSS pixels). */
@@ -360,12 +361,15 @@ export function drawCity(
     t,
     here,
     lit,
+    closed = 0,
     rows,
     windows = () => 1,
   }: {
     t: number;
     here: number;
     lit: number;
+    /** How far the school's light has gone from warm to the blue of a closed one. */
+    closed?: number;
     /** How many rows of windows the school has: as many as its height holds when left out. */
     rows?: number | undefined;
     /** How far the windows of the house at this place are lit. */
@@ -374,6 +378,15 @@ export function drawCity(
 ): void {
   if (here <= 0) return;
   const { see, scale } = sight;
+  /** A part of the school in its warm light, or in the blue one. */
+  const own = (warm: Ink, blue: Ink): Ink => [
+    mix(warm[0], blue[0], closed),
+    mix(warm[1], blue[1], closed),
+    mix(warm[2], blue[2], closed),
+  ];
+  const glow = own([255, 206, 140], [96, 190, 255])
+    .map((part) => part.toFixed(0))
+    .join(' ');
   g.save();
   g.lineJoin = 'round';
   g.lineCap = 'round';
@@ -455,9 +468,9 @@ export function drawCity(
     g.translate(hx, hy);
     g.scale(1, 0.6);
     const spill = g.createRadialGradient(0, 0, 0, 0, 0, r);
-    spill.addColorStop(0, `rgb(255 206 140 / ${(0.34 * lit * here).toFixed(3)})`);
-    spill.addColorStop(0.5, `rgb(255 206 140 / ${(0.1 * lit * here).toFixed(3)})`);
-    spill.addColorStop(1, 'rgb(255 206 140 / 0)');
+    spill.addColorStop(0, `rgb(${glow} / ${(0.34 * lit * here).toFixed(3)})`);
+    spill.addColorStop(0.5, `rgb(${glow} / ${(0.1 * lit * here).toFixed(3)})`);
+    spill.addColorStop(1, `rgb(${glow} / 0)`);
     g.fillStyle = spill;
     g.fillRect(-r, -r, r * 2, r * 2);
     g.restore();
@@ -469,7 +482,7 @@ export function drawCity(
         else g.lineTo(x, y);
       });
       g.closePath();
-      g.strokeStyle = `rgb(255 206 140 / ${(0.3 * lit * here).toFixed(3)})`;
+      g.strokeStyle = `rgb(${glow} / ${(0.3 * lit * here).toFixed(3)})`;
       g.lineWidth = 2;
       g.stroke();
     }
@@ -535,8 +548,13 @@ export function drawCity(
         for (const [x, y] of [q, r, s]) g.lineTo(x, y);
         g.closePath();
         const tone = mix(0.55, 1, face);
+        const side = own([150, 104, 62], [44, 104, 150]);
         g.fillStyle = school
-          ? tint(mix(34, 150, lit) * tone, mix(33, 104, lit) * tone, mix(38, 62, lit) * tone)
+          ? tint(
+              mix(34, side[0], lit) * tone,
+              mix(33, side[1], lit) * tone,
+              mix(38, side[2], lit) * tone,
+            )
           : tint(34 * tone, 33 * tone, 38 * tone);
         g.fill();
         // Windows: as many as the wall holds, a third of them lit.
@@ -573,7 +591,7 @@ export function drawCity(
           }
           const [red, green, low] = PANES[pane] ?? PANES[0];
           g.fillStyle = school
-            ? tint(255, 240, 208, mix(0.2, 0.97, lit))
+            ? tint(...own([255, 240, 208], [206, 240, 255]), mix(0.2, 0.97, lit))
             : tint(red, green, low, 0.94 * awake);
           g.fill();
         });
@@ -588,8 +606,9 @@ export function drawCity(
       });
       g.closePath();
     }
+    const roof = own([96, 66, 40], [28, 66, 98]);
     g.fillStyle = school
-      ? tint(mix(23, 96, lit), mix(23, 66, lit), mix(27, 40, lit))
+      ? tint(mix(23, roof[0], lit), mix(23, roof[1], lit), mix(27, roof[2], lit))
       : tint(23, 23, 27);
     g.fill('evenodd');
     if (house.seams !== undefined) {
@@ -611,7 +630,9 @@ export function drawCity(
       }
     }
     g.lineWidth = school ? 3 : Math.min(2.2, Math.max(0.8, 1.5 * near));
-    g.strokeStyle = school ? tint(255, 224, 172, mix(0.3, 1, lit)) : tint(214, 200, 180, 0.42);
+    g.strokeStyle = school
+      ? tint(...own([255, 224, 172], [127, 212, 255]), mix(0.3, 1, lit))
+      : tint(214, 200, 180, 0.42);
     g.stroke();
   }
   g.restore();
