@@ -594,7 +594,7 @@ test('the build ships the pipeline’s own files, under names that change with t
     expect(sha256(path.join(data, file))).toBe(sha256(path.join(SITE_DATA, file)));
   }
   expect(shipped.filter((file) => /internal|\.jsonl$|^search\//.test(file))).toEqual([]);
-  expect(shipped).toHaveLength(rest.length + details.length + areas.length + 5);
+  expect(shipped).toHaveLength(rest.length + details.length + areas.length + open.length + 5);
   expect(index).toMatch(/^search-index\.[0-9a-f]{10}\.bin$/);
 });
 
