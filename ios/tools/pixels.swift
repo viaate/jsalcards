@@ -298,7 +298,13 @@ func mySchoolPoints(look dark: Bool, variant: String) -> [NamedPoint] {
         return whyPagePoints(look: dark, alert: variant == "why")
     }
     if variant == "loading" || variant == "cant-reach" {
-        return mySchoolFirstReadPoints(look: dark, loading: variant == "loading")
+        return mySchoolFirstReadPoints(look: dark, loading: variant == "loading") + (variant == "loading" ? [] : mySchoolTryAgainPoints(look: dark, y: 49))
+    }
+    if variant == "slow" {
+        return mySchoolFirstReadPoints(look: dark, loading: true) + mySchoolSlowPoints(look: dark)
+    }
+    if variant == "cant-reach-named" {
+        return mySchoolFirstReadPoints(look: dark, loading: false) + mySchoolTryAgainPoints(look: dark, y: 61)
     }
     if variant == "named" {
         return mySchoolFirstReadPoints(look: dark, loading: false) + mySchoolNamedPoints(look: dark)
@@ -656,6 +662,27 @@ func mySchoolFirstReadPoints(look dark: Bool, loading: Bool) -> [NamedPoint] {
     return points
 }
 
+/// The button under the line that the data cannot be reached (MySchool/FirstRead.swift `TryAgainBlock`), a capsule
+/// from 20 across in `fill`, read in its first 16, before its word. Worked out from the lengths: under the
+/// line's two lines (282 to 362), 8, a grey line of 22 and 12 more it is 404 to 448 down; under a name the line
+/// starts at 366 and, with no network, has two grey lines under it, so it is 510 to 554.
+func mySchoolTryAgainPoints(look dark: Bool, y: Int) -> [NamedPoint] {
+    let fill = dark ? Wanted.fillDark : Wanted.fillLight
+    return [
+        NamedPoint(x: 7, y: y, expect: .near(fill, 8), what: "the button that tries again, fill " + fill.hex, judged: placesMeasuredHere),
+    ]
+}
+
+/// The grey line under the shapes that have stood for long, 14 under the name's bone (327 to 353) and 22 high:
+/// some ink of it across, at least 60 from the panel's sheet. Worked out from the lengths.
+func mySchoolSlowPoints(look dark: Bool) -> [NamedPoint] {
+    let sheet = dark ? Wanted.sheetDark : Wanted.sheetLight
+    return [
+        NamedPoint(x: 5, y: 43, expect: .awayFrom(sheet, 60), what: "the line that it is still loading: ink somewhere across to x 60%", judged: placesMeasuredHere,
+                   runTo: 43, run: .someAwayFrom(sheet, 60), runAcrossTo: 60),
+    ]
+}
+
 /// The shapes under a name already drawn (lead ruling R39, light-myschool-named; MySchool/FirstRead.swift
 /// `NextBones`), beside the points every page of the first reads has: under the top row (282 to 318), the name
 /// (9 below it, 27 high) and 12 more, the long bone 366 to 392 down and 20 to 309.6 across, and 9 below it
@@ -912,7 +939,7 @@ func mySchoolInkLines(variant: String) -> [InkLine] {
             // "Live · 6:50 AM", 75.63 wide: centred on the column (20 to 382, its middle 201).
             InkLine(what: "the update line", top: 564, bottom: 579, left: 15, right: 392, first: 163.20, firstWithin: 1, last: 238.83, lastWithin: 1, judged: false),
         ]
-    case "named":
+    case "named", "cant-reach-named":
         // The school's name over the shapes of the first reads (R39): the closed screen's own district line.
         return Array(mySchoolInkLines(variant: "closed").prefix(1))
     case "kept":

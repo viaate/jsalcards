@@ -67,6 +67,8 @@ final class MapFeed: ObservableObject {
     private var school: LiveSchool?
     private var hasStarted = false
     private var reading: Task<Void, Never>?
+    /// Whether that task waits between two tries, with no read on its way.
+    private var isResting = false
     private var making: Task<Void, Never>?
     private var counting: Task<Void, Never>?
     /// The page the schools around were last counted for.
@@ -193,6 +195,20 @@ final class MapFeed: ObservableObject {
         }
     }
 
+    /// A person taps "Try again" on a page whose data cannot be reached, which the live school has taken: the records
+    /// of the other schools and the schools' places that are not had are asked for with its files.
+    func again() {
+        guard hasStarted, inFront else {
+            return
+        }
+        records.again()
+        if isResting {
+            reading?.cancel()
+            reading = nil
+        }
+        read(again: true)
+    }
+
     // What is heard -----------------------------------------------------------------------
 
     private func hear() {
@@ -294,12 +310,18 @@ final class MapFeed: ObservableObject {
     private func readOn(again first: Bool) async {
         var wait: Double = 5
         var again = first
+        isResting = false
         while !Task.isCancelled {
             if await readOnce(again: again) || Task.isCancelled {
                 return
             }
             again = true
+            isResting = true
             try? await Task.sleep(for: .seconds(wait))
+            guard !Task.isCancelled else {
+                return
+            }
+            isResting = false
             wait = min(wait * 2, 240)
         }
     }
@@ -457,7 +479,8 @@ final class MapFeed: ObservableObject {
             files: files,
             season: season,
             online: online,
-            heldMs: school?.closingsHeldMs ?? 0
+            heldMs: school?.closingsHeldMs ?? 0,
+            isTrying: records.run.isTrying || (school?.isTrying ?? false)
         )
     }
 

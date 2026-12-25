@@ -46,6 +46,10 @@ struct SchoolDay: View {
                     // This school's day cannot be told; another's may be. A row that cannot tell its own either
                     // would only say this page's line again.
                     OtherSchoolDays(toldAlone: true)
+                    // When Snowlight last got through, where the phone keeps what came then.
+                    if let last = model.update {
+                        UpdateLine(line: last)
+                    }
                 }
             } else {
                 if let header = model.header {

@@ -24,7 +24,7 @@
 // page has none, so the site takes it for no answer at all. The app reads the same header. And
 // the site's worker may give a kept copy, which the app has none of.
 //
-// Four rules are the app's own, for a phone (`front`, `online`, `begin`; LiveRootsTests):
+// Five rules are the app's own, for a phone (`front`, `online`, `again`, `begin`; LiveRootsTests):
 //   - a read the app was put away during says nothing of either root: the system may have cut it
 //     off. It asks no second root when it fails, and one still on its way waits anew from the
 //     return;
@@ -33,6 +33,7 @@
 //   - a change of the phone's network (the system's word, Net/PhoneOnline.swift) is a new start:
 //     what was remembered was of the network before, as a tab opened anew forgets it too. So a
 //     phone that leaves a school's Wi-Fi reads the live host again with its next read;
+//   - a person who taps "Try again" has a second root left alone tried again too;
 //   - the quick reads of a file the app wants and has not got (State/LiveRun.swift: 1, 2, 4, 8 and
 //     16 s after one that brought nothing) ask the second root though it is left alone. The site's
 //     page has its worker's copy to show meanwhile; the app has nothing, and one request lost on a
@@ -210,6 +211,12 @@ struct LiveRoots: Equatable {
     /// The phone is on a network, another one maybe than before.
     mutating func online() {
         startAnew()
+    }
+
+    /// A person asks for what is not had: a second root left alone is tried again. What it gave stands, since its
+    /// answers count against a limit.
+    mutating func again() {
+        offSince = nil
     }
 
     private mutating func startAnew() {

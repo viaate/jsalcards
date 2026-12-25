@@ -132,6 +132,9 @@ struct CallItScreen: View {
                     .foregroundStyle(Color.token(.ink))
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, CallItLength.askGap)
+                if let next = model.next {
+                    under(next)
+                }
             }
             if let title = model.listTitle {
                 heading(title)
@@ -162,7 +165,8 @@ struct CallItScreen: View {
             .padding(.top, CallItLength.listGap)
     }
 
-    /// A line under a title: the record's, and How it works' four.
+    /// A line under a title, the record's and How it works' four, and under the one that says the data cannot be
+    /// reached.
     private func under(_ line: ShownText) -> some View {
         ShownLabel(line)
             .typeStyle(.panelLine)

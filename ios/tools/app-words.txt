@@ -97,6 +97,10 @@ approved	lead ruling of Nov 14 on SPEC r3, RD-10, as drawn (H:100)	delayed
 approved	lead ruling of Nov 14 on SPEC r3, RD-10, as drawn (H:100)	since
 approved	LR-10 (route-to-phone, accepted in R26), through the drawing the owner approved (D1, R28): after the big number, as drawn (myschool-chance-light.html:54)	%
 approved	owner, R28 (all yes): owner question 14, the line when the app cannot reach its data and has nothing yet (sheet D, D5)	Snowlight can’t reach its data right now.
+pending	PENDING OWNER: under that line on My School, a school's page and Call it: what happens next with no tap	It tries again by itself.
+pending	PENDING OWNER: in its place on the two pages, where iOS says that the phone is on no network	Your iPhone is offline. This page comes back by itself.
+pending	PENDING OWNER: the button under them, which reads at once (the site has these words on such a button)	Try again
+pending	PENDING OWNER: under the grey shapes of a page, once they have stood for 8 seconds	Still loading. This is taking longer than usual.
 approved	owner, R28 (all yes): owner question 2c, the line when nothing is posted and there is no chance (sheet D, D3)	No closing or delay on file
 pending	PENDING OWNER: under the closed day's own snow, where the renders have a temperature	Snow forecast
 pending	PENDING OWNER: the same where the forecast is of ice	Ice forecast
