@@ -563,3 +563,19 @@ def test_a_status_between_two_days_is_the_day_s_beside_it(
     text: str, posted: datetime, days: dict[int, str]
 ) -> None:
     assert said(text, posted) == days
+
+
+# Two days and nothing read as a status --------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Travel ban lifted 1/4, in-person 1/5",
+        "Mask rule lifted today; school as usual Tuesday",
+        "Monday - lifted / Tuesday not",
+        "Notice lifted Monday: finals Tuesday",
+    ],
+)
+def test_words_that_call_nothing_off_beside_two_days_say_nothing(text: str) -> None:
+    assert said(text) == {}

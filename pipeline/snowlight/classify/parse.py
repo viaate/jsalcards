@@ -4595,6 +4595,8 @@ def _own_slots(
     calls its status off, or closes something else ("Tuesday - closed gym"), is given to none. A
     text that can be read as a table in two ways says no status for sure (see :func:`_table`).
     """
+    if not mentions:
+        return None  # "Travel ban lifted 1/4, in-person 1/5": the word called nothing off
     opening, groups = _without_stamp(text, groups)
     if len(groups) == 1 or (table := _table(text, opening, groups, mentions, assignment)) is None:
         return None
