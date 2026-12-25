@@ -6,11 +6,12 @@
 import { CORAL, CREAM, GOLD, ROSE, deckChair, kite, parasol } from './beach.ts';
 import { blinks, drawBlock, drawBox, handsOf, pose, strideOf } from './block.ts';
 import type { Block } from './block.ts';
+import { drawBus } from './bus.ts';
 import { drawDay } from './days.ts';
 import { drawFlake } from './flake.ts';
 import type { Room } from './hen.ts';
 import { clamp, smooth } from './look.ts';
-import { TALL, drawPhone } from './phone.ts';
+import { drawPhone } from './phone.ts';
 import type { Frame, Point, Seat } from './play.ts';
 import { arrive, blend, glide, ink, inked, mix, onFace, shape, spot, spring } from './stand.ts';
 import type { G, RGB, Spot, V2 } from './stand.ts';
@@ -29,6 +30,8 @@ const DEG = Math.PI / 180;
 const UP = Math.PI / 2;
 /** May 3, 2013 was a Friday. */
 const FRIDAY = 4;
+/** The phone's height in widths: no more than its words need. */
+const PHONE = 1.68;
 
 /** The one child who is in it from the first shot to the last. */
 const KID = {
@@ -190,13 +193,13 @@ export const sunny = ({ heart, hub, meter, clock }: TownSet): TownPlay => {
     return {
       at,
       draw: () => {
-        deckChair(pen_, put(frame, at, 12, UP + 0.5, 11), GOLD);
+        deckChair(pen_, put(frame, at, 14, UP + 0.5, 11), GOLD);
         const [x, y] = frame.ground(place(at));
         drawBlock(pen_, raised(frame.room, 11.6 * frame.scale), {
           ...KID,
           x,
           y,
-          size: 17 * frame.scale,
+          size: 20 * frame.scale,
           turn: UP + 0.5,
           sit: 1,
           lean: -0.35,
@@ -211,7 +214,18 @@ export const sunny = ({ heart, hub, meter, clock }: TownSet): TownPlay => {
 
   // ---- The town from above.
   const above = (since: number): Seat =>
-    seatAt([6, 0], 190, 430, 16.62 + 0.012 * since, 63, 50 + 1.6 * since);
+    seatAt([6, 0], 190, 414, 17.12 + 0.012 * since, 63, 50 + 1.6 * since);
+  /** The school bus rolls up before the school, and stops. */
+  const bus = (frame: Frame, since: number): Thing => {
+    const come = 11 * (arrive(since / 2.6) - 1);
+    const at: V2 = [-35 + 0.62 * come, -1 + 0.78 * come];
+    return {
+      at,
+      draw: () => {
+        drawBus(pen_, put(frame, at, 30, UP - 0.3));
+      },
+    };
+  };
   let post: Post | null = null;
 
   // ---- The sheet of paper, and the child before the school.
@@ -278,10 +292,16 @@ export const sunny = ({ heart, hub, meter, clock }: TownSet): TownPlay => {
   const dayAt = (i: number): V2 => [-66, -12 + i * 15.6];
   const week = (
     frame: Frame,
-    { over, come, glint }: { over: number; come: (i: number) => number; glint: (s: number) => number },
+    { over, come, glint, off = [0, 0] }: {
+      over: number;
+      come: (i: number) => number;
+      glint: (s: number) => number;
+      off?: V2;
+    },
   ): Thing[] =>
     WEEK.map((name, i) => {
-      const at = dayAt(i);
+      const [de, ds] = dayAt(i);
+      const at: V2 = [de + off[0], ds + off[1]];
       const mine = i === FRIDAY ? over : 0;
       return {
         at,
@@ -301,18 +321,20 @@ export const sunny = ({ heart, hub, meter, clock }: TownSet): TownPlay => {
       };
     }); // prettier-ignore
 
-  const WAITS: V2 = [-130, 27];
-  const GLAD: V2 = [-82, 73.5];
+  /** The cards lie so much nearer to us than their row, so her words have their place above them. */
+  const CLOSER = -9;
+  const WAITS: V2 = [-136, 27];
+  const GLAD: V2 = [-99, 70];
   const WOOL = { hat: 'beanie', hatWear: 'yellow', scarf: 'rose' } as const;
 
   /** Where those who come out of the door stop. */
-  const GOALS: readonly [V2, ...V2[]] = [[-66, 38.5], [-44, 27], [-62, 12.5]]; // prettier-ignore
+  const GOALS: readonly [V2, ...V2[]] = [[-68, 21], [-42, 18], [-58, 4]]; // prettier-ignore
 
   // ---- The phone.
   const page =
     (typed: number, jump: number) =>
     (g: G): void => {
-      const tall = 1000 * TALL;
+      const tall = 1000 * PHONE;
       const bright = g.createLinearGradient(0, 0, 0, tall);
       bright.addColorStop(0, ink([72, 40, 18]));
       bright.addColorStop(1, ink([30, 17, 12]));
@@ -370,7 +392,7 @@ export const sunny = ({ heart, hub, meter, clock }: TownSet): TownPlay => {
                 g.measureText(row[i] ?? '').width / 2 -
                 wide / 2) *
                 size,
-            500 + k * 420 - leap,
+            455 + k * 392 - leap,
           );
           g.scale(size * come, size * come);
           g.rotate(0.05 * Math.sin(age * 7 + n));
@@ -391,17 +413,21 @@ export const sunny = ({ heart, hub, meter, clock }: TownSet): TownPlay => {
   ];
 
   const TAKE = {
+    into: said('in sunglasses', 1),
     glasses: said('sunglasses', 1),
     cream: said('and sunscreen', 1),
     cloud: said('One cloud', 2),
     and: said('and there', 2),
     math: said('math test', 2),
-    none: said('no snow', 5),
+    town: said('Bellingham', 4),
+    state: said('Washington', 4),
+    year: said('2013', 4),
     sunDay: said('sun day', 6),
+    said: said('said', 7),
     canceled: said('canceled', 7),
     great: said('great weather', 7),
     wahoo: said('wahoo', 8),
-    sunDays: said('sun days', 10),
+    cant: said('can', 10),
     only: said('only snow', 10),
   };
 
@@ -414,7 +440,10 @@ export const sunny = ({ heart, hub, meter, clock }: TownSet): TownPlay => {
         const at = toward(63, 230);
         golden(frame, { at, y: 612 - 9 * since, r: 202, light: 1, low: 0.4 - 0.04 * since }, {}, [
           lounger(frame, t),
-          ...SHADES.map((one, i) => {
+          bus(frame, since),
+          ...SHADES.flatMap((one, i) => {
+            // Here the bus stands.
+            if (i === 3) return [];
             const from = i === 0 ? -9 : 0.25 + (i - 1) * 0.42;
             return shade(
               frame,
@@ -425,18 +454,19 @@ export const sunny = ({ heart, hub, meter, clock }: TownSet): TownPlay => {
           }),
         ]);
         const sight = sightAt(above(since));
-        post ??= postOf(sightAt(above(1.6)), 412, 1540);
+        post ??= postOf(sightAt(above(1.6)), 412, 1566);
         drawSign(frame.g, sight, post, { town: 'Bellingham', state: 'Washington', light: 1 });
       },
     },
 
     // A bedroom at night.
     1: {
-      stage: ({ since }) => ({
-        on: [0, 0],
+      // The face stays where it is, and comes a quarter closer.
+      stage: ({ since, share }) => ({
+        on: [0, -0.57],
         x: 180,
-        y: 456 + 2 * since,
-        scale: 246 + 6 * since,
+        y: 330 + 40 * share,
+        scale: 246 * (1 + 0.27 * share),
         pitch: 28,
         bearing: 1.6 - 1 * since,
         town: 0,
@@ -460,6 +490,9 @@ export const sunny = ({ heart, hub, meter, clock }: TownSet): TownPlay => {
           return [px, py];
         };
         const breath = 0.5 - 0.5 * Math.cos((since / 1.92) * Math.PI * 2);
+        // Asleep, until the sunglasses drop on the nose by themselves.
+        const drop = clamp((t - TAKE.into + 0.32) / 0.3);
+        const awake = smooth((t - TAKE.into - 0.02) / 0.1);
         // The bed, and what stands ready beside the pillow.
         thing(0, -1.12, 0, [0.1, 1.3, 0.98], [150, 92, 52]);
         thing(0, 0.02, 0.1, [2.2, 1.2, 0.3], [255, 226, 186]);
@@ -474,19 +507,64 @@ export const sunny = ({ heart, hub, meter, clock }: TownSet): TownPlay => {
           size: 1.22 * m,
           turn: -bearing,
           onBack: true,
-          shades: 1,
+          shades: drop <= 0 ? 0 : 0.02 + 0.98 * spring(drop, 1.1),
+          blink: 1 - awake,
+          mood: awake > 0.5 ? 'flat' : 'oh',
+          nod: 0.05 * breath,
           glint: smooth((t - TAKE.glasses + 0.05) / 0.75),
-          cream: smooth((t - TAKE.cream - 0.4) / 0.32),
+          cream: 0.5 * smooth((t - TAKE.cream) / 0.16) + 0.5 * smooth((t - TAKE.cream - 0.26) / 0.16),
         });
         // The hand comes up from under the blanket, and goes back.
-        const lift = pose(t, TAKE.cream, 0.36, 0.36);
+        const lift = smooth((t - TAKE.cream + 0.3) / 0.28) * (1 - smooth((t - TAKE.cream - 0.46) / 0.2));
         if (lift > 0) {
-          const along = mix(-0.09, 0.1, smooth((t - TAKE.cream - 0.4) / 0.32));
-          const hand = [mix(-0.4, along, lift), mix(-0.12, -0.57, lift), 0.86] as const;
-          limb(g, frame, [-0.36, -0.02, 0.62], hand, 0.062 * m, [255, 205, 74], 1.22 * m);
+          // One cheek, then the other, each from its own side: the tube goes along with its stripe.
+          const over = smooth((t - TAKE.cream - 0.12) / 0.16);
+          const [side, stripe] = [
+            mix(-1, 1, over),
+            0.08 * (smooth((t - TAKE.cream) / 0.16) - over) +
+              0.08 * smooth((t - TAKE.cream - 0.26) / 0.16),
+          ];
+          const [dx, dy] = [-0.86 * side, -0.5];
+          const long = Math.hypot(dx, dy);
+          const high = 1;
+          const tip = [0.16 * side - 0.04 + stripe, -0.5] as const;
+          const hand = [
+            mix(0.5 * side, tip[0] - dx * 0.17, lift),
+            mix(0.05, tip[1] - dy * 0.17, lift),
+            high,
+          ] as const;
+          limb(g, frame, [0.4 * side, 0.1, 0.62], hand, 0.042 * m, CORAL, 1.22 * m);
+          const along = (far: number): V2 => [
+            hand[0] + (dx / long) * far,
+            hand[1] + (dy / long) * far,
+          ];
+          const spin = Math.atan2(dy, dx) + bearing;
+          const part = (
+            [x, y]: V2,
+            size: readonly [number, number, number],
+            wear: RGB,
+            up: number,
+          ): void => {
+            const [gx, gy] = frame.ground([x, y]);
+            const [a, b, c] = size;
+            const box = [a * m, b * m, c * m] as const;
+            drawBox(
+              g,
+              room,
+              { x: gx, y: gy, up: up * m, size: box, turn: spin, wear, bright: true },
+              m,
+            );
+          };
+          part(along(0.155), [0.04, 0.045, 0.04], GOLD, high + 0.01);
+          part(along(0.08), [0.13, 0.085, 0.05], [255, 252, 240], high);
+          const [x, y] = along(0.08);
+          const [sx, sy] = on(x, y, high + 0.05);
+          const [ex, ey] = on(x + 0.022, y, high + 0.05);
+          const r = Math.hypot(ex - sx, ey - sy);
+          drawSun(g, { x: sx, y: sy, r, t, plain: true, low: 0.2 });
         }
         // The blanket rises and falls, with small suns on it and the window's light.
-        const top = 0.69 + 0.05 * breath;
+        const top = 0.66 + 0.17 * breath;
         thing(0, 0.42, 0.4, [1.42, 1.28, 0.1], [178, 66, 44]);
         thing(0, 0.44, 0.5, [1.24, 0.96, top - 0.5], [214, 84, 52]);
         g.save();
@@ -525,7 +603,7 @@ export const sunny = ({ heart, hub, meter, clock }: TownSet): TownPlay => {
         const things: Thing[] = SHADES.map((one, i) =>
           shade(frame, one, 1 - smooth((t - TAKE.cloud - 0.95 - i * 0.13) / 0.3)),
         );
-        const fall = clamp((t - TAKE.and + 0.1) / 0.72);
+        const fall = clamp((t - TAKE.and + 0.2) / 0.74);
         let out: V2 = [600, 600];
         const holds = pose(t, TAKE.and + 0.3, 0.25);
         const cheer = 1 - smooth((t - TAKE.cloud - 0.6) / 0.3);
@@ -544,17 +622,15 @@ export const sunny = ({ heart, hub, meter, clock }: TownSet): TownPlay => {
             });
             if (fall <= 0) return;
             const { mid, unit } = handsOf(frame.room, { ...who, carry: 1, cheer: 0, hop: 0 });
-            // It falls out of the cloud, and grows on its way to us.
-            const down = fall ** 1.6;
+            // It falls out of the cloud, glides past her words on their left, and grows on its way to us.
+            const down = fall ** 1.25;
             const sway = Math.sin(Math.PI * fall);
+            const past = mix(out[0], 100, smooth(fall / 0.4));
             sheetOf(
               pen_,
-              [
-                mix(out[0], mid[0], smooth(fall)) + 70 * Math.sin(fall * 9) * sway,
-                mix(out[1], mid[1] - 40, down),
-              ],
-              unit * mix(0.12, 1, smooth(fall / 0.9)),
-              { turn: 0.4 * Math.sin(fall * 9 + 1) * sway },
+              [mix(past, mid[0], smooth((fall - 0.62) / 0.38)), mix(out[1], mid[1] - 40, down)],
+              unit * mix(0.12, 1, smooth((fall - 0.12) / 0.88)),
+              { turn: 0.35 * Math.sin(fall * 7 + 1) * sway },
             );
           },
         });
@@ -594,8 +670,49 @@ export const sunny = ({ heart, hub, meter, clock }: TownSet): TownPlay => {
         };
       },
       school: ({ since }) => smooth((since - 1.5) / 0.5),
+      rows: 1,
+      // One word, one thing that happens: the town lights its windows, the child comes out of the
+      // school, the day is hung under the sign.
+      windows: ({ t }, [x, y]) => {
+        const far = Math.hypot(x - heart[0], y - heart[1]) / meter;
+        const dice = (Math.abs(Math.sin(x * 9e6 + y * 7e6)) * 1000) % 1;
+        return smooth((t - TAKE.town + 0.12 - far * 0.0028 - dice * 0.3) / 0.12);
+      },
+      plate: ({ t }) => ({ text: 'May 3, 2013', down: spring((t - TAKE.year + 0.04) / 0.3, 2.2) }),
       draw: (frame, { t, since }) => {
         const { cast } = lay(frame, heart, meter);
+        const open = smooth((t - TAKE.state + 0.3) / 0.2);
+        if (open > 0) {
+          layer.clear();
+          const [d0, d1] = DOOR.sill;
+          const corner = ([e, s]: V2, up: number): V2 => {
+            const [px, py] = cast(e, s, up);
+            return [px, py];
+          };
+          shape(pen_, [corner(d0, 0), corner(d1, 0), corner(d1, 7.6), corner(d0, 7.6)]);
+          pen_.fillStyle = ink([255, 232, 178], open);
+          pen_.fill();
+          const [from, to]: [V2, V2] = [
+            [-20, 8.5],
+            [-46, 24],
+          ];
+          const u = clamp((t - TAKE.state + 0.12) / 1.1);
+          const stand = smooth((u - 0.92) / 0.08);
+          const way = Math.atan2(to[1] - from[1], to[0] - from[0]) - frame.bearing;
+          const far = Math.hypot(to[0] - from[0], to[1] - from[1]);
+          const up = pose(t, TAKE.year + 0.12, 0.18);
+          block(pen_, frame, [mix(from[0], to[0], u), mix(from[1], to[1], u)], 27, {
+            ...KID,
+            turn: mix(way < 0 ? way + Math.PI * 2 : way, UP, stand),
+            walk: 1 - stand,
+            step: ((u * far) / 27) * ((2 * Math.PI) / strideOf({ age: 'child' })),
+            cheer: up,
+            hop: 0.12 * up * Math.abs(Math.sin((t - TAKE.year) * 6.5)),
+            mood: up > 0.3 ? 'smile' : 'flat',
+            light: smooth((t - TAKE.state + 0.14) / 0.12),
+          });
+          layer.shine(frame.g, 0.8);
+        }
         const [x, y] = cast(6, 0);
         const land = smooth((since - 1.35) / 0.6);
         const light = 1 - smooth((since - 1.75) / 0.35);
@@ -619,6 +736,7 @@ export const sunny = ({ heart, hub, meter, clock }: TownSet): TownPlay => {
     // A winter with no snow.
     5: {
       sign: null,
+      captions: 0.495,
       seat: ({ since }) => seatAt([-30, 19], 178, 318, 17.45 + 0.02 * since, 60, 85 + 1.2 * since),
       draw: (frame, { t, since }) => {
         const go = clamp((since - 0.05) / 2.95);
@@ -626,6 +744,7 @@ export const sunny = ({ heart, hub, meter, clock }: TownSet): TownPlay => {
         const things = week(frame, {
           over: 0,
           come: () => 1,
+          off: [CLOSER, 0],
           glint: (s) => 0.9 * Math.exp(-(((along - s) / 9) ** 2)),
         });
         // Somebody who had hoped for more of them.
@@ -653,8 +772,8 @@ export const sunny = ({ heart, hub, meter, clock }: TownSet): TownPlay => {
         );
         const { cast } = lay(frame, heart, meter);
         const high = 17 + 3.4 * Math.cos(((along + 12) / 15.6) * Math.PI * 2);
-        const [x, y] = cast(-70, along, high);
-        const [ax] = cast(-70, along + 1, high);
+        const [x, y] = cast(CLOSER - 70, along, high);
+        const [ax] = cast(CLOSER - 70, along + 1, high);
         layer.clear();
         drawFlake(pen_, {
           x,
@@ -671,7 +790,8 @@ export const sunny = ({ heart, hub, meter, clock }: TownSet): TownPlay => {
     // Friday turns over.
     6: {
       sign: null,
-      seat: ({ since }) => seatAt([-66, 46], 165, 432, 18.1 + 0.03 * since, 63, 63 + 1.5 * since),
+      captions: 0.495,
+      seat: ({ since }) => seatAt([-66, 46], 165, 412, 18.1 + 0.03 * since, 63, 63 + 1.5 * since),
       draw: (frame, { t, since }) => {
         const day = glide((since + 0.12) / 1.0);
         golden(
@@ -694,6 +814,7 @@ export const sunny = ({ heart, hub, meter, clock }: TownSet): TownPlay => {
             ...week(frame, {
               over: glide((t - TAKE.sunDay + 0.25) / 0.55),
               come: () => 1,
+              off: [CLOSER - 2, -8],
               glint: () => 0,
             }),
             {
@@ -724,7 +845,7 @@ export const sunny = ({ heart, hub, meter, clock }: TownSet): TownPlay => {
       draw: (frame, { t, since }) => {
         const letters = NOTICE.join('').length;
         const typed =
-          letters * clamp((t - TAKE.canceled + 0.1) / Math.max(0.8, TAKE.great + 0.55 - TAKE.canceled));
+          letters * clamp((t - TAKE.said) / Math.max(0.8, TAKE.great + 0.5 - TAKE.said));
         const door: V2 = [DOOR.sill[0][0], (DOOR.sill[0][1] + DOOR.sill[1][1]) / 2];
         const things = SHADES.slice(0, 2).map((one, i) =>
           shade(frame, one, spring((since - 0.75 - i * 0.7) / 0.34, 2.2), arrive((since - 0.65 - i * 0.7) / 0.2)),
@@ -759,7 +880,8 @@ export const sunny = ({ heart, hub, meter, clock }: TownSet): TownPlay => {
           at: phone,
           draw: () => {
             drawPhone(pen_, put(frame, phone, 1, UP - 0.1), {
-              wide: 52,
+              wide: 46,
+              tall: PHONE,
               lean: 0.4,
               on: 1,
               page: page(typed, 0),
@@ -779,22 +901,23 @@ export const sunny = ({ heart, hub, meter, clock }: TownSet): TownPlay => {
     8: {
       sign: null,
       captions: 0.235,
-      seat: ({ since }) => seatAt([-46, 12], 180, 560, 17.3 + 0.03 * since, 60, 88 + 2 * since),
+      seat: ({ since }) => seatAt([-46, 12], 180, 505, 17.3 + 0.03 * since, 60, 88 + 2 * since),
       draw: (frame, { t }) => {
         const things: Thing[] = [];
-        const phone: V2 = [-46, 12];
+        const phone: V2 = [-37, 12];
         things.push({
           at: phone,
           draw: () => {
             drawPhone(pen_, put(frame, phone, 1, UP), {
-              wide: 54 * (1 + 0.03 * pose(t, TAKE.wahoo, 0.08, 0.05)),
+              wide: 56 * (1 + 0.03 * pose(t, TAKE.wahoo, 0.08, 0.05)),
+              tall: PHONE,
               lean: 0.4,
               page: page(99, t - TAKE.wahoo + 0.05),
             });
           },
         });
         PALS.forEach((pal, i) => {
-          const at: V2 = [-76 - (i % 2) * 8, -26 + i * 19.5];
+          const at: V2 = [-62 - (i % 2) * 7, 5 + (i - 2) * 15.3];
           const go = t - TAKE.wahoo - 0.02 - i * 0.13;
           const up = pose(go, 0, 0.16);
           things.push({
@@ -892,6 +1015,8 @@ export const sunny = ({ heart, hub, meter, clock }: TownSet): TownPlay => {
 
     // It goes down behind the edge of the country.
     10: {
+      // The name stands there large: she says it, and it is not written twice.
+      written: ({ t }) => t >= TAKE.cant - 1e-6,
       draw: (frame, { t, shot, left }) => {
         const { g, room, ground } = frame;
         const north = (lon: number): V2 => {
@@ -904,19 +1029,30 @@ export const sunny = ({ heart, hub, meter, clock }: TownSet): TownPlay => {
         };
         const [, ly] = north(-122.75);
         // Left of the line that says how many schools are closed, so both can be read.
-        const [cx] = north(-118.4);
+        const cx = north(-118.4)[0] - 74;
         const down = clamp((t - shot.from) / Math.max(1, TAKE.only + 0.15 - shot.from)) ** 1.25;
-        const again = smooth((0.5 - left) / 0.5);
-        const r = 104;
-        const y = ly - 40 + (r * 1.3 + 40) * (1 - again * 0.5) * Math.max(down, again > 0 ? 1 : 0);
-        const much = Math.max(1 - smooth((down - 0.94) / 0.06), again);
+        // In the last moment it is up again, on its way to its place over the town: the video starts over.
+        const again = clamp((0.52 - left) / 0.49);
+        const rise = again ** 1.5 * (1.5 - 0.5 * again);
+        const r = mix(104, 202, rise);
+        const low = ly - 14 + (104 * 1.3 + 14) * Math.max(down, again > 0 ? 1 : 0);
+        const much = Math.max(1 - smooth((down - 0.94) / 0.06), smooth(again / 0.12));
         if (much <= 0) return;
+        const one = {
+          x: mix(cx, 766, rise),
+          y: mix(low, 610, rise ** 0.7),
+          r,
+          t,
+          light: much,
+          low: mix(0.3 + 0.5 * down, 0.4, rise),
+        };
+        // Then its light lies on the land too.
+        if (again > 0) sunAir(g, { ...one, light: 0.9 * rise }, 5.6);
         g.save();
         g.beginPath();
         g.rect(0, 0, W, ly);
         g.clip();
-        const one = { x: cx, y, r, t, light: much, low: 0.3 + 0.5 * down };
-        sunAir(g, { ...one, light: much * 0.8 }, 4);
+        sunAir(g, { ...one, light: much * 0.8 * (1 - rise) }, 4);
         layer.clear();
         drawSun(pen_, one);
         layer.shine(g, 0.8);
@@ -981,12 +1117,16 @@ function limb(
     eye: room.eye,
   };
   const size = half * 2;
-  const box = (up: number, high: number, wide: number, color: RGB): void => {
-    drawBox(g, inside, { x: 0, y: 0, up, size: [wide, wide, high], turn: 0, wear: color }, like);
+  const box = (up: number, high: number, wide: number, color: RGB, bright = false): void => {
+    const all = { x: 0, y: 0, up, size: [wide, wide, high] as const, turn: 0, wear: color, bright };
+    drawBox(g, inside, all, like);
   };
-  box(0, long * 0.76, size, wear);
-  box(long * 0.72, long * 0.28, size * 1.05, [255, 196, 138]);
+  box(0, long * 0.8, size, wear);
+  box(long * 0.76, long * 0.24, size * 1.05, SKIN, true);
 }
+
+/** The child's own (block.ts has it as the first of its skins). */
+const SKIN: RGB = [255, 196, 144];
 
 /** One small cloud, `dark` from 0 white to 1 gray. */
 function cloud(g: G, x: number, y: number, r: number, dark: number, t: number): void {

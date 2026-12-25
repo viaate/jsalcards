@@ -48,7 +48,9 @@ export function mixSong(
   ffmpeg([
     ...['-i', video, '-i', song, '-filter_complex'],
     `[0:a]${stereo},asplit=2[v][k];${under(seconds)};` +
-      '[v][d]amix=inputs=2:normalize=0:duration=first,alimiter=limit=0.89:level=false[a]',
+      '[v][d]amix=inputs=2:normalize=0:duration=first,alimiter=limit=0.89:level=false,' +
+      // As long as the picture, or an app that plays it again leaves a hole there.
+      `apad=whole_dur=${String(seconds)},atrim=0:${String(seconds)}[a]`,
     ...['-map', '0:v', '-map', '[a]', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k'],
     ...['-map_metadata', '-1', '-movflags', '+faststart', part],
   ]);

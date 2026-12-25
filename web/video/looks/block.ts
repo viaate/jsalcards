@@ -75,7 +75,7 @@ export interface Block {
   /** Big sunglasses: 1 on the nose, less while they come down on it; and where a glint is on them, 0 to 1. */
   readonly shades?: number;
   readonly glint?: number;
-  /** How much of a stripe of sunscreen lies across the nose. */
+  /** How much of the two stripes of sunscreen is on the cheeks: first on one, then on the other. */
   readonly cream?: number;
 
   readonly shirt: Wear;
@@ -458,11 +458,17 @@ function bones(who: Block): Bones {
         if (cream > 0) {
           // As a finger leaves it: thick, and round at both ends.
           g.strokeStyle = ink([255, 252, 240]);
-          g.lineWidth = px * 0.032;
-          g.beginPath();
-          g.moveTo(...on('front', -0.34, -0.36));
-          g.lineTo(...on('front', mix(-0.34, 0.34, cream), -0.36 + 0.03 * Math.sin(cream * 6)));
-          g.stroke();
+          g.lineWidth = px * 0.036;
+          for (const [from, to, much] of [
+            [-0.84, -0.5, cream * 2],
+            [0.5, 0.84, cream * 2 - 1],
+          ] as const) {
+            if (much <= 0) continue;
+            g.beginPath();
+            g.moveTo(...on('front', from, -0.4));
+            g.lineTo(...on('front', mix(from, to, clamp(much)), -0.4));
+            g.stroke();
+          }
           g.strokeStyle = ink(dark);
         }
         g.fillStyle = ink(dark);
@@ -925,12 +931,14 @@ export interface Box {
   /** Which way its front faces, as a person's `turn`. */
   readonly turn: number;
   readonly wear: Wear | RGB;
+  /** As bright as a face: for a hand, or what is white. */
+  readonly bright?: boolean;
   readonly light?: number;
 }
 
 /** Draws a block that is not a person, in the same light. Its lines are as fat as a person's of `like`. */
 export function drawBox(g: G, room: Room, box: Box, like = Math.max(...box.size)): void {
-  const { x, y, up = 0, size, turn, wear, light = 1 } = box;
+  const { x, y, up = 0, size, turn, wear, bright = false, light = 1 } = box;
   if (light <= 0) return;
   const [c, n] = [Math.cos(turn), Math.sin(turn)];
   const way = ([f, l, u]: V3): V3 => [f * c + l * n, f * n - l * c, u];
@@ -954,6 +962,7 @@ export function drawBox(g: G, room: Room, box: Box, like = Math.max(...box.size)
       long: size[2],
       wear: typeof wear === 'string' ? WEAR[wear] : wear,
       near: 0,
+      face: bright,
     },
     { cast, way, facing: () => true, size: 1, whole },
   ).draw();

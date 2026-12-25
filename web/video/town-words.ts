@@ -10,6 +10,7 @@ import { readScript } from './phrases.ts';
 import type { Phrase, Script } from './phrases.ts';
 import { wrongText } from './spoken-voice.ts';
 import { STATES } from '../src/search/states.ts';
+import { LEAD } from './town-time.ts';
 import type { Line, Scene } from './town-time.ts';
 
 export interface TownLine {
@@ -25,10 +26,14 @@ export interface TownLine {
   readonly scene?: Scene;
   /** It goes on in the shot of the line before. */
   readonly stay?: boolean;
+  /** The pause before it, in seconds: without it the pauses are shared out evenly. */
+  readonly after?: number;
 }
 
 export interface Town {
   readonly bars: number;
+  /** How fast her take is read, 0.95 to 1 (1 when left out): a little slower fills pauses too long. */
+  readonly pace?: number;
   readonly lines: readonly TownLine[];
   /** The words under the post; the hashtags may be left out. */
   readonly caption?: string;
@@ -48,6 +53,8 @@ interface About {
 }
 
 const BARS = [10, 12];
+/** Slower than this, a take sounds slowed. */
+const SLOWEST = 0.95;
 /** A thumbnail is read in a blink, 180 pixels wide. */
 const MOST_THUMB = 5;
 /** The most letters she is given: they are paid for one by one. */
@@ -153,7 +160,12 @@ export function readTown({ lines }: Pick<Town, 'lines'>): Told {
     script: { spoken, text: spoken.join(' '), pieces },
     ends,
     hot,
-    lines: lines.map(({ bar, stay = false }, i) => ({ bar, stay, scene: sceneOf(lines, i) })),
+    lines: lines.map(({ bar, stay = false, after }, i) => ({
+      bar,
+      stay,
+      scene: sceneOf(lines, i),
+      ...(after === undefined ? {} : { after }),
+    })),
   };
 }
 
@@ -175,7 +187,8 @@ const STAYS = 0.45;
 
 /**
  * The captions of `phrases`: from its own first letter each stands until the next one starts. One
- * goes when its shot does, but for a word she is still saying: she is never heard without it.
+ * goes when its shot does, but for a word she is still saying: she is never heard without it. The
+ * first one of a line that starts a moment before its cut waits for its own picture.
  */
 export function captionsOf(
   phrases: readonly Phrase[],
@@ -183,9 +196,15 @@ export function captionsOf(
   cuts: readonly number[],
   seconds: number,
 ): Caption[] {
-  return phrases.map(({ line, from, words }, i) => {
+  const shown = phrases.map((phrase, i) => {
+    const { from, line } = phrase;
+    const cut = cuts.find((at) => at > from + 1e-6 && at - from <= LEAD + 1e-6);
+    const first = i > 0 && phrases[i - 1]?.line !== line;
+    return first && cut !== undefined ? { ...phrase, from: cut } : phrase;
+  });
+  return shown.map(({ line, from, words }, i) => {
     const over = words.at(-1)?.to ?? from;
-    const next = phrases[i + 1];
+    const next = shown[i + 1];
     const cut = cuts.find((at) => at > from + 1e-6) ?? seconds;
     const until = Math.max(over, Math.min(over + STAYS, cut));
     return {
@@ -236,6 +255,8 @@ export function wrongTown(tale: About, town: Town): string[] {
   };
   const { bars, lines } = town;
   if (!BARS.includes(bars)) bad('its bars are not 10 or 12');
+  const { pace = 1 } = town;
+  if (!(pace >= SLOWEST && pace <= 1)) bad(`its pace is not from ${String(SLOWEST)} to 1`);
   if (lines.length < 4) return [...wrong, `${tale.key}, town: it has fewer than four lines`];
   if (lines[0]?.bar !== 0) bad('its first line does not start on bar 0');
   lines.forEach(({ bar, say, fact }, i) => {

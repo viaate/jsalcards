@@ -355,7 +355,13 @@ export const look: Look<TownJob> = async (job, { g }) => {
         g.globalCompositeOperation = 'source-over';
       }
       const here = smooth((seat.zoom - 13.4) / 1.6) * (shot?.town?.(now) ?? 1);
-      drawCity(g, sight, city, { t, here, lit: shot?.school?.(now) ?? 1 });
+      drawCity(g, sight, city, {
+        t,
+        here,
+        lit: shot?.school?.(now) ?? 1,
+        rows: shot?.rows,
+        windows: (at) => shot?.windows?.(now, at) ?? 1,
+      });
       drawSchools(sight, smooth((9.2 - seat.zoom) / 2.4));
       credit = smooth((seat.zoom - STREETS + 0.3) / 0.3);
       if (scene === 'end') drawClosings(sight, now);
@@ -384,8 +390,14 @@ export const look: Look<TownJob> = async (job, { g }) => {
     }
     const post = postFor(now, shot);
     if (post !== null) {
-      const light = scene === 'real' ? smooth((now.since - DROP * 0.62) / 0.2) : 1;
-      drawSign(g, sight, post, { town: job.town, state: job.state, light });
+      // On the way down it would pass behind the caption: it is lit once it stands over it.
+      const light = scene === 'real' ? smooth((now.since - DROP * 0.9) / 0.16) : 1;
+      drawSign(g, sight, post, {
+        town: job.town,
+        state: job.state,
+        light,
+        plate: shot?.plate?.(now),
+      });
     }
     const frame: Frame = {
       t,
@@ -441,6 +453,7 @@ export const look: Look<TownJob> = async (job, { g }) => {
     over();
     drawAddress(g);
     drawCredit(g, CREDIT, credit);
-    drawCaption(g, job.captions, t, H * (shot?.captions ?? CAPTIONS));
+    if (shot?.written?.(now) !== false)
+      drawCaption(g, job.captions, t, H * (shot?.captions ?? CAPTIONS), scene === 'end');
   };
 };

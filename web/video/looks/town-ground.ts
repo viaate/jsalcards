@@ -333,10 +333,16 @@ export function drawCity(
     t,
     here,
     lit,
+    rows,
+    windows = () => 1,
   }: {
     t: number;
     here: number;
     lit: number;
+    /** How many rows of windows the school has: as many as its height holds when left out. */
+    rows?: number | undefined;
+    /** How far the windows of the house at this place are lit. */
+    windows?: (at: Point) => number;
   },
 ): void {
   if (here <= 0) return;
@@ -456,6 +462,7 @@ export function drawCity(
     const clear = 1 - smooth((seen[2] - 1500) / 2600);
     if (clear < 0.02) continue;
     const up = house.height * 1.2 * here;
+    const awake = school ? 1 : windows(house.mid);
     g.globalAlpha = here;
     /** A color, as far into the night as the house is. */
     const tint = (red: number, green: number, blue: number, a = 1): string =>
@@ -507,9 +514,10 @@ export function drawCity(
         const px = scale * 3 * near;
         const gap = Math.max(4.6, 7 / px);
         const columns = Math.min(16, Math.floor(long / gap));
-        const floors = Math.min(24, Math.max(1, Math.floor(house.height / Math.max(3.5, 7 / px))));
+        const fits = Math.min(24, Math.max(1, Math.floor(house.height / Math.max(3.5, 7 / px))));
+        const floors = school ? (rows ?? fits) : fits;
         if (px < 0.7 || columns < 1) continue;
-        const [w, h] = [0.58, 0.54];
+        const [w, h] = [0.58, school && rows === 1 ? 0.36 : 0.54];
         const put = (u: number, v: number): readonly [number, number] => {
           const [lx, ly] = [mix(p[0], s[0], v), mix(p[1], s[1], v)];
           const [mx, my] = [mix(q[0], r[0], v), mix(q[1], r[1], v)];
@@ -537,7 +545,7 @@ export function drawCity(
           const [red, green, low] = PANES[pane] ?? PANES[0];
           g.fillStyle = school
             ? tint(255, 240, 208, mix(0.2, 0.97, lit))
-            : tint(red, green, low, 0.94);
+            : tint(red, green, low, 0.94 * awake);
           g.fill();
         });
       }

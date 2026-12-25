@@ -2,13 +2,14 @@
  * Her voice on the song's bars. She says the whole text in one take; it is cut at the silences
  * between its lines, never inside a word, and each line is laid where its shot begins. When a line
  * would run into the next one's shot the whole take is read a little faster, evenly; what is left
- * over moves the next line, and is told.
+ * over moves the next line, and is told. A block may set the pause before a line itself, and have the
+ * take read a little slower where the bars leave her too much silence.
  */
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { ffmpeg } from './ffmpeg.ts';
-import { cutAt } from './town-time.ts';
+import { LEAD, cutAt } from './town-time.ts';
 import type { Line } from './town-time.ts';
 import type { Heard } from './voice-sound.ts';
 import { heardIn, loudness, readSound } from './voice-sound.ts';
@@ -102,7 +103,11 @@ export function layOut(
   pieces.forEach(({ first }, k) => {
     const before = pieces[k - 1];
     const free = before === undefined ? 0 : (at[k - 1] ?? 0) + before.to - before.from + BREATH;
-    at.push(first === 0 ? 0 : Math.max(cut(first) + LAG, free));
+    const after = lines[first]?.after;
+    if (first > 0 && after !== undefined) {
+      const early = lines[first]?.stay === true ? 0 : cut(first) - LEAD;
+      at.push(Math.max(early, free - BREATH + after));
+    } else at.push(first === 0 ? 0 : Math.max(cut(first) + LAG, free));
   });
   // From the last one back, and again: a pause too long is shared out, as far as a line can wait.
   const waited = pieces.map(() => 0);
@@ -110,6 +115,7 @@ export function layOut(
     for (let k = pieces.length - 1; k > 0; k--) {
       const [before, piece] = [pieces[k - 1], pieces[k]];
       if (before === undefined || piece === undefined) continue;
+      if (lines[piece.first]?.after !== undefined) continue;
       const isLast = k === pieces.length - 1;
       const start = at[k] ?? 0;
       const over = start + piece.to - piece.from;
@@ -150,7 +156,8 @@ export function layOut(
   said.forEach(({ from, to }, i) => {
     const next = said[i + 1];
     const cutHere = cut(i);
-    if (i > 0 && lines[i]?.stay !== true && from < cutHere - NOTHING) {
+    const early = lines[i]?.after === undefined ? NOTHING : LEAD + 1e-6;
+    if (i > 0 && lines[i]?.stay !== true && from < cutHere - early) {
       wrong.push(`${named(i)} starts ${(cutHere - from).toFixed(2)} s before its shot`);
     }
     if (next === undefined) {
@@ -203,16 +210,19 @@ const heardAt = ({ from, to, silences }: Heard, by: number): Heard => ({
   silences: silences.map((one) => faster(one, by)),
 });
 
-/** The slowest tempo at which every line is over before the next one's shot, or FASTEST. */
+/** The slowest tempo from `pace` on at which every line is over before the next one's shot, or FASTEST. */
 export function paced(
   words: readonly Word[],
   heard: Heard,
   ends: readonly number[],
   lines: readonly Line[],
   seconds: number,
+  pace = 1,
 ): Laid {
-  let laid = layOut(words, heard, ends, lines, seconds);
-  for (let go = 1; go <= Math.round((FASTEST - 1) * 100); go++) {
+  const at = (by: number): Laid =>
+    layOut(wordsAt(words, by), heardAt(heard, by), ends, lines, seconds, by);
+  let laid = at(pace);
+  for (let go = 1; pace * 100 + go <= FASTEST * 100 + 1e-6; go++) {
     const late = laid.lines.some((_, i) => {
       const next = lines[i + 1];
       return (
@@ -221,8 +231,7 @@ export function paced(
       );
     });
     if (!late) break;
-    const by = 1 + go / 100;
-    laid = layOut(wordsAt(words, by), heardAt(heard, by), ends, lines, seconds, by);
+    laid = at(pace + go / 100);
   }
   return laid;
 }
@@ -287,11 +296,12 @@ export function layTake(
   lines: readonly Line[],
   seconds: number,
   folder: string,
+  pace = 1,
 ): Laid & { readonly sound: string } {
-  let laid = paced(words, heardIn(loudness(readSound(sound))), ends, lines, seconds);
+  let laid = paced(words, heardIn(loudness(readSound(sound))), ends, lines, seconds, pace);
   let take = sound;
-  if (laid.tempo > 1) {
-    take = join(folder, 'faster.wav');
+  if (laid.tempo !== 1) {
+    take = join(folder, 'paced.wav');
     ffmpeg([
       '-i',
       sound,
