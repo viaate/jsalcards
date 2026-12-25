@@ -11,6 +11,7 @@ from pydantic import ValidationError
 from snowlight.sources.stations.adapters import ADAPTERS
 from snowlight.sources.stations.fetch import skip_reason
 from snowlight.sources.stations.registry import (
+    _YAML_LOADER,
     DEFAULT_REGISTRY_DIR,
     AccessPolicy,
     CountyBasis,
@@ -462,9 +463,12 @@ def test_forbidding_terms_are_recorded_and_read_under_the_owners_decision() -> N
 
 
 def test_registry_files_round_trip() -> None:
+    # The registry's own loader: the C parser where there is one, which reads each file as the
+    # Python one does (test_the_c_parser_reads_the_real_registry_as_the_python_one_does).
     for path in sorted(DEFAULT_REGISTRY_DIR.glob("*.yaml")):
+        text = path.read_text(encoding="utf-8")
         content = PlatformFile.model_validate_json(
-            json.dumps(yaml.safe_load(path.read_text(encoding="utf-8")))
+            json.dumps(yaml.load(text, Loader=_YAML_LOADER))  # noqa: S506 - a safe loader
         )
         assert dump_platform_file(content) == path.read_bytes(), path.name
 

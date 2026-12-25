@@ -1,5 +1,6 @@
 // The plan the evening's command (web/video/evening.ts) writes is one this tool takes.
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -35,11 +36,9 @@ test('the plan of an evening passes every check', async () => {
       plan: async () => ({ day, notes: [], reels: [{ ...reel, caption, closed: 240, late: 0 }] }),
       songs: async () => ({ michigan: song }),
       facts: async () => [],
-      check: async (file) => ({
-        script: JSON.parse(await readFile(file, 'utf8')),
-        wrong: [],
-        look: [],
-      }),
+      read: (file) => JSON.parse(readFileSync(file, 'utf8')),
+      check: async () => ({ wrong: [], look: [], ends: end }),
+      ready: async () => {},
       speak: async () => ({ wrong: [], look: [], lines: [], paid: 0 }),
       make: async () => ({ first: end, last: end, frames: [], lines: [], wrong: [] }),
     },
@@ -71,6 +70,7 @@ test('another song for one reel is never the one the other reel has', async () =
   const reel = { clock: 'America/New_York', caption, closed: 240, late: 0 };
   const tools = {
     say: () => {},
+    ready: async () => {},
     now: () => now,
     plan: async () => ({
       day,

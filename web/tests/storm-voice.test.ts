@@ -23,7 +23,7 @@ import { voicePlan } from '../video/voice-plan.ts';
 import { heardIn, loudness } from '../video/voice-sound.ts';
 import { cutOf, gapsOf, minuteAt, pairsOf, readLetters, wordsOf } from '../video/voice-times.ts';
 import type { Letters } from '../video/voice-times.ts';
-import { filesOf, speak } from '../video/voice.ts';
+import { MODEL, filesOf, speak } from '../video/voice.ts';
 import type { Outside } from '../video/voice.ts';
 
 /** A Tuesday: the evening before is Monday's, and people watch on Wednesday. */
@@ -204,6 +204,144 @@ describe('the script held to the record', () => {
     expect(wrongs('Nothing at all.', '5:30 AM', STORM, '8:50 PM')[0]).toContain('31 came on');
   });
 
+  it('knows "closed" by every word for it', () => {
+    // Forty-one late by 8:00, and three closed.
+    const lates = sceneOf([
+      { state: 'MI', city: 'Flint, MI', from: 300, count: 3 },
+      { state: 'MI', city: 'Detroit, MI', from: 400, count: 60, status: LATE },
+    ]);
+    for (const words of ['call off school', 'cancel', 'shut down', 'call it off', 'stay shut']) {
+      expect(wrongs(`Fifty schools ${words}.`, '7:29 AM', lates)[0]).toContain('3 closed');
+      expect(wrongs(`Three schools ${words}.`, '7:29 AM', lates)).toEqual([]);
+    }
+    expect(wrongs('Fifty schools start late.', '7:29 AM', lates)).toEqual([]);
+    expect(wrongs('Detroit calls off school.', '7:29 AM', lates)[0]).toContain('none is closed');
+  });
+
+  it('holds "another" as "more", which needs the time it starts at', () => {
+    expect(wrongs('Another one hundred closed.', '6:39 AM')[0]).toContain('"from"');
+    expect(wrongs('Another fifty closed.', '6:00 AM', STORM, '5:10 AM')).toEqual([]);
+  });
+
+  it('holds a number to the day and the hour named before it in its sentence', () => {
+    const two = (time: string, at: string, rest: string, then: string): Checked => {
+      const text = `${time} ${rest}.`;
+      return check(text, [
+        { words: time, at },
+        { words: rest, at: then },
+      ]);
+    };
+    const wrongOf = (...given: Parameters<typeof two>): string =>
+      two(...given)
+        .wrong.filter((line) => !/letters|seconds/.test(line))
+        .join();
+    expect(wrongOf('Monday night,', '8:05 PM', 'two hundred closed', '8:20 AM')).toContain(
+      '"two hundred" is heard with "Monday night", and it is of 8:20 AM',
+    );
+    expect(wrongOf('By five A.M.,', '5:00 AM', 'one hundred closed', '6:39 AM')).toContain('heard');
+    expect(wrongOf('By six,', '6:00 AM', 'more than sixty closed', '6:02 AM')).toBe('');
+    // At an hour, or a sentence later, is a manner of telling.
+    const later = two('Five A.M. hits, and', '5:00 AM', 'one hundred closed', '6:39 AM');
+    expect(later.wrong.join()).not.toContain('heard');
+    expect(later.look.join()).toContain('"one hundred" is heard with "Five A.M."');
+    expect(wrongOf('Monday night.', '8:05 PM', 'One hundred closed', '6:39 AM')).toBe('');
+  });
+
+  it('takes the last count at the last minute the clock shows', () => {
+    const inside = { ...STORM, end: STORM.end + 0.999 };
+    const lastly: Scene = {
+      ...inside,
+      where: [...STORM.where, { state: 'MI', city: null, east: 0.8, north: 0.2 }],
+      changes: [
+        ...STORM.changes,
+        { school: STORM.where.length, minute: STORM.end + 0.7, status: CLOSED },
+      ],
+    };
+    expect(wrongs('Two hundred thirty-nine closed.', '9:10 AM', lastly)).toEqual([]);
+    expect(factsOf(lastly).join('\n')).toMatch(/9:10 AM {2}239 closed, 51 late/);
+    // Nor is a number said to be passed at a time after the end.
+    const late = sceneOf([{ state: 'MI', from: 300, count: 100 }]);
+    const over = {
+      ...late,
+      end: 399.8,
+      changes: late.changes.map((one) => ({ ...one, minute: one.minute + 0.8 })),
+    };
+    expect(factsOf(over).join('\n')).toMatch(/6:39 AM {2}100: 100 closed/);
+  });
+
+  it('names a country only over a picture of one', () => {
+    expect(wrongs('One hundred closed across the country.', '6:39 AM')[0]).toContain(
+      'of Michigan alone',
+    );
+    expect(wrongs('One hundred closed across Michigan.', '6:39 AM')).toEqual([]);
+  });
+
+  it('takes a place and a number in one sentence as one statement', () => {
+    const said = (text: string, words: string): string =>
+      check(text, [
+        { words: 'Around Flint', at: '6:38 AM' },
+        { words, at: '6:39 AM' },
+      ]).wrong.join();
+    expect(said('Around Flint, one hundred closed.', 'one hundred closed')).toContain(
+      'say "across Michigan"',
+    );
+    const across = 'one hundred closed across Michigan';
+    expect(said(`Around Flint it goes on, and ${across}.`, across)).not.toContain('comes after');
+  });
+
+  it('compares no places, and says "mostly" only of where most are', () => {
+    expect(wrongs('Detroit has more than Flint.', '6:39 AM').join()).toContain('say the numbers');
+    expect(wrongs('Detroit gets more than all the others.', '6:39 AM')[0]).toContain('numbers');
+    for (const words of [
+      'And then not a single one closes.',
+      'Then the rest of them close too.',
+      'Then they open on time after all.',
+      'By then they are open again.',
+      'Every last school is closed.',
+      'No kid in Michigan is in class.',
+      'No place has more of them than Detroit.',
+    ]) {
+      expect(wrongs(words, '6:39 AM').join(), words).toMatch(
+        /the facts do not|the record does not/,
+      );
+    }
+    expect(wrongs('Detroit gets it the hardest.', '6:39 AM')[0]).toContain('numbers');
+    expect(wrongs('It is mostly Flint.', '6:39 AM')[0]).toContain('8 of 108');
+    expect(wrongs('It is mostly southern Michigan.', '6:39 AM')).toEqual([]);
+  });
+
+  it('counts schools that closed, and nothing else', () => {
+    expect(wrongs('One hundred little kids sleep in.', '6:39 AM')[0]).toContain('only schools');
+    expect(wrongs('One hundred schools stay open.', '6:39 AM')[0]).toContain('stayed open');
+    expect(wrongs('One hundred are still open.', '6:39 AM')[0]).toContain('stayed open');
+    expect(wrongs('Fifty schools open late.', '9:10 AM')).toEqual([]);
+    expect(wrongs('Not even one hundred closed.', '6:39 AM')[0]).toContain('never rounded');
+    expect(wrongs('Just one small town calls off school.', '6:39 AM')[0]).toContain('only schools');
+    expect(wrongs('Only one little school closed.', '6:39 AM')[0]).toContain('108 closed');
+    expect(wrongs('One big jump, one by one, in one go.', '6:39 AM')).toEqual([]);
+    expect(wrongs('One hundred closed, and the kids sleep in.', '6:39 AM')).toEqual([]);
+    // A number said short is no clock time.
+    expect(wrongs('Six thirty closed.', '6:30 AM')[0]).toContain('said whole');
+    expect(wrongs('At six thirty schools go on closing.', '6:30 AM')).toEqual([]);
+  });
+
+  it('reads halves of hours, "more than", and what comes before and after the dark', () => {
+    const over = (text: string, at: string, from: string): string[] =>
+      wrongs(text, at, STORM, from);
+    expect(over('An hour and a half of it.', '6:30 AM', '5:00 AM')).toEqual([]);
+    expect(over('An hour and a half of it.', '6:00 AM', '5:00 AM')[0]).toContain('60 minutes');
+    expect(over('Six and a half hours of it.', '4:30 AM', '10:00 PM')).toEqual([]);
+    expect(over('Two hours and a half of it.', '7:30 AM', '5:00 AM')).toEqual([]);
+    expect(over('More than seven hours of it.', '4:50 AM', '10:00 PM')).toHaveLength(1);
+    expect(over('More than six hours of it.', '4:30 AM', '10:00 PM')).toEqual([]);
+    expect(over('For a few hours, it goes on.', '6:39 AM', '4:39 AM')).toEqual([]);
+    expect(over('A couple of hours later.', '6:39 AM', '4:39 AM')).toEqual([]);
+    expect(wrongs('After midnight, it goes on.', '4:30 AM')).toEqual([]);
+    expect(wrongs('Before dawn, it goes on.', '6:39 AM')).toEqual([]);
+    expect(wrongs('Before dawn, it goes on.', '7:40 AM')).toHaveLength(1);
+    expect(wrongs('Before sunrise, it goes on.', '8:20 AM')).toHaveLength(1);
+  });
+
   it('holds a clock time to the clock on the picture', () => {
     expect(wrongs('It is five A.M. now.', '5:05 AM')).toEqual([]);
     expect(wrongs('It is five A.M. now.', '5:25 AM')).toHaveLength(1);
@@ -283,6 +421,10 @@ describe('the script held to the record', () => {
     'No one opens on time.',
     'All of Michigan is closed.',
     'The whole place starts late.',
+    'Most of Michigan calls it off.',
+    'Half of Michigan is closed.',
+    'Then they all cancel.',
+    'The schools all closed.',
   ])('never says how many stayed open: "%s"', (text) => {
     expect(wrongs(text, '9:00 AM').join('\n')).toContain('how many stayed open');
   });
@@ -356,6 +498,12 @@ describe('the facts', () => {
     expect(facts).toMatch(/Mon {2}8:0\d PM to Tue {2}5:0\d AM {2}only \d came on/);
     expect(facts).toMatch(/Tue {2}6:31 AM {2}100: 100 closed/);
     expect(facts).toMatch(/Tue {2}9:10 AM {2}238 closed, 51 late/);
+  });
+
+  it('offer no night to a story that starts after it', () => {
+    const later = factsOf(sceneOf([{ state: 'MI', from: 300, count: 20 }])).join('\n');
+    expect(later).toContain('Say "Tuesday morning"');
+    expect(later).not.toContain('Say "Monday night"');
   });
 
   it('give only numbers the checker takes', () => {
@@ -478,6 +626,16 @@ describe('the clock follows the voice', () => {
     expect(plan([0.9]).wrong.join('\n')).toContain('bed. ... And');
   });
 
+  it('refuses a sound that stops before her last word, and tells of one that cuts into it', () => {
+    const last = words.at(-1) ?? { start: 0, end: 0 };
+    const until = (to: number): ReturnType<typeof voicePlan> =>
+      voicePlan({ placed: [], counts: [], times: [] }, STORM, letters, { from: 0.05, to, silences: [] }); // prettier-ignore
+    expect(until(last.end).wrong).toEqual([]);
+    expect(until(last.end).look.join()).not.toContain('last word');
+    expect(until(last.start + 0.05).look.join()).toContain('is cut off');
+    expect(until(last.start).wrong.join()).toContain('is not heard');
+  });
+
   /** The plan of the accepted voice with silences of these lengths after "bed.". */
   function plan(silences: readonly number[]): ReturnType<typeof voicePlan> {
     const heard = {
@@ -506,6 +664,30 @@ describe('the clock follows the voice', () => {
     expect(said(19, 200).wrong).toEqual([]);
     expect(said(20, 200).wrong[0]).toContain('shows only 19');
     expect(said(10, 19).look.join('\n')).toContain('before she has said');
+  });
+
+  it('refuses a number the picture has left before she has said it', () => {
+    // Sixty late by 6:00, and all of them closed from 6:01 on, one each minute.
+    const scene = sceneOf([{ state: 'MI', from: 300, count: 60, status: LATE }]);
+    const changes: Change[] = [
+      ...scene.changes,
+      ...scene.changes.map(({ school }, i): Change => ({
+        school,
+        minute: 361 + i,
+        status: CLOSED,
+      })),
+    ];
+    const turning: Scene = { ...scene, changes, end: 420 };
+    const moments = placeMoments({
+      text: SAID,
+      moments: [{ words: 'Five hundred', at: '6:00 AM' }],
+    });
+    const placed = moments.filter((moment) => moment !== null);
+    const { from, to } = placed[0] ?? { from: 0, to: 0 };
+    const count = { from, to, words: '"x"', kind: 'late', part: {}, low: 60, high: 60 } as const;
+    const heard = { from: 0.05, to: 18.92, silences: [] };
+    const { wrong } = voicePlan({ placed, counts: [count], times: [] }, turning, letters, heard);
+    expect(wrong.join()).toContain('before she has said "x"');
   });
 
   it('holds a first "few" to the big number until its words are over', () => {
@@ -797,6 +979,47 @@ describe('buying the voice', () => {
     const later: Outside = { ...fake.outside(), now: () => Date.now() + 3_600_000 };
     await expect(speak(WORDS, folder, later)).rejects.toThrow('may be paid for');
     expect(fake.posts).toBe(1);
+  });
+
+  it('asks once for a voice that is slow, for it may still be made', async () => {
+    const fake = new Fake(() => {
+      throw new DOMException('The operation was aborted due to timeout', 'TimeoutError');
+    });
+    await expect(speak(WORDS, folder, fake.outside())).rejects.toThrow('again in 3 minutes');
+    expect(fake.posts).toBe(1);
+    // It came after all: the next run takes it, and pays for nothing.
+    fake.made.push({ history_item_id: 'slow', text: WORDS, model_id: MODEL });
+    fake.used += 21;
+    const later: Outside = { ...fake.outside(), now: () => Date.now() + 3_600_000 };
+    expect((await speak(WORDS, folder, later)).paid).toBe(0);
+    expect(fake.posts).toBe(1);
+  });
+
+  it('does not take the letters of another voice for those of a slow one', async () => {
+    const OTHER = 'Nine more closed.';
+    let go = 0;
+    const fake = new Fake((paid) => {
+      if (go++ === 0) throw new DOMException('timeout', 'TimeoutError');
+      paid();
+      const text = go === 2 ? OTHER : WORDS;
+      return Response.json(answer(text), { headers: { 'character-cost': String(text.length) } });
+    });
+    await expect(speak(WORDS, folder, fake.outside())).rejects.toThrow('again in 3 minutes');
+    await speak(OTHER, folder, fake.outside());
+    // Still too young to be asked for again: the note kept its age.
+    const at = (ms: number): Outside => ({ ...fake.outside(), now: () => Date.now() + ms });
+    await expect(speak(WORDS, folder, at(0))).rejects.toThrow('another run is asking');
+    expect((await speak(WORDS, folder, at(3_600_000))).paid).toBe(21);
+    expect(fake.posts).toBe(3);
+  });
+
+  it('says in the network’s own words that a host is not let through', async () => {
+    const cause = new Error('cut', { cause: new Error('Proxy response (403) !== 200') });
+    const closed: Outside = {
+      ...new Fake(good).outside(),
+      fetch: () => Promise.reject(new TypeError('fetch failed', { cause })),
+    };
+    await expect(speak(WORDS, folder, closed)).rejects.toThrow('Proxy response (403)');
   });
 
   it('keeps a broken answer it paid for, and does not pay for the text again', async () => {

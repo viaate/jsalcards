@@ -202,7 +202,7 @@ def read_inputs(
     attempt("FAA status", faa)
     attempt("NWS alerts", alerts)
     attempt("weather reports", weather)
-    attempt("observed reports (every chance is the usual rate)", observed)
+    attempt("observed reports", observed)
     return read
 
 
@@ -273,14 +273,23 @@ def live_pass(  # noqa: PLR0913, PLR0917 - the pass's reads, writes, model and c
         return EXIT_DARK
     started = time.monotonic()
     slot = None
+    earlier = None
     if read_host is not None:
+        latest = None
         try:
-            slot = live.next_slot(read_host(f"{ROOT}/flights/latest.json"), now)
+            latest = read_host(f"{ROOT}/flights/latest.json")
+            slot = live.next_slot(latest, now)
         except Exception as error:  # the slot then follows the clock
             log(f"flights: latest.json not read back ({type(error).__name__}: {error})")
-    document = live.Pass(
-        artifact=artifact, airports=airports, now=now, read=read, slot=slot
-    ).build()
+        if read.runs and read.observed is None:
+            try:
+                earlier = live.last_file(latest, lambda path: read_host(f"{ROOT}/{path}"))
+            except Exception as error:  # every chance is then the usual rate
+                log(f"flights: the last file not read back ({type(error).__name__}: {error})")
+    made = live.Pass(
+        artifact=artifact, airports=airports, now=now, read=read, slot=slot, earlier=earlier
+    )
+    document = made.build()
     write({f"{ROOT}/{path}": data for path, data in live.files(document).items()})
     runs = sorted({r.run for r in read.runs})
     log(
@@ -291,6 +300,11 @@ def live_pass(  # noqa: PLR0913, PLR0917 - the pass's reads, writes, model and c
         f"{'read' if read.observed is not None else 'not read'}) in "
         f"{time.monotonic() - started:.1f} s"
     )
+    if read.runs and read.observed is None:
+        log(
+            f"flights: without the observed reports: the last file's chances kept for "
+            f"{len(made.kept)} airport days, the usual rate for the rest"
+        )
     archive(get, write, read_host, document, read, artifact, now, log)
     return EXIT_OK
 

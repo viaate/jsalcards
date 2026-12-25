@@ -281,6 +281,16 @@ def test_the_reader_conditions(tmp_path: Path) -> None:
     assert "breaker" not in book.open
 
 
+def test_the_gate_alert_stays_open_while_the_admins_last_answer_stands_in(tmp_path: Path) -> None:
+    alerts, book = _reader(tmp_path)
+    _pass(alerts, NOW, published=False, refused_alert=True)
+    assert set(book.open) == {"gate"}
+    _pass(alerts, NOW + timedelta(minutes=5), admin_reused=True)  # it publishes again
+    assert book.open["gate"].detail == {"edition": "equal", "why": "overrides"}
+    _pass(alerts, NOW + timedelta(minutes=10))
+    assert set(book.open) == set()
+
+
 def test_code_ahead_alerts_after_15_minutes_and_clears_when_the_deploy_matches(
     tmp_path: Path,
 ) -> None:

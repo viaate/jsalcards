@@ -235,19 +235,21 @@ const ONTARIO: readonly { readonly name: string; readonly box: Box }[] = [
 ];
 
 /**
- * Zooms from one zoom to another over `seconds`, reading every frame drawn,
- * streets loading and all, with nothing but the areas and lines under the
- * mask shown (no labels, border line, schools or glow): for each box, the
- * brightest pixel of each frame over it.
+ * Takes the map to each of `zooms` in turn, each drawn at least once, or, with
+ * `seconds`, eases it to the last of them over that time. Reads every frame
+ * drawn on the way and until the map is at rest, streets loading and all, with
+ * nothing but the areas and lines under the mask shown (no labels, border
+ * line, schools or glow): for each box, the brightest pixel of each frame over
+ * it.
  */
 async function framesOver(
   page: Page,
   boxes: readonly Box[],
-  toZoom: number,
-  seconds: number,
+  zooms: readonly number[],
+  seconds?: number,
 ): Promise<{ zoom: number; brightest: number[]; masked: (boolean | null)[] }[]> {
   return page.evaluate(
-    async ({ boxes: areas, toZoom: zoom, seconds: duration }) => {
+    async ({ boxes: areas, zooms: to, seconds: duration }) => {
       const map = window.snowlightMap;
       if (map === undefined) throw new Error('no map');
       for (const id of map.getLayersOrder()) {
@@ -316,12 +318,23 @@ async function framesOver(
         });
         map.triggerRepaint();
       });
-      map.easeTo({ zoom, duration: duration * 1000 });
-      await new Promise<void>((resolve) => {
-        map.once('moveend', () => {
-          resolve();
+      if (duration === undefined) {
+        for (const zoom of to) {
+          await new Promise<void>((resolve) => {
+            map.once('render', () => {
+              resolve();
+            });
+            map.jumpTo({ zoom });
+          });
+        }
+      } else {
+        await new Promise<void>((resolve) => {
+          map.once('moveend', () => {
+            resolve();
+          });
+          map.easeTo({ zoom: to.at(-1) ?? map.getZoom(), duration: duration * 1000 });
         });
-      });
+      }
       await new Promise<void>((resolve) => {
         map.once('idle', () => {
           resolve();
@@ -331,7 +344,7 @@ async function framesOver(
       map.off('render', read);
       return frames;
     },
-    { boxes, toZoom, seconds },
+    { boxes, zooms, ...(seconds === undefined ? {} : { seconds }) },
   );
 }
 
@@ -346,18 +359,28 @@ for (const [place, lat, lon] of [
     const problems = watch(page);
     await openView(page, lat, lon, 9);
     const boxes = ONTARIO.map(({ box }) => box);
+    // An eighth of a zoom a step, however few frames the machine draws in a second, at rest at 10,
+    // 11 and 9; then a zoom as a hand makes it.
+    const steps = (from: number, to: number): number[] =>
+      Array.from({ length: 8 }, (_, i) => from + ((to - from) * (i + 1)) / 8);
+    const [up, further] = [steps(9, 10), steps(10, 11)];
+    const down = [...steps(11, 10), ...steps(10, 9)];
     const frames = [
-      ...(await framesOver(page, boxes, 10, 1.5)),
-      ...(await framesOver(page, boxes, 11, 1.5)),
-      ...(await framesOver(page, boxes, 9, 2)),
+      ...(await framesOver(page, boxes, up)),
+      ...(await framesOver(page, boxes, further)),
+      ...(await framesOver(page, boxes, down)),
+      ...(await framesOver(page, boxes, [10], 1.5)),
+      ...(await framesOver(page, boxes, [9], 1.5)),
     ];
-    expect(frames.length).toBeGreaterThan(20);
-    // Every zoom from 9 to 11 was drawn, settled ones included.
-    for (const zoom of [9, 10, 11]) {
-      expect(frames.some((frame) => Math.abs(frame.zoom - zoom) < 0.01)).toBe(true);
+    // Every zoom from 9 to 11 was drawn, settled ones included, with Windsor on screen; the lake,
+    // from where it is.
+    for (const zoom of [9, ...up, ...further, ...down]) {
+      const at = frames.filter((frame) => Math.abs(frame.zoom - zoom) < 0.01);
+      expect(
+        at.some((frame) => (frame.brightest[0] ?? -1) >= 0),
+        String(zoom),
+      ).toBe(true);
     }
-    // Windsor is on screen at every zoom; the lake, from where it is.
-    expect(frames.filter((frame) => (frame.brightest[0] ?? -1) >= 0).length).toBeGreaterThan(5);
     ONTARIO.forEach(({ name }, i) => {
       const drawn = frames.filter((frame) => (frame.brightest[i] ?? -1) >= 0);
       // Black ground: no road, water, park or tile edge of Canada in any frame.

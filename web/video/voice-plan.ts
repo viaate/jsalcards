@@ -16,6 +16,9 @@ import { clockText, numberText } from './words.ts';
 /** So many times more than a "few" is on the picture cannot pass for a few. */
 const FAR = 2;
 
+/** Less of a word than this, in seconds, is only how finely the sound is measured (voice-sound.ts). */
+const HEARD = 0.02;
+
 /** A reel is about 14 to 19 seconds: a voice this far off it is told. */
 const SECONDS = [13, 20] as const;
 
@@ -69,6 +72,16 @@ export function voicePlan(
   const wrong: string[] = [];
   const look: string[] = [];
 
+  // The sound may stop before the times say it does, and the video ends where it stops.
+  const last = words.at(-1);
+  if (last !== undefined && heard.to <= last.start + HEARD) {
+    wrong.push(`her last word "${last.word}" is not heard: change a word of the text`);
+  } else if (last !== undefined && heard.to < (last.start + last.end) / 2) {
+    look.push(
+      `her last word "${last.word}" is cut off: listen to it, or change a word of the text`,
+    );
+  }
+
   const { gaps, ...pauses } = pausesOf(words, heard);
   wrong.push(...pauses.wrong);
   look.push(...pauses.look);
@@ -95,6 +108,11 @@ export function voicePlan(
     );
     if ((first ?? 0) < low) {
       wrong.push(`the picture shows only ${numberText(first ?? 0)} when she says ${said}`);
+    } else if ((last ?? 0) < low) {
+      wrong.push(
+        `the picture is down to ${numberText(last ?? 0)} before she has said ${said}: give the ` +
+          'words a "from" and an "at" of their own. The voice stays as it is',
+      );
     } else if ((last ?? 0) > high) {
       look.push(`the picture is at ${numberText(last ?? 0)} before she has said ${said}`);
     }

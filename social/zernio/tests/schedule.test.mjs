@@ -13,6 +13,7 @@ let folder;
 let api;
 let said;
 let puts;
+let pauses;
 const say = (line) => said.push(line);
 
 before(async () => {
@@ -24,6 +25,7 @@ beforeEach(() => {
   api = fakeZernio();
   said = [];
   puts = [];
+  pauses = [];
 });
 
 const posts = async (change = () => {}) => {
@@ -34,7 +36,9 @@ const posts = async (change = () => {}) => {
   return good;
 };
 const send = async (url) => void puts.push(url);
-const go = async (change, yes = true) => schedule(api.v2, await posts(change), { yes, say, send });
+const pause = async (ms) => void pauses.push(ms);
+const go = async (change, yes = true) =>
+  schedule(api.v2, await posts(change), { yes, say, send, pause });
 const text = () => said.join('\n');
 
 test('without --yes nothing is written, and the whole post is shown', async () => {
@@ -127,9 +131,157 @@ test('a cancelled post is not sent again by itself, only with "again"', async ()
   assert.equal(api.posts.length, 1);
   assert.equal(await go(), false);
   assert.equal(api.posts.length, 1);
-  assert.match(text(), /put "again": 1/);
+  assert.match(text(), /puts "again": 1/);
   assert.equal(await go((reel) => (reel.tiktok.again = 1)), true);
   assert.equal(api.posts.length, 2);
+});
+
+/** Answers the first `times` calls of `method` to a path that ends in `end` with a 503. */
+const busy = (method, end, times = 1) => {
+  let left = times;
+  api.meddle = (call) =>
+    call.method === method && call.pathname.endsWith(end) && left-- > 0
+      ? api.refuse(503, 'temporarily_unavailable', 'Busy.')
+      : undefined;
+};
+
+test('a service that is busy for a moment costs no reel, and makes no second', async () => {
+  for (const [method, end] of [
+    ['POST', '/posts/validations'],
+    ['POST', '/complete'],
+    ['POST', '/v2/posts'],
+  ]) {
+    api = fakeZernio();
+    busy(method, end);
+    assert.equal(await go(), true, end);
+    assert.equal(api.posts.length, 2);
+  }
+  // The look after the post was made fails: the post is there, and that is found.
+  api = fakeZernio();
+  let made = false;
+  api.meddle = (call) => {
+    if (call.method === 'POST' && call.pathname === '/v2/posts') made = true;
+    else if (made && call.method === 'GET') {
+      made = false;
+      return api.refuse(500, 'internal_error', 'Broken.');
+    }
+    return undefined;
+  };
+  assert.equal(await go(), true);
+  assert.equal(api.posts.length, 2);
+  // Busy for good: told once, with the way on.
+  api = fakeZernio();
+  busy('POST', '/posts/validations', 99);
+  assert.equal(await go(), false);
+  assert.match(text(), /Busy\..*\n.*\n?.*Run the same command again: it never sends a second one/);
+});
+
+test('a post that is there but will not go out in time is no good answer', async () => {
+  const [, more] = await posts();
+  const spoil = async (change) => {
+    api = fakeZernio();
+    said = [];
+    await go();
+    change(api.posts[0]);
+    said = [];
+    assert.equal(await go(), false);
+    assert.equal(api.posts.length, 2);
+    assert.match(text(), /already there: post post-1 .*\n {2}But it will not go out as planned/);
+    return text();
+  };
+  assert.equal(more.area, 'michigan');
+  assert.match(await spoil((post) => (post.status = 'draft')), /"draft".*cancel post-1/);
+  assert.match(await spoil((post) => (post.status = 'pending_approval')), /pending_approval/);
+  const later = '2026-12-18T02:00:00.000Z';
+  assert.match(await spoil((post) => (post.scheduledFor = later)), /Thu, Dec 17, 9:00 PM ET/);
+  const hold = { reason: 'account_inactive' };
+  assert.match(await spoil((post) => (post.platforms[0].hold = hold)), /lost its connection/);
+  // One for an earlier time is that of a plan made in time.
+  api = fakeZernio();
+  await go();
+  assert.equal(await go((reel) => (reel.at = '2026-12-16T08:30:00-05:00')), true);
+});
+
+test('a plan made anew with another area adds nothing to a full day', async () => {
+  const day = async (...areas) => {
+    const made = plan();
+    const [reel] = made.reels;
+    made.reels = areas.map((area, i) => ({
+      ...reel,
+      area,
+      caption: `Closed.\n\n#snowday #${area}`,
+      tiktok: { ...reel.tiktok, song: { ...reel.tiktok.song, clip: `748318139477067571${i}` } },
+    }));
+    const { posts: good, problems } = await checkPlan(made, { folder, inspect, now: NOW });
+    assert.deepEqual(problems, []);
+    said = [];
+    return schedule(api.v2, good, { yes: true, say, send, pause });
+  };
+  const there = () => [...new Set(api.posts.map(({ externalId }) => externalId.split('-')[4]))];
+  assert.equal(await day('michigan', 'indiana'), true);
+  assert.equal(await day('michigan', 'missouri'), false);
+  assert.match(text(), /Missouri on tiktok: not sent: .*michigan and indiana.*2 reels at most/);
+  assert.deepEqual(there(), ['michigan', 'indiana']);
+  // Another run sends its own while this one is at its upload.
+  api = fakeZernio();
+  let other = 0;
+  api.meddle = (call) => {
+    if (call.pathname.endsWith('/posts/validations') && other === 0) {
+      for (const area of ['kentucky', 'ohio']) {
+        api.posts.push({
+          ...{ id: `other-${++other}`, status: 'scheduled', platforms: [] },
+          externalId: `reel-2026-12-15-${area}-tiktok`,
+        });
+      }
+    }
+    return undefined;
+  };
+  assert.equal(await day('michigan', 'indiana'), false);
+  assert.deepEqual(there(), ['kentucky', 'ohio']);
+  // One that was made and is not right is there all the same.
+  api = fakeZernio();
+  assert.equal(await day('michigan'), true);
+  api.posts.push({
+    ...{ id: 'odd', status: 'draft', platforms: [], scheduledFor: '2026-12-16T12:15:00Z' },
+    externalId: 'reel-2026-12-15-kentucky-instagram',
+  });
+  assert.equal(await day('kentucky', 'texas'), false);
+  assert.ok(!there().includes('texas'));
+  // One is there: another may come beside it, unless it shows the same schools.
+  api = fakeZernio();
+  assert.equal(await day('michigan'), true);
+  assert.equal(await day('midwest'), false);
+  assert.match(text(), /michigan shows some of the same schools/);
+  assert.equal(await day('indiana'), true);
+  // A region and a state in it that one plan chose together are fine.
+  api = fakeZernio();
+  assert.equal(await day('midwest', 'michigan'), true);
+  assert.equal(await day('midwest', 'michigan'), true);
+  assert.equal(api.posts.length, 4);
+});
+
+test('a post stopped by a person is left so, and another run is waited for', async () => {
+  await go();
+  await cancel(api.v2, 'post-2', { say });
+  said = [];
+  assert.equal(await go(), false);
+  assert.match(text(), /somebody cancelled it. Leave it so.\n {2}Only a person/);
+  assert.deepEqual(pauses, [10_000]);
+  // The other run's post shows up while this one waits.
+  const [other] = api.posts;
+  api.posts = [];
+  const late = async () => void api.posts.push(other);
+  said = [];
+  const [instagram] = await posts();
+  assert.equal(await schedule(api.v2, [instagram], { yes: true, say, send, pause: late }), true);
+  assert.match(text(), /already there: post post-1/);
+  assert.equal(api.posts.length, 1);
+});
+
+test('one account cut off stops the plan and names the way for the other', async () => {
+  api.accounts[1].status = 'disconnected';
+  await assert.rejects(go(), /tiktok is not connected.*\nNothing was sent\..*take "tiktok" out/s);
+  assert.equal(api.posts.length, 0);
 });
 
 test('a failed post says why and waits for a person', async () => {
@@ -275,6 +427,38 @@ test('list shows what waits and what holds it', async () => {
   );
   assert.match(text(), /HELD: the account lost its connection/);
   assert.ok(!text().includes('other'));
+});
+
+test('list tells of the reels that failed in the last days', async () => {
+  await go();
+  Object.assign(api.posts[1], { status: 'failed' });
+  Object.assign(api.posts[1].platforms[0], {
+    status: 'failed',
+    error: { message: 'The song is not available.' },
+  });
+  const at = async (time) => {
+    said = [];
+    assert.equal(await list(api.v2, { say, now: Date.parse(time) }), true);
+    return text();
+  };
+  assert.match(
+    await at('2026-12-17T19:00:00-05:00'),
+    /Did not go out:\n.*michigan-tiktok.*\n.*\n {2}why: The song is not available/,
+  );
+  assert.doesNotMatch(await at('2026-12-20T19:00:00-05:00'), /Did not go out/);
+});
+
+test('a post past its time and not out is late, and no good result', async () => {
+  await go();
+  const at = async (time) => {
+    said = [];
+    return result(api.v2, 'post-1', { say, now: Date.parse(time) });
+  };
+  assert.equal(await at('2026-12-16T07:20:00-05:00'), true);
+  assert.equal(await at('2026-12-16T07:30:00-05:00'), false);
+  assert.match(text(), /LATE: due Wed, Dec 16, 7:15 AM ET and not out\..*cancel post-1/);
+  api.posts[0].scheduledFor = null;
+  assert.equal(await at('2026-12-16T07:30:00-05:00'), true);
 });
 
 test('cancel leaves alone what is out and what is not ours', async () => {

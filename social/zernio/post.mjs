@@ -5,6 +5,13 @@
 /** One closing day, one area, one platform: the post's externalId at Zernio. */
 export const slotOf = (day, area, platform) => `reel-${day}-${area}-${platform}`;
 
+/** The area of a post of `day` by its externalId, or null when it is another one's. */
+export function areaIn(slot, day) {
+  const start = `reel-${day}-`;
+  if (!slot?.startsWith(start)) return null;
+  return /^([a-z-]+)-(?:instagram|tiktok)$/.exec(slot.slice(start.length))?.[1] ?? null;
+}
+
 /**
  * The idempotency key: the same for every run that would fill the slot, whatever is in the post.
  * So of two runs at once Zernio takes the first and refuses the other. `again` counts the tries

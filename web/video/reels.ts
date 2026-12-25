@@ -10,6 +10,7 @@ import { dirname, join, resolve } from 'node:path';
 import process from 'node:process';
 import { parseArgs } from 'node:util';
 
+import { canDraw } from './browser.ts';
 import { evening } from './evening.ts';
 import type { Song, Tools } from './evening.ts';
 import { MADE_WRONG, beside } from './look.ts';
@@ -20,9 +21,11 @@ import { QUIET, throughProxy } from './proxy.ts';
 import { isDay } from './record.ts';
 import { readScene } from './script-day.ts';
 import { factsOf } from './script-facts.ts';
-import { holdScript, planOf } from './script-run.ts';
+import { countAt } from './script-scene.ts';
+import { holdScript, planOf, scriptIn } from './script-run.ts';
 import { outside } from './voice-net.ts';
 import { speak } from './voice.ts';
+import { dayToPlan } from './when.ts';
 import { numberText } from './words.ts';
 
 const here = import.meta.dirname;
@@ -32,7 +35,7 @@ const say = (line: string): void => {
   process.stdout.write(`${line}\n`);
 };
 
-const USAGE = `npm run reels -- --day YYYY-MM-DD [--folder FOLDER (web/video/out/reels-<day>)]
+const USAGE = `npm run reels -- [--day YYYY-MM-DD (the day schools closed; the last whole one)] [--folder FOLDER (web/video/out/reels-<day>)]
   [--plan (only say which areas get a reel)]
   [--tiktok-only (go on where an area has no script)]
   [--new-song AREA (another song for its TikTok)]
@@ -43,14 +46,16 @@ const USAGE = `npm run reels -- --day YYYY-MM-DD [--folder FOLDER (web/video/out
 interface Options {
   readonly used: string | undefined;
   readonly now: number;
+  readonly chromium: string | undefined;
   /** What the video command is given beside what the evening asks of it. */
   readonly drawing: readonly string[];
 }
 
-const toolsOf = ({ used, now, drawing }: Options): Tools => ({
+const toolsOf = ({ used, now, chromium, drawing }: Options): Tools => ({
   say,
   now: () => now,
-  plan: planDay,
+  plan: (day) => planDay(day, now),
+  ready: () => canDraw(chromium),
   songs(day, areas, not) {
     // On its own: it knows whether to go through the proxy, by the key it has.
     const own = join(TOP, '.env');
@@ -69,8 +74,8 @@ const toolsOf = ({ used, now, drawing }: Options): Tools => ({
     );
     if (run.status !== 0) {
       throw new Error(
-        'the songs that went out are not known (above), so none was picked. Nothing is lost: run ' +
-          'the same command again once that is mended',
+        'no song was picked, and the reason is above. Nothing is lost: run the same command again ' +
+          'once that is mended (docs/reels.md, "When something goes wrong")',
       );
     }
     return Promise.resolve(JSON.parse(run.stdout) as Record<string, Song>);
@@ -78,9 +83,11 @@ const toolsOf = ({ used, now, drawing }: Options): Tools => ({
   async facts(day, area) {
     return factsOf((await readScene(day, area)).scene);
   },
+  read: scriptIn,
   async check(file) {
-    const { script, result } = await holdScript(file);
-    return { script, wrong: result.wrong, look: result.look };
+    const { told, result } = await holdScript(file);
+    const ends = countAt(told.scene, told.scene.end);
+    return { wrong: result.wrong, look: result.look, ends };
   },
   async speak(file) {
     const held = await holdScript(file);
@@ -115,20 +122,21 @@ async function main(): Promise<void> {
       used: { type: 'string' },
       now: { type: 'string' },
       browsers: { type: 'string' },
-      chromium: { type: 'string' },
+      chromium: { type: 'string', default: process.env.CHROMIUM },
       help: { type: 'boolean', default: false },
     },
   });
-  const { day, folder: asked, browsers, chromium } = args;
-  if (args.help || day === undefined || !isDay(day)) {
+  const now = args.now === undefined ? Date.now() : Date.parse(args.now);
+  if (Number.isNaN(now)) throw new Error('--now is a time like 2026-12-16T03:00:00-05:00');
+  const { day = args.help ? '' : dayToPlan(now), folder: asked, browsers, chromium } = args;
+  if (args.help || !isDay(day)) {
     say(USAGE);
     process.exitCode = args.help ? 0 : 1;
     return;
   }
-  const now = args.now === undefined ? Date.now() : Date.parse(args.now);
-  if (Number.isNaN(now)) throw new Error('--now is a time like 2026-12-16T03:00:00-05:00');
+  if (args.day === undefined) say(`The day schools closed: ${day}`);
   if (args.plan) {
-    const { reels, notes } = await planDay(day);
+    const { reels, notes } = await planDay(day, now);
     for (const note of notes) say(note);
     for (const { area, caption } of reels) say(`\n${area}\n${caption}`);
     if (reels.length === 0) say(`no reel for ${day}`);
@@ -148,7 +156,7 @@ async function main(): Promise<void> {
       tiktokOnly: args['tiktok-only'],
       newSong: newSong === undefined ? undefined : placeOf(newSong).slug,
     },
-    toolsOf({ used: args.used, now, drawing }),
+    toolsOf({ used: args.used, now, chromium, drawing }),
   );
   if (!whole) process.exitCode = 1;
 }

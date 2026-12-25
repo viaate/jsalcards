@@ -6,8 +6,8 @@
  */
 import { stateOf } from './place.ts';
 import type { Place, Shape } from './place.ts';
-import { LATE, darkThen, minuteOn, offsetOf, onOneClock } from './record.ts';
-import type { DayRecord, Shown } from './record.ts';
+import { CLOSED, LATE, darkThen, minuteOn, offsetOf, onOneClock } from './record.ts';
+import type { Change, DayRecord, Shown } from './record.ts';
 import type { Site } from './site.ts';
 import { tell } from './story.ts';
 import type { School, Story } from './story.ts';
@@ -22,6 +22,8 @@ export interface Told {
   readonly lit: ReadonlyMap<number, Shown>;
   /** How many of those the site's own map had dark at that minute (record.ts settle). */
   readonly dark: number;
+  /** How many of its closed schools were late or remote after all, by their last word before noon. */
+  readonly turned: number;
   /** How many more of the place's schools were closed or late by then, but not for the weather. */
   readonly others: number;
   /** Whether the lit schools that name a cause name floods, a hurricane or storms before snow and ice. */
@@ -40,6 +42,8 @@ const TURNED_BY = 9 * 60;
 export function mayTurn({ story, now }: Told, final: boolean): boolean {
   return !final && story.lead === LATE && now < TURNED_BY;
 }
+
+const NOON = 12 * 60;
 
 /** Causes the record names (schemas/vocab.py Reason): winter storm and ice; floods, hurricane and severe storms. */
 const WINTER = new Set([0, 1]);
@@ -107,6 +111,12 @@ export function dayIn(
         if (status === null) lit.delete(school);
         else lit.set(school, status);
       }
+      const last = new Map<number, Change>();
+      for (const change of changes) if (change.minute <= NOON) last.set(change.school, change);
+      const turned = [...lit].filter(([school, status]) => {
+        const word = last.get(school);
+        return status === CLOSED && (word?.status === LATE || word?.turned === true);
+      }).length;
       /** The story's last minute on a school's own clock. */
       const endAt = (school: number): number =>
         story.end - offsetOf(clock, day) + offsetOf(zoneOf(school), day);
@@ -119,6 +129,7 @@ export function dayIn(
         clock,
         lit,
         dark: shown.filter((run) => darkThen(run, endAt(run.school))).length,
+        turned,
         others: others.filter(
           (one) => inPlace(one) && !lit.has(one.school) && one.minute <= endAt(one.school),
         ).length,

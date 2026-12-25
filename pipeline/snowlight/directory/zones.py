@@ -14,12 +14,13 @@ A few places keep a time other than the one the NWS files give their county:
 :data:`ZONE_OVERRIDES` lists the ones found so far, and their schools take its
 zones instead. A place on another zone by law takes that zone; a place on another
 by local custom takes both, so the ingest withholds any read the two would date
-differently. The places checked are the Nevada towns that keep Mountain time and
-the Alabama towns beside Columbus and West Point, Georgia, that keep Eastern;
-Kenton, Oklahoma, and Hyder, Alaska, have no school in the directory. The split
-counties the NWS files themselves give two zones (the Navajo Nation and Hopi
-lands, Idaho County, Malheur, Gulf and Cherry counties, North Dakota's split
-counties) already come out right.
+differently. A place the NWS files give no zone at all takes its own too, since a
+school with none keeps every status of its whole district off the map. The places
+checked are the Nevada towns that keep Mountain time and the Alabama towns beside
+Columbus and West Point, Georgia, that keep Eastern; Kenton, Oklahoma, and Hyder,
+Alaska, have no school in the directory. The split counties the NWS files
+themselves give two zones (the Navajo Nation and Hopi lands, Idaho County, Malheur,
+Gulf and Cherry counties, North Dakota's split counties) already come out right.
 
 The file is internal: it sits beside ``schools.parquet`` and is never published.
 Its indexes mean something only in the directory it was made with, so its
@@ -50,7 +51,7 @@ from snowlight.weather.timezones import TimeZoneLookup
 ZONES_FILE = "school_zones.parquet"
 ZONES_SCHEMA: dict[str, pl.DataType] = {"index": pl.UInt32(), "zones": pl.List(pl.String())}
 # The least share of schools with a known zone a build accepts (measured on the
-# 2024-25 directory: 0.999992, one school unknown).
+# 2024-25 directory: 1.0; the one school the NWS files do not place is an override).
 MIN_KNOWN_SHARE = 0.999
 # The key-value metadata naming the directory a table indexes into: every field
 # of its edition but the schema version, under these keys, as the edition's
@@ -77,7 +78,7 @@ class ZoneTableError(ValueError):
 
 @dataclass(frozen=True, slots=True)
 class ZoneOverride:
-    """A place whose legal or observed time differs from its county's NWS time zone code.
+    """A place whose legal or observed time the NWS files get wrong or do not give.
 
     It covers the schools in county ``county_fips`` inside its box (degrees).
     """
@@ -181,6 +182,18 @@ ZONE_OVERRIDES: tuple[ZoneOverride, ...] = (
         east=-85.10,
         zones=(CENTRAL, EASTERN),
         why="keeps Eastern time by local custom, with West Point, Georgia",
+    ),
+    # The NWS county files know no Connecticut planning region (09190), so its
+    # schools take the forecast zone they stand in, and this one stands in none.
+    ZoneOverride(
+        place="New Lebanon School, Greenwich, CT",
+        county_fips="09190",
+        south=40.99,
+        west=-73.67,
+        north=41.01,
+        east=-73.64,
+        zones=(EASTERN,),
+        why="the simplified NWS forecast zones miss the shore by the New York line",
     ),
 )
 

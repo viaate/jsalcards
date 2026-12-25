@@ -19,10 +19,10 @@ import { tmpdir } from 'node:os';
 import { dirname, extname, join, relative, resolve } from 'node:path';
 import process from 'node:process';
 
-import { chromium } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { build } from 'vite';
 
+import { launch } from './browser.ts';
 import { SCALE, SCREEN } from './camera.ts';
 import { ffmpeg } from './ffmpeg.ts';
 import { beside } from './look.ts';
@@ -91,10 +91,7 @@ export interface Film<D> {
 export async function shoot<D>(film: Film<D>): Promise<number> {
   const { job, out, stills } = film;
   const began = Date.now();
-  const browser = await chromium.launch({
-    ...(film.chromium === undefined ? {} : { executablePath: film.chromium }),
-    args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
-  });
+  const browser = await launch(film.chromium);
   // Its own folder, so two videos can be made at once.
   const folder = mkdtempSync(join(tmpdir(), 'snowlight-video-'));
   // Its own too: another run may be making the same video.

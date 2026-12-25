@@ -1,6 +1,6 @@
 // Posts to Instagram and TikTok through Zernio (API v2). A tool to run by hand: the site never loads it.
 // The key comes from ZERNIO_API_KEY in the .env file at the top of the repository, which git ignores, or
-// from a network that adds it by itself (client.mjs).
+// with ZERNIO_KEY_FROM_PROXY=1 from a network that adds it by itself (client.mjs).
 // The runbook for the storm reels is docs/reels.md.
 //
 //   npm run zernio -- check <plan.json>
@@ -27,7 +27,7 @@ import { parseArgs } from 'node:util';
 import { placeOf } from '../../web/video/place.ts';
 import { throughProxy } from '../../web/video/proxy.ts';
 import { accountFor, mustBeOurs, ours } from './accounts.mjs';
-import { clientOf, hasKey } from './client.mjs';
+import { clientOf, fromProxy, noKey } from './client.mjs';
 import { inspect } from './file.mjs';
 import { morningAfter, PLATFORMS, readPlan } from './plan.mjs';
 import { slotOf } from './post.mjs';
@@ -187,8 +187,8 @@ const commands = {
   },
 };
 
-// Without a key of its own it goes where the network can add one.
-if (!hasKey(process.env)) throughProxy();
+// Where the network adds the key, everything goes through its proxy.
+if (fromProxy(process.env) && noKey(process.env) === null) throughProxy();
 const [command, ...rest] = process.argv.slice(2);
 try {
   if (!Object.hasOwn(commands, command ?? ''))

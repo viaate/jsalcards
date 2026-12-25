@@ -70,12 +70,12 @@ function back(view: View, out: number): View {
 
 export function count(job: Job): Design {
   const { story } = job;
-  const { seconds, bpm, clock } = job;
+  const { bpm, clock } = job;
   const ends =
     clock === null
       ? { open: OPEN, back: BACK, hold: HOLD }
       : { open: voice.OPEN, back: voice.BACK, hold: 0 };
-  const { beats, from } = timing(story, { seconds, ...ends, bpm, clock });
+  const { beats, from } = timing(story, { seconds: job.seconds, ...ends, bpm, clock });
   const total = beats.length;
   const turn = Math.round(ends.open * FPS);
   const near = closest(job.aim, story.schools);
@@ -108,11 +108,12 @@ export function count(job: Job): Design {
   /** The lead's, for the kick the number gets as a burst lands. */
   const leads = counts.map(([lead]) => lead);
   // The second count can be there on the way and gone at the end: late starts that all closed.
-  // "Rewind" then stands below it, and so does the address of a video with a voice, which stands
-  // there all along; else the address waits until its place is free.
-  const under = both || counts.slice(turn, from).some(([, second]) => second > 0);
-  const free = both ? 0 : counts.findLastIndex(([, second]) => second > 0) + 1;
-  const lower = both || (clock !== null && free > 0);
+  // "Rewind" then stands below it, and the address waits until its place is free. Under a voice
+  // the address is up all the way, so there it stands below too.
+  const seconds = counts.map(([, second]) => second);
+  const under = both || seconds.slice(turn, from).some((second) => second > 0);
+  const low = both || (clock !== null && seconds.some((second) => second > 0));
+  const free = low ? 0 : seconds.findLastIndex((second) => second > 0) + 1;
   const whole = Math.max(1, leads[0] ?? 1);
   const kick = (frame: number): number => {
     let sum = 0;
@@ -208,10 +209,7 @@ export function count(job: Job): Design {
         }),
       );
       parts.address.push(
-        line(root, {
-          top: `${String(TOP + (lower ? 175 : 154))}px`,
-          fontSize: '19px',
-        }),
+        line(root, { top: `${String(TOP + (low ? 175 : 154))}px`, fontSize: '19px' }),
       );
       write('address', ADDRESS);
       parts.rewind.push(

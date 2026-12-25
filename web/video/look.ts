@@ -3,7 +3,7 @@
  * is measured in the finished file.
  */
 import { spawn } from 'node:child_process';
-import { statSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 
 import { ffmpeg } from './ffmpeg.ts';
 import { FPS } from './story.ts';
@@ -51,6 +51,20 @@ export interface Report {
 
 /** The file `out` has beside it: ".json" the report, ".jpg" the sheet. */
 export const beside = (out: string, end: string): string => out.replace(/\.mp4$/, end);
+
+/**
+ * The report of the video `out` when it is there whole, was made from the same (`made`) and nothing
+ * was wrong with it. One that flickered, say, is drawn again.
+ */
+export function madeBefore(out: string, made: string): Report | null {
+  try {
+    const report = JSON.parse(readFileSync(beside(out, '.json'), 'utf8')) as Report;
+    const same = report.made === made && statSync(out).size === report.bytes;
+    return same && report.wrong.length === 0 ? report : null;
+  } catch {
+    return null;
+  }
+}
 
 /** How the video command ends when the file is there and something in it is wrong; 1 is no file. */
 export const MADE_WRONG = 2;

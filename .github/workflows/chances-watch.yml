@@ -19,7 +19,7 @@
 # two share it), comments on it at most once an hour, and closes it with "recovered at" once a
 # file 45 minutes old or less is served. A stop made on purpose (`predict blank` sets the hold)
 # and PREDICT_PUBLISH shadow or off keep it quiet. It never cancels, reruns or dispatches
-# anything.
+# anything: the issue says how a person starts the chances again.
 #
 # It bounds itself by its own clock: every request waits 15 s at most, and before each one the
 # script ends, saying so, once 135 s have passed, so it is over within 150 s whatever answers.
@@ -167,7 +167,7 @@ jobs:
           echo "::warning::chances watch: $verdict"
           if [ -z "$open" ]; then
             run="${GITHUB_SERVER_URL:-https://github.com}/${GITHUB_REPOSITORY:-}/actions/runs/${GITHUB_RUN_ID:-}"
-            body=$(jq -cn --arg t "$title" --arg b "<!-- predict-alert:chances -->"$'\n'"The public snow-day chances file is not fresh: $verdict at $(date -u +%Y-%m-%dT%H:%M:%SZ)."$'\n'"The page stops showing it once it is 90 minutes old. This issue closes by itself when a fresh file is served."$'\n'"run: $run"$'\n'"See docs/predict.md, Staying on air." '{title: $t, body: $b}')
+            body=$(jq -cn --arg t "$title" --arg b "<!-- predict-alert:chances -->"$'\n'"The public snow-day chances file is not fresh: $verdict at $(date -u +%Y-%m-%dT%H:%M:%SZ)."$'\n'"The page stops showing it once it is 90 minutes old. This issue closes by itself when a fresh file is served."$'\n'"run: $run"$'\n'"What to do: open Actions, predict. If no run is in progress, press Run workflow. A run that has been queued for over 30 minutes is stuck and does not hold up a new one."$'\n'"See docs/predict.md, Staying on air." '{title: $t, body: $b}')
             left
             code=$(call POST "$repo/issues" out.json "$body")
             code=$(status "$code")

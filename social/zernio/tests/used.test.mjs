@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
-import { STAND_IN } from '../client.mjs';
 import { bodyOf } from '../post.mjs';
 import { explain } from '../say.mjs';
 import { onLists } from '../songs.mjs';
@@ -114,6 +113,34 @@ test('a list that does not read takes no song out', async () => {
   assert.match(look.join(), /did not read/);
 });
 
+test('a list that never answers is waited for once', async () => {
+  api.meddle = (call) =>
+    call.pathname.endsWith('commercial-music') ? new Promise(() => {}) : undefined;
+  const onList = onLists(api.zernio, 30);
+  // Something has to keep node awake: a real request would.
+  const awake = setTimeout(() => {}, 5000);
+  const { michigan } = await songsFor(songs, [], { day, areas: ['michigan'], onList });
+  clearTimeout(awake);
+  assert.match(michigan.look.join(), /did not read/);
+  assert.equal(api.calls.filter((c) => c.pathname.endsWith('commercial-music')).length, 1);
+});
+
+test('lists that answer are all read, however long they take together', async () => {
+  api.lists = { US: ['9'], CA: ['9'], GB: ['9'], DE: [three] };
+  api.meddle = (call) =>
+    call.pathname.endsWith('commercial-music')
+      ? new Promise((done) => setTimeout(done, 40))
+      : undefined;
+  const onList = onLists(api.zernio, 100);
+  const { michigan } = await songsFor(songs, [], { day, areas: ['michigan'], onList });
+  assert.deepEqual([michigan.name, michigan.look], ['Song 3', undefined]);
+});
+
+test('an account that lost its connection is named before the long work', async () => {
+  api.accounts[1].status = 'disconnected';
+  assert.match((await listed()).look.join(), /did not read \(@snowlightmap on tiktok is not conn/);
+});
+
 test('a TikTok that names no song does no harm, and is told', async () => {
   await send('by-hand', '2027-01-05T12:15:00Z', songs[0]);
   delete api.posts[0].platforms[0].platformOptions;
@@ -128,22 +155,18 @@ test('with every song refused it says so', async () => {
   await assert.rejects(songsFor(none, [], { day, areas: ['michigan'] }), /Every song/);
 });
 
-test('the key is sent when there is one, else a stand-in the network can replace', async () => {
-  await tiktoks(api.v2);
-  assert.equal(api.calls[0].headers.get('authorization'), `Bearer ${KEY}`);
-  const bare = fakeZernio({ env: {} });
-  await tiktoks(bare.v2);
-  assert.equal(bare.calls[0].headers.get('authorization'), `Bearer ${STAND_IN}`);
-});
-
-test('without a key anywhere it says that in one sentence', async () => {
-  const bare = fakeZernio({ env: {} });
+test('a key the network adds wrongly is told from an account that lost its connection', async () => {
+  const env = { ZERNIO_KEY_FROM_PROXY: '1', HTTPS_PROXY: 'http://127.0.0.1:1' };
+  const bare = fakeZernio({ env });
   bare.meddle = () => bare.refuse(401, 'invalid_credentials', 'Invalid API key.');
   const error = await tiktoks(bare.v2).catch((thrown) => thrown);
-  assert.match(explain(error, {}), /^Zernio's key is missing in both places: [^\n]+\.$/);
+  assert.match(
+    explain(error, env),
+    /^The network adds no key for api\.zernio\.com and zernio\.com[^\n]+\.$/,
+  );
   // With a key of its own, and for an account that lost its connection, Zernio's words stand.
   assert.match(explain(error, { ZERNIO_API_KEY: KEY }), /^Invalid API key\. \(401 invalid_cred/);
   bare.meddle = () => bare.refuse(401, 'reconnect_required', 'Reconnect it.');
   const lost = await tiktoks(bare.v2).catch((thrown) => thrown);
-  assert.match(explain(lost, {}), /^Reconnect it\./);
+  assert.match(explain(lost, env), /^Reconnect it\./);
 });

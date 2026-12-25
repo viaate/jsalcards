@@ -36,7 +36,8 @@ import {
 } from '../video/record.ts';
 import type { Change } from '../video/record.ts';
 import { opened } from '../video/plan-day.ts';
-import { dayFile, kept, readPoints, wasQuiet } from '../video/site.ts';
+import { holdZones } from '../video/open.ts';
+import { Unread, dayFile, kept, readPoints, wasQuiet } from '../video/site.ts';
 import {
   FPS,
   TURN_WAIT,
@@ -67,7 +68,7 @@ import {
 /** The story of a day that has one. */
 function tell(...given: Parameters<typeof storyOf>): Story {
   const story = storyOf(...given);
-  if (story === null) throw new Error('there is no story');
+  if (story === null) throw new Error('no school is in this story');
   return story;
 }
 
@@ -197,6 +198,29 @@ describe('the day the video reads', () => {
         ],
       },
     ]);
+  });
+
+  it('keeps the word that a dark school went remote', () => {
+    // Late until 400, dark by itself, and only later remote.
+    const word = readDay(dayOf({ 1: [[300, 1], [400, null], [440, 2], [500, 2]] })); // prettier-ignore
+    expect(word.runs[0]?.changes).toEqual([
+      { minute: 300, status: LATE },
+      { minute: 400, status: null },
+      { minute: 440, status: null, turned: true },
+    ]);
+    // One the map never showed in this day's colors has no run for it.
+    expect(readDay(dayOf({ 1: [[-700, 1], [-600, null], [300, 2]] })).runs).toEqual([]); // prettier-ignore
+
+    // So three of twenty late starts that go dark first and then remote are no late starts.
+    const schools = Array.from({ length: 20 }, (_, school) => [
+      school,
+      school < 3 ? [[300, 1], [400, null], [440, 2]] : [[300, 1]], // prettier-ignore
+    ]);
+    const { runs } = readDay(dayOf(Object.fromEntries(schools) as Parameters<typeof dayOf>[0]));
+    const changes = runs
+      .flatMap(({ school, changes: own }) => own.map((one) => ({ school, ...one })))
+      .sort((a, b) => a.minute - b.minute);
+    expect(tell(changes, spot)).toMatchObject({ lead: LATE, closed: 0, late: 17 });
   });
 
   it('lights a school only while the map can show its day', () => {
@@ -407,10 +431,11 @@ describe('the files the video reads', () => {
   it('takes a day without a record for a quiet one only when the site says that too', async () => {
     const list = (written: string, ...days: string[]): string =>
       JSON.stringify({ generated_at: written, days: days.map((day) => ({ day })) });
+    const NOW = Date.parse(`${DAY}T23:40:00Z`);
     const open = (): Promise<never> => dayFile(DAY) as Promise<never>;
     const plan = (...given: (string | number)[]): ReturnType<typeof opened> => {
       answers(...given);
-      return opened(DAY, { open, quiet: wasQuiet });
+      return opened(DAY, NOW, { open, quiet: wasQuiet });
     };
     // Written at 6:35 PM ET that day, after the map had turned everywhere.
     expect(await plan(404, list(`${DAY}T23:35:00Z`, '2027-02-02'))).toBeNull();
@@ -420,6 +445,26 @@ describe('the files the video reads', () => {
     await expect(plan(404, list('2027-01-20T12:00:00Z'))).rejects.toThrow('the right day');
     await expect(plan(404, list(`${DAY}T23:35:00Z`, DAY, '2027-02-02'))).rejects.toThrow(why);
     await expect(plan(404, 404)).rejects.toThrow('index.json is not there');
+  });
+
+  it('says that a file may be gone only while the site publishes', async () => {
+    answers(404);
+    const gone = await kept(cache, path).catch((error: unknown) => error);
+    expect(gone).toBeInstanceOf(Unread);
+    expect((gone as Error).message).toContain('again in a few minutes');
+  });
+
+  it('stops when the clock of many schools is not known', () => {
+    const runs = Array.from({ length: 200 }, (_, school) => ({ school }));
+    const known = (from: number) => ({
+      zoneOf: (school: number) => (school < from ? null : 'America/New_York'),
+    });
+    expect(() => {
+      holdZones(runs, known(2));
+    }).not.toThrow();
+    expect(() => {
+      holdZones(runs, known(3));
+    }).toThrow('time zones of 3 of the day');
   });
 });
 
@@ -1039,46 +1084,57 @@ describe('the words on the screen', () => {
     expect(frames.map((frame) => Number(shown(job, frame)))).toEqual([1, 1, 1, 0, 0, 1]);
   });
 
-  it('never stand on each other, where the second count is there only on the way', () => {
-    // Late starts that all turn into closings: none is left at the end.
-    const changes = [
-      ...Array.from({ length: 20 }, (_, i) => change(i, 0, i < 10 ? CLOSED : LATE)),
-      ...Array.from({ length: 10 }, (_, i) => change(10 + i, 200 + i * 10, CLOSED)),
-    ];
-    const job = { ...jobOf(20, CLOSED), story: tell(changes, spot) };
-    expect(job.story).toMatchObject({ closed: 20, late: 0 });
-    // With a voice the address stands all through the build, so its place is a lower one.
-    const { start, end } = job.story;
-    const voiced = { ...job, clock: [[0.5, start], [9, end]] as const }; // prettier-ignore
-    let both = 0;
-    const seen = [job, voiced].flatMap((given) =>
-      Array.from({ length: 50 }, (_, i) => ({ given, frame: i * 6 })),
-    );
-    for (const { given, frame } of seen) {
-      const shown = linesOf(given, frame).filter(
-        ({ textContent, style }) => textContent !== '' && Number(style.opacity || 1) > 0,
-      );
-      const second = shown.find(({ textContent }) => textContent.endsWith('late'));
-      if (second === undefined) continue;
-      const foot = Number.parseFloat(second.style.top) + Number.parseFloat(second.style.fontSize);
-      for (const { textContent, style } of shown) {
-        if (textContent !== REWIND && textContent !== ADDRESS) continue;
-        both++;
-        expect(Number.parseFloat(style.top), `${textContent} on ${String(frame)}`).toBeGreaterThan(
-          foot,
+  it.each([
+    ['silent', null],
+    ['voiced', 1],
+  ])(
+    'never stand on each other in a %s video, where the second count is there only on the way',
+    (_, voiced) => {
+      // Late starts that all turn into closings: none is left at the end.
+      const changes = [
+        ...Array.from({ length: 20 }, (_, i) => change(i, 0, i < 10 ? CLOSED : LATE)),
+        ...Array.from({ length: 10 }, (_, i) => change(10 + i, 200 + i * 10, CLOSED)),
+      ];
+      const story = tell(changes, spot);
+      const clock =
+        voiced === null
+          ? null
+          : ([
+              [0.5, story.start],
+              [9.5, story.end],
+            ] as const);
+      const job: Job = { ...jobOf(20, CLOSED), story, clock };
+      expect(job.story).toMatchObject({ closed: 20, late: 0 });
+      let both = 0;
+      for (let frame = 0; frame < 300; frame += 3) {
+        const shown = linesOf(job, frame).filter(
+          ({ textContent, style }) => textContent !== '' && Number(style.opacity || 1) > 0,
         );
+        const second = shown.find(({ textContent }) => textContent.endsWith('late'));
+        if (second === undefined) continue;
+        const foot = Number.parseFloat(second.style.top) + Number.parseFloat(second.style.fontSize);
+        for (const { textContent, style } of shown) {
+          if (textContent !== REWIND && textContent !== ADDRESS) continue;
+          both++;
+          expect(
+            Number.parseFloat(style.top),
+            `${textContent} on ${String(frame)}`,
+          ).toBeGreaterThan(foot);
+        }
       }
-    }
-    expect(both).toBeGreaterThan(0);
-    // It ends as a day without late starts does: the address close under the label.
-    const top = (given: Job): string | undefined =>
-      linesOf(given, 299).find(({ textContent }) => textContent === ADDRESS)?.style.top;
-    const plain = tell(
-      changes.map((one) => ({ ...one, status: CLOSED })),
-      spot,
-    );
-    expect(top(job)).toBe(top({ ...job, story: plain }));
-  });
+      expect(both).toBeGreaterThan(0);
+      // Silent, it ends as a day without late starts does: the address close under the label. Under a
+      // voice the address never leaves, so it keeps the place that is free all the way.
+      const top = (given: Job, frame: number): string | undefined =>
+        linesOf(given, frame).find(({ textContent }) => textContent === ADDRESS)?.style.top;
+      const plain = tell(
+        changes.map((one) => ({ ...one, status: CLOSED })),
+        spot,
+      );
+      if (voiced === null) expect(top(job, 299)).toBe(top({ ...job, story: plain }, 299));
+      else expect(top(job, 299)).toBe(top(jobOf(20, CLOSED), 299));
+    },
+  );
 
   it('are held to the site’s own word rules', () => {
     // Node's own reading of the script, whose first line Vite's does not take.

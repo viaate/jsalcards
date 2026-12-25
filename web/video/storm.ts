@@ -8,7 +8,7 @@
  * frames and what was measured in it (look.ts). docs/video.md has the options.
  */
 import { createHash } from 'node:crypto';
-import { readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import { readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import process from 'node:process';
@@ -20,7 +20,7 @@ import type { Told } from './day.ts';
 import type { Job } from './design.ts';
 import { ffmpeg } from './ffmpeg.ts';
 import { say, shoot } from './film.ts';
-import { MADE_WRONG, beside, linesOf, measure, sheet, wrongIn } from './look.ts';
+import { MADE_WRONG, beside, linesOf, madeBefore, measure, sheet, wrongIn } from './look.ts';
 import type { Report, SheetFrame } from './look.ts';
 import { openDay } from './open.ts';
 import type { Opened } from './open.ts';
@@ -110,17 +110,6 @@ const madeFrom = ({ job, voice }: Film): string => {
   if (voice !== null) hash.update(JSON.stringify(voice.cut)).update(readFileSync(voice.sound));
   return hash.digest('hex').slice(0, 16);
 };
-
-/** The report of `film` when its file is there whole and was made from the same. */
-function madeBefore(film: Film): Report | null {
-  try {
-    const report = JSON.parse(readFileSync(beside(film.out, '.json'), 'utf8')) as Report;
-    const same = report.made === madeFrom(film) && statSync(film.out).size === report.bytes;
-    return same ? report : null;
-  } catch {
-    return null;
-  }
-}
 
 function tell({ frames, lines, wrong }: Report): void {
   for (const { second, closed, late, words } of frames) {
@@ -313,7 +302,7 @@ export async function storm(argv: readonly string[]): Promise<void> {
   if (stills?.some((frame) => !Number.isInteger(frame) || frame < 0 || frame >= frames) === true) {
     throw new Error(`--stills are frames from 0 to ${String(frames - 1)}`);
   }
-  const before = args.keep && stills === undefined ? madeBefore(film) : null;
+  const before = args.keep && stills === undefined ? madeBefore(film.out, madeFrom(film)) : null;
   if (before !== null) {
     say(`${film.out} is there already`);
     tell(before);

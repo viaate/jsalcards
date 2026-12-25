@@ -760,6 +760,14 @@ def _taken(picture: Picture, slot: str | None) -> Taken:
     )
 
 
+def _noted(taken: Taken) -> Taken:
+    """The picture as the post job is told of it: without the schools' places, which only the
+    card needs. A storm's thousands would take the note over the relay's size
+    (:data:`snowlight.social.relay.FILES`)."""
+    seen = taken.seen.model_copy(update={"spots": (), "marks": ()})
+    return taken.model_copy(update={"seen": seen})
+
+
 def _chances(  # noqa: PLR0913 - the attempt's parts
     browser: Browser,
     *,
@@ -871,9 +879,7 @@ def _chance_card(  # noqa: PLR0913, PLR0917 - the story, its picture and the car
             for name in _chance_files(number):
                 (out / name).unlink(missing_ok=True)
             continue
-        # The post job needs no school's place, and a state's thousands would fill the note.
-        seen = taken.seen.model_copy(update={"spots": (), "marks": ()})
-        note = ChanceNote(story=told.story, picture=taken.model_copy(update={"seen": seen}))
+        note = ChanceNote(story=told.story, picture=_noted(taken))
         (out / f"chance-{number}.json").write_text(note.model_dump_json(indent=2) + "\n", "utf-8")
         return taken
     raise RenderError("its card could not be made")
@@ -1136,7 +1142,7 @@ def render(  # noqa: PLR0913 - the render's parts
                     say(f"::warning::social: picture try {attempt} failed: {_short(error)}")
                     (out / FILE).unlink(missing_ok=True)
                     continue
-                (out / NOTE).write_text(taken.model_dump_json(indent=2) + "\n", encoding="utf-8")
+                (out / NOTE).write_text(_noted(taken).model_dump_json(indent=2) + "\n", "utf-8")
                 say(f"social: the picture shows: {taken.shows}")
                 if story is not None:
                     (out / STORY).write_text(story.model_dump_json(indent=2) + "\n", "utf-8")

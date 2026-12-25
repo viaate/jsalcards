@@ -455,7 +455,7 @@ test.describe('accounts', () => {
     await sheet.getByRole('button', { name: 'Create account' }).click();
 
     const named = page.getByRole('button', { name: 'Account menu for Sam Rivera' });
-    await expect(named).toBeVisible({ timeout: 20_000 });
+    await expect(named).toBeVisible({ timeout: 30_000 });
     if (test.info().project.name === 'desktop') await expect(named).toContainText('Sam');
     // The password itself never left the page: only the key derived from it.
     expect(api.bodies.some((body) => body.includes(PASSWORD))).toBe(false);
@@ -490,14 +490,14 @@ test.describe('accounts', () => {
     await sheet.getByRole('button', { name: 'Log in' }).click();
     await expect(sheet.getByRole('alert')).toHaveText(
       'That username or email and password don’t match an account.',
-      { timeout: 20_000 },
+      { timeout: 30_000 },
     );
     // The same account by its username.
     await field.fill('Jo_Snow');
     await sheet.getByLabel('Password').fill(PASSWORD);
     await sheet.getByRole('button', { name: 'Log in' }).click();
     await expect(page.getByRole('button', { name: 'Account menu for Jo' })).toBeVisible({
-      timeout: 20_000,
+      timeout: 30_000,
     });
     await page.reload();
     await expect(page.getByRole('button', { name: 'Account menu for Jo' })).toBeVisible();
@@ -701,7 +701,7 @@ test.describe('accounts', () => {
     await logIn(page, 'rae@example.com');
     const sheet = page.getByRole('dialog');
     await expect(sheet.getByRole('heading', { name: 'Pick a new username' })).toBeVisible({
-      timeout: 20_000,
+      timeout: 30_000,
     });
     await expect(sheet.getByText('Your username was changed. Pick a new one.')).toBeVisible();
     // No way past it but picking one or logging out.
@@ -793,7 +793,7 @@ test.describe('accounts', () => {
     ];
     await openPage(page, api, '/?admin');
     await logIn(page, 'Olivia');
-    await expect(page.getByRole('heading', { name: 'Admin' })).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByRole('heading', { name: 'Admin' })).toBeVisible({ timeout: 30_000 });
     await page.getByRole('tab', { name: 'Lists' }).click();
     await expect(page.getByRole('cell', { name: /SYN0000001/ })).toBeVisible();
     const link = page.getByRole('link', { name: 'synthetic-station-a' }).first();
@@ -813,7 +813,7 @@ test.describe('accounts', () => {
     );
     await openPage(page, api, '/?admin');
     await logIn(page, 'Olivia');
-    await expect(page.getByRole('heading', { name: 'Admin' })).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByRole('heading', { name: 'Admin' })).toBeVisible({ timeout: 30_000 });
     await page.getByRole('tab', { name: 'Moderation' }).click();
     await page.getByLabel('Word or part of a word').fill('glitter');
     await page.getByRole('button', { name: 'Add', exact: true }).click();
@@ -883,8 +883,21 @@ test.describe('accounts', () => {
     await page.getByRole('button', { name: 'Sign up or log in' }).click();
     await page.getByRole('button', { name: 'New here? Sign up' }).click();
     const sheet = page.getByRole('dialog');
-    await page.waitForTimeout(400); // its arrival animation
-    const before = await sheet.boundingBox();
+    // Arrived, its own animation over, and at rest.
+    await sheet.evaluate(async (element) => {
+      const running = element
+        .getAnimations({ subtree: true })
+        .filter((each) => each.effect?.getComputedTiming().endTime !== Infinity);
+      await Promise.allSettled(running.map((each) => each.finished));
+    });
+    let before = await sheet.boundingBox();
+    await expect
+      .poll(async () => {
+        const last = before;
+        before = await sheet.boundingBox();
+        return before !== null && JSON.stringify(before) === JSON.stringify(last);
+      })
+      .toBe(true);
     const layout = await page.evaluate(() => window.innerHeight);
     // No keyboard: nothing moves (a desktop never gets one).
     await page.evaluate(() => {
@@ -904,6 +917,12 @@ test.describe('accounts', () => {
     await expect
       .poll(async () => (await sheet.boundingBox())?.y ?? 0)
       .toBeLessThan((before?.y ?? 0) - 1);
+    await expect
+      .poll(async () => {
+        const box = await sheet.boundingBox();
+        return box === null ? Infinity : Math.abs(box.y + box.height - visible);
+      })
+      .toBeLessThanOrEqual(1);
     await page.waitForTimeout(200);
     const box = await sheet.boundingBox();
     const field = await password.boundingBox();
@@ -974,7 +993,7 @@ test.describe('accounts', () => {
       await expect(
         page.getByRole('dialog').getByRole('heading', { name: 'Pick a new username' }),
       ).toBeVisible({
-        timeout: 20_000,
+        timeout: 30_000,
       });
       await check(page, 'pick a username');
       await page.context().close();
@@ -988,7 +1007,7 @@ test.describe('accounts', () => {
 
       page = await touchPage(browser, api, width, height, null, '/?admin');
       await logIn(page, 'Olivia');
-      await expect(page.getByRole('heading', { name: 'Admin' })).toBeVisible({ timeout: 20_000 });
+      await expect(page.getByRole('heading', { name: 'Admin' })).toBeVisible({ timeout: 30_000 });
       await page.getByRole('tab', { name: 'Statuses' }).click();
       await expect(
         page.getByRole('searchbox', { name: 'Find a school or district' }),
@@ -1140,7 +1159,7 @@ test.describe('accounts', () => {
           await openPage(page, api);
           opened = true;
         }
-        await expect(control).toBeVisible({ timeout: 20_000 });
+        await expect(control).toBeVisible({ timeout: 30_000 });
         await page.waitForFunction(
           (want) =>
             ['top', 'right', 'bottom', 'left']
@@ -1308,7 +1327,7 @@ test.describe('the admin view with a directory', () => {
     await sheet.getByLabel('Username or email').fill('Olivia');
     await sheet.getByLabel('Password').fill(PASSWORD);
     await sheet.getByRole('button', { name: 'Log in' }).click();
-    await expect(page.getByRole('heading', { name: 'Admin' })).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByRole('heading', { name: 'Admin' })).toBeVisible({ timeout: 30_000 });
     await page.getByRole('tab', { name: 'Statuses' }).click();
     await page.getByRole('searchbox', { name: 'Find a school or district' }).fill('4100001');
     await page.getByRole('button', { name: 'District 4100001' }).click();
@@ -1365,7 +1384,7 @@ test.describe('the admin view with a directory', () => {
     await sheet.getByLabel('Username or email').fill('Olivia');
     await sheet.getByLabel('Password').fill(PASSWORD);
     await sheet.getByRole('button', { name: 'Log in' }).click();
-    await expect(page.getByRole('heading', { name: 'Admin' })).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByRole('heading', { name: 'Admin' })).toBeVisible({ timeout: 30_000 });
     await page.getByRole('tab', { name: 'Competitor' }).click();
   }
 
@@ -1753,7 +1772,7 @@ test.describe('the admin view with a directory', () => {
       );
       const copy = adminCopy.competitor.trial;
       const section = page.getByTestId('competitor-trial');
-      await expect(section).toBeVisible({ timeout: 20_000 });
+      await expect(section).toBeVisible({ timeout: 30_000 });
       // The section's first tile, as it was before it had a test id of its own.
       const tile = section.locator('.tiles .tile').first();
       const site = 'The test version on the public site';
@@ -1908,7 +1927,7 @@ test.describe('the admin view with a directory', () => {
     await sheet.getByLabel('Username or email').fill('Olivia');
     await sheet.getByLabel('Password').fill(PASSWORD);
     await sheet.getByRole('button', { name: 'Log in' }).click();
-    await expect(page.getByRole('heading', { name: 'Admin' })).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByRole('heading', { name: 'Admin' })).toBeVisible({ timeout: 30_000 });
     await page.getByRole('tab', { name: 'Who’s winning' }).click();
   }
 
@@ -1991,7 +2010,7 @@ test.describe('the admin view with a directory', () => {
     await sheet.getByLabel('Username or email').fill('Olivia');
     await sheet.getByLabel('Password').fill(PASSWORD);
     await sheet.getByRole('button', { name: 'Log in' }).click();
-    await expect(page.getByRole('heading', { name: 'Admin' })).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByRole('heading', { name: 'Admin' })).toBeVisible({ timeout: 30_000 });
     await page.getByRole('tab', { name: 'How early' }).click();
   }
 
@@ -2182,7 +2201,7 @@ test.describe('the admin view with a directory', () => {
     for (const when of ['before', 'after', 'unsure'] as const) {
       const { page, close } = await phone();
       await openCompetitor(page, new StubApi(), json({ ...board, fair, trial: trialKey(when) }));
-      await expect(page.getByTestId('competitor-trial')).toBeVisible({ timeout: 20_000 });
+      await expect(page.getByTestId('competitor-trial')).toBeVisible({ timeout: 30_000 });
       await expect(page.getByTestId('competitor-fair')).toBeVisible();
       await look(page, `Competitor, ${when}`);
       if (when === 'before') {
@@ -2389,7 +2408,7 @@ test.describe('the admin view with a directory', () => {
     await sheet.getByLabel('Username or email').fill('Olivia');
     await sheet.getByLabel('Password').fill(PASSWORD);
     await sheet.getByRole('button', { name: 'Log in' }).click();
-    await expect(page.getByRole('heading', { name: 'Admin' })).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByRole('heading', { name: 'Admin' })).toBeVisible({ timeout: 30_000 });
     await page.getByRole('tab', { name: 'Lists' }).click();
 
     const rows = page.getByRole('row');

@@ -70,6 +70,9 @@ const stepOf = (most: number): number => (most >= 300 ? 100 : most >= 100 ? 50 :
 
 const AREAS = 4;
 
+/** A night goes on until four in the morning (script-read.ts OF_A_DAY). */
+const NIGHT_ENDS = 240;
+
 export function factsOf(scene: Scene): string[] {
   const { day, where, start, end } = scene;
   const lights = lightsOf(scene);
@@ -85,7 +88,7 @@ export function factsOf(scene: Scene): string[] {
   };
   const clock = (minute: number): string => {
     const on = weekdayAfter(day, Math.floor(minute / 1440)).slice(0, 3);
-    return `${on} ${clockText(minute).padStart(8)}`;
+    return `${on} ${clockText(Math.floor(minute)).padStart(8)}`;
   };
   /** "mostly southern Michigan", when three in four are in one half of the state. */
   const sideOf = (some: readonly Light[]): string => {
@@ -116,11 +119,19 @@ export function factsOf(scene: Scene): string[] {
     return `${numberText(closed)} closed, ${numberText(late)} late`;
   };
 
+  /** What the clock shows at `minute`, rounded up: nothing is told of the minute after the end. */
+  const upTo = (minute: number): number =>
+    Math.ceil(minute) >= Math.floor(end) ? end : Math.ceil(minute);
+
   const lines: string[] = [];
   const [eve, on, watched] = [-1, 0, 1].map((days) => weekdayAfter(day, days));
   lines.push(
     `${scene.name}. Schools closed on ${on ?? ''}, ${dateText(day)}; people watch on ${watched ?? ''} morning.`,
-    `Say "${eve ?? ''} night" and "${on ?? ''} morning". To them "last night" is ${on ?? ''} night: do not say it.`,
+    // A night ends at four: nothing is told of it when the story starts later.
+    (start < NIGHT_ENDS
+      ? `Say "${eve ?? ''} night" and "${on ?? ''} morning" (a night is from 6 PM to 4 AM). `
+      : `Say "${on ?? ''} morning": the first comes on after the night. `) +
+      `To them "last night" is ${on ?? ''} night: do not say it.`,
     `Every time is the picture's clock (${scene.letters}), and every count is what it shows then.`,
     '',
     'HOW IT STARTS',
@@ -132,7 +143,7 @@ export function factsOf(scene: Scene): string[] {
   for (const many of [10, 50]) {
     const at = lights[many - 1]?.minute;
     if (at === undefined || at >= end) continue;
-    const minute = Math.ceil(at);
+    const minute = upTo(at);
     const until = lights.filter((light) => light.minute <= minute);
     lines.push(`${clock(minute)}  ${both(minute)} (${inOrder(until)})${sideOf(until)}`);
   }
@@ -171,11 +182,15 @@ export function factsOf(scene: Scene): string[] {
     lines.push('', `THE NUMBERS PASSED, ${word.toUpperCase()}`);
     const step = stepOf(most);
     let since = -Infinity;
-    for (let count = step; count <= most; count += step) {
+    const passed = (count: number): number | null => {
       const at = passedAt(run, count);
+      return at === null ? null : upTo(at);
+    };
+    for (let count = step; count <= most; count += step) {
+      const at = passed(count);
       if (at === null) break;
       // Two passed in one minute: the higher one says it.
-      if (count + step <= most && passedAt(run, count + step) === at) continue;
+      if (count + step <= most && passed(count + step) === at) continue;
       const some = lights.filter(
         ({ minute, status }) => status === kind && minute > since && minute <= at,
       );

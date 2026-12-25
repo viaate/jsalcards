@@ -23,6 +23,8 @@ const DISTRICTS = 5;
 /** Above this share of schools shut for something else than weather, the rest likely were too. */
 const OTHER = 0.1;
 export const MOST = 2;
+/** Above this share of closings that turned into late starts, the number would be false by noon. */
+const TURNED = 0.1;
 const NOON = 12 * 60;
 
 const STATES = PLACES.filter(({ states }) => states.size === 1);
@@ -36,11 +38,12 @@ const REGIONS = PLACES.filter((place) => place.states.size > 1 && place.slug !==
 type DistrictOf = (school: number) => number;
 
 /** Why a place gets no reel although it is big enough, or null. */
-export function wrong({ story, lit, others }: Told, districtOf: DistrictOf): string | null {
+export function wrong({ story, lit, others, turned }: Told, districtOf: DistrictOf): string | null {
   if (story.end > NOON) return 'its schools were only shown closed after noon';
   if (others > OTHER * (lit.size + others)) {
     return 'too many of its schools closed for something else than weather';
   }
+  if (turned > TURNED * story.closed) return 'many of its closings turned into late starts';
   const districts = new Set([...lit.keys()].map(districtOf));
   districts.delete(-1);
   if (districts.size < DISTRICTS) return 'only a few districts closed';

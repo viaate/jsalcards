@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { after, before, describe, it } from 'node:test';
+import { after, before, beforeEach, describe, it } from 'node:test';
 import { addDays, endOfDay, localDate } from '../src/days.ts';
 import { ADMIN_KEY, ORIGIN, fakeKey, startApi, type Api } from './harness.ts';
 
@@ -55,6 +55,17 @@ const ZONE = 'America/New_York';
 /** The zone's today and tomorrow, by the test machine's clock. */
 const today = () => localDate(Date.now(), ZONE);
 const tomorrow = () => addDays(today(), 1);
+/**
+ * Lets midnight pass when it is under two minutes off in a zone these tests
+ * use, so that a test's day is one day from its start to its end: they name
+ * today on both sides, and some write a row that ends at 23:59, as v1 did.
+ */
+async function awayFromMidnight(): Promise<void> {
+  for (const zone of [ZONE, 'America/Chicago']) {
+    const left = endOfDay(localDate(Date.now(), zone), zone) - Date.now();
+    if (left < 120_000) await new Promise((done) => setTimeout(done, left + 1000));
+  }
+}
 
 describe('health and CORS', () => {
   it('answers health with the allowed origin echoed', async () => {
@@ -779,6 +790,8 @@ describe('the admin', () => {
 });
 
 describe('manual statuses', () => {
+  beforeEach(awayFromMidnight);
+
   it('validates every field', async () => {
     const token = await adminToken();
     const good = {
@@ -1119,6 +1132,8 @@ describe('manual statuses', () => {
 });
 
 describe('the daily clean-up', () => {
+  beforeEach(awayFromMidnight);
+
   const DAY = 24 * 3600 * 1000;
   const CRON = '23 8 * * *';
 
@@ -1201,7 +1216,9 @@ describe('the daily clean-up', () => {
   });
 
   it('drops ended sessions with their push subscriptions and ended holds, and keeps the rest', async () => {
-    const now = Date.now();
+    // A minute ahead of the clock: the live session ends a second past the clean-up's moment, as
+    // the cut-off asks for, and is still a minute from its end when its browser signs in below.
+    const now = Date.now() + 60_000;
     const { ended, edge, live } = await rows('daily', now);
     const token = await adminToken();
     const [{ users }] = await api.sql('SELECT COUNT(*) AS users FROM users');

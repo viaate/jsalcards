@@ -84,14 +84,20 @@ test("the time must be the next morning, with the area's offset", async () => {
   await wrong(/not in the morning/, at('2026-12-16T17:15:00-05:00'));
 });
 
-test('a time a little past goes, an older one does not', async () => {
-  const late = (minutes) => [
-    () => {},
-    inspect,
-    Date.parse('2026-12-16T07:15:00-05:00') + minutes * 60_000,
-  ];
-  assert.deepEqual((await check(...late(29))).problems, []);
-  await wrong(/passed 31 minutes ago/, ...late(31));
+test('a passed time goes until noon there, like the plan of the evening', async () => {
+  const at = (time) => [() => {}, inspect, Date.parse(`2026-12-16T${time}-05:00`)];
+  assert.deepEqual((await check(...at('11:59:00'))).problems, []);
+  await wrong(/from noon on nothing of it is sent/, ...at('12:00:00'));
+  // Noon is that of the area: 1 PM in the East is noon in the middle of the country.
+  const central = (_, reel) => (reel.at = '2026-12-16T11:55:00-06:00');
+  const [, , late] = at('12:20:00');
+  assert.deepEqual((await check(central, inspect, late)).problems, []);
+});
+
+test('a day has two areas at most', async () => {
+  await wrong(/3 areas, and a day has 2 reels at most: michigan, ohio, maine/, (made, reel) => {
+    for (const area of ['ohio', 'maine']) made.reels.push({ ...reel, area, tiktok: undefined });
+  });
 });
 
 test('the morning after crosses months and years', () => {

@@ -6,13 +6,15 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import process from 'node:process';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { evening } from '../video/evening.ts';
 import type { Asked, Song, Tools } from '../video/evening.ts';
-import { Flicker, linesOf, stillIn, wrongIn } from '../video/look.ts';
+import { Flicker, linesOf, madeBefore, stillIn, wrongIn } from '../video/look.ts';
 import type { Measured, Report } from '../video/look.ts';
+import { Unread } from '../video/site.ts';
 import type { DayPlan } from '../video/plan-day.ts';
 import { readLoudness } from '../video/voice-mix.ts';
 
@@ -60,10 +62,17 @@ function toolsOf(more: Partial<Tools> = {}): { tools: Tools; asked: string[]; sa
     songs: (_, areas) =>
       Promise.resolve(Object.fromEntries(areas.map((area) => [area, songOf(next++)]))),
     facts: (_, area) => Promise.resolve([`facts of ${area}`]),
+    read: (file) => {
+      const script = JSON.parse(readFileSync(file, 'utf8')) as { day: string; place: string };
+      return { ...script, text: '', moments: [] };
+    },
     check: (file) => {
       const script = JSON.parse(readFileSync(file, 'utf8')) as { day: string; place: string };
-      return Promise.resolve({ script: { ...script, text: '', moments: [] }, wrong: [], look: [] });
+      const reel = PLAN.reels.find(({ area }) => area === script.place);
+      const ends = { closed: reel?.closed ?? 0, late: reel?.late ?? 0 };
+      return Promise.resolve({ wrong: [], look: [], ends });
     },
+    ready: () => Promise.resolve(),
     speak: () => Promise.resolve({ wrong: [], look: ['a pause'], lines: ['a line'], paid: 250 }),
     make: (args) => {
       const missouri = args.some((arg) => arg.includes('missouri'));
@@ -78,6 +87,7 @@ function toolsOf(more: Partial<Tools> = {}): { tools: Tools; asked: string[]; sa
     ...given,
     plan: (day) => (note('plan', day), given.plan(day)),
     songs: (day, areas, not) => (note('songs', ...areas), given.songs(day, areas, not)),
+    ready: () => (note('ready'), given.ready()),
     speak: (file) => (note('speak', file), given.speak(file)),
     make: (args, out) => (note('make', ...args), given.make(args, out)),
   };
@@ -129,6 +139,7 @@ describe('the evening', () => {
     expect(asked).toEqual([
       `plan ${DAY}`,
       'songs michigan missouri',
+      'ready',
       'speak michigan.script.json',
       'speak missouri.script.json',
       `make --day ${DAY} --place michigan --bpm 121 --seconds 11 --out michigan-tiktok.mp4 --keep`,
@@ -157,9 +168,10 @@ describe('the evening', () => {
     ]);
     // It says how to go on, and does not do it.
     expect(said.at(-1)).toContain('npm run zernio -- schedule');
-    expect(readFileSync(join(folder, 'report.txt'), 'utf8')).toContain(
-      'ends on 240 closed, 50 late',
-    );
+    const report = readFileSync(join(folder, 'report.txt'), 'utf8');
+    expect(report).toContain('ends on 240 closed, 50 late');
+    // When each number is heard, for whoever cannot listen.
+    expect(report).toContain("michigan's voice\n  a line\n  Look at  a pause");
   });
 
   it('goes on after a crash with the same plan and the same songs', async () => {
@@ -200,7 +212,7 @@ describe('the evening', () => {
       [false, true],
     ]);
     // Said once more at the end, where it is read.
-    expect(said.at(-4)).toContain('NO INSTAGRAM for missouri');
+    expect(said.slice(-5).join('\n')).toContain('NO INSTAGRAM for missouri');
   });
 
   it('takes no voice that does not fit the picture', async () => {
@@ -226,10 +238,73 @@ describe('the evening', () => {
     expect(await run(tools)).toBe(false);
     expect(asked.some((line) => /^(speak|make)/.test(line))).toBe(false);
     expect(said).toContain('WRONG    missouri: it is the script of missouri on 2027-02-01');
+    // Nor is the site asked for a day it may not have, for it would be blamed.
+    write('missouri', { day: '2026-02-02' });
+    const { check } = toolsOf().tools;
+    const slip = toolsOf({
+      check: (file) =>
+        file.includes('missouri') ? Promise.reject(new Unread('no such day')) : check(file),
+    });
+    expect(await run(slip.tools, { tiktokOnly: true })).toBe(true);
+    expect(slip.said).toContain('WRONG    missouri: it is the script of missouri on 2026-02-02');
     // One that is no script at all is named with its area too.
     const broken = toolsOf({ check: () => Promise.reject(new Error('it does not read')) });
     expect(await run(broken.tools)).toBe(false);
     expect(broken.said).toContain('WRONG    michigan: it does not read');
+  });
+
+  it('blames no script for a site that does not answer', async () => {
+    write('michigan');
+    write('missouri');
+    const down = () => Promise.reject(new Unread('the live data does not answer: try again'));
+    const { tools, asked, said } = toolsOf({ check: down });
+    await expect(run(tools)).rejects.toThrow('the live data does not answer');
+    expect(said.join('\n')).not.toContain('WRONG');
+    expect(asked.some((line) => /^(speak|make)/.test(line))).toBe(false);
+  });
+
+  it('stops when the record changed after the plan, before a word of a script is changed', async () => {
+    write('michigan');
+    write('missouri');
+    const { check } = toolsOf().tools;
+    const { tools, asked, said } = toolsOf({
+      check: async (file) => ({
+        ...(await check(file)),
+        ends: { closed: 243, late: 50 },
+        wrong: ['she says 240'],
+      }),
+    });
+    await expect(run(tools)).rejects.toThrow(
+      /michigan ends on 243 closed, 50 late now, and the plan says 240 closed, 50 late\. Delete .*day\.json/,
+    );
+    expect(said.join('\n')).not.toContain('she says');
+    expect(asked.some((line) => /^(speak|make)/.test(line))).toBe(false);
+  });
+
+  it('pays for no voice where no video can be drawn', async () => {
+    write('michigan');
+    write('missouri');
+    const none = () => Promise.reject(new Error('no browser starts'));
+    const { tools, asked } = toolsOf({ ready: none });
+    await expect(run(tools)).rejects.toThrow('no browser starts');
+    expect(asked.some((line) => /^(speak|make)/.test(line))).toBe(false);
+    // With every video there, nothing is left to draw and no browser is needed.
+    for (const area of ['michigan', 'missouri'])
+      for (const end of ['tiktok', 'instagram'])
+        writeFileSync(join(folder, `${area}-${end}.mp4`), '');
+    expect(await run(tools)).toBe(true);
+  });
+
+  it('sends nobody to the posting tool without a file to post', async () => {
+    const { tools, said } = toolsOf({ make: () => Promise.resolve(null) });
+    expect(await run(tools, { tiktokOnly: true })).toBe(false);
+    expect(said.at(-1)).toBe('No file is ready, so there is nothing to schedule.');
+  });
+
+  it('takes a folder over from a dead run that had its own number', async () => {
+    // A new container counts its processes from the start again.
+    writeFileSync(join(folder, 'running'), String(process.pid));
+    expect(await run(toolsOf().tools, { tiktokOnly: true })).toBe(true);
   });
 
   it('puts no file into the plan that is wrong, or counts another number than its caption', async () => {
@@ -358,6 +433,23 @@ describe('the evening', () => {
     expect(await run(late.tools)).toBe(true);
     expect(late.said).toContain('no reel of missouri: the morning after is over');
     await expect(evening({ day: '2027-02-05', folder }, late.tools)).rejects.toThrow('folder of');
+  });
+});
+
+describe('a video that is there already', () => {
+  it('is drawn anew when something was wrong with it', () => {
+    const out = join(folder, 'a.mp4');
+    writeFileSync(out, 'x');
+    const report = (more: object): void => {
+      writeFileSync(join(folder, 'a.json'), JSON.stringify({ ...reportOf(1), ...more }));
+    };
+    report({});
+    expect(madeBefore(out, 'x')?.last.closed).toBe(1);
+    expect(madeBefore(out, 'y')).toBeNull();
+    report({ bytes: 2 });
+    expect(madeBefore(out, 'x')).toBeNull();
+    report({ wrong: ['59% of the frames flicker'] });
+    expect(madeBefore(out, 'x')).toBeNull();
   });
 });
 

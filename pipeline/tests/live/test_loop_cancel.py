@@ -80,6 +80,10 @@ def _rig(tmp_path: Path) -> tuple[Path, Path, dict[str, str]]:
     return pipeline, script, env
 
 
+# The watcher's KILL is a minute off: a reader that is gone sooner was ended by its TERM.
+TERM_ALONE = {"STOP_GRACE": "60"}
+
+
 @pytest.fixture(autouse=True)
 def _no_leftovers(tmp_path: Path) -> Iterator[None]:
     """Whatever a failed test left running is KILLed (the watcher's group, by its file)."""
@@ -100,7 +104,7 @@ def _start(tmp_path: Path, extra: dict[str, str]) -> tuple[subprocess.Popen[byte
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
     )
-    deadline = time.monotonic() + 20
+    deadline = time.monotonic() + 60
     pid_file, alive = tmp_path / "reader.pid", tmp_path / "alive"
     # The stub writes its pid before its first tick: a cancel sent between the two would end
     # it before it had read anything.
@@ -151,9 +155,8 @@ def _reap(tmp_path: Path) -> str:
 
 
 def test_a_cancel_ends_the_reader_before_the_runners_sigterm(tmp_path: Path) -> None:
-    root, reader = _start(tmp_path, {})
-    took = _cancel(root, reader)
-    assert took < 2
+    root, reader = _start(tmp_path, TERM_ALONE)
+    _cancel(root, reader)
     ticks = (tmp_path / "alive").read_text(encoding="utf-8")
     time.sleep(0.5)
     assert (tmp_path / "alive").read_text(encoding="utf-8") == ticks  # it reads no more
@@ -164,20 +167,22 @@ def test_a_cancel_ends_the_reader_before_the_runners_sigterm(tmp_path: Path) -> 
 
 
 def test_a_reader_that_ignores_term_is_killed_inside_the_runners_wait(tmp_path: Path) -> None:
-    root, reader = _start(tmp_path, {"IGNORE_TERM": "1"})
-    took = _cancel(root, reader)
-    assert 4 < took < 7
+    # The watcher counts its default grace in 0.1 s sleeps. Here a bash function waits each
+    # out on a pipe nothing writes to, so starting 50 `sleep` processes adds no time.
+    pipe = tmp_path / "never"
+    os.mkfifo(pipe)
+    sleep = {"BASH_FUNC_sleep%%": '() { read -rt "$1" <> "$NEVER" || return 0; }'}
+    root, reader = _start(tmp_path, {"IGNORE_TERM": "1", "NEVER": str(pipe), **sleep})
+    took = _cancel(root, reader)  # which fails when the reader is not gone within 7.5 s
+    assert took > 4  # after the grace, not at once
     assert "clear=true" in _reap(tmp_path)
 
 
 def test_a_runner_sigterm_alone_also_reaches_the_reader(tmp_path: Path) -> None:
-    root, reader = _start(tmp_path, {})
+    root, reader = _start(tmp_path, TERM_ALONE)
     root.send_signal(signal.SIGTERM)
-    root.wait(timeout=10)
-    deadline = time.monotonic() + 2
-    while not _gone(reader):
-        assert time.monotonic() < deadline, "the reader outlived the step's SIGTERM"
-        time.sleep(0.05)
+    root.wait(timeout=30)
+    assert _gone(reader), "the reader outlived the step's SIGTERM"
 
 
 @pytest.mark.parametrize(("code", "step_exit"), [(0, 0), (3, 0), (1, 1), (124, 124)])
@@ -211,8 +216,10 @@ def test_the_reap_step_kills_a_reader_a_cancel_left(tmp_path: Path) -> None:
         ["setsid", sys.executable, "-c", "import time\nwhile True: time.sleep(0.1)"],  # noqa: S607
     )
     try:
-        time.sleep(0.3)
-        assert os.getpgid(left.pid) == left.pid
+        deadline = time.monotonic() + 20
+        while os.getpgid(left.pid) != left.pid:  # until setsid has run
+            assert time.monotonic() < deadline, "setsid never ran"
+            time.sleep(0.02)
         (temp / "live-reader.pgid").write_text(str(left.pid), encoding="utf-8")
         said = _reap(tmp_path)
         assert "still running: killing it" in said

@@ -9,37 +9,54 @@ export const COUNTRIES = [
 ]; // prettier-ignore
 
 /** The songs of one country's list. Throws when it does not read. */
-async function tracksOf(zernio, accountId, countryCode) {
+async function tracksOf(zernio, accountId, countryCode, more = {}) {
   const { data, error } = await zernio.accounts.listTikTokCommercialMusic({
     path: { accountId },
     query: { countryCode },
+    ...more,
   });
-  if (error) throw new Error(typeof error.error === 'string' ? error.error : 'the list was refused');
+  if (error)
+    throw new Error(typeof error.error === 'string' ? error.error : 'the list was refused');
   const tracks = data?.tracks ?? [];
   if (tracks.length === 0) throw new Error('the list came back empty');
   return tracks;
 }
 
+/** The lists only help to choose, so none of them is waited for longer than this. */
+const HINT_MS = 20_000;
+
 /**
  * Whether a song of songs.json is still on one of the lists it was picked from: true, false, or null
- * when one of them did not read. Each list is read once, and only when it is asked for.
+ * when one of them did not read. Each list is read once, and only when it is asked for; after one that
+ * does not answer at all no other is asked. Throws when there is no account to ask with.
  */
-export function onLists(zernio) {
+export function onLists(zernio, limit = HINT_MS) {
   const clips = new Map();
   let account;
-  const read = async (countryCode) => {
+  let silent = false;
+  const read = async (accountId, countryCode) => {
+    if (silent) return null;
+    const signal = AbortSignal.timeout(limit);
+    const over = new Promise((_, no) => {
+      signal.addEventListener('abort', () => no(signal.reason));
+    });
     try {
-      account ??= ours(zernio.v2).then((found) => accountFor(found, 'tiktok').id);
-      const tracks = await tracksOf(zernio, await account, countryCode);
+      const tracks = await Promise.race([
+        tracksOf(zernio, accountId, countryCode, { signal }),
+        over,
+      ]);
       return new Set(tracks.map((track) => track.clip?.id));
     } catch {
+      silent = signal.aborted;
       return null;
     }
   };
   return async ({ clip, lists }) => {
+    account ??= ours(zernio.v2).then((found) => accountFor(found, 'tiktok').id);
+    const accountId = await account;
     let known = true;
     for (const [countryCode] of lists.map((list) => list.split(' '))) {
-      if (!clips.has(countryCode)) clips.set(countryCode, await read(countryCode));
+      if (!clips.has(countryCode)) clips.set(countryCode, await read(accountId, countryCode));
       const there = clips.get(countryCode);
       if (there?.has(clip)) return true;
       if (there === null) known = false;
