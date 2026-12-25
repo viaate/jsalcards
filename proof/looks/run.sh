@@ -4,6 +4,7 @@ set -uo pipefail
 PHONE="iPhone 17 Pro"; TEST=testTheLooks
 [ "${1:-}" = ipad ] && { PHONE="iPad Pro 11-inch"; TEST=testTheIPad; }
 [ "${1:-}" = picking ] && TEST=testThePicking
+[ "${1:-}" = dress ] && TEST=testTheDress
 mkdir -p out
 OUT="$PWD/out"
 timeout() { perl -e 'alarm shift; exec @ARGV or die "no such command: $ARGV[0]\n"' "$@"; }
@@ -78,7 +79,7 @@ xcrun simctl ui "$UDID" appearance light
 xcrun simctl status_bar "$UDID" override --batteryState charged --batteryLevel 100 --wifiBars 3 --cellularBars 4
 calm
 if [ "${1:-}" = ipad ]; then prove "$RUNNER_TEMP/old" "$RUNNER_TEMP/before" testBefore 500; fi
-prove "$RUNNER_TEMP/new" "$PWD" "$TEST" 2900
+prove "$RUNNER_TEMP/new" "$PWD" "$TEST" 3900
 ENDED=$?
 timeout 60 xcrun simctl spawn "$UDID" log show --last 2h --style compact --predicate 'process == "SnowlightWidget" AND (messageType == error OR messageType == fault)' 2>/dev/null | head -200 > out/widget-errors.txt
 find "$HOME/Library/Logs/DiagnosticReports" -name "Snowlight*" -print -exec cp {} out/ \;

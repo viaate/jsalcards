@@ -8,6 +8,8 @@ final class LooksProof: XCTestCase {
     private let out = URL(fileURLWithPath: ProcessInfo.processInfo.environment["OUT"] ?? "/tmp/proof")
     /// The three made-up schools: in a small town, in a city with a long name, by the sea.
     private static let town = "000000000002", city = "000000000003", sea = "000000000004"
+    /// Their names, as a pick in the app keeps them: the widget's editor lists the schools by them.
+    private static let names = [town: "Maple Street School", city: "Northwest Valley Regional Vocational Technical High School", sea: "Lakeside Elementary School"]
     private static let looks = ["night", "hill", "beams"], sizes = ["Small", "Medium", "Large"]
     private var frames: [String: [[String: Any]]] = [:]
 
@@ -43,7 +45,8 @@ final class LooksProof: XCTestCase {
     /// The app, opened with these schools saved (the first is home), and long enough there to read its files.
     private func open(_ schools: [String], _ seconds: UInt32 = 12) {
         let app = XCUIApplication()
-        app.launchArguments = ["-schools", "(" + schools.map { "\"\($0)\"" }.joined(separator: ",") + ")"]
+        app.launchArguments = ["-schools", "(" + schools.map { "\"\($0)\"" }.joined(separator: ",") + ")",
+                               "-schools.said", "{" + schools.map { "\"\($0)\"=(\"\(LooksProof.names[$0] ?? "")\",\"Synthetic, GA\");" }.joined() + "}"]
         app.launch()
         sleep(seconds)
     }
@@ -274,7 +277,9 @@ final class LooksProof: XCTestCase {
             return
         }
         edit.tap()
-        sleep(3)
+        // iOS asks the app's widget first what it can be asked.
+        print("PROOF editor \(name): \(any("label == %@", "School").firstMatch.waitForExistence(timeout: 30) ? "open" : "still empty")")
+        sleep(2)
         shot("editor-\(name)")
         tree("editor-\(name)")
         for (ask, now, next) in changes {
@@ -321,7 +326,11 @@ final class LooksProof: XCTestCase {
         open([], 6)
         putAll([("beams", "Medium", 2), ("hill", "Medium", 2), ("night", "Medium", 2), ("hill", "Large", 3), ("beams", "Small", 3), ("hill", "Small", 3), ("beams", "Large", 4), ("night", "Small", 4)], take: true)
         show("01-pick", "Pick a school")
-        // A school picked, before the app could draw its map.
+        // A school picked, with no network yet; then with one, before the app could draw its map.
+        ask("say/up=false")
+        open(all)
+        show("02-no-data", "data")
+        ask("say/up=true")
         open(all)
         show("02-no-map", "41 percent")
         ask("say/points=true")
@@ -330,10 +339,10 @@ final class LooksProof: XCTestCase {
         ask("say/chance=0.82")
         open(all)
         show("06-chance-82", "82 percent")
-        // An hour and three quarters later, with no network since, and the app never opened.
+        // Hours later, with no network since, and the app never opened: a chance is said for 90 minutes.
         ask("say/up=false")
-        ask("clock/01112225")
-        sleep(6)
+        ask("clock/01112325")
+        sleep(8)
         show("08-old", "Since")
         // The next morning, first closed, then other words for the same day.
         ask("say/up=true/posted=[0+0+8]/around=7")
@@ -352,10 +361,11 @@ final class LooksProof: XCTestCase {
         ask("clock/01120700")
         open(all)
         show("13-early", "early")
-        ask("say/posted=null/around=0/chance=0.02")
+        ask("say/posted=null/around=0/chance=null")
         ask("clock/01120805")
         open(all)
         show("14-waiting", "Nothing posted today")
+        ask("say/chance=0.02")
         ask("clock/01122010")
         open(all)
         show("15-chance-2", "percent")
@@ -364,19 +374,33 @@ final class LooksProof: XCTestCase {
         ask("clock/01122115")
         open(all)
         show("19-closed-tomorrow", "Closed tomorrow")
+        // The same hours later, with no network since.
+        ask("say/up=false")
+        ask("clock/01122335")
+        sleep(8)
+        show("20-closed-old", "Closed")
+        ask("say/up=true")
         // A Saturday.
         ask("say/posted=null/chance=null/around=0")
         ask("clock/01161000")
         open(all)
         show("22-saturday", "No school")
+        // The winter break.
+        ask("clock/12241000")
+        open(all)
+        show("23-break", "break")
     }
 
-    /// Dark, tinted and clear, the tap, the editor, the long name and the largest text.
-    func testThePicking() throws {
+    private func putNew() {
         ask("say/up=true/posted=null/chance=0.82/points=true")
         open(all, 40)
         putAll([("beams", "Medium", 2), ("hill", "Medium", 2), ("night", "Medium", 2), ("hill", "Large", 3), ("beams", "Small", 3), ("hill", "Small", 3), ("beams", "Large", 4)])
         open(all, 60)
+    }
+
+    /// The tap, the editor, and dark.
+    func testThePicking() throws {
+        putNew()
         // The tap opens the school in the app.
         for look in ["hill", "beams"] {
             guard let one = widget(look, on: 2, wide: true) else {
@@ -390,7 +414,6 @@ final class LooksProof: XCTestCase {
         }
         // The editor: each opens with the look it was added with; another school, then another look, which keeps it.
         edit(widget("night", on: 2, wide: true), "night", [("School", "Home school", "Lakeside"), ("Look", "Night map", "Snow hill")])
-        edit(widget("beams", on: 2, wide: true), "beams", [("Look", "Light beams", "Light beams")])
         show("20-look-changed", "Lakeside")
         edit(widget("beams", on: 2, wide: true), "beams-to-night", [("Look", "Light beams", "Night map")])
         show("21-look-changed-again", "Lakeside")
@@ -400,6 +423,11 @@ final class LooksProof: XCTestCase {
         sleep(3)
         show("04-chance-82-dark", "82 percent")
         ask("ui/appearance/light")
+    }
+
+    /// Tinted and clear, the long name and the largest text.
+    func testTheDress() throws {
+        putNew()
         dress("Tinted")
         show("07-chance-82-tinted", "82 percent")
         ask("say/posted=[0+0+8]/around=7")
@@ -441,6 +469,9 @@ final class LooksProof: XCTestCase {
         ask("say/up=true/posted=null/chance=0.41/points=true")
         open([LooksProof.town, LooksProof.sea], 60)
         print("PROOF before: \(add("night", "Medium", on: 2))")
+        // The icons stop shaking.
+        XCUIDevice.shared.press(.home)
+        sleep(2)
         go(2)
         edit(ours().first, "before", [("School", "Home school", "Lakeside")])
         go(2)

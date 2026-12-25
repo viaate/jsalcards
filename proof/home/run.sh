@@ -44,6 +44,13 @@ if ! xcodebuild build-for-testing -project ios/SnowlightHome.xcodeproj -scheme H
   exit 1
 fi
 echo "[$SECONDS s] built"
+# A widget's editor asks iOS for the kinds of thing an app has, and iOS keeps those only of an app whose signature names a
+# team, as every signed one's does. Nobody signs this one, so it is given a made-up team's name.
+APP="$RUNNER_TEMP/dd/Build/Products/Release-iphonesimulator/Snowlight.app"
+for PART in "$APP"/PlugIns/*.appex "$APP"; do
+  codesign --force --sign - --team-identifier SNOWPROOF1 --preserve-metadata=identifier,entitlements,flags "$PART" || echo "PROOF not signed with a team: $PART"
+  codesign -dvv "$PART" 2>&1 | grep -E "^(Identifier|TeamIdentifier|Signature)"
+done
 grep -E "warning: " out/build.log | grep -E "/ios/(Widget|Card|SnowlightKit|SnowlightCore)/" | sort -u | head -20
 sudo date 011120272027.00; SECONDS=0
 date
@@ -53,11 +60,12 @@ xcrun simctl boot "$UDID"; xcrun simctl bootstatus "$UDID" -b > /dev/null
 xcrun simctl ui "$UDID" appearance light
 xcrun simctl status_bar "$UDID" override --batteryState charged --batteryLevel 100 --wifiBars 3 --cellularBars 4
 calm
-TEST_RUNNER_OUT="$OUT" timeout 1500 xcodebuild test-without-building -project ios/SnowlightHome.xcodeproj -scheme HomeProof -destination "id=$UDID" -configuration Release \
+TEST_RUNNER_OUT="$OUT" timeout 2100 xcodebuild test-without-building -project ios/SnowlightHome.xcodeproj -scheme HomeProof -destination "id=$UDID" -configuration Release \
   -derivedDataPath "$RUNNER_TEMP/dd" -only-testing:HomeProof/HomeProof/$TEST > out/test.log 2>&1
 ENDED=$?
 grep -E "PROOF|error:|Test Case" out/test.log | cut -c1-400
 timeout 60 xcrun simctl spawn "$UDID" log show --last 2h --style compact --predicate 'process == "SnowlightWidget" AND (messageType == error OR messageType == fault)' 2>/dev/null | head -200 > out/widget-errors.txt
+timeout 90 xcrun simctl spawn "$UDID" log show --last 2h --style compact --predicate 'process == "linkd" AND (eventMessage CONTAINS[c] "team" OR eventMessage CONTAINS[c] "snowlight")' 2>/dev/null | head -150 | cut -c1-400 > out/list-errors.txt
 find "$HOME/Library/Logs/DiagnosticReports" -name "Snowlight*" -print -exec cp {} out/ \;
 kill $SERVER
 python3 -m venv "$RUNNER_TEMP/py" && "$RUNNER_TEMP/py/bin/pip" -q install pillow && "$RUNNER_TEMP/py/bin/python" proof/home/sheet.py out

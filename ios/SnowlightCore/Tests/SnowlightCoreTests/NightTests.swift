@@ -283,16 +283,26 @@ final class NightTests: XCTestCase {
 
     // The editor's list, and the name --------------------------------------------------------------------
 
-    /// A school is one number for iOS, and no two share one.
-    func testASchoolAsANumber() throws {
-        for id in ["000000000002", "990000000001", "A0100000", "00000000", "ZZZZZZZZ", "K9305640"] {
-            let one = try XCTUnwrap(HomeSchool.from(Data(id.utf8)), id)
-            XCTAssertEqual(HomeSchool(number: one.number), one, id)
+    /// The line chosen in the widget's editor means one school, also once the app no longer lists it.
+    func testTheLineChosen() throws {
+        func school(_ id: String, _ name: String, _ place: String?) -> SharedSchool {
+            SharedSchool(school: HomeSchool(id: id), name: ShownText(name), place: place.map { ShownText($0) })
         }
-        XCTAssertNotEqual(HomeSchool(id: "00000000").number, HomeSchool(id: "000000000000").number)
-        for number in [-1, 10_000_000_000_000, Int.max] {
-            XCTAssertNil(HomeSchool(number: number))
-        }
+        let maple = school("000000000002", "Maple Street School", "Wrenwood, GA")
+        let lake = school("A0100000", "Lakeside Elementary School", "Tarnby, MO")
+        let other = school("000000000004", "Lakeside Elementary School", "Wrenwood, GA")
+        XCTAssertEqual(SharedPicked.lines([maple, lake]).map { plain($0) }, ["Home school", "Maple Street School", "Lakeside Elementary School"])
+        XCTAssertEqual(SharedPicked.lines([maple, lake, other, other]).map { plain($0) }, [
+            "Home school", "Maple Street School", "Lakeside Elementary School, Tarnby, MO", "Lakeside Elementary School, Wrenwood, GA",
+        ])
+        XCTAssertNil(SharedPicked.school(Data("Home school".utf8), of: [maple], kept: nil))
+        XCTAssertNil(SharedPicked.school(Data("Lakeside Elementary School".utf8), of: [maple], kept: Data("no".utf8)))
+        XCTAssertEqual(SharedPicked.school(Data("Lakeside Elementary School".utf8), of: [maple, lake], kept: nil), lake.school)
+        let kept = try XCTUnwrap(SharedPicked.bytes(nil, Data("Lakeside Elementary School".utf8), means: lake.school))
+        XCTAssertNil(SharedPicked.bytes(kept, Data("Lakeside Elementary School".utf8), means: lake.school))
+        XCTAssertEqual(SharedPicked.school(Data("Lakeside Elementary School".utf8), of: [maple], kept: kept), lake.school)
+        XCTAssertEqual(SharedPicked.school(Data("Lakeside Elementary School".utf8), of: [maple, lake, other], kept: kept), lake.school)
+        XCTAssertEqual(SharedPicked.school(Data("Lakeside Elementary School, Wrenwood, GA".utf8), of: [maple, lake, other], kept: kept), other.school)
     }
 
     /// The saved schools that are listed, home first, with the names they were picked by.
@@ -333,6 +343,8 @@ final class NightTests: XCTestCase {
         let rows = Night.names(ShownText("Maple Street Science School")).map { $0.map(plain) }
         XCTAssertEqual(rows, [["Maple Street Science School"], ["Maple", "Street Science School"], ["Maple Street", "Science School"], ["Maple Street Science", "School"]])
         XCTAssertEqual(Night.names(ShownText("Maple")).count, 1)
+        XCTAssertEqual(NightLines.beforeTail(ShownText("No update"))?.drawnString, "No u")
+        XCTAssertNil(NightLines.beforeTail(ShownText("Closed")))
     }
 
     /// A ground is made by the school's record, of the same directory, and stands until either is another.
