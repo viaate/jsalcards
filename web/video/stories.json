@@ -1553,7 +1553,7 @@
           {
             "bar": 0,
             "say": "In this town, *one sink* can cancel school.",
-            "shot": "Mukwonago from above at night, lit windows, the town sign MUKWONAGO. One bright steel sink as large as the school's roof stands on the school, the tap running. The schools of the district turn blue one by one.",
+            "shot": "Mukwonago from above at night, lit windows, the town sign MUKWONAGO. One bright steel sink as large as the school's roof stands on the school, the tap running. It fills and runs over, down the roof and into the street; the school bus floats away in the pause. The school stays warm: it is still open.",
             "fact": "All Mukwonago Area School District schools were closed on Friday, May 30, 2025"
           },
           {
@@ -1619,7 +1619,7 @@
           },
           {
             "bar": 10.5,
-            "say": "Snowlight can't predict sinks, only *snow days*.",
+            "say": "Snowlight / can't predict sinks, / only *snow days*.",
             "shot": "The country at night. The name Snowlight, the closing lines, snowlightmap.com, the real closings of Tue, Dec 15 one by one, light snow; the first ones may light in the pause before her line. At the very end one drop falls from the last letter, which leads back to the running tap.",
             "fact": "deadpan, no claim about the story; true of Snowlight, and the closings shown are the real record of Tue, Dec 15, 2026"
           }
@@ -1627,7 +1627,7 @@
         "caption": "In this town, one sink can cancel school.\nWhat's the weirdest reason your school ever closed?\n#wisconsin #inthistown #school #snowday #snowlight",
         "thumbnail": {
           "words": "*ONE SINK.* / NO SCHOOL.",
-          "at": 1.0
+          "at": 2.4
         }
       },
       "facts": [
