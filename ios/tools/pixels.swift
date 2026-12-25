@@ -1867,6 +1867,17 @@ func countryPoints(look dark: Bool, pick: Bool, first: Bool, town: Bool) -> [Nam
     return points
 }
 
+/// The search field is on the screen, with nothing pulled down: on iOS 27 its ground under the title, right of
+/// the prompt's middle and between the words of the row below; on iOS 26 its prompt at the window's foot.
+func searchFieldPoint(_ page: Shade) -> NamedPoint {
+    let onTop = (ProcessInfo.processInfo.environment["SIM_OS_PREFIX"] ?? "").hasPrefix("iOS 27")
+    return NamedPoint(
+        x: onTop ? 55 : 35, y: onTop ? 12 : 93, expect: .awayFrom(page, onTop ? 8 : 60),
+        what: "the search field drawn: something of it somewhere down to " + (onTop ? "30%" : "95%"), judged: true,
+        runTo: onTop ? 30 : 95, run: .someAwayFrom(page, onTop ? 8 : 60), runAcrossTo: onTop ? 56 : 60
+    )
+}
+
 /// What stands in the middle of a tab with no school picked (Shell/NoSchoolTab.swift), worked out from its
 /// lengths. The free room is from 62 to 791, its middle at 426.5; the block is 185 high with its line on one row
 /// and 205 on two, so its parts are, on one row or on two: the glyph from 334 or 324, 56 high; the words
@@ -1977,6 +1988,9 @@ func namedPoints(for picture: String) -> [NamedPoint] {
     var points = [NamedPoint(x: 50, y: noSchool ? 75 : 60, expect: .near(page.shade, 8), what: page.name, judged: true)]
     if noSchool {
         points += noSchoolPoints(page.shade)
+    }
+    if screen == "search" {
+        points.append(searchFieldPoint(page.shade))
     }
     if tabs.contains(where: { $0.screen == screen }) {
         for tab in tabs {

@@ -247,6 +247,15 @@ struct SearchTab: View {
 
     // The page as on any other phone ------------------------------------------------------------
 
+    /// Where the system has its field. Left to itself iOS 27 puts it under the large title and hides it until
+    /// the page is pulled down, so there it is always shown; iOS 26 has it at the window's foot.
+    private var place: SearchFieldPlacement {
+        if #available(iOS 27, *) {
+            return SearchFieldPlacement.navigationBarDrawer(displayMode: .always)
+        }
+        return SearchFieldPlacement.automatic
+    }
+
     /// Its title is the system's large one, since only the system can keep it over a field that iOS 26 has at the
     /// window's foot and iOS 27 at the top of the page. It goes while the field is in use, and as the page is scrolled.
     private var system: some View {
@@ -270,7 +279,7 @@ struct SearchTab: View {
                     .ignoresSafeArea()
             }
             .navigationTitle(start.title.text)
-            .searchable(text: $query.typed, prompt: model.prompt.text)
+            .searchable(text: $query.typed, placement: place, prompt: model.prompt.text)
             .searchFocused($typing)
             // A school's name is no word of the dictionary's: it is searched as typed, as on Pick.
             .autocorrectionDisabled()
