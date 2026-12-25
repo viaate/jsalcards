@@ -86,6 +86,11 @@ final class LiveSchool: ObservableObject {
     /// The watch of the phone's network, from the first school on.
     private var watching: Task<Void, Never>?
 
+    /// A widget makes one of these for each of its readings: the look at the network ends with it.
+    deinit {
+        watching?.cancel()
+    }
+
     /// `isWidgets` for one a widget reads by (ios/Widget): it reads the small files alone, the school's own part of the
     /// chances in the place of the country's, and keeps its copies in the folder shared with the app.
     init(site: SiteFetcher, isWidgets: Bool = false) {

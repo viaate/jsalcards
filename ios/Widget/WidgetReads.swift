@@ -4,15 +4,17 @@
 // here: iOS gives a widget about 30 MB of memory.
 //
 // Each reading begins with the copies the last one kept, and ends as soon as each file has answered or failed, or
-// when its time is up; what is had by then is shown, with its own times. The two sizes ask at the same moment, so a
-// reading just made is handed to both.
+// when its time is up; what is had by then is shown, with its own times. The two sizes ask at the same moment, so
+// both wait for the one reading that is under way. One that has ended is never handed on: it may have failed, and
+// iOS can keep this process asleep for an hour and then ask again.
 
 import Foundation
 import SnowlightCore
 
 @MainActor
 final class WidgetReads {
-    private static var last: (school: HomeSchool, at: Int64, plan: Task<GlancePlan, Never>)?
+    private static var underWay: (school: HomeSchool, time: Duration, number: Int, plan: Task<GlancePlan, Never>)?
+    private static var number = 0
 
     private let live = LiveSchool(site: SiteFetcher(), isWidgets: true)
     private var waiting: CheckedContinuation<Void, Never>?
@@ -20,18 +22,24 @@ final class WidgetReads {
     /// The faces from now on.
     static func plan(within time: Duration) async -> GlancePlan {
         let home: SharedHome = SharedPlace.home()
-        let now: Int64 = DeviceClock.forward()
         guard case .school(let school) = home else {
             return home.plan(at: DeviceClock.wall()) ?? GlancePlan.none
         }
-        if let one = last, one.school == school, Duration.milliseconds(now - one.at) < Duration.seconds(20) {
+        // One that gives up sooner is not waited for.
+        if let one = underWay, one.school == school, one.time >= time {
             return await one.plan.value
         }
+        number += 1
+        let own: Int = number
         let plan = Task { @MainActor in
             await WidgetReads().read(school, within: time)
         }
-        last = (school: school, at: now, plan: plan)
-        return await plan.value
+        underWay = (school: school, time: time, number: own, plan: plan)
+        let made: GlancePlan = await plan.value
+        if underWay?.number == own {
+            underWay = nil
+        }
+        return made
     }
 
     private func read(_ school: HomeSchool, within time: Duration) async -> GlancePlan {

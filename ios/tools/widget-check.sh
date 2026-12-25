@@ -36,6 +36,13 @@ pin_check "$RUNNER_TEMP/dd/SourcePackages"
 APP="$RUNNER_TEMP/dd-widget/Build/Products/Release-iphoneos/Snowlight.app"
 WIDGET="$APP/PlugIns/SnowlightWidget.appex"
 CARD="$APP/PlugIns/SnowlightCard.appex"
+# The live card can be left out by one line of the project's file: then it must not be there.
+PARTS=("$WIDGET")
+HAS_CARD=no
+if grep -qxE '  - project-card\.yml' ios/project-widget.yml; then
+  PARTS+=("$CARD")
+  HAS_CARD=yes
+fi
 FAILED=0
 # holds <what> <file> <key> <value>: the value of a key of a built settings file.
 holds() {
@@ -51,18 +58,23 @@ holds() {
 holds "the app's identifier" "$APP/Info.plist" CFBundleIdentifier com.snowlightmap.app
 holds "the app's own address" "$APP/Info.plist" CFBundleURLTypes.0.CFBundleURLSchemes.0 snowlight
 holds "the widget's identifier" "$WIDGET/Info.plist" CFBundleIdentifier com.snowlightmap.app.widget
-holds "the live card's identifier" "$CARD/Info.plist" CFBundleIdentifier com.snowlightmap.app.card
 holds "what the widget is" "$WIDGET/Info.plist" NSExtension.NSExtensionPointIdentifier com.apple.widgetkit-extension
-holds "what the live card is" "$CARD/Info.plist" NSExtension.NSExtensionPointIdentifier com.apple.message-payload-provider
-holds "what the live card starts with" "$CARD/Info.plist" NSExtension.NSExtensionPrincipalClass CardViewController
-holds "the live card's icon for Messages" "$CARD/Info.plist" MSMessagesExtensionStoreIconName "iMessage App Icon"
-for APPEX in "$WIDGET" "$CARD"; do
+if [ "$HAS_CARD" = yes ]; then
+  holds "the live card's identifier" "$CARD/Info.plist" CFBundleIdentifier com.snowlightmap.app.card
+  holds "what the live card is" "$CARD/Info.plist" NSExtension.NSExtensionPointIdentifier com.apple.message-payload-provider
+  holds "what the live card starts with" "$CARD/Info.plist" NSExtension.NSExtensionPrincipalClass CardViewController
+  holds "the live card's icon for Messages" "$CARD/Info.plist" MSMessagesExtensionStoreIconName "iMessage App Icon"
+elif [ -e "$CARD" ]; then
+  echo "::error::The live card is in the app, and project-widget.yml does not name it."
+  FAILED=1
+fi
+for APPEX in "${PARTS[@]}"; do
   holds "${APPEX##*/}, its name" "$APPEX/Info.plist" CFBundleDisplayName Snowlight
   for KEY in CFBundleShortVersionString CFBundleVersion MinimumOSVersion; do
     holds "${APPEX##*/}, its $KEY as the app's" "$APPEX/Info.plist" "$KEY" "$(plutil -extract "$KEY" raw -o - "$APP/Info.plist" 2>/dev/null || true)"
   done
 done
-for APPEX in "$WIDGET" "$CARD"; do
+for APPEX in "${PARTS[@]}"; do
   if plutil -p "$APPEX/Info.plist" | grep UsageDescription; then
     echo "::error::${APPEX##*/} asks for a permission."
     FAILED=1
@@ -70,7 +82,7 @@ for APPEX in "$WIDGET" "$CARD"; do
 done
 holds "the shared folder's name in the app" "$APP/Info.plist" SnowlightGroup group.com.snowlightmap.app
 holds "the shared folder's name in the widgets" "$WIDGET/Info.plist" SnowlightGroup group.com.snowlightmap.app
-for PART in "$APP" "$WIDGET" "$CARD"; do
+for PART in "$APP" "${PARTS[@]}"; do
   if [ ! -f "$PART/PrivacyInfo.xcprivacy" ]; then
     echo "::error::${PART##*/} has no privacy file."
     FAILED=1
@@ -81,9 +93,9 @@ if [ -d "$WIDGET/Frameworks" ] || otool -L "$WIDGET/SnowlightWidget" | grep -i m
   echo "::error::The widgets hold the map's engine."
   FAILED=1
 fi
-du -sh "$APP" "$WIDGET" "$CARD" || true
+du -sh "$APP" "${PARTS[@]}" || true
 if [ "$FAILED" -ne 0 ]; then
   ls -R "$APP/PlugIns" | head -40 || true
   exit 1
 fi
-echo "The app with its two extensions was built, unsigned."
+echo "The app was built, unsigned, with ${#PARTS[@]} of its two extensions."

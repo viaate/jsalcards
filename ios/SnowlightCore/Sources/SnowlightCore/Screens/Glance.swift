@@ -123,20 +123,27 @@ public struct GlancePlan: Equatable, Sendable {
 
 /// How far ahead faces are made: iOS asks again long before.
 private let glanceAheadMs: Int64 = 30 * hourMs
-/// The most moments looked at.
+/// The most faces made.
 private let glanceMoments = 60
 
 /// The faces from now on, and when to ask again.
 func glancePlan(_ input: GlanceInput, now: Int64) -> GlancePlan {
     var entries: [GlanceEntry] = []
     var at = now
-    for _ in 0..<glanceMoments {
+    while true {
         let face = GlanceTeller(input: input, now: at, isFirst: at == now)
         let glance = face.glance()
         if entries.last?.glance != glance {
             entries.append(GlanceEntry(from: at, glance: glance))
         }
-        guard let next = face.nextTurn(), next > at, next <= now + glanceAheadMs else {
+        guard let next = face.nextTurn(), next > at else {
+            break
+        }
+        guard next <= now + glanceAheadMs, entries.count < glanceMoments else {
+            // The last one: however late iOS comes back, no "today" stands past its own day.
+            if glance.kind != .old {
+                entries.append(GlanceEntry(from: next, glance: face.end()))
+            }
             break
         }
         at = next
@@ -180,9 +187,22 @@ private struct GlanceTeller {
                 return said
             }
         }
+        return GlanceLines.old(school: school, name: name, since: since(page), viewer: page.viewerZone, now: now, isOffline: isOffline)
+    }
+
+    /// The face after the last: that there is no update since then, by its date, which is right on any day.
+    func end() -> Glance {
+        let page = page
         return GlanceLines.old(
-            school: school, name: name, since: page.closings?.generatedAtMs ?? page.predictions?.generatedAtMs, viewer: page.viewerZone, now: now, isOffline: isOffline
+            school: input.school, name: page.flatMap { SchoolLines.schoolName($0.record)?.name }, since: page.flatMap { $0.closings?.generatedAtMs ?? $0.predictions?.generatedAtMs },
+            viewer: page?.viewerZone, now: now + 7 * dayMs, isOffline: false
         )
+    }
+
+    /// Since when there is no update: when the file that is too old was made, never one that is not. Nil where the one
+    /// that is missing was never had.
+    private func since(_ page: MySchoolInput) -> Int64? {
+        return [page.closings?.generatedAtMs, page.predictions?.generatedAtMs].compactMap { $0 }.first { !isFresh($0) && $0 <= now }
     }
 
     /// The page's input at this moment.

@@ -441,15 +441,17 @@ public struct LiveRun {
         case (.record(let of), .record(let record)):
             guard of == school, recordHeld == nil, !gone else {
                 if of == school, isHanded {
-                    recordRenews = KeptRules.renews(held: found.copy.held, now: now.wall)
+                    recordRenews = !isSmall && KeptRules.renews(held: found.copy.held, now: now.wall)
                 }
                 return false
             }
             recordHeld = record
             recordIsKept = true
-            // With a list or an index in hand the roots are known, and a school lost before is looked for in it.
-            listIsWanted = list == nil && index == nil
-            recordRenews = KeptRules.renews(held: found.copy.held, now: now.wall)
+            // With a list or an index in hand the roots are known, and a school lost before is looked for in it. A widget's
+            // short reading would be over before either came, each time anew: it reads the record again only where the
+            // files are of another directory, and goes by the two roots the app was built with.
+            listIsWanted = !isSmall && list == nil && index == nil
+            recordRenews = !isSmall && KeptRules.renews(held: found.copy.held, now: now.wall)
             lookForEdition()
             return true
         case (.live(let file), .closings), (.live(let file), .predictions), (.live(let file), .season):

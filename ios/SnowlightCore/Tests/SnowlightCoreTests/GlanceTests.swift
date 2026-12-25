@@ -141,9 +141,9 @@ final class GlanceTests: XCTestCase {
     func testNoChanceBesideOldClosings() throws {
         let read = try chances("2027-01-11T22:55:00Z", monday, nil, 0.41)
         XCTAssertEqual(try first("2027-01-11T23:02:00Z", input(closings("2027-01-11T20:00:00Z"), read)), "-|-|No data|No update|since 3:00 PM|Maple Street School")
-        XCTAssertEqual(try first("2027-01-11T23:02:00Z", input(nil, read)), "-|-|No data|No update|since 5:55 PM|Maple Street School")
+        XCTAssertEqual(try first("2027-01-11T23:02:00Z", input(nil, read)), "-|-|No data|No update|Tap to open|Maple Street School")
         // Nor one of a file from later than now: the phone's clock was set back.
-        XCTAssertEqual(try first("2027-01-11T23:02:00Z", input(closings("2027-01-12T02:00:00Z"), read)).prefix(25), "-|-|No data|No update|sin")
+        XCTAssertEqual(try first("2027-01-11T23:02:00Z", input(closings("2027-01-12T02:00:00Z"), read)), "-|-|No data|No update|Tap to open|Maple Street School")
     }
 
     // The posted statuses --------------------------------------------------------------------------
@@ -221,6 +221,8 @@ final class GlanceTests: XCTestCase {
             "2027-01-15 3:30 PM -|-|SAT|No school tomorrow|Next chance Sunday|Maple Street School",
             "2027-01-16 12:00 AM -|-|SAT|No school today|Next chance Sunday|Maple Street School",
             "2027-01-16 3:30 PM -|-|SUN|No school tomorrow|Next chance Sunday|Maple Street School",
+            // If iOS does not come back at all: no "tomorrow" stands past its day.
+            "2027-01-17 12:00 AM -|-|No data|No update|since Fri, Jan 15|Maple Street School",
         ])
     }
 
@@ -231,6 +233,10 @@ final class GlanceTests: XCTestCase {
         XCTAssertEqual(try first("2027-01-17T14:10:00Z", read), "41|41%|MON|41% tomorrow|Chance of no school|Maple Street School")
         XCTAssertEqual(try first("2027-01-17T17:10:00Z", read), "-|-|No data|No update|since 9:00 AM|Maple Street School")
         let none = try input(closings("2027-01-17T14:00:00Z"), chances("2027-01-17T14:00:00Z", sunday, nil, nil))
+        // Beside new closings it is the chances that are late: since when they are, and never since a minute ago.
+        let late = try input(closings("2027-01-17T14:58:00Z"), chances("2027-01-17T13:00:00Z", sunday, nil, 0.41))
+        XCTAssertEqual(try first("2027-01-17T15:00:00Z", late), "-|-|No data|No update|since 8:00 AM|Maple Street School")
+        XCTAssertEqual(try first("2027-01-17T15:00:00Z", input(closings("2027-01-17T14:58:00Z"), nil)), "-|-|No data|No update|Tap to open|Maple Street School")
         XCTAssertEqual(try first("2027-01-17T14:10:00Z", none), "-|-|SUN|No school today|Sunday, January 17|Maple Street School")
     }
 
@@ -275,7 +281,7 @@ final class GlanceTests: XCTestCase {
     func testAFileOfTheDirectoryBefore() throws {
         let read = try chances("2027-01-12T10:50:00Z", tuesday, 0.41, 0.07)
         XCTAssertEqual(try first("2027-01-12T10:55:00Z", input(closings("2027-01-12T10:52:00Z", tuesday, 0), read, postedAlone: true)), "100|Closed|TUE|Closed today|Posted 5:42 AM|Maple Street School")
-        XCTAssertEqual(try first("2027-01-12T10:55:00Z", input(closings("2027-01-12T10:52:00Z"), read, postedAlone: true)), "-|-|No data|No update|since 5:52 AM|Maple Street School")
+        XCTAssertEqual(try first("2027-01-12T10:55:00Z", input(closings("2027-01-12T10:52:00Z"), read, postedAlone: true)), "-|-|No data|No update|Tap to open|Maple Street School")
         // A file that is of another directory says nothing of the school at all.
         XCTAssertTrue(try first("2027-01-12T10:55:00Z", input(closings("2027-01-12T10:52:00Z", tuesday, 0, schools: 7), nil)).hasPrefix("-|-|No data|No update|"))
     }
@@ -324,6 +330,7 @@ final class GlanceTests: XCTestCase {
             for status in [nil, 0, 1] {
                 let files = try input(closings(text, day, status), chances(text, day, isSchoolDay(day) ? 0.41 : nil, isSchoolDay(next) ? 0.99 : nil))
                 let plan = glancePlan(files, now: made)
+                XCTAssertEqual(plan.entries.last?.glance.kind, .old)
                 for quarter in 0..<(4 * 24) {
                     let now = made + Int64(quarter) * 15 * minuteMs
                     let glance = try XCTUnwrap(plan.entries.last { $0.from <= now }?.glance)

@@ -50,7 +50,8 @@ if [ "$1" = archive ]; then
   # Its parts, as project-widget.yml has them.
   for part in SnowlightWidget:widget:Widget SnowlightCard:card:Card; do
     name=${part%%:*}; end=${part#*:}; folder=${end#*:}; end=${end%%:*}
-    if [ "$end" = card ] && { [ "${STAND_BREAK:-}" = part ] || ! grep -qx '  - project-card.yml' ios/project-widget.yml; }; then continue; fi
+    if [ "$end" = card ] && ! grep -qx '  - project-card.yml' ios/project-widget.yml; then continue; fi
+    if [ "$end" = widget ] && [ "${STAND_BREAK:-}" = part ]; then continue; fi
     mkdir -p "$app/PlugIns/$name.appex"
     [ "${STAND_BREAK:-}" = partid ] && end=other
     [ "${STAND_BREAK:-}" = partnumber ] && number=7
@@ -131,6 +132,16 @@ wrong() {
 }
 
 export STORE_BUILD_NUMBER=12.1
+# Two copies of what the script reads, one with the live card and one without, whichever the repository has now.
+for form in with without; do
+  mkdir -p "$WORK/$form/ios"
+  cp -R ios/project.yml ios/project-widget.yml ios/App ios/Widget ios/Card ios/tools "$WORK/$form/ios/"
+  ln -s "$PWD/ios/SnowlightKit" "$PWD/ios/SnowlightCore" "$WORK/$form/ios/"
+  awk -v form="$form" '$0 != "  - project-card.yml" { print } $0 == "  - project.yml" && form == "with" { print "  - project-card.yml" }' \
+    ios/project-widget.yml > "$WORK/$form/ios/project-widget.yml"
+done
+HERE=$PWD
+cd "$WORK/with"
 for fault in "build|The build for the App Store failed" "id|identifier" "family|the kinds of device" "sdk|takes 26 or newer" \
   "asks|the answer on encryption" "number|the build number" "privacy|PrivacyInfo.xcprivacy" "license|license" \
   "profile|holds a profile" "tour|launch key tour.name" "part|the number of its parts" "partid|the identifier of SnowlightWidget" \
@@ -143,15 +154,13 @@ run "a right build passes" 0 "build 12.1." archive
 # Each part before the app they are in, whose signature covers them; and the card, which shares no folder, asks for nothing.
 [ "$(tr '\n' ' ' < "$SIGNED/order")" = "SnowlightWidget.appex SnowlightCard.appex Snowlight.app " ] || wrong "the parts were signed in another order: $(tr '\n' ' ' < "$SIGNED/order")"
 [ ! -s "$SIGNED/SnowlightCard.appex" ] || wrong "the live card is allowed something"
-# The one line that takes the live card out of the store's build, in a copy of what the script reads.
-mkdir -p "$WORK/without/ios"
-cp -R ios/project.yml ios/project-widget.yml ios/App ios/Widget ios/Card ios/tools "$WORK/without/ios/"
-ln -s "$PWD/ios/SnowlightKit" "$PWD/ios/SnowlightCore" "$WORK/without/ios/"
-sed -i.bak '/^  - project-card\.yml$/d' "$WORK/without/ios/project-widget.yml"
+# And without the live card, by the one line that takes it out.
 cd "$WORK/without"
+rm -f "$SIGNED/order"
 run "a build without the live card passes" 0 "build 12.1." archive
+[ "$(tr '\n' ' ' < "$SIGNED/order")" = "SnowlightWidget.appex Snowlight.app " ] || wrong "without the card the parts were signed in another order: $(tr '\n' ' ' < "$SIGNED/order")"
 if grep -q SnowlightCard "$WORK/log"; then wrong "the build without the live card looks for one"; fi
-cd - > /dev/null
+cd "$HERE"
 
 openssl ecparam -name prime256v1 -genkey -noout 2>/dev/null | openssl pkcs8 -topk8 -nocrypt > "$WORK/key.p8" 2>/dev/null
 WHOLE=$(cat "$WORK/key.p8")

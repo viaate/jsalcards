@@ -2443,7 +2443,8 @@ moment it is from, and shows each at its time.
 A chance needs both files, the chances' and the closings', to be at most 90 minutes old: a closing may be posted that
 nobody could read. The face for when that is over is already in what iOS was handed, so no old number stays however
 late iOS comes back. The day turns at the school's own midnight and its own 3:30 PM and 7:30 AM; a time is on the
-phone's clock. A name too long for its line gives way to the date.
+phone's clock. A name too long for its line gives way to the date. After the last of
+the 30 hours stands "No update".
 
 **What they read.** A widget has about 30 MB of memory, so it never reads a file of the whole country's chances. The
 same run of the reads as the app's, in a small form (`RootedRun(isSmall: true)`), asks for `live/closings.json`, the
@@ -2482,7 +2483,7 @@ hidden, and then builds and installs the app alone as if the other had never bee
 run at once, since the app alone would meet them too: a key this Mac does not let `codesign` use, and a
 locked phone. Where Xcode could not use its Apple Account, or the Mac did not get through to Apple, it says
 that Apple was not asked: that is no answer on them, and the question is still open. Its last lines say
-which form is on the phone: "the app is on the iPhone WITH the live card and the widget" or "WITHOUT the live
+which form is on the phone: "the app is on the iPhone WITH the Lock Screen's widgets" (and the live card, where it is in the project) or "WITHOUT the live
 card and the widget", and why. The two go on together or not at all.
 A phone can also take that form and then not start it. For a developer it does not trust yet and for an app
 group it refuses iOS has one sentence, so the script cannot tell which: it says which form is on the phone and
@@ -2585,8 +2586,9 @@ has no entitlement and asks for no permission. A tap opens its own school in the
 
 Not seen in any run of these words: the message on a phone without the app, and the button's own sheet, since the
 simulator cannot send a message from an app. Only two iPhones can show whether iOS hands a bubble its message there:
-developers have written to Apple that live layouts stay empty on real iPhones since iOS 17. Until two have shown
-it, a build for the App Store is made without the extension, and so without the button.
+developers have written to Apple that live layouts stay empty on real iPhones since iOS 17. The build for the App Store has
+the card all the same, so that TestFlight can show it on two. Until they have shown it, take the line
+`- project-card.yml` out of `project-widget.yml` before a build is sent in for review: that build has no card and no button.
 
 ## My School, live (route steps 7 and 11)
 

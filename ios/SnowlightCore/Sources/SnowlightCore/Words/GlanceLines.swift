@@ -35,10 +35,13 @@ enum GlanceLines {
         let isClosed = key == .closed
         let line = which == .today ? words.today : words.tomorrow
         var second: [ShownText] = []
+        var firsts = [line, spaced(short, which == .today ? AppWords.today : AppWords.tomorrow)] + (isClosed ? [] : [spaced(short, dayName(tag))])
         if isOld {
             second = made.map { stamped(SiteWords.liveUpdated, $0, viewer: viewer, now: now) } ?? []
         } else if let when = starts(row) {
             second = [ShownText([capital(which).drawnString, when.drawnString].joined(separator: AppWords.dayComma.drawnString))]
+            // The day stands in the second line, so the first keeps the whole word: "Early tomorrow" would say another thing.
+            firsts = [line, SiteWords.status(row.status)]
         } else if let at = row.announcedAt {
             second = stamped(SiteWords.detailPosted, at, viewer: viewer, now: now)
         }
@@ -48,7 +51,7 @@ enum GlanceLines {
         return Glance(
             kind: .posted(key, isOld: isOld),
             round: Glance.Round(ring: isClosed && !isOld ? 1 : nil, word: short, tag: tag),
-            lines: Glance.Lines(first: [line, spaced(short, which == .today ? AppWords.today : AppWords.tomorrow)] + (isClosed ? [] : [spaced(short, dayName(tag))]), second: second, third: third(name, day)),
+            lines: Glance.Lines(first: firsts, second: second, third: third(name, day)),
             spoken: spoken([line, second.first, name]),
             school: name, day: dayLine, made: made, opens: school
         )

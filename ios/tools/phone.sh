@@ -867,6 +867,11 @@ build_app() {
     -allowProvisioningUpdates -allowProvisioningDeviceRegistration
 }
 
+# has_card: whether the live card is in that form; the one line that names it may have been taken out of the project.
+has_card() {
+  grep -qxE '  - project-card\.yml' ios/project-widget.yml
+}
+
 # with_widget: the app with its two extensions in it, built, looked at and installed. 0 where it is on
 # the phone. 1 where it is not, for whatever reason, said in WHY; it stops for nothing but a key this
 # Mac does not let codesign use and a phone that is locked, which the app alone would meet too. Its
@@ -917,8 +922,7 @@ with_widget() {
     WHY="the widget is not in the app that was built, or has another identifier"
     return 1
   fi
-  # The card's one line may have been taken out of the project.
-  if grep -qxE '  - project-card\.yml' ios/project-widget.yml; then
+  if has_card; then
     built=$(ask "$PHONE_ID.card" plutil -extract CFBundleIdentifier raw -o - "$APP/PlugIns/SnowlightCard.appex/Info.plist" || true)
     if [ "$DRY" = 0 ] && [ "$built" != "$PHONE_ID.card" ]; then
       WHY="the live card is not in the app that was built, or has another identifier"
@@ -984,7 +988,8 @@ build_install() {
     if with_widget; then
       INSTALLED=1
       WITH=1
-      FORM="the app is on the iPhone WITH the live card and the widget: Apple signed both and the app group. The live card: open your school, tap Text a live update and pick who gets it. The widgets: pick your school in the app, then hold the Lock Screen, tap Customize, tap under the clock and choose Snowlight."
+      FORM="the app is on the iPhone WITH the Lock Screen's widgets: Apple signed them and the app group. Pick your school in the app, then hold the Lock Screen, tap Customize, tap under the clock and choose Snowlight."
+      if has_card; then FORM="$FORM It has the live card too: open your school, tap Text a live update and pick who gets it."; fi
       if [ "$DRY" = 0 ]; then return 0; fi
       note "had that form not been built, signed or installed, the app alone would be, as follows"
       INSTALLED=0
