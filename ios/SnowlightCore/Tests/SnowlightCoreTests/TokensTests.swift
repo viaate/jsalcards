@@ -251,6 +251,8 @@ final class TokensTests: XCTestCase {
             for ground in [Token.page, .sheet, .fill] {
                 XCTAssertGreaterThanOrEqual(contrast(Tokens.color(.ink2, in: look), Tokens.color(ground, in: look)), 4.5, "\(ground), \(look)")
             }
+            // The word of a button that waits, bold and large, on its own grey.
+            XCTAssertGreaterThanOrEqual(contrast(Tokens.color(.ink3, in: look), Tokens.color(.fill2, in: look)), 3, "\(look)")
         }
     }
 

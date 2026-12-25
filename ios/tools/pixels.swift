@@ -232,6 +232,9 @@ enum Wanted {
     /// `fill`, the season card: CSS:15, :69.
     static let fillLight = Shade(red: 0xf2, green: 0xf3, blue: 0xf5)
     static let fillDark = Shade(red: 0x2a, green: 0x2b, blue: 0x31)
+    /// `fill2`, the capsule of a button that waits: CSS:16, :70.
+    static let fill2Light = Shade(red: 0xe7, green: 0xe8, blue: 0xec)
+    static let fill2Dark = Shade(red: 0x39, green: 0x3a, blue: 0x42)
     /// `solid`, an ink-filled control and Call it's picked tile: CSS:21, :75.
     static let solidLight = Shade(red: 0x0d, green: 0x0e, blue: 0x12)
     static let solidDark = Shade(red: 0xf4, green: 0xf5, blue: 0xf7)
@@ -1483,9 +1486,9 @@ func shadeBoxes(for picture: String) -> [ShadeBox] {
 /// With nothing typed (<look>-pick-first) the same two, and:
 ///   - no row: `sheet` within 8 at 3%, 66%, and all down x 50% from y 58% to 85% (506.9 to 742.9 pt,
 ///     between "Use my location" and Continue);
-///   - Continue waits at a third of its strength (Pick/PickScreen.swift): at its own point, at least 20
-///     from the sheet, so it is there, and at least 60 from `solid`, so it is not ready. Its shade by
-///     arithmetic, #aaabac by day and #67686c at night, is printed only: no picture has shown it.
+///   - Continue waits, grey on grey (Pick/PickScreen.swift): at its own point `fill2` within 8, so it
+///     is there and at least 60 from `solid`, so it is not ready; and its word can be read, `ink3`
+///     somewhere in the box x 42% to 58%, y 91% to 93%: paled as a whole, the word had been 1.1:1 on its ground.
 func pickPoints(look dark: Bool, first: Bool) -> [NamedPoint] {
     let pick = { (light: Shade, darkShade: Shade) -> Shade in dark ? darkShade : light }
     let mapBg = pick(Wanted.mapBgLight, Wanted.mapBgDark)
@@ -1497,14 +1500,16 @@ func pickPoints(look dark: Bool, first: Bool) -> [NamedPoint] {
         NamedPoint(x: 97, y: 40, expect: .near(sheet, 8), what: "the sheet right of its title, sheet " + sheet.hex, judged: placesMeasuredHere),
     ]
     if first {
-        let waiting = pick(Shade(red: 0xaa, green: 0xab, blue: 0xac), Shade(red: 0x67, green: 0x68, blue: 0x6c))
+        let waiting = pick(Wanted.fill2Light, Wanted.fill2Dark)
         return grounds + [
             NamedPoint(x: 3, y: 66, expect: .near(sheet, 8), what: "no row picked: the sheet " + sheet.hex, judged: placesMeasuredHere),
             NamedPoint(x: 50, y: 58, expect: .near(sheet, 8), what: "nothing listed: the sheet all the way down to 85%", judged: placesMeasuredHere,
                        runTo: 85, run: .allNear(sheet, 8)),
             NamedPoint(x: 15, y: 92, expect: .awayFrom(sheet, 20), what: "Continue drawn: at least 20 from the sheet", judged: placesMeasuredHere),
             NamedPoint(x: 15, y: 92, expect: .awayFrom(solid, 60), what: "Continue waiting: at least 60 from solid " + solid.hex, judged: placesMeasuredHere),
-            NamedPoint(x: 15, y: 92, expect: .near(waiting, 12), what: "Continue at a third of its strength, " + waiting.hex, judged: false),
+            NamedPoint(x: 15, y: 92, expect: .near(waiting, 8), what: "Continue's capsule while it waits, fill2 " + waiting.hex, judged: placesMeasuredHere),
+            NamedPoint(x: 42, y: 91, expect: .awayFrom(waiting, 60), what: "Continue's word while it waits: ink somewhere in the box to 58%, 93%", judged: placesMeasuredHere,
+                       runTo: 93, run: .someAwayFrom(waiting, 60), runAcrossTo: 58),
         ]
     }
     return grounds + [
