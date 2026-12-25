@@ -659,8 +659,8 @@
         ],
         "caption": "In this town, school waits for the bears.\nHow long would your school wait for three bears?\n#montana #inthistown #school #snowday #snowlight",
         "thumbnail": {
-          "words": "SCHOOL WAITS / FOR *BEARS*",
-          "at": 1.0
+          "words": "SCHOOL WAITS / *FOR BEARS*",
+          "at": 0.3
         }
       },
       "facts": [
