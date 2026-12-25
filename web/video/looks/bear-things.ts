@@ -1,7 +1,7 @@
 /**
  * The things of the bear day: the round school clock that stands on the lawn, a chair that is far too
- * small, the board of the detention room, a phone with its cord, and the tag of a closed school. All
- * of them are drawn from what they are given alone, never from a clock of their own.
+ * small, the board of the detention room, the desk of the office with a phone and its cord, and the tag
+ * of a closed school. All of them are drawn from what they are given alone, never from a clock of their own.
  */
 import { mix, rgb } from './blob.ts';
 import type { Ink, Pen, V2 } from './blob.ts';
@@ -250,6 +250,70 @@ export function drawWordBoard(
   draft(g, [p(x - long / 2, y + 0.04, up - 0.05), p(x + long / 2, y + 0.04, up - 0.05)], wide * 0.022); // prettier-ignore
   g.strokeStyle = rgb(PLAIN);
   draft(g, [p(x + long * 0.24, y + 0.05, up - 0.025), p(x + long * 0.33, y + 0.05, up - 0.025)], wide * 0.02); // prettier-ignore
+}
+
+/** The front of a desk, seen by who comes in: a panel between two rows of drawers, and the floor under it. */
+export function drawDeskFront(
+  g: Pen,
+  { p, wide }: Stage,
+  { from, to, y, up }: { from: number; to: number; y: number; up: number },
+): void {
+  const box = (x0: number, x1: number, h0: number, h1: number): V2[] => [
+    p(x0, y, h1),
+    p(x1, y, h1),
+    p(x1, y, h0),
+    p(x0, y, h0),
+  ];
+  const fat = Math.max(2, wide * 0.009);
+  const body = box(from, to, 0.04, up);
+  const lit = g.createLinearGradient(...p(0, y, up), ...p(0, y, 0));
+  lit.addColorStop(0, 'rgb(66 40 25)');
+  lit.addColorStop(1, 'rgb(24 15 11)');
+  shape(g, body, lit);
+  g.strokeStyle = rgb(WOOD, 0.8);
+  draft(g, body, fat, { closed: true });
+  const middle = box(-0.42, 0.34, 0.12, up - 0.07);
+  shape(g, middle, 'rgb(20 13 10)');
+  g.strokeStyle = rgb(WOOD, 0.45);
+  draft(g, middle, fat * 0.8, { closed: true });
+  // The drawers, each with a handle that catches the light.
+  for (const [x0, x1] of [
+    [-1.06, -0.5],
+    [0.42, 0.98],
+  ] as const) {
+    for (const [h0, h1] of [
+      [0.1, 0.33],
+      [0.37, up - 0.06],
+    ] as const) {
+      const face = box(x0, x1, h0, h1);
+      shape(g, face, 'rgb(58 34 21)');
+      g.strokeStyle = rgb(WOOD, 0.75);
+      draft(g, face, fat * 0.8, { closed: true });
+      const [m, h] = [(x0 + x1) / 2, (h0 + h1) / 2 + 0.01];
+      g.strokeStyle = 'rgb(255 232 188)';
+      draft(g, [p(m - 0.085, y, h + 0.018), p(m - 0.07, y, h - 0.01), p(m + 0.07, y, h - 0.01), p(m + 0.085, y, h + 0.018)], fat * 1.5); // prettier-ignore
+    }
+  }
+}
+
+/** The small plate on a desk that says whose it is: it stands upright, and its letters are carved in light. */
+export function drawNamePlate(
+  g: Pen,
+  { p, wide }: Stage,
+  [x, y, up]: readonly [number, number, number],
+  word: string,
+): void {
+  const [w, h] = [0.2, 0.1];
+  const plate = [p(x - w, y, up + h), p(x + w, y, up + h), p(x + w + 0.02, y + 0.04, up), p(x - w - 0.02, y + 0.04, up)]; // prettier-ignore
+  shape(g, plate, 'rgb(60 34 20)');
+  g.strokeStyle = rgb(WOOD);
+  draft(g, plate, Math.max(2, wide * 0.009), { closed: true });
+  const [cx, cy] = p(x, y + 0.02, up + h * 0.5);
+  g.fillStyle = rgb([255, 240, 206]);
+  g.font = `800 ${(wide * 0.078).toFixed(1)}px ${TYPE}`;
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillText(word, cx, cy + wide * 0.004);
 }
 
 /** Where a bear went over the floor: a pad and its toes, one print after the other, on their way out. */

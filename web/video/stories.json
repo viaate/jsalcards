@@ -582,6 +582,7 @@
       ],
       "inThisTown": {
         "bars": 12,
+        "pace": 0.96,
         "lines": [
           {
             "bar": 0,
@@ -591,30 +592,35 @@
           },
           {
             "bar": 1.25,
+            "after": 0.5,
             "say": "You see, you can't give bears *detention*.",
-            "shot": "A classroom with DETENTION on the board. One bear sits on a far too small chair. The chair gives way slowly. The clock ticks.",
+            "shot": "A classroom with DETENTION on the board. One bear sits on a wooden school chair, its soles to us. The chair gives way slowly, and its feet go up. The clock ticks.",
             "fact": "deadpan, no claim"
           },
           {
             "bar": 2.25,
+            "after": 0.52,
             "say": "You can't call *their mom*.",
-            "shot": "A block figure in a lit office holds a phone to its head. It rings.",
+            "shot": "A block figure in a lit office holds a phone to its head. It rings. In the window behind it the leaves move, and as she says whom one cannot call, a large bear looks in.",
             "fact": "deadpan, no claim"
           },
           {
             "bar": 3,
+            "after": 0.52,
             "say": "*Their mom* is in the tree too.",
             "shot": "The tree close: the two young bears on their branch, then the big one leans into the picture from behind the leaves and looks at us. She stays there through the pause.",
             "fact": "a mother black bear and her two yearlings up a tree on school property"
           },
           {
             "bar": 4,
+            "after": 0.6,
             "say": "This one is *real*.",
             "shot": "Hard cut to the dark country, one warm light in Montana, very little around it. The drop begins.",
             "fact": "The reason was a mother black bear and her two yearlings up a tree on school property."
           },
           {
             "bar": 4.5,
+            "after": 0.32,
             "say": "Bridger, Montana, 2026.",
             "shot": "The drop lands on Bridger's real streets, the school's place a plain light on the ground beside the tree (the map has no building there).",
             "fact": "Bridger Public Schools in Bridger, Montana canceled school for the day on Wednesday, May 20, 2026.",
@@ -622,42 +628,48 @@
           },
           {
             "bar": 5.5,
+            "after": 0.5,
             "say": "First, they called a *late start*.",
             "shot": "A round school clock on the lawn, the hands jump to 10:00. The block kids sit down on their backpacks one by one.",
             "fact": "The district first announced a delayed start until 10 a.m."
           },
           {
             "bar": 6.5,
+            "after": 0.56,
             "say": "The bears did *not move*.",
             "shot": "The tree, all three bears exactly as before. Only one ear turns. One leaf falls.",
             "fact": "The bears left on their own at about 8:30 that night"
           },
           {
             "bar": 7.5,
+            "after": 0.62,
             "say": "So the whole day got *canceled*.",
             "shot": "The clock tips over into the grass. The school's light turns blue, the tag Closed comes up. The block kids throw their arms up one after another, from far away.",
             "fact": "then canceled the day after consulting Montana Fish, Wildlife and Parks"
           },
           {
             "bar": 8.5,
+            "after": 0.62,
             "say": "That night, the bears decided to *move on*.",
-            "shot": "Night, 8:30 on the clock in the grass. The bears climb down one after another and walk off down the real street, three round backs in a row.",
+            "shot": "Night, 8:30 on the clock in the grass. The bears climb down one after another and walk off past it, before the dark school, three round backs in a row.",
             "fact": "the school's update said the family of bears 'decided to move on'"
           },
           {
             "bar": 9.75,
+            "after": 0.62,
             "say": "*Nobody* got detention.",
             "shot": "CALLBACK: the detention room again, empty, the broken chair, the lamp swings a little.",
             "fact": "deadpan, no claim"
           },
           {
             "bar": 10.5,
+            "after": 0.64,
             "say": "Snowlight can't predict bear days, only *snow days*.",
-            "shot": "The country at night. A small bear hugs the last letter of the name Snowlight and slides down it. The closing lines, snowlightmap.com, the real closings of Tue, Dec 15 one by one, light snow. In the last half second the bear climbs up again, as in the first picture.",
+            "shot": "The country at night. A small bear hugs the last letter of the name Snowlight, slides down it and hangs on, its feet looking for the ground. The closing lines, snowlightmap.com, the real closings of Tue, Dec 15 one by one, light snow. In the last half second the bear climbs up again, as in the first picture.",
             "fact": "deadpan, no claim about the story; true of Snowlight, and the closings shown are the real record of Tue, Dec 15, 2026"
           }
         ],
-        "caption": "In this town, school waits for the bears.\nHow long would your school wait for three bears?\n#montana #inthistown #school #snowday #snowlight",
+        "caption": "In this town, school waits for the bears.\nHow long would your school wait for three bears?\n#bridger #inthistown #school #snowday #snowlight",
         "thumbnail": {
           "words": "SCHOOL WAITS / *FOR BEARS*",
           "at": 0.3
