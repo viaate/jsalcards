@@ -785,15 +785,22 @@ def list_day(fetch: Callable[[str], bytes], day: date) -> list[Listed]:
     """
     if host_for(day) is Host.NCEI:
         return ndfd.parse_ncei_catalog(fetch(ndfd.ncei_catalog_url(day)))
+    return [item for element in ndfd.ELEMENTS for item in list_element(fetch, element, day)]
+
+
+def list_element(fetch: Callable[[str], bytes], element: Element, day: date) -> list[Listed]:
+    """Every file of one element of one UTC day on AWS.
+
+    Raises:
+        ndfd.NdfdError: a listing does not read.
+    """
     found: list[Listed] = []
-    for element in ndfd.ELEMENTS:
-        token: str | None = None
-        while True:
-            page, token = ndfd.parse_aws_listing(fetch(ndfd.aws_listing_url(element, day, token)))
-            found.extend(page)
-            if token is None:
-                break
-    return found
+    token: str | None = None
+    while True:
+        page, token = ndfd.parse_aws_listing(fetch(ndfd.aws_listing_url(element, day, token)))
+        found.extend(page)
+        if token is None:
+            return found
 
 
 @dataclass(frozen=True, slots=True)
