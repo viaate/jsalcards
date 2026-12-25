@@ -271,7 +271,12 @@ final class HomeProof: XCTestCase {
         shot("00-page")
         putAll()
         show("01-pick", "Pick a school")
-        // A school picked, before the app could draw its map.
+        // A school picked on a phone with no network: nothing was ever read of it.
+        ask("say/up=false")
+        open(all)
+        show("02-no-data", "data")
+        ask("say/up=true")
+        // Read, before the app could draw its map.
         open(all)
         show("02-no-map", "41 percent")
         ask("say/points=true")
@@ -303,10 +308,11 @@ final class HomeProof: XCTestCase {
         ask("clock/01120700")
         open(all)
         show("13-early", "early")
-        ask("say/posted=null/around=0/chance=0.02")
+        ask("say/posted=null/around=0/chance=null")
         ask("clock/01120805")
         open(all)
         show("14-waiting", "Nothing posted today")
+        ask("say/chance=0.02")
         ask("clock/01122010")
         open(all)
         show("15-chance-2", "percent")
@@ -327,11 +333,21 @@ final class HomeProof: XCTestCase {
         ask("clock/01122115")
         open(all)
         show("19-closed-tomorrow", "Closed tomorrow")
+        // The same two hours later, with no network since.
+        ask("say/up=false")
+        ask("clock/01122320")
+        sleep(8)
+        show("20-closed-old", "Closed")
+        ask("say/up=true")
         // A Saturday.
         ask("say/posted=null/chance=null/around=0")
         ask("clock/01161000")
         open(all)
         show("21-saturday", "No school")
+        // The winter break.
+        ask("clock/12241000")
+        open(all)
+        show("22-break", "break")
     }
 
     /// The other looks of the Home Screen, the tap, and the editor.

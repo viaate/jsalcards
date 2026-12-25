@@ -60,7 +60,7 @@ xcrun simctl boot "$UDID"; xcrun simctl bootstatus "$UDID" -b > /dev/null
 xcrun simctl ui "$UDID" appearance light
 xcrun simctl status_bar "$UDID" override --batteryState charged --batteryLevel 100 --wifiBars 3 --cellularBars 4
 calm
-TEST_RUNNER_OUT="$OUT" timeout 1500 xcodebuild test-without-building -project ios/SnowlightHome.xcodeproj -scheme HomeProof -destination "id=$UDID" -configuration Release \
+TEST_RUNNER_OUT="$OUT" timeout 2100 xcodebuild test-without-building -project ios/SnowlightHome.xcodeproj -scheme HomeProof -destination "id=$UDID" -configuration Release \
   -derivedDataPath "$RUNNER_TEMP/dd" -only-testing:HomeProof/HomeProof/$TEST > out/test.log 2>&1
 ENDED=$?
 grep -E "PROOF|error:|Test Case" out/test.log | cut -c1-400
