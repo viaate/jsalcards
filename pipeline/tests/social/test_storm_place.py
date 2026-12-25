@@ -3,8 +3,10 @@ SYNTHETIC worlds (tests/social/storm_world.py): a state before its small metros,
 its own name, one big district as itself. No count here is a real day's."""
 
 from datetime import UTC, date, datetime
+from typing import Any
 
 import pytest
+from shapely.geometry import box
 
 from snowlight.social import storm
 from snowlight.social.report import check, write
@@ -12,6 +14,7 @@ from snowlight.social.storm import City, Story, framed
 from social.storm_world import FAR, OHIO, SHAPES, STATE, TOWN, World, closings, ring
 
 DAY, NEXT = date(2026, 12, 2), date(2026, 12, 3)
+type Shapes = tuple[tuple[str, Any], ...]
 NOW = datetime(2026, 12, 2, 12, 0, tzinfo=UTC)
 """07:00 Eastern standard time: inside the morning window."""
 STAMP = "2026-12-02T11:55:00Z"
@@ -39,16 +42,21 @@ def put(  # noqa: PLR0913 - the schools' place, number and owners
     return made
 
 
-def stories(world: World, *lit: dict[int, int], cities: tuple[City, ...] = (TOWN,)) -> list[Story]:
+def stories(
+    world: World,
+    *lit: dict[int, int],
+    cities: tuple[City, ...] = (TOWN,),
+    shapes: Shapes = SHAPES,
+) -> list[Story]:
     """The run's stories, each with a report its own check passes."""
     rows = {school: status for part in lit for school, status in part.items()}
     told = framed(
         closings=closings(world, {DAY: rows}, STAMP),
         predictions=world.predictions((DAY, NEXT), STAMP),
         directory=world.directory(),
-        areas=world.areas(cities),
+        areas=storm.areas(world.directory(), cities, shapes),
         now=NOW,
-        cities=storm.anchors(cities, SHAPES),
+        cities=storm.anchors(cities, shapes),
     )
     for one in told:
         assert check(write(one.story), one.story) == []
@@ -110,6 +118,7 @@ def test_a_district_that_is_nine_tenths_of_a_metros_closings_is_told_itself(stat
     world = World()
     big = put(world, (TOWN.lat, TOWN.lon), 63, each=63, name="<Big> County Schools")
     rest = put(world, (TOWN.lat, TOWN.lon), 200)
+    put(world, FAR, 100)
     lit = dict.fromkeys(big, status)
     [story] = stories(world, lit, dict.fromkeys(rest[:7], status))  # 63 of 70
     assert (story.kind, story.place, story.counts[status], story.total) == (
@@ -140,6 +149,7 @@ def test_a_big_district_that_is_not_whole_or_cannot_be_named_keeps_its_areas_rep
         world = World()
         big = put(world, (TOWN.lat, TOWN.lon), 60, each=60, name=name)
         put(world, (TOWN.lat, TOWN.lon), 200)
+        put(world, FAR, 100)
         [story] = stories(world, closed(big[short:]))
         assert (story.kind, story.lead_count) == (kind, 60 - short), name
 
@@ -154,6 +164,7 @@ def test_a_district_that_is_a_states_closings_is_told_itself_once_and_in_the_ord
     put(world, FAR, 620)
     ohio = put(world, (OVER.lat, OVER.lon), 175, state=OHIO)
     more = put(world, (OVER.lat, OVER.lon), 10, state=OHIO)
+    put(world, (39.0, -82.0), 100, state=OHIO)
     near = ("d", "Testville area, Indiana", 180)
     over = ("m", "Overline area, Ohio", 175)
     # 180 of the state's 800 public schools: it, its metro and the district all qualify.
@@ -249,6 +260,7 @@ def test_a_metro_half_of_whose_schools_a_bigger_one_counts_gives_way() -> None:
     between = world.schools(ring(TOWN.lat, TOWN.lon + 0.2875, 40, 2.0), None)
     big = put(world, (TOWN.lat, TOWN.lon), 200)
     own = put(world, (small.lat, small.lon + 0.1), 200, state=OHIO)
+    put(world, FAR, 200)
     lit = closed(between) | closed(big[:60])
     first = ("m", "Testville area, Indiana", 100)
     assert told(world, lit, closed(own[:40]), cities=(TOWN, small)) == [first]
@@ -312,6 +324,104 @@ def test_a_single_district_comes_after_every_area_whatever_its_size() -> None:
         ("m", "Testville area, Indiana", 30),
         ("d", "<Alder>, Oklahoma", 90),
     ]
+
+
+# -- a state one metro nearly covers, and Washington ------------------------------------------
+
+BAY = City(61, "Bayville", 41.8, -71.4)
+"""The one big city of a small state (made up, like its schools)."""
+SMALL: Shapes = (("Rhode Island", box(-71.9, 41.1, -71.1, 42.1)),)
+
+
+@pytest.mark.parametrize(
+    ("near", "lit", "place"),
+    [
+        (276, 300, "Rhode Island"),  # the city's area holds 92% of the state's schools
+        (276, 60, "Rhode Island"),
+        (225, 60, "Rhode Island"),  # 75%
+        (224, 60, "Bayville area, Rhode Island"),  # under it: a storm in the city alone is its own
+        (276, 49, None),  # under the state's floor, and under the metro's
+    ],
+)
+def test_a_state_one_metro_nearly_covers_is_told_by_its_own_name(
+    near: int, lit: int, place: str | None
+) -> None:
+    world = World()
+    made = put(world, (BAY.lat, BAY.lon), near, state="44")
+    made += put(world, (BAY.lat - 0.6, BAY.lon), 300 - near, state="44")
+    across = put(world, (BAY.lat, BAY.lon), 224, state="25", miles=20.0)
+    found = stories(world, closed(made[:lit]), cities=(BAY,), shapes=SMALL)
+    assert [one.place for one in found] == ([] if place is None else [place])
+    if place == "Rhode Island":
+        assert write(found[0]).startswith("Rhode Island: school closings today\n")
+        assert f"{lit} public schools closed ({100 * lit // 300}% of the state's)" in write(
+            found[0]
+        )
+        # Closings over the line change nothing: the state's own post counts the state's own.
+        both = stories(world, closed(made[:lit]), closed(across[:20]), cities=(BAY,), shapes=SMALL)
+        assert [(one.place, one.lead_count) for one in both] == [("Rhode Island", lit)]
+
+
+def test_a_state_one_metro_nearly_covers_leaves_its_metro_a_storm_under_the_states_floor() -> None:
+    """40 of the state's schools and 40 over the line: neither state has a story, the area has."""
+    world = World()
+    made = put(world, (BAY.lat, BAY.lon), 300, state="44")
+    across = put(world, (BAY.lat, BAY.lon), 224, state="25", miles=20.0)
+    [found] = stories(world, closed(made[:40]), closed(across[:40]), cities=(BAY,), shapes=SMALL)
+    assert (found.place, found.lead_count) == ("Bayville area, Rhode Island", 80)
+
+
+CAPITAL = City(1, "Washington", 38.9, -77.02)
+AROUND: Shapes = (("Maryland", box(-79.5, 39.0, -75.0, 39.7)),)
+
+
+def _capital() -> tuple[World, list[int], list[int], list[int]]:
+    """The District of Columbia's own district, its other public schools, and schools around."""
+    world = World()
+    own = world.district("District of Columbia Public Schools", state="11")
+    world.district_ids[own] = storm.DC_SCHOOLS
+    city = world.schools(ring(CAPITAL.lat, CAPITAL.lon, 115, 3.0), own, state="11")
+    others = put(world, (CAPITAL.lat, CAPITAL.lon), 119, state="11", name="<Charter {}> PCS")
+    around = put(world, (CAPITAL.lat, CAPITAL.lon), 900, state="24", miles=15.0)
+    return world, city, others, around
+
+
+@pytest.mark.parametrize("status", [0, 1, 2])
+@pytest.mark.parametrize(("others", "near"), [(0, 0), (119, 0), (60, 0), (119, 26), (0, 12)])
+def test_the_district_of_columbia_alone_is_told_as_its_own_district(
+    status: int, others: int, near: int
+) -> None:
+    world, city, charters, around = _capital()
+    private = world.schools(ring(CAPITAL.lat, CAPITAL.lon, 40, 4.0), None)
+    lit = [*city, *charters[:others], *around[:near], *private]
+    [found] = stories(world, dict.fromkeys(lit, status), cities=(CAPITAL,), shapes=AROUND)
+    assert (found.kind, found.place, found.lead_count, found.total) == (
+        "d",
+        "Washington, D.C. area",
+        115,
+        115,
+    )
+    assert "\u2022 D.C. Public Schools: all 115 " in write(found)
+
+
+@pytest.mark.parametrize("near", [30, 900])
+def test_closings_around_washington_are_the_washington_dc_area(near: int) -> None:
+    world, city, charters, around = _capital()
+    lit = closed([*city, *charters, *around[:near]])
+    [found] = stories(world, lit, cities=(CAPITAL,), shapes=AROUND)
+    assert (found.kind, found.place, found.lead_count) == (
+        "m",
+        "Washington, D.C. area",
+        234 + near,
+    )
+
+
+def test_washingtons_other_schools_closed_without_its_district_name_the_city() -> None:
+    world, city, charters, _ = _capital()
+    [found] = stories(world, closed([*city[:60], *charters]), cities=(CAPITAL,), shapes=AROUND)
+    assert found.kind in {"m", "w"}
+    assert found.place in {"Washington, D.C. area", "Washington, D.C."}
+    assert "D.C. Public Schools" not in write(found)
 
 
 # -- two mornings of many small closings -----------------------------------------------------

@@ -99,7 +99,8 @@ fewer than the 7 posts a day the account could send with the queue."""
 MAX_STORM_PER_DAY: Final = 4
 """Storm reports in one UTC day, claimed or posted, on top of the queue's (LR-SR9)."""
 MAX_STORM_PER_PART: Final = 2
-"""Storm reports in one part (the evening before, or the morning) of one story day."""
+"""Storm reports in one part (the evening before, or the morning) of one story day; a morning may
+have one more, about much bigger closings (:func:`snowlight.social.post.outgrows`)."""
 STORE_TRIES: Final = 3
 
 TABLES: Final = (

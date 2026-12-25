@@ -798,6 +798,7 @@ def test_a_district_that_reads_as_one_school_is_named_as_many_or_not_at_all() ->
         made = world.schools(ring(TOWN.lat, TOWN.lon, 12 - k, 2.0 + k), world.district(name))
         rows |= dict.fromkeys(made, 0)
     world.schools(ring(TOWN.lat, TOWN.lon, 90, 11.0), world.district("<Filler> Schools"))
+    world.schools(ring(*FAR, 90, 11.0), world.district("<Far> Schools"))
     found = told(world, rows)
     assert found is not None
     assert found.kind == "m"
@@ -864,6 +865,7 @@ def test_the_lead_statuses_districts_are_kept_first() -> None:
         )
         rows |= dict.fromkeys(made, 1)
     world.schools(ring(TOWN.lat, TOWN.lon, 60, 13.0), world.district("<F> Schools"))
+    world.schools(ring(*FAR, 90, 11.0), world.district("<Far> Schools"))
     found = told(world, rows)
     assert found is not None
     assert (found.kind, found.lead, len(found.named)) == ("m", 1, 6)

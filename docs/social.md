@@ -552,11 +552,19 @@ Which of them is told (`storm._ranked`): the place that tells the most families 
    status. So does a metro across the state's line when half or more of its closings are the
    state's: schools closed in New Jersey alone are "New Jersey", not "New York City area". But when
    one metro of the state's own holds 75% or more of the state's count, the metro is told and the
-   state gives way: a day off in New York City alone is not "New York State".
+   state gives way: a day off in New York City alone is not "New York State". Not so when that metro
+   holds 75% or more of the state's public schools too (`storm._covers`), since it then has most of any
+   storm there: Rhode Island is "Rhode Island", never "Providence area". On the school directory of
+   Dec 2026 it is the only one (Providence's 25 miles hold 92% of its schools; next come Las Vegas with
+   58% of Nevada's and Wilmington with 54% of Delaware's). Washington is a city, not a state: the
+   closings around it are the "Washington, D.C. area".
 2. **Two metros that overlap.** A metro that shares half or more of its counted schools with one
    that comes before it gives way (Aurora to Chicago, Lowell to Boston).
 3. **One big district.** Where one whole district holds 90% or more of a metro's or a state's count,
    the district's own report is told, not one of the area around it, whose other schools are open.
+   When 90% of the public schools counted are in the District of Columbia, the report is of "D.C.
+   Public Schools", if every school of it has that status: it has only about half of the city's
+   public schools, so the others would hide it.
    A district that is never named ("District names", above) or has a longer name leaves the area
    its report.
 4. **The order.** The most schools in the lead status first, a delayed or remote one counted as
@@ -598,8 +606,8 @@ closings are still current.
 
 Parts and caps: a story's slot is `storm-<day>-<part>-<kind><code>-<FIPS>`, posted once
 ever. A metro's code is its city's rank (`m51`), and a district's ends in the rank of the city it is
-near (`d6194.51`). A part (the evening before, `e`, or the morning, `m`) holds at most 2 reports. A state the
-part has not told goes first: a story that shares no state with the part's reports is tried before
+near (`d6194.51`). A part (the evening before, `e`, or the morning, `m`) holds at most 2 reports,
+and a morning one more about much bigger closings ("A third report", below). A state the part has not told goes first: a story that shares no state with the part's reports is tried before
 one that does. One that does goes only when it is about a bigger place than every report it shares
 a state with (district, metro, state, statewide) and gives at least twice that report's count
 (`social_storms` keeps it; a count that was not kept holds the story back). So a metro can be
@@ -616,7 +624,7 @@ remote in the same part), never for a count that only grew, and only when the ne
 half as many schools as the report gave, so a few changed schools make no post. A count that was not
 kept makes none either. This second report has its own place's slot with the new status at the end
 (`storm-2027-01-07-m-m51-18.21-closed`), at most one for a place and a part. It counts in the caps
-above like any other: when the part's 2 are out, it does not go.
+above like any other: when the part's 2 are out, it goes only as the morning's third report.
 
 A metro and a district near its city are one place here (`post._one_place`), since both reports lead
 with it ("Louisville area, Kentucky"). As delays turn into closings a run often turns from one to
@@ -625,11 +633,14 @@ told and then the whole area closes. Either way the closings are told, and never
 after the worse one. A state is not that place: when the closings spread so far that the run tells
 the state around a told metro instead, the rule above holds, twice the metro's count.
 
-A known limit: the 2 of a part go to the first stories found, whatever comes later. Two reports of
-delays before 6:30 in the East hold back everything after them that morning, a much bigger closing
-farther west among them ("the part already has 2 storm reports"). The cap keeps the account quiet,
-so a third report for such a morning would be a change of the cap (`store.MAX_STORM_PER_PART`), to
-decide, not a fix. The map and the post page still show the closing, and it can be posted by hand.
+A third report: the 2 of a part go to the first stories found, so two small early ones in the East
+would hold back a much bigger closing later. In the morning, never in the evening, a third may go
+(`post.outgrows`) when it is about closings and has at least 2 times the schools of a delay or remote
+report already told that morning, or, when both were closings, at least 3 times those of the smaller
+one. A count that was not kept makes no third. Every other rule holds for it too: a state's rank and
+twice the count, 30 minutes, and 4 a UTC day. An evening's reports in the East are on the next
+morning's UTC day (7 PM Eastern is midnight UTC), so after an evening with 2 reports the morning has 2,
+not 3. A closing that is held is still on the map and the post page, and it can be posted by hand.
 
 Duplicates: before the claim the report's mark is checked against every earlier post's
 mark (queued, Haiku or storm, any age) and every queued post; on a match nothing posts and
@@ -760,7 +771,7 @@ right" post either.
 - At most **1 post a run**, **3 queued or Haiku posts a UTC day** (the D1 claim that starts
   a post holds the cap, so two runs cannot both pass it; `store.MAX_POSTS_PER_DAY`), and
   apart from them **4 storm reports a UTC day**, **2 a part** (the evening before, or the
-  morning) and **30 minutes** between two (`store.MAX_STORM_PER_DAY`,
+  morning; a morning's third only about much bigger closings, `post.outgrows`) and **30 minutes** between two (`store.MAX_STORM_PER_DAY`,
   `store.MAX_STORM_PER_PART`, `post.STORM_GAP`; the claim counts each family on its own),
   **2 chance posts for one school day** (`store.MAX_CHANCE_PER_DAY`, "Chance posts"), and
   **3 Haiku tries a UTC day**, at least **3 hours** after the last post

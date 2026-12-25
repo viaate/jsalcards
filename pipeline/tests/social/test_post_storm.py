@@ -17,7 +17,7 @@ from snowlight.social import post as post_module
 from snowlight.social import render as render_module
 from snowlight.social.cards import storm_alt
 from snowlight.social.cli import Output
-from snowlight.social.post import Deps, draft_mark, got_worse, run
+from snowlight.social.post import Deps, draft_mark, got_worse, outgrows, run
 from snowlight.social.report import Prev, write
 from snowlight.social.store import TABLES, Gave, Store, StoreError
 from snowlight.social.storm import Named, Story
@@ -935,6 +935,121 @@ def test_a_worse_status_counts_in_the_part_the_day_and_the_gap(
         runner.seed(f"storm-2026-12-02-e-m{n}-3{n}", claimed=START - timedelta(hours=1 + n))
     assert _runs(runner, tmp_path / "day", (0, delays), (120, closed)) == [DELAYS]
     assert "the day's cap of 4 storm reports" in runner.log
+
+
+# -- a morning's third report ------------------------------------------------------------------
+
+
+def _elsewhere(n: int, *counts: int, **parts: Any) -> Story:
+    """A metro story of another made-up place, its counts (closed, delayed, remote)."""
+    codes = (("26", "Michigan", "#MIwx"), ("55", "Wisconsin", "#WIwx"), ("17", "Illinois", "#ILwx"))
+    fips, state, tag = codes[n]
+    given: dict[str, Any] = {
+        "code": str(20 + n),
+        "fips": (fips,),
+        "state": state,
+        "tag": tag,
+        "total": 700,
+    }
+    return story(counts=(counts[0], counts[1], counts[2]), **(given | parts))
+
+
+@pytest.mark.parametrize(
+    ("first", "second", "third", "goes"),
+    [
+        # A delay or remote report was told: closings of at least twice its schools.
+        ((0, 60, 0), (0, 100, 0), (120, 0, 0), True),
+        ((0, 60, 0), (0, 100, 0), (119, 0, 0), False),
+        ((0, 0, 60), (300, 0, 0), (120, 0, 0), True),
+        ((300, 0, 0), (0, 60, 0), (120, 0, 0), True),
+        ((300, 0, 0), (0, 100, 0), (199, 0, 0), False),
+        # Two reports of closings: at least three times the smaller.
+        ((60, 0, 0), (200, 0, 0), (180, 0, 0), True),
+        ((200, 0, 0), (60, 0, 0), (180, 0, 0), True),
+        ((60, 0, 0), (200, 0, 0), (179, 0, 0), False),
+        # Never about delays or remote learning, however many.
+        ((0, 60, 0), (60, 0, 0), (0, 600, 0), False),
+        ((0, 60, 0), (60, 0, 0), (0, 0, 600), False),
+    ],
+)
+def test_a_morning_has_a_third_report_only_about_much_bigger_closings(  # noqa: PLR0913, PLR0917
+    tmp_path: Path,
+    world: World,
+    first: tuple[int, int, int],
+    second: tuple[int, int, int],
+    third: tuple[int, int, int],
+    goes: bool,
+) -> None:
+    runner = go(tmp_path, world)
+    told = [_elsewhere(n, *counts) for n, counts in enumerate((first, second, third))]
+    heads = _runs(runner, tmp_path, *((40 * n, one) for n, one in enumerate(told)))
+    assert len(heads) == (3 if goes else 2)
+    if goes:
+        assert heads[2] == "<City> area, Illinois: school closings today"
+    else:
+        assert "the part already has 2 storm reports" in runner.log
+    # Never a fourth, however big.
+    fourth = story(counts=(3000, 0, 0), total=4000)
+    assert len(_runs(runner, tmp_path, (120, fourth))) == 3
+    assert ("the part already has 3 storm reports" in runner.log) is goes
+
+
+def test_an_evening_never_has_a_third_report(tmp_path: Path, world: World) -> None:
+    runner = go(tmp_path, world)
+    evening: dict[str, Any] = {"part": "e", "day_word": "tomorrow"}
+    counts = ((0, 60, 0), (60, 0, 0), (600, 0, 0))
+    for n, each in enumerate(counts):
+        now = datetime(2026, 12, 2, 0, 9, tzinfo=UTC) + timedelta(minutes=40 * n)
+        _at(runner, tmp_path, now, _elsewhere(n, *each, **evening))
+        assert runner() == 0
+    assert len(world.x.posts) == 2
+    assert "the part already has 2 storm reports" in runner.log
+
+
+def test_a_third_report_keeps_the_days_cap_the_gap_and_the_states_rule(
+    tmp_path: Path, world: World
+) -> None:
+    small = (0, _elsewhere(0, 0, 60, 0)), (40, _elsewhere(1, 0, 60, 0))
+    big = _elsewhere(2, 500, 0, 0)
+    runner = go(tmp_path, world)
+    for n in range(2):
+        runner.seed(f"storm-2026-12-02-e-m{n}-3{n}", claimed=START - timedelta(hours=9 + n))
+    assert len(_runs(runner, tmp_path, *small, (80, big))) == 2
+    assert "the day's cap of 4 storm reports" in runner.log
+    runner = go(tmp_path / "gap", World())
+    assert len(_runs(runner, tmp_path / "gap", *small, (60, big))) == 2
+    assert "under 30 minutes ago" in runner.log
+    # A state after its own metro still needs twice that metro's count, whatever the other gave.
+    runner = go(tmp_path / "state", World())
+    state = story(kind="w", code="26", fips=("26",), counts=(310, 0, 0), total=900)
+    closings = (0, _elsewhere(0, 160, 0, 0)), (40, _elsewhere(1, 0, 60, 0))
+    assert len(_runs(runner, tmp_path / "state", *closings, (80, state))) == 2
+    assert "the count is not twice as big" in runner.log
+    state = story(kind="w", code="26", fips=("26",), counts=(320, 0, 0), total=900)
+    assert len(_runs(runner, tmp_path / "state", (120, state))) == 3
+
+
+def test_a_told_delay_that_turned_to_twice_as_many_closings_may_be_the_third(
+    tmp_path: Path, world: World
+) -> None:
+    runner = go(tmp_path, world)
+    runs = (0, _elsewhere(0, 0, 60, 0)), (40, ohio()), (80, _elsewhere(0, 60, 0, 0))
+    assert len(_runs(runner, tmp_path, *runs)) == 2
+    closed = _elsewhere(0, 120, 0, 0)
+    assert _runs(runner, tmp_path, (120, closed))[2] == (
+        "<City> area, Michigan: school closings today"
+    )
+    assert runner.rows("SELECT slot FROM social_posts ORDER BY claimed_at DESC LIMIT 1") == [
+        {"slot": f"{closed.slot}-closed"}
+    ]
+
+
+def test_a_count_that_was_not_kept_makes_no_third_report() -> None:
+    big = story(counts=(900, 0, 0), total=1000)
+    lost: dict[str, Gave | None] = {"storm-2026-12-02-m-m7-39": None}
+    assert not outgrows(big, lost | {"storm-2026-12-02-m-m8-26": Gave(0, 30)})
+    assert outgrows(big, lost | {"storm-2026-12-02-m-m8-26": Gave(1, 30)})
+    assert not outgrows(big, {"storm-2026-12-02-m-m8-26": Gave(1, 30)})
 
 
 @pytest.mark.parametrize("first", [True, False])

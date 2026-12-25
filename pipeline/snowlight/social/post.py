@@ -166,6 +166,11 @@ within 30 minutes of the slot; a run can wait 30 more to start)."""
 STORM_GAP: Final = timedelta(minutes=30)
 """The least time between two storm reports, and between any storm report or chance post and a
 chance post after it (a chance post never holds a storm report back)."""
+OVER_MILDER: Final = 2
+OVER_CLOSED: Final = 3
+"""A morning's third storm report is about closings of at least this many times the schools of one
+of its reports of delays or remote learning, or of the smaller of its two reports of closings
+(:func:`outgrows`)."""
 EPOCH: Final = datetime(2000, 1, 1, tzinfo=UTC)
 SCHEDULE: Final = re.compile(r"^(\d{1,2}) (\d{1,2}) \* \* \*$")
 """A daily cron of social-post.yml's schedule (minute, hour, UTC)."""
@@ -307,16 +312,35 @@ def _worse(lead: int, than: int) -> bool:
     return MILDEST_FIRST.index(lead) > MILDEST_FIRST.index(than)
 
 
+def outgrows(story: Story, posted: Mapping[str, Gave | None]) -> bool:
+    """Whether a morning whose two storm reports are out (``posted``, as :func:`got_worse` takes
+    them) has a third for ``story``: it is about closings, with at least :data:`OVER_MILDER` times
+    the schools of a report of delays or remote learning, or at least :data:`OVER_CLOSED` times
+    those of the smaller of two reports of closings. A count that was not kept makes none."""
+    if story.part != "m" or story.lead != 0 or len(posted) != MAX_STORM_PER_PART:
+        return False
+    gave = [one for one in posted.values() if one is not None]
+    if any(one.lead != 0 and story.lead_count >= OVER_MILDER * one.schools for one in gave):
+        return True
+    return (
+        len(gave) == MAX_STORM_PER_PART
+        and all(one.lead == 0 for one in gave)
+        and story.lead_count >= OVER_CLOSED * min(one.schools for one in gave)
+    )
+
+
 def part_rule(story: Story, posted: Mapping[str, Gave | None]) -> str | None:
     """Why the part's storm reports (``posted``, as :func:`got_worse` takes them) hold ``story``
-    back, or ``None``: at most :data:`snowlight.social.store.MAX_STORM_PER_PART` a part, and a
-    second one says that its place's status got worse (:func:`got_worse`), or shares no state with
-    the part's reports, or is about a bigger place (district < metro < state < statewide) than
-    every one it shares a state with, and gives at least twice its count: "Massachusetts" after
+    back, or ``None``: at most :data:`snowlight.social.store.MAX_STORM_PER_PART` a part, and in the
+    morning one more about much bigger closings (:func:`outgrows`). Each after the first says that
+    its place's status got worse (:func:`got_worse`), or shares no state with the part's reports,
+    or is about a bigger place (district < metro < state < statewide) than every one it shares a
+    state with, and gives at least twice its count: "Massachusetts" after
     "Boston area" with much the same closings tells nobody anything new. No place is told a milder
     status than the part already told it."""
-    if sum(place_of(slot) is not None for slot in posted) >= MAX_STORM_PER_PART:
-        return f"the part already has {MAX_STORM_PER_PART} storm reports"
+    out = {slot: gave for slot, gave in posted.items() if place_of(slot) is not None}
+    if len(out) >= MAX_STORM_PER_PART and not outgrows(story, out):
+        return f"the part already has {len(out)} storm reports"
     if got_worse(story, posted):
         return None
     for slot, gave in posted.items():

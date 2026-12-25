@@ -78,7 +78,9 @@ DISTRICT_MIN_UNCLOSED: Final = 25
 (a small district's late start alone is no storm)."""
 CITY_SHARE: Final = 75
 """A state gives way to a metro of its own that holds at least this share of its lead count: all of
-New York City closed is no "New York State"."""
+New York City closed is no "New York State". Not one that holds at least this share of the
+state's schools too, as Providence's area does of Rhode Island's: it would hold as much of any
+storm there, so the state is told."""
 DISTRICT_SHARE: Final = 90
 """An area gives way to one district, every school of it in the area's lead status, that holds at
 least this share of its lead count."""
@@ -261,10 +263,12 @@ LEGAL_TAIL: Final = re.compile(
 """The end of a legal name that the directory cut or that only repeats the place ("Flint School
 District of the City of", "Littleton School District No. 6 in the county of Arapahoe", "Aurora
 Joint District No. 28 of the counties of Adams and A", "... in the co")."""
+DC_SCHOOLS: Final = "1100030"
+"""The directory's id of the District of Columbia's own school district."""
 KNOWN_AS: Final[Mapping[str, str]] = {
     "0803360": "Denver",
     "0806480": "Widefield",
-    "1100030": "D.C. Public Schools",
+    DC_SCHOOLS: "D.C. Public Schools",
     "1602100": "West Ada",
     "5000395": "Essex Westford",
 }
@@ -1831,17 +1835,21 @@ def _share_in(schools: npt.NDArray[np.int64], others: npt.NDArray[np.int64]) -> 
 def _state_or_metro(found: Sequence[_Placed]) -> list[_Placed]:
     """The areas without the states and metros whose closings the other tells better (only places
     of the same lead status are weighed). A state gives way to a metro of a city of its own that
-    holds :data:`CITY_SHARE` of its lead count. Any other state's metros give way to it: those of
-    its own cities, and one across the line when half or more of the metro's schools in the lead
-    status are the state's (New Jersey's closings are no "New York City area" report)."""
+    holds :data:`CITY_SHARE` of its lead count, unless that metro is nearly the whole state
+    (:func:`_covers`); the District of Columbia, a city, always does. Any other state's metros give
+    way to it: those of its own cities, and one across the line when half or more of the metro's
+    schools in the lead status are the state's (New Jersey's closings are no "New York City area"
+    report)."""
     states = [place for place, _ in found if place.kind != "m"]
     in_a_city = {
         state.state
-        for state in states
-        for metro, _ in found
+        for state, whole in found
+        if state.kind != "m"
+        for metro, circle in found
         if metro.kind == "m"
         and (metro.state, metro.lead) == (state.state, state.lead)
         and 100 * _share_in(state.leading, metro.leading) >= CITY_SHARE
+        and (state.state == DC or not _covers(circle, whole))
     }
 
     def stays(place: _Found) -> bool:
@@ -1855,6 +1863,13 @@ def _state_or_metro(found: Sequence[_Placed]) -> list[_Placed]:
         )
 
     return [pair for pair in found if stays(pair[0])]
+
+
+def _covers(circle: Area | None, state: Area | None) -> bool:
+    """Whether a metro holds :data:`CITY_SHARE` of a state's schools or more."""
+    if circle is None or state is None:
+        return False
+    return 100 * _share_in(state.members, circle.members) >= CITY_SHARE
 
 
 def _apart(found: Sequence[_Placed]) -> list[_Placed]:
@@ -1873,8 +1888,16 @@ def _apart(found: Sequence[_Placed]) -> list[_Placed]:
 
 def _main_district(place: _Found, directory: Directory) -> int:
     """The public district that holds :data:`DISTRICT_SHARE` of an area's lead count or more, or
-    :data:`NO_DISTRICT`."""
+    :data:`NO_DISTRICT`. When as much of the area's public ones is the District of Columbia's, it
+    is that city's own district, which has only about half of its public schools
+    (:data:`DC_SCHOOLS`)."""
     owners = Counter(directory.points.district[place.leading].tolist())
+    public = [owner for owner in owners.elements() if owner != NO_DISTRICT]
+    in_dc = sum(district_state(directory, owner) == FIPS_OF[DC] for owner in public)
+    if public and 100 * in_dc >= DISTRICT_SHARE * len(public):
+        return next(
+            (at for at, id_ in enumerate(directory.district_ids) if id_ == DC_SCHOOLS), NO_DISTRICT
+        )
     owner, n = owners.most_common(1)[0]
     return int(owner) if 100 * n >= DISTRICT_SHARE * owners.total() else NO_DISTRICT
 
