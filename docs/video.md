@@ -463,7 +463,7 @@ as one of theirs. She says about 2.6 words a second: 12 bars hold 62 to 72 words
   bottom wherever the street map is seen.
 
 The school is lit in a warm light, never in blue: these schools did not close for snow. Its name stands
-nowhere. The map's data knows few houses in some towns, and sometimes not the school's building. There
+nowhere. Where the map cuts its building in two, it is drawn as one. The map's data knows few houses in some towns, and sometimes not the school's building. There
 `town-ground.ts` puts plain toy houses along the small streets and one plain block at the school's
 point. They are a stand-in for a town, not a picture of these streets: say nothing about them.
 
@@ -472,10 +472,14 @@ key in `town-plays.ts`, and has a shot for every line with the scene `play`, by 
 shot stands either on the real map (`seat`) or on a dark floor measured in meters (`stage`), and draws
 from the frame and from `now` alone: seconds since the cut and to the next, the share that is over, beats, and
 `pulse`, which is 1 on each beat of the song. `clock.said("twelve")` is the moment she says a word.
-A shot may move the captions (`captions`) or leave them out for a moment (`written`), and draw over our name
-at the end (`over`; `name` says where it stands). On the night town it may light the houses' windows one by
-one (`windows`), say how many rows the school has (`rows`), and hang a small board under the sign (`plate`). Figures for the `why` stories fit in as they are: both draw in the same room. `town-chickens.ts`
+A shot may move the captions (`captions`), leave out one that says what stands there large (`written`), and
+draw over our name at the end (`over`; `name` says where it stands). On the night town it may light the
+houses' windows one by one (`windows`), say how many rows the school has (`rows`), and hang a small board under
+the sign (`plate`). Figures for the `why` stories fit in as they are: both draw in the same room. `town-chickens.ts`
 is a small one to start from; its words are the test's (`tests/fixtures/video/town-chickens.json`).
+`town-bobcat.ts` has a scene for each of its lines, on the map and on stages, and `town-school.ts` the
+things of a school to draw them with: lockers, a clock, a desk, a book, a pencil, a board, lamps, a tray.
+A pause in her words is filled with one small thing that happens: lockers slam, a pencil falls off the desk.
 
 Keep y 270 to 330 px free for the address, and y 810 to 950 for the captions: no face and nothing the line is about stands there.
 Below y 1536 and right of x 960 (from y 850 down) the app lays its own words and buttons: no face stands there.

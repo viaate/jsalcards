@@ -9,6 +9,11 @@
 import type { TownClock, Now } from '../town-time.ts';
 import type { Frame, Point, Seat } from './play.ts';
 
+/** The ending's camera: the whole country, under the captions. */
+export const COUNTRY = { lon: -95.9, lat: 38.4, zoom: 2.06, x: 180, y: 448 };
+/** How far its northern border is above that place, in CSS pixels. */
+export const NORTH = 94;
+
 /** What a play is made from, once. Places are on the world, 0 to 1. */
 export interface TownSet {
   /** The school's point, the middle of its buildings, and the way their long side runs, in degrees. */
@@ -69,6 +74,10 @@ export interface TownShot {
   readonly written?: (now: Now) => boolean;
   /** Where the town's sign stands (CSS pixels: the middle of its panel), or null for none. */
   readonly sign?: { readonly x: number; readonly y: number } | null;
+  /** On the real place: seconds into the shot when the sign's light comes on, and how long it takes to. */
+  readonly lights?: readonly [from: number, over: number];
+  /** The words "snow days" at the end stay yellow, and have not the blue of the closed schools. */
+  readonly warm?: boolean;
   /** A small board that swings down under the sign: how far it hangs, 0 to 1 and a little over. */
   readonly plate?: (now: Now) => { readonly text: string; readonly down: number };
 }
