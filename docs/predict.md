@@ -4342,7 +4342,9 @@ The token is never written to a log, a file or a chat.
   commit) and uploads a file with no districts. Every later pass's upload is refused while
   the hold is set (it is read in the very commit the upload builds on), so a running loop's
   heartbeat or an alert change never brings the chances back. GitHub Pages may serve the
-  old file for up to 10 more minutes.
+  old file for up to 10 more minutes. Run it from the code the job runs, or newer: an older
+  `predict blank` that knows nothing of the file's 127 parts leaves them as they were, and a link
+  to one school would go on showing its chance for up to 90 minutes ("The parts").
 - **To stop the runs:** **Actions**, **predict**, **...**, **Disable workflow**. A
   disabled workflow also refuses the owner's Worker's dispatches. Cancelling a run starts
   no successor (the successor step runs only after a run that succeeded or failed), but
@@ -4731,6 +4733,41 @@ districts and nothing else, about 80 bytes. Only the status page's checker reads
 dark pass. Whoever reverts or removes the stamp's writer deletes `v1/predictions/stamp.json` and
 `v1-shadow/predictions/stamp.json` from the live host in the same step: a stamp left behind
 ages into a false "Not working" on the status page, while with none it reads "Could not check".
+
+**The parts.** The file is also cut into 127 small ones, `v1/predictions/parts/0.json` to
+`126.json` (`snowlight/predict/parts.py`), so that a page that opens one school reads about 7 kB
+in place of the whole file. The whole file stays as it was, and is what the page reads when a
+part is no use to it.
+
+- **Which part.** A public district is in part (its 7-digit id as a number) mod 127. A private
+  school with an entry of its own is in part (its 8-character id read in base 36) mod 127. The id
+  alone says it, so nothing else has to be read first.
+- **What a part holds.** The whole file's own fields, unchanged. Of `districts` and `schools`, only
+  the entries of the part. Of `outlooks`, only those its schools name, numbered again. And three
+  more: `part`, `parts` (127) and `school_rows`, each school's place in the whole file's
+  `schools`. An empty `schools` or `outlooks` is left out, as in the whole file. The shape is
+  `PredictionsPart` (`snowlight/schemas/predictions.py`). It is not in the registry of published
+  files, as the stamp is not: only the live host holds the parts, never the site's own data folder.
+- **When they go up.** All 127, in the commit of the file they are cut from, every time, and with
+  `predict blank` too (parts with nothing in them). `v1/` only: the shadow folder has none.
+- **When they cannot.** Each part is then `{"schema_version":1,"gone":true}`, which the page
+  refuses, and it reads the whole file. That is so when the cut fails (`predict: no parts this
+  pass`, an entry whose id is not known among the reasons), and when the host does not take a
+  commit this large (any refusal, since GitHub names no limit nor what it answers past one, or a
+  connection lost or timed out): the file goes up at once a second time with the parts gone (`the
+  host did not take the parts`). Neither makes a pass dark. A rate limit or a refused token (a
+  401) is never tried again.
+- **What they cost.** Measured on the file of Dec 24, 2026 (4.4 MB, 556 kB gzip): 0.3 to 0.5 s to
+  cut, 4.6 MB in all (883 kB gzip, 6 to 8 kB a part) and 5.1 MB more in the commit's one request,
+  about 0.5 s at 10 MB/s. On a made-up file near the size budget (15.3 MB): about 1 s, and 18.4 MB
+  more in the request. No request more. Each upload also adds the parts to the live repository's
+  history, which nothing here trims.
+- **To take them away.** To stop only the fast link, put the site back and leave the writer: a page
+  that asks for no part is not touched by them. To take the writer out, in this order: put the
+  code back; cancel the `predict` run (a run keeps the code it started with, and its next upload
+  would write all 127 again); once a run on the older code has started, delete
+  `v1/predictions/parts/` from the live host in one commit. Until then a link can show the last
+  part first, for as long as a chance may be shown at all (90 minutes from when it was made).
 
 What each setting does to each watch:
 

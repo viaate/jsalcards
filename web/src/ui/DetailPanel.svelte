@@ -358,6 +358,15 @@
     {/if}
   {/if}
 
+  {#if view.loading && view.name !== ''}
+    <!-- The day's place, under a name known before it: the shape of what is coming, no words. -->
+    <div class="block skeleton" aria-hidden="true">
+      <span class="bone is-title"></span>
+      <span class="bone is-line"></span>
+      <span class="bone"></span>
+    </div>
+  {/if}
+
   {#if view.chance !== null}
     <!-- A chance to give: the section says the status, then the chance (ChanceSection.svelte). -->
     <ChanceSection chance={view.chance} />

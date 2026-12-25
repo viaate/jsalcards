@@ -71,6 +71,22 @@ describe('DetailPanel', () => {
     return { panel, props };
   }
 
+  it('shows the shape of the day under the name while it is on its way, and none once it is read', () => {
+    const { panel } = show({ ...VIEW, kind: null, facts: [], loading: true });
+    const shape = panel.querySelector('.block .bone');
+    expect(shape).not.toBeNull();
+    expect(shape?.closest('[aria-hidden="true"]')).not.toBeNull();
+    expect(panel.getAttribute('aria-busy')).toBe('true');
+    if (component !== undefined) void unmount(component);
+    document.body.innerHTML = '';
+    expect(show(VIEW).panel.querySelector('.block .bone')).toBeNull();
+    if (component !== undefined) void unmount(component);
+    document.body.innerHTML = '';
+    // With nothing known yet, the name's own shape stands alone, as before.
+    const bare = show({ ...VIEW, name: '', campus: null, kind: null, facts: [], loading: true });
+    expect(bare.panel.querySelector('.block .bone')).toBeNull();
+  });
+
   it('names the school first, then what it is and where, and what the directory says', () => {
     const { panel } = show(VIEW);
     expect(panel.getAttribute('aria-label')).toBe(copy.detail.label);

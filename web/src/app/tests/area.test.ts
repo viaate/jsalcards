@@ -624,6 +624,39 @@ describe('watching an area', () => {
     fetchSpy.mockRestore();
   });
 
+  it('gives no chance while the closings got no answer', async () => {
+    const own = createDataFiles(
+      ['predictions/latest.json', 'live/closings.json'],
+      'https://snow.test/data/',
+    );
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation((url) =>
+        Promise.resolve(
+          (url instanceof Request ? url.url : url.toString()).includes('predictions')
+            ? new Response(JSON.stringify(PREDICTIONS))
+            : new Response('', { status: 503 }),
+        ),
+      );
+    const views: ReturnType<typeof areaView>[] = [];
+    const stop = watchArea({
+      files: own,
+      areas: { shipped: true, get: () => Promise.resolve(AREA) },
+      details: { get: (id: string) => Promise.resolve(RECORDS.get(id) ?? null) },
+      zip: '64111',
+      hint: null,
+      onView: (view) => views.push(view),
+      now: () => NOW,
+      timeZone: () => ZONE,
+    });
+    await vi.waitFor(() => {
+      expect(views.at(-1)?.loading).toBe(false);
+    });
+    stop();
+    fetchSpy.mockRestore();
+    expect(views.every((view) => (view?.chance ?? null) === null)).toBe(true);
+  });
+
   it('shows the next day at 7:30 AM on the schools’ clock without waiting for its next read', async () => {
     vi.useFakeTimers({
       toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'],
