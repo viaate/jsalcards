@@ -6,7 +6,7 @@ struct Cells: View {
                         "delayed": "Delayed start", "waiting": "Morning, nothing posted", "no-school": "No school that day", "old": "Can’t reach it, old data", "long-name": "Longest name, 38 letters"]
     struct Cell { let face: Face; let frame: CGRect }
     var way: Int { Args.way }
-    var home: HomeWay { [4: .ring, 5: .color, 6: .map][way] ?? .ring }
+    var home: HomeWay { [4: .ring, 5: .color][way] ?? .ring }
     var size: CGSize {
         switch way {
         case 1: return CGSize(width: Lock.circle, height: Lock.circle)

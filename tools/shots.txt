@@ -14,10 +14,6 @@ phone-5-s41-light 8:41 -scene phone -way 5 -state s41 -look light
 phone-5-s41-dark 8:41 -scene phone -way 5 -state s41 -look dark
 phone-5-closed-today-light 6:12 -scene phone -way 5 -state closed-today -look light
 phone-5-closed-today-dark 6:12 -scene phone -way 5 -state closed-today -look dark
-phone-6-s41-light 8:41 -scene phone -way 6 -state s41 -look light
-phone-6-s41-dark 8:41 -scene phone -way 6 -state s41 -look dark
-phone-6-closed-today-light 6:12 -scene phone -way 6 -state closed-today -look light
-phone-6-closed-today-dark 6:12 -scene phone -way 6 -state closed-today -look dark
 cells-1-small-0 9:41 -scene cells -way 1 -family small -page 0 -look light
 cells-1-small-0-dark 9:41 -scene cells -way 1 -family small -page 0 -look dark
 cells-2-small-0 9:41 -scene cells -way 2 -family small -page 0 -look light
@@ -34,9 +30,6 @@ cells-4-wide-2 9:41 -scene cells -way 4 -family wide -page 2 -look light
 cells-4-wide-2-dark 9:41 -scene cells -way 4 -family wide -page 2 -look dark
 cells-5-small-0 9:41 -scene cells -way 5 -family small -page 0 -look light
 cells-5-small-1 9:41 -scene cells -way 5 -family small -page 1 -look light
-cells-6-wide-0 9:41 -scene cells -way 6 -family wide -page 0 -look light
-cells-6-wide-1 9:41 -scene cells -way 6 -family wide -page 1 -look light
-cells-6-wide-2 9:41 -scene cells -way 6 -family wide -page 2 -look light
 measure-1-small-0 9:41 -scene cells -way 1 -family small -page 0 -look light -measure 1
 measure-2-small-0 9:41 -scene cells -way 2 -family small -page 0 -look light -measure 1
 measure-4-small-0 9:41 -scene cells -way 4 -family small -page 0 -look light -measure 1
@@ -46,7 +39,4 @@ measure-4-wide-1 9:41 -scene cells -way 4 -family wide -page 1 -look light -meas
 measure-4-wide-2 9:41 -scene cells -way 4 -family wide -page 2 -look light -measure 1
 measure-5-small-0 9:41 -scene cells -way 5 -family small -page 0 -look light -measure 1
 measure-5-small-1 9:41 -scene cells -way 5 -family small -page 1 -look light -measure 1
-measure-6-wide-0 9:41 -scene cells -way 6 -family wide -page 0 -look light -measure 1
-measure-6-wide-1 9:41 -scene cells -way 6 -family wide -page 1 -look light -measure 1
-measure-6-wide-2 9:41 -scene cells -way 6 -family wide -page 2 -look light -measure 1
 numbers 9:41 -scene numbers -look light

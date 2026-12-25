@@ -23,11 +23,11 @@ struct HomeWidget: View {
 
 struct HomeScreen: View {
     let face = Args.face
-    var way: HomeWay { [4: .ring, 5: .color, 6: .map][Args.way] ?? .ring }
+    var way: HomeWay { [4: .ring, 5: .color][Args.way] ?? .ring }
     // The simulator's own places: columns every 92.6, rows every 100.33, icons 64, the first at 30 and 90.
     static let left: CGFloat = 30.2, top: CGFloat = 90, stepX: CGFloat = 92.57, stepY: CGFloat = 100.33
     var body: some View {
-        let wideRows = way == .color ? 0 : 2, smallRows = way == .map ? 0 : 2
+        let wideRows = way == .color ? 0 : 2, smallRows = 2
         ZStack(alignment: .topLeading) {
             Wallpaper(dark: Args.dark)
             StatusLine(time: face.clock)
@@ -35,11 +35,8 @@ struct HomeScreen: View {
                 HomeWidget(way: way, wide: true, face: face).offset(x: 26.17, y: Self.top)
                 label("Snowlight", 201, Self.top + Phone.wide.height)
             }
-            if smallRows > 0 {
-                let y = Self.top + CGFloat(wideRows) * Self.stepY
-                HomeWidget(way: way, wide: false, face: face).offset(x: 26.17, y: y)
-                label("Snowlight", 26.17 + Phone.small.width / 2, y + Phone.small.height)
-            }
+            HomeWidget(way: way, wide: false, face: face).offset(x: 26.17, y: Self.top + CGFloat(wideRows) * Self.stepY)
+            label("Snowlight", 26.17 + Phone.small.width / 2, Self.top + CGFloat(wideRows) * Self.stepY + Phone.small.height)
             ForEach(wideRows..<6, id: \.self) { r in
                 ForEach(0..<4, id: \.self) { c in
                     if !(r < wideRows + smallRows && c < 2) {

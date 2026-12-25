@@ -11,7 +11,11 @@ final class Probe: XCTestCase {
     func shot(_ name: String) { try? XCUIScreen.main.screenshot().pngRepresentation.write(to: out.appendingPathComponent(name + ".png")) }
     func tree(_ name: String) { try? board.debugDescription.write(to: out.appendingPathComponent("tree-\(name).txt"), atomically: true, encoding: .utf8) }
     func at(_ x: Double, _ y: Double) -> XCUICoordinate { board.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y)) }
-    func home() { XCUIDevice.shared.press(.home); sleep(2) }
+    /// The second page of the Home Screen, where no Calendar shows the day the picture was taken on.
+    func home() {
+        XCUIDevice.shared.press(.home); sleep(2)
+        if !board.icons["Fitness"].firstMatch.isHittable { board.swipeLeft(); sleep(2) }
+    }
     /// Tells the widgets what to show, waits for them, and takes the Home Screen.
     func show(_ what: String, _ name: String) {
         let app = XCUIApplication(bundleIdentifier: "com.snowlightmap.mock")
@@ -35,31 +39,29 @@ final class Probe: XCTestCase {
         let mine = board.cells["Snowlight"].firstMatch
         guard mine.waitForExistence(timeout: 5) else { print("PROBE not listed"); shot("fail-list"); tree("fail-list"); return }
         mine.tap(); sleep(3)
-        if wide { at(0.85, 0.57).press(forDuration: 0.05, thenDragTo: at(0.1, 0.57)); sleep(2) }
+        if wide {
+            let b = board.buttons.matching(NSPredicate(format: "value CONTAINS 'Medium'")).firstMatch
+            func there() -> Bool { b.exists && b.isHittable && b.frame.midX > 100 && b.frame.midX < 300 }
+            let small = board.buttons.matching(NSPredicate(format: "value CONTAINS 'Small'")).firstMatch
+            if small.exists { small.swipeLeft(velocity: .fast); sleep(2) }
+            if !there() { print("PROBE second try"); board.pageIndicators.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap(); sleep(2) }
+            if !there() { print("PROBE third try"); at(0.8, 0.45).press(forDuration: 0.02, thenDragTo: at(0.05, 0.45), withVelocity: .fast, thenHoldForDuration: 0); sleep(2) }
+            print("PROBE wide one shown: \(there())")
+        }
         shot("gallery-" + (wide ? "wide" : "small"))
         // The button's name starts with a space on some versions.
         guard let put = board.buttons.matching(NSPredicate(format: "label CONTAINS 'Add Widget'")).allElementsBoundByIndex.last(where: { $0.isHittable }) else { print("PROBE no add button"); return }
         put.tap(); sleep(2); home(); sleep(1)
         print("PROBE widgets on the page: \(ours().map { $0.frame })")
     }
-    func removeWide() {
-        guard let w = ours().first(where: { $0.frame.width > 250 }) else { print("PROBE no wide one"); return }
-        w.press(forDuration: 1.5); sleep(1)
-        let b = board.buttons["Remove Widget"].firstMatch
-        guard b.waitForExistence(timeout: 4) else { print("PROBE no Remove Widget"); shot("fail-remove"); tree("fail-remove"); home(); return }
-        b.tap(); sleep(1)
-        let sure = board.buttons["Remove"].firstMatch
-        if sure.waitForExistence(timeout: 4) { sure.tap() } else { print("PROBE no Remove"); shot("fail-sure"); tree("fail-sure") }
-        sleep(2); print("PROBE widgets on the page: \(ours().map { $0.frame })")
-    }
 
-    func test1() { home(); shot("empty"); add(wide: true); show("map:s41", "map-wide-s41") }
-    func test2() { show("map:closed-today", "map-wide-closed"); add(wide: false); show("ring:closed-today", "ring-both-closed") }
-    func test3() {
-        show("ring:s41", "ring-both-s41"); removeWide()
-        show("color:s41", "color-small-s41"); show("ring:s41", "ring-small-s41")
+    func test1() {
+        home(); shot("empty"); add(wide: false)
+        show("color:s41", "color-s41"); show("ring:s41", "ring-small-s41")
     }
-    func test4() { show("color:closed-today", "color-small-closed"); show("color:delayed", "color-small-delayed") }
+    func test2() { show("color:closed-today", "color-closed"); show("color:delayed", "color-delayed"); show("ring:closed-today", "ring-small-closed") }
+    func test3() { add(wide: true); show("ring:closed-today", "ring-closed") }
+    func test4() { show("ring:s41", "ring-s41") }
 
     /// The clear and tinted looks of the Home Screen: the system takes the ground away.
     func test5() {
@@ -80,10 +82,11 @@ final class Probe: XCTestCase {
     func test6() {
         let lock = NSSelectorFromString("pressLockButton")
         guard XCUIDevice.shared.responds(to: lock) else { print("PROBE no pressLockButton"); return }
+        func button() { XCUIDevice.shared.press(.home); sleep(2) }
         func press() { XCUIDevice.shared.perform(lock); sleep(3) }
         // Once locked and opened, what the system had to say is out of the way the next time.
-        for _ in 0..<2 { press(); home(); at(0.5, 0.97).press(forDuration: 0.05, thenDragTo: at(0.5, 0.3)); sleep(2); home() }
-        press(); home(); shot("lock-first")
+        for _ in 0..<2 { press(); button(); at(0.5, 0.97).press(forDuration: 0.05, thenDragTo: at(0.5, 0.3)); sleep(2); button() }
+        press(); button(); shot("lock-first")
         at(0.5, 0.4).press(forDuration: 2); sleep(3)
         let c = board.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] 'Customize'"))
         guard let e = c.allElementsBoundByIndex.last(where: { $0.exists && $0.isHittable }) else { print("PROBE no Customize"); shot("fail-lock"); return }
@@ -108,7 +111,7 @@ final class Probe: XCTestCase {
         at(0.5, 0.2).tap(); sleep(2)
         let done = board.buttons["editing-done"].firstMatch
         if done.exists { done.tap(); sleep(4) }
-        at(0.5, 0.45).tap(); sleep(4); home(); home()
-        press(); shot("lock-dimmed"); home(); shot("lock-real"); tree("lock-real")
+        at(0.5, 0.45).tap(); sleep(4); button(); button()
+        press(); shot("lock-dimmed"); button(); shot("lock-real"); tree("lock-real")
     }
 }

@@ -1,9 +1,9 @@
 // The Home Screen's widgets, small (164 x 164) and wide (350 x 164 on this phone): what stands inside
-// the system's 16 point margins, and the ground behind it. The color comes small only, the map wide only.
+// the system's 16 point margins, and the ground behind it. The color comes small only.
 import SwiftUI
 import WidgetKit
 
-enum HomeWay: String { case ring, color, map }
+enum HomeWay: String { case ring, color }
 
 struct HomeInside: View {
     let way: HomeWay
@@ -13,7 +13,6 @@ struct HomeInside: View {
         switch way {
         case .ring: RingHome(wide: wide, face: face)
         case .color: ColorHome(face: face)
-        case .map: MapHome(face: face)
         }
     }
 }
@@ -28,7 +27,6 @@ struct HomeGround: View {
             switch way {
             case .ring: Ink.sheet
             case .color: LinearGradient(colors: ColorHome.colors(face), startPoint: .top, endPoint: .bottom)
-            case .map: MapGround(face: face)
             }
         }
     }
@@ -53,7 +51,7 @@ struct AdRing: View {
             }
             switch face.kind {
             case .chance(let n): Percent(n: n, size: (side * 0.36).rounded())
-            case .closed: T("Closed", (side * 0.19).rounded(), .bold, Ink.closed, tight: -0.3)
+            case .closed: T("Closed", side > 100 ? 24 : 17, .bold, Ink.closed, tight: -0.3)
             case .delayed: Sym("clock", side * 0.32, .semibold, Ink.delayedText)
             case .off: Sym("calendar", side * 0.3, .medium, Ink.quiet)
             case .old: Sym("icloud.slash", side * 0.28, .medium, Ink.quiet)
@@ -119,24 +117,15 @@ struct RingHome: View {
     }
 }
 
-/// The school's name: whole, on one line, or on as many as are meant for it.
+/// The school's name: whole, on as many lines as are meant for it.
 struct Name: View {
     let face: Face
     let size: CGFloat
-    var lines = 1
-    var weight: Font.Weight = .regular
-    var color: Color = Ink.quiet
-    init(face: Face, size: CGFloat, lines: Int = 1, weight: Font.Weight = .regular, color: Color = Ink.quiet) {
-        self.face = face; self.size = size; self.lines = lines; self.weight = weight; self.color = color
-        Look.sizes.insert(size)
-    }
+    let lines: Int
+    init(face: Face, size: CGFloat, lines: Int) { self.face = face; self.size = size; self.lines = lines; Look.sizes.insert(size) }
     var body: some View {
-        if lines == 1 {
-            T(face.school, size, weight, color)
-        } else {
-            Text(verbatim: face.school).font(.system(size: size, weight: weight)).foregroundStyle(Look.ink(color))
-                .lineLimit(lines).fixedSize(horizontal: false, vertical: true)
-        }
+        Text(verbatim: face.school).font(.system(size: size)).foregroundStyle(Look.ink(Ink.quiet))
+            .lineLimit(lines).fixedSize(horizontal: false, vertical: true)
     }
 }
 
@@ -174,124 +163,5 @@ struct ColorHome: View {
             T(face.percent != nil ? "Chance of no school" : face.second, 13, .semibold, on).padding(.top, 3)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-    }
-}
-
-// MARK: 6. A piece of the app's dark map, with its lights
-
-struct MapHome: View {
-    let face: Face
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Spacer(minLength: 0)
-            Group {
-                switch face.kind {
-                case .chance(let n): T("\(n)%", 44, .bold, .white, tight: -1.6)
-                case .closed: T("Closed", 36, .bold, hex(0x7FD4FF), tight: -1)
-                case .delayed: T("Delayed start", 26, .bold, hex(0xF6B84A), tight: -0.7)
-                case .off: T("No school", 26, .bold, .white, tight: -0.6)
-                case .old: T("No update", 26, .bold, .white, tight: -0.6)
-                case .waiting: T("Not posted yet", 24, .bold, .white, tight: -0.6)
-                }
-            }
-            .widgetAccentable()
-            T(sub, 15, .semibold, face.percent != nil ? hex(0x5FE3CC) : .white)
-            Name(face: face, size: 13, weight: .medium, color: hex(0xA8ABB5)).padding(.top, 2)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
-    }
-    var sub: String {
-        switch face.kind {
-        case .chance: return "Chance of no school \(face.shortDay)"
-        case .closed: return face.when
-        case .delayed: return "Today, 10:00 AM"
-        case .waiting: return face.day
-        case .off: return face.when
-        case .old: return face.second
-        }
-    }
-}
-
-struct MapGround: View {
-    let face: Face
-    var body: some View {
-        ZStack {
-            Color.black
-            Canvas { c, size in draw(&c, size) }
-            LinearGradient(stops: [.init(color: .black.opacity(0), location: 0.35), .init(color: .black.opacity(0.72), location: 1)],
-                           startPoint: .top, endPoint: .bottom)
-            LinearGradient(stops: [.init(color: .black.opacity(0.75), location: 0), .init(color: .black.opacity(0), location: 0.6)],
-                           startPoint: .leading, endPoint: .trailing)
-            Canvas { c, size in marker(&c, size) }
-        }
-    }
-    private func home(_ size: CGSize) -> CGPoint {
-        CGPoint(x: size.width * 0.79, y: size.height * 0.45)
-    }
-    private func spot(_ lon: Double, _ lat: Double, _ size: CGSize) -> CGPoint {
-        let k = 24.0, m = { (l: Double) in log(tan(.pi / 4 + l * .pi / 360)) * 180 / .pi }
-        let h = home(size)
-        return CGPoint(x: h.x + (lon + 85) * k, y: h.y - (m(lat) - m(43)) * k)
-    }
-    private func lines(_ list: [[Double]], _ size: CGSize) -> Path {
-        var p = Path()
-        for l in list {
-            for i in stride(from: 0, to: l.count, by: 2) {
-                let q = spot(l[i], l[i + 1], size)
-                if i == 0 { p.move(to: q) } else { p.addLine(to: q) }
-            }
-        }
-        return p
-    }
-    private func glow(_ c: inout GraphicsContext, _ at: CGPoint, _ r: CGFloat, _ color: Color, _ strength: Double) {
-        c.fill(Path(ellipseIn: CGRect(x: at.x - r, y: at.y - r, width: 2 * r, height: 2 * r)),
-               with: .radialGradient(Gradient(colors: [color.opacity(strength), color.opacity(strength * 0.3), color.opacity(0)]),
-                                     center: at, startRadius: 0, endRadius: r))
-    }
-    private func draw(_ c: inout GraphicsContext, _ size: CGSize) {
-        let lit = face.kind == .closed || face.kind == .delayed
-        if lit { c.stroke(lines(Geo.borders, size), with: .color(.white.opacity(0.22)), lineWidth: 0.7) }
-        c.stroke(lines(Geo.coast, size), with: .color(.white.opacity(lit ? 0.42 : 0.5)), lineWidth: 0.8)
-        // Made-up lights, the same in every picture, and only where something is posted. None comes near the words.
-        let words = CGRect(x: 0, y: size.height - 16 - 82, width: 16 + 168, height: 98).insetBy(dx: -12, dy: -12)
-        let count: Int
-        switch face.kind {
-        case .closed: count = 110
-        case .delayed: count = 70
-        default: count = 0
-        }
-        var seed: UInt64 = 7
-        func r() -> Double { seed = seed &* 6364136223846793005 &+ 1442695040888963407; return Double(seed >> 33) / Double(1 << 31) }
-        for i in 0..<count {
-            let a = r() * 2 * .pi, d = pow(r(), 0.7) * 3.1
-            let q = spot(-85.2 + cos(a) * d * 1.35, 42.6 + sin(a) * d * 0.72, size)
-            if words.contains(q) { continue }
-            let late = face.kind == .delayed ? i % 3 != 0 : i % 7 == 0
-            let color = late ? hex(0xF6B84A) : hex(0x7FD4FF)
-            glow(&c, q, 6, color, 0.45)
-            c.fill(Path(ellipseIn: CGRect(x: q.x - 1.1, y: q.y - 1.1, width: 2.2, height: 2.2)), with: .color(color))
-        }
-    }
-    private func marker(_ c: inout GraphicsContext, _ size: CGSize) {
-        let h = home(size)
-        func dot(_ r: CGFloat, _ color: Color) {
-            c.fill(Path(ellipseIn: CGRect(x: h.x - r, y: h.y - r, width: 2 * r, height: 2 * r)), with: .color(color))
-        }
-        switch face.kind {
-        case .chance(let n):
-            glow(&c, h, 30, hex(0x36C9B3), 0.45)
-            dot(11, hex(0x1B1C21))
-            let ring = Path { $0.addArc(center: h, radius: 9.4, startAngle: .degrees(0), endAngle: .degrees(360), clockwise: false) }
-            c.stroke(ring, with: .color(hex(0x3A3B43)), lineWidth: 3.2)
-            let part = Path { $0.addArc(center: h, radius: 9.4, startAngle: .degrees(-90), endAngle: .degrees(-90 + 3.6 * Double(n)), clockwise: false) }
-            c.stroke(part, with: .color(hex(0x36C9B3)), style: StrokeStyle(lineWidth: 3.2, lineCap: .round))
-            dot(3.6, .white)
-        case .closed, .delayed:
-            let color = face.kind == .closed ? hex(0x7FD4FF) : hex(0xF6B84A)
-            glow(&c, h, 46, color, 0.75)
-            dot(9, .white); dot(6.6, color)
-        case .off, .old, .waiting:
-            dot(8, hex(0x8B8E99)); dot(6, hex(0x1B1C21))
-        }
     }
 }

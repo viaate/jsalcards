@@ -1,5 +1,5 @@
 // Shows one mock-up full screen, picked by launch arguments:
-//   -scene phone|cells|numbers  -way 1|2|4|5|6  -state s41|...  -family small|wide  -page 0...2  -look light|dark  -measure 1  -name <file name>
+//   -scene phone|cells|numbers  -way 1|2|4|5  -state s41|...  -family small|wide  -page 0...2  -look light|dark  -measure 1  -name <file name>
 //   -put ring:s41 tells the real widgets what to show and asks the system to draw them again.
 import SwiftUI
 import WidgetKit
@@ -41,7 +41,7 @@ struct MockApp: App {
 struct Numbers: View {
     var body: some View {
         VStack(spacing: 0) {
-            ForEach(1..<7) { n in
+            ForEach(1..<5) { n in
                 Text("\(n)").font(.system(size: 96, weight: .bold)).foregroundStyle(.black).frame(width: 402, height: 120)
             }
         }

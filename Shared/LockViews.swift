@@ -51,7 +51,7 @@ struct RoundLock: View {
                     T("\(n)%", 16, .semibold, Ink.lock, tight: -0.3)
                     T(face.tag, 11, .semibold, Ink.lockQuiet)
                 }
-                .offset(y: 1)
+                .offset(y: 0.5)
             case .closed:
                 LockRing(part: 1)
                 word("Closed")
@@ -77,7 +77,7 @@ struct RoundLock: View {
             Disc()
             VStack(spacing: 1) {
                 Sym(face.symbol, size, .medium, Ink.lock)
-                T(under, 11, .semibold, Ink.lock)
+                T(under, 11, .semibold, Ink.lock, narrow: under == "No data")
             }
         }
     }
@@ -96,8 +96,8 @@ struct WideLock: View {
             T(face.lines[1], 14, .regular, Ink.lock)
             // A name too long for the line is not cut: the date stands there instead.
             ViewThatFits(in: .horizontal) {
-                T(face.school, 14, .medium, Ink.lockQuiet)
-                T(face.shortDate, 14, .medium, Ink.lockQuiet)
+                T(face.school, 14, .regular, Ink.lockQuiet)
+                T(face.shortDate, 14, .regular, Ink.lockQuiet)
             }
         }
         .frame(width: Lock.wide.width, height: Lock.wide.height, alignment: .center)

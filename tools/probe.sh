@@ -10,5 +10,5 @@ step() { # number, the phone's own day and time
   echo "[$SECONDS s] step $1"; grep -E 'PROBE|error:|passed \(|failed \(' "$OUT/test$1.log" | sort -u | head -12
 }
 EVE=2027-01-11T20:41:00.000Z MORN=2027-01-12T06:12:00.000Z
-step 1 $EVE; step 2 $MORN; step 3 $EVE; step 4 $MORN; step 5 $EVE; step 6 $EVE
+step 1 $EVE; step 2 $MORN; step 3 $MORN; step 4 $EVE; step 5 $EVE; step 6 $EVE
 xcrun simctl spawn "$U" log show --last 25m --style compact --predicate 'eventMessage CONTAINS "WIDGETSIZE"' | tail -60 | tee "$OUT/sizes.txt" | tail -8

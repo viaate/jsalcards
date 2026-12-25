@@ -7,7 +7,7 @@ from PIL import Image
 folder = sys.argv[1]
 K = 3
 worst, sizes, bad = {}, set(), 0
-NAMES = {"1": "ring", "2": "three lines", "4": "ad ring", "5": "color", "6": "map"}
+NAMES = {"1": "ring", "2": "three lines", "4": "ad ring", "5": "color"}
 
 def corner_gap(x, y, w, h, r):
     """distance from points inside a w x h rounded box to its edge"""
@@ -53,8 +53,9 @@ for f in sorted(glob.glob(os.path.join(folder, "measure-*.png"))):
                     side = ry.max() - ry.min(); cx, cy = rx.min() + side / 2, (ry.max() + ry.min()) / 2
                     ro = np.hypot(rx - cx, ry - cy); inner = np.percentile(ro, 0.5); io = np.hypot(qx - cx, qy - cy)
                     inside = io < inner
-                    s += f"; in the ring {inner - io[inside].max():.1f}; outside it {(io[~inside].min() - ro.max()) if (~inside).any() else 99:.1f}; ring to the edge {corner_gap(rx, ry, w, h, 28).min():.1f}"
-                    gap = min(gap, (inner - io[inside].max()) + 5)
+                    room = inner - io[inside].max() if inside.any() else 99
+                    s += f"; in the ring {room:.1f}; outside it {(io[~inside].min() - ro.max()) if (~inside).any() else 99:.1f}; ring to the edge {corner_gap(rx, ry, w, h, 28).min():.1f}"
+                    gap = min(gap, room + 5)
                 out.append(s)
             key = (way, fam, p); worst[key] = min(worst.get(key, 99), gap)
             if gap < need - 0.01: bad += 1; out[-1] += "   <<< TOO CLOSE"
