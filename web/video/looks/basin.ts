@@ -57,6 +57,8 @@ export interface Sink {
   /** How far the water over the rim has come down, 0 to 1, and how far down that is below its foot. */
   readonly over?: number;
   readonly under?: number;
+  /** Seen from so low that the basin hides the foot of its tap: the tap is drawn first, behind it. */
+  readonly low?: boolean;
   readonly light?: number;
 }
 
@@ -289,7 +291,7 @@ export function frontOf(line: readonly V2[]): number[] {
 
 /** The sink. What stands before it is drawn after it by the caller. */
 export function drawSink(g: Pen, on: Stage, sink: Sink): void {
-  const { size, t, level, run, over = 0, under = 0, light = 1 } = sink;
+  const { size, t, level, run, over = 0, under = 0, low: hides = false, light = 1 } = sink;
   const at = onSink(on, sink);
   const { high, floor, back, front, lip } = SINK;
   const wide = on.wide * size;
@@ -298,6 +300,24 @@ export function drawSink(g: Pen, on: Stage, sink: Sink): void {
     around(a, b, c, r).map(([x, y]) => at(x, y, u));
   const rim = loop(1, back, front, 0.2, high);
   const foot = loop(0.9, back + 0.1, front - 0.09, 0.2, 0);
+
+  const fat = wide * 0.15;
+  // Two handles on posts, one on each side of the tap. No hand is ever on them.
+  const handles = (): void => {
+    for (const side of [-1, 1]) {
+      const r = FOOT.r + side * 0.32;
+      pipe(g, [at(r, FOOT.d, high), at(r, FOOT.d, high + 0.17)], fat * 0.6, line * 0.7, light);
+      pipe(g, [at(r - 0.12, FOOT.d + 0.03, high + 0.2), at(r + 0.12, FOOT.d - 0.03, high + 0.2)], fat * 0.5, line * 0.7, light); // prettier-ignore
+    }
+  };
+  const neck = (): void => {
+    pipe(g, [at(FOOT.r, FOOT.d, high), at(FOOT.r, FOOT.d, high + 0.09)], fat * 1.7, line, light);
+    pipe(g, NECK.map(([r, d, h]) => at(r, d, high + h)), fat, line, light); // prettier-ignore
+  };
+  if (hides) {
+    handles();
+    neck();
+  }
 
   // Its body: brushed steel, lighter where it looks at the light.
   const body = band([...rim, ...foot]);
@@ -384,13 +404,7 @@ export function drawSink(g: Pen, on: Stage, sink: Sink): void {
   g.strokeStyle = rgb(STEEL, light);
   draft(g, hole, line * 0.8, { closed: true });
 
-  // Two handles on posts, one on each side of the tap. No hand is ever on them.
-  const fat = wide * 0.15;
-  for (const side of [-1, 1]) {
-    const r = FOOT.r + side * 0.32;
-    pipe(g, [at(r, FOOT.d, high), at(r, FOOT.d, high + 0.17)], fat * 0.6, line * 0.7, light);
-    pipe(g, [at(r - 0.12, FOOT.d + 0.03, high + 0.2), at(r + 0.12, FOOT.d - 0.03, high + 0.2)], fat * 0.5, line * 0.7, light); // prettier-ignore
-  }
+  if (!hides) handles();
 
   // Full: the water stands over the rim, bulges, and goes over it in one smooth sheet.
   const swell = smooth((level - 1) / 0.12);
@@ -444,8 +458,7 @@ export function drawSink(g: Pen, on: Stage, sink: Sink): void {
     }
     g.restore();
   }
-  pipe(g, [at(FOOT.r, FOOT.d, high), at(FOOT.r, FOOT.d, high + 0.09)], fat * 1.7, line, light);
-  pipe(g, NECK.map(([r, d, h]) => at(r, d, high + h)), fat, line, light); // prettier-ignore
+  if (!hides) neck();
   pipe(g, [at(SPOUT.r, SPOUT.d, SPOUT.u + 0.09), at(SPOUT.r, SPOUT.d, SPOUT.u)], fat * 1.12, line, light); // prettier-ignore
 }
 

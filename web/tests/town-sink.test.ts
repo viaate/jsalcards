@@ -7,7 +7,16 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { mercator } from '../video/camera.ts';
 import type { Frame } from '../video/looks/play.ts';
-import { DAY, HALF_PAST_ONE, LAST, NEARLY, TAP, roundOf, sink } from '../video/looks/town-sink.ts';
+import {
+  DAY,
+  HALF_PAST_ONE,
+  LAST,
+  NEARLY,
+  TAP,
+  apart,
+  roundOf,
+  sink,
+} from '../video/looks/town-sink.ts';
 import { frontOf } from '../video/looks/basin.ts';
 import { sightOf } from '../video/looks/town-ground.ts';
 import type { TownPlay, TownSet } from '../video/looks/town-play.ts';
@@ -202,6 +211,25 @@ describe('the round of the schools', () => {
       for (const later of round.slice(i + 2)) expect(far(at)).toBeLessThanOrEqual(far(later));
     });
     expect(roundOf([])).toEqual([]);
+  });
+});
+
+describe('the small schools of the district', () => {
+  it('stand apart where their places lie side by side, and stay in the picture', () => {
+    const places = [[780, 890], [70, 990], [440, 940], [452, 942], [398, 938], [271, 870]] as const; // prettier-ignore
+    const moved = apart(places);
+    expect(moved[0]).toEqual([0, 0]);
+    const at = places.map(([x, y], i): readonly [number, number] => [
+      x + (moved[i]?.[0] ?? 0),
+      y + (moved[i]?.[1] ?? 0),
+    ]);
+    at.slice(1).forEach(([x, y], i) => {
+      expect(x).toBeGreaterThanOrEqual(70);
+      expect(x).toBeLessThan(930);
+      // A small school is about 105 pixels wide and 55 high.
+      for (const [a, b] of at.slice(i + 2)) expect(Math.abs(a - x) > 100 || Math.abs(b - y) > 50).toBe(true); // prettier-ignore
+    });
+    expect(apart([])).toEqual([]);
   });
 });
 

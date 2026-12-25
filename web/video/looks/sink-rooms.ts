@@ -385,11 +385,14 @@ export function drawLamp(
 
 // ---- The room below.
 
-/** A tall rack with rows of small lights: `well` 1 all of them on, 0 none. */
+/**
+ * A tall rack with `rows` of small lights: `well` 1 all of them on, 0 none. A row goes out when the
+ * water, `wet` high, comes to it.
+ */
 export function drawRack(
   g: Pen,
   on: Stage,
-  { x, y, w, h, seed, well, t }: { x: number; y: number; w: number; h: number; seed: number; well: number; t: number }, // prettier-ignore
+  { x, y, w, h, seed, well, t, rows = 9, wet = -1 }: { x: number; y: number; w: number; h: number; seed: number; well: number; t: number; rows?: number; wet?: number }, // prettier-ignore
 ): void {
   const { p, wide } = on;
   const line = Math.max(2, wide * 0.011);
@@ -399,7 +402,6 @@ export function drawRack(
   if (well > 0) gleam(g, p(x, y, h * 0.55), wide * h * 0.5, WELL, 0.16 * well);
   g.strokeStyle = rgb(edge);
   draft(g, front, line, { closed: true });
-  const rows = 9;
   for (let r = 0; r < rows; r++) {
     const [u0, u1] = [(h * (r + 0.22)) / (rows + 0.3), (h * (r + 1.02)) / (rows + 0.3)];
     const shelf = [p(x - w * 0.86, y, u0), p(x + w * 0.86, y, u0), p(x + w * 0.86, y, u1), p(x - w * 0.86, y, u1)]; // prettier-ignore
@@ -407,7 +409,7 @@ export function drawRack(
     g.strokeStyle = rgb(edge, 0.42);
     draft(g, shelf, line * 0.5, { closed: true });
     // From the top row to the bottom one they go out.
-    const mine = smooth((well * (rows + 3) - (rows - 1 - r) * 0 - r) / 3);
+    const mine = smooth((well * (rows + 3) - r) / 3) * smooth((u0 - wet) / 0.07 + 0.6);
     for (let k = 0; k < 5; k++) {
       const [lx, ly] = p(x + w * (-0.66 + k * 0.26), y, (u0 + u1) / 2);
       // They work: each breathes in its own time, none ever jumps.
@@ -423,23 +425,39 @@ export function drawRack(
   }
 }
 
-/** A sign of light on two cords, `s` half its size: whole at `lit` 1, a dark tube at 0. */
+/**
+ * A sign of light in a frame, `s` half its size, whole at `lit` 1 and a dark tube at 0. Two straps
+ * hold the frame's upper corners to the rail at `rail`; `tips` is how far it hangs crooked.
+ */
 export function drawIcon(
   g: Pen,
   kind: 'mail' | 'phone' | 'heat',
   [x, y]: V2,
   s: number,
   lit: number,
-  hang: number,
+  tips: number,
+  rail: number,
 ): void {
   const color: Ink = kind === 'mail' ? [255, 240, 214] : kind === 'phone' ? [150, 226, 140] : [255, 146, 74]; // prettier-ignore
+  const [half, high] = [s * 1.2, s * 1.22];
+  const [c, n] = [Math.cos(tips), Math.sin(tips)];
+  g.strokeStyle = 'rgb(236 240 243 / 0.75)';
+  for (const side of [-1, 1]) {
+    const [hx, hy] = [side * half * 0.8, -high];
+    draft(g, [[x + hx, rail], [x + hx * c - hy * n, y + hx * n + hy * c]], 5); // prettier-ignore
+  }
   g.save();
-  g.translate(x, y - s * 2.2);
-  g.rotate(hang);
-  g.translate(0, s * 2.2);
-  g.strokeStyle = 'rgb(236 240 243 / 0.5)';
-  for (const side of [-0.6, 0.6]) draft(g, [[s * side, -s * (kind === 'mail' ? 0.7 : 0.62)], [s * side * 0.5, -s * 2.2]], 3); // prettier-ignore
+  g.translate(x, y);
+  g.rotate(tips);
+  g.beginPath();
+  g.roundRect(-half, -high, half * 2, high * 2, s * 0.2);
+  g.fillStyle = 'rgb(17 15 14)';
+  g.fill();
+  g.strokeStyle = rgb([mix(112, 226, lit), mix(108, 214, lit), mix(104, 196, lit)]);
+  g.lineWidth = 5;
+  g.stroke();
   gleam(g, [0, 0], s * 2, color, 0.42 * lit);
+  g.scale(0.84, 0.84);
   const tube = (line: readonly V2[], closed: boolean): void => {
     const all = line.map(([a, b]): V2 => [a * s, b * s]);
     g.strokeStyle = rgb([104, 99, 96]);
@@ -503,10 +521,11 @@ export function drawToySchool(g: Pen, on: Stage, s: number, closed: number): voi
   g.fill();
 }
 
-/** A sheet of standing water as wide as the picture, seen from its side: its surface at `y`, its foot at `foot`. */
-export function drawDepth(g: Pen, y: number, foot: number, t: number, much = 1): void {
+/** A sheet of standing water as wide as the picture, seen from its side: its surface at `y`, its foot at `foot`, and how much of what stands in it is lost in it. */
+export function drawDepth(g: Pen, y: number, foot: number, t: number, much = 1, dark = 0): void {
   const top: V2[] = [];
   for (let x = -20; x <= 1100; x += 28) top.push([x, y + 4 * Math.sin(x * 0.013 + t * 2.6) + 2.4 * Math.sin(x * 0.031 - t * 3.7)]); // prettier-ignore
+  if (dark > 0) shape(g, [...top, [1100, foot], [-20, foot]], rgb([30, 42, 35], dark));
   const lit = g.createLinearGradient(0, y, 0, foot);
   lit.addColorStop(0, rgb(WATER, 0.5 * much));
   lit.addColorStop(1, rgb(WATER, 0.16 * much));

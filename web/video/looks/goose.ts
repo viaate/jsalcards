@@ -29,6 +29,8 @@ export interface Goose {
   readonly step?: number;
   readonly walk?: number;
   readonly blink?: number;
+  /** How far its wings are lifted off its sides, 0 to 1. */
+  readonly wings?: number;
   readonly light?: number;
 }
 
@@ -129,7 +131,7 @@ function clipTo(g: Pen, loops: readonly (readonly V2[])[]): void {
 }
 
 export function drawGoose(g: Pen, room: Room, goose: Goose): void {
-  const { tall = 0, dip = 0, look = 0, nod = 0, step = 0, walk = 0, blink = 0, light = 1 } = goose;
+  const { tall = 0, dip = 0, look = 0, nod = 0, step = 0, walk = 0, blink = 0, wings = 0, light = 1 } = goose; // prettier-ignore
   if (light <= 0) return;
   // It rolls from foot to foot as it walks.
   const roll = 0.05 * walk * Math.sin(step);
@@ -186,10 +188,14 @@ export function drawGoose(g: Pen, room: Room, goose: Goose): void {
   ]);
   const [lc, ls] = [Math.cos(look), Math.sin(look)];
   const [nc, ns] = [Math.cos(nod), Math.sin(nod)];
+  // How far its face is turned to us, and how much larger the head is then: the look is the joke.
+  const facing = (deep(head) - deep([head[0] + 0.1 * lc, head[1] + 0.1 * ls, head[2]])) / (0.1 * goose.size); // prettier-ignore
+  const front = smooth((facing - 0.72) / 0.2);
+  const big = 1 + 0.32 * front;
   /** A place on the head: ahead, to its left, up. */
   const on = ([f, l, u]: V3): V3 => {
-    const [a, h] = [f * nc + u * ns, u * nc - f * ns];
-    return [head[0] + a * lc - l * ls, head[1] + a * ls + l * lc, head[2] + h];
+    const [a, h] = [(f * nc + u * ns) * big, (u * nc - f * ns) * big];
+    return [head[0] + a * lc - l * big * ls, head[1] + a * ls + l * big * lc, head[2] + h];
   };
   const trunk: Piece[] = [
     { at: [-0.03, roll, 0.43], r: [0.34, 0.185, 0.185], rise: 0.1 },
@@ -205,14 +211,41 @@ export function drawGoose(g: Pen, room: Room, goose: Goose): void {
     throat.push({ a: p, ra: fat(i), b: next, rb: fat(i + 1) });
   });
   const skull: Piece[] = [
-    { a: on([-0.022, 0, 0.004]), ra: 0.062, b: on([0.045, 0, -0.004]), rb: 0.05 },
+    { a: on([-0.022, 0, 0.004]), ra: 0.062 * big, b: on([0.045, 0, -0.004]), rb: 0.05 * big },
   ];
   const bill: Piece[] = [
-    { a: on([0.07, 0, -0.008]), ra: 0.036, b: on([0.175, 0, -0.03]), rb: 0.017 },
+    { a: on([0.07, 0, -0.008]), ra: 0.036 * big, b: on([0.175, 0, -0.03]), rb: 0.017 * big },
   ];
   const [low, high] = [body.field(trunk, 0.05), body.field([...throat, ...skull, ...bill], 0.02)];
   const whole = body.lines(join(Float32Array.from(low), Float32Array.from(high), 0.035 * unit));
   const [bulk, dark] = [body.lines(low), body.lines(high)];
+
+  const nearer = (side: 1 | -1): boolean =>
+    deep([-0.05, side * 0.2, 0.45]) < deep([-0.05, 0, 0.45]) - 0.03 * goose.size;
+  /** A wing: folded on its side, or lifted from the shoulder, its tip the highest. */
+  const wing = (side: 1 | -1): void => {
+    const w = (f: number, u: number, l = 0.19): V2 => {
+      const far = Math.max(0, 0.2 - f);
+      return at([f + 0.12 * wings * far, side * (l + 0.3 * wings * far) + roll, u + 0.62 * wings * far]); // prettier-ignore
+    };
+    const outline = soft([w(0.17, 0.53, 0.15), w(0.2, 0.44, 0.17), w(0.1, 0.345), w(-0.1, 0.315), w(-0.3, 0.365, 0.15), w(-0.56, 0.47, 0.06), w(-0.36, 0.545, 0.1), w(-0.1, 0.6, 0.12), w(0.08, 0.585, 0.12)], true, 5); // prettier-ignore
+    const lit = g.createLinearGradient(...w(0, 0.6), ...w(0, 0.3));
+    lit.addColorStop(0, 'rgb(142 98 64)');
+    lit.addColorStop(1, 'rgb(84 57 42)');
+    shape(g, outline, lit);
+    g.fillStyle = rgb(EDGE, 0.95);
+    lay(g, outline, () => line * 0.8, true);
+    g.fillStyle = rgb([255, 222, 180], 0.75);
+    for (const feather of [
+      [w(0.06, 0.5), w(-0.08, 0.455), w(-0.26, 0.455, 0.16), w(-0.42, 0.485, 0.1)],
+      [w(0.04, 0.435), w(-0.1, 0.39), w(-0.27, 0.41, 0.16), w(-0.4, 0.45, 0.11)],
+      [w(-0.02, 0.375), w(-0.14, 0.35), w(-0.27, 0.375, 0.16)],
+    ]) {
+      const flick = soft(feather, false, 6);
+      lay(g, flick, stroke(flick.length, line * 0.85));
+    }
+  };
+  if (wings > 0) for (const side of [1, -1] as const) if (!nearer(side)) wing(side);
 
   // The body: brown above, pale at the breast and below.
   const [, topY] = at([0, 0, 0.62]);
@@ -238,26 +271,7 @@ export function drawGoose(g: Pen, room: Room, goose: Goose): void {
   g.restore();
 
   // The wing on the side we see, folded, with its long feathers over the tail.
-  for (const side of [1, -1] as const) {
-    if (deep([-0.05, side * 0.2, 0.45]) >= deep([-0.05, 0, 0.45]) - 0.03 * goose.size) continue;
-    const w = (f: number, u: number, l = 0.19): V2 => at([f, side * l + roll, u]);
-    const wing = soft([w(0.17, 0.53, 0.15), w(0.2, 0.44, 0.17), w(0.1, 0.345), w(-0.1, 0.315), w(-0.3, 0.365, 0.15), w(-0.56, 0.47, 0.06), w(-0.36, 0.545, 0.1), w(-0.1, 0.6, 0.12), w(0.08, 0.585, 0.12)], true, 5); // prettier-ignore
-    const lit = g.createLinearGradient(...w(0, 0.6), ...w(0, 0.3));
-    lit.addColorStop(0, 'rgb(142 98 64)');
-    lit.addColorStop(1, 'rgb(84 57 42)');
-    shape(g, wing, lit);
-    g.fillStyle = rgb(EDGE, 0.95);
-    lay(g, wing, () => line * 0.8, true);
-    g.fillStyle = rgb([255, 222, 180], 0.75);
-    for (const feather of [
-      [w(0.06, 0.5), w(-0.08, 0.455), w(-0.26, 0.455, 0.16), w(-0.42, 0.485, 0.1)],
-      [w(0.04, 0.435), w(-0.1, 0.39), w(-0.27, 0.41, 0.16), w(-0.4, 0.45, 0.11)],
-      [w(-0.02, 0.375), w(-0.14, 0.35), w(-0.27, 0.375, 0.16)],
-    ]) {
-      const flick = soft(feather, false, 6);
-      lay(g, flick, stroke(flick.length, line * 0.85));
-    }
-  }
+  for (const side of [1, -1] as const) if (nearer(side)) wing(side);
 
   // Neck and head: black, with a white band from cheek to cheek under the chin.
   g.fillStyle = rgb(BLACK);
@@ -273,7 +287,7 @@ export function drawGoose(g: Pen, room: Room, goose: Goose): void {
   for (const side of [1, -1] as const) {
     if (deep(on([0, side * 0.06, 0])) > deep(on([0, 0, 0])) + 0.012 * goose.size) continue;
     const cheek = ([[-0.05, 0.03, 0.028], [-0.005, 0.058, 0.026], [0.012, 0.055, -0.02], [0.012, 0.02, -0.07], [-0.03, 0.0, -0.1], [-0.055, 0.03, -0.07], [-0.068, 0.045, -0.02]] as const).map(([f, l, u]) => at(on([f, side * l, u]))); // prettier-ignore
-    shape(g, soft(cheek, true, 5), 'rgb(255 248 234)');
+    shape(g, soft(cheek, true, 5), rgb([255, 248, 234], 1 - front));
   }
   g.restore();
   // The light around all of it, and between the neck and the body.
@@ -285,12 +299,39 @@ export function drawGoose(g: Pen, room: Room, goose: Goose): void {
   for (const loop of dark) lay(g, loop, () => line * 0.75, true);
   g.restore();
 
+  // From before, its bill would be dark on dark: there it is lighter, round, and in the middle,
+  // between two white cheeks.
+  if (front > 0) {
+    g.save();
+    clipTo(g, dark);
+    g.fillStyle = rgb([255, 248, 234], front);
+    for (const side of [1, -1]) {
+      const [cx, cy] = at(on([0.03, side * 0.05, -0.034]));
+      g.beginPath();
+      g.ellipse(cx, cy, unit * 0.021 * big, unit * 0.04 * big, 0, 0, 7);
+      g.fill();
+    }
+    g.restore();
+    const [tx, ty] = at(on([0.12, 0, -0.012]));
+    const w = unit * 0.031 * big;
+    const lid = soft([[tx - w * 0.8, ty - w * 0.75], [tx, ty - w * 1.25], [tx + w * 0.8, ty - w * 0.75], [tx + w, ty + w * 0.5], [tx, ty + w * 1.3], [tx - w, ty + w * 0.5]], true, 6); // prettier-ignore
+    g.save();
+    g.globalAlpha *= front;
+    shape(g, lid, 'rgb(142 130 122)');
+    g.strokeStyle = rgb(EDGE);
+    draft(g, lid, line * 0.8, { closed: true });
+    // Its mouth: one level line. It has nothing to add.
+    g.strokeStyle = 'rgb(46 38 36)';
+    draft(g, [[tx - w * 0.78, ty + w * 0.42], [tx + w * 0.78, ty + w * 0.42]], line * 0.8); // prettier-ignore
+    g.restore();
+  }
+
   // Its eyes: heavy lids. It has seen people wait before.
   for (const side of [1, -1] as const) {
     const [here, there] = [deep(on([0.03, side * 0.05, 0.02])), deep(on([0.03, 0, 0.02]))];
     if (here > there + 0.018 * goose.size) continue;
-    const [ex, ey] = at(on([0.036, side * 0.045, 0.02]));
-    const r = unit * 0.0165;
+    const [ex, ey] = at(on([0.036, side * mix(0.045, 0.028, front), mix(0.02, 0.026, front)]));
+    const r = unit * mix(0.0165, 0.0225 * big, front);
     g.beginPath();
     g.arc(ex, ey, r, 0, 7);
     g.fillStyle = 'rgb(255 250 238)';
@@ -302,21 +343,31 @@ export function drawGoose(g: Pen, room: Room, goose: Goose): void {
     g.clip();
     const [px, py] = at(on([0.05, side * 0.046, 0.017]));
     g.beginPath();
-    g.arc(mix(ex, px, 0.3), mix(ey, py, 0.3) + r * 0.1, r * 0.56, 0, 7);
+    g.arc(mix(ex, px, 0.3 * (1 - front)), mix(ey, py, 0.3 * (1 - front)) + r * mix(0.1, 0.2, front), r * mix(0.56, 0.5, front), 0, 7); // prettier-ignore
     g.fillStyle = 'rgb(20 14 12)';
     g.fill();
-    g.fillStyle = 'rgb(46 38 36)';
+    g.fillStyle = rgb([mix(46, 96, front), mix(38, 80, front), mix(36, 74, front)]);
     g.fillRect(ex - r * 1.2, ey - r * 1.2, r * 2.4, r * (0.85 + 1.6 * (1 - open)));
+    if (front > 0 && blink > 0.4) {
+      // Shut, one still sees that they are eyes.
+      g.strokeStyle = rgb([24, 18, 16], front * clamp((blink - 0.4) / 0.3));
+      draft(g, [[ex - r * 0.8, ey + r * 0.35], [ex, ey + r * 0.6], [ex + r * 0.8, ey + r * 0.35]], line); // prettier-ignore
+    }
     g.restore();
+    if (front > 0) {
+      g.beginPath();
+      g.arc(ex, ey, r, 0, 7);
+      g.strokeStyle = rgb([255, 250, 238], front);
+      g.lineWidth = line * 0.7;
+      g.stroke();
+    }
   }
-  // The line of its bill.
-  g.strokeStyle = rgb(EDGE, 0.8);
-  const near = deep(on([0.1, 0.04, 0])) < deep(on([0.1, -0.04, 0])) ? 1 : -1;
-  draft(
-    g,
-    [at(on([0.075, near * 0.03, -0.024])), at(on([0.172, near * 0.01, -0.036]))],
-    line * 0.6,
-  );
+  // The line of its bill, from the side.
+  if (front < 1) {
+    g.strokeStyle = rgb(EDGE, 0.8 * (1 - front));
+    const near = deep(on([0.1, 0.04, 0])) < deep(on([0.1, -0.04, 0])) ? 1 : -1;
+    draft(g, [at(on([0.075, near * 0.03, -0.024])), at(on([0.172, near * 0.01, -0.036]))], line * 0.6); // prettier-ignore
+  }
   g.restore();
 }
 
