@@ -73,7 +73,7 @@ final class JSONReadTests: XCTestCase {
             let made = try XCTUnwrap(parseShard(JSONValue.read(data)), path)
             XCTAssertEqual(made, parseShard(JSONDecoderRead.read(data)), path)
         }
-        for path in tour where path != "tour/tour-map-lights.json" && path != "tour/tour-map-shard.json" {
+        for path in tour where !path.hasPrefix("tour/tour-map-") {
             let data = try FixtureFile.data(path)
             let made = try XCTUnwrap(MySchoolInput.decode(data, viewerZone: nil), path)
             let judged = try XCTUnwrap(MySchoolInput.decode(read: JSONDecoderRead.read(data), viewerZone: nil), path)

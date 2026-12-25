@@ -794,7 +794,7 @@ final class LiveRunTests: XCTestCase {
     }
 
     /// A status posted for the day is on the screen as soon as the closings file and the record
-    /// are, however long the predictions file takes; what that one brings is put under it. Every
+    /// are, however long the predictions file takes; what that one brings is put beside it and under it. Every
     /// other lead waits for both, and so does a posted status in the hours when the day is not
     /// the same on every clock of the contiguous US.
     func testAPostedStatusDoesNotWaitForThePredictions() throws {
@@ -811,7 +811,13 @@ final class LiveRunTests: XCTestCase {
         XCTAssertEqual(world.step.model?.update?.drawnString.hasPrefix("Live"), true)
         let early = world.step.model?.posted
         world.run(until: 45_000)
-        XCTAssertEqual(world.step.model?.posted, early)
+        // The status is the same word for word; the day's weather comes to stand beside it.
+        XCTAssertNil(early?.weather)
+        let late = try XCTUnwrap(world.step.model?.posted)
+        let weather = try XCTUnwrap(late.weather)
+        XCTAssertEqual(weather.title.drawnString, "Snow forecast")
+        XCTAssertEqual(shownTexts(in: late).filter { !shownTexts(in: weather).contains($0) }, early.map { shownTexts(in: $0) })
+        XCTAssertEqual(late.status, early?.status)
         XCTAssertNotNil(world.step.model?.chanceCard, "tomorrow's chance, when it comes")
 
         // Nothing on file: that waits for the chance, and is said when its minute is up.

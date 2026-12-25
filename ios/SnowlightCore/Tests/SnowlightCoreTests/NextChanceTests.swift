@@ -231,4 +231,63 @@ final class NextChanceTests: XCTestCase {
         world.run(until: 30 * 60_000 + 250)
         XCTAssertEqual(world.step.model.flatMap { wait($0) }, "Most schools are on winter break. Snow day chances are back later today.")
     }
+
+    // Beside a posted status --------------------------------------------------------------------
+
+    /// The app's own rule for its card beside a status (`waitsBeside`): today decided, tomorrow not,
+    /// and no school day ahead in the file.
+    func testTheWaitBesideAStatus() throws {
+        let now = try XCTUnwrap(parseInstant("2027-01-22T11:55:00Z"))
+        let input = try XCTUnwrap(MySchoolInput.decode(try FixtureFile.data("tour/tour-closed-friday.json"), viewerZone: nil))
+        func outlook(_ input: MySchoolInput) -> Outlook? {
+            return schoolOutlook(
+                district: input.record.district?.index, school: nil, directory: input.record.directory, shipped: true,
+                predictions: input.predictions, now: input.now
+            )
+        }
+        let friday = try XCTUnwrap(outlook(input))
+        func waits(_ outlook: Outlook?, _ today: Bool = true, _ tomorrow: Bool = false) -> Bool {
+            return waitsBeside(outlook, decidedToday: today, decidedTomorrow: tomorrow, now: now)
+        }
+        XCTAssertTrue(waits(friday))
+        XCTAssertFalse(waits(nil), "no file, no card")
+        XCTAssertFalse(waits(friday, false), "the site's own line stands there")
+        XCTAssertFalse(waits(friday, true, true), "tomorrow has its own card")
+        let ahead = try XCTUnwrap(MySchoolInput.decode(try FixtureFile.data("tour/tour-closed-first.json"), viewerZone: nil))
+        XCTAssertFalse(waitsBeside(outlook(ahead), decidedToday: true, decidedTomorrow: false, now: ahead.now), "a chance is there")
+    }
+
+    /// The card in the place of the next day's chance: the site's line, for a closed Friday and for the
+    /// last day before a break; none beside a status that has a chance or another posted day after it.
+    func testTheWaitCard() throws {
+        func words(_ model: MySchoolModel) -> [String]? {
+            return model.waitCard.map { card in
+                [card.key, card.line].map { $0.drawnString.replacingOccurrences(of: SiteFormat.noBreakSpace, with: " ") }
+            }
+        }
+        func shown(_ name: String, _ changes: [([GoldenValue], GoldenValue)] = []) throws -> MySchoolModel {
+            let list = GoldenValue.array(changes.map { .array([.array($0.0), $0.1]) })
+            let file = try XCTUnwrap(withChanges(try FixtureFile.json("tour/\(name).json"), list), name)
+            return mySchoolModel(try XCTUnwrap(MySchoolInput.decode(read: file, viewerZone: nil), name))
+        }
+        let friday = try shown("tour-closed-friday")
+        XCTAssertEqual(words(friday), ["Chance of no school", "Monday’s chance of no school shows up here on Sunday."])
+        XCTAssertNil(friday.chance)
+        XCTAssertNil(friday.chanceCard)
+        // Wednesday, December 23, 2026, the last school day before the winter break.
+        let last = try shown("tour-closed-friday", [
+            ([.string("now")], .string("2026-12-23T11:55:00Z")),
+            ([.string("closings"), .string("generated_at")], .string("2026-12-23T11:50:00Z")),
+            ([.string("closings"), .string("days"), .number(0), .string("day")], .string("2026-12-23")),
+            ([.string("season")], .null),
+            ([.string("predictions"), .string("generated_at")], .string("2026-12-23T11:45:00Z")),
+            ([.string("predictions"), .string("days")], .array([.string("2026-12-23"), .string("2026-12-24")])),
+        ])
+        XCTAssertEqual(words(last), ["Chance of no school", "Snow day chances are back Sunday, Jan 3, after winter break."])
+        for name in ["tour-closed", "tour-closed-next", "tour-closed-first", "tour-beside", "tour-days", "tour-tomorrow", "tour-nothing", "tour-chance"] {
+            XCTAssertNil(try shown(name).waitCard, name)
+        }
+        // An old predictions file names no day.
+        XCTAssertNil(try shown("tour-closed-friday", [([.string("predictions"), .string("generated_at")], .string("2027-01-22T09:00:00Z"))]).waitCard)
+    }
 }

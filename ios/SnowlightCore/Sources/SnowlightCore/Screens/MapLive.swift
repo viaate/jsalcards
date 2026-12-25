@@ -102,6 +102,7 @@ public struct MapLive: Equatable, Sendable {
 
     /// The chosen school on the map.
     public struct School: Equatable, Sendable {
+        let id: String
         /// Its position in the directory.
         let index: Int
         public let place: MapPlace
@@ -306,7 +307,7 @@ public func mapLive(_ input: MapLiveInput) -> MapLive {
     if let record = input.record, let held = input.points, sameStamp(held.directory, record.directory), let place = held.place(of: record.index) {
         let zone = schoolZone(told, school: record.index, district: record.district?.index ?? -1, lon: place.lon, lat: place.lat)
         let status = litStatus(input.closings, directory: record.directory, school: record.index, zone: zone, now: now)
-        school = MapLive.School(index: record.index, place: place, status: status.map(lightKey))
+        school = MapLive.School(id: record.id, index: record.index, place: place, status: status.map(lightKey))
     }
 
     guard let closings = input.closings else {

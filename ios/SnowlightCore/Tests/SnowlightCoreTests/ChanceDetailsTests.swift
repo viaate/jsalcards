@@ -307,6 +307,98 @@ final class ChanceDetailsTests: XCTestCase {
         XCTAssertEqual(calm.chance?.details?.why?.sentence?.drawnString, "No winter warning or advisory is out, so the chance is low. Floods, thunderstorms, wind and fog do not change it.")
     }
 
+    // The card beside a status --------------------------------------------------------------------
+
+    /// The card's shorter night, for every night of the family that shows: it begins two hours before the
+    /// snow or now, its bars are the chart's own hours, its marks stand on it in order, and it is there
+    /// exactly where the chart is.
+    func testTheCardsNightOfEveryCase() throws {
+        let family = try family()
+        var nights = 0
+        var middles = 0
+        for entries in family.cases {
+            guard let one = try read(entries, family), let night = one.detail.night, nightShows(night, now: one.now) else {
+                continue
+            }
+            let chart = ChanceDetailLines.details(one.headline, one.detail, school: nil, district: ShownText(one.district), zones: one.zones, now: one.now, notPosted: true).night
+            guard let card = try ChanceDetailLines.cardNight(night, now: one.now, one.zones) else {
+                XCTAssertTrue(chart?.bars.isEmpty ?? true, "\(entries)")
+                continue
+            }
+            nights += 1
+            XCTAssertEqual(card.bars.map { $0.height }, chart?.bars.map { $0.height }, "\(entries)")
+            XCTAssertEqual(card.end, chart?.end, "\(entries)")
+            XCTAssertEqual(card.spoken, chart?.spoken, "\(entries)")
+            XCTAssertEqual(card.snow?.label, chart?.snow?.label, "\(entries)")
+            for bar in card.bars {
+                XCTAssertTrue(bar.from >= 0 && bar.from < bar.to && bar.to <= 1, "\(entries)")
+            }
+            // Never longer than the chart, so its bars are never thinner.
+            let widest = card.bars.map { $0.to - $0.from }.max() ?? 0
+            XCTAssertGreaterThanOrEqual(widest, (chart?.bars.map { $0.to - $0.from }.max() ?? 1) - 1e-9, "\(entries)")
+            if let middle = card.middle {
+                middles += 1
+                XCTAssertTrue(middle.place > (card.snow?.place ?? 0) && middle.place < 1, "\(entries)")
+            }
+        }
+        XCTAssertGreaterThanOrEqual(nights, 20)
+        XCTAssertGreaterThan(middles, 10)
+    }
+
+    /// The Closed picture's next day (tour-closed-next): 41%, the reason of a night that shows, bars from
+    /// 7 PM, two hours before the snow, to 7 AM, and the Why page of a leading chance.
+    func testTheNextDaysCard() throws {
+        let model = mySchoolModel(try XCTUnwrap(MySchoolInput.decode(try FixtureFile.data("tour/tour-closed-next.json"), viewerZone: nil)))
+        guard case .posted(let posted) = model.lead else {
+            XCTFail("no status leads")
+            return
+        }
+        XCTAssertEqual(posted.status, .closed)
+        let card = try XCTUnwrap(model.chanceCard)
+        XCTAssertEqual([card.weekday, card.line, card.reason ?? ShownText("")].map { $0.drawnString }, ["Wednesday", "Chance of no school", "Snow forecast overnight"])
+        XCTAssertEqual(model.chance?.number.drawnString, "41")
+        XCTAssertEqual(model.chance?.details?.why?.link.drawnString, "Why 41%")
+        let night = try XCTUnwrap(card.night)
+        XCTAssertEqual(night.bars.count, 10)
+        XCTAssertEqual(night.snow?.label.drawnString, "9\u{00A0}PM")
+        XCTAssertEqual(night.snow?.place ?? 0, 2.0 / 12, accuracy: 1e-9)
+        XCTAssertEqual(night.middle?.label.drawnString, "2\u{00A0}AM")
+        XCTAssertEqual(night.middle?.place ?? 0, 7.0 / 12, accuracy: 1e-9)
+        XCTAssertEqual(night.end.drawnString, "7\u{00A0}AM")
+        XCTAssertNil(model.waitCard)
+        // Its words turn with the clock, so the screen is made again at the next minute.
+        XCTAssertEqual(model.nextChange, parseInstant("2027-01-12T13:15:00Z"))
+    }
+
+    /// The reason in the card where no night shows: the first row that gives one, with its amount.
+    func testTheCardsReason() throws {
+        func reason(_ name: String, _ changes: String = "[]") throws -> String? {
+            let list = try JSONDecoder().decode(GoldenValue.self, from: Data(changes.utf8))
+            let file = try XCTUnwrap(withChanges(try FixtureFile.json("tour/\(name).json"), list), name)
+            let model = mySchoolModel(try XCTUnwrap(MySchoolInput.decode(read: file, viewerZone: nil), name))
+            XCTAssertNil(model.chanceCard?.night)
+            return model.chanceCard?.reason?.drawnString.replacingOccurrences(of: "\u{00A0}", with: " ")
+        }
+        let day = "\"predictions\", \"districts\", 0, \"days\", 1"
+        XCTAssertEqual(try reason("tour-closed-first"), "No winter alert")
+        // With the night's forecast gone, the next day's own snow, then what the day before was. A
+        // chance is explained only where its parts make it, so each is the sum of its own.
+        func chance(_ sum: Double) -> String {
+            return "[[\(day), \"p_no_school\"], \(sum)]"
+        }
+        let none = "[[\(day), \"night\"], null]"
+        XCTAssertEqual(try reason("tour-closed-next", "[\(none)]"), "Snow 2 to 4 in")
+        XCTAssertEqual(try reason("tour-closed-next", "[\(none), \(chance(0.25)), [[\(day), \"why\", \"reasons\"], []]]"), "Right after a day with no school")
+        // A warning, by its name; the snow with no amount is passed over.
+        let bare = "{\"kind\": \"snow_total\", \"points\": 13, \"overnight\": false, \"against\": \"storms\", \"at\": \"2027-01-12T12:00:00Z\"}"
+        let alert = "[[\(day), \"why\", \"base\"], {\"kind\": \"class\", \"points\": 25, \"alert\": \"winter_weather_advisory\"}]"
+        XCTAssertEqual(try reason("tour-closed-next", "[\(none), \(chance(0.38)), \(alert), [[\(day), \"why\", \"reasons\"], [\(bare)]]]"), "Winter advisory")
+        XCTAssertEqual(
+            try reason("tour-closed-next", "[\(none), \(chance(0.38)), \(alert), [[\(day), \"why\", \"reasons\"], [\(bare)]], [[\(day), \"why\", \"alert_over\"], true]]"),
+            "Winter advisory \u{00B7} Over"
+        )
+    }
+
     /// The model says the same, word for word, until its next change, and the screen is made again
     /// at it: read every ten minutes over fourteen hours, and a moment before each change, for
     /// every file of the family, each line of the why the contract has among them (the snow that

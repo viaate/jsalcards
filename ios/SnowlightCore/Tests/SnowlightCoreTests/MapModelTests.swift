@@ -50,6 +50,22 @@ final class MapModelTests: XCTestCase {
         }
     }
 
+    /// Behind My School the school stands in the same spot at both zooms: the towns around on one
+    /// column, and nearer beside a floating panel, which is what a page that says nothing gets.
+    func testTheMapBehindMySchoolForEachWindow() throws {
+        let shown = model(MapLayout(width: 402, height: 874, top: 59, leading: 0, bottom: 83, trailing: 0))
+        let place = MapPlace(lat: 32.55, lon: -83.15)
+        XCTAssertEqual(shown.placing(place, x: 175, y: 147, columns: Columns.one).zoom, 11)
+        XCTAssertEqual(shown.placing(place, x: 175, y: 147, columns: Columns.two).zoom, 12.5)
+        XCTAssertEqual(shown.placing(place, x: 175, y: 147), shown.placing(place, x: 175, y: 147, columns: Columns.two))
+        for columns in [Columns.one, Columns.two] {
+            let behind = shown.placing(place, x: 175, y: 147, columns: columns)
+            let scale = 512 * pow(2, behind.zoom)
+            XCTAssertEqual((mercatorXFromLng(place.lon) - mercatorXFromLng(behind.lon)) * scale + 201, 175, accuracy: 1e-6)
+            XCTAssertEqual((mercatorYFromLat(place.lat) - mercatorYFromLat(behind.lat)) * scale + 437, 147, accuracy: 1e-6)
+        }
+    }
+
     func testTheLookIsMapLooksForEachAppearanceAndPairing() throws {
         let window = try XCTUnwrap(MapViewFamily.read().windows.first, "map-view holds no window.")
         for appearance in ResolvedAppearance.allCases {

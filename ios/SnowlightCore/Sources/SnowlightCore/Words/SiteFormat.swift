@@ -157,6 +157,11 @@ enum SiteFormat {
         return "\(weekday), \(month) \(parts.day)"
     }
 
+    /// A calendar day's month alone, as every dated line of the site writes it: "Jan".
+    static func month(_ localDate: String) throws -> ShownText {
+        return try ShownText(monthName(partsOf(localDate).month))
+    }
+
     /// A calendar day without its weekday: "Jan 12" (`monthDay`).
     static func monthDay(_ localDate: String) throws -> ShownText {
         let parts = try partsOf(localDate)

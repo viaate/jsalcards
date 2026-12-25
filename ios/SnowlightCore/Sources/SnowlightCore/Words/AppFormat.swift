@@ -49,6 +49,31 @@ enum AppFormat {
         return ShownText(said + AppWords.space.drawnString)
     }
 
+    /// The counts of the card of the schools around: "11 closed · 3 delayed ", each status with its
+    /// number, joined and ended as `seasonCounts`. Remote and early are the season line's own words.
+    /// It throws for a count the site's number refuses, and for no status at all.
+    static func nearbyCounts(_ counts: [(status: StatusKey, count: Int)]) throws -> ShownText {
+        var parts: [ShownText] = []
+        for entry in counts {
+            let word: ShownText
+            switch entry.status {
+            case .closed:
+                word = AppWords.closed
+            case .delayed:
+                word = AppWords.delayed
+            case .remote:
+                word = SeasonWords.remote
+            case .earlyDismissal:
+                word = SeasonWords.dismissedEarly
+            }
+            parts.append(joined([try SiteFormat.number(Double(entry.count)), AppWords.space, word]))
+        }
+        guard parts.isEmpty == false else {
+            throw SiteRefusal()
+        }
+        return ShownText(parts.map { $0.drawnString }.joined(separator: AppWords.dot.drawnString) + AppWords.space.drawnString)
+    }
+
     /// The day counting began, as the season card says it: "since Oct 27". The day is the
     /// site's `monthDay`; it throws where that throws.
     static func seasonSince(_ since: String) throws -> ShownText {

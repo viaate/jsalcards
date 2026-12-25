@@ -35,6 +35,11 @@
 // with no fade, in one step: My School takes the same view, and the map flies to the school from the
 // place its row holds, before the school's record is read (`MapFeed.expect`).
 //
+// That place is kept with the school (`ChosenSchools.spot`), so on every phone and at every launch the map
+// behind My School stands there from the start: it is the strip around one school, and waits neither for
+// the site's list of files nor for the places of all its schools. A tap on it opens the Map tab, as the
+// card of the schools around does; the whole map is made there, and not before.
+//
 // Until a school is picked on this phone (Shell/SchoolStore.swift), the Pick screen lies over
 // the whole window, tab bar included (Pick/PickScreen.swift); Continue makes the picked school
 // the home school and takes it away. Where the site's directory, read whole, no longer has the home
@@ -172,6 +177,15 @@ public struct RootView: View {
             .onChange(of: scenePhase, initial: true) {
                 noteFront()
             }
+            .onChange(of: isOpen, initial: true) {
+                maps.opened(isOpen)
+            }
+            // Where the home school stands is kept with it, for the next launch.
+            .onChange(of: maps.live.school) {
+                if let found = maps.live.school {
+                    schools.learn(found)
+                }
+            }
             // Another page: the map behind the panels stands where that one has it, not where a tap on the
             // last one had zoomed it in to; and an open school's page is left with the tab.
             .onChange(of: selection, initial: true) {
@@ -243,12 +257,9 @@ public struct RootView: View {
     }
 
     /// Pick's Continue: the picked school is the home school, and My School shows it. The live
-    /// school is told at once, so the first page drawn is the school's.
+    /// school and the map are told at once, so the first page drawn is the school's, over its own map.
     private func take(_ row: PickRow) {
         schools.choose(row)
-        if seesCountry {
-            maps.expect(row)
-        }
         // Also where it is the very same school, which is no change of the saved ones: the live
         // school then looks for it anew (LiveRun.show).
         showSchool()
@@ -278,12 +289,23 @@ public struct RootView: View {
     /// The map behind the panels of My School, Call it and Settings: once the school's place on it is
     /// known, and on the open iPhone Duo from the start, over the country until then.
     private var schoolMap: MapHost? {
-        knowsPlace || isOpen ? maps.panel : nil
+        #if DEBUG
+        // The picture of My School over the tour's made-up town.
+        if Tour.showsTown {
+            return panelHost
+        }
+        #endif
+        return knowsPlace || isOpen ? maps.panel : nil
     }
 
-    /// Whether the home school's place on the map is known: from its record, or from the row it was
-    /// just picked on.
+    /// Whether the home school's place on the map is known: from its record, or as the phone keeps it
+    /// since the school was picked.
     private var knowsPlace: Bool {
+        #if DEBUG
+        if Tour.showsTown {
+            return true
+        }
+        #endif
         let isExpected: Bool = maps.expected != nil && maps.expected == schools.chosen.home
         return maps.live.school != nil || isExpected
     }
@@ -389,6 +411,16 @@ public struct RootView: View {
         return live.model
     }
 
+    /// The schools around it, from the lights of the map behind its page.
+    private var around: Nearby? {
+        #if DEBUG
+        if Tour.school != nil {
+            return Tour.around
+        }
+        #endif
+        return maps.around
+    }
+
     /// Whether this launch reads the live files: every launch but the picture tour's and a UI
     /// test's, which draw their own fixtures and make no request.
     private static var readsLive: Bool {
@@ -420,6 +452,10 @@ public struct RootView: View {
         live.country(RootView.readsLive && seesCountry)
         if RootView.readsLive, schools.chosen.home != nil || seesCountry {
             maps.start(site: site, school: live, atOnce: isOpen)
+        }
+        if RootView.readsLive {
+            let home: HomeSchool? = schools.chosen.home
+            maps.expect(home, at: home.flatMap { school in schools.chosen.spot(of: school) })
         }
         noteFront()
     }
@@ -483,7 +519,14 @@ public struct RootView: View {
         TabView(selection: $selection) {
             Tab(value: ScreenID.mySchool) {
                 if let shown = school {
-                    MySchoolScreen(model: shown, plain: model.mySchool, lost: topLines, takenOff: schools.takenOff)
+                    MySchoolScreen(
+                        model: shown,
+                        plain: model.mySchool,
+                        nearby: around,
+                        openMap: { selection = ScreenID.map },
+                        lost: topLines,
+                        takenOff: schools.takenOff
+                    )
                         #if DEBUG
                         .modifier(TourFreeFoot())
                         #endif
@@ -579,11 +622,7 @@ public struct RootView: View {
     /// was asked for, as after Pick's Continue; the page itself would show no change.
     private func makeHome(_ row: PickRow) {
         days.close()
-        schools.choose(row)
-        if isOpen {
-            maps.expect(row)
-        }
-        selection = ScreenID.mySchool
+        take(row)
     }
 
     /// What the card of a school tapped on a map needs (Map/MapCardView.swift); on the tabs, a tap on its

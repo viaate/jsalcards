@@ -1,13 +1,15 @@
 import XCTest
 @testable import SnowlightCore
 
-/// The word files of the tour's pictures of the first screen, of a day with a late winter alert, of
-/// the Why page on the closed Duo and of Call it. On the Mac the tour holds what the app wrote to these files, letter
+/// The word files of the tour's pictures of the first screen, of a town typed there, of a day with a late
+/// winter alert, of the Why page on the closed Duo and of Call it. On the Mac the tour holds what the app wrote to these files, letter
 /// for letter; here each is held to the same model on the same fixture, so that a wrong file fails
 /// before a Mac runs. What is read is Fixtures/tour-words/, the copies ios/tools/sync-fixtures.mjs makes
 /// of ios/tools/tour-words/ and its `--check` holds to them.
 final class TourWordsTests: XCTestCase {
     private static let first = ["light-pick-first.txt", "dark-pick-first.txt", "duo/light-myschool-pick-first.txt"]
+    private static let town = ["light-pick-town.txt"]
+    private static let openTown = ["light-myschool-open-town.txt"]
     private static let late = ["light-myschool-late.txt", "dark-myschool-late.txt", "light-myschool-why-late.txt"]
     private static let why = ["duo/light-myschool-why.txt"]
     /// Call it's, by the states of `-tour.callit`.
@@ -25,9 +27,9 @@ final class TourWordsTests: XCTestCase {
         "first": ["light-callit-first.txt", "light-callit-first-ax5.txt"],
     ]
 
-    /// Each file is the model's words, one to a line, and nothing else.
-    private func hold(_ files: [String], to model: Any, line: UInt = #line) throws {
-        let words = shownTexts(in: model).map { $0.drawnString + "\n" }.joined()
+    /// Each file is the models' words, one to a line, and nothing else.
+    private func hold(_ files: [String], to models: Any..., line: UInt = #line) throws {
+        let words = models.flatMap { shownTexts(in: $0) }.map { $0.drawnString + "\n" }.joined()
         XCTAssertFalse(words.isEmpty, line: line)
         for file in files {
             XCTAssertEqual(String(decoding: try FixtureFile.data("tour-words/" + file), as: UTF8.self), words, file, line: line)
@@ -43,6 +45,24 @@ final class TourWordsTests: XCTestCase {
     /// `-tour.pick first`: Pick as a new user meets it, with nothing typed.
     func testTheFirstScreen() throws {
         try hold(Self.first, to: PickModel(PickState()))
+    }
+
+    /// `-tour.pick town`: a town typed in the tour's made-up list, whose first school is picked. The list goes
+    /// on to the schools near the town, so its heading has no count, and it is far longer than the panel of
+    /// the open Duo, where the same screen stands over the made-up storm's map, whose words are in the file too.
+    func testTheTownTyped() throws {
+        var query = SearchQuery()
+        query.typed = "foxmere"
+        let found = try XCTUnwrap(SchoolFinder(index: try FixtureFile.data("tour/tour-search.bin"))).schools(for: query)
+        XCTAssertFalse(found.isWhole)
+        XCTAssertEqual(found.rows.count, 28)
+        XCTAssertEqual(found.rows.first?.whole.drawnString, "Foxmere County Public Schools Virtual School K-12")
+        var state = PickState()
+        state.answer(found, to: state.ask())
+        state.choose(try XCTUnwrap(found.rows.first))
+        try hold(Self.town, to: PickModel(state))
+        let storm = try XCTUnwrap(MapLiveInput.decode(try FixtureFile.data("tour/tour-map-lights.json")))
+        try hold(Self.openTown, to: PickModel(state), mapLive(storm))
     }
 
     /// tour-late: 6:55 on a school morning, with a winter advisory from 10 AM on the school's clock. The
@@ -168,6 +188,9 @@ final class TourWordsTests: XCTestCase {
     func testEveryCopyIsHeld() throws {
         let folder = try XCTUnwrap(GoldenFile.folder()).deletingLastPathComponent().appendingPathComponent("tour-words", isDirectory: true)
         let found = try XCTUnwrap(FileManager.default.enumerator(atPath: folder.path)).compactMap { $0 as? String }
-        XCTAssertEqual(found.filter { $0.hasSuffix(".txt") }.sorted(), (Self.first + Self.late + Self.why + Self.callIt.values.flatMap { $0 }).sorted())
+        XCTAssertEqual(
+            found.filter { $0.hasSuffix(".txt") }.sorted(),
+            (Self.first + Self.town + Self.openTown + Self.late + Self.why + Self.callIt.values.flatMap { $0 }).sorted()
+        )
     }
 }

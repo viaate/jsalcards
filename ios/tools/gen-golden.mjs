@@ -1327,6 +1327,12 @@ const FAMILIES = [
         ['directory day bad', changed(base, ['directory', 'generated_on'], '2026-9-24')],
         ['no directory', changed(base, ['directory'], REMOVE)],
         ['an unknown key', changed(base, ['note'], 'x')],
+        // The days behind the counts, which the app alone reads: the site has the same counts with
+        // them, with days that are not the ones counted, and with a list that is none.
+        ['the days', changed(base, ['marks'], [8, 33, 172, 291, 170, 292])],
+        ['the days of other counts', changed(base, ['marks'], [8, 33])],
+        ['the days null', changed(base, ['marks'], null)],
+        ['the days as text', changed(base, ['marks'], '8 33')],
       ];
       for (const [name, json] of mutations) cases.push(['file', name, null, json, parseSeason(copyOf(json)) !== null]);
       const file = parseSeason(copyOf(base));
@@ -2745,6 +2751,11 @@ const FAMILIES = [
         { base: own, reasons: [ice(6), { kind: 'sun', points: -3 }, { kind: 'cold', points: 4, feels_like: -8 }] },
       ];
       aheadSums.forEach((why, at) => plus(`ahead ${at}`, [...AHEAD, [TOMORROW, dayOf(why)]]));
+      // The morning before, 8:05 AM in Chicago: the whole night, of a day like the app's Closed picture.
+      const LONG = { least: [0, 0, 0, 0.1, 0.3, 0.6, 1, 1.5, 2, 2.4, 2.7, 2.9, 3], low: 2, high: 4, heavy: [6, 10] };
+      plus('the next night', evening(LONG, { base: base('day_after', 25), reasons: [snow(13, { low: 2, high: 4, overnight: true, at: '2027-01-11T12:00:00Z' }), { ...chill(3, 9), at: '2027-01-11T12:00:00Z' }] }, [
+        [['generated_at'], '2027-01-11T14:05:00Z'], [['night_at'], '2027-01-11T13:00:00Z'], [[...TOMORROW, 'previous'], { p_no_school: 0.3, at: '2027-01-11T03:00:00Z' }],
+      ]));
 
       const parsed = new Map([...files].map(([key, { raw }]) => [key, parsePredictions(copyOf(raw))]));
       const answers = answerTable();
@@ -2798,6 +2809,8 @@ const FAMILIES = [
           if (key.startsWith('night') || key === 'no night time') {
             for (const now of EVENING) one(key, unit, now, false, VIEWERS[0]);
             one(key, unit, EVENING[1], false, VIEWERS[1]);
+          } else if (key === 'the next night') {
+            for (const now of [at('2027-01-11T14:14:00Z'), at('2027-01-11T15:35:00Z'), at('2027-01-11T15:35:00.001Z')]) one(key, unit, now, true, VIEWERS[0]);
           } else if (key.startsWith('ahead')) {
             for (const now of [at('2027-01-11T11:05:00Z'), at('2027-01-11T12:20:00Z')]) for (const viewer of VIEWERS) one(key, unit, now, true, viewer);
           } else {
@@ -2808,6 +2821,8 @@ const FAMILIES = [
           }
         }
       }
+      // A night beside a status posted for the day before it: the same section, chart and why.
+      for (const key of ['night 0', 'night 2']) one(key, [0, null], EVENING[1], true, VIEWERS[0]);
       if (seen.why < 300 || seen.night < 20 || seen.moved < 20) throw new Stop(EXIT_DIFFERS, `chance-details: too few answers: ${JSON.stringify(seen)}`);
       say(`chance-details: ${caseLines.length} cases, ${JSON.stringify(seen)}, ${answers.size} distinct answers, ${files.size} files`);
       return [

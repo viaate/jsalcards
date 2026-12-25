@@ -1,14 +1,15 @@
 // The map behind My School's panel: the live map where there is one (Map/SchoolMap.swift), else
 // the map's plain ground, under the fade at the window's top and the school's marker, stem and
-// callout. The picture tour's pages have no live map, so they show the plain ground, as PLAN
-// M1 drew them ("the panel over a plain map-colored ground with the school's marker and
-// pill"). Approved draft 3 draws them at d3t/app.css:119, :218-219, :224-245 and
+// callout. The picture tour's pages have no live map, but for the one over a made-up town
+// (Tour/TourMap.swift), so they show the plain ground, as PLAN M1 drew them ("the panel over a plain
+// map-colored ground with the school's marker and pill"). Approved draft 3 draws them at d3t/app.css:119, :218-219, :224-245 and
 // app.js:157-186.
 //
 // It is the one full-bleed surface (R15 rule 2): it runs to every edge of the window,
 // under the status bar, the system's bars and, on the closed iPhone Duo, its side column
 // (M1 2.5, D2). It is a picture, not a control: it takes no touch, and its map, its ground,
-// fade, marker and stem are hidden from VoiceOver (M1 6.1); the callout is read.
+// fade, marker and stem are hidden from VoiceOver (M1 6.1); the callout is read. A tap over the panel
+// is the page's (Panel/PanelStage.swift): on My School it opens the Map tab.
 //
 // The map's look follows the app's look through the pairing the app ships with (State/
 // MapLook.swift: matched, the pale map in the light look and the dark map in the dark). The

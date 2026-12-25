@@ -7,8 +7,9 @@
 // it hear a tap, on a school's light or dot, whose card then opens beside the panel
 // (MySchool/MapWindow.swift). It reaches a little below the panel's top edge, so the
 // panel's round corners have map behind them, and no farther: what the panel covers is never
-// drawn. Once the panel has been let down it runs on to the window's foot (PanelPlace.mapFoot). On
-// the closed iPhone Duo Beside the map, where the panel stops at the system's side controls, it
+// drawn. In that strip the map stands far enough out to show the towns around the school and their lights
+// (`MapStand.columns`), and a tap on it over My School opens the Map tab (Panel/PanelStage.swift). Once
+// the panel has been let down it runs on to the window's foot (PanelPlace.mapFoot). On the closed iPhone Duo Beside the map, where the panel stops at the system's side controls, it
 // runs on under them to the window's foot, as the Duo's drawings have it; and on the open one, where
 // the panel floats over it, it fills the window.
 //
@@ -63,7 +64,8 @@ struct SchoolMap: View {
             layout: place.floating == nil
                 ? MapLayout(width: width, height: height, top: 0, leading: 0, bottom: 0, trailing: 0)
                 : place.countryLayout(windowWidth: width, windowHeight: height),
-            marker: CGPoint(x: place.markerX, y: place.markerY)
+            marker: CGPoint(x: place.markerX, y: place.markerY),
+            columns: place.floating == nil ? Columns.one : Columns.two
         )
     }
 }

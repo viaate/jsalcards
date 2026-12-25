@@ -1,7 +1,8 @@
 // The one place the app asks where the phone is: after a tap on "Use my location", once, while
-// the app is in front. The reading ranks the schools on the phone (SchoolFinder.schools(near:))
-// and is then gone: it is never kept, never sent and never written anywhere. A kilometre is near
-// enough to rank schools by, so no more is asked for.
+// the app is in front. The reading ranks the schools on the phone (SchoolFinder.schools(near:)). It is
+// held in memory while the search is open (Pick/SchoolSearch.swift), so that a name typed after it is
+// looked for around the person, and is then gone: it is never sent and never written anywhere. A
+// kilometre is near enough to rank schools by, so no more is asked for.
 //
 // iOS asks the person first, with the app's own sentence (project.yml,
 // NSLocationWhenInUseUsageDescription), and only the first time: a no, then or before, and location

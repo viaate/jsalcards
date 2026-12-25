@@ -2,13 +2,15 @@
 // home school, saves it, or closes; a tap between several zooms the map in and opens none; a tap on
 // empty map closes a card; and a drag opens nothing. And the sheet of saved schools over the same map (lead
 // R39): it says each one's day, goes down and up, and a tap on a row opens that school's page and changes
-// no school.
+// no school. And the strip of map behind My School, which is no control of its own: a tap there, or on the
+// card of the schools around, opens the Map tab.
 //
-// Each test starts the app once with the made-up storm on the Map tab at the site's home view
+// Each test but the last starts the app once with the made-up storm on the Map tab at the site's home view
 // (-tour.camera national, -tour.lights storm: Tour/TourMap.swift), and with two made-up schools
 // saved in a settings store of the tour's own (-tour.schools two), so nothing is read or sent. No day is
 // known of those two, so the map has no sheet there but the one with -tour.schools storm: three of the
-// storm's own schools (Tour/TourDays.swift).
+// storm's own schools (Tour/TourDays.swift). The last starts on My School with a made-up closed day
+// (-tour.fixture tour-closed-next), over the map's plain ground.
 //
 // These tests tap places on the screen, since a light is no element: a school's light is where the
 // home view of the phone the job runs, the iPhone 17 Pro, puts it. The school is the storm's fiftieth,
@@ -31,6 +33,8 @@ final class MapTapTests: XCTestCase {
     private static let closer = CGVector(dx: 269.8, dy: 542)
     /// The Pacific, far from every light.
     private static let empty = CGVector(dx: 40, dy: 560)
+    /// The map over My School's panel, left of the school's marker and under its callout.
+    private static let behind = CGVector(dx: 50, dy: 200)
 
     override func setUp() {
         super.setUp()
@@ -159,6 +163,33 @@ final class MapTapTests: XCTestCase {
         expect(mySchool, "the home school's row")
         XCTAssertTrue(mySchool.isSelected, "opens My School")
         XCTAssertFalse(close.exists, "and no page over it")
+        app.terminate()
+    }
+
+    /// My School shows a strip of the map and no more; the whole map is one tap away, on that strip or on the
+    /// card of the schools around.
+    @MainActor
+    func testTheMapBehindMySchoolOpensTheMapTab() throws {
+        XCUIDevice.shared.appearance = XCUIDevice.Appearance.light
+        let app = XCUIApplication()
+        app.launchArguments = ["-tour.screen", "myschool", "-tour.name", "ui-map-behind", "-tour.fixture", "tour-closed-next"]
+        app.launchAndDraw()
+        let mySchool = button("My School", in: app)
+        let map = button("Map", in: app)
+        expect(map, "the tabs are there")
+        XCTAssertTrue(mySchool.isSelected, "with My School shown")
+
+        tap(MapTapTests.behind, in: app)
+        comes("a tap on the map behind My School opens the Map tab") { map.isSelected }
+
+        mySchool.tap()
+        comes("and My School is where it was") { mySchool.isSelected }
+        let around = button(startingWith: "Nearby", in: app)
+        app.swipeUp()
+        comes("its page goes up to the schools around") { around.exists && around.isHittable }
+        XCTAssertTrue(around.label.contains("11 closed"), "which it counts: \(around.label)")
+        around.tap()
+        comes("and a tap on their card opens the Map tab too") { map.isSelected }
         app.terminate()
     }
 }

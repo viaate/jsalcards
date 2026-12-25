@@ -30,7 +30,14 @@
 // chance page draws none (R27 Q2 (b)), and holds it. A chance that does not lead (another
 // day's, beside a status) is drawn as the first card under the status (route step 12, sheet D's
 // D1c, approved in R28: R27 Q2 (a)): its weekday, its number, "Chance of no school" and, where the
-// site gives one, its late start.
+// site gives one, its late start. As the renders draw that card, it has one reason under its
+// line, the way to its Why page (its details are the same as a leading chance's) and, while the
+// site shows the night's chart, the night's bars. Where the next day the file could give a chance
+// for is no school day, a card with the site's own line on when the next chance shows stands in its
+// place (`WaitCard`).
+//
+// Beside a posted status stands its own day's forecast (`Weather`), an amount the site itself says
+// of that day: never a temperature, since no file the app reads has one.
 //
 // Nothing posted (route step 9, sheet D's D3, approved in R28): where the file has no row for
 // the school's today and tomorrow and no chance leads, the owner's line "No closing or delay on
@@ -96,12 +103,18 @@ public struct MySchoolModel: Equatable, Sendable {
     public let chance: Chance?
     /// The card of a chance that does not lead (sheet D's D1c): what it says besides the chance.
     public let chanceCard: ChanceCard?
+    /// In that card's place, when the next chance shows: beside a posted status, where the file has
+    /// no school day ahead. Nil wherever there is a chance, and where no day can be named.
+    public internal(set) var waitCard: WaitCard? = nil
     /// The other posted days, a card each, earliest first (sheet D's D4a and D4b); empty where
     /// the chance leads.
     public let cards: [DayCard]
     /// The season card; nil where the site's panel has no season line, and where the chance
     /// leads, since the approved chance page draws none (held: `HeldPart.season`).
     public let season: Season?
+    /// The season card's strip of days, under its counts: nil where the season file has no dates, and
+    /// where there is no season card.
+    public internal(set) var strip: SeasonStrip? = nil
     /// The school's phone and address, at the page's foot (lead R39): each where the directory gives it;
     /// empty where the lead draws no header.
     public internal(set) var facts: [Fact] = []
@@ -121,6 +134,8 @@ public struct MySchoolModel: Equatable, Sendable {
     public let rest: PanelRest
     /// Every site line, note part or name part the screen does not draw.
     public let held: [HeldPart]
+    /// The school the page is of, in the edition of the directory its record is of (`nearby`).
+    var place: SchoolPlace? = nil
     /// The next instant the model can change on its own, the site's panel's next turn
     /// (`panelTurn`, school.ts watchSchool's `turn`): the earlier of the chance's turn (7:30 AM
     /// or the buses) and the map's (the school's next 3:30 PM or midnight); nil where no clock
@@ -149,8 +164,9 @@ public struct MySchoolModel: Equatable, Sendable {
         public let fraction: Double
         /// The day it is for, YYYY-MM-DD on the school's clock.
         let day: String
-        /// The night, the alert, the cold and the why (Screens/ChanceDetails.swift), where the
-        /// chance leads; nil beside a status.
+        /// The night, the alert, the cold and the why (Screens/ChanceDetails.swift): drawn on the
+        /// chance's own page where it leads; beside a status its card draws the link to the Why page
+        /// alone (`why.link`), and what `ChanceCard` says of the rest.
         public internal(set) var details: ChanceDetails? = nil
     }
 
@@ -234,6 +250,9 @@ public struct MySchoolModel: Equatable, Sendable {
         public let status: StatusKey
         /// The status's word, "Closed" (`copy.status.<key>`).
         public let word: ShownText
+        /// What was forecast for the status day, at the right of the word; nil where the predictions
+        /// file says none (Words/DayWeatherLines.swift).
+        public let weather: Weather?
         /// What is known of a late start or an early dismissal, in the site's words: "2-hour
         /// delay · Starts at 10:00 AM" (`format.delay`), "Dismissal at 12:30 PM · 2 hours early"
         /// (`format.dismissal`); nil for the other statuses and where the row says neither.
@@ -251,6 +270,25 @@ public struct MySchoolModel: Equatable, Sendable {
         public let details: ShownText?
         /// The site's own line for it, "Closed today": read by VoiceOver, not drawn.
         public let spoken: ShownText
+    }
+
+    /// The forecast of a posted status's day: "5 to 8 in" and under it "Snow forecast".
+    public struct Weather: Equatable, Sendable {
+        /// Which sign stands before the value.
+        public let kind: WeatherKind
+        /// "5 to 8 in", "0.2 in", "−8°".
+        public let value: ShownText
+        /// "Snow forecast", "Ice forecast", "Wind chill at the bus stop".
+        public let title: ShownText
+        /// "5 to 8 inches", "8 degrees below zero": read by VoiceOver in place of the value.
+        public let spoken: ShownText
+    }
+
+    /// What the forecast is of.
+    public enum WeatherKind: Equatable, Hashable, Sendable, CaseIterable {
+        case snow
+        case ice
+        case cold
     }
 
     /// The other posted day where it leads, drawn (sheet D's D4d).
@@ -296,12 +334,27 @@ public struct MySchoolModel: Equatable, Sendable {
         public let rest: ShownText?
     }
 
-    /// The card of tomorrow's chance under a status (sheet D's D1c); its number, sign, late start
-    /// and fraction are the chance's.
+    /// The card of tomorrow's chance under a status (sheet D's D1c, and the renders); its number, sign,
+    /// late start and fraction are the chance's, and the link at its key's end, "Why 41%", is
+    /// `chance.details?.why?.link`.
     public struct ChanceCard: Equatable, Sendable {
         /// The card's key, the chance's weekday: "Wednesday" (`format.weekday`).
         public let weekday: ShownText
         /// "Chance of no school" (`chanceCopy.noSchool`), the day being the key.
+        public let line: ShownText
+        /// Under it, the one thing to say of why: "Snow forecast overnight" while the night shows, else
+        /// the first of the details' rows, "Snow 1 to 2 in", "Winter advisory", "No winter alert"; nil
+        /// where they have none.
+        public let reason: ShownText?
+        /// The night's bars, while the site shows its chart and new snow is ahead.
+        public let night: ChanceDetails.CardNight?
+    }
+
+    /// When the next chance shows, beside a posted status, in the place of its card.
+    public struct WaitCard: Equatable, Sendable {
+        /// The card's key, "Chance of no school" (`chanceCopy.noSchool`).
+        public let key: ShownText
+        /// "Monday’s chance of no school shows up here on Sunday." (the site's `waitLine`).
         public let line: ShownText
     }
 
@@ -373,7 +426,7 @@ extension MySchoolModel {
 }
 
 /// The status of a row, as a view may know it.
-private func statusKey(_ status: ClosingStatus) -> StatusKey {
+func statusKey(_ status: ClosingStatus) -> StatusKey {
     switch status {
     case .closed:
         return StatusKey.closed
@@ -388,10 +441,11 @@ private func statusKey(_ status: ClosingStatus) -> StatusKey {
 
 /// The drawn status: the hero line's word, fact, day, posted time, details and the site's line.
 /// It throws where a formatter of the site's throws.
-private func postedOf(_ line: SchoolStatusLine, day: String) throws -> MySchoolModel.Posted {
+private func postedOf(_ line: SchoolStatusLine, day: String, weather: MySchoolModel.Weather?) throws -> MySchoolModel.Posted {
     return MySchoolModel.Posted(
         status: statusKey(line.tone),
         word: SiteWords.status(line.tone),
+        weather: weather,
         fact: line.detail,
         day: try AppFormat.dayLine(day),
         // With no viewer's clock, no time is told (route step 1c).
@@ -542,7 +596,8 @@ public func mySchoolModel(_ input: MySchoolInput) -> MySchoolModel {
         saysTheDay = sameStamp(closings.directory, record.directory) && schoolToday(input.now, zone) != nil && anyRow != lines.isEmpty
         if let statusDay = days.statusDay, days.hero != nil,
            let at = lines.firstIndex(where: { $0.dated == false && $0.day == statusDay }),
-           let line = element(lines, at), let posted = try? postedOf(line, day: statusDay) {
+           let line = element(lines, at),
+           let posted = try? postedOf(line, day: statusDay, weather: DayWeatherLines.weather(statusDay, outlook: outlook, input: input)) {
             // The status day's row: the big status.
             lead = MySchoolModel.Lead.posted(posted)
             others.remove(at: at)
@@ -586,17 +641,32 @@ public func mySchoolModel(_ input: MySchoolInput) -> MySchoolModel {
 
     // A season file the site's reader throws on gives no card, as it gives the site no line.
     var season = try? SchoolLines.seasonCard(input.season, record: record, now: input.now)
+    var strip: SeasonStrip?
+    if season != nil, let file = input.season, let today = schoolToday(input.now, zone) {
+        strip = seasonStrip(
+            (try? seasonMarks(file, school: record.index, directory: record.directory, now: input.now)).flatMap { $0 },
+            file: file, today: today, status: lines.isEmpty ? nil : status.today.map { statusKey($0.status) }
+        )
+    }
 
     var rest = MySchoolModel.PanelRest.statusOnly
     if case .posted(let posted) = lead, posted.note != nil || posted.details != nil {
         rest = MySchoolModel.PanelRest.details
     }
     var unlit = false
+    // Whether a posted status leads: the status day's own, or the other day's.
+    var isStatus = false
     switch lead {
-    case .nothing, .other, .held:
-        // D3's and D4d's marker: nothing lights the school.
+    case .nothing, .held:
+        // D3's marker: nothing lights the school.
         unlit = lit == nil
-    case .posted, .chance, .loading, .cantReach:
+    case .other:
+        // D4d's, the same one.
+        unlit = lit == nil
+        isStatus = true
+    case .posted:
+        isStatus = true
+    case .chance, .loading, .cantReach:
         break
     }
     if unlit, let name = named?.name {
@@ -613,7 +683,10 @@ public func mySchoolModel(_ input: MySchoolInput) -> MySchoolModel {
         cards = others.compactMap { try? cardOf($0) }
     }
     var chanceCard: MySchoolModel.ChanceCard?
+    var waitCard: MySchoolModel.WaitCard?
     var posting: ShownText?
+    // A chance stands for a day with no row; in a file known to be new, that day is not posted yet.
+    let notPosted = saysTheDay && isLive
     if let shown = chance {
         if lead == MySchoolModel.Lead.chance {
             // Drawn as D1 and D1b: under the chance's own chip and marker over the map, with no
@@ -622,11 +695,10 @@ public func mySchoolModel(_ input: MySchoolInput) -> MySchoolModel {
             // whose line the site's formatters refuse), no drawing has a status's chip over
             // the chance, and no callout is drawn.
             rest = MySchoolModel.PanelRest.chance
-            // Its day has no row (a chance stands beside none), in a file that is known to be new.
-            posting = saysTheDay && isLive ? AppWords.notPostedYet : nil
-            // Its night, its rows and its why, on its own page alone (ChanceDetails).
+            posting = notPosted ? AppWords.notPostedYet : nil
+            // Its night, its rows and its why (ChanceDetails).
             if let headline = told, let clock = outlook?.timeZone {
-                chance?.details = ChanceDetailLines.details(headline, zone: clock, input: input, notPosted: posting != nil)
+                chance?.details = ChanceDetailLines.details(headline, zone: clock, input: input, notPosted: notPosted)
             }
             callout = nil
             if let name = named?.name, lit == nil {
@@ -635,11 +707,23 @@ public func mySchoolModel(_ input: MySchoolInput) -> MySchoolModel {
             if season != nil {
                 held.append(MySchoolModel.HeldPart.season)
                 season = nil
+                strip = nil
             }
         } else if let weekday = try? SiteFormat.weekday(shown.day) {
             // Another day's, beside a status: D1c's card.
-            chanceCard = MySchoolModel.ChanceCard(weekday: weekday, line: SiteWords.chanceNoSchool)
+            var beside: ChanceDetailLines.Beside?
+            if let headline = told, let clock = outlook?.timeZone {
+                beside = ChanceDetailLines.beside(headline, zone: clock, input: input, notPosted: notPosted)
+            }
+            chance?.details = beside?.details
+            chanceCard = MySchoolModel.ChanceCard(
+                weekday: weekday, line: SiteWords.chanceNoSchool, reason: beside?.reason, night: beside?.night
+            )
         }
+    } else if isStatus, saysTheDay, status.tomorrow == nil, status.later.isEmpty,
+              waitsBeside(outlook, decidedToday: decided.today, decidedTomorrow: decided.tomorrow, now: input.now),
+              let line = ChanceLines.namedWait(outlook, now: input.now) {
+        waitCard = MySchoolModel.WaitCard(key: SiteWords.chanceNoSchool, line: line)
     }
 
     return MySchoolModel(
@@ -650,8 +734,10 @@ public func mySchoolModel(_ input: MySchoolInput) -> MySchoolModel {
         lead: lead,
         chance: chance,
         chanceCard: chanceCard,
+        waitCard: waitCard,
         cards: cards,
         season: season,
+        strip: strip,
         facts: ShareLines.facts(record),
         posting: posting,
         update: update,
@@ -659,6 +745,7 @@ public func mySchoolModel(_ input: MySchoolInput) -> MySchoolModel {
         rest: rest,
         held: held,
         // The line is shown again when it stops calling the file live, where it is handed.
+        place: record.place(in: record.directory),
         nextChange: earlier(
             earlier(
                 panelTurn(outlook, record: record, zone: zone, predictions: input.predictions, now: input.now),

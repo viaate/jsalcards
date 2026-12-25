@@ -21,7 +21,7 @@ final class MapTapTests: XCTestCase {
             },
             pill: nil,
             key: MapLive.empty.key,
-            school: home.map { MapLive.School(index: $0.0, place: $0.1, status: nil) },
+            school: home.map { MapLive.School(id: "999999000001", index: $0.0, place: $0.1, status: nil) },
             directory: directory ?? stamp,
             nextChange: nil
         )

@@ -119,7 +119,7 @@ final class SchoolDays: ObservableObject {
 
     /// The day's Why, where the page's is open and there is one.
     var why: (page: ChanceDetails.Why, chance: MySchoolModel.Chance)? {
-        guard showsWhy, let chance = page?.model?.leadingChance, let why = chance.details?.why else {
+        guard showsWhy, let chance = page?.model?.drawnChance, let why = chance.details?.why else {
             return nil
         }
         return (page: why, chance: chance)
