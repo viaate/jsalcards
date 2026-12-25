@@ -403,6 +403,7 @@
       ],
       "inThisTown": {
         "bars": 12,
+        "pace": 0.95,
         "lines": [
           {
             "bar": 0,
@@ -418,37 +419,42 @@
           },
           {
             "bar": 2.25,
+            "after": 0.42,
             "say": "It has *no pencil*.",
             "shot": "Close on two desks: pencil and paper on one, paper and one large paw on the other. In the pause the paw pushes the neighbor's pencil off the desk.",
             "fact": "deadpan, no claim"
           },
           {
             "bar": 3,
+            "after": 0.55,
             "say": "It eats its own *homework*.",
             "shot": "The lion chews slowly, a corner of lined paper hangs out of its mouth. In the pause the block kid beside it moves his own paper two inches away.",
             "fact": "deadpan, no claim"
           },
           {
             "bar": 4,
+            "after": 0.55,
             "say": "This one is *real*.",
             "shot": "Hard cut to the dark country, one warm light on the California coast. The drop begins.",
             "fact": "On Wednesday, June 1, 2022, a young mountain lion walked into an English classroom at Pescadero High School in Pescadero, California."
           },
           {
             "bar": 4.5,
+            "after": 0.3,
             "say": "Pescadero, California, 2022.",
             "shot": "The drop lands on the real coast, the hills, the real school building. The one camera flight of the video ends here.",
             "fact": "On Wednesday, June 1, 2022, a young mountain lion walked into an English classroom at Pescadero High School in Pescadero, California.",
             "stay": true
           },
           {
-            "bar": 5.5,
+            "bar": 5.75,
             "say": "It walked in on *finals day*.",
             "shot": "The classroom door from inside, a sign FINAL EXAM on it. The door opens a hand's width and the lion walks in like somebody who is late. The room is empty of people.",
             "fact": "it interrupted final exams"
           },
           {
-            "bar": 6.25,
+            "bar": 6.5,
+            "after": 0.42,
             "say": "The superintendent thought it was a senior *prank*.",
             "shot": "A thought cloud over the school: two block students in one baggy lion suit, front and back out of step. At the end of the line the cloud pops.",
             "fact": "honestly thought it was a senior prank at first"
@@ -461,18 +467,21 @@
           },
           {
             "bar": 8.5,
+            "after": 0.36,
             "say": "Everyone else got *sent home*.",
-            "shot": "From above: block kids and teachers walk out of the far door one by one and off along the road, the school turns blue.",
+            "shot": "From above: block kids and teachers walk out of the far door one by one and off along the road, the school turns blue. The lion looks over the roof, both paws on the edge, and sees them off.",
             "fact": "Students and staff were sent home for the rest of the day, before noon."
           },
           {
             "bar": 9.25,
+            "after": 0.43,
             "say": "It still owes one *English final*.",
             "shot": "CALLBACK: the cub on a warm flat rock, a palm, a desert sun, a small tag SAGE. An exam paper floats down beside it, one pencil on top. It looks at the pencil, then at us, and takes a bite of the paper.",
             "fact": "deadpan, no claim; the picture rests on the fact that the cub was named Sage and moved to the Living Desert Zoo"
           },
           {
             "bar": 10.25,
+            "after": 0.42,
             "say": "Snowlight can't predict who walks into class, only *snow days*.",
             "shot": "The country at night, a small door standing on it opens and the lion looks round the edge. Then the name Snowlight, the closing lines, snowlightmap.com, the real closings of Tue, Dec 15 one by one, light snow. The door shuts, and it is the classroom door that opens the video again.",
             "fact": "deadpan, no claim about the story; true of Snowlight, and the closings shown are the real record of Tue, Dec 15, 2026"

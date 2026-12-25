@@ -798,6 +798,48 @@ export function drawLion(g: Pen, room: Room, lion: Lion): void {
     around(headLoops, fat);
   }
 
+  /** Its throat and chest are pale, down to where its front legs meet: seen when it looks our way. */
+  const bib = (body_: readonly V2[][]): void => {
+    const breast = axesAt(4.6);
+    const shown = smooth((dot(unit([breast.on[0] - breast.over[0], breast.on[1] - breast.over[1], 0]), toEye(breast.at)) - 0.35) / 0.4); // prettier-ignore
+    if (shown <= 0) return;
+    const sides: [V2[], V2[]] = [[], []];
+    for (const [s, wide] of [
+      [5.9, 0.8],
+      [5.5, 0.88],
+      [5.1, 0.86],
+      [4.7, 0.76],
+      [4.3, 0.58],
+      [3.95, 0.36],
+      [3.65, 0.1],
+    ] as const) {
+      const { at, side, over } = axesAt(s);
+      const [high, broad] = girth(s);
+      for (const left of [1, -1] as const)
+        sides[left > 0 ? 0 : 1].push(
+          spot(add(add(at, side, left * broad * Math.sin(wide)), over, -high * Math.cos(wide))),
+        );
+    }
+    const edge = soft([...sides[0], ...sides[1].reverse()], true, 6);
+    const [from, to] = [spot(axesAt(5.6).at), spot(axesAt(3.65).at)];
+    const pale = g.createLinearGradient(...from, ...to);
+    pale.addColorStop(0, rgb(INK.pale, 0.5 * shown * light));
+    pale.addColorStop(1, rgb(INK.pale, 0.2 * shown * light));
+    g.save();
+    g.beginPath();
+    for (const loop of body_) {
+      loop.forEach(([x, y], i) => {
+        if (i === 0) g.moveTo(x, y);
+        else g.lineTo(x, y);
+      });
+      g.closePath();
+    }
+    g.clip();
+    g.fillStyle = pale;
+    fill(g, [edge]);
+    g.restore();
+  };
+
   // The body, with the legs on our side, the tail and the head grown into it.
   let body = trunkField;
   if (!headAway) body = join(body, skullField, tall * 0.055);
@@ -809,6 +851,7 @@ export function drawLion(g: Pen, room: Room, lion: Lion): void {
   );
   const loops = lines(whole);
   inside(loops);
+  bib(loops);
   g.fillStyle = bright;
   around(loops, fat);
 

@@ -293,11 +293,11 @@ export const lion = ({ hub, axis, meter, clock }: TownSet): TownPlay => {
         const hand = after('its hand', 1);
         const ups: readonly (readonly [x: number, y: number, seed: number, at: number])[] = [
           [1.0, -0.55, 15, 0.12],
-          [-1.0, -0.6, 14, 0.42],
-          [1.62, -1.35, 12, 0.7],
-          [-1.66, -1.4, 18, 0.86],
+          [-0.92, -0.6, 14, 0.42],
+          [1.8, -1.35, 12, 0.7],
+          [-1.52, -1.4, 18, 0.86],
           [1.36, 0.55, 7, 1.06],
-          [-1.3, 0.5, 0, 1.3],
+          [-1.16, 0.5, 0, 1.3],
         ];
         const TALL = 1.4;
         const crowd = (from: number, to: number): void => {
@@ -332,18 +332,25 @@ export const lion = ({ hub, axis, meter, clock }: TownSet): TownPlay => {
             if (up < 0.5) continue;
             const { shirt } = seed === 0 ? PAL : child(seed);
             const long = mix(0.36, 1.0, smooth((up - 0.5) / 0.5)) + 0.035 * Math.sin(since * 11 + seed); // prettier-ignore
-            const spot = on.at(x - 0.36, y);
-            for (const [from, high, wear, bright] of [
-              [0.72, long - 0.18, WEAR[shirt], false],
-              [0.72 + long - 0.18, 0.19, HANDS[seed % HANDS.length] ?? HANDS[0], true],
+            const skin = HANDS[seed % HANDS.length] ?? HANDS[0];
+            // An open hand: a palm, three fingers and a thumb, and it waves.
+            const waves = 0.035 * Math.sin(since * 9 + seed) * up;
+            const wrist = 0.72 + long - 0.2;
+            for (const [aside, from, wide, high, wear, bright] of [
+              [0, 0.72, 0.17, long - 0.2, WEAR[shirt], false],
+              [0.15 + waves, wrist + 0.02, 0.08, 0.13, skin, true],
+              [-0.085 + waves, wrist + 0.13, 0.075, 0.13, skin, true],
+              [waves, wrist + 0.13, 0.075, 0.16, skin, true],
+              [0.085 + waves, wrist + 0.13, 0.075, 0.13, skin, true],
+              [waves, wrist, 0.26, 0.17, skin, true],
             ] as const)
               drawBox(
                 frame.g,
                 frame.room,
                 {
-                  ...spot,
+                  ...on.at(x - 0.36 + aside, y),
                   up: from * on.scale,
-                  size: [0.17 * on.scale, 0.17 * on.scale, high * on.scale],
+                  size: [0.15 * on.scale, wide * on.scale, high * on.scale],
                   turn: on.turn(UP),
                   wear,
                   bright,
@@ -507,12 +514,16 @@ export const lion = ({ hub, axis, meter, clock }: TownSet): TownPlay => {
         const SIZE = 1.5;
         // Slowly, as one who has all day: open, shut, and a little to the side.
         const chew = since * 1.75;
-        const gulp = pose(since, 2.08, 0.12, 0.02);
+        const swallows = done(3) - 0.1;
+        const gulp = pose(since, swallows + 0.22, 0.12, 0.02);
         const open =
-          0.32 * (0.5 - 0.5 * Math.cos(chew * Math.PI * 2)) * (1 - smooth((since - 2.0) / 0.12));
+          0.32 *
+          (0.5 - 0.5 * Math.cos(chew * Math.PI * 2)) *
+          (1 - smooth((since - swallows - 0.14) / 0.12));
         // The last of it goes in with a swallow, while the one beside it saves his own.
         const left =
-          mix(1, 0.3, smooth((since - 0.15) / 1.55)) * (1 - smooth((since - 1.86) / 0.2));
+          mix(1, 0.4, smooth((since - 0.3) / (swallows - 0.4))) *
+          (1 - smooth((since - swallows) / 0.2));
         const sinks = -0.42 / SIZE;
         const base = seated((up + 0.02) / SIZE - sinks, {
           sway: Math.sin(since * 2.4),
@@ -558,7 +569,7 @@ export const lion = ({ hub, axis, meter, clock }: TownSet): TownPlay => {
         layer(frame, 0.7, () => {
           const [mx, my] = mouthOf(frame.room, one, [0.235, 0.0, -0.115 - 0.03 * open]);
           const unit = on.wide;
-          const [w, h] = [0.27 * unit, 0.4 * unit * left];
+          const [w, h] = [0.33 * unit, 0.5 * unit * left];
           const sway = 0.06 * Math.sin(chew * Math.PI * 2 + 0.6);
           if (left > 0.02)
             drawPaper(
@@ -647,7 +658,7 @@ export const lion = ({ hub, axis, meter, clock }: TownSet): TownPlay => {
 
     // Late for the final: the room is empty but for the papers.
     6: {
-      stage: ({ since }) => stage({ y: 440, scale: 100 * near(since), pitch: 75, bearing: -5 + 2.2 * since }), // prettier-ignore
+      stage: ({ since }) => stage({ x: 184, y: 486, scale: 122 * near(since), pitch: 75, bearing: -5 + 2.2 * since }), // prettier-ignore
       captions: 0.27,
       draw: (frame, { since }) => {
         const on = place(frame);
@@ -657,7 +668,7 @@ export const lion = ({ hub, axis, meter, clock }: TownSet): TownPlay => {
         const open = 0.8 * peeks + 0.5 * wide;
         const SIZE = 1.2;
         // Its nose first; then the rest of it, low, along the wall.
-        const comes = 0.42 * glide((since - 0.26) / 0.3) + Math.max(0, since - 0.86) * 1.75 * smooth((since - 0.8) / 0.25); // prettier-ignore
+        const comes = 0.42 * glide((since - 0.22) / 0.28) + Math.max(0, since - 0.78) * 1.75 * smooth((since - 0.72) / 0.25); // prettier-ignore
         const line = [0.13 + 0.05 * comes, back - 1.6 + comes] as const;
         const walk = prowling(comes / SIZE / LION_STRIDE, smooth((since - 0.2) / 0.15), 0.75);
         const checks = pose(since, 0.5, 0.12, 0.1) - pose(since, 0.74, 0.12, 0.06);
@@ -693,7 +704,7 @@ export const lion = ({ hub, axis, meter, clock }: TownSet): TownPlay => {
           if (inside) drawLion(ink, frame.room, one);
         });
         layer(frame, 0.7, () => {
-          for (const x of [-1.12, 1.24]) {
+          for (const x of [-1.16, 1.12]) {
             drawDesk(ink, on, { x, y: 0.35, long: 0.86, deep: 0.5, up: 0.5 });
             drawPaper(ink, lying(on, { x, y: 0.36, up: 0.51, wide: 0.34, high: 0.4 }), { fat: 3 });
           }
@@ -726,8 +737,8 @@ export const lion = ({ hub, axis, meter, clock }: TownSet): TownPlay => {
 
     // Under the teacher's desk: two eyes, a lamp, a yawn, and its head on an exam.
     8: {
-      stage: ({ since }) => stage({ y: 466, scale: 127 * near(since), pitch: 79, bearing: 2 - 1.5 * since }), // prettier-ignore
-      captions: 0.32,
+      stage: ({ since }) => stage({ y: 476, scale: 127 * near(since), pitch: 79, bearing: 2 - 1.5 * since }), // prettier-ignore
+      captions: 0.3,
       draw: (frame, { since }) => {
         const { g } = frame;
         const on = place(frame);
@@ -801,6 +812,60 @@ export const lion = ({ hub, axis, meter, clock }: TownSet): TownPlay => {
         const flash = Math.max(0, since - after('sent', 9) - 0.02);
         layer(frame, 0.5, () => {
           gleam(ink, on.p(8, 4, 8), 760, PLAIN, 0.24 * smooth(flash / 0.08) * (1 - smooth((flash - 0.08) / 0.4))); // prettier-ignore
+        });
+        // Everyone else: the one who stays looks over the roof, its paws on the edge, and sees them off.
+        const EDGE = { left: -60.8, right: -28.9, down: -33, up: 10.8 };
+        const BIG = 50;
+        const rises = glide((since - 0.12) / 0.42);
+        const behind: Point = [-46, EDGE.down - 22];
+        const [way, glow] = [UP - 0.08, 1.2];
+        const watcher = beast(on, behind, BIG, {
+          turn: way,
+          up: mix(-1.34, -0.72, rises),
+          pose: alive(
+            {
+              ...LION.SIT,
+              tail: seated(0, { laid: true }).tail,
+              yaw: mix(0.3, -0.55, smooth((since - 0.4) / (cutOf(10) - cutOf(9) - 0.6))),
+              nod: -0.12,
+              tip: 0.1 * pose(since, after('home', 9) + 0.1, 0.2),
+            },
+            since,
+          ),
+          eyes: 0.86 * blink(since, [after('else', 9) + 0.15, done(9) + 0.12]),
+          glow,
+        });
+        // Its paws hold on to the edge, one on each side of its face; the rest of them is behind the wall.
+        const LOW = 1.34;
+        const hold = EDGE.up / BIG + LOW + 0.02;
+        const sat = seated(hold);
+        const paws = beast(on, behind, BIG, {
+          turn: way,
+          up: -LOW,
+          arms: true,
+          pose: { ...sat, paws: [[0.44, 0.27, hold], [0.44, -0.27, hold], ...sat.paws.slice(2)] },
+          glow,
+        });
+        layer(frame, 0.8, () => {
+          const [ax, ay] = on.p(EDGE.left, EDGE.down, EDGE.up);
+          const [bx, by] = on.p(EDGE.right, EDGE.down, EDGE.up);
+          for (const [one, low] of [
+            [watcher, 0],
+            [paws, 12],
+          ] as const) {
+            ink.save();
+            ink.beginPath();
+            for (const [x, y] of [
+              [ax - 60, 0],
+              [bx + 60, 0],
+              [bx + 60, by + low],
+              [ax - 60, ay + low],
+            ] as const)
+              ink.lineTo(x, y);
+            ink.clip();
+            drawLion(ink, frame.room, one);
+            ink.restore();
+          }
         });
         const tall = 21;
         const speed = 34;
@@ -1072,6 +1137,7 @@ export const lion = ({ hub, axis, meter, clock }: TownSet): TownPlay => {
             drawGate(ink, at, {
               open,
               fat: 3,
+              comes: out > 0,
               through: () => {
                 if (out <= 0 && peeks <= 0) return;
                 const SIZE = 168;
