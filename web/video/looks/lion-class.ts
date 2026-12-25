@@ -143,6 +143,7 @@ export function drawGate(
     sign = [],
     light = 1,
     through,
+    comes = false,
   }: {
     open: number;
     /** How wide its lines are, in picture pixels. */
@@ -150,6 +151,8 @@ export function drawGate(
     sign?: readonly string[];
     light?: number;
     through?: (() => void) | undefined;
+    /** It has come out before the frame, on the side the door opens to. */
+    comes?: boolean;
   },
 ): void {
   const hole = [at(0, 0, 0), at(1, 0, 0), at(1, 1, 0), at(0, 1, 0)];
@@ -169,9 +172,10 @@ export function drawGate(
     lit.addColorStop(1, rgb(LAMP, 0));
     shape(g, floor, lit);
   }
-  through?.();
+  if (!comes) through?.();
   g.strokeStyle = rgb([255, 232, 196], light);
   draft(g, [at(-0.05, 0, 0), at(-0.05, 1.03, 0), at(1.05, 1.03, 0), at(1.05, 0, 0)], fat * 2.2);
+  if (comes) through?.();
   const [c, n] = [Math.cos(open), Math.sin(open)];
   const leaf = (u: number, v: number): V2 => at(u * c, v, u * n);
   const panel = [leaf(0, 0), leaf(1, 0), leaf(1, 1), leaf(0, 1)];
