@@ -1,1 +1,10 @@
-711
+# The number of tests in ios/SnowlightCore/Tests/SnowlightCoreTests: XCTest's, and the one of
+# Swift Testing (JSONReadTestsAppleStops.swift), which `swift test` runs after them, apart.
+#
+# ios/tools/check-ios.mjs counts them from the source (every `func test...()`) and fails
+# when the count differs from the number below, so a test that goes missing is seen. With
+# no test that can be skipped and no test kept from a platform (check-ios refuses both; the
+# one #if it lets stand, in the file above, holds a Bool), every Swift test run, on Linux
+# under both zones and on macOS, runs exactly this many. Raise it in the same commit as the
+# tests that come with each slice of the port (M0b).
+712

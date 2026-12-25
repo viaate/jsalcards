@@ -330,12 +330,19 @@ check_facts() {
   fi
 }
 
-# check_country <picture> <x>: the facts of a picture with the whole country behind a panel: it fails
-# the tour when they are missing, or say anything but one map view, no request and a map that went
-# idle after a full render; and when the app did not say that the country stands in its room (which
-# starts at <x>: 424 beside the panel, 24 under a short one).
+# check_country <picture> <x> <foot> [<early foot>]: the facts of a picture with the whole country behind
+# a panel: it fails the tour when they are missing, or say anything but one map view, no request and a map
+# that went idle after a full render; and when the app did not say that the country stands in its room,
+# which starts at <x> (424 beside the panel, 24 under a short one) and whose map key ends at <foot>, 24 over
+# the bar at the room's foot, or over the foot itself where there is none.
+# <early foot>, on Search: the iPhone's own tab bar is 83 high there until the tour has made its room and 64
+# in it, and the key is down to 562 over the one and 581 over the other. The country is laid out once over
+# each; but where the map view is made late it is laid out once in all, over the 83, and iOS then lowers the
+# bar without laying the page out again, so the country stands 19 higher (dark-search-open-found, iOS app run
+# 51689163344: 1 of 9 runs read). That is the tour's own turn: on an open Duo no bar stands at the foot. It is
+# said, and any third place fails.
 check_country() {
-  local name=$1 from=$2 facts="$OUT/words/$1.facts.txt" want
+  local name=$1 from=$2 foot=$3 early=${4:-} facts="$OUT/words/$1.facts.txt" want last
   if [ ! -f "$facts" ]; then
     echo "::error::The picture '$name' has no facts file for the map behind its panel."
     FAILED=1
@@ -349,8 +356,15 @@ check_country() {
       FAILED=1
     fi
   done
-  if ! grep -q "the country stands: window 951.0 x 669.0 pt; across $from.0 to 851.0" "$LOGS/$name.err" 2>/dev/null; then
-    echo "::error::'$name': the app did not say the country stands in its room of 951 x 669 pt, across $from to 851."
+  # The last place it was given, which is the one in the picture.
+  last=$(grep -h 'tour: the country stands: ' "$LOGS/$name.err" 2>/dev/null | tail -1 || true)
+  want="the country stands: window 951.0 x 669.0 pt; across $from.0 to 851.0; lines from 14.0, key down to"
+  if [[ "$last" == *"$want $foot.0;"* ]]; then
+    echo "'$name': the country stands in its room, its key down to $foot"
+  elif [ -n "$early" ] && [[ "$last" == *"$want $early.0;"* ]]; then
+    echo "::notice::'$name': the country was laid out before the bar at the foot had its height, so its key is down to $early, not $foot: the tour's own turn, not the app's."
+  else
+    echo "::error::'$name': the app did not say the country stands in its room of 951 x 669 pt, across $from to 851 with its key down to $foot${early:+ or $early}; it said last: ${last:-nothing}"
     FAILED=1
   fi
 }
@@ -370,9 +384,10 @@ check_country() {
 # open Duo's room, 951 x 669 pt with its regular size classes, drawn small on this iPhone
 # (-tour.room open, Tour/TourOpen.swift): a closed day in both looks, and the chance. The app's own
 # line must say its panel floats over the map; it is taken here because this list is the shortest.
-# Three more of that room have the whole country behind the panel, the app's second map view with the
-# made-up storm's lights (Pick/CountryMap.swift, R36f): Pick your school as the app first opens and
-# with a name typed and the first school picked, light, and Search with the same schools found, dark.
+# Four more of that room have the whole country behind the panel, the app's second map view with the
+# made-up storm's lights (Pick/CountryMap.swift, R36f): Pick your school as the app first opens, with a
+# name typed and the first school picked, and with a town typed, whose list is longer than the panel,
+# light; and Search with the schools of that name found, dark.
 # Each must make one map view and no request.
 if [ "$TOUR_SET" = map ]; then
   shoot dark dark-map-national-quiet map diff -tour.camera national
@@ -424,6 +439,10 @@ if [ "$TOUR_SET" = map ]; then
   status_bar_at "8:14"
   shoot dark dark-school-page-chance settings diff -tour.page tour-night
   status_bar_at "6:55"
+  # Pick your school with a town typed (-tour.pick town): the schools found go on past it, so the list has no
+  # count beside its heading and is longer than the sheet, and the first of them, the one picked, has a name
+  # of two lines. Not a map; here for the time this job has left.
+  shoot light light-pick-town myschool diff -tour.pick town
   # When this copy of the app stops opening, and the button under it (lead R39): Settings with two
   # made-up schools saved and a made-up end (-tour.install ends, Tour/TourInstall.swift). The simulator's
   # own app holds no profile, so no other picture has them. No map is in it: it is here for the time this
@@ -457,11 +476,13 @@ if [ "$TOUR_SET" = map ]; then
   # -tour.row shown: the app then takes this iPhone for a phone with an outside screen, whose Pick has
   # Continue in the system's own bar, as the Duo's.
   shoot light light-myschool-open-first myschool diff -tour.pick first -tour.room open -tour.row shown -tour.lights storm
-  check_country light-myschool-open-first 24
+  check_country light-myschool-open-first 24 645
   shoot light light-myschool-open-pick myschool diff -tour.pick found -tour.room open -tour.row shown -tour.lights storm
-  check_country light-myschool-open-pick 424
+  check_country light-myschool-open-pick 424 645
+  shoot light light-myschool-open-town myschool diff -tour.pick town -tour.room open -tour.row shown -tour.lights storm
+  check_country light-myschool-open-town 424 645
   shoot dark dark-search-open-found search diff -tour.find found -tour.room open -tour.lights storm
-  check_country dark-search-open-found 424
+  check_country dark-search-open-found 424 581 562
   exit $FAILED
 fi
 

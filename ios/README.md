@@ -437,9 +437,9 @@ for a generic iPhone (`generic/platform=iOS`, `CODE_SIGNING_ALLOWED=NO`, no team
 code only a real phone runs (`ThisPhone`'s `hw.machine`) is compiled; on the macos-26 job,
 the phone script's dry run under the Mac's own `/bin/bash` and the proof of the settings
 file's path (M6); every tour screen says
-it is ready; the words of 97 iPhone pictures equal
-`tools/tour-words/`, 73 on the app jobs (74 pictures with the probe, whose file is printed only) and 24
-on the `map` job, which takes every picture that came with version 4; the pixel
+it is ready; the words of 99 iPhone pictures equal
+`tools/tour-words/`, 73 on the app jobs (74 pictures with the probe, whose file is printed only) and 26
+on the `map` job, which takes every picture that came with version 4, and the two of a town typed; the pixel
 lines; and, on the `ui` job, the UI tests. The tour also prints, and never judges, the
 measure of route step 3 (`measure-parse`, "The live files and the phone's clocks" below). The words file of a picture is **the words its
 screen model offers the view**, read off the model in the app; it is not a reading of the
@@ -472,13 +472,15 @@ left and the top:
 | `light-myschool-closed-ax5` (M1, the largest text size) | 5%, 23% and 43%, 17%; 87%, 12% | the map's ground and the marker's core, as on `-closed`, judged; `closedChip` (`#1791dc`) within 12 in the chip's trailing padding, so the callout's chip is whole on screen (LEAD-RULINGS R24 X2); the panel's ground and the tab points printed only; no card, grabber or ink line; "Tuesday," alone on its line over the tab bar: some point from x 5% to 40%, y 85% to 87%, at least 60 from `sheet`, and all of x 60% to 95% there within 8 of it. The rest of the picture is judged by eye: Posted under the day, nothing cut, nothing overlapping |
 | `duo-closed-<look>-myschool-{closed,details,closed-under}` (M1) | 40%, 75% and 25%, 94%; 90%, 40% | `sheet` within 8: the panel's ground, and no tab bar along the bottom; in the side column, the map's ground within 16 Beside the map (A), `sheet` within 16 Under the controls (B) |
 | `duo-closed-light-myschool-pick` (Pick your school) | 75%, 35%; 2%, 70%; 60%, 93%; and every Duo picture's run down x 90% | `sheet` within 8; the picked row's `fill` within 8; `sheet` within 8 where the wide Continue was; ink in the side column, where on this screen only Continue's chevron can be |
-| `duo-closed-light-myschool-pick-first` (the same, nothing typed) | 75%, 35%; 2%, 70%; 60%, 93%; down x 90% from y 58% to 96% | `sheet` within 8 at all three: no row is picked; some point at least 40 from the page: Continue's chevron, paler while it waits (84 away in `light-myschool-open-first` of run 51586208724; on this phone not measured yet) |
-| `duo-closed-light-myschool-why` (the Why page, Beside the map) | 0%, 75% and 0%, 97%; the box from 4%, 40% to 40%, 60%; 90%, 40% | `sheet` within 8, the panel's ground to the window's foot; some point at least 60 from it: the page's words; the map's ground within 16, so the panel stops at the side controls; the alert's card at 75%, 17% and the run down x 90% printed, until a first picture says where iOS stands the button there |
+| `duo-closed-light-myschool-pick-first` (the same, nothing typed) | 75%, 35%; 2%, 70%; 60%, 93%; down x 90% from y 58% to 96% | `sheet` within 8 at all three: no row is picked; some point at least 40 from the page: Continue's chevron, paler while it waits (`#a2a7ad`, 93 away, in run 51689163344) |
+| `duo-closed-light-myschool-why` (the Why page, Beside the map) | 0%, 75% and 0%, 97%; the box from 4%, 40% to 40%, 60%; 90%, 40% | `sheet` within 8, the panel's ground to the window's foot; some point at least 60 from it: the page's words; the map's ground within 16, so the panel stops at the side controls; the alert's card at 75%, 17% and the run down x 90% printed (run 51689163344: the card is there, and the run is empty, since iOS stands the button to go back under its clock, at y 29%) |
 | `<look>-pick` (Pick your school on the iPhone) | 90%, 23%; 97%, 40%; 3%, 66%; 15%, 92% | `mapBg`; `sheet`; the picked row's `fill`; Continue's `solid`: each within 8 |
+| `light-pick-town` (the `map` job: a town typed; the school picked has a name of two lines) | `<look>-pick`'s points; the box from 70%, 60% to 95%, 61%; 4%, 69%; the box from 5%, 69% to 25%, 70% | as on `-pick`; `sheet` within 8 all over: no count beside "Results"; the picked row's `fill` within 8, a line lower than a row of one line goes; the town under the second line, at least 60 from `sheet` |
 | `<look>-pick-first` (the same, nothing typed) | 90%, 23%; 97%, 40%; 3%, 66%; down x 50% from y 58% to 85%; 15%, 92%; the box x 42% to 58%, y 91% to 93% | `mapBg`; `sheet` at the next three, all the way down, so nothing is listed: each within 8; at the last, `fill2` within 8, at least 20 from `sheet` and at least 60 from `solid`: Continue is there and waits; and somewhere in the box a point at least 60 from `fill2`: its word can be read |
 | `duo-closed-light-map-saved` (the Map tab's sheet of saved schools) | x 41% from y 52% to 53%; the boxes from x 4% to 40% at y 64%, 73%, 82% and 93%, 1% high; x 80% from y 66% to 97%; the box from 4%, 98% to 80%, 99%; every Duo picture's run down x 90% | the grabber; each row's words, "Add a school" the last; `sheet` within 8 right of them and under them, so no row is cut at the foot; the map's ground at 90%, 40% printed only |
-| `duo-closed-light-settings-page` (any school's page) | the box from 4%, 10% to 60%, 45%; 60%, 20% | some point at least 60 from `sheet`: the page's words; at least 60 from `#131418`, which Settings has there; the share button's and Close's `fill` printed, until a first picture says where iOS stands the sheet |
-| `light-myschool-open-pick`, `dark-search-open-found` (the same room, the country behind the panel) | 47%, 56%; across y 35% from x 60% to 74%; down x 68% from y 43% to 52%; across y 36% or 39% from x 3% to 15% | the map beside the panel; the wordmark, or on Search the pill's words; the school found; the panel's words |
+| `duo-closed-light-settings-page` (any school's page) | the box from 4%, 10% to 60%, 45%; 60%, 20% | some point at least 60 from `sheet`: the page's words; at least 60 from `#131418`, which Settings has there; the share button's and Close's `fill` printed (both there in run 51689163344) |
+| `light-myschool-open-pick`, `light-myschool-open-town`, `dark-search-open-found` (the same room, the country behind the panel) | 47%, 56%; across y 35% from x 60% to 74%; down x 68% from y 43% to 52%; across y 36% or 39% from x 3% to 15% | the map beside the panel; the wordmark, or on Search the pill's words; the school found; the panel's words |
+| `light-myschool-open-town` (the same room, a town typed) | the box from 30%, 45% to 41%, 46%; across y 49% from x 3% to 15%; the box from 3%, 62% to 20%, 65%; across y 46% from x 55% to 65% | the panel's glass (`#f3f5f7`) within 12 all over: no count; the town under the second line of the picked name; rows down to the panel's own foot; that name over the map, at least 150 from `mapBg` |
 | `light-myschool-open-first` (the same room, Pick as the app first opens) | down x 21% from y 47% to 58%; across y 35% and 36% as on `-pick`; the box from 20, 382.7 to 150, 385.4 pt | a line of the country under the short panel; the wordmark; the panel's words; the panel's glass (`#f3f5f7`) within 5: no line under "Use my location" with nothing below it |
 | `light-myschool-open-first`, `light-myschool-open-pick` | the box from 6, 312.7 to 70, 315.4 pt | the top of the title's letters at least 190 from `mapBg`: in full ink, not faded as under a bar |
 | `light-myschool-facts` (the `map` job: the school's phone and address) | `light-myschool-closed`'s points; across y 67% from x 62% to 95%, and y 77% from x 13% to 40% | as on `-closed`; some point of each at least 60 from `sheet`: the phone's number, and the address's second line |
@@ -703,15 +705,21 @@ itself: three pictures of the `map` job, `light-` and `dark-myschool-open-closed
 `light-myschool-open-chance`, for which a debug key (`-tour.room open`, `Tour/TourOpen.swift`) gives
 the window of the iPhone 17 Pro the open Duo's room and its regular size classes and draws it
 small; the words are held to `tools/tour-words/`, and the app's own line must say where the panel
-floats. Three more have the country behind the panel, with the lights of the made-up storm and no
+floats. Four more have the country behind the panel, with the lights of the made-up storm and no
 request (`-tour.lights storm` in that room): `light-myschool-open-first`, Pick as the app first
-opens, `light-myschool-open-pick`, a name typed and a school picked, and `dark-search-open-found`.
+opens, `light-myschool-open-pick`, a name typed and a school picked, `light-myschool-open-town`, a town
+typed, whose list is longer than the panel, and `dark-search-open-found`.
 Each of these must make one map view, make no request and find the map idle, the app must say that
-the country stands in its room, and the named points are judged (from version 3; they were printed
+the country stands in its room and how far down its key goes, and the named points are judged (from version 3; they were printed
 until runs 50995571770 and 51103686792 had shown the room). Those runs showed five points wrong, all
 for one cause: the iPhone stood its tab bar and Pick's Continue at the room's foot, where an open Duo
 has nothing. So in this room My School has no tab bar and Continue is in the bar at the top, and the
-country behind Pick has the whole height it has on a Duo. What only an open Duo shows: the system's side controls and time
+country behind Pick has the whole height it has on a Duo. Search keeps the iPhone's tab bar there, and with it
+two places for its country: the bar is 83 pt high until the tour has made its room and 64 in it, and in one of
+nine runs read (51689163344) the map view was made so late that the country was laid out over the 83 alone and
+stood 19 pt higher than in the others. In three of the nine the view behind a Pick picture came as late;
+no bar stands there, and nothing moved. The app's line tells the two places apart, the tour says which it was, and
+any other fails it. What only an open Duo shows: the system's side controls and time
 there, the glass over the town's live map, a real fold, and the step from Pick to My School.
 
 **How it differs from the drawings.** The weather, the crests and the snowfall are not in the
@@ -1245,12 +1253,13 @@ The lengths are in `State/ChanceBands.swift`; the four new type styles are not f
 Pictures: `<look>-myschool-night`, `<look>-myschool-why` (`tour-night`), `light-myschool-calm`
 and `light-myschool-why-calm` (`tour-calm`, with `-tour.why open`); `<look>-myschool-late` and
 `light-myschool-why-late` (`tour-late`: 6:55 AM on a school day, an advisory from 10 AM); and on the closed
-Duo `duo-closed-light-myschool-why` (`tour-chance`). The last four are in the scripts and wait for their
-first Mac run: `TourWordsTests` holds their words here, and nobody has seen them drawn yet.
+Duo `duo-closed-light-myschool-why` (`tour-chance`). The last four were first drawn in iOS app run
+51689163344 and looked at there; `TourWordsTests` holds their words on every machine.
 
 Under the Why page's bar the page asks for iOS's soft fade (`.scrollEdgeEffectStyle(.soft, for: .top)`).
 iOS 26 fades there by itself; iOS 27, left to itself, drew a flat band that ended in a line 115.7 pt down,
-on all three of its Why pictures. That the soft fade takes the line away there is not seen on a picture yet.
+on all three of its Why pictures. With the soft fade there is no line: on the three of iOS app run 51689163344
+the ground is one shade from over the bar's foot to under it, by day and at night.
 
 **Not posted yet, and how new that is** (lead R39). Right under the chance, and under its late start
 where it has one, stands "Not posted yet · Live · 5:50 AM": the update line, moved up from the foot of
@@ -1689,11 +1698,12 @@ nearest schools above the others of its name):
 | words run together | 7% | 11% |
 | the first letters of its words | 0% | 0% |
 
-
 The tour's pictures are `light-pick` and `dark-pick` (`-tour.pick found`: a made-up name typed and
-the first school picked, over the golden family's made-up index), `light-pick-first` and `dark-pick-first`
-(`-tour.pick first`: the screen a new user meets, nothing typed and Continue waiting; in the scripts, not yet
-taken by a Mac run), and `light-settings-saved`
+the first school picked, over the golden family's made-up index), `light-pick-town` and, in the open Duo's
+room, `light-myschool-open-town` (`-tour.pick town`: a town of that index typed, "foxmere", so that the list goes
+on to the schools near it, has no count and is longer than its panel, and the first school, the one picked, has a
+name of two lines; both on the `map` job), `light-pick-first` and `dark-pick-first`
+(`-tour.pick first`: the screen a new user meets, nothing typed and Continue waiting), and `light-settings-saved`
 (`-tour.schools two`: two of its schools saved); no tour launch reads the site's list.
 
 **The UI tests** (`UITests/SchoolsTapTests.swift`, nine, on the `ui` job, in the map's group, which
@@ -2924,7 +2934,7 @@ no clock, a day not said.
 The files the closings, predictions and season cases read are copies of the pipeline's
 synthetic test files, in `SnowlightCore/Tests/SnowlightCoreTests/Fixtures/site/` under their
 names in `pipeline/tests/` (`tools/sync-fixtures.mjs`, byte for byte; `--check` fails on any
-difference). The same tool copies the words files of seven tour pictures (`TOUR_WORDS`) from
+difference). The same tool copies the words files of nine tour pictures (`TOUR_WORDS`) from
 `tools/tour-words/` into `Fixtures/tour-words/`, where `TourWordsTests` holds each whole file to the
 model's own words, so a wrong one fails here and not on the Mac: a core test reads nothing but its
 own bundle. Change the file in `tools/tour-words/`, then copy. Make the copies first, then the golden files.
