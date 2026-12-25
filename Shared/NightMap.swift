@@ -287,7 +287,7 @@ struct NightLook {
     }
     static func beam(_ size: NightSize) -> NightLook {
         size == .small
-            ? NightLook(number: 62, word: 41, first: 12.5, second: 12.5, numberAt: 60, wordAt: 46, underNumber: (79, 94.5), underWord: (66, 81.5))
+            ? NightLook(number: 62, word: 38, first: 12, second: 12, numberAt: 60, wordAt: 45, underNumber: (79, 94.5), underWord: (66, 81.5))
             : NightLook(number: 80, word: 58, first: 15, second: 13, numberAt: 72, wordAt: 62, underNumber: (94, 112), underWord: (85, 103), name: 13, nameAt: 147.3, nameUp: true)
     }
 }

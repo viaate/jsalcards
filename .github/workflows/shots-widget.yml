@@ -8,7 +8,7 @@ concurrency:
 jobs:
   shots:
     runs-on: macos-26
-    timeout-minutes: 25
+    timeout-minutes: 34
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
       SIM_DEVICE: iPhone 17 Pro
@@ -30,11 +30,11 @@ jobs:
       - name: The simulator's own screens
         if: success()
         continue-on-error: true
-        timeout-minutes: 23
+        timeout-minutes: 25
         env:
-          LIMIT_MINUTES: "22"
+          LIMIT_MINUTES: "31"
           TESTS: "test1 test2 test3 test4"
-          STATES: "s82 delayed s9 long-name"
+          STATES: "s82 delayed no-school old waiting s9 s2 closed-tomorrow long-name"
         run: bash tools/probe.sh
       - uses: actions/upload-artifact@v7
         if: always()

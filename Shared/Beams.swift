@@ -132,9 +132,23 @@ private struct HomeBeam: View {
             column(44, deep, 0.42, 26)
             column(18.7, core, 0.5, 16)
             column(7.8, core, 0.75, 10)
-            if !one { ctx.stroke(line, with: .color(core.opacity(0.6)), style: StrokeStyle(lineWidth: 3.8, lineCap: .round)) }
-            ctx.stroke(line, with: .color(.white.opacity(one ? 1 : 0.72)), style: StrokeStyle(lineWidth: one ? 3 : 3.8, lineCap: .round))
-            ctx.stroke(line, with: .color(.white), style: StrokeStyle(lineWidth: 1.6, lineCap: .round))
+            // The light itself is white at the school; one with no end takes its own color on the way up and thins out.
+            func ray(_ width: CGFloat, _ strength: Double) {
+                let near: Color = Color.white.opacity(strength), far: Color = one ? Color.white : core
+                var stops: [Gradient.Stop] = [Gradient.Stop(color: near, location: 0)]
+                if face.posted {
+                    stops.append(Gradient.Stop(color: near, location: 0.3))
+                    stops.append(Gradient.Stop(color: far.opacity(strength * 0.8), location: 0.72))
+                    stops.append(Gradient.Stop(color: far.opacity(strength * 0.25), location: 1))
+                } else {
+                    stops.append(Gradient.Stop(color: near, location: 1))
+                }
+                let paint = Gradient(stops: stops), end = CGPoint(x: foot.x, y: 0)
+                ctx.stroke(line, with: .linearGradient(paint, startPoint: foot, endPoint: end), style: StrokeStyle(lineWidth: width, lineCap: .round))
+            }
+            if !one && !face.posted { ctx.stroke(line, with: .color(core.opacity(0.6)), style: StrokeStyle(lineWidth: 3.8, lineCap: .round)) }
+            ray(one ? 3 : 3.8, one ? 1 : 0.72)
+            ray(1.6, 1)
             // How high it could go.
             let top = foot.y - place.tall
             if !face.posted, head.y - top > 9 {

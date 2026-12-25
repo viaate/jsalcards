@@ -64,7 +64,9 @@ struct HillScene {
     let u: CGFloat, w: CGFloat, wide: Bool
     /// Where the snowflake stands, how large it is (points to one of the icon's), and the top of the hill.
     let x: CGFloat, foot: CGFloat, k: CGFloat, crest: CGFloat
-    let snow: Path, flake: Path, lit: Path
+    let snow: Path, flake: Path
+    /// The snowflake is lit from here down, in points of the phone.
+    let level: CGFloat
     static let high: CGFloat = 164.33
 
     init(_ share: Double, _ size: CGSize) {
@@ -92,9 +94,14 @@ struct HillScene {
         // The snowflake's foot is cut along the hill, with the icon's own gap.
         let whole = HillFlake.path(center: CGPoint(x: x, y: foot - 62 * k), k: k).intersection(closed(bow(up: crest - foot), at: -4))
         flake = whole.applying(zoom)
-        let tall = 518 * k, line = foot - tall * CGFloat(share)
-        lit = share <= 0 ? Path() : share >= 1 ? whole.applying(zoom) : whole.intersection(Path(CGRect(x: -4, y: line, width: w + 8, height: Self.high))).applying(zoom)
+        level = share >= 1 ? -20 : (foot - 518 * k * CGFloat(share)) * u
     }
+}
+
+/// Everything below a level: what of the snowflake is lit. Cutting it as a view is exact; cutting its outline a second time is not.
+struct Below: Shape {
+    let y: CGFloat
+    func path(in r: CGRect) -> Path { Path(CGRect(x: r.minX, y: y, width: r.width, height: max(0, r.maxY - y))) }
 }
 
 /// The icon's own crystal (web/scripts/logo/icon.svg): three long arms up, three short ones under them for its foot.
@@ -130,6 +137,11 @@ enum HillType {
     }
     static func width(_ s: String, size: CGFloat, weight: UIFont.Weight) -> CGFloat {
         (s as NSString).size(withAttributes: [.font: UIFont.systemFont(ofSize: size, weight: weight)]).width
+    }
+    /// The size at which a line ends inside its room.
+    static func fit(_ s: String, _ size: CGFloat, _ room: CGFloat) -> CGFloat {
+        let need = width(s, size: size, weight: .semibold)
+        return need > room ? size * room / need : size
     }
 }
 
@@ -174,11 +186,12 @@ struct HillFull: View {
                 s.flake.stroke(light, style: StrokeStyle(lineWidth: (s.wide ? 4.6 : 4) * s.u, lineJoin: .miter)).clipShape(s.flake)
             } else {
                 if face.share > 0 {
-                    s.lit.fill(light).shadow(color: light.opacity(0.55), radius: 13 * s.u).shadow(color: light.opacity(0.35), radius: 4.5 * s.u)
+                    s.flake.fill(light).clipShape(Below(y: s.level)).shadow(color: light.opacity(0.55), radius: 13 * s.u).shadow(color: light.opacity(0.35), radius: 4.5 * s.u)
                 }
                 s.flake.fill(hex(c.dim))
                 if face.share > 0 {
-                    s.lit.fill(LinearGradient(colors: c.light.map(hex), startPoint: UnitPoint(x: 0.5, y: (s.foot - 518 * s.k) / HillScene.high), endPoint: UnitPoint(x: 0.5, y: s.foot / HillScene.high)))
+                    let from = UnitPoint(x: 0.5, y: (s.foot - 518 * s.k) / HillScene.high), to = UnitPoint(x: 0.5, y: s.foot / HillScene.high)
+                    s.flake.fill(LinearGradient(colors: c.light.map(hex), startPoint: from, endPoint: to)).clipShape(Below(y: s.level))
                 }
             }
             ZStack {
@@ -186,7 +199,7 @@ struct HillFull: View {
                                startPoint: UnitPoint(x: 0.5, y: top), endPoint: .bottom)
                 // What is lit falls on the snow at its foot too.
                 if face.percent != nil {
-                    RadialGradient(gradient: glow(hex(0x36C9B3), 0.5 * min(1, 0.35 + face.share), 2), center: UnitPoint(x: s.x / s.w, y: (s.crest - 6) / HillScene.high), startRadius: 0, endRadius: (s.wide ? 62 : 46) * s.u)
+                    RadialGradient(gradient: glow(hex(0x36C9B3), 0.36 * min(1, 0.35 + face.share), 2), center: UnitPoint(x: s.x / s.w, y: (s.crest - 6) / HillScene.high), startRadius: 0, endRadius: (s.wide ? 62 : 46) * s.u)
                 }
             }
             .clipShape(s.snow)
@@ -207,7 +220,7 @@ struct HillOne: View {
             if face.kind == .delayed {
                 s.flake.stroke(.white, style: StrokeStyle(lineWidth: (s.wide ? 4.6 : 4) * s.u, lineJoin: .miter)).clipShape(s.flake).widgetAccentable()
             } else if face.share > 0 {
-                s.lit.fill(.white).widgetAccentable()
+                s.flake.fill(.white).clipShape(Below(y: s.level)).widgetAccentable()
             }
             Image(uiImage: snow).resizable()
         }
@@ -235,7 +248,8 @@ struct HillOne: View {
                 c.addPath(letters); c.fillPath()
                 return end
             }
-            _ = cut(s.wide ? face.hill.wideFoot : face.hill.foot, p.line, .semibold, 0, x: 16, y: p.lineAt)
+            let foot = s.wide ? face.hill.wideFoot : face.hill.foot
+            _ = cut(foot, HillType.fit(foot, p.line, s.w - 32), .semibold, 0, x: 16, y: p.lineAt)
             guard !s.wide else { return }
             if let n = face.percent {
                 let sign = p.number * 0.46, end = cut("\(n)", p.number, .bold, -p.number * 0.045, x: 16 - p.number * 0.03, y: p.numberAt)
@@ -276,15 +290,15 @@ struct HillLines: View {
                 }
             }
             if !one {
-                T(s.wide ? words.wideFoot : words.foot, p.line * u, .semibold, hex(c.small)).padding(.leading, 16 * u).standing(at: p.lineAt * u)
+                let foot = s.wide ? words.wideFoot : words.foot
+                T(foot, HillType.fit(foot, p.line, s.w - 32) * u, .semibold, hex(c.small)).padding(.leading, 16 * u).standing(at: p.lineAt * u)
                 if !s.wide, !words.day.isEmpty {
                     T(words.day, p.day * u, .semibold, hex(c.small)).padding(.trailing, 16 * u).standing(at: p.numberAt * u, .trailing)
                 }
             }
             if s.wide {
                 // A long name is set smaller, so that it ends before the snowflake's top.
-                let room: CGFloat = 212, need = HillType.width(face.school, size: 13, weight: .semibold)
-                T(face.school, (need > room ? 13 * room / need : 13) * u, .semibold, one ? .white : hex(c.name)).padding(.leading, 16 * u).standing(at: 27 * u)
+                T(face.school, HillType.fit(face.school, 13, 212) * u, .semibold, one ? .white : hex(c.name)).padding(.leading, 16 * u).standing(at: 27 * u)
             }
         }
     }
