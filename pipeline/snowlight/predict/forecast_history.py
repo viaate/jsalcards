@@ -756,8 +756,11 @@ def range_answer(  # noqa: PLR0913, PLR0917 - one response's parts
     nothing past the file's end.
 
     Raises:
+        ndfd.NotFoundError: the host has no such file (a 404).
         ndfd.NdfdError: another status (after :class:`Fetcher`'s retries).
     """
+    if status == httpx.codes.NOT_FOUND:
+        raise ndfd.NotFoundError(f"HTTP {status} for a range of {url}")
     if status == httpx.codes.REQUESTED_RANGE_NOT_SATISFIABLE:
         said = (content_range or "").strip()
         total = int(said[8:]) if said.startswith("bytes */") and said[8:].isdigit() else None

@@ -11,6 +11,7 @@ from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
+import httpx
 import polars as pl
 import pytest
 
@@ -353,3 +354,34 @@ def test_a_missing_file_is_told_from_a_host_that_does_not_answer() -> None:
         ask(ndfd.NotFoundError("404"))
     with pytest.raises(HostError, match="503"):
         ask(ndfd.NdfdError("503"))
+
+
+def test_a_listed_file_that_is_gone_gives_way_to_the_one_before(tmp_path: Path) -> None:
+    """Through the archive's own client: a 404 on the newest file is the host's answer, so the one
+    before it is read, as on a pass; a 503 is no answer."""
+    archive = Archive()
+    archive.put("202601070216", {WED: kelvin(38.0)})
+    archive.put("202601070246", {WED: kelvin(31.0)})
+    for status, said in ((404, {38}), (503, {Why.NO_ANSWER})):
+
+        def answer(request: httpx.Request, status: int = status) -> httpx.Response:
+            name = request.url.path.rsplit("/", 1)[-1]
+            if name.endswith("0246"):
+                return httpx.Response(status)
+            whole = next(body for key, body in archive.files.items() if key.endswith(name))
+            first, last = (int(n) for n in request.headers["Range"][6:].split("-"))
+            part = whole[first : last + 1]
+            held = f"bytes {first}-{first + len(part) - 1}/{len(whole)}"
+            return httpx.Response(206, content=part, headers={"Content-Range": held})
+
+        with httpx.Client(transport=httpx.MockTransport(answer)) as client:
+            opener = history.Fetcher(client, attempts=1, range_attempts=1).opener()
+            asking = Reader(
+                state_highs.asked(archive.get),
+                lambda listed, opener=opener: state_highs.asked(opener(listed)),
+                history.deciding_schools(world.directory(), world.model()),
+                0.5,
+            )
+            part_file = state_highs.Part(tmp_path / f"{status}.json", "k")
+            read = state_highs.read_all(asking, {WED: MISSOURI}, part_file)
+        assert set(highs(read).values()) == said

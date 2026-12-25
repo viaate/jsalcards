@@ -1755,7 +1755,8 @@ const THAW = 45;
 /** The 7 AM feel: "12 degrees", "5 degrees below zero". */
 function degreesSaid(feels: number): string {
   if (!Number.isInteger(feels)) throw new RangeError('copy: a feel is whole degrees');
-  return feels < 0 ? `${String(-feels)} degrees below zero` : `${String(feels)} degrees`;
+  const said = `${String(Math.abs(feels))} ${Math.abs(feels) === 1 ? 'degree' : 'degrees'}`;
+  return feels < 0 ? `${said} below zero` : said;
 }
 
 /** How a day with a high of 32 degrees or less stays: at 32 itself it is not below freezing. */
@@ -1962,7 +1963,7 @@ const headline = {
   afterHigh: (day: string, high: number | null, snowy = false) => {
     const off = `School was off ${closedWhen(day)}`;
     if (high === null) {
-      return `${off}. We have no forecast high for that day. So the chance starts at a set number.`;
+      return `${off}. We have no forecast high for ${weekday(day)}. So the chance starts at a set number.`;
     }
     if (high <= FREEZING) {
       return `${off}, ${freezingSaid(high)}. The forecast high is ${degreesSaid(high)}. ${COLD_DAYS}`;

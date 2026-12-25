@@ -813,6 +813,7 @@ NEXT_DAY_BY_HIGH = (
     " there.",
     "We use this when school was off under a winter alert and the next day has none.",
     "If the next day has an alert, it never starts lower than about 1 in 3, in any state.",
+    "It also never starts lower than the same day would with no alert.",
     "If we have no forecast high for that day, the chance starts at a set number.",
 )
 """The How page's words on that day while it follows its forecast high

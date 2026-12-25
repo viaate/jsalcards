@@ -43,8 +43,10 @@ HIGH_SECONDS: Final = 15.0
 and one message); a pass with every file read already, the listings alone."""
 TRIES: Final = 2
 """The files tried for one zone's day: the newest that counts, then the one before it."""
-FILES_KEPT: Final = 6
-"""The files' values kept for a day between passes: four zones' 9 PM files, and two to spare."""
+FILES_KEPT: Final = 16
+"""The files' values kept for a day between passes. Two files come an hour, so from the East's 9 PM
+file to the one of Hawaii's 9 PM, after which no newer one is read for that day, are 11; the rest
+are to spare. With fewer the East's file would be dropped and read again on every pass."""
 SANE: Final = (-70.0, 135.0)
 """Degrees F outside these are not a high: such a district has none."""
 

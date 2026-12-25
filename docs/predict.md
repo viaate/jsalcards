@@ -7184,8 +7184,8 @@ makes an "Up from" line: a new rule is not a change in the weather.
 - *Which one.* The snow forecast's own rule: the newest file until 9 PM the evening before on the
   district's clock, and from then on the one that was newest at 9 PM. A file counts 10 minutes after its
   stamp, once it is written, for 3 hours. The older file is tried where the newest does not read.
-  A day's high is read from about 7 PM Eastern two evenings before it. So after a Friday closing, Monday
-  says the number of a high not read until Saturday evening.
+  A day's high is read from about 7 PM Eastern two evenings before it. A day enters
+  the file at midnight Pacific the day before it, hours after that, so no day is unread for being early.
 - *A district's high* is the one half its deciding schools reach or are colder than, as its feels-like
   is.
 - *What it costs.* A pass asks only for the days and districts right after a winter closing, so on most
@@ -7221,8 +7221,8 @@ advisory days of the four other states' records in these docs close 1.5 less on 
 scale (Ohio's 0.2, Illinois's 1.6, Rhode Island's 1.7, North Dakota's 2.5).
 On this winter's 262 days outside Missouri whose outcome may be read it scores 0.022 by pairs and 0.032
 by dates, where 32% scores 0.107 and 0.114 and a flat 1% scores 0.011 and 0.030. So it is far better than
-what was served and not better than 1%. It still said too much: about 26 closings, where 3 happened, 2 of
-them in Kentucky. A flat 1% would say the same of a freeze and a thaw, and those 262 are 7 dates, most of
+what was served and not better than 1%. It still said too much: about 26 closings,
+far more than happened. A flat 1% would say the same of a freeze and a thaw, and those 262 are 7 dates, most of
 them one storm.
 All of this was counted with Kentucky at the lower level, before its ruling (below): 30 of the 262 days
 are Kentucky's.
@@ -7276,8 +7276,9 @@ with a rule tried earlier).
 **How January will judge it** (written before any January day). The numbers do not move after one
 storm: 130 districts on one morning are one date.
 
-- *Rows.* Every district-day this rule serves from Jan 4 to Mar 31, 2027, with the number in the evening
-  file (the frozen record's `pr`, and `hi`, its high).
+- *Rows.* Every district-day with no alert class of its own that this rule serves from Jan 4 to Mar 31,
+  2027, with the number in the frozen record's 9:30 PM freeze (`d1_2130`: `pr`, and `hi`, its high). An
+  alert day that the high holds up is not a row.
 - *Truth.* The boards' own. A district counts as open only if its list was read that morning. The count
   with silent lists as open is shown beside it and decides nothing.
 - *Two groups.* Missouri with Kentucky, both at Missouri's level, as one, and all other states.
@@ -7292,6 +7293,8 @@ storm: 130 districts on one morning are one date.
 | Missouri, Kentucky | `T` is under half of `S`, and a flat 1% has the better Brier | `L` goes to 0.9 there |
 | Missouri, Kentucky | A flat 32% beats the rule by more than 0.02 in Brier, on 8 or more dates | Back to 32% there |
 | Either | None of these | It stays |
+
+Where both lines of Missouri and Kentucky hold, the first one decides: `L` goes to 0.9 there.
 
 Tried on made-up winters with Missouri's spread between dates, at 8 dates: a true level is wrongly lowered
 4% of the time and wrongly raised 7%; states really like Missouri are found 82% of the time, and states
@@ -7313,7 +7316,7 @@ read), `lower` (the state starts lower) and, on an alert day it holds up, that d
 | 32 F | "School was off the day before, and it does not get above freezing. The forecast high is 32 degrees. On cold days like this, more schools stay closed." |
 | 33 to 44 F | "School was off the day before. The forecast high is 38 degrees. The colder it stays, the higher the chance." |
 | 45 F or more | "School was off the day before, but it warms up to 52 degrees. On days this warm, most schools open again." |
-| Not read | "School was off the day before. We have no forecast high for that day. So the chance starts at a set number." |
+| Not read | "School was off the day before. We have no forecast high for Tuesday. So the chance starts at a set number." |
 | An alert day it holds up, under 32 F | "School was off the day before, and it stays below freezing. A winter advisory is out too. On cold days like this, more schools stay closed." At 32 F: "and it does not get above freezing". |
 | An alert day it holds up, over 32 F | "School was off the day before. The forecast high is 34 degrees. A winter advisory is out too. The colder it stays, the higher the chance." |
 | Snow or ice in the forecast raised it | One of the first five, then "The forecast has snow or ice, so the chance goes up." At 33 to 44 F without "The colder it stays, the higher the chance.": snow raises the day to a number of its own, whatever the high. A watch's or a late alert's own line says it instead where there is one. |
@@ -7618,7 +7621,7 @@ their own, right after a day the district had no school under a winter alert:
 | Dec 14 | North Carolina 1, Tennessee 1 | 0 |
 | Dec 15 | Arkansas 23, Illinois 9 | 0 |
 | Dec 16 | Michigan 130, Indiana 32, Illinois 6, Ohio 6 | 0 |
-| Dec 17 | Kentucky 27, West Virginia 2 | 2, both in Kentucky |
+| Dec 17 | Kentucky and West Virginia, 29 together | 2 |
 | All | 257 in 11 states | 2 (0.8%) |
 
 Friday Dec 18 is not in the table: the scoreboards leave it out as a likely break day. It was a
@@ -8280,7 +8283,7 @@ West Virginia's or New Mexico's files was here. The registered words say that th
 that what comes later is added below, and nothing in them closes the list of questions. So the rule
 above, its four questions, their numbers and limits and `state-test.json` stay as they are, byte for byte,
 and their answers come out the same with this or without it (a test holds that). The limits below were
-written, and frozen, before any outcome of either state was here.
+written, and frozen, before any day of either state's file was here.
 
 *The rows* are the registered rows of `next_day` and `after_off` together: a school day with no alert right
 after a no-school day under a winter alert, the days this rule serves. Each takes its district's forecast

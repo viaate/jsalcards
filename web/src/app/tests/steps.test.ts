@@ -1368,6 +1368,16 @@ describe('the why in plain words', () => {
         ],
         [
           49,
+          1,
+          'and it stays below freezing. The forecast high is 1 degree. On cold days like this, more schools stay closed.',
+        ],
+        [
+          49,
+          -1,
+          'and it stays below freezing. The forecast high is 1 degree below zero. On cold days like this, more schools stay closed.',
+        ],
+        [
+          49,
           31,
           'and it stays below freezing. The forecast high is 31 degrees. On cold days like this, more schools stay closed.',
         ],
@@ -1415,7 +1425,7 @@ describe('the why in plain words', () => {
       const other = seen({ high: null, lower: true }, 8);
       for (const view of [own, other]) {
         expect(view.headline).toBe(
-          'School was off the day before. We have no forecast high for that day. So the chance starts at a set number.',
+          'School was off the day before. We have no forecast high for Thursday. So the chance starts at a set number.',
         );
         expect(JSON.stringify(view)).not.toMatch(/degrees|freezing|warm|cold/u);
       }

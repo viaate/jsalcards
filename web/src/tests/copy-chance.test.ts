@@ -1355,7 +1355,7 @@ describe('the page How Snowlight guesses', () => {
       // days with an advisory, so the page does not say it starts lower.
       [
         'by_high',
-        'They stayed closed more often when it stayed cold. So the chance follows the next day’s forecast high. It is highest at 32 degrees or less, and lowest at 45 degrees or more. Kentucky’s own school calendars show much the same on cold days. So a day like this starts at the same chance there. In most other states, fewer schools stay closed a second day, so the chance starts lower there. We use this when school was off under a winter alert and the next day has none. If the next day has an alert, it never starts lower than about 1 in 3, in any state. If we have no forecast high for that day, the chance starts at a set number.',
+        'They stayed closed more often when it stayed cold. So the chance follows the next day’s forecast high. It is highest at 32 degrees or less, and lowest at 45 degrees or more. Kentucky’s own school calendars show much the same on cold days. So a day like this starts at the same chance there. In most other states, fewer schools stay closed a second day, so the chance starts lower there. We use this when school was off under a winter alert and the next day has none. If the next day has an alert, it never starts lower than about 1 in 3, in any state. It also never starts lower than the same day would with no alert. If we have no forecast high for that day, the chance starts at a set number.',
       ],
       // The page as it was before the switch.
       [

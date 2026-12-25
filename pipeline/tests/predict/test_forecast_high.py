@@ -124,6 +124,37 @@ def test_from_nine_pm_the_day_s_high_is_the_nine_pm_file_s(host: Host) -> None:
     assert host.opened == opened
 
 
+def test_the_east_s_nine_pm_file_is_read_once_through_the_night(host: Host) -> None:
+    """Two files an hour, and a school on the Pacific's clock beside one on the East's (made up: the
+    small world's districts, moved): the East's 9 PM file (01:46Z) is opened once, and a morning on
+    which it no longer reads leaves its high as it was."""
+    for minutes in range(0, 12 * 60, 30):
+        stamp = world.utc("2026-01-07T01:16:00") + timedelta(minutes=minutes)
+        host.put(f"{stamp:%Y%m%d%H%M}", {DAY: kelvin(31.0 if minutes == 30 else 34.0)})
+    read, built = reader(host), model()
+    placed = read._place(built)
+    placed.groups[:] = [
+        history.ZoneGroup(
+            {"America/Chicago": "America/New_York", "America/Denver": "America/Los_Angeles"}[
+                one.zone
+            ],
+            one.schools,
+            one.groups,
+        )
+        for one in placed.groups
+    ]
+    first = world.utc("2026-01-07T02:20:00")
+    for quarter in range(4 * 10):
+        if quarter == 4 * 7:
+            for key in host.files:
+                if key.endswith("0146"):
+                    host.files[key] = b"not a file"
+        found = read(built, wanted(1, 4), first + timedelta(minutes=15 * quarter))
+        assert found.by_day[DAY][1] == 31
+    assert host.opened.count("0146") == 1
+    assert len(host.opened) == len(set(host.opened))
+
+
 def test_before_nine_pm_a_pass_reads_the_newest_file(host: Host) -> None:
     host.put("202601061716", {DAY: kelvin(40.0)})
     read, built = reader(host), model()
