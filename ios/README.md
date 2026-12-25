@@ -218,10 +218,10 @@ Each rule is held by a script, a test or the compiler, named beside it.
    the device's zone by mistake gives right answers. Each `swift test` step sets `TZ` and
    `SNOWLIGHT_EXPECT_ZONE` to the same odd zone (`workflow.zone`); no test may be skipped
    or kept from a platform (`tests.skip`); the count of tests in the source is the number
-   in `tools/test-count.txt` (`tests.count`, 741 today: 740 of XCTest's and one of Swift
+   in `tools/test-count.txt` (`tests.count`, 744 today: 743 of XCTest's and one of Swift
    Testing's, which `swift test` runs after them and which is written `@Test func test...()`,
    with no trait, so that it is counted and never left out; the UI tests have a count of their
-   own, `tools/ui-test-count.txt`, 36 today, since they run on the `ui` job only). A test asks
+   own, `tools/ui-test-count.txt`, 38 today, since they run on the `ui` job only). A test asks
    which platform it runs on in one place, the one `#if` in `JSONReadTestsAppleStops.swift`
    (check-ios holds its five lines to their one form): a Bool that says whether the judge is
    Apple's, and so in which process it is handed those seven numbers. No other test file may
@@ -485,7 +485,7 @@ left and the top:
 | the same | four ink lines: the district line, the day line, Posted's words, the season card's line (and the details line on `-details`, printed only) | each line's first and last ink, in points, against the draft's own ink drawn from its HTML with the fixture's words: the edge the line is aligned by within 1 pt, the other within 1 pt or 1% of the line's width, whichever is larger (LEAD-RULINGS R21 B1, R22 F1) |
 | `<look>-myschool-closed-next`, `<look>-myschool-closed-friday`, `light-myschool-closed-first` (a closed day with all its cards) | `<look>-myschool-closed`'s points, the ground at 3% across, the tab points printed only (a card may lie behind the bar's glass); on `-next` and `-first` the first three ink lines | as on `-closed` |
 | the same | the boxes x 65% to 94%, y 43% to 45% and x 72% to 94%, y 47% to 48%; on `-next` x 10% to 90%, y 66% to 68% and y 83% to 85%; on `-friday` x 10% to 90%, y 75% to 77%; on `-first` x 9% to 50%, y 74% to 75% | some point of each at least 60 from the ground it lies on, `sheet` for the first two and `fill` for the rest: the day's forecast beside the big word, and its title; the bars of the night and the marks of the school year's strip; those marks; a dot for each school around. Worked out from the lengths, and so drawn in run 51722281669 |
-| `<look>-myschool-map` (the `map` job: the same day over a made-up town) | `-closed-next`'s points but 5%, 23%; 82%, 9% and 59%, 20%; the box x 22% to 50%, y 22% to 25% | as there; two schools of the town, lit, at least 60 from `mapBg`; its streets, some point at least 24 from it |
+| `<look>-myschool-map` (the `map` job: the same day over a made-up town) | `-closed-next`'s points but 5%, 23%; 82%, 9% and 59%, 20%; the boxes x 22% to 50%, y 22% to 25% and x 70% to 95%, y 27% to 28% | as there; two schools of the town, lit, at least 60 from `mapBg`; its streets, some point at least 24 from it; whose map it is, some point at least 120 from it |
 | `light-myschool-closed-ax5`, `light-myschool-closed-next-ax5` (M1, the largest text size) | 5%, 23% and 43%, 17%; 87%, 12% | the map's ground and the marker's core, as on `-closed`, judged; `closedChip` (`#1791dc`) within 12 in the chip's trailing padding, so the callout's chip is whole on screen (LEAD-RULINGS R24 X2); the panel's ground and the tab points printed only; no card, grabber or ink line; "Tuesday," alone on its line over the tab bar: some point from x 5% to 40%, y 85% to 87%, at least 60 from `sheet`, and all of x 60% to 95% there within 8 of it. The rest of the picture is judged by eye: Posted under the day, nothing cut, nothing overlapping |
 | `duo-closed-light-myschool-closed-next` (a closed day with all its cards, Beside the map) | the points of `duo-closed-light-myschool-closed`, the ground at 2% across; the boxes x 55% to 77%, y 38% to 40% and x 8% to 70%, y 69% to 70% | as there; some point at least 60 from `sheet`: the day's forecast beside the big word; at least 60 from `fill`: the bars of the night |
 | `duo-closed-<look>-myschool-{closed,details,closed-under}` (M1) | 40%, 75% and 25%, 94%; 90%, 40% | `sheet` within 8: the panel's ground, and no tab bar along the bottom; in the side column, the map's ground within 16 Beside the map (A), `sheet` within 16 Under the controls (B) |
@@ -1338,7 +1338,7 @@ debug tour hands the screen a fixture at a point of its reads (`-tour.read`).
 
 **The rules, in SnowlightCore** (`State/LiveHold.swift`, `Screens/MySchoolModel.swift`):
 
-- **The first read** is the site's `settled` (`app/school.ts` `watchSchool`, :1318-1321):
+- **The first read** is the site's `settled` (`app/school.ts` `watchSchool`, :1524-1525):
   nothing of the school is drawn until the first read of both the closings and the
   predictions file has ended, with an answer, a failure or its timeout (20 s and 60 s, the
   pace of step 1c), on either of the phone's two clocks. Until then the model leads with
@@ -1355,13 +1355,15 @@ debug tour hands the screen a fixture at a point of its reads (`-tour.read`).
   lead, the model leads with `Lead.cantReach` (the owner's line, `AppWords.cantReach`, R28) and
   hands nothing else: no marker, no callout, no card, as D5 draws it. Where the school's record is
   had, on the phone or read, its name stands over the line, and over the shapes of the first reads
-  (lead ruling R39; `waitingModel`). A predictions
-  file with a chance leads with the chance (D1), as the site's panel shows the chance with no
-  closings file. A closings file the site refuses is had as none.
-- **A read that fails after a file came** keeps it, as the site's panel does (`school.ts:1258-1260`):
+  (lead ruling R39; `waitingModel`). While no
+  closings file has come, no page, row or card gives a chance (`LiveHold.input`, `MapCardInput.chances`): the
+  day may well be called off, as the site's panels hold it (`unheard`, `app/school.ts`). The site gives
+  one where its server answers that there is no such file; the app does not. A closings file the site
+  refuses is had as none, and one of another directory as an answer, beside which the chance leads.
+- **A read that fails after a file came** keeps it, as the site's panel does (`take`, `app/school.ts`):
   the status stays, and only its update line changes. A file its first read did not bring is
-  read again 1, 2, 4, 8 and 16 s after, as the site's `readAgain` does (`app/school.ts:1004-1011`,
-  `readFirst`, `:1282-1293`; `State/LiveRun.swift`, step 11).
+  read again 1, 2, 4, 8 and 16 s after, as the site's `readAgain` does (`app/tries.ts:103`,
+  `readFirst`, `app/school.ts:1411`; `State/LiveRun.swift`, step 11).
 - **The update line** is the site's `updateState` (`state/freshness.ts:70-86`, ported in
   `State/Freshness.swift` and held by the `freshness` family) over the closings file shown, on
   the viewer's clock: "Live · 6:50 AM" while the phone is online and the file is at most twenty
@@ -1397,7 +1399,7 @@ debug tour hands the screen a fixture at a point of its reads (`-tour.read`).
 | The update line (D6) | centred at the foot of the panel's content, 17 under the season card, draft 3's tick type, 500 12/15, `ink3` (D6:74, :96) | `UpdateLine`, type style `updateLine`, `updateGap`, `updateLine` |
 
 Its words: "Snowlight can’t reach its data right now." (the owner's, R28, owner question 14,
-with the site's apostrophe as `web/src/copy-account.ts:114` types "can’t"; `tools/app-words.txt`);
+with the site's apostrophe as `web/src/copy-account.ts:118` types "can’t"; `tools/app-words.txt`);
 "Live · 6:50 AM" (`format.liveAt`, `web/src/copy-format.ts:208-210`: `copy.nav.live`,
 `copy.ts:248`, the site's dot and `time`; through `updateState`, `state/freshness.ts:84`), and
 its other forms "Updated 6:50 AM" (`format.updatedAt`, `copy-format.ts:213-215`,
@@ -1538,7 +1540,7 @@ where the file has none, the part is not there.
 | Part | Where the model has it, and what draws it | Where it comes from, and when it is not there |
 |---|---|---|
 | The weather at the right of the big word: "5 to 8 in", "Snow forecast" | `Posted.weather` (`Words/DayWeatherLines.swift`); `MySchool/WeatherBlock.swift` | The forecast the predictions file has for the status's own day: the snow, its low end rounded down and its high end up, from 1 inch; else the ice; else how cold it feels at the bus stop. No file has a temperature, so none is said. Not there when the file has no forecast of that day, is old, or is of another edition of the directory |
-| The next day's card: its reason, "Why 41%" and the night | `ChanceCard.reason`, `ChanceCard.night`; the link and its page are the chance's own `details`; `MySchool/DayCards.swift`, `MySchool/CardNightChart.swift` | The same details a leading chance has. The reason is "Snow forecast overnight" while the night shows, else the first of the details' rows that gives one ("Snow 2 to 4 in", "Winter advisory", "No winter alert"). The bars are the hours of the site's night chart, from two hours before the snow, or from now; the site opens that chart 24 hours before 7 AM |
+| The next day's card: its reason, "Why 41%" and the night | `ChanceCard.reason`, `ChanceCard.night`; the link and its page are the chance's own `details`; `MySchool/DayCards.swift`, `MySchool/CardNightChart.swift` | The same details a leading chance has. The reason is "Snow forecast overnight" while the night shows, else the first of the details' rows that gives one ("Snow 2 to 4 in", "Winter advisory", "No winter alert"); but where the district said school is on, that comes before both. The bars are the hours of the site's night chart, from two hours before the snow, or from now; the site opens that chart 24 hours before 7 AM |
 | When the next chance shows, where the next day is no school day | `waitCard`; `MySchool/DayCards.swift` | The site's own line ("Monday’s chance of no school shows up here on Sunday."), under a status posted for today. The site says it only on a page with nothing posted (`waitsBeside`, `Days/ChanceDay.swift`, is the app's own rule) |
 | The strip of days in the season card | `strip` (`Screens/SeasonStrip.swift`); `MySchool/SeasonStripView.swift` | The days behind the counts, `marks` in `live/season.json`. **The live file does not have them yet**, and then there is no strip. A pin is a day counted and nothing else, so the pins are always as many as the words say; today is a mark of its own |
 | The schools around: "11 closed · 3 delayed within 10 miles" | `nearby(_:under:)` (`Screens/Nearby.swift`), beside the model; `MySchool/NearbyCard.swift` | The map's own lights within 10 miles, the school itself left out. How many schools there are in all is not said, since one with nothing posted is not known to be open. Not there under a status posted for another day than the map's, whose lights are the day's own. A tap on the card opens the Map tab |
@@ -2784,6 +2786,12 @@ Call it's. It draws approved draft 3's map (`d3t/map-full-light.html`).
   (`ChosenSchools.spot`); a school saved before the app kept places waits once more for the file of places,
   and its place is kept then. The lights come when that file and the closings have. The whole map is the Map tab's own view, which is made when that
   tab is opened and not before.
+- **Whose map it is** stands on that strip in two short lines over the panel's top edge, at the right
+  ("© OpenMapTiles", "© OpenStreetMap contributors": the Map tab's own words, `MapCreditLines`), with no tap needed:
+  OpenStreetMap's guidelines ask that a map's credit is seen without one, and OpenMapTiles' licence and
+  OpenFreeMap's page ask for these two names. It moves with the panel, takes no touch and is read by
+  VoiceOver; the links stay behind the Map tab's "i". On the open Duo it stands at the window's foot, and gives way
+  to a school's card. Over the plain ground or the country there is none.
 - *A tap on the map behind My School* opens the Map tab, as the card of the schools around does (not on the
   open Duo, where a tap there is a tap on a school). A drag is still the page's.
 - My School and Call it, and on the open Duo Settings, Pick and Search, draw over the same one map
@@ -3384,11 +3392,11 @@ Slices B and C, the days and the words, are in `Days/`, `Words/` and `State/`:
 | `Words/SeasonWords.swift` | `seasonFormat.line` (`copy-season.ts`) | `SeasonTests` |
 | `Words/ShareLines.swift` (lead R39) | the share card's text (`copy-share.ts` `alt`, `asOf`, `cardDay`; `app/share-card.ts` `cardModel`; `app/share-offer.ts`) and the panel's address and phone (`app/school.ts` `factsOf`) | `SchoolShareTests` |
 | `Files/SchoolLink.swift` (lead R39) | the site's link to a school (`state/url.ts` `shareHref`) and the call to its phone | `SchoolShareTests` |
-| `State/LiveSchedule.swift` (route, 1c) | `newerClosings`, `newerPredictions` (`data/live.ts:227-249`), the pace (`:179`, `:212`, `:257`, `:606`), `turnTimer`'s wait (`data/live.ts:1150-1202`), and the app's own schedule over them: each file read at its pace from its last read, counted on the phone's two clocks as the site counts a poll's (`Clocks`, `elapsed`, `pollWhileVisible`, `data/live.ts:268-288`, `:338-415`: due once the pace has passed on the clock that only moves forward or on the wall clock, so a wall clock set back holds no read off), the closings file read at once when the phone comes back online, as the site's `online` renews its one reader of that file and reads through it (`:386-392`; `closingsReader`'s `renew`, `:574-581`), while the predictions file keeps its own five-minute gate (`app/school.ts:1256-1272`, `data/live.ts:715-719`) and the season file is not read again for it, the screen shown again at each read and at the model's next change (on the wall clock), and a 429 stretching that file's pace, doubled each time, to six times at most. The 429 rule is the app's (the site has none), and so is reading the season file again every `SEASON_READ_MS` (`data/season.ts:36`, the time one read serves every panel) while the screen is in front, with the closings file's timeout: the site reads it only as a panel opens (`app/school.ts:1301-1303`) | `LiveScheduleTests` |
-| `Days/PanelTurns.swift` (route, 1b) | the school panel's own clocks: the zone it tells a school's day by (`watchSchool`, `app/school.ts:1230-1240`, with `toldZones`, `data/live.ts:739-754`), `latestZone` and `nextTurn` (`app/chance.ts:424-559`), `nearbyZone`, `nearbyTurn` and `earlier` (`app/school.ts:583-622`), and the panel's next turn (`app/school.ts:1297-1298`) | `MySchoolChanceTests`, `MySchoolClockTests` |
+| `State/LiveSchedule.swift` (route, 1c) | `newerClosings`, `newerPredictions` (`data/live.ts:227-249`), the pace (`:179`, `:212`, `:257`, `:606`), `turnTimer`'s wait (`data/live.ts:1150-1202`), and the app's own schedule over them: each file read at its pace from its last read, counted on the phone's two clocks as the site counts a poll's (`Clocks`, `elapsed`, `pollWhileVisible`, `data/live.ts:268-288`, `:338-415`: due once the pace has passed on the clock that only moves forward or on the wall clock, so a wall clock set back holds no read off), the closings file read at once when the phone comes back online, as the site's `online` renews its one reader of that file and reads through it (`:386-392`; `closingsReader`'s `renew`, `:574-581`), while the predictions file keeps its own five-minute gate (`app/school.ts:1380-1404`, `data/live.ts:715-719`) and the season file is not read again for it, the screen shown again at each read and at the model's next change (on the wall clock), and a 429 stretching that file's pace, doubled each time, to six times at most. The 429 rule is the app's (the site has none), and so is reading the season file again every `SEASON_READ_MS` (`data/season.ts:36`, the time one read serves every panel) while the screen is in front, with the closings file's timeout: the site reads it only as a panel opens (`app/school.ts:1499-1504`) | `LiveScheduleTests` |
+| `Days/PanelTurns.swift` (route, 1b) | the school panel's own clocks: the zone it tells a school's day by (`watchSchool`, `app/school.ts:1214-1232`, with `toldZones`, `data/live.ts:739-754`), `latestZone` and `nextTurn` (`app/chance.ts:424-559`), `nearbyZone`, `nearbyTurn` and `earlier` (`app/school.ts:583-622`), and the panel's next turn (`app/school.ts:1297-1298`) | `MySchoolChanceTests`, `MySchoolClockTests` |
 | `Words/ChanceLines.swift` (route, 1a) | the chance section's headline: `chanceView`'s `day`, `number`, `meaning` and `delay` (`app/chance.ts:1492-1621`) over `headlineDay`; with `SchoolLines.decided` (`app/school.ts:769-772`), which days a posted row decides; from step 6 also the page's reading of the number and its sign, `format.chance` (`ui/ChanceSection.svelte:133`), and the chance itself for the drawings; and `waitLine` for one outlook, the line in its place while the next chance is still to come (the site asks it for several only in its area panel, which the app has not) | `ChanceHeroTests`, `NextChanceTests` |
 | `State/Freshness.swift` | `updateState`, `LIVE_FRESH_MS`, `LIVE_LEAD_MS` (`state/freshness.ts`), the viewer's zone and the time held as parameters | `FreshnessTests` |
-| `State/LiveHold.swift` (route, 8) | the school panel's `settled` (`app/school.ts:1318-1321`: the first read of the closings and predictions files ended, an answer, a failure or the timeout), a failed read keeping what was read (`:1258-1260`), and the page's hold of the file the update line tells of (`heldSince`, `heldFor`, `state/freshness.ts:102-128`); with the screen's next wake for the first reads' timeouts | `MySchoolReadsTests` |
+| `State/LiveHold.swift` (route, 8) | the school panel's `settled` (`app/school.ts:1524-1525`: the first read of the closings and predictions files ended, an answer, a failure or the timeout), a failed read keeping what was read (`take`), and the page's hold of the file the update line tells of (`heldSince`, `heldFor`, `state/freshness.ts:102-128`); with the screen's next wake for the first reads' timeouts | `MySchoolReadsTests` |
 | `State/HomeSchool.swift` (route, 8) | the app's own: a school of the app, an id the site's `parseSchoolId` takes, or none, and with none no read (LR-17) | `MySchoolReadsTests` |
 | `State/LiveRun.swift` (route, 7 and 11) | the school panel's first reads and their quick tries (`readFirst`, `readAgain`, `app/school.ts`), the tries for its record (`app/tries.ts`), and the app's own rules around them: an edition change, a school that is gone, coming back to the front or online ("My School, live" above) | `LiveRunTests` |
 | `State/KeptRules.swift`, `State/KeptFile.swift` (R39) | the app's own ("What the phone keeps" above) | `KeptRulesTests`, `KeptFileTests`, `KeptRunTests` |

@@ -126,6 +126,9 @@ private struct RestingPanel<Content: View>: View {
     /// What a panel let down shows; it grows with the text.
     @ScaledMetric(relativeTo: .title2) private var peek: CGFloat = CGFloat(PanelHeights.peek)
 
+    @Environment(\.mapBehind) private var mapBehind
+    @Environment(\.mapKnowsSchool) private var mapKnowsSchool
+
     var body: some View {
         let heights = PanelHeights.resting(
             at: place.rest,
@@ -136,6 +139,17 @@ private struct RestingPanel<Content: View>: View {
         let standing = CGFloat(isLow ? heights.lowest : heights.highest)
         let top: CGFloat = dragged ?? standing
         ZStack(alignment: .topLeading) {
+            // Whose streets these are, over the panel's top edge wherever that stands, and under the page's
+            // scroll: where the page goes up, it covers this with the map.
+            if mapBehind != nil && mapKnowsSchool {
+                MapCreditLines()
+                    .frame(maxWidth: CGFloat(place.creditRoom), alignment: .trailing)
+                    .frame(
+                        width: CGFloat(place.calloutTo),
+                        height: max(0, top - CGFloat(PanelPlace.creditGap)),
+                        alignment: .bottomTrailing
+                    )
+            }
             RestingPanel.backing()
                 .frame(width: width, height: max(0, size.height - top))
                 .padding(.top, top)

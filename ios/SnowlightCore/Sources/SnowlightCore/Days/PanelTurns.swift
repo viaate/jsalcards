@@ -23,7 +23,7 @@ func toldZones(_ predictions: PredictionsFile?, _ directory: DirectoryStamp) -> 
     return ToldZones.unread
 }
 
-/// The clock the panel tells a school's day by (school.ts `watchSchool`, :1230-1240): its
+/// The clock the panel tells a school's day by (school.ts `watchSchool`, :1214-1232): its
 /// zone from the file (nil where the file gives it none), else, while none can be had, the
 /// unread mark of its state (`unreadZoneOf`: `unreadZone` in the contiguous US,
 /// `unknownZone` outside it).

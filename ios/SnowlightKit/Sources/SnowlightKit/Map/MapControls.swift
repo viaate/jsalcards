@@ -7,7 +7,8 @@
 // How it differs from the drawing: its first round button (the map's layers) opens a menu the
 // app does not have yet, so the locate button stands in its place and the credit's under it.
 // The credit is the site's (its "i" on the map), which the drawing leaves out and the map
-// data's owners ask for: a tap opens whose data it is, each a link.
+// data's owners ask for: a tap opens whose data it is, each a link. Over a page's panel, where the map has no
+// buttons, two of its lines stand in sight (`MapCreditLines`).
 //
 // At the largest text sizes the words stop growing at the largest size that is not an
 // accessibility size, as the system's own map and bar controls do and My School's callout does.
@@ -294,6 +295,33 @@ private struct MapButtonFace: View {
             .frame(width: side, height: side)
             .contentShape(Circle())
             .glassEffect(Glass.regular.interactive(), in: Circle())
+    }
+}
+
+/// Whose streets are drawn behind a page's panel, in sight with no tap: the two names the owners of the
+/// street map ask for (README, "The map behind My School"). It takes no touch: a tap there is the
+/// page's, and the links are behind the Map tab's credit button.
+struct MapCreditLines: View {
+    private let credit: MapCredit = MapControls.standard.credit
+
+    var body: some View {
+        VStack(alignment: .trailing, spacing: 0) {
+            line(credit.openMapTiles)
+            line(credit.openStreetMap)
+        }
+        .padding(.horizontal, 4)
+        .padding(.vertical, 2)
+        .background(Color.token(.mapBg).opacity(0.8), in: RoundedRectangle(cornerRadius: 5))
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+        .allowsHitTesting(false)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func line(_ words: ShownText) -> some View {
+        ShownLabel(words)
+            .modifier(MapWordsStyle(size: 10, weight: .medium, growsWith: .caption2))
+            .minimumScaleFactor(0.65)
+            .foregroundStyle(Color.token(.mapInk))
     }
 }
 

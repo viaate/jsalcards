@@ -403,6 +403,22 @@ final class ChanceDetailsTests: XCTestCase {
         )
     }
 
+    /// Where the district said school is on, that is the card's reason, whatever moved the chance more, with the
+    /// night beside it and without.
+    func testTheCardOfADaySaidToBeOn() throws {
+        let day = "\"predictions\", \"districts\", 0, \"days\", 1"
+        let snow = "{\"kind\": \"snow_total\", \"points\": 13, \"overnight\": false, \"against\": \"storms\", \"at\": \"2027-01-12T12:00:00Z\"}"
+        let said = "[[\(day), \"p_no_school\"], 0.24], [[\(day), \"why\", \"reasons\"], [\(snow), {\"kind\": \"said_open\", \"points\": -14}]]"
+        for (changes, showsNight) in [("[\(said)]", true), ("[\(said), [[\(day), \"night\"], null]]", false)] {
+            let list = try JSONDecoder().decode(GoldenValue.self, from: Data(changes.utf8))
+            let file = try XCTUnwrap(withChanges(try FixtureFile.json("tour/tour-closed-next.json"), list))
+            let model = mySchoolModel(try XCTUnwrap(MySchoolInput.decode(read: file, viewerZone: nil)))
+            let card = try XCTUnwrap(model.chanceCard)
+            XCTAssertEqual(card.night != nil, showsNight)
+            XCTAssertEqual(card.reason?.drawnString, "Synthetic District One said school is on")
+        }
+    }
+
     /// The model says the same, word for word, until its next change, and the screen is made again
     /// at it: read every ten minutes over fourteen hours, and a moment before each change, for
     /// every file of the family, each line of the why the contract has among them (the snow that

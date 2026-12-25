@@ -94,6 +94,18 @@ struct MapWindow: View {
             }
             if place.floating != nil && mapBehind != nil {
                 GeometryReader { window in
+                    // Whose streets these are; the country, before the school's place is known, has none.
+                    if mapKnowsSchool {
+                        UnderMapCard(page: MapHost.Place.panel) {
+                            MapCreditLines()
+                        }
+                        .frame(
+                            width: CGFloat(place.calloutTo),
+                            height: max(0, window.size.height - CGFloat(CountryPlace.keyFoot)),
+                            alignment: .bottomTrailing
+                        )
+                        .allowsHitTesting(false)
+                    }
                     MapCardLayer(page: MapHost.Place.panel, place: card(in: window.size))
                 }
             }

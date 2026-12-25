@@ -205,7 +205,10 @@ enum ChanceDetailLines {
         if whole.night != nil, let shown = found.night {
             night = (try? cardNight(shown, now: input.now, ChanceZones(school: zone, viewer: input.viewerZone))).flatMap { $0 }
         }
-        return Beside(details: whole, reason: night == nil ? reason(whole.rows, found) : AppWords.snowForecastOvernight, night: night)
+        // The district's word that school is on is the reason, whatever moved the chance more, as the
+        // site's headline of the day has it (copy-chance.ts `saidOpen`), and beside a night that shows too.
+        let saidOn = whole.rows.first { $0.icon == ChanceDetails.Icon.saidOpen }.map { $0.title }
+        return Beside(details: whole, reason: saidOn ?? (night == nil ? reason(whole.rows, found) : AppWords.snowForecastOvernight), night: night)
     }
 
     /// The card's night: it begins two hours before the snow does, or now where that is later, so

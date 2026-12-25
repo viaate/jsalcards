@@ -60,9 +60,9 @@ public struct MapCardInput: Sendable {
         self.chanceIsOver = chanceIsOver
     }
 
-    /// The predictions file a chance may be told from.
+    /// The predictions file a chance may be told from: none while no closings file has come (`LiveHold.input`).
     var chances: PredictionsFile? {
-        return chanceIsOver ? nil : predictions
+        return chanceIsOver || closings == nil ? nil : predictions
     }
 
     /// The school's own clock, from the predictions file read or, where there is none of its directory, the

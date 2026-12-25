@@ -445,6 +445,8 @@ func townPoints(look dark: Bool) -> [NamedPoint] {
         NamedPoint(x: 59, y: 20, expect: .awayFrom(ground, 60), what: "a school of the town, lit, under the callout", judged: placesMeasuredHere),
         NamedPoint(x: 22, y: 22, expect: .awayFrom(ground, 24), what: "the town's streets drawn: some line in the box to x 50%, 25%", judged: placesMeasuredHere,
                    runTo: 25, run: .someAwayFrom(ground, 24), runAcrossTo: 50),
+        NamedPoint(x: 70, y: 27, expect: .awayFrom(ground, 120), what: "whose map it is, over the panel: ink in the box to x 95%, 28%", judged: placesMeasuredHere,
+                   runTo: 28, run: .someAwayFrom(ground, 120), runAcrossTo: 95),
     ]
 }
 

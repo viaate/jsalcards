@@ -142,7 +142,7 @@ final class MySchoolReadsTests: XCTestCase {
         XCTAssertEqual(words(model), words(mySchoolModel(own)) + ["Live · 6:50\u{00A0}AM"])
     }
 
-    /// The screen settles once (the site's `settled` is set once, school.ts:1318-1321): first
+    /// The screen settles once (the site's `settled` is set once, school.ts:1524-1525): first
     /// reads seen past their timeouts by a wall clock that jumped ahead stay given up when the
     /// wall clock is set back, so the loading does not come back; and a first read given up so
     /// while the other's was still on its way counts when that one ends.
@@ -202,11 +202,11 @@ final class MySchoolReadsTests: XCTestCase {
         XCTAssertEqual(mySchoolModel(hold.input(school: own.school, record: own.record, viewerZone: own.viewerZone, at: at(61_000))).posted?.status, .closed)
     }
 
-    /// A predictions file came and the closings file did not: the chance leads where it can
-    /// (D1, with no update line, since no closings file is held); with no chance the screen
-    /// says it cannot reach its data. A read that brings an older predictions file, or the same
+    /// A predictions file came and the closings file did not: no chance leads, since the day may well be
+    /// called off (the site's `unheard`), and the screen says it cannot reach its data. Once a closings
+    /// file has come, of another directory too, the chance leads where it can (D1, with no update line). A read that brings an older predictions file, or the same
     /// one again, takes nothing (`newerPredictions`).
-    func testThePredictionsFileAloneLeadsWithTheChanceOrNothing() throws {
+    func testNoChanceLeadsUntilAClosingsFileHasCome() throws {
         let chance = try XCTUnwrap(MySchoolInput.decode(try FixtureFile.data("tour/tour-chance.json"), viewerZone: nil))
         var hold = LiveHold()
         hold.began(.closings, at: at(0))
@@ -220,9 +220,16 @@ final class MySchoolReadsTests: XCTestCase {
         XCTAssertFalse(hold.take(predictions: shown), "nor the same file again")
         XCTAssertEqual(hold.predictions, shown)
         let model = mySchoolModel(hold.input(school: chance.school, record: chance.record, viewerZone: chance.viewerZone, at: at(3_000)))
-        XCTAssertEqual(model.lead, .chance)
-        XCTAssertNil(model.update)
-        XCTAssertEqual(model.chance?.number.drawnString, "62")
+        XCTAssertEqual(model.lead, .cantReach(AppWords.cantReach), "the day may well be called off")
+        XCTAssertNil(model.chance)
+        // One of another directory says nothing of the school, but the site has answered: the chance leads.
+        let own = try XCTUnwrap(chance.closings)
+        let other = ClosingsFile(generatedAt: own.generatedAt, generatedAtMs: own.generatedAtMs, directory: DirectoryStamp(generatedOn: "2026-01-01", schools: 10, districts: 5), days: own.days)
+        XCTAssertTrue(hold.take(closings: other, at: at(2_000)))
+        let told = mySchoolModel(hold.input(school: chance.school, record: chance.record, viewerZone: chance.viewerZone, at: at(3_000)))
+        XCTAssertEqual(told.lead, .chance)
+        XCTAssertNil(told.update)
+        XCTAssertEqual(told.chance?.number.drawnString, "62")
         // On Thursday the file gives neither today nor tomorrow: no chance, and nothing to say.
         let late = LiveMoment(wall: start + 54 * 3_600_000, monotonic: 54 * 3_600_000)
         let none = mySchoolModel(hold.input(school: chance.school, record: chance.record, viewerZone: chance.viewerZone, at: late))

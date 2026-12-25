@@ -2,9 +2,9 @@
 // 8): the screen's own form of the site's `settled` and of the update line's hold.
 //
 // The site's school panel draws nothing of a school until the record and the first read of
-// the live files have ended (app/school.ts `watchSchool`: `settled`, :1318-1321, set once
+// the live files have ended (app/school.ts `watchSchool`: `settled`, :1524-1525, set once
 // `reading.won` and `readFirst()` have both settled; `readFirst` awaits one `readLive`, which
-// reads the closings and the predictions file together, `readLiveFiles`, :941-989, each given
+// reads the closings and the predictions file together, `readLiveFiles`, :954, each given
 // up after its timeout: 20 s for the closings file, data/live.ts `LIVE_READ_TIMEOUT_MS`, and
 // 60 s for the predictions file, `PREDICTIONS_READ_TIMEOUT_MS`). Until then it shows its
 // skeleton (`loadingView`, :787, :883; ui/DetailPanel.svelte:259-264). The app does the same: until
@@ -14,7 +14,7 @@
 // day, which State/LiveRun.swift shows as soon as the closings file and the record are had.
 //
 // After that, a read that fails keeps what was read before, as the site's does ("A read that
-// fails keeps what was read before", "it is still true as of its own time", school.ts:1258-1260):
+// fails keeps what was read before", "it is still true as of its own time", school.ts, `take`):
 // only a newer closings or predictions file is taken (`newerClosings`, `newerPredictions`,
 // State/LiveSchedule.swift). What the update line says of the closings file is the site's
 // `updateState` (State/Freshness.swift) over how long the app has held it: from when it was
@@ -214,7 +214,7 @@ struct LiveHold: Equatable {
 
     /// Each first read seen run past its timeout at `now`, on either clock, is counted ended
     /// from then on, as the site's read is given up then and its `settled`, once set, stays set
-    /// (school.ts:1318-1321). `reads(at:)` and `input` do this first, so every wake that shows
+    /// (school.ts:1524-1525). `reads(at:)` and `input` do this first, so every wake that shows
     /// the screen does.
     mutating func giveUp(at now: LiveMoment) {
         for file in LiveHold.settling where !firstEnded.contains(file) && untilGivenUp(file, at: now) == 0 {
@@ -303,15 +303,17 @@ struct LiveHold: Equatable {
     /// (State/KeptHold.swift), and `closings` also the last file of the record's own directory (`lastClosings`).
     /// `zones` are predictions files that may tell no chance: the school's clock is
     /// the same in every file of its directory, and in one of the directory before. No chance of a file is told that
-    /// is over (`chanceIsOver`).
+    /// is over (`chanceIsOver`), and none at all while no closings file has come, of any directory: the day may well be
+    /// called off (the site's `unheard`, app/school.ts). The site gives a chance where its server answers that there is
+    /// no such file; the app does not tell that answer from none.
     mutating func input(
         school: Int, record: SchoolRecord, viewerZone: String?, at now: LiveMoment, closings kept: ClosingsFile? = nil, season keptSeason: SeasonFile? = nil,
         predictions keptPredictions: PredictionsFile? = nil, zones: [PredictionsFile] = []
     ) -> MySchoolInput {
-        let isOver = chanceIsOver(at: now)
+        let isUntold = chanceIsOver(at: now) || (closings == nil && kept == nil)
         var input = MySchoolInput(
             closings: [closings, kept].compactMap { $0 }.first { sameStamp($0.directory, record.directory) },
-            predictions: isOver ? nil : predictions ?? keptPredictions,
+            predictions: isUntold ? nil : predictions ?? keptPredictions,
             season: season ?? keptSeason,
             school: school,
             record: record,
