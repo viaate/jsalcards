@@ -828,23 +828,28 @@ export function drawBear(g: Pen, room: Room, bear: Bear): void {
     const open = mix(0.1, 1, clamp(eyes));
     const ring = (k: number): V2[] =>
       disc(face(at), times(across, 0.04 * k * HEAD), times(top, 0.044 * k * open * HEAD));
+    if (open <= 0.4) {
+      // Shut: one round line of light where the lid lies, or the eye is gone for as long as it blinks.
+      const lid = [-1, -0.5, 0, 0.5, 1].map(
+        (u) =>
+        spot(add(add(face(at), across, 0.047 * u * HEAD), top, (0.012 - 0.026 * (1 - u * u)) * HEAD)), // prettier-ignore
+      );
+      g.fillStyle = rgb(INK.mid, seen);
+      lay(g, soft(lid, false, 4), stroke(16, fat * 1.05, 0.2, 0.2));
+      continue;
+    }
     g.fillStyle = rgb([216, 150, 92], 0.95 * seen);
     fill(g, [ring(1.16)]);
     g.fillStyle = rgb(INK.iris, seen);
     fill(g, [ring(0.98)]);
-    if (open > 0.4) {
-      g.fillStyle = rgb([10, 6, 6], seen);
-      fill(g, [ring(0.82)]);
-      const r = 0.013 * HEAD * scaleAt(pose.head);
-      const [hx, hy] = spot(add(add(face(at), across, 0.012 * HEAD), top, 0.017 * HEAD));
-      g.fillStyle = rgb([255, 255, 250], seen);
-      g.beginPath();
-      g.arc(hx, hy, Math.max(0.9, r), 0, 7);
-      g.fill();
-    } else {
-      g.fillStyle = rgb([24, 14, 10], seen);
-      fill(g, [ring(1)]);
-    }
+    g.fillStyle = rgb([10, 6, 6], seen);
+    fill(g, [ring(0.82)]);
+    const r = 0.013 * HEAD * scaleAt(pose.head);
+    const [hx, hy] = spot(add(add(face(at), across, 0.012 * HEAD), top, 0.017 * HEAD));
+    g.fillStyle = rgb([255, 255, 250], seen);
+    g.beginPath();
+    g.arc(hx, hy, Math.max(0.9, r), 0, 7);
+    g.fill();
   }
 
   // Its nose, dark and wide, and a calm mouth.

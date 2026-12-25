@@ -10,11 +10,13 @@
 import { mercator } from '../camera.ts';
 import {
   drawCord,
+  drawDeskFront,
   drawGrass,
   drawHandset,
   drawHangingLamp,
   drawLawnClock,
   drawClosed,
+  drawNamePlate,
   drawPlate,
   drawPrints,
   drawSmallChair,
@@ -331,13 +333,24 @@ export const bears = ({ hub, meter, clock, heart, name }: TownSet): TownPlay => 
         main.clear();
         drawSmallChair(ink, on, ROOM.chair, gives, 0, 'behind');
         drawSmallChair(ink, on, ROOM.chair, gives, 0, 'under');
-        // Its feet are close together: the legs of the chair stand beside them.
+        // It sits as on the ground, its soles to us, and all four legs of the chair are seen under it.
+        // Its feet go up as the seat goes from under it, and come down after the rest of it.
+        const kicks = Math.sin(Math.PI * clamp((gives - 0.15) / 0.85));
         const small: BearPose = {
-          ...BEAR.PERCH,
-          paws: BEAR.PERCH.paws.map(([x, y, z], i): V3 => [x, i > 1 ? y * 0.6 : y, z]),
-          splay: [0.8, 0.45],
+          ...BEAR.SIT,
+          paws: BEAR.SIT.paws.map(([x, y, z], i): V3 =>
+            i > 1 ? [x, y * 0.8, z - 0.05] : [x, y, z],
+          ),
         };
-        const sits = bearToward(small, BEAR.SIT, smooth((gives - 0.3) / 0.7));
+        const lifted: BearPose = {
+          ...BEAR.SIT,
+          paws: BEAR.SIT.paws.map(([x, y, z], i): V3 => (i > 1 ? [x, y * 1.12, z + 0.3] : [x - 0.1, y * 1.7, z + 0.5])), // prettier-ignore
+        };
+        const sits = bearToward(
+          bearToward(small, BEAR.SIT, smooth((gives - 0.3) / 0.7)),
+          lifted,
+          kicks * 0.8,
+        );
         const wobble = 0.05 * Math.sin(since * 7) * during(since, starts - 0.5, starts + 0.2, 0.3, 0.3); // prettier-ignore
         drawBear(ink, frame.room, {
           ...on.at(ROOM.chair[0] + wobble * 0.4, ROOM.chair[1] + 0.02),
@@ -372,12 +385,27 @@ export const bears = ({ hub, meter, clock, heart, name }: TownSet): TownPlay => 
         // The window; and in it, once she says whom they call, somebody large looks in.
         const [x0, x1, y0, y1] = [0.3, 1.06, 0.96, 1.98];
         const hole = [on.p(x0, back, y0), on.p(x1, back, y0), on.p(x1, back, y1), on.p(x0, back, y1)]; // prettier-ignore
-        shape(ink, hole, 'rgb(8 9 11)');
+        const sky = ink.createLinearGradient(...on.p(0, back, y1), ...on.p(0, back, y0));
+        sky.addColorStop(0, 'rgb(26 18 19)');
+        sky.addColorStop(1, 'rgb(92 52 36)');
+        shape(ink, hole, sky);
         ink.save();
         ink.beginPath();
         for (const [x, y] of hole) ink.lineTo(x, y);
         ink.closePath();
         ink.clip();
+        // The morning out there, and the tree: its leaves move before anybody looks in.
+        const rustle = 0.02 * Math.sin(since * 26) * during(since, 0.2, after('their mom', 2), 0.2, 0.2); // prettier-ignore
+        const out = stageAt(frame, [0.68, back - 0.8], 0, 1, 0.3);
+        drawBough(ink, out, { line: [[1.9, 2.6], [1.0, 3.4], [0.1, 4.5], [-0.9, 5.2]], thick: [0.5, 0.14] }, 1, 'rgb(150 88 50 / 0.5)'); // prettier-ignore
+        for (const [k, [x, y, r]] of (
+          [
+            [1.4, 6.4, 1.15],
+            [-1.1, 6.6, 1.0],
+            [1.6, 4.2, 0.75],
+          ] as const
+        ).entries())
+          drawClump(ink, out, { at: [x + rustle * 6, y], r }, 41 + k, t, 1);
         const mom = after('their mom', 2);
         const [peeks, size] = [spring((since - mom) / 0.42, 0.9), 1.12];
         drawBear(ink, room, {
@@ -411,10 +439,8 @@ export const bears = ({ hub, meter, clock, heart, name }: TownSet): TownPlay => 
         main.clear();
         const up = 0.72;
         drawDesk(ink, on, { x: -0.1, y: 0.3, long: 2.6, deep: 0.7, up });
-        const front_ = [on.p(-1.4, 0.65, up - 0.05), on.p(1.2, 0.65, up - 0.05), on.p(1.2, 0.65, 0), on.p(-1.4, 0.65, 0)]; // prettier-ignore
-        shape(ink, front_, 'rgb(38 24 17)');
-        ink.strokeStyle = rgb([255, 196, 132], 0.8);
-        draft(ink, front_, 4, { closed: true });
+        drawDeskFront(ink, on, { from: -1.4, to: 1.2, y: 0.65, up: up - 0.05 });
+        drawNamePlate(ink, on, [0.66, 0.5, up], 'OFFICE');
         // The phone it belongs to; it shakes with every ring.
         const beat = (since / 0.62) % 1;
         const rings = beat < 0.55 ? 1 : 0;
@@ -629,14 +655,15 @@ export const bears = ({ hub, meter, clock, heart, name }: TownSet): TownPlay => 
         drawPlate(ink, [sx, sy - r * 1.75], '10:00', spring((since - late - 0.12) / 0.28, 1.6), 78);
         main.shine(g, 0.35);
         // One after another, down on the backpack.
-        const starts = late + 0.12;
+        const starts = late + 0.04;
+        const next = Math.min(0.15, (cutOf(7) - cutOf(6) - 0.1 - 0.28 - starts) / 4);
         const tall = 0.96;
         LINE.forEach((seed, i) => {
           const x = (i - 2) * 0.47;
           const y = 0.55 + (i % 2) * 0.1;
-          const mine = starts + i * 0.15;
+          const mine = starts + i * next;
           const yawns = i === 1 ? pose(since, 0.4, 0.2, 0.5) : 0;
-          const down = glide((since - mine) / 0.32);
+          const down = glide((since - mine) / 0.28);
           const lands = clamp((since - mine) / 0.2);
           const { bag = 'coral', ...bare } = child(seed);
           const foot = on.at(x, mix(y - 0.17, y - 0.03, lands));
@@ -777,13 +804,13 @@ export const bears = ({ hub, meter, clock, heart, name }: TownSet): TownPlay => 
 
     // Down, and away down the street, one round back behind the other.
     9: {
-      seat: ({ since }) => ({ on: at(54, -26), x: 83 - 3 * since, y: 372, zoom: 16.9 + 0.02 * since, pitch: 60, bearing: 180 + 1.5 * since }), // prettier-ignore
+      seat: ({ since }) => ({ on: at(54, -26), x: 85 - 8 * since, y: 408, zoom: 17.15 + 0.02 * since, pitch: 60, bearing: 180 + 1.5 * since }), // prettier-ignore
       captions: 0.25,
       school: () => 0.12,
       draw: (frame, { t, since }) => {
         const { room, g } = frame;
         night(g, t);
-        const G = 7.4;
+        const G = 8.1;
         const on = treeOn(frame, TREE, G);
         const plain = stageAt(frame, hub, 0, meter);
         main.clear();
@@ -791,7 +818,7 @@ export const bears = ({ hub, meter, clock, heart, name }: TownSet): TownPlay => 
         // Down the trunk, and west over the grass before the school, with room between them.
         const path: readonly V3[] = [[54, -33, 0], [45, -42, 0], [31, -47, 0], ...[14, -4, -22, -40, -58, -76].map((x): V3 => [x, -48, 0])]; // prettier-ignore
         const all = [
-          { size: 1.45, brain: YOUNG, off: -1.12, drop: 3.6 },
+          { size: 1.45, brain: YOUNG, off: -1.24, drop: 3.6 },
           { size: 1.5, brain: YOUNG, off: 0.46, drop: 3.6 },
           { size: 2.3, brain: 1, off: 2.28, drop: 2.5 },
         ] as const;
@@ -825,20 +852,17 @@ export const bears = ({ hub, meter, clock, heart, name }: TownSet): TownPlay => 
           return { deep: age < 0 ? on.deep(0, 0.7) : plain.deep(x, y), one };
         });
         drawLeaves(ink, on, t, { light: 0.8 });
+        main.shine(g);
+        // The clock still lies in the grass where it fell; they go past before it.
+        main.clear();
+        const [cx, cy] = plain.p(-6, -33);
+        drawLawnClock(ink, [cx, cy], 10.5 * plain.wide, { minutes: TIMES.night, post: 0.3, tips: -0.3, flat: 0.6 }); // prettier-ignore
+        drawPlate(ink, [cx + 21 * plain.wide, cy - 25 * plain.wide], '8:30', 1, 62);
+        main.shine(g, 0.15);
+        main.clear();
         for (const { one } of [...walkers].sort((a, b) => b.deep - a.deep))
           drawBear(ink, room, one);
         main.shine(g);
-        main.clear();
-        const [cx, cy] = [176, 1590];
-        drawLawnClock(ink, [cx, cy], 96, {
-          minutes: TIMES.night,
-          post: 0.3,
-          tips: -0.3,
-          flat: 0.6,
-        });
-        drawPlate(ink, [cx + 236, cy - 128], '8:30', 1, 62);
-        // Read, it goes: the eye belongs to the bears.
-        main.shine(g, 0.12, 0.85 * (1 - smooth((since - 1.25) / 0.35)));
       },
     },
 
@@ -898,13 +922,23 @@ export const bears = ({ hub, meter, clock, heart, name }: TownSet): TownPlay => 
         const here = Math.max(1 - aside, smooth((AGAIN - left) / 0.12));
         if (here <= 0) return;
         const slide = slideAt(since, left, shot.to - shot.from);
-        const SIZE = 90;
+        const SIZE = 98;
         const again = left < AGAIN;
-        const [top, foot] = [name.top * 3 + 150, 668];
-        const climbs = bearClimb(again ? left * 4.4 : 0, again ? 1 : 0);
+        // It never lets go of the letter: down there it hangs on its foot, and its feet look for the ground.
+        const [top, foot] = [name.top * 3 + 142, name.line * 3 + 48];
+        const hangs = again ? 0 : smooth((slide - 0.55) / 0.45);
+        const still = bearClimb(again ? left * 4.4 : 0, again ? 1 : 0);
+        const climbs: BearPose = {
+          ...still,
+          paws: still.paws.map(([x, y, z], i): V3 => [
+            x - (i > 1 ? 0.12 * hangs : 0),
+            y,
+            z + (i > 1 ? (0.16 * Math.sin(t * 7 + i * Math.PI) - 0.1) * hangs : 0.16 * hangs),
+          ]),
+        };
         main.clear();
         drawBear(ink, flatRoom(0.2), {
-          x: name.right * 3 + 34,
+          x: name.right * 3 + 26,
           y: 0,
           up: -mix(top, foot, slide) / SIZE,
           size: SIZE,
