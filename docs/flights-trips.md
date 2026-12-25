@@ -7,7 +7,8 @@ Flights spec FL-3 (D12, D18, D19, D20 W8). One account serves Schools and Flight
 - **My trips** (Flights menu, `?mode=flights&page=trips`): saved flights by date, the next one
   big, later ones below, past ones folded away (kept 14 days after their day). Each shows its
   risk in the chance words from the live file, gray when the file is old. A trip opens on its
-  flight (`&trip=<id>`), with its arc on the map.
+  flight (`&trip=<id>`), with its arc on the map and the airports and times it was saved with,
+  whatever the newest usual flights say of its number, and it can always be removed there.
 - **Save trip** on a flight: the flight number and date; the route and times come from the usual
   flights (D11). A number that makes more than one stop that day asks which leg, one tap. Right
   after saving, one tap asks the ticket type (Basic economy, Regular economy, Premium or first,

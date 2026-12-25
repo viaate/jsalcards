@@ -28,7 +28,8 @@
  *
  * Each panel's code loads through late-code.ts: its files are fetched before
  * it is imported, again after a failed download, so one lost request never
- * keeps a panel out for as long as the page is open.
+ * keeps a panel out for as long as the page is open. Search's client and its
+ * results list, and the account sheet, load the same way.
  *
  * A build that ships no data requests nothing under data/: the glow stays
  * dark, search shows nothing and no selection moves the map.
@@ -41,6 +42,9 @@ import SCHOOL_TAPS_FILES from 'virtual:snowlight/files/school-taps';
 import DETAIL_PANEL_FILES from 'virtual:snowlight/files/detail-panel';
 import DISTRICT_FILES from 'virtual:snowlight/files/district';
 import DISTRICT_HOST_FILES from 'virtual:snowlight/files/district-host';
+import ACCOUNT_SHEET_FILES from 'virtual:snowlight/files/account-sheet';
+import SEARCH_FILES from 'virtual:snowlight/files/search';
+import SEARCH_RESULTS_FILES from 'virtual:snowlight/files/search-results';
 import SCHOOL_FILES from 'virtual:snowlight/files/school';
 
 import type { Basemap, MapView } from '../map/basemap';
@@ -59,8 +63,10 @@ import { PUBLISHED_PATHS } from '../types/generated';
 import type { DistrictId, LocalDate, SchoolId, UtcInstant } from '../types/generated';
 import type { StatusCounts } from '../data/closings';
 import type { LaterRows, MapDays } from '../data/live';
+import type AccountSheet from '../ui/account/AccountSheet.svelte';
 import type AreaPanel from '../ui/AreaPanel.svelte';
 import type DetailPanel from '../ui/DetailPanel.svelte';
+import type SearchResultsList from '../ui/SearchResults.svelte';
 import type { DistrictPanelHost } from '../ui/district-host';
 import type { LaterHost } from '../ui/later-host';
 import type { DayLine } from '../ui/map-day-host';
@@ -169,6 +175,8 @@ export interface BootOptions {
    * the page opens it as a pick of it would. Without it, a click opens nothing.
    */
   readonly onSchool?: (school: SchoolHit) => void;
+  /** Whether the account sheet is open, or waits on its code (accountSheet); never by default. */
+  readonly sheetOpen?: () => boolean;
   /** Data files to read, for tests; defaults to the ones this build ships. */
   readonly data?: AppData;
 }
@@ -229,6 +237,10 @@ export interface Services {
   schoolPanel(): Promise<typeof DetailPanel>;
   /** The area panel's component (ui/AreaPanel.svelte), loaded with the first ZIP code, as that is. */
   areaPanel(): Promise<typeof AreaPanel>;
+  /** The search results list's component (ui/SearchResults.svelte), loaded with the first focus, as those are. */
+  searchResults(): Promise<typeof SearchResultsList>;
+  /** The account sheet's component (ui/account/AccountSheet.svelte), loaded as it first opens, as those are. */
+  accountSheet(): Promise<typeof AccountSheet>;
   /** A typed ZIP code's search result, once the index is in; null where search has no such ZIP code. */
   findZip(zip: string): Promise<SearchOption | null>;
   /** Searches `text` and hands back what it finds (the admin view's search): null without an index. */
@@ -329,8 +341,16 @@ export function boot(options: BootOptions): Services {
   void (options.mapCreated ?? options.map).then((map) => {
     created = map;
   });
+  /** Whether the person is at the search field: what it needs is tried for only while they are. */
+  const searching = (): boolean => (document.activeElement?.closest('.search') ?? null) !== null;
   const search: SearchController = createSearchController({
     indexUrl: data.files.url(DATA_PATHS.searchIndex),
+    // Its files fetched first, each again after a failed download (late-code.ts).
+    code: (asked) =>
+      lateCode(SEARCH_FILES, () => import('../search'), {
+        signal,
+        wanted: () => searching() || asked(),
+      }),
     onResults: (results) => {
       const shown = results === null ? null : searchOptions(results, options.listId);
       // What the streets a pick of the first place shown flies to need comes while they choose.
@@ -370,6 +390,15 @@ export function boot(options: BootOptions): Services {
   );
   const areaModule = lateCode(AREA_FILES, () => import('./area'), late('zip'));
   const areaPanel = lateCode(AREA_PANEL_FILES, () => import('../ui/AreaPanel.svelte'), late('zip'));
+  const searchResults = lateCode(SEARCH_RESULTS_FILES, () => import('../ui/SearchResults.svelte'), {
+    signal,
+    wanted: searching,
+  });
+  const accountSheet = lateCode(
+    ACCOUNT_SHEET_FILES,
+    () => import('../ui/account/AccountSheet.svelte'),
+    { signal, wanted: options.sheetOpen ?? (() => false) },
+  );
   const districtModule = lateCode(DISTRICT_FILES, () => import('./district'), late('district'));
   const districtHostModule = lateCode(
     DISTRICT_HOST_FILES,
@@ -982,6 +1011,8 @@ export function boot(options: BootOptions): Services {
     },
     schoolPanel: () => formats.then(schoolPanel).then((module) => module.default),
     areaPanel: () => formats.then(areaPanel).then((module) => module.default),
+    searchResults: () => searchResults().then((module) => module.default),
+    accountSheet: () => accountSheet().then((module) => module.default),
     watchArea(zip, hint, onView) {
       let stop: (() => void) | null = null;
       let stopped = false;
@@ -1071,6 +1102,7 @@ export function boot(options: BootOptions): Services {
       };
     },
     home() {
+      search.forget();
       void menuHost?.then((menu) => {
         menu?.close();
       });
@@ -1100,6 +1132,8 @@ export function boot(options: BootOptions): Services {
       search.query(text, near());
     },
     pick(hit) {
+      // The field names the pick now, and its list is closed.
+      search.forget();
       // Every pick is a step of its own, a city too: Back returns to the place before.
       const selection = selectionForHit(hit);
       // A district picked: its panel takes the focus as it shows.

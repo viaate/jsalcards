@@ -532,6 +532,142 @@ describe('a name and the town after it', () => {
   });
 });
 
+describe('a joining word before the town', () => {
+  // SYNTHETIC: a school whose town is not among the index's places, one in the
+  // fourth town of its name, and two whose own names have a joining word.
+  const school = (id: string, name: string, sub: string, lat: number, lon: number) =>
+    ({ kind: 'school', id, name, sub, state: sub.slice(-2), lat, lon, weight: 0 }) as const;
+  const city = (id: string, name: string, state: string, w: number, lat: number, lon: number) =>
+    ({ kind: 'city', id, name, sub: state, state, lat, lon, weight: w }) as const;
+  const records: SearchRecord[] = [
+    school('SYNJ1', 'WRENWOOD HIGH SCHOOL', 'Brooklyn, NY', 40.63, -73.96),
+    school('SYNJ2', 'Merrivale School', 'Acton, MA', 42.48, -71.45),
+    school('SYNJ3', 'School in the Pines', 'Brooklyn, NY', 40.63, -73.97),
+    school('SYNJ4', 'Lake Primary', 'Hollow, IL', 41.2, -89.2),
+    school('SYNJ5', 'Alder Point High School', 'Wells, ME', 43.32, -70.58),
+    city('SYNA1', 'Acton', 'CA', 7000, 34.48, -118.18),
+    city('SYNA2', 'Acton', 'IN', 6000, 39.65, -85.97),
+    city('SYNA3', 'Acton', 'ME', 5000, 43.53, -70.91),
+    city('SYNA4', 'Acton', 'MA', 4000, 42.48, -71.45),
+    city('SYNL1', 'Lake in the Hollow', 'IL', 28_000, 42.19, -88.35),
+  ];
+  const engine = new SearchEngine(loadIndex(encodeIndex(records).bytes));
+
+  it.each([
+    ['wrenwood high school', 'brooklyn', 'SYNJ1'],
+    ['wrenwood', 'brooklyn ny', 'SYNJ1'],
+    ['merrivale school', 'acton', 'SYNJ2'],
+    ['school in the pines', 'brooklyn', 'SYNJ3'],
+  ])('never finds less for "%s" in "%s" than without the word', (name, town, id) => {
+    const plain = engine.search(`${name} ${town}`);
+    expect(plain.schools[0]?.id).toBe(id);
+    for (const word of ['in', 'near', 'at', 'In']) {
+      const q = `${name} ${word} ${town}`;
+      expect(engine.search(q)).toEqual({ ...plain, query: q });
+    }
+  });
+
+  it('never reads "near me" as near Maine', () => {
+    for (const q of ['schools near me', 'High School Near Me', 'wrenwood high school near me']) {
+      expect(total(engine.search(q)), q).toBe(0);
+    }
+    for (const q of ['alder point school in me', 'alder point school near maine']) {
+      expect(
+        engine.search(q).schools.map((h) => h.id),
+        q,
+      ).toEqual(['SYNJ5']);
+    }
+  });
+
+  it('leaves a query that finds a place, or a name with the word, as it is', () => {
+    const lake = engine.search('lake in the hollow');
+    expect(lake.schools).toEqual([]);
+    expect(lake.cities.map((h) => h.id)).toEqual(['SYNL1']);
+    // Not the whole of a place's name: its place still comes first.
+    const typo = engine.search('lake in the holow');
+    expect(typo.cities.map((h) => h.id)).toEqual(['SYNL1']);
+    expect(typo.order[0]).toBe('cities');
+    expect(engine.search('school in the pines').schools.map((h) => h.id)).toEqual(['SYNJ3']);
+    expect(total(engine.search('nowhere in brooklyn'))).toBe(0);
+  });
+});
+
+describe('the word school after a name written without it', () => {
+  // SYNTHETIC: schools and a district the directory writes without the word.
+  const place = { state: 'CA', weight: 0 } as const;
+  const records: SearchRecord[] = [
+    {
+      kind: 'school',
+      id: 'SYNW1',
+      name: 'Wrenwood High',
+      sub: 'Baytown, CA',
+      lat: 37.7,
+      lon: -122,
+      ...place,
+    },
+    {
+      kind: 'school',
+      id: 'SYNW2',
+      name: 'Copperfield El',
+      shown: 'Copperfield Elementary',
+      sub: 'Corona del Sol, CA',
+      lat: 33,
+      lon: -117,
+      ...place,
+    },
+    {
+      kind: 'school',
+      id: 'SYNW3',
+      name: 'Merrivale School',
+      sub: 'Baytown, CA',
+      lat: 37.7,
+      lon: -122.1,
+      ...place,
+    },
+    {
+      kind: 'district',
+      id: 'SYNW4',
+      name: 'Merrivale Unified',
+      sub: 'Baytown, CA',
+      lat: 37.7,
+      lon: -122.1,
+      ...place,
+    },
+    {
+      kind: 'city',
+      id: 'SYNB1',
+      name: 'Baytown',
+      sub: 'California',
+      lat: 37.75,
+      lon: -122.05,
+      ...place,
+    },
+  ];
+  const engine = new SearchEngine(loadIndex(encodeIndex(records).bytes));
+  const ids = (q: string): string[] => engine.search(q).schools.map((h) => h.id);
+
+  it.each([
+    ['wrenwood high school baytown', 'SYNW1'],
+    ['Wrenwood High School, Baytown, CA', 'SYNW1'],
+    ['wrenwood high school in baytown', 'SYNW1'],
+    ['wrenwood high school', 'SYNW1'],
+    ['copperfield elementary school corona del sol', 'SYNW2'],
+    ['merrivale unified schools', 'SYNW4'],
+  ])('%j finds it', (q, id) => {
+    const r = engine.search(q);
+    expect(r.query).toBe(q);
+    expect(r.schools.map((h) => h.id)).toEqual([id]);
+  });
+
+  it('is still a word of the name where a school has it', () => {
+    expect(ids('merrivale school')).toEqual(['SYNW3']);
+    expect(ids('merrivale school baytown')).toEqual(['SYNW3']);
+    expect(ids('nowhere school baytown')).toEqual([]);
+    // Alone or first, it is no word after a name.
+    expect(ids('school wrenwood')).toEqual([]);
+  });
+});
+
 describe('a name, the town after it and its state, or a ZIP code', () => {
   // SYNTHETIC: one parish school in a Kansas suburb, the two Kansas Citys (the
   // Missouri one heavier), a far namesake, and the suburb's ZIP code; two

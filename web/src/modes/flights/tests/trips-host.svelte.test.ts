@@ -242,6 +242,43 @@ describe('reading the trips', () => {
     expect(host.trips).toEqual([TRIP]);
   });
 
+  it.each([true, false])(
+    'shows the next person nothing of a change the last one sent (answered: %s)',
+    async (answered) => {
+      const { lists, become } = stub();
+      const added = deferred<Trip>();
+      const changed = deferred<Trip>();
+      const removed = deferred<undefined>();
+      Object.assign(client ?? {}, {
+        add: () => added.promise,
+        change: () => changed.promise,
+        remove: () => removed.promise,
+      });
+      const host = start();
+      host.load();
+      lists[0]?.resolve([TRIP]);
+      await settle();
+      const sent = [
+        host.save(TRIP),
+        host.change(TRIP.id, { ticket: 'basic' }),
+        host.remove(TRIP.id),
+      ];
+      become(null);
+      become('another-made-up-user');
+      const theirs = { ...TRIP, id: 'another-made-up-trip' };
+      lists[1]?.resolve([theirs]);
+      await settle();
+      if (answered) {
+        added.resolve(TRIP);
+        changed.resolve(TRIP);
+        removed.resolve(undefined);
+      } else for (const each of [added, changed, removed]) each.reject();
+      expect((await Promise.all(sent))[0]).toBeNull();
+      expect(host.trips).toEqual([theirs]);
+      expect(host.note).toBeNull();
+    },
+  );
+
   it('goes on following the page’s account through each change of it, and stops with the mode', () => {
     stub();
     const first = account;
@@ -342,6 +379,51 @@ describe('reading the trips', () => {
     expect(panel.querySelector('[data-testid="trips-none"]')).not.toBeNull();
     close();
   });
+});
+
+describe('flights found in a calendar', () => {
+  const EVENT = {
+    summary: 'WN 1234 to Los Angeles',
+    location: '',
+    description: '',
+    start: null,
+    start_day: '2026-01-06',
+    zone: null,
+    end: null,
+  };
+  it.each(['shown', 'still on their way'])(
+    'are never the next person’s: %s as someone else logs in',
+    async (when) => {
+      const { lists, become } = stub();
+      const answer = deferred<(typeof EVENT)[]>();
+      Object.assign(client ?? {}, {
+        google: () => Promise.resolve({ ...OLD, calendar: true }),
+        calendar: () => answer.promise,
+      });
+      const { panel, close } = open(start());
+      const theirs = (): boolean => panel.textContent.includes('1234');
+      lists[0]?.resolve([]);
+      await settle();
+      const button = [...panel.querySelectorAll('button')].find(
+        (each) => each.textContent.trim() === tripsCopy.google.calendar,
+      );
+      expect(button).toBeDefined();
+      button?.click();
+      if (when === 'shown') {
+        answer.resolve([EVENT]);
+        await settle();
+        expect(theirs()).toBe(true);
+      }
+      become(null);
+      become('another-made-up-user');
+      lists[1]?.resolve([]);
+      answer.resolve([EVENT]);
+      await settle();
+      expect(panel.querySelector('[data-testid="trips-none"]')).not.toBeNull();
+      expect(theirs()).toBe(false);
+      close();
+    },
+  );
 });
 
 describe('the Google state on a return from Google', () => {

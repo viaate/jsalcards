@@ -79,6 +79,22 @@ public struct PredictionsFile: Equatable, Sendable {
     public static func decode(_ data: Data) -> PredictionsFile? {
         return parsePredictions(JSONValue.read(data))
     }
+
+    /// The same file with its schools' clocks alone, for a directory gone by: no chance is in it, and little of
+    /// its size.
+    var clocksAlone: PredictionsFile {
+        return PredictionsFile(
+            generatedAt: generatedAt,
+            generatedAtMs: generatedAtMs,
+            directory: directory,
+            days: [],
+            districts: districts.map { DistrictForecast(district: $0.district, timeZone: $0.timeZone, days: [], raw: JSONValue.null) },
+            schools: schools.map { SchoolForecast(school: $0.school, zone: $0.zone, days: []) },
+            outlooks: [],
+            zones: zones,
+            raw: JSONValue.null
+        )
+    }
 }
 
 /// A probability: finite, 0 to 1 (`isProbability`).

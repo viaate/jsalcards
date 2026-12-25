@@ -457,6 +457,16 @@ export function startLaterRings(map: MapLibreMap): LaterRings {
     marked = wanted;
   };
 
+  /**
+   * Whether the browser took the WebGL context since the rings were last put on: MapLibre puts the
+   * style on anew once it has it back, with none of the marks, and the rings as they were then.
+   */
+  let lost = false;
+  const onLost = (): void => {
+    lost = true;
+    marked = new Map();
+  };
+
   const addImages = (): void => {
     const colors = ringColors();
     for (let status = 0; status < STATUS_TOKENS.length; status++) {
@@ -547,15 +557,32 @@ export function startLaterRings(map: MapLibreMap): LaterRings {
     check();
   };
 
+  /** Hands the rings to their source, hidden until it holds them. */
+  const redraw = (source: GeoJSONSource): void => {
+    // Hidden in this same turn, before the map draws today's lights lit again.
+    setHidden(true);
+    const change = ++changes;
+    const showAgain = (): void => {
+      showOnceIn(change);
+    };
+    source.setData(data).then(showAgain, showAgain);
+  };
+
   const onStyle = (): void => {
+    const kept = map.getSource<GeoJSONSource>(LATER_SOURCE);
     ensure();
     markDots();
+    if (!lost || map.getSource(LATER_SOURCE) === undefined) return;
+    lost = false;
+    // The rings may have changed while the context was gone, or been hidden when it went.
+    if (kept !== undefined) redraw(kept);
   };
   // A theme put on: the rings drawn again in its colors.
   const onTheme = (): void => {
     if (map.getSource(LATER_SOURCE) !== undefined) addImages();
   };
   map.on('styledata', onStyle);
+  map.on('webglcontextlost', onLost);
   document.addEventListener(THEME_EVENT, onTheme);
   ensure();
 
@@ -571,15 +598,7 @@ export function startLaterRings(map: MapLibreMap): LaterRings {
       const fresh = map.getSource(LATER_SOURCE) === undefined;
       ensure();
       const source = map.getSource<GeoJSONSource>(LATER_SOURCE);
-      if (!fresh && changed && source !== undefined) {
-        // Hidden in this same turn, before the map draws today's lights lit again.
-        setHidden(true);
-        const change = ++changes;
-        const showAgain = (): void => {
-          showOnceIn(change);
-        };
-        source.setData(data).then(showAgain, showAgain);
-      }
+      if (!fresh && changed && source !== undefined) redraw(source);
       wanted = new Map(
         directory === null ? [] : clearMarks(marks).map(([mark, clear]) => [mark.school, clear]),
       );
@@ -590,6 +609,7 @@ export function startLaterRings(map: MapLibreMap): LaterRings {
       wanted = new Map();
       markDots();
       map.off('styledata', onStyle);
+      map.off('webglcontextlost', onLost);
       document.removeEventListener(THEME_EVENT, onTheme);
       page?.removeEventListener(MODE_EVENT, onMode);
       for (const id of LATER_RING_LAYERS) if (map.getLayer(id) !== undefined) map.removeLayer(id);

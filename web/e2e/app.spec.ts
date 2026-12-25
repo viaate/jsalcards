@@ -403,13 +403,13 @@ async function withoutOwnFile(page: Page): Promise<void> {
 }
 
 /**
- * Fails, as `how` says, the first request of `page` that `matching` matches, and lets every later
- * one through. Resolves to the list of the URLs failed, filled in as they are.
+ * Fails, as `how` says, the first request of `page` that `matching` matches (the first `times`),
+ * and lets every later one through. Resolves to the list of the URLs failed, filled in as they are.
  */
-async function failOnce(page: Page, matching: RegExp, how: Failing): Promise<string[]> {
+async function failOnce(page: Page, matching: RegExp, how: Failing, times = 1): Promise<string[]> {
   const failures: string[] = [];
   await page.route(matching, async (route) => {
-    if (failures.length > 0) {
+    if (failures.length >= times) {
       await route.fallback();
       return;
     }
@@ -900,13 +900,73 @@ const REFERENCE_SAMPLES = 3;
  */
 const REFERENCE_MS = 300;
 
+/** The trace categories ownTimes reads: the page's tasks, and its measures. */
+const OWN_TIME_TRACE = ['disabled-by-default-devtools.timeline', 'blink.user_timing'];
+
+/** One event of Chrome's trace, as far as ownTimes reads it; its times are in microseconds. */
+interface TraceEvent {
+  readonly name: string;
+  readonly ph: string;
+  readonly pid: number;
+  readonly tid: number;
+  readonly ts: number;
+  readonly dur?: number;
+  /** How long the thread itself ran of `dur`. */
+  readonly tdur?: number;
+  readonly args?: { readonly name?: string };
+}
+
+/**
+ * How long each of the page's measures took by the page's own time, in milliseconds, by name and
+ * in turn, from Chrome's trace of it (OWN_TIME_TRACE): from its start to its end, less what the
+ * machine took from the page in the middle of its tasks to run something else (another test's
+ * browser, or this one's own drawing, which has no graphics card here). A wait of the page's own,
+ * with no task of it running, counts in full. On a machine with nothing else to do it is the time
+ * on the clock.
+ */
+function ownTimes(trace: Buffer): Map<string, number[]> {
+  const { traceEvents } = JSON.parse(trace.toString()) as { traceEvents: TraceEvent[] };
+  const main = new Set(
+    traceEvents
+      .filter((event) => event.name === 'thread_name' && event.args?.name === 'CrRendererMain')
+      .map(({ pid, tid }) => `${String(pid)} ${String(tid)}`),
+  );
+  const tasks = traceEvents.filter(
+    ({ name, ph, pid, tid }) =>
+      name === 'RunTask' && ph === 'X' && main.has(`${String(pid)} ${String(tid)}`),
+  );
+  const times = new Map<string, number[]>();
+  const begun = new Map<string, number>();
+  const marks = traceEvents
+    .filter(({ ph }) => ph === 'b' || ph === 'e')
+    .sort((a, b) => a.ts - b.ts);
+  for (const { name, ph, pid, ts: end } of marks) {
+    if (ph === 'b') {
+      begun.set(name, end);
+      continue;
+    }
+    const start = begun.get(name);
+    if (start === undefined) continue;
+    let taken = 0;
+    for (const { pid: page, ts, dur = 0, tdur = dur } of tasks) {
+      const inside = Math.min(end, ts + dur) - Math.max(start, ts);
+      if (page === pid && inside > 0) taken += (inside / dur) * Math.max(0, dur - tdur);
+    }
+    times.set(name, [...(times.get(name) ?? []), (end - start - taken) / 1000]);
+  }
+  return times;
+}
+
+/** What the reference picture's measure is called on the page's performance timeline. */
+const REFERENCE_MEASURE = 'reference picture';
+
 /**
  * A reference picture, made in the page and timed: a Story's size, a glow over the whole of
  * it and a few hundred bars, encoded to a PNG as a card is. It never changes, so its time says
  * how fast the page runs at that moment: on a slower runner, or one busy with the test beside
- * this one, it takes longer by as much as a card does.
+ * this one, it takes longer by as much as a card does. Its time is measured as `name`.
  */
-function referencePicture(): Promise<number> {
+function referencePicture(name: string): Promise<number> {
   const started = performance.now();
   const canvas = document.createElement('canvas');
   canvas.width = 1080;
@@ -940,7 +1000,7 @@ function referencePicture(): Promise<number> {
   return new Promise<number>((resolve, reject) => {
     canvas.toBlob((blob) => {
       if (blob === null) reject(new Error('no PNG'));
-      else resolve(performance.now() - started);
+      else resolve(performance.measure(name, { start: started, end: performance.now() }).duration);
     }, 'image/png');
   });
 }
@@ -2351,12 +2411,12 @@ function shapedPredictions(shape: NightShape): string {
  * (`late`: at 3 AM, from the 2 AM one, three hours left). `calm`: no night at all. Every amount is
  * made up, and none is the approved picture's (critic r1 B2) or any real night's of REAL_NIGHTS
  * (critic r2 S1): 7 to 8 inches, heaviest 12 to 4 AM; 3 to 4 inches at 3 AM. Its screenshots are
- * named "made-up-...".
+ * named "made-up-...". `raised`: the evening's, on a day with no alert that the snow raised.
  */
-function nightPredictions(kind: 'evening' | 'late' | 'calm'): string {
+function nightPredictions(kind: 'evening' | 'raised' | 'late' | 'calm'): string {
   const generated = kind === 'late' ? '2026-01-13T09:00:00Z' : '2026-01-13T03:00:00Z';
   const night =
-    kind === 'evening'
+    kind === 'evening' || kind === 'raised'
       ? { least: [0.3, 0.8, 1.6, 2.7, 3.9, 5.0, 6.0, 6.8, 7.3], low: 7.0, high: 8.0, heavy: [2, 6] }
       : { least: [1.0, 2.0, 3.1], low: 3.0, high: 4.0 };
   return JSON.stringify({
@@ -2382,11 +2442,12 @@ function nightPredictions(kind: 'evening' | 'late' | 'calm'): string {
             ...(kind === 'calm' ? {} : { night }),
             why: {
               base: {
-                kind: 'alert',
                 points: 48,
-                alert: 'winter_storm_warning',
                 borrowed: false,
                 live: false,
+                ...(kind === 'raised'
+                  ? { kind: 'similar_days' }
+                  : { kind: 'alert', alert: 'winter_storm_warning' }),
               },
               reasons: [
                 {
@@ -2396,6 +2457,7 @@ function nightPredictions(kind: 'evening' | 'late' | 'calm'): string {
                   high: 8.0,
                   overnight: false,
                   at: '2026-01-13T01:19:00Z',
+                  ...(kind === 'raised' ? { against: 'none' } : {}),
                 },
               ],
             },
@@ -3646,6 +3708,19 @@ test.describe('with data staged', () => {
         await expect(near, name).toHaveCount(1, { timeout: 30_000 });
         await expect(near.locator('.near-distance'), name).toHaveText(format.apart(2530));
         await expect(near.locator('.glyph'), name).toHaveCount(evening ? 0 : 1);
+        if (evening && name === 'desktop') {
+          // On a short window the panel fills its height, and ends clear above the day line.
+          await page.setViewportSize({ width: 1280, height: 560 });
+          const line = page.locator('.map-day');
+          await expect(line, name).toHaveText('Showing Tuesday', { timeout: 30_000 });
+          const panel = page.locator('aside.detail');
+          expect(
+            await panel.locator('.body').evaluate((body) => body.scrollHeight > body.clientHeight),
+            name,
+          ).toBe(true);
+          const [foot, top] = await Promise.all([panel.boundingBox(), line.boundingBox()]);
+          expect((foot?.y ?? 0) + (foot?.height ?? 0) + 4, name).toBeLessThanOrEqual(top?.y ?? 0);
+        }
         if (evening && name === 'phone') {
           // Opened by its link, the panel is on the page before the day line: its sheet covers
           // the line all the same, and no word of it is drawn over the panel's own.
@@ -4368,6 +4443,8 @@ test.describe('with data staged', () => {
     await panel.locator('.near').first().click();
     await expect(panel.locator('h2')).toHaveText('The Wrenwood Hill SchoolFoxmere Campus');
     await expect.poll(() => new URL(page.url()).searchParams.get('school')).toBe(WRENWOOD_HILL);
+    // The new panel takes the focus, as after a pick in search.
+    await expect(panel).toBeFocused();
     await expectMapNear(page, 39.033929, -94.580311, 15);
     await panel.locator('.close').click();
     await expect(panel).toHaveCount(0);
@@ -4588,7 +4665,15 @@ test.describe('with data staged', () => {
     // each Story's time is read as the mid phone's: scaled by how the reference picture fared
     // beside it, on the same phone, against its time on the machine the 500 ms was set on. The
     // median of those is held to the 500 ms, so what slowed one phone counts against it alone.
-    const makes: { story: number; post: number; references: number[] }[] = [];
+    // Both are read by the page's own time (ownTimes): a busy machine takes the page's processor
+    // away for hundreds of milliseconds during one of them and not the other, and the picture,
+    // made a moment later, then says nothing of what the card lost.
+    const makes: {
+      story: number;
+      post: number;
+      references: number[];
+      own: { story: number; references: number[] };
+    }[] = [];
     let phone = await openPhone();
     for (;;) {
       const { context, page } = phone;
@@ -4622,10 +4707,36 @@ test.describe('with data staged', () => {
               .map((entry) => [entry.name.slice('share-card '.length), entry.duration]),
           ),
         );
+      // Share is pressed by a finger's own touch, and the page then left alone until it has made
+      // the Story, as it is while it makes the reference picture. A press by Playwright here puts
+      // its scripts, and with a trace kept its copies of the whole page, among the page's own
+      // work: up to a third of a Story's time on a busy machine was the test's.
+      const share = panel.locator('.action').nth(1);
+      await share.scrollIntoViewIfNeeded();
+      const button = await share.boundingBox();
+      if (button === null) throw new Error('no Share button on the screen');
+      await page.evaluate(() => {
+        const made = new Promise<void>((resolve) => {
+          new PerformanceObserver((list, observer) => {
+            if (list.getEntriesByName('share-card story').length === 0) return;
+            observer.disconnect();
+            resolve();
+          }).observe({ type: 'measure' });
+        });
+        Object.assign(window, { __storyMade: () => made });
+      });
+      await browser.startTracing(page, { categories: OWN_TIME_TRACE });
       // A mid phone: the CPU at a quarter of its speed while the cards are made.
       const cdp = await context.newCDPSession(page);
       await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
-      await panel.locator('.action').nth(1).click();
+      await cdp.send('Input.dispatchTouchEvent', {
+        type: 'touchStart',
+        touchPoints: [{ x: button.x + button.width / 2, y: button.y + button.height / 2 }],
+      });
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await page.evaluate(() =>
+        (window as unknown as { __storyMade: () => Promise<void> }).__storyMade(),
+      );
       await panel.locator('.option[data-card="story"]').click();
       await expect
         .poll(() =>
@@ -4637,10 +4748,18 @@ test.describe('with data staged', () => {
       const { story = Infinity, post = Infinity } = await cardTimes();
       const references: number[] = [];
       for (let sample = 0; sample < REFERENCE_SAMPLES; sample++) {
-        references.push(await page.evaluate(referencePicture));
+        references.push(await page.evaluate(referencePicture, REFERENCE_MEASURE));
       }
       await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
-      makes.push({ story, post, references });
+      const own = ownTimes(await browser.stopTracing());
+      const ownReferences = own.get(REFERENCE_MEASURE) ?? [];
+      expect(ownReferences).toHaveLength(REFERENCE_SAMPLES);
+      makes.push({
+        story,
+        post,
+        references,
+        own: { story: own.get('share-card story')?.[0] ?? Infinity, references: ownReferences },
+      });
       // The last phone stays open: what its sheet was handed is read below.
       if (makes.length === CARD_MAKES) break;
       expect(phone.problems).toEqual([]);
@@ -4654,14 +4773,14 @@ test.describe('with data staged', () => {
       [...times].sort((a, b) => a - b)[Math.floor(times.length / 2)] ?? Infinity;
     const stories = makes.map((make) => make.story);
     const onMidPhone = median(
-      makes.map((make) => (make.story * REFERENCE_MS) / median(make.references)),
+      makes.map(({ own }) => (own.story * REFERENCE_MS) / median(own.references)),
     );
     test.info().annotations.push({
       type: 'share card ms (CPU / 4)',
       description: JSON.stringify({ onMidPhone, makes }),
     });
     console.warn(
-      `share card story on a mid phone: ${onMidPhone.toFixed(0)} ms; as timed, in turn: story ${ms(stories)}; post ${ms(makes.map((make) => make.post))}; reference picture ${ms(makes.flatMap((make) => make.references))}`,
+      `share card story on a mid phone: ${onMidPhone.toFixed(0)} ms; by the page's own time, in turn: story ${ms(makes.map(({ own }) => own.story))}; reference picture ${ms(makes.flatMap(({ own }) => own.references))}; on the clock: story ${ms(stories)}; post ${ms(makes.map((make) => make.post))}; reference picture ${ms(makes.flatMap((make) => make.references))}`,
     );
     expect(onMidPhone).toBeLessThan(500);
     const [sheet] = (await page.evaluate(
@@ -6996,6 +7115,102 @@ test.describe('with data staged', () => {
     });
   }
 
+  // What search needs at the first tap on its field, each failed once: the text typed is found all
+  // the same, its list drawn as it should be, with nothing typed again (src/app/search.ts). The
+  // list's code is failed twice: its preload takes the first, and its import asks again by itself.
+  for (const [what, matching, how, times] of [
+    ['its results list’s code', /\/assets\/SearchResults-[\w-]{7}\.js(?:\?|$)/u, 'refused', 2],
+    [
+      'its results list’s style sheet',
+      /\/assets\/SearchResults-[\w-]{7}\.css(?:\?|$)/u,
+      'refused',
+      1,
+    ],
+    ['its client’s code', 'src/search/client.ts', 'refused', 1],
+    ['its worker’s code', /\/assets\/worker-[\w-]+\.js(?:\?|$)/u, 'refused', 1],
+    ['its index', /\/data\/search-index\.bin(?:\?|$)/u, 'refused', 1],
+    ['its index', /\/data\/search-index\.bin(?:\?|$)/u, 'server error', 1],
+  ] as const) {
+    const name = failing(what, how).replace(/once$/u, times === 2 ? 'twice' : 'once');
+    test(`search finds the school typed when ${name}`, async ({ browser }) => {
+      const context = await browser.newContext({ serviceWorkers: 'block' });
+      const page = await context.newPage();
+      const { problems } = watch(page);
+      const failures = await failOnce(
+        page,
+        typeof matching === 'string' ? chunkHolding(path.join(root, 'site'), matching) : matching,
+        how,
+        times,
+      );
+      await page.goto(site);
+      await waitForMap(page);
+      const input = page.locator('input.search-input');
+      await input.click();
+      await input.pressSequentially('wrenwood');
+      const results = page.locator('.results');
+      await expect(results.getByRole('option').first()).toContainText('Wrenwood', {
+        timeout: 15_000,
+      });
+      expect(failures).toHaveLength(times);
+      expect(await results.evaluate((element) => getComputedStyle(element).position)).toBe(
+        'absolute',
+      );
+      expect(problems.filter((problem) => problem.startsWith('pageerror'))).toEqual([]);
+      await context.close();
+    });
+  }
+
+  // An iPhone's keyboard covers the page's foot and shrinks only the visual viewport.
+  test('the search results end above a phone’s keyboard and scroll to the last one, in Schools and in Flights', async ({
+    browser,
+  }) => {
+    test.setTimeout(120_000);
+    const VISIBLE = 240;
+    const context = await browser.newContext({
+      viewport: { width: 390, height: 664 },
+      hasTouch: true,
+      isMobile: true,
+      serviceWorkers: 'block',
+    });
+    const page = await context.newPage();
+    await page.addInitScript(() => {
+      const view = window.visualViewport;
+      if (view === null) return;
+      let height: number | null = null;
+      Object.defineProperty(view, 'height', { get: () => height ?? window.innerHeight });
+      (window as unknown as { keyboard: (visible: number) => void }).keyboard = (visible) => {
+        height = visible;
+        view.dispatchEvent(new Event('resize'));
+      };
+    });
+    const reach = async (list: string, field: Locator, text: string): Promise<void> => {
+      await field.click();
+      await field.fill(text);
+      const options = page.locator(`${list} [role="option"]`);
+      await expect(options.nth(1)).toBeVisible({ timeout: 30_000 });
+      await page.evaluate((visible) => {
+        (window as unknown as { keyboard: (visible: number) => void }).keyboard(visible);
+      }, VISIBLE);
+      const bottom = (of: Locator): Promise<number> =>
+        of.evaluate((element) => element.getBoundingClientRect().bottom);
+      await expect.poll(() => bottom(page.locator(list))).toBeLessThanOrEqual(VISIBLE);
+      await page.locator(list).evaluate((element) => {
+        element.scrollTop = element.scrollHeight;
+      });
+      expect(await bottom(options.last())).toBeLessThanOrEqual(VISIBLE);
+    };
+    await page.goto(site);
+    await waitForMap(page);
+    await reach('.results', page.locator('input.search-input'), 'kansas');
+    await page.goto(`${site}?mode=flights`);
+    await reach(
+      '.fl-results',
+      page.getByRole('combobox', { name: 'Search an airport, flight or route' }),
+      'San',
+    );
+    await context.close();
+  });
+
   // The directory, or its points, never answered the first time: the read is given up once it
   // has had nothing for twenty seconds (data/files.ts READ_TIMEOUT_MS), both its requests with
   // it, and the panel that waits on it reads it again then (data/directory.ts loadDirectory),
@@ -7619,25 +7834,20 @@ test.describe('with data staged', () => {
       await expect(updated.locator('time')).toHaveAttribute('datetime', '2026-01-12T12:42:00Z');
       await expect(updated.locator('.dot')).toHaveCount(1);
 
-      // On the search field's line at the right edge; on a phone, across from the wordmark,
-      // just before the menu's button at the end of that line.
+      // On the search field's line at the right edge; on a phone, whose strip has no room for it
+      // beside the mode switch, just under the field, at its right end.
+      await expect(page.locator('.mode-switch')).toBeVisible({ timeout: 30_000 });
       const line = await updated.boundingBox();
       const field = await page.locator('.search').boundingBox();
-      const name = await page.locator('h1.wordmark').boundingBox();
-      const button = await page.locator('button.menu-button').boundingBox();
-      if (line === null || field === null || name === null || button === null) {
-        throw new Error('no box');
-      }
+      if (line === null || field === null) throw new Error('no box');
       if (viewport.width >= 720) {
         expect(Math.abs(line.y + line.height / 2 - (field.y + field.height / 2))).toBeLessThan(1);
         expect(Math.abs(viewport.width - 20 - (line.x + line.width))).toBeLessThan(3);
         expect(line.x).toBeGreaterThan(field.x + field.width + 100);
       } else {
-        expect(Math.abs(line.y + line.height / 2 - (name.y + name.height / 2))).toBeLessThan(1);
-        expect(line.y + line.height).toBeLessThanOrEqual(field.y);
-        expect(line.x + line.width).toBeLessThanOrEqual(button.x - 8);
-        expect(button.x - (line.x + line.width)).toBeLessThan(12);
-        expect(line.x).toBeGreaterThan(name.x + name.width + 24);
+        expect(line.y).toBeGreaterThan(field.y + field.height + 4);
+        expect(line.y).toBeLessThan(field.y + field.height + 16);
+        expect(Math.abs(field.x + field.width - 8 - (line.x + line.width))).toBeLessThan(3);
       }
 
       // Offline, it says so, and keeps the file's time.
@@ -7669,7 +7879,67 @@ test.describe('with data staged', () => {
     await later.close();
   });
 
-  test('the update time at its longest keeps beside the field, and the list opens under it', async ({
+  test('typing keeps the search field when the panel picked before comes in late', async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({ serviceWorkers: 'block' });
+    const page = await context.newPage();
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route(/\/assets\/DetailPanel-[\w-]{7}\.js/u, async (route) => {
+      await held;
+      await route.continue();
+    });
+    await page.clock.setFixedTime(SYNTHETIC_NOW);
+    await page.goto(site);
+    await waitForMap(page);
+    const field = page.locator('input.search-input');
+    await field.fill('wrenwood');
+    await page.locator('.results').getByRole('option').first().click();
+    await field.fill('');
+    await field.pressSequentially('wren');
+    release();
+    await expect(page.locator('aside.detail')).toBeVisible({ timeout: 20_000 });
+    await expect(field).toBeFocused();
+    await page.keyboard.type('wood');
+    await expect(field).toHaveValue('wrenwood');
+    await context.close();
+  });
+
+  test('on a phone the update time is not drawn while a full sheet, the results or the menu covers its place', async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const page = await context.newPage();
+    await page.clock.setFixedTime(SYNTHETIC_NOW);
+    await page.goto(site);
+    await waitForMap(page);
+    const updated = page.locator('.updated');
+    await expect(updated).toBeVisible({ timeout: 30_000 });
+    await expect(updated).toHaveCSS('opacity', '1');
+    await page.locator('button.menu-button').click();
+    await expect(page.locator('aside.menu')).toBeVisible();
+    await expect(updated).toHaveCSS('opacity', '0');
+    await page.keyboard.press('Escape');
+    await expect(updated).toHaveCSS('opacity', '1');
+    await page.locator('input.search-input').fill('wrenwood');
+    const first = page.locator('.results').getByRole('option').first();
+    await expect(first).toBeVisible();
+    await expect(updated).toHaveCSS('opacity', '0');
+    await first.click();
+    // The sheet at its first height leaves the line alone.
+    const sheet = page.locator('aside.detail');
+    await expect(sheet).toHaveAttribute('data-detent', 'open');
+    await expect(updated).toHaveCSS('opacity', '1');
+    await sheet.locator('.grip').click();
+    await expect(sheet).toHaveAttribute('data-detent', 'full');
+    await expect(updated).toHaveCSS('opacity', '0');
+    await context.close();
+  });
+
+  test('the update time at its longest keeps clear of the field, the menu’s button and the mode switch, and the list opens under the field', async ({
     browser,
   }) => {
     const zone = 'America/Chicago';
@@ -7678,34 +7948,57 @@ test.describe('with data staged', () => {
     const nextDay = new Date('2026-01-13T15:00:00Z');
 
     /**
-     * The line's words right of the field and of the menu's button just after it, clear of both,
-     * inside the strip, ending at its edge.
+     * The line's words in full, at the page's right edge: from 1280 px inside the strip, right of
+     * the mode switch, and narrower just under it. With the account's room kept or not, as builds
+     * with an accounts API and without one are.
      */
-    async function besideField(page: Page, width: number, where: string): Promise<void> {
-      const field = await page.locator('.search').boundingBox();
-      const button = await page.locator('button.menu-button').boundingBox();
-      const name = await page.locator('h1.wordmark').boundingBox();
-      if (field === null || button === null || name === null) throw new Error('no field');
-      const words = await page.locator('.updated time').evaluate((time) => {
-        const range = document.createRange();
-        range.selectNodeContents(time);
-        const { left, right, top, bottom } = range.getBoundingClientRect();
-        return { left, right, top, bottom, clipped: time.scrollWidth > time.clientWidth };
-      });
-      expect(words.clipped, where).toBe(false);
-      if (width < 720) {
-        // A phone: between the wordmark and the menu's button on their line, over the field.
-        expect(words.left, where).toBeGreaterThanOrEqual(name.x + name.width + 12);
-        expect(words.right, where).toBeLessThanOrEqual(button.x - 8);
-        expect(words.top, where).toBeGreaterThanOrEqual(0);
-        expect(words.bottom, where).toBeLessThanOrEqual(field.y);
-        return;
+    async function clearOfStrip(page: Page, width: number, where: string): Promise<void> {
+      for (const accounts of [false, true]) {
+        const at = await page.evaluate((kept) => {
+          document.documentElement.toggleAttribute('data-accounts', kept);
+          const box = (selector: string): { left: number; right: number; bottom: number } => {
+            const found = document.querySelector(selector)?.getBoundingClientRect();
+            if (found === undefined) throw new Error(`no ${selector}`);
+            return { left: found.left, right: found.right, bottom: found.bottom };
+          };
+          const time = document.querySelector('.updated time');
+          if (time === null) throw new Error('no update time');
+          const range = document.createRange();
+          range.selectNodeContents(time);
+          const { left, right, top, bottom } = range.getBoundingClientRect();
+          const clipped = time.scrollWidth > time.clientWidth;
+          const room = getComputedStyle(document.documentElement).getPropertyValue(
+            '--account-room',
+          );
+          document.documentElement.removeAttribute('data-accounts');
+          return {
+            words: { left, right, top, bottom, clipped },
+            kept: room !== '',
+            field: box('.search'),
+            fieldTop: document.querySelector('.search')?.getBoundingClientRect().top ?? 0,
+            strip: box('header.bar'),
+            switcher: box('.mode-switch'),
+          };
+        }, accounts);
+        const { words, field, switcher } = at;
+        const here = `${where}${accounts ? ', account' : ''}`;
+        expect(at.kept, here).toBe(accounts);
+        expect(words.clipped, here).toBe(false);
+        expect(words.left, here).toBeGreaterThanOrEqual(at.strip.left);
+        if (width >= 1280) {
+          expect(words.left, here).toBeGreaterThanOrEqual(switcher.right + 12);
+          expect(Math.abs(width - 20 - (accounts ? 180 : 0) - words.right), here).toBeLessThan(4);
+          expect(words.top, here).toBeGreaterThanOrEqual(at.fieldTop);
+          expect(words.bottom, here).toBeLessThanOrEqual(field.bottom);
+        } else {
+          expect(words.top, here).toBeGreaterThanOrEqual(field.bottom + 4);
+          expect(words.top, here).toBeGreaterThanOrEqual(switcher.bottom);
+          expect(words.bottom - words.top, here).toBeLessThan(24);
+          expect(Math.abs(at.strip.right - (width < 720 ? 8 : 0) - words.right), here).toBeLessThan(
+            4,
+          );
+        }
       }
-      expect(button.x, where).toBeGreaterThanOrEqual(field.x + field.width + 8);
-      expect(words.left, where).toBeGreaterThanOrEqual(button.x + button.width + 12);
-      expect(Math.abs(width - 20 - words.right), where).toBeLessThan(4);
-      expect(words.top, where).toBeGreaterThanOrEqual(field.y);
-      expect(words.bottom, where).toBeLessThanOrEqual(field.y + field.height);
     }
 
     for (const viewport of [
@@ -7714,6 +8007,8 @@ test.describe('with data staged', () => {
       { width: 720, height: 900 },
       { width: 800, height: 900 },
       { width: 1024, height: 768 },
+      { width: 1279, height: 800 },
+      { width: 1280, height: 800 },
       { width: 844, height: 390 },
     ]) {
       const where = `${String(viewport.width)}x${String(viewport.height)}`;
@@ -7735,17 +8030,16 @@ test.describe('with data staged', () => {
       expect(Math.abs(list.x - field.x), where).toBeLessThan(0.5);
       expect(Math.abs(list.width - field.width), where).toBeLessThan(0.5);
       expect(list.y, where).toBeGreaterThan(field.y + field.height);
-      await input.press('Escape');
-      await input.press('Escape');
 
       const updated = page.locator('.updated');
       await expect(updated).toHaveText(format.updatedAt(generated, zone, nextDay), {
         timeout: 30_000,
       });
-      await besideField(page, viewport.width, where);
+      await expect(page.locator('.mode-switch')).toBeVisible({ timeout: 30_000 });
+      await clearOfStrip(page, viewport.width, where);
       await context.setOffline(true);
       await expect(updated).toHaveText(format.offline(generated, zone, nextDay));
-      await besideField(page, viewport.width, `${where}, offline`);
+      await clearOfStrip(page, viewport.width, `${where}, offline`);
       await context.setOffline(false);
       expect(problems).toEqual([]);
       await context.close();
@@ -8853,7 +9147,7 @@ test.describe('with data staged', () => {
         serviceWorkers: 'block',
       });
       const page = await context.newPage();
-      let kind: 'evening' | 'late' | 'calm' = 'evening';
+      let kind: 'evening' | 'raised' | 'late' | 'calm' = 'evening';
       let clock = new Date('2026-01-13T03:05:00Z');
       await fixDate(page, clock);
       const { problems } = watch(page);
@@ -8911,6 +9205,19 @@ test.describe('with data staged', () => {
         } else await panel.screenshot({ path: file });
       };
       await shoot('made-up-9pm');
+
+      // The same night with no alert, the chance raised by the snow alone: the reason still shows.
+      kind = 'raised';
+      await page.reload();
+      await expect(section.locator('.number')).toHaveText('64%', { timeout: 60_000 });
+      await expect(chart.locator('.col')).toHaveCount(10);
+      await expect(section.locator('.reason')).toHaveText(
+        'No winter warning or advisory is out. The forecast has snow or ice, so the chance goes up.',
+      );
+      await expect(section.locator('.sum > li').nth(1).locator('p').first()).toHaveText(
+        'The forecast has snow by noon. So the chance goes up.',
+      );
+      await shoot('made-up-raised');
 
       // 3 AM: three hours left, from the 2 AM forecast; no span to name.
       kind = 'late';

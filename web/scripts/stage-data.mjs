@@ -41,7 +41,9 @@
  *                                     starts (src/data/areas-format.ts)
  *   search-index.<hash>.bin           built by scripts/build-search-index.mjs from
  *                                     the directory's schools and districts and
- *                                     the places build's cities and ZIP codes
+ *                                     the places build's cities and ZIP codes, a
+ *                                     city whose point is out at sea put at the
+ *                                     middle of its schools (scripts/city-points.mjs)
  *   replays/<id>.<hash>.json          each replay day, as the pipeline wrote it
  *                                     (snowlight replays publish), named by its
  *                                     content: every deploy stamps it for its own
@@ -133,6 +135,7 @@ registerHooks({
 const { casedName, displayName } = await import('../src/text/names.ts');
 const { nameFixes, stateOfId } = await import('../src/text/school-names.ts');
 const { hashedOnStaging, hashedPath } = await import('../src/data/paths.ts');
+const { cityPoints } = await import('./city-points.mjs');
 const { checkStamps, stageOthers } = await import('./stage-published.mjs');
 const { STATE_INDEX } = await import('../src/search/states.ts');
 const { canonicalLength, indexTokens, tokenize } = await import('../src/search/normalize.ts');
@@ -166,9 +169,10 @@ const META = 'schools/meta.json';
 const POINTS = 'schools/points.bin';
 const TILES = 'schools/schools.pmtiles';
 /** The places build's records, which go into the search index. */
-const SEARCH_INPUTS = ['search/cities.jsonl', 'search/zips.jsonl'];
+const CITY_INPUT = 'search/cities.jsonl';
 /** Its ZIP codes, which the schools around each are staged for. */
 const ZIP_INPUT = 'search/zips.jsonl';
+const SEARCH_INPUTS = [CITY_INPUT, ZIP_INPUT];
 /** The search index, as the page asks for it. */
 const SEARCH_INDEX = 'search-index.bin';
 /** Under site-data, what staging handles itself rather than copying as written. */
@@ -715,6 +719,31 @@ function readZips(file) {
 }
 
 /**
+ * The places build's cities. The search index's build checks each whole (scripts/
+ * build-search-index.mjs); here only what puts one on the map.
+ * @param {string} file
+ */
+function readCities(file) {
+  return readFileSync(file, 'utf8')
+    .split('\n')
+    .filter((line) => line.trim() !== '')
+    .map((line, n) => {
+      /** @type {Record<string, unknown>} */
+      const row = JSON.parse(line);
+      const { name, state, lat, lon } = row;
+      if (
+        typeof name !== 'string' ||
+        typeof state !== 'string' ||
+        typeof lat !== 'number' ||
+        typeof lon !== 'number'
+      ) {
+        throw new StageError(`${CITY_INPUT}:${String(n + 1)} is not a city with a place`);
+      }
+      return { ...row, name, state, lat, lon };
+    });
+}
+
+/**
  * The area files (src/data/areas-format.ts): the schools around each ZIP
  * code, ZIPS_PER_SHARD codes a file in order of their codes, and the index of
  * where each file starts, all stamped with the directory they point into.
@@ -881,6 +910,13 @@ function main() {
     const districtsFile = join(work, 'districts.jsonl');
     writeJsonLines(schoolsFile, schoolRecords);
     writeJsonLines(districtsFile, districtRecords);
+    const citiesFile = join(work, 'cities.jsonl');
+    const { cities, moved } = cityPoints(
+      readCities(join(args.site, CITY_INPUT)),
+      schoolRecords,
+      metresBetween,
+    );
+    writeJsonLines(citiesFile, cities);
 
     const indexFile = join(work, SEARCH_INDEX);
     const built = spawnSync(
@@ -892,7 +928,8 @@ function main() {
         indexFile,
         schoolsFile,
         districtsFile,
-        ...SEARCH_INPUTS.map((input) => join(args.site, input)),
+        citiesFile,
+        join(args.site, ZIP_INPUT),
       ],
       { encoding: 'utf8' },
     );
@@ -958,6 +995,9 @@ function main() {
       `staged ${shortPath(args.to)}:\n${lines.join('\n')}\n` +
         `search index: ${String(index.records)} records (${kinds}); ` +
         `${String(merged)} one-school districts are found as their school\n` +
+        (moved.length > 0
+          ? `put at the middle of their schools, their points being far from any: ${moved.join('; ')}\n`
+          : '') +
         (editionBytes === null
           ? `no ${EDITION}: the directory build that wrote ${META} is older than editions, ` +
             'so a live ingest cannot check this staging\n'

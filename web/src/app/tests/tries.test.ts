@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { tries } from '../tries';
+import { readUntil, tries } from '../tries';
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -144,5 +144,54 @@ describe('tries', () => {
     void attempts.first.then(() => heard.push('first'));
     await vi.advanceTimersByTimeAsync(0);
     expect(heard).toEqual(['won', 'first']);
+  });
+});
+
+describe('readUntil', () => {
+  /** Each read's answer in turn, the last one for good, and what was taken. */
+  const reading = (answers: (string | null)[]) => {
+    const took: (string | null)[] = [];
+    let reads = 0;
+    const stop = readUntil(
+      () => {
+        reads += 1;
+        return Promise.resolve(
+          answers.length > 1 ? (answers.shift() ?? null) : (answers[0] ?? null),
+        );
+      },
+      (value) => took.push(value),
+    );
+    return { took, reads: () => reads, stop };
+  };
+
+  it('reads a file that failed again soon after, and no more once it is in', async () => {
+    const file = reading([null, null, 'in']);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(file.took).toEqual([null]);
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(file.took).toEqual([null, null, 'in']);
+    window.dispatchEvent(new Event('online'));
+    await vi.advanceTimersByTimeAsync(600_000);
+    expect(file.reads()).toBe(3);
+  });
+
+  it('rests while every read fails, and asks again as the network comes back', async () => {
+    const file = reading([null]);
+    await vi.advanceTimersByTimeAsync(600_000);
+    expect(file.reads()).toBe(6);
+    window.dispatchEvent(new Event('online'));
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(file.reads()).toBe(7);
+    file.stop();
+    window.dispatchEvent(new Event('online'));
+    await vi.advanceTimersByTimeAsync(600_000);
+    expect(file.reads()).toBe(7);
+  });
+
+  it('gives nothing of a read that ends after it was stopped', async () => {
+    const file = reading(['late']);
+    file.stop();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(file.took).toEqual([]);
   });
 });

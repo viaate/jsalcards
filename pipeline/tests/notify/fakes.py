@@ -67,6 +67,8 @@ class FakeD1:
     """HTTP statuses to answer with before answering properly (one each)."""
     statements: list[str] = field(default_factory=list)
     params: list[list[Any]] = field(default_factory=list)
+    rows_read: Callable[[str, int], int] = lambda _sql, returned: returned
+    """The rows D1 says a statement read, from its text and the rows it returned."""
 
     def handle(self, request: httpx.Request) -> httpx.Response:
         if self.fail:
@@ -103,7 +105,14 @@ class FakeD1:
             json={
                 "success": True,
                 "result": [
-                    {"results": rows, "success": True, "meta": {"changes": cursor.rowcount}}
+                    {
+                        "results": rows,
+                        "success": True,
+                        "meta": {
+                            "changes": cursor.rowcount,
+                            "rows_read": self.rows_read(body["sql"], len(rows)),
+                        },
+                    }
                 ],
             },
         )

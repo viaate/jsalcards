@@ -50,7 +50,11 @@ describe('SearchResults', () => {
     document.body.innerHTML = '';
   }
 
-  afterEach(clear);
+  afterEach(() => {
+    clear();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
 
   function show(
     options: readonly SearchOption[],
@@ -132,6 +136,21 @@ describe('SearchResults', () => {
     expect(onactive).toHaveBeenCalledWith(2);
     option?.click();
     expect(onpick).toHaveBeenCalledWith(OPTIONS[2]);
+  });
+
+  it('ends above an on-screen keyboard, and at the foot of the screen again when it goes', () => {
+    const viewport = Object.assign(new EventTarget(), { height: 664, offsetTop: 0 });
+    vi.stubGlobal('visualViewport', viewport);
+    vi.spyOn(document.documentElement, 'clientHeight', 'get').mockReturnValue(664);
+    const results = show(OPTIONS).querySelector<HTMLElement>('.results');
+    const visible = () => results?.style.getPropertyValue('--visible-height');
+    expect(visible()).toBe('');
+    viewport.height = 328;
+    viewport.dispatchEvent(new Event('resize'));
+    expect(visible()).toBe('328px');
+    viewport.height = 664;
+    viewport.dispatchEvent(new Event('resize'));
+    expect(visible()).toBe('');
   });
 
   it('says plainly when nothing matches', () => {

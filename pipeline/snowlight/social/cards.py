@@ -37,7 +37,7 @@ never a clock, "now" or "live". The alt text is built here from the same facts
 import base64
 import json
 import re
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import date, datetime
 from pathlib import Path
@@ -194,8 +194,9 @@ class Measure:
 
 
 class Card(BaseModel):
-    """``<post>.json`` beside ``<post>.png``: the card's style, why, and its alt text. A chance
-    run makes one for each of its stories: ``snow-chance-1.json`` and so on."""
+    """``<post>.json`` beside ``<post>.png``: the card's style, why, and its alt text. A storm
+    run and a chance run make one for each of their stories: ``storm-1.json``,
+    ``snow-chance-1.json`` and so on."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -203,7 +204,7 @@ class Card(BaseModel):
     style: Literal["a", "b", "c"]
     why: str = Field(max_length=600)
     alt: str = Field(min_length=20, max_length=ALT_MAX)
-    file: str = Field(pattern=r"^(dev-log|waitlist|storm|snow-chance-[1-3])\.png$")
+    file: str = Field(pattern=r"^(dev-log|waitlist|(storm|snow-chance)-[1-3])\.png$")
     fallback: bool
 
 
@@ -221,6 +222,16 @@ class Name(BaseModel):
     spacing: float
     leading: float = Field(gt=0, le=4)
     color: str = Field(pattern=r"^rgba?\([\d., ]+\)$", max_length=60)
+
+
+class StormNote(BaseModel):
+    """``story-<n>.json``: a storm run's n-th story, the best first, and the picture its card
+    (``storm-<n>.png``) was made over, without the places of the schools in it."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    story: Story
+    picture: Taken
 
 
 class ChanceNote(BaseModel):
@@ -582,13 +593,21 @@ def storm_slots(taken: Taken, story: Story, anchor: str) -> dict[str, object]:
     }
 
 
-def storm_alt(story: Story) -> str:
+def storm_alt(story: Story, shown: Collection[int] | None = None) -> str:
     """A storm card's alt text: the report's place, number and day, and which schools glow
-    (only the statuses with a count)."""
-    lit = [STORM_STATUSES[status] for status, count in enumerate(story.counts) if count]
+    (only the statuses with a count, and of them only those ``shown`` in the picture, which may
+    leave far schools out; ``None``: all of them). A district's leads with its name, unless that is
+    the name of the city in its place already ("Elko area, Nevada", never "Elko, Elko area,
+    Nevada")."""
+    lit = [
+        STORM_STATUSES[status]
+        for status, count in enumerate(story.counts)
+        if count and (shown is None or status in shown)
+    ]
     public = "" if story.kind in {"m", "d"} else "public "
     schools = f"{public}{'school' if story.lead_count == 1 else 'schools'}"
-    of = f"{story.named[0].label}, " if story.kind == "d" and story.city is not None else ""
+    own = story.named[0].label if story.kind == "d" and story.city is not None else ""
+    of = f"{own}, " if own and own.lower() != str(story.city).lower() else ""
     text = (
         f"Snowlight map of {of}{story.place}: {story.lead_count:,} {schools} {LEADS[story.lead]}"
         f" {story.day_word}, {day_words(story.day)}. The {_and(lit)} schools glow."
@@ -1056,7 +1075,7 @@ def compose(  # noqa: PLR0913 - the card's parts
         alt = (
             chance_alt(taken, story.story)
             if isinstance(story, Chances)
-            else storm_alt(story)
+            else storm_alt(story, {status for _, _, status in taken.seen.marks})
             if story is not None
             else alt_text(
                 taken,
@@ -1142,19 +1161,20 @@ def day_of(taken: Taken) -> date:
     return taken.taken_at.astimezone(SHOWN_ZONE).date()
 
 
-def storm_card(  # noqa: PLR0913 - the card's parts
+def storm_card(  # noqa: PLR0913, PLR0917 - the card's parts
     browser: "Browser",
     taken: Taken,
     story: Story,
+    number: int,
     map_png: Path,
     out: Path,
     *,
     facts: Facts,
     say: Callable[[str], None],
 ) -> Card:
-    """The storm report's card over the story's picture (``storm.png``, ``storm.json``): the
-    C stamp with the report's place, count, day and time, and the story's schools drawn
-    brighter (:func:`storm_slots`); its alt text :func:`storm_alt`.
+    """The card of a storm run's ``number``-th story over its picture (``storm-1.png``,
+    ``storm-1.json`` and so on): the C stamp with the report's place, count, day and time, and
+    the story's schools drawn brighter (:func:`storm_slots`); its alt text :func:`storm_alt`.
 
     Raises:
         CardError: no corner of the stamp fits, or the picture is not the story's, or it leaves
@@ -1166,7 +1186,10 @@ def storm_card(  # noqa: PLR0913 - the card's parts
         raise CardError(
             f"the picture shows {len(taken.seen.marks)} of the story's {story.lit} schools"
         )
-    return compose(browser, taken, map_png, "storm", out, facts=facts, say=say, story=story)
+    name = f"storm-{number}"
+    return compose(
+        browser, taken, map_png, "storm", out, facts=facts, say=say, story=story, name=name
+    )
 
 
 def chance_card(  # noqa: PLR0913, PLR0917 - the card's parts

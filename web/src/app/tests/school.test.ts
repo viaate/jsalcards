@@ -400,8 +400,9 @@ describe('watchSchool', () => {
     });
     expect(views).toHaveLength(1);
     expect(views[0]).toMatchObject({ name: 'The Test Hill School', loading: true, status: [] });
+    // Shown as soon as the closings post a status, then again once every live file is in.
     await vi.waitFor(() => {
-      expect(views).toHaveLength(2);
+      expect(views).toHaveLength(3);
     }, WAIT);
     expect(views[1]).toMatchObject({
       name: 'The Test Hill School',
@@ -413,6 +414,90 @@ describe('watchSchool', () => {
     expect(fetchImpl).toHaveBeenCalledTimes(1);
     stop();
     fetchImpl.mockRestore();
+  });
+
+  it('says a posted status as soon as the closings and the record are in, and the chance when its file comes', async () => {
+    const meta = testMeta([
+      { id: '010000500870', name: 'A', lon: 0, lat: 0, district: 0 },
+      { id: '010000500871', name: 'B', lon: 0, lat: 0, district: 0 },
+      { id: 'ZZ000001', name: 'C', lon: 0, lat: 0, district: -1 },
+    ]);
+    const closed = testClosings('2026-01-12T17:40:00Z', meta, [testDay('2026-01-12', [[2, 0]])]);
+    const none = testClosings('2026-01-12T17:40:00Z', meta, []);
+    const chances = {
+      schema_version: 1,
+      generated_at: '2026-01-12T17:45:00Z',
+      directory: closed.directory,
+      zones: ['America/Chicago'],
+      outlooks: [
+        { state: 'no_threat' },
+        { state: 'forecast', p_no_school: 0.61, p_delay: 0.1, reasons: [0], previous: null },
+      ],
+      days: ['2026-01-12', '2026-01-13'],
+      districts: [],
+      schools: [{ school: 2, zone: 0, days: [0, 1] }],
+    };
+    // Tapped or searched for, and then opened by a link whose own part of the chances is slow.
+    for (const [closings, early, linked] of [
+      [closed, true, false],
+      [none, false, false],
+      [closed, true, true],
+    ] as const) {
+      let givePart: (part: null) => void = () => undefined;
+      const own = { ...PRIVATE, directory: closings.directory };
+      let answer: (response: Response) => void = () => undefined;
+      const fetchImpl = vi.spyOn(globalThis, 'fetch').mockImplementation((url) =>
+        urlOf(url).includes('predictions')
+          ? new Promise((resolve) => {
+              answer = resolve;
+            })
+          : Promise.resolve(jsonResponse(closings)),
+      );
+      const views: (SchoolView | null)[] = [];
+      const stop = watchSchool({
+        files: createDataFiles(['live/closings.json', 'predictions/latest.json'], ROOT),
+        details: details(own),
+        early: linked
+          ? {
+              record: Promise.resolve(own),
+              part: new Promise((resolve) => {
+                givePart = resolve;
+              }),
+            }
+          : null,
+        id: PRIVATE.id,
+        hint: { id: PRIVATE.id, name: 'The Test Hill School', sub: 'Kansas City, MO' },
+        onView: (view) => views.push(view),
+        now: () => NOON,
+        timeZone: () => 'America/Chicago',
+      });
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      if (early) {
+        expect(views.at(-1)).toMatchObject({
+          loading: false,
+          status: [{ tone: 'closed' }],
+          chance: null,
+        });
+      } else {
+        // Nothing posted: never a panel that looks whole with no chance in it.
+        expect(views.at(-1)).toMatchObject({ loading: true, status: [] });
+      }
+      givePart(null);
+      if (linked) {
+        await vi.waitFor(() => {
+          expect(fetchImpl).toHaveBeenCalledTimes(2);
+        }, WAIT);
+      }
+      answer(jsonResponse(chances));
+      await vi.waitFor(() => {
+        expect(views.at(-1)?.chance?.number).toBe('61');
+      }, WAIT);
+      expect(views.at(-1)?.loading).toBe(false);
+      // Each file read once.
+      expect(fetchImpl).toHaveBeenCalledTimes(2);
+      stop();
+      fetchImpl.mockRestore();
+    }
   });
 
   it('says there is no such school once the record is not found, and reads nothing it need not', async () => {

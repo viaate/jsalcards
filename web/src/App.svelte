@@ -390,18 +390,17 @@
 
   function onFocus(): void {
     focused = true;
+    // Someone typing keeps the field: a panel picked before that comes in late leaves it alone.
+    focusPanel = false;
     // Coming back to the field shows its results again, even ones Escape hid.
     dismissed = false;
     void services.then((app) => {
       if (app?.searchable !== true) return;
       app.warmSearch();
       if (Results === null) {
-        import('./ui/SearchResults.svelte').then(
-          (module) => {
-            Results = module.default;
-          },
-          () => undefined,
-        );
+        void app.searchResults().then((list) => {
+          Results = list;
+        });
       }
       if (query.trim() !== '' && options === null) runSearch(query);
     });
@@ -524,24 +523,21 @@
     const from = cameFrom;
     cameFrom = null;
     if (from === null) return;
+    // Its panel takes the focus again, as when it was picked.
+    focusPanel = true;
     if (from.pushed && urls?.read === true) history.back();
     else urls?.select({ kind: 'zip', id: from.zip });
   }
 
-  /** Opens a school from the nearby list (or the map), as a pick of it would. */
-  function openNearby(school: Pick<NearbyView, 'id' | 'name' | 'lat' | 'lon'>): void {
-    go({ ...school, kind: 'school' }, school.name, '');
-  }
-
   /**
-   * Opens a school clicked or tapped on the map, its dot, its name or its
-   * light, as a pick of it would: the same step, the same camera, the same
-   * panel, and the focus on it (any click on the map takes it from the search
-   * field).
+   * Opens a school pressed on the map (its dot, its name or its light) or in a
+   * panel's list, as a pick of it would: the same step, the same camera, the
+   * same panel, and the focus on it (any click on the map takes it from the
+   * search field, and a row goes with the panel it was in).
    */
   function openTapped(school: SchoolHit): void {
     focusOpened(school.id);
-    openNearby(school);
+    go({ ...school, kind: 'school' }, school.name, '');
   }
 
   // The panel comes or goes over the map: its labels keep clear of it.
@@ -549,10 +545,15 @@
     (Detail !== null && schoolView !== null) || (Area !== null && areaView !== null),
   );
   let panelWasShown = false;
+  /** Close or Escape was pressed: the keyboard's place goes to the map as the panel goes. */
+  let closing = false;
   $effect(() => {
     if (panelShown === panelWasShown) return;
     panelWasShown = panelShown;
     basemap?.controlsChanged();
+    if (closing && !panelShown && document.activeElement === document.body)
+      basemap?.map.getCanvas().focus({ preventScroll: true });
+    closing = false;
   });
 
   // After a pick the panel takes focus, so the keyboard goes on from where the pick lands.
@@ -563,6 +564,7 @@
   });
 
   function closePanel(): void {
+    closing = true;
     urls?.select(null);
   }
 
@@ -766,12 +768,11 @@
   function openSheet(view: SheetView): void {
     sheetView = view;
     if (Sheet !== null) return;
-    import('./ui/account/AccountSheet.svelte').then(
-      (module) => {
-        Sheet = module.default;
-      },
-      () => undefined,
-    );
+    void services
+      .then((app) => app?.accountSheet())
+      .then((sheet) => {
+        if (sheet !== undefined) Sheet = sheet;
+      });
   }
 
   // An account with no username (a v1 one), or one the admin renamed, picks one before anything else.
@@ -908,6 +909,7 @@
             replay = next;
           },
           onSchool: openTapped,
+          sheetOpen: () => sheetView !== null,
         });
       })
       .catch(() => null);
@@ -1105,7 +1107,7 @@
       onclose={closePanel}
       onpin={togglePin}
       link={shareable ? schoolLink : undefined}
-      onnearby={openNearby}
+      onnearby={openTapped}
       back={cameFrom?.id === schoolView.id ? { label: cameFrom.label, onback: backToArea } : null}
       onsettle={() => basemap?.controlsChanged()}
       bind:element={detailElement}

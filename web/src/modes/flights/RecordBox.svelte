@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { readUntil } from '../../app/tries';
   import { flightsCopy, kindName, recordLine, recordSince } from '../../copy-flights';
   import type { FlightsRecord } from '../../types/generated';
   import type { FlightsFiles } from './data';
@@ -19,9 +20,10 @@
   $effect(() => {
     const asked = code;
     record = undefined;
-    void files.record(asked).then((read) => {
-      if (asked === code) record = read;
-    });
+    return readUntil(
+      () => files.record(asked),
+      (read) => (record = read),
+    );
   });
 </script>
 

@@ -230,7 +230,9 @@ export function notificationFor(data: unknown, scope: string, icon: string, now:
       icon,
       // One notification per school, day and kind: a newer one replaces it, and rings.
       tag: `${group}-${payload.school}-${payload.day}`,
-      renotify: true,
+      // The sender sends a status, a lift or a rise only when it says something new, so one
+      // that replaces an earlier one still on the phone rings again, never a silent swap.
+      renotify: group === 'st' || (payload.kind === 'chance' && payload.rise),
       data: { url: schoolUrl(scope, payload.school) },
     },
   };

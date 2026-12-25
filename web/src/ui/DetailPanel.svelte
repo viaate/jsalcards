@@ -957,6 +957,15 @@
     }
   }
 
+  /* A small phone, or one zoomed in: the words stay inside their button, in any font. */
+  @media (max-width: 339px) {
+    .action {
+      text-align: center;
+      padding: 0 8px;
+      white-space: normal;
+    }
+  }
+
   @media (prefers-reduced-motion: reduce) {
     .back,
     .action,

@@ -15,6 +15,7 @@ import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
 import sharp from 'sharp';
 
+import { flightsCopy } from '../src/copy-flights';
 import { BASEMAP_IDS } from '../src/map/basemap/ids';
 import { OFFSHORE_OPEN_ZOOM } from '../src/modes/flights/us-offshore';
 
@@ -77,6 +78,8 @@ interface Files {
   readonly records?: Readonly<Record<string, unknown>>;
   /** More routes/<code>.json files' usual flights, by code, beside MCI's. */
   readonly routes?: Readonly<Record<string, readonly unknown[]>>;
+  /** A month a year back in those files, beside the newest one: its usual flights, by code. */
+  readonly yearBack?: Readonly<Record<string, readonly unknown[]>>;
   /** flights/track-record.json. */
   readonly track?: unknown;
   /** The model the live file names its chances as from (its `fit`); none by default. */
@@ -140,6 +143,72 @@ const usualSaid = (subject: string, where = 'here'): string => {
       : 'get cancelled';
   return `${subject} the usual rate, not a forecast. The usual rate is how often flights ${where} ${what} at this time of year. It leaves out the weather and the FAA.`;
 };
+
+/** How often the page's own time below is told on, in milliseconds. */
+const BEAT_MS = 50;
+
+interface OwnTime {
+  /** The page's own time now. */
+  readonly ran: () => number;
+  /** The page's own time when each thing watched for was first there. */
+  readonly seen: Partial<Record<string, number>>;
+}
+
+/**
+ * Keeps the page's own time: the milliseconds it had to itself, told on every BEAT_MS by its real
+ * timers. A frame that holds the page counts as two beats at most, however long the hold: without
+ * a graphics card the map's first frame over streets holds it for 7 s and more on a busy machine
+ * (e2e/app.spec.ts FIRST_FLIGHT_MS), and every timer of the page's with it, which no phone does. A
+ * wait of the page's own counts in full. It notes when each of `marks` (a selector, and the whole
+ * text it must have) is first there. Called before anything sets the page's clock, so its timers
+ * are the browser's own.
+ */
+async function keepOwnTime(
+  page: Page,
+  marks: Readonly<Record<string, readonly [selector: string, text?: string]>> = {},
+): Promise<void> {
+  await page.addInitScript(
+    ({ beat, wanted }) => {
+      const wait = window.setTimeout.bind(window);
+      const now = performance.now.bind(performance);
+      let last = now();
+      let told = 0;
+      const ran = (): number => told + Math.min(now() - last, 2 * beat);
+      const tick = (): void => {
+        told = ran();
+        last = now();
+        wait(tick, beat);
+      };
+      wait(tick, beat);
+      const seen: Partial<Record<string, number>> = {};
+      new MutationObserver(() => {
+        for (const [name, [selector, text]] of Object.entries(wanted)) {
+          if (seen[name] !== undefined) continue;
+          const element = document.querySelector(selector);
+          if (element === null) continue;
+          if (text === undefined || element.textContent.trim() === text) seen[name] = ran();
+        }
+      }).observe(document, { childList: true, characterData: true, subtree: true });
+      Object.assign(window, { __own: { ran, seen } satisfies OwnTime });
+    },
+    { beat: BEAT_MS, wanted: marks },
+  );
+}
+
+/** The page's own time now (keepOwnTime). */
+async function ownTime(page: Page): Promise<number> {
+  return page.evaluate(() => (window as unknown as { __own: OwnTime }).__own.ran());
+}
+
+/** The page's own time when the thing watched for as `name` came (keepOwnTime), once it has. */
+async function cameAt(page: Page, name: string, timeout?: number): Promise<number> {
+  const at = await page.waitForFunction(
+    (mark) => (window as unknown as { __own: OwnTime }).__own.seen[mark],
+    name,
+    { polling: 100, timeout: timeout ?? 30_000 },
+  );
+  return (await at.jsonValue()) ?? Infinity;
+}
 
 /** The tags the map's overlay shows now, each with its look (layer.ts writes them on it). */
 async function shownTags(page: Page): Promise<[string, string][]> {
@@ -357,7 +426,16 @@ async function serveFlights(page: Page, files: Files): Promise<void> {
     const flights = files.routes?.[code];
     return flights === undefined
       ? null
-      : { ...routes, code, months: [{ month: '2026-09', flights }] };
+      : {
+          ...routes,
+          code,
+          months: [
+            { month: '2026-09', flights },
+            ...(files.yearBack?.[code] === undefined
+              ? []
+              : [{ month: '2026-01', flights: files.yearBack[code] }]),
+          ],
+        };
   };
   await page.route('**/data/flights/**', async (route) => {
     const url = new URL(route.request().url());
@@ -976,6 +1054,79 @@ test('says a hub’s rough-weather fallback block as a forecast, never as the us
   await expect(hub).toHaveText('MCI, Kansas City: Chance of a cancel this evening: 18%');
   // A forecast: no usual note under the hubs.
   await expect(page.getByTestId('flights-hubs-usual')).toHaveCount(0);
+});
+
+/** A usual flight of the routes tests, every day of its month (made up). */
+function daily(number: number, to: string, leaves: number, lands: number): unknown {
+  return {
+    carrier: 'WN',
+    number,
+    to_airport: to,
+    leaves,
+    lands,
+    weekdays: 127,
+    days: 30,
+    cancelled: 0,
+    late: 1,
+  };
+}
+
+test('shows a route that flies only in winter, from the month of the file that has it', async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(NOW);
+  await serveFlights(page, {
+    generatedAt: new Date(NOW.getTime() - 5 * 60_000),
+    // The same number goes somewhere else in the newest month.
+    routes: { DEN: [daily(77, 'MCI', 600, 840), daily(78, 'MCI', 700, 940)] },
+    yearBack: { DEN: [daily(78, 'LAX', 1080, 1200)] },
+  });
+  await page.goto('/?mode=flights&route=DEN-LAX');
+  await expect(page.getByTestId('flights-grid')).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByTestId('flights-hubs')).toHaveCount(0);
+  const panel = page.locator('.mode-ui .detail');
+  await expect(panel).toContainText('what usually flies, from Jan 2026');
+  // Its flight opens as the one picked, to Los Angeles, and again from its own link.
+  await panel.getByTestId('flights-grid').getByRole('button').last().press('Enter');
+  await panel.locator('.fl-row-button').first().press('Enter');
+  await expect(page).toHaveURL(/flight=WN78-DEN/);
+  await expect(panel.locator('.fl-name')).toHaveText('Denver to Los Angeles', REDRAW);
+  await expect(panel).toContainText('Usual times from Jan 2026');
+  await page.reload();
+  await expect(panel.locator('.fl-name')).toHaveText('Denver to Los Angeles', REDRAW);
+});
+
+test('a flight searched after one picked on a route opens on its own first place, and a leg chosen stays over the days', async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(NOW);
+  await serveFlights(page, {
+    generatedAt: new Date(NOW.getTime() - 5 * 60_000),
+    // Both numbers land at two places, Los Angeles the second.
+    routes: {
+      DEN: [42, 55].flatMap((number) => [
+        daily(number, 'MCI', 1080, 1260),
+        daily(number, 'LAX', 1090, 1210),
+      ]),
+    },
+  });
+  await page.goto('/?mode=flights&route=DEN-LAX');
+  await expect(page.getByTestId('flights-grid')).toBeVisible({ timeout: 60_000 });
+  const panel = page.locator('.mode-ui .detail');
+  const name = panel.locator('.fl-name');
+  await panel.getByTestId('flights-grid').getByRole('button').last().press('Enter');
+  await panel.locator('.fl-row-button', { hasText: 'WN 42' }).press('Enter');
+  await expect(name).toHaveText('Denver to Los Angeles', REDRAW);
+  const field = page.locator('.fl-head .search-input');
+  await field.fill('WN 55 DEN');
+  await field.press('Enter');
+  await expect(page).toHaveURL(/flight=WN55-DEN(?:&|$)/);
+  await expect(name).toHaveText('Denver to Kansas City', REDRAW);
+  await panel.getByRole('button', { name: 'DEN to LAX', exact: true }).press('Enter');
+  await expect(name).toHaveText('Denver to Los Angeles', REDRAW);
+  await panel.getByRole('button', { name: 'Tomorrow', exact: true }).press('Enter');
+  await expect(page).toHaveURL(/day=1/);
+  await expect(name).toHaveText('Denver to Los Angeles', REDRAW);
 });
 
 test('says under the hubs that a hub’s usual chance is the usual rate, and what it leaves out', async ({
@@ -1867,6 +2018,126 @@ test('says a failed live read inside the open panel, never that it is still read
   }
 });
 
+test('reads the flight chances again within seconds of a first read that failed', async ({
+  page,
+}) => {
+  await keepOwnTime(page, {
+    failed: ['.fl-updated', 'We could not read the flight chances just now.'],
+    read: ['.fl-updated', 'Updated 5 min ago'],
+  });
+  await page.clock.setFixedTime(NOW);
+  await serveFlights(page, { generatedAt: new Date(NOW.getTime() - 5 * 60_000) });
+  let asked = 0;
+  await page.route('**/data/flights/latest.json', async (route) => {
+    asked += 1;
+    if (asked <= 2) await route.abort();
+    else await route.fallback();
+  });
+  await page.goto('/?mode=flights&airport=MCI');
+  const line = page.locator('.fl-updated');
+  const failedAt = await cameAt(page, 'failed', 60_000);
+  // Asked again 1 s later, and 2 s after that: the third read brings it.
+  expect((await cameAt(page, 'read')) - failedAt).toBeLessThan(10_000);
+  await expect(line).toHaveText('Updated 5 min ago');
+  await expect(page.getByTestId('flights-answer').locator('.fl-hero-number')).toHaveText('20%');
+  // The airports on the map take their colors from it too.
+  await expect
+    .poll(async () => (await shownTags(page)).some(([, look]) => look !== 'none'))
+    .toBe(true);
+  // Once it is in, the page is back to its own pace: no more asked soon after.
+  await page.waitForTimeout(5_000);
+  expect(asked).toBe(3);
+});
+
+test('asks for the flight chances again within seconds while the waivers file never answers', async ({
+  page,
+}) => {
+  await keepOwnTime(page, {
+    failed: ['.fl-updated', 'We could not read the flight chances just now.'],
+    read: ['.fl-updated', 'Updated 5 min ago'],
+  });
+  await page.clock.setFixedTime(NOW);
+  await serveFlights(page, { generatedAt: new Date(NOW.getTime() - 5 * 60_000) });
+  let waivers = 0;
+  await page.route('**/data/flights/waivers.json', () => {
+    waivers += 1;
+  });
+  let asked = 0;
+  await page.route('**/data/flights/latest.json', async (route) => {
+    asked += 1;
+    if (asked <= 2) await route.abort();
+    else await route.fallback();
+  });
+  await page.goto('/?mode=flights&airport=MCI');
+  const failedAt = await cameAt(page, 'failed', 60_000);
+  expect((await cameAt(page, 'read', 60_000)) - failedAt).toBeLessThan(10_000);
+  expect(waivers).toBeGreaterThan(0);
+});
+
+for (const [what, address, file, bad, good] of [
+  [
+    'a flight’s usual times',
+    'flight=WN1234-MCI',
+    'routes/mci.json',
+    flightsCopy.flight.notReady,
+    '[data-testid="flights-card"]',
+  ],
+  [
+    'a route’s usual flights',
+    'route=MCI-LAX',
+    'routes/mci.json',
+    null,
+    '[data-testid="flights-grid"] button.fl-cell',
+  ],
+  [
+    'an airport’s record',
+    'airport=MCI',
+    'records/mci.json',
+    flightsCopy.record.notReady,
+    '.fl-record-line',
+  ],
+] as const) {
+  test(`shows ${what} soon after one failed read, with the panel left open`, async ({ page }) => {
+    await page.clock.setFixedTime(NOW);
+    await serveFlights(page, { generatedAt: new Date(NOW.getTime() - 5 * 60_000) });
+    let asked = 0;
+    await page.route(`**/data/flights/${file}`, async (route) => {
+      asked += 1;
+      if (asked === 1) await route.fulfill({ status: 503, body: '' });
+      else await route.fallback();
+    });
+    await page.goto(`/?mode=flights&${address}`);
+    const panel = page.locator('.mode-ui .detail');
+    await expect(panel.locator(good).first()).toBeVisible({ timeout: 60_000 });
+    if (bad !== null) await expect(panel).not.toContainText(bad);
+    expect(asked).toBe(2);
+  });
+}
+
+test('draws the airports soon after one failed read of their list, with no reload', async ({
+  page,
+}) => {
+  await keepOwnTime(page, {
+    read: ['.fl-updated', 'Updated 5 min ago'],
+    airports: ['canvas.flights-airport-tags'],
+  });
+  await page.clock.setFixedTime(NOW);
+  await serveFlights(page, { generatedAt: new Date(NOW.getTime() - 5 * 60_000) });
+  let asked = 0;
+  await page.route('**/flights/airports.json', async (route) => {
+    asked += 1;
+    if (asked === 1) await route.abort();
+    else await route.continue();
+  });
+  await page.goto('/?mode=flights&airport=MCI');
+  // The live file is in, and the list is not: the page asks for the list again by itself.
+  const readAt = await cameAt(page, 'read', 60_000);
+  expect((await cameAt(page, 'airports')) - readAt).toBeLessThan(10_000);
+  await expect(page.locator('canvas.flights-airport-tags')).toHaveCount(1);
+  await expect(page.getByTestId('flights-answer').locator('.fl-hero-number')).toHaveText('20%');
+  expect(asked).toBe(2);
+});
+
 test('fits a phone’s width with nothing running off the side', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 780 });
   await serveFlights(page, { generatedAt: new Date(Date.now() - 5 * 60_000) });
@@ -2400,6 +2671,153 @@ test('turns what it shows old by the clock when the live host cannot be read aga
       return tags.length > 0 && tags.every(([, look]) => look === 'none');
     })
     .toBe(true);
+});
+
+test('reads again at once when a phone wakes the next day, never yesterday’s chance as today’s', async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(NOW);
+  await serveFlights(page, {
+    generatedAt: new Date(NOW.getTime() - 5 * 60_000),
+    mciCancel: 300,
+  });
+  let reads = 0;
+  page.on('request', (request) => {
+    if (request.url().endsWith('/data/flights/latest.json')) reads += 1;
+  });
+  await page.goto('/?mode=flights&airport=MCI');
+  const number = page.getByTestId('flights-answer').locator('.fl-hero-number');
+  await expect(number).toHaveText('30%', { timeout: 60_000 });
+  expect(reads).toBe(1);
+  const seen = (state: 'hidden' | 'visible'): Promise<void> =>
+    page.evaluate((to) => {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => to });
+      document.dispatchEvent(new Event('visibilitychange'));
+    }, state);
+  // Asleep, the screen off, until the same time the next day, whose file says another chance.
+  await seen('hidden');
+  const nextDay = new Date(NOW.getTime() + 24 * 60 * 60_000);
+  await serveFlights(page, {
+    generatedAt: new Date(nextDay.getTime() - 5 * 60_000),
+    mciCancel: 20,
+  });
+  await page.clock.setFixedTime(nextDay);
+  await seen('visible');
+  await expect(number).toHaveText('2%');
+  await expect(page.locator('.fl-updated')).toHaveText('Updated 5 min ago');
+  expect(reads).toBe(2);
+});
+
+test('reads again within seconds when the read as a phone wakes fails', async ({ page }) => {
+  await keepOwnTime(page, { today: ['[data-testid="flights-answer"] .fl-hero-number', '2%'] });
+  await page.clock.setFixedTime(NOW);
+  await serveFlights(page, { generatedAt: new Date(NOW.getTime() - 5 * 60_000), mciCancel: 300 });
+  await page.goto('/?mode=flights&airport=MCI');
+  const number = page.getByTestId('flights-answer').locator('.fl-hero-number');
+  await expect(number).toHaveText('30%', { timeout: 60_000 });
+  const nextDay = new Date(NOW.getTime() + 24 * 60 * 60_000);
+  await serveFlights(page, {
+    generatedAt: new Date(nextDay.getTime() - 5 * 60_000),
+    mciCancel: 20,
+  });
+  let reads = 0;
+  await page.route('**/data/flights/latest.json', async (route) => {
+    reads += 1;
+    if (reads === 1) await route.fulfill({ status: 503, body: '' });
+    else await route.fallback();
+  });
+  await page.clock.setFixedTime(nextDay);
+  const wokeAt = await ownTime(page);
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  expect((await cameAt(page, 'today')) - wokeAt).toBeLessThan(15_000);
+  await expect(number).toHaveText('2%');
+  expect(reads).toBe(2);
+});
+
+test('keeps the city picked for a flight that lands at two in its address, over a reload', async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(NOW);
+  const leg = (to_airport: string, lands: number) => ({
+    carrier: 'WN',
+    number: 42,
+    to_airport,
+    leaves: 900,
+    lands,
+    weekdays: 127,
+    days: 30,
+    cancelled: 0,
+    late: 1,
+  });
+  await serveFlights(page, { generatedAt: new Date(NOW.getTime() - 5 * 60_000) });
+  await page.route('**/data/flights/routes/mci.json', (route) =>
+    route.fulfill({
+      json: {
+        schema_version: 1,
+        generated_at: NOW.toISOString(),
+        code: 'MCI',
+        months: [{ month: '2026-09', flights: [leg('DEN', 960), leg('LAX', 1010)] }],
+      },
+    }),
+  );
+  await page.goto('/?mode=flights&flight=WN42-MCI');
+  const chip = page.locator('.mode-ui .detail').getByRole('button', { name: 'MCI to LAX' });
+  await expect(chip).toHaveAttribute('aria-pressed', 'false', { timeout: 60_000 });
+  await chip.press('Enter');
+  await expect(page).toHaveURL(/flight=WN42-MCI-LAX(&|$)/);
+  await expect(chip).toHaveAttribute('aria-pressed', 'true');
+  await expect(chip).toBeFocused();
+  await page.reload();
+  await expect(chip).toHaveAttribute('aria-pressed', 'true', { timeout: 60_000 });
+  // Opened at a minute of its own, the leg has it still after a press on it and on the other one.
+  await page.goto('/?mode=flights&flight=WN42-MCI-LAX-900');
+  await expect(chip).toHaveAttribute('aria-pressed', 'true', { timeout: 60_000 });
+  await chip.press('Enter');
+  await expect(page).toHaveURL(/flight=WN42-MCI-LAX-900(&|$)/);
+  await page.locator('.mode-ui .detail').getByRole('button', { name: 'MCI to DEN' }).press('Enter');
+  await expect(page).toHaveURL(/flight=WN42-MCI-DEN(&|$)/);
+  await chip.press('Enter');
+  await expect(page).toHaveURL(/flight=WN42-MCI-LAX-900(&|$)/);
+});
+
+test('"/" goes to the search, whose pick shows in a contrast theme', async ({ page }) => {
+  await page.emulateMedia({ forcedColors: 'active' });
+  await page.clock.setFixedTime(NOW);
+  await serveFlights(page, { generatedAt: new Date(NOW.getTime() - 5 * 60_000) });
+  await page.goto('/?mode=flights');
+  await expect(page.locator('.fl-updated')).toHaveText('Updated 5 min ago', { timeout: 60_000 });
+  const field = page.locator('.fl-head .search-input');
+  await page.keyboard.press('/');
+  await expect(field).toBeFocused();
+  await expect(field).toHaveValue('');
+  await field.fill('new');
+  await field.press('ArrowDown');
+  const outline = (picked: string): Promise<string> =>
+    page
+      .locator(`.fl-option${picked}`)
+      .first()
+      .evaluate((node) => getComputedStyle(node).outlineStyle);
+  expect(await outline('.is-target')).toBe('solid');
+  expect(await outline(':not(.is-target)')).toBe('none');
+});
+
+test('shows no cut piece of the update time beside its menu, and all its words at 260 px wide', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await page.clock.setFixedTime(NOW);
+  await serveFlights(page, { generatedAt: new Date(NOW.getTime() - 26 * 3_600_000) });
+  await page.goto('/?mode=flights');
+  const line = page.locator('.fl-updated');
+  await expect(line).toHaveCSS('opacity', '1', { timeout: 60_000 });
+  await page.locator('.fl-head .menu-button').click();
+  await expect(page.locator('.fl-menu')).toBeVisible();
+  await expect(line).toHaveCSS('opacity', '0');
+  await page.keyboard.press('Escape');
+  await expect(line).toHaveCSS('opacity', '1');
+  await page.setViewportSize({ width: 260, height: 640 });
+  const box = await line.boundingBox();
+  expect((box?.x ?? 0) + (box?.width ?? 999)).toBeLessThanOrEqual(260);
 });
 
 test('grays an old storm file on Best time to fly: no level, no safest time, gray rows', async ({
@@ -3017,6 +3435,37 @@ test('comes back to the route a flight was tapped open from, by Close and by Bac
   await expect(page).not.toHaveURL(/route=|flight=/);
 });
 
+test('leaves the keyboard with someone typing when a route’s rows come in late', async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(NOW);
+  await serveFlights(page, { generatedAt: new Date(NOW.getTime() - 5 * 60_000) });
+  await page.goto('/?mode=flights&route=MCI-LAX');
+  const rows = page.locator('.mode-ui .detail .fl-row-button');
+  await expect(rows.first()).toBeVisible({ timeout: 60_000 });
+  await rows.first().press('Enter');
+  await expect(page).toHaveURL(/flight=/);
+  let release: () => void = () => undefined;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route('**/data/flights/routes/mci.json', async (route) => {
+    await held;
+    await route.fallback();
+  });
+  await page.reload();
+  await expect(page.locator('.fl-updated')).toBeVisible({ timeout: 60_000 });
+  await page.goBack();
+  await expect(page).toHaveURL(/route=MCI-LAX/);
+  const field = page.locator('.fl-head .search-input');
+  await field.pressSequentially('den');
+  release();
+  await expect(rows.first()).toBeVisible({ timeout: 30_000 });
+  await page.keyboard.type('ver');
+  await expect(field).toHaveValue('denver');
+  await expect(field).toBeFocused();
+});
+
 test('names every FAA hold at both ends, on the lines, the answer and a held cell', async ({
   page,
 }) => {
@@ -3134,6 +3583,32 @@ test('gives a keyboard its focus back when a panel closes, never to the page its
   await expect(page.locator('.fl-menu')).toBeVisible();
   await field.focus();
   await expect(page.locator('.fl-menu')).toHaveCount(0);
+  // Each of its items opens a panel that takes the focus, as a pick in the search does.
+  for (const item of ['Past storms', 'My trips']) {
+    await menuButton.focus();
+    await page.keyboard.press('Enter');
+    await page.locator('.fl-menu').getByRole('button', { name: item }).focus();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.mode-ui .detail')).toBeFocused(REDRAW);
+  }
+});
+
+test('tells a screen reader once that a search found nothing, and never that a minute has passed', async ({
+  page,
+}) => {
+  await serveFlights(page, { generatedAt: new Date(Date.now() - 5 * 60_000) });
+  await page.goto('/?mode=flights');
+  const line = page.locator('.fl-updated');
+  await expect(line).toHaveText('Updated 5 min ago', { timeout: 60_000 });
+  expect(
+    await line.evaluate((node) => node.closest('[role="status"], [role="alert"], [aria-live]')),
+  ).toBeNull();
+  const none = 'No airport, flight or route found';
+  const said = page.locator('.mode-ui [role="status"]').filter({ hasText: none });
+  await expect(said).toHaveCount(0);
+  await page.getByRole('combobox', { name: 'Search an airport, flight or route' }).fill('zzzz');
+  await expect(page.locator('.fl-results-none')).toHaveText(none);
+  await expect(said).toHaveCount(1);
 });
 
 test('titles an FAA read past its limit without "now", at the airport and the flight', async ({

@@ -396,6 +396,9 @@ const SEARCH_TEXTS = [
   ['escuela'], ['penasco'], ['Peñasco'], ['canada brack'], ['Cañada'], ['CAÑADA BRACK'], ['ohollin'], ["o'hollin"], ['O’Hollin montessori'],
   ['citizens of the tarn'], ['citizens tarn elementary'], ['elementary school'], ['quillmarsh public schools'], ['quillmarsh pub sch'], ['quillmarsh el'], ['quillmarsh elementary'], ['quilmarsh'],
   ['beth el'], ['beth elementary'], ['hollin middle'], ['hollin voc tech'], ['hollin vocational'], ['hollin technology center'], ['hollin'], ['hollin', 50], ['hollin', 2], ['s', 50], ['school', 3], ['high', 50],
+  // Read again without the word before the town, then without "school" (engine.ts looser).
+  ['quillmarsh middle in prairie hollin'], ['st ann school in prairie hollin'], ['st ann school At prairie hollin ks'], ['tarnby central high school'], ['tarnby central high school in tarnby'], ['brackenfell middle schools near tarnby, mo'], ['wrenwood sd school'], ['old foxmere in zzzz'],
+  ['schools near me'], ['High School Near Me'], ['wrenwood high school near me'], ['wrenwood high school in me'], ['school in tarnby'], ['in tarnby'],
   ['wrenwood high school wrenwood high school one two three four'], ['zzzz'], ['wrenwood zzzz'], ['zzzz wrenwood'], ['a b c d e f g h i j'], ['e'], ['éa'], ['ﬁne'], ['½'], ['名'],
 ];
 
@@ -516,9 +519,12 @@ function restated(file, name, text) {
 
 /**
  * The lines of school.ts watchSchool's show() that school-chance restates, exactly as the site
- * writes them: the outlook, the school's zone, its status, its view and the panel's next turn.
+ * writes them: which chances it reads, the outlook, the school's zone, its status, the zones of the
+ * schools nearby, its view and the panel's next turn.
  */
 const WATCH_SCHOOL = 'web/src/app/school.ts';
+const WATCH_PART = `    if (part !== null && !partInUse(part, live.predictions)) part = null;
+    const predictions = part ?? live.predictions;`;
 const WATCH_OUTLOOK = `    const outlook =
       record === null
         ? null
@@ -527,11 +533,11 @@ const WATCH_OUTLOOK = `    const outlook =
             school: record.district === null ? record.index : null,
             directory: record.directory,
             shipped: files.has(PUBLISHED_PATHS.predictions),
-            predictions: live.predictions,
+            predictions: unheard(live, reader) ? null : predictions,
             now: at,
           });`;
 const WATCH_ZONE = `    const told: ToldZones =
-      record === null ? null : toldZones(files, record.directory, live.predictions);
+      record === null ? null : toldZones(files, record.directory, predictions);
     let zone: string | null = null;
     if (record !== null) {
       zone =
@@ -552,29 +558,36 @@ const WATCH_STATUS = `    const status =
             now: at,
             timeZone: zone,
           });`;
+const WATCH_NEARBY = `    const whole = record === null || part === null ? told : toldZones(files, record.directory);
+    const nearbyZones: NearbyZones =
+      whole === undefined && part !== null
+        ? { told, districtOf: null }
+        : { told: whole, districtOf };`;
 const WATCH_VIEW = `    const view = schoolView({
       id,
-      hint,
-      record,
+      hint: hint ?? (record === null ? null : hintOf(id, record)),
+      // Until its day has been read, its name alone: the rest of the record with no day beside it
+      // would read as nothing posted.
+      record: settled ? record : null,
       settled,
       status,
       outlook,
       steps,
       zone,
       closings: live.closings,
-      nearbyZones: { told, districtOf },
+      nearbyZones,
       names,
       now: at,
       timeZone: timeZone(),
       replay,
       season,
     });`;
-const WATCH_TURN = `      const lights = nearbyTurn(record, zone, { told, districtOf }, at);
+const WATCH_TURN = `      const lights = nearbyTurn(record, zone, nearbyZones, at);
       turn.set(earlier(nextTurn(outlook, latestZone(record.state), at), lights), at);`;
 
 /** Holds the lines of watchSchool's show() that watchedPanel restates to the site's file. */
 function restatedWatch() {
-  for (const [name, text] of [['the outlook', WATCH_OUTLOOK], ["the school's zone", WATCH_ZONE], ['the status', WATCH_STATUS], ['the view', WATCH_VIEW], ['the next turn', WATCH_TURN]]) {
+  for (const [name, text] of [['the chances read', WATCH_PART], ['the outlook', WATCH_OUTLOOK], ["the school's zone", WATCH_ZONE], ['the status', WATCH_STATUS], ["the nearby schools' zones", WATCH_NEARBY], ['the view', WATCH_VIEW], ['the next turn', WATCH_TURN]]) {
     restated(WATCH_SCHOOL, `watchSchool, ${name}`, text);
   }
 }
@@ -587,7 +600,8 @@ const WATCH_MODULES = ['app/school.ts', 'app/chance.ts', 'data/live.ts', 'data/s
  * holds the lines), for a build that ships the predictions file (the app always reads it), with
  * no directory read (no names: no neighbour's reason, LR-18) and settled: a tour fixture's
  * closings and season, a predictions file (null for none read), a details row and its school's
- * position. The files are read by the site's own readers; `closings` is null where it refuses.
+ * position. The app reads whole files alone, so no part of one (`part` is null), and the closings
+ * file has answered here (`unheard` is false: with none the site gives no chance). The files are read by the site's own readers; `closings` is null where it refuses.
  */
 function watchedPanel(site, { closings: rawClosings, season: rawSeason, predictions: rawPredictions, row, school, now, viewer }) {
   const { schoolView, schoolLines, nearbyTurn, earlier } = site['app/school.ts'];
@@ -607,7 +621,8 @@ function watchedPanel(site, { closings: rawClosings, season: rawSeason, predicti
   const file = rawPredictions === null ? null : parsePredictions(copyOf(rawPredictions));
   const record = recordOf(row, school, closings.directory);
   const at = new Date(now);
-  // watchSchool's show(), restated (WATCH_OUTLOOK, WATCH_ZONE, WATCH_STATUS, WATCH_VIEW).
+  // watchSchool's show(), restated (WATCH_PART, WATCH_OUTLOOK, WATCH_ZONE, WATCH_STATUS,
+  // WATCH_NEARBY, WATCH_VIEW).
   const outlook = schoolOutlook({
     district: record.district?.index ?? null,
     school: record.district === null ? record.index : null,
@@ -2731,6 +2746,7 @@ const FAMILIES = [
       nights.forEach((night, at) => plus(`night ${at}`, evening(night, stormy)));
       plus('night, a calm day', evening(NIGHT, { base: base('pooled', 2, { scope: 'state' }), reasons: [snow(4, { against: 'here' })] }));
       plus('night, no comparison', evening(NIGHT, { base: base('pooled', 2, { scope: 'state' }), reasons: [snow(4, { against: 'none' })] }));
+      plus('night, no comparison, less', evening(NIGHT, { base: own, reasons: [snow(-7, { against: 'none' })] }));
       plus('night, too old', evening(NIGHT, stormy, [[['night_at'], '2027-01-11T23:00:00Z']]));
       plus('no night time', evening(NIGHT, stormy, [[['night_at'], null]]));
 
@@ -2745,6 +2761,9 @@ const FAMILIES = [
         { base: own, reasons: [ice(6), { kind: 'sun', points: -3 }, { kind: 'cold', points: 4, feels_like: -8 }] },
       ];
       aheadSums.forEach((why, at) => plus(`ahead ${at}`, [...AHEAD, [TOMORROW, dayOf(why)]]));
+
+      // School said to be on, where the snow moved the chance more.
+      plus('said open', [[TODAY, dayOf({ base: storm, reasons: [snow(-30, { against: 'here' }), { kind: 'said_open', points: -14 }], snow: 1 })]]);
 
       const parsed = new Map([...files].map(([key, { raw }]) => [key, parsePredictions(copyOf(raw))]));
       const answers = answerTable();
@@ -2795,7 +2814,10 @@ const FAMILIES = [
       for (const key of files.keys()) {
         const units = key === 'examples' ? [[0, null], [1, null], [null, 4], [null, 5]] : [[0, null]];
         for (const unit of units) {
-          if (key.startsWith('night') || key === 'no night time') {
+          if (key === 'said open' || key.endsWith(', less')) {
+            // One moment says it: these hold a word, not a clock.
+            one(key, unit, key.endsWith(', less') ? EVENING[1] : MORNING, false, VIEWERS[0]);
+          } else if (key.startsWith('night') || key === 'no night time') {
             for (const now of EVENING) one(key, unit, now, false, VIEWERS[0]);
             one(key, unit, EVENING[1], false, VIEWERS[1]);
           } else if (key.startsWith('ahead')) {
@@ -3014,7 +3036,7 @@ const FAMILIES = [
   },
   {
     // My School with the chances file (route-to-phone step 1b): the school panel as
-    // watchSchool shows it, its lines restated (restated(): the outlook, the school's zone, its
+    // watchSchool shows it, its lines restated (restated(): the chances read, the outlook, the school's zone, its
     // status, its view and its next turn, each printed with its sha256), for a build that
     // ships the predictions file (the app always reads it), with no directory read (no
     // names: no neighbour's reason, LR-18) and settled. The four tour fixtures (closed,

@@ -422,6 +422,15 @@ def test_a_district_row_naming_part_of_the_district_lights_none_and_stands_again
     assert merged.withheld["retracted"] == 2
 
 
+@pytest.mark.parametrize("heading", ["TEST", "Testing", "** Sample **"])
+def test_rows_under_a_heading_a_list_is_tried_out_with_light_nothing(heading: str) -> None:
+    world = World()
+    _warm(world)
+    world.read(at("2026-11-17 11:00"), [])
+    world.read(at("2026-11-17 11:05"), [row(ALPHA_SCHOOL, section=heading)])
+    assert _row_reason(world) == ["section"]
+
+
 def test_out_of_state_section_and_unanchored_schools() -> None:
     world = World(stations={SOURCE: station(states=("MO",))})
     world.matcher.table["SYNTHETIC Name Only"] = accepted(direct=(ALPHA[1],), reason="name")

@@ -208,7 +208,7 @@ Each rule is held by a script, a test or the compiler, named beside it.
    the device's zone by mistake gives right answers. Each `swift test` step sets `TZ` and
    `SNOWLIGHT_EXPECT_ZONE` to the same odd zone (`workflow.zone`); no test may be skipped
    or kept from a platform (`tests.skip`); the count of tests in the source is the number
-   in `tools/test-count.txt` (`tests.count`, 607 today: 606 of XCTest's and one of Swift
+   in `tools/test-count.txt` (`tests.count`, 640 today: 639 of XCTest's and one of Swift
    Testing's, which `swift test` runs after them and which is written `@Test func test...()`,
    with no trait, so that it is counted and never left out; the UI tests have a count of their
    own, `tools/ui-test-count.txt`, 35 today, since they run on the `ui` job only). A test asks
@@ -366,21 +366,23 @@ the tour fixture `tour-closed` (`duo-closed-<look>-myschool-closed`); then, from
 6, the chance on My School with the status bar at the fixtures' own 6:55: D1 (`tour-chance-no-delay`)
 Beside the map and Under the controls, light and dark (`duo-closed-<look>-myschool-chance`,
 `-chance-under`), and D1b (`tour-chance`) Beside the map, light only
-(`duo-closed-light-myschool-chance-delay`), as the route's LR-11 counts them; then Settings with
+(`duo-closed-light-myschool-chance-delay`), as the route's LR-11 counts them, and the Why page over that
+chance, light only (`duo-closed-light-myschool-why`, `-tour.why open`); then Settings with
 Under the controls chosen (`duo-closed-<look>-settings-under`), My School with details
 known Beside the map (`duo-closed-<look>-myschool-details`, `tour-details`) and My School
 closed Under the controls (`duo-closed-<look>-myschool-closed-under`); then Under the
 controls chosen in code through the tiles' own call
 (`duo-closed-light-settings-chose-under`) and, after the app is stopped and started again
 without the tour touching the kept layout, Settings once more (`duo-closed-light-settings-kept`,
-which must show Under the controls chosen): 23 pictures; and from route step 8, right after
+which must show Under the controls chosen): 24 pictures; and from route step 8, right after
 the chance's block, the first read on My School Beside the map, light only, from `tour-closed`
 at a point of its reads (`-tour.read`), as the route's LR-11 counts them: D5's loading and
 can't reach (`duo-closed-light-myschool-loading`, `-cant-reach`), and after them Pick your school
 with a school picked, light only (`duo-closed-light-myschool-pick`), for Continue among the side
-controls (no tab bar may stand there); and what version 4 added, light only: the saved schools' sheet on the
+controls (no tab bar may stand there), and the same screen as a new user meets it, with nothing typed and
+Continue waiting (`duo-closed-light-myschool-pick-first`); and what version 4 added, light only: the saved schools' sheet on the
 Map tab, the first picture of the map engine on this simulator (`duo-closed-light-map-saved`), and any school's
-page over Settings (`duo-closed-light-settings-page`): 28 pictures. **Four step 8
+page over Settings (`duo-closed-light-settings-page`): 30 pictures. **Four step 8
 pictures wait for route step 2** (LEAD-RULINGS R35): D5 in dark
 (`duo-closed-dark-myschool-loading`, `-cant-reach`) and D6 in light and dark
 (`duo-closed-<look>-myschool-live`), because the 1000 s this job had could not hold them: a picture
@@ -391,7 +393,9 @@ have put the last one's start past it (about 900 to 909 s), so it would not have
 the job, which may fail, would have ended red. The two add 26 to 29 s at that pace, so the last picture starts about 850 s; at the
 faster run's pace (8.5 s a picture) those 25 end about 775 s. (Pick's one picture adds one more: at the
 slowest pace the last then starts about 865 s, inside the 900. Version 4's two add some 30 s, and the map up
-to 20 more, so the tour has 1100 s of the job's 30 minutes since; run 51257986225 took its 26 in 663.) Their launches (`closed()`'s
+to 20 more, so the tour has 1100 s of the job's 30 minutes since; run 51257986225 took its 26 in 663, and
+run 51586208724 its 28 in 843. The Why page and the first screen add 4 to 10 s each there: about 865 s, some
+235 s left.) Their launches (`closed()`'s
 `loading`, `cant-reach` and `live`), their pixel lines and their words files
 (`tools/tour-words/duo/dark-myschool-{loading,cant-reach,live}.txt`,
 `light-myschool-live.txt`) are kept for step 2's split of the Duo's pictures; until then no
@@ -399,10 +403,11 @@ picture reads those four files. Their words are compared with `tools/tour-words/
 there is a file (Settings, with the Outside screen row), else with the iPhone's
 `tools/tour-words/` files; the app must say it is on a phone with an outside screen; and
 the app's own geometry line must show the system's tab bar standing upright on the right on
-the four tab screens, and none on Pick. A screen that never comes up or cannot be pictured, a changed word,
+the four tab screens, and none on Pick; on the Why page, which covers the tabs, the line is printed only.
+A screen that never comes up or cannot be pictured, a changed word,
 the app not knowing it is on a Duo or a tab bar elsewhere fails the job; so do, once the
 image has the Duo's device type and a runtime that makes it, a Duo that does not boot, an
-app that cannot be installed, and fewer than 28 pictures (out of time included). After each
+app that cannot be installed, and fewer than 30 pictures (out of time included). After each
 picture the tour counts the black pixels where the Dynamic Island is (above the time): run
 43204344211 caught a black disc there, drawn by the system in three light pictures in a
 row and gone 4 s later; such a picture is kept aside (`ios/out/duo/<name>-island.png`) and
@@ -427,8 +432,8 @@ for a generic iPhone (`generic/platform=iOS`, `CODE_SIGNING_ALLOWED=NO`, no team
 code only a real phone runs (`ThisPhone`'s `hw.machine`) is compiled; on the macos-26 job,
 the phone script's dry run under the Mac's own `/bin/bash` and the proof of the settings
 file's path (M6); every tour screen says
-it is ready; the words of 88 iPhone pictures equal
-`tools/tour-words/`, 64 on the app jobs (65 pictures with the probe, whose file is printed only) and 24
+it is ready; the words of 93 iPhone pictures equal
+`tools/tour-words/`, 69 on the app jobs (70 pictures with the probe, whose file is printed only) and 24
 on the `map` job, which takes every picture that came with version 4; the pixel
 lines; and, on the `ui` job, the UI tests. The tour also prints, and never judges, the
 measure of route step 3 (`measure-parse`, "The live files and the phone's clocks" below). The words file of a picture is **the words its
@@ -462,9 +467,13 @@ left and the top:
 | `light-myschool-closed-ax5` (M1, the largest text size) | 5%, 23% and 43%, 17%; 87%, 12% | the map's ground and the marker's core, as on `-closed`, judged; `closedChip` (`#1791dc`) within 12 in the chip's trailing padding, so the callout's chip is whole on screen (LEAD-RULINGS R24 X2); the panel's ground and the tab points printed only; no card, grabber or ink line; "Tuesday," alone on its line over the tab bar: some point from x 5% to 40%, y 85% to 87%, at least 60 from `sheet`, and all of x 60% to 95% there within 8 of it. The rest of the picture is judged by eye: Posted under the day, nothing cut, nothing overlapping |
 | `duo-closed-<look>-myschool-{closed,details,closed-under}` (M1) | 40%, 75% and 25%, 94%; 90%, 40% | `sheet` within 8: the panel's ground, and no tab bar along the bottom; in the side column, the map's ground within 16 Beside the map (A), `sheet` within 16 Under the controls (B) |
 | `duo-closed-light-myschool-pick` (Pick your school) | 75%, 35%; 2%, 70%; 60%, 93%; and every Duo picture's run down x 90% | `sheet` within 8; the picked row's `fill` within 8; `sheet` within 8 where the wide Continue was; ink in the side column, where on this screen only Continue's chevron can be |
+| `duo-closed-light-myschool-pick-first` (the same, nothing typed) | 75%, 35%; 2%, 70%; 60%, 93%; down x 90% from y 58% to 96% | `sheet` within 8 at all three: no row is picked; some point at least 40 from the page: Continue's chevron, paler while it waits (84 away in `light-myschool-open-first` of run 51586208724; on this phone not measured yet) |
+| `duo-closed-light-myschool-why` (the Why page, Beside the map) | 0%, 75% and 0%, 97%; the box from 4%, 40% to 40%, 60%; 90%, 40% | `sheet` within 8, the panel's ground to the window's foot; some point at least 60 from it: the page's words; the map's ground within 16, so the panel stops at the side controls; the alert's card at 75%, 17% and the run down x 90% printed, until a first picture says where iOS stands the button there |
+| `<look>-pick` (Pick your school on the iPhone) | 90%, 23%; 97%, 40%; 3%, 66%; 15%, 92% | `mapBg`; `sheet`; the picked row's `fill`; Continue's `solid`: each within 8 |
+| `<look>-pick-first` (the same, nothing typed) | 90%, 23%; 97%, 40%; 3%, 66%; down x 50% from y 58% to 85%; 15%, 92%; the box x 42% to 58%, y 91% to 93% | `mapBg`; `sheet` at the next three, all the way down, so nothing is listed: each within 8; at the last, `fill2` within 8, at least 20 from `sheet` and at least 60 from `solid`: Continue is there and waits; and somewhere in the box a point at least 60 from `fill2`: its word can be read |
 | `duo-closed-light-map-saved` (the Map tab's sheet of saved schools) | x 41% from y 52% to 53%; the boxes from x 4% to 40% at y 64%, 73%, 82% and 93%, 1% high; x 80% from y 66% to 97%; the box from 4%, 98% to 80%, 99%; every Duo picture's run down x 90% | the grabber; each row's words, "Add a school" the last; `sheet` within 8 right of them and under them, so no row is cut at the foot; the map's ground at 90%, 40% printed only |
 | `duo-closed-light-settings-page` (any school's page) | the box from 4%, 10% to 60%, 45%; 60%, 20% | some point at least 60 from `sheet`: the page's words; at least 60 from `#131418`, which Settings has there; the share button's and Close's `fill` printed, until a first picture says where iOS stands the sheet |
-| `light-myschool-open-pick`, `dark-search-open-found` (the same room, the country behind the panel) | 47%, 60%; across y 35% from x 60% to 74%; down x 68% from y 43% to 52%; across y 36% or 39% from x 3% to 15% | the map beside the panel; the wordmark, or on Search the pill's words; the school found; the panel's words |
+| `light-myschool-open-pick`, `dark-search-open-found` (the same room, the country behind the panel) | 47%, 56%; across y 35% from x 60% to 74%; down x 68% from y 43% to 52%; across y 36% or 39% from x 3% to 15% | the map beside the panel; the wordmark, or on Search the pill's words; the school found; the panel's words |
 | `light-myschool-open-first` (the same room, Pick as the app first opens) | down x 21% from y 47% to 58%; across y 35% and 36% as on `-pick`; the box from 20, 382.7 to 150, 385.4 pt | a line of the country under the short panel; the wordmark; the panel's words; the panel's glass (`#f3f5f7`) within 5: no line under "Use my location" with nothing below it |
 | `light-myschool-open-first`, `light-myschool-open-pick` | the box from 6, 312.7 to 70, 315.4 pt | the top of the title's letters at least 190 from `mapBg`: in full ink, not faded as under a bar |
 | `light-myschool-facts` (the `map` job: the school's phone and address) | `light-myschool-closed`'s points; across y 67% from x 62% to 95%, and y 77% from x 13% to 40% | as on `-closed`; some point of each at least 60 from `sheet`: the phone's number, and the address's second line |
@@ -480,7 +489,8 @@ left and the top:
 | `<look>-myschool-chance{,-delay}` (route step 6, D1 and D1b), `<look>-myschool-night` and `light-myschool-calm` (the chance's details) | 3%, 75% (the panel's margin: the rows run under the chance); the four tab points at 94%; 5%, 23%; 50%, 34% | as on `-closed`: `sheet`, the tab points held to `sheet`, `mapBg` within 8, the grabber `grab` within 16 (the panel at 288) |
 | the same | 43%, 17%; 46%, 18%; 40%, 17% | the chance marker's dot (`ink` `#0d0e12` / white) within 12; its ring's arc (`#12a594` / `#5fe3cc`; on `-calm`, 2%, the track there) within 16; its track (`#e6e6e7` / `#404040`: at night the track, `#333333`, under the dot's glow, the draft's own pixel there) within 12 |
 | `<look>-myschool-chance{,-delay}`, `<look>-myschool-night` | across y 63%, x 5% to 45% (66% on `-delay`, one line lower) | some point at least 60 from `sheet`: the line under the chance drawn ("Not posted yet · Live · 6:50 AM") |
-| `<look>-myschool-why`, `light-myschool-why-calm` (the Why page) | 5%, 4%; 3%, 75%; 3%, 94%; 90%, 15% (not on `-calm`) | `mapBg`; `sheet` twice, so no tab bar; the alert's card in `sheet`: each within 8 |
+| `<look>-myschool-late` (an alert that starts too late to count) | `light-myschool-calm`'s points; across y 60%, x 5% to 45%; across y 70%, x 13% to 60% | as on `-calm`; some point of each at least 60 from `sheet`: the line under the chance, and the row that says no alert starts before school |
+| `<look>-myschool-why`, `light-myschool-why-calm`, `light-myschool-why-late` (the Why page) | 5%, 4%; 3%, 75%; 3%, 94%; 90%, 15% (on `<look>-myschool-why` only: the others have no card) | `mapBg`; `sheet` twice, so no tab bar; the alert's card in `sheet`: each within 8 |
 | `<look>-myschool-chance{,-delay}` | the district line; on `-delay` the late start's line; the number, its sign and the chance's line printed only | each line's ink against the draft's own, as M1's ink lines; the three new styles' lines printed until fitted |
 | `duo-closed-<look>-myschool-chance{,-under,-delay}` (route step 6) | M1's Duo My School points but the season card's, the panel's ground at 2%, 75%; 38%, 13%; 39%, 15% (A) or 40%, 14% (B) | as on `-closed` and `-closed-under`; the chance marker's dot within 12; its ring's arc printed |
 | `<look>-myschool-{loading,cant-reach}` (route step 8, D5) | 50%, 75%; the four tab points at 94%; 5%, 23%; 43%, 17%; 50%, 11%; 50%, 31% | `sheet`, the tab points held to `sheet`, `mapBg` within 8, and `mapBg` within 8 where the marker and the callout would be (none is drawn), the grabber `grab` within 16 (the panel at 260) |
@@ -492,7 +502,7 @@ left and the top:
 | `<look>-myschool-{delayed,remote,early,nothing,beside,days,evening,early-posted,note,season}` (route steps 9 and 12 to 14: D2, D3, D1c, D4, D8, D7) | 50%, 75% (3% where a card lies there); the four tab points at 94%; 5%, 23%; 43%, 17%; 50%, 31% (34% under the chance, none on `-note`); 8% at each card; 6% at the big word | as on `-closed`; the marker's core within 12, each in its own color; on `-delayed`, `-remote` and `-early` across y 12%, x 30% to 70%, some point at least 60 from `mapBg`: the callout drawn; the big word's own ink within 12; on `-evening` across y 69%, x 5% to 45%, some point at least 60 from `sheet`: the line that says how new its files are, which moves what follows it down to there |
 | `duo-closed-<look>-myschool-{loading,cant-reach}` (route step 8; taken in light only until route step 2, R35) | M1's Duo My School points but the season card's and the marker's; 38%, 13%; on `-loading` 15%, 26%, 40%, 32% and 32%, 26% | as on `-closed`; `mapBg` within 8 where the marker would be; the bones' `fill` within 8, and `sheet` right of the district line's |
 | `duo-closed-<look>-myschool-live` (route step 8; not taken until route step 2, R35) | `-closed`'s points; across y 67%, x 30% to 52% | as on `-closed`; some point at least 60 from `sheet`: the update line drawn |
-| every `duo-closed-*` | x 90%, some point from 58% to 96% | at least 60 from the ground: the system's side controls drawn (tab icons, search glyph) |
+| every `duo-closed-*` but `-myschool-pick-first` and `-myschool-why` (their own rows) | x 90%, some point from 58% to 96% | at least 60 from the ground: the system's side controls drawn (tab icons, search glyph) |
 | every `duo-closed-*` but search and My School | across y 4%, some point from x 4% to 40% | at least 60 from the ground: the page title drawn |
 | `duo-closed-*-settings*` | across y 42%: x 2% to 4%, and x 41% to 42% | the chosen tile's ring (at least 60 from the page) at the first place with Beside the map, at the second with Under the controls (`-under`, `-chose-under`, `-kept`); the other place the page (within 12) |
 
@@ -923,7 +933,10 @@ its chance of 62% for Tuesday leads, with a 21% chance of a late start: D1b's pi
 step 6). A fifth, `tour-chance-no-delay.json` (step 6), is `tour-chance` with that district's
 chance of a delay on Tuesday set to 0, so the site gives no late start: D1's pictures; it
 reads in no golden family (its answers are `tour-chance`'s but the late start,
-`MySchoolChanceTests`). `tools/sync-fixtures.mjs` writes them into
+`MySchoolChanceTests`). `tour-late.json` is `tour-chance` at 6:55 AM of its Tuesday, with that district's two
+days taken from the pipeline's late-alert file (`late_alert_predictions.json`): a chance of 1% that leads,
+and an advisory from 10 AM; its sentence is one the `late-alert` golden family has
+(`TourWordsTests`). `tools/sync-fixtures.mjs` writes them into
 `Tour/TourFixtures.swift`, each as one base64 string inside `#if DEBUG`, and `--check` fails
 on any difference; `tools/build.sh` fails when the Release app holds any fixture's whole
 base64 text or its name. `-tour.fixture <name>` (and `-tour.zone <IANA name>`, the viewer's
@@ -939,7 +952,8 @@ a trace.
 
 - **`MySchoolModel.HeldLead`**, why nothing of the day is drawn: `unsaid` (nothing can be said of the day: the school has no
   day now by any clock the app has, the closings file is for another edition of the directory
-  than the school's record, or the site's own formatters refuse the row's line, so the site
+  than the school's record and the file before it has nothing posted for the school, or the site's
+  own formatters refuse the row's line, so the site
   shows none; the app never says then that nothing is posted). A delay, remote learning, an
   early dismissal and a day with nothing posted were held until route step 9 and are drawn from
   it (`Lead.posted`, `Lead.nothing`: sheet D's D2 and D3), and the other of today and tomorrow
@@ -986,7 +1000,8 @@ spec's section 3; LEAD-RULINGS R17 to R23), and nothing else:
   showing the same whole name as the header.
 - **Words that are the site's:** the details line is the site's sentence ("No buses.
   After-school activities cancelled."); the district line is "<district> · Grades <grades>"
-  when the school has a district and grades, the district alone when it has no grades the
+  when the school has a district and grades (with a no-break space between "Grades" and them, so
+  that a line too long for its room breaks at the dot), the district alone when it has no grades the
   site reads, and the site's own kind line for a private, charter or virtual school; the day
   line is "Tuesday, January 12" (the site's weekday, the app's month table, approved through
   the draft).
@@ -1048,14 +1063,16 @@ stops growing at `xxxLarge`, the system's own cap for its map and bar controls, 
 stays whole on screen (`MySchool/SchoolCallout.swift`); VoiceOver still reads the whole name.
 On the iPhone 17 Pro the capped callout fits its room whole, "Tuesday," stands over the tab bar, and
 Posted's line lies under its glass, where the panel scrolls. At the accessibility sizes the district line has the
-whole width, and the share button a row of its own under the day (`MySchool/SchoolDay.swift`). The xcode-27
+whole width and may break at every space (`ShownText.loose`), and the share button a row of its own under the
+day (`MySchool/SchoolDay.swift`). The xcode-27
 job's Duo tour takes 6 (`duo-closed-<look>-myschool-closed`, `-details` and
 `-closed-under`). From route step 6 the iPhone's tour takes 4 more and the Duo's 5 more, of
 the chance ("The chance (route step 6)" below), and from step 8 6 more on the iPhone, of the
 first read and the update line, and 2 more on the Duo, of the first read in light, the other
 four waiting for route step 2 ("The first read, can't reach and the update line (route step
 8)" below), from step 9 8 more on the iPhone, from step 12 8 more and from steps 13 and 14 2 more each ("My School's
-other states" below): 37 of My School on the iPhone and 28 Duo pictures in all (one of them Pick's, one the saved schools' sheet). Each picture's words file
+other states" below), and with the late alert 3 more ("The chance's details and the Why page (R36)" below): 40 of My School on the
+iPhone and 30 Duo pictures in all (two of them Pick's, one the saved schools' sheet). Each picture's words file
 (`tools/tour-words/<picture>.txt`, `tools/tour-words/duo/`) holds the model's words; a line
 may end in a space the draft draws, which `tools/.editorconfig` keeps editors from trimming.
 Under the chance the model hands no season card (it is held), so no view can draw one there
@@ -1220,8 +1237,14 @@ the line beside it; the chart names the hour the snow starts only where it fits.
 are in `tools/app-words.txt`.
 The lengths are in `State/ChanceBands.swift`; the four new type styles are not fitted yet.
 Pictures: `<look>-myschool-night`, `<look>-myschool-why` (`tour-night`), `light-myschool-calm`
-and `light-myschool-why-calm` (`tour-calm`, with `-tour.why open`). No picture of the Why page on
-the Duo is taken yet (LR-11's budget).
+and `light-myschool-why-calm` (`tour-calm`, with `-tour.why open`); `<look>-myschool-late` and
+`light-myschool-why-late` (`tour-late`: 6:55 AM on a school day, an advisory from 10 AM); and on the closed
+Duo `duo-closed-light-myschool-why` (`tour-chance`). The last four are in the scripts and wait for their
+first Mac run: `TourWordsTests` holds their words here, and nobody has seen them drawn yet.
+
+Under the Why page's bar the page asks for iOS's soft fade (`.scrollEdgeEffectStyle(.soft, for: .top)`).
+iOS 26 fades there by itself; iOS 27, left to itself, drew a flat band that ended in a line 115.7 pt down,
+on all three of its Why pictures. That the soft fade takes the line away there is not seen on a picture yet.
 
 **Not posted yet, and how new that is** (lead R39). Right under the chance, and under its late start
 where it has one, stands "Not posted yet · Live · 5:50 AM": the update line, moved up from the foot of
@@ -1421,8 +1444,8 @@ the name, the season card, the update line) is that page's.
   `Words/ChanceLines.swift`, `Days/ChanceDay.swift`). Where the closings file is had and is for the
   school's own edition of the directory, the app says it exactly where the site does. In two states
   the site says it and the app does not: with no closings file the app says that it cannot reach its
-  data (`Lead.cantReach`), and with another edition's it says nothing of the day
-  (`HeldLead.unsaid`). The line stands under D3's day in the draft's grey line (`.details`):
+  data (`Lead.cantReach`), and with another edition's it says of the day only what the file before it
+  had posted for the school, or nothing ("While the directory changes" below). The line stands under D3's day in the draft's grey line (`.details`):
   "Monday’s chance of no school shows up here on Sunday."; in a long break the reason first, "Most
   schools are on winter break. Snow day chances are back Sunday, Jan 3." or "Most schools are out
   for the summer. Chances of no school are back Sunday, Aug 15."; on the last school day before one,
@@ -1510,14 +1533,46 @@ file out of form is refused whole and asked for again.
 - The list is read, taken apart and searched in one actor (`Pick/SchoolList.swift`), never on the
   main thread; a key pressed only starts a task. Each question has a number and gives up the one
   before it, and an answer to an older question never takes a newer one's place (`PickState`).
-- Only schools can be picked. Where the text names a place first (a ZIP code, a city), the rows
-  are the schools there whose own name has the words, then the ones nearest it, then other
-  schools of that name; where it finds only a district, the schools nearest it. At most 20 rows.
+- Only schools can be picked. Where the text names a town first, the rows are up to five schools
+  there whose own name has the words, then the first five the text finds anywhere, then the 30
+  nearest the town, then the rest of both. A ZIP code gives the schools nearest it, after up to five
+  there whose name has it; a district alone, the schools nearest it. At most 60 rows.
+- **What the app does beyond the site's search** (`Screens/SchoolFinder.swift`). In the engine every
+  typed word must match, and the site shows its answer as it is. Here the text is asked again where
+  people write a name another way than the directory, and what that finds goes under what the text
+  itself finds:
+  - without "the", "my", "school" and "schools", with hs, ms and es written out as high, middle and
+    elementary, and with "ps121" as two words. A school whose whole name is those words goes first,
+    unless the text itself found one of that name;
+  - with fewer than 20 schools so far, without the words for a level too ("high", "elementary",
+    "jr"), so that a wrong level still finds the school;
+  - with none at all, with one word left out at a time, never a level, and the reading that finds
+    the fewest schools first;
+  - a text that is just a town's name, with or without its state, means the town of that name whose
+    schools have the most pupils, by the schools' own addresses (`SchoolTowns`, made once with the
+    engine). The engine's own first town is the one with the most people, and its list has no parts of
+    a city.
+
+  The marked letters in a name are still the ones the typed words match there.
+- **A school near the person goes first.** Hundreds of schools share a name, and the engine lists the
+  largest in the country. With a place to look around, the schools within 40 km of it whose names have
+  the words go before all others (the engine's own `near`); one there goes before every other of its
+  name also where only the app's further questions, or a typo, found it; and a town's name means the
+  one there, with its own largest schools first. A place with nothing near it that matches changes
+  nothing. On Pick the place is where the phone is, once "Use my location" was answered and until the
+  screen closes; in Search it is the home school's, found in the list by its id
+  (`SchoolFinder.place(of:)`). Over 31,000 texts made from the site's index, with a place 3 km from
+  the school meant, a short name has it among the first five rows 99 times in 100, and 78 without one.
+- The count beside "Results" stands only over a whole list: every school that was found, and none
+  that is there only for being near. Over a list that was cut, or filled with the nearest schools,
+  there is no count, since it would read as if that were all.
 - The engine is let go when neither screen is open; the file as it came stays in memory for the
   run and is never written to the phone.
-- Where the list does not come, the line says so once something is typed (spaces alone ask
-  nothing), and the list is asked for again after 1, 2, 4, 8 and then every 16 seconds, by one task
-  a screen: typing with no connection never asks for it more often. A try after a failed one reads
+- Where the list does not come, the line says so from the first try that failed, with nothing typed
+  too, until the list is there. It is asked for again after 1, 2, 4, 8 and then every 16 seconds, by
+  one task a screen, and at once when the phone is online again or the app is back in front, after
+  which the waits begin anew (`State/ListTries.swift`); a try on its way is left to end. So typing with
+  no connection never asks for it more often. A try after a failed one reads
   the site's list of its files anew. The index may take three minutes, not the usual one: on a phone
   its plan has slowed to 128 kbit/s it takes two and a half, and would never come whole otherwise.
 - **A saved school that leaves the directory is passed over and never forgotten** (R37,
@@ -1556,13 +1611,15 @@ file out of form is refused whole and asked for again.
   bar, beside the page that asked for it, so a page that had it closed and not open could leave it
   standing after a fold, beside the panel's. A fold keeps what is typed and how far the schools
   found are scrolled.
-- While the list is on its way and nothing is typed, no
+- While the first try for the list is on its way and nothing is typed, no
   line is drawn, and VoiceOver reads "Loading schools" where the line would be, which takes no room
   (lead ruling R36d).
 - "Use my location" takes what a name found off the screen at once, with the school tapped in it.
 - **Location** is asked for in one file, `Pick/PhoneLocation.swift`, once, after a tap on "Use my
-  location": one permission (while the app is in use), one reading to about a kilometre, handed to
-  the ranking on the phone and gone. No request ever carries it. `map.location` holds the file to
+  location": one permission (while the app is in use), one reading to about a kilometre a tap. It is
+  handed to the ranking on the phone and kept in memory while Pick is open (`Pick/SchoolSearch.swift`),
+  so that a name typed after it finds the schools near the person first; the next tap or the closing
+  screen drops it. It is never written down, and no request ever carries it. `map.location` holds the file to
   those forms, refuses CoreLocation's asking types everywhere else, and holds the one sentence iOS
   asks with in `project.yml`. Where the app may not have it (the person said no, now or before, or
   location is off for the whole phone or not theirs to turn on), a tap says "Location is off for
@@ -1578,15 +1635,19 @@ file out of form is refused whole and asked for again.
 
 **How it differs from the drawings**: no map picture and no pins behind the sheet but on the open Duo,
 where the map is the whole country ("The country behind Pick and Search" above), no school logos, no
-app icon beside the wordmark, no grades beside the town (the index holds none), and
-Settings' Alerts are not there. The drawing shows no keyboard: while one is
+app icon beside the wordmark, no grades beside the town (the index holds none), no count beside
+"Results" where the list is not whole, and Settings' Alerts are not there. The drawing shows no keyboard: while one is
 up the sheet rises to the top and Continue steps aside. Continue waits, paler, until a school is
-tapped. On the closed Duo the sheet follows the Outside screen setting, as My School's panel does. On
+tapped. The words of the empty field, there and in Search on the Duo, are in `ink2`, about 6 to 1 on the
+field in either look: the system's own grey for them, 1.8 to 1 by day and 2.6 at night, was barely
+seen. On the closed Duo the sheet follows the Outside screen setting, as My School's panel does. On
 the Duo, Continue is the phone's own round button among the side controls, as drawn
 ("Approved Duo rulings" above), and open, the sheet is the panel over the live map. The
-glass, lock, arrow, plus and grip are the system's symbols. A name keeps to one line, as drawn,
-but at the accessibility text sizes, where it takes the lines it needs (two in Settings, whose rows
-are then half as high again, and whose counts go under their headings). In
+glass, lock, arrow, plus and grip are the system's symbols. A school found whose name fits on one line
+has the row of 58 that is drawn; a longer name takes a second line and its row grows, since schools of
+one town can differ only at the ends of their names. At the accessibility text sizes a name takes the
+lines it needs. In Settings a name keeps to one line, or two at those sizes, where the rows are half as
+high again and the counts go under their headings. In
 Settings a school is held and dragged to change its place, or swiped to delete it (the system's own
 word). A tap on a school, there and in Search, opens its page ("Every saved school's day, and any
 school's page" below) and changes none; the page offers to make it the home school, which goes on to My
@@ -1595,14 +1656,38 @@ directory cut off in the middle of its last word is shown as written, where the 
 the fix from its build, drops the cut word.
 
 **Measured** on the site's real index (198,726 records) on a busy Linux server, Release: read and
-taken apart in a third to half a second; the rows for a key pressed in 1.4 ms at the median and 15
-ms at most over 2,828 texts; the schools nearest a point in 1 ms; and on the main thread at most
-0.04 ms a key. The engine gave the site's own answer to all 8,738 texts asked of both (6,043 of
-them picked again by a second check, with typos, marks, other scripts and long runs of words), and
-each of 141,079 real names read as the site shows it.
+taken apart in half a second, and its towns in a quarter to a third of a second more; the rows for a
+key pressed in 1.9 ms at the median and 39 ms at most over 31,000 texts; the schools nearest a point
+in 1 ms; and on the main thread at most 0.04 ms a key. The engine gave the site's own answer to all
+8,738 texts asked of both (6,043 of them picked again by a second check, with typos, marks, other
+scripts and long runs of words), and each of 141,079 real names read as the site shows it.
+
+Those 31,000 texts are real schools written 31 ways, a thousand each. How often the school that was
+meant is among the rows, with the rules above and without them (the engine's first 20 rows, a town's
+nearest schools above the others of its name):
+
+| What is typed | Without | With |
+|---|---|---|
+| its name; its town or its ZIP code with it | 98 to 100% | 99 to 100% |
+| its name without "High School" and the like | 89%, in the first five 66% | 95%, in the first five 78% |
+| "school" where the name has none | 3% | 99% |
+| "my school is" before it | 1% | 99% |
+| another word for the level | 12% | 95% |
+| hs, jr high, grade school | 44% | 96% |
+| "ps121" in one word | 1% | 100% |
+| two typos | 82% | 94% |
+| a name half typed | 73% | 82% |
+| the town alone; with its state | 58%; 73% | 78%; 86% |
+| the ZIP code alone | 94% | 100% |
+| the big town near it alone | 9% | 23% |
+| words run together | 7% | 11% |
+| the first letters of its words | 0% | 0% |
+
 
 The tour's pictures are `light-pick` and `dark-pick` (`-tour.pick found`: a made-up name typed and
-the first school picked, over the golden family's made-up index) and `light-settings-saved`
+the first school picked, over the golden family's made-up index), `light-pick-first` and `dark-pick-first`
+(`-tour.pick first`: the screen a new user meets, nothing typed and Continue waiting; in the scripts, not yet
+taken by a Mac run), and `light-settings-saved`
 (`-tour.schools two`: two of its schools saved); no tour launch reads the site's list.
 
 **The UI tests** (`UITests/SchoolsTapTests.swift`, nine, on the `ui` job, in the map's group, which
@@ -2025,7 +2110,8 @@ schools; LR-6's school built into the app was dropped (LEAD-RULINGS R36).
   and the record are read again at once, and while the site still serves the old edition, one,
   two, four, eight and then every ten minutes later. Until then a closings file of the other
   edition is not shown: a school is its place in one edition, so not even "nothing is posted" can
-  be said from it.
+  be said from it. What the file before it had posted for the school stays ("While the directory
+  changes" below).
 - A school the directory does not have (it closed, and the directory dropped it), by a list read
   anew, is looked for again every ten minutes while it is the one shown. `LiveSchool.directory` says
   so to the saved schools, which show the next one, or bring the Pick screen back where none is left
@@ -2050,8 +2136,8 @@ status, shift, reason, note and detail, older, missing and other editions' predi
 Each went through `LiveRun` from the files' bytes: all 7,878 pages say what the site's panel says,
 line for line (name, campus, what the school is, status lines, chance, wait line, season, update
 line and the map's light), and shows itself again no later than the site's next turn. By its shown
-name, 302 of the 303 are among the search's twenty rows; the other is listed twice at one place,
-and its twin is there, as on the site.
+name, 302 of the 303 were among the twenty rows the search gave then; the other is listed twice at
+one place, and its twin was there, as on the site.
 
 **How it differs from the site.** The site's panel shows a posted status only once the predictions
 file has been read or given up, and shows what it holds from the day before while it reads; the app
@@ -2097,8 +2183,9 @@ reads it, the others' as their rows and pages do (`Net/SchoolRecords.swift`), th
 `Net/LiveSchool.swift`'s. A school that is only looked at, on its page or a card, has none kept; saved from there it has its
 shard read once more, for the copy. The home school's name is drawn as soon as its record is read from the phone, over
 the shapes of what is coming, and the closings file alone can then say "Closed": the index and
-the shard are not asked for. A live file of another directory has the record read again, as before. So
-has a record had for a week, the age at which the site's own worker lets its directory go, since the names
+the shard are not asked for. A live file of another directory has the record read again, as before, and until
+that one is had the phone keeps the closings file that goes with the record it has ("While the directory changes"
+below). A record is read again too once it was had for a week, the age at which the site's own worker lets its directory go, since the names
 the site shows can change with its code. The network is asked for the record once the phone has said that it has none, or
 has said nothing for 2 s. A school made the home school whose record the app has already, its page being open or its row seen,
 keeps its name and its day: that record is handed on (`LiveRun.handed`), and its shard is read once more where the
@@ -2155,7 +2242,9 @@ is kept whole, read and written off the main thread.
   ahead, so the 90 minutes are then counted from when the phone had the file.
 - Beside a closings file just read, a copy gives the page its chance only where the chance leads, and the line then says
   "Updated" until the predictions file's own answer comes; a status just read is not made to look old for it.
-- The school's clock comes with a copy of any age: it is the same in every file of a directory.
+- The school's clock comes with a copy of any age: it is the same in every file of a directory. It does not change with
+  the directory either, so a file of the one before tells it too, by the place the school had there
+  (`SchoolRecord.place(in:)`), until the first one of the new directory is read.
 - Each live file is asked for once the phone has given its copy (2 s at most), with the tag its host gave it and only of
   the root that gave it (`copyFrom`, `State/RootedRun.swift`). An unchanged file then costs a 304. The live host
   gives every file a new tag each time it publishes any of them, so that saves a launch soon after another; one
@@ -2163,8 +2252,34 @@ is kept whole, read and written off the main thread.
 - With a record kept, nothing would read the site's list, which names the live roots: it is read once a launch, after the
   closings file. A school made the home school later in the same launch does not have it read again.
 
+**While the directory changes.** The site's school directory is made anew now and then, and the files do not change over at
+one moment: the closings file is of the new directory some minutes before the site serves a school's record of it, and the
+predictions file comes last, up to an hour later. A school is its place in one directory, so for those minutes the newest
+closings file says nothing of it. A day the app knows to be posted stays all the same (`State/KeptRules.swift`, rules 12
+and 13; `DirectoryChangeTests`), on My School and in every row, card and page:
+
+- The last closings file of the record's own directory is held in memory beside the newer one, and goes on telling what it
+  has posted for the school, by the rules of the phone's copies: with its age ("Updated 9:05 PM") and never "Live", never that
+  nothing is posted, and each day until its own end. While it has a day posted, no chance leads for that day. A school with nothing in
+  it has its page as if there were no such file: its chance stays while the predictions file is still of the record's
+  directory.
+- The new record, once read, is told by the new file alone. So a closing that was taken back meanwhile stays until then,
+  with its age.
+- The school's clock is told by the older predictions file until the new one comes, so "Closed" for tomorrow stays the big
+  word in the evening. Should the predictions file be the first to change, the record of the new directory comes before a
+  closings file of it: the older one then tells the closing by the place the school had.
+- A launch in between finds on the phone the closings file that goes with the record there, with its own tag: the newer file
+  does not take its place before the new record is had. That file is then read once more with no tag, since the word
+  that nothing changed would bring nothing to keep. The predictions and season files are kept the same way.
+- A record read again only for being a week old is not taken from a new directory before one of the live files is of it.
+
+What does change: the lights on the map are the newest file's, so a school's own light may be out for those minutes, and the
+season's line may be gone. A launch with only the new record and the older predictions file on the phone does not know the
+school's clock until the next one is read: "Closed tomorrow" is then a line, not the big word, in the evening.
+
 **A whole week, by the minute** (`KeptWeekTests`). A made-up school's closings are posted, changed and taken back over a week with a new
-directory in the middle, and a phone lives through it: the app opened, put away and ended at any
+directory in the middle, whose closings file, records and predictions file come hours apart, so that a phone is opened between them
+at any step, and a phone lives through it: the app opened, put away and ended at any
 step, a copy on its way to the disk lost with it, on a good, a slow and a silent network and on none, with the phone's clock set back for
 some launches. At every step and every minute the page is compared with an oracle written in that file from the rules
 above alone, which calls none of the app's rules; and at every step where a copy may speak, and every fourth of the others, the
@@ -2419,7 +2534,8 @@ beside the panel would be read as the other school's, and a fold can cover the s
   reads have had their time, and never while the live run itself holds a file for one of before
   (`LiveRun.isFromBefore`): a home school that is closed is shown before the predictions file has come,
   and another child's school may have a chance in it. What is posted is said at once. A closings file of
-  another edition of the directory than the school's record says nothing of it. Where a record cannot be
+  another edition of the directory than the school's record says nothing of it, and what the file before had posted for
+  it stays, with its age ("While the directory changes" above). Where a record cannot be
   reached, the row says that the data cannot; a school no longer listed says so, until a directory has it again:
   that comes of the look for it at each launch, of a person opening its page, or of that page left open as
   the directory changes (`RecordRun.isFound`).
@@ -2442,8 +2558,9 @@ beside the panel would be read as the other school's, and a fold can cover the s
   read of the closings file has ended, failed or gone on for 4 s, a chance no longer than 90 minutes, and
   never that nothing is posted. A row and a card have no update line, so the copy's age stands in their own words:
   "Closed today · Posted 5:42 AM · Offline · Updated 6:50 AM".
-- *Between two editions of the directory* a page does as My School does: shapes until the first look for the
-  school's newer record has ended, then, should it have brought none, that the data cannot be reached.
+- *Between two editions of the directory* a page does as My School does: a day the file before had posted stays, with its
+  age, and a chance stays while its file is of the record's own edition. With neither there are shapes until the first
+  look for the school's newer record has ended, then, should it have brought none, that the data cannot be reached.
 - The sheet has two heights by the panels' rules ("Panels that move" above): with its rows in view, and its
   title alone. At either, whatever is in view is whole and ends 15 pt over the tab bar, and from there down
   lies the sheet's own color, so that nothing of it shows through the bar's glass. As many rows are in view as
@@ -2592,12 +2709,12 @@ shape.
 | `map-tap` (R38) | `tapAction`, with `drillView`'s camera held to the window's limits by `constrainView`, for a finger over sixteen scenes of lights and dots at ten zooms on three windows; the sizes of the marks, which `school-taps.ts` asks of the modules that draw the site's, are the app's own | 484 |
 | `map-lights` (R36) | `parsePoints`; `lightAndSee`, `countStatuses` and `shownDays` over the shared closings and predictions files and changed copies, at the hours a clock turns; `mapDays`' line and the named zones of `planFor`, whose lines are restated (printed with their sha256, and stopped on if the site's change) | 158 |
 | `newer` (route, 1c) | `newerClosings`, `newerPredictions` (pairs of stamped files), the pace (`LIVE_POLL_MS`, `LIVE_READ_TIMEOUT_MS`, `LIVE_SIDE_POLL_MS`, `PREDICTIONS_READ_TIMEOUT_MS`, `SEASON_READ_MS`), and `turnTimer`'s wait (the site's own timer, `setTimeout` a stand-in that notes the wait) | 85 |
-| `school-chance` (route, 1b; 6) | `schoolView`, `schoolLines`' `decided`, `nearbyTurn`, `nextTurn`, `latestZone`, with watchSchool's own lines restated (the outlook, the school's zone, its status, its view, its next turn; each printed with its sha256 and stopped on if the site's lines change), over the four tour fixtures, by the examples predictions file and by none, and `tour-chance` by D1's file (step 6) | 226 |
+| `school-chance` (route, 1b; 6) | `schoolView`, `schoolLines`' `decided`, `nearbyTurn`, `nextTurn`, `latestZone`, with watchSchool's own lines restated (which chances it reads, the outlook, the school's zone, its status, the zones of the schools nearby, its view, its next turn; each printed with its sha256 and stopped on if the site's lines change), over the four tour fixtures, by the examples predictions file and by none, and `tour-chance` by D1's file (step 6) | 226 |
 | `school-states` (route, 9; 12 to 14) | `schoolView` as watchSchool shows it, as `school-chance` restates it: its status lines whole, its chance, its `waitLine`, its season line, the map's day and the school's light, over the tour fixtures of My School's other states at their own moments and over a sweep of two days, and over changed copies of `tour-nothing` for when the next chance shows (`waitsForNextDay`), round a weekend and round each break | 119 |
 | `next-chance` | `isSchoolDay` for every day of 28 years; `nextChance` for each day of two school years and, in the six after them, of the weeks round each break; `waitLine` for an outlook that waits, over every day of a school year, on each side of the school's midnight on seven clocks from Guam's to American Samoa's, and at both ends of the long breaks in seven years | 1,896 |
 | `school-share` (lead R39) | the text of the site's own share card (`app/share-card.ts` `cardModel`, `copy-share.ts` `alt`) for the panel as `school-chance` restates it, `factsOf`'s address and phone, `format.phone`, and the link (`state/url.ts` `shareHref` at `pages/render.ts` `SITE`), over the tour's My School fixtures and nine changed ones, five viewers and a day of moments | 341 |
 | `chance-view` (route, 1a) | `chanceView`'s `day`, `number`, `meaning` and `delay` over `schoolOutlook`, on the examples predictions file, the same file stamped two hours later, the golden file (another directory) and seven one-change mutations; 370 cases give a chance | 620 |
-| `chance-details` (R36) | `whyView`, `movedView` and `chanceView`'s night chart over `schoolOutlook`, with no names and no standing file, on the examples file with one day's parts replaced: every base, reason and forecast step the contract has, nine nights and four broken ones, the run before at eight distances, days a day ahead, and six days whose alert is over | 403 |
+| `chance-details` (R36) | `whyView`, `movedView` and `chanceView`'s night chart over `schoolOutlook`, with no names and no standing file, on the examples file with one day's parts replaced: every base, reason and forecast step the contract has, nine nights and four broken ones, a night's snow with nothing to compare it with, raising the chance and lowering it, school said to be on where the snow moved the chance more, the run before at eight distances, days a day ahead, and six days whose alert is over | 405 |
 | `late-alert` | `whyView` of a day that names a winter alert starting too late to count (`why.alert_from`), at any moment from the evening before it to the midnight it ends: every start on both sides of 9 AM and 4 PM, at noon and on the half hour; the six alerts of `LATE_ALERTS`; eleven clocks from Guam's to American Samoa's, on both sides of their midnights and of the alert's minute, for a reader there and one elsewhere; the Sundays the clocks change and their Mondays; every kind of day, raised by the forecast and not; 21 alerts that are refused and 12 days on what may stand beside one; and the pipeline's own `late_alert_predictions.json` | 419 |
 
 The generator also writes `SnowlightCore/Sources/SnowlightCore/Files/ZoneNames.swift`, the
@@ -2612,7 +2729,11 @@ no clock, a day not said.
 The files the closings, predictions and season cases read are copies of the pipeline's
 synthetic test files, in `SnowlightCore/Tests/SnowlightCoreTests/Fixtures/site/` under their
 names in `pipeline/tests/` (`tools/sync-fixtures.mjs`, byte for byte; `--check` fails on any
-difference). Copy them first, then make the golden files. After a change to the site's words
+difference). The same tool copies the words files of seven tour pictures (`TOUR_WORDS`) from
+`tools/tour-words/` into `Fixtures/tour-words/`, where `TourWordsTests` holds each whole file to the
+model's own words, so a wrong one fails here and not on the Mac: a core test reads nothing but its
+own bundle. Change the file in `tools/tour-words/`, then copy. Make the copies first, then the golden files.
+After a change to the site's words
 or rules, or to a shared fixture:
 
 ```
@@ -2630,7 +2751,7 @@ note and fails nothing; the zone list is compared whole. Exit codes: 0 all match
 answer differs (it prints the family, the first differing case and the changed site files);
 2 the site's code could not be loaded; 3 Node too old or wrong usage; 4 a site file outside
 what the words watch covers. Then update the Swift port until its tests pass, and commit
-both together. The golden folder is 4,425,475 bytes in 38 files (the
+both together. The golden folder is 4,432,634 bytes in 38 files (the
 route's LR-15, as LEAD-RULINGS R26 accepted it, allowed 3,750,000 before
 R36's families came; no file over 700 KB), and making it takes about 4 seconds.
 The route's new families each have a cap of their own (LR-15), which the generator holds for
@@ -2640,7 +2761,8 @@ came to load the school calendar, one more file named in it), `school-chance` 40
 200,000, `written-names` 270,000 and `live-roots` 110,000; and `school-view` stays at its 600,000.
 
 The generator also writes `Fixtures/rules-version.json`, beside `golden/` and never in it:
-the app's rules version (24 today, raised by the words of an alert that starts too late to count) and
+the app's rules version (27 today, raised by the search that reads a text again without "in" or "school", by the reason of a day school is said to be on, by the
+snow line beside a night chart and by the clocks of the schools nearby) and
 the sha256 over every family's cases. `--check` fails when the sha256 differs; writing keeps the
 number while the sha256 holds and raises it by one when not, and `State/RulesVersion.swift` must
 say the same number (`RulesVersionTests`).
@@ -2861,7 +2983,7 @@ Slices B and C, the days and the words, are in `Days/`, `Words/` and `State/`:
 | `Words/ShareLines.swift` (lead R39) | the share card's text (`copy-share.ts` `alt`, `asOf`, `cardDay`; `app/share-card.ts` `cardModel`; `app/share-offer.ts`) and the panel's address and phone (`app/school.ts` `factsOf`) | `SchoolShareTests` |
 | `Files/SchoolLink.swift` (lead R39) | the site's link to a school (`state/url.ts` `shareHref`) and the call to its phone | `SchoolShareTests` |
 | `State/LiveSchedule.swift` (route, 1c) | `newerClosings`, `newerPredictions` (`data/live.ts:227-249`), the pace (`:179`, `:212`, `:257`, `:606`), `turnTimer`'s wait (`data/live.ts:1150-1202`), and the app's own schedule over them: each file read at its pace from its last read, counted on the phone's two clocks as the site counts a poll's (`Clocks`, `elapsed`, `pollWhileVisible`, `data/live.ts:268-288`, `:338-415`: due once the pace has passed on the clock that only moves forward or on the wall clock, so a wall clock set back holds no read off), the closings file read at once when the phone comes back online, as the site's `online` renews its one reader of that file and reads through it (`:386-392`; `closingsReader`'s `renew`, `:574-581`), while the predictions file keeps its own five-minute gate (`app/school.ts:1256-1272`, `data/live.ts:715-719`) and the season file is not read again for it, the screen shown again at each read and at the model's next change (on the wall clock), and a 429 stretching that file's pace, doubled each time, to six times at most. The 429 rule is the app's (the site has none), and so is reading the season file again every `SEASON_READ_MS` (`data/season.ts:36`, the time one read serves every panel) while the screen is in front, with the closings file's timeout: the site reads it only as a panel opens (`app/school.ts:1301-1303`) | `LiveScheduleTests` |
-| `Days/PanelTurns.swift` (route, 1b) | the school panel's own clocks: the zone it tells a school's day by (`watchSchool`, `app/school.ts:1124-1134`, with `toldZones`, `data/live.ts:739-754`), `latestZone` and `nextTurn` (`app/chance.ts:424-559`), `nearbyTurn` and `earlier` (`app/school.ts:603-622`), and the panel's next turn (`app/school.ts:1181-1182`) | `MySchoolChanceTests`, `MySchoolClockTests` |
+| `Days/PanelTurns.swift` (route, 1b) | the school panel's own clocks: the zone it tells a school's day by (`watchSchool`, `app/school.ts:1230-1240`, with `toldZones`, `data/live.ts:739-754`), `latestZone` and `nextTurn` (`app/chance.ts:424-559`), `nearbyZone`, `nearbyTurn` and `earlier` (`app/school.ts:583-622`), and the panel's next turn (`app/school.ts:1297-1298`) | `MySchoolChanceTests`, `MySchoolClockTests` |
 | `Words/ChanceLines.swift` (route, 1a) | the chance section's headline: `chanceView`'s `day`, `number`, `meaning` and `delay` (`app/chance.ts:1492-1621`) over `headlineDay`; with `SchoolLines.decided` (`app/school.ts:769-772`), which days a posted row decides; from step 6 also the page's reading of the number and its sign, `format.chance` (`ui/ChanceSection.svelte:133`), and the chance itself for the drawings; and `waitLine` for one outlook, the line in its place while the next chance is still to come (the site asks it for several only in its area panel, which the app has not) | `ChanceHeroTests`, `NextChanceTests` |
 | `State/Freshness.swift` | `updateState`, `LIVE_FRESH_MS`, `LIVE_LEAD_MS` (`state/freshness.ts`), the viewer's zone and the time held as parameters | `FreshnessTests` |
 | `State/LiveHold.swift` (route, 8) | the school panel's `settled` (`app/school.ts:1318-1321`: the first read of the closings and predictions files ended, an answer, a failure or the timeout), a failed read keeping what was read (`:1258-1260`), and the page's hold of the file the update line tells of (`heldSince`, `heldFor`, `state/freshness.ts:102-128`); with the screen's next wake for the first reads' timeouts | `MySchoolReadsTests` |
@@ -2886,7 +3008,9 @@ Slices B and C, the days and the words, are in `Days/`, `Words/` and `State/`:
 | `Search/GzipFile.swift` (R36) | the header and trailer of a gzip file taken off (RFC 1952); the site's browser inflates by itself | `SearchTests` |
 | `Words/WrittenName.swift`, `NameTables.swift` (R36) | a written name as the site shows it (`text/names.ts`, and `stateOfId` of `text/school-names.ts`) | `WrittenNameTests` |
 | `State/RecordRun.swift`, `FilesFromBefore.swift`, `Screens/SavedDays.swift`, `SchoolPage.swift` (R39) | the app's own, over `mySchoolModel`; the waits between tries are `TRY_TIMES` (`app/tries.ts`) | `RecordRunTests`, `SavedDaysTests` |
-| `Screens/PickModel.swift`, `Words/PickLines.swift` (R36) | the rows' names as the site's list draws them (`app/search.ts`), and the app's own: which answers are schools to pick, and which answer is shown | `PickModelTests`, `SearchTests` |
+| `Screens/PickModel.swift`, `Words/PickLines.swift` (R36) | the rows' names as the site's list draws them (`app/search.ts`), and the app's own: which answer is shown, and when its count is said | `PickModelTests`, `SearchTests` |
+| `Screens/SchoolFinder.swift`, `Words/PlainWords.swift` | the app's own: which of the engine's answers are rows, in what order, and what else is asked where people write a name another way | `SchoolFinderTests`, `PickModelTests` |
+| `State/ListTries.swift` | the app's own: when the list of schools is asked for again while it does not come | `ListTriesTests` |
 
 A zone is asked one thing only, its offset at an instant, and only a name the app's zone check
 accepts is asked; any other name has no clock (no day, no time, a refused line), never a

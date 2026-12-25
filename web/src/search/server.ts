@@ -28,15 +28,46 @@ export interface LoadedBytes {
 export type IndexFetcher = (url: string, keep: boolean) => Promise<LoadedBytes>;
 
 /**
+ * Milliseconds without anything of the index coming, from the server or of its body, after which
+ * the download is given up as stalled, as the directory's is (data/directory.ts loadDirectory).
+ */
+export const INDEX_QUIET_MS = 20_000;
+
+/**
  * Fetches an index and inflates it as it downloads. The file is stored
  * gzip-compressed; if a server already undid that (Content-Encoding), the
  * bytes arrive plain and pass through. With `keep`, the file as it came is
  * put into the service worker's cache as it arrives, for a page no worker
- * controls yet.
+ * controls yet. A download that stalls (INDEX_QUIET_MS) fails; a slow one that
+ * keeps coming is never cut.
  */
 export async function fetchIndex(url: string, keep = false): Promise<LoadedBytes> {
+  const stop = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const heard = (): void => {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      stop.abort(new Error(`index request had nothing for ${String(INDEX_QUIET_MS)} ms`));
+    }, INDEX_QUIET_MS);
+  };
+  heard();
+  try {
+    return await readIndex(url, keep, stop.signal, heard);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** The index at `url`, `heard` told each time something of it comes. */
+async function readIndex(
+  url: string,
+  keep: boolean,
+  signal: AbortSignal,
+  heard: () => void,
+): Promise<LoadedBytes> {
   const t0 = performance.now();
-  const response = await fetch(url);
+  const response = await fetch(url, { signal });
+  heard();
   if (!response.ok || !response.body) {
     throw new Error(`index request failed with HTTP ${String(response.status)}`);
   }
@@ -47,6 +78,7 @@ export async function fetchIndex(url: string, keep = false): Promise<LoadedBytes
   let headBytes = 0;
   while (headBytes < 2) {
     const { done, value } = await reader.read();
+    heard();
     if (done) break;
     head.push(value);
     headBytes += value.length;
@@ -61,6 +93,7 @@ export async function fetchIndex(url: string, keep = false): Promise<LoadedBytes
     },
     async pull(controller) {
       const { done, value } = await reader.read();
+      heard();
       if (done) controller.close();
       else {
         transferred += value.length;

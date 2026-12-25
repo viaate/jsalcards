@@ -428,6 +428,8 @@ function lineForms(): string[] {
         inputs.push({ ...input, said: true, busesSaid: true });
         break;
       case 'snow_total':
+        inputs.push({ ...input, said: true }, { ...input, charted: true });
+        break;
       case 'neighbors':
       case 'timing':
       case 'wind_chill':

@@ -63,6 +63,8 @@ class D1:
         self._secrets = secrets
         self._database = database
         self._pause = pause
+        self.rows_read = 0
+        """The rows D1 says this object's statements read (what the free plan counts)."""
 
     @classmethod
     def find(cls, client: httpx.Client, secrets: Secrets, *, pause: float = RETRY_PAUSE) -> "D1":
@@ -115,6 +117,9 @@ class D1:
         rows = results[0].get("results") or []
         if not isinstance(rows, list):
             raise D1Error("the D1 answer holds no rows")
+        meta = results[0].get("meta")
+        read = meta.get("rows_read") if isinstance(meta, dict) else None
+        self.rows_read += read if isinstance(read, int) else len(rows)
         return [row for row in rows if isinstance(row, dict)]
 
 

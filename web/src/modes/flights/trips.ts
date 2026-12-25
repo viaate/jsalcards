@@ -96,14 +96,27 @@ export function localDay(at: number | undefined): string | null {
   return `${String(date.getFullYear())}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
+/** How long a call for the trips may take, so one with no answer says it failed. */
+export const TRIPS_LIMIT_MS = 20_000;
+
 export function createTripsClient(store: AccountStore): TripsClient {
   const api: Api = store.api;
   const call = async <T>(method: string, path: string, body?: unknown): Promise<T> => {
+    const sent = store.token();
+    const limit = new AbortController();
+    // Google can be slower than that to say what the API asks it: its calls have no limit.
+    const timer = path.startsWith('/v1/me/trips')
+      ? setTimeout(() => {
+          limit.abort();
+        }, TRIPS_LIMIT_MS)
+      : undefined;
     try {
-      return await api.call<T>(method, path, body, store.token());
+      return await api.call<T>(method, path, body, sent, limit.signal);
     } catch (error) {
-      if (error instanceof ApiError && error.status === 401) store.signedOut();
+      if (error instanceof ApiError && error.status === 401) store.signedOut(sent);
       throw error;
+    } finally {
+      clearTimeout(timer);
     }
   };
   return {
@@ -112,7 +125,12 @@ export function createTripsClient(store: AccountStore): TripsClient {
     change: async (id, change) =>
       (await call<{ trip: Trip }>('PATCH', `/v1/me/trips/${encodeURIComponent(id)}`, change)).trip,
     remove: async (id) => {
-      await call('DELETE', `/v1/me/trips/${encodeURIComponent(id)}`);
+      try {
+        await call('DELETE', `/v1/me/trips/${encodeURIComponent(id)}`);
+      } catch (error) {
+        // Gone already: removed on another device, or by a press whose answer never came.
+        if (!(error instanceof ApiError && error.status === 404)) throw error;
+      }
       // The worker's notes of this trip's alerts go with it (pwa/alert-store.ts).
       await forgetTrip(id);
     },

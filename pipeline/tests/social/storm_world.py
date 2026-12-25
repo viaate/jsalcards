@@ -20,6 +20,9 @@ TOWN = City(5, "Testville", 41.0, -85.0)
 """The metro's city point (made up)."""
 FAR = (38.6, -86.6)
 """Where the state's schools outside the metro sit (over 100 miles from the city)."""
+OHIO = "39"
+SHAPES = ((STATE_NAME, box(-88.1, 37.8, -84.8, 41.8)), ("Ohio", box(-84.8, 38.4, -80.5, 41.9)))
+"""The outlines a city's state is read from (rough boxes that meet at one line)."""
 ZONE = "America/New_York"
 
 
@@ -106,8 +109,7 @@ class World:
         }
 
     def areas(self, cities: tuple[City, ...] = (TOWN,)) -> tuple[Area, ...]:
-        shapes = ((STATE_NAME, box(-88.1, 37.8, -84.8, 41.8)),)
-        return areas(self.directory(), cities, shapes)
+        return areas(self.directory(), cities, SHAPES)
 
     def predictions(
         self,

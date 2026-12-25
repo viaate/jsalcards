@@ -111,12 +111,15 @@ export function clearOfPanel(view: MapView, screen: Screen): MapView {
   return { ...fromWorld(at.x - dx, at.y - dy), zoom: view.zoom };
 }
 
-/** Room left around the places a view fits, in CSS pixels: their dots and names stay clear of the edges. */
+/**
+ * Room left around the places a view fits, in CSS pixels: their dots and names stay clear of the
+ * edges. A small phone held sideways has less map left than that: a quarter of it each side.
+ */
 export const FIT_PADDING = 48;
 
 /**
  * The view that shows a box, [west, south, east, north], whole in the middle
- * of the map the panel leaves in view, FIT_PADDING clear of its edges, and
+ * of the map the panel leaves in view, up to FIT_PADDING clear of its edges, and
  * no closer than `maxZoom`: the schools around a ZIP code, beside its panel
  * or above its sheet.
  */
@@ -127,9 +130,10 @@ export function fitClearOfPanel(
 ): MapView {
   const [west, south, east, north] = bounds;
   const area = openArea(screen);
+  const roomIn = (side: number): number => Math.max(1, side - 2 * Math.min(FIT_PADDING, side / 4));
   const room = {
-    width: Math.max(1, area.right - area.left - 2 * FIT_PADDING),
-    height: Math.max(1, area.bottom - area.top - 2 * FIT_PADDING),
+    width: roomIn(area.right - area.left),
+    height: roomIn(area.bottom - area.top),
   };
   const corner = toWorld(west, north);
   const across = toWorld(east, south);

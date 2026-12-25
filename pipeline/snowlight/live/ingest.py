@@ -791,6 +791,7 @@ class Ingest:
         *,
         started: datetime | None,
         always: bool,
+        seen: Callable[[str], datetime | None] | None = None,
     ) -> PassReport:
         """The admin's statuses on top (an error refuses the pass), then the gate."""
         admin = None
@@ -815,6 +816,7 @@ class Ingest:
                 healthy_share=share,
                 edition=edition,
                 alerted=self.alerted,
+                seen=seen,
                 started=started,
                 always=always,
                 admin=admin,
@@ -913,7 +915,15 @@ class Ingest:
             good=sum(1 for read in reads if read.outcome in GOOD),
             state_bytes=self.state_bytes,
         )
-        report = self._publish(merged, now, share, edition, started=started, always=always)
+        report = self._publish(
+            merged,
+            now,
+            share,
+            edition,
+            started=started,
+            always=always,
+            seen=last_seen(resolved).get,
+        )
         self.unknown_streak = self.unknown_streak + 1 if unknown or self.failed else 0
         report = replace(
             report,
@@ -948,6 +958,16 @@ class Ingest:
             self.blocks.line(),
         )
         return report
+
+
+def last_seen(resolved: Sequence[Resolved]) -> dict[str, datetime]:
+    """When each row was last on its list in a good read, by its key as provenance writes it
+    (a row kept because later rows of its listing repeat it: when they were)."""
+    return {
+        result.row.key.hex(): (result.last_word or result.row).last_seen
+        for source in resolved
+        for result in source.rows
+    }
 
 
 def _admin_part(statuses: Sequence[AdminStatus]) -> AdminPart:

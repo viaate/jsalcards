@@ -314,7 +314,7 @@ public struct RecordRun: Sendable {
         guard let id = parseSchoolId(record.id), id == record.id else {
             return
         }
-        held[id] = record
+        held[id] = record.following(held[id])
         gone[id] = nil
     }
 
@@ -354,13 +354,16 @@ public struct RecordRun: Sendable {
 
     // The step -----------------------------------------------------------------------------------
 
-    /// The schools still to be read: with no record, or one of another edition than a live file's.
+    /// The schools still to be read: with no record, or one of another edition than a live file's; and one to be read
+    /// again for its age or its copy, but where the site is of a new edition and no live file is yet: the record had
+    /// is then the one that goes with what is told of the day.
     private var needed: [String] {
+        let read = index?.directory ?? list?.directory
         return wanted.filter { id in
             guard gone[id] == nil else {
                 return false
             }
-            return held[id].map { isStale($0) || renewing.contains(id) } ?? true
+            return held[id].map { had in isStale(had) || (renewing.contains(id) && read.map { sameStamp($0, had.directory) } ?? true) } ?? true
         }
     }
 
@@ -485,7 +488,7 @@ public struct RecordRun: Sendable {
                 return
             }
             for record in had {
-                held[record.id] = record
+                held[record.id] = record.following(held[record.id])
                 ticketsOf[record.id] = ask.ticket
                 renewing.remove(record.id)
                 if saved.contains(record.id) {

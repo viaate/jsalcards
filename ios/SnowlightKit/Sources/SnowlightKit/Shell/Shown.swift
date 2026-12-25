@@ -35,7 +35,7 @@ extension ShownText {
     }
 }
 
-/// Draws a school's name on one line of text, stronger where it matched what was typed (Pick,
+/// Draws a school's name as one text, stronger where it matched what was typed (Pick,
 /// Search): approved draft 3 draws the matched letters at weight 600 and the rest at 400.
 struct NameLabel: View {
     private let runs: [NameRun]

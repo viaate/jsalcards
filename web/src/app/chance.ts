@@ -1338,14 +1338,10 @@ function reasonInput(
         busTime: atLocalHour(day, OUTLOOK_BUS_HOUR, place.timeZone),
       };
     case 'snow_total':
-      if (said.night === true && reason.against === 'none') {
-        // The chart states the amount, and a line with no comparison is its amount alone: two
-        // forecasts' amounts are never said side by side, so the sum is not said.
-        return null;
-      }
       if (said.night === true) {
         // The night chart states the amount: the reason says its comparison alone, never its
-        // forecast's time or day ("The forecast has more snow by 1 PM than most storms.").
+        // forecast's time or day ("The forecast has more snow by 1 PM than most storms."). With
+        // no comparison, only that there is snow ("The forecast has snow by 1 PM.").
         return {
           ...reason,
           low: null,
@@ -1354,6 +1350,7 @@ function reasonInput(
           until: reason.at === null ? null : windowEnd(day),
           record: detail.record?.proves === 'snow_total' ? recordCount(detail.record) : null,
           said: false,
+          charted: true,
         };
       }
       return {

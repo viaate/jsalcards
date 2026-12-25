@@ -49,12 +49,20 @@ struct RecordNearby: Equatable {
     let lat: Double
 }
 
+/// A school's place in one directory: its own position there, and its district's.
+struct SchoolPlace: Equatable {
+    let directory: DirectoryStamp
+    let school: Int
+    /// Nil for a school with no district.
+    let district: RecordDistrict?
+}
+
 /// A school's record (details.ts `SchoolRecord`), with S3's two shown names. Public as
 /// `ClosingsFile` is: the type, not what it holds.
 public struct SchoolRecord: Equatable, Sendable {
     let id: String
     /// The school's position in the directory.
-    let index: Int
+    private(set) var index: Int
     /// The name as the directory writes it (not the name the site shows: that is `shown`).
     let name: String
     /// `private` in the site's record.
@@ -62,7 +70,7 @@ public struct SchoolRecord: Equatable, Sendable {
     let charter: Bool
     let virtual: Bool
     /// The school's district, or nil for a school with none (most private schools).
-    let district: RecordDistrict?
+    private(set) var district: RecordDistrict?
     let street: String?
     let city: String?
     let state: String
@@ -74,11 +82,53 @@ public struct SchoolRecord: Equatable, Sendable {
     let phone: String?
     let nearby: [RecordNearby]
     /// The directory the record's positions point into.
-    let directory: DirectoryStamp
+    private(set) var directory: DirectoryStamp
     /// The name the site shows for the school (S3), or nil where none was given.
     let shown: String?
     /// The name the site shows for the school's district (S3), or nil.
     let districtShown: String?
+    /// The school's places in at most two other directories, where the app had its record of them this launch: a file
+    /// still of one of them tells the school's clock and its day by that place (Days/PanelTurns.swift,
+    /// State/KeptPages.swift). Of this file, not of the type alone: Swift before 6.4 makes the initializer it writes as
+    /// closed as the most closed property, and `recordOf` below calls it.
+    fileprivate var otherPlaces: [SchoolPlace] = []
+
+    /// Its place in the directory it is of.
+    private var place: SchoolPlace {
+        return SchoolPlace(directory: directory, school: index, district: district)
+    }
+
+    /// Where the school stands, or stood, in a directory; nil where that is not known.
+    func place(in directory: DirectoryStamp) -> SchoolPlace? {
+        return ([place] + otherPlaces).first { sameStamp($0.directory, directory) }
+    }
+
+    /// This record as it takes the place of one of the same school, whose places it goes on knowing.
+    func following(_ last: SchoolRecord?) -> SchoolRecord {
+        guard let before = last, before.id == id else {
+            return self
+        }
+        var known: [SchoolPlace] = []
+        for one in otherPlaces + [before.place] + before.otherPlaces
+        where !sameStamp(one.directory, directory) && !known.contains(where: { sameStamp($0.directory, one.directory) }) {
+            known.append(one)
+        }
+        var next = self
+        next.otherPlaces = Array(known.prefix(2))
+        return next
+    }
+
+    /// The same school by the place it had in another directory; nil where that is not known.
+    func standing(in other: DirectoryStamp) -> SchoolRecord? {
+        guard let there = place(in: other) else {
+            return nil
+        }
+        var one = self
+        one.directory = there.directory
+        one.index = there.school
+        one.district = there.district
+        return one.following(self)
+    }
 }
 
 /// A text or null: the text, or nil for null, wrapped; nil itself for anything else.

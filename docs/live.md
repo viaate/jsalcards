@@ -917,7 +917,8 @@ database exactly `snowlight-live-state`), on the free plan with no card.
   locks only: a read-only connection's backup (consistent while another process writes), or,
   when that fails beside a hot journal a killed process left, a read-write connection to the
   file itself, which rolls the journal back under SQLite's lock first; the copy must pass
-  `quick_check`, or nothing is packed. (POSTLAND: the first runs' end push lines give its
+  `quick_check`, or nothing is packed. The copy is packed without its indexes, which the next
+  open makes again. (POSTLAND: the first runs' end push lines give its
   seconds and size; over about 30 s at storm sizes, the bound is raised against the
   watcher's gap, or the end push skipped when the last loop push is recent and nothing
   changed.)
@@ -1096,7 +1097,7 @@ only once the evidence store holds it; the evidence store keeps every day.
   fields (`health`, `stale`, the per-day `by` run) add about 1.3% raw and 4.5% gzip to a
   synthetic 8,000-district storm day named by 400 lists all morning (13.9 to 14.1 MB raw, so
   one such day stays under the 16 MB valve; 1.36 to 1.42 MB gzip, so the 16 MB packed state
-  budget still holds about 11 such days; 13 to 57 KB xz in the evidence databases), and 4%
+  budget holds about 11 such days before the ledger; 13 to 57 KB xz in the evidence databases), and 4%
   gzip at 2,000 districts; written per slot they had added 31% raw and 108% gzip. The run
   helps only while lists are steady: in the worst case, every list rotating half its
   districts in and out every slot, each change is written, and the same synthetic storm day
@@ -1106,13 +1107,21 @@ only once the evidence store holds it; the evidence store keeps every day.
   own; the valve then lets older days the databases hold leave first (never the last 10),
   and only past 32 MB does a day leave unkept. Against the packed state's budget, the last
   10 days are never pruned: 10 steady storm days are about 10 x 1.42 = 14.2 MB gzip, past
-  the 12 MB `state` alert and under the 16 MB budget; 10 rotating ones (21% over the
+  the 12 MB `state` alert and under the 16 MB budget before the ledger; 10 rotating ones (21% over the
   steady 1.36 MB, about 1.65 MB each) are about 16.5 MB before the ledger, over it, so the
   push is refused (`state`, D1Error) and the loop runs on in memory: restart continuity is
   lost, the map is not (its holding rules keep it from a false state). Each push bills two
   D1 rows per 64 KB chunk: about 434 rows at 14.2 MB and 504 at 16.5 MB, so the 20,000-row
   hourly fallback comes after about 46 or 39 such pushes in a UTC day, against about 48 at
-  13.6 MB without the read labels' fields. Ten storm days in a row at these sizes have not happened on the live
+  13.6 MB without the read labels' fields. The ledger comes on top. On made-up storms with every
+  one of 854 lists read well 88% of the hours for 14 days, it packs to 6.9 MB after one
+  two-day storm on 245 lists (34,000 rows; the whole state 9.6 MB) and to 10.6 MB when those
+  lists hold about 160 lines each (63,500 rows; the whole state 12.3 MB); the same two were
+  15.2 and 22.1 MB before the ledger was stored small (each key once, a good read as its hour,
+  no indexes in the pack), over the budget with the rest. A size test holds the first under
+  8 MB (`tests/live/test_ledger_size.py`). A row is about 160 bytes packed and stays 14 days,
+  so beside such a ledger about 4 steady storm days of record reach the alert and 7 the
+  budget. Ten storm days in a row at these sizes have not happened on the live
   map; the lead accepted the risk as documented (advisory-sane Addendum B1.8), and the real
   storm-day sizes are measured after landing. At the worst of
   those (every day of the year at 66 KB, 30 storm days, 15,000-school days included) a year
@@ -1247,10 +1256,10 @@ raising, no ids). It counts the standing rows the resolver withholds as `unknown
 reaches them: present, `lo` unknown from a cold start, and no row stamp in the 36 hours up to
 their first sighting (a row with one is dated by it, never withheld). It splits them into those
 first seen with no good read of their list in the 36 hours before, those with one (back after 3
-hours, or a tied successor) and those older than the 14 days of good reads the ledger keeps, with
-the rows by UTC first-seen day and how many lists hold them. The ledger keeps only the first good
-read of each UTC hour, so a row first seen within an hour of the 36-hour edge can count as having
-no good read when a later read in that hour was good. Beside it the export prints `read causes:`
+hours, a tied successor, or new as a cleared list was taken) and those older than the 14 days of good reads the ledger keeps, with
+the rows by UTC first-seen day and how many lists hold them. The ledger keeps only the UTC
+hours of the good reads, so a read in the hour of the 36-hour edge, or in the hour of the row's
+first sighting, can count on either side of it. Beside it the export prints `read causes:`
 (predict-next LIVE-READS, `live/causes.py`; read only, never raising, no ids): per tier (`A`: a
 list with an archive audience, `audiences.json.gz`; `B`: a county-proven list with none,
 `read-sources.json.gz`; `other`: every other source the state holds), the count of lists by the
@@ -1732,6 +1741,11 @@ public API (its `drills` section).
 A drill never turns its run red (the job continues on error): a refusal or a missed bar is an
 annotation in the drill's log, so the pusher gets no email.
 
+One test plays a made-up storm, the first after the winter break, from the lists to the phone
+(`pipeline/tests/live/test_first_storm.py`): the real code reads, merges, publishes and sends it
+on a clock of its own, with no network. It checks at each step what the map and a phone would
+show, through an outage, a list that clears and a handover.
+
 The 48-hour soak's report: `uv run snowlight live soak --since 2026-10-31T18:00Z --until
 2026-11-02T18:00Z` (local, read only, public records). It reads the reader's commits to the
 shadow file, every commit under `v1/live` (any naming a live-read run, or a `live v1 pass` or
@@ -1928,7 +1942,16 @@ The old line keeps its own posting time, so an "open", a delay or a closing that
 
 **A line reworded before its day began** does not keep that day: the old row left the list before the day started, and merge drops such a row. "Closed Tuesday" posted on Monday at 3 PM and changed to "Closed" at 7 PM is dark, as before.
 
-**When this code changes.** A change to `resolve.py` or `merge.py` changes the version of every stored reading. At the first hand-over after it the carry is refused once (`carry: none`). A line still on a list lights again at the new run's first good read of it: in that run's first pass for a source whose last read was good, else at the source's own cadence (every 30 minutes in calm hours). A line already gone, or kept lit by words that repeat it, goes dark to the end of its day, because its words cannot be read again. So let such a change take effect in an hour when no closing depends on a line that is gone. The running reader keeps its own code until it ends, up to 320 minutes after it started, so the hour that matters is the hour of the next hand-over, not of the push.
+**When this code changes.** A change to any file `live_version` digests (`live/versions.py`) changes the version of every stored reading: every file of `snowlight/live` but those `PUBLISHING_FILES` names (so `ledger.py`, `guards.py`, `resolve.py` and `merge.py` too), the replay gates and the vocabulary. The reader and the matcher have versions of their own that do the same. Going back is such a change as well as going forward. At the first hand-over after it the carry is refused once (`carry: none (key)`), and:
+
+- A line still on a list lights again at the new run's first good read of it: in that run's first pass for a source whose last read was good, else at the source's own cadence (every 30 minutes in calm hours).
+- A line already gone, or kept lit by words that repeat it, goes dark to the end of its day, because its words cannot be read again.
+- A list whose words changed from a delay to a bare "Closed" around the hand-over stays dark for that line.
+- **A delayed school can turn into a closed one, with a notification.** The new run has no reading of a delay that is off its list, not read yet, or first read by the new run in bare words, so another list's older "Closed" stands alone.
+
+So such a change, forward or back, goes in only while no closing or delay is up or coming. The running reader keeps its own code until it ends, up to 320 minutes after it started, so the hour that matters is the hour of the next hand-over, not of the push.
+
+**Going back in a storm.** Put back only files that are not digested, and leave every digested file as it is; then the version stays, the carry is taken and nothing goes dark. Leave the reader (`snowlight/classify`), the matcher (`snowlight/match`, `snowlight/listed`), `config/aliases.yaml`, the station registry and the directory alone too: they have versions of their own. Check it before the push: `live_version()` and `reader_matcher_version()` of `snowlight.live.versions` must both give the same text before and after. If the fault is in a digested file itself, `live blank` or a status set by hand is safer than a new version. After going back, wait 30 minutes before going forward again, or delete `overrides.json` from the state: a status the admin deleted meanwhile could else show again if the accounts API is down.
 
 ## Switches and secrets (environment only)
 
@@ -2004,7 +2027,9 @@ school's light, `closings.ts litStatus`), and the school panel's own today and t
   directory is not downloaded every few minutes all evening; a panel's own read still brings
   the zones to the map at once.
 - The page relights at the next 3:30 PM and midnight of every zone it shows, and at the
-  visitor's own midnight, without waiting for a read; an open school or area panel shows again
+  visitor's own midnight, without waiting for a read (one on its way included: on waking to a
+  host that hangs, the file held is lit again by the clock as the read goes out, and again at
+  each turn while it waits); an open school or area panel shows again
   at the same minutes for the schools it lists, so its glyphs, counts and heading turn with the
   lights. A light that appears only because a
   school's day turned is no news and does not pulse; a row new since the last file read
@@ -2027,9 +2052,11 @@ school's light, `closings.ts litStatus`), and the school panel's own today and t
   rather than fails, and is for the page's first script or for a chunk the app's code shares with
   the address store or the map's code, which ask for it first (those built as `bounds`,
   `data-files`, `files`, `url` and the two `school-names`): nothing loads the page again for
-  those. A stalled first read of `predictions/latest.json` holds a panel back for about a minute,
-  until that read is given up at 60 s: a district panel shows nothing until then, a school panel
-  no chance (one opened by a link or a pin, only where its own part did not come within 6 s). A read gets no answer when its request fails, the server answers with an error of
+  those. A school, district or area panel shows a posted status as soon as the closings file and
+  its own records (or the directory) are in, and its chance when `predictions/latest.json` comes;
+  with none posted it says it is reading until every file is in, so a stalled first read of the
+  predictions file holds it back for about a minute, until that read is given up at 60 s (one opened
+  by a link or a pin, only where its own part did not come within 6 s). A read gets no answer when its request fails, the server answers with an error of
   its own or asks to be asked again later (a 5xx, a 408 or a 429, as a host does while it is
   overloaded or a deploy is in flight), its body stops coming, or it has not all come within 20 s
   (60 s for the predictions file); any other answer, a 404 among them, is the server's word on
@@ -2061,6 +2088,11 @@ school's light, `closings.ts litStatus`), and the school panel's own today and t
   its chunks at once, from its cache, rather than one level of imports at a time, each level
   waiting on a turn of a main thread that a map in flight gives up a frame at a time (a ZIP code's
   panel picked as the map flies came about a fifth later without them).
+  Search's code, its results list and the account sheet load the same way, tried for while the
+  person is at the search field or has asked for the sheet. The search index is asked for again
+  after a failed request, a server's error or 20 s with nothing of it: 1 s later, each wait
+  doubling up to 30 s, while there is text to search, and at the next focus of the field; the
+  text typed by then is searched once it comes (`web/src/app/search.ts`).
   The app's own code (`web/src/app/boot.ts`) is fetched first too, each file again after a failed
   or stalled download, but for the chunks it shares with the address store and the map's code,
   which ask for them before it. Some browsers keep a module that failed to download failed, with
@@ -2080,7 +2112,8 @@ school's light, `closings.ts litStatus`), and the school panel's own today and t
   it answered), a chunk the app's code shares with code the page asks for first, the address
   store, the map's code or the data reader's cache keeper, whose first request, theirs, failed
   (those built as `files`, `bounds`, `url`, `data-files`, `keep` and the two `school-names`), and
-  the page's first script failing. The page then loads again at the same address (`snowlightLost`
+  the page's first script failing, or a file of a panel's, the account sheet's or search's code
+  that the server no longer has while someone waits for it, as in a tab left open over a new version. The page then loads again at the same address (`snowlightLost`
   in `web/index.html`), for a panel's code only while a panel that needs it is open, never by
   itself for one the person has closed, and not twice in a row: lost again within ten minutes of
   that load, the module keeps failing, and the page stays as it is; lost later, in a tab kept
@@ -2198,7 +2231,9 @@ map showed it: this reading is the chance job's alone.
 
 Private state (`out/internal/live/state/`, kept by the state store, [The state](#the-state)):
 
-- `ledger.sqlite`.
+- `ledger.sqlite`: the row ledger (`live/ledger.py` has its rules).
+  - A read that lost half its rows or more is `partial` and changes nothing. The next short read is taken when the list really shrank: every row of the short read before is still there (or its listing in new words) and none of the rows that read dropped is back. New rows beside them are fine, so a list that clears yesterday's rows while today's keep coming is taken on its second short read (about 5 minutes), and the rows a later read adds are dated from the read before, as always. A listing added between the two short reads may be a new one or an old row under a new heading, and nothing tells which, so it lights only when its words name the weekday or date and every row the list has held is recent enough to mean the same day (the self-dating rule); a bare "Closed" there stays dark until its words change or another list has it. A row that left its heading less than 3 hours ago and is back under another one in the same words is the old row, at any read, unless a heading names a day: it is dated as a line whose words changed is, so an old bare "Closed" does not become tomorrow's, and a new heading does not make it newer than another list's "open". A page cut short at another length each time loses rows or brings dropped ones back, and stays `partial`. A list that also takes down an old row between every two reads waits for two reads without that. A list that clears and then puts old rows back in the same words (the same districts, "Closed" again) looks like such a page too: it stays `partial` until a read brings none back, or until it passes half its old size.
+  - A ledger written by older code is rewritten to the small form on open, in one transaction, every row and read kept; the schema version stays, so no row is lost. Older code opens, reads and writes the new form too, and only makes its indexes again, so its packs are larger, though smaller than before. The rows survive either way, but not what they lit: `ledger.py` is one of the files whose change is a new version ("When this code changes", above), so neither step belongs in a storm. A `partial` read pending at that moment counts as the first again.
 - `publish.json` (the `v1` publisher's: the overrides job's, and the reader's in `on`) and `publish.<prefix>.json` (`publish.v1-shadow.json`, `publish.off.json`): the last stamp, the gate's memory, the directory content the last upload was made against, and which day file went up under which stamp and prefix.
 - `changes/<day>.jsonl`: every change the map showed, with its source and row key.
   - Each file is rewritten whole and atomically.
@@ -2217,7 +2252,7 @@ Private state (`out/internal/live/state/`, kept by the state store, [The state](
 - `morning/<UTC day>.json`: the morning record the prediction model learns from (docs/predict.md, "The model learns on its own"). Per 30-minute UTC slot: the prefixes a pass was shown under, each whole read of a shown pass between 09:00 and 21:00 UTC (rows, rows placed, rows read as no status), the states a pass withheld whole, and the districts its rows named with the days and the status kinds (`?` when a dissenting, unsure or unread row named it); for the outcome-blind read labels (docs/predict.md, "The read labels"), the lowest healthy share of the slot's shown band passes in thousandths (`health`), the most standing blocks a shown band pass of the slot left out of that share (`left_out`, from the landing day) and the sources whose whole read was an empty judged from old rows, a list typed by hand not changed for 36 hours, old posts, undated page text or a list last written before the last winter, and the populated lists whose present dated rows all name days before the day before (`old_lists`: a list still holding an earlier storm's rows, judged from the rows' own dates, a row with no date of its own dated by when the list first posted it, never from what closed) (`stale`; a page that says it holds nothing now is not one). The read labels never count a stale read whole, nor count it toward a list's captures, size reference or recent days (lead ruling C2). A worst case of 400 stale ids (about 20 characters each) in each of 24 band slots adds about 196 KB raw and 2.5 KB gzip to a day (measured on synthetic ids). Per UTC day, `by`: each source read whole with the districts its own rows named for that day or every day, stored once a day per source as a run of `[slot, added, removed]` entries written only where its set changes, so a list naming the same districts all morning costs them once, not once a slot. Counts, ids and codes only. Rewritten whole and atomically by every pass; kept 45 days in the state, and every finished day kept for good in the evidence databases ([The evidence](#the-evidence)). A day leaves the state only once a database holds its exact bytes (`kept.json`): when it is over 45 days old, or (never the last 10) while the folder holds more than 16 MB; past 32 MB the oldest go even unkept, loudly. `live state export` and `predict learn` log `morning record: <days> days, <bytes> B (<first day> to <last day>)`. A file that does not read is marked damaged and no day of it is learned from.
 - `kept.json`: what the evidence databases were last found to hold, per morning-record and change-log day: the sha256 of the file and the databases holding exactly it; when the first check was, and days the size valve dropped unkept ([The evidence](#the-evidence)).
 - `unmatched.json`: names the matcher did not place. Only ever in a private store, never in the Actions cache.
-- `good_reads` in the ledger keeps each source's first good read of every UTC hour for 14 days: all the resolver asks of it.
+- `good_reads` in the ledger keeps the UTC hours each source was read well in, for 14 days: all the resolver asks of it.
 
 The morning record's changed day files also go, in the loop's idle time each :00 and :30 UTC mark, to the private state database's two morning tables, for the predict job's serving passes ([The state](#the-state)).
 
@@ -2416,7 +2451,7 @@ The ingest reacts within one 60 s check of a deploy going live. The host's cache
 | `clock_ahead` | The box's clock is more than 60 s ahead of the host's. | Fix the clock (NTP). |
 | `oversize` | The file is over 400 KB gzipped. | A breaker or a bad match is likely: look at `health.json` `published`. |
 | `invalid` | The file does not validate. For example: a school index outside the directory, two rows for one school and day, or an open statement dated after the file. | A bug: keep the map as it is and report it. |
-| `spike_hold` | More than 2,000 new school-days at once, fewer than half of them in a county under a weather alert. Held once, then published if the next pass still has at least nine in ten of them. | Check a few new rows by hand. `live blank` if they are wrong. |
+| `spike_hold` | More than 2,000 new school-days at once with few alerts, or most of them from one list. Few: under half of the new schools are in a county under a weather alert (a school with no known county counts as not). When one list alone says more than half of them, alerts do not count: a storm being there does not make one list right. Held once. Each held one then shows when its list, read again after the hold began, still has it; until then it alone stays off the map (the log says how many wait) and the rest is published. A short read, a failed one, a pass that does not read the list, and rows the ledger keeps after they left the list are no second look. If fewer than 95% of those looked at again are still there (those the admin lit meanwhile left out), it is another spike and held again; more than 2,000 other new ones beside them wait for their own second look. A pass refused for another reason, such as `health`, keeps the held ones waiting. | Check a few new rows by hand. `live blank` if they are wrong. |
 
 The pass report sets `alert` (S8-E opens an issue for it) when:
 

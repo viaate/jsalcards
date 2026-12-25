@@ -435,9 +435,12 @@ struct PickScreen: View {
         .disabled(picked == nil)
     }
 
-    /// Continue, over the fade the last rows run under. It waits for a school to be picked.
+    /// Continue, over the fade the last rows run under. It waits for a school to be picked, in grey
+    /// on grey and still to be read: paled as a whole, its word had been all but lost in its capsule.
     private func goOn(_ model: PickModel) -> some View {
         let picked: PickRow? = search.state.chosen
+        let word: Token = picked == nil ? .ink3 : .onSolid
+        let ground: Token = picked == nil ? .fill2 : .solid
         return Button {
             if let row = picked {
                 choose(row)
@@ -445,17 +448,16 @@ struct PickScreen: View {
         } label: {
             ShownLabel(model.goOn)
                 .typeStyle(.textStrong)
-                .foregroundStyle(Color.token(.onSolid))
+                .foregroundStyle(Color.token(word))
                 .frame(maxWidth: .infinity)
                 .frame(minHeight: 56)
                 .background {
                     Capsule()
-                        .fill(Color.token(.solid))
+                        .fill(Color.token(ground))
                 }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(AsDrawnButtonStyle())
         .disabled(picked == nil)
-        .opacity(picked == nil ? 0.35 : 1)
         .padding(.horizontal, margin)
         // As wide as the column over it: on every iPhone and the closed Duo, the whole sheet.
         .readableColumn()
@@ -492,7 +494,8 @@ struct PickField: View {
                 .font(.system(size: 16, weight: .medium))
                 .foregroundStyle(Color.token(.ink2))
                 .accessibilityHidden(true)
-            TextField(text: $query.typed, prompt: prompt.text) {
+            // The system's own grey for an empty field's words is nearly invisible on this ground.
+            TextField(text: $query.typed, prompt: prompt.text.foregroundStyle(Color.token(.ink2))) {
                 ShownLabel(prompt)
             }
             .typeStyle(.text)
@@ -521,5 +524,14 @@ struct PickField: View {
             Capsule()
                 .fill(Color.panelFill(onGlass: onGlass))
         }
+    }
+}
+
+/// A label as it is drawn, a little paler only while a finger is on it: the plain style also pales
+/// the whole of a button that waits, whose own colors already say so.
+private struct AsDrawnButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .opacity(configuration.isPressed ? 0.75 : 1)
     }
 }

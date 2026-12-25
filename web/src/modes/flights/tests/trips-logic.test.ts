@@ -503,6 +503,71 @@ describe('found flights (calendar, Gmail) matched to the usual flights', () => {
     if (match.state === 'pick') expect(match.options.map((o) => o.to)).toEqual(['DEN', 'LAX']);
     expect(matchFound({ ...found, to: 'LAX' }, twoLegs).state).toBe('matched');
   });
+  it('takes the time the event says when the number leaves at two, with no place said', () => {
+    const twice = routes('MCI', [f('WN', 88, 'LAX', 600, 760), f('WN', 88, 'LAX', 1080, 1240)]);
+    const found: FoundFlight = {
+      carrier: 'WN',
+      number: 88,
+      from: 'MCI',
+      to: null,
+      day: DAY,
+      minute: 605,
+      ticket: 'unsure',
+      source: 'calendar',
+    };
+    for (const [minute, leaves] of [
+      [605, 600],
+      [1075, 1080],
+    ] as const)
+      expect(matchFound({ ...found, minute }, twice)).toMatchObject({
+        state: 'matched',
+        trip: { leaves },
+      });
+  });
+  describe('an event that says where it goes', () => {
+    /** One number, to Denver in the newest month and to Los Angeles in the one after. */
+    const months: FlightsRoutes = {
+      ...routes('MCI', []),
+      months: [
+        { month: '2025-10', flights: [f('WN', 88, 'DEN', 630, 690)] },
+        {
+          month: '2025-01',
+          flights: [f('WN', 88, 'LAX', 360, 480), f('WN', 88, 'LAX', 900, 1020)],
+        },
+      ],
+    };
+    const found: FoundFlight = {
+      carrier: 'WN',
+      number: 88,
+      from: 'MCI',
+      to: 'LAX',
+      day: DAY,
+      minute: 370,
+      ticket: 'unsure',
+      source: 'calendar',
+    };
+    it('is matched in the month that has it going there, at its own time', () => {
+      expect(matchFound(found, months)).toMatchObject({
+        state: 'matched',
+        trip: { to: 'LAX', leaves: 360, lands: 480 },
+      });
+      expect(matchFound({ ...found, minute: 890 }, months)).toMatchObject({
+        state: 'matched',
+        trip: { to: 'LAX', leaves: 900 },
+      });
+      expect(matchFound({ ...found, minute: null }, months)).toMatchObject({
+        state: 'matched',
+        trip: { to: 'LAX' },
+      });
+    });
+    it('is never matched to another airport: the person picks', () => {
+      for (const minute of [null, 630]) {
+        const match = matchFound({ ...found, to: 'BUR', minute }, months);
+        expect(match.state).toBe('pick');
+        if (match.state === 'pick') expect(match.options.map((o) => o.to)).toEqual(['DEN']);
+      }
+    });
+  });
   it('says plainly when it cannot match', () => {
     expect(
       matchFound(

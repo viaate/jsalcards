@@ -1,6 +1,6 @@
 """Contract tests for live-ingest.yml's notify job (docs/notify.md): it runs after the publish
 job on every run whose check finished (well or not), holds no live host token, and its first
-step counts the browsers that get notifications, so that with none, no Cloudflare secrets or
+step asks whether any browser gets notifications, so that with none, no Cloudflare secrets or
 the tables not there yet the job says one line and sets nothing up.
 
 The count step's script runs here against a SYNTHETIC stub of the Cloudflare API on a
@@ -161,15 +161,17 @@ def test_no_secrets_one_line(tmp_path: Path, cloudflare: Cloudflare) -> None:
 
 
 @needs_tools
-def test_zero_browsers_one_line_and_nothing_set_up(tmp_path: Path, cloudflare: Cloudflare) -> None:
+def test_no_browser_one_line_and_nothing_set_up(tmp_path: Path, cloudflare: Cloudflare) -> None:
     cloudflare.answers = {LIST: FOUND, QUERY: count(0)}
     _code, out, outputs = run_count(tmp_path, cloudflare)
     assert out == "notify: no browser gets notifications: nothing to send\n"
     assert outputs == "send=false\n"
     [body] = cloudflare.posted
     sql = json.loads(body)["sql"]
-    assert sql.startswith("SELECT COUNT(*) AS n FROM push_subscriptions")
-    # The same count as the sender's: on the API's own tables, only browsers of accounts
+    # It stops at the first browser: a count reads them all, at every run.
+    assert sql.startswith("SELECT EXISTS (SELECT 1 FROM push_subscriptions")
+    assert "COUNT(" not in sql
+    # The same question as the sender's: on the API's own tables, only browsers of accounts
     # that are not disabled whose sign-in lasts.
     db = sqlite3.connect(":memory:")
     for path in sorted((REPO_ROOT / "api" / "migrations").glob("*.sql")):
@@ -181,19 +183,21 @@ def test_zero_browsers_one_line_and_nothing_set_up(tmp_path: Path, cloudflare: C
             (user, f"{user}@example.com", f"{user}@example.com", disabled),
         )
         db.execute("INSERT INTO sessions VALUES (?, ?, 1, ?, 1)", (f"s-{user}", user, until))
+        assert db.execute(sql).fetchall() == [(0 if user == "u1" else 1,)]
         db.execute(
             "INSERT INTO push_subscriptions (endpoint, user_id, session_hash, p256dh, auth,"
             " created_at) VALUES (?, ?, ?, 'p', 'a', 1)",
             (f"https://fcm.googleapis.com/{user}", user, f"s-{user}"),
         )
-    assert db.execute(sql).fetchall() == [(1,)]
+        assert db.execute(sql).fetchall() == [(1,)]
+    db.execute("DELETE FROM push_subscriptions WHERE user_id = 'u1'")
+    assert db.execute(sql).fetchall() == [(0,)], "one signed out, one disabled"
 
 
 @needs_tools
 @pytest.mark.parametrize(
     ("answers", "says"),
     [
-        ({}, "the accounts database was not found (HTTP 404)"),
         ({LIST: (200, '{"success": true, "result": []}')}, "the accounts database was not found"),
         (
             {
@@ -218,8 +222,30 @@ def test_dark_until_the_database_and_tables_are_there(
 
 
 @needs_tools
-def test_browsers_to_send_to(tmp_path: Path, cloudflare: Cloudflare) -> None:
-    cloudflare.answers = {LIST: FOUND, QUERY: count(3)}
+@pytest.mark.parametrize(
+    ("answers", "says"),
+    [
+        ({}, "the accounts database cannot be looked up (HTTP 404)"),
+        ({LIST: (429, '{"success": false}')}, "the accounts database cannot be looked up"),
+        ({LIST: FOUND, QUERY: (429, '{"success": false}')}, "cannot be read (HTTP 429)"),
+        ({LIST: FOUND, QUERY: (200, "{}")}, "cannot be read (HTTP 200)"),
+    ],
+)
+def test_a_database_that_refuses_is_a_warning(
+    tmp_path: Path, cloudflare: Cloudflare, answers: dict[str, tuple[int, str]], says: str
+) -> None:
+    """As when the free plan's rows for the day are used up: nobody is told anything then."""
+    cloudflare.answers = answers
     _code, out, outputs = run_count(tmp_path, cloudflare)
-    assert out == "notify: 3 browsers get notifications\n"
+    assert out.startswith("::warning::notify: ")
+    assert says in out
+    assert out.count("\n") == 1
+    assert outputs == "send=false\n"
+
+
+@needs_tools
+def test_browsers_to_send_to(tmp_path: Path, cloudflare: Cloudflare) -> None:
+    cloudflare.answers = {LIST: FOUND, QUERY: count(1)}
+    _code, out, outputs = run_count(tmp_path, cloudflare)
+    assert out == "notify: there are browsers that get notifications\n"
     assert outputs == "send=true\n"

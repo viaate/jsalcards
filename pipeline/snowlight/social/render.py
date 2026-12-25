@@ -39,8 +39,8 @@ then uses the library's newest card with its own day and description (:mod:`.pos
 result is ``picture.png`` (the map alone) and ``picture.json`` (:class:`Taken`) in the output
 folder, and the branded card for each kind of post over it, ``dev-log.png`` and
 ``waitlist.png`` with their notes (:class:`snowlight.social.cards.Card`). A storm run's render
-(``--storm``) makes the storm card alone, and a chance run's (``--chance``) up to three chance
-cards, each over its own picture (:func:`_chances`).
+(``--storm``) makes up to three storm cards alone, and a chance run's (``--chance``) up to three
+chance cards, each over its own picture (:func:`_storms`, :func:`_chances`).
 """
 
 import json
@@ -49,7 +49,7 @@ import re
 from collections.abc import Callable, Collection, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Final
 from urllib.parse import urlsplit
@@ -77,6 +77,7 @@ from snowlight.social.cards import (
     Chances,
     Name,
     Post,
+    StormNote,
     chance_card,
     compose,
     storm_card,
@@ -280,8 +281,10 @@ class View:
     place: str
 
 
-STORY: Final = "story.json"
-"""A storm render's story beside its picture (:class:`snowlight.social.storm.Story`)."""
+MORE_FOR: Final = timedelta(minutes=4)
+"""How long after its stories were found a storm render that has a card may still start the next
+story's: a map that hangs costs two minutes or more, and the post job wants the closings under
+20 minutes old (:data:`snowlight.social.picture.FRESH`)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -710,19 +713,11 @@ def _attempt(  # noqa: PLR0913 - the attempt's parts
     view: View | None,
     chances: bool,
     closings: bool,
-    storm: StormInputs | None = None,
-) -> tuple[Taken, storms.Story | None]:
+) -> Taken:
     with _open(browser, site=site, say=say, live=live, closings=closings) as opened:
         attempt, page, directory = opened.attempt, opened.page, opened.directory
         closings_file, zones = opened.closings, opened.zones
         predictions = zones if chances else None
-        if storm is not None:
-            story, picture = _storm_view(
-                storm, closings_file, zones, directory, now(), shown=closings, say=say
-            )
-            say(f"social: the picture is the storm view {picture.query} ({story.slot})")
-            attempt.take(page, picture, out)
-            return _taken(picture, story.slot), story
         picture = _view(
             view, closings_file, predictions, zones, directory, now(), chances, closings
         )
@@ -743,7 +738,7 @@ def _attempt(  # noqa: PLR0913 - the attempt's parts
         else:
             say(f"social: the picture is the {picture.kind} view {picture.query or '(national)'}")
             attempt.take(page, picture, out)
-    return _taken(picture, None), None
+    return _taken(picture, None)
 
 
 def _taken(picture: Picture, slot: str | None) -> Taken:
@@ -766,6 +761,107 @@ def _noted(taken: Taken) -> Taken:
     (:data:`snowlight.social.relay.FILES`)."""
     seen = taken.seen.model_copy(update={"spots": (), "marks": ()})
     return taken.model_copy(update={"seen": seen})
+
+
+def _storms(  # noqa: PLR0913 - the attempt's parts
+    browser: Browser,
+    *,
+    site: str,
+    out: Path,
+    now: Callable[[], datetime],
+    say: Callable[[str], None],
+    live: Path | None,
+    facts: Facts,
+    storm: StormInputs,
+) -> Taken | None:
+    """One attempt of a ``--storm`` render: the run's stories
+    (:func:`snowlight.social.storm.framed`, the best first), each with its own picture and card.
+    A story whose picture or card fails is left out, and the others go on, for
+    :data:`MORE_FOR` once one card is made. The first card's picture; ``None`` when every story
+    failed.
+
+    Raises:
+        NoStoryError: the site is not open, closings are not LIVE, or the map tells no story.
+        RenderError: the site did not open, or a live file is malformed.
+    """
+    if storm.site != "live":
+        raise NoStoryError("the site is not open: no storm story")
+    if not closings_shown(facts):
+        raise NoStoryError("closings are not LIVE: no storm story")
+    first: Taken | None = None
+    with _open(browser, site=site, say=say, live=live, closings=True) as opened:
+        directory, began = opened.directory, now()
+        stories = storms.framed(
+            closings=opened.closings,
+            predictions=opened.zones,
+            directory=directory,
+            areas=storms.areas(directory, storm.cities, storm.shapes),
+            now=began,
+            cities=storms.anchors(storm.cities, storm.shapes),
+        )
+        if not stories:
+            raise NoStoryError("the map tells no storm story now")
+        say("social: the storm stories are " + ", ".join(told.story.slot for told in stories))
+        for number, told in enumerate(stories, start=1):
+            slot = told.story.slot
+            if first is not None and now() - began > MORE_FOR:
+                say(f"social: no time left for {slot}: no card")
+                continue
+            try:
+                taken = _storm_card(browser, opened, told, number, out, now(), facts=facts, say=say)
+            except (RenderError, PictureError, PlaywrightError) as error:
+                say(f"::warning::social: {slot} failed: {opened.told(error)}")
+                continue
+            first = first or taken
+    return first
+
+
+def _storm_card(  # noqa: PLR0913, PLR0917 - the story and the card's parts
+    browser: Browser,
+    opened: Opened,
+    told: storms.Told,
+    number: int,
+    out: Path,
+    now: datetime,
+    *,
+    facts: Facts,
+    say: Callable[[str], None],
+) -> Taken:
+    """A storm story's picture taken, framed on its counted schools, and its card made (tried
+    twice), with ``story-<number>.json`` (:class:`snowlight.social.cards.StormNote`) beside it.
+
+    Raises:
+        PictureError: the map does not light all of the story's schools.
+        RenderError: the map did not match, or no card could be made.
+    """
+    story, directory = told.story, opened.directory
+    lit = lit_schools(opened.closings, directory, now, school_zones(opened.zones, directory))
+    if lit is None:
+        raise RenderError("the map lights no school")
+    statuses = [storms.STATUS_WORDS[i] for i, n in enumerate(story.counts) if n]
+    aim = f"the {' and '.join(statuses)} schools of {story.where}"
+    picture = story_picture(told.schools, aim, lit, directory, now)
+    say(f"social: the picture is the storm view {picture.query} ({story.slot})")
+    opened.attempt.take(opened.page, picture, out)
+    say(f"social: the picture shows: {picture.shows}")
+    taken = _taken(picture, story.slot)
+    for attempt in range(1, ATTEMPTS + 1):
+        try:
+            storm_card(browser, taken, story, number, out / FILE, out, facts=facts, say=say)
+        except (CardError, PlaywrightError) as error:
+            say(f"::warning::social: storm card {number}, try {attempt}, failed: {_short(error)}")
+            for name in _storm_files(number):
+                (out / name).unlink(missing_ok=True)
+            continue
+        note = StormNote(story=story, picture=_noted(taken))
+        (out / f"story-{number}.json").write_text(note.model_dump_json(indent=2) + "\n", "utf-8")
+        return taken
+    raise RenderError("its card could not be made")
+
+
+def _storm_files(number: int) -> tuple[str, ...]:
+    """The files a storm run leaves for its ``number``-th story."""
+    return (f"story-{number}.json", f"storm-{number}.json", f"storm-{number}.png")
 
 
 def _chances(  # noqa: PLR0913 - the attempt's parts
@@ -922,46 +1018,6 @@ def _view(  # noqa: PLR0913, PLR0917 - the view and the live files
     )
 
 
-def _storm_view(  # noqa: PLR0913 - the inputs, the live files and the time
-    storm: StormInputs,
-    closings_file: Mapping[str, object] | None,
-    zones: Mapping[str, object] | None,
-    directory: Directory,
-    now: datetime,
-    *,
-    shown: bool,
-    say: Callable[[str], None],
-) -> tuple[storms.Story, Picture]:
-    """A storm render's story and its picture, framed on the story's counted schools.
-
-    Raises:
-        NoStoryError: the site is not open, closings are not LIVE, or the map tells no story.
-        PictureError: a live file is malformed.
-    """
-    if storm.site != "live":
-        raise NoStoryError("the site is not open: no storm story")
-    if not shown or closings_file is None:
-        raise NoStoryError("closings are not LIVE: no storm story")
-    told = storms.framed(
-        closings=closings_file,
-        predictions=zones,
-        directory=directory,
-        areas=storms.areas(directory, storm.cities, storm.shapes),
-        now=now,
-        cities=storms.anchors(storm.cities, storm.shapes),
-    )
-    if told is None:
-        raise NoStoryError("the map tells no storm story now")
-    story, schools = told
-    lit = lit_schools(closings_file, directory, now, school_zones(zones, directory))
-    if lit is None:
-        raise NoStoryError("the map lights no school")
-    statuses = [storms.STATUS_WORDS[i] for i, n in enumerate(story.counts) if n]
-    aim = f"the {' and '.join(statuses)} schools of {story.where}"
-    say(f"social: the storm story is {story.slot}")
-    return story, story_picture(schools, aim, lit, directory, now)
-
-
 def _calm(  # noqa: PLR0913 - the attempt and the live files
     attempt: Attempt,
     page: Page,
@@ -1075,14 +1131,14 @@ def render(  # noqa: PLR0913 - the render's parts
     ``live`` serves the live files from a local folder instead of the live root (a dry run
     against a local build); ``view`` and ``fallback`` make the image library's dated cards.
     The workflow passes none of them; it passes ``sandbox`` (:func:`launch`), and ``storm``
-    on a dispatched storm run: then the picture is the story's (:func:`snowlight.social.
-    storm.find`), framed on its counted schools, with ``story.json`` beside it and the storm
-    card alone; with no story (the site locked, closings not LIVE, a quiet map) nothing is
-    taken, no file is written and ``no_story`` is called (so the caller tells a quiet map
-    from a render that failed every try). With ``chance``, on a dispatched chance run, it makes
-    up to three chance stories' cards instead, each with its own picture (:func:`_chances`:
-    ``chance-1.json``, ``snow-chance-1.png`` and its note, and so on), or calls ``no_story``;
-    its second attempt comes only when the first made no card. ``facts`` holds
+    on a dispatched storm run: then it makes up to three stories' cards instead, each with its
+    own picture, framed on the story's counted schools (:func:`_storms`: ``story-1.json``,
+    ``storm-1.png`` and its note, and so on); with no story (the site locked, closings not
+    LIVE, a quiet map) nothing is taken, no file is written and ``no_story`` is called (so the
+    caller tells a quiet map from a render that failed every try). With ``chance``, on a
+    dispatched chance run, it does the same for up to three chance stories (:func:`_chances`:
+    ``chance-1.json``, ``snow-chance-1.png`` and its note, and so on). For both, the second
+    attempt comes only when the first made no card. ``facts`` holds
     the facts file's switches (:func:`snowlight.social.rules.chances_shown`,
     :func:`snowlight.social.rules.closings_shown`):
     without them no picture or card gives a chance or shows closings, and a card's line must be
@@ -1091,13 +1147,12 @@ def render(  # noqa: PLR0913 - the render's parts
     chances = chances_shown(facts)
     closings = closings_shown(facts)
     out.mkdir(parents=True, exist_ok=True)
-    posts: tuple[Post, ...] = (*POSTS, "storm")
     stale_files = [
         FILE,
         NOTE,
-        STORY,
+        *(name for number in range(1, storms.STORIES + 1) for name in _storm_files(number)),
         *(name for number in range(1, STORIES + 1) for name in _chance_files(number)),
-        *(f"{post}.{ext}" for post in posts for ext in ("png", "json")),
+        *(f"{post}.{ext}" for post in POSTS for ext in ("png", "json")),
     ]
     for stale in stale_files:
         (out / stale).unlink(missing_ok=True)
@@ -1106,6 +1161,21 @@ def render(  # noqa: PLR0913 - the render's parts
         try:
             for attempt in range(1, attempts + 1):
                 try:
+                    if storm is not None:
+                        told = _storms(
+                            browser,
+                            site=site,
+                            out=out,
+                            now=now,
+                            say=say,
+                            live=live,
+                            facts=facts,
+                            storm=storm,
+                        )
+                        if told is not None:
+                            return told
+                        say(f"::warning::social: storm try {attempt} made no card")
+                        continue
                     if chance is not None:
                         told = _chances(
                             browser,
@@ -1121,7 +1191,7 @@ def render(  # noqa: PLR0913 - the render's parts
                             return told
                         say(f"::warning::social: chance try {attempt} made no card")
                         continue
-                    taken, story = _attempt(
+                    taken = _attempt(
                         browser,
                         site=site,
                         out=out,
@@ -1131,7 +1201,6 @@ def render(  # noqa: PLR0913 - the render's parts
                         view=view,
                         chances=chances,
                         closings=closings,
-                        storm=storm,
                     )
                 except NoStoryError as error:
                     say(f"social: {error}")
@@ -1144,10 +1213,6 @@ def render(  # noqa: PLR0913 - the render's parts
                     continue
                 (out / NOTE).write_text(_noted(taken).model_dump_json(indent=2) + "\n", "utf-8")
                 say(f"social: the picture shows: {taken.shows}")
-                if story is not None:
-                    (out / STORY).write_text(story.model_dump_json(indent=2) + "\n", "utf-8")
-                    _storm_card(browser, taken, story, out, facts=facts, say=say)
-                    return taken
                 for post in POSTS:
                     _card(browser, taken, out, post, fallback=fallback, facts=facts, say=say)
                 return taken
@@ -1174,28 +1239,6 @@ def _card(  # noqa: PLR0913 - the card's parts
             say(f"::warning::social: the {post} card, try {attempt}, failed: {_short(error)}")
             for ext in ("png", "json"):
                 (out / f"{post}.{ext}").unlink(missing_ok=True)
-            continue
-        return
-
-
-def _storm_card(  # noqa: PLR0913 - the card's parts
-    browser: Browser,
-    taken: Taken,
-    story: storms.Story,
-    out: Path,
-    *,
-    facts: Facts,
-    say: Callable[[str], None],
-) -> None:
-    """The storm card over the story's picture, tried twice; none after two failures (then
-    no storm report posts)."""
-    for attempt in range(1, ATTEMPTS + 1):
-        try:
-            storm_card(browser, taken, story, out / FILE, out, facts=facts, say=say)
-        except (CardError, PlaywrightError) as error:
-            say(f"::warning::social: the storm card, try {attempt}, failed: {_short(error)}")
-            for ext in ("png", "json"):
-                (out / f"storm.{ext}").unlink(missing_ok=True)
             continue
         return
 

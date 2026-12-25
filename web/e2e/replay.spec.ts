@@ -740,6 +740,98 @@ for (const width of [320, 390]) {
   });
 }
 
+for (const [name, query] of [
+  ['the live update line', `?school=${SCHOOLS[0][0]}`],
+  ['the day and its way back', `?school=${SCHOOLS[0][0]}&replay=${DAY}`],
+] as const) {
+  test(`on a phone no sliver of ${name} shows over what covers its place`, async ({ browser }) => {
+    const { page, context } = await visit(browser, at(query), {
+      ...devices['Pixel 7'],
+      viewport: { width: 390, height: 844 },
+    });
+    const line = page.locator('p.updated');
+    /** Whether the line is drawn: the live one is at no opacity, its words kept for a reader. */
+    const drawn = expect.poll(
+      () =>
+        line.evaluate((element) =>
+          element.checkVisibility({ opacityProperty: true, visibilityProperty: true }),
+        ),
+      { timeout: 60_000 },
+    );
+    const grip = page.locator('aside.detail .grip');
+    await expect(grip).toHaveAttribute('aria-expanded', 'false', { timeout: 60_000 });
+    await expect(line).toBeVisible({ timeout: 60_000 });
+    await drawn.toBe(true);
+    // The school's sheet: half the screen leaves the line, all of it does not.
+    await grip.tap();
+    await expect(grip).toHaveAttribute('aria-expanded', 'true');
+    await drawn.toBe(false);
+    await grip.tap();
+    await expect(grip).toHaveAttribute('aria-expanded', 'false');
+    await drawn.toBe(true);
+    await page.locator('aside.detail .close').tap();
+    await expect(page.locator('aside.detail')).toHaveCount(0);
+    await drawn.toBe(true);
+    // The menu.
+    await page.locator('.menu-button').tap();
+    await expect(page.locator('aside.menu')).toBeVisible();
+    await drawn.toBe(false);
+    await page.locator('.menu-button').tap();
+    await expect(page.locator('aside.menu')).toHaveCount(0);
+    await drawn.toBe(true);
+    await context.close();
+  });
+}
+
+test('the day and its way back stay clear of the strip at every width, with room for the account control', async ({
+  browser,
+}) => {
+  const { page, context } = await visit(browser, at(`?replay=${DAY}`));
+  await waitForLit(page, REPLAY_ROWS.length);
+  await expect(page.locator('.mode-switch')).toBeVisible({ timeout: 60_000 });
+  // As a build with an accounts API marks the page (tools/accounts.ts): the control's room kept.
+  await page.evaluate(() => {
+    document.documentElement.dataset.accounts = '';
+  });
+  for (const width of [390, 720, 820, 1024, 1100, 1159, 1160, 1180, 1280, 1440]) {
+    await page.setViewportSize({ width, height: 800 });
+    const found = await page.evaluate((bar) => {
+      const strip = document.querySelector('header.bar')?.getBoundingClientRect();
+      const root = getComputedStyle(document.documentElement);
+      const account = Number.parseFloat(root.getPropertyValue('--account-width'));
+      const bad: string[] = [];
+      for (const word of document.querySelectorAll<HTMLElement>(`${bar} .day, ${bar} .exit`)) {
+        const box = word.getBoundingClientRect();
+        if (strip === undefined) return ['no strip'];
+        const beside = box.top < strip.bottom;
+        if (box.left < 0 || box.right > (beside ? strip.right - account : innerWidth)) {
+          bad.push(`${word.className} in the account control's room or off the screen`);
+        }
+        for (const other of document.querySelectorAll(
+          '.wordmark, .search, .menu-button, .mode-switch',
+        )) {
+          const at = other.getBoundingClientRect();
+          if (
+            box.left < at.right &&
+            box.right > at.left &&
+            box.top < at.bottom &&
+            box.bottom > at.top
+          )
+            bad.push(`${word.className} over ${other.className}`);
+        }
+      }
+      const exit = document.querySelector(`${bar} .exit`);
+      const box = exit?.getBoundingClientRect();
+      const top =
+        box && document.elementFromPoint((box.left + box.right) / 2, (box.top + box.bottom) / 2);
+      if (top !== exit) bad.push('a press on the way back does not reach it');
+      return bad;
+    }, BAR);
+    expect(found, `${String(width)} px`).toEqual([]);
+  }
+  await context.close();
+});
+
 test('a pressed day lights the map within a second on a throttled phone', async ({ browser }) => {
   const { page, context } = await visit(browser, at(), {
     ...devices['Pixel 7'],
@@ -762,34 +854,39 @@ test('a pressed day lights the map within a second on a throttled phone', async 
     // The clock stops as the day's lights reach the glow layer, the last step the page takes:
     // the frame that draws them is the GPU's, here SwiftShader's in software on a shared
     // machine, which times the machine rather than the page.
-    const took = await row.evaluate(
-      (element, { id, count }) =>
-        new Promise<number>((resolve, reject) => {
-          const layer = window.snowlightMap?.getLayer(id) as unknown as
-            | {
-                implementation: {
-                  setData: (points: unknown) => void;
-                  stats: { count: number };
-                };
-              }
-            | undefined;
-          if (layer === undefined) {
-            reject(new Error('no glow layer'));
-            return;
-          }
-          const glow = layer.implementation;
-          const setData = glow.setData.bind(glow);
-          const started = performance.now();
-          glow.setData = (points) => {
-            setData(points);
-            if (glow.stats.count !== count) return;
-            Reflect.deleteProperty(glow, 'setData');
-            resolve(performance.now() - started);
-          };
-          (element as HTMLElement).click();
-        }),
+    // The page writes the time down and short reads fetch it: one call left waiting on a promise
+    // of the page for as long as a slow machine takes can be dropped by the browser (Chromium
+    // 141 does so to a promise nothing holds), and says then that the page went elsewhere.
+    await row.evaluate(
+      (element, { id, count }) => {
+        const page = window as unknown as { tapToLit?: number };
+        delete page.tapToLit;
+        const layer = window.snowlightMap?.getLayer(id) as unknown as
+          | {
+              implementation: {
+                setData: (points: unknown) => void;
+                stats: { count: number };
+              };
+            }
+          | undefined;
+        if (layer === undefined) throw new Error('no glow layer');
+        const glow = layer.implementation;
+        const setData = glow.setData.bind(glow);
+        const started = performance.now();
+        glow.setData = (points) => {
+          setData(points);
+          if (glow.stats.count !== count) return;
+          Reflect.deleteProperty(glow, 'setData');
+          page.tapToLit = performance.now() - started;
+        };
+        (element as HTMLElement).click();
+      },
       { id: GLOW_LAYER, count: REPLAY_ROWS.length },
     );
+    const tapToLit = () =>
+      page.evaluate(() => (window as unknown as { tapToLit?: number }).tapToLit ?? null);
+    await expect.poll(tapToLit, { timeout: 30_000 }).not.toBeNull();
+    const took = (await tapToLit()) ?? Number.POSITIVE_INFINITY;
     times.push(took);
     await waitForLit(page, REPLAY_ROWS.length);
     await page.locator(`${BAR} button`).click();

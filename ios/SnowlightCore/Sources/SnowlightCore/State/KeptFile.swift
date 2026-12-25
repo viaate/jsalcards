@@ -193,6 +193,20 @@ public struct KeptBrought: Equatable, Sendable {
     let copy: KeptCopy
     let what: What
 
+    /// The directory it is of.
+    var directory: DirectoryStamp {
+        switch what {
+        case .closings(let file):
+            return file.directory
+        case .season(let file):
+            return file.directory
+        case .predictions(let file):
+            return file.directory
+        case .record(let record):
+            return record.directory
+        }
+    }
+
     /// The tag its host gave it, for the kit to send again; nil for none.
     public var tag: Data? {
         return copy.tag?.value

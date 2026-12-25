@@ -997,8 +997,8 @@ def _storm_site(site: Site) -> None:
 def test_a_storm_render_frames_the_story_and_lays_the_storm_card_alone(
     served: tuple[Site, str], tmp_path: Path
 ) -> None:
+    from snowlight.social.cards import StormNote  # noqa: PLC0415
     from snowlight.social.render import StormInputs  # noqa: PLC0415
-    from snowlight.social.storm import Story  # noqa: PLC0415
 
     site, base = served
     _storm_site(site)
@@ -1012,7 +1012,7 @@ def test_a_storm_render_frames_the_story_and_lays_the_storm_card_alone(
         tmp_path, facts=SHOWN, site=base, now=lambda: site.now, say=said.append, storm=storm
     )
     assert taken is not None, said
-    story = Story.model_validate_json((tmp_path / "story.json").read_text())
+    story = StormNote.model_validate_json((tmp_path / "story-1.json").read_text()).story
     assert (story.kind, story.where, story.closed, story.total) == (
         "d",
         "<District S> Schools",
@@ -1023,17 +1023,21 @@ def test_a_storm_render_frames_the_story_and_lays_the_storm_card_alone(
     assert taken.kind == "closings"
     assert taken.lit == 12
     assert "zoomed to the closed schools of <District S> Schools" in taken.shows
-    card = Card.model_validate_json((tmp_path / "storm.json").read_text())
-    assert (card.post, card.style, card.file) == ("storm", "c", "storm.png")
+    card = Card.model_validate_json((tmp_path / "storm-1.json").read_text())
+    assert (card.post, card.style, card.file) == ("storm", "c", "storm-1.png")
     assert card.alt == (
         "Snowlight map of <District S>, New York: 12 schools closed today, Thu, Dec 10."
         " The closed schools glow."
     )
     assert len(taken.seen.marks) == 12
     assert {status for _, _, status in taken.seen.marks} == {0}
-    assert _png_size(tmp_path / "storm.png") == (1600, 900)
-    for other in ("dev-log", "waitlist"):
-        assert not (tmp_path / f"{other}.json").exists()
+    assert _png_size(tmp_path / "storm-1.png") == (1600, 900)
+    assert sorted(path.name for path in tmp_path.iterdir()) == [
+        "picture.png",
+        "storm-1.json",
+        "storm-1.png",
+        "story-1.json",
+    ]
     assert not any(LOCK in line for line in said)
     assert "/live-root/v1/predictions/latest.json" in site.requests
     assert not any("alerts" in path for path in site.requests)
@@ -1049,13 +1053,98 @@ def test_a_storm_render_frames_the_story_and_lays_the_storm_card_alone(
     site.lng_offset = 0.0
 
 
+def _state_site(site: Site, count: int) -> None:
+    """A SYNTHETIC state of ``count`` public schools in districts of 25, all closed."""
+    stamp = {"generated_on": "2026-10-14", "schools": count, "districts": count // 25}
+    owners = [n // 25 for n in range(count)]
+    site.meta = json.dumps(
+        {
+            "generated_on": "2026-10-14",
+            "ids": [f"36{owner:05d}{n:05d}" for n, owner in enumerate(owners)],
+            "districts": {
+                "ids": [f"36{n:05d}" for n in range(count // 25)],
+                "names": [f"<District {n}> Schools" for n in range(count // 25)],
+            },
+        }
+    ).encode()
+    site.points = encode(
+        [-78_500_000 + 50_000 * (n % 70) for n in range(count)],
+        [42_100_000 + 60_000 * (n // 70) for n in range(count)],
+        owners,
+        [0] * count,
+        count // 25,
+    )
+    site.stamp = stamp
+    site.district = owners
+    site.predictions = {
+        "schema_version": 1,
+        "generated_at": "2026-12-10T12:00:00Z",
+        "directory": stamp,
+        "days": ["2026-12-10", "2026-12-11"],
+        "districts": [
+            {"district": i, "time_zone": "America/New_York", "days": [{"state": "no_threat"}] * 2}
+            for i in range(count // 25)
+        ],
+    }
+    site.closings = {
+        "generated_at": "2026-12-10T12:05:00Z",
+        "directory": stamp,
+        "days": [{"day": "2026-12-10", "gaps": [0] * count, "statuses": [0] * count}],
+    }
+
+
+@pytest.mark.parametrize("count", [700, 2100])
+def test_a_big_storms_report_goes_through_the_hand_over_and_posts(
+    served: tuple[Site, str], tmp_path: Path, capsys: pytest.CaptureFixture[str], count: int
+) -> None:
+    """The render's own files, through the real relay-out and relay-in, to the post job: the
+    picture's note stays small however many schools are lit."""
+    from shapely.geometry import box  # noqa: PLC0415
+
+    from snowlight.cli import main  # noqa: PLC0415
+    from snowlight.social.render import StormInputs  # noqa: PLC0415
+    from social import test_post_storm as posting  # noqa: PLC0415
+    from social.fakes import World  # noqa: PLC0415
+
+    site, base = served
+    _state_site(site, count)
+    storm = StormInputs("live", (), (("New York", box(-80.0, 40.5, -71.8, 45.1)),))
+    made = tmp_path / "render"
+    said: list[str] = []
+    taken = render(made, facts=SHOWN, site=base, now=lambda: site.now, say=said.append, storm=storm)
+    assert taken is not None, said
+    assert len(taken.seen.marks) >= count * 0.9, "the card is made from every school in view"
+    assert (made / "storm-1.png").is_file(), said
+    capsys.readouterr()
+    assert main(["social", "relay-out", "--dir", str(made)]) == 0
+    log = capsys.readouterr().out
+    assert "::" not in log
+    digest = log.rsplit("(digest ", 1)[1].split(")")[0]
+    (tmp_path / "render.log").write_text(log)
+    folder = tmp_path / "picture"
+    words = ["--log", str(tmp_path / "render.log"), "--digest", digest, "--out", str(folder)]
+    assert main(["social", "relay-in", *words]) == 0
+    assert sorted(path.name for path in folder.iterdir()) == [
+        "storm-1.json",
+        "storm-1.png",
+        "story-1.json",
+    ]
+    world = World()
+    runner = posting.Storm(tmp_path / "post", world)
+    runner.now, runner.picture = site.now, folder
+    assert runner() == 0
+    assert len(world.x.posts) == 1, runner.log
+    assert f"{count:,} public schools closed" in world.x.posts[0]["text"]
+
+
 def test_a_locked_storm_render_writes_nothing(served: tuple[Site, str], tmp_path: Path) -> None:
     from snowlight.social.render import StormInputs  # noqa: PLC0415
 
     site, base = served
     _storm_site(site)
     said: list[str] = []
-    (tmp_path / "story.json").write_text("{}")  # a stale file from an earlier render
+    for stale in ("story-1.json", "storm-1.png", "storm-3.json", "picture.json"):
+        (tmp_path / stale).write_text("{}")  # from an earlier render
     taken = render(
         tmp_path,
         facts=SHOWN,

@@ -1,5 +1,5 @@
 // The one place the app asks where the phone is: after a tap on "Use my location", once, while
-// the app is in front. The reading ranks the schools on the phone (SearchEngine.schools(near:))
+// the app is in front. The reading ranks the schools on the phone (SchoolFinder.schools(near:))
 // and is then gone: it is never kept, never sent and never written anywhere. A kilometre is near
 // enough to rank schools by, so no more is asked for.
 //

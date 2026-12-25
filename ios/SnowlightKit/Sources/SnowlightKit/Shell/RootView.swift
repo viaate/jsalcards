@@ -387,12 +387,14 @@ public struct RootView: View {
         #endif
     }
 
-    /// Tells the live school which school to show, and the saved schools' days which there are.
+    /// Tells the live school which school to show, the saved schools' days which there are, and Search
+    /// which is home.
     private func showSchool() {
         days.heard = { word in
             schools.hear(word)
         }
         days.see(schools.chosen)
+        find.home = schools.chosen.home
         live.seek(schools.chosen.lost)
         live.show(RootView.readsLive ? schools.chosen.home : nil)
         if RootView.readsLive {
@@ -416,7 +418,8 @@ public struct RootView: View {
         [install.lastDays].compactMap { line in line } + (listedSchools?.noLongerListed ?? [])
     }
 
-    /// Tells it whether the app is in front; and the maps, which read only where one is shown.
+    /// Tells it whether the app is in front, and the two searches; and the maps, which read only where one
+    /// is shown.
     private func noteFront() {
         if scenePhase == ScenePhase.background {
             schools.forgetTakenOff()
@@ -425,6 +428,8 @@ public struct RootView: View {
             install.look()
         }
         live.front(scenePhase == ScenePhase.active)
+        pick.front(scenePhase == ScenePhase.active)
+        find.front(scenePhase == ScenePhase.active)
         maps.front(scenePhase == ScenePhase.active && (schools.chosen.home != nil || seesCountry))
     }
 

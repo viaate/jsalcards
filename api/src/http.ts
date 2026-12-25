@@ -138,3 +138,11 @@ export function networkOf(ip: string): string {
     .map((g) => parseInt(g, 16).toString(16))
     .join(':')}::/64`;
 }
+
+/**
+ * What a limit per address counts as one: an IPv4 address, or an IPv6 address's
+ * /64, since one connection is given all of it and can change address at will.
+ */
+export function clientOf(ip: string): string {
+  return ip.includes(':') ? networkOf(ip) : ip;
+}
