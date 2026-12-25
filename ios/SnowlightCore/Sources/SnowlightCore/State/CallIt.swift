@@ -41,15 +41,18 @@ import Foundation
 //      a status up at 9:30 AM counts though it went later, one gone by 9:29 was taken back.
 //      The file can be read for a month, so a pick whose day went by unseen is told by it too.
 //
-// The way before there was one (Dec 25, 2026) stands behind it, for a day whose file the host says it does not
-// have, as for a day on which no school anywhere posted a thing, and for one whose file cannot be read:
+// The host's word that there is no such file says that no school anywhere showed a status that day, so nothing was
+// found for this one. The way before there was a file (Dec 25, 2026) stands behind it, for a day whose file cannot
+// be read:
 //   3. a closings file made on the day from 3:30 PM with no such row: not no school. An emptied file is told
 //      apart by the season file, emptied with it;
 //   4. for a day gone by, the season file's count of the school's days closed or remote, against
 //      its count from before the day: no new day, or as many as there were weekdays, tells the
-//      day; anything between does not.
+//      day; anything between does not. The day before is one of those weekdays, unless a closing was seen on it: with
+//      no row left in its evening it can still have been closed (below), and the one new day is then not the pick's.
 // A day none of these tells gives the flakes on the pick back and leaves the streak as it was, and so
-// does one still untold a week on (its directory gone, say).
+// does one still untold a week on (its directory gone, say). Until then a pick with flakes on it waits on for its day's
+// file, which can still tell it.
 //
 // Where nothing was found for the day and flakes are on the pick, the person is asked whether their school was closed or
 // remote (`asks`, `answering`), and their word settles it: flakes, streak and record. 96 schools in 100 have had
@@ -238,7 +241,8 @@ struct CallItPick: Equatable {
     var directory: DirectoryStamp
     /// The newest season count seen from before the day.
     var before: CallItCount?
-    /// Whether the school had no school the day before, once that was seen to be settled.
+    /// True once the school was seen closed or remote on the day before. No row there that evening is no word of a
+    /// school day, so it is not kept as one (a text kept before may have it as false, which counts as nil).
     var eve: Bool?
     /// True once a file made before the day began had the school closed or remote on it.
     var posted: Bool?
@@ -341,10 +345,6 @@ struct CallItPick: Equatable {
         }
         if CallIt.isNoSchool(rowOn(file, day: last, school: index)) {
             eve = true
-        } else if let over = atWall(last, Int64(mapDayTurnMinute), zone), file.generatedAtMs >= over,
-                  let counts = season, counts.contentSha256 != nil {
-            // Not said from a file emptied on purpose (see `answer`).
-            eve = false
         }
     }
 
@@ -358,6 +358,7 @@ struct CallItPick: Equatable {
            CallIt.isNoSchool(rowOn(file, day: day, school: index)) {
             return .noSchool
         }
+        var isUnread = false
         if let read = days, isDue(closings) {
             switch read.word(of: day) {
             case nil:
@@ -369,15 +370,36 @@ struct CallItPick: Equatable {
                 guard isLate(closings) else {
                     return nil
                 }
+                isUnread = true
             case .failed(let isGivenUp)?:
                 guard isGivenUp, isLate(closings) else {
                     return nil
                 }
+                isUnread = true
             case .absent?:
-                break
+                guard isAWeekOn(closings) else {
+                    return answerOfNoFile(closings: closings, season: season)
+                }
             }
         }
-        return answerWithoutTheDay(closings: closings, season: season, start: start)
+        let told = answerWithoutTheDay(closings: closings, season: season, start: start)
+        // A day the old way cannot tell is no reason to give flakes back while its file may still be read.
+        return isOn && isUnread && told == .untold && !isAWeekOn(closings) ? nil : told
+    }
+
+    /// What the host's word that the day has no file says: no school anywhere showed a status on it, so nothing was
+    /// found for this one. The season's count is not asked: what is new in it is another day's.
+    private func answerOfNoFile(closings: ClosingsFile?, season: SeasonFile?) -> CallItAnswer? {
+        // Files emptied on purpose have no word of any day, and the season file is the one that says so.
+        guard let file = closings, let counts = season, counts.contentSha256 != nil else {
+            return nil
+        }
+        return rowOn(file, day: day, school: index) == nil ? silence : .shifted
+    }
+
+    /// What nothing posted says: school was on, unless a closing was seen before the day began.
+    private var silence: CallItAnswer {
+        return posted == true ? .untold : .school
     }
 
     /// Whether the closings file was made so late that the day's own is waited for no longer: 9 PM of the day.
@@ -404,7 +426,7 @@ struct CallItPick: Equatable {
             return .school
         case nil:
             // A closing seen before the day began and in no change of it was struck out by hand.
-            return posted == true ? .untold : .school
+            return silence
         }
     }
 
@@ -413,8 +435,6 @@ struct CallItPick: Equatable {
         guard let over = overAt else {
             return .untold
         }
-        // What nothing posted says: school was on, unless a closing was seen before the day began.
-        let silence: CallItAnswer = posted == true ? .untold : .school
         if let file = closings, sameStamp(file.directory, directory), file.generatedAtMs >= start {
             let row = rowOn(file, day: day, school: index)
             // A closings file emptied on purpose (an emergency stop) has no row either: the season
@@ -430,8 +450,9 @@ struct CallItPick: Equatable {
         return isAWeekOn(closings) ? .untold : nil
     }
 
-    /// The day by the season file's two counts: what each weekday between them could be, less
-    /// the day before where it is known.
+    /// The day by the season file's two counts: what each weekday between them could be, less the day before where a
+    /// closing was seen on it. A day before with no row in the evening is one of those that could be: its closing may
+    /// have come and gone, and the one new day of the count is then not this pick's.
     private func counted(_ after: CallItCount) -> CallItAnswer {
         guard let base = before, base.season == after.season, base.since == after.since,
               let from = siteDayStart(base.through), let own = siteDayStart(day), let to = siteDayStart(after.through) else {
@@ -447,9 +468,9 @@ struct CallItPick: Equatable {
         }
         var noSchool = after.noSchool - base.noSchool
         let last = own - dayMs
-        if let known = eve, last > from, isWeekday(last) {
+        if eve == true, last > from, isWeekday(last) {
             days -= 1
-            noSchool -= known ? 1 : 0
+            noSchool -= 1
         }
         if noSchool == 0 {
             return .school
@@ -930,6 +951,8 @@ public struct CallItBook: Equatable, Sendable {
         return book
     }
 
+    /// Settles a pick. The streak is the days' own, not the order they are told in: a day the person is asked about can be
+    /// told after a later one has been, and then counts where it stands among them.
     private mutating func settle(_ pick: CallItPick, _ answer: CallItAnswer, said: Bool = false) {
         let end: CallItEnd
         var ended: Int?
@@ -940,15 +963,7 @@ public struct CallItBook: Equatable, Sendable {
         case .noSchool, .school, .shifted:
             let right = (answer == .noSchool) == (pick.side == CallSide.closed)
             end = right ? CallItEnd.won : CallItEnd.lost
-            if !right {
-                // A streak that a wrong pick of another day ended would now be ended by this one.
-                for at in past.indices where past[at].day != pick.day {
-                    past[at].ended = nil
-                }
-                ended = streak
-            }
-            streak = right ? streak + 1 : 0
-            best = max(best, streak)
+            ended = count(right: right, on: pick.day)
             flakes += right && pick.isOn ? pick.pays : 0
         }
         let settled = CallItPast(
@@ -960,6 +975,33 @@ public struct CallItBook: Equatable, Sendable {
         // Latest day first; of one day, the last settled first.
         past = past.enumerated().sorted { $0.element.day == $1.element.day ? $0.offset < $1.offset : $0.element.day > $1.element.day }.map { $0.element }
         past = Array(past.prefix(CallIt.pastMost))
+    }
+
+    /// Counts a pick told right or wrong for the streak, and gives what a wrong one ended. Of the picks told already for
+    /// later days, `since` came right before the first wrong one, if any was: then a right pick is one more in the streak
+    /// that wrong one ended, and a wrong pick leaves it those since. With no wrong one among them, that goes for the
+    /// streak there is.
+    private mutating func count(right: Bool, on day: String) -> Int? {
+        let later = past.indices.reversed().filter { past[$0].day > day && past[$0].end != CallItEnd.returned }
+        let since = later.prefix { past[$0].end == CallItEnd.won }.count
+        if let next = later.dropFirst(since).first {
+            past[next].ended = past[next].ended.map { right ? $0 + 1 : since }
+            best = max(best, past[next].ended ?? 0)
+            // Not kept: only a wrong pick of the last day told can be set aside, and its streak come back.
+            return nil
+        }
+        guard !right else {
+            streak += 1
+            best = max(best, streak)
+            return nil
+        }
+        // A streak that a wrong pick of another day ended would now be ended by this one.
+        for at in past.indices where past[at].day != day {
+            past[at].ended = nil
+        }
+        let ended = max(0, streak - since)
+        streak = since
+        return ended
     }
 
     /// The book with a side picked for the school of a screen's input, at its moment: a new pick,

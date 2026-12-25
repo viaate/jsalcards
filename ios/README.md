@@ -211,7 +211,7 @@ Each rule is held by a script, a test or the compiler, named beside it.
    the device's zone by mistake gives right answers. Each `swift test` step sets `TZ` and
    `SNOWLIGHT_EXPECT_ZONE` to the same odd zone (`workflow.zone`); no test may be skipped
    or kept from a platform (`tests.skip`); the count of tests in the source is the number
-   in `tools/test-count.txt` (`tests.count`, 780 today: 779 of XCTest's and one of Swift
+   in `tools/test-count.txt` (`tests.count`, 782 today: 781 of XCTest's and one of Swift
    Testing's, which `swift test` runs after them and which is written `@Test func test...()`,
    with no trait, so that it is counted and never left out; the UI tests have a count of their
    own, `tools/ui-test-count.txt`, 42 today, since they run on the `ui` job only). A test asks
@@ -1966,7 +1966,7 @@ such pick makes no request more than before. It is not kept on the phone: what i
 |---|---|
 | nothing yet: the first read is on its way, a second most often | waits, and its own question stays with "Still waiting for Tuesday’s closings."; the next day's is not asked, so nothing is shown and taken away again |
 | the day's file, of the pick's directory and made since 3:30 PM (or final) | settles |
-| the host's own word that it has none (404 or 410) | settles the old way, at once: none is written for a day on which no school anywhere posted a thing |
+| the host's own word that it has none (404 or 410) | settles as a day nothing was found for, at once: none is written for a day on which no school anywhere posted a thing. The season's count is not asked: what is new in it is another day's |
 | nothing, an error, bytes that are not that day's file | waits: read again 1, 2, 4, 8 and 16 s after, then every five minutes. The next day's question comes meanwhile, and the pick is a row with "Waiting" |
 | a file made before 3:30 PM (a host may serve a copy some minutes old), of another directory, or emptied by an emergency stop | the same, read again every five minutes |
 
@@ -1979,12 +1979,15 @@ when the next day's picks close, and because after the school's midnight the clo
    emergency stop) has no row either, so the season file, emptied with it, must not be empty;
 4. for a day gone by, `live/season.json`: the school's days closed or remote
    since the newest count from before the day. No new one, or as many as there were weekdays,
-   tells the day (less the day before, where that one is known); anything between does not. The
+   tells the day (less the day before, where a closing was seen on that one); anything between does not. The
    file counts whole days over everywhere, so the morning after it may not tell yet: the pick
    waits. No weekend day has had a school in the live files (Nov 9 to Dec 21, 2026).
 
+The day before with no row in its evening is not taken for a school day: one closing in six is gone by then, and the one new
+day of the count would be read as the pick's own (a closing on Tuesday gone by the evening, and 250 on Open for Wednesday lost to it).
+
 A day none of these tells gives the flakes on the pick back and leaves the streak alone; so does one still
-untold a week on, or whose season count began again. So the game can be left for weeks: the live host keeps the
+untold a week on, or whose season count began again. With flakes on it the pick waits out that week for its day's file first. So the game can be left for weeks: the live host keeps the
 last month's days, and a pick whose day went by unseen is told by its file with the first look. A pick that the old way
 settled before stays as it is.
 
@@ -2003,6 +2006,9 @@ this season's evenings at such schools, and 100 on Closed 33. It can be answered
   early dismissal was found, so it is not asked about.
 - The pick waits for the answer as a row with "Waiting", never as the question over the tiles, and no result shows before it. The
   next evening's pick can be made meanwhile. With two days unanswered the older one is asked about first.
+- A day answered after a later one has settled counts for the streak in its own place (`CallItBook.count`): right on Tuesday, wrong on
+  Wednesday and right on Thursday is a streak of 1, whichever is told last. The best streak is kept as a number alone, so a "No"
+  told late leaves it as it was.
 - That it is asked is kept (`unfound`), so the question stays through the night and in an app opened anew, and the day's file is
   not read again. A closing found after all settles the pick.
 - Not answered a week after its day began, by the closings file's own stamp, the flakes come back and the streak stays.

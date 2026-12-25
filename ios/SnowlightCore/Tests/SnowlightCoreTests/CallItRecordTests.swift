@@ -271,16 +271,16 @@ final class CallItRecordTests: XCTestCase {
         }
     }
 
-    /// The streak that comes back counts for the best one. A pick of another school, told after the wrong one, was
-    /// right: 1 in a row, and with the 2 the wrong one had ended, 3.
+    /// The streak that comes back counts for the best one. A pick of another school for the same day, told after the wrong
+    /// one, was right: 1 in a row, and with the 2 the wrong one had ended, 3.
     func testAStreakGivenBackCanBeTheBest() throws {
         let late = try book(#"""
-        {"version":1,"flakes":800,"streak":0,"open":[{"school":"000000000004","day":"2027-01-11","closed":true,"percent":50,"zone":"America/Chicago","index":3,
-        "directory":{"generatedOn":"2026-09-24","schools":6,"districts":2},"before":{"season":"2026-2027","since":"2026-07-01","through":"2027-01-10","noSchool":2}}],
+        {"version":1,"flakes":800,"streak":0,"open":[{"school":"000000000004","day":"2027-01-12","closed":true,"percent":50,"zone":"America/Chicago","index":3,
+        "directory":{"generatedOn":"2026-09-24","schools":6,"districts":2},"before":{"season":"2026-2027","since":"2026-07-01","through":"2027-01-11","noSchool":2}}],
         "past":[{"school":"000000000002","day":"2027-01-12","closed":true,"percent":64,"right":false,"ended":2}]}
         """#)
         let now = try wall("2027-01-13", 6)
-        let morning = try input(closings(now), nil, season("2027-01-11", closed: 3, school: 3), now: now)
+        let morning = try input(closings(now), nil, season("2027-01-12", closed: 3, school: 3), now: now)
         let told = late.seen(morning)
         XCTAssertEqual(record(told, morning), ["Right this year: you 1 of 2, the forecast 1 of 2.", "Best streak 2"])
         XCTAssertEqual(record(told.sayingClosed(in: morning), morning), ["Right this year: you 1 of 1, the forecast 1 of 1.", "Best streak 3"])

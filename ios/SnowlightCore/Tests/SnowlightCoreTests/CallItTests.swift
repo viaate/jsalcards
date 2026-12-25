@@ -262,33 +262,46 @@ final class CallItTests: XCTestCase {
     /// Opened again on Wednesday or later: the closings file has no Tuesday any more, and the
     /// season file's count since Sunday tells it where it can.
     func testADayGoneByIsToldByTheSeasonsCount() throws {
-        /// The end of a pick of Closed made Monday evening, seen next when the season file
-        /// counts `closed` days through `through`, Monday's row then being `eve` (0 closed).
-        func end(_ through: String, _ closed: Int, remote: Int = 0, since: String = "2026-10-27", mondayClosed: Bool = false) throws -> CallItEnd? {
+        /// The end of a pick of Closed made Monday evening, with Monday's closing still up then (`mondayClosed`) or no row,
+        /// seen next when the season file counts `closed` days through `through`; `dawn` with a look on Tuesday morning
+        /// first, when the count through Monday is read.
+        func end(_ through: String, _ closed: Int, remote: Int = 0, since: String = "2026-10-27", mondayClosed: Bool = false, dawn: Bool = false) throws -> CallItEnd? {
             let evening = try input(
                 "2027-01-12T01:20:00Z",
                 closings("2027-01-12T01:15:00Z", mondayClosed ? [("2027-01-11", 0)] : []),
                 predictions("2027-01-12T01:00:00Z", ["2027-01-11", "2027-01-12"], [0.05, 0.64]),
                 season("2027-01-10", closed: 2)
             )
-            let picked = CallItBook().picking(.closed, in: evening)
-            XCTAssertEqual(picked.open.first?.eve, mondayClosed)
+            var picked = CallItBook().picking(.closed, in: evening)
+            XCTAssertEqual(picked.open.first?.eve, mondayClosed ? true : nil)
+            if dawn {
+                picked = picked.seen(try input("2027-01-12T12:00:00Z", closings("2027-01-12T11:55:00Z"), nil, season("2027-01-11", closed: mondayClosed ? 3 : 2)))
+            }
             let later = try input("2027-01-15T18:00:00Z", closings("2027-01-15T17:55:00Z"), nil, season(through, closed: closed, remote: remote, since: since))
             return picked.seen(later).past.first?.end
         }
         XCTAssertNil(try end("2027-01-11", 2), "Tuesday is not counted yet")
         XCTAssertEqual(try end("2027-01-12", 2), .lost)
-        XCTAssertEqual(try end("2027-01-12", 3), .won)
-        XCTAssertEqual(try end("2027-01-12", 2, remote: 1), .won)
+        XCTAssertEqual(try end("2027-01-12", 3), .returned, "Monday’s or Tuesday’s: a closing can have been gone by Monday evening")
+        XCTAssertEqual(try end("2027-01-12", 4), .won)
+        XCTAssertEqual(try end("2027-01-12", 3, remote: 1), .won)
+        XCTAssertEqual(try end("2027-01-12", 3, dawn: true), .won, "Monday is counted already")
+        XCTAssertEqual(try end("2027-01-12", 2, remote: 1, dawn: true), .won)
         XCTAssertEqual(try end("2027-01-12", 3, mondayClosed: true), .lost, "the new day is Monday")
+        XCTAssertEqual(try end("2027-01-12", 3, mondayClosed: true, dawn: true), .lost)
         XCTAssertEqual(try end("2027-01-12", 4, mondayClosed: true), .won)
-        // Through Thursday: none or all three of Tuesday, Wednesday and Thursday tell; one or two do not.
+        // Through Thursday: none or all four of Monday to Thursday tell; one, two or three do not.
         XCTAssertEqual(try end("2027-01-14", 2), .lost)
         XCTAssertEqual(try end("2027-01-14", 3), .returned)
-        XCTAssertEqual(try end("2027-01-14", 4), .returned)
-        XCTAssertEqual(try end("2027-01-14", 5), .won)
-        XCTAssertEqual(try end("2027-01-14", 6), .returned, "more than the days there were: the counts are not of one ledger")
+        XCTAssertEqual(try end("2027-01-14", 5), .returned)
+        XCTAssertEqual(try end("2027-01-14", 6), .won)
+        XCTAssertEqual(try end("2027-01-14", 7), .returned, "more than the days there were: the counts are not of one ledger")
         XCTAssertEqual(try end("2027-01-14", 1), .returned)
+        // With Monday counted, or seen closed, the three after it.
+        XCTAssertEqual(try end("2027-01-14", 4, dawn: true), .returned)
+        XCTAssertEqual(try end("2027-01-14", 5, dawn: true), .won)
+        XCTAssertEqual(try end("2027-01-14", 3, mondayClosed: true), .lost)
+        XCTAssertEqual(try end("2027-01-14", 6, mondayClosed: true), .won)
         XCTAssertEqual(try end("2027-01-12", 3, since: "2026-11-02"), .returned, "the count began again")
     }
 
@@ -379,8 +392,10 @@ final class CallItTests: XCTestCase {
         )
         let picked = CallItBook().picking(.closed, with: 100, in: thursday)
         let monday = try input("2027-01-18T18:00:00Z", closings("2027-01-18T17:55:00Z"), nil, season("2027-01-17", closed: 3))
-        XCTAssertEqual(picked.seen(monday).past.first?.end, .won)
-        XCTAssertEqual(picked.seen(monday).flakes, 1_150)
+        // Thursday counted already, by Friday's morning: the one new day is Friday, and no weekend day could be.
+        let dawn = picked.seen(try input("2027-01-15T12:00:00Z", closings("2027-01-15T11:55:00Z"), nil, season("2027-01-14", closed: 2)))
+        XCTAssertEqual(dawn.seen(monday).past.first?.end, .won)
+        XCTAssertEqual(dawn.seen(monday).flakes, 1_150)
     }
 
     /// The season file read on the morning of the day is the closer one to count from.
@@ -762,7 +777,7 @@ final class CallItTests: XCTestCase {
                 // The day is still told where something tells it: its row is up, a delay took its place, or the count
                 // has a new day.
                 let up = waiting.seen(try input("2027-01-12T12:00:00Z", closings("2027-01-12T11:55:00Z", [("2027-01-12", status)]), nil))
-                let newDay = waiting.seen(try input("2027-01-13T18:00:00Z", closings("2027-01-13T17:55:00Z"), nil, season("2027-01-12", closed: 3)))
+                let newDay = waiting.seen(noon).seen(try input("2027-01-13T18:00:00Z", closings("2027-01-13T17:55:00Z"), nil, season("2027-01-12", closed: 3)))
                 for told in [up, newDay] {
                     XCTAssertEqual(told.past.first?.end, side == .closed ? .won : .lost)
                     XCTAssertEqual(told.flakes, side == .closed ? 900 + 156 : 900)

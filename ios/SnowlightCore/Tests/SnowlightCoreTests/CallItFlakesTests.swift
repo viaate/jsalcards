@@ -422,6 +422,88 @@ final class CallItFlakesTests: XCTestCase {
         }
     }
 
+    /// A closing on Tuesday whose row was gone by the evening, 250 put on Wednesday then, and nothing found on Wednesday:
+    /// the one new day of the season's count is Tuesday's, so on Thursday neither side is told by it. The day's file, or
+    /// the host's word that there is none, lets the person be asked; while it can't be read the pick waits.
+    func testAClosingGoneByTheEveningIsNotThePicksDay() throws {
+        let wednesday = "2027-01-13"
+        let start = try XCTUnwrap(CallItBook.decode(Data(#"{"version":1,"flakes":1000,"streak":3,"open":[],"past":[]}"#.utf8)))
+        func opened(_ word: DayWord?, _ book: CallItBook, day: String = "2027-01-14", closed: Int = 3) throws -> (book: CallItBook, input: MySchoolInput) {
+            var input = try made.day(day, 10, 0, closed: closed)
+            input.days?.said[try XCTUnwrap(LiveDay(wednesday))] = word
+            return (try again(book).seen(input), input)
+        }
+        let read = try XCTUnwrap(try made.day(wednesday, nothing: true).days?.word(of: wednesday))
+        for side in CallSide.allCases {
+            let evening = try made.evening(wednesday)
+            let put = start.picking(side, in: evening).putting(250, for: CallIt.brings(250, on: side, percent: 64), in: evening)
+            XCTAssertEqual(put.flakes, 750)
+            for (what, word, asks) in [("read", read, true), ("none", .absent, true), ("given up", .failed(isGivenUp: true), false), ("on its way", nil, false)] as [(String, DayWord?, Bool)] {
+                let (book, input) = try opened(word, put)
+                XCTAssertEqual(book.asks(input) != nil, asks, "\(what), \(side)")
+                XCTAssertEqual(book.open.count, 1, "\(what), \(side)")
+                XCTAssertEqual(book.flakes, 750, "\(what), \(side)")
+                XCTAssertEqual(book.streak, 3, "\(what), \(side)")
+                XCTAssertEqual(book.days(input), asks ? [] : [LiveDay(wednesday)], "its file is still asked for: \(what)")
+            }
+            // Never read: a week on the flakes come back and the streak stays.
+            let (back, _) = try opened(.failed(isGivenUp: true), put, day: "2027-01-20")
+            XCTAssertEqual(back.past.first?.end, .returned)
+            XCTAssertEqual(back.flakes, 1_000)
+            XCTAssertEqual(back.streak, 3)
+            // Tuesday's closing still up that evening is known to be Tuesday's: then the count tells Wednesday.
+            let seen = try made.evening(wednesday, rows: [Row(tuesday, 0)])
+            let known = start.picking(side, in: seen).putting(250, for: CallIt.brings(250, on: side, percent: 64), in: seen)
+            let (none, asked) = try opened(.failed(isGivenUp: true), known)
+            XCTAssertNotNil(none.asks(asked), "one new day, Tuesday's")
+            XCTAssertEqual(try opened(.failed(isGivenUp: true), known, closed: 4).book.past.first?.end, side == .closed ? .won : .lost, "two new days")
+        }
+    }
+
+    /// The streak is the days' own: four days called right or wrong, some of them told at once and some only by the
+    /// person's word after the last, make the streak they make in their order. And so with a wrong Closed set aside.
+    func testTheStreakIsInTheOrderOfTheDays() throws {
+        let days = [tuesday, "2027-01-13", "2027-01-14", "2027-01-15"]
+        let evenings = try days.map { try made.evening($0) }
+        let over = try days.map { try made.day($0, nothing: true) }
+        let start = try XCTUnwrap(CallItBook.decode(Data(#"{"version":1,"flakes":1000,"streak":3,"open":[],"past":[]}"#.utf8)))
+        func streak(_ rights: [Bool]) -> (now: Int, best: Int) {
+            return rights.reduce((3, 3)) { ran, right in (right ? ran.0 + 1 : 0, max(ran.1, right ? ran.0 + 1 : 0)) }
+        }
+        var asides = 0
+        for kind in 0..<256 {
+            let rights = days.indices.map { kind >> ($0 * 2) & 1 == 1 }
+            let lates = days.indices.map { kind >> ($0 * 2) & 2 == 2 }
+            var book = start
+            for at in days.indices {
+                // Nothing is found for any of them, so a free Open is right at once, a free Closed wrong, and one with
+                // flakes on it waits for the person's word.
+                book = book.picking(rights[at] && !lates[at] ? .open : .closed, in: evenings[at])
+                book = lates[at] ? book.putting(100, for: 156, in: evenings[at]) : book
+                book = book.seen(over[at])
+            }
+            let last = try XCTUnwrap(over.last)
+            for at in days.indices where lates[at] {
+                XCTAssertEqual(book.asks(last)?.pick.day, days[at])
+                book = try again(book.answering(noSchool: rights[at], in: last))
+            }
+            let what = zip(rights, lates).map { ($0 ? "right" : "wrong") + ($1 ? " late" : "") }.joined(separator: ", ")
+            XCTAssertTrue(book.open.isEmpty, what)
+            XCTAssertEqual(book.streak, streak(rights).now, what)
+            // The best streak is kept as a number alone: a wrong one told late leaves it, though it ran over that day, and
+            // a right one told late cannot lengthen a run that two wrong ones ended since.
+            XCTAssertGreaterThanOrEqual(book.best, max(3, book.streak), what)
+            if !days.indices.contains(where: { at in lates[at] && (!rights[at] || rights[(at + 1)...].filter { !$0 }.count > 1) }) {
+                XCTAssertEqual(book.best, streak(rights).best, what)
+            }
+            if book.told(last)?.canSayClosed ?? false {
+                XCTAssertEqual(book.sayingClosed(in: last).streak, streak(Array(rights.dropLast())).now, what)
+                asides += 1
+            }
+        }
+        XCTAssertEqual(asides, 64)
+    }
+
     /// The question stays until it is answered: through the night, in an app opened anew, with no more reads made for it,
     /// and with no word of the day in the files any more. A closing that is found after all settles the pick.
     func testTheQuestionStays() throws {
@@ -782,11 +864,12 @@ struct MadeEvening {
         return try XCTUnwrap(parsePredictions(json(file)), "the predictions file does not read")
     }
 
-    /// The season's counts through a day: two days without school at each of the two schools, none new since.
-    func season(_ through: String) throws -> SeasonFile {
+    /// The season's counts through a day: two days without school at each of the two schools, none new since, but where a
+    /// test says another number.
+    func season(_ through: String, closed: Int = 2) throws -> SeasonFile {
         let file: [String: Any] = [
             "schema_version": 1, "season": "2026-2027", "since": "2026-10-27", "through": through, "directory": MadeDay.edition, "content_sha256": MadeDay.digest,
-            "gaps": [1, 1], "closed": [2, 2], "delayed": [0, 0], "remote": [0, 0], "early_dismissal": [0, 0],
+            "gaps": [1, 1], "closed": [closed, closed], "delayed": [0, 0], "remote": [0, 0], "early_dismissal": [0, 0],
         ]
         return try XCTUnwrap(parseSeason(json(file)), "the season file does not read")
     }
@@ -835,10 +918,11 @@ struct MadeEvening {
 
     /// The day itself or one after it, 3:40 PM at the school but where a test says another time, with files of then:
     /// the rows of the closings file, and what is known of the day's own file (of `on`, else of that day): with
-    /// `changes` or `nothing` it is there, and else nothing is known of it, or, where rows are given, not asked.
+    /// `changes` or `nothing` it is there, and else nothing is known of it, or, where rows are given, not asked. `closed` is
+    /// the season's count through the day before.
     func day(
         _ day: String = "2027-01-12", _ hour: Int64 = 15, _ minutes: Int64 = 40, chance: Int = 64, rows: [Row] = [], changes: [(minute: Int, status: Int?)] = [], nothing: Bool = false,
-        on: String? = nil, place: Place = Place()
+        on: String? = nil, place: Place = Place(), closed: Int = 2
     ) throws -> MySchoolInput {
         let now = try wall(day, hour, minutes, place.zone)
         let told = on ?? day
@@ -851,7 +935,7 @@ struct MadeEvening {
             days.said[try XCTUnwrap(LiveDay(told))] = DayWord.absent
         }
         return try input(
-            place, closings(now - 4 * minute, rows, school: place.school), predictions(now - 10 * minute, day, chance, place.zone), season(before(day)),
+            place, closings(now - 4 * minute, rows, school: place.school), predictions(now - 10 * minute, day, chance, place.zone), season(before(day), closed: closed),
             now: now, held: 0, days: days
         )
     }
