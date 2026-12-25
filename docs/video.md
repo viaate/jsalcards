@@ -241,7 +241,18 @@ only what is true of every area told. No amounts, no promise, no advice. Her las
 Snowlight checks for closings all night: true of any evening, for the reader of the closing lists
 runs around the clock ([live.md](live.md), "The reader"), and nothing is made while closings are off
 in `social/facts.md`. It does not say that a school will close, nor that every school is on a list.
-The more areas there are, the fewer words are left for the rest, so that every evening fits.
+The more areas there are, the fewer words are left for the rest. If the words would still take more
+than 26 s, some are left out, one after the other, until they fit: the crossed fingers, the cold or
+where alerts are, "for closings", the heaviest hours. With three of the longest names even that can
+be too much; then the area with the lowest chance is not told, nor is it in the post.
+
+A district is told on its own only when it has 20 public schools or more and no area qualifies. Of
+the 700 it could be, 27 have a name too long for one caption (34 characters, with "for" before it).
+19 of them go by the shorter name people there use, in `web/video/district-names.ts` ("Detroit
+Public Schools"), in her words and in the picture; the post under the video keeps the whole name. The
+other eight, and any new one, stand whole over two captions. `web/tests/district-names.test.ts` holds
+all 700 to that, and that no short name is another district's of its state. Its list is made again
+with `web/scripts/big-districts.py` when the directory is a new one.
 
 - With nothing to tell (a calm evening, an old file, the switches in `social/facts.md`) it prints
   `no video: ...` with the reason, writes nothing and exits 0.

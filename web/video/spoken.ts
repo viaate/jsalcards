@@ -28,7 +28,7 @@ import { MADE_WRONG, MOST_BYTES, beside, linesOf, measure, sheet, wrongIn } from
 import { lineTimes, phrases, readScript } from './phrases.ts';
 import type { Phrase, Script } from './phrases.ts';
 import { throughProxy } from './proxy.ts';
-import { inOrder, placeNames, readyPost, readyScript, weatherOf } from './ready-words.ts';
+import { inOrder, placeNames, readyPost, readyScript, thatFit, weatherOf } from './ready-words.ts';
 import type { Ready } from './ready-words.ts';
 import { readSchools, tonight } from './site.ts';
 import type { TalkJob } from './spoken-job.ts';
@@ -153,10 +153,14 @@ async function facts(
 }
 
 async function ready(folder: string, madeUp: boolean): Promise<Plan | string> {
-  const told = await facts(folder, madeUp, null);
-  if (typeof told === 'string') return told;
+  const found = await facts(folder, madeUp, null);
+  if (typeof found === 'string') return found;
+  const told = thatFit(found);
+  // What must still stand when the film is made: the areas in it, and no other.
+  const inIt = join(folder, 'told.json');
+  writeFileSync(inIt, JSON.stringify(told));
   const areas = inOrder(told);
-  const { lines, areaLines, weatherLine, endLine } = readyScript(told);
+  const { lines, areaLines, weatherLine, heavy, endLine } = readyScript(told);
   const script = readScript(lines);
   const wrong = wrongText(script.text);
   if (wrong.length > 0) throw new Error(wrong.join('\n'));
@@ -174,7 +178,7 @@ async function ready(folder: string, madeUp: boolean): Promise<Plan | string> {
       day: dayWords(told.day, 0),
       estimate: `Our estimate at ${clock}`,
       coming: weather.coming,
-      heavy: weather.heavy,
+      heavy,
       places: areas.map((area, i) => {
         const { from, to } = lineTimes(shown, areaLines[i] ?? 0);
         const number = shown
@@ -197,7 +201,7 @@ async function ready(folder: string, madeUp: boolean): Promise<Plan | string> {
     post: madeUp ? '' : readyPost(told, clock),
     note: { made_up: madeUp, day: told.day, until: told.until, facts: told },
     stands: async () => {
-      const again = await facts(folder, madeUp, join(folder, 'ready.json'));
+      const again = await facts(folder, madeUp, inIt);
       return typeof again === 'string' ? again : null;
     },
   };
