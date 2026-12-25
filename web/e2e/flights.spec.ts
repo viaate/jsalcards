@@ -144,6 +144,72 @@ const usualSaid = (subject: string, where = 'here'): string => {
   return `${subject} the usual rate, not a forecast. The usual rate is how often flights ${where} ${what} at this time of year. It leaves out the weather and the FAA.`;
 };
 
+/** How often the page's own time below is told on, in milliseconds. */
+const BEAT_MS = 50;
+
+interface OwnTime {
+  /** The page's own time now. */
+  readonly ran: () => number;
+  /** The page's own time when each thing watched for was first there. */
+  readonly seen: Partial<Record<string, number>>;
+}
+
+/**
+ * Keeps the page's own time: the milliseconds it had to itself, told on every BEAT_MS by its real
+ * timers. A frame that holds the page counts as two beats at most, however long the hold: without
+ * a graphics card the map's first frame over streets holds it for 7 s and more on a busy machine
+ * (e2e/app.spec.ts FIRST_FLIGHT_MS), and every timer of the page's with it, which no phone does. A
+ * wait of the page's own counts in full. It notes when each of `marks` (a selector, and the whole
+ * text it must have) is first there. Called before anything sets the page's clock, so its timers
+ * are the browser's own.
+ */
+async function keepOwnTime(
+  page: Page,
+  marks: Readonly<Record<string, readonly [selector: string, text?: string]>> = {},
+): Promise<void> {
+  await page.addInitScript(
+    ({ beat, wanted }) => {
+      const wait = window.setTimeout.bind(window);
+      const now = performance.now.bind(performance);
+      let last = now();
+      let told = 0;
+      const ran = (): number => told + Math.min(now() - last, 2 * beat);
+      const tick = (): void => {
+        told = ran();
+        last = now();
+        wait(tick, beat);
+      };
+      wait(tick, beat);
+      const seen: Partial<Record<string, number>> = {};
+      new MutationObserver(() => {
+        for (const [name, [selector, text]] of Object.entries(wanted)) {
+          if (seen[name] !== undefined) continue;
+          const element = document.querySelector(selector);
+          if (element === null) continue;
+          if (text === undefined || element.textContent.trim() === text) seen[name] = ran();
+        }
+      }).observe(document, { childList: true, characterData: true, subtree: true });
+      Object.assign(window, { __own: { ran, seen } satisfies OwnTime });
+    },
+    { beat: BEAT_MS, wanted: marks },
+  );
+}
+
+/** The page's own time now (keepOwnTime). */
+async function ownTime(page: Page): Promise<number> {
+  return page.evaluate(() => (window as unknown as { __own: OwnTime }).__own.ran());
+}
+
+/** The page's own time when the thing watched for as `name` came (keepOwnTime), once it has. */
+async function cameAt(page: Page, name: string, timeout?: number): Promise<number> {
+  const at = await page.waitForFunction(
+    (mark) => (window as unknown as { __own: OwnTime }).__own.seen[mark],
+    name,
+    { polling: 100, timeout: timeout ?? 30_000 },
+  );
+  return (await at.jsonValue()) ?? Infinity;
+}
+
 /** The tags the map's overlay shows now, each with its look (layer.ts writes them on it). */
 async function shownTags(page: Page): Promise<[string, string][]> {
   const said = await page
@@ -1955,6 +2021,10 @@ test('says a failed live read inside the open panel, never that it is still read
 test('reads the flight chances again within seconds of a first read that failed', async ({
   page,
 }) => {
+  await keepOwnTime(page, {
+    failed: ['.fl-updated', 'We could not read the flight chances just now.'],
+    read: ['.fl-updated', 'Updated 5 min ago'],
+  });
   await page.clock.setFixedTime(NOW);
   await serveFlights(page, { generatedAt: new Date(NOW.getTime() - 5 * 60_000) });
   let asked = 0;
@@ -1965,11 +2035,10 @@ test('reads the flight chances again within seconds of a first read that failed'
   });
   await page.goto('/?mode=flights&airport=MCI');
   const line = page.locator('.fl-updated');
-  await expect(line).toHaveText('We could not read the flight chances just now.', {
-    timeout: 60_000,
-  });
+  const failedAt = await cameAt(page, 'failed', 60_000);
   // Asked again 1 s later, and 2 s after that: the third read brings it.
-  await expect(line).toHaveText('Updated 5 min ago', { timeout: 10_000 });
+  expect((await cameAt(page, 'read')) - failedAt).toBeLessThan(10_000);
+  await expect(line).toHaveText('Updated 5 min ago');
   await expect(page.getByTestId('flights-answer').locator('.fl-hero-number')).toHaveText('20%');
   // The airports on the map take their colors from it too.
   await expect
@@ -2023,6 +2092,10 @@ for (const [what, address, file, bad, good] of [
 test('draws the airports soon after one failed read of their list, with no reload', async ({
   page,
 }) => {
+  await keepOwnTime(page, {
+    read: ['.fl-updated', 'Updated 5 min ago'],
+    airports: ['canvas.flights-airport-tags'],
+  });
   await page.clock.setFixedTime(NOW);
   await serveFlights(page, { generatedAt: new Date(NOW.getTime() - 5 * 60_000) });
   let asked = 0;
@@ -2033,8 +2106,9 @@ test('draws the airports soon after one failed read of their list, with no reloa
   });
   await page.goto('/?mode=flights&airport=MCI');
   // The live file is in, and the list is not: the page asks for the list again by itself.
-  await expect(page.locator('.fl-updated')).toHaveText('Updated 5 min ago', { timeout: 60_000 });
-  await expect(page.locator('canvas.flights-airport-tags')).toHaveCount(1, { timeout: 10_000 });
+  const readAt = await cameAt(page, 'read', 60_000);
+  expect((await cameAt(page, 'airports')) - readAt).toBeLessThan(10_000);
+  await expect(page.locator('canvas.flights-airport-tags')).toHaveCount(1);
   await expect(page.getByTestId('flights-answer').locator('.fl-hero-number')).toHaveText('20%');
   expect(asked).toBe(2);
 });
@@ -2610,6 +2684,7 @@ test('reads again at once when a phone wakes the next day, never yesterday’s c
 });
 
 test('reads again within seconds when the read as a phone wakes fails', async ({ page }) => {
+  await keepOwnTime(page, { today: ['[data-testid="flights-answer"] .fl-hero-number', '2%'] });
   await page.clock.setFixedTime(NOW);
   await serveFlights(page, { generatedAt: new Date(NOW.getTime() - 5 * 60_000), mciCancel: 300 });
   await page.goto('/?mode=flights&airport=MCI');
@@ -2627,8 +2702,10 @@ test('reads again within seconds when the read as a phone wakes fails', async ({
     else await route.fallback();
   });
   await page.clock.setFixedTime(nextDay);
+  const wokeAt = await ownTime(page);
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
-  await expect(number).toHaveText('2%', { timeout: 15_000 });
+  expect((await cameAt(page, 'today')) - wokeAt).toBeLessThan(15_000);
+  await expect(number).toHaveText('2%');
   expect(reads).toBe(2);
 });
 
