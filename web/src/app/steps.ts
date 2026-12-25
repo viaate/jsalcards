@@ -1101,7 +1101,8 @@ function joined(first: string, then: string | null): string {
  * mostly would not: a cold warning on a day the forecast's snow or ice raised already, or on one
  * that starts at another state's number for the day after a closing, or as high as Missouri's by its
  * forecast high (a warning day there starts no lower than that same chance); and any alert where
- * the district said that school is on.
+ * the district said that school is on (a file from before Dec 25, 2026: a later one names no watch on
+ * such a day).
  */
 function riseOf(why: WhyDetail, alert: WatchKind, snowy: boolean): 'goes' | 'can' | null {
   if (why.reasons.some((line) => line.kind === 'said_open')) return null;
@@ -1264,7 +1265,11 @@ function ordinaryView(input: StepsInput): PlainWhyView | null {
       const lent = base.lower || input.state === 'MO' ? '' : ` ${row.ordLent('MO')}`;
       if (named === null) {
         text = `${text}${lent}`;
-        reason = joined(headline.afterHigh(input.day, base.high), late ?? watched(snowy));
+        // Snow or ice that raised it is said once: by the late alert's line, the watch's, or alone.
+        reason = joined(
+          headline.afterHigh(input.day, base.high, snowy),
+          late ?? watched(snowy) ?? headline.calmOut(snowy),
+        );
         break;
       }
       if (base.high === null) return null;

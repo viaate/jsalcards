@@ -2426,7 +2426,8 @@ def watches_on(  # noqa: PLR0913, PLR0917 - as unit_classes: the model, the watc
     that count for the day (``window``, in the unit's own zone, as for a class) over at least
     ``share`` of a district's eligible schools, or the private school itself, by the rule a class
     has (:func:`~snowlight.predict.situations.district_heads_up`, the heads-ups' own order). Only a
-    day with no alert class says it (:func:`_forecast`); the rest of the pass never reads it.
+    day with no alert class, which its unit did not say is on, says it (:func:`_forecast`); the
+    rest of the pass never reads it.
 
     ``heads``: the heads-ups of the feed the pass read, less what its newer messages take back
     (:func:`~snowlight.predict.alerts_live.heads_ups_out`); no memory and no history. A watch
@@ -4513,7 +4514,11 @@ def _forecast(  # noqa: PLR0912, PLR0913, PLR0915 - one unit, one day, and its l
     (``why.alert_out``), and ``alert_from`` the one that starts on the day too late to count
     (``why.alert_from``, only with the other). ``alert_over``: the day's class comes only from
     alerts that are over (``why.alert_over``, where the base names the day's alert or weather).
-    ``watch``: the watch out for the day (``why.watch``, only on a day with no alert class)."""
+    ``watch``: the watch out for the day (``why.watch``, only on a day with no alert class, and
+    never on a day said open: the page says that a warning would raise the chance, and there none
+    does)."""
+    if said_open:
+        watch = None
     p, q = cell.p, cell.q
     floor = FLOOR if said_open else None
     lines = None

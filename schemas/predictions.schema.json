@@ -1828,7 +1828,7 @@
               "type": "null"
             }
           ],
-          "description": "On a school day with no alert class, a winter storm watch or an extreme cold watch that is out now for the day's own hours, for at least half a district's schools (or for the private school itself): the storm watch before the cold one, and its earliest start that reaches them. Absent where none is, or where the file has no room for it. It moves no chance. Only with a base that names no alert or weather, so never with alert_over."
+          "description": "On a school day with no alert class, a winter storm watch or an extreme cold watch that is out now for the day's own hours, for at least half a district's schools (or for the private school itself): the storm watch before the cold one, and its earliest start that reaches them. Absent where none is, where the district or private school said that school is on, or where the file has no room for it. It moves no chance. Only with a base that names no alert or weather, so never with alert_over."
         }
       },
       "required": [

@@ -1079,7 +1079,7 @@ function afterHigh(high: number | null, lower: boolean, floor: boolean): string 
   return [
     ...(floor ? ['It starts no lower than if no alert were out.'] : []),
     high === null
-      ? 'This day comes right after a day with no school. Until we have the forecast high, the chance starts at a set number.'
+      ? 'This day comes right after a day with no school. We have no forecast high for it. So the chance starts at a set number.'
       : `This day comes right after a day with no school. The forecast high is ${degreesSaid(high)}, and the chance follows it.`,
     ...(lower ? [row.ordHighLower] : []),
   ].join(' ');
@@ -1744,7 +1744,9 @@ function inchesSaid(value: number): string {
   return said === '1' ? '1 inch' : `${said} inches`;
 }
 
-/** Water freezes at this (F): a day with a lower high stays below freezing. */
+/** Water freezes at this (F): a day with a lower high stays below freezing. The day after a winter
+ * closing is at its highest chance from this high down (`cold` of `model.day_after_high` in
+ * pipeline/config/predict.yaml). */
 const FREEZING = 32;
 /** The day after a winter closing is at its lowest chance from this high on (F): `warm` of
  * `model.day_after_high` in pipeline/config/predict.yaml. */
@@ -1755,6 +1757,14 @@ function degreesSaid(feels: number): string {
   if (!Number.isInteger(feels)) throw new RangeError('copy: a feel is whole degrees');
   return feels < 0 ? `${String(-feels)} degrees below zero` : `${String(feels)} degrees`;
 }
+
+/** How a day with a high of 32 degrees or less stays: at 32 itself it is not below freezing. */
+function freezingSaid(high: number): string {
+  return high < FREEZING ? 'and it stays below freezing' : 'and it does not get above freezing';
+}
+const COLD_DAYS = 'On cold days like this, more schools stay closed.';
+/** Only where a colder day has a higher chance: over 32 and under 45 degrees. */
+const COLDER = 'The colder it stays, the higher the chance.';
 
 /**
  * How many of the past days had no school, as a sentence's start, true to the published whole
@@ -1887,7 +1897,8 @@ const headline = {
     `${alertSaid(alert, null, was)} Schools here ${oftenWords(p)[0]} on days like this.`,
   /** A day with no alert of its own while a winter alert is out now (it ends before the day or
    * starts too late to count): never "No winter warning or advisory is out". Only the forecast's
-   * raise is said; with none, no headline. */
+   * raise is said; with none, no headline. The day after a winter closing by its forecast high says
+   * its snow or ice this way too, where no watch or late alert has. */
   calmOut: (snowy = false) =>
     snowy ? 'The forecast has snow or ice, so the chance goes up.' : null,
   /** The day after a day off (``day_after``) while a winter alert is out now. */
@@ -1942,25 +1953,37 @@ const headline = {
       ? `School was closed or remote for winter weather ${closedWhen(day)}. In ${recordName(state)}, ${levelShare(p)} districts have no school ${nextDaySaid(day, true)}. We use ${recordName(state)}’s number here.`
       : `School was closed or remote for winter weather ${closedWhen(day)}. In ${RECORD_STATE_NAMES[checkKey(RECORD_STATE_NAMES, state, 'state')]}, ${levelShare(p)} districts have no school ${nextDaySaid(day, true)}.`,
   /** The day after a winter closing by its forecast high (an ``after_high`` base): that school was
-   * off, how warm the day gets, and what that does. Below 32 degrees it stays below freezing; from
-   * 45 degrees on the chance is at its lowest (pipeline ``model.day_after_high``); in between the
-   * high is said alone. Null: the high was not read. */
-  afterHigh: (day: string, high: number | null) => {
+   * off, how warm the day gets, and what that does. At 32 degrees or less the chance is at its
+   * highest, so colder does not raise it; from 45 degrees on it is at its lowest (pipeline
+   * ``model.day_after_high``); only in between does each degree move it. Null: no high was read,
+   * as on every such day in Alaska and Hawaii, so the words promise none. `snowy`: the forecast's
+   * snow or ice raised the day. It raises to a number of its own whatever the high, so there a
+   * degree colder need not add and the high is said alone. */
+  afterHigh: (day: string, high: number | null, snowy = false) => {
     const off = `School was off ${closedWhen(day)}`;
     if (high === null) {
-      return `${off}. Until we have the forecast high, the chance starts at a set number.`;
+      return `${off}. We have no forecast high for that day. So the chance starts at a set number.`;
     }
-    if (high < FREEZING) {
-      return `${off}, and it stays below freezing. The forecast high is ${degreesSaid(high)}. On days this cold, more schools stay closed.`;
+    if (high <= FREEZING) {
+      return `${off}, ${freezingSaid(high)}. The forecast high is ${degreesSaid(high)}. ${COLD_DAYS}`;
     }
-    return high >= THAW
-      ? `${off}, but it warms up to ${degreesSaid(high)}. On days this warm, most schools open again.`
-      : `${off}. The forecast high is ${degreesSaid(high)}. The colder it stays, the higher the chance.`;
+    if (high >= THAW) {
+      return `${off}, but it warms up to ${degreesSaid(high)}. On days this warm, most schools open again.`;
+    }
+    const said = `${off}. The forecast high is ${degreesSaid(high)}.`;
+    return snowy ? said : `${said} ${COLDER}`;
   },
   /** An alert day right after a winter closing at the chance of its forecast high, which it
-   * starts no lower than: the closing, the alert, the high. */
-  highFloor: (day: string, high: number, named: string, was: string | null = null) =>
-    `School was off ${closedWhen(day)}. ${alertSaid(named, null, was)} The forecast high is ${degreesSaid(high)}. The chance starts no lower than with no alert.`,
+   * starts no lower than: the closing and the cold, which set the chance, and the alert. The rule
+   * holds up no day as warm as 45 degrees, so such a high is said alone. `was`: as alertSaid's. */
+  highFloor: (day: string, high: number, named: string, was: string | null = null) => {
+    const off = `School was off ${closedWhen(day)}`;
+    const alert =
+      was === null ? `${anAlert(alertOf(named))} is out too.` : alertSaid(named, null, was);
+    if (high <= FREEZING) return `${off}, ${freezingSaid(high)}. ${alert} ${COLD_DAYS}`;
+    const said = `${off}. The forecast high is ${degreesSaid(high)}. ${alert}`;
+    return high < THAW ? `${said} ${COLDER}` : said;
+  },
   /** The first school day after days off that a winter storm was out over, from a state's own
    * school records (a ``days_off`` base): what was out, and how often that state's districts have
    * no school on such a day ("more than 2 in 5" at 42%, true to the whole percent). */
@@ -2133,9 +2156,11 @@ const row = {
       high === null && !lower
         ? `${row.ordRecord('MO', late, watch)} ${row.ordShare(p, false)}`
         : 'This chance comes from Missouri’s list of school days lost to weather. Those are days right after a winter day with no school.',
-      ...(high === null ? [] : ['The warmer the day, the lower the chance.']),
+      ...(high === null ? [] : [row.ordHighEnds]),
       ...(lower ? [row.ordHighLower] : []),
     ].join(' '),
+  /** The two highs the chance stops at: it moves only between them. */
+  ordHighEnds: `The chance is highest at ${String(FREEZING)} degrees or less. It is lowest at ${String(THAW)} degrees or more.`,
   ordHighLower: 'In most other states, fewer schools stay closed a second day, so we start lower.',
   /** The first school day after days off that a winter storm was out over, from a state's own
    * school records: where the chance comes from, and which days. The record counts the days after

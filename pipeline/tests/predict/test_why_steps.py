@@ -812,9 +812,8 @@ NEXT_DAY_BY_HIGH = (
     "In most other states, fewer schools stay closed a second day, so the chance starts lower"
     " there.",
     "We use this when school was off under a winter alert and the next day has none.",
-    "If the next day has an alert, it starts no lower than the share in Missouri\u2019s list, in"
-    " every state.",
-    "Until we have the forecast high, that day starts at a set number.",
+    "If the next day has an alert, it never starts lower than about 1 in 3, in any state.",
+    "If we have no forecast high for that day, the chance starts at a set number.",
 )
 """The How page's words on that day while it follows its forecast high
 (``model.day_after_high.serve``)."""
@@ -875,6 +874,16 @@ def test_the_how_page_says_how_the_next_day_follows_its_forecast_high() -> None:
         assert {chances[high - 20] for high in range(warm, 56)} == {min(chances)}
     assert all(less < more for less, more in zip(lower, full, strict=True))
     assert CONFIG.model.day_after_lent == "alert_days"  # the floor, in every state
+    floor = CONFIG.model.day_after["mo"]
+    assert abs(floor.closed / floor.days - 1 / 3) < 0.02  # "about 1 in 3"
+    # The panel's own two highs: the row says the chance stops there, and the line under the chance
+    # says "the colder it stays, the higher the chance" only between them.
+    panel = (WEB / "copy-chance.ts").read_text()
+    assert f"const FREEZING = {cold};" in panel
+    assert f"const THAW = {warm};" in panel
+    for chances in (full, lower):
+        between = chances[cold - 20 : warm - 20 + 1]
+        assert all(less < more for more, less in itertools.pairwise(between))
 
 
 NEXT_DOOR_OFF = "When districts next door post a closing, that does not change the chance."

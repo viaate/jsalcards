@@ -5419,7 +5419,7 @@ the page says it. No chance moves.
 | The day after a day off | What the line said before, then the watch. |
 | Missouri's day after a winter closing | What happened and how often, as before, then the watch: "goes up". |
 | The same number lent to another state | The same, then a storm watch: "this chance can go up"; a cold watch: no last sentence. |
-| The district said that school is on | The watch, with no sentence about a warning: no alert moves that day. |
+| The district or private school said that school is on | No word of the watch: no alert moves that day, so the file names none (since Dec 25, 2026). |
 
 - **"Goes up", "can go up" or nothing** is what the served chances say (`steps.ts` `riseOf`).
   Checked on Dec 24 with the committed model on made-up days: every one of the 18,227 districts, each
@@ -5470,6 +5470,11 @@ watch); `at` is its start. `serve.watches_on` works it out:
   update, as every alert's messages do, so the page says no hour.
 - **Only what a watch is.** A cold weather advisory is no watch, and a hurricane or tropical storm
   watch is not a winter one: the day says nothing of them, as before.
+- **Never on a day its district or private school said is on** (since Dec 25, 2026). The word holds
+  the chance at 1% whatever alert comes, and the page says of a watch that a warning would raise it.
+  Most such days are at 1% before the word, so the file has no `said_open` line there for the page to
+  see. The frozen record keeps the watch (`wa`), as it reads the feed. In the test below such a day
+  is no row; it kept its chance under both of the test's numbers.
 - **Never on a day with a class.** Once the watch is a warning that counts, the day names that and
   no watch. A watch may stand beside `why.alert_out` and `why.alert_from`. The schema refuses it on
   a base that names an alert or a weather, and refuses a start at 9 AM or later on the day.
@@ -7254,8 +7259,8 @@ with a rule tried earlier).
   (0.1973 and 0.1971 by dates).
 - Only the 9 PM read was tested. A day read earlier says the newest forecast's number.
 - The grid covers the 48 joined states and DC. Alaska, Hawaii and the territories have no high in it, so such a
-  day says 8% there, always. The words say only that the chance starts at a set number until there is a
-  high.
+  day says 8% there, always. The words say only that we have no forecast high for that day, and that the
+  chance starts at a set number.
 - It cannot tell one frozen day from another: on Jan 12, 2018 it said 48% and none closed, and on Jan 28,
   2026 it said 41% and all did. With nearly bare ground it said 49% and 27% closed.
 - Not all of it was blind: the range of highs, 45 to 32 F, and the weaker prior were picked after seeing
@@ -7295,11 +7300,18 @@ read), `lower` (the state starts lower) and, on an alert day it holds up, that d
 
 | The day | The headline |
 |---|---|
-| Under 32 F | "School was off the day before, and it stays below freezing. The forecast high is 25 degrees. On days this cold, more schools stay closed." |
-| 32 to 44 F | "School was off the day before. The forecast high is 38 degrees. The colder it stays, the higher the chance." |
+| Under 32 F | "School was off the day before, and it stays below freezing. The forecast high is 25 degrees. On cold days like this, more schools stay closed." |
+| 32 F | "School was off the day before, and it does not get above freezing. The forecast high is 32 degrees. On cold days like this, more schools stay closed." |
+| 33 to 44 F | "School was off the day before. The forecast high is 38 degrees. The colder it stays, the higher the chance." |
 | 45 F or more | "School was off the day before, but it warms up to 52 degrees. On days this warm, most schools open again." |
-| Not read | "School was off the day before. Until we have the forecast high, the chance starts at a set number." |
-| An alert day it holds up | "School was off the day before. A winter advisory is out. The forecast high is 25 degrees. The chance starts no lower than with no alert." |
+| Not read | "School was off the day before. We have no forecast high for that day. So the chance starts at a set number." |
+| An alert day it holds up, under 32 F | "School was off the day before, and it stays below freezing. A winter advisory is out too. On cold days like this, more schools stay closed." At 32 F: "and it does not get above freezing". |
+| An alert day it holds up, over 32 F | "School was off the day before. The forecast high is 34 degrees. A winter advisory is out too. The colder it stays, the higher the chance." |
+| Snow or ice in the forecast raised it | One of the first five, then "The forecast has snow or ice, so the chance goes up." At 33 to 44 F without "The colder it stays, the higher the chance.": snow raises the day to a number of its own, whatever the high. A watch's or a late alert's own line says it instead where there is one. |
+
+The chance is at its highest from 32 F down, so only between 32 and 45 F does the line say that colder is
+higher. The rule holds up an alert day only where it says more than 32%: up to 35 F at Missouri's
+level, and nowhere in a state that starts lower.
 
 "The day before" and never "yesterday": the day shown is most often tomorrow, and a school page is read
 later than it is written. **Over days off the line names the day**: "School was off on Friday." on a Monday,
@@ -7311,7 +7323,8 @@ It is so in every line that says when school was off: the day after a day off, M
 floors, and each of them before a late alert or a watch. There "the next day" is "the next school day".
 
 The start row is "Right after a day with no school" and says that the chance comes from Missouri's list,
-that a warmer day has a lower chance and, where a state starts lower, that in most other states fewer
+that the chance is highest at 32 degrees or less and lowest at 45 degrees or more and, where a state
+starts lower, that in most other states fewer
 schools stay closed a second day. In Kentucky, which has Missouri's level but not its list, it adds "We use
 Missouri's list in other states too." How Snowlight guesses tells the same rule
 (`nextDayCopy.by_high`), and that Kentucky's own school calendars show much the same on cold days, when

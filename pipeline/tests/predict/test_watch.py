@@ -42,6 +42,7 @@ from snowlight.predict.alerts_live import (
     live_heads_ups,
 )
 from snowlight.predict.night_serve import NO_NIGHTS
+from snowlight.predict.opens import SaidOpen
 from snowlight.predict.reasons import Moved
 from snowlight.predict.serve import (
     NO_WATCHES,
@@ -382,6 +383,52 @@ def test_a_day_off_names_none_and_the_day_after_one_keeps_it(model: ServeModel) 
     assert without_watch(said) == after()
 
 
+def test_a_day_its_unit_said_is_on_names_no_watch(model: ServeModel) -> None:
+    """The word that school is on holds the day at the floor whatever alert comes. The page says of
+    a watch that a warning would raise the chance, so it is given none there: a district and a
+    private school, on a plain day (already at the floor, so with no line that says so) and right
+    after a closing. A unit that said nothing keeps its watch, and a warning raises it alone."""
+    watches = watches_of(model, heads_of(watch()))
+    assert {(HIT[0], 1), (HIT[1], 1)} <= set(watches.districts)
+    assert {(0, 1), (1, 1)} == set(watches.schools)
+    assert model.private is not None
+    position = int(model.private.positions[0])
+    said = SaidOpen(
+        districts={DAYS[1]: frozenset({HIT[0]})}, schools={DAYS[1]: frozenset({position})}
+    )
+    warned = live_events(feed_of([watch("WS.W")], MORNING))
+    for closed in (frozenset[int](), frozenset(HIT)):
+
+        def made(events: Sequence[LiveEvent], closed: frozenset[int] = closed) -> PredictionsFile:
+            classes, private = unit_classes(model, events, index(), DAYS, MORNING, WINDOW, SHARE)
+            return forecast_file(
+                model, classes, DAYS, MORNING, closed_on=lambda _d: closed, last=None,
+                private_classes=private, watches=NO_WATCHES if events else watches, said=said,
+            )  # fmt: skip
+
+        def district(file: PredictionsFile, i: int) -> Forecast:
+            day = file.districts[i].days[1]
+            assert isinstance(day, Forecast)
+            return day
+
+        def school(file: PredictionsFile, i: int) -> Forecast:
+            day = file.outlooks[file.schools[i].days[1]]
+            assert isinstance(day, Forecast)
+            return day
+
+        file, storm = made([]), made(warned)
+        for day, other in (
+            (district(file, HIT[0]), district(file, HIT[1])),
+            (school(file, 0), school(file, 1)),
+        ):
+            assert day.why.watch is None
+            assert day.p_no_school == serve.FLOOR
+            assert other.why.watch == FROM_EVENING
+        assert district(storm, HIT[0]).p_no_school == serve.FLOOR
+        assert school(storm, 0).p_no_school == serve.FLOOR
+        assert district(storm, HIT[1]).p_no_school > district(file, HIT[1]).p_no_school
+
+
 def test_every_day_with_no_class_takes_it_whatever_its_steps() -> None:
     """As a late alert's words (``test_alert_from.py``): the base and the steps are what they were,
     and a late alert out on the day stays beside it."""
@@ -412,7 +459,6 @@ def test_every_day_with_no_class_takes_it_whatever_its_steps() -> None:
         said(cell(own=True), quiet),
         said(cell(after="MO", counted=day_after), day_after),
         said(cell(after="MO", counted=day_after, lent=True), day_after),
-        said(cell(), quiet, said_open=True),
         said(cell(), quiet, adjusted=raised),
         said(cell(), quiet, alert_out=True, alert_from=both.alert_from),
     ):
