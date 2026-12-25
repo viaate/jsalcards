@@ -5,6 +5,7 @@ school's outcome against the reason recorded for it in PROVENANCE.json. Small
 synthetic frames, built in the tests, cover the expression edge cases.
 """
 
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -195,6 +196,34 @@ def test_private_fields_and_unimputed_enrollment(private: pl.DataFrame) -> None:
     assert rows["00073137"]["grade_low"] == "TK"
     assert rows["00083393"]["enrollment_flag"] == "4"
     assert rows["00083393"]["enrollment"] is None
+
+
+def test_a_private_zip_without_its_leading_zero_gets_it_back(
+    private_sources: PrivateSources, fixture_config: DirectoryConfig
+) -> None:
+    """NCES gives some 03833-2xxx as 38332: the zero lost, then five digits kept."""
+    given = {
+        "NH": ("38332", "03833"),
+        "MA": ("02026", "02026"),
+        "NJ": ("87011", "08701"),
+        "NY": ("10001", "10001"),
+        "TN": ("38332", "38332"),
+        "CT": (None, None),
+    }
+    row = private_sources.geocodes.head(1)
+    geocodes = pl.concat(
+        [
+            row.with_columns(
+                PPIN=pl.lit(f"0000000{i}"),
+                STATE=pl.lit(state),
+                ZIP=pl.lit(source, pl.String),
+            )
+            for i, (state, (source, _)) in enumerate(given.items())
+        ]
+    )
+    sources = replace(private_sources, geocodes=geocodes)
+    shown = assemble_private(sources, fixture_config).select("state", "zip").rows()
+    assert dict(shown) == {state: repaired for state, (_, repaired) in given.items()}
 
 
 def test_districts_reconcile_with_the_lea_file(

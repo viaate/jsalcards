@@ -20,6 +20,7 @@ from snowlight.predict.alerts_live import (
     live_events,
     memory_digest,
     running_out,
+    starts_json,
     withdrawn,
 )
 from snowlight.predict.anchor_labels import serving_anchor
@@ -236,6 +237,89 @@ def test_an_alert_still_running_is_not_over_for_the_day_it_began_in(model: Serve
     alone, _private = unit_classes(model, events_of(moved), index(), DAYS, noon, WINDOW, SHARE)
     assert not alone[[1, 2, 3], 0].any()
     assert not over_of(model, counted, noon).districts & HIT
+
+
+def message(
+    action: str, ugcs: tuple[str, ...], sent: str, onset: str, ends: str = "2026-01-09T00:00"
+) -> dict[str, Any]:
+    """One message of the warning, its times in UTC; one sent once it is on gives its own time as
+    the start."""
+    made = warning(
+        ugcs=ugcs, sent=f"{sent}:00+00:00", onset=f"{onset}:00+00:00", ends=f"{ends}:00+00:00"
+    )
+    made["properties"]["messageType"] = "Alert" if action == "NEW" else "Update"
+    made["properties"]["parameters"]["VTEC"] = [
+        f"/O.{action}.KEAX.WS.W.0004.260107T0000Z-260109T0000Z/"
+    ]
+    return made
+
+
+BOTH: Final = ("MOZ028", "KSZ104")
+MO: Final = ("MOZ028",)
+KS: Final = ("KSZ104",)
+
+FIRST: Final = message("NEW", BOTH, "2026-01-05T20:00", "2026-01-07T09:00")
+"""A warning for two zones from 3 AM Wednesday."""
+
+
+@pytest.mark.parametrize("rebuilt", [False, True])
+@pytest.mark.parametrize(
+    ("steps", "missouri", "kansas"),
+    [
+        # Tuesday night the office moves Missouri to 3 PM Wednesday, too late to count for it.
+        ([[("EXT", MO, "2026-01-07T02:00", "2026-01-07T21:00"),
+           ("CON", KS, "2026-01-07T02:00", "2026-01-07T09:00")]], False, True),
+        # Then every later message says it goes on, also once it has begun.
+        ([[("EXT", MO, "2026-01-07T02:00", "2026-01-07T21:00"),
+           ("CON", KS, "2026-01-07T02:00", "2026-01-07T09:00")],
+          [("CON", MO, "2026-01-07T22:00", "2026-01-07T22:00"),
+           ("CON", KS, "2026-01-07T22:00", "2026-01-07T22:00")]], False, None),
+        # Moved twice, the second time once the first start had passed.
+        ([[("EXT", MO, "2026-01-07T02:00", "2026-01-07T21:00")],
+          [("EXT", MO, "2026-01-07T10:00", "2026-01-08T21:00"),
+           ("CON", KS, "2026-01-07T10:00", "2026-01-07T10:00")]], False, True),
+        # Moved to 5 AM: it counts all the same.
+        ([[("EXT", MO, "2026-01-07T02:00", "2026-01-07T11:00"),
+           ("CON", KS, "2026-01-07T02:00", "2026-01-07T09:00")]], True, True),
+        # Already on when the office regroups it: an update's own time moves no start.
+        ([[("CON", MO, "2026-01-07T16:00", "2026-01-07T16:00"),
+           ("EXT", KS, "2026-01-07T16:00", "2026-01-07T16:00")]], True, True),
+        # On since 3 AM, and at 10 AM a message gives Missouri a start still to come (as for an
+        # alert that is put back in force for the next night): it was on in the morning.
+        ([[("EXB", MO, "2026-01-07T16:00", "2026-01-08T04:00"),
+           ("CON", KS, "2026-01-07T16:00", "2026-01-07T16:00")]], True, True),
+    ],
+)  # fmt: skip
+def test_an_alert_moved_before_it_began_leaves_the_day_it_no_longer_covers(
+    model: ServeModel,
+    steps: list[list[tuple[str, tuple[str, ...], str, str]]],
+    missouri: bool,
+    kansas: bool | None,
+    rebuilt: bool,
+) -> None:
+    """The office moves a warning's start in some of its zones, so the message with the new start
+    has other zones than the one before it, which the memory still holds. (``None``: not this
+    test's to say. A form for the same zones took the place of the one that covered the morning.)"""
+    made = [[FIRST], *([message(*one) for one in step] for step in steps)]
+    memory = Memory(30)
+    counted: list[LiveEvent] = []
+    now = MORNING
+    if rebuilt:
+        sent = [one for step in made for one in step]
+        now = max(alert.sent for alert in feed_of(sent, MORNING).alerts) + timedelta(minutes=5)
+        memory.rebuild(list(feed_of(sent, now).alerts), now)
+        counted = memory.update(events_of(*made[-1]), now)
+    else:
+        for step in made:
+            now = max(alert.sent for alert in feed_of(step, MORNING).alerts) + timedelta(minutes=5)
+            if step is made[1]:  # the feed held the first message until the second came
+                memory.update(events_of(FIRST), now - timedelta(minutes=10))
+            counted = memory.update(events_of(*step), now)
+            kept = memory.as_json(), starts_json(memory.starts)
+            memory = Memory.from_json(30, *json.loads(json.dumps(kept)))
+    classes, _private = unit_classes(model, counted, index(), DAYS, now, WINDOW, SHARE)
+    assert [bool(classes[i, 0]) for i in (1, 2, 3)] == [missouri] * 3
+    assert kansas in {None, bool(classes[0, 0])}
 
 
 def test_an_alert_about_to_run_out_is_in_force_until_its_end(model: ServeModel) -> None:

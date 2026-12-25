@@ -739,17 +739,22 @@ def test_the_starts_go_when_their_alert_does_and_read_back_as_kept() -> None:
             at,
             None,
             [1, 2, 3, 4],
+            [at, at, at, ["MOZ028"], "no time"],
+            [at, at, at, ["MOZ028"], told_at[:19]],
+            [at, at, at, ["MOZ028"], 5],
         ],
         "C": [[at, at, at, "MOZ028"]],
         "D": {at: ["MOZ028"]},
         "E": [[at, at, None, ["MOZ028"]]],
         "F": [[at, at, at, ["MOZ028"]]],
         "G": [[None, at, at, ["MOZ028"]]],
+        "H": [[at, at, None, ["MOZ028"], told_at]],
     }
     assert starts_from_json(spoiled) == {
         "E": {"MOZ028": Start(TEN, TEN, None)},
         "F": {"MOZ028": Start(TEN, TEN, TEN)},
         "G": {"MOZ028": Start(None, TEN, TEN)},
+        "H": {"MOZ028": Start(TEN, TEN, None, world.utc("2026-01-07T09:00:00"))},
     }
 
 
@@ -768,7 +773,8 @@ def test_a_state_from_before_the_starts_were_kept_reads_and_says_what_it_can() -
 
 def test_the_starts_touch_neither_the_events_nor_the_digests() -> None:
     """The memory counts, keeps and digests the same with its starts and without: only
-    :attr:`Memory.starts` knows them."""
+    :attr:`Memory.starts` knows them. (What it counts changes for one thing alone, a start moved
+    later before it came: ``test_alert_over.py``.)"""
     steps: list[tuple[str, list[dict[str, Any]]]] = [
         ("2026-01-07T11:00:00", [alert(), alert("WS.W", 9, ("KSZ104",))]),
         ("2026-01-07T18:05:00", [under_way("2026-01-07T18:00"), alert(action="CAN", etn=9)]),
@@ -783,7 +789,7 @@ def test_the_starts_touch_neither_the_events_nor_the_digests() -> None:
         before = (alerts_digest(events), memory_digest(events, taken))
         bare.starts = {
             "KEAX.WW.Y.0004": {"MOZ028": Start(MORNING, MORNING, MORNING)}
-        }  # nonsense: it must not matter
+        }  # nonsense, though no later start: it must not matter
         assert with_starts.update(events, now, taken) == bare.update(events, now, taken)
         assert with_starts.as_json() == bare.as_json()
         assert before == (alerts_digest(events), memory_digest(events, taken))

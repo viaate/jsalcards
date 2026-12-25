@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { legalCopy } from '../../copy-legal';
 import {
@@ -59,6 +59,11 @@ describe('legalHref', () => {
 });
 
 describe('startLegal', () => {
+  // The page's own file, ready before the tests: their waits are for the page, not for its code.
+  beforeAll(async () => {
+    await import('../../ui/LegalPage.svelte');
+  });
+
   let stop: (() => void) | undefined;
   let app: HTMLElement;
 

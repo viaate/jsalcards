@@ -359,6 +359,35 @@ def test_overrides_only_publishes_the_admin_alone_and_ends_when_the_database_ans
     assert "::notice::live-read end overrides" in out
 
 
+def test_the_loop_keeps_gate_open_while_the_admins_last_answer_stands_in(
+    tmp_path: Path, server: Server, clock: Clock, rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    base = _loaders(rig, clock)
+
+    class Outage:
+        """The API cannot be read: its last answer (no status) is used."""
+
+        reused = True
+
+        def __call__(self, _now: datetime) -> Sequence[AdminStatus]:
+            return ()
+
+    def parts(
+        config: live_cli.LiveConfig, env: live_cli.Env, args: argparse.Namespace
+    ) -> live_cli.Parts:
+        made = base.parts(config, env, args)
+        made.ingest.overrides = Outage()
+        return made
+
+    argv = ["live", "run", "--until", "+5m", *_common(tmp_path, server)]
+    _run(argv, replace(base, parts=parts), monkeypatch)
+    assert "/snowlight-live/v1-shadow/live/closings.json" in server.objects  # it published
+    alerts = json.loads(server.objects["/snowlight-live/v1-shadow/live/alerts.json"])
+    assert [(entry["kind"], entry.get("why")) for entry in alerts["open"]] == [
+        ("gate", "overrides")
+    ]
+
+
 def test_thread_and_unraisable_exceptions_print_their_type_only(
     capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:

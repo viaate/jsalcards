@@ -47,6 +47,30 @@ function storage(): Storage | null {
   }
 }
 
+/** Schools in use: its menu open, or its search field in focus or holding words (App.svelte). */
+const SCHOOLS_OPEN = '.menu,.search-input:focus,.has-query';
+
+/**
+ * Whether someone is using Schools on a page that opened on another mode: a file of the map was
+ * lost a while, the page's head took that mode's mark off (index.html) so Schools showed whole,
+ * and they opened a school, a district, a ZIP code or a past day there (the address names what it
+ * did not as the page opened: `search`), typed in its search field, or opened its menu. Not a
+ * school the page opened by itself, a pinned one, before anyone touched it.
+ */
+function schoolsInUse(search: string): boolean {
+  if (document.documentElement.dataset.mode !== undefined) return false;
+  // Not every browser the site runs in says so (Safari before 16.4): whoever could have, may have.
+  const { userActivation } = navigator as { userActivation?: { hasBeenActive: boolean } };
+  if (userActivation?.hasBeenActive === false) return false;
+  const before = new URLSearchParams(search);
+  const now = new URLSearchParams(location.search);
+  return (
+    // `at` is the map's own: it writes the view it opens on.
+    [...now].some(([name, value]) => name !== 'at' && value !== before.get(name)) ||
+    document.querySelector(SCHOOLS_OPEN) !== null
+  );
+}
+
 export function startModes(options: ModeHostOptions): void {
   const { map, signal } = options;
   const modes = options.modes ?? MODES;
@@ -135,11 +159,17 @@ export function startModes(options: ModeHostOptions): void {
   // The address the page opened on (index.html keeps it before Schools' code can change it).
   const opened = (window as { snowlightOpening?: unknown }).snowlightOpening;
   const search = typeof opened === 'string' ? opened : location.search;
-  const opening = openingMode(search, keptMode(storage()), modes);
-  if (opening.key !== first.key && modeOfSearch(location.search, modes) === null) {
+  const asked = openingMode(search, keptMode(storage()), modes);
+  // The map came late, and someone uses Schools by now: it stays, with what they have open, and
+  // the other mode is one press of the switch away.
+  const stays = asked.key !== first.key && schoolsInUse(search);
+  const opening = stays ? first : asked;
+  if (stays || (opening.key !== first.key && modeOfSearch(location.search, modes) === null)) {
     // The kept mode, at the bare address: the address says it, so a reload or a share keeps it.
+    // Schools staying: what is the other mode's own goes from it.
+    const drop = stays ? otherParams(first, modes) : [];
     try {
-      history.replaceState(history.state, '', modeHref(location.href, opening, [], modes));
+      history.replaceState(history.state, '', modeHref(location.href, opening, drop, modes));
     } catch {
       // As above.
     }

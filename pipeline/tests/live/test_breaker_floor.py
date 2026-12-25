@@ -1,6 +1,7 @@
 """The live merge's breaker floor (G9): the live run's Ingest takes a floor of 15000 until the
 archived per-source limits exist, the Resolver keeps the default rules (its digest is part of
-``derived_version``), and a trip is logged with its source ids only."""
+``derived_version``), and a trip is logged with its source ids only. And the live run's
+Ingest is told which schools are under an alert (the spike hold, G12e)."""
 
 import ast
 import dataclasses
@@ -10,8 +11,19 @@ from pathlib import Path
 import pytest
 
 from live.test_ingest import CLOSED, _ingest, _warm, _world
-from live.world import World, accepted, at, directory, district_schools, lit, row
+from live.world import (
+    ALPHA,
+    PACIFIC,
+    World,
+    accepted,
+    at,
+    directory,
+    district_schools,
+    lit,
+    row,
+)
 from snowlight.live import cli
+from snowlight.live.cadence import Cadence
 from snowlight.live.cli import LIVE_MERGE_RULES
 from snowlight.live.guards import Rules, breaker_limit
 from snowlight.live.ingest import SourceRead
@@ -48,6 +60,48 @@ def test_build_parts_gives_the_rules_to_the_ingest_and_not_to_the_resolver() -> 
     (resolver,) = _calls("Resolver")
     assert all(keyword.arg != "rules" for keyword in resolver.keywords)
     assert not resolver.args
+
+
+def test_build_parts_tells_the_ingest_which_schools_are_under_an_alert() -> None:
+    """The spike hold (G12e) exempts a storm under alerts only when the live run says where
+    the alerts are."""
+    (ingest,) = _calls("Ingest")
+    given = [keyword.value for keyword in ingest.keywords if keyword.arg == "alerted"]
+    assert [ast.unparse(value) for value in given] == ["schools_alerted(directory, reads.cadence)"]
+
+
+def test_build_parts_counts_connecticuts_alerts_by_planning_region() -> None:
+    (watch,) = _calls("RegionWatch")
+    assert ast.unparse(watch) == "RegionWatch(alerts_reader(reads.pool))"
+
+
+def test_build_parts_keeps_the_admins_last_answer_in_the_state() -> None:
+    """The run after an outage began has it only when it goes into the state folder."""
+    (overrides,) = _calls("reader_overrides")
+    assert ast.unparse(overrides.args[-1]) == "args.state / OVERRIDES_KEPT"
+
+
+def test_a_school_is_under_an_alert_while_its_county_is() -> None:
+    """The cadence's set as it is when asked: a pass refreshes it before its reads."""
+    fips = {ALPHA[0]: "20091", ALPHA[1]: "20045", PACIFIC: None}
+    schools = directory()
+    found = dataclasses.replace(
+        schools,
+        schools={
+            nces: dataclasses.replace(
+                school, record=dataclasses.replace(school.record, county_fips=fips.get(nces))
+            )
+            for nces, school in schools.schools.items()
+        },
+    )
+    cadence = Cadence({}, {}, lambda _station: 30)
+    alerted = cli.schools_alerted(found, cadence)
+    assert not alerted(0)
+    cadence.alerted = frozenset({"20091"})
+    assert [alerted(index) for index in (0, 1, 7)] == [True, False, False]
+    assert not alerted(999)  # not in the directory
+    cadence.alerted = frozenset()
+    assert not alerted(0)
 
 
 def test_the_files_changed_are_not_digested() -> None:

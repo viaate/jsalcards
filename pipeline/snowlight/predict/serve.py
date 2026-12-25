@@ -2420,7 +2420,8 @@ def standing_at(
     gives its own time as the start, so by the afternoon a warning on since the night before reads
     as one that began after the morning; the memory's earlier forms of the same event say when it
     began, for the zones they share. One still to come whose start was moved later is taken from
-    its first start too: it is out, so its words must not say it is over."""
+    its first start too, where the day is still counted from that (the memory leaves it out if the
+    move came before it): it is out, so its words must not say it is over."""
     found = [item for item in events if item.event.end is None or item.event.end > now]
     forms: dict[str, list[LiveEvent]] = defaultdict(list)
     for item in events:

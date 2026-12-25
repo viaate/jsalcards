@@ -64,6 +64,24 @@ enum CallItLines {
         return joined(pieces)
     }
 
+    /// In the question's place, when the next pick shows: "Your next pick shows up here on
+    /// Sunday.", "… later today." or, with a long break before it, "… Sunday, Jan 3."; where no
+    /// day can be named, "… the day before school."
+    static func waits(_ next: CallItNext?) -> ShownText {
+        let when = next.flatMap { try? day($0) } ?? AppWords.callItBeforeSchool
+        return joined([AppWords.callItNext, AppWords.space, when, AppWords.callItStop])
+    }
+
+    private static func day(_ next: CallItNext) throws -> ShownText {
+        if next.isToday {
+            return AppWords.callItLater
+        }
+        if next.isAfterBreak {
+            return try SiteFormat.weekdayAndDay(next.shows)
+        }
+        return joined([AppWords.callItOn, AppWords.space, try SiteFormat.weekday(next.shows)])
+    }
+
     /// "Picked ", before the side's word.
     static func picked() -> ShownText {
         return joined([AppWords.callItPicked, AppWords.space])

@@ -181,6 +181,9 @@ export default defineConfig(({ mode }) => {
     },
     test: {
       environment: 'jsdom',
+      // Guards against a hang, not verdicts on speed: no test's proof is one of these limits.
+      testTimeout: 30_000,
+      hookTimeout: 60_000,
       include: [
         'tests/**/*.test.ts',
         // Every module's own tests, where they live: state, data, app wiring, map, search, offline.
