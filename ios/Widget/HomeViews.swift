@@ -385,7 +385,7 @@ struct NightWords: View {
 
     /// How far the big word may go: on the medium one it stands beside the school's light, and ends before it.
     private var wideWord: CGFloat {
-        guard size == NightSize.medium else {
+        guard size == NightSize.medium, !look.isFromTop else {
             return wide
         }
         return min(wide, room.width / 2 + CGFloat(size.home.x - size.width / 2) * scale - 26 * scale - side)
