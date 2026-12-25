@@ -486,7 +486,18 @@ public struct RootView: View {
         ShellModel(appearance: appearance.choice, outsideScreen: outsideScreen, schools: listedSchools)
     }
 
-    /// The schools Settings lists: those picked on this phone, and none on a launch of the
+    /// The schools last opened from Search, for its page with nothing typed; none on a launch of the picture
+    /// tour that names no schools of its own.
+    private var recentSchools: RecentSchools {
+        #if DEBUG
+        if TourPlan.ofThisLaunch != nil && TourSchools.store == nil {
+            return RecentSchools()
+        }
+        #endif
+        return schools.recent
+    }
+
+    /// The schools Settings and Search list: those picked on this phone, and none on a launch of the
     /// picture tour, whose pictures are of a phone's first day, but where it names its own.
     private var listedSchools: ChosenSchools? {
         #if DEBUG
@@ -572,11 +583,20 @@ public struct RootView: View {
                     model: model.search,
                     search: find,
                     query: firstFind,
-                    schools: schools.chosen,
+                    schools: listedSchools,
+                    recent: recentSchools,
+                    days: days,
                     country: countryMap,
                     live: countryLive,
                     open: { row in
+                        schools.note(row)
                         openPage(row.school, row: row)
+                    },
+                    reopen: { school in
+                        openPage(school, row: schools.recent.row(of: school))
+                    },
+                    clearRecent: {
+                        schools.clearRecent()
                     }
                 )
             }

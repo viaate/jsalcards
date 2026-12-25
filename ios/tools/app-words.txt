@@ -128,6 +128,10 @@ approved	the owner-approved draft 3, settings-light.html (R36)	Home school, open
 approved	the lead, on the pictures of version 4's first Mac run: the button on a school's page and on its card	Make this my home school
 approved	the owner-approved draft 3, settings-light.html (R36)	Add a school
 approved	the owner-approved draft 3, settings-light.html (R36)	left
+pending	PENDING OWNER: the title of the Search tab with nothing typed	Search
+pending	PENDING OWNER: the same page, over the schools last opened from what Search found	Recently searched
+pending	PENDING OWNER: the same page, the button that empties that list, and the one that leaves the schools near you	Clear
+pending	PENDING OWNER: the same page, the row that asks where the phone is, and the heading over what it finds	Schools near you
 approved	lead R37, on Pick after a tap on Use my location where the phone gives the app none	Location is off for Snowlight.
 approved	lead R37, the button under it: the app's own page in iOS Settings	Open Settings
 approved	lead R36d, what VoiceOver says for My School's grey shapes	Loading

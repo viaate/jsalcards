@@ -52,6 +52,7 @@
 //                                 storm, and Pick and Search over the made-up list
 //                                 (TourSchools.swift): the UI tests on them, one picture of Settings,
 //                                 and with storm the pictures of the Map tab's sheet (TourDays.swift)
+//     -tour.recent shown          with -tour.schools: schools were opened from Search before (TourSchools.swift)
 //     -tour.page <fixture>        the page of any school open over the screen named, from a My School
 //                                 fixture (TourDays.swift); over -tour.fixture, once the app is back
 //     -tour.find found            with -tour.screen search only: the same name typed in Search
@@ -842,7 +843,8 @@ enum Tour {
             let foot: SettingsFoot = MainActor.assumeIsolated { ThisInstall.shared.foot }
             texts += shownTexts(in: foot)
         }
-        Tour.write(texts.map { $0.drawnString }, for: plan)
+        let search: [String] = MainActor.assumeIsolated { Tour.searchLines }
+        Tour.write(texts.map { $0.drawnString } + search, for: plan)
     }
 
     /// The words of My School drawn from a fixture, on the main thread: the page's, those of its card of
@@ -1201,10 +1203,12 @@ enum Tour {
             shown += shownTexts(in: ShellModel(appearance: store.choice).screen(screen))
             shown += shownTexts(in: PickResults(Tour.findState))
         }
+        var lines: [String] = shown.map { $0.drawnString }
+        lines += MainActor.assumeIsolated { Tour.searchLines }
         if let live = Tour.mapLights {
-            shown += shownTexts(in: live)
+            lines += shownTexts(in: live).map { $0.drawnString }
         }
-        return shown.map { $0.drawnString }
+        return lines
     }
 
     /// A log level's name in the facts file.

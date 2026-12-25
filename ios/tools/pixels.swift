@@ -30,7 +30,9 @@
 //   - settings: a point on the Light tile (40%, 22%), white in either look, and one on the
 //     Dark tile (72%, 22%), the dark page color in either look; and a run down x 10% from
 //     33% to 47%, all the page color: no Outside screen row, which only the Duo has;
-//   - search: the page point only (iOS folds the bar into one button there);
+//   - search: the page point only (iOS folds the bar into one button there); with schools saved
+//     (<look>-search-saved) that point is at 97%, right of the rows, and searchSavedPoints below has the
+//     rest; the same page in the open Duo's panel is light-search-open-saved (searchOpenPoints);
 //   - the probe: 10%, 25% is the teal the Metal view is cleared to.
 //   - a map picture (M3, from step 1b), named <look>-map-<more> (three or more parts to its
 //     name; M0a's light-map and dark-map have two and keep the tab screens' points above):
@@ -1532,6 +1534,40 @@ func savedOpenPoints() -> [NamedPoint] {
     return points
 }
 
+/// Search with nothing typed and schools saved (<look>-search-saved): the page beside its rows, and its rows
+/// down past the picture's middle, where the plain page has nothing. Where each stands is the system's, whose
+/// bar the page starts under, so each is looked for in a wide box:
+///   - the page down x 97% (390 pt, right of the rows, which end at 382) from y 20% to 80%;
+///   - the page's words: ink somewhere from x 5% to 50% in each fifth of the way from y 12% to 72%.
+func searchSavedPoints(page: Shade) -> [NamedPoint] {
+    var points = [
+        NamedPoint(x: 97, y: 20, expect: .near(page, 8), what: "the page beside the rows, down to y 80%", judged: placesMeasuredHere,
+                   runTo: 80, run: .allNear(page, 8)),
+    ]
+    for (from, end) in [(12, 24), (24, 36), (36, 48), (48, 60), (60, 72)] {
+        points.append(NamedPoint(x: 5, y: from, expect: .awayFrom(page, 60), what: "the schools' rows: ink somewhere in the box to 50%, " + String(end) + "%",
+                                 judged: placesMeasuredHere, runTo: end, run: .someAwayFrom(page, 60), runAcrossTo: 50))
+    }
+    return points
+}
+
+/// The same in the panel of the open iPhone Duo's room (light-search-open-saved; the room as countryPoints has
+/// it): the bare map beside the panel and the pill's words over it, as with schools found; and in the panel ink
+/// somewhere from x 3% to 20% in each box from y 38% to 58%, down to the last of the schools.
+func searchOpenPoints() -> [NamedPoint] {
+    let ground = Wanted.mapBgLight
+    var points = [
+        NamedPoint(x: 47, y: 56, expect: .near(ground, 8), what: "the map beside the panel, mapBg " + ground.hex, judged: placesMeasuredHere),
+        NamedPoint(x: 60, y: 35, expect: .awayFrom(ground, 60), what: "the pill's words over the map: ink somewhere in the box to 74%, 36%",
+                   judged: placesMeasuredHere, runTo: 36, run: .someAwayFrom(ground, 60), runAcrossTo: 74),
+    ]
+    for (from, end) in [(38, 42), (42, 46), (46, 50), (50, 54), (54, 58)] {
+        points.append(NamedPoint(x: 3, y: from, expect: .awayFrom(ground, 60), what: "the schools in the panel: ink somewhere in the box to 20%, " + String(end) + "%",
+                                 judged: placesMeasuredHere, runTo: end, run: .someAwayFrom(ground, 60), runAcrossTo: 20))
+    }
+    return points
+}
+
 /// The points of the page of any school in the system's sheet, over Settings (light-school-page,
 /// dark-school-page-chance). iOS stands that sheet's top edge at 62, where the safe area starts (iOS app run
 /// 51257986225), and the page's top row is 22 under it, 36 high, its middle at 102:
@@ -1899,6 +1935,12 @@ func namedPoints(for picture: String) -> [NamedPoint] {
     }
     if screen == "map" && parts.count > 2 {
         return mapPoints(for: picture, page: page.shade)
+    }
+    if picture == "light-search-open-saved" {
+        return searchOpenPoints()
+    }
+    if screen == "search" && parts.count > 2 && parts[2] == "saved" {
+        return searchSavedPoints(page: page.shade)
     }
     if parts.count > 3 && parts[2] == "open" && ["pick", "town", "found", "first"].contains(parts[3]) {
         let isTown = parts[3] == "town"

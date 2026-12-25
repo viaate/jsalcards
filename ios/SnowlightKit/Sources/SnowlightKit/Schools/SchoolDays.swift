@@ -2,7 +2,7 @@
 // (Screens/SavedDays.swift, Screens/SchoolPage.swift) from the files the home school's reads have brought
 // and the schools' own records, and this object makes them again whenever one of those, the list of saved
 // schools or a clock has changed. It says which schools' records are to be had: the open page's, and the
-// other saved schools' while a screen that lists them is shown (My School and the Map tab), from two
+// other saved schools' while a screen that lists them is shown (My School, the Map tab and Search), from two
 // saved schools on.
 //
 // One page is open at a time. Opening it changes no saved school, no tab and nothing of the home school's.
@@ -136,7 +136,7 @@ final class SchoolDays: ObservableObject {
         if let school = opened {
             wanted.append(school)
         }
-        if let schools = schools, schools.all.count > 1, tab == ScreenID.mySchool || tab == ScreenID.map {
+        if let schools = schools, schools.all.count > 1, tab == ScreenID.mySchool || tab == ScreenID.map || tab == ScreenID.search {
             wanted += schools.all.filter { school in
                 school != schools.home && !schools.isLost(school) && school != opened
             }

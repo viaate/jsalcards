@@ -286,6 +286,16 @@ enum AppWords {
     /// Approved: the drawing ("3 left"), after how many more can be saved.
     static let left = ShownText("left")
 
+    // Search with nothing typed, under the saved schools' own heading.
+    /// PENDING OWNER: that page's title.
+    static let search = ShownText("Search")
+    /// PENDING OWNER: over the schools last opened from what Search found.
+    static let recentlySearched = ShownText("Recently searched")
+    /// PENDING OWNER: the button beside that heading, and beside the next once its schools are listed.
+    static let clear = ShownText("Clear")
+    /// PENDING OWNER: the row that asks for the phone's place, and the heading over what it finds.
+    static let schoolsNearYou = ShownText("Schools near you")
+
     // Pick's "Use my location" where the phone does not let the app have it (lead R37).
     /// Approved: lead R37: the person said no, or location is off for the whole phone or not theirs
     /// to turn on; true in each case.

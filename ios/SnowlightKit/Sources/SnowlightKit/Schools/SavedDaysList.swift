@@ -4,12 +4,14 @@
 // high, its name at 17 points, semibold, and under it at 14 the status's shape, 9 across, and 6 beside it
 // the site's line, semibold in the status's ink, with when it was posted after a dot in grey; and "Add a
 // school" with how many more there is room for. The same rows, but the home school's, stand at My School's
-// foot (lead ruling R39).
+// foot (lead ruling R39), and in Search while nothing is typed, where the schools last searched have them with
+// their towns (Shell/SearchStartList.swift).
 //
 // How they differ from the drawing: the crests and the weather are left out, as everywhere in the app; the
 // home school has the glyph Settings marks it with; a chance has its pie in the shape's place; and a line
 // that is longer than its room, as a late start's, goes on under itself, so no word of a day is ever cut. So
-// does a name, on a second line: it ends with the campus, by which alone two schools of one name differ.
+// does a name, on a second line, and at the accessibility sizes on as many as it takes: it ends with the
+// campus, by which alone two schools of one name differ.
 //
 // VoiceOver reads a row as one element: the name, then the day. Every word is SnowlightCore's
 // (Screens/SavedDays.swift).

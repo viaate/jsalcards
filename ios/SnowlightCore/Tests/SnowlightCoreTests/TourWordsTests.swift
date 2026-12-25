@@ -2,8 +2,8 @@ import XCTest
 @testable import SnowlightCore
 
 /// The word files of the tour's pictures of the first screen, of a town typed there, of a day with a late
-/// winter alert, of a slow network and of none, of the Why page on the closed Duo and of a closed day that is only cold. On the Mac
-/// the tour holds what the app wrote to these files, letter for letter; here each is held to the same model on the same fixture, so that a wrong file fails
+/// winter alert, of a slow network and of none, of the Why page on the closed Duo, of a closed day that is only cold and
+/// of Search with nothing typed. On the Mac the tour holds what the app wrote to these files, letter for letter; here each is held to the same model on the same fixture, so that a wrong file fails
 /// before a Mac runs. What is read is Fixtures/tour-words/, the copies ios/tools/sync-fixtures.mjs makes
 /// of ios/tools/tour-words/ and its `--check` holds to them.
 final class TourWordsTests: XCTestCase {
@@ -16,6 +16,8 @@ final class TourWordsTests: XCTestCase {
     private static let slow = ["light-myschool-slow.txt"]
     private static let cantReach = ["light-myschool-cant-reach.txt", "dark-myschool-cant-reach.txt"]
     private static let cut = ["light-myschool-cant-reach-named.txt"]
+    private static let search = ["light-search.txt"]
+    private static let searchSaved = ["light-search-saved.txt"]
 
     /// Each file is the models' words, one to a line, and nothing else.
     private func hold(_ files: [String], to models: Any..., line: UInt = #line) throws {
@@ -108,10 +110,35 @@ final class TourWordsTests: XCTestCase {
         try hold(Self.cut, to: waitingModel(reads(settled: true, online: false), settled: true))
     }
 
+    /// Search with nothing typed: a new user's; and `-tour.schools storm -tour.recent shown`, the storm's three
+    /// schools saved with their days, and the first three schools of a made-up name opened before.
+    func testSearchWithNothingTyped() throws {
+        let page = ShellModel(appearance: .system).screen(.search)
+        try hold(Self.search, to: page, SearchStart(schools: nil, days: nil, recent: RecentSchools()))
+        let storm = try XCTUnwrap(MapLiveInput.decode(try FixtureFile.data("tour/tour-map-lights.json")))
+        var schools = ChosenSchools()
+        var records: [HomeSchool: SchoolRecord] = [:]
+        for one in SchoolRecord.made(in: try FixtureFile.data("tour/tour-map-shard.json"), at: [0, 49, 10]) {
+            schools.add(one.row.school)
+            schools.learn(one.row)
+            records[one.row.school] = one.record
+        }
+        XCTAssertEqual(records.count, 3)
+        let days = try XCTUnwrap(savedDays(schools, records: records, isOut: { _ in false }, storm.forCard))
+        var query = SearchQuery()
+        query.typed = "brackenfell"
+        let found = try XCTUnwrap(SchoolFinder(index: try FixtureFile.data("tour/tour-search.bin"))).schools(for: query).rows
+        var recent = RecentSchools()
+        for row in found.prefix(3).reversed() {
+            recent.note(row)
+        }
+        try hold(Self.searchSaved, to: page, SearchStart(schools: schools, days: days, recent: recent))
+    }
+
     /// Every copy is held by a test above, so a file added to the copies needs one too.
     func testEveryCopyIsHeld() throws {
         let folder = try XCTUnwrap(GoldenFile.folder()).deletingLastPathComponent().appendingPathComponent("tour-words", isDirectory: true)
         let found = try XCTUnwrap(FileManager.default.enumerator(atPath: folder.path)).compactMap { $0 as? String }
-        XCTAssertEqual(found.filter { $0.hasSuffix(".txt") }.sorted(), (Self.first + Self.town + Self.openTown + Self.late + Self.why + Self.cold + Self.slow + Self.cantReach + Self.cut).sorted())
+        XCTAssertEqual(found.filter { $0.hasSuffix(".txt") }.sorted(), (Self.first + Self.town + Self.openTown + Self.late + Self.why + Self.cold + Self.slow + Self.cantReach + Self.cut + Self.search + Self.searchSaved).sorted())
     }
 }

@@ -526,6 +526,13 @@ if [ "$TOUR_SET" = map ]; then
   check_country light-myschool-open-town 424 645
   shoot dark dark-search-open-found search diff -tour.find found -tour.room open -tour.lights storm
   check_country dark-search-open-found 424 581 562
+  # Search with nothing typed: the storm's three schools saved, and three of the made-up list opened from it
+  # before (-tour.recent shown, Tour/TourSchools.swift), in both looks and in the open Duo's panel.
+  for mode in light dark; do
+    shoot "$mode" "$mode-search-saved" search diff -tour.schools storm -tour.recent shown
+  done
+  shoot light light-search-open-saved search diff -tour.schools storm -tour.recent shown -tour.room open -tour.lights storm
+  check_country light-search-open-saved 424 581 562
   # Every other screen at the largest text size, light, with the system's own key for it (as
   # light-myschool-closed-ax5, on the app jobs), each held to the words of its picture at the standard size
   # and judged by eye for nothing cut and nothing overlapping. Here for the time this job has left.
@@ -542,7 +549,7 @@ if [ "$TOUR_SET" = map ]; then
   large light-pick-first myschool -tour.pick first
   large light-pick myschool -tour.pick found
   status_bar_at "6:55"
-  large light-search search
+  large light-search-saved search -tour.schools storm -tour.recent shown
   large light-settings-saved settings -tour.schools two
   large light-myschool-chance myschool -tour.fixture tour-chance-no-delay -tour.read live
   large light-myschool-cant-reach myschool -tour.fixture tour-closed -tour.read unreached

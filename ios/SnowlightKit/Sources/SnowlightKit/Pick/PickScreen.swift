@@ -366,62 +366,19 @@ struct PickScreen: View {
             .ignoresSafeArea(.all, edges: isUnder ? [Edge.Set.bottom, Edge.Set.trailing] : Edge.Set.bottom)
     }
 
-    /// "Use my location", and that it is never sent. The one tap that asks for it. Where the phone
-    /// cannot say where it is, the field takes the keyboard: the other way to find a school. Where
-    /// the app may not have it, a line says so, with a button to the app's page in iOS Settings
+    /// "Use my location", and that it is never sent (Pick/PlaceRow.swift). The one tap that asks for it.
+    /// Where the phone cannot say where it is, the field takes the keyboard: the other way to find a school.
+    /// Where the app may not have it, a line says so, with a button to the app's page in iOS Settings
     /// (Pick/PickRows.swift); the field is as it was, a tap away.
     private func place(_ model: PickModel) -> some View {
-        Button {
+        // Between it and what is found, a line: with nothing there, none.
+        PlaceRow(title: model.useMyLocation, neverSent: model.neverSent, hasLine: model.results.isDrawn) {
             typing = false
             search.askPlace {
                 typing = true
             }
             query = SearchQuery()
-        } label: {
-            HStack(alignment: .center, spacing: 12) {
-                SymbolName.location.image
-                    .font(.system(size: 17, weight: .medium))
-                    .frame(width: 22)
-                    .accessibilityHidden(true)
-                // On one line, as drawn; one under the other where the text is too large for it.
-                ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .center, spacing: 0) {
-                        ShownLabel(model.useMyLocation)
-                            .typeStyle(.textStrong)
-                        Spacer(minLength: 20)
-                        neverSent(model)
-                    }
-                    VStack(alignment: .leading, spacing: 2) {
-                        ShownLabel(model.useMyLocation)
-                            .typeStyle(.textStrong)
-                        neverSent(model)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.vertical, 8)
-                }
-            }
-            .foregroundStyle(Color.token(.ink))
-            .frame(minHeight: 52)
-            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .overlay(alignment: .bottom) {
-            // Between it and what is found: with nothing there, none.
-            if model.results.isDrawn {
-                Hairline()
-            }
-        }
-    }
-
-    private func neverSent(_ model: PickModel) -> some View {
-        HStack(alignment: .center, spacing: 5) {
-            SymbolName.lock.image
-                .font(.system(size: 11, weight: .semibold))
-                .accessibilityHidden(true)
-            ShownLabel(model.neverSent)
-                .typeStyle(.sub)
-        }
-        .foregroundStyle(Color.token(.ink2))
     }
 
     /// Continue on an iPhone Duo: the system's own round button among its side controls.
