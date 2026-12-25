@@ -542,7 +542,7 @@
     panelWasShown = panelShown;
     basemap?.controlsChanged();
     if (closing && !panelShown && document.activeElement === document.body)
-      document.querySelector<HTMLElement>('.maplibregl-canvas')?.focus({ preventScroll: true });
+      basemap?.map.getCanvas().focus({ preventScroll: true });
     closing = false;
   });
 
