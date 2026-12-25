@@ -2756,7 +2756,8 @@ extension is no capability.
 
 ### The Home Screen's widget
 
-The night map, small, medium and large (`Widget/HomeWidget.swift`, `HomeViews.swift`): the roads and the water around the
+The night map, small, medium and large (`Widget/HomeWidget.swift`, `HomeViews.swift`; an iPad's are less tall, so the words stand on
+the widget's foot): the roads and the water around the
 school on black, a light on the school, a dot for each school around, and big words. The words stand in the widget, never in the
 picture. What each says is `Night`, a part of the same `Glance` the Lock Screen shows, so the two never differ.
 
@@ -2772,12 +2773,12 @@ picture. What each says is `Night`, a part of the same `Glance` the Lock Screen 
 
 **The other lights are real schools.** Each dot is a school of `points.bin`, where it stands. It is lit blue or amber only
 where a closings file of the last 90 minutes, of the same edition of the directory, says it is closed or delayed on the very day the words are
-about. "Nearby" is 15 miles around, on every size.
+about. "Nearby" is 15 miles around, on every size. A light is faint where a word stands over it, and none is under the ring.
 
 **The map.** A widget cannot run a map engine in its memory. The app draws one picture for each size of each saved school
 (`Map/NightPictures.swift`, by the style `Map/Styles/night.json`, drawn from the same street tiles as the app's own map), while it is in
 front and online, and leaves them in the shared folder with the dots' places (`NightGround`, `Net/NightFiles.swift`). A picture is drawn once, and
-again only for another edition of the directory. Until it is there, the widget is black with faint rings around the school's light, and says the same words.
+again only for another edition of the directory. It is kept in grays, a quarter of the memory that colors take. Until it is there, the widget is black with faint rings around the school's light, and says the same words.
 
 **Whose school.** The widget's own editor lists "Home school" and each saved school. One taken out of the app's list stays the widget's school until
 another is chosen; its map and what was last read of it stay for a week after a widget last asked (`SharedAsked`). The Lock Screen's have no such choice: they show the home school.
