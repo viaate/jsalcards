@@ -168,7 +168,8 @@ def test_the_levels_go_back_when_the_change_in_brier_is_wholly_above_0() -> None
     assert found["board"]["brier"]["range"][0] > 0
     assert (found["verdict"], found["why"]) == ("back", ["brier"])
     line = levels_check.first_line(found)
-    assert line.startswith("GO BACK (through 2027-03-28): the change in Brier score is wholly")
+    said = "GO BACK (through 2027-03-28), and by the fair choice too: the change in Brier score is"
+    assert line.startswith(said)
     assert 'docs/predict.md, "Going back: how to read it and what to do"' in line
     # Worse in two storms and far better in the third: the range holds 0, and they stay.
     mixed = [
@@ -211,7 +212,8 @@ def test_the_levels_stay_when_they_score_better() -> None:
     assert found["board"]["brier"]["range"][1] < 0
     assert (found["verdict"], found["why"]) == ("stay", [])
     line = levels_check.first_line(found)
-    assert line.startswith("STAY (through 2027-03-28): Brier ")
+    assert line.startswith("STAY (through 2027-03-28), and by the fair choice too: Brier ")
+    assert not levels_check.warns(found)
     assert "60 of 60 said at 50% or more closed" in line
     # The rule's third reason is in another log: the line says so.
     assert "a plausibility line there that says FAILS sends them back" in line
@@ -234,6 +236,47 @@ def test_the_rows_that_decide_are_the_ones_the_lead_names() -> None:
     found = levels_check.block(by, FAR, "fair")
     assert "brier" in found["fair"]
     assert not measured(found["board"])  # and what is short of one says none in any case
+
+
+def test_the_first_line_says_where_the_other_rows_give_another_answer() -> None:
+    # The boards' rows hold nearly every closing and few open days, so they lean toward staying: the
+    # same 48 closings beside 104 open districts, and beside 576 by the fair choice.
+    def rows(opened: int) -> list[Said]:
+        days = [("NY", JAN_12), ("MN", JAN_12), ("NY", JAN_14), ("MN", JAN_14)]
+        return [s for at, on in days for s in storm(at, on, 12, opened, now=25, before=10)]
+
+    few, all_of_them = rows(26), rows(144)
+    by: dict[levels_check.Choice, list[levels_check.Day]] = {
+        "board": levels_check.board_days(*files_of(few), FAR),
+        "fair": levels_check.board_days(*files_of(all_of_them), FAR),
+    }
+    found = levels_check.block(by, FAR, "board")
+    assert (found["verdict"], found["why"]) == ("stay", [])  # the registered rows still decide
+    assert levels_check.beside(found) == ("fair", "back", ["brier"])
+    assert levels_check.first_line(found).startswith(
+        "STAY (through 2027-03-28), but by the fair choice GO BACK (the change in Brier score is"
+        " wholly above 0), which decides nothing: Brier "
+    )
+    assert levels_check.warns(found)
+    # The other way round it is the fair rows that decide, and the line still says both.
+    found = levels_check.block(by, FAR, "fair")
+    assert levels_check.beside(found) == ("board", "stay", [])
+    assert levels_check.first_line(found).startswith(
+        "GO BACK (through 2027-03-28), but by the boards' rows STAY, which decides nothing: the"
+        " change in Brier score is wholly above 0. "
+    )
+    assert levels_check.warns(found)
+    # Too few rows beside it is no answer, and no warning.
+    by["fair"] = levels_check.board_days(*files_of(storm("NY", JAN_12, 1, 2)), FAR)
+    found = levels_check.block(by, FAR, "board")
+    assert levels_check.first_line(found).startswith(
+        "STAY (through 2027-03-28); by the fair choice too few rows to say: Brier "
+    )
+    assert not levels_check.warns(found)
+    # While the rows that decide wait, nothing is said of the others but their counts.
+    waiting = block(season(closed=(10, 10, 9)))
+    assert levels_check.beside(waiting) is None
+    assert not levels_check.warns(waiting)
 
 
 def test_the_line_to_go_back_leads_to_the_levels_it_puts_back() -> None:
@@ -675,7 +718,22 @@ def test_a_verdict_to_go_back_is_a_warning_and_ends_with_the_levels(
     on = trial_issue.zulu(at)
     assert cli.levels_key(held, january(on), world.directory, trialed, at) == found
     out = capsys.readouterr().out
-    assert "::warning::competitor: levels: GO BACK (through 2027-01-17): " in out
+    assert "::warning::competitor: levels: GO BACK (through 2027-01-17), and by the fair" in out
+    # So is a verdict to stay where the fair choice says to go back.
+    good = [replace(s, now=60 if s.y else 12, before=30 if s.y else 10) for s in season()]
+    through = SUNDAY + timedelta(days=7)
+    parted = levels_check.block(
+        {
+            "board": levels_check.board_days(*files_of(good), through),
+            "fair": levels_check.board_days(*files_of(season()), through),
+        },
+        through,
+    )
+    other = json.dumps({"levels": parted}).encode()
+    assert cli.levels_key(other, january(on), world.directory, trialed, at) == parted
+    out = capsys.readouterr().out
+    assert "::warning::competitor: levels: STAY (through 2027-01-17), but by the fair" in out
+    assert out.count("::warning::") == 1
     # Once one model serves everything again, what was last said stands and nothing is scored.
     trialed.key = {"checked_through": "2027-01-22"}
     monkeypatch.setattr(anchor, "earlier_priors", lambda _config: None)

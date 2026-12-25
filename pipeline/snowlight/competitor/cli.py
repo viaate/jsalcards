@@ -950,15 +950,15 @@ def levels_key(  # noqa: PLR0913, PLR0917 - the run's inputs, as the boards have
 ) -> Mapping[str, Any] | None:
     """:func:`levels_scored`, or the key as it was held when it fails (logged): nothing in it may
     stop the board. It says whether the levels stay on every run, in one line, with a warning
-    where the rule sends them back."""
+    where the rule sends them back, on the rows that decide or only on the others."""
     held = _held_key(published, "levels")
     try:
         found = levels_scored(held, days, directory, trialed, now, lists)
         if found is None:
             _out("competitor: levels: no week checked yet; the first one ends Jan 10, 2027")
             return None
-        warns = "::warning::" if found["verdict"] == "back" else ""
-        lines = [warns + "competitor: levels: " + levels_check.first_line(found)]
+        warning = "::warning::" if levels_check.warns(found) else ""
+        lines = [warning + "competitor: levels: " + levels_check.first_line(found)]
         lines += ["competitor: levels: " + line for line in levels_check.more_lines(found)]
     except Exception as error:  # nothing in the check may stop the board
         _out(f"::warning::competitor: levels: not scored, left as they were held ({error!r})")

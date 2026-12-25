@@ -14,7 +14,10 @@ two ways:
 Then ``back`` when the 90% range by storm of the change in Brier score lies wholly above 0, or when
 fewer than :data:`SAID_SHARE` of :data:`SAID_MIN` or more rows said at 50% closed; else ``stay``.
 The rule's third reason, the plausibility check on a live build, is in the predict run's log and not
-here: every line says a person must look there.
+here: every line says a person must look there. The first line also says what the same rule gives on
+the rows that do not decide (:func:`beside`), and a run warns where only those say to go back
+(:func:`warns`): the boards' rows take in nearly every closing and few open days, so they lean
+toward ``stay``.
 
 **Once a week.** The block (the scoreboard's ``levels`` key) is worked out once for each whole week,
 through a Sunday, and then stays as it is until the next; it ends at the 30th date with a closing or
@@ -472,23 +475,61 @@ def _measures(found: Mapping[str, Any]) -> str:
     )
 
 
+def beside(found: Mapping[str, Any]) -> tuple[Choice, str, list[str]] | None:
+    """The choice of rows that decides nothing, and what the rule would say on it (:func:`verdict`),
+    read from the block as published. ``None`` while the rows that decide wait, as the block then
+    holds counts alone."""
+    if found["verdict"] == "wait":
+        return None
+    other: Choice = "fair" if found["decides"] == "board" else "board"
+    return other, *verdict(found[other])
+
+
+def warns(found: Mapping[str, Any]) -> bool:
+    """Whether a run says the first line as a warning: the rule sends the levels back, on the rows
+    that decide or only on the others."""
+    other = beside(found)
+    return found["verdict"] == "back" or (other is not None and other[1] == "back")
+
+
+REASONS: Final[Mapping[str, str]] = {
+    "brier": "the change in Brier score is wholly above 0",
+    "said50": f"fewer than {_percent(SAID_SHARE)} of those said at 50% or more closed",
+}
+"""What sends the levels back, in words."""
+
+
+def _why(reasons: Iterable[str]) -> str:
+    return " and ".join(REASONS[name] for name in reasons)
+
+
+def _beside(found: Mapping[str, Any]) -> str:
+    """The other rows' answer, right after the verdict and its weeks."""
+    other = beside(found)
+    if other is None:
+        return ""
+    name, said, reasons = other
+    if said == "wait":
+        return f"; by {NAMES[name]} too few rows to say"
+    if said == found["verdict"]:
+        return f", and by {NAMES[name]} too"
+    answer = "STAY" if said == "stay" else f"GO BACK ({_why(reasons)})"
+    return f", but by {NAMES[name]} {answer}, which decides nothing"
+
+
 def first_line(found: Mapping[str, Any]) -> str:
-    """The one line that says whether the levels of Dec 22 stay."""
+    """The one line that says whether the levels of Dec 22 stay, and whether the rows that do not
+    decide say the same."""
     decided = found[found["decides"]]
     of = f"{'the last time, ' if found['final'] else ''}through {found['through']}"
     if found["verdict"] == "wait":
         then = "the levels stay" if found["final"] else "nothing is decided yet"
         return f"WAIT ({of}): {_counts(decided)}; {then}; {LOOK}"
     if found["verdict"] == "stay":
-        return f"STAY ({of}): {_measures(decided)}; {LOOK}"
-    reasons = {
-        "brier": "the change in Brier score is wholly above 0",
-        "said50": f"fewer than {_percent(SAID_SHARE)} of those said at 50% or more closed",
-    }
-    why = " and ".join(reasons[name] for name in found["why"])
+        return f"STAY ({of}){_beside(found)}: {_measures(decided)}; {LOOK}"
     return (
-        f'GO BACK ({of}): {why}. {_measures(decided)}. The three edits: docs/predict.md, "Going '
-        f'back: how to read it and what to do"'
+        f"GO BACK ({of}){_beside(found)}: {_why(found['why'])}. {_measures(decided)}. The three "
+        f'edits: docs/predict.md, "Going back: how to read it and what to do"'
     )
 
 

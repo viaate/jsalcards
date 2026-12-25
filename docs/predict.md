@@ -29,7 +29,7 @@ they go on changing there. The table only sums up: the section named in a row ho
 | The trial, C ("The trial on the passes"; docs/competitor.md, "The rule") | off, switches itself | 8 closing storms (4 so far), 2 of them in Missouri (1), 300 closed district-days (403, met), better than the chance without it on all 8 measures (3), and since Dec 22 a gain on 5 storms of the fair board (0). Then state by state: 3 alert days of its own (no state has more than 2) and a state key of +1.0 or less. Missouri (+3.3), Kentucky (+2.3), Michigan (+2.0), Arkansas (+1.7) and Illinois (+1.4) are over that and held, so a switch would change nothing there | its rule, in the competitor job; `serve` in `config/trial.yaml` can only stop it | none set: it is asked again after every finished school day |
 | The bus hour timing ("The live switch") | off, switches itself | 8 dates on which it moves a chance (0), over 10 date-classes (0), 3 states (0) and 300 rows (0), then 3 confident looks in a row (0) | the live switch, in `predict read-labels` | none set: the first storm morning with labels |
 | The class levels' own learning ("The storm-class levels", the ramp; "The read labels") | on, with no weight yet | Alert mornings whose lists were shown to be read whole. An advisory has its full weight at 300 rows (0), 8 storms (0) and 15 market-days (0), a warning and a cold day at 100 rows and 8 storms each (0). 4,935 advisory and 1,272 snow warning district-days went by, 470 and 102 of them on a list we cover, and none passed the reading rule. That rule stays as strict as it is | itself, at the start of every predict run | none set: the first storm morning read whole |
-| The check of the levels of Dec 22 ("The levels of Dec 22", "Going back") | on: the levels serve, and the check can send them back | School days from Jan 4, 2027: 3 storms, 30 closed and 100 open alert district-days (none yet, no such day has come) | the line `competitor: levels:` says stay or go back, and the lead makes that commit. Before Jan 4 the lead may rule that the fair rows decide | Mon Jan 11, 2027, then each Monday; the last time Apr 1, 2027, or the 30th date with a closing if that is sooner |
+| The check of the levels of Dec 22 ("The levels of Dec 22", "Going back") | on: the levels serve, and the check can send them back | School days from Jan 4, 2027: 3 storms, 30 closed and 100 open alert district-days (none yet, no such day has come) | the line `competitor: levels:` says stay or go back, and whether the fair rows say the same (a warning where only they say to go back). The lead makes that commit. Before Jan 4 the lead may rule that the fair rows decide | Mon Jan 11, 2027, then each Monday; the last time Apr 1, 2027, or the 30th date with a closing if that is sooner |
 | Each district's own part ("Each district's own part in shadow") | shadow | Districts labeled on alert mornings, from the same reading as the class levels (0 rows, so no district has a part), then its gates (each-school P7y, P7) | the lead, after the gates | none set |
 | The older learner ("The model learns on its own") | on, nothing swapped in yet | 100 storm district-days to hold out (32, all of Dec 14 to 17), on 3 storm days in 2 states and at most half the live days, then no worse there than the model served now | its own check, in every predict run | none set |
 | Wind alerts ("The G-W1 wind screen") | off, recorded only | 300 windy rows (27), on 30 dates (6), with 5 dates each in 3 regions (0); counted Nov 29, 2026 | the screen; a rule is written only if it passes | June 2027 |
@@ -2572,8 +2572,14 @@ now on") says what the scoreboard's `levels` key holds.
    step "Score the days that are over", and find `competitor: levels:`. Every run says it:
    - `WAIT (through <Sunday>): 2 storms (3 needed), ...`: a floor is not met, so nothing is decided
      and no Brier score is said. The levels stay.
-   - `STAY (through <Sunday>): Brier ...`: the floors are met and neither countable reason holds.
-   - `GO BACK (through <Sunday>): <why>. ...`, also a warning on the run's page: the levels go back.
+   - `STAY (through <Sunday>), ...: Brier ...`: the floors are met and neither countable reason holds.
+   - `GO BACK (through <Sunday>), ...: <why>. ...`, also a warning on the run's page: the levels go
+     back.
+   - Right after the brackets, what the same rule says on the rows that do not decide: `and by the
+     fair choice too`, `by the fair choice too few rows to say`, or `but by the fair choice GO BACK
+     (<why>), which decides nothing`. The last is a warning on the run's page too: the registered rows
+     lean toward staying (point 5 above), so a `STAY` that the fair rows do not share is one to look
+     into. It sends nothing back by itself.
    - "the last time" in the brackets: the check has ended, and a last `WAIT` leaves the levels as
      they are. Write that result here.
    - `no week checked yet`, or on a Monday the Sunday of eight days before: the trial's rule still
